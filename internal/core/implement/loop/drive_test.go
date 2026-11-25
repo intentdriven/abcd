@@ -70,6 +70,9 @@ func TestMain(m *testing.M) {
 	// Nor does a test read the machine's own launch ledger: a test of it names
 	// its own fixture home (resume_test.go).
 	launchLedgerHome = func() string { return "" }
+	// Nor does a lane's landing keep its report in the machine's own home: a
+	// test of the report names its own (land_test.go).
+	landingReportHome = func() string { return "" }
 	runstop.WellKnownFolder = func() string { return "" }
 	// The package is too long for one test process under the preflight's
 	// package budget (iss-2610251004378066).

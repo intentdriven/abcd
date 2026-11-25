@@ -52,18 +52,30 @@ func ReportsDir(home, root string) string { return abcdhome.Path(home, reportsLe
 // reportsDisplay is a report's path as a message names it.
 var reportsDisplay = abcdhome.Display(reportsLeaf, "<root-sha>", "<head>")
 
-// keepReport keeps the receipt at receipt, the one the gate counted for head,
-// as the landing's report, and adds a notice when it cannot. home "" (no home
-// this account may write in, or one RootsFor refused) keeps nothing and says
-// nothing: there is no store to keep it in.
+// keepReport keeps the receipt the gate counted for head as the landing's
+// report (KeepReport), and adds a notice when it cannot.
 func keepReport(res *Result, home, dir, head, receipt string) {
+	if notice := KeepReport(home, dir, head, receipt); notice != "" {
+		res.Notices = append(res.Notices, notice)
+	}
+}
+
+// KeepReport keeps the receipt at receipt, the one a landing counted for head
+// in the repository at dir, as the landing's report under home, and returns
+// "" or the notice that says why it was not kept, never an error: a report is
+// never a gate. home "" (no home this account may write in, or one RootsFor
+// refused) keeps nothing and says nothing: there is no store to keep it in.
+// It is the one writer of the store, for `abcd land` and for the drive's
+// landing of a lane (internal/core/implement/loop) alike.
+func KeepReport(home, dir, head, receipt string) string {
 	if home == "" {
-		return
+		return ""
 	}
 	if err := saveReport(home, dir, head, receipt); err != nil {
-		res.Notices = append(res.Notices, clean("the landing's report was not kept in "+reportsDisplay+": "+
-			fsutil.RedactHome(err.Error())+"; the landing goes on without it"))
+		return clean("the landing's report was not kept in " + reportsDisplay + ": " +
+			fsutil.RedactHome(err.Error()) + "; the landing goes on without it")
 	}
+	return ""
 }
 
 // saveReport copies receipt into the store as head's report.

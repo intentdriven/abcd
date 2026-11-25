@@ -169,6 +169,9 @@ stage_counts() {
 
 mint() {
 	local began="$1" scope="$2" times="$3" began_head began_tree now now_head now_tree verdict base tree unit race unit_reused unit_total unit_mode race_reused race_total race_mode tests
+	# The command substitution that made times dropped its final newline:
+	# restored, so every line of the receipt ends in one (receipt_times).
+	[ -z "$times" ] || times="$times"$'\n'
 	began_head="${began%% *}"
 	began_tree="${began##* }"
 	now="$(state)"
@@ -304,8 +307,10 @@ own_receipt() {
 # the form 42s, 3m12s, 41m07s or 1h02m03s, which Go's time.ParseDuration reads
 # (internal/testreuse's formatClock prints the same). With no clock named (mint run by hand)
 # it says nothing; a clock no stage or gate wrote is a run that waited for nothing
-# and ran no test stage, as the records-only rule does. The report never costs the
-# receipt, which mint has already written: a line that is not a note of a number
+# and ran no test stage, as the records-only rule does. The report is taken
+# before mint runs, so the receipt can record its times, and its checked time
+# ends just before mint's own seconds; it never costs the receipt, since mint
+# decides whether to mint without it and a report that fails is no time: a line that is not a note of a number
 # of seconds no greater than the run's whole time is skipped, and a clock whose
 # name gives no start, that is not a file or cannot be read gives one line saying
 # no time is reported, and returns 0 (TestAGarbledClockNeverCostsTheReceipt).

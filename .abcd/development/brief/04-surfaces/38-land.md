@@ -92,8 +92,10 @@ bound: the refusal says so and gives the push to run by hand.
    written through a temporary file and a rename; a symlinked level, a symlink
    at the report's name, or a receipt over 64 KiB is not kept, and the newest
    200 reports are kept. A report not kept is a notice beside the steps, never
-   a refusal: the landing goes on. The copy is data, read back only by the
-   developer tool that measures reuse over the last landings.
+   a refusal: the landing goes on. The drive's landing of a lane keeps its
+   receipt the same way, through the same writer, once its push succeeds. The
+   copy is data, read back only by the developer tool that measures reuse over
+   the last landings.
 2. **Announce** (with `land.push` on, after the release hold). Before the
    push, the verb posts `merging <item>` on the person's status branch for
    each issue, intent or pull request the branch's own commits (those not on

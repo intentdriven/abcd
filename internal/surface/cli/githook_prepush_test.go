@@ -888,6 +888,11 @@ func TestAMintedReceiptRecordsTheChecksTime(t *testing.T) {
 	if d, err := time.ParseDuration(checked); err != nil || d < 49*time.Minute+30*time.Second || d > 50*time.Minute {
 		t.Errorf("the checked time %q (%v) is not the hour less its waits", checked, err)
 	}
+	// Each line ends in a newline, the last included, as the untimed receipt's
+	// do, so a line-by-line reader never drops the waited time.
+	if raw, err := os.ReadFile(filepath.Join(c.dir, ".abcd", ".work.local", "preflight-receipts", head)); err != nil || !strings.HasSuffix(string(raw), "\ntime waited "+waited+"\n") {
+		t.Errorf("the timed receipt does not end in its waited line and a newline: %q (%v)", raw, err)
+	}
 
 	t.Run("a dirty tree mints nothing", func(t *testing.T) {
 		c := newPrePushCase(t)
@@ -928,6 +933,9 @@ func TestARecordsOnlyReceiptRecordsCheckedAndWaitedOnly(t *testing.T) {
 	}
 	if want := []string{"time checked " + checked, "time waited " + waited}; !slices.Equal(got[5:], want) || waited != "4s" {
 		t.Errorf("the records-only receipt's times are %q; want %q\n%s", got[5:], want, out)
+	}
+	if raw, err := os.ReadFile(filepath.Join(c.dir, ".abcd", ".work.local", "preflight-receipts", head)); err != nil || !strings.HasSuffix(string(raw), "\ntime waited 4s\n") {
+		t.Errorf("the timed records-only receipt does not end in its waited line and a newline: %q (%v)", raw, err)
 	}
 }
 
