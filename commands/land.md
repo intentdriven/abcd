@@ -95,7 +95,12 @@ that name with none at this head, since the proof may lie past the bound.
    checkout itself), and `origin`'s URLs exactly as they were checked (the
    branch's own preflight could add a push URL or a `pushInsteadOf`). A
    repository whose make file declares no `preflight` target gets no push. The receipt is a convenience check, not a security
-   boundary: CI re-runs every gate on the pushed commit.
+   boundary: CI re-runs every gate on the pushed commit. Once the gate
+   passes, land keeps a copy of the receipt it counted, with its reuse counts
+   and times, as the landing's report in
+   `~/.abcd.noindex/landing-reports/<root-sha>/<head>`; a report it cannot
+   keep (a symlinked folder, a receipt over 64 KiB) is a notice, and the
+   landing goes on.
 2. **announce** (with `land.push` on, after the release hold below): the
    announcements above. Each item is announced once: one you already
    announced `merging`, standing a minute or more, is not announced again,

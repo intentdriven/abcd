@@ -1200,7 +1200,13 @@ the whole run's time less every wait, then the total waited and where, one field
 per kind of wait (`load gate`, `race gate`, `check lock` for the check
 directory's lock), a kind with no wait left out, or `(waited 0s)` when the run
 waited for nothing. Each time is whole seconds in a form Go's
-`time.ParseDuration` reads, so a note set against a baseline can parse it.
+`time.ParseDuration` reads, so a note set against a baseline can parse it. A
+receipt the run mints records the same times on its last lines, `time checked`,
+`time race` (a full run only) and `time waited`, read back from those printed
+lines, so `abcd land`'s copy of it keeps the landing's time; a mint with no
+clock named writes none, and a receipt without them passes the pre-push gate as
+before. The times ride on a receipt the gates already earned and never decide
+whether one is minted.
 
 **What is not.** The cache sees nothing a subprocess reads, a binary a test builds,
 the clock or the network. What reruns on every check is what is declared or found:
@@ -1585,7 +1591,9 @@ holds in `load-wait.json`, `load-wait-race.json` and `load-wait-narrow.json` (ta
 `.load-wait.lock`), its memory admission in `load-memory-admit.json`, the
 markers of the preflights' test stages queued or running in `whole-runs/`, the
 check directory those stages run from in `tests/<root-sha>/` ([the check
-directory](#the-check-directory)), the drive's per-preflight checkouts in
+directory](#the-check-directory)), each landing's kept receipt in
+`landing-reports/<root-sha>/<head>`, which `abcd land` writes once its gate
+passes ([`../04-surfaces/38-land.md`](../04-surfaces/38-land.md)), the drive's per-preflight checkouts in
 `preflight-checkouts/`, a walled stage's home in `stage-homes/`, the scheduled
 verdicts in `scheduled-runs/<root-sha>/`, the run stop in `stop.json` where no
 shared folder holds it, the drive's separate logins in `profiles/`,

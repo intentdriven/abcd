@@ -81,7 +81,19 @@ bound: the refusal says so and gives the push to run by hand.
    could add a push URL or a `pushInsteadOf`. A repository whose make file declares
    no `preflight` target has no gate that mints a receipt, and gets no push.
    The receipt is a convenience check, not a security boundary: CI re-runs
-   every gate on the pushed commit.
+   every gate on the pushed commit. Once the gate passes, whether the
+   preflight ran here or its receipt already stood, land keeps a copy of the
+   receipt it counted as the landing's report, in
+   `~/.abcd.noindex/landing-reports/<root-sha>/<head>` (the head's full commit
+   id, in a folder per repository named by its root commit): the receipt names
+   the commit, its scope, how many packages each test stage reused and the
+   times the run printed, and a worktree's receipts go with the worktree. The
+   folder is the account's alone and the file read and written by it alone,
+   written through a temporary file and a rename; a symlinked level, a symlink
+   at the report's name, or a receipt over 64 KiB is not kept, and the newest
+   200 reports are kept. A report not kept is a notice beside the steps, never
+   a refusal: the landing goes on. The copy is data, read back only by the
+   developer tool that measures reuse over the last landings.
 2. **Announce** (with `land.push` on, after the release hold). Before the
    push, the verb posts `merging <item>` on the person's status branch for
    each issue, intent or pull request the branch's own commits (those not on

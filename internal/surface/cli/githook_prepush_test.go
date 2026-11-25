@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -823,4 +824,137 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 	if out := dry("preflight-stages"); !strings.Contains(out, "go test -race") || strings.Contains(out, "records-only") {
 		t.Fatalf("the full rule's stages do not end in the race stage:\n%s", out)
 	}
+}
+
+// mintTimed stands in for `make preflight` with its clock named: a clock for a
+// run that began an hour ago holding notes, the stages' reports when the scope is
+// full and reports is set, then the mint. It returns the mint's output.
+func (c *prePushCase) mintTimed(notes string, reports bool, scope ...string) string {
+	c.t.Helper()
+	began, err := c.receipt(c.dir, "state")
+	if err != nil {
+		c.t.Fatalf("state: %v\n%s", err, began)
+	}
+	if len(scope) == 0 && reports {
+		c.stageReports(c.dir, "pass")
+	}
+	clock := filepath.Join(c.dir, ".abcd", ".work.local", "preflight-clock", fmt.Sprintf("%d-4242", time.Now().Unix()-3600))
+	if err := os.MkdirAll(filepath.Dir(clock), 0o755); err != nil {
+		c.t.Fatal(err)
+	}
+	if err := os.WriteFile(clock, []byte(notes), 0o644); err != nil {
+		c.t.Fatal(err)
+	}
+	saved := c.env
+	c.env = append(slices.Clone(c.env), "ABCD_PREFLIGHT_CLOCK="+clock)
+	defer func() { c.env = saved }()
+	out, err := c.receipt(c.dir, append([]string{"mint", strings.TrimSpace(began)}, scope...)...)
+	if err != nil {
+		c.t.Fatalf("mint: %v\n%s", err, out)
+	}
+	return out
+}
+
+// printedTimes reads the checked and waited times the mint's last line printed.
+func printedTimes(t *testing.T, out string) (checked, waited string) {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^preflight: checked in (\S+) \(waited ([0-9hms]+)`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("the mint printed no checked-in line:\n%s", out)
+	}
+	return m[1], m[2]
+}
+
+// TestAMintedReceiptRecordsTheChecksTime (itd-2611011325421304): the receipt a
+// passing full preflight mints records the times its last lines print, the
+// checked time, the race stage's and the waits, after the six lines it always
+// held, so a landing that keeps the receipt keeps its time. The time is a report
+// riding on a receipt the gates already earned, never a way to one: a clock
+// named over a tree that differs from HEAD, or over stages that left no passing
+// report for this tree, mints nothing.
+func TestAMintedReceiptRecordsTheChecksTime(t *testing.T) {
+	c := newPrePushCase(t)
+	head := c.commit("feature.md", "a feature\n")
+	out := c.mintTimed("wait load 600\nstage unit 120\nwait race 30\nstage race 1500\n", true)
+	checked, waited := printedTimes(t, out)
+	got := c.receiptLines(head)
+	if len(got) != 9 || got[2] != "scope full" {
+		t.Fatalf("a timed full preflight's receipt is %q; want its six lines and three times\n%s", got, out)
+	}
+	want := []string{"time checked " + checked, "time race 25m00s", "time waited " + waited}
+	if !slices.Equal(got[6:], want) || waited != "10m30s" {
+		t.Errorf("the receipt's times are %q; want %q, the times the run printed (waited 10m30s)\n%s", got[6:], want, out)
+	}
+	if d, err := time.ParseDuration(checked); err != nil || d < 49*time.Minute+30*time.Second || d > 50*time.Minute {
+		t.Errorf("the checked time %q (%v) is not the hour less its waits", checked, err)
+	}
+
+	t.Run("a dirty tree mints nothing", func(t *testing.T) {
+		c := newPrePushCase(t)
+		head := c.commit("a.md", "one\n")
+		c.write("b.md", "untracked\n", 0o644)
+		out := c.mintTimed("wait load 1\n", true)
+		if strings.Contains(out, "receipt minted for") {
+			t.Fatalf("a timed mint over a dirty tree minted a receipt\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(c.dir, ".abcd", ".work.local", "preflight-receipts", head)); err == nil {
+			t.Fatal("a timed mint over a dirty tree left a receipt")
+		}
+	})
+	t.Run("no passing stage report mints nothing", func(t *testing.T) {
+		c := newPrePushCase(t)
+		head := c.commit("a.md", "one\n")
+		out := c.mintTimed("wait load 1\nstage unit 60\nstage race 60\n", false)
+		if strings.Contains(out, "receipt minted for") || !strings.Contains(out, "no push receipt minted") {
+			t.Fatalf("a timed mint with no stage report minted a receipt\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(c.dir, ".abcd", ".work.local", "preflight-receipts", head)); err == nil {
+			t.Fatal("a timed mint with no stage report left a receipt")
+		}
+	})
+}
+
+// TestARecordsOnlyReceiptRecordsCheckedAndWaitedOnly: a records-only receipt ran
+// no race stage, so it records the checked time and the waits alone, after its
+// five lines, even where the clock holds a race stage's note.
+func TestARecordsOnlyReceiptRecordsCheckedAndWaitedOnly(t *testing.T) {
+	c := newPrePushCase(t)
+	head := c.commit(".abcd/work/issues/open/iss-1.md", "one\n")
+	out := c.mintTimed("wait load 4\nstage race 100\n", false, "records-only")
+	checked, waited := printedTimes(t, out)
+	got := c.receiptLines(head)
+	if len(got) != 7 || got[2] != "scope records-only" {
+		t.Fatalf("a timed records-only receipt is %q; want its five lines and two times\n%s", got, out)
+	}
+	if want := []string{"time checked " + checked, "time waited " + waited}; !slices.Equal(got[5:], want) || waited != "4s" {
+		t.Errorf("the records-only receipt's times are %q; want %q\n%s", got[5:], want, out)
+	}
+}
+
+// TestAReceiptWithoutTimesStillPassesThePrePushGate: the time lines are
+// additive. A receipt in the form minted before them, and one minted by hand
+// with no clock named, still let the push through, and so does one with them.
+func TestAReceiptWithoutTimesStillPassesThePrePushGate(t *testing.T) {
+	t.Run("with times", func(t *testing.T) {
+		c := newPrePushCase(t)
+		head := c.commit("feature.md", "a feature\n")
+		c.mintTimed("wait load 2\nstage unit 3\nstage race 4\n", true)
+		if got := c.receiptLines(head); len(got) != 9 || !strings.HasPrefix(got[6], "time checked ") {
+			t.Fatalf("the timed receipt is %q; want its times", got)
+		}
+		if out, err := c.push("origin", "feature"); err != nil {
+			t.Fatalf("a commit with a timed receipt was refused\n%s", out)
+		}
+	})
+	t.Run("without times", func(t *testing.T) {
+		c := newPrePushCase(t)
+		head := c.commit("feature.md", "a feature\n")
+		c.preflight(c.dir)
+		if got := c.receiptLines(head); len(got) != 6 {
+			t.Fatalf("a receipt minted with no clock named is %q; want the six lines with no time", got)
+		}
+		if out, err := c.push("origin", "feature"); err != nil {
+			t.Fatalf("a commit with a receipt that records no time was refused\n%s", out)
+		}
+	})
 }
