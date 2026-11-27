@@ -1,0 +1,97 @@
+package loop
+
+import (
+	"fmt"
+	"time"
+)
+
+// drainAge is the drain a drive finds at its start, as the full plan's `drain`
+// line and the line after the yes name it (spc-2611251810508418 step 4): a
+// drain left by an earlier start is named with its age, so a stale one is
+// seen before it is driven.
+type drainAge struct {
+	// Found is false when the checkout holds no drain state at all.
+	Found bool
+	// Live is true while the drain is in progress, false once it has ended.
+	Live      bool
+	StartedAt time.Time
+	// UpdatedAt is when the drain last moved.
+	UpdatedAt time.Time
+	// EndedAt and Stopped are when and why an ended drain ended.
+	EndedAt *time.Time
+	Stopped string
+	// Lanes is how many lanes the drain has opened; Max its own cap, zero for
+	// none; Pace the pace it started on, nil when it carries none.
+	Lanes int
+	Max   int
+	Pace  *Pace
+}
+
+// readDrainAge reads the drain in this checkout's local tier, through the
+// drain's own reader, so a state the drain never writes, one a commit
+// carries, one larger than the drain's bound or a newer abcd's is refused
+// here as it is anywhere the drain is read.
+func readDrainAge(repoRoot string) (drainAge, error) {
+	st, live, err := readDrain(repoRoot)
+	if err != nil {
+		return drainAge{}, err
+	}
+	if st.StartedAt.IsZero() {
+		return drainAge{}, nil
+	}
+	return drainAge{Found: true, Live: live, StartedAt: st.StartedAt, UpdatedAt: st.UpdatedAt, EndedAt: st.EndedAt,
+		Stopped: st.Stopped, Lanes: len(st.Lanes), Max: st.Max, Pace: st.Pace}, nil
+}
+
+// line is the drain in one line, its times in UTC with their ages at now. A
+// drain in progress is named with when it began, when it last moved, the
+// lanes it has opened, its pace and its cap; an ended one as ended, with
+// when and why, and that a new drain begins. Only numbers, times and fixed
+// words reach the line: the pace is named by its figures, never by the layer
+// or origin text its file stores.
+func (a drainAge) line(now time.Time) string {
+	if !a.Found {
+		return "drain: none in this checkout; a new drain begins"
+	}
+	if !a.Live {
+		at := a.UpdatedAt
+		if a.EndedAt != nil {
+			at = *a.EndedAt
+		}
+		return fmt.Sprintf("drain: the last %s, %s (%s), after opening %d %s; a new drain begins",
+			drainEndedWords(a.Stopped), utcStamp(at), drainAgeWords(now.Sub(at)), a.Lanes, plural(a.Lanes, "lane", "lanes"))
+	}
+	pace := "no pace"
+	if a.Pace != nil {
+		pace = fmt.Sprintf("pace %d/%d minutes with %d %s", a.Pace.WorkMinutes.Value, a.Pace.PauseMinutes.Value,
+			a.Pace.SubAgents.Value, plural(a.Pace.SubAgents.Value, "sub-agent", "sub-agents"))
+	}
+	capWords := "no cap"
+	if a.Max > 0 {
+		capWords = fmt.Sprintf("a cap of %d %s", a.Max, plural(a.Max, "lane", "lanes"))
+	}
+	return fmt.Sprintf("drain: in progress, began %s (%s), last moved %s (%s), %d %s opened, %s, %s",
+		utcStamp(a.StartedAt), drainAgeWords(now.Sub(a.StartedAt)), utcStamp(a.UpdatedAt), drainAgeWords(now.Sub(a.UpdatedAt)),
+		a.Lanes, plural(a.Lanes, "lane", "lanes"), pace, capWords)
+}
+
+// utcStamp is t in RFC 3339 UTC to the second.
+func utcStamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// drainAgeWords is how long ago a time d before now was, in whole units read
+// at a glance: minutes under an hour, hours under two days, days beyond. A
+// time ahead of the clock reads as just now.
+func drainAgeWords(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		n := int(d / time.Minute)
+		return fmt.Sprintf("%d %s ago", n, plural(n, "minute", "minutes"))
+	case d < 48*time.Hour:
+		n := int(d / time.Hour)
+		return fmt.Sprintf("%d %s ago", n, plural(n, "hour", "hours"))
+	}
+	n := int(d / (24 * time.Hour))
+	return fmt.Sprintf("%d days ago", n)
+}
