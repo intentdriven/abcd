@@ -127,11 +127,13 @@ func handBackStoreOf(repoRoot string) (handBackStore, error) {
 }
 
 // maskNoteText is a note's reason or question as it is written and as it is
-// read: trimmed, the home directory redacted, masked to one plain line
-// (control, bidi and zero-width runes, and the two Unicode line separators),
-// and cut to maxResolutionText bytes at a rune's boundary.
+// read: the home directory redacted, masked to one plain line (control, bidi
+// and zero-width runes, and the two Unicode line separators), trimmed, and cut
+// to maxResolutionText bytes at a rune's boundary, then trimmed again, since a
+// cut can end on a space. It is its own fixed point, so the text the writer
+// keeps is text noteTextClean admits (TestANoteOfAForgeSizedReasonIsKeptWhereverTheCutLands).
 func maskNoteText(s string) string {
-	s = termsafe.SanitizeLine(termsafe.Sanitize(redactHome(strings.TrimSpace(s))))
+	s = strings.TrimSpace(termsafe.SanitizeLine(termsafe.Sanitize(redactHome(strings.TrimSpace(s)))))
 	if len(s) <= maxResolutionText {
 		return s
 	}
@@ -139,7 +141,14 @@ func maskNoteText(s string) string {
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return s[:cut]
+	return strings.TrimSpace(s[:cut])
+}
+
+// noteTextClean reports whether s is a note's text as maskNoteText keeps it,
+// and not empty: the one judgement of a note's reason and question, the
+// writer's read-back and the reader's alike.
+func noteTextClean(s string) bool {
+	return s != "" && maskNoteText(s) == s
 }
 
 // noteHandBack is routeHandBack's route for a drive that keeps its records
@@ -222,9 +231,9 @@ func (n handBackNote) invalid(name string) string {
 		return "its judged blob is not an object name"
 	case n.Origin != "" && !gitutil.IsFullSHA(n.Origin):
 		return "its commit of " + claim.Remote + " is not an object name"
-	case strings.TrimSpace(n.Reason) == "" || maskNoteText(n.Reason) != n.Reason:
+	case !noteTextClean(n.Reason):
 		return fmt.Sprintf("its reason is not one plain line of at most %d bytes", maxResolutionText)
-	case n.Kind == HandBackTrustRule && (strings.TrimSpace(n.Question) == "" || maskNoteText(n.Question) != n.Question):
+	case n.Kind == HandBackTrustRule && !noteTextClean(n.Question):
 		return fmt.Sprintf("its question is not one plain line of at most %d bytes", maxResolutionText)
 	case n.Kind != HandBackTrustRule && n.Question != "":
 		return "it holds a question, which only a trust rule's note holds"
@@ -335,8 +344,11 @@ func readHandBackNote(root *os.Root, s handBackStore, name string) (handBackNote
 	return n, ""
 }
 
-// removeHandBackNote removes n's file from the store of repoRoot's notes while
-// it still holds the bytes n was read from; a note written since is kept.
+// removeHandBackNote removes n's file from the store of repoRoot's notes only
+// when it is read again, whole and as a note may be read, and holds exactly the
+// bytes n was read from. A file already gone is nil. Anything else keeps the
+// file and returns why: a later hand-back's note written since, or an entry
+// that can no longer be read as a note, is never removed unjudged.
 func removeHandBackNote(repoRoot string, n handBackNote) error {
 	if !validIssueKey(n.Issue) {
 		return fmt.Errorf("a hand-back note names an issue by its id, and %s is not one", termsafe.DescribeRefused(n.Issue))
@@ -351,9 +363,14 @@ func removeHandBackNote(repoRoot string, n handBackNote) error {
 	}
 	defer root.Close()
 	name := n.Issue + handBackNoteSuffix
-	now, refusal, _ := fsutil.ReadHomeDeclarationDenyingIn(root, s.home, s.rel+"/"+name, maxHandBackNoteBytes, 0)
-	if refusal == fsutil.DeclarationAbsent || (refusal == fsutil.DeclarationOK && !bytes.Equal(now, n.raw)) {
+	now, refusal, rerr := fsutil.ReadHomeDeclarationDenyingIn(root, s.home, s.rel+"/"+name, maxHandBackNoteBytes, 0)
+	switch {
+	case refusal == fsutil.DeclarationAbsent && errors.Is(rerr, os.ErrNotExist):
 		return nil
+	case refusal != fsutil.DeclarationOK:
+		return errors.New("it could not be read again to prove it unchanged, so it is kept")
+	case !bytes.Equal(now, n.raw):
+		return errors.New("it changed since it was read, a later hand-back's note, so it is kept")
 	}
 	if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -398,7 +415,7 @@ func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOri
 			continue
 		}
 		if err := removeHandBackNote(repoRoot, n); err != nil {
-			r.Wrote += "; the drive's note could not be removed, so the next move finds the write made and removes it then"
+			r.Wrote += "; the drive's note was not removed: " + err.Error()
 		} else {
 			r.Wrote += "; taken in from the drive's note, which is removed"
 		}
@@ -425,17 +442,25 @@ func noteWritten(repoRoot string, n handBackNote, hb HandBack, r DrainRoute) boo
 // each of notes the ledger no longer needs: its issue no longer open on
 // origin's default branch, its record's blob there no longer the one judged,
 // or plan, read from that branch, showing it promoted or marked. It returns
-// the one line the move says of them, "" when it removed none, and the notes
-// it kept. With no origin, the plan is the checkout's own ledger: a note whose
-// issue it holds no longer open, promoted or marked is removed, and the blob
-// is not judged.
+// the one line the move says of them, "" when it removed and kept none it
+// judged unneeded, and the notes it kept. A note it judged unneeded but could
+// not remove (removeHandBackNote) is kept, and the line says so.
+//
+// With no origin (nil), the move has no view of origin's default branch: an
+// outage, or a wait whose next probe is not due, where movePlan returns a plan
+// that read no ledger. Nothing is judged then, every note is kept, and the
+// line says why, so one move made offline never empties the store.
 func clearHandBackNotes(repoRoot string, notes []handBackNote, plan capture.DrainPlan, origin *DrainOrigin) (line string, kept []handBackNote, err error) {
-	var recs map[string][]peers.RecordAt
-	if origin != nil {
-		if recs, err = peers.RecordsAt(repoRoot, origin.Commit); err != nil {
-			return "", notes, refuse(StageDrain, "", "", "could not read the ledger of "+origin.Ref+" to clear the drive's hand-back notes: "+fsutil.RedactHome(err.Error()),
-				"settle what it names, then run `abcd drain` again; the notes are cleared then")
+	if origin == nil {
+		if len(notes) == 0 {
+			return "", nil, nil
 		}
+		return fmt.Sprintf("the %d hand-back notes kept outside this checkout were not cleared: this move has no view of %s's default branch to judge them by", len(notes), claim.Remote), notes, nil
+	}
+	recs, err := peers.RecordsAt(repoRoot, origin.Commit)
+	if err != nil {
+		return "", notes, refuse(StageDrain, "", "", "could not read the ledger of "+origin.Ref+" to clear the drive's hand-back notes: "+fsutil.RedactHome(err.Error()),
+			"settle what it names, then run `abcd drain` again; the notes are cleared then")
 	}
 	shown := map[string]capture.DrainRule{}
 	for _, v := range plan.Dispositions {
@@ -443,19 +468,15 @@ func clearHandBackNotes(repoRoot string, notes []handBackNote, plan capture.Drai
 			shown[v.ID] = v.Rule
 		}
 	}
-	var gone []string
+	var gone, stuck []string
 	for _, n := range notes {
 		why := ""
-		if origin != nil {
-			rs := recs[n.Issue]
-			switch {
-			case len(rs) != 1 || rs[0].Folder != string(capture.StateOpen):
-				why = "no longer open on " + origin.Ref
-			case rs[0].Blob != n.Blob:
-				why = "its record on " + origin.Ref + " changed since it was judged"
-			}
-		} else if _, open := plan.OpenIssue(n.Issue); !open {
-			why = "no longer open here"
+		rs := recs[n.Issue]
+		switch {
+		case len(rs) != 1 || rs[0].Folder != string(capture.StateOpen):
+			why = "no longer open on " + origin.Ref
+		case rs[0].Blob != n.Blob:
+			why = "its record on " + origin.Ref + " changed since it was judged"
 		}
 		if why == "" {
 			switch shown[n.Issue] {
@@ -471,16 +492,25 @@ func clearHandBackNotes(repoRoot string, notes []handBackNote, plan capture.Drai
 		}
 		if err := removeHandBackNote(repoRoot, n); err != nil {
 			kept = append(kept, n)
+			stuck = append(stuck, n.Issue+" ("+why+"; "+err.Error()+")")
 			continue
 		}
 		gone = append(gone, n.Issue+" ("+why+")")
 	}
-	if len(gone) == 0 {
-		return "", kept, nil
+	var parts []string
+	if len(gone) > 0 {
+		parts = append(parts, fmt.Sprintf("removed %d hand-back %s the ledger no longer needs: %s", len(gone), notesNoun(len(gone)), strings.Join(gone, ", ")))
 	}
-	noun := "notes"
-	if len(gone) == 1 {
-		noun = "note"
+	if len(stuck) > 0 {
+		parts = append(parts, fmt.Sprintf("kept %d hand-back %s the ledger no longer needs: %s", len(stuck), notesNoun(len(stuck)), strings.Join(stuck, ", ")))
 	}
-	return fmt.Sprintf("removed %d hand-back %s the ledger no longer needs: %s", len(gone), noun, strings.Join(gone, ", ")), kept, nil
+	return strings.Join(parts, "; and "), kept, nil
+}
+
+// notesNoun is "note" for one and "notes" for any other count.
+func notesNoun(n int) string {
+	if n == 1 {
+		return "note"
+	}
+	return "notes"
 }
