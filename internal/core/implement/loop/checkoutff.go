@@ -83,7 +83,9 @@ const (
 	ffNothing ffOutcome = iota
 	// ffMoved: the checkout's branch moved from From to To.
 	ffMoved
-	// ffDeclined: nothing was run, or git refused and changed nothing.
+	// ffDeclined: nothing was run, or git exited with a refusal and the
+	// checkout reads as it did before the merge. A merge that wrote part of
+	// the range is never declined: it is an ffStoppedError.
 	ffDeclined
 )
 
@@ -107,6 +109,7 @@ type ffJudgement struct {
 	move              bool
 	root, branch, tip string
 	head              string
+	rng               ffRangeRead
 }
 
 // ffCmd names one row of ffCommands.
@@ -163,7 +166,7 @@ var ffCommands = map[ffCmd][]string{
 var ffMarkerWhat = []string{
 	"a merge is in progress", "a rebase is in progress", "a rebase is in progress",
 	"a cherry-pick is in progress", "a revert is in progress", "a cherry-pick or revert is in progress",
-	"a bisect is in progress", "a bisect is in progress", "the index is locked",
+	"a bisect is in progress", "a bisect is in progress", ffLockWhat,
 }
 
 // ffArgv is row c of ffCommands followed by extra.
@@ -239,7 +242,7 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 	if ahead, err := ffIsAncestor(root, tip, head); err != nil || ahead {
 		return j, err
 	}
-	n, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffCount, head+".."+tip)...)
+	n, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffCount, head+".."+tip, "--")...)
 	if err != nil {
 		return j, fmt.Errorf("counting the commits the checkout is behind: %w", err)
 	}
@@ -368,6 +371,7 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 		return decline(ffHiddenChange, "a file the incoming commits change is marked assume-unchanged or skip-worktree, so git would not look at it", hidden)
 	}
 	j.move = true
+	j.rng = rng
 	j.result = ffResult{Outcome: ffMoved, From: head, To: tip, Commits: behind}
 	return j, nil
 }
@@ -375,16 +379,20 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 // actCheckoutFF makes the fast-forward j found nothing in the way of: before,
 // when it is not nil, is asked first (the start's comparison of what the
 // drive holds; at a boundary the runner asks the check the drive registered),
-// HEAD is read again to name the same branch, and then the one merge runs.
-// git judges every case it can again, and a merge it refuses changes nothing:
-// the result is declined as git-refused, with git's words bounded and
-// redacted. An error from before, or a check that refused the merge, is
-// returned as it is, with nothing run.
+// HEAD is read again, and then the one merge runs. A HEAD that moved in the
+// gap is taken as it now stands: level with the tip or past it is nothing to
+// do, and one further along the range is the fast-forward's new start. git
+// judges every case it can again. A merge git ends with a refusal of its own,
+// leaving the checkout as it read just before, is declined as git-refused,
+// with git's words bounded and redacted. A merge that ends any other way, or
+// that leaves anything changed, is an error: an ffStoppedError when it wrote
+// part of the range. An error from before, or a check that refused the
+// merge, is returned as it is, with nothing run.
 func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 	if !j.move {
 		return j.result, nil
 	}
-	behind := j.result.Commits
+	from, behind := j.head, j.result.Commits
 	if before != nil {
 		if err := before(); err != nil {
 			return ffResult{}, err
@@ -397,21 +405,168 @@ func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 	if kind, s := ffOnBranch(ref, detached, j.branch); kind != "" {
 		return ffDeclinedAs(kind, s, nil, behind), nil
 	}
-	if _, err := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip)...); err != nil {
-		var nr *gitutil.NotRunError
-		if errors.As(err, &nr) {
-			return ffResult{}, err
-		}
-		return ffDeclinedAs(ffGitRefused, "git refused the fast-forward: "+ffWords(j.root, err.Error()), nil, behind), nil
-	}
 	now, err := gitutil.RunCappedAsStored(j.root, ffSmallRead, ffArgv(ffHead)...)
 	if err != nil {
-		return ffResult{}, fmt.Errorf("reading the checkout's HEAD after the fast-forward: %w", err)
+		return ffResult{}, fmt.Errorf("reading the checkout's HEAD again: %w", err)
 	}
-	if now != j.tip {
-		return ffResult{}, fmt.Errorf("the fast-forward to %s left HEAD at %s", j.tip, bounded(now, 80))
+	if now != from {
+		if past, err := ffIsAncestor(j.root, j.tip, now); err != nil || past {
+			return ffResult{}, err
+		}
+		if fwd, err := ffIsAncestor(j.root, now, j.tip); err != nil {
+			return ffResult{}, err
+		} else if fwd {
+			n, err := gitutil.RunCappedAsStored(j.root, ffSmallRead, ffArgv(ffCount, now+".."+j.tip, "--")...)
+			if err != nil {
+				return ffResult{}, fmt.Errorf("counting the commits the checkout is behind: %w", err)
+			}
+			if behind, err = strconv.Atoi(n); err != nil {
+				return ffResult{}, fmt.Errorf("git counted the commits behind as %q", bounded(n, 40))
+			}
+			from = now
+		}
+		// Otherwise HEAD left the range: git refuses the merge.
 	}
-	return ffResult{Outcome: ffMoved, From: j.head, To: j.tip, Commits: behind}, nil
+	base, err := ffReadAround(j.root, j.rng)
+	if err != nil {
+		return ffResult{}, err
+	}
+	if base.marker != "" {
+		return ffDeclinedAs(ffInProgress, base.marker, nil, behind), nil
+	}
+	_, merr := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip)...)
+	var nr *gitutil.NotRunError
+	if errors.As(merr, &nr) {
+		return ffResult{}, merr
+	}
+	head, err := gitutil.RunCappedAsStored(j.root, ffSmallRead, ffArgv(ffHead)...)
+	if err != nil {
+		return ffResult{}, errors.Join(merr, fmt.Errorf("reading the checkout's HEAD after the merge: %w", err))
+	}
+	if merr == nil {
+		if head != j.tip {
+			return ffResult{}, fmt.Errorf("the fast-forward to %s left HEAD at %s", j.tip, bounded(head, 80))
+		}
+		return ffResult{Outcome: ffMoved, From: from, To: j.tip, Commits: behind}, nil
+	}
+	after, err := ffReadAround(j.root, j.rng)
+	if err != nil {
+		return ffResult{}, errors.Join(merr, err)
+	}
+	stopped := &ffStoppedError{Tip: j.tip, Words: ffWords(j.root, merr.Error()), Lock: after.marker == ffLockWhat}
+	if head != now {
+		stopped.Head = head
+	}
+	for _, p := range j.rng.all() {
+		if base.state[p] != after.state[p] {
+			stopped.Paths = append(stopped.Paths, p)
+		}
+	}
+	stopped.Written = len(stopped.Paths)
+	slices.Sort(stopped.Paths)
+	if len(stopped.Paths) > ffMaxNamed {
+		stopped.Paths = stopped.Paths[:ffMaxNamed]
+	}
+	if stopped.Written == 0 && stopped.Head == "" && after.marker == "" {
+		if ffExitedByItself(merr) {
+			return ffDeclinedAs(ffGitRefused, "git refused the fast-forward: "+stopped.Words, nil, behind), nil
+		}
+		return ffResult{}, fmt.Errorf("git did not finish the fast-forward to %s, and the checkout reads as it did: %s", j.tip, stopped.Words)
+	}
+	return ffResult{}, stopped
+}
+
+// ffExitedByItself reports whether err is a git merge that exited with a
+// status of its own, above zero: a refusal. A git killed by a signal (the
+// runner's own deadline among them), one that never started and one whose
+// output was cut are not. The hooked runner formats git's exit into its text
+// rather than wrapping it, so where the error's type carries no status the
+// runner's own words are read: "git merge: exit status <n> (". Anything else
+// is not a refusal, and the caller returns it as an error.
+func ffExitedByItself(err error) bool {
+	if gitutil.ExitCode(err) > 0 {
+		return true
+	}
+	rest, ok := strings.CutPrefix(err.Error(), "git merge: exit status ")
+	if !ok {
+		return false
+	}
+	digits, _, ok := strings.Cut(rest, " (")
+	n, perr := strconv.Atoi(digits)
+	return ok && perr == nil && n > 0
+}
+
+// ffLockWhat is ffMarkerWhat's entry for a held index.lock.
+const ffLockWhat = "the index is locked"
+
+// ffStoppedError is a merge that ended part-way: it changed the checkout
+// under a HEAD that did not reach the tip. Paths are the first ffMaxNamed of
+// the range's paths whose state differs from the reading just before the
+// merge (Written counts them all), as git names them and not masked; Lock is
+// an index.lock git left standing, and Head where HEAD now is when it moved.
+// Nothing is put back: the checkout is the person's to look at.
+type ffStoppedError struct {
+	Tip, Head, Words string
+	Paths            []string
+	Written          int
+	Lock             bool
+}
+
+func (e *ffStoppedError) Error() string {
+	s := fmt.Sprintf("the fast-forward to %s stopped part-way and changed %d of the incoming commits' paths in this checkout", e.Tip, e.Written)
+	if e.Head != "" {
+		s += ", with HEAD at " + e.Head
+	}
+	if e.Lock {
+		s += ", and left the index locked"
+	}
+	return s + ": " + e.Words
+}
+
+// ffAround is the checkout's state at the range's paths, read just before
+// the merge and again after one that failed: each path's status columns, or
+// whether something stands there for a path HEAD does not track, and the
+// first operation marker that stands.
+type ffAround struct {
+	state  map[string]string
+	marker string
+}
+
+// ffReadAround reads ffAround for rng.
+func ffReadAround(root string, rng ffRangeRead) (ffAround, error) {
+	a := ffAround{state: map[string]string{}}
+	var err error
+	if a.marker, err = ffMarkerFound(root); err != nil {
+		return a, err
+	}
+	st, large, err := ffReadStatus(root)
+	if err != nil {
+		return a, err
+	}
+	if large {
+		return a, errors.New("this checkout's own changes are more than the drive can read around the fast-forward")
+	}
+	for _, e := range st {
+		if rng.isChanged[e.Path] {
+			a.state[e.Path] = e.XY
+		}
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return a, err
+	}
+	defer r.Close()
+	for _, p := range rng.added {
+		fi, err := r.Lstat(p)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return a, err
+		default:
+			a.state[p] = fi.Mode().Type().String()
+		}
+	}
+	return a, nil
 }
 
 // ffDeclinedAs is a declined result naming the first ffMaxNamed of paths in
@@ -430,13 +585,13 @@ func ffDeclinedAs(kind ffKind, sentence string, paths []string, behind int) ffRe
 // cannot carry, or that git could read as an option, before any command is
 // built.
 func ffBranchName(name string) error {
-	if name == "" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, ".") ||
+	if name == "" || !utf8.ValidString(name) || strings.HasPrefix(name, "-") || strings.HasPrefix(name, ".") ||
 		strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, ".lock") ||
 		strings.Contains(name, "..") || strings.Contains(name, "@{") || strings.Contains(name, "//") {
 		return fmt.Errorf("the default branch name %q is not one the drive fast-forwards", bounded(name, 80))
 	}
 	for _, r := range name {
-		if r <= ' ' || r == 0x7f || strings.ContainsRune("=~^:?*[\\", r) || !utf8.ValidRune(r) {
+		if r <= ' ' || r == 0x7f || strings.ContainsRune("=~^:?*[\\", r) {
 			return fmt.Errorf("the default branch name %q is not one the drive fast-forwards", bounded(name, 80))
 		}
 	}
@@ -555,9 +710,9 @@ func (r ffRangeRead) all() []string { return append(slices.Clone(r.changed), r.a
 // addition. large is a listing past the range's bound.
 func ffReadRange(root, head, tip string) (ffRangeRead, bool, error) {
 	r := ffRangeRead{isChanged: map[string]bool{}}
-	out, err := gitutil.RunCappedAsStored(root, ffMaxListing, ffArgv(ffRange, head, tip)...)
+	out, err := gitutil.RunCappedAsStored(root, ffMaxListing, ffArgv(ffRange, head, tip, "--")...)
 	if err != nil {
-		if strings.Contains(err.Error(), "output exceeded the") {
+		if ffOverCap(err) {
 			return r, true, nil
 		}
 		return r, false, fmt.Errorf("listing the paths the incoming commits change: %w", err)
@@ -592,6 +747,19 @@ func ffReadRange(root, head, tip string) (ffRangeRead, bool, error) {
 		}
 	}
 	return r, false, nil
+}
+
+// ffOverCap reports whether err is a capped read refusing an answer past its
+// cap, matched on the cap's own words. A git the drive's check did not run
+// (gitutil.NotRunError) is never one, whatever its reason says, and nor is a
+// read a context ended: the type is read before the text, as claim's
+// overCap reads it.
+func ffOverCap(err error) bool {
+	var nr *gitutil.NotRunError
+	if err == nil || errors.As(err, &nr) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	return strings.Contains(err.Error(), "output exceeded the")
 }
 
 // ffTreePath reports whether p is a relative path of a tree git would check
@@ -635,7 +803,7 @@ func ffReadStatus(root string) ([]gitutil.StatusEntry, bool, error) {
 	}
 	out, err := gitutil.RunCappedAsStored(root, ffMaxListing, ffStatusArgv(filters)...)
 	if err != nil {
-		if strings.Contains(err.Error(), "output exceeded the") {
+		if ffOverCap(err) {
 			return nil, true, nil
 		}
 		return nil, false, fmt.Errorf("reading the checkout's changes: %w", err)

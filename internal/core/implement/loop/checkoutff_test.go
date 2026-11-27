@@ -14,6 +14,7 @@ package loop
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -27,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // ffFix is an upstream clone and the person's checkout over one bare origin.
@@ -793,7 +795,7 @@ func TestTheTableHoldsNoCommandThatDiscardsWork(t *testing.T) {
 // ffGitutilPlain the gitutil functions the file calls that run no git.
 var (
 	ffBuilders     = []string{"ffArgv", "ffMergeArgv", "ffStatusArgv"}
-	ffGitutilPlain = []string{"ScrubURLCredentials", "ParseStatus"}
+	ffGitutilPlain = []string{"ScrubURLCredentials", "ParseStatus", "ExitCode"}
 )
 
 // TestEveryGitCommandInTheFileIsBuiltFromTheTable: every call checkoutff.go
@@ -839,4 +841,131 @@ func TestEveryGitCommandInTheFileIsBuiltFromTheTable(t *testing.T) {
 	if runs < 8 {
 		t.Fatalf("the walk saw %d calls that run git; the file makes more", runs)
 	}
+}
+
+// ffFiltered lands a .gitattributes giving name to the paths pattern selects
+// and fast-forwards the checkout over it, before the checkout names the
+// filter.
+func ffFiltered(f *ffFix, pattern, name string) {
+	f.t.Helper()
+	f.land(func(up *gittest.Repo) { up.Write(".gitattributes", pattern+" filter="+name+"\n") })
+	f.moved(1)
+}
+
+// TestAMergeThatStopsPartWayIsAnError: a merge git ends after it has
+// written part of the range, by its own exit or by a signal, is an error
+// that names what it wrote (and the lock it left), never a declined result.
+// Watched failing: both were declined as git-refused.
+func TestAMergeThatStopsPartWayIsAnError(t *testing.T) {
+	for _, c := range []struct {
+		name, smudge string
+		lock         bool
+	}{
+		{"by its own exit", "false", false},
+		{"by a signal", "kill -9 $PPID", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFF(t)
+			ffFiltered(f, "*.bin", "boom")
+			f.co.Git("config", "filter.boom.smudge", c.smudge)
+			f.co.Git("config", "filter.boom.required", "true")
+			f.land(func(up *gittest.Repo) {
+				up.Write("a.txt", "a\n")
+				up.Write("z.bin", "z\n")
+			})
+			j, err := judgeCheckoutFF(f.co.Root(), "main", f.tip, nil)
+			if err != nil || !j.move {
+				t.Fatalf("the judgement finds nothing in the way: %+v %v", j, err)
+			}
+			res, err := actCheckoutFF(j, nil)
+			var stopped *ffStoppedError
+			if !errors.As(err, &stopped) {
+				t.Fatalf("a merge stopped part-way is an error of its own: %+v %v", res, err)
+			}
+			if !slices.Contains(stopped.Paths, "a.txt") || stopped.Lock != c.lock || res.Outcome != ffNothing {
+				t.Fatalf("the error names what git wrote and whether the lock stands: %+v %+v", stopped, res)
+			}
+		})
+	}
+}
+
+// TestTheJudgeStartsNoContentFilter: a clean filter the checkout's
+// configuration names does not run while the judge reads a file whose stat
+// no longer matches the index. Watched failing with the status read's
+// filter blanks taken out.
+func TestTheJudgeStartsNoContentFilter(t *testing.T) {
+	f := newFF(t)
+	ffFiltered(f, "keep.txt", "x")
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "clean.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho ran >> '"+marker+"'\ncat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.co.Git("config", "filter.x.clean", script)
+	path := filepath.Join(f.co.Root(), "keep.txt")
+	b := ffRead(t, path)
+	if err := os.WriteFile(path, []byte(b), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+	j, err := judgeCheckoutFF(f.co.Root(), "main", f.tip, nil)
+	if err != nil || !j.move {
+		t.Fatalf("the judgement finds nothing in the way: %+v %v", j, err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatalf("the judge ran the repository's clean filter: %s", ffRead(t, marker))
+	}
+}
+
+// TestARefusalOfTheHoldIsNeverTooLarge: a read the drive's check refuses, with
+// a reason that carries a capped read's words, is the judge's error, not a
+// range or a listing past the bound. Watched failing: it was declined as
+// too-large.
+func TestARefusalOfTheHoldIsNeverTooLarge(t *testing.T) {
+	f := newFF(t)
+	f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+	clear, err := gitutil.SetBeforeHookedGit(func(args []string) error {
+		return errors.New("a held setting changed: git config: output exceeded the 64-byte cap")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear()
+	before := ffSnapshot(t, f.co, true)
+	res, err := fastForwardCheckout(f.co.Root(), "main", f.tip, nil, nil)
+	var nr *gitutil.NotRunError
+	if !errors.As(err, &nr) || res.Kind == ffTooLarge {
+		t.Fatalf("the check's refusal is the call's error: %+v %v", res, err)
+	}
+	ffSame(t, before, ffSnapshot(t, f.co, true))
+}
+
+// TestAHeadMovedInTheGapIsTakenAsItStands: a checkout moved along the range
+// between the reading and the act is fast-forwarded from where it now stands,
+// with the count from there; one moved to the tip and past it has nothing to
+// do. Watched failing with HEAD not read again: the first reported the old
+// start and count, the second was an error.
+func TestAHeadMovedInTheGapIsTakenAsItStands(t *testing.T) {
+	t.Run("along the range", func(t *testing.T) {
+		f := newFF(t)
+		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+		mid := f.tip
+		f.land(func(up *gittest.Repo) { up.Write("f.txt", "c\n") })
+		res := f.ff(nil, func() error { f.co.Git("merge", "-q", "--ff-only", mid); return nil })
+		if res.Outcome != ffMoved || res.From != mid || res.To != f.tip || res.Commits != 1 {
+			t.Fatalf("the fast-forward starts where HEAD now stands: %+v", res)
+		}
+	})
+	t.Run("to the tip and past it", func(t *testing.T) {
+		f := newFF(t)
+		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+		res := f.ff(nil, func() error {
+			f.co.Git("merge", "-q", "--ff-only", f.tip)
+			f.co.Git("commit", "-q", "--allow-empty", "-m", "the person's own")
+			return nil
+		})
+		if res.Outcome != ffNothing {
+			t.Fatalf("a checkout past the tip has nothing to do: %+v", res)
+		}
+	})
 }
