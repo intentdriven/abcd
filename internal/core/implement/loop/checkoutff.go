@@ -1,0 +1,777 @@
+package loop
+
+// checkoutff.go is a drive's fast-forward of the person's own checkout to the
+// tip origin reports for its default branch (spc-2611251808377435, step 4;
+// itd-2611141610201875, decisions 3 and 6). It is the one write a drive makes
+// outside its own worktrees, so it fails closed: judgeCheckoutFF reads, and
+// declines on any case the spec's table names; actCheckoutFF runs one command,
+// a fast-forward-only merge of the tip by its object name, and only for a
+// judgement that found nothing in the way. A read that fails is an error and
+// nothing is run. Every git command either may build is a row of
+// ffCommands, and no command line is built anywhere else in this file.
+//
+// The tip is the caller's: what origin answered when the drive asked it
+// (remoteHeadTip), never refs/remotes/origin/<default>, which any process of
+// the account can move. The lanes in progress are the caller's too, read from
+// the runs' state: a fast-forward is never made under one.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// The range's bound: past ffMaxRangePaths paths, or past ffMaxListing bytes
+// of git's listing of them (the same bound holds the listing of the
+// checkout's own changes), the drive cannot judge the range and declines it
+// as too-large. Git's own words in a refusal are cut to ffMaxWords bytes, and
+// a declined result names at most ffMaxNamed paths.
+const (
+	ffMaxRangePaths = 20000
+	ffMaxListing    = 4 << 20
+	ffMaxWords      = 300
+	ffMaxNamed      = 5
+	ffSmallRead     = 64 << 10
+	// ffBatchBytes bounds the paths one ls-files names on its command line,
+	// well under every system's argument limit.
+	ffBatchBytes = 64 << 10
+)
+
+// ffKind is why a fast-forward was declined: one word from a fixed list, since
+// the view by login publishes it as one.
+type ffKind string
+
+const (
+	ffOtherBranch    ffKind = "other-branch"
+	ffDetached       ffKind = "detached"
+	ffDiverged       ffKind = "diverged"
+	ffInProgress     ffKind = "in-progress"
+	ffStaged         ffKind = "staged"
+	ffDirtyPath      ffKind = "dirty-path"
+	ffInTheWay       ffKind = "in-the-way"
+	ffHiddenChange   ffKind = "hidden-change"
+	ffSubmodule      ffKind = "submodule"
+	ffTooLarge       ffKind = "too-large"
+	ffLaneInProgress ffKind = "lane-in-progress"
+	ffGitRefused     ffKind = "git-refused"
+)
+
+// ffKinds is every kind a declined result can carry.
+var ffKinds = []ffKind{
+	ffOtherBranch, ffDetached, ffDiverged, ffInProgress, ffStaged, ffDirtyPath,
+	ffInTheWay, ffHiddenChange, ffSubmodule, ffTooLarge, ffLaneInProgress, ffGitRefused,
+}
+
+// ffOutcome is which of the three results a fast-forward has.
+type ffOutcome int
+
+const (
+	// ffNothing: level with the tip, ahead of it, or a tip the repository
+	// does not hold yet. Nothing is said.
+	ffNothing ffOutcome = iota
+	// ffMoved: the checkout's branch moved from From to To.
+	ffMoved
+	// ffDeclined: nothing was run, or git refused and changed nothing.
+	ffDeclined
+)
+
+// ffResult is a fast-forward's result. Commits is the count moved for
+// ffMoved and the count behind for ffDeclined. Paths are repository-relative,
+// as git names them (not masked: the caller masks what it shows), at most
+// ffMaxNamed of them.
+type ffResult struct {
+	Outcome  ffOutcome
+	From, To string
+	Commits  int
+	Kind     ffKind
+	Sentence string
+	Paths    []string
+}
+
+// ffJudgement is what judgeCheckoutFF found: a result to report as it is, or,
+// with move set, the fast-forward actCheckoutFF may make.
+type ffJudgement struct {
+	result            ffResult
+	move              bool
+	root, branch, tip string
+	head              string
+}
+
+// ffCmd names one row of ffCommands.
+type ffCmd int
+
+const (
+	ffHead ffCmd = iota
+	ffSymref
+	ffObject
+	ffAncestor
+	ffCount
+	ffMarkers
+	ffFilters
+	ffStatus
+	ffRange
+	ffIndexed
+	ffMerge
+)
+
+// ffBranchSlot is the word of ffMerge's row that ffMergeArgv replaces with
+// the default branch's mergeOptions key, emptied.
+const ffBranchSlot = "branch.<default>.mergeOptions="
+
+// ffCommands is every git command line this file runs, before the object
+// names or paths a caller appends. A test reads it: no row may hold a word
+// that resets, checks out, restores, stashes, cleans, rebases, pulls or
+// writes a ref, and none may force.
+var ffCommands = map[ffCmd][]string{
+	ffHead:     {"rev-parse", "--verify", "HEAD^{commit}"},
+	ffSymref:   {"symbolic-ref", "--quiet", "HEAD"},
+	ffObject:   {"cat-file", "--batch-check"},
+	ffAncestor: {"merge-base", "--is-ancestor"},
+	ffCount:    {"rev-list", "--count"},
+	// The order of the names is ffMarkerWhat's.
+	ffMarkers: {"rev-parse", "--path-format=absolute",
+		"--git-path", "MERGE_HEAD", "--git-path", "rebase-merge", "--git-path", "rebase-apply",
+		"--git-path", "CHERRY_PICK_HEAD", "--git-path", "REVERT_HEAD", "--git-path", "sequencer",
+		"--git-path", "BISECT_START", "--git-path", "BISECT_LOG", "--git-path", "index.lock"},
+	ffFilters: {"config", "--null", "--name-only", "--get-regexp", `^filter\.`},
+	ffStatus: {"--no-optional-locks", "status", "--ignore-submodules=dirty", "--porcelain=v1", "-z",
+		"--untracked-files=no", "--no-renames"},
+	ffRange:   {"diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-relative", "--ignore-submodules=none"},
+	ffIndexed: {"--literal-pathspecs", "ls-files", "-v", "-z", "--"},
+	// The two flags are on the command line because branch.<name>.mergeOptions
+	// is read as arguments, which a -c setting does not outrank; the emptied
+	// key takes the person's out all the same. Hooks are off, so neither a
+	// post-merge nor a reference-transaction hook runs.
+	ffMerge: {"-c", "core.hooksPath=" + os.DevNull, "-c", "merge.autoStash=false", "-c", "submodule.recurse=false",
+		"-c", ffBranchSlot,
+		"merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--no-stat"},
+}
+
+// ffMarkerWhat is what each path ffMarkers names stands for, in its order.
+var ffMarkerWhat = []string{
+	"a merge is in progress", "a rebase is in progress", "a rebase is in progress",
+	"a cherry-pick is in progress", "a revert is in progress", "a cherry-pick or revert is in progress",
+	"a bisect is in progress", "a bisect is in progress", "the index is locked",
+}
+
+// ffArgv is row c of ffCommands followed by extra.
+func ffArgv(c ffCmd, extra ...string) []string {
+	row, ok := ffCommands[c]
+	if !ok {
+		panic(fmt.Sprintf("checkoutff: no git command %d", c))
+	}
+	return append(slices.Clone(row), extra...)
+}
+
+// ffMergeArgv is ffMerge's row for branch, merging tip.
+func ffMergeArgv(branch, tip string) []string {
+	argv := ffArgv(ffMerge, tip)
+	for i, w := range argv {
+		if w == ffBranchSlot {
+			argv[i] = "branch." + branch + ".mergeOptions="
+		}
+	}
+	return argv
+}
+
+// ffStatusArgv is ffStatus's row with every content filter the repository
+// names blanked and not required: a racily clean file is hashed as it stands,
+// and no program the repository names starts.
+func ffStatusArgv(filters []string) []string {
+	var pre []string
+	for _, name := range filters {
+		pre = append(pre,
+			"-c", "filter."+name+".clean=", "-c", "filter."+name+".smudge=",
+			"-c", "filter."+name+".process=", "-c", "filter."+name+".required=false")
+	}
+	return append(pre, ffArgv(ffStatus)...)
+}
+
+// fastForwardCheckout judges the checkout at root and, where nothing is in
+// the way, fast-forwards it (judgeCheckoutFF, then actCheckoutFF).
+func fastForwardCheckout(root, branch, tip string, lanes []string, before func() error) (ffResult, error) {
+	j, err := judgeCheckoutFF(root, branch, tip, lanes)
+	if err != nil {
+		return ffResult{}, err
+	}
+	return actCheckoutFF(j, before)
+}
+
+// judgeCheckoutFF reads whether the checkout at root may be fast-forwarded to
+// tip, origin's own answer for its default branch named branch. lanes names
+// each lane in progress in any run of the checkout, a run's id or a short
+// name for it; any one declines. It runs nothing that writes.
+func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, error) {
+	j := ffJudgement{root: root, branch: branch, tip: tip}
+	if err := ffBranchName(branch); err != nil {
+		return j, err
+	}
+	if !ffFullName(tip) {
+		return j, fmt.Errorf("origin's tip %q is not a full object name", bounded(tip, 80))
+	}
+	head, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffHead)...)
+	if err != nil {
+		return j, fmt.Errorf("reading the checkout's HEAD: %w", err)
+	}
+	if !ffFullName(head) || len(head) != len(tip) {
+		return j, fmt.Errorf("origin's tip %s is not a full object name of this repository's format", tip)
+	}
+	j.head = head
+	held, err := ffHoldsCommit(root, tip)
+	if err != nil || !held {
+		return j, err
+	}
+	if head == tip {
+		return j, nil
+	}
+	if ahead, err := ffIsAncestor(root, tip, head); err != nil || ahead {
+		return j, err
+	}
+	n, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffCount, head+".."+tip)...)
+	if err != nil {
+		return j, fmt.Errorf("counting the commits the checkout is behind: %w", err)
+	}
+	behind, err := strconv.Atoi(n)
+	if err != nil {
+		return j, fmt.Errorf("git counted the commits behind as %q", bounded(n, 40))
+	}
+	decline := func(kind ffKind, sentence string, paths []string) (ffJudgement, error) {
+		j.result = ffDeclinedAs(kind, sentence, paths, behind)
+		return j, nil
+	}
+
+	if len(lanes) > 0 {
+		s := "a lane of run " + bounded(lanes[0], 80) + " is in progress"
+		if len(lanes) > 1 {
+			s += fmt.Sprintf(", and %d more", len(lanes)-1)
+		}
+		return decline(ffLaneInProgress, s, nil)
+	}
+	if what, err := ffMarkerFound(root); err != nil || what != "" {
+		if err != nil {
+			return j, err
+		}
+		return decline(ffInProgress, what, nil)
+	}
+	// Unmerged entries are an operation in progress, whatever HEAD names.
+	st, large, err := ffReadStatus(root)
+	if err != nil {
+		return j, err
+	}
+	if large {
+		return decline(ffTooLarge, "this checkout's own changes are more than the drive can judge", nil)
+	}
+	var unmerged, staged []string
+	dirty := map[string]bool{}
+	for _, e := range st {
+		x, y := e.XY[0], e.XY[1]
+		switch {
+		case ffUnmerged(e.XY):
+			unmerged = append(unmerged, e.Path)
+		default:
+			if x != ' ' {
+				staged = append(staged, e.Path)
+			}
+			if y != ' ' {
+				dirty[e.Path] = true
+			}
+		}
+	}
+	if len(unmerged) > 0 {
+		return decline(ffInProgress, "the index holds unmerged entries", unmerged)
+	}
+	ref, detached, err := ffSymbolicRef(root)
+	if err != nil {
+		return j, err
+	}
+	if kind, s := ffOnBranch(ref, detached, branch); kind != "" {
+		return decline(kind, s, nil)
+	}
+	if fwd, err := ffIsAncestor(root, head, tip); err != nil || !fwd {
+		if err != nil {
+			return j, err
+		}
+		return decline(ffDiverged, "this checkout's "+branch+" holds commits origin's does not", nil)
+	}
+
+	if len(staged) > 0 {
+		return decline(ffStaged, "the index holds staged changes", staged)
+	}
+	rng, large, err := ffReadRange(root, head, tip)
+	if err != nil {
+		return j, err
+	}
+	if large {
+		return decline(ffTooLarge, "the incoming commits change more paths than the drive can judge", nil)
+	}
+
+	indexed, err := ffReadIndexed(root, rng.all())
+	if err != nil {
+		return j, err
+	}
+	var sub, dirtyIn, hidden, way []string
+	for _, p := range rng.gitlinks {
+		full, err := ffNonEmptyDir(root, p)
+		if err != nil {
+			return j, err
+		}
+		if full {
+			sub = append(sub, p)
+		}
+	}
+	if len(sub) > 0 {
+		return decline(ffSubmodule, "the incoming commits move a submodule checked out here", sub)
+	}
+	for _, p := range rng.changed {
+		if dirty[p] {
+			dirtyIn = append(dirtyIn, p)
+		}
+	}
+	if len(dirtyIn) > 0 {
+		return decline(ffDirtyPath, "a file with uncommitted changes is one the incoming commits change", dirtyIn)
+	}
+	for p, tag := range indexed {
+		if rng.isChanged[p] {
+			if tag == "S" || (len(tag) == 1 && tag[0] >= 'a' && tag[0] <= 'z') {
+				hidden = append(hidden, p)
+			}
+			continue
+		}
+		// An index entry at a path the range adds, or under one, that HEAD
+		// does not track: staged changes were declined above, so it is an
+		// entry added with intent to add.
+		way = append(way, p)
+	}
+	for _, p := range rng.added {
+		if in, err := ffBlocker(root, p, rng.isChanged); err != nil {
+			return j, err
+		} else if in != "" {
+			way = append(way, in)
+		}
+	}
+	if len(way) > 0 {
+		return decline(ffInTheWay, "a file the incoming commits add is in the way", way)
+	}
+	if len(hidden) > 0 {
+		return decline(ffHiddenChange, "a file the incoming commits change is marked assume-unchanged or skip-worktree, so git would not look at it", hidden)
+	}
+	j.move = true
+	j.result = ffResult{Outcome: ffMoved, From: head, To: tip, Commits: behind}
+	return j, nil
+}
+
+// actCheckoutFF makes the fast-forward j found nothing in the way of: before,
+// when it is not nil, is asked first (the start's comparison of what the
+// drive holds; at a boundary the runner asks the check the drive registered),
+// HEAD is read again to name the same branch, and then the one merge runs.
+// git judges every case it can again, and a merge it refuses changes nothing:
+// the result is declined as git-refused, with git's words bounded and
+// redacted. An error from before, or a check that refused the merge, is
+// returned as it is, with nothing run.
+func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
+	if !j.move {
+		return j.result, nil
+	}
+	behind := j.result.Commits
+	if before != nil {
+		if err := before(); err != nil {
+			return ffResult{}, err
+		}
+	}
+	ref, detached, err := ffSymbolicRef(j.root)
+	if err != nil {
+		return ffResult{}, err
+	}
+	if kind, s := ffOnBranch(ref, detached, j.branch); kind != "" {
+		return ffDeclinedAs(kind, s, nil, behind), nil
+	}
+	if _, err := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip)...); err != nil {
+		var nr *gitutil.NotRunError
+		if errors.As(err, &nr) {
+			return ffResult{}, err
+		}
+		return ffDeclinedAs(ffGitRefused, "git refused the fast-forward: "+ffWords(j.root, err.Error()), nil, behind), nil
+	}
+	now, err := gitutil.RunCappedAsStored(j.root, ffSmallRead, ffArgv(ffHead)...)
+	if err != nil {
+		return ffResult{}, fmt.Errorf("reading the checkout's HEAD after the fast-forward: %w", err)
+	}
+	if now != j.tip {
+		return ffResult{}, fmt.Errorf("the fast-forward to %s left HEAD at %s", j.tip, bounded(now, 80))
+	}
+	return ffResult{Outcome: ffMoved, From: j.head, To: j.tip, Commits: behind}, nil
+}
+
+// ffDeclinedAs is a declined result naming the first ffMaxNamed of paths in
+// order.
+func ffDeclinedAs(kind ffKind, sentence string, paths []string, behind int) ffResult {
+	named := slices.Clone(paths)
+	slices.Sort(named)
+	named = slices.Compact(named)
+	if len(named) > ffMaxNamed {
+		named = named[:ffMaxNamed]
+	}
+	return ffResult{Outcome: ffDeclined, Commits: behind, Kind: kind, Sentence: sentence, Paths: named}
+}
+
+// ffBranchName refuses a default branch name the merge's mergeOptions key
+// cannot carry, or that git could read as an option, before any command is
+// built.
+func ffBranchName(name string) error {
+	if name == "" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, ".") ||
+		strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, ".lock") ||
+		strings.Contains(name, "..") || strings.Contains(name, "@{") || strings.Contains(name, "//") {
+		return fmt.Errorf("the default branch name %q is not one the drive fast-forwards", bounded(name, 80))
+	}
+	for _, r := range name {
+		if r <= ' ' || r == 0x7f || strings.ContainsRune("=~^:?*[\\", r) || !utf8.ValidRune(r) {
+			return fmt.Errorf("the default branch name %q is not one the drive fast-forwards", bounded(name, 80))
+		}
+	}
+	return nil
+}
+
+// ffFullName reports whether s is a full object name, in lower-case hex, of
+// either object format.
+func ffFullName(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// ffHoldsCommit reports whether the repository holds tip, and as a commit: a
+// tip it does not hold yet is false with no error, the next fetch's to bring;
+// an object of another type is an error.
+func ffHoldsCommit(root, tip string) (bool, error) {
+	out, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), root, tip+"\n", ffSmallRead, ffArgv(ffObject)...)
+	if err != nil {
+		return false, fmt.Errorf("reading origin's tip in the repository: %w", err)
+	}
+	f := strings.Fields(string(out))
+	switch {
+	case len(f) == 2 && f[0] == tip && f[1] == "missing":
+		return false, nil
+	case len(f) == 3 && f[0] == tip && f[1] == "commit":
+		return true, nil
+	}
+	return false, fmt.Errorf("origin's tip %s is not a commit the repository holds (%s)", tip, bounded(string(out), 80))
+}
+
+// ffIsAncestor reports whether a is an ancestor of b, as the commits store it.
+func ffIsAncestor(root, a, b string) (bool, error) {
+	_, no, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffAncestor, a, b)...)
+	if err != nil {
+		return false, fmt.Errorf("reading whether %s is an ancestor of %s: %w", a, b, err)
+	}
+	return !no, nil
+}
+
+// ffSymbolicRef is the ref HEAD names, and detached when it names none.
+func ffSymbolicRef(root string) (ref string, detached bool, err error) {
+	out, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffSymref)...)
+	if err != nil {
+		return "", false, fmt.Errorf("reading the branch HEAD names: %w", err)
+	}
+	if none {
+		return "", true, nil
+	}
+	return strings.TrimSpace(string(out)), false, nil
+}
+
+// ffOnBranch is the kind and sentence for a HEAD that is not the default
+// branch checked out, and "" for one that is.
+func ffOnBranch(ref string, detached bool, branch string) (ffKind, string) {
+	if detached {
+		return ffDetached, "HEAD is detached"
+	}
+	if ref != "refs/heads/"+branch {
+		return ffOtherBranch, "HEAD is on " + bounded(strings.TrimPrefix(ref, "refs/heads/"), 80) + ", not " + branch
+	}
+	return "", ""
+}
+
+// ffMarkerFound is what the first marker of an operation in progress that
+// stands in the git directory says, "" when none stands.
+func ffMarkerFound(root string) (string, error) {
+	out, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffMarkers)...)
+	if err != nil {
+		return "", fmt.Errorf("naming the git directory's paths: %w", err)
+	}
+	paths := strings.Split(out, "\n")
+	if len(paths) != len(ffMarkerWhat) {
+		return "", fmt.Errorf("git named %d paths for %d markers", len(paths), len(ffMarkerWhat))
+	}
+	for i, p := range paths {
+		if !strings.HasPrefix(p, "/") {
+			return "", fmt.Errorf("git named a marker's path %q that is not absolute", bounded(p, 120))
+		}
+		if _, err := os.Lstat(p); err == nil {
+			return ffMarkerWhat[i], nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("reading %s: %w", ffMarkerWhat[i], err)
+		}
+	}
+	return "", nil
+}
+
+// ffUnmerged reports whether a status entry's columns are an unmerged pair.
+func ffUnmerged(xy string) bool {
+	switch xy {
+	case "DD", "AU", "UD", "UA", "DU", "AA", "UU":
+		return true
+	}
+	return false
+}
+
+// ffRangeRead is the range's paths: changed (modified, deleted or changed in
+// type; HEAD tracks each at that path), added (HEAD does not), and the
+// gitlinks among the changed.
+type ffRangeRead struct {
+	changed, added, gitlinks []string
+	isChanged                map[string]bool
+}
+
+func (r ffRangeRead) all() []string { return append(slices.Clone(r.changed), r.added...) }
+
+// ffReadRange lists the range from head to tip, renames as a deletion and an
+// addition. large is a listing past the range's bound.
+func ffReadRange(root, head, tip string) (ffRangeRead, bool, error) {
+	r := ffRangeRead{isChanged: map[string]bool{}}
+	out, err := gitutil.RunCappedAsStored(root, ffMaxListing, ffArgv(ffRange, head, tip)...)
+	if err != nil {
+		if strings.Contains(err.Error(), "output exceeded the") {
+			return r, true, nil
+		}
+		return r, false, fmt.Errorf("listing the paths the incoming commits change: %w", err)
+	}
+	recs := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	if out == "" {
+		recs = nil
+	}
+	if len(recs)%2 != 0 {
+		return r, false, errors.New("git's listing of the incoming commits' paths is not header and path pairs")
+	}
+	if len(recs)/2 > ffMaxRangePaths {
+		return r, true, nil
+	}
+	for i := 0; i < len(recs); i += 2 {
+		f := strings.Fields(strings.TrimPrefix(recs[i], ":"))
+		p := recs[i+1]
+		if !strings.HasPrefix(recs[i], ":") || len(f) != 5 || len(f[4]) != 1 || !ffTreePath(p) {
+			return r, false, fmt.Errorf("git's listing of the incoming commits' paths holds a row it does not document: %q", bounded(recs[i]+" "+p, 120))
+		}
+		switch f[4] {
+		case "A":
+			r.added = append(r.added, p)
+		case "M", "D", "T":
+			r.changed = append(r.changed, p)
+			r.isChanged[p] = true
+			if f[0] == "160000" {
+				r.gitlinks = append(r.gitlinks, p)
+			}
+		default:
+			return r, false, fmt.Errorf("git's listing of the incoming commits' paths holds a status %q it does not document", f[4])
+		}
+	}
+	return r, false, nil
+}
+
+// ffTreePath reports whether p is a relative path of a tree git would check
+// out: no empty, current, parent or .git component.
+func ffTreePath(p string) bool {
+	if p == "" || strings.HasPrefix(p, "/") {
+		return false
+	}
+	for _, c := range strings.Split(p, "/") {
+		if c == "" || c == "." || c == ".." || strings.EqualFold(c, ".git") {
+			return false
+		}
+	}
+	return true
+}
+
+// ffReadStatus is the checkout's tracked changes, staged and not, with every
+// content filter blanked. large is a listing past the bound.
+func ffReadStatus(root string) ([]gitutil.StatusEntry, bool, error) {
+	names, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffFilters)...)
+	if err != nil {
+		return nil, false, fmt.Errorf("reading the repository's content filters: %w", err)
+	}
+	var filters []string
+	if !none {
+		seen := map[string]bool{}
+		for _, key := range strings.Split(string(names), "\x00") {
+			first, last := strings.IndexByte(key, '.'), strings.LastIndexByte(key, '.')
+			if key == "" || last <= first {
+				continue
+			}
+			name := key[first+1 : last]
+			if strings.ContainsAny(name, "=\n\r") {
+				return nil, false, fmt.Errorf("the repository names a content filter %q git -c cannot switch off", bounded(name, 80))
+			}
+			if !seen[name] {
+				seen[name] = true
+				filters = append(filters, name)
+			}
+		}
+	}
+	out, err := gitutil.RunCappedAsStored(root, ffMaxListing, ffStatusArgv(filters)...)
+	if err != nil {
+		if strings.Contains(err.Error(), "output exceeded the") {
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("reading the checkout's changes: %w", err)
+	}
+	return gitutil.ParseStatus([]byte(out)), false, nil
+}
+
+// ffReadIndexed is the index's entries at paths, and under any of them, each
+// with its ls-files -v tag, read in batches that keep each command line short.
+func ffReadIndexed(root string, paths []string) (map[string]string, error) {
+	tags := map[string]string{}
+	for start := 0; start < len(paths); {
+		end, size := start, 0
+		for end < len(paths) && (end == start || size+len(paths[end]) < ffBatchBytes) {
+			size += len(paths[end]) + 1
+			end++
+		}
+		out, err := gitutil.RunCappedAsStored(root, ffMaxListing, ffArgv(ffIndexed, paths[start:end]...)...)
+		if err != nil {
+			return nil, fmt.Errorf("reading the index's entries at the incoming commits' paths: %w", err)
+		}
+		for _, rec := range strings.Split(out, "\x00") {
+			if rec == "" {
+				continue
+			}
+			tag, p, ok := strings.Cut(rec, " ")
+			if !ok || tag == "" || p == "" {
+				return nil, fmt.Errorf("git listed an index entry it does not document: %q", bounded(rec, 120))
+			}
+			tags[p] = tag
+		}
+		start = end
+	}
+	return tags, nil
+}
+
+// ffNonEmptyDir reports whether p stands in the working tree as a directory
+// holding anything: a submodule checked out there.
+func ffNonEmptyDir(root, p string) (bool, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return false, err
+	}
+	defer r.Close()
+	fi, err := r.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !fi.IsDir() {
+		return false, nil
+	}
+	f, err := r.Open(p)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	held, err := f.ReadDir(1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	return len(held) > 0, nil
+}
+
+// ffBlocker is the path that stands in the way of p, a path the range adds,
+// "" for none: a directory above p that stands as a file or a symbolic link
+// HEAD does not track there (one HEAD tracks there, the range removes); p
+// itself standing as anything but a directory; or p a directory holding a
+// file HEAD does not track there. Ignored files count as any other: git may
+// overwrite or remove one. On a file system that folds case, a file whose name
+// differs from p only in case stands at p.
+func ffBlocker(root, p string, tracked map[string]bool) (string, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	comps := strings.Split(p, "/")
+	for i := 1; i < len(comps); i++ {
+		d := strings.Join(comps[:i], "/")
+		fi, err := r.Lstat(d)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if fi.IsDir() {
+			continue
+		}
+		if tracked[d] {
+			return "", nil
+		}
+		return d, nil
+	}
+	fi, err := r.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !fi.IsDir() {
+		return p, nil
+	}
+	found := ""
+	err = fs.WalkDir(r.FS(), p, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && !tracked[path] {
+			found = path
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return found, nil
+}
+
+// ffWords is git's refusal as a clause: credentials scrubbed, through the
+// refusal redactor, the home redacted, masked, on one line and cut to
+// ffMaxWords bytes.
+func ffWords(root, s string) string {
+	s = termsafe.Sanitize(fsutil.RedactHome(scanner.RedactRefusal(root, gitutil.ScrubURLCredentials(s))))
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > ffMaxWords {
+		cut := ffMaxWords - len("...")
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut] + "..."
+	}
+	return s
+}
