@@ -1,0 +1,486 @@
+package loop
+
+// drain_notes.go keeps a drive's hand-back records outside the checkout
+// (spc-2611251808377435 step 3; itd-2611141610201875 decision 2). A drive's
+// drain, with its records kept outside, makes neither of the two writes a
+// hand-back makes in the checkout today: the promotion of a user moment to an
+// intent draft, and the decision_needed: marker of a trust rule. It writes one
+// note per hand-back instead, in the account's own abcd folder, keyed on the
+// repository's root commit as the worktree store is:
+// ~/.abcd.noindex/handbacks/<root-sha>/<issue>.json.
+//
+// A later `abcd drain` a person runs outside a drive takes each note in: where
+// this checkout holds the issue's record as origin's default branch does, at
+// the blob the judgement read, it makes the write the hand-back would have
+// made, and removes the note. Every move that plans clears a note the ledger
+// no longer needs.
+//
+// A note is read as untrusted. Any process of the account can write in the
+// account's home, and a note's text ends in a tracked record, so the reader
+// takes a note only through directories that are real directories of this
+// account and no other's to write (fsutil.OpenHomeDeclarationScope), from a
+// regular file of this account within maxHandBackNoteBytes, named for its
+// issue's id, of an issue id's shape, of one of the two kinds a drive writes.
+// The reason and the question are masked and bounded when written and again
+// when read. No field of a note chooses a path: the store's path is built from
+// the root commit, a full object name, and the file's from the issue id,
+// checked against issueIDRe first. A note that fails any check is left where
+// it is, named in one line, and nothing is written for it.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/core/peers"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// handBackNoteVersion is the version of the note this abcd writes and reads.
+// A note of a later version is a newer abcd's, left as it is.
+const handBackNoteVersion = 1
+
+// maxHandBackNoteBytes bounds one note. A note this abcd writes holds two
+// texts of at most maxResolutionText bytes each and a few short fields, so it
+// stays far below it; a file past it was not written by a drive.
+const maxHandBackNoteBytes = 64 << 10
+
+// maxHandBackNotes bounds the entries one read of the store takes, so a store
+// someone filled with files costs a move a bounded listing.
+const maxHandBackNotes = 1024
+
+// handBackNotesDir is the store's folder in abcd's home; the root commit's
+// folder sits beneath it.
+const handBackNotesDir = "handbacks"
+
+// handBackNoteSuffix ends every note's name: <issue>.json.
+const handBackNoteSuffix = ".json"
+
+// handBackNoteTmpPrefix begins the name of a write's temporary file
+// (fsutil.WriteFileAtomicInRoot), which a reader passes over without naming.
+const handBackNoteTmpPrefix = ".abcd-tmp-"
+
+// handBackNoteWrote is a noted route's Wrote.
+const handBackNoteWrote = "a note in the account's abcd folder; nothing in this checkout"
+
+// handBackNote is one hand-back a drive kept outside the checkout: the issue,
+// the hand-back's kind, its reason and, for a trust rule, its question,
+// whether it came from a lane or the judgement, the blob of the issue's record
+// on origin's default branch the judgement read, the commit of origin the move
+// planned from, and when it was routed.
+type handBackNote struct {
+	Version  int       `json:"version"`
+	Issue    string    `json:"issue"`
+	Kind     string    `json:"kind"`
+	Reason   string    `json:"reason"`
+	Question string    `json:"question,omitempty"`
+	From     string    `json:"from"`
+	Blob     string    `json:"judged_blob"`
+	Origin   string    `json:"origin_commit"`
+	At       time.Time `json:"at"`
+
+	// raw is the file's bytes as read, so a note is removed only while the
+	// file still holds them: a later hand-back's note written since is kept.
+	raw []byte
+}
+
+// handBackNoteKinds are the kinds a drive writes a note for: the two whose
+// route writes in the checkout.
+var handBackNoteKinds = []string{HandBackUserVisible, HandBackTrustRule}
+
+// handBackNoteFroms are where a noted hand-back may come from.
+var handBackNoteFroms = []string{"lane", DrainFromJudgement}
+
+// handBackStore is the store of one repository's notes: the account's home,
+// the store's slash path relative to it, and its tilde form for a line.
+type handBackStore struct {
+	home, rel, shown string
+}
+
+// handBackStoreOf is the store of repoRoot's notes, keyed on its root commit.
+func handBackStoreOf(repoRoot string) (handBackStore, error) {
+	home, err := abcdhome.MachineHome()
+	if err != nil || home == "" {
+		return handBackStore{}, fmt.Errorf("the account's home could not be read: %v", err)
+	}
+	sha, err := gitutil.RootCommit(repoRoot)
+	if err != nil {
+		return handBackStore{}, fmt.Errorf("the repository's root commit could not be read: %s", fsutil.RedactHome(err.Error()))
+	}
+	if !gitutil.IsFullSHA(sha) {
+		return handBackStore{}, errors.New("the repository has no root commit to key the hand-back notes on")
+	}
+	return handBackStore{home: home, rel: abcdhome.Rel(handBackNotesDir, sha), shown: abcdhome.Display(handBackNotesDir, sha)}, nil
+}
+
+// maskNoteText is a note's reason or question as it is written and as it is
+// read: trimmed, the home directory redacted, masked to one plain line
+// (control, bidi and zero-width runes, and the two Unicode line separators),
+// and cut to maxResolutionText bytes at a rune's boundary.
+func maskNoteText(s string) string {
+	s = termsafe.SanitizeLine(termsafe.Sanitize(redactHome(strings.TrimSpace(s))))
+	if len(s) <= maxResolutionText {
+		return s
+	}
+	cut := maxResolutionText
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}
+
+// noteHandBack is routeHandBack's route for a drive that keeps its records
+// outside the checkout: a hand-back of one of the two kinds whose route writes
+// in the checkout is written as one note in the account's store, replacing any
+// earlier note of the issue by rename, and routed home naming the way in.
+// Nothing in the checkout is written. Any other kind is not a note's.
+func noteHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
+	if !validIssueKey(issue) {
+		return DrainRoute{}, fmt.Errorf("a hand-back note names an issue by its id, and %s is not one", termsafe.DescribeRefused(issue))
+	}
+	if !slices.Contains(handBackNoteKinds, hb.Kind) {
+		return DrainRoute{}, fmt.Errorf("a hand-back of kind %s writes nothing in the checkout, so it is not kept as a note", termsafe.Sanitize(hb.Kind))
+	}
+	n := handBackNote{Version: handBackNoteVersion, Issue: issue, Kind: hb.Kind, Reason: maskNoteText(hb.Reason), From: from,
+		Blob: judgedBlob(repoRoot, issue, origin), At: now.UTC()}
+	if origin != nil {
+		n.Origin = origin.Commit
+	}
+	if hb.Kind == HandBackTrustRule {
+		n.Question = n.Reason
+	}
+	if why := n.invalid(issue + handBackNoteSuffix); why != "" {
+		return DrainRoute{}, fmt.Errorf("the hand-back note of %s would not be read back: %s", issue, why)
+	}
+	if err := writeHandBackNote(repoRoot, n); err != nil {
+		return DrainRoute{}, refuse(StageDrain, "", "", "keeping "+issue+"'s hand-back as a note outside the checkout failed: "+fsutil.RedactHome(err.Error()),
+			"make "+abcdhome.Display(handBackNotesDir)+" a real directory of this account's alone, then run the drive again; the hand-back is routed then")
+	}
+	at := now
+	r := DrainRoute{Issue: issue, From: from, Kind: hb.Kind, Reason: n.Reason, Route: RouteHome, Wrote: handBackNoteWrote, At: &at}
+	switch hb.Kind {
+	case HandBackUserVisible:
+		r.Home = "`abcd capture promote " + issue + "`, or the next `abcd drain` a person runs outside a drive, which takes the note in"
+	case HandBackTrustRule:
+		r.Question = n.Question
+		r.Home = "the next `abcd drain` a person runs outside a drive, which writes the note's question onto " + issue + " as its decision_needed: marker"
+	}
+	return r, nil
+}
+
+// writeHandBackNote writes n whole, by rename, as <issue>.json in the store of
+// repoRoot's notes: each directory made at abcdhome.DirMode, or found a real
+// directory no other account can write, and the file at abcdhome.FileMode.
+func writeHandBackNote(repoRoot string, n handBackNote) error {
+	s, err := handBackStoreOf(repoRoot)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(n, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if len(data) > maxHandBackNoteBytes {
+		return fmt.Errorf("the note is %d bytes, past the %d a note may hold", len(data), maxHandBackNoteBytes)
+	}
+	root, err := fsutil.EnsureHomeDeclarationScope(s.home, s.rel, abcdhome.DirMode)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return fsutil.WriteFileAtomicInRoot(root, n.Issue+handBackNoteSuffix, data, abcdhome.FileMode)
+}
+
+// invalid says why n, read from the file name, is not a note this abcd takes,
+// "" when it is one. Its texts are judged as masked: a note whose reason or
+// question the mask would change was not written by a drive.
+func (n handBackNote) invalid(name string) string {
+	switch {
+	case !validIssueKey(n.Issue):
+		return "its issue is not an issue id"
+	case name != n.Issue+handBackNoteSuffix:
+		return "its name is not its issue's id"
+	case !slices.Contains(handBackNoteKinds, n.Kind):
+		return "its kind is not one a drive keeps as a note"
+	case !slices.Contains(handBackNoteFroms, n.From):
+		return "it names no lane or judgement it came from"
+	case n.Blob != "" && !gitutil.IsFullSHA(n.Blob):
+		return "its judged blob is not an object name"
+	case n.Origin != "" && !gitutil.IsFullSHA(n.Origin):
+		return "its commit of " + claim.Remote + " is not an object name"
+	case strings.TrimSpace(n.Reason) == "" || maskNoteText(n.Reason) != n.Reason:
+		return fmt.Sprintf("its reason is not one plain line of at most %d bytes", maxResolutionText)
+	case n.Kind == HandBackTrustRule && (strings.TrimSpace(n.Question) == "" || maskNoteText(n.Question) != n.Question):
+		return fmt.Sprintf("its question is not one plain line of at most %d bytes", maxResolutionText)
+	case n.Kind != HandBackTrustRule && n.Question != "":
+		return "it holds a question, which only a trust rule's note holds"
+	}
+	return ""
+}
+
+// readHandBackNotes reads the store of repoRoot's notes: the notes it takes,
+// sorted by issue, and one line for each it left, and for a store it could not
+// read, saying why; nothing is changed. A store not made yet holds none.
+func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
+	s, err := handBackStoreOf(repoRoot)
+	if err != nil {
+		return nil, []string{"the hand-back notes kept outside this checkout were not read: " + err.Error()}
+	}
+	root, err := fsutil.OpenHomeDeclarationScope(s.home, s.rel)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, []string{"the hand-back notes in " + s.shown + " were not read, and nothing was written for any: " + fsutil.RedactHome(err.Error())}
+	}
+	defer root.Close()
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil, []string{"the hand-back notes in " + s.shown + " were not read, and nothing was written for any: " + fsutil.RedactHome(err.Error())}
+	}
+	entries, err := dir.ReadDir(maxHandBackNotes + 1)
+	dir.Close()
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, []string{"the hand-back notes in " + s.shown + " were not read, and nothing was written for any: " + fsutil.RedactHome(err.Error())}
+	}
+	if len(entries) > maxHandBackNotes {
+		left = append(left, fmt.Sprintf("%s holds more than %d entries; the first %d read are taken and the rest wait", s.shown, maxHandBackNotes, maxHandBackNotes))
+		entries = entries[:maxHandBackNotes]
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, handBackNoteTmpPrefix) {
+			continue
+		}
+		n, why := readHandBackNote(root, s, name)
+		if why != "" {
+			left = append(left, "the hand-back note "+noteName(name)+" in "+s.shown+" was left where it is, and nothing was written for it: "+why)
+			continue
+		}
+		notes = append(notes, n)
+	}
+	return notes, left
+}
+
+// noteName is a store entry's name as a line shows it: a note's own shape as
+// it is, anything else described and never quoted.
+func noteName(name string) string {
+	if stem, ok := strings.CutSuffix(name, handBackNoteSuffix); ok && validIssueKey(stem) {
+		return name
+	}
+	return termsafe.DescribeRefused(name)
+}
+
+// readHandBackNote reads and judges the entry name of s, opened as root: the
+// note, or why it is not taken.
+func readHandBackNote(root *os.Root, s handBackStore, name string) (handBackNote, string) {
+	stem, ok := strings.CutSuffix(name, handBackNoteSuffix)
+	if !ok || !validIssueKey(stem) {
+		return handBackNote{}, "its name is not an issue's id"
+	}
+	data, refusal, err := fsutil.ReadHomeDeclarationDenyingIn(root, s.home, s.rel+"/"+name, maxHandBackNoteBytes, 0)
+	switch {
+	case refusal == fsutil.DeclarationOK:
+	case refusal == fsutil.DeclarationAbsent:
+		return handBackNote{}, "it is gone"
+	case refusal == fsutil.DeclarationNotRegular:
+		return handBackNote{}, "it is not a regular file"
+	case refusal == fsutil.DeclarationWritableByOthers, refusal == fsutil.DeclarationForeignOwner:
+		return handBackNote{}, "another account owns it or can write it"
+	case errors.Is(err, fsutil.ErrTooBig):
+		return handBackNote{}, fmt.Sprintf("it is past the %d KiB a note may hold", maxHandBackNoteBytes>>10)
+	default:
+		return handBackNote{}, "it could not be read"
+	}
+	var peek struct {
+		Version int `json:"version"`
+	}
+	if json.Unmarshal(data, &peek) != nil {
+		return handBackNote{}, "it does not parse as a note"
+	}
+	if peek.Version > handBackNoteVersion {
+		return handBackNote{}, fmt.Sprintf("it is version %d, which a newer abcd wrote; this abcd reads version %d", peek.Version, handBackNoteVersion)
+	}
+	if peek.Version != handBackNoteVersion {
+		return handBackNote{}, fmt.Sprintf("it is not version %d, the one this abcd reads", handBackNoteVersion)
+	}
+	var n handBackNote
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&n); err != nil {
+		return handBackNote{}, "it does not parse as a note"
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return handBackNote{}, "it does not parse as a note"
+	}
+	if why := n.invalid(name); why != "" {
+		return handBackNote{}, why
+	}
+	n.raw = data
+	return n, ""
+}
+
+// removeHandBackNote removes n's file from the store of repoRoot's notes while
+// it still holds the bytes n was read from; a note written since is kept.
+func removeHandBackNote(repoRoot string, n handBackNote) error {
+	if !validIssueKey(n.Issue) {
+		return fmt.Errorf("a hand-back note names an issue by its id, and %s is not one", termsafe.DescribeRefused(n.Issue))
+	}
+	s, err := handBackStoreOf(repoRoot)
+	if err != nil {
+		return err
+	}
+	root, err := fsutil.OpenHomeDeclarationScope(s.home, s.rel)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	name := n.Issue + handBackNoteSuffix
+	now, refusal, _ := fsutil.ReadHomeDeclarationDenyingIn(root, s.home, s.rel+"/"+name, maxHandBackNoteBytes, 0)
+	if refusal == fsutil.DeclarationAbsent || (refusal == fsutil.DeclarationOK && !bytes.Equal(now, n.raw)) {
+		return nil
+	}
+	if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// takeInHandBackNotes takes notes in, for a move of `abcd drain` made outside
+// a drive, before it plans from origin: for each note whose issue this
+// checkout holds as origin's default branch does, at the blob the note names,
+// it makes the write routeHandBack makes (the promotion, or the marker holding
+// the note's question) and removes the note, and returns the routes it made,
+// for the move to name among its own, and the notes it kept. A note whose
+// record this checkout does not hold as origin does, or whose blob there is
+// not the one judged, is kept and nothing is written for it; with no origin
+// every note is kept. An error ends the take-in; a note taken in before it is
+// already removed.
+func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOrigin, now time.Time) (taken []DrainRoute, kept []handBackNote, err error) {
+	for i, n := range notes {
+		if origin == nil || n.Blob == "" || judgedBlob(repoRoot, n.Issue, origin) != n.Blob {
+			kept = append(kept, n)
+			continue
+		}
+		why, err := notHeldAsOrigin(repoRoot, n.Issue, origin)
+		if err != nil {
+			return taken, append(kept, notes[i:]...), err
+		}
+		if why != "" {
+			kept = append(kept, n)
+			continue
+		}
+		hb := HandBack{Kind: n.Kind, Reason: maskNoteText(n.Reason)}
+		if n.Kind == HandBackTrustRule {
+			hb.Reason = maskNoteText(n.Question)
+		}
+		r, err := routeHandBack(repoRoot, n.Issue, n.From, hb, origin, now)
+		if err != nil {
+			return taken, append(kept, notes[i:]...), err
+		}
+		if !noteWritten(repoRoot, n, hb, r) {
+			kept = append(kept, n)
+			continue
+		}
+		if err := removeHandBackNote(repoRoot, n); err != nil {
+			r.Wrote += "; the drive's note could not be removed, so the next move finds the write made and removes it then"
+		} else {
+			r.Wrote += "; taken in from the drive's note, which is removed"
+		}
+		taken = append(taken, r)
+	}
+	return taken, kept, nil
+}
+
+// noteWritten reports whether r, routed for n's hand-back hb, stands in the
+// checkout: the issue promoted into a draft, or the marker holding the
+// question written.
+func noteWritten(repoRoot string, n handBackNote, hb HandBack, r DrainRoute) bool {
+	switch n.Kind {
+	case HandBackUserVisible:
+		return r.Route == RoutePromoted && r.Draft != ""
+	case HandBackTrustRule:
+		held, err := capture.DecisionNeededHolds(repoRoot, n.Issue, hb.Reason)
+		return r.Route == RouteDecisionRecord && err == nil && held
+	}
+	return false
+}
+
+// clearHandBackNotes removes, for every move that plans, a drive's included,
+// each of notes the ledger no longer needs: its issue no longer open on
+// origin's default branch, its record's blob there no longer the one judged,
+// or plan, read from that branch, showing it promoted or marked. It returns
+// the one line the move says of them, "" when it removed none, and the notes
+// it kept. With no origin, the plan is the checkout's own ledger: a note whose
+// issue it holds no longer open, promoted or marked is removed, and the blob
+// is not judged.
+func clearHandBackNotes(repoRoot string, notes []handBackNote, plan capture.DrainPlan, origin *DrainOrigin) (line string, kept []handBackNote, err error) {
+	var recs map[string][]peers.RecordAt
+	if origin != nil {
+		if recs, err = peers.RecordsAt(repoRoot, origin.Commit); err != nil {
+			return "", notes, refuse(StageDrain, "", "", "could not read the ledger of "+origin.Ref+" to clear the drive's hand-back notes: "+fsutil.RedactHome(err.Error()),
+				"settle what it names, then run `abcd drain` again; the notes are cleared then")
+		}
+	}
+	shown := map[string]capture.DrainRule{}
+	for _, v := range plan.Dispositions {
+		if v.Rule == capture.RulePromoted || v.Rule == capture.RuleDecisionNeeded {
+			shown[v.ID] = v.Rule
+		}
+	}
+	var gone []string
+	for _, n := range notes {
+		why := ""
+		if origin != nil {
+			rs := recs[n.Issue]
+			switch {
+			case len(rs) != 1 || rs[0].Folder != string(capture.StateOpen):
+				why = "no longer open on " + origin.Ref
+			case rs[0].Blob != n.Blob:
+				why = "its record on " + origin.Ref + " changed since it was judged"
+			}
+		} else if _, open := plan.OpenIssue(n.Issue); !open {
+			why = "no longer open here"
+		}
+		if why == "" {
+			switch shown[n.Issue] {
+			case capture.RulePromoted:
+				why = "already promoted"
+			case capture.RuleDecisionNeeded:
+				why = "already marked decision_needed:"
+			}
+		}
+		if why == "" {
+			kept = append(kept, n)
+			continue
+		}
+		if err := removeHandBackNote(repoRoot, n); err != nil {
+			kept = append(kept, n)
+			continue
+		}
+		gone = append(gone, n.Issue+" ("+why+")")
+	}
+	if len(gone) == 0 {
+		return "", kept, nil
+	}
+	noun := "notes"
+	if len(gone) == 1 {
+		noun = "note"
+	}
+	return fmt.Sprintf("removed %d hand-back %s the ledger no longer needs: %s", len(gone), noun, strings.Join(gone, ", ")), kept, nil
+}
