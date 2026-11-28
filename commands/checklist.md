@@ -47,16 +47,23 @@ after: `set` and `show` take it. The item is `working`, or `waiting` when
 `--waits-on` names what it waits on: a record id, `pr:<number>`,
 `person:<role>` or `slot:<kind>`. `--next-look` is when to look again, an
 RFC 3339 timestamp, and `--promise "<trigger> => <act>"` records what you
-promise to do when something happens, split at the first `=>`. The title is
-one line of at most 200 characters.
+promise to do when something happens, split at the first `=>`.
+`--owner-ref <ref>` names the work the item is about, once per reference:
+`branch:<name>`, `pr:<number>` or a record id; a repeat is kept once. The
+title is one line of at most 200 characters.
 
-## Change an item's state
+## Change an item
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" checklist set regenerate-the-cli-reference --state done --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" checklist set regenerate-the-cli-reference --owner-ref branch:regen-cli-ref --json
 ```
 
-The states are `working`, `waiting`, `done` and `dropped`.
+`--state` sets the state: `working`, `waiting`, `done` or `dropped`.
+`--owner-ref` adds a reference after the ones the item holds, once per
+reference, a repeat kept once; `--clear-owner-refs` empties the list first,
+so with `--owner-ref` it replaces the list. Name at least one of the three;
+what you do not name stays as it was.
 
 ## Show one item
 
@@ -79,8 +86,11 @@ is the `text` field.
 Every write validates the whole checklist against its schema and scans every
 field for secrets before anything is written. A refusal names the field and
 the rule or the pattern kind, never the value, exits 2, and leaves both files
-as they were. Never paste a credential into the checklist: an item that needs
-one names its kind, scope and expiry only. An unknown id, an unknown state, a
+as they were. Never paste a credential into the checklist. The schema can
+name one an item needs by its kind, scope and expiry only, but no verb writes
+that field yet: it is schema-only until one does (dcn-2611281556487425). An
+unknown id, an unknown state, a reference that is not `branch:<name>`,
+`pr:<number>` or a record id, a `set` that names nothing to change, a
 `--promise` without `=>`, no local tier and no checkout are refused the same
 way. Relay the refusal to the user as it is.
 
@@ -102,14 +112,15 @@ trigger to `.abcd/.work.local/checklist.events.jsonl`, beside the list; leave
 that file to the hook. It never holds up the compaction: a compaction it could
 not record goes ahead, with one line on stderr saying so.
 
-Name the work an item is about in its owner_refs: a branch as
-`branch:<name>`, a pull request as `pr:<number>`, a reservation by its record
-id. When a turn ends with a branch or reservation of this session's that no
+Name the work an item is about in its owner_refs, with `--owner-ref` on
+`add` or `set`: a branch as `branch:<name>`, a pull request as
+`pr:<number>`, a reservation by its record id. When a turn ends with a branch or reservation of this session's that no
 item names, or one that moved after the list was last written, the list is
 behind: while the person is away the stop is blocked once per consecutive
 set naming them, and
 while they are present the next prompt carries the same note. Bring the list
-up to date with `add` or `set` when it does.
+up to date when it does, naming each reference the note lists with
+`--owner-ref` on `add` or `set`.
 
 The hooks read the list within their own deadlines: finding the checkout, the
 read's check that git does not track the list, and the secret scanner's
@@ -156,7 +167,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd checklist render`.
   - What usually follows:
     - `abcd checklist set <id> --state <state>`, to move an item on.
-- `abcd checklist set <id> --state <state> [flags]`
+- `abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]`
   - An example call is `abcd checklist set regenerate-the-cli-reference --state done`.
   - What usually follows:
     - `abcd checklist`, to see the checklist with the item moved.
