@@ -301,42 +301,79 @@ func readGrowth(units int, build func(units int) func()) float64 {
 }
 
 // timeRead collects the garbage the input's making left, then times one read
-// by the CPU time spent running it, with the reading goroutine held to its
-// thread. The wall clock also counts the time the thread waits while other
-// processes run: on a shared runner that wait is unbounded and changes from
-// read to read, and it deflated the control's ratio three times, to 9.9, 9.8
-// and 7.8 (iss-2611281513114584). CPU time leaves the wait out, so the load
-// beside the test no longer enters the ratio; what is left, a busy sibling
-// core or a cold cache, slows a read by a bounded factor, which the median of
-// the rounds absorbs. The noise tests replace it with a simulated machine
-// through growthOn.
+// by the CPU time spent running it. The wall clock also counts the time the
+// thread waits while other processes run: on a shared runner that wait is
+// unbounded and changes from read to read, and it deflated the control's
+// ratio three times, to 9.9, 9.8 and 7.8 (iss-2611281513114584). CPU time
+// leaves the wait out, so the load beside the test no longer enters the
+// ratio; what is left, a busy sibling core or a cold cache, slows a read by a
+// bounded factor, which the median of the rounds absorbs. A read that takes
+// less than readFloor of CPU is repeated until the repetitions together reach
+// it, and their time divided among them: a CPU clock moves in steps, and a
+// read shorter than a step, timed once, could read as nothing and make its
+// round's ratio whatever the other read took over a nanosecond. The noise
+// tests replace it with a simulated machine through growthOn.
 var timeRead = func(read func()) time.Duration {
 	runtime.GC()
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
 	start := cpuTime()
-	read()
-	return cpuTime() - start
+	for n := 1; ; n++ {
+		read()
+		if took := cpuTime() - start; took >= readFloor {
+			return took / time.Duration(n)
+		}
+	}
 }
 
-// cpuTime is the user and system CPU time cpuWho has used.
-func cpuTime() time.Duration {
+// readFloor is the least CPU time timeRead measures a read over, several
+// times the 4ms tick of a kernel at 250Hz, so a clock's step is a small
+// part of what it reads.
+const readFloor = 10 * time.Millisecond
+
+// cpuTime is the user and system CPU time the process has used. It is the
+// whole process's clock, the collector's work in it, on every platform: Linux
+// reads one thread's time without the slice it is running, so a read shorter
+// than a scheduler tick could read as nothing, while the process's time takes
+// that slice in. The coarse-clock test replaces it.
+var cpuTime = func() time.Duration {
 	var ru syscall.Rusage
-	if err := syscall.Getrusage(cpuWho, &ru); err != nil {
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
 		panic(err)
 	}
 	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
 
-// TestAReadIsNotChargedTheTimeItIsNotRunning: timeRead charges a read for
-// the work it does, not for the time its thread waits. A read that sleeps
-// stands in for one descheduled while other processes run, which on a shared
-// runner deflated the control's ratio three times (iss-2611281513114584); the
-// wall clock charges it the whole sleep.
+// TestAReadIsNotChargedTheTimeItIsNotRunning: the clock a read is timed by
+// counts the work done, not the time the process waits. A sleep stands in
+// for a read descheduled while other processes run, which on a shared runner
+// deflated the control's ratio three times (iss-2611281513114584); the wall
+// clock counts the whole sleep.
 func TestAReadIsNotChargedTheTimeItIsNotRunning(t *testing.T) {
 	const sleep = 200 * time.Millisecond
-	if took := timeRead(func() { time.Sleep(sleep) }); took > sleep/10 {
-		t.Fatalf("a read that slept %v was charged %v, want under %v", sleep, took, sleep/10)
+	start := cpuTime()
+	time.Sleep(sleep)
+	if took := cpuTime() - start; took > sleep/10 {
+		t.Fatalf("a sleep of %v was counted as %v, want under %v", sleep, took, sleep/10)
+	}
+}
+
+// TestAReadShorterThanTheClocksTickIsJudgedByItsGrowth: on a clock that
+// moves only in ticks of 4ms, as a CPU clock read between a scheduler's
+// ticks does, a read of 100 microseconds a unit is still judged by its
+// growth, linear under quadraticGrowth and quadratic over it. Timed once, a
+// read under a tick reads as no time at all and every ratio is one.
+func TestAReadShorterThanTheClocksTickIsJudgedByItsGrowth(t *testing.T) {
+	saved := cpuTime
+	defer func() { cpuTime = saved }()
+	const tick = 4 * time.Millisecond
+	var spent time.Duration
+	cpuTime = func() time.Duration { return spent / tick * tick }
+	for _, c := range growthCases {
+		growth := readGrowth(1, func(units int) func() {
+			return func() { spent += time.Duration(c.work(units) * float64(100*time.Microsecond)) }
+		})
+		if c.quadratic && growth <= quadraticGrowth || !c.quadratic && growth > quadraticGrowth {
+			t.Errorf("%s: a read under a tick grew %.1f", c.name, growth)
+		}
 	}
 }
 
