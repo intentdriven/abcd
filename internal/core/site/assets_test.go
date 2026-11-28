@@ -1018,7 +1018,7 @@ func TestAssetsImageReferenceWithWhitespaceIsRefused(t *testing.T) {
 		}
 		out, err := r.RenderBlocks("docs/explanation/page.md", Blocks(md, 1))
 		if md == plain {
-			if err != nil || len(rendered) != 1 || !strings.Contains(out, `class="svgasset x-card"`) {
+			if err != nil || len(rendered) != 1 || !strings.Contains(out, `class="svgasset svgasset-x-card"`) {
 				t.Errorf("%q: the plain reference did not render through the same path (err %v):\n%s", md, err, out)
 			}
 			continue
@@ -1054,7 +1054,7 @@ func TestAssetsAllowOnlyAPlainNameInTheClass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a drawing with a plain name was refused: %v", err)
 	}
-	if !strings.HasPrefix(out, `<span class="svgasset Plain-name_2" `) {
+	if !strings.HasPrefix(out, `<span class="svgasset svgasset-Plain-name_2" `) {
 		t.Errorf("the wrapper does not carry the plain name as its class:\n%s", out)
 	}
 }
@@ -1109,5 +1109,37 @@ func TestAssetsReadPointingValuesAsWritten(t *testing.T) {
 				t.Errorf("the page's reader refused the unpadded twin: %v\n%s", err, out)
 			}
 		})
+	}
+}
+
+// TestAssetsGiveTheNameAClassOfItsOwn pins that an inlined drawing's file name
+// reaches its wrapper only as a prefixed class, svgasset-<name>, so a drawing
+// named after a class the site already uses (tabs, bwrap) carries that class
+// in no bare form, and the page's reader reads the wrapper's two classes.
+func TestAssetsGiveTheNameAClassOfItsOwn(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, stem := range []string{"tabs", "bwrap"} {
+		root := assetFixture(t, map[string]string{"docs/assets/img/" + stem + ".svg": svg})
+		pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+		out, err := pipe.render("docs/explanation", "../assets/img/"+stem+".svg", "The brief", at)
+		if err != nil {
+			t.Fatalf("%s: a drawing was refused: %v", stem, err)
+		}
+		doc, err := parseHTML("index.html", page(out))
+		if err != nil {
+			t.Fatalf("%s: the page's reader refused the inlined drawing: %v\n%s", stem, err, out)
+		}
+		wrapper := findElement(doc, func(n *htmlNode) bool { return n.Name == "span" && n.HasClass("svgasset") })
+		if wrapper == nil {
+			t.Fatalf("%s: no svgasset wrapper:\n%s", stem, out)
+		}
+		if got := strings.Join(wrapper.Classes(), " "); got != "svgasset svgasset-"+stem {
+			t.Errorf("%s: the wrapper's classes are %q, want %q:\n%s", stem, got, "svgasset svgasset-"+stem, out)
+		}
 	}
 }

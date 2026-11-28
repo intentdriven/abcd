@@ -782,7 +782,9 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 		if alt == "" {
 			a11y = ` aria-hidden="true"`
 		}
-		return `<span class="svgasset ` + escapeAttr(stem) + `" data-asset="` + escapeAttr(rel) + `"` + a11y + `>` + svg + `</span>`, nil
+		// The name is written as a class of its own, svgasset-<name>, so it
+		// never carries a class the site gives any other element.
+		return `<span class="svgasset svgasset-` + escapeAttr(stem) + `" data-asset="` + escapeAttr(rel) + `"` + a11y + `>` + svg + `</span>`, nil
 	}
 
 	dst := assetOutDir + "/" + name
