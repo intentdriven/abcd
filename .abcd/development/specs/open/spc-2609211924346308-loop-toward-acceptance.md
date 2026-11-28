@@ -86,14 +86,16 @@ The spec stays open until every criterion has landed.
 - **Not built: criterion 4**, the hand verification.
 - **Landed: criterion 5.** An audit return the loop reads but cannot take as a
   verdict its request issued is refused, records no verdict, starts no fix
-  round and counts against nothing; a hand-in of it writes one line in the run's record,
-  at the `audit-inconclusive` stage, naming the lane, the round and the
-  return's path and sha256 with at most 200 bytes of the reason, once per lane
-  and round whatever return is handed in, and `implement record`
-  renders it (`internal/core/implement/loop/validate.go`, `noteInconclusive`;
-  decision dcn-2611281151468718). A return a step finds standing writes no line,
-  since a runner may still be writing it, and neither does a return refused at
-the read (past the 256 KiB cap, or not a regular file), which is named in its
-refusal alone. The brief chapter's sentence that such
+  round and counts against nothing. Handed in finished, by `implement receipt`
+  or by a drive's runner, it writes one line in the run's record at the
+  `audit-inconclusive` stage, naming the lane, the round and the return's path
+  and sha256 with at most 200 bytes of the reason, once per lane and round
+  whatever return is handed in, and `implement record` renders it
+  (`internal/core/implement/loop/validate.go`, `noteInconclusive`; decision
+  dcn-2611281151468718). A return the loop takes up itself writes no line,
+  since its agent may still be writing it: a step's standing read, and the
+  collection a stop or a take-over makes (`collectArrived`). Neither does a
+  return refused at the read (past the 256 KiB cap, or not a regular file),
+  which is named in its refusal alone. The brief chapter's sentence that such
   a return "records nothing" (`04-surfaces/34-build.md`) waits on a footprint
   another run held when this landed.
