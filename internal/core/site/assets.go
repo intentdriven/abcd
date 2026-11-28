@@ -165,6 +165,10 @@ func attrsSeparated(raw string) bool {
 // the plain spelling; the page's reader bounds a reference's length.
 var zeroPaddedCharRefRe = regexp.MustCompile(`&#[xX]?0[0-9a-fA-F]*;`)
 
+// plainClassRe is the name an inlined drawing's file may carry, since the
+// name becomes the wrapper's class.
+var plainClassRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 // isXMLSpace reports whether a byte is XML whitespace.
 func isXMLSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
@@ -740,6 +744,12 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 		}
 		svg := hideRootDrawing(stripRootSize(string(data)))
 		stem := strings.TrimSuffix(name, ".svg")
+		// The file name becomes the wrapper's class, so it is held to a plain
+		// name: ASCII letters, digits, hyphens and underscores.
+		if !plainClassRe.MatchString(stem) {
+			return "", fmt.Errorf("%s:%d: %s: the file name %s becomes the drawing's class, so it is held to ASCII letters, digits, hyphens and underscores",
+				at.Path, at.Line, rel, quote(clip(stem)))
+		}
 		// The wrapper is the picture, named by the page's alt as an <img> is,
 		// so the site and the forge name it alike; the drawing inside says
 		// nothing of its own. An empty alt is a decorative picture, hidden

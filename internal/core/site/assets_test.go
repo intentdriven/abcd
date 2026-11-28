@@ -978,3 +978,83 @@ func TestAssetsRefuseADrawingWithNoRoot(t *testing.T) {
 		})
 	}
 }
+
+// TestAssetsImageReferenceWithWhitespaceIsRefused traces an image reference
+// whose file name carries whitespace from a docs page to the asset pipe. The
+// page's image syntax refuses a destination holding a space or a tab, in the
+// angle-bracket form too, and the path check refuses a control character, so
+// each such reference is refused and none reaches the inlined drawing.
+func TestAssetsImageReferenceWithWhitespaceIsRefused(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>`
+	files := map[string]string{}
+	for _, name := range []string{"x-card", "x card", "x\tcard", "x\ncard", "x\fcard", "x\rcard"} {
+		files["docs/assets/img/"+name+".svg"] = svg
+	}
+	root := assetFixture(t, files)
+	pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+	// The plain reference is the control: the same path renders it.
+	const plain = "![a](../assets/img/x-card.svg)"
+	for _, md := range []string{
+		plain,
+		"![a](../assets/img/x card.svg)",
+		"![a](<../assets/img/x card.svg>)",
+		"![a](../assets/img/x\tcard.svg)",
+		"![a](<../assets/img/x\tcard.svg>)",
+		"![a](../assets/img/x\ncard.svg)",
+		"![a](../assets/img/x\fcard.svg)",
+		"![a](../assets/img/x\rcard.svg)",
+	} {
+		var rendered []string
+		r := &Renderer{
+			UI: UI{Copy: "copy", Copied: "copied"},
+			Image: func(src, alt string, at Source) (string, error) {
+				out, err := pipe.render("docs/explanation", src, alt, at)
+				if err == nil {
+					rendered = append(rendered, out)
+				}
+				return out, err
+			},
+			Link: func(href string, _ Source) string { return href },
+		}
+		out, err := r.RenderBlocks("docs/explanation/page.md", Blocks(md, 1))
+		if md == plain {
+			if err != nil || len(rendered) != 1 || !strings.Contains(out, `class="svgasset x-card"`) {
+				t.Errorf("%q: the plain reference did not render through the same path (err %v):\n%s", md, err, out)
+			}
+			continue
+		}
+		if err == nil || len(rendered) != 0 {
+			t.Errorf("%q: an image whose file name carries whitespace was rendered (err %v):\n%s", md, err, out)
+		}
+	}
+}
+
+// TestAssetsAllowOnlyAPlainNameInTheClass pins that an inlined drawing's
+// wrapper takes its file name as a class only when the name is plain ASCII
+// letters, digits, hyphens and underscores; any other name is refused at the
+// asset, naming it, and a plain name is inlined with that class.
+func TestAssetsAllowOnlyAPlainNameInTheClass(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>`
+	at := Source{Path: "p.md", Line: 1}
+	for _, name := range []string{"x card", "x card", "x.card", "x%20card", "é"} {
+		rel := "docs/assets/img/" + name + ".svg"
+		root := assetFixture(t, map[string]string{rel: svg})
+		pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+		out, err := pipe.render("docs/explanation", "../assets/img/"+name+".svg", "The brief", at)
+		if err == nil {
+			t.Errorf("%q: a drawing whose name is not plain was inlined with it as a class:\n%s", name, out)
+		} else if !strings.Contains(err.Error(), rel) {
+			t.Errorf("%q: the refusal does not name the asset: %v", name, err)
+		}
+	}
+
+	root := assetFixture(t, map[string]string{"docs/assets/img/Plain-name_2.svg": svg})
+	pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+	out, err := pipe.render("docs/explanation", "../assets/img/Plain-name_2.svg", "The brief", at)
+	if err != nil {
+		t.Fatalf("a drawing with a plain name was refused: %v", err)
+	}
+	if !strings.HasPrefix(out, `<span class="svgasset Plain-name_2" `) {
+		t.Errorf("the wrapper does not carry the plain name as its class:\n%s", out)
+	}
+}
