@@ -1218,3 +1218,61 @@ func TestAssetsAllowOnlyAFragmentInAURLValue(t *testing.T) {
 		})
 	}
 }
+
+// TestAssetsAllowNoQuoteInAValue pins that an inlined drawing's allowlisted
+// attribute values, aria-* aside, carry no quotation mark, written or as a
+// character reference: one that does is refused at the asset, naming the asset
+// and the attribute, and its unquoted twin is inlined and read back by the
+// page's reader. An aria-label is text, so a quote there is left as it is.
+func TestAssetsAllowNoQuoteInAValue(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	drawing := func(attr, value string) string {
+		return `<svg ` + ns + `><defs><mask id="m1"><rect width="2" height="2"/></mask></defs>` +
+			`<rect width="2" height="2" ` + attr + `="` + value + `"/></svg>`
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, attr, bad, twin string }{
+		{"a quoted address in image-set", "mask", "image-set('https://example.invalid/x.png' 1x)", "url(#m1)"},
+		{"a double-quoted value", "font-family", "&quot;Inter&quot;, sans-serif", "Inter, sans-serif"},
+		{"a character-referenced single quote", "fill", "&#39;x&#39;", "#000"},
+		{"a hexadecimal-referenced double quote", "stroke", "&#x22;x&#x22;", "#000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": drawing(tc.attr, tc.bad)})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing with %s=%q was inlined:\n%s", tc.attr, tc.bad, out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.attr) {
+				t.Errorf("the refusal names neither the asset nor %s: %v", tc.attr, err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": drawing(tc.attr, tc.twin)})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the unquoted twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the unquoted twin: %v\n%s", err, out)
+			}
+		})
+	}
+
+	t.Run("an aria-label holding a quote", func(t *testing.T) {
+		svg := `<svg ` + ns + ` aria-label="the &quot;brief&quot; and it&#39;s plan"><rect width="2" height="2"/></svg>`
+		root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": svg})
+		pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+		out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+		if err != nil {
+			t.Fatalf("an aria-label holding a quote was refused: %v", err)
+		}
+		if _, err := parseHTML("index.html", page(out)); err != nil {
+			t.Errorf("the page's reader refused the drawing: %v\n%s", err, out)
+		}
+	})
+}

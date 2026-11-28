@@ -619,10 +619,15 @@ func paddedValue(v string) bool {
 // one of its own definitions, written url(#id).
 var urlFragmentRe = regexp.MustCompile(`^url\(#[A-Za-z0-9_-]+\)`)
 
-// checkURLValue holds an attribute value's url() references to url(#id). The
-// value is read without regard to case, and a backslash is refused outright,
-// so every url() a browser would read in it is one this check reads.
+// checkURLValue holds an allowlisted attribute value to what a drawing writes:
+// no quotation mark, as written or as a character reference (the value is the
+// decoded one), no backslash, and no url() but url(#id). The value is read
+// without regard to case, so every url() a browser would read in it is one
+// this check reads.
 func checkURLValue(v, attr, element string, bad func(string, ...any) error) error {
+	if strings.ContainsAny(v, `"'`) {
+		return bad("writes a quotation mark in the value of %s on <%s>; a drawing's values carry none", attr, element)
+	}
 	if strings.Contains(v, `\`) {
 		return bad("writes a backslash in the value of %s on <%s>; a drawing's values carry no escape", attr, element)
 	}
