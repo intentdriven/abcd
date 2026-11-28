@@ -1158,6 +1158,27 @@ drain, and the dry run, once the ledger they read carries it, flag it by the rul
 question as its reason. Once the decision record is written, take the
 `decision_needed:` line out of the issue; the next drain judges it afresh.
 
+A drive (`--drive`) writes neither the promotion nor the marker in the
+checkout. It keeps each such hand-back as a note in the account's own abcd
+folder, `~/.abcd.noindex/handbacks/<root-sha>/<iss-N>.json`, keyed on the
+repository's root commit (mode 0600 in folders of mode 0700, written whole by
+rename), and routes it `home`, its `wrote` saying the note was kept and nothing
+in this checkout was written; the tombstone still publishes it on origin. The
+next `abcd drain` you run without `--drive` takes each note in before it judges
+or opens anything: where this checkout holds the issue's record as origin's
+default branch does, at the blob the judgement read, it makes the promotion or
+writes the marker with the note's question, names it under "taken in from the
+notes a drive kept outside this checkout" (and among `routed` in `--json`),
+and removes the note; any other note is kept. `abcd capture promote <iss-N>`
+promotes one by hand. Every move that plans, a drive's included, removes a note
+whose issue is no longer open on origin's default branch, whose record there
+changed, or which origin shows promoted or marked, in one line of `next`. A
+note that is not a regular file of this account within 64 KiB, that is not
+named for its issue's id, that does not parse, or that is of a newer version
+or another kind is left where it is and named on stderr, and nothing is
+written for it. A take-in that fails is said in `next` and never refuses the
+move.
+
 ### The run's payload
 
 `state` is the drain's state file; `started` is `true` when this move began a

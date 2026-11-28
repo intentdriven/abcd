@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -643,6 +644,9 @@ func TestANoteOfAForgeSizedReasonIsKeptWhereverTheCutLands(t *testing.T) {
 		"inside a rune after a space":    strings.Repeat("a", 4094) + " é" + tail,
 		"on a tab the mask makes space":  strings.Repeat("a", 4095) + "\tb" + tail,
 		"on a no-break space, then more": strings.Repeat("a", 4094) + " " + tail,
+		// The home is followed by more text, so the first pass leaves it, and
+		// the cut then ends the text on it.
+		"on the home directory, at the cut": strings.Repeat("a", 4096-len(home)-1) + " " + home + "zzz" + tail,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: reason}, origin, noteClock); err != nil {
@@ -834,6 +838,9 @@ func TestANilOriginClearsNothing(t *testing.T) {
 	if len(kept) != 1 || !strings.Contains(line, "not cleared") || !strings.Contains(line, "origin") || strings.Contains(line, "\n") {
 		t.Fatalf("nothing is cleared, and one line says why: %q %+v", line, kept)
 	}
+	if !strings.Contains(line, "the 1 hand-back note kept outside this checkout was not cleared") || !strings.Contains(line, "judge it by") {
+		t.Fatalf("one note is named in the singular: %q", line)
+	}
 	if _, err := os.Lstat(notePathOf(t, home, repo, secondIssue)); err != nil {
 		t.Fatalf("the note is kept: %v", err)
 	}
@@ -852,4 +859,263 @@ func TestClearingRemovesANoteOriginShowsMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCleared(t, repo, home, secondIssue, "already marked decision_needed:")
+}
+
+// driveJudgedYes makes a drive's first move over repo, which asks the
+// judgement over the documentation issue, and answers it yes as kind, with
+// the drive's records kept outside the checkout; it returns the answered move.
+func driveJudgedYes(t *testing.T, repo *gittest.Repo, kind, reason string) DrainResult {
+	t.Helper()
+	first, err := Drain(repo.Root(), Options{}, DrainOptions{RecordsOutside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Judging == nil || first.Judging.Issue != secondIssue {
+		t.Fatalf("the drive's move asks over %s: %+v", secondIssue, first.Judging)
+	}
+	path := writeAnswer(t, repo, first.Judging, judgementAnswer(first.Judging, JudgementYes, kind, reason))
+	next, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path, RecordsOutside: true})
+	if err != nil {
+		t.Fatalf("the drive's yes: %v", err)
+	}
+	return next
+}
+
+// TestADrivesJudgementKeepsItsUserMomentAsANote: a drive's move, its records
+// kept outside, routes a yes of kind user-visible home as a note, writes no
+// draft and no related_intents in the checkout, and still publishes the
+// hand-back on origin.
+func TestADrivesJudgementKeepsItsUserMomentAsANote(t *testing.T) {
+	repo, bare, home, _ := notesRepo(t)
+	before := checkoutSnapshot(t, repo.Root())
+	next := driveJudgedYes(t, repo, HandBackUserVisible, "the page gains a flag users read")
+	r := routeOf(t, next.Routed, secondIssue)
+	if r.Route != RouteHome || r.Draft != "" || !strings.HasPrefix(r.Wrote, handBackNoteWrote) || !strings.Contains(r.Wrote, "marking it handed back as user-visible") {
+		t.Fatalf("the yes is routed home as a note, its hand-back published: %+v", r)
+	}
+	if m := noteFields(t, notePathOf(t, home, repo, secondIssue)); m["kind"] != HandBackUserVisible || m["from"] != DrainFromJudgement {
+		t.Fatalf("the note is the judgement's user moment: %v", m)
+	}
+	if kind, blob := tombstoneTrailers(t, bare, secondIssue); kind != HandBackUserVisible || blob != originBlob(t, bare, secondIssue) {
+		t.Fatalf("the tombstone names %q over %q; want user-visible over origin's record", kind, blob)
+	}
+	if after := checkoutSnapshot(t, repo.Root()); after != before {
+		t.Fatalf("the drive wrote in the checkout:\nbefore %s\nafter %s", before, after)
+	}
+}
+
+// TestADrivesLaneKeepsItsTrustRuleAsANote: a lane's trust-rule hand-back, read
+// by a drive's move, is a note holding its question, and the checkout's record
+// carries no decision_needed: marker.
+func TestADrivesLaneKeepsItsTrustRuleAsANote(t *testing.T) {
+	repo, _, home, _ := notesRepo(t)
+	before := checkoutSnapshot(t, repo.Root())
+	first := drainToLane(t, repo, Options{}, DrainOptions{RecordsOutside: true})
+	if first.Start == nil || first.Lane == nil || first.Lane.Issue != secondIssue {
+		t.Fatalf("the drive opens the documentation issue's lane: %+v", first)
+	}
+	handBackLaneOf(t, repo, first.Start.RunID, Options{}, LaneHandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"})
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{RecordsOutside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := routeOf(t, res.Routed, secondIssue); r.Route != RouteHome || r.Question != "may the page name a token?" || !strings.HasPrefix(r.Wrote, handBackNoteWrote) {
+		t.Fatalf("the lane's hand-back is routed home as a note: %+v", r)
+	}
+	if m := noteFields(t, notePathOf(t, home, repo, secondIssue)); m["question"] != "may the page name a token?" || m["from"] != "lane" {
+		t.Fatalf("the note holds the lane's question: %v", m)
+	}
+	if iss := openIssueOf(t, repo.Root(), secondIssue); iss.DecisionNeeded != "" {
+		t.Fatalf("the checkout's record carries a marker: %q", iss.DecisionNeeded)
+	}
+	if after := checkoutSnapshot(t, repo.Root()); after != before {
+		t.Fatalf("the drive wrote in the checkout:\nbefore %s\nafter %s", before, after)
+	}
+}
+
+// TestTheNextDrainAPersonRunsTakesTheDrivesNoteIn: a move made without the
+// option takes the drive's note in before anything else: the promotion is
+// made, named among the move's routes and taken in, and the note is removed.
+func TestTheNextDrainAPersonRunsTakesTheDrivesNoteIn(t *testing.T) {
+	repo, _, home, _ := notesRepo(t)
+	driveJudgedYes(t, repo, HandBackUserVisible, "the page gains a flag users read")
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.TakenIn) != 1 || res.TakenIn[0].Issue != secondIssue || res.TakenIn[0].Route != RoutePromoted || res.TakenIn[0].Draft == "" {
+		t.Fatalf("the note is taken in as a promotion: %+v", res.TakenIn)
+	}
+	if r := routeOf(t, res.Routed, secondIssue); r.Draft != res.TakenIn[0].Draft || !strings.Contains(r.Wrote, "taken in from the drive's note") {
+		t.Fatalf("the move names the promotion among its routes: %+v", r)
+	}
+	if iss := openIssueOf(t, repo.Root(), secondIssue); !slices.Contains(iss.RelatedIntents, res.TakenIn[0].Draft) {
+		t.Fatalf("the issue names the draft: %v", iss.RelatedIntents)
+	}
+	if _, err := os.Lstat(notePathOf(t, home, repo, secondIssue)); !os.IsNotExist(err) {
+		t.Fatalf("the note is removed: %v", err)
+	}
+}
+
+// TestADrivesMoveClearsANoteTheLedgerNoLongerNeeds: a drive's own move, which
+// takes nothing in, still removes a note whose issue is resolved on origin, in
+// one line of its next step.
+func TestADrivesMoveClearsANoteTheLedgerNoLongerNeeds(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	rec := noteRecordOf(t, repo.Root(), secondIssue)
+	if err := os.MkdirAll(filepath.Join(repo.Root(), ".abcd", "work", "issues", "resolved"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo.Git("mv", rec, filepath.Join(repo.Root(), ".abcd", "work", "issues", "resolved", filepath.Base(rec)))
+	pushed(t, repo, "resolve the second issue")
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{RecordsOutside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Next, "removed 1 hand-back note the ledger no longer needs: "+secondIssue) || len(res.TakenIn) != 0 {
+		t.Fatalf("the drive's move clears the note in one line: %q", res.Next)
+	}
+	if _, err := os.Lstat(notePathOf(t, home, repo, secondIssue)); !os.IsNotExist(err) {
+		t.Fatalf("the note is removed: %v", err)
+	}
+}
+
+// TestAMoveNamesANoteItLeavesForStderr: an entry of the store that is not a
+// note is left where it is, and the move hands its line to the front door for
+// stderr rather than its next step.
+func TestAMoveNamesANoteItLeavesForStderr(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	junk := filepath.Join(storeDir(t, home, repo), eligibleIssue+".json")
+	if err := os.WriteFile(junk, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{RecordsOutside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.NotesLeft) != 1 || !strings.Contains(res.NotesLeft[0], eligibleIssue+".json") || !strings.Contains(res.NotesLeft[0], "left where it is") ||
+		strings.Contains(res.Next, "left where it is") {
+		t.Fatalf("the entry is named once, for stderr: %q next %q", res.NotesLeft, res.Next)
+	}
+	if _, err := os.Lstat(junk); err != nil {
+		t.Fatalf("the entry is left where it is: %v", err)
+	}
+}
+
+// TestATakeInThatFailsIsSaidAndTheMoveGoesOn: a promotion the take-in cannot
+// make does not refuse the person's move: the move says so, keeps the notes,
+// and goes on to plan.
+func TestATakeInThatFailsIsSaidAndTheMoveGoesOn(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	drafts := filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts")
+	if err := os.RemoveAll(drafts); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(drafts), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(drafts, []byte("not a folder\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{})
+	if err != nil {
+		t.Fatalf("a take-in that fails refuses the move: %v", err)
+	}
+	if len(res.TakenIn) != 0 || !strings.Contains(res.Next, "taking in the hand-back notes kept outside this checkout stopped") || strings.Contains(res.Next, home) {
+		t.Fatalf("the move says the take-in stopped: %q", res.Next)
+	}
+	if res.Judging == nil {
+		t.Fatalf("the move goes on to plan and ask: %+v", res)
+	}
+	if _, err := os.Lstat(notePathOf(t, home, repo, secondIssue)); err != nil {
+		t.Fatalf("the note is kept: %v", err)
+	}
+}
+
+// TestANoViewLineIsSaidOnceADrain: in a checkout with no remote named origin,
+// where no note can be judged, the move that begins the drain says so in one
+// line, with one note named in the singular, and a later move of that drain
+// does not say it again.
+func TestANoViewLineIsSaidOnceADrain(t *testing.T) {
+	repo := drainRepo(t)
+	t.Setenv("HOME", t.TempDir())
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	first, err := Drain(repo.Root(), Options{}, DrainOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Started || !strings.Contains(first.Next, "the 1 hand-back note kept outside this checkout was not cleared") {
+		t.Fatalf("the drain's first move says once that the note is not cleared: %q", first.Next)
+	}
+	again, err := Drain(repo.Root(), Options{}, DrainOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Started || strings.Contains(again.Next, "hand-back note") {
+		t.Fatalf("a later move of the drain says it again: %q", again.Next)
+	}
+}
+
+// TestARemovalThatFailsNamesNoHome: a note the take-in or the clearing judged
+// and could not remove, its store's folder no longer a folder, is kept, and
+// the words saying why name no home directory.
+func TestARemovalThatFailsNamesNoHome(t *testing.T) {
+	for _, step := range []string{"taking in", "clearing"} {
+		t.Run(step, func(t *testing.T) {
+			repo, _, home, origin := notesRepo(t)
+			if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+				t.Fatal(err)
+			}
+			notes, _ := readHandBackNotes(repo.Root())
+			if step == "clearing" {
+				rec := noteRecordOf(t, repo.Root(), secondIssue)
+				data, _ := os.ReadFile(rec)
+				if err := os.WriteFile(rec, append(data, []byte("\nA line a person added.\n")...), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				pushed(t, repo, "edit the second issue")
+			}
+			// The store's folder is a file by the time of the removal: no note
+			// is removed through it, and the refusal names its full path.
+			dir := storeDir(t, home, repo)
+			if err := os.Rename(dir, dir+".away"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dir, []byte("not a folder\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var said string
+			if step == "taking in" {
+				taken, _, err := takeInHandBackNotes(repo.Root(), notes, originNow(t, repo), noteClock)
+				if err != nil || len(taken) != 1 {
+					t.Fatalf("the note is taken in: %+v %v", taken, err)
+				}
+				said = taken[0].Wrote
+			} else {
+				plan, at := planOrigin(t, repo)
+				line, kept, err := clearHandBackNotes(repo.Root(), notes, plan, at)
+				if err != nil || len(kept) != 1 {
+					t.Fatalf("the note is kept: %+v %v", kept, err)
+				}
+				said = line
+			}
+			if !strings.Contains(said, "not removed") && !strings.Contains(said, "kept") {
+				t.Fatalf("the words say the note was kept: %q", said)
+			}
+			if strings.Contains(said, home) {
+				t.Fatalf("the words name the home directory: %q", said)
+			}
+		})
+	}
 }

@@ -130,9 +130,25 @@ func handBackStoreOf(repoRoot string) (handBackStore, error) {
 // read: the home directory redacted, masked to one plain line (control, bidi
 // and zero-width runes, and the two Unicode line separators), trimmed, and cut
 // to maxResolutionText bytes at a rune's boundary, then trimmed again, since a
-// cut can end on a space. It is its own fixed point, so the text the writer
-// keeps is text noteTextClean admits (TestANoteOfAForgeSizedReasonIsKeptWhereverTheCutLands).
+// cut can end on a space. A cut can also end the text on the home directory,
+// which a home followed by more text did not match before it, so the pass is
+// made again until it changes nothing: past the first pass no rune is left to
+// mask, and every change shortens the text, so it ends. It is its own fixed
+// point, so the text the writer keeps is text noteTextClean admits
+// (TestANoteOfAForgeSizedReasonIsKeptWhereverTheCutLands).
 func maskNoteText(s string) string {
+	s = maskNoteTextOnce(s)
+	for {
+		t := maskNoteTextOnce(s)
+		if t == s || len(t) >= len(s) {
+			return t
+		}
+		s = t
+	}
+}
+
+// maskNoteTextOnce is one pass of maskNoteText.
+func maskNoteTextOnce(s string) string {
 	s = strings.TrimSpace(termsafe.SanitizeLine(termsafe.Sanitize(redactHome(strings.TrimSpace(s)))))
 	if len(s) <= maxResolutionText {
 		return s
@@ -415,7 +431,7 @@ func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOri
 			continue
 		}
 		if err := removeHandBackNote(repoRoot, n); err != nil {
-			r.Wrote += "; the drive's note was not removed: " + err.Error()
+			r.Wrote += "; the drive's note was not removed: " + fsutil.RedactHome(err.Error())
 		} else {
 			r.Wrote += "; taken in from the drive's note, which is removed"
 		}
@@ -455,7 +471,8 @@ func clearHandBackNotes(repoRoot string, notes []handBackNote, plan capture.Drai
 		if len(notes) == 0 {
 			return "", nil, nil
 		}
-		return fmt.Sprintf("the %d hand-back notes kept outside this checkout were not cleared: this move has no view of %s's default branch to judge them by", len(notes), claim.Remote), notes, nil
+		return fmt.Sprintf("the %d hand-back %s kept outside this checkout %s not cleared: this move has no view of %s's default branch to judge %s by",
+			len(notes), notesNoun(len(notes)), plural(len(notes), "was", "were"), claim.Remote, plural(len(notes), "it", "them")), notes, nil
 	}
 	recs, err := peers.RecordsAt(repoRoot, origin.Commit)
 	if err != nil {
@@ -492,7 +509,7 @@ func clearHandBackNotes(repoRoot string, notes []handBackNote, plan capture.Drai
 		}
 		if err := removeHandBackNote(repoRoot, n); err != nil {
 			kept = append(kept, n)
-			stuck = append(stuck, n.Issue+" ("+why+"; "+err.Error()+")")
+			stuck = append(stuck, n.Issue+" ("+why+"; "+fsutil.RedactHome(err.Error())+")")
 			continue
 		}
 		gone = append(gone, n.Issue+" ("+why+")")
@@ -513,4 +530,62 @@ func notesNoun(n int) string {
 		return "note"
 	}
 	return "notes"
+}
+
+// handBackRouter routes a move's hand-backs (DrainOptions.RecordsOutside):
+// with outside set, the two kinds whose route writes in the checkout are kept
+// as notes outside it (noteHandBack); every other kind, and every hand-back
+// without it, is routed as routeHandBack routes it.
+type handBackRouter struct {
+	outside bool
+}
+
+// route is routeHandBack's route for the move hr routes for.
+func (hr handBackRouter) route(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
+	if hr.outside && slices.Contains(handBackNoteKinds, hb.Kind) {
+		return noteHandBack(repoRoot, issue, from, hb, origin, now)
+	}
+	return routeHandBack(repoRoot, issue, from, hb, origin, now)
+}
+
+// handBackNotesMove is a planning move's work over the store of repoRoot's
+// notes, made once the move has its plan and before it judges, reserves or
+// opens anything. A move without its records kept outside (outside false), a
+// person's own or their host session's, takes in each note this checkout
+// holds as origin does (takeInHandBackNotes); every move, a drive's included,
+// then clears each note the ledger no longer needs (clearHandBackNotes). It
+// returns the routes taken in, the one line the move says of the notes ("" for
+// none), and one line for each note it left unread, for stderr.
+//
+// The plan is read from origin's default branch and never from the checkout,
+// so what a take-in writes here changes nothing the plan says. No note stops
+// the move: a take-in or a clearing that fails is said, and what it did not
+// reach is kept for the next move. A move with no view of origin's default
+// branch, in a checkout with no remote named origin, can judge no note, and
+// says so once, on the move that begins the drain, not on every move after.
+func handBackNotesMove(repoRoot string, outside, started bool, plan capture.DrainPlan, origin *DrainOrigin, now time.Time) (taken []DrainRoute, line string, left []string) {
+	notes, left := readHandBackNotes(repoRoot)
+	if len(notes) == 0 {
+		return nil, "", left
+	}
+	var lines []string
+	if !outside && origin != nil {
+		var err error
+		taken, notes, err = takeInHandBackNotes(repoRoot, notes, origin, now)
+		if err != nil {
+			lines = append(lines, "taking in the hand-back notes kept outside this checkout stopped: "+termsafe.Sanitize(fsutil.RedactHome(err.Error()))+
+				"; the notes not taken in are kept, and the next `abcd drain` tries them again")
+		}
+	}
+	if origin == nil && !started {
+		return taken, strings.Join(lines, "; "), left
+	}
+	cleared, _, err := clearHandBackNotes(repoRoot, notes, plan, origin)
+	if err != nil {
+		lines = append(lines, "the hand-back notes kept outside this checkout were not cleared: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	if cleared != "" {
+		lines = append(lines, termsafe.Sanitize(cleared))
+	}
+	return taken, strings.Join(lines, "; "), left
 }
