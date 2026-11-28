@@ -298,7 +298,8 @@ func rootStartTag(svg string) (int, int, xml.StartElement, bool) {
 		// it returned — and nothing before it. Bracketing matters rather than
 		// merely reading tidily: anything the decoder passed over on the way to
 		// the root would otherwise be inside the replaced region, and a drawing
-		// may carry text before its root element.
+		// may carry a byte-order mark and whitespace before its root element
+		// (checkInlinableSVG refuses any other text there).
 		start := int(dec.InputOffset())
 		tok, err := dec.Token()
 		if err != nil {
@@ -473,6 +474,17 @@ func checkInlinableSVG(svg, rel string) error {
 		case xml.CharData:
 			if rootClosed && strings.Trim(raw, " \t\r\n") != "" {
 				return bad("carries text after its root element closes; an inlined drawing is one root element")
+			}
+			// Before the root, whitespace alone, after an optional byte-order
+			// mark at the very start of the file.
+			if !sawRoot {
+				lead := raw
+				if tokStart == 0 {
+					lead = strings.TrimPrefix(lead, "\uFEFF")
+				}
+				if strings.Trim(lead, " \t\r\n") != "" {
+					return bad("carries text before its root element; an inlined drawing is one root element, with whitespace alone before it")
+				}
 			}
 			// The decoder resolves a reference and the check reads no text, so a
 			// zero-padded one is caught on the raw bytes: the page's reader bounds

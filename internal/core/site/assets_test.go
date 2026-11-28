@@ -282,15 +282,12 @@ func TestAssetsStripOnlyTheRootDrawingSize(t *testing.T) {
 // region itself. The size strip is a text substitution, so the bytes it is
 // allowed to see are the whole of its correctness: given the document rather
 // than the root start tag, it edits whatever else happens to read like a size —
-// which is the shape of the bug it was written to end, one level up.
+// which is the shape of the bug it was written to end, one level up. The strip
+// is called directly: the asset check refuses text before the root, and the
+// boundary pinned here is the strip's own.
 func TestAssetsStripTouchesTheRootTagAlone(t *testing.T) {
 	svg := `keep width="1" me<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" width="4" height="4"><rect width="2" height="2"/></svg>`
-	root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": svg})
-	pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
-	out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "", Source{Path: "p.md", Line: 1})
-	if err != nil {
-		t.Fatalf("a drawing was refused: %v", err)
-	}
+	out := stripRootSize(svg)
 	if !strings.Contains(out, `keep width="1" me`) {
 		t.Errorf("the strip reached past the root start tag, into what precedes it:\n%s", out)
 	}
@@ -431,15 +428,17 @@ func TestAssetsNameAnInlinedDrawingFromThePage(t *testing.T) {
 		t.Errorf("an empty alt is a decorative picture, yet it reads as %q:\n%s", name, out)
 	}
 
-	// Text before the root element stays where it was, and the hiding lands on
-	// the root start tag alone.
-	root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": `aria-hidden="false" ` + svg})
+	// Whitespace before the root element stays where it was, and the hiding
+	// lands on the root start tag alone: a child that says aria-hidden="false"
+	// is left as it is.
+	child := strings.Replace(svg, `<rect width="2" height="2"/>`, `<g aria-hidden="false"><rect width="2" height="2"/></g>`, 1)
+	root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": "\n\t" + child})
 	pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
 	out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
 	if err != nil {
 		t.Fatalf("a drawing was refused: %v", err)
 	}
-	if !strings.Contains(out, `aria-hidden="false" <svg`) || strings.Count(out, `aria-hidden="false"`) != 1 || strings.Count(out, `aria-hidden="true"`) != 1 || !strings.Contains(out, `<rect width="2" height="2"/>`) {
+	if !strings.Contains(out, "\n\t<svg aria-hidden=\"true\"") || strings.Count(out, `aria-hidden="false"`) != 1 || strings.Count(out, `aria-hidden="true"`) != 1 || !strings.Contains(out, `<g aria-hidden="false"><rect width="2" height="2"/></g>`) {
 		t.Errorf("the hiding reached past the root start tag:\n%s", out)
 	}
 }
@@ -913,6 +912,45 @@ func TestAssetsAllowOneRootElement(t *testing.T) {
 			}
 			if _, err := parseHTML("index.html", page(out)); err != nil {
 				t.Errorf("the page's reader refused the one-root twin: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+// TestAssetsAllowOnlyWhitespaceBeforeTheRoot pins that nothing but whitespace,
+// after an optional leading byte-order mark, comes before an inlined
+// drawing's root element: other text there is refused at the asset, naming
+// the asset, and the whitespace-led twin is inlined and read back by the
+// page's reader.
+func TestAssetsAllowOnlyWhitespaceBeforeTheRoot(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, bad, twin string }{
+		{"text before the root", "leading words\n" + svg, "\n\t " + svg},
+		{"text after a byte-order mark", "\xEF\xBB\xBFwords " + svg, "\xEF\xBB\xBF\n" + svg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.bad})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing carrying text before its root was inlined:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, "before its root") {
+				t.Errorf("the refusal names neither the asset nor the text before the root: %v", err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.twin})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the whitespace-led twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the whitespace-led twin: %v\n%s", err, out)
 			}
 		})
 	}
