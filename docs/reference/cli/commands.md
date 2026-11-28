@@ -3095,6 +3095,34 @@ Render one session and its sub-agents as one artefact plus telemetry: Writes bot
 abcd history reconstruct 0123abcd-session
 ```
 
+#### `abcd history resweep`
+
+Re-mask the home path in records abcd's local stores hold: Writes the rewritten files only with --apply; refuses --dry-run with --apply.
+
+**Usage:** `abcd history resweep [--dry-run | --apply] [flags]`
+
+Re-mask the home path in the records abcd's local stores hold, the way the redacting
+writers mask it today: the transcript records (in abcd's home, at their earlier location,
+and in this checkout's local tier), the findings list, the private idea verdicts and the
+memory notes. By default, and with --dry-run, it lists each file it would
+rewrite with how many spans it would mask, and changes nothing; --apply rewrites them, each
+atomically and keeping its permissions. A symlink is never followed and a file that is not
+text is left alone; both are listed. Files are named by their path inside the store and the
+home as ~.
+
+**Flags:**
+
+```
+      --apply[=true|false]     rewrite the files the practice run lists
+      --dry-run[=true|false]   list what a rewrite would change and change nothing (the default)
+```
+
+**Example:**
+
+```
+abcd history resweep --dry-run
+```
+
 #### `abcd history separation`
 
 Report whether a retained transcript held both a reading and one run's ledger: Writes a missing store or a legacy corpus move; refuses outside a git checkout.

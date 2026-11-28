@@ -1,7 +1,7 @@
 ---
 name: history
 description: "Keep session transcripts in the user-level store and read them back: Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb."
-argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | reconstruct <session-id>"
+argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | resweep [--dry-run | --apply] | reconstruct <session-id>"
 block: agents
 user-invocable: false
 ---
@@ -398,6 +398,39 @@ answers, the record gains its agent type, spawn depth, spawning tool call and
 parent agent, and where it does not, the record says its lineage is unknown
 rather than looking like a main-thread record.
 
+## Resweep
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" history resweep --dry-run --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" history resweep --apply
+```
+
+Re-mask the home path in local records written before the current masking,
+the way the redacting writers mask it today: the home in every spelling they
+read (as the environment writes it, cleaned, through a symlink, in either
+Unicode normal form, and JSON-escaped) becomes `~`, and a `/Users/<name>` or
+`/home/<name>` folder for the account becomes `/Users/[redacted-user]`. It
+reads the stores whose writers mask the home at write time and that hold no
+digest of their own bytes: the transcript records in
+`~/.abcd.noindex/transcripts/`, any left at the earlier
+`~/.abcd.noindex/history/<root-sha>/transcripts/`, and this checkout's
+`.abcd/.work.local/transcripts/`; the findings list in
+`~/.abcd.noindex/findings/`; the private idea verdicts in
+`~/.abcd.noindex/ideas/`; and the memory notes in
+`~/.abcd.noindex/memory.json`. Raw staging, the worktree notes archive (each
+file's digest is in its manifest), the launch ledger (its writer keeps the
+repository's path whole) and every committed record are left alone.
+
+**It is a practice run by default and with `--dry-run`**: it lists each file it
+would rewrite with how many spans it would mask, and changes nothing. Run that
+first and show the person the list; `--apply` rewrites those files, each
+atomically, keeping its permissions, and only while it still holds the bytes
+the practice run read. A second `--apply` finds nothing. A symlink, a store
+reached through one included, is listed and never followed; a file that is not
+text (not UTF-8, or holding a NUL byte) is listed and left as it is. Files are
+named by their path inside the store and the home as `~`, so the output can be
+pasted anywhere.
+
 ## Reconstruct
 
 ```bash
@@ -500,6 +533,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd history reconstruct <session-id> [flags]`
   - An example call is `abcd history reconstruct 0123abcd-session`.
   - Nothing usually follows: the artefact and its telemetry are written for reading; nothing usually follows.
+- `abcd history resweep [--dry-run | --apply] [flags]`
+  - An example call is `abcd history resweep --dry-run`.
+  - What usually follows:
+    - `abcd history resweep --apply`, after a practice run the person has seen, to rewrite what it listed.
 - `abcd history separation [flags]`
   - An example call is `abcd history separation`.
   - Nothing usually follows: the report answers the question asked; nothing usually follows.

@@ -38,6 +38,7 @@ owns is refused and left untouched (iss-2609291610432030).
 | `ingest` | — | shipped |
 | `list` | — | shipped |
 | `migrate` | — | shipped |
+| `resweep` | — | shipped |
 | `reconstruct` | — | shipped |
 | `separation` | audit | shipped |
 | `show` | — | shipped |
@@ -140,6 +141,31 @@ owns is refused and left untouched (iss-2609291610432030).
   answers, the record gains the agent type, spawn depth, spawning tool call and
   parent agent, and where it does not the record says its lineage is unknown
   through `spawn_attribution`.
+
+- **Re-sweeping** — re-mask the home path in local records written before
+  the current masking, with the two deterministic sweeps every redacting
+  writer runs after its pattern pass: the home in every spelling becomes `~`,
+  and an account's `/Users/<name>` or `/home/<name>` folder the
+  `[redacted-user]` placeholder. It reads the stores abcd owns whose writers
+  mask the home at write time and that keep no digest of their own bytes: the
+  transcript records (the user-level store, records left at the earlier
+  location, and the checkout's local tier), the findings list, the private
+  idea verdicts and the memory notes' machine layer. Raw staging is not a
+  record and is redacted when it is drained; the worktree notes archive keeps
+  each file's digest in its manifest, so a rewrite would break it; the launch
+  ledger's writer masks the home in an entry's reason but keeps the
+  repository's path whole by design; and a committed record is git's. A transcript record's
+  `source_sha256` is the raw source's digest, not the stored body's, so a
+  re-masked record still dedups. It **reports by default**, as a practice
+  run that can also be asked for by name: each file it would rewrite, with how
+  many spans it would mask, and nothing changed. Told to apply, it rewrites
+  each atomically with its own mode, only while the file still holds the bytes
+  it read; a second run is a no-op.
+  Each store is opened as one directory through the home-scope walk, which
+  refuses a symlinked level, and everything inside is reached through that
+  directory alone; a symlink inside is listed and not followed, and a file
+  that is not UTF-8 or holds a NUL byte is listed and kept. The report names
+  a file by its path inside its store and the home as `~`.
 
 - **Reconstructing** — render one session, named by its id, as **one
   self-contained artefact** (`<session>.md`) and **one telemetry file**
@@ -535,7 +561,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd history`
 
-Sub-verbs: `abcd history capture`, `abcd history discard`, `abcd history drain`, `abcd history ingest`, `abcd history list`, `abcd history migrate`, `abcd history reconstruct`, `abcd history separation`, `abcd history show`, `abcd history staged`.
+Sub-verbs: `abcd history capture`, `abcd history discard`, `abcd history drain`, `abcd history ingest`, `abcd history list`, `abcd history migrate`, `abcd history reconstruct`, `abcd history resweep`, `abcd history separation`, `abcd history show`, `abcd history staged`.
 
 Flags: none.
 
@@ -601,6 +627,15 @@ Sub-verbs: none.
 | `--max-block-bytes` | int |
 | `--mode` | string |
 | `--out` | string |
+
+### `abcd history resweep`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--apply` | bool |
+| `--dry-run` | bool |
 
 ### `abcd history separation`
 

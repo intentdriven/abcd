@@ -467,6 +467,30 @@ func SurvivingCallerHome(text, home string) (string, []Finding) {
 	return text, out
 }
 
+// RemaskCallerHome is the home masking every redacting store writer applies
+// after its pattern pass, with the number of spans it rewrote: the home
+// standing as a path, in every spelling SweepCallerHome reads, becomes "~",
+// then each "/Users/<user>" or "/home/<user>" segment for the caller's name
+// becomes the local_username placeholder, as SurvivingCallerHome rewrites it.
+// It is for rewriting text a store already holds, which has had its pattern
+// pass, so it runs only these two deterministic sweeps. A text it returns,
+// passed to it again, comes back unchanged with a count of zero.
+func RemaskCallerHome(text, home string) (string, int) {
+	if home == "" {
+		return text, 0
+	}
+	spans := callerHomeSpans(text, home)
+	text, n := replaceSpans(text, spans, "~"), len(spans)
+	for _, user := range callerUserNames(home) {
+		for _, prefix := range []string{"/Users/", "/home/"} {
+			var m int
+			text, m = sweepUserSegmentCounted(text, prefix+user, prefix+redactionReplacement(Finding{Kind: kindLocalUser}))
+			n += m
+		}
+	}
+	return text, n
+}
+
 // sweepUserSegment rewrites every occurrence of needle ("/Users/<user>" or
 // "/home/<user>") that stands as a complete path segment, by the trailing
 // half of the sweep's anchor (nameContinues): "/Users/me" does not falsely abcd-audit:allow
@@ -476,7 +500,15 @@ func SurvivingCallerHome(text, home string) (string, []Finding) {
 // longer root is still the caller's name. The segment is read in the same
 // spellings as the home (backstopSpans), escaped ones included.
 func sweepUserSegment(text, needle, repl string) string {
-	return replaceSpans(text, backstopSpans(text, needle, false, func(s string, _, end int, _ urlSet) bool {
+	out, _ := sweepUserSegmentCounted(text, needle, repl)
+	return out
+}
+
+// sweepUserSegmentCounted is sweepUserSegment with the number of segments it
+// rewrote.
+func sweepUserSegmentCounted(text, needle, repl string) (string, int) {
+	spans := backstopSpans(text, needle, false, func(s string, _, end int, _ urlSet) bool {
 		return !nameContinues(s, end)
-	}), repl)
+	})
+	return replaceSpans(text, spans, repl), len(spans)
 }
