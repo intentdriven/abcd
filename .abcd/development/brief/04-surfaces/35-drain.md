@@ -367,14 +367,29 @@ nothing moved, so no wait goes without a deadline, and a long wait renews what t
 lanes still hold. A preflight that exits 0 and leaves no receipt runs once for a head, and
 the lane then goes to the stuck check.
 
-Those eight hours are the default, for a run someone is watching. A date the person
-names on the command line replaces each of them with one bound of their own (adr-2610222222326104's amendment
-of 2026-11-05, dcn-2611050815115904): the yes names it, as a time and not a limit on what
+Those eight hours are what a caller that passes no bound gets; a drive a person starts
+never is one. Its start fixes one end before the yes (itd-2611251809580662 decisions 1, 6
+and 9): seven days on, or the repository's `drive.until_days` (1 to 31) read at the commit
+origin names as its default branch's tip (`loop.ResolveDriveDays`, 05-internals/03-configuration.md),
+or a date or instant the person names on the command line, which is their own and held
+to no default (adr-2610222222326104's amendment of 2026-11-05, dcn-2611050815115904). The
+consent's `bound:` line names the end with its source, a `default:` line says why no
+repository figure was read where none was, a `restart:` line says that a reboot, a logout
+or a crash ends the drive with nothing to start it again and names the one command that
+carries it on to the same end (`loop.DriveResumeCommand`: the drive's start naming that
+instant, and the profile typed), printed once more after the yes and named as the end's
+way on while the end is ahead, and a `holds:` line names the one lane in work and the
+person's reservation ceiling as this checkout last fetched it (dcn-2611280516141989). A
+first interrupt before the question, during the read of origin included, ends the start
+with nothing started, whatever a scripted yes would answer. The whole plan heads the
+drive's log, a scripted yes included. A re-execution passes the end in its arguments as that same instant, so a
+resuming start reads no default and keeps its end; one given none runs unbounded. The
+yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
 released, an agent in a call finishing that call first, and until then no limit, outage
 or stuck queue ends the run. A reset is waited for however far off, up to the bound; one
-more than 35 days off reads as a misread field and as none. `runner.ProbeLimit` runs only
-under a bound, since a yes with none never mentioned it: one launch on the profile asking
+more than 35 days off reads as a misread field and as none. `runner.ProbeLimit` runs
+under the bound every drive a person starts has: one launch on the profile asking
 for no tools, on the model of the launch that met the limit, counting only the word it
 asked for from a launch whose init event names an empty tool list, as version 2.1.318 of
 the harness was seen to, and failing closed on any other. With no reset named it runs at one, five and
@@ -388,8 +403,7 @@ origin is never given up on (`DrainOptions.KeepWaiting`); and a shared outage an
 session gave up on holds the run until it is cleared. A limit the live check meets, and a
 launch that came to no verdict on any check (`runner.LimitError`, `runner.NoVerdictError`),
 are waited out the same way, the settings checked before each probe, and the check run
-again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then, and
-with no bound the drive refuses either way. Under a bound `Failure.Blame` says what a
+again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. Under a bound `Failure.Blame` says what a
 failed launch shows of its work. An answer the contract refused is the work's. A launch
 that spent, read on every exit, may have lost the service afterwards, so spend decides
 nothing by itself. With nothing spent, a launch that was retrying the model service, or a
@@ -525,6 +539,46 @@ origin it cannot read, end it as before, a passed lane in progress or not. A pas
 session finishes still reads as in progress, so it keeps the drain open until a later drive
 routes it. A later drive starts with an empty list, so its own claim and the same judge decide
 the lane again.
+
+**The drive's state, in one line** (itd-2611141610197753, spc-2611141617199772 steps 4 and
+5). The loop composes the drive's state itself, as one value (`loop.DriveState`,
+`drivestate.go`), and no surface reads it back out of a sentence: the state word, `working`,
+`waiting`, `stalled` or `stopped`; since when, which for a wait is when anything last moved;
+until when, only where the wait names an end (the pace window's next eligible time, a reset
+the provider names, and the hourly retry while every lane left is set aside); on what, the
+issue and its stage or the thing outside the drive; and the one act open to a person at a
+terminal, never a remedy written for a host session. A wait with no named end reads `stalled`
+once it has lasted `pace.stuck_minutes` since anything moved, whatever reasons the waits gave
+in between, and so does a run of `pace.stuck_refusals` lane hand-backs in a row that share a
+kind, a stage and a check; judgement, rule and reservation hand-backs neither count nor clear
+it, and a lane that reaches its pull request clears it. The drive keeps opening lanes either
+way. One function composes the line every surface shows (`loop.DriveLine`):
+`<state> <elapsed> · on <what> · you: <act>`, reading `nothing to do` while working or waiting
+and `needs a look` while stalled or stopped where no act is named. The drive writes the value
+whole, by rename, mode 0600, to `.abcd/.work.local/logs/drive-state.json` each time a field
+changes and at each renewal tick while an agent is in its call, with a version of its own, the
+drive's process id and start time, when it was written and when it will have written again,
+each word masked and the home redacted; it is not run state, and the next drive overwrites
+it. The drive's terminal prints `state: <line>` when the word, what it is on or the act
+changes. The board's facilitator view draws the whole line as its `drive:` row, and its
+machine-readable form carries the value and the line under `drive`; the product thinker's
+view draws only the state word and the wait's named end, as its first building line in
+place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the
+person's zone, with the day where it is not today), since that view carries no record id
+and no command (spc-2610031844142274; dcn-2611280725169564). The implement verb's
+status render prints it as `drive: <line>` above the runs, for one run as for all, and
+under `drive` in its machine-readable form ([`27-implement.md`](27-implement.md)). Both read the file through the loop
+(`loop.ReadDriveState`, `drivestate_read.go`), which judges the recorded process as a run's
+driver is judged, by the machine's process table with the slack the record keeps: a process
+that is gone, or whose id is held by a process that started at another time, reads `stopped`,
+not heard from since the value was written, and never `working`, while a value the drive
+stored as `stopped` is its own last line and is kept. A record with no start, or a table that
+cannot be read, is judged by the time the drive said it would write again instead. A file that
+is not there shows no line and says nothing on either stream, since a checkout no drive has
+run in is the ordinary case and an absent file hides nothing (dcn-2611280725158656). One that
+is not a regular file, cannot be read, states a newer version, or carries a control code in
+any word shows no line, and the surface says why on stderr; a drive writes every word masked,
+so a file holding a control code is not one it wrote.
 
 An agent that goes silent cannot be told from a hung one on what is known today. It
 is treated as a hang: its role's deadline kills its process group, its worktree is left

@@ -1821,10 +1821,13 @@ whatever the case of the name: that change needs a person's own session. The dri
 commit, merge and reset hooks, and any
 filter run inside those commands, get the stage's variables, while its network commands,
 its other filters and its forge calls keep the person's environment. It ends at the cap,
-when nothing is eligible, or on a stop. With no --until, eight hours of runner failures
-or of nothing moving, a rate limit that outlasts eight hours, and origin unreadable
-through its schedule end it too. --until <date>, a date (the end of that day here) or an
-RFC 3339 instant, replaces those with one bound the yes names: the run waits through
+when nothing is eligible, on a stop, or at its end time. With no --until that is seven
+days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
+origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
+day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and
+its source, and the one command that carries the drive on to it after a reboot, a logout
+or a crash, which nothing restarts: abcd drain --drive --until <instant>, printed again
+after the yes; the whole plan heads the drive's log. Until the end the run waits through
 limits, outages and stuck queues at a capped interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
 call finishing that call first. The bound is a time, not a limit on what the run spends.
@@ -2056,7 +2059,7 @@ drain or run holds the state lock.
       --sub-agents string             the ceiling on lanes and validators alive at once; wins over every configured layer
       --take-over[=true|false]        move your own live reservation of each issue this move reaches from another copy to this one; never another person's
       --unskip stringArray            take an issue or path off the drain's skip list
-      --until string                  with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is eight hours on each wait
+      --until string                  with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days
       --yes[=true|false]              with --drive: the scripted yes to its one question
 ```
 
@@ -4143,6 +4146,11 @@ or a reservation another person or copy now holds (reservation_lost), in the
 run record. It renews no issue run whose lane is parked at land, which the
 drain renews, nor one whose lane was handed back, whose hand-back released
 its reservation; it writes nothing else and creates nothing.
+Above the runs, --run included, it prints the drive's state as one line
+(drive: <line>), the line the drive's terminal and the board show, read from
+the state a drive stores in this checkout: a drive whose process is gone reads
+stopped. With no state file it says nothing; a file that cannot be read, is
+newer or holds a control code shows no line, and it says why on stderr.
 Exit 2 when --run names no run.
 
 **Flags:**
@@ -4954,7 +4962,12 @@ checkout; a clone bound for a provider passes the launch bundle's secret scan
 first, and a hit refuses the cell. A host cell's copy is the host's to make in
 its clone and hand back with `abcd lab matrix copy`; a runner cell's copy waits
 for `abcd lab matrix launch`, which starts the cell's runner in its clone, and
-nothing stands in for the runner.
+nothing stands in for the runner. A code task that names its hidden tests has
+them read from their folder and placed outside every clone before any copy is
+handed off, and abcd runs them itself as each copy comes back, so its score is
+abcd's run, not the host's word; a folder inside the checkout, a worktree of it
+or the clone store, or reached through a link, stops the start with no copy
+handed off.
 
 Refused, exit 2, with nothing written: a declaration that does not parse, a
 cell route the runner rung or this machine's runner configuration refuses, a
@@ -4986,13 +4999,19 @@ abcd lab matrix copy <lab-id> <run-id> <task>/<cell>/<repeat> [--receipt <file>]
 Show one copy's hand-off, writing nothing: its state, its clone and the brief the
 copy is made from, which names no task id, cell, route or model. A host cell's
 copy is the host's to make: hand its brief to a fresh sub-agent working in the
-clone. A runner cell's copy waits for a launcher, and the host never makes it.
+clone. A runner cell's copy waits for `abcd lab matrix launch`, and the host never
+makes it.
 
 --receipt <file> hands a host cell's copy back: a JSON object with schema_version
 1, outcome made or failed, a reason for a failure, and optionally
 harness_version, model_served, started_at, finished_at, model_time_ms and
-gate_wait_ms. A made code copy carries score, its hidden tests' passed and total
-as the host ran them; the trial says abcd neither placed nor ran them.
+gate_wait_ms. A made code copy whose task names its hidden tests carries no
+score: abcd placed them outside the clone at the run's start and runs them now,
+in an export of the copy, so the score is abcd's run, and a score handed back is
+refused. A launched copy whose run of them reached no outcome is handed back the
+same way, with a made receipt alone, to run them again. A made code copy of a
+task naming none carries score, its hidden tests' passed and total as the host
+ran them; the trial says abcd neither placed nor ran them.
 --transcript <file> is the copy's transcript, which the compliance check reads
 for reads outside the clone; without it that rule is unexamined. A made writing
 copy names its document with --answer <file>, and a check copy its answer with
