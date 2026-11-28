@@ -1148,14 +1148,16 @@ when the slug is taken. The id never changes after; `set` and `show` take it.
 The item is working, or waiting when --waits-on names what it waits on: a record
 id, pr:<number>, person:<role> or slot:<kind>. --next-look is when to look again,
 an RFC 3339 timestamp. --promise is "<trigger> => <act>", split at the first =>.
-The title is one line of at most 200 characters.
+--owner-ref names the work the item is about, once per reference: a record id, pr:<number> or branch:<name>;
+a repeat is kept once. The title is one line of at most 200 characters.
 
 **Flags:**
 
 ```
-      --next-look string   when to look at the item again, an RFC 3339 timestamp
-      --promise string     a trigger and the act it promises, as "<trigger> => <act>"
-      --waits-on string    what the item waits on: a record id, pr:<number>, person:<role> or slot:<kind>
+      --next-look string        when to look at the item again, an RFC 3339 timestamp
+      --owner-ref stringArray   the work the item is about, repeatable: a record id, pr:<number> or branch:<name>
+      --promise string          a trigger and the act it promises, as "<trigger> => <act>"
+      --waits-on string         what the item waits on: a record id, pr:<number>, person:<role> or slot:<kind>
 ```
 
 **Example:**
@@ -1183,17 +1185,24 @@ abcd checklist render
 
 #### `abcd checklist set`
 
-Set one checklist item's state by its id: Writes checklist.json and its last-good copy; refuses an unknown id or state.
+Change one checklist item's state or owner refs by its id: Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.
 
-**Usage:** `abcd checklist set <id> --state <state> [flags]`
+**Usage:** `abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]`
 
-Set one item's state: working, waiting, done, dropped. The id is the one `add`
-minted, and it stays the same. An unknown id or state is refused (exit 2).
+Change one item, by the id `add` minted, which stays the same. --state sets its
+state: working, waiting, done, dropped. --owner-ref adds a reference to the work the
+item is about, once per reference (a record id, pr:<number> or branch:<name>), after the
+ones it holds, a repeat kept once. --clear-owner-refs empties the list first, so
+with --owner-ref it replaces the list. What no flag names is left as it was, and
+at least one of the three is required. An unknown id, state or reference is
+refused (exit 2).
 
 **Flags:**
 
 ```
-      --state string   the item's new state: working | waiting | done | dropped
+      --clear-owner-refs[=true|false]   empty the item's references before any --owner-ref is added
+      --owner-ref stringArray           add a reference to the work the item is about, repeatable: a record id, pr:<number> or branch:<name>
+      --state string                    the item's new state: working | waiting | done | dropped
 ```
 
 **Example:**

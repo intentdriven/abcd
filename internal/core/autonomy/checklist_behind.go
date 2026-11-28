@@ -107,7 +107,7 @@ func (b Behind) Note() string {
 		parts = append(parts, namedRefs(b.Moved)+" moved after it was last written")
 	}
 	return notePrefix + strings.Join(parts, "; ") +
-		". Bring it up to date now, with `abcd checklist add` or `abcd checklist set`, naming each in an item's owner_refs, so it is current before a compaction can come."
+		". Bring it up to date now, naming each as written here with `--owner-ref` on `abcd checklist add \"<title>\"` or `abcd checklist set <id>`, so it is current before a compaction can come."
 }
 
 // namedRefs names at most maxBehindNamed references, each cleaned to one

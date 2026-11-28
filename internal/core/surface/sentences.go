@@ -111,8 +111,8 @@ var sentences = map[string]string{
 		"Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.",
 	"abcd checklist render": "Print the checklist as one block of text, open items first: " +
 		"Writes nothing; refuses outside a git checkout.",
-	"abcd checklist set": "Set one checklist item's state by its id: " +
-		"Writes checklist.json and its last-good copy; refuses an unknown id or state.",
+	"abcd checklist set": "Change one checklist item's state or owner refs by its id: " +
+		"Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.",
 	"abcd checklist show": "Show one checklist item, every field, by its id: " +
 		"Writes nothing; refuses an id the checklist does not hold.",
 
