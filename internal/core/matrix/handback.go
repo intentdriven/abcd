@@ -422,12 +422,16 @@ const (
 	HeldByRefused = "its cell was refused"
 )
 
+// heldByAll is every reason a cell's sizing can be held, and none.
+var heldByAll = []string{"", HeldByMax, HeldBySpendCap, HeldByUnreckoned, HeldByRefused}
+
 // sizingSchema is a sizing record's schema version.
 const sizingSchema = 1
 
 // sizingLockWait is how long a sizing, or a review's draw, waits for another
-// to let go of the run's sizing lock.
-var sizingLockWait = 5 * time.Second
+// to let go of the run's sizing lock: long enough for a review's draw, and
+// for a sizing's last pass, which sizes the waiter's pilot.
+var sizingLockWait = 30 * time.Second
 
 // spendEpsilon absorbs a sum of declared costs a binary fraction cannot hold
 // exactly, so a remainder that covers a copy to the cent is not read short.
@@ -487,9 +491,11 @@ type TaskSizing struct {
 // once, its record written before its copies are handed off, so a sizing cut
 // short hands off the rest when asked again and never sizes twice. It holds
 // the run's sizing lock throughout, so two hand-backs ending the same pilot
-// size it once; one that finds the lock held past its wait leaves the sizing
-// to the holder (SizingHeld). Every code task is answered: sized, awaiting
-// its pilot, held, or not sized and why.
+// size it once, and before it lets go reads the run's trials again and sizes
+// once more any pilot that ended meanwhile, whose own hand-back may have given
+// up waiting. One that finds the lock held past its wait sizes nothing and
+// says so (SizingHeld); a launch sizes the run again. Every code task is
+// answered: sized, awaiting its pilot, held, or not sized and why.
 func SizeRepeats(repoRoot, home, labID, run string) ([]TaskSizing, error) {
 	if !runIDRe.MatchString(run) {
 		return nil, fmt.Errorf("%q is not a run id", clip(run))
@@ -512,13 +518,14 @@ func SizeRepeats(repoRoot, home, labID, run string) ([]TaskSizing, error) {
 	err = proc.WithStateLock(sizingLock(run), sizingLockWait, func() error {
 		ran = true
 		var err error
-		out, err = sizeLocked(proc, &Launcher{RepoRoot: repoRoot, Home: home}, run)
+		out, err = sizePasses(proc, &Launcher{RepoRoot: repoRoot, Home: home}, run)
 		return err
 	})
 	if !ran && errors.Is(err, fsutil.ErrLockContention) {
-		// The holder took the lock after this caller's trial was written, or
-		// found the pilot short of it and let go at once: either way it is
-		// the holder's to size, and the caller's hand-back is not refused.
+		// A sizing holding the lock sizes this caller's pilot before it lets
+		// go (sizePasses), but a review's draw sizes nothing, so the caller
+		// is told where the sizing is asked again. Its hand-back is not
+		// refused: its trial is written, and waiting refuses nothing.
 		_, d, rerr := readRun(proc, run)
 		if rerr != nil {
 			return nil, rerr
@@ -526,13 +533,61 @@ func SizeRepeats(repoRoot, home, labID, run string) ([]TaskSizing, error) {
 		for _, task := range d.Tasks {
 			if task.Kind == KindCode {
 				out = append(out, TaskSizing{SchemaVersion: sizingSchema, Run: run, Task: task.ID, State: SizingHeld, Cells: []CellSizing{},
-					Note: "another sizing or review draw of the run holds its sizing, and sizes what this one would"})
+					Note: fmt.Sprintf("another sizing or a review draw of the run held its sizing for %s, so this sizes nothing of %s; "+
+						"abcd lab matrix launch sizes the run again", sizingLockWait, task.ID)})
 			}
 		}
 		return out, nil
 	}
 	return out, err
 }
+
+// maxSizingPasses bounds how often one sizing reads the run again for pilots
+// that ended while it held the lock; past it, the hand-backs that ended them
+// size them, or a launch does.
+const maxSizingPasses = 4
+
+// sizePasses sizes the run (sizeLocked) until a pass ends with the trials it
+// began from, so a pilot ended by a hand-back that waited on the lock, and
+// may have given up waiting, is sized before the lock is let go. Each task is
+// answered once, with every copy any pass handed off.
+func sizePasses(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, error) {
+	var out []TaskSizing
+	at := map[string]int{}
+	for pass := 0; pass < maxSizingPasses; pass++ {
+		before, err := readTrials(proc, run, run+"/trials")
+		if err != nil {
+			return out, err
+		}
+		got, err := sizeLocked(proc, l, run)
+		for _, s := range got {
+			i, seen := at[s.Task]
+			if !seen {
+				at[s.Task] = len(out)
+				out = append(out, s)
+				continue
+			}
+			s.Handed = append(out[i].Handed, s.Handed...)
+			out[i] = s
+		}
+		if err != nil {
+			return out, err
+		}
+		afterSizingPass()
+		now, err := readTrials(proc, run, run+"/trials")
+		if err != nil {
+			return out, err
+		}
+		if len(now) == len(before) {
+			break
+		}
+	}
+	return out, nil
+}
+
+// afterSizingPass is called once each pass of a sizing is done, before the
+// run's trials are read again; a test hooks it to end a pilot mid-sizing.
+var afterSizingPass = func() {}
 
 // sizeLocked is SizeRepeats once it holds the run's sizing lock.
 func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, error) {
@@ -565,18 +620,44 @@ func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, err
 		sz.perCopy[c.ID] = c.CostPerCopy
 	}
 	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed)
-	var out []TaskSizing
+	// Every sizing recorded before is resumed first, so each metered copy it
+	// still hands off is held against the remainder before a fresh task is
+	// sized from it, whichever task the run declares first.
+	got := map[string]TaskSizing{}
+	var fresh []Task
 	for _, task := range d.Tasks {
 		if task.Kind != KindCode {
 			continue
 		}
-		s, err := sz.task(task)
-		out = append(out, s)
+		s, recorded, err := sz.recorded(task)
+		if !recorded && err == nil {
+			fresh = append(fresh, task)
+			continue
+		}
+		got[task.ID] = s
 		if err != nil {
-			return out, err
+			return inTaskOrder(d, got), err
 		}
 	}
-	return out, nil
+	for _, task := range fresh {
+		s, err := sz.task(task)
+		got[task.ID] = s
+		if err != nil {
+			return inTaskOrder(d, got), err
+		}
+	}
+	return inTaskOrder(d, got), nil
+}
+
+// inTaskOrder is the sizings in got in the order the run declares their tasks.
+func inTaskOrder(d Declaration, got map[string]TaskSizing) []TaskSizing {
+	var out []TaskSizing
+	for _, task := range d.Tasks {
+		if s, ok := got[task.ID]; ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // spendLeft is run rec's spending cap's remainder as a sizing reckons it: the
@@ -626,21 +707,35 @@ type sizer struct {
 	unreckoned string
 }
 
-// task sizes task, or hands off the rest of a sizing recorded before.
-func (sz *sizer) task(task Task) (TaskSizing, error) {
+// recorded hands off the rest of task's sizing recorded before; recorded is
+// false, with nothing done, where none is.
+func (sz *sizer) recorded(task Task) (TaskSizing, bool, error) {
 	run := sz.rec.RunID
 	s := TaskSizing{SchemaVersion: sizingSchema, Run: run, Task: task.ID, Cells: []CellSizing{}}
 	raw, err := sz.proc.ReadState(sizingRel(run, task.ID+".json"))
 	switch {
-	case err == nil:
-		if err := jsonstrict.Decode(raw, &s); err != nil || s.SchemaVersion != sizingSchema || s.Run != run || s.Task != task.ID ||
-			s.State != SizingSized || s.Handed != nil || len(s.Cells) > maxCells {
-			return TaskSizing{Run: run, Task: task.ID}, fmt.Errorf("task %s's sizing record does not read as its own", task.ID)
-		}
-		return sz.handOff(task, s, true)
-	case !errors.Is(err, fs.ErrNotExist):
-		return s, err
+	case errors.Is(err, fs.ErrNotExist):
+		return s, false, nil
+	case err != nil:
+		return s, true, err
 	}
+	if err := jsonstrict.Decode(raw, &s); err != nil || s.SchemaVersion != sizingSchema || s.Run != run || s.Task != task.ID ||
+		s.State != SizingSized || s.Handed != nil || len(s.Cells) > maxCells {
+		return TaskSizing{Run: run, Task: task.ID}, true, fmt.Errorf("task %s's sizing record does not read as its own", task.ID)
+	}
+	for _, c := range s.Cells {
+		if !slices.Contains(heldByAll, c.HeldBy) {
+			return TaskSizing{Run: run, Task: task.ID}, true, fmt.Errorf("task %s's sizing record does not read as its own", task.ID)
+		}
+	}
+	s, err = sz.handOff(task, s, true)
+	return s, true, err
+}
+
+// task sizes task, which has no sizing recorded.
+func (sz *sizer) task(task Task) (TaskSizing, error) {
+	run := sz.rec.RunID
+	s := TaskSizing{SchemaVersion: sizingSchema, Run: run, Task: task.ID, Cells: []CellSizing{}}
 	pilot := sz.d.Repeats.Pilot
 	var pending []string
 	counts := make([]pilotCount, len(sz.builders))
@@ -802,6 +897,10 @@ func (sz *sizer) handOff(task Task, s TaskSizing, resumed bool) (TaskSizing, err
 			if _, ok := sz.tried[key]; ok {
 				continue
 			}
+			if err := sz.dropLeftover(store, key); err != nil {
+				return s, afterWrite(fmt.Errorf("task %s's repeats are sized and recorded, and copy %s is not handed off: %w; "+
+					"its sizing hands off the rest when the run is sized again", task.ID, key, err))
+			}
 			h, err := sz.l.handOff(sz.rec, store, task, pin, key, hidden)
 			if err != nil {
 				return s, afterWrite(fmt.Errorf("task %s's repeats are sized and recorded, and copy %s is not handed off: %w; "+
@@ -815,4 +914,30 @@ func (sz *sizer) handOff(task Task, s TaskSizing, resumed bool) (TaskSizing, err
 		}
 	}
 	return s, nil
+}
+
+// dropLeftover deletes the clone a sizing cut short left for copy key, which
+// has no hand-off and no trial, so the copy is made afresh: its alias was
+// recorded and its clone begun, and no copy was ever handed it, since its
+// hand-off is written only once the clone is made and admitted. Only the
+// clone at the alias the run records is deleted, a directory abcd made under
+// the run's folder in the clone store; a copy with no alias has no clone.
+// The caller holds the run's sizing lock, and no other writer makes a copy
+// past the pilot.
+func (sz *sizer) dropLeftover(store string, key TrialKey) error {
+	alias, err := readAlias(sz.proc, sz.rec.RunID, key)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	}
+	dir := cloneDir(store, sz.rec.RunID, alias)
+	if filepath.Dir(dir) != filepath.Join(store, sz.rec.RunID) {
+		return fmt.Errorf("copy %s's clone is not in its run's folder in the clone store, so it is kept", key)
+	}
+	if err := removeClone(dir); err != nil {
+		return fmt.Errorf("the clone a sizing cut short left for copy %s could not be deleted: %w", key, err)
+	}
+	return nil
 }

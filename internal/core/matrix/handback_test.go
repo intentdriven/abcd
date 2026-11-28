@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -388,9 +389,9 @@ func TestARunIsNotSizedWithoutADifferenceOrOnceItsReviewIsDrawn(t *testing.T) {
 }
 
 // A sizing that finds the run's sizing lock held by another sizing, or by a
-// review's draw, is no failure of the hand-back that asked for it: the holder
-// read the run after every trial before it was written, so it sizes what this
-// one would. It hands off nothing and says the sizing is held.
+// review's draw, is no failure of the hand-back that asked for it. It hands
+// off nothing, says the sizing is held, and names the launch that sizes the
+// run again, since a review's draw sizes nothing.
 func TestASizingWhoseLockIsHeldLeavesItToTheHolder(t *testing.T) {
 	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
 	defer func(w time.Duration) { sizingLockWait = w }(sizingLockWait)
@@ -406,10 +407,165 @@ func TestASizingWhoseLockIsHeldLeavesItToTheHolder(t *testing.T) {
 		got, serr = SizeRepeats(r.Root(), home, m.ID, rec.RunID)
 		return serr
 	})
-	if err != nil || len(got) != 1 || got[0].State != SizingHeld || len(got[0].Handed) != 0 {
-		t.Fatalf("SizeRepeats while the lock is held = %+v, %v; want feature-a's sizing held, nothing handed off", got, err)
+	if err != nil || len(got) != 1 || got[0].State != SizingHeld || len(got[0].Handed) != 0 ||
+		!strings.Contains(got[0].Note, "abcd lab matrix launch") || strings.Contains(got[0].Note, "sizes what this one would") {
+		t.Fatalf("SizeRepeats while the lock is held = %+v, %v; want feature-a's sizing held, nothing handed off, naming the launch that sizes it again", got, err)
 	}
 	if _, err := os.Stat(filepath.Join(runDir(home, m, rec.RunID), "sizing", "feature-a.json")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a held sizing recorded one: %v", err)
+	}
+}
+
+// twoTaskLab is sizingLab with two code tasks, feature-b declared before
+// feature-a, their twelve pilot copies handed off; every pilot trial is
+// written but those skip names.
+func twoTaskLab(t *testing.T, capUSD int, skip ...TrialKey) (*gittest.Repo, string, lab.Minted, RunRecord) {
+	t.Helper()
+	decl := strings.Replace(string(sizingDeclaration(`{"pilot": 3, "max": 20, "min_difference": 0.7}`, capUSD)),
+		`{"id": "feature-a", "kind": "code", "intent": "itd-2610161733316518"}`,
+		`{"id": "feature-b", "kind": "code", "intent": "itd-2610161733316518"}, {"id": "feature-a", "kind": "code", "intent": "itd-2610161733316518"}`, 1)
+	r, home, m, rec, _ := checkLab(t, func(in *runInputs) { in.Declaration = []byte(decl) })
+	l := &Launcher{RepoRoot: r.Root(), Home: home}
+	if err := l.Start(Plan{}, rec); err != nil {
+		t.Fatalf("Start = %v", err)
+	}
+	if len(l.Handed) != 12 {
+		t.Fatalf("the run handed off %d copies; want three for each builder of each task", len(l.Handed))
+	}
+	for _, task := range []string{"feature-a", "feature-b"} {
+		for rep := 1; rep <= 3; rep++ {
+			for cell, st := range map[string]TrialStatus{"host-big": StatusPassed, "or-cheap": StatusFailed} {
+				key := TrialKey{Task: task, Cell: cell, Repeat: rep}
+				if !slices.Contains(skip, key) {
+					writeTaskTrial(t, r, m, rec, key, st)
+				}
+			}
+		}
+	}
+	return r, home, m, rec
+}
+
+// writeTaskTrial writes copy key's code trial with status st.
+func writeTaskTrial(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, key TrialKey, st TrialStatus) {
+	t.Helper()
+	tr := codeTrial(t, rec, key.Cell, key.Repeat, st)
+	tr.Key = key
+	if err := writeTrial(r.Root(), m.ID, tr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sizingOf is task's sizing in got.
+func sizingOf(t *testing.T, got []TaskSizing, task string) TaskSizing {
+	t.Helper()
+	for _, s := range got {
+		if s.Task == task {
+			return s
+		}
+	}
+	t.Fatalf("no sizing of %s in %+v", task, got)
+	return TaskSizing{}
+}
+
+// A sizing cut short while one of its copies' clones is being made, so the
+// copy's alias is recorded and its clone left behind with no hand-off, is
+// resumed when the run is sized again: the leftover clone, which no copy was
+// ever handed, is deleted and made afresh, and the copy is handed off.
+func TestASizingCutShortMidCloneResumesPastItsLeftoverClone(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingSized {
+		t.Fatalf("SizeRepeats = %+v, %v", got, err)
+	}
+	key := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 4}
+	clone := handOffNow(t, r, m, rec, key).Clone
+	if err := os.Remove(filepath.Join(runDir(home, m, rec.RunID), "copies", "feature-a", "host-big", "4.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "half-made"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(again) != 1 || len(again[0].Handed) != 1 || again[0].Handed[0].Key != key {
+		t.Fatalf("SizeRepeats past a leftover clone = %+v, %v; want copy %s handed off", again, err, key)
+	}
+	if h := handOffNow(t, r, m, rec, key); h.Clone != clone || h.State != HandOffWaiting {
+		t.Fatalf("copy %s is handed off %+v; want it waiting in its clone at %s", key, h, clone)
+	}
+	if _, err := os.Stat(filepath.Join(clone, "half-made")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the clone kept the cut attempt's leftovers: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(clone, "README.md")); err != nil {
+		t.Fatalf("the clone was not made again: %v", err)
+	}
+}
+
+// A sizing recorded and cut short before it handed off its metered copies is
+// resumed before any fresh task is sized, so the spending cap's remainder it
+// holds is not handed out again to a task declared before it.
+func TestAResumedSizingIsHeldAgainstTheRemainderBeforeAFreshOne(t *testing.T) {
+	last := TrialKey{Task: "feature-b", Cell: "host-big", Repeat: 3}
+	// A cap of 12, 3 spent by both pilots' six metered copies: 9 left covers
+	// four of feature-a's or-cheap copies at 2 each, and 1 is left.
+	r, home, m, rec := twoTaskLab(t, 12, last)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || sizingOf(t, got, "feature-b").State != SizingAwaitingPilot {
+		t.Fatalf("SizeRepeats = %+v, %v; want feature-b awaiting its pilot", got, err)
+	}
+	a := sizingOf(t, got, "feature-a")
+	if c := sizedCell(t, a, "or-cheap"); a.State != SizingSized || c.Repeats != 7 || c.HeldBy != HeldBySpendCap {
+		t.Fatalf("feature-a is sized %+v; want or-cheap at 7, held by the spending cap's remainder", a)
+	}
+	// Cut short: feature-a's metered copies were never handed off.
+	for _, h := range a.Handed {
+		if h.Key.Cell != "or-cheap" {
+			continue
+		}
+		if err := os.Remove(filepath.Join(runDir(home, m, rec.RunID), "copies", "feature-a", "or-cheap", strconv.Itoa(h.Key.Repeat)+".json")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(h.Clone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTaskTrial(t, r, m, rec, last, StatusPassed)
+	got, err = SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil {
+		t.Fatalf("SizeRepeats once feature-b's pilot is done = %+v, %v", got, err)
+	}
+	if reps := handedRepeats(sizingOf(t, got, "feature-a").Handed); len(reps["or-cheap"]) != 4 {
+		t.Fatalf("feature-a's resumed sizing handed off %v; want its four or-cheap copies", reps)
+	}
+	b := sizingOf(t, got, "feature-b")
+	if c := sizedCell(t, b, "or-cheap"); b.State != SizingSized || c.Repeats != 3 || c.HeldBy != HeldBySpendCap {
+		t.Fatalf("feature-b is sized %+v; want or-cheap held at its pilot by the remainder feature-a holds", b)
+	}
+	if reps := handedRepeats(b.Handed); len(reps["or-cheap"]) != 0 {
+		t.Fatalf("feature-b handed off %v; want no or-cheap copy", reps)
+	}
+}
+
+// A sizing re-reads the run's trials before it lets go of the run's sizing
+// lock, and sizes again a pilot that ended while it held it: that pilot's
+// last hand-back waited on the lock and may have given up, and nothing else
+// would size it.
+func TestTheSizingHolderSizesAPilotThatEndsWhileItHoldsTheLock(t *testing.T) {
+	last := TrialKey{Task: "feature-b", Cell: "host-big", Repeat: 3}
+	r, home, m, rec := twoTaskLab(t, 25, last)
+	defer func(f func()) { afterSizingPass = f }(afterSizingPass)
+	passes := 0
+	afterSizingPass = func() {
+		if passes++; passes == 1 {
+			writeTaskTrial(t, r, m, rec, last, StatusPassed)
+		}
+	}
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil {
+		t.Fatalf("SizeRepeats = %+v, %v", got, err)
+	}
+	for _, task := range []string{"feature-a", "feature-b"} {
+		if s := sizingOf(t, got, task); s.State != SizingSized || len(s.Handed) == 0 {
+			t.Errorf("%s is %+v; want it sized and its copies handed off", task, s)
+		}
 	}
 }

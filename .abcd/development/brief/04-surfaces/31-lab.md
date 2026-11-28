@@ -161,9 +161,12 @@ cost per copy, after what the run has spent and holds for copies in flight,
 the metered cells taking a copy each in turn so they stay level. Each cell
 held short says what held it. A sizing is recorded once, before its copies are
 handed off, so one cut short hands off the rest when asked again and never
-sizes twice. A task that declares no smallest difference, or whose review was
-drawn from the pilot already, stays at the pilot, and a review is not drawn
-while a sizing hands copies off.
+sizes twice; every launch asks again, with nothing to launch too, and a sizing
+recorded before is resumed ahead of any fresh one, so the remainder it holds
+is not handed out twice. A sizing reads the trials again before it lets go and
+sizes a pilot that ended meanwhile. A task that declares no smallest
+difference, or whose review was drawn from the pilot already, stays at the
+pilot, and a review is not drawn while a sizing hands copies off.
 
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after

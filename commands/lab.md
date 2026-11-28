@@ -252,9 +252,11 @@ names its `needed` and the `repeats` it is sized to, and `held_by` says what
 held it short; `handed` lists the new copies, which you make and hand back as
 you did the pilot's, and a runner cell's wait for the next launch. A task with
 no `min_difference`, or whose review is drawn already, is `not_sized` and stays
-at the pilot, and one `held` is being sized by another hand-back or launch at
-that moment. A sizing that fails once the copy's trial is written exits 2,
-saying so, and the next hand-back or launch sizes it again.
+at the pilot. One `held` found another sizing or a review draw at work past the
+wait and sized nothing; a sizing sizes, before it lets go, any pilot that ended
+while it worked. A sizing that fails once the copy's trial is written exits 2,
+saying so. `abcd lab matrix launch` sizes the run again whatever it launches,
+even on a run with no runner cell, and a sizing cut short resumes there.
 
 **Launch the runner cells' copies** once the product thinker has said yes to
 the run, under a `Product` chip, telling them it may spend against the cap. Tell them too, before they say yes,

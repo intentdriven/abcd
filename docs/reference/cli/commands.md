@@ -5012,8 +5012,8 @@ not hand off to the host, one already handed back, a receipt, score or answer
 that does not validate, and a trial the secret screen refuses. A check copy's
 clone is deleted only once its trial is written. A refusal raised once a check
 copy's findings are recorded, or a writing copy's document is kept, says so
-instead, as does a sizing that fails once the trial is written. A halted lab
-exits 1.
+instead, as does a sizing that fails once the trial is written, which `abcd lab
+matrix launch` asks again. A halted lab exits 1.
 
 **Flags:**
 
@@ -5120,9 +5120,10 @@ the clone, the clone store and the lab's state. A made copy is checked for
 compliance and written as its trial through the secret screen, as a host copy's
 hand-back is; a made code copy waits for its hidden tests' result, handed back
 with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the
-spending cap's remainder does not cover is left waiting and named. A launch that
-ends a code task's pilot sizes its repeats, as `abcd lab matrix copy` does, and
-the copies it hands off past the pilot wait for the next launch.
+spending cap's remainder does not cover is left waiting and named. Every launch
+then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix
+copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or
+left held, and the copies it hands off past the pilot wait for the next launch.
 
 An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left

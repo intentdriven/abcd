@@ -92,8 +92,8 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			"that does not validate, and a trial the secret screen refuses. A check copy's\n" +
 			"clone is deleted only once its trial is written. A refusal raised once a check\n" +
 			"copy's findings are recorded, or a writing copy's document is kept, says so\n" +
-			"instead, as does a sizing that fails once the trial is written. A halted lab\n" +
-			"exits 1.",
+			"instead, as does a sizing that fails once the trial is written, which `abcd lab\n" +
+			"matrix launch` asks again. A halted lab exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix copy"
@@ -143,13 +143,16 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			out := labMatrixCopied{TrialRecord: t}
 			if t.Kind == matrix.KindCode {
 				sized, err := matrix.SizeRepeats(root, home, args[0], args[1])
-				if err != nil {
-					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
-				}
 				for _, s := range sized {
 					if s.Task == key.Task {
 						out.Sized = append(out.Sized, redactSizing(s))
 					}
+				}
+				if err != nil {
+					// The copies it did hand off are shown, since no later
+					// sizing lists them again.
+					renderSizing(cmd.ErrOrStderr(), out.Sized)
+					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
 				}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
@@ -178,21 +181,23 @@ type labMatrixCopied struct {
 	Sized []matrix.TaskSizing `json:"sized,omitempty"`
 }
 
-// redactSizing is s as a verb shows it: each copy it handed off with its clone
-// and brief spelled from the home directory, and no gate snapshot.
+// redactSizing is s as a verb shows it: each copy it handed off with its
+// clone, brief and reason spelled from the home directory, and no gate
+// snapshot.
 func redactSizing(s matrix.TaskSizing) matrix.TaskSizing {
 	for i, h := range s.Handed {
-		h.Clone, h.Brief, h.Gates = fsutil.RedactHome(h.Clone), fsutil.RedactHome(h.Brief), nil
+		h.Clone, h.Brief, h.Reason, h.Gates = fsutil.RedactHome(h.Clone), fsutil.RedactHome(h.Brief), fsutil.RedactHome(h.Reason), nil
 		s.Handed[i] = h
 	}
 	return s
 }
 
 // sizingFailure is a sizing that failed once what came before it was written:
-// exit 2, saying what was written, the message masked and with no home path.
+// exit 2, saying what was written and where the sizing is asked again, the
+// message masked and with no home path.
 func sizingFailure(verb, written string, err error) error {
 	return &exitError{Code: 2, Msg: verb + ": " + written + ", and the repeats past the pilot are not sized: " +
-		termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+		termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; abcd lab matrix launch sizes the run again"}
 }
 
 // renderSizing prints each code task's repeats past the pilot, every field
@@ -203,7 +208,7 @@ func renderSizing(w io.Writer, sized []matrix.TaskSizing) {
 		for _, c := range s.Cells {
 			held := ""
 			if c.HeldBy != "" {
-				held = ", held by " + c.HeldBy
+				held = ", held by " + termsafe.Sanitize(c.HeldBy)
 			}
 			fmt.Fprintf(w, "    %-14s %d of %d passed in the pilot; %d needed, sized to %d%s\n", termsafe.Sanitize(c.Cell), c.Passed, c.Counted,
 				c.Needed, c.Repeats, held)
