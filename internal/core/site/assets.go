@@ -767,7 +767,8 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 			return "", fmt.Errorf("%s:%d: %w", at.Path, at.Line, err)
 		}
 		svg := hideRootDrawing(stripRootSize(string(data)))
-		stem := strings.TrimSuffix(name, ".svg")
+		// The extension is taken off whatever its case, as ext was folded.
+		stem := name[:len(name)-len(".svg")]
 		// The file name becomes the wrapper's class, so it is held to a plain
 		// name: ASCII letters, digits, hyphens and underscores.
 		if !plainClassRe.MatchString(stem) {

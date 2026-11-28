@@ -1143,3 +1143,23 @@ func TestAssetsGiveTheNameAClassOfItsOwn(t *testing.T) {
 		}
 	}
 }
+
+// TestAssetsStripTheExtensionWhateverItsCase pins that an inlined drawing's
+// extension is taken off its name whatever its case, so Logo.SVG is inlined
+// with the class svgasset-Logo, as Logo.svg is.
+func TestAssetsStripTheExtensionWhateverItsCase(t *testing.T) {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>`
+	at := Source{Path: "p.md", Line: 1}
+	for _, name := range []string{"Logo.SVG", "Logo.Svg", "Logo.svg"} {
+		root := assetFixture(t, map[string]string{"docs/assets/img/" + name: svg})
+		pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+		out, err := pipe.render("docs/explanation", "../assets/img/"+name, "The brief", at)
+		if err != nil {
+			t.Errorf("%s: a drawing was refused: %v", name, err)
+			continue
+		}
+		if !strings.HasPrefix(out, `<span class="svgasset svgasset-Logo" `) {
+			t.Errorf("%s: the wrapper does not carry svgasset-Logo:\n%s", name, out)
+		}
+	}
+}
