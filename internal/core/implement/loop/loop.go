@@ -1868,7 +1868,7 @@ func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *run
 		}
 		if err := def.Verify(c, &lane, await.Receipt); err != nil {
 			if _, ok := AsRefusal(err); ok {
-				if inconclusive != "" && noteInconclusive(st, lane.ID, inconclusive, now) {
+				if inconclusive != "" && noteInconclusive(st, lane.ID, latestRound(lane), inconclusive, now) {
 					// The refusal stands and the run stays where it was but
 					// for the record's line naming the audit (itd-50,
 					// criterion 5): no fix round starts and nothing counts

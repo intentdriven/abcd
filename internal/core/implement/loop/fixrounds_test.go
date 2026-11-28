@@ -364,3 +364,60 @@ func TestAnAuditWithNoReadableVerdictIsNamedAndCountsForNothing(t *testing.T) {
 		t.Fatalf("a readable verdict adds no inconclusive line: %+v", got)
 	}
 }
+
+// TestAnInconclusiveAuditsLineIsBoundedWhateverTheReturnHolds: what an
+// unreadable audit adds to the run's state is bounded however large its
+// return and however often it changes. Three returns near the read cap,
+// echoed whole by the decoder's refusal and each a byte apart, add one short
+// line for the round, naming the return by its digest; the state stays small,
+// and a readable verdict handed in after them is still taken.
+func TestAnInconclusiveAuditsLineIsBoundedWhateverTheReturnHolds(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	start, err := Start(repo.Root(), "itd-10", Options{FixRounds: strp("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, stages := start.RunID, DefaultStages()
+	implemented(t, repo, id, stages, "one.txt")
+	passRound(t, repo, id, stages, RoleRuthless, RoleSecurity)
+	res, err := advance(repo.Root(), id, stages, Options{})
+	if err != nil || res.Awaiting == nil || res.Awaiting.Role != RoleAuditor {
+		t.Fatalf("want the intent-auditor handed out: %+v %v", res, err)
+	}
+	path := filepath.Join(repo.Root(), filepath.FromSlash(res.Awaiting.Receipt))
+	before := len(stateBytes(t, repo.Root(), id))
+	var first string
+	for i, tail := range []string{"a", "b", "c"} {
+		raw := []byte(`{"_type":"` + strings.Repeat("<", 250000) + tail + `"}`)
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = answerDigest(raw)
+		}
+		_, err = Receipt(repo.Root(), id, path, stages, Options{})
+		if r := mustRefusal(t, err); r.Stage != "receipt" {
+			t.Fatalf("an unreadable audit is refused at the receipt: %+v", r)
+		}
+	}
+	if grew := len(stateBytes(t, repo.Root(), id)) - before; grew > 4096 {
+		t.Fatalf("three large unreadable returns grew the state by %d bytes; one short line is the most they add", grew)
+	}
+	st, _ := ReadState(repo.Root(), id)
+	var lines []Entry
+	for _, e := range st.Record {
+		if e.Stage == StageAuditInconclusive {
+			lines = append(lines, e)
+		}
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0].Note, first) || !strings.Contains(lines[0].Note, "round 1") {
+		t.Fatalf("the round's unreadable audits are named in one line, naming the first return by its digest %s: %+v", first, lines)
+	}
+	body := auditorVerdict(t, filepath.Join(filepath.Dir(path), AuditRequestFileName), "MET")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Receipt(repo.Root(), id, path, stages, Options{}); err != nil {
+		t.Fatalf("a readable verdict after large unreadable ones is taken: %v", err)
+	}
+}
