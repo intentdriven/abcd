@@ -149,7 +149,9 @@ owns is refused and left untouched (iss-2609291610432030).
   `[redacted-user]` placeholder. It reads the stores abcd owns whose writers
   mask the home at write time and that keep no digest of their own bytes: the
   transcript records (the user-level store, records left at the earlier
-  location, and the checkout's local tier), the findings list, the private
+  location, and the checkout's local tier, read only when the checkout passes
+  the same `local-transcript-roots` declaration the store's writer reads), the
+  findings list, the private
   idea verdicts and the memory notes' machine layer. Raw staging is not a
   record and is redacted when it is drained; the worktree notes archive keeps
   each file's digest in its manifest, so a rewrite would break it; the launch
@@ -163,7 +165,8 @@ owns is refused and left untouched (iss-2609291610432030).
   it read; a second run is a no-op.
   Each store is opened as one directory through the home-scope walk, which
   refuses a symlinked level, and everything inside is reached through that
-  directory alone; a symlink inside is listed and not followed, and a file
+  directory alone; a symlink inside is listed and not followed, a file git
+  tracks is listed and never rewritten, and a file
   that is not UTF-8 or holds a NUL byte is listed and kept. The report names
   a file by its path inside its store and the home as `~`.
 

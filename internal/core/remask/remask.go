@@ -21,6 +21,12 @@
 // Nothing this package returns names the home: a store is named in tilde or
 // checkout-relative form and a file by its path inside the store.
 //
+// A checkout's local tier is read only when the checkout passes the
+// declaration the transcript store's own writer reads
+// (history.LocalStoreDeclared), and a file git tracks is never rewritten in
+// any store, so a file a repository committed at a store's path is left as
+// it is.
+//
 // The stores are the ones whose writers redact the home path at write time
 // and that hold no digest of their own bytes. Raw staging, archives that
 // carry a digest of each file they hold, a store whose writer keeps a path
@@ -45,6 +51,7 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -217,6 +224,44 @@ type sweep struct {
 	rep   *StoreReport
 	seen  map[string]bool
 	shown func(string) string
+	// tracked is the store-relative paths git tracks, folded where the
+	// filesystem folds case.
+	tracked map[string]bool
+}
+
+// maxTrackedListing bounds git's list of the files it tracks in one store.
+const maxTrackedListing = 16 << 20
+
+// trackedIn is every file git tracks under dir, by its path relative to dir,
+// or why that could not be learned. Outside any work tree git tracks
+// nothing there; in a checkout's store the checkout must answer, and a store
+// git cannot answer for is not swept.
+func trackedIn(dir string, mustAnswer bool) (map[string]bool, string) {
+	out := map[string]bool{}
+	if _, err := gitutil.Toplevel(dir); err != nil {
+		if mustAnswer {
+			return nil, "git could not say which of its files it tracks, so none is rewritten"
+		}
+		return out, ""
+	}
+	listing, err := gitutil.RunCappedBytes(dir, maxTrackedListing, "ls-files", "-z", "--", ".")
+	if err != nil {
+		return nil, "git could not say which of its files it tracks, so none is rewritten"
+	}
+	for _, p := range bytes.Split(listing, []byte{0}) {
+		if len(p) > 0 {
+			out[trackedKey(string(p))] = true
+		}
+	}
+	return out, ""
+}
+
+// trackedKey is a store-relative path as the tracked set holds it.
+func trackedKey(rel string) string {
+	if fsutil.CaseFoldingFS() {
+		return strings.ToLower(rel)
+	}
+	return rel
 }
 
 func sweepStore(opts Options, homes []string, s Store) StoreReport {
@@ -227,6 +272,14 @@ func sweepStore(opts Options, homes []string, s Store) StoreReport {
 		base, rep.Where = opts.Checkout, s.Dir
 		if base == "" {
 			rep.Absent = true
+			return rep
+		}
+		// The writer keeps a checkout's transcripts in its local tier only
+		// where the person declared it; anywhere else a file there was not
+		// written by the store, whatever its name.
+		if !history.LocalStoreDeclared(base) {
+			rep.Refused = "this checkout is not declared in " + history.LocalRootsDisplay +
+				", so the store keeps none of its transcripts here"
 			return rep
 		}
 	}
@@ -252,7 +305,12 @@ func sweepStore(opts Options, homes []string, s Store) StoreReport {
 		return rep
 	}
 	defer root.Close()
-	sw := &sweep{root: root, homes: homes, apply: opts.Apply, rep: &rep, seen: map[string]bool{}, shown: shown}
+	tracked, why := trackedIn(filepath.Join(base, filepath.FromSlash(s.Dir)), s.Base == BaseCheckout)
+	if why != "" {
+		rep.Refused = why
+		return rep
+	}
+	sw := &sweep{root: root, homes: homes, apply: opts.Apply, rep: &rep, seen: map[string]bool{}, shown: shown, tracked: tracked}
 	for _, p := range s.Patterns {
 		sw.walk(".", strings.Split(p, "/"))
 	}
@@ -337,6 +395,10 @@ func hasMeta(seg string) bool { return strings.ContainsAny(seg, `*?[\`) }
 
 // file judges one record, and rewrites it when asked.
 func (sw *sweep) file(rel string) {
+	if sw.tracked[trackedKey(rel)] {
+		sw.note(rel, "tracked by git; a committed file is not the store's to rewrite")
+		return
+	}
 	data, err := fsutil.ReadGuardedInRoot(sw.root, rel, maxRecordBytes)
 	switch {
 	case errors.Is(err, fsutil.ErrTooBig):

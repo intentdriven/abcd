@@ -30,8 +30,9 @@ func newHistoryResweepCommand(asJSON *bool) *cobra.Command {
 		Use: "resweep [--dry-run | --apply]",
 		Long: "Re-mask the home path in the records abcd's local stores hold, the way the redacting\n" +
 			"writers mask it today: the transcript records (in abcd's home, at their earlier location,\n" +
-			"and in this checkout's local tier), the findings list, the private idea verdicts and the\n" +
-			"memory notes. By default, and with --dry-run, it lists each file it would\n" +
+			"and in this checkout's local tier when the checkout is declared in\n" +
+			"~/.abcd.noindex/local-transcript-roots), the findings list, the private idea verdicts and\n" +
+			"the memory notes. A file git tracks is never rewritten. By default, and with --dry-run, it lists each file it would\n" +
 			"rewrite with how many spans it would mask, and changes nothing; --apply rewrites them, each\n" +
 			"atomically and keeping its permissions. A symlink is never followed and a file that is not\n" +
 			"text is left alone; both are listed. Files are named by their path inside the store and the\n" +

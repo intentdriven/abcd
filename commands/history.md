@@ -414,7 +414,9 @@ reads the stores whose writers mask the home at write time and that hold no
 digest of their own bytes: the transcript records in
 `~/.abcd.noindex/transcripts/`, any left at the earlier
 `~/.abcd.noindex/history/<root-sha>/transcripts/`, and this checkout's
-`.abcd/.work.local/transcripts/`; the findings list in
+`.abcd/.work.local/transcripts/` when the checkout is declared in
+`~/.abcd.noindex/local-transcript-roots`, the declaration the store itself
+reads; the findings list in
 `~/.abcd.noindex/findings/`; the private idea verdicts in
 `~/.abcd.noindex/ideas/`; and the memory notes in
 `~/.abcd.noindex/memory.json`. Raw staging, the worktree notes archive (each
@@ -425,7 +427,8 @@ repository's path whole) and every committed record are left alone.
 would rewrite with how many spans it would mask, and changes nothing. Run that
 first and show the person the list; `--apply` rewrites those files, each
 atomically, keeping its permissions, and only while it still holds the bytes
-the practice run read. A second `--apply` finds nothing. A symlink, a store
+the practice run read. A second `--apply` finds nothing. A file git tracks is listed and never
+rewritten. A symlink, a store
 reached through one included, is listed and never followed; a file that is not
 text (not UTF-8, or holding a NUL byte) is listed and left as it is. Files are
 named by their path inside the store and the home as `~`, so the output can be

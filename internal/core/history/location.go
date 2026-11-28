@@ -384,6 +384,16 @@ var caseFoldingFS = fsutil.CaseFoldingFS
 
 // ignoredDeclaration renders the one-line reason a present declaration was not
 // honoured, naming the file in tilde form so no home path is carried.
+// LocalStoreDeclared reports whether the person has declared repoRoot in
+// ~/.abcd.noindex/local-transcript-roots, the one test that decides whether
+// the store keeps that checkout's transcripts in its own local tier
+// (localDeclared). A reader of that tier asks it before taking a file there
+// for a record this store wrote.
+func LocalStoreDeclared(repoRoot string) bool {
+	declared, _ := localDeclared(repoRoot)
+	return declared
+}
+
 func ignoredDeclaration(why string) string {
 	return "history: IGNORED " + LocalRootsDisplay + " — " + why + "; transcripts stay in " + abcdhome.Display("transcripts")
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 const lane = "0123456789abcdef0123456789abcdef01234567"
@@ -27,6 +28,28 @@ func useHome(t *testing.T, home string) string {
 	t.Setenv(abcdhome.PersonHomeEnv, "")
 	t.Setenv(abcdhome.StageHomeEnv, "")
 	return home
+}
+
+// declare writes the home-scoped declaration that pulls checkout's
+// transcripts into its own local tier, as the person writes it.
+func declare(t *testing.T, home, checkout string) {
+	t.Helper()
+	p := abcdhome.Path(home, "local-transcript-roots")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(checkout+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// declaredCheckout is a git checkout the person has declared, under the
+// HOME in force.
+func declaredCheckout(t *testing.T, home string) string {
+	t.Helper()
+	root := gittest.NewRepo(t).Root()
+	declare(t, home, root)
+	return root
 }
 
 // plantAt is one record each covered store holds, relative to the home or to
@@ -281,7 +304,7 @@ func TestResweepMasksEverySpelling(t *testing.T) {
 		t.Run(sc.name, func(t *testing.T) {
 			base := t.TempDir()
 			home := sc.setup(t, base)
-			checkout := t.TempDir()
+			checkout := declaredCheckout(t, home)
 			text := sc.text(home)
 			for _, p := range records {
 				write(t, p.path(home, checkout), text, 0o600)
@@ -344,7 +367,7 @@ func TestResweepMasksEverySpelling(t *testing.T) {
 func TestResweepPracticeRunChangesNoByte(t *testing.T) {
 	base := t.TempDir()
 	home := plainHome(t, base)
-	checkout := t.TempDir()
+	checkout := declaredCheckout(t, home)
 	for _, p := range records {
 		write(t, p.path(home, checkout), "at "+home+"/x\n", 0o640)
 	}
@@ -364,7 +387,7 @@ func TestResweepPracticeRunChangesNoByte(t *testing.T) {
 func TestResweepSecondApplyChangesNothing(t *testing.T) {
 	base := t.TempDir()
 	home := plainHome(t, base)
-	checkout := t.TempDir()
+	checkout := declaredCheckout(t, home)
 	for _, p := range records {
 		write(t, p.path(home, checkout), "at "+home+"/x and /Users/"+filepath.Base(home)+"/y\n", 0o600)
 	}
@@ -524,7 +547,7 @@ func TestResweepLeavesWhatIsNotARecord(t *testing.T) {
 func TestResweepReportNeverNamesTheHome(t *testing.T) {
 	base := t.TempDir()
 	home := plainHome(t, base)
-	checkout := t.TempDir()
+	checkout := declaredCheckout(t, home)
 	for _, p := range records {
 		write(t, p.path(home, checkout), "at "+home+"/x\n", 0o600)
 	}
@@ -554,5 +577,81 @@ func TestResweepReportNeverNamesTheHome(t *testing.T) {
 				t.Errorf("store %s is named %q, not in tilde or checkout form", s.Store, s.Where)
 			}
 		}
+	}
+}
+
+// checkoutRecord is a transcript record's path in checkout's local tier.
+func checkoutRecord(checkout, name string) string {
+	return filepath.Join(checkout, ".abcd", ".work.local", "transcripts", lane, "records", name)
+}
+
+// TestResweepLeavesAnUndeclaredCheckout holds the checkout's local tier to
+// the writer's own rule: only a checkout the person declared in
+// ~/.abcd.noindex/local-transcript-roots keeps transcripts there, so in any
+// other checkout a file at that path is not a record abcd wrote, and --apply
+// leaves it byte for byte.
+func TestResweepLeavesAnUndeclaredCheckout(t *testing.T) {
+	base := t.TempDir()
+	home := plainHome(t, base)
+	repo := gittest.NewRepo(t)
+	checkout := repo.Root()
+	rec := checkoutRecord(checkout, "20261101T000000.000000000Z-s2.md")
+	write(t, rec, "cd "+home+"/proj\n", 0o600)
+	before := snapshot(t, checkout)
+	for _, apply := range []bool{false, true} {
+		res, err := Run(Options{Home: home, Checkout: checkout, Apply: apply})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range res.Stores {
+			if s.Store != "transcripts (checkout)" {
+				continue
+			}
+			if len(s.Files) != 0 || s.Read != 0 {
+				t.Errorf("apply=%v: an undeclared checkout's tier was swept: %+v", apply, s)
+			}
+			if !strings.Contains(s.Refused, "local-transcript-roots") {
+				t.Errorf("apply=%v: the report does not say the checkout is undeclared: %+v", apply, s)
+			}
+		}
+	}
+	sameSnapshot(t, before, snapshot(t, checkout))
+}
+
+// TestResweepLeavesATrackedRecord holds the sweep off every file git tracks,
+// even in a declared checkout: a committed file is git's, not the store's.
+// An untracked record beside it is still masked.
+func TestResweepLeavesATrackedRecord(t *testing.T) {
+	base := t.TempDir()
+	home := plainHome(t, base)
+	repo := gittest.NewRepo(t)
+	checkout := repo.Root()
+	declare(t, home, checkout)
+	tracked := checkoutRecord(checkout, "20261101T000000.000000000Z-tracked.md")
+	write(t, tracked, "cd "+home+"/proj\n", 0o644)
+	repo.Git("add", "-f", "--", ".abcd")
+	repo.Git("commit", "-m", "fixture")
+	untracked := checkoutRecord(checkout, "20261102T000000.000000000Z-untracked.md")
+	write(t, untracked, "cd "+home+"/proj\n", 0o600)
+	want := read(t, tracked)
+
+	for _, apply := range []bool{false, true} {
+		res, err := Run(Options{Home: home, Checkout: checkout, Apply: apply})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel := lane + "/records/20261101T000000.000000000Z-tracked.md"
+		if k, ok := skippedIn(res, "transcripts (checkout)", rel); !ok || !strings.Contains(k.Reason, "tracked") {
+			t.Errorf("apply=%v: the tracked record is not reported as tracked: %+v", apply, res)
+		}
+		if _, ok := fileIn(res, "transcripts (checkout)", rel); ok {
+			t.Errorf("apply=%v: the tracked record is listed for a rewrite", apply)
+		}
+		if got := read(t, tracked); got != want {
+			t.Fatalf("apply=%v: the tracked record changed: %q", apply, got)
+		}
+	}
+	if got := read(t, untracked); strings.Contains(got, home) {
+		t.Errorf("the untracked record beside it was not masked: %q", got)
 	}
 }
