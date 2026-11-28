@@ -1058,3 +1058,56 @@ func TestAssetsAllowOnlyAPlainNameInTheClass(t *testing.T) {
 		t.Errorf("the wrapper does not carry the plain name as its class:\n%s", out)
 	}
 }
+
+// TestAssetsReadPointingValuesAsWritten pins that a pointing value (href,
+// xlink:href) and a namespace value are judged exactly as written: one padded
+// at either end, with a space, a control character or any other whitespace,
+// is refused at the asset, naming the asset and the attribute, and its
+// unpadded twin is inlined and read back by the page's reader.
+func TestAssetsReadPointingValuesAsWritten(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	const nbsp, emsp = "\xC2\xA0", "\xE2\x80\x83"
+	const png = "data:image/png;base64,iVBORw0KGgo="
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	use := func(href string) string {
+		return `<svg ` + ns + `><defs><rect id="a" width="2" height="2"/></defs><use href="` + href + `"/></svg>`
+	}
+	img := func(href string) string {
+		return `<svg ` + ns + `><image width="2" height="2" href="` + href + `"/></svg>`
+	}
+	xlink := func(value string) string {
+		return `<svg ` + ns + ` xmlns:xlink="` + value + `"><defs><rect id="a" width="2" height="2"/></defs><use xlink:href="#a"/></svg>`
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, bad, says, twin string }{
+		{"a no-break space before a fragment", use(nbsp + "#a"), "href", use("#a")},
+		{"a no-break space before an embedded raster", img(nbsp + png), "href", img(png)},
+		{"an em space after a fragment", use("#a" + emsp), "href", use("#a")},
+		{"a plain space before a fragment", use(" #a"), "href", use("#a")},
+		{"a namespace padded with a no-break space", xlink(nbsp + "http://www.w3.org/1999/xlink"), "xmlns:xlink", xlink("http://www.w3.org/1999/xlink")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.bad})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing with a padded value was inlined:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.says) {
+				t.Errorf("the refusal names neither the asset nor %s: %v", tc.says, err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.twin})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the unpadded twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the unpadded twin: %v\n%s", err, out)
+			}
+		})
+	}
+}

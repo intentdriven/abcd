@@ -52,6 +52,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -601,6 +603,18 @@ func attrSpelling(a xml.Attr) string {
 	return a.Name.Local
 }
 
+// paddedValue reports whether an attribute value begins or ends with a control
+// character, a space or any other whitespace.
+func paddedValue(v string) bool {
+	if v == "" {
+		return false
+	}
+	padding := func(r rune) bool { return r < 0x20 || r == 0x7f || unicode.IsSpace(r) }
+	first, _ := utf8.DecodeRuneInString(v)
+	last, _ := utf8.DecodeLastRuneInString(v)
+	return padding(first) || padding(last)
+}
+
 // checkSVGAttr holds one attribute to the allowlist rules.
 func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) error {
 	local := a.Name.Local
@@ -616,7 +630,13 @@ func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) er
 		return bad("sets %s on <%s>, which is an event handler", strings.ToLower(full), element)
 	}
 	if svgHrefAttrs[full] || svgHrefAttrs[local] {
-		v := strings.TrimSpace(a.Value)
+		// The value is judged exactly as written, so one padded at either end
+		// is refused rather than trimmed.
+		v := a.Value
+		if paddedValue(v) {
+			return bad("pads the value of %s on <%s> with whitespace or a control character; write it with nothing before or after it",
+				full, element)
+		}
 		if strings.HasPrefix(v, "#") {
 			return nil
 		}
@@ -638,7 +658,11 @@ func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) er
 	// is inlined into the page, so the two a drawing needs are named and the
 	// rest is refused.
 	if a.Name.Space == "xmlns" || (a.Name.Space == "" && local == "xmlns") {
-		if v := strings.TrimSpace(a.Value); v == svgNamespace || v == xlinkNamespace {
+		if paddedValue(a.Value) {
+			return bad("pads the value of %s on <%s> with whitespace or a control character; write it with nothing before or after it",
+				attrSpelling(a), element)
+		}
+		if v := a.Value; v == svgNamespace || v == xlinkNamespace {
 			return nil
 		}
 		return bad("declares the namespace %q on <%s>; a drawing is written in SVG, and in XLink for its <use> references, and in nothing else",
