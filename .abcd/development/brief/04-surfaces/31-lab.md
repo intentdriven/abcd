@@ -149,6 +149,24 @@ naming none waits for its hidden tests' result from the host. Runner
 launches are proven against a fake runner only so far, and the report says so
 among its limitations.
 
+A launch serves its local cells from one local inference server at a time
+(spc-2610161949559050 step 12). A local cell's copies are made together, after
+every other cell's, beside its one server; another local cell's copies wait
+until those have ended and the server has stopped, and only then is the next
+cell's started. The command that serves a model is named by the person alone,
+in their own machine's configuration, by the model's route; a run's
+declaration or a repository that names one is refused. A model the person
+names no command for is served by whatever they run, and its cell still holds
+the turn, so the cells load one local model at a time either way. No server
+starts in a run that recorded no load cap the person consented to, or whose
+cap is not below the cores of the machine it launches on, and the server finds
+that cap in its environment to hold its threads to. A server is not started
+where something already answers at its address, and its cell's copies start
+only once it answers there; one that ends first, or never answers, is the
+run's error and never a copy's failure. The server runs as one process group
+of its own, stopped whole when its cell's last copy ends and however the launch
+ends, a launch killed outright included, and never by a pattern.
+
 A recorded run's report is read from its records in the lab and writes nothing
 (spc-2610161949559050 step 8). A code task gives each builder's pass rate on
 its hidden tests with a 95% interval and its pass^k, what the reviewers caught
