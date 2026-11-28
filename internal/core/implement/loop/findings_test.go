@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -269,8 +270,10 @@ const growthRounds = 5
 // when all three small reads stalled; this one fails it when three of five
 // rounds do, about ten times as often. When the control flaked, at 9.9 in a
 // loaded race shard and then at 9.8 in a loaded plain run, its small read was
-// made four times longer each time, not the rounds more; if it flakes a third
-// time, change the judge rather than the size.
+// made four times longer each time; it flaked a third time, at 7.8, and the
+// stalls were found to be the wall clock counting the time the thread waited
+// for the processor, so timeRead now times CPU rather than the size growing
+// again.
 //
 // An untimed read of the smaller input first pays the one-time costs a small
 // read meets, a cold cache among them; a one-time cost only the larger input
@@ -297,13 +300,44 @@ func readGrowth(units int, build func(units int) func()) float64 {
 	return ratios[len(ratios)/2]
 }
 
-// timeRead collects the garbage the input's making left, then times one read.
-// The noise tests replace it with a simulated machine through growthOn.
+// timeRead collects the garbage the input's making left, then times one read
+// by the CPU time spent running it, with the reading goroutine held to its
+// thread. The wall clock also counts the time the thread waits while other
+// processes run: on a shared runner that wait is unbounded and changes from
+// read to read, and it deflated the control's ratio three times, to 9.9, 9.8
+// and 7.8 (iss-2611281513114584). CPU time leaves the wait out, so the load
+// beside the test no longer enters the ratio; what is left, a busy sibling
+// core or a cold cache, slows a read by a bounded factor, which the median of
+// the rounds absorbs. The noise tests replace it with a simulated machine
+// through growthOn.
 var timeRead = func(read func()) time.Duration {
 	runtime.GC()
-	start := time.Now()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	start := cpuTime()
 	read()
-	return time.Since(start)
+	return cpuTime() - start
+}
+
+// cpuTime is the user and system CPU time cpuWho has used.
+func cpuTime() time.Duration {
+	var ru syscall.Rusage
+	if err := syscall.Getrusage(cpuWho, &ru); err != nil {
+		panic(err)
+	}
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
+}
+
+// TestAReadIsNotChargedTheTimeItIsNotRunning: timeRead charges a read for
+// the work it does, not for the time its thread waits. A read that sleeps
+// stands in for one descheduled while other processes run, which on a shared
+// runner deflated the control's ratio three times (iss-2611281513114584); the
+// wall clock charges it the whole sleep.
+func TestAReadIsNotChargedTheTimeItIsNotRunning(t *testing.T) {
+	const sleep = 200 * time.Millisecond
+	if took := timeRead(func() { time.Sleep(sleep) }); took > sleep/10 {
+		t.Fatalf("a read that slept %v was charged %v, want under %v", sleep, took, sleep/10)
+	}
 }
 
 // noisyMachine is a simulated machine that delivers one unit of work per
@@ -529,13 +563,12 @@ func TestAReadGrowthTestRefusesAQuadraticRead(t *testing.T) {
 	var sink int
 	// One unit: the judge reads only the ratio, so the control's size sets
 	// only its running time and how much a short stall weighs against it.
-	// At 2,000 a side the small read took about 17ms under the race
-	// detector, and in a loaded merge-queue race shard stalls on three of
-	// five small reads brought the median to 9.9 (iss-2611152052517498). At
-	// 4,000 a plain run beside the whole module's tests on a CI runner still
-	// came out at 9.8 (iss-2611181522116390). At 8,000 each read takes four
-	// times as long again, so a stall of the same length weighs a quarter as
-	// much as it did at 4,000.
+	// At 2,000 a side a loaded race shard brought the median to 9.9
+	// (iss-2611152052517498), at 4,000 a loaded plain run to 9.8
+	// (iss-2611181522116390), and at 8,000 a loaded test shard to 7.8
+	// (iss-2611281513114584): a longer read did not help, because the
+	// stalls were time the thread spent waiting for the processor, which
+	// timeRead no longer counts.
 	growth := readGrowth(1, func(units int) func() {
 		n := units * 8_000
 		return func() {
