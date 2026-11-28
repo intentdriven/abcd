@@ -161,8 +161,10 @@ owns is refused and left untouched (iss-2609291610432030).
   re-masked record still dedups. It **reports by default**, as a practice
   run that can also be asked for by name: each file it would rewrite, with how
   many spans it would mask, and nothing changed. Told to apply, it rewrites
-  each atomically with its own mode, only while the file still holds the bytes
-  it read; a second run is a no-op.
+  each atomically with its own mode, re-reading each before replacing it and
+  skipping one that changed since it was read; the re-read and the rename are
+  two steps under no store writer's lock, since the stores share none. A
+  second run is a no-op.
   Each store is opened as one directory through the home-scope walk, which
   refuses a symlinked level, and everything inside is reached through that
   directory alone; a symlink inside is listed and not followed, a file git

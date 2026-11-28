@@ -13,8 +13,13 @@
 // a directory, is reported and never followed. A file that is not valid UTF-8,
 // or holds a NUL byte, is not text the sweep can vouch for, and is reported
 // and left alone. A rewrite is atomic, keeps the file's permission bits, and
-// is laid only while the file still holds the bytes the sweep read, so a
-// writer that changed it in between is not overwritten.
+// re-reads the file before replacing it, skipping a file whose bytes changed
+// since the sweep read them. The re-read and the rename are two steps, not
+// one compare-and-swap, and no store writer's lock is held across them, since
+// the stores share none (the transcript records, the findings list and the
+// memory notes each take their own, and the idea verdicts take none): a
+// writer that replaces a file between the two can still have its change
+// replaced.
 //
 // Nothing this package returns names the home: a store is named in tilde or
 // checkout-relative form and a file by its path inside the store.
@@ -431,8 +436,9 @@ func (sw *sweep) file(rel string) {
 	sw.rep.Files = append(sw.rep.Files, f)
 }
 
-// rewrite lays out over rel, atomically and with rel's own mode, while rel
-// still holds was.
+// rewrite lays out over rel, atomically and with rel's own mode, after
+// re-reading rel and finding it still holds was. The re-read is not held
+// across the rename (see the package comment).
 func (sw *sweep) rewrite(rel string, was, out []byte) error {
 	now, err := fsutil.ReadGuardedInRoot(sw.root, rel, maxRecordBytes)
 	if err != nil {

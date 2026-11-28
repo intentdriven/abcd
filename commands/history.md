@@ -426,8 +426,8 @@ repository's path whole) and every committed record are left alone.
 **It is a practice run by default and with `--dry-run`**: it lists each file it
 would rewrite with how many spans it would mask, and changes nothing. Run that
 first and show the person the list; `--apply` rewrites those files, each
-atomically, keeping its permissions, and only while it still holds the bytes
-the practice run read. A second `--apply` finds nothing. A file git tracks is listed and never
+atomically and keeping its permissions; it re-reads each file before
+replacing it and skips one that changed since it was read. A second `--apply` finds nothing. A file git tracks is listed and never
 rewritten. A symlink, a store
 reached through one included, is listed and never followed; a file that is not
 text (not UTF-8, or holding a NUL byte) is listed and left as it is. Files are
