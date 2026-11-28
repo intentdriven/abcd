@@ -160,6 +160,90 @@ func attrsSeparated(raw string) bool {
 	return true
 }
 
+// zeroPaddedCharRefRe matches a numeric character reference whose digits start
+// with a zero, decimal or hexadecimal. The decoder resolves it as it resolves
+// the plain spelling; the page's reader bounds a reference's length.
+var zeroPaddedCharRefRe = regexp.MustCompile(`&#[xX]?0[0-9a-fA-F]*;`)
+
+// isXMLSpace reports whether a byte is XML whitespace.
+func isXMLSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+// checkRawStartTag reads one start tag's raw bytes, as the page's reader reads
+// them, and refuses each spelling the XML decoder normalises away: a prefixed
+// element name, which the element allowlist reads by its local name alone; an
+// attribute name carrying a non-ASCII byte, prefixed or not; a pointing
+// attribute (href or src) under any prefix but the one xlink:href spelling,
+// since the attribute check settles a pointer on its local name; space on
+// either side of an equals sign; and a single-quoted value. raw is a start tag
+// the decoder has already read as well-formed XML, bracketed from '<' to '>'.
+func checkRawStartTag(raw string, bad func(string, ...any) error) error {
+	i := 1
+	for i < len(raw) && !isTagSeparator(raw[i]) {
+		i++
+	}
+	element := raw[1:i]
+	// The decoder has read the tag, so a shape this reader does not expect is
+	// one the two read differently, and it is refused rather than passed.
+	unreadable := func() error {
+		return bad("has a start tag of <%s> the check cannot read as written", clip(element))
+	}
+	if strings.Contains(element, ":") {
+		return bad("writes the prefixed element <%s>; the element allowlist reads only the local name, so write the drawing's elements unprefixed",
+			clip(element))
+	}
+	for {
+		for i < len(raw) && isXMLSpace(raw[i]) {
+			i++
+		}
+		if i >= len(raw) || raw[i] == '>' || raw[i] == '/' {
+			return nil
+		}
+		start := i
+		for i < len(raw) && raw[i] != '=' && raw[i] != '/' && raw[i] != '>' && !isXMLSpace(raw[i]) {
+			i++
+		}
+		attr := raw[start:i]
+		for k := 0; k < len(attr); k++ {
+			if attr[k] >= 0x80 {
+				return bad("sets the attribute %s on <%s>, whose name carries a non-ASCII character; the page reads attribute names in ASCII alone",
+					clip(attr), element)
+			}
+		}
+		if prefix, rest, prefixed := strings.Cut(attr, ":"); prefixed && attr != "xlink:href" {
+			for _, part := range strings.Split(rest, ":") {
+				if l := asciiLower(part); l == "href" || l == "src" {
+					return bad("points with %s on <%s>; the check settles a pointing attribute on its local name, so the only prefixed one a drawing carries is xlink:href, not one under %s:",
+						clip(attr), element, clip(prefix))
+				}
+			}
+		}
+		if i < len(raw) && isXMLSpace(raw[i]) {
+			return bad("puts space before the equals sign of %s on <%s>; write %s=\"…\" as the page reads it", clip(attr), element, clip(attr))
+		}
+		if i >= len(raw) || raw[i] != '=' {
+			return unreadable()
+		}
+		i++
+		if i < len(raw) && isXMLSpace(raw[i]) {
+			return bad("puts space after the equals sign of %s on <%s>; write %s=\"…\" as the page reads it", clip(attr), element, clip(attr))
+		}
+		if i >= len(raw) {
+			return unreadable()
+		}
+		if raw[i] == '\'' {
+			return bad("writes the value of %s on <%s> in single quotes; the page reads double-quoted values alone, so write %s=\"…\"",
+				clip(attr), element, clip(attr))
+		}
+		end := strings.IndexByte(raw[i+1:], '"')
+		if raw[i] != '"' || end < 0 {
+			return unreadable()
+		}
+		i += end + 2
+	}
+}
+
 // hideRootDrawing marks the ROOT <svg> element aria-hidden, so an inlined
 // drawing adds no name of its own beside the one its wrapper takes from the
 // page's alt (iss-2610241550257430). The attribute goes straight after the
@@ -362,8 +446,10 @@ func checkInlinableSVG(svg, rel string) error {
 	dec.Entity = map[string]string{}
 	sawRoot := false
 	for {
-		// Bracketing the token, as rootStartTag does, gives a start tag's raw
-		// bytes for the spacing check below.
+		// Bracketing the token, as rootStartTag does, gives its raw bytes: the
+		// decoder normalises a start tag's spelling and a reference in text away,
+		// and the page's reader reads both as written, so the raw checks below
+		// judge what the page will read.
 		tokStart := int(dec.InputOffset())
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -372,7 +458,19 @@ func checkInlinableSVG(svg, rel string) error {
 		if err != nil {
 			return bad("is not well-formed XML (%v)", err)
 		}
+		tokEnd := int(dec.InputOffset())
+		raw := ""
+		if tokStart >= 0 && tokEnd <= len(svg) && tokStart < tokEnd {
+			raw = svg[tokStart:tokEnd]
+		}
 		switch t := tok.(type) {
+		case xml.CharData:
+			// The decoder resolves a reference and the check reads no text, so a
+			// zero-padded one is caught on the raw bytes: the page's reader bounds
+			// a reference's length and refuses a longer one, naming the page.
+			if ref := zeroPaddedCharRefRe.FindString(raw); ref != "" {
+				return bad("writes the zero-padded character reference %s in its text; write it without the leading zeros", clip(ref))
+			}
 		case xml.ProcInst:
 			// Including the `<?xml … ?>` declaration every SVG exporter writes: it
 			// is inlined verbatim, and the emitted page carries no processing
@@ -391,9 +489,16 @@ func checkInlinableSVG(svg, rel string) error {
 			if !svgElements[name] {
 				return bad("uses <%s>, which is not one of the drawing elements", name)
 			}
-			if tokEnd := int(dec.InputOffset()); tokStart >= 0 && tokEnd <= len(svg) && tokStart < tokEnd &&
-				!attrsSeparated(svg[tokStart:tokEnd]) {
+			// A start tag the decoder cannot bracket is one these checks cannot
+			// read, so it is refused rather than passed unread.
+			if raw == "" || raw[0] != '<' {
+				return bad("has a start tag of <%s> the check cannot read as written", name)
+			}
+			if !attrsSeparated(raw) {
 				return bad("writes an attribute of <%s> straight after the closing quote of the one before it; separate attributes with a space", name)
+			}
+			if err := checkRawStartTag(raw, bad); err != nil {
+				return err
 			}
 			if a, ok := repeatedAttr(t); ok {
 				return bad("sets %s twice on <%s>; a browser keeps the first and drops the rest, so the drawing would say one thing to this check and another to the page",

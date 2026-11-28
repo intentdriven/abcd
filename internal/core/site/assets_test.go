@@ -678,3 +678,103 @@ func TestAssetsStripKeepsAttributesSeparate(t *testing.T) {
 		t.Errorf("the refusal does not name the asset: %v", err)
 	}
 }
+
+// TestAssetsReadEachStartTagAsThePageDoes pins that the asset check reads a
+// drawing's raw spelling, not the XML decoder's normalised view of it. The
+// decoder reads a single-quoted value, space around an equals sign, a
+// non-ASCII attribute name, a prefixed element, a pointing attribute under any
+// prefix and a zero-padded character reference as it reads their plain twins;
+// the page's own reader (parseHTML) refuses several of them on sight, naming
+// the page and not the drawing, and reads the rest as something other than
+// what the check settled. So each is refused at the asset, naming the asset
+// and what it wrote, and its plain twin is inlined and read back by the page.
+func TestAssetsReadEachStartTagAsThePageDoes(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	const xl = `xmlns:xlink="http://www.w3.org/1999/xlink"`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct {
+		name string
+		// bad is the spelling refused at the asset, and says what the refusal
+		// names; pageRefuses marks a spelling the page's reader refuses when it
+		// is inlined verbatim. twin is the plain spelling, inlined and read back.
+		bad, says   string
+		pageRefuses bool
+		twin        string
+	}{
+		{"a single-quoted value on the root",
+			`<svg ` + ns + ` viewBox='0 0 4 4'><rect width="2" height="2"/></svg>`, "viewBox", true,
+			`<svg ` + ns + ` viewBox="0 0 4 4"><rect width="2" height="2"/></svg>`},
+		{"a single-quoted value on a child",
+			`<svg ` + ns + `><rect width='2' height="2"/></svg>`, "width", true,
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+		{"a space before the equals sign",
+			`<svg ` + ns + `><rect width ="2" height="2"/></svg>`, "width", true,
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+		{"a space after the equals sign",
+			`<svg ` + ns + `><rect width="2" height= "2"/></svg>`, "height", true,
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+		{"a line break and a tab around the equals sign",
+			"<svg " + ns + "><rect width\n=\t\"2\" height=\"2\"/></svg>", "width", true,
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+		{"a non-ASCII attribute name",
+			`<svg ` + ns + `><rect width="2" height="2" aria-labél="x"/></svg>`, "aria-labél", true,
+			`<svg ` + ns + `><rect width="2" height="2" aria-label="x"/></svg>`},
+		{"a non-ASCII prefixed attribute name",
+			`<svg ` + ns + ` xmlns:é="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>`, "xmlns:é", true,
+			`<svg ` + ns + ` ` + xl + `><rect width="2" height="2"/></svg>`},
+		{"a prefixed element",
+			`<svg ` + ns + ` xmlns:s="http://www.w3.org/2000/svg"><s:rect width="2" height="2"/></svg>`, "s:rect", false,
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+		{"href under a prefix bound to SVG",
+			`<svg ` + ns + ` xmlns:s="http://www.w3.org/2000/svg"><defs><rect id="a" width="2" height="2"/></defs><use s:href="#a"/></svg>`, "s:href", false,
+			`<svg ` + ns + `><defs><rect id="a" width="2" height="2"/></defs><use href="#a"/></svg>`},
+		{"href under another prefix bound to XLink",
+			`<svg ` + ns + ` xmlns:l="http://www.w3.org/1999/xlink"><defs><rect id="a" width="2" height="2"/></defs><use l:href="#a"/></svg>`, "l:href", false,
+			`<svg ` + ns + ` ` + xl + `><defs><rect id="a" width="2" height="2"/></defs><use xlink:href="#a"/></svg>`},
+		{"src under the xlink prefix",
+			`<svg ` + ns + ` ` + xl + `><defs><rect id="a" width="2" height="2"/></defs><use xlink:src="#a"/></svg>`, "xlink:src", false,
+			`<svg ` + ns + ` ` + xl + `><defs><rect id="a" width="2" height="2"/></defs><use xlink:href="#a"/></svg>`},
+		{"href under the xmlns prefix",
+			`<svg ` + ns + `><defs><rect id="a" width="2" height="2"/></defs><use xmlns:href="#a"/></svg>`, "xmlns:href", false,
+			`<svg ` + ns + `><defs><rect id="a" width="2" height="2"/></defs><use href="#a"/></svg>`},
+		{"src under the xmlns prefix",
+			`<svg ` + ns + `><defs><rect id="a" width="2" height="2"/></defs><use xmlns:src="#a"/></svg>`, "xmlns:src", false,
+			`<svg ` + ns + `><defs><rect id="a" width="2" height="2"/></defs><use href="#a"/></svg>`},
+		{"a long zero-padded character reference in text",
+			`<svg ` + ns + `><title>&#00000000000065;</title><rect width="2" height="2"/></svg>`, "&#00000000000065;", true,
+			`<svg ` + ns + `><title>&#65;</title><rect width="2" height="2"/></svg>`},
+		{"a short zero-padded hexadecimal reference in text",
+			`<svg ` + ns + `><text x="1" y="1">&#x041;</text></svg>`, "&#x041;", false,
+			`<svg ` + ns + `><text x="1" y="1">&#x41;</text></svg>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.bad})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("the drawing was inlined, though the page reads it otherwise than the check:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.says) {
+				t.Errorf("the refusal names neither the asset nor %s: %v", tc.says, err)
+			}
+			if tc.pageRefuses {
+				if _, err := parseHTML("index.html", page(hideRootDrawing(stripRootSize(tc.bad)))); err == nil {
+					t.Errorf("the page's reader accepts the verbatim spelling, so this case proves nothing")
+				}
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.twin})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the plain twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the plain twin: %v\n%s", err, out)
+			}
+		})
+	}
+}
