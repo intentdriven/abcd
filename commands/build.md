@@ -1019,8 +1019,9 @@ A lane's stages run in order:
    criterion fails the round as a not-met one does. An auditor's return the
    loop cannot read as a verdict its request issued is refused: it starts no
    fix round and counts against nothing, and the run's record (`implement
-   record`) names it once, at the `audit-inconclusive` stage; start a fresh
-   `intent-auditor` with the same brief. Once the lane has taken the
+   record`) names the round's first such return once, at the
+   `audit-inconclusive` stage, by its path and sha256 with the start of the
+   reason; start a fresh `intent-auditor` with the same brief. Once the lane has taken the
    run's fix rounds, a round that still does not pass hands the lane back: the
    result carries `hand_back` (`verdict` `unachievable`, the last `round`, the
    `fix_rounds` cap, the `findings` returns and the criteria `not_met` or
