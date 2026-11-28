@@ -1,8 +1,6 @@
-// Package remask re-masks the home path in the records abcd's own local
-// stores already hold, the way the redacting writers mask it today
-// (scanner.RemaskCallerHome): a record written before the current masking
-// keeps whatever its writer let through until something rewrites it, and
-// this is that rewrite, run once by the person.
+// Package remask re-masks the home path in records abcd's own local stores
+// hold that were written before the current masking, the way the redacting
+// writers mask it today (scanner.RemaskCallerHome).
 //
 // It reports by default. Run with Apply false reads every store and names
 // each file it would rewrite, with how many spans it would mask, and changes
