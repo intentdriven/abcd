@@ -423,10 +423,12 @@ func TestAnInconclusiveAuditsLineIsBoundedWhateverTheReturnHolds(t *testing.T) {
 }
 
 // TestAStandingAuditReturnIsNotNamedInconclusive: an intent-auditor's return
-// a step finds where it stands, rather than one handed in, may be a runner's
-// still being written, so its refusal writes no audit-inconclusive line. No
-// step collects an auditor's return standing today (startedRunner takes an
-// implementer's alone); this holds the hand-in's guard if one ever does.
+// the loop reads where it stands, rather than one an agent or a runner handed
+// in, may still be being written, so its refusal writes no audit-inconclusive
+// line. Only an `implement receipt` hand-in and a drive's runner hand-in name
+// the audit (receipt); a step's standing read calls handIn as this test does,
+// and a stop's or take-over's collection (collectArrived) is held by
+// TestAStopsCollectionDoesNotNameAnAuditInconclusive.
 func TestAStandingAuditReturnIsNotNamedInconclusive(t *testing.T) {
 	repo := briefRepo(t, agentsMarked)
 	start, err := Start(repo.Root(), "itd-10", Options{FixRounds: strp("1")})
@@ -456,5 +458,55 @@ func TestAStandingAuditReturnIsNotNamedInconclusive(t *testing.T) {
 		if e.Stage == StageAuditInconclusive {
 			t.Fatalf("a standing return writes no inconclusive line: %+v", e)
 		}
+	}
+}
+
+// TestAStopsCollectionDoesNotNameAnAuditInconclusive: a stop or a take-over
+// collects every return standing at its await's path whose agent it cannot
+// show alive (collectArrived), a host-run agent's included, which may still be
+// writing it. Such a return, refused, writes no audit-inconclusive line, so it
+// cannot take the round's one line from a return later handed in.
+func TestAStopsCollectionDoesNotNameAnAuditInconclusive(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	start, err := Start(repo.Root(), "itd-10", Options{FixRounds: strp("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, stages := start.RunID, DefaultStages()
+	implemented(t, repo, id, stages, "one.txt")
+	passRound(t, repo, id, stages, RoleRuthless, RoleSecurity)
+	res, err := advance(repo.Root(), id, stages, Options{})
+	if err != nil || res.Awaiting == nil || res.Awaiting.Role != RoleAuditor {
+		t.Fatalf("want the intent-auditor handed out: %+v %v", res, err)
+	}
+	path := filepath.Join(repo.Root(), filepath.FromSlash(res.Awaiting.Receipt))
+	if err := os.WriteFile(path, []byte(`{"_type":"abcd/intent-fid`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes := collectArrived(repo.Root(), id, stages, nil, nil, Options{})
+	if !strings.Contains(notes["lane-1"], "did not verify") {
+		t.Fatalf("the collection reads the half-written return and names its refusal: %+v", notes)
+	}
+	inconclusive := func() int {
+		st, _ := ReadState(repo.Root(), id)
+		n := 0
+		for _, e := range st.Record {
+			if e.Stage == StageAuditInconclusive {
+				n++
+			}
+		}
+		return n
+	}
+	if n := inconclusive(); n != 0 {
+		t.Fatalf("a collected return writes no inconclusive line: %d", n)
+	}
+	// The round's line is still the hand-in's to write.
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Receipt(repo.Root(), id, path, stages, Options{})
+	mustRefusal(t, err)
+	if n := inconclusive(); n != 1 {
+		t.Fatalf("a hand-in after the collection names the round's audit once: %d", n)
 	}
 }

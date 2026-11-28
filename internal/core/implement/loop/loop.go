@@ -1767,7 +1767,7 @@ func receipt(repoRoot, runID, receipt string, steps Stages, o Options, route *ru
 	if err := driveStopRefusal(runID); err != nil {
 		return StepResult{}, err
 	}
-	return handIn(repoRoot, runID, receipt, steps, o, route, false)
+	return handInNaming(repoRoot, runID, receipt, steps, o, route, false, true)
 }
 
 // judgesWork reports whether a role's return states a verdict the loop records: a
@@ -1783,8 +1783,19 @@ func judgesWork(role string) bool {
 // record says, with the digest of the bytes it took. A later hand-in at that
 // path is read, and answered only while the file is those bytes
 // (answerCollected): a step can collect a receipt before its agent's own
-// hand-in, or its runner's dispatch, arrives.
+// hand-in, or its runner's dispatch, arrives. A return it refuses is never
+// named as an inconclusive audit: handIn is also how a step's standing read
+// and a stop's or take-over's collection (collectArrived) take a return whose
+// agent may still be writing it.
 func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *runner.RouteRecord, stood bool) (StepResult, error) {
+	return handInNaming(repoRoot, runID, receipt, steps, o, route, stood, false)
+}
+
+// handInNaming is handIn; names says the return is one its agent or its
+// runner handed in, finished (receipt), so an intent-auditor's return refused
+// as no verdict its request issued is named in the run's record as an
+// inconclusive audit (itd-50, criterion 5).
+func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, route *runner.RouteRecord, stood, names bool) (StepResult, error) {
 	var res StepResult
 	var noted *runner.RouteRecord
 	renewNote := ""
@@ -1827,9 +1838,9 @@ func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *run
 		var handed []issueHandedBack
 		c := Context{RepoRoot: repoRoot, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &await,
 			Route: route, modelNote: &modelNote, widened: &widened, handedBack: &handed}
-		if !stood {
-			// A return a step finds standing may be a runner's still being
-			// written, so only a hand-in names an audit inconclusive.
+		if names && !stood {
+			// Only a finished return handed in names an audit inconclusive:
+			// one read where it stands may still be being written.
 			c.inconclusive = &inconclusive
 		}
 		took := ""
