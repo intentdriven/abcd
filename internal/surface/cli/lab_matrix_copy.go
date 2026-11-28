@@ -81,13 +81,19 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			"copy names its document with --answer <file>, and a check copy its answer with\n" +
 			"--answer and --form (doc-fidelity or consistency). The copy is checked for\n" +
 			"compliance under one overall deadline, a check copy's findings are recorded\n" +
-			"before its clone is deleted, and the trial is written through the secret screen.\n\n" +
+			"before its clone is deleted, and the trial is written through the secret screen.\n" +
+			"The hand-back that ends a code task's pilot sizes its repeats: each builder cell\n" +
+			"is handed off the copies the power estimate asks of it to detect the declared\n" +
+			"repeats.min_difference, never past repeats.max, and a metered cell only those\n" +
+			"the spending cap's remainder covers at its cost_per_copy; each is shown, and the\n" +
+			"sizing is recorded once. A task with no min_difference stays at the pilot.\n\n" +
 			"Refused, exit 2, with nothing written: a key that is not one, a copy the run did\n" +
 			"not hand off to the host, one already handed back, a receipt, score or answer\n" +
 			"that does not validate, and a trial the secret screen refuses. A check copy's\n" +
 			"clone is deleted only once its trial is written. A refusal raised once a check\n" +
 			"copy's findings are recorded, or a writing copy's document is kept, says so\n" +
-			"instead. A halted lab exits 1.",
+			"instead, as does a sizing that fails once the trial is written. A halted lab\n" +
+			"exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix copy"
@@ -134,13 +140,26 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return verbFailure(verb, err)
 			}
-			return render(cmd.OutOrStdout(), *asJSON, t, func(w io.Writer) {
+			out := labMatrixCopied{TrialRecord: t}
+			if t.Kind == matrix.KindCode {
+				sized, err := matrix.SizeRepeats(root, home, args[0], args[1])
+				if err != nil {
+					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
+				}
+				for _, s := range sized {
+					if s.Task == key.Task {
+						out.Sized = append(out.Sized, redactSizing(s))
+					}
+				}
+			}
+			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 				fmt.Fprintf(w, "%s %s: %s\n  %s\n", verb, termsafe.Sanitize(key.String()), t.Status, termsafe.Sanitize(t.Reason))
 				if t.Compliance != nil {
 					for _, c := range t.Compliance.Checks {
 						fmt.Fprintf(w, "  %-14s %-10s %s\n", c.Rule, c.State, termsafe.Sanitize(c.Detail))
 					}
 				}
+				renderSizing(w, out.Sized)
 			})
 		},
 	}
@@ -149,6 +168,53 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&answer, "answer", "", "a writing copy's document, or a check copy's answer")
 	cmd.Flags().StringVar(&form, "form", "", "a check copy's answer form: doc-fidelity or consistency")
 	return cmd
+}
+
+// labMatrixCopied is a copy handed back as the verb shows it: its trial, and,
+// for a code copy, its task's repeats past the pilot, sized once the pilot is
+// done (matrix.SizeRepeats).
+type labMatrixCopied struct {
+	matrix.TrialRecord
+	Sized []matrix.TaskSizing `json:"sized,omitempty"`
+}
+
+// redactSizing is s as a verb shows it: each copy it handed off with its clone
+// and brief spelled from the home directory, and no gate snapshot.
+func redactSizing(s matrix.TaskSizing) matrix.TaskSizing {
+	for i, h := range s.Handed {
+		h.Clone, h.Brief, h.Gates = fsutil.RedactHome(h.Clone), fsutil.RedactHome(h.Brief), nil
+		s.Handed[i] = h
+	}
+	return s
+}
+
+// sizingFailure is a sizing that failed once what came before it was written:
+// exit 2, saying what was written, the message masked and with no home path.
+func sizingFailure(verb, written string, err error) error {
+	return &exitError{Code: 2, Msg: verb + ": " + written + ", and the repeats past the pilot are not sized: " +
+		termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+}
+
+// renderSizing prints each code task's repeats past the pilot, every field
+// read back from the lab's state escaped.
+func renderSizing(w io.Writer, sized []matrix.TaskSizing) {
+	for _, s := range sized {
+		fmt.Fprintf(w, "  repeats of %s: %s; %s\n", termsafe.Sanitize(s.Task), s.State, termsafe.SanitizeLine(s.Note))
+		for _, c := range s.Cells {
+			held := ""
+			if c.HeldBy != "" {
+				held = ", held by " + c.HeldBy
+			}
+			fmt.Fprintf(w, "    %-14s %d of %d passed in the pilot; %d needed, sized to %d%s\n", termsafe.Sanitize(c.Cell), c.Passed, c.Counted,
+				c.Needed, c.Repeats, held)
+		}
+		if len(s.Handed) > 0 {
+			fmt.Fprintf(w, "    %d more copies handed off\n", len(s.Handed))
+			for _, h := range s.Handed {
+				fmt.Fprintf(w, "    %-28s %-16s %s\n", termsafe.Sanitize(h.Key.String()), termsafe.Sanitize(string(h.State)), termsafe.Sanitize(h.Clone))
+			}
+		}
+	}
 }
 
 // renderHandOff prints copy key's hand-off, every field read back from the

@@ -5,8 +5,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/gittest"
@@ -190,5 +192,224 @@ func TestADrawReadsTheCopiesFromTheRunsRecords(t *testing.T) {
 	}
 	if _, err := BuildReport(r.Root(), m.ID, rec.RunID); err != nil {
 		t.Fatalf("BuildReport with the run's folders closed: %v", err)
+	}
+}
+
+// sizingDeclaration is goodDeclaration with feature-a its one task, repeats
+// as given, or-cheap's declared cost per copy, and the spending cap.
+func sizingDeclaration(repeats string, capUSD int) []byte {
+	d := strings.Replace(goodDeclaration,
+		`{"id": "feature-a", "kind": "code", "intent": "itd-2610161733316518"},
+    {"id": "doc-page", "kind": "writing", "source": ["docs/guide.md"], "criteria": "accurate against the source first"},
+    {"id": "fidelity", "kind": "check", "material": ["docs/reference"]}`,
+		`{"id": "feature-a", "kind": "code", "intent": "itd-2610161733316518"}`, 1)
+	d = strings.Replace(d, `"settings": {"temperature": 0.6}`, `"settings": {"temperature": 0.6}, "cost_per_copy": {"amount": 2, "unit": "usd"}`, 1)
+	d = strings.Replace(d, `"repeats": {"pilot": 3, "max": 20}`, `"repeats": `+repeats, 1)
+	d = strings.Replace(d, `"spend_cap": {"amount": 25, "unit": "usd"}`, `"spend_cap": {"amount": `+strconv.Itoa(capUSD)+`, "unit": "usd"}`, 1)
+	return []byte(d)
+}
+
+// sizingLab is a run of sizingDeclaration started by the launcher, its six
+// pilot copies handed off and, with judged, host-big's three passing and
+// or-cheap's three failing, each written as its trial.
+func sizingLab(t *testing.T, repeats string, capUSD int, judged bool) (*gittest.Repo, string, lab.Minted, RunRecord) {
+	t.Helper()
+	r, home, m, rec, _ := checkLab(t, func(in *runInputs) { in.Declaration = sizingDeclaration(repeats, capUSD) })
+	l := &Launcher{RepoRoot: r.Root(), Home: home}
+	if err := l.Start(Plan{}, rec); err != nil {
+		t.Fatalf("Start = %v", err)
+	}
+	if len(l.Handed) != 6 {
+		t.Fatalf("the run handed off %d copies; want three for each builder", len(l.Handed))
+	}
+	if judged {
+		for rep := 1; rep <= 3; rep++ {
+			for cell, st := range map[string]TrialStatus{"host-big": StatusPassed, "or-cheap": StatusFailed} {
+				if err := writeTrial(r.Root(), m.ID, codeTrial(t, rec, cell, rep, st)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	return r, home, m, rec
+}
+
+// sizedCell is cell's sizing in s.
+func sizedCell(t *testing.T, s TaskSizing, cell string) CellSizing {
+	t.Helper()
+	for _, c := range s.Cells {
+		if c.Cell == cell {
+			return c
+		}
+	}
+	t.Fatalf("the sizing of %s names no cell %s: %+v", s.Task, cell, s)
+	return CellSizing{}
+}
+
+// handedRepeats is each cell's repeats in hs, in the order handed off.
+func handedRepeats(hs []HandOff) map[string][]int {
+	out := map[string][]int{}
+	for _, h := range hs {
+		out[h.Key.Cell] = append(out[h.Key.Cell], h.Key.Repeat)
+	}
+	return out
+}
+
+// The repeats past the pilot are sized from the pilot by the power estimate
+// (spec step 13): once every pilot copy of a code task holds its trial, each
+// builder cell is handed off the copies its comparison needs to detect the
+// declared difference, each in its own clone, a runner cell's awaiting its
+// runner; the sizing is recorded once, and asked again hands off nothing more.
+// Before the pilot is done nothing is sized.
+func TestTheRepeatsPastThePilotAreSizedByThePowerEstimate(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, false)
+	early, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(early) != 1 || early[0].State != SizingAwaitingPilot || len(early[0].Handed) != 0 {
+		t.Fatalf("SizeRepeats before the pilot is done = %+v, %v; want feature-a awaiting its pilot, nothing handed off", early, err)
+	}
+	for rep := 1; rep <= 3; rep++ {
+		for cell, st := range map[string]TrialStatus{"host-big": StatusPassed, "or-cheap": StatusFailed} {
+			if err := writeTrial(r.Root(), m.ID, codeTrial(t, rec, cell, rep, st)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingSized {
+		t.Fatalf("SizeRepeats once the pilot is done = %+v, %v; want feature-a sized", got, err)
+	}
+	s := got[0]
+	want := repeatsNeeded(0.7, 0.5)
+	for _, cell := range []string{"host-big", "or-cheap"} {
+		c := sizedCell(t, s, cell)
+		if c.Needed != want || c.Repeats != want || c.HeldBy != "" || c.Counted != 3 {
+			t.Errorf("cell %s is sized %+v; want %d repeats, the power estimate's, held by nothing", cell, c, want)
+		}
+	}
+	reps := handedRepeats(s.Handed)
+	if len(s.Handed) != 2*(want-3) || len(reps["host-big"]) != want-3 || reps["host-big"][0] != 4 || reps["or-cheap"][want-4] != want {
+		t.Fatalf("handed off %v; want repeats 4 to %d of each builder", reps, want)
+	}
+	store := cloneStore(home, rec.RootSHA)
+	for _, h := range s.Handed {
+		wantState := HandOffWaiting
+		if h.Key.Cell == "or-cheap" {
+			wantState = HandOffAwaitingRunner
+		}
+		if h.State != wantState || filepath.Dir(h.Clone) != filepath.Join(store, rec.RunID) {
+			t.Errorf("copy %s is handed off %s at %s; want %s in its own clone in the clone store", h.Key, h.State, h.Clone, wantState)
+		}
+		if _, err := os.Stat(filepath.Join(h.Clone, "README.md")); err != nil {
+			t.Errorf("copy %s has no clone of the frozen commit: %v", h.Key, err)
+		}
+		if back := handOffNow(t, r, m, rec, h.Key); back.State != wantState {
+			t.Errorf("copy %s's hand-off reads %s; want %s", h.Key, back.State, wantState)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(runDir(home, m, rec.RunID), "sizing", "feature-a.json")); err != nil {
+		t.Fatalf("the sizing is not recorded: %v", err)
+	}
+	again, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(again) != 1 || again[0].State != SizingSized || len(again[0].Handed) != 0 ||
+		sizedCell(t, again[0], "host-big").Repeats != want {
+		t.Fatalf("SizeRepeats asked again = %+v, %v; want the sizing as recorded and nothing more handed off", again, err)
+	}
+}
+
+// The sized repeats are capped by repeats.max, which the person consented to,
+// and by the spending cap's remainder: a metered cell is handed off only the
+// copies the remainder covers at its declared cost per copy, after what the
+// pilot spent, and each cell held short of its estimate says what held it.
+func TestTheSizedRepeatsAreCappedByRepeatsMaxAndTheSpendingCap(t *testing.T) {
+	t.Run("repeats.max", func(t *testing.T) {
+		r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 5, "min_difference": 0.7}`, 25, true)
+		got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+		if err != nil || len(got) != 1 || got[0].State != SizingSized {
+			t.Fatalf("SizeRepeats = %+v, %v", got, err)
+		}
+		for _, cell := range []string{"host-big", "or-cheap"} {
+			if c := sizedCell(t, got[0], cell); c.Repeats != 5 || c.HeldBy != HeldByMax || c.Needed != repeatsNeeded(0.7, 0.5) {
+				t.Errorf("cell %s is sized %+v; want 5 repeats, held by repeats.max", cell, c)
+			}
+		}
+		if reps := handedRepeats(got[0].Handed); len(reps["host-big"]) != 2 || len(reps["or-cheap"]) != 2 {
+			t.Fatalf("handed off %v; want repeats 4 and 5 of each builder", reps)
+		}
+	})
+	t.Run("spend cap", func(t *testing.T) {
+		// A cap of 10, 1.50 spent by the pilot: 8.50 left covers four of
+		// or-cheap's copies at 2 each, and the host cell spends nothing
+		// metered.
+		r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 10, true)
+		got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+		if err != nil || len(got) != 1 || got[0].State != SizingSized {
+			t.Fatalf("SizeRepeats = %+v, %v", got, err)
+		}
+		want := repeatsNeeded(0.7, 0.5)
+		if c := sizedCell(t, got[0], "host-big"); c.Repeats != want || c.HeldBy != "" {
+			t.Errorf("host-big is sized %+v; want %d repeats, held by nothing", c, want)
+		}
+		if c := sizedCell(t, got[0], "or-cheap"); c.Repeats != 7 || c.HeldBy != HeldBySpendCap {
+			t.Errorf("or-cheap is sized %+v; want 7 repeats, held by the spending cap's remainder", c)
+		}
+		if reps := handedRepeats(got[0].Handed); len(reps["or-cheap"]) != 4 || len(reps["host-big"]) != want-3 {
+			t.Fatalf("handed off %v; want four of or-cheap's and %d of host-big's", reps, want-3)
+		}
+	})
+}
+
+// A run that declares no smallest difference, or whose code task's review was
+// drawn from its pilot already, is not sized: nothing is handed off past the
+// pilot, and the sizing says why.
+func TestARunIsNotSizedWithoutADifferenceOrOnceItsReviewIsDrawn(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20}`, 25, true)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingNotSized || len(got[0].Handed) != 0 || !strings.Contains(got[0].Note, "min_difference") {
+		t.Fatalf("SizeRepeats with no difference declared = %+v, %v; want it not sized, naming repeats.min_difference", got, err)
+	}
+
+	r2, home2, m2, rec2 := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	proc, err := lab.OpenProcedure(r2.Root(), m2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = proc.WriteState(reviewAskRel(rec2.RunID, "feature-a", "asked.json"), []byte("{}\n"))
+	proc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = SizeRepeats(r2.Root(), home2, m2.ID, rec2.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingNotSized || len(got[0].Handed) != 0 || !strings.Contains(got[0].Note, "review") {
+		t.Fatalf("SizeRepeats once the review is drawn = %+v, %v; want it not sized, naming the review", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir(home2, m2, rec2.RunID), "sizing", "feature-a.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a run not sized recorded a sizing: %v", err)
+	}
+}
+
+// A sizing that finds the run's sizing lock held by another sizing, or by a
+// review's draw, is no failure of the hand-back that asked for it: the holder
+// read the run after every trial before it was written, so it sizes what this
+// one would. It hands off nothing and says the sizing is held.
+func TestASizingWhoseLockIsHeldLeavesItToTheHolder(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	defer func(w time.Duration) { sizingLockWait = w }(sizingLockWait)
+	sizingLockWait = 10 * time.Millisecond
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Close()
+	var got []TaskSizing
+	err = proc.WithStateLock(sizingLock(rec.RunID), 0, func() error {
+		var serr error
+		got, serr = SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+		return serr
+	})
+	if err != nil || len(got) != 1 || got[0].State != SizingHeld || len(got[0].Handed) != 0 {
+		t.Fatalf("SizeRepeats while the lock is held = %+v, %v; want feature-a's sizing held, nothing handed off", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir(home, m, rec.RunID), "sizing", "feature-a.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a held sizing recorded one: %v", err)
 	}
 }

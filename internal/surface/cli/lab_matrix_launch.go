@@ -35,7 +35,9 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"compliance and written as its trial through the secret screen, as a host copy's\n" +
 			"hand-back is; a made code copy waits for its hidden tests' result, handed back\n" +
 			"with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the\n" +
-			"spending cap's remainder does not cover is left waiting and named.\n\n" +
+			"spending cap's remainder does not cover is left waiting and named. A launch that\n" +
+			"ends a code task's pilot sizes its repeats, as `abcd lab matrix copy` does, and\n" +
+			"the copies it hands off past the pilot wait for the next launch.\n\n" +
 			"An interrupt, a termination or a hangup stops the launch: every runner at work\n" +
 			"is killed with its process group, and each copy it was making is left\n" +
 			"interrupted, which is the run's error and never the copy's score; such a copy is\n" +
@@ -88,6 +90,16 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 				}
 				return verbFailure(verb, err)
 			}
+			if len(res.Copies) > 0 {
+				sized, err := matrix.SizeRepeats(root, home, args[0], args[1])
+				if err != nil {
+					renderLaunch(cmd.ErrOrStderr(), verb, res)
+					return sizingFailure(verb, "the launch's copies are written", err)
+				}
+				for _, s := range sized {
+					res.Sized = append(res.Sized, redactSizing(s))
+				}
+			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLaunch(w, verb, res) })
 		},
 	}
@@ -110,4 +122,5 @@ func renderLaunch(w io.Writer, verb string, res matrix.LaunchResult) {
 		fmt.Fprintf(w, "  %-28s %-12s %-11s %s\n", termsafe.Sanitize(c.Key.String()), termsafe.Sanitize(string(c.State)),
 			termsafe.Sanitize(status), termsafe.Sanitize(c.Reason))
 	}
+	renderSizing(w, res.Sized)
 }

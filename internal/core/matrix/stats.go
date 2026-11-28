@@ -471,3 +471,32 @@ func krippendorff(units [][]string) (float64, bool) {
 	}
 	return 1 - (n-1)*observed/expected, true
 }
+
+// pilotCount is one builder cell's pilot on a code task as the sizing of its
+// repeats reads it (spec step 13): its passes, its attempts that count
+// (passes and failures, as the report counts them), and whether its cell was
+// refused before any copy started.
+type pilotCount struct {
+	passed, counted int
+	refused         bool
+}
+
+// neededRepeats is, for each of cells, the attempts the power estimate asks of
+// it to detect a difference of delta: the most any pair it is in needs, at that
+// pair's pooled pass rate (repeatsNeeded), the figure the report's comparison
+// of the two reckons. A refused cell is in no pair, and a pair with no attempt
+// that counts pools no rate; a cell in no pair is asked for none.
+func neededRepeats(cells []pilotCount, delta float64) []int {
+	out := make([]int, len(cells))
+	for i := range cells {
+		for j := i + 1; j < len(cells); j++ {
+			a, b := cells[i], cells[j]
+			if a.refused || b.refused || a.counted+b.counted == 0 {
+				continue
+			}
+			n := repeatsNeeded(delta, float64(a.passed+b.passed)/float64(a.counted+b.counted))
+			out[i], out[j] = max(out[i], n), max(out[j], n)
+		}
+	}
+	return out
+}

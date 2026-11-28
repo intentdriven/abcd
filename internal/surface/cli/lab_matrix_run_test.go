@@ -434,3 +434,94 @@ func TestAConsentedMatrixRunGoesFromItsClonesToItsReportThroughTheCLI(t *testing
 		}
 	}
 }
+
+// The hand-back that ends a code task's pilot sizes its repeats (spec step
+// 13): earlier hand-backs say the task awaits its pilot, and the last one
+// hands off the copies the power estimate asks for, capped at repeats.max,
+// each in its own clone and shown with the home directory as ~.
+func TestTheHandBackThatEndsThePilotSizesTheRepeatsThroughTheCLI(t *testing.T) {
+	home, id, _ := matrixLabCLI(t, "builder=runner:opencode@openrouter/vendor/model", true)
+	decl := filepath.Join(t.TempDir(), "matrix.json")
+	body := `{"schema_version":1,"name":"routing check","tasks":[{"id":"feature-a","kind":"code","intent":"itd-2610161733316518"}],` +
+		`"builders":[{"id":"host-big","route":"host"},{"id":"host-small","route":"host"}],` +
+		`"repeats":{"pilot":3,"max":8,"min_difference":0.7},"concurrency":2,"judging":{"guests_may_judge":false}}`
+	if err := os.WriteFile(decl, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ := runLab(t, "lab", "--json", "matrix", id, decl)
+	var plan struct {
+		Digest string `json:"digest"`
+	}
+	if err := json.Unmarshal([]byte(out), &plan); err != nil {
+		t.Fatalf("the plan: %s (%v)", out, err)
+	}
+	code, out, errOut := runLab(t, "lab", "--json", "matrix", id, decl, "--approve", plan.Digest)
+	var started struct {
+		RunID  string          `json:"run_id"`
+		Copies []matrixHandOff `json:"copies"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &started) != nil || len(started.Copies) != 6 {
+		t.Fatalf("approve (exit %d): %s%s", code, out, errOut)
+	}
+	type sizing struct {
+		State string `json:"state"`
+		Cells []struct {
+			Cell    string `json:"cell"`
+			Needed  int    `json:"needed"`
+			Repeats int    `json:"repeats"`
+			HeldBy  string `json:"held_by"`
+		} `json:"cells"`
+		Handed []matrixHandOff `json:"handed"`
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	var last []sizing
+	var lastOut string
+	for i, h := range started.Copies {
+		passed := 4
+		if h.Key.Cell == "host-small" {
+			passed = 0
+		}
+		receipt := writeJSONFile(t, "receipt.json", map[string]any{"schema_version": 1, "outcome": "made",
+			"started_at": now, "finished_at": now.Add(time.Minute), "score": map[string]int{"passed": passed, "total": 4}})
+		code, out, errOut := runLab(t, "lab", "--json", "matrix", "copy", id, started.RunID, h.key(), "--receipt", receipt)
+		var back struct {
+			Status string   `json:"status"`
+			Sized  []sizing `json:"sized"`
+		}
+		if code != 0 || json.Unmarshal([]byte(out), &back) != nil || back.Status == "" || len(back.Sized) != 1 {
+			t.Fatalf("handing back %s (exit %d): %s%s", h.key(), code, out, errOut)
+		}
+		if i < len(started.Copies)-1 && (back.Sized[0].State != "awaiting_pilot" || len(back.Sized[0].Handed) != 0) {
+			t.Fatalf("hand-back %d of the pilot sized it: %+v", i+1, back.Sized[0])
+		}
+		last, lastOut = back.Sized, out
+	}
+	s := last[0]
+	if s.State != "sized" || len(s.Cells) != 2 || len(s.Handed) != 10 {
+		t.Fatalf("the pilot's last hand-back sized %+v; want both cells to repeats.max, ten copies handed off", s)
+	}
+	for _, c := range s.Cells {
+		if c.Repeats != 8 || c.HeldBy != "repeats.max" || c.Needed <= 8 {
+			t.Errorf("cell %s is sized %+v; want 8 repeats, held by repeats.max", c.Cell, c)
+		}
+	}
+	for _, h := range s.Handed {
+		clone := strings.Replace(h.Clone, "~", home, 1)
+		if h.State != "handed_off" || h.Key.Repeat < 4 || h.Key.Repeat > 8 || !strings.HasPrefix(h.Clone, "~") {
+			t.Errorf("copy %s is handed off %s at %s; want a host copy past the pilot, its clone spelled from ~", h.key(), h.State, h.Clone)
+		}
+		if _, err := os.Stat(filepath.Join(clone, "README.md")); err != nil {
+			t.Errorf("copy %s has no clone: %v", h.key(), err)
+		}
+	}
+	if strings.Contains(lastOut, home) {
+		t.Errorf("the hand-back's output carries the home path")
+	}
+	// A sized copy is handed back like a pilot copy, and sizes nothing more.
+	receipt := writeJSONFile(t, "receipt.json", map[string]any{"schema_version": 1, "outcome": "made",
+		"started_at": now, "finished_at": now.Add(time.Minute), "score": map[string]int{"passed": 4, "total": 4}})
+	code, out, errOut = runLab(t, "lab", "matrix", "copy", id, started.RunID, s.Handed[0].key(), "--receipt", receipt)
+	if code != 0 || !strings.Contains(out, "repeats of feature-a: sized") || strings.Contains(out, "more copies handed off") {
+		t.Fatalf("handing back a sized copy (exit %d): %s%s", code, out, errOut)
+	}
+}

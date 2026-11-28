@@ -241,6 +241,21 @@ document is kept, says so instead.
 Hand back every host copy you were handed, a failed one with its reason: a copy
 never handed back is in no rate, and the report names it.
 
+The hand-back of a code copy, and a launch, also answer `sized`: where each
+code task's repeats past the pilot stand. Until every copy of the task handed
+off holds its trial it is `awaiting_pilot`. The hand-back or launch that ends
+the pilot sizes it once: each builder cell is handed off the copies the power
+estimate asks of it, from the pilot's pass rates, to detect the declaration's
+`repeats.min_difference`, never past `repeats.max`, and a metered cell only the
+copies the spending cap's remainder covers at its `cost_per_copy`. Each cell
+names its `needed` and the `repeats` it is sized to, and `held_by` says what
+held it short; `handed` lists the new copies, which you make and hand back as
+you did the pilot's, and a runner cell's wait for the next launch. A task with
+no `min_difference`, or whose review is drawn already, is `not_sized` and stays
+at the pilot, and one `held` is being sized by another hand-back or launch at
+that moment. A sizing that fails once the copy's trial is written exits 2,
+saying so, and the next hand-back or launch sizes it again.
+
 **Launch the runner cells' copies** once the product thinker has said yes to
 the run, under a `Product` chip, telling them it may spend against the cap. Tell them too, before they say yes,
 what the plan's `not_sandboxed` says: the runner and each copy's code run as

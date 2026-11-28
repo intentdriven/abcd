@@ -149,6 +149,22 @@ naming none waits for its hidden tests' result from the host. Runner
 launches are proven against a fake runner only so far, and the report says so
 among its limitations.
 
+A code task's repeats past the pilot are sized from the pilot
+(spc-2610161949559050 step 13, decision 8). Once every copy of the task handed
+off holds its trial, the hand-back or the launch that wrote the last of them
+sizes it: each builder cell is handed off the copies the power estimate asks of
+it, the most any pair it is in needs at that pair's pooled pass rate to detect
+the declared smallest difference, so the report's comparisons can be ranked.
+No cell is sized past the most the person consented to, and a metered cell is
+handed off only the copies the spending cap's remainder covers at its declared
+cost per copy, after what the run has spent and holds for copies in flight,
+the metered cells taking a copy each in turn so they stay level. Each cell
+held short says what held it. A sizing is recorded once, before its copies are
+handed off, so one cut short hands off the rest when asked again and never
+sizes twice. A task that declares no smallest difference, or whose review was
+drawn from the pilot already, stays at the pilot, and a review is not drawn
+while a sizing hands copies off.
+
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after
 every other cell's, beside its one server; another local cell's copies wait

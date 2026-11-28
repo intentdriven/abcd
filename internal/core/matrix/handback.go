@@ -9,6 +9,11 @@ package matrix
 // reviewer cell's request is handed to a fresh host sub-agent, and a judging
 // packet to the person's judging session. A runner reviewer cell's request
 // waits for a launcher, as a runner builder cell's copy does (handoff.go).
+//
+// A code task's repeats past its pilot are sized here too (SizeRepeats, spec
+// step 13): once every pilot copy holds its trial, each builder cell is handed
+// off the copies the power estimate asks of it, within repeats.max and the
+// spending cap's remainder, before any review of the task is drawn.
 
 import (
 	"context"
@@ -16,10 +21,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // ReviewHandOff is one reviewer cell's request about one copy: the opaque
@@ -50,7 +62,9 @@ type reviewAsked struct {
 // from the frozen tree and the copy's clone read as data, under a fresh opaque
 // label, and records them with the copies' known truth. Every reviewer cell
 // is handed every request. A task asked for already is returned as it was
-// asked.
+// asked. It holds the run's sizing lock while it draws, so no copy is handed
+// off past the pilot (SizeRepeats) while the review is drawn from the copies
+// there are.
 func ReviewRequests(repoRoot, home, labID, run, task string) ([]ReviewHandOff, error) {
 	if !runIDRe.MatchString(run) || !validID(task) {
 		return nil, fmt.Errorf("%q and %q are not a run and a task", clip(run), clip(task))
@@ -60,6 +74,23 @@ func ReviewRequests(repoRoot, home, labID, run, task string) ([]ReviewHandOff, e
 		return nil, err
 	}
 	defer proc.Close()
+	if _, _, err := readRun(proc, run); err != nil {
+		return nil, err
+	}
+	var out []ReviewHandOff
+	err = proc.WithStateLock(sizingLock(run), sizingLockWait, func() error {
+		var err error
+		out, err = reviewRequests(proc, repoRoot, home, run, task)
+		return err
+	})
+	if errors.Is(err, fsutil.ErrLockContention) {
+		return nil, fmt.Errorf("a sizing of the run %s has held its copies for %s, so the review of %s is not drawn: %w", run, sizingLockWait, task, err)
+	}
+	return out, err
+}
+
+// reviewRequests is ReviewRequests once it holds the run's sizing lock.
+func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]ReviewHandOff, error) {
 	rec, d, err := readRun(proc, run)
 	if err != nil {
 		return nil, err
@@ -353,4 +384,435 @@ func writingInputsOf(proc *lab.Procedure, repoRoot, home string, rec RunRecord, 
 // GitHub login, whose rankings are reported apart as self-blinded, or "".
 func RecordVerdicts(repoRoot, labID, run, task string, data []byte, host string) (JudgingResult, error) {
 	return recordVerdicts(repoRoot, labID, run, task, data, host)
+}
+
+// SizingState is where a code task's repeats past its pilot stand.
+type SizingState string
+
+const (
+	// SizingSized: the task's repeats are sized and the sizing recorded, and
+	// every copy it sized is handed off.
+	SizingSized SizingState = "sized"
+	// SizingAwaitingPilot: a pilot copy of the task holds no trial yet, so its
+	// repeats are not sized until each does.
+	SizingAwaitingPilot SizingState = "awaiting_pilot"
+	// SizingNotSized: the task's repeats stay at the pilot, and the note says
+	// why: no smallest difference declared, no two cells compared, or a review
+	// drawn from the pilot's copies already.
+	SizingNotSized SizingState = "not_sized"
+	// SizingHeld: another sizing, or a review's draw, holds the run's sizing
+	// lock. It read the run after every trial written before it took the
+	// lock, so it sizes what this sizing would, and this one does nothing.
+	SizingHeld SizingState = "held"
+)
+
+// What held a cell short of the repeats its power estimate asks for.
+const (
+	// HeldByMax: repeats.max, the most the person consented to.
+	HeldByMax = "repeats.max"
+	// HeldBySpendCap: the spending cap's remainder, at the cell's declared
+	// cost per copy, after what the run spent and holds for its copies in
+	// flight.
+	HeldBySpendCap = "the spending cap's remainder"
+	// HeldByUnreckoned: a metered cell whose copies' spend the run cannot
+	// reckon against its cap (no cap, or a spend neither recorded nor
+	// declared), so none is added.
+	HeldByUnreckoned = "a spend the run cannot reckon"
+	// HeldByRefused: the cell was refused before its copies started.
+	HeldByRefused = "its cell was refused"
+)
+
+// sizingSchema is a sizing record's schema version.
+const sizingSchema = 1
+
+// sizingLockWait is how long a sizing, or a review's draw, waits for another
+// to let go of the run's sizing lock.
+var sizingLockWait = 5 * time.Second
+
+// spendEpsilon absorbs a sum of declared costs a binary fraction cannot hold
+// exactly, so a remainder that covers a copy to the cent is not read short.
+const spendEpsilon = 1e-9
+
+// sizingRel is a run's sizing record of a code task (task.json), or its lock.
+func sizingRel(run, name string) string { return run + "/sizing/" + name }
+
+// sizingLock is the run's sizing lock: held by a sizing and by a review's
+// draw, so no copy is handed off past the pilot while a review is drawn from
+// the copies there are.
+func sizingLock(run string) string { return sizingRel(run, "run.lock") }
+
+// CellSizing is one builder cell's repeats past the pilot.
+type CellSizing struct {
+	Cell string `json:"cell"`
+	// Passed and Counted are the cell's pilot: its passes, and its attempts
+	// that count (passes and failures).
+	Passed  int `json:"passed"`
+	Counted int `json:"counted"`
+	// Needed is the attempts the power estimate asks of the cell; Repeats is
+	// the repeats it is sized to, its pilot's among them; HeldBy is what held
+	// it short of Needed, "" where nothing did.
+	Needed  int    `json:"needed"`
+	Repeats int    `json:"repeats"`
+	HeldBy  string `json:"held_by,omitempty"`
+}
+
+// TaskSizing is how a code task's repeats past its pilot were sized
+// (decision 8): from the pilot's pass rates by the power estimate, to detect
+// the declared smallest difference, capped by repeats.max and by the spending
+// cap's remainder. A sized task's record is written once, before any copy it
+// sizes is handed off; Handed is the copies this call handed off, and no part
+// of the record.
+type TaskSizing struct {
+	SchemaVersion int          `json:"schema_version"`
+	Run           string       `json:"run"`
+	Task          string       `json:"task"`
+	State         SizingState  `json:"state"`
+	MinDifference *float64     `json:"min_difference,omitempty"`
+	Cells         []CellSizing `json:"cells"`
+	Note          string       `json:"note"`
+	Handed        []HandOff    `json:"handed,omitempty"`
+}
+
+// SizeRepeats sizes the repeats past the pilot of each of run's code tasks
+// whose pilot is done, in the lab labID of the checkout at repoRoot, and
+// hands off the copies it sizes, each in its own clone in the clone store
+// under the account's home at home, as the run's start hands off the pilot's
+// (Launcher.handOff): a host cell's for the host to make, a runner cell's
+// awaiting its launch. Each builder cell is sized to the attempts the power
+// estimate asks of it, from its pilot, to detect the declared smallest
+// difference (neededRepeats), and never past repeats.max, which the person
+// consented to; a metered cell is handed off only the copies the spending
+// cap's remainder covers at its declared cost per copy, one cell at a time in
+// turn, so the cells stay level as far as the remainder goes. A task is sized
+// once, its record written before its copies are handed off, so a sizing cut
+// short hands off the rest when asked again and never sizes twice. It holds
+// the run's sizing lock throughout, so two hand-backs ending the same pilot
+// size it once; one that finds the lock held past its wait leaves the sizing
+// to the holder (SizingHeld). Every code task is answered: sized, awaiting
+// its pilot, held, or not sized and why.
+func SizeRepeats(repoRoot, home, labID, run string) ([]TaskSizing, error) {
+	if !runIDRe.MatchString(run) {
+		return nil, fmt.Errorf("%q is not a run id", clip(run))
+	}
+	if !filepath.IsAbs(home) {
+		return nil, errors.New("the account's home, which holds the clone store, is not an absolute path")
+	}
+	proc, err := lab.OpenProcedure(repoRoot, labID)
+	if err != nil {
+		return nil, err
+	}
+	defer proc.Close()
+	// The run is read before its lock is taken, so a lock is only ever made
+	// beside a run that is recorded.
+	if _, _, err := readRun(proc, run); err != nil {
+		return nil, err
+	}
+	var out []TaskSizing
+	ran := false
+	err = proc.WithStateLock(sizingLock(run), sizingLockWait, func() error {
+		ran = true
+		var err error
+		out, err = sizeLocked(proc, &Launcher{RepoRoot: repoRoot, Home: home}, run)
+		return err
+	})
+	if !ran && errors.Is(err, fsutil.ErrLockContention) {
+		// The holder took the lock after this caller's trial was written, or
+		// found the pilot short of it and let go at once: either way it is
+		// the holder's to size, and the caller's hand-back is not refused.
+		_, d, rerr := readRun(proc, run)
+		if rerr != nil {
+			return nil, rerr
+		}
+		for _, task := range d.Tasks {
+			if task.Kind == KindCode {
+				out = append(out, TaskSizing{SchemaVersion: sizingSchema, Run: run, Task: task.ID, State: SizingHeld, Cells: []CellSizing{},
+					Note: "another sizing or review draw of the run holds its sizing, and sizes what this one would"})
+			}
+		}
+		return out, nil
+	}
+	return out, err
+}
+
+// sizeLocked is SizeRepeats once it holds the run's sizing lock.
+func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, error) {
+	rec, d, err := readRun(proc, run)
+	if err != nil {
+		return nil, err
+	}
+	handed, err := readHandOffs(proc, run)
+	if err != nil {
+		return nil, err
+	}
+	trials, err := readTrials(proc, run, run+"/trials")
+	if err != nil {
+		return nil, err
+	}
+	sz := sizer{proc: proc, l: l, rec: rec, d: d, byKey: map[TrialKey]HandOff{}, tried: map[TrialKey]TrialRecord{}}
+	for _, h := range handed {
+		sz.byKey[h.Key] = h
+	}
+	for _, t := range trials {
+		sz.tried[t.Key] = t
+	}
+	for _, p := range rec.Cells {
+		if p.Role == RoleBuilder {
+			sz.builders = append(sz.builders, p)
+		}
+	}
+	sz.perCopy = map[string]*Money{}
+	for _, c := range d.Builders {
+		sz.perCopy[c.ID] = c.CostPerCopy
+	}
+	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed)
+	var out []TaskSizing
+	for _, task := range d.Tasks {
+		if task.Kind != KindCode {
+			continue
+		}
+		s, err := sz.task(task)
+		out = append(out, s)
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// spendLeft is run rec's spending cap's remainder as a sizing reckons it: the
+// cap, less what its trials spent and what the copies its launches began
+// without a trial may spend (newSpendBudget), less each metered copy handed
+// off and awaiting its runner at its cell's declared cost per copy, since its
+// launch will spend that. unreckoned says why the remainder cannot be
+// reckoned, "" where it can.
+func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff) (left float64, unreckoned string) {
+	if rec.SpendCap == nil {
+		return 0, "the run names no spending cap"
+	}
+	b := newSpendBudget(rec, d, trials, handed)
+	if b.unknown != "" {
+		return 0, "copy " + b.unknown + "'s spend is neither recorded nor declared"
+	}
+	tried := map[TrialKey]bool{}
+	for _, t := range trials {
+		tried[t.Key] = true
+	}
+	left = rec.SpendCap.Amount - b.spent
+	for _, h := range handed {
+		if tried[h.Key] || !h.Source.Metered() || h.State != HandOffAwaitingRunner {
+			continue
+		}
+		c := b.perCopy[h.Key.Cell]
+		if c == nil {
+			return 0, "copy " + h.Key.String() + " awaits its runner and its cell declares no cost_per_copy"
+		}
+		left -= c.Amount
+	}
+	return left, ""
+}
+
+// sizer sizes one run's code tasks in turn, the spending cap's remainder
+// carried from each to the next.
+type sizer struct {
+	proc       *lab.Procedure
+	l          *Launcher
+	rec        RunRecord
+	d          Declaration
+	builders   []CellPin
+	byKey      map[TrialKey]HandOff
+	tried      map[TrialKey]TrialRecord
+	perCopy    map[string]*Money
+	left       float64
+	unreckoned string
+}
+
+// task sizes task, or hands off the rest of a sizing recorded before.
+func (sz *sizer) task(task Task) (TaskSizing, error) {
+	run := sz.rec.RunID
+	s := TaskSizing{SchemaVersion: sizingSchema, Run: run, Task: task.ID, Cells: []CellSizing{}}
+	raw, err := sz.proc.ReadState(sizingRel(run, task.ID+".json"))
+	switch {
+	case err == nil:
+		if err := jsonstrict.Decode(raw, &s); err != nil || s.SchemaVersion != sizingSchema || s.Run != run || s.Task != task.ID ||
+			s.State != SizingSized || s.Handed != nil || len(s.Cells) > maxCells {
+			return TaskSizing{Run: run, Task: task.ID}, fmt.Errorf("task %s's sizing record does not read as its own", task.ID)
+		}
+		return sz.handOff(task, s, true)
+	case !errors.Is(err, fs.ErrNotExist):
+		return s, err
+	}
+	pilot := sz.d.Repeats.Pilot
+	var pending []string
+	counts := make([]pilotCount, len(sz.builders))
+	tops := make([]int, len(sz.builders))
+	for i, p := range sz.builders {
+		tops[i] = pilot
+		for r := 1; r <= MaxRepeats; r++ {
+			key := TrialKey{Task: task.ID, Cell: p.Cell, Repeat: r}
+			h, handed := sz.byKey[key]
+			t, tried := sz.tried[key]
+			if !handed && !tried {
+				if r <= pilot {
+					pending = append(pending, key.String())
+				}
+				if r > pilot {
+					break
+				}
+				continue
+			}
+			tops[i] = max(tops[i], r)
+			switch {
+			case tried && t.Passed():
+				counts[i].passed++
+				counts[i].counted++
+			case tried && t.Failed():
+				counts[i].counted++
+			case tried:
+			case h.State == HandOffRefused:
+				counts[i].refused = true
+			case h.State == HandOffInterrupted:
+			default:
+				pending = append(pending, key.String())
+			}
+		}
+	}
+	switch {
+	case len(pending) > 0:
+		s.State = SizingAwaitingPilot
+		s.Note = fmt.Sprintf("%d copies of %s hold no trial yet (%s); its repeats past the pilot are sized once every copy handed off is back",
+			len(pending), task.ID, strings.Join(pending, ", "))
+		return s, nil
+	case sz.d.Repeats.MinDifference == nil:
+		s.State = SizingNotSized
+		s.Note = "the run declares no repeats.min_difference, the smallest difference in pass rate that would change a choice, so " +
+			task.ID + "'s repeats stay at the pilot and no comparison of it is ranked"
+		return s, nil
+	}
+	if _, err := sz.proc.ReadState(reviewAskRel(run, task.ID, "asked.json")); err == nil {
+		s.State = SizingNotSized
+		s.Note = "the review of " + task.ID + " was drawn from the pilot's copies, and a review is drawn once, from every copy, so no copy is added past the pilot"
+		return s, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return s, err
+	}
+	delta := *sz.d.Repeats.MinDifference
+	need := neededRepeats(counts, delta)
+	if slices.Max(need) == 0 {
+		s.State = SizingNotSized
+		s.Note = "no two of " + task.ID + "'s builder cells are compared on attempts that count, so the power estimate asks nothing past the pilot"
+		return s, nil
+	}
+	s.State, s.MinDifference = SizingSized, &delta
+	extra := make([]int, len(sz.builders))
+	for i, p := range sz.builders {
+		c := CellSizing{Cell: p.Cell, Passed: counts[i].passed, Counted: counts[i].counted, Needed: need[i], Repeats: tops[i]}
+		if counts[i].refused {
+			c.HeldBy = HeldByRefused
+		} else if want := tops[i] + max(0, need[i]-counts[i].counted); want > sz.d.Repeats.Max {
+			c.Repeats, c.HeldBy = max(tops[i], sz.d.Repeats.Max), HeldByMax
+		} else {
+			c.Repeats = want
+		}
+		extra[i] = c.Repeats - tops[i]
+		s.Cells = append(s.Cells, c)
+	}
+	// A metered cell's copies are handed off one cell at a time in turn while
+	// the remainder covers the next at its cell's declared cost.
+	granted := make([]int, len(sz.builders))
+	for i, p := range sz.builders {
+		if !p.Source.Metered() || extra[i] == 0 {
+			granted[i] = extra[i]
+		}
+	}
+	for more := true; more; {
+		more = false
+		for i, p := range sz.builders {
+			if granted[i] >= extra[i] || !p.Source.Metered() || sz.unreckoned != "" || sz.perCopy[p.Cell] == nil {
+				continue
+			}
+			if cost := sz.perCopy[p.Cell].Amount; cost <= sz.left+spendEpsilon {
+				sz.left -= cost
+				granted[i]++
+				more = true
+			}
+		}
+	}
+	var held []string
+	for i, p := range sz.builders {
+		if granted[i] == extra[i] {
+			continue
+		}
+		c := &s.Cells[i]
+		c.Repeats = tops[i] + granted[i]
+		c.HeldBy = HeldBySpendCap
+		switch {
+		case sz.unreckoned != "":
+			c.HeldBy = HeldByUnreckoned
+			held = append(held, p.Cell+" is held at "+strconv.Itoa(c.Repeats)+": "+sz.unreckoned)
+		case sz.perCopy[p.Cell] == nil:
+			c.HeldBy = HeldByUnreckoned
+			held = append(held, p.Cell+" is held at "+strconv.Itoa(c.Repeats)+": it spends and declares no cost_per_copy")
+		default:
+			held = append(held, fmt.Sprintf("%s is held at %d: the spending cap's remainder covers %d of its %d copies", p.Cell, c.Repeats, granted[i], extra[i]))
+		}
+	}
+	s.Note = fmt.Sprintf("sized from the pilot to detect a difference of %.2f in pass rate, capped at repeats.max (%d)", delta, sz.d.Repeats.Max)
+	if len(held) > 0 {
+		s.Note += "; " + strings.Join(held, "; ")
+	}
+	data, err := encodeCheck(s)
+	if err != nil {
+		return s, err
+	}
+	if err := screen(sz.l.RepoRoot, []screened{{lab.StateFile{Rel: sizingRel(run, task.ID+".json"), Data: data}, data}}); err != nil {
+		return s, err
+	}
+	if err := sz.proc.WriteState(sizingRel(run, task.ID+".json"), data); err != nil {
+		return s, err
+	}
+	return sz.handOff(task, s, false)
+}
+
+// handOff hands off each copy sizing s sizes that is not handed off yet, in
+// cell order and then by repeat. resumed is a sizing recorded before: each
+// metered copy it hands off now is held against the remainder the next task
+// is sized from. Its record is written, so a failure is marked as raised
+// after a write.
+func (sz *sizer) handOff(task Task, s TaskSizing, resumed bool) (TaskSizing, error) {
+	run := sz.rec.RunID
+	hidden, _, err := readHiddenRecord(sz.proc, run, task.ID)
+	if err != nil {
+		return s, afterWrite(err)
+	}
+	pins := map[string]CellPin{}
+	for _, p := range sz.builders {
+		pins[p.Cell] = p
+	}
+	store := cloneStore(sz.l.Home, sz.rec.RootSHA)
+	for _, c := range s.Cells {
+		pin, ok := pins[c.Cell]
+		if !ok || c.Repeats > sz.d.Repeats.Max {
+			return s, afterWrite(fmt.Errorf("task %s's sizing names cell %s at %d repeats, which the run does not pin at most %d", task.ID, c.Cell, c.Repeats, sz.d.Repeats.Max))
+		}
+		for r := sz.d.Repeats.Pilot + 1; r <= c.Repeats; r++ {
+			key := TrialKey{Task: task.ID, Cell: c.Cell, Repeat: r}
+			if _, ok := sz.byKey[key]; ok {
+				continue
+			}
+			if _, ok := sz.tried[key]; ok {
+				continue
+			}
+			h, err := sz.l.handOff(sz.rec, store, task, pin, key, hidden)
+			if err != nil {
+				return s, afterWrite(fmt.Errorf("task %s's repeats are sized and recorded, and copy %s is not handed off: %w; "+
+					"its sizing hands off the rest when the run is sized again", task.ID, key, err))
+			}
+			sz.byKey[key] = h
+			s.Handed = append(s.Handed, h)
+			if resumed && pin.Source.Metered() && h.State == HandOffAwaitingRunner && sz.perCopy[pin.Cell] != nil {
+				sz.left -= sz.perCopy[pin.Cell].Amount
+			}
+		}
+	}
+	return s, nil
 }

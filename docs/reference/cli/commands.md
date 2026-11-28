@@ -5001,13 +5001,19 @@ copy names its document with --answer <file>, and a check copy its answer with
 --answer and --form (doc-fidelity or consistency). The copy is checked for
 compliance under one overall deadline, a check copy's findings are recorded
 before its clone is deleted, and the trial is written through the secret screen.
+The hand-back that ends a code task's pilot sizes its repeats: each builder cell
+is handed off the copies the power estimate asks of it to detect the declared
+repeats.min_difference, never past repeats.max, and a metered cell only those
+the spending cap's remainder covers at its cost_per_copy; each is shown, and the
+sizing is recorded once. A task with no min_difference stays at the pilot.
 
 Refused, exit 2, with nothing written: a key that is not one, a copy the run did
 not hand off to the host, one already handed back, a receipt, score or answer
 that does not validate, and a trial the secret screen refuses. A check copy's
 clone is deleted only once its trial is written. A refusal raised once a check
 copy's findings are recorded, or a writing copy's document is kept, says so
-instead. A halted lab exits 1.
+instead, as does a sizing that fails once the trial is written. A halted lab
+exits 1.
 
 **Flags:**
 
@@ -5114,7 +5120,9 @@ the clone, the clone store and the lab's state. A made copy is checked for
 compliance and written as its trial through the secret screen, as a host copy's
 hand-back is; a made code copy waits for its hidden tests' result, handed back
 with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the
-spending cap's remainder does not cover is left waiting and named.
+spending cap's remainder does not cover is left waiting and named. A launch that
+ends a code task's pilot sizes its repeats, as `abcd lab matrix copy` does, and
+the copies it hands off past the pilot wait for the next launch.
 
 An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left
