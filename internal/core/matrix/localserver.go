@@ -1,69 +1,173 @@
 package matrix
 
-// localserver.go holds the one local inference server a run serves its local
-// cells from (decision 12, spc-2610161949559050 step 3): one at a time, started
-// as one owned process group and stopped as one when its cells end, through
-// the handle the run holds and never by a pattern. The machine serves one
-// local model at a time (the intent's scope conditions), so a second cell's
-// server is refused while the first's runs rather than started beside it.
+// localserver.go holds the one local inference server a launch serves its
+// local cells from (decision 12, spc-2610161949559050 steps 3 and 12,
+// acceptance criterion 18): one at a time across the run's local cells,
+// started as one owned process group and stopped as one when its cells end,
+// through the handle the launch holds and never by a pattern. The machine
+// serves one local model at a time (the intent's scope conditions), so a
+// second cell's server waits for the first's to stop rather than start beside
+// it.
+//
+// The trust boundary: the server is a long-lived process abcd starts on this
+// machine, so what it runs is named by the person alone, in their machine
+// layer's runner.local_servers (runner.Config.LocalServer), never by the
+// run's declaration or the repository, and it is started only under the core
+// cap the person consented to.
+//
+//   - The group is led by serverScript, a shell that starts a watcher in the
+//     group and then runs the server in its own foreground. The watcher ends
+//     the group whole with kill -9 0, which names the group it is in and no
+//     other, once abcd's end of a pipe closes: when stop closes it, and when
+//     abcd is gone however it ended, so a server never outlives the launch
+//     that started it. The shell ends the group the same way once the server
+//     ends by itself.
+//   - abcd signals by number only when the watcher did not end the group
+//     within serverGrace, and then only while the group's leader is
+//     unreaped and still leads its own group, so a reused pid is never
+//     signalled.
+//   - The server is not started where something already answers at its
+//     address, since that would serve the cell from a server abcd did not
+//     start; it is waited for, within serverReadyWait, until its address
+//     answers, and a server that ends first, or never answers, is the run's
+//     error and never a copy's failure. Its readiness is asked of its address
+//     on this machine alone, through no proxy and following no redirect.
+//   - A process that leaves the group by setsid is out of every kill's reach,
+//     as a hidden test's is (dcn-2611251934117439).
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
-// serverGrace bounds the wait for a stopped server's output pipes.
+// serverGrace bounds the wait for a stopped server's group to end, and for
+// its address to stop answering once it has.
 const serverGrace = 5 * time.Second
 
-// localServer is the run's one local inference server slot. The zero value
-// serves nothing.
-type localServer struct {
-	mu     sync.Mutex
-	cmd    *exec.Cmd
-	cell   string
-	cancel context.CancelFunc
-	done   chan struct{}
+// serverReadyWait bounds the wait for a started server to answer at its
+// address: long enough for a large model to load.
+const serverReadyWait = 10 * time.Minute
+
+// serverPoll is the pause between two asks of a starting server's address.
+const serverPoll = 200 * time.Millisecond
+
+// serverShell runs serverScript; it is the system's own shell on every system
+// abcd targets.
+const serverShell = "/bin/sh"
+
+// serverScript leads a local server's process group. The watcher holds the
+// read end of abcd's pipe on fd 3 and ends the group once it reads end of
+// file there; the shell closes its own fd 3 so the server never holds it, and
+// runs the server in its own foreground, never as a job, then ends the group
+// once the server has ended, so nothing the server left runs on.
+const serverScript = `(read _ <&3; kill -9 0) </dev/null >/dev/null 2>&1 &
+exec 3<&-
+"$@" </dev/null
+kill -9 0`
+
+// LoadCapEnv names the variable a local server's command finds the run's
+// consented core cap in, so the person's command can hold the server's
+// threads to it.
+const LoadCapEnv = "ABCD_MATRIX_LOAD_CAP"
+
+// serverSpec is how one cell's server is started: the command the person's
+// machine layer names, the base URL it answers at ("" for a server no
+// address is asked of), what its environment adds, and its working folder.
+type serverSpec struct {
+	argv []string
+	base string
+	env  []string
+	dir  string
 }
 
-// start starts argv as the server for cell, leading its own process group,
-// unless that cell's server already runs. A server running for another cell
-// refuses it: one local server serves at a time, and it is stopped when its
-// cells end. A server that ended by itself frees the slot.
-func (s *localServer) start(cell string, argv []string) error {
-	if len(argv) == 0 || argv[0] == "" {
+// localServer is the launch's one local inference server. The zero value
+// serves nothing.
+type localServer struct {
+	mu   sync.Mutex
+	cmd  *exec.Cmd
+	cell string
+	base string
+	// alive is abcd's end of the pipe the group's watcher reads: closing it
+	// ends the group.
+	alive *os.File
+	done  chan struct{}
+}
+
+// start starts spec as the server for cell, leading its own process group,
+// and returns once it answers at its address, unless that cell's server
+// already runs. A server running for another cell refuses it: one local
+// server serves at a time. A server that ended by itself frees the slot.
+func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) error {
+	if len(spec.argv) == 0 || spec.argv[0] == "" {
 		return errors.New("a local server needs the command that serves the cell's model")
 	}
+	addr := ""
+	if spec.base != "" {
+		var err error
+		if addr, err = serverAddr(spec.base); err != nil {
+			return fmt.Errorf("the local server for cell %s: %w", cell, err)
+		}
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.runningLocked() {
-		if s.cell == cell {
+		running := s.cell
+		s.mu.Unlock()
+		if running == cell {
 			return nil
 		}
 		return fmt.Errorf("the local server for cell %s is still running, and one local server serves at a time; "+
-			"it is stopped when that cell's copies end, before cell %s's starts", s.cell, cell)
+			"it is stopped when that cell's copies end, before cell %s's starts", running, cell)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	// The group is killed through the handle when the context ends, and what
-	// it left once its leader exits is killed too.
-	procgroup.Bound(cmd, serverGrace)
+	if addr != "" && answers(addr) {
+		s.mu.Unlock()
+		return fmt.Errorf("something already answers at %s, where the local server for cell %s would serve; "+
+			"abcd starts a cell's server only where no other serves, so stop that one, or name no runner.local_servers command for this model", addr, cell)
+	}
+	lr, alive, err := os.Pipe()
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	cmd := exec.Command(serverShell, append([]string{"-c", serverScript, "abcd-local-server"}, spec.argv...)...)
+	cmd.Dir = spec.dir
+	cmd.Env = append(os.Environ(), spec.env...)
+	cmd.ExtraFiles = []*os.File{lr}
+	procgroup.Lead(cmd)
 	if err := cmd.Start(); err != nil {
-		cancel()
+		_ = lr.Close()
+		_ = alive.Close()
+		s.mu.Unlock()
 		return fmt.Errorf("the local server for cell %s did not start: %w", cell, err)
 	}
+	_ = lr.Close()
 	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
-		procgroup.KillLeft(cmd)
 		close(done)
 	}()
-	s.cmd, s.cell, s.cancel, s.done = cmd, cell, cancel, done
+	s.cmd, s.cell, s.base, s.alive, s.done = cmd, cell, spec.base, alive, done
+	s.mu.Unlock()
+	if spec.base == "" {
+		return nil
+	}
+	if err := awaitServer(ctx, done, spec.base); err != nil {
+		return errors.Join(fmt.Errorf("the local server for cell %s: %w", cell, err), s.stop())
+	}
 	return nil
 }
 
@@ -78,20 +182,39 @@ func (s *localServer) serving() string {
 }
 
 // stop stops the running server's whole process group and waits for it to be
-// reaped; with none running it does nothing.
+// reaped and its address to stop answering; with none running it does
+// nothing.
 func (s *localServer) stop() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cmd == nil {
 		return nil
 	}
-	s.cancel()
-	select {
-	case <-s.done:
-	case <-time.After(2 * serverGrace):
-		return fmt.Errorf("the local server for cell %s did not end after its group was killed", s.cell)
+	defer s.clearLocked()
+	// The watcher ends the group from inside it.
+	_ = s.alive.Close()
+	if !ended(s.done, serverGrace) {
+		// The watcher is gone. The group is killed through the leader's
+		// pid only while the leader is unreaped and still leads its group.
+		pid := s.cmd.Process.Pid
+		if pgid, err := syscall.Getpgid(pid); err == nil && pgid == pid && !ended(s.done, 0) {
+			_ = procgroup.Kill(s.cmd)
+		}
+		if !ended(s.done, serverGrace) {
+			return fmt.Errorf("the local server for cell %s did not end after its group was killed", s.cell)
+		}
 	}
-	s.clearLocked()
+	if s.base != "" {
+		if addr, err := serverAddr(s.base); err == nil {
+			deadline := time.Now().Add(serverGrace)
+			for answers(addr) {
+				if time.Now().After(deadline) {
+					return fmt.Errorf("the local server for cell %s ended and something still answers at %s", s.cell, addr)
+				}
+				time.Sleep(serverPoll)
+			}
+		}
+	}
 	return nil
 }
 
@@ -101,14 +224,255 @@ func (s *localServer) runningLocked() bool {
 	if s.cmd == nil {
 		return false
 	}
-	select {
-	case <-s.done:
-		s.cancel()
+	if ended(s.done, 0) {
+		_ = s.alive.Close()
 		s.clearLocked()
 		return false
-	default:
+	}
+	return true
+}
+
+func (s *localServer) clearLocked() {
+	s.cmd, s.cell, s.base, s.alive, s.done = nil, "", "", nil, nil
+}
+
+// ended reports whether done closes within wait.
+func ended(done <-chan struct{}, wait time.Duration) bool {
+	if wait <= 0 {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-done:
 		return true
+	case <-t.C:
+		return false
 	}
 }
 
-func (s *localServer) clearLocked() { s.cmd, s.cell, s.cancel, s.done = nil, "", nil, nil }
+// serverAddr is the host and port base, a base URL on this machine, is
+// reached at; a base URL elsewhere is refused.
+func serverAddr(base string) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil || !openaiapi.IsLocal(base) {
+		return "", fmt.Errorf("its base URL is not on this machine, and a local server is asked for nowhere else")
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port), nil
+}
+
+// answers reports whether something accepts a connection at addr.
+func answers(addr string) bool {
+	c, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
+// readyClient asks a starting server whether it answers: on this machine
+// alone, through no proxy, following no redirect.
+var readyClient = &http.Client{
+	Timeout:   2 * time.Second,
+	Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+// awaitServer waits, within serverReadyWait, until the server at base answers
+// its model listing with any status but a server error, which a runtime
+// answers while it loads its model. A server that ends first, or ctx ending,
+// stops the wait.
+func awaitServer(ctx context.Context, done <-chan struct{}, base string) error {
+	listing := strings.TrimRight(base, "/") + "/models"
+	ctx, cancel := context.WithTimeout(ctx, serverReadyWait)
+	defer cancel()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, listing, nil)
+		if err != nil {
+			return err
+		}
+		if resp, err := readyClient.Do(req); err == nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+			_ = resp.Body.Close()
+			if resp.StatusCode < http.StatusInternalServerError {
+				return nil
+			}
+		}
+		select {
+		case <-done:
+			return errors.New("it ended before it answered at its address")
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("it did not answer at its address within %s", serverReadyWait)
+			}
+			return ctx.Err()
+		case <-time.After(serverPoll):
+		}
+	}
+}
+
+// localSlot is a launch's hold on its one local server across its local
+// cells: a local cell's copy runs while the slot is its cell's, beside its
+// cell's other copies; another cell's copy waits until those have ended and
+// the server is stopped. A local cell the machine names no server command for
+// holds the slot all the same and starts nothing, its model served by
+// whatever the person runs, so the cells still load one local model at a
+// time.
+type localSlot struct {
+	mu      sync.Mutex
+	server  localServer
+	cell    string
+	running int
+	// left is each local cell's copies the launch has yet to end.
+	left    map[string]int
+	changed chan struct{}
+	loadCap *int
+	cores   int
+	// spec is a local cell's server, nil where the machine names none.
+	spec func(CellPin) (*serverSpec, error)
+}
+
+// newLocalSlot is the slot for a launch whose run consented to loadCap cores
+// on a machine of cores, making the copies of the local cells pins names.
+func newLocalSlot(loadCap *int, cores int, pins []CellPin, spec func(CellPin) (*serverSpec, error)) *localSlot {
+	l := &localSlot{left: map[string]int{}, changed: make(chan struct{}), loadCap: loadCap, cores: cores, spec: spec}
+	for _, p := range pins {
+		if p.Source == SourceLocal {
+			l.left[p.Cell]++
+		}
+	}
+	return l
+}
+
+// acquire holds the slot for one copy of pin's cell, starting the cell's
+// server where none serves it, and returns the release the copy calls once it
+// has ended. A cell that is not local holds nothing. It waits while another
+// cell's copies run, and refuses, starting nothing, a run that consented to
+// no load cap or one not below this machine's cores.
+func (l *localSlot) acquire(ctx context.Context, pin CellPin) (func() error, error) {
+	if pin.Source != SourceLocal {
+		return func() error { return nil }, nil
+	}
+	if l.loadCap == nil {
+		return nil, fmt.Errorf("cell %s runs locally and the run records no load cap the person consented to, "+
+			"so no local server starts; start a new run whose declaration names a load_cap", pin.Cell)
+	}
+	if *l.loadCap >= l.cores {
+		return nil, fmt.Errorf("cell %s runs locally and the run's load cap of %d is not below this machine's %d cores, "+
+			"so no local server starts; start a new run of the declaration on this machine", pin.Cell, *l.loadCap, l.cores)
+	}
+	for {
+		l.mu.Lock()
+		switch {
+		case l.cell == pin.Cell:
+			l.running++
+			l.mu.Unlock()
+			return l.releaser(pin.Cell), nil
+		case l.cell == "":
+			if err := l.startLocked(ctx, pin); err != nil {
+				l.mu.Unlock()
+				return nil, err
+			}
+			l.cell, l.running = pin.Cell, 1
+			l.mu.Unlock()
+			return l.releaser(pin.Cell), nil
+		case l.running == 0:
+			// The other cell's copies have ended: its server stops first.
+			if err := l.stopLocked(); err != nil {
+				l.mu.Unlock()
+				return nil, err
+			}
+			l.mu.Unlock()
+			continue
+		}
+		changed := l.changed
+		l.mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// startLocked starts pin's cell's server, where the machine names one. The
+// caller holds l.mu.
+func (l *localSlot) startLocked(ctx context.Context, pin CellPin) error {
+	spec, err := l.spec(pin)
+	if err != nil || spec == nil {
+		return err
+	}
+	spec.env = append(spec.env, LoadCapEnv+"="+strconv.Itoa(*l.loadCap))
+	return l.server.start(ctx, pin.Cell, *spec)
+}
+
+// stopLocked stops the server and frees the slot. The caller holds l.mu.
+func (l *localSlot) stopLocked() error {
+	err := l.server.stop()
+	l.cell, l.running = "", 0
+	l.broadcastLocked()
+	return err
+}
+
+func (l *localSlot) broadcastLocked() {
+	close(l.changed)
+	l.changed = make(chan struct{})
+}
+
+// releaser is the release of one copy of cell: once the cell's last copy in
+// the launch has ended its server is stopped.
+func (l *localSlot) releaser(cell string) func() error {
+	var once sync.Once
+	return func() error {
+		var err error
+		once.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			l.running--
+			l.left[cell]--
+			if l.running == 0 && l.left[cell] <= 0 {
+				err = l.stopLocked()
+				return
+			}
+			l.broadcastLocked()
+		})
+		return err
+	}
+}
+
+// skip counts a copy of pin's cell the launch will not make, so the cell's
+// server is not kept for it.
+func (l *localSlot) skip(pin CellPin) error {
+	if pin.Source != SourceLocal {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.left[pin.Cell]--
+	if l.cell == pin.Cell && l.running == 0 && l.left[pin.Cell] <= 0 {
+		return l.stopLocked()
+	}
+	return nil
+}
+
+// close stops whatever server still runs, however the launch ended.
+func (l *localSlot) close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.stopLocked()
+}
