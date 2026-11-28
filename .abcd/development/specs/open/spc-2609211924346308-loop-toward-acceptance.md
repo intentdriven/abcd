@@ -84,7 +84,13 @@ The spec stays open until every criterion has landed.
   the move to `drafts/` with `replan_reason` and the run summary's replan list
   wait on the landing (spc-2609202134338445 piece 9).
 - **Not built: criterion 4**, the hand verification.
-- **Landed in part: criterion 5.** An audit return the loop cannot read as a
-  verdict is refused, records nothing, starts no fix round and counts against
-  nothing; the run summary that names it waits on the run record's rendering
-  (spc-2609202134338445 piece 10).
+- **Landed: criterion 5.** An audit return the loop cannot read as a verdict
+  its request issued is refused, records no verdict, starts no fix round and
+  counts against nothing; a hand-in of it writes one line in the run's record,
+  at the `audit-inconclusive` stage, naming the lane, the round and the return,
+  once however often the same return is handed in, and `implement record`
+  renders it (`internal/core/implement/loop/validate.go`, `noteInconclusive`;
+  decision dcn-2611281151468718). A return a step finds standing writes no line,
+  since a runner may still be writing it. The brief chapter's sentence that such
+  a return "records nothing" (`04-surfaces/34-build.md`) waits on a footprint
+  another run held when this landed.
