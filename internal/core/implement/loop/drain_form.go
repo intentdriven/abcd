@@ -428,13 +428,13 @@ func routedInLane(st DrainState, l DrainLane, id string) bool {
 // is a person's again while the lane lands the rest. The step that handed it
 // back released its reservation with its tombstone. A run with no members
 // routes nothing here.
-func routeAlone(repoRoot string, st DrainState, l DrainLane, run State, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
+func routeAlone(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, run State, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
 	var out []DrainRoute
 	for _, a := range run.aloneHandBacks() {
 		if routedInLane(st, l, a.id) {
 			continue
 		}
-		r, err := routeHandBack(repoRoot, a.id, "lane", a.hb, origin, now)
+		r, err := hr.route(repoRoot, a.id, "lane", a.hb, origin, now)
 		if err != nil {
 			return out, err
 		}
@@ -448,7 +448,7 @@ func routeAlone(repoRoot string, st DrainState, l DrainLane, run State, origin *
 // member handed back alone that no move routed while the lane ran is routed
 // as the lane is marked done, so it does not stay in the lane's hand. A lane
 // of one issue reads nothing.
-func routeAloneFinished(repoRoot string, st DrainState, l DrainLane, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
+func routeAloneFinished(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
 	if len(l.Bundle) == 0 {
 		return nil, nil
 	}
@@ -456,7 +456,7 @@ func routeAloneFinished(repoRoot string, st DrainState, l DrainLane, origin *Dra
 	if err != nil {
 		return nil, err
 	}
-	return routeAlone(repoRoot, st, l, run, origin, blobs, now)
+	return routeAlone(repoRoot, hr, st, l, run, origin, blobs, now)
 }
 
 // aloneHandBacks is each issue of the run handed back alone, the lead first,
@@ -481,8 +481,8 @@ func (s State) aloneHandBacks() []aloneHandBack {
 // as a lane's is (releaseHandedBack), its clause on the first route the lane's
 // hand-back makes. A run with no members routes its lane's issue alone, as
 // before bundles; an issue the lane names as none is never routed.
-func routeLaneHandBack(repoRoot string, st DrainState, l DrainLane, run State, hb HandBack, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
-	out, err := routeAlone(repoRoot, st, l, run, origin, blobs, now)
+func routeLaneHandBack(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, run State, hb HandBack, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
+	out, err := routeAlone(repoRoot, hr, st, l, run, origin, blobs, now)
 	if err != nil {
 		return out, err
 	}
@@ -495,7 +495,7 @@ func routeLaneHandBack(repoRoot string, st DrainState, l DrainLane, run State, h
 		if id == "" {
 			continue
 		}
-		r, err := routeHandBack(repoRoot, id, "lane", hb, origin, now)
+		r, err := hr.route(repoRoot, id, "lane", hb, origin, now)
 		if err != nil {
 			return out, err
 		}

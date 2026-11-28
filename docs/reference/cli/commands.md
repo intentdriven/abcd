@@ -1995,7 +1995,16 @@ as its decision_needed: marker; a design finding or a second package is flagged 
 the home the lane names. Every issue the rule hands back is flagged naming the rule,
 less one this drain promoted or marked itself, which is counted once, as its
 promotion or decision record. Nothing but the promotion and the decision_needed:
-marker is written to the ledger, and every hand-back is in the summary.
+marker is written to the ledger, and every hand-back is in the summary. A drive in
+a checkout with a remote named origin writes neither in the checkout: it keeps each
+as a note in ~/.abcd.noindex/handbacks/, under the repository's root commit, and
+routes the hand-back home. A later `abcd drain` without --drive takes each note in,
+making the promotion or the marker, where this checkout holds the issue's record as
+origin's default branch does at the blob judged, and removes it;
+`abcd capture promote <iss-N>` promotes one by hand. Every move that plans, a
+drive's included, removes a note whose issue is no longer open there, whose record
+changed, or which origin shows promoted or marked, in one line. A note that cannot
+be trusted is left where it is, and `abcd drain` without --drive names it on stderr.
 
 The drain is paced as a run is: its window and pause are --pace, --sub-agents and
 --fix-rounds as `abcd build` reads them, resolved when the drain begins. At the window's

@@ -358,6 +358,13 @@ type DrainOptions struct {
 	// and the drive takes it off once that wait ends, so the move after looks
 	// again (retryHeldLeads). Held in the drive's memory alone, never written.
 	PassedLeads []DrainPassedLead
+	// RecordsOutside keeps the move's hand-back records outside the checkout
+	// (spc-2611251808377435 step 3): a user moment's promotion and a trust
+	// rule's decision_needed: marker are each written as a note in the
+	// account's own abcd folder instead, and routed home (drain_notes.go).
+	// The drive's front door sets it; a move made without it, a person's own
+	// or their host session's, takes those notes in.
+	RecordsOutside bool
 	// driveEnds is set by a terminal drive, which sweeps on its own at its
 	// own end (terminal.go), so a move that ends the drain does not sweep
 	// for it as well (autosweep.go).
@@ -522,6 +529,13 @@ type DrainResult struct {
 	// (DrainOptions.PassedLeads); a lead whose found_at moved is not among
 	// them, since the next move reserves it again on its new path.
 	passedLeads []DrainPassedLead
+	// TakenIn are the routes among Routed this move made from the hand-back
+	// notes a drive kept outside the checkout, and NotesLeft one line for
+	// each note it left unread, which the front door says on stderr
+	// (drain_notes.go); neither is in the JSON, which names the routes in
+	// routed.
+	TakenIn   []DrainRoute `json:"-"`
+	NotesLeft []string     `json:"-"`
 }
 
 // DrainCounts are the drain's totals (itd-82 scope 8): its lanes by outcome,
@@ -822,6 +836,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	var leaseNotes []string
 	// published is what became of the pending hand-backs this move ended.
 	var published []string
+	// notesLine is what the move says of the hand-back notes a drive kept
+	// outside the checkout, and hr routes its hand-backs: as such notes for
+	// a drive (drain_notes.go).
+	notesLine := ""
+	hr := handBackRouter{outside: d.RecordsOutside}
 	finish := func(write bool) (DrainResult, error) {
 		if stopNote != "" {
 			res.Next = joinNext(res.Next, stopNote)
@@ -909,6 +928,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		}
 		if viewUnread != "" {
 			res.Next = joinNext(res.Next, viewUnread)
+		}
+		if notesLine != "" {
+			res.Next = joinNext(res.Next, notesLine)
 		}
 		if len(leaseNotes) > 0 {
 			res.Next = joinNext(append([]string{res.Next}, leaseNotes...)...)
@@ -1034,17 +1056,23 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if res.Judged != nil {
 			notes = append(notes, "the judgement answer given was taken and recorded before the refusal, so it is not to be given again")
 		}
+		if clause := takenInClause(res.TakenIn); clause != "" {
+			notes = append(notes, clause)
+		}
 		if tookPace {
 			notes = append(notes, "the new pace given was not taken: give it again once this is settled")
 		}
+		// The notes the move left unread are still the front door's to say.
+		left := DrainResult{NotesLeft: res.NotesLeft}
 		if len(notes) == 0 {
-			return DrainResult{}, err
+			return left, err
 		}
 		if r, ok := AsRefusal(err); ok {
 			r.Reason += "; " + strings.Join(notes, "; ")
-			return DrainResult{}, err
+			takenInWrote(r, res.TakenIn)
+			return left, err
 		}
-		return DrainResult{}, fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
+		return left, fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
 	}
 
 	// A move that could not read origin plans nothing: no judgement is taken,
@@ -1056,6 +1084,18 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		}
 		return finish(started || probed)
 	}
+
+	// The hand-back notes a drive kept outside the checkout, once the move
+	// has its plan and before it judges, reserves or opens anything: a move
+	// outside a drive takes in each this checkout can hold, and every move
+	// clears those the ledger no longer needs (drain_notes.go).
+	var taken []DrainRoute
+	taken, notesLine, res.NotesLeft = handBackNotesMove(repoRoot, d.RecordsOutside, started, plan, origin, now)
+	for i := range taken {
+		taken[i].Blob = blobs.of(taken[i].Issue)
+	}
+	res.TakenIn = taken
+	res.Routed = append(res.Routed, taken...)
 
 	// The reservations as this move's fetch brought them (drain_origin.go):
 	// every hold below is judged on this one view, so passing over held work
@@ -1095,7 +1135,8 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	}
 
 	// The host's answer to the judgement the drain awaits (scope 3): taken
-	// before anything else moves, so a refusal writes nothing. A yes routes the
+	// before anything else moves, so a refusal writes nothing but what the
+	// take-in above wrote, which it names (withTakenIn). A yes routes the
 	// issue as a lane's hand-back of its kind is routed, and releases the
 	// reservation the drain took before it asked, and no other; a no lets the
 	// lane open below, on that reservation.
@@ -1108,7 +1149,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// routed judge's (drain_judge.go), and records it.
 	take := func(j DrainJudgement) error {
 		if j.Applied && j.Answer == JudgementYes {
-			r, err := routeHandBack(repoRoot, j.Issue, DrainFromJudgement, HandBack{Kind: j.Kind, Reason: j.Reason}, origin, now)
+			r, err := hr.route(repoRoot, j.Issue, DrainFromJudgement, HandBack{Kind: j.Kind, Reason: j.Reason}, origin, now)
 			if err != nil {
 				// Nothing is taken: the answer waits on disk, with its hold.
 				if rf, ok := AsRefusal(err); ok {
@@ -1152,16 +1193,18 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		return nil
 	}
 	if d.Judgement != "" {
+		// A refusal here leaves the drain's state as it was read, so the
+		// answer is given again; it names what the take-in already wrote.
 		j, err := takeJudgement(repoRoot, d.Judgement, st, live, plan, now)
 		if err != nil {
-			return DrainResult{}, err
+			return DrainResult{NotesLeft: res.NotesLeft}, withTakenIn(err, res.TakenIn)
 		}
 		// The judgement keeps the hold it was asked on, so the lane a no
 		// opens on it names the fork check its reservation could not make or
 		// waived, in this move or a later one (step 10).
 		j.Hold = st.Judging.Hold
 		if err := take(j); err != nil {
-			return DrainResult{}, err
+			return DrainResult{NotesLeft: res.NotesLeft}, withTakenIn(err, res.TakenIn)
 		}
 	}
 
@@ -1236,7 +1279,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			if f.Done && st.Lanes[i].RunID == f.RunID {
 				// A member handed back alone that no move routed before the
 				// lane merged is routed now (drain_form.go).
-				alone, err := routeAloneFinished(repoRoot, st, st.Lanes[i], origin, blobs, now)
+				alone, err := routeAloneFinished(repoRoot, hr, st, st.Lanes[i], origin, blobs, now)
 				if err != nil {
 					return refuseMoved(err)
 				}
@@ -1281,7 +1324,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			// again, as every route keeps (drain_form.go). The issues are the
 			// run's, not the parked lane's issue, which names none once its
 			// lead was handed back alone.
-			routes, err := routeLaneHandBack(repoRoot, st, st.Lanes[i], run, *hb, origin, blobs, now)
+			routes, err := routeLaneHandBack(repoRoot, hr, st, st.Lanes[i], run, *hb, origin, blobs, now)
 			if err != nil {
 				return refuseMoved(err)
 			}
@@ -1366,7 +1409,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		// A member of a bundle handed back alone is routed as the drain reads
 		// the lane, while the lane goes on with the rest (drain_form.go).
 		if outcome, _, _ := laneOutcome(run); outcome != DrainLaneHandedBack {
-			alone, err := routeAlone(repoRoot, st, *l, run, origin, blobs, now)
+			alone, err := routeAlone(repoRoot, hr, st, *l, run, origin, blobs, now)
 			if err != nil {
 				return refuseMoved(err)
 			}
@@ -1409,7 +1452,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			// The issue is a person's again: its reservation is released
 			// rather than left to hold others off until it lapses. A
 			// bundle's every member is routed with its lead (drain_form.go).
-			routes, err := routeLaneHandBack(repoRoot, st, *l, run, *hb, origin, blobs, now)
+			routes, err := routeLaneHandBack(repoRoot, hr, st, *l, run, *hb, origin, blobs, now)
 			if err != nil {
 				return refuseMoved(err)
 			}
@@ -2245,6 +2288,12 @@ func fieldFlags(plan capture.DrainPlan, routed []DrainRoute) []DrainRoute {
 // hand-back is still published on origin by the release that follows
 // (spc-2610161044461448 step 3), so a person whose checkout holds the record
 // promotes it.
+//
+// A drive's move, its records kept outside the checkout, comes here for
+// either of the two kinds that write only in a checkout with no remote named
+// origin: elsewhere handBackRouter keeps each as a note instead
+// (drain_notes.go), and a later move outside a drive takes the note in
+// through this function.
 func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
 	r := DrainRoute{Issue: issue, From: from, Kind: hb.Kind, Reason: hb.Reason, Wrote: "nothing: a flag in this summary", At: &now}
 	switch hb.Kind {
@@ -2310,7 +2359,10 @@ func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigi
 // not written twice. A move planned from origin marks only an issue this
 // checkout holds as origin's default branch does, as a promotion is made
 // only there; the hand-back is still flagged in the summary and published on
-// origin, and the route says why the marker is not written here.
+// origin, and the route says why the marker is not written here. A drive's
+// move, its records kept outside the checkout, writes it only in a checkout
+// with no remote named origin, where no note could be judged
+// (handBackRouter); elsewhere it keeps a note instead.
 func markDecisionNeeded(repoRoot, issue, from, question string, origin *DrainOrigin) (string, error) {
 	written := "decision_needed: on " + issue + "'s open record, holding the question; no decision record is minted"
 	if held, err := capture.DecisionNeededHolds(repoRoot, issue, question); err == nil && held {

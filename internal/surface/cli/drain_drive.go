@@ -840,6 +840,8 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// begins has none of its own, and one in progress keeps the cap it began with.
 	d := loop.DrainOptions{Transcripts: &lazyHistoryStore{cmd: cmd}, PassOver: drivePassOver(repoRoot),
 		Skip: f.skips.skip, SkipReason: f.skips.reason, Unskip: f.skips.unskip}
+	// A drive's hand-back records stay outside the checkout (drain_notes.go).
+	d.RecordsOutside = true
 	return driveRun(sig, cmd, asJSON, repoRoot, roots, p, o, d, f, lines)
 }
 
