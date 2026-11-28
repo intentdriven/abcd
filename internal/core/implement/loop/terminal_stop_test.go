@@ -99,22 +99,19 @@ func TestAStopLetsTheCallFinishAndReleasesTheLanesReservation(t *testing.T) {
 }
 
 // TestADriveOnTheSameCopyTakesTheLaneUpAndLandsIt: the resuming run reserves
-// the issue again and lands the same run, opening no second one.
+// the issue again and lands the same run, opening no second one. A cap that
+// differs from the first drive's is the second drive's own, and counts only
+// the lanes that drive opens, never the one it took up.
 func TestADriveOnTheSameCopyTakesTheLaneUpAndLandsIt(t *testing.T) {
 	w, res := stoppedLane(t)
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 1
+	o.MaxLanes = 2
 	next, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err == nil {
-		t.Fatalf("the cap was set when the drain began: %+v", next)
-	}
-	o.Drain.Max = 0
-	next, err = RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	if next.Ended != TerminalCap || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the run lands its lanes: %+v\n%s", next, strings.Join(w.lines, "\n"))
 	}
 	if n := runCount(t, w.repo); n != 3 {
@@ -133,7 +130,7 @@ func TestAPeersDriveTakesTheIssueUpAndTheStoppedCopyLetsItGo(t *testing.T) {
 	q := otherCopy(t, w.bare, quinnEmail)
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	for _, id := range []string{eligibleIssue, secondIssue, thirdIssue} {
 		if id != res.Issue {
 			o.Drain.Skip = append(o.Drain.Skip, id)
@@ -146,7 +143,7 @@ func TestAPeersDriveTakesTheIssueUpAndTheStoppedCopyLetsItGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if peer.Ended != DrainStoppedCap {
+	if peer.Ended != TerminalCap {
 		t.Fatalf("the peer lands the issue: %+v\n%s", peer, strings.Join(w.lines, "\n"))
 	}
 	st, _, err := readDrain(q)
@@ -156,7 +153,7 @@ func TestAPeersDriveTakesTheIssueUpAndTheStoppedCopyLetsItGo(t *testing.T) {
 
 	mine := w.options(t)
 	mine.Stop = make(chan struct{})
-	mine.Drain.Max = 0
+	mine.MaxLanes = 0
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), mine); err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +305,7 @@ func TestATakeUpAtTheCapWaitsAndHandsNothingBack(t *testing.T) {
 	root := w.repo.Root()
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 0
+	o.MaxLanes = 0
 	var others []string
 	for _, id := range []string{eligibleIssue, secondIssue, thirdIssue} {
 		if id != res.Issue {
@@ -435,7 +432,7 @@ func TestAPushThatFailsAtTakeUpBacksOff(t *testing.T) {
 	}
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 0
+	o.MaxLanes = 0
 	for _, id := range []string{eligibleIssue, secondIssue, thirdIssue} {
 		if id != res.Issue {
 			o.Drain.Skip = append(o.Drain.Skip, id)
@@ -659,7 +656,9 @@ func TestAnInterruptKeepsTheHoldOfARunItCouldNotClaim(t *testing.T) {
 
 	claimNextStart(t)
 	next := claimStart(t, w, home)
-	if next.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	// The run taken up is not one this drive opened, so the ledger empties
+	// before the drive's cap of three counts its third.
+	if next.Ended != DrainStoppedEmpty || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the next start lands the three lanes: %+v %v\n%s", next, lanesDone(t, w.repo), w.said())
 	}
 	if slices.ContainsFunc(w.lines, func(l string) bool { return strings.Contains(l, "took up") && strings.Contains(l, run.RunID) }) {

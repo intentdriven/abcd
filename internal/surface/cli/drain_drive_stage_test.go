@@ -929,33 +929,6 @@ func TestADrivesJSONIsJSON(t *testing.T) {
 	}
 }
 
-// TestAConflictingCapIsRefusedBeforeTheProof: nothing is spent on a --max the
-// drain in progress would refuse.
-func TestAConflictingCapIsRefusedBeforeTheProof(t *testing.T) {
-	w := newDriveWorld(t)
-	w.passWalls(t)
-	proved := false
-	driveWalls.live = func(context.Context, runner.Profile) error {
-		proved = true
-		return nil
-	}
-	state := filepath.Join(w.repo, filepath.FromSlash(loop.DrainStateRel))
-	if err := os.MkdirAll(filepath.Dir(state), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(loop.DrainState{SchemaVersion: loop.DrainSchemaVersion, Max: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(state, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	text := refusedDrive(t, "drain", "--drive", "--yes", "--max", "5")
-	if proved || !strings.Contains(text, "--max") {
-		t.Fatalf("proved %v: %s", proved, text)
-	}
-}
-
 // TestHowADriveEndsIsInItsExit: a script can tell a clean finish from a drive that
 // stopped short; the run and lane are named even when a move refused.
 func TestHowADriveEndsIsInItsExit(t *testing.T) {

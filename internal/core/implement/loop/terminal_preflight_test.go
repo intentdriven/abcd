@@ -18,7 +18,7 @@ import (
 func oneLane(t *testing.T, w *terminalWorld) TerminalOptions {
 	t.Helper()
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.Drain.Skip, o.Drain.SkipReason = []string{secondIssue, thirdIssue}, "the one lane's alone"
 	w.guardSleeps(t, &o)
 	return o
@@ -167,7 +167,7 @@ func TestARefusalNothingLogsHasADeadline(t *testing.T) {
 func TestARunnerFailureIsNoUnansweredJudgement(t *testing.T) {
 	w := newTerminalWorld(t, repeated("none", 80)...)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -183,7 +183,7 @@ func TestARunnerFailureIsNoUnansweredJudgement(t *testing.T) {
 func TestALimitedJudgeWaitsOutTheLimit(t *testing.T) {
 	w := newTerminalWorld(t, repeated("limited", 80)...)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -200,7 +200,7 @@ func TestALimitedJudgeWaitsOutTheLimit(t *testing.T) {
 func TestAHeldBackIssueIsNamedAndKept(t *testing.T) {
 	w := newTerminalWorld(t, "noshape", "noshape", "noshape")
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -282,7 +282,7 @@ func TestTheGateCheckRunsWhateverReceiptExists(t *testing.T) {
 func TestAnIssueTheDriveWouldRefuseIsPassedOver(t *testing.T) {
 	w := newTerminalWorld(t)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	seen := []string{}
 	o.Drain.PassOver = func(id, _ string) string {
 		seen = append(seen, id)

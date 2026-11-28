@@ -106,8 +106,9 @@ later on that directory
 rewrites its `settings.json` and stops at anything a session left there that a launch
 would load.
 
-Before its first move it shows the cap (eight unless `--max` says otherwise), an
-estimate of the agent runs, the runner and the route, and asks once; `--yes` is
+Before its first move it shows its cap (none unless `--max` names one), an
+estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
+`drain:` line, the runner and the route, and asks once; `--yes` is
 the scripted answer, and with no terminal nothing else answers. One short live
 launch then checks the tools, the guard and the shell, naming any wall that does not
 hold. A profile is a separate login and settings on this one account, not a boundary: a
@@ -138,7 +139,29 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 --discard <lane>`) or restore its state and remove the stop the message names.
 
 It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
-at the cap, when nothing is eligible, at the bound below, or on a stop.
+at its own cap, when nothing is eligible, at the bound below, or on a stop.
+
+**One drive, many drains.** `--max <n>` is the drive's own cap: the lanes it opens
+across every drain it works, counted each time a move opens one, with none by default,
+so only its end time ends it. A drain the drive begins has no cap of its own. A drain
+in progress that carries one, begun by a session or by an earlier release, is driven
+to it, and a `--max` that differs from it is not refused; one below zero is refused
+before the question. When a drain ends at a cap of its own, the drive says
+`began drain <n> of this drive: the last opened <k> lanes and ended at its cap`, and its
+next move begins the next drain. An outage or origin does not end a drain the drive
+works: under the bound the move waits them out inside it (dcn-2611282046227426). That drain resolves its pace, its in-work limit and its
+bundle cap again from the layers, takes the `--pace`, `--sub-agents` and `--fix-rounds`
+the start was given (never applied to a drain already in progress), keeps the pending
+hand-backs, and takes the ended drain's skip list as that drain's state left it, so a
+`--skip` or `--unskip` made from another terminal mid-drive carries on, and the list
+clears when the drive ends. Before the new drain's state is written over the old,
+the ended one is copied to `.abcd/.work.local/run/drains/drain-<UTC time>.json`,
+named by the move's own clock and never by a time the state carries, the newest twenty
+kept; a folder holding more than 4096 entries takes no copy, a name stamped ahead of
+the clock is the first to go, and nothing reads a copy back. No release is taken
+between two drains. The start's `drain:` line, and one line after the yes, name the
+drain it finds: one in progress with when it began and last moved, the lanes it has
+opened, its pace and its cap, or an ended one as ended, after which a new drain begins.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
@@ -198,8 +221,14 @@ two minutes, and serve as the approver and the hooks of the live launch that pro
 drive. Only then does it replace the installed binary, the previous one kept beside it as
 `.<name>.previous`. The drive re-executes itself and goes on from the drain's own state,
 with the same cap, bound, skips and profile, asking nothing and printing
-`abcd updated from <old> to <new>`. What the state holds is not given again, so a change <!-- facts-lint: historical -->
-made to the pace or the skips since the start stands. A release that fails the checks or the live launch is
+`abcd updated from <old> to <new>`. The skips the state holds are not given again, so a <!-- facts-lint: historical -->
+change made to them since the start stands; the drive's cap, written as `--max`, and the
+pace flags are, and the hidden `--opened <n>` and `--drain-number <n>` carry its count of
+lanes and its drain's number on, so neither begins again. A re-execution that names no
+count, as an earlier release composes it, takes the cap of the drain in progress as the
+drive's and that drain's lanes as its count, and is refused over a drain with no cap.
+The pace flags reach only a drain the drive begins, so a change made to the pace of the
+drain in progress stands too. A release that fails the checks or the live launch is
 said once and is not taken again in that run, and the drive goes on with the version it has.
 A read-only run that fails is said once per reason and tried again at later checks. A fault that
 says nothing of the release is no verdict on it: a network fault, a server error, a rate
@@ -241,8 +270,10 @@ comparison, whatever flags that other drive has, and a next start runs the new r
 drive to an account is the supported shape while a drive may take a release
 (dcn-2611070019463013), and a start that may take one says so in a line. A second drive on another checkout is not
 refused. `--after-update` and
-`--update-refused` are the drive's own, passed when it re-executes itself; they appear in no
-help text. They are refused outside a drive, with no drain in progress, in an agent's own
+`--update-refused` are the drive's own, passed when it re-executes itself, as are
+`--opened` and `--drain-number`; they appear in no help text. `--opened` and
+`--drain-number` are refused on a start a person typed, so nothing but the drive's own
+re-execution sets its count. `--after-update` and `--update-refused` are refused outside a drive, with no drain in progress, in an agent's own
 session and on a build that never self-updates. `--after-update` is honoured only for the
 release the running build claims. An attempt after a failed one proves itself, and the kept
 copy is verified before it is restored and proves itself in one live launch.
@@ -260,13 +291,12 @@ to 31 days: either a date, read as the end of that day on this machine's clock, 
 RFC 3339 instant. The yes names the end on its `bound:` line with its source, at that
 time the run ends with the lane on its branch and its reservation released, and exits 0,
 since that is what was asked. An agent in a call finishes that call first, and
-`abcd drain --drive`, on the same profile, takes the lane up later. A long run needs
-`--max` too, since the cap stays eight lanes unless it says otherwise.
+`abcd drain --drive`, on the same profile, takes the lane up later.
 
 **Carrying on.** Nothing starts a drive again after a reboot, a logout or a crash. The
 start's `restart:` line says so and names the one command that carries the drive on
 to the same end, `abcd drain --drive --until <the end as an RFC 3339 instant>`, with
-`--profile <name>` when one was typed, and after the yes the drive prints that command
+`--max <n>` when the drive has a cap and `--profile <name>` when one was typed, and after the yes the drive prints that command
 once more. Its `holds:` line names the one lane a drive holds in work and one person's
 ceiling on reservations, with the layer that set it, as this checkout last fetched it from
 origin: each act that adds a reservation asks origin itself. A first interrupt while

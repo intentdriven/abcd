@@ -190,7 +190,7 @@ func TestASignalHaltsTheLaneAndTheNextDriveTakesItOver(t *testing.T) {
 	}
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 0
+	o.MaxLanes = 0
 	next, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestAPersonsLiftedHaltIsTakenUpByTheNextDrive(t *testing.T) {
 	w.lines = nil
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 0
+	o.MaxLanes = 0
 	o.Options.stopHome = home
 	next, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -461,7 +461,7 @@ func TestADriveWithBothStandingEndsOnTheStop(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(p) })
 	o := w.options(t)
 	o.Stop = make(chan struct{})
-	o.Drain.Max = 0
+	o.MaxLanes = 0
 	home, _ := stopWorld(t, false)
 	o.Options.stopHome = home
 	if _, err := runstop.Set(home, w.clock.t); err != nil {

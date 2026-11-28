@@ -274,8 +274,8 @@ func TestADriveCanAskForHundredsOfLanes(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes", "--max", "500"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	if w.terminal.Drain.Max != 500 {
-		t.Fatalf("the cap reaches the drain: %d", w.terminal.Drain.Max)
+	if w.terminal.MaxLanes != 500 {
+		t.Fatalf("the cap reaches the drive: %d", w.terminal.MaxLanes)
 	}
 }
 

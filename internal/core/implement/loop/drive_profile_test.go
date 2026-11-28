@@ -399,7 +399,7 @@ func TestALimitLineNamesTheSubscriptionAndTheFlag(t *testing.T) {
 			c.arm(t, w)
 			o := w.options(t)
 			o.Options.Profile = "alpha"
-			o.Drain.Max = 1
+			o.MaxLanes = 1
 			w.guardSleeps(t, &o)
 			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 			if err != nil {

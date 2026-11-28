@@ -25,7 +25,7 @@ func TestHoldingAnIssueBackLeavesAReservationTheDrainNeverTook(t *testing.T) {
 		}
 	}
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), root, o)
 	if err != nil {
@@ -44,7 +44,7 @@ func TestHoldingAnIssueBackLeavesAReservationTheDrainNeverTook(t *testing.T) {
 func TestAPassedOverIssueIsSaidOnceAndNamedAtTheEnd(t *testing.T) {
 	w := newTerminalWorld(t)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.Drain.PassOver = func(_, _ string) string {
 		return "it changes a gate file, so it needs a person's own session"
 	}

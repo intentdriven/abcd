@@ -238,7 +238,7 @@ func TestADrivesStartFromItsOwnTerminalLandsThreeLanes(t *testing.T) {
 	claimUnsettled(t, w.repo.Root(), run.RunID)
 	stateAtVersion(t, w.repo.Root(), run.RunID, schemaVersionPrevious)
 	res := claimStart(t, w, home)
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	if res.Ended != DrainStoppedEmpty || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the start lands the three lanes: %+v %v\n%s", res, lanesDone(t, w.repo), w.said())
 	}
 	tookOver(t, w, run.RunID)
@@ -254,7 +254,7 @@ func TestAnUnsettledSignalMarkOnAnEarlierVersionIsSettledAndTaken(t *testing.T) 
 	stateAtVersion(t, w.repo.Root(), run.RunID, schemaVersionPrevious)
 	claimNextStart(t)
 	res := claimStart(t, w, home)
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	if res.Ended != DrainStoppedEmpty || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the start lands the three lanes: %+v %v\n%s", res, lanesDone(t, w.repo), w.said())
 	}
 	tookOver(t, w, run.RunID)
@@ -338,7 +338,7 @@ func TestALiftedPersonsStopIsTakenUp(t *testing.T) {
 		t.Fatalf("the take-up did not reserve the run again before it stepped: %+v", r)
 	}
 	namesNoTypedTakeOver(t, w, run.RunID)
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	if res.Ended != DrainStoppedEmpty || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the start lands the three lanes: %+v %v\n%s", res, lanesDone(t, w.repo), w.said())
 	}
 	if slices.ContainsFunc(res.PassedOver, func(p Excluded) bool { return p.ID == run.Key }) {
@@ -557,7 +557,7 @@ func claimSaveFails(t *testing.T) (*terminalWorld, TerminalResult) {
 func claimBounded(t *testing.T, w *terminalWorld) TerminalOptions {
 	t.Helper()
 	o := w.bounded(t, time.Hour)
-	o.Drain.Max = 0
+	o.MaxLanes = 0
 	return o
 }
 
@@ -637,7 +637,7 @@ func TestADriverlessRunWithASettledMarkIsTaken(t *testing.T) {
 	claimNextStart(t)
 	res := claimStart(t, w, home)
 	tookOver(t, w, run.RunID)
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	if res.Ended != DrainStoppedEmpty || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the start lands the three lanes: %+v %v\n%s", res, lanesDone(t, w.repo), w.said())
 	}
 }
