@@ -164,8 +164,10 @@ confirmation at the preview.
 On 2026-11-28 the person approved the row a live preview drew
 (dcn-2611281615249856), which for what the preview shows is the confirmation
 owed above, and ruled on open questions 8 to 11 (dcn-2611281615258288); the
-session then rewrote criteria 1, 2, 4, 6, 7, 14 to 20 and 22 to that row and
-added criteria 23 to 25.
+session then rewrote criteria 1, 2, 4, 6, 7, 12, 14 to 20 and 22 to that row
+and added criteria 23 to 25. After the correctness and security reviews of
+that change it rewrote criteria 10 and 24 (text from sources sanitised, the
+old off switches kept, the cache figure not read).
 
 - **Given** blocking answers owed to both roles, from the checkout's mode
   store and from a drive that needs a person, pending reviews owed to both
@@ -241,18 +243,24 @@ added criteria 23 to 25.
   **then** nothing is shed and the row renders in full.
 - **Given** any element of the table in any view, **when** its words,
   visibility, detail stages or dropping position are set in the repository's
-  `.abcd/config.json` or the machine's `~/.abcd.noindex/config.json`,
-  **then** the row renders with that field replaced and every other field at
-  its bundled default; for every field but `visible` the repository's value
-  wins the machine's; `visible: false` from any layer, or the element
-  switched off in the person's `statusline.json`, hides the element; an
-  unknown key under `statusline` is refused naming its file; a `words` or
-  `stages` string from either file that carries a control byte, an escape,
-  a bidirectional control or a hidden rune, or runs past 40 runes, is
-  refused naming its file and key, the field renders at its bundled value,
-  and the coloured row carries no escape but abcd's own colours and the
-  links it admits; and the badge colours, the text mode, the theme and the
-  links switch are refused by name when the repository's file sets them.
+  `.abcd/config.json` or the machine's `~/.abcd.noindex/config.json`, **then**
+  the row renders with that field replaced and every other field at its
+  bundled default; for every field but `visible` the repository's value wins
+  the machine's; `visible: false` from any layer, or the element switched off
+  in the person's `statusline.json`, hides the element; an unknown key under
+  `statusline` is refused naming its file; a `words` or `stages` string from
+  either file that carries a control byte, an escape, a bidirectional control
+  or a hidden rune, or runs past 40 runes, is refused naming its file and key,
+  the field renders at its bundled value, and the coloured row carries no
+  escape but abcd's own colours and the links it admits; and the badge
+  colours, the text mode, the theme and the links switch are refused by name
+  when the repository's file sets them; **given** a repository name, branch
+  name, worktree name, run-index intent or lane id, payload effort level or
+  pull-request state carrying an escape, a C1 control, a bidirectional control
+  or a hidden rune, **then** each is sanitised and stripped of hidden runes
+  before its part is built and before any cut, a pull-request state that is
+  not one of its six words is dropped, and the coloured row still carries no
+  escape but abcd's own colours and the links it admits.
 - **Given** the same payload, checkout and settings, **when**
   `abcd statusline --explain` runs, **then** it emits one JSON record naming
   the view and, for every element of the view's table, its value, whether it
@@ -370,10 +378,13 @@ added criteria 23 to 25.
   themes; the model part reads the model and its effort in a bracket (`Opus
   5.5[high]`); the chip reads `abcd-managed` white on grey, `building ...`
   yellow on grey, and `technical facilitator` or `product thinker` black on
-  yellow; and neither the session's name nor its figures, the `facilitator:`
-  element, the record counts nor a cache figure renders, each kept in the
-  table hidden in every view, so that a repository's `visible: true` or a
-  person's switch for its key still reads.
+  yellow; neither the session's name nor its figures, the `facilitator:`
+  element nor the record counts renders, each kept in the table hidden in
+  every view, so that a repository's `visible: true` or a person's switch for
+  its key still reads; no cache figure is read; the open pull requests and the
+  agents are absent at zero; and a person's off switch for `repo` or `branch`
+  drops that half of the checkout, for `five_hour` or `seven_day` that window
+  of the usage, each part absent when both its halves are off.
 - **Given** builds running, **when** the row renders in any view and whatever
   the chip names, **then** the builds part reads `🛠️`, the earliest-started
   build's intent in short form (a long numeric id as `itd-…0215`), its lanes
@@ -456,8 +467,9 @@ their own status line (`lab-261103114820-bcba06f`, findings F-19 to F-38, and
    the seven-day reset, the lane list, the pace, effort, the five-hour reset,
    the projection and the token total, the first and last trimming only the
    session element, which the bundled row hides; the cache, today's spend, the
-   key list and the review label have nothing left to trim. Only the two
-   roles' words shorten; the chip, the review count, `waiting` and the
+   key list and the review label have nothing left to trim. The lane list
+   trims to nothing, so a shed builds part reads `🛠️itd-…0215 +1`. Only the
+   two roles' words shorten; the chip, the review count, `waiting` and the
    decisions count are never dropped, and in every view the checkout drops
    last of the elements. Grounds: the approved row removes what those stages
    trimmed. To reverse: restore a stage with the part it trims.
@@ -473,7 +485,9 @@ their own status line (`lab-261103114820-bcba06f`, findings F-19 to F-38, and
    intent's short id and its lanes (decision 35, superseded), and no stage
    name renders in any view; `in progress N` is withdrawn. Grounds: the
    approved row shows the product thinker the same builds part. To reverse:
-   give the `pt` column the words `in progress N` in the bundled table.
+   give the builds part a count form for the `pt` column, which takes code: a
+   placeholder for a count in the table's `words`, its rendering in
+   `part_builds.go`, and step 7's test changed to match.
 8. **Names stay words; counts carry a figure; warnings never do** (F-31,
    F-32, F-38). The collapsed review count is the role's figure and a
    number, the agents a worker figure and theirs, drawn from the terminal's
@@ -500,7 +514,9 @@ their own status line (`lab-261103114820-bcba06f`, findings F-19 to F-38, and
    the builds carry no figure, the lane label's marks are `<` and `>` and a
    cut reads `~`; the separator is a space, so nothing outside ASCII renders.
    Grounds: the approved row's parts, in the ASCII the mode promises. To
-   reverse: change the text mode's words in the table.
+   reverse: change the text-mode forms in the parts' code (`gauge.go` and each
+   `part_*.go`), since the table keeps its words per view and has no column
+   for text mode.
 10. **Gauges are four grey cells, both usage windows in one**
     (lab-261103115111, F-1, F-2, F-4, F-8; F-10 of the first lab). The
     context gauge is four cells on a greyish-blue ramp, distinct at every 5%
@@ -523,6 +539,10 @@ their own status line (`lab-261103114820-bcba06f`, findings F-19 to F-38, and
     to the pull request, the builds count to a local page listing each lane
     and its stage, and each warning symbol to the explain record; a link's
     hidden target counts no columns.
+    _Amended by decision 38:_ the builds part, which is no longer a count,
+    links to the lanes page, and the review count carries no link of its own.
+    Grounds: the approved row. To reverse: link the review count to the queue
+    once the queue has a page.
 12. **Every element has a deterministic explanation** (F-37). A reader who
     sees a warning, a product thinker above all, must be able to learn what
     it is about, and an agent asked must be able to read it. The row's state
@@ -776,7 +796,8 @@ reverse any of them:
     waiting on four records not yet built, one of them a draft. To reverse:
     hold the whole row until every source ships, or add the ready and
     fixable counts to the first version. (dcn-2611281155245894)
-    _Reviewed at the live preview_ (dcn-2611281615249856): the frame still
+    _Narrowed by decision 38_ (dcn-2611281615249856), and still a session
+    default, since no record says the person reviewed it: the frame still
     ships first; the decisions count, whose records are on the default branch,
     ships with it, and the open pull requests join the branch's pull request
     among the remainders. The record counts, which iss-2610111726481495 would
@@ -847,16 +868,19 @@ reverse any of them:
     (dcn-2611281201531202)
     _Superseded by decision 38:_ the builds part has one form in every view,
     the intent's short id and its lanes, with no stage name on the row; the
-    stages are the lanes page's. Grounds: the approved row. To reverse: give
-    the facilitator's columns stage names in the bundled table.
+    stages are the lanes page's. Grounds: the approved row. To reverse: render
+    each lane's stage in the facilitator's builds part, which takes code in
+    `part_builds.go` and step 7's no-stage test narrowed to the product
+    thinker's view.
 
 The person approved the move to planned on 2026-11-28 at about 12:25Z, after
 it was made, in their own words: "correct, I approve", and "I really would
 like to see a live version ... we may have to make amendments, depending on
 how it looks" (dcn-2611281230532771). Decisions 31 to 35 stay open to
-amendment after that preview. At the preview (dcn-2611281615249856) the person
-reviewed them: 31 and 34 stand, 31 as its note narrows it, 32 and 35 are
-superseded, and 33 is amended, each as its note says.
+amendment after that preview. At the preview the person ruled that 32 is
+superseded and 34 stands (dcn-2611281615258288), and the row they approved
+supersedes 35 and amends 33 (dcn-2611281615249856); no record says they
+reviewed 31, which stands as a session default as its note narrows it.
 
 Technical calls the session made after the two adversarial reviews of
 2026-11-28; a person may reverse either:
@@ -939,16 +963,24 @@ on 2026-11-28; a person may reverse any of them:
     keep their keys and their table entries with `visible: false` in every
     view; a person's switch for one still parses, a repository's or the
     machine's `visible: true` shows it, and `--explain` lists each as hidden.
-    Grounds: every element after the chip was already optional, so a reader of
-    `--json` could never count on one; keeping the keys renames nothing and
-    keeps the impact additive (decision 30). The cost: the table carries
-    entries the bundled row never shows. To reverse: drop the entries and
-    their keys, and mark the impact breaking.
+    A person's off switch keeps hiding what it hid (dcn-2611281659321827): the
+    checkout honours `repo` and `branch` set to false, dropping the half that
+    is off, and the usage honours `five_hour` and `seven_day`, dropping the
+    window that is off with its reset (and with the five-hour window the pace
+    and the projection); each part is absent when both its halves are off. The
+    context's cache figure, which today's row never showed, is not read at all
+    and has no entry. Grounds: every element after the chip was already
+    optional, so a reader of `--json` could never count on one, and no switch
+    a person set changes meaning, so nothing is renamed in effect and the
+    impact stays additive (decision 30). The cost: the table carries entries
+    the bundled row never shows. To reverse: drop the entries and their keys,
+    and mark the impact breaking.
 41. **The dirty marker is read from a file written off the status path.**
     (dcn-2611281615508175) The `*` after `repo:branch` comes from a small
     file, `~/.abcd.noindex/session-work/<key>.checkout.json`, that the
     detached `abcd hook statusline-pages` (decision 21) rewrites from one `git
-    status` at most once per refresh interval; with no file, or one more than
+    status --no-optional-locks` at most once per refresh interval, so it never
+    takes the index lock a peer's commit needs; with no file, or one more than
     a minute old, the marker is left out. Grounds: the preview read git status
     through a cache that a process the row started refreshed, and the status
     path starts no process and asks git nothing new. The cost: the prompt hook
@@ -967,13 +999,15 @@ on 2026-11-28; a person may reverse any of them:
 43. **The decisions count is read from the decision records' names.**
     (dcn-2611281615512308) The count is the number of records in the
     checkout's working tree under `.abcd/work/decisions/` whose id is dated
-    today, from a listing of names as the record counts are listed today, with
-    no file opened and no git question. Grounds: decision ids are
-    timestamp-numeric (adr-45), so the date is in the name. The cost: a record
-    does not say who took it, so under `auto` the count includes a decision a
-    person recorded that day, and a decision recorded in another worktree
-    counts only where its record is. To reverse: give decision records a field
-    naming who took them, and count abcd's alone.
+    today, today being the person's local day, each id's UTC stamp converted
+    to local time before its date is compared (dcn-2611281659310894), from a
+    listing of names as the record counts are listed today, with no file
+    opened and no git question. Grounds: decision ids are timestamp-numeric
+    (adr-45), so the date is in the name. The cost: a record does not say who
+    took it, so under `auto` the count includes a decision a person recorded
+    that day, and a decision recorded in another worktree counts only where
+    its record is. To reverse: give decision records a field naming who took
+    them, and count abcd's alone.
 
 ## Open Questions
 
