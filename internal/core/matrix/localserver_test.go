@@ -701,3 +701,70 @@ func TestALocalServersStartFailureSaysWhy(t *testing.T) {
 		t.Fatalf("the server's words are inert and bounded: %d bytes, %q", len(err.Error()), err.Error())
 	}
 }
+
+// TestTheLocalServersQuotedWordsAreBounded: what a failed start quotes of the
+// server's error stream is sealed, inert, on one line and bounded, at every
+// length and wherever it is cut.
+func TestTheLocalServersQuotedWordsAreBounded(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "callerhome")
+	t.Setenv("HOME", home)
+	root := gittest.NewRepo(t).Root()
+	body := strings.Repeat("Q7", 18)
+	tok := "gh" + "p_" + body
+	whole := serverSaid(root, "config token="+tok+" in "+home+"/models/x.gguf\x1b[31m‮\nline2")
+	if strings.Contains(whole, body) || strings.Contains(whole, "callerhome") || strings.Contains(whole, "\x1b") {
+		t.Errorf("whole: %q", whole)
+	}
+	for _, at := range []int{2, 8, 20, 36} {
+		rest := tok[at:]
+		said := serverSaid(root, "config token="+tok[:at]+rest+" "+strings.Repeat("y", maxServerSaid-len(rest)-1))
+		if strings.Contains(said, rest) {
+			t.Errorf("cut %d: %q", at, said[:min(80, len(said))])
+		}
+	}
+	for _, at := range []int{3, 6, 9} {
+		tail := home[len(home)-at:] + "/models/x " + strings.Repeat("y", maxServerSaid-at-10)
+		if said := serverSaid(root, "open "+home[:len(home)-at]+tail); strings.Contains(said, "home/models") || strings.Contains(said, "ome/models") {
+			t.Errorf("home cut %d: %q", at, said[:min(60, len(said))])
+		}
+	}
+	big := serverSaid(root, strings.Repeat("é\n", 40000))
+	if len(big) > maxServerSaid || strings.Contains(big, "\n") {
+		t.Errorf("unbounded or multi-line: %d", len(big))
+	}
+	if got := serverSaid(filepath.Join(t.TempDir(), "absent"), "leak-1"); strings.Contains(got, "leak-1") {
+		t.Errorf("a scanner that cannot run echoed: %q", got)
+	}
+	// What the stream's own buffer keeps begins at a whole word.
+	b := &tailBuffer{limit: 30}
+	_, _ = b.Write([]byte(strings.Repeat("z", 40) + " " + tok + " end"))
+	if kept := b.tail(); strings.Contains(kept, tok[len(tok)-20:]) && !strings.Contains(kept, tok) {
+		t.Errorf("the buffer keeps a word it cut: %q", kept)
+	}
+}
+
+// TestALocalServerStartSeesItsCommandEnd: start sees the started command end
+// within the settling time, whatever still holds its error stream.
+func TestALocalServerStartSeesItsCommandEnd(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/perl"); err != nil {
+		t.Skip("no perl to leave a process outside the group")
+	}
+	addr := freeAddr(t)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		mux := http.NewServeMux()
+		mux.HandleFunc("/v1/models", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"data":[]}`)) })
+		srv := &http.Server{Addr: addr, Handler: mux}
+		t.Cleanup(func() { _ = srv.Close() })
+		_ = srv.ListenAndServe()
+	}()
+	var s localServer
+	t.Cleanup(func() { _ = s.stop() })
+	// The command leaves a process of its own session holding its error
+	// stream for a few seconds, and ends.
+	argv := []string{"/usr/bin/perl", "-MPOSIX", "-e", "fork and exit; POSIX::setsid(); sleep 7"}
+	err := s.start(context.Background(), "local-a", serverSpec{argv: argv, base: "http://" + addr + "/v1"})
+	if err == nil || !strings.Contains(err.Error(), "ended before it answered") {
+		t.Fatalf("start = %v", err)
+	}
+}

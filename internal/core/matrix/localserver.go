@@ -58,6 +58,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
@@ -92,6 +94,8 @@ type tailBuffer struct {
 	mu    sync.Mutex
 	limit int
 	buf   []byte
+	// cut says bytes were dropped from the front.
+	cut bool
 }
 
 func (b *tailBuffer) Write(p []byte) (int, error) {
@@ -100,14 +104,25 @@ func (b *tailBuffer) Write(p []byte) (int, error) {
 	b.buf = append(b.buf, p...)
 	if over := len(b.buf) - b.limit; over > 0 {
 		b.buf = append(b.buf[:0], b.buf[over:]...)
+		b.cut = true
 	}
 	return len(p), nil
 }
 
-func (b *tailBuffer) String() string {
+// tail is what the buffer holds, from its first whole word where it dropped
+// bytes from the front.
+func (b *tailBuffer) tail() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return string(b.buf)
+	s := string(b.buf)
+	if !b.cut {
+		return s
+	}
+	i := strings.IndexFunc(s, unicode.IsSpace)
+	if i < 0 {
+		return ""
+	}
+	return s[i:]
 }
 
 // serverShell runs serverScript; it is the system's own shell on every system
@@ -152,8 +167,11 @@ type localServer struct {
 	// ends the group.
 	alive *os.File
 	done  chan struct{}
-	// words is the tail of what the server wrote on its error stream.
-	words *tailBuffer
+	// words is the tail of what the server wrote on its error stream, read
+	// from wordsIn until drained closes.
+	words   *tailBuffer
+	wordsIn *os.File
+	drained chan struct{}
 }
 
 // start starts spec as the server for cell, leading its own process group,
@@ -195,32 +213,50 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 	cmd.Dir = spec.dir
 	cmd.Env = append(os.Environ(), spec.env...)
 	cmd.ExtraFiles = []*os.File{lr}
-	words := &tailBuffer{limit: maxServerWords}
-	cmd.Stderr = words
-	// A process that left the group holding the error stream cannot keep
-	// the server's end from being seen.
-	cmd.WaitDelay = serverGrace
+	// The error stream is a pipe abcd made and reads itself, so the
+	// server's end is seen the moment its leader is reaped, whatever else
+	// holds the stream.
+	wordsIn, wordsOut, err := os.Pipe()
+	if err != nil {
+		_ = lr.Close()
+		_ = alive.Close()
+		s.mu.Unlock()
+		return err
+	}
+	cmd.Stderr = wordsOut
 	procgroup.Lead(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = lr.Close()
 		_ = alive.Close()
+		_ = wordsIn.Close()
+		_ = wordsOut.Close()
 		s.mu.Unlock()
 		return fmt.Errorf("the local server for cell %s did not start: %w", cell, err)
 	}
 	_ = lr.Close()
+	_ = wordsOut.Close()
+	words := &tailBuffer{limit: maxServerWords}
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		_, _ = io.Copy(words, wordsIn)
+	}()
 	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
 		close(done)
 	}()
-	s.cmd, s.cell, s.base, s.alive, s.done, s.words = cmd, cell, spec.base, alive, done, words
+	s.cmd, s.cell, s.base, s.alive, s.done = cmd, cell, spec.base, alive, done
+	s.words, s.wordsIn, s.drained = words, wordsIn, drained
 	s.mu.Unlock()
 	if spec.base == "" {
 		return nil
 	}
 	if err := awaitServer(ctx, done, spec.base); err != nil {
 		if ended(done, 0) {
-			if said := serverSaid(spec.scanRoot, words.String()); said != "" {
+			// What the group wrote as it ended is read first, within a bound.
+			ended(drained, time.Second)
+			if said := serverSaid(spec.scanRoot, words.tail()); said != "" {
 				err = fmt.Errorf("%w; it wrote: %s", err, said)
 			}
 		}
@@ -230,17 +266,24 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 }
 
 // serverSaid is the last of what a server wrote on its error stream made fit
-// to show: sealed by scanRoot's secret scanner (described, never echoed,
-// where the scanner cannot run), on one line, bounded.
+// to show: the whole of it sealed by scanRoot's secret scanner (described,
+// never echoed, where the scanner cannot run) and made one inert line, and
+// only then cut to its last maxServerSaid bytes.
 func serverSaid(scanRoot, words string) string {
 	words = strings.TrimSpace(strings.ToValidUTF8(words, "?"))
 	if words == "" {
 		return ""
 	}
-	if len(words) > maxServerSaid {
-		words = words[len(words)-maxServerSaid:]
+	said := termsafe.SanitizeLine(scanner.RedactRefusal(scanRoot, words))
+	if len(said) <= maxServerSaid {
+		return said
 	}
-	return clipTo(termsafe.SanitizeLine(scanner.RedactRefusal(scanRoot, words)), maxServerSaid)
+	const lead = "…"
+	cut := len(said) - (maxServerSaid - len(lead))
+	for cut < len(said) && !utf8.RuneStart(said[cut]) {
+		cut++
+	}
+	return lead + said[cut:]
 }
 
 // serving names the cell the running server serves, "" when none runs.
@@ -305,7 +348,13 @@ func (s *localServer) runningLocked() bool {
 }
 
 func (s *localServer) clearLocked() {
-	s.cmd, s.cell, s.base, s.alive, s.done, s.words = nil, "", "", nil, nil, nil
+	// Closing abcd's end of the error stream ends its reader, whatever else
+	// still holds the stream.
+	if s.wordsIn != nil {
+		_ = s.wordsIn.Close()
+	}
+	s.cmd, s.cell, s.base, s.alive, s.done = nil, "", "", nil, nil
+	s.words, s.wordsIn, s.drained = nil, nil, nil
 }
 
 // ended reports whether done closes within wait.
