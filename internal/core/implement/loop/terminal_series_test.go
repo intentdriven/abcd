@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -314,62 +315,6 @@ func TestPendingHandBacksAreCarried(t *testing.T) {
 	}
 }
 
-// TestADrainEndedOnAnOutageOrOnOriginIsFollowedByAWaitAndANewDrain: under the
-// drive's bound, a drain that ended on an outage or on origin is followed by a
-// wait, and the drive's next move begins a new drain.
-func TestADrainEndedOnAnOutageOrOnOriginIsFollowedByAWaitAndANewDrain(t *testing.T) {
-	for _, stopped := range []string{DrainStoppedOutage, DrainStoppedOrigin} {
-		t.Run(stopped, func(t *testing.T) {
-			w := newTerminalWorld(t)
-			o := w.options(t)
-			o.MaxLanes = 1
-			o.Until = w.clock.now().Add(30 * 24 * time.Hour)
-			w.guardSleeps(t, &o)
-			liveDrainWithCap(t, w.repo.Root(), 0, w.clock.now())
-			ended := false
-			sleptAt := -1
-			began := false
-			move := terminalMove
-			terminalMove = func(root string, mo Options, d DrainOptions) (DrainResult, error) {
-				if !ended {
-					ended = true
-					st, _, err := readDrain(root)
-					if err != nil {
-						t.Fatal(err)
-					}
-					now := w.clock.now()
-					st.Stopped, st.EndedAt = stopped, &now
-					if err := writeDrain(root, st); err != nil {
-						t.Fatal(err)
-					}
-					return DrainResult{State: DrainStateRel, Stopped: stopped, Complete: true, Lanes: st.Lanes, Next: "the drain stops here"}, nil
-				}
-				if sleptAt < 0 {
-					sleptAt = len(w.sleeps)
-				}
-				res, err := move(root, mo, d)
-				began = began || res.Started
-				return res, err
-			}
-			t.Cleanup(func() { terminalMove = move })
-
-			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-			if err != nil {
-				t.Fatalf("%v\n%s", err, w.said())
-			}
-			if res.Ended != TerminalCap || !began {
-				t.Fatalf("the drive ended %q, began a drain %v; want a new drain and the drive's cap\n%s", res.Ended, began, w.said())
-			}
-			if sleptAt < 1 || w.sleeps[0] < TerminalWaitFloor {
-				t.Fatalf("no wait of at least %v came before the new drain: %v", TerminalWaitFloor, w.sleeps)
-			}
-			if want := "began drain 2 of this drive: the last opened 0 lanes and " + drainEndedWords(stopped); !strings.Contains(w.said(), want) {
-				t.Fatalf("the drive does not say %q:\n%s", want, w.said())
-			}
-		})
-	}
-}
-
 // TestAnInterruptBetweenTwoDrainsLeavesNothingReserved: a stop that comes as
 // the drive begins its next drain ends it with no reservation of this copy
 // that no lane in progress works, and the next start carries on, beginning a
@@ -473,8 +418,8 @@ func TestTheStoredEndNamesTheCommandThatCarriesTheDriveOn(t *testing.T) {
 	if err != nil || res.Ended != TerminalStopped {
 		t.Fatalf("the drive ended %q, %v\n%s", res.Ended, err, w.said())
 	}
-	want := DriveResumeCommand(o.Until, "walled")
-	if !strings.Contains(want, "--until "+o.Until.UTC().Format(time.RFC3339)) || !strings.Contains(want, "--profile walled") {
+	want := DriveResumeCommand(o.Until, "walled", o.MaxLanes)
+	if !strings.Contains(want, "--until "+o.Until.UTC().Format(time.RFC3339)) || !strings.Contains(want, "--profile walled --max 3") {
 		t.Fatalf("the command composed is %q", want)
 	}
 	if res.Resume != want {
@@ -485,7 +430,14 @@ func TestTheStoredEndNamesTheCommandThatCarriesTheDriveOn(t *testing.T) {
 	}
 
 	past := newTerminal(w.repo.Root(), TerminalOptions{Options: Options{Now: w.clock.now, Profile: "walled"}, Until: w.clock.now().Add(-time.Minute)})
-	if got := past.resumeCommand(); got != DriveResumeCommand(time.Time{}, "walled") {
+	if got := past.resumeCommand(); got != DriveResumeCommand(time.Time{}, "walled", 0) {
 		t.Fatalf("past its end the command is %q", got)
 	}
+}
+
+// bareWayOn reports whether way is the drive's start with nothing after it but
+// the drive's cap: no end and no profile.
+func bareWayOn(way string) bool {
+	rest, ok := strings.CutPrefix(way, TerminalResumeCommand)
+	return ok && regexp.MustCompile(`^( --max [0-9]+)?$`).MatchString(rest)
 }

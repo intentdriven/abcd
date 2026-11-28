@@ -388,9 +388,10 @@ A drive works many drains (spc-2611251810508418 step 4): the lane cap a person g
 `TerminalOptions.MaxLanes`, counted each time a move opens a lane across every drain
 it works, none by default, and a drain it begins has no cap of its own
 (`TerminalOptions.Drain.Max` is refused). A drain in progress with a cap of its own is
-driven to it. A drain that ends at its own cap, or, under the bound, on an outage or on
-origin, is followed by the next: the drive says "began drain <n> of this drive", waits
-first after an outage or origin, and its next move begins a drain, which resolves its
+driven to it. A drain that ends at its own cap is followed by the next; an outage or
+origin ends no drain a bounded drive works, since its move waits them out inside it
+(dcn-2611282046227426). The drive says "began drain <n> of this drive", and its next
+move begins a drain, which resolves its
 pace, in-work limit and bundle cap again, takes the start's pace flags (never given to
 a drain in progress: `DrainOptions.paceNewOnly`), keeps the pending hand-backs and
 takes the ended drain's skip list as its state left it (`carrySkips`), the list

@@ -101,9 +101,9 @@ func (b driveBound) endsPlanLine() string {
 
 // restartLine is the full plan's `restart` line after its label: what ends a
 // drive that nothing starts again, and the command that carries it on.
-func (b driveBound) restartLine(profile string) string {
+func (b driveBound) restartLine(profile string, maxLanes int) string {
 	return "a reboot, a logout or a crash ends the drive, and nothing starts it again; to carry on to the same end, type " +
-		loop.DriveResumeCommand(b.end, profile)
+		loop.DriveResumeCommand(b.end, profile, maxLanes)
 }
 
 // driveHoldsLine is the full plan's `holds` line after its label: the one

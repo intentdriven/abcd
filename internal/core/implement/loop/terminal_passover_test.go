@@ -223,7 +223,7 @@ func TestADriveLeftWithOnlyLanesItPassedOverEndsInBoundedMoves(t *testing.T) {
 			}
 			w.wantUntouched(t)
 			w.wantNamed(t, res)
-			if res.Resume != TerminalResumeCommand {
+			if !bareWayOn(res.Resume) {
 				t.Fatalf("the ending does not name the command a later drive starts with: %q", res.Resume)
 			}
 			if got := w.launches(t); got != 1 {

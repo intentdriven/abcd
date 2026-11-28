@@ -860,3 +860,38 @@ func TestTheEndsWordsForTheDrivesLaneCap(t *testing.T) {
 		t.Fatalf("the end reads:\n%s", b.String())
 	}
 }
+
+// TestANegativeMaxIsRefusedBeforeTheQuestion: a --max below zero is no count of
+// lanes, and is refused before the plan is shown and before the live launch.
+func TestANegativeMaxIsRefusedBeforeTheQuestion(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	proved := false
+	driveWalls.live = func(context.Context, runner.Profile) error {
+		proved = true
+		return nil
+	}
+	text := refusedDrive(t, "drain", "--drive", "--yes", "--max", "-1")
+	if proved || w.terminalCalls != 0 || strings.Contains(text, "cap:") || !strings.Contains(text, "--max -1") {
+		t.Fatalf("proved %v, ran %d: %s", proved, w.terminalCalls, text)
+	}
+	noDrainBegun(t, w.repo)
+}
+
+// TestTheRestartCommandNamesTheDrivesCap: the one command that carries a drive
+// on names its --max with its end, in the plan and after the yes.
+func TestTheRestartCommandNamesTheDrivesCap(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	var out, errb strings.Builder
+	if code := Run([]string{"drain", "--drive", "--yes", "--max", "3"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	want := loop.DriveResumeCommand(w.terminal.Until, "", 3)
+	if !strings.HasSuffix(want, " --max 3") {
+		t.Fatalf("the command composed is %q", want)
+	}
+	if n := strings.Count(out.String(), want); n != 2 {
+		t.Fatalf("the command %q appears %d times, want the plan's and the line after the yes:\n%s", want, n, out.String())
+	}
+}

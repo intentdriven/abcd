@@ -124,16 +124,18 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"its other filters and its forge calls keep the person's environment. --max <n> is the\n" +
 			"drive's own cap, the lanes it opens across every drain it works, and a drain the drive\n" +
 			"begins has none of its own: when a drain ends at a cap of its own (one begun by a\n" +
-			"session or an earlier release), or on an outage or origin, the drive says \"began drain\n" +
+			"session or an earlier release), the drive says \"began drain\n" +
 			"<n> of this drive\" and begins the next itself, taking the ended drain's skip list as\n" +
 			"its state left it and copying that state under .abcd/.work.local/run/drains/ (the\n" +
-			"newest twenty are kept). It ends at its own cap, when nothing is eligible, on a stop,\n" +
+			"newest twenty are kept); a --max below zero is refused before the question. It ends at\n" +
+			"its own cap, when nothing is eligible, on a stop,\n" +
 			"or at its end time. With no --until that is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
 			"day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and\n" +
 			"its source, and the one command that carries the drive on to it after a reboot, a logout\n" +
-			"or a crash, which nothing restarts: abcd drain --drive --until <instant>, printed again\n" +
+			"or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>\n" +
+			"when the drive has a cap, printed again\n" +
 			"after the yes; the whole plan heads the drive's log. Until the end the run waits through\n" +
 			"limits, outages and stuck queues at a capped interval, says what it waits on, keeps\n" +
 			"renewing what it holds, and at that time ends with the lane on its branch, an agent in a\n" +
@@ -361,6 +363,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd drain: --drive makes every move and judges through the runner itself, so it takes no --dry-run and no --judgement (nothing written)"}
 			case cmd.Flags().Changed("in-work") && (inWork < 1 || inWork > loop.MaxInWorkMax):
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd drain: --in-work %d is not a number of lanes in work from 1 to %d (nothing written)", inWork, loop.MaxInWorkMax)}
+			case drive && maxLanes < 0:
+				return driveRefusal("--max %d is no count of lanes; give one above zero, or leave it out for none", maxLanes)
 			case cmd.Flags().Changed("in-work") && drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --in-work sets how many lanes a drain holds in work, and a drive drives one lane at a time until its pull request is queued, whatever the limit; leave it out (nothing written)"}
 			case drive:
@@ -370,6 +374,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 					opened: opened, drainNumber: drainNumber,
 					seriesGiven: cmd.Flags().Changed(driveOpenedFlag[2:]) || cmd.Flags().Changed(driveDrainNumberFlag[2:])}
 				if err := driveResumeRefused(repoRoot, f); err != nil {
+					return err
+				}
+				if err := driveCapFromDrain(repoRoot, &f); err != nil {
 					return err
 				}
 				// A bound that passed while the run moved onto this binary is the loop's to

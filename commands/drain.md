@@ -145,11 +145,11 @@ at its own cap, when nothing is eligible, at the bound below, or on a stop.
 across every drain it works, counted each time a move opens one, with none by default,
 so only its end time ends it. A drain the drive begins has no cap of its own. A drain
 in progress that carries one, begun by a session or by an earlier release, is driven
-to it, and a `--max` that differs from it is not refused. When a drain ends at a cap of
-its own, or, under the bound, gives up on an outage or on origin, the drive says
-`began drain <n> of this drive: the last opened <k> lanes and ended at its cap` (or on
-an outage, or waiting on origin), waits first after an outage or origin, and its next
-move begins the next drain. That drain resolves its pace, its in-work limit and its
+to it, and a `--max` that differs from it is not refused; one below zero is refused
+before the question. When a drain ends at a cap of its own, the drive says
+`began drain <n> of this drive: the last opened <k> lanes and ended at its cap`, and its
+next move begins the next drain. An outage or origin does not end a drain the drive
+works: under the bound the move waits them out inside it (dcn-2611282046227426). That drain resolves its pace, its in-work limit and its
 bundle cap again from the layers, takes the `--pace`, `--sub-agents` and `--fix-rounds`
 the start was given (never applied to a drain already in progress), keeps the pending
 hand-backs, and takes the ended drain's skip list as that drain's state left it, so a
@@ -222,10 +222,13 @@ drive. Only then does it replace the installed binary, the previous one kept bes
 `.<name>.previous`. The drive re-executes itself and goes on from the drain's own state,
 with the same cap, bound, skips and profile, asking nothing and printing
 `abcd updated from <old> to <new>`. The skips the state holds are not given again, so a <!-- facts-lint: historical -->
-change made to them since the start stands; the drive's `--max` and the pace flags are,
-and the hidden `--opened <n>` and `--drain-number <n>` carry its count of lanes and its
-drain's number on, so neither begins again. The pace flags reach only a drain the drive
-begins, so a change made to the pace of the drain in progress stands too. A release that fails the checks or the live launch is
+change made to them since the start stands; the drive's cap, written as `--max`, and the
+pace flags are, and the hidden `--opened <n>` and `--drain-number <n>` carry its count of
+lanes and its drain's number on, so neither begins again. A re-execution that names no
+count, as an earlier release composes it, takes the cap of the drain in progress as the
+drive's and that drain's lanes as its count, and is refused over a drain with no cap.
+The pace flags reach only a drain the drive begins, so a change made to the pace of the
+drain in progress stands too. A release that fails the checks or the live launch is
 said once and is not taken again in that run, and the drive goes on with the version it has.
 A read-only run that fails is said once per reason and tried again at later checks. A fault that
 says nothing of the release is no verdict on it: a network fault, a server error, a rate
@@ -293,7 +296,7 @@ since that is what was asked. An agent in a call finishes that call first, and
 **Carrying on.** Nothing starts a drive again after a reboot, a logout or a crash. The
 start's `restart:` line says so and names the one command that carries the drive on
 to the same end, `abcd drain --drive --until <the end as an RFC 3339 instant>`, with
-`--profile <name>` when one was typed, and after the yes the drive prints that command
+`--max <n>` when the drive has a cap and `--profile <name>` when one was typed, and after the yes the drive prints that command
 once more. Its `holds:` line names the one lane a drive holds in work and one person's
 ceiling on reservations, with the layer that set it, as this checkout last fetched it from
 origin: each act that adds a reservation asks origin itself. A first interrupt while

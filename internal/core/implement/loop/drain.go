@@ -379,20 +379,10 @@ type DrainOptions struct {
 
 // drainGoesOn reports whether a drive goes on past a drain that ends as
 // stopped says, beginning the next itself, so the ended drain keeps its skip
-// list for the next to take: at its own cap while the drive's is not
-// reached, and on an outage or origin while the drive waits them out
+// list for the next to take: at its own cap while the drive's is not reached
 // (terminal.go).
 func (d DrainOptions) drainGoesOn(stopped string) bool {
-	if !d.driveEnds {
-		return false
-	}
-	switch stopped {
-	case DrainStoppedCap:
-		return !d.driveCapped
-	case DrainStoppedOutage, DrainStoppedOrigin:
-		return d.KeepWaiting
-	}
-	return false
+	return d.driveEnds && stopped == DrainStoppedCap && !d.driveCapped
 }
 
 // passedLane reports whether the drive passed the lane of runID over this run.

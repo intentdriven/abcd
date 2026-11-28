@@ -19,6 +19,7 @@ package loop
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -90,20 +91,23 @@ func ResolveDriveDays(repoRoot string, roots layered.Roots) (PaceValue, string, 
 
 // DriveResumeCommand is the one command that carries a drive on to end: the
 // drive's start with the end as an explicit --until, in UTC and whole seconds,
-// which a re-execution and a person's restart both pass, and the profile by
-// name. It is the one composer of that command, for the start's restart line,
+// which a re-execution and a person's restart both pass, the profile by name,
+// and the drive's lane cap as --max when it has one. It is the one composer of that command, for the start's restart line,
 // the end's way on and the loop's own stopping lines (resumeCommand). A zero
 // end, a caller that passed no bound, names no --until. A profile that is not
 // a plain name is left out rather than quoted, so the command is always words
 // a shell reads as they stand, and nothing a repository's file or origin chose
 // reaches it.
-func DriveResumeCommand(end time.Time, profile string) string {
+func DriveResumeCommand(end time.Time, profile string, maxLanes int) string {
 	cmd := TerminalResumeCommand
 	if !end.IsZero() {
 		cmd += " --until " + end.UTC().Format(time.RFC3339)
 	}
 	if profile != "" && runner.PlainProfileName(profile) {
 		cmd += " --profile " + profile
+	}
+	if maxLanes > 0 {
+		cmd += " --max " + strconv.Itoa(maxLanes)
 	}
 	return cmd
 }

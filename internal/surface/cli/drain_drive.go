@@ -473,7 +473,7 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 		plan = append(plan, "  default:  "+note)
 	}
 	plan = append(plan,
-		"  restart:  "+b.restartLine(f.profile),
+		"  restart:  "+b.restartLine(f.profile, f.maxLanes),
 		"  holds:    "+holds,
 		// The pair each review runs, with each class's model and effort, so what
 		// a review round costs is named before the yes (itd-2611101419006280).
@@ -767,7 +767,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		f.plan = plan
 		// Nothing starts a drive again after a reboot, a logout or a crash, so the one
 		// command that carries it on to this end is said once, after the yes.
-		fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile))
+		fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))
 		fmt.Fprintln(asked, driveLine+found)
 	}
 	driveAtYes(starting)
@@ -967,7 +967,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		if !driveClock().Before(end) {
 			end = time.Time{}
 		}
-		res.Resume = loop.DriveResumeCommand(end, f.profile)
+		res.Resume = loop.DriveResumeCommand(end, f.profile, f.maxLanes)
 	}
 	if err != nil {
 		return driveFail(cmd, asJSON, f, &res, err)

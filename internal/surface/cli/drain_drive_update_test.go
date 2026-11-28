@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -114,11 +115,31 @@ func (w *updateWorld) useRelease(tag string) {
 	}
 }
 
-// step is the update step as a drive holds it, on walls that pass.
+// step is the update step as a drive holds it, on walls that pass, with the cap
+// its arguments name, as the start reads it.
 func (w *updateWorld) step(t *testing.T) *driveUpdate {
 	t.Helper()
 	w.passWalls(t)
-	return w.stepOn(runner.Profile{Dir: w.profile}, driveFlags{self: driveSelfUpdateSteps.target()})
+	return w.stepOn(runner.Profile{Dir: w.profile}, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: maxIn(t, driveArgs())})
+}
+
+// maxIn is the --max args name, zero for none.
+func maxIn(t *testing.T, args []string) int {
+	t.Helper()
+	for i, a := range args {
+		v, ok := strings.CutPrefix(a, "--max=")
+		if a == "--max" && i+1 < len(args) {
+			v, ok = args[i+1], true
+		}
+		if ok {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+	}
+	return 0
 }
 
 func (w *updateWorld) stepOn(p runner.Profile, f driveFlags) *driveUpdate {
@@ -729,8 +750,15 @@ func TestARefusedReexecutionPutsThePreviousBack(t *testing.T) {
 	}
 }
 
-// resumeArgs are the arguments a re-execution would pass.
+// resumeArgs are the arguments this build's re-execution would pass, the drive's
+// count among them.
 func resumeArgs(extra ...string) []string {
+	return append(earlierResumeArgs(driveOpenedFlag, "0", driveDrainNumberFlag, "1"), extra...)
+}
+
+// earlierResumeArgs are the arguments a re-execution from a release that kept a
+// drive's cap on the drain's state would pass: no --max and no count.
+func earlierResumeArgs(extra ...string) []string {
 	return append([]string{"drain", "--drive", "--after-update", updFrom + "=" + updTo, "--yes"}, extra...)
 }
 
@@ -975,7 +1003,7 @@ func TestAReleaseThatCannotStartGoesBackToTheKeptCopy(t *testing.T) {
 	if got := w.body(t, entry); !strings.Contains(got, sha("old-bytes")) {
 		t.Fatalf("the install record is back on the previous bytes:\n%s", got)
 	}
-	want := []string{"abcd", "drain", "--drive", "--yes", "--update-refused", updTo}
+	want := []string{"abcd", "drain", "--drive", "--yes", driveOpenedFlag, "0", driveDrainNumberFlag, "1", "--update-refused", updTo}
 	if len(w.reexecs) != 1 || !slices.Equal(w.reexecs[0].args, want) {
 		t.Fatalf("got %v, want %q", w.reexecs, want)
 	}
@@ -1229,8 +1257,8 @@ func TestAReexecutionKeepsTheDrivesMaxAndItsStartFlags(t *testing.T) {
 			"--skip", "iss-1", "--skip=iss-2", "--reason", "held", "--unskip", "iss-3", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled"}
 	}
 	w.step(t).atBoundary(context.Background())
-	want := []string{"abcd", "drain", "--drive", "--yes", "--max", "5", "--pace=30/10", "--sub-agents", "2", "--fix-rounds=3", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled",
-		"--opened", "0", "--drain-number", "1", "--after-update", updFrom + "=" + updTo}
+	want := []string{"abcd", "drain", "--drive", "--yes", "--pace=30/10", "--sub-agents", "2", "--fix-rounds=3", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled",
+		"--max", "5", "--opened", "0", "--drain-number", "1", "--after-update", updFrom + "=" + updTo}
 	if len(w.reexecs) != 1 || !slices.Equal(w.reexecs[0].args, want) {
 		t.Fatalf("got %v, want %q", w.reexecs, want)
 	}
@@ -1248,5 +1276,67 @@ func TestAReexecutionKeepsTheDrivesMaxAndItsStartFlags(t *testing.T) {
 	if o.MaxLanes != 5 || o.Options.Pace == nil || *o.Options.Pace != "30/10" || o.Options.SubAgents == nil || *o.Options.SubAgents != "2" ||
 		o.Options.FixRounds == nil || *o.Options.FixRounds != "3" || !o.Resumed {
 		t.Fatalf("the resumed loop is handed cap %d and pace %v/%v/%v, resumed %v", o.MaxLanes, o.Options.Pace, o.Options.SubAgents, o.Options.FixRounds, o.Resumed)
+	}
+}
+
+// TestAResumeThatNamesNoLaneCountGoesOnWithTheDrainsCap: a re-execution that
+// names no --max and no count, as a release that kept the cap on the drain's
+// state composes it, hands the loop the cap of the drain in progress and its
+// lanes as the drive's; over a drain with no cap it is refused and runs nothing.
+func TestAResumeThatNamesNoLaneCountGoesOnWithTheDrainsCap(t *testing.T) {
+	w := newUpdateWorld(t)
+	w.useRelease(updTo)
+	w.recordTerminal(t)
+	standInHarness(t, true, wallInit+wallResult)
+	state := filepath.Join(w.repo, filepath.FromSlash(loop.DrainStateRel))
+	if err := os.MkdirAll(filepath.Dir(state), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(loop.DrainState{SchemaVersion: loop.DrainSchemaVersion, Max: 8, Lanes: []loop.DrainLane{
+		{Issue: "iss-2609291313276243", RunID: "run-2610160000000001"},
+		{Issue: "iss-2609291313276244", RunID: "run-2610160000000002"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb strings.Builder
+	if code := Run(earlierResumeArgs(), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if o := w.terminal; o.MaxLanes != 8 || o.Opened != 2 || o.DrainNumber > 1 {
+		t.Fatalf("the loop is handed cap %d with %d opened in drain %d, want cap 8 with 2 opened", o.MaxLanes, o.Opened, o.DrainNumber)
+	}
+
+	none := newUpdateWorld(t)
+	none.useRelease(updTo)
+	none.recordTerminal(t)
+	standInHarness(t, true, wallInit+wallResult)
+	none.liveDrain(t, 0)
+	text := refusedDrive(t, earlierResumeArgs()...)
+	if !strings.Contains(text, "--max") || none.terminalCalls != 0 {
+		t.Fatalf("ran %d times: %s", none.terminalCalls, text)
+	}
+}
+
+// TestAReexecutionWritesTheCapInForce: a drive re-executes itself with the cap
+// it runs under as an explicit --max, whether it was typed or taken from the
+// drain in progress.
+func TestAReexecutionWritesTheCapInForce(t *testing.T) {
+	w := newUpdateWorld(t)
+	driveArgs = func() []string {
+		return []string{"abcd", "drain", "--drive", "--yes", "--after-update", "v0.0.1=" + updFrom}
+	}
+	w.passWalls(t)
+	u := w.stepOn(runner.Profile{Dir: w.profile}, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 8, opened: 2})
+	u.atBoundary(context.Background())
+	if len(w.reexecs) != 1 {
+		t.Fatalf("re-executed %d times", len(w.reexecs))
+	}
+	want := []string{"abcd", "drain", "--drive", "--yes", "--max", "8", "--opened", "2", "--drain-number", "1", "--after-update", updFrom + "=" + updTo, "--profile", "walled"}
+	if got := w.reexecs[0].args; !slices.Equal(got, want) {
+		t.Fatalf("args %q, want %q", got, want)
 	}
 }

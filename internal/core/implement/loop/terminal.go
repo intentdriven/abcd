@@ -517,10 +517,6 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	return newTerminal(repoRoot, o).run(ctx)
 }
 
-// terminalMove is Drain, the drive's move, a seam a test replaces to end a
-// drain as an outage or origin would.
-var terminalMove = Drain
-
 // newTerminal is one run, not yet started.
 func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	t := &terminal{repoRoot: repoRoot, o: o, minted: map[string]bool{}, bases: map[string]string{}}
@@ -1229,7 +1225,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		t.judge = JudgeOutcome{}
 		t.blames = nil
 		var res DrainResult
-		t.ticking(func() { res, err = terminalMove(t.repoRoot, t.o.Options, t.o.Drain) })
+		t.ticking(func() { res, err = Drain(t.repoRoot, t.o.Options, t.o.Drain) })
 		t.endCall()
 		if err != nil {
 			if ctx.Err() != nil {
@@ -1286,7 +1282,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		}
 		t.sayMove(res)
 		if res.Stopped != "" {
-			ended, goOn := t.drainEnded(ctx, res)
+			ended, goOn := t.drainEnded(res)
 			if !goOn {
 				return t.ended(ended), nil
 			}
@@ -1388,31 +1384,18 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 
 // drainEnded is what the drive does with a drain that ended as res says. It
 // begins the next itself (spc-2611251810508418 step 4) after a drain that
-// ended at its own cap while the drive's is not reached, and, while the drive
-// is bounded, after one that ended on an outage or on origin, once it has
-// waited; it says which drain it began, and the next pass's move begins it
-// and takes the ended drain's skip list. Any other end, the drive's own cap
-// among them, ends the drive: it returns why and false.
-func (t *terminal) drainEnded(ctx context.Context, res DrainResult) (string, bool) {
-	switch res.Stopped {
-	case DrainStoppedCap:
-		if t.series.capReached() {
-			return TerminalCap, false
-		}
-	case DrainStoppedOutage, DrainStoppedOrigin:
-		if !t.bounded() {
-			return res.Stopped, false
-		}
-		on := driveOnOrigin
-		if res.Stopped == DrainStoppedOutage {
-			on = "an outage"
-		}
-		t.waitFor(on, time.Time{}, driveAct{})
-		if t.idle(ctx, TerminalWaitFloor, res.Next) {
-			return TerminalWaited, false
-		}
-	default:
+// ended at its own cap while the drive's is not reached: it says which drain
+// it began, and the next pass's move begins it and takes the ended drain's
+// skip list. Any other end, the drive's own cap among them, ends the drive: it
+// returns why and false. A bounded drive's move waits out an outage and origin
+// inside the drain (DrainOptions.KeepWaiting), so no drain it works ends on
+// either, and an unbounded one ends with it (dcn-2611282046227426).
+func (t *terminal) drainEnded(res DrainResult) (string, bool) {
+	if res.Stopped != DrainStoppedCap {
 		return res.Stopped, false
+	}
+	if t.series.capReached() {
+		return TerminalCap, false
 	}
 	t.series.nextDrain()
 	t.counted()

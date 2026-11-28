@@ -330,7 +330,7 @@ func TestAnOutageUnderABoundOutlastsEightHours(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != TerminalUntil || res.Run == "" || res.Resume != TerminalResumeCommand {
+	if res.Ended != TerminalUntil || res.Run == "" || !bareWayOn(res.Resume) {
 		t.Fatalf("the bound ends the run, naming the lane: %+v\n%s", res, w.said())
 	}
 	if got := slept(w.sleeps); got != pastTheOutageLimit {
@@ -437,7 +437,7 @@ func TestABoundEndsTheRunWithTheLaneSavedAndResumable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != TerminalUntil || res.Run == "" || res.Resume != TerminalResumeCommand || w.launches(t) != 2 {
+	if res.Ended != TerminalUntil || res.Run == "" || !bareWayOn(res.Resume) || w.launches(t) != 2 {
 		t.Fatalf("the bound ends the run, naming the lane: %+v, %d launches\n%s", res, w.launches(t), w.said())
 	}
 	if got := slept(w.sleeps); got != 24*time.Hour {

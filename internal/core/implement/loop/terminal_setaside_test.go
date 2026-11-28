@@ -169,7 +169,7 @@ func TestARunWithALiveDriverInAnotherTerminalIsSetAside(t *testing.T) {
 	if !strings.Contains(w.said(), "waiting ") || !strings.Contains(w.said(), "every lane left in progress is set aside") {
 		t.Fatalf("the drive does not say it waits on its lanes set aside:\n%s", w.said())
 	}
-	if res.Resume != TerminalResumeCommand {
+	if !bareWayOn(res.Resume) {
 		t.Fatalf("the end does not name the start that tries the lane again: %+v", res)
 	}
 }

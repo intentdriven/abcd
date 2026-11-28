@@ -1766,7 +1766,7 @@ func TestALaneLetGoReadsAsNoPersonsHalt(t *testing.T) {
 		}
 	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != TerminalUntil || res.Resume != TerminalResumeCommand {
+	if err != nil || res.Ended != TerminalUntil || !bareWayOn(res.Resume) {
 		t.Fatalf("the bound ends the run, naming its resume: %+v %v\n%s", res, err, w.said())
 	}
 	if c := controlOf(t, w.repo.Root(), res.Run); c.Stop != nil {

@@ -84,7 +84,7 @@ func (t *terminal) resumeCommand() string {
 	if !t.now().Before(end) {
 		end = time.Time{}
 	}
-	return DriveResumeCommand(end, t.o.Options.Profile)
+	return DriveResumeCommand(end, t.o.Options.Profile, t.o.MaxLanes)
 }
 
 // holdToProfile is the check before a drive drives run runID: another profile ends the

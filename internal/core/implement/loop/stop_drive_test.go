@@ -793,7 +793,7 @@ func laterDriveTakesOver(t *testing.T, w *terminalWorld, res TerminalResult) {
 // take-over, and that drive takes the run over.
 func TestASignalAtTheArmingStepIsTakenOverByTheNextStart(t *testing.T) {
 	w, res := signalAtTheArmingStep(t)
-	if res.Resume != TerminalResumeCommand {
+	if !bareWayOn(res.Resume) {
 		t.Fatalf("the end does not name the command that takes the parked lane up: %+v", res)
 	}
 	if said := strings.Join(w.lines, "\n"); strings.Contains(said, "resume --take") || !strings.Contains(said, TerminalResumeCommand) {

@@ -1824,16 +1824,18 @@ filter run inside those commands, get the stage's variables, while its network c
 its other filters and its forge calls keep the person's environment. --max <n> is the
 drive's own cap, the lanes it opens across every drain it works, and a drain the drive
 begins has none of its own: when a drain ends at a cap of its own (one begun by a
-session or an earlier release), or on an outage or origin, the drive says "began drain
+session or an earlier release), the drive says "began drain
 <n> of this drive" and begins the next itself, taking the ended drain's skip list as
 its state left it and copying that state under .abcd/.work.local/run/drains/ (the
-newest twenty are kept). It ends at its own cap, when nothing is eligible, on a stop,
+newest twenty are kept); a --max below zero is refused before the question. It ends at
+its own cap, when nothing is eligible, on a stop,
 or at its end time. With no --until that is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
 day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and
 its source, and the one command that carries the drive on to it after a reboot, a logout
-or a crash, which nothing restarts: abcd drain --drive --until <instant>, printed again
+or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>
+when the drive has a cap, printed again
 after the yes; the whole plan heads the drive's log. Until the end the run waits through
 limits, outages and stuck queues at a capped interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a

@@ -276,7 +276,7 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 			_ = os.Remove(st.Path)
 		}
 	}()
-	args := driveReexecArgs(driveArgs(), u.p, u.f.until, u.opened, u.drain, from, tag)
+	args := driveReexecArgs(driveArgs(), u.p, u.f.until, u.f.maxLanes, u.opened, u.drain, from, tag)
 	if u.halted(ctx) {
 		return
 	}
@@ -421,15 +421,18 @@ func withoutFlag(args []string, flag string) []string {
 
 // driveReexecArgs are what a drive re-executes itself with: its own arguments, this
 // move's flag in place of any earlier one, the yes it was given once, the end its start
-// fixed (withUntil), its count of the lanes it has opened and the number of the drain it
-// works, in place of any it was given, and the profile it runs on by name, so a second
-// directory appearing there since is no reason to stop. Its own cap and the pace flags
-// stay as they were typed: the cap is the drive's, and the loop gives the pace flags only
-// to a drain it begins.
-func driveReexecArgs(args []string, p runner.Profile, end time.Time, opened, drain int, from, to string) []string {
+// fixed (withUntil), the cap in force as an explicit --max, its count of the lanes it has
+// opened and the number of the drain it works, each in place of any it was given, and the
+// profile it runs on by name, so a second directory appearing there since is no reason to
+// stop. The pace flags stay as they were typed: the loop gives them only to a drain it
+// begins.
+func driveReexecArgs(args []string, p runner.Profile, end time.Time, maxLanes, opened, drain int, from, to string) []string {
 	kept := withUntil(args, end)
-	for _, name := range append([]string{driveOpenedFlag, driveDrainNumberFlag}, driveStateHolds...) {
+	for _, name := range append([]string{"--max", driveOpenedFlag, driveDrainNumberFlag}, driveStateHolds...) {
 		kept = withoutFlag(kept, name)
+	}
+	if maxLanes > 0 {
+		kept = append(kept, "--max", strconv.Itoa(maxLanes))
 	}
 	kept = append(kept, driveOpenedFlag, strconv.Itoa(max(opened, 0)), driveDrainNumberFlag, strconv.Itoa(max(drain, 1)))
 	out := append(withoutFlag(kept, driveAfterUpdateFlag), driveAfterUpdateFlag, from+"="+to)
@@ -682,6 +685,27 @@ func driveResumeRefused(repoRoot string, f driveFlags) error {
 	if progress, err := loop.ReadDrainProgress(repoRoot); err == nil && !progress.Live {
 		return refuse(flag, "no drain is in progress")
 	}
+	return nil
+}
+
+// driveCapFromDrain gives a resuming start that carries no count of its own the
+// cap of the drain in progress as the drive's, and that drain's lanes as the
+// lanes it has opened. Such a start comes from a release that kept a drive's cap
+// on the drain's state and passed no --max, so the drive goes on to that cap and
+// ends there. Over a drain in progress with no cap it is refused, since no cap
+// was carried for it to go on to.
+func driveCapFromDrain(repoRoot string, f *driveFlags) error {
+	if !f.resuming() || f.seriesGiven || f.maxLanes != 0 {
+		return nil
+	}
+	progress, err := loop.ReadDrainProgress(repoRoot)
+	if err != nil {
+		return err
+	}
+	if !progress.Live || progress.Max <= 0 {
+		return &exitError{Code: 2, Msg: "abcd drain: a re-execution that names no lane count goes on with the cap of the drain in progress, and no drain in progress names one; start the drive again with --max (nothing started, nothing reserved)"}
+	}
+	f.maxLanes, f.opened = progress.Max, progress.Lanes
 	return nil
 }
 
