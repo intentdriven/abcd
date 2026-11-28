@@ -615,6 +615,33 @@ func paddedValue(v string) bool {
 	return padding(first) || padding(last)
 }
 
+// urlFragmentRe is the one url() a drawing's value may carry: a reference to
+// one of its own definitions, written url(#id).
+var urlFragmentRe = regexp.MustCompile(`^url\(#[A-Za-z0-9_-]+\)`)
+
+// checkURLValue holds an attribute value's url() references to url(#id). The
+// value is read without regard to case, and a backslash is refused outright,
+// so every url() a browser would read in it is one this check reads.
+func checkURLValue(v, attr, element string, bad func(string, ...any) error) error {
+	if strings.Contains(v, `\`) {
+		return bad("writes a backslash in the value of %s on <%s>; a drawing's values carry no escape", attr, element)
+	}
+	lower := asciiLower(v)
+	for i := strings.Index(lower, "url("); i >= 0; {
+		m := urlFragmentRe.FindString(v[i:])
+		if m == "" {
+			return bad("points %s on <%s> at %q; a url() in a drawing refers only to its own definitions, written url(#id)",
+				attr, element, clip(v[i:]))
+		}
+		next := strings.Index(lower[i+len(m):], "url(")
+		if next < 0 {
+			break
+		}
+		i += len(m) + next
+	}
+	return nil
+}
+
 // checkSVGAttr holds one attribute to the allowlist rules.
 func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) error {
 	local := a.Name.Local
@@ -690,7 +717,7 @@ func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) er
 		return nil
 	}
 	if svgAttrs[local] {
-		return nil
+		return checkURLValue(a.Value, full, element, bad)
 	}
 	return bad("sets %s on <%s>, which is not one of the attributes a drawing is made of",
 		full, element)

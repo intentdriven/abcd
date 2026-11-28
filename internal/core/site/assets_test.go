@@ -1163,3 +1163,58 @@ func TestAssetsStripTheExtensionWhateverItsCase(t *testing.T) {
 		}
 	}
 }
+
+// TestAssetsAllowOnlyAFragmentInAURLValue pins that a url() in an inlined
+// drawing's attribute value is written exactly url(#id): any other url(),
+// whatever its case, quoting, spacing or escaping, and any backslash in a
+// value, is refused at the asset, naming the asset and the attribute, and a
+// url(#id) twin is inlined and read back by the page's reader.
+func TestAssetsAllowOnlyAFragmentInAURLValue(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	drawing := func(attr, value string) string {
+		return `<svg ` + ns + `><defs><linearGradient id="grad1"><stop offset="0" stop-color="#000"/></linearGradient>` +
+			`<clipPath id="grad1-clip"><rect width="2" height="2"/></clipPath>` +
+			`<marker id="m1" markerWidth="2" markerHeight="2"><path d="M0 0"/></marker></defs>` +
+			`<path d="M0 0 L2 2" ` + attr + `="` + value + `"/></svg>`
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, attr, bad, twin string }{
+		{"an https url in fill", "fill", "url(https://example.invalid/x.svg#a)", "url(#grad1)"},
+		{"a scheme-relative url in stroke", "stroke", "url(//example.invalid/x.svg#a)", "url(#grad1)"},
+		{"a data url in mask", "mask", "url(data:image/svg+xml,%3Csvg/%3E)", "url(#grad1)"},
+		{"an upper-case URL in clip-path", "clip-path", "URL(https://example.invalid/x)", "url(#grad1-clip)"},
+		{"a double-quoted url in marker-start", "marker-start", `url(&quot;https://example.invalid/x&quot;)`, "url(#m1)"},
+		{"a single-quoted url in marker-mid", "marker-mid", "url('https://example.invalid/x')", "url(#m1)"},
+		{"a quoted fragment in marker-end", "marker-end", "url('#m1')", "url(#m1)"},
+		{"a padded fragment in fill", "fill", "url( #grad1 )", "url(#grad1)"},
+		{"a CSS-escaped url in fill", "fill", `\75 rl(https://example.invalid/x)`, "url(#grad1)"},
+		{"an escape inside url in stroke", "stroke", `u\rl(https://example.invalid/x)`, "url(#grad1)"},
+		{"a character reference spelling url in fill", "fill", "&#117;rl(https://example.invalid/x)", "url(#grad1)"},
+		{"a url after a fragment in fill", "fill", "url(#grad1) url(https://example.invalid/x)", "url(#grad1) #000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": drawing(tc.attr, tc.bad)})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing with %s=%q was inlined:\n%s", tc.attr, tc.bad, out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.attr) {
+				t.Errorf("the refusal names neither the asset nor %s: %v", tc.attr, err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": drawing(tc.attr, tc.twin)})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the url(#id) twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the url(#id) twin: %v\n%s", err, out)
+			}
+		})
+	}
+}
