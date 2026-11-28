@@ -76,6 +76,13 @@ const handBackNoteTmpPrefix = ".abcd-tmp-"
 // handBackNoteWrote is a noted route's Wrote.
 const handBackNoteWrote = "a note in the account's abcd folder; nothing in this checkout"
 
+// noteRemovedWrote ends the Wrote of a route taken in from a note that is then
+// removed, and noteKeptWrote, before the reason, one whose note could not be.
+const (
+	noteRemovedWrote = "; taken in from the drive's note, which is removed"
+	noteKeptWrote    = "; the drive's note was not removed: "
+)
+
 // handBackNote is one hand-back a drive kept outside the checkout: the issue,
 // the hand-back's kind, its reason and, for a trust rule, its question,
 // whether it came from a lane or the judgement, the blob of the issue's record
@@ -431,9 +438,9 @@ func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOri
 			continue
 		}
 		if err := removeHandBackNote(repoRoot, n); err != nil {
-			r.Wrote += "; the drive's note was not removed: " + fsutil.RedactHome(err.Error())
+			r.Wrote += noteKeptWrote + fsutil.RedactHome(err.Error())
 		} else {
-			r.Wrote += "; taken in from the drive's note, which is removed"
+			r.Wrote += noteRemovedWrote
 		}
 		taken = append(taken, r)
 	}
@@ -541,8 +548,14 @@ type handBackRouter struct {
 }
 
 // route is routeHandBack's route for the move hr routes for.
+//
+// A move with no view of origin's default branch (nil), which past a wait is
+// a checkout with no remote named origin, routes as routeHandBack does even
+// for a drive: a note has nothing there to be judged by, so no move could take
+// it in or clear it, and the record write would never be made. Such a checkout
+// has no origin a fast-forward could come from either.
 func (hr handBackRouter) route(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
-	if hr.outside && slices.Contains(handBackNoteKinds, hb.Kind) {
+	if hr.outside && origin != nil && slices.Contains(handBackNoteKinds, hb.Kind) {
 		return noteHandBack(repoRoot, issue, from, hb, origin, now)
 	}
 	return routeHandBack(repoRoot, issue, from, hb, origin, now)
@@ -588,4 +601,47 @@ func handBackNotesMove(repoRoot string, outside, started bool, plan capture.Drai
 		lines = append(lines, termsafe.Sanitize(cleared))
 	}
 	return taken, strings.Join(lines, "; "), left
+}
+
+// takenInClause is what a refused move says of the notes it took in before the
+// refusal, "" when it took none: their issues, written in this checkout, and
+// which notes were removed and which, not removed, are kept.
+func takenInClause(taken []DrainRoute) string {
+	if len(taken) == 0 {
+		return ""
+	}
+	var ids, removed, kept []string
+	for _, r := range taken {
+		ids = append(ids, r.Issue)
+		if strings.Contains(r.Wrote, noteKeptWrote) {
+			kept = append(kept, r.Issue)
+		} else {
+			removed = append(removed, r.Issue)
+		}
+	}
+	s := fmt.Sprintf("before refusing, this move took in %d hand-back %s a drive kept outside this checkout (%s), writing %s in this checkout",
+		len(taken), notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its record", "their records"))
+	switch {
+	case len(kept) == 0:
+		s += fmt.Sprintf(", and removed %s", plural(len(taken), "the note", "the notes"))
+	case len(removed) == 0:
+		s += fmt.Sprintf("; %s could not be removed and %s kept", plural(len(kept), "the note", "the notes"), plural(len(kept), "is", "are"))
+	default:
+		s += fmt.Sprintf("; the %s of %s %s removed, and that of %s could not be and is kept",
+			notesNoun(len(removed)), strings.Join(removed, ", "), plural(len(removed), "is", "are"), strings.Join(kept, ", "))
+	}
+	return s
+}
+
+// withTakenIn is err with takenInClause(taken) added to what it says.
+func withTakenIn(err error, taken []DrainRoute) error {
+	clause := takenInClause(taken)
+	if err == nil || clause == "" {
+		return err
+	}
+	if r, ok := AsRefusal(err); ok {
+		r.Reason += "; " + clause
+		return err
+	}
+	return fmt.Errorf("%w; %s", err, clause)
 }

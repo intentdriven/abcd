@@ -1119,3 +1119,77 @@ func TestARemovalThatFailsNamesNoHome(t *testing.T) {
 		})
 	}
 }
+
+// TestAJudgementRefusedAfterTheTakeInNamesIt: a person's move that takes a
+// drive's note in and is then refused at the judgement answer it was given
+// names, in the refusal, the note it took in and the record it wrote, and still
+// hands the front door the entries it left unread.
+func TestAJudgementRefusedAfterTheTakeInNamesIt(t *testing.T) {
+	repo, _, home, _ := notesRepo(t)
+	next := driveJudgedYes(t, repo, HandBackUserVisible, "the page gains a flag users read")
+	if next.Judging == nil {
+		t.Fatalf("the drain goes on to await a judgement: %+v", next)
+	}
+	if err := os.WriteFile(filepath.Join(storeDir(t, home, repo), "stray.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: filepath.Join(repo.Root(), "no", "such", "answer.json")})
+	if err == nil {
+		t.Fatalf("an answer at a path the request did not name is taken: %+v", res)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "before refusing, this move took in 1 hand-back note") || !strings.Contains(msg, secondIssue) ||
+		!strings.Contains(msg, "and removed the note") {
+		t.Fatalf("the refusal names what the take-in wrote: %v", err)
+	}
+	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
+		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
+	}
+	if len(res.NotesLeft) != 1 || !strings.Contains(res.NotesLeft[0], "left where it is") {
+		t.Fatalf("the refused move still names the entry it left: %q", res.NotesLeft)
+	}
+}
+
+// TestARefusalSaysWhichTakenInNotesWereKept: a refused move never says a
+// note was removed where the take-in could not remove it.
+func TestARefusalSaysWhichTakenInNotesWereKept(t *testing.T) {
+	removed := DrainRoute{Issue: eligibleIssue, Wrote: "intent draft itd-1" + noteRemovedWrote}
+	kept := DrainRoute{Issue: secondIssue, Wrote: "intent draft itd-2" + noteKeptWrote + "it changed since it was read"}
+	if s := takenInClause([]DrainRoute{kept}); strings.Contains(s, "removed the note") || !strings.Contains(s, "could not be removed and is kept") {
+		t.Fatalf("a note not removed is said kept: %q", s)
+	}
+	if s := takenInClause([]DrainRoute{removed, kept}); !strings.Contains(s, "the note of "+eligibleIssue+" is removed") ||
+		!strings.Contains(s, "that of "+secondIssue+" could not be and is kept") {
+		t.Fatalf("each note is said removed or kept: %q", s)
+	}
+	if s := takenInClause([]DrainRoute{removed}); !strings.Contains(s, "and removed the note") {
+		t.Fatalf("a removed note is said removed: %q", s)
+	}
+}
+
+// TestADriveWithNoOriginWritesItsHandBackInThePlace: in a checkout with no
+// remote named origin, where no later move could judge a note, a drive's
+// user moment is promoted in the checkout as before, and no note is kept.
+func TestADriveWithNoOriginWritesItsHandBackInThePlace(t *testing.T) {
+	repo := drainRepo(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	first, err := Drain(repo.Root(), Options{}, DrainOptions{RecordsOutside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Judging == nil || first.Origin != nil {
+		t.Fatalf("the drive's move, with no origin, asks a judgement: %+v", first)
+	}
+	path := writeAnswer(t, repo, first.Judging, judgementAnswer(first.Judging, JudgementYes, HandBackUserVisible, "the page gains a flag users read"))
+	next, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path, RecordsOutside: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := routeOf(t, next.Routed, first.Judging.Issue)
+	if r.Route != RoutePromoted || r.Draft == "" {
+		t.Fatalf("the user moment is promoted in the checkout: %+v", r)
+	}
+	if _, err := os.Lstat(storeDir(t, home, repo)); !os.IsNotExist(err) {
+		t.Fatalf("a note was kept that no move could judge: %v", err)
+	}
+}

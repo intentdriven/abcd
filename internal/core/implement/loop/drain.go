@@ -1004,21 +1004,22 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if res.Judged != nil {
 			notes = append(notes, "the judgement answer given was taken and recorded before the refusal, so it is not to be given again")
 		}
-		if len(res.TakenIn) > 0 {
-			notes = append(notes, fmt.Sprintf("before refusing, this move took in %d hand-back %s a drive kept outside this checkout, and removed %s",
-				len(res.TakenIn), notesNoun(len(res.TakenIn)), plural(len(res.TakenIn), "it", "them")))
+		if clause := takenInClause(res.TakenIn); clause != "" {
+			notes = append(notes, clause)
 		}
 		if tookPace {
 			notes = append(notes, "the new pace given was not taken: give it again once this is settled")
 		}
+		// The notes the move left unread are still the front door's to say.
+		left := DrainResult{NotesLeft: res.NotesLeft}
 		if len(notes) == 0 {
-			return DrainResult{}, err
+			return left, err
 		}
 		if r, ok := AsRefusal(err); ok {
 			r.Reason += "; " + strings.Join(notes, "; ")
-			return DrainResult{}, err
+			return left, err
 		}
-		return DrainResult{}, fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
+		return left, fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
 	}
 
 	// A move that could not read origin plans nothing: no judgement is taken,
@@ -1081,7 +1082,8 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	}
 
 	// The host's answer to the judgement the drain awaits (scope 3): taken
-	// before anything else moves, so a refusal writes nothing. A yes routes the
+	// before anything else moves, so a refusal writes nothing but what the
+	// take-in above wrote, which it names (withTakenIn). A yes routes the
 	// issue as a lane's hand-back of its kind is routed, and releases the
 	// reservation the drain took before it asked, and no other; a no lets the
 	// lane open below, on that reservation.
@@ -1138,16 +1140,18 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		return nil
 	}
 	if d.Judgement != "" {
+		// A refusal here leaves the drain's state as it was read, so the
+		// answer is given again; it names what the take-in already wrote.
 		j, err := takeJudgement(repoRoot, d.Judgement, st, live, plan, now)
 		if err != nil {
-			return DrainResult{}, err
+			return DrainResult{NotesLeft: res.NotesLeft}, withTakenIn(err, res.TakenIn)
 		}
 		// The judgement keeps the hold it was asked on, so the lane a no
 		// opens on it names the fork check its reservation could not make or
 		// waived, in this move or a later one (step 10).
 		j.Hold = st.Judging.Hold
 		if err := take(j); err != nil {
-			return DrainResult{}, err
+			return DrainResult{NotesLeft: res.NotesLeft}, withTakenIn(err, res.TakenIn)
 		}
 	}
 

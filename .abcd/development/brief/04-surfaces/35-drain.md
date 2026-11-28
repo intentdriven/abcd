@@ -1329,7 +1329,9 @@ that wrote it counts it once, as its own decision-record hand-back, not again
 as the rule's flag, as a drain counts an issue it promoted once, as its promotion.
 
 A drive keeps both writes out of the checkout (spc-2611251808377435 step 3;
-itd-2611141610201875 decision 2). Its front door sets the drain's
+itd-2611141610201875 decision 2), where the checkout has a remote named
+origin; with none, no later move could judge a note, so it writes them as
+above. Its front door sets the drain's
 `RecordsOutside`, and each user-moment or trust-rule hand-back is written as
 one note under `~/.abcd.noindex/handbacks/<root-sha>/`, the account's alone,
 carrying the issue, the kind, the reason and question, where it came from, the
