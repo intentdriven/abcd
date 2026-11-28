@@ -659,8 +659,8 @@ func takenInWrote(r *Refusal, taken []DrainRoute) {
 	for _, t := range taken {
 		ids = append(ids, t.Issue)
 	}
-	w := fmt.Sprintf("took in the hand-back %s of %s a drive kept outside this checkout: %s written in this checkout, uncommitted",
-		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its promotion or marker is", "their promotions or markers are"))
+	w := fmt.Sprintf("took in the hand-back %s of %s a drive kept outside this checkout: %s in this checkout, written by the take-in where %s not already there",
+		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its promotion or marker stands", "their promotions or markers stand"), plural(len(taken), "it was", "they were"))
 	if r.Wrote != "" {
 		w = r.Wrote + "; " + w
 	}

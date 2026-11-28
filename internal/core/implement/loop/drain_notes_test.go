@@ -1141,7 +1141,7 @@ func TestAJudgementRefusedAfterTheTakeInNamesIt(t *testing.T) {
 		!strings.Contains(msg, "and removed the note") {
 		t.Fatalf("the refusal names what the take-in wrote: %v", err)
 	}
-	if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Wrote, "took in the hand-back note of "+secondIssue) || !strings.Contains(r.Wrote, "written in this checkout") {
+	if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Wrote, "took in the hand-back note of "+secondIssue) || !strings.Contains(r.Wrote, "stands in this checkout") {
 		t.Fatalf("the refusal says what it wrote: %+v", r)
 	}
 	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
@@ -1194,5 +1194,31 @@ func TestADriveWithNoOriginWritesItsHandBackInThePlace(t *testing.T) {
 	}
 	if _, err := os.Lstat(storeDir(t, home, repo)); !os.IsNotExist(err) {
 		t.Fatalf("a note was kept that no move could judge: %v", err)
+	}
+}
+
+// TestAMoveRefusedLaterAfterTheTakeInSaysWhatItWrote: a person's move that
+// takes a drive's note in and is refused further on, through the refusal that
+// writes the drain's state first (refuseMoved), names the record the take-in
+// wrote in the refusal's wrote, as a refusal at the judgement does.
+func TestAMoveRefusedLaterAfterTheTakeInSaysWhatItWrote(t *testing.T) {
+	repo, _, _, _ := notesRepo(t)
+	driveJudgedYes(t, repo, HandBackUserVisible, "the page gains a flag users read")
+	was := drainFinish
+	drainFinish = func(string, []DrainLane, time.Time, Options, []string) ([]DrainFinished, []DrainParked, error) {
+		return nil, nil, refuse(StageDrain, "", "", "the lanes' pull requests could not be read", "run `abcd drain` again")
+	}
+	t.Cleanup(func() { drainFinish = was })
+	_, err := Drain(repo.Root(), Options{}, DrainOptions{})
+	r, ok := AsRefusal(err)
+	if !ok || !strings.Contains(r.Reason, "the lanes' pull requests could not be read") {
+		t.Fatalf("the move is refused at the finish: %v", err)
+	}
+	if !strings.Contains(r.Reason, "before refusing, this move took in 1 hand-back note") ||
+		!strings.Contains(r.Wrote, "took in the hand-back note of "+secondIssue) || !strings.Contains(r.Wrote, "stands in this checkout") {
+		t.Fatalf("the refusal says what the take-in wrote: %+v", r)
+	}
+	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
+		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
 	}
 }
