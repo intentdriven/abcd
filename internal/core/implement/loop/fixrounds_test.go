@@ -421,3 +421,40 @@ func TestAnInconclusiveAuditsLineIsBoundedWhateverTheReturnHolds(t *testing.T) {
 		t.Fatalf("a readable verdict after large unreadable ones is taken: %v", err)
 	}
 }
+
+// TestAStandingAuditReturnIsNotNamedInconclusive: an intent-auditor's return
+// a step finds where it stands, rather than one handed in, may be a runner's
+// still being written, so its refusal writes no audit-inconclusive line. No
+// step collects an auditor's return standing today (startedRunner takes an
+// implementer's alone); this holds the hand-in's guard if one ever does.
+func TestAStandingAuditReturnIsNotNamedInconclusive(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	start, err := Start(repo.Root(), "itd-10", Options{FixRounds: strp("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, stages := start.RunID, DefaultStages()
+	l := implemented(t, repo, id, stages, "one.txt")
+	passRound(t, repo, id, stages, RoleRuthless, RoleSecurity)
+	res, err := advance(repo.Root(), id, stages, Options{})
+	if err != nil || res.Awaiting == nil || res.Awaiting.Role != RoleAuditor {
+		t.Fatalf("want the intent-auditor handed out: %+v %v", res, err)
+	}
+	path := filepath.Join(repo.Root(), filepath.FromSlash(res.Awaiting.Receipt))
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A commit past the round's head, so the standing read reaches the
+	// verifier rather than stopping at its no-work check.
+	laneCommit(t, repo, l, "past.txt")
+	_, err = handIn(repo.Root(), id, path, stages, Options{}, nil, true)
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "not a fidelity verdict") {
+		t.Fatalf("the standing return reaches the audit's verifier and is refused there: %+v", r)
+	}
+	st, _ := ReadState(repo.Root(), id)
+	for _, e := range st.Record {
+		if e.Stage == StageAuditInconclusive {
+			t.Fatalf("a standing return writes no inconclusive line: %+v", e)
+		}
+	}
+}
