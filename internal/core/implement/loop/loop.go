@@ -285,6 +285,11 @@ type Context struct {
 	// with members handed back alone (receipt.go's `handbacks`), which the
 	// hand-in records on the run and releases (handBackAlone).
 	handedBack *[]issueHandedBack
+	// inconclusive, when set, receives the run record's line naming an
+	// intent-auditor's return the verifier could not read as a verdict its
+	// request issued (recordAudit), which the hand-in writes beside its
+	// refusal (itd-50, criterion 5).
+	inconclusive *string
 	// standingReceipt is the bytes of a receipt a step read itself, which the
 	// verifier decodes in place of reading the file again; nil for a hand-in.
 	standingReceipt []byte
@@ -1728,7 +1733,9 @@ func pausedMove(st State, until time.Time) string {
 // names the path, when this build carries no verifier for the stage, and when
 // the verifier refuses it; in every refusal the run stays where it was and the
 // agent's slot stays taken. A path a step already collected is the one exception
-// to the first (answerCollected).
+// to the first (answerCollected). An intent-auditor's return refused as no
+// verdict its request issued leaves one line in the run's record naming the
+// inconclusive audit, and nothing else (itd-50, criterion 5).
 func Receipt(repoRoot, runID, receiptPath string, steps Stages, o Options) (StepResult, error) {
 	res, err := receipt(repoRoot, runID, receiptPath, steps, o, nil)
 	if err != nil {
@@ -1788,9 +1795,12 @@ func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *run
 	var release *handBackRelease
 	var alone *aloneRelease
 	aloneNote := ""
+	// refused is a verifier's refusal the save writes the record's line of
+	// before it is returned (noteInconclusive).
+	var refused error
 	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		now := o.now()
-		release, alone, aloneNote = nil, nil, ""
+		release, alone, aloneNote, refused = nil, nil, "", nil
 		i, k := st.findAwait(repoRoot, receipt)
 		if i < 0 {
 			if at, taken, digest, ok := st.collectedAt(repoRoot, receipt); ok {
@@ -1812,11 +1822,16 @@ func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *run
 			return false, refusef("receipt", lane.ID, "use an abcd that carries the verifier; the lane still awaits the receipt",
 				"the %s stage's receipt verifier is not built in this abcd (piece %d of %s delivers it)", lane.Stage, def.Piece, specOf(*st))
 		}
-		modelNote := ""
+		modelNote, inconclusive := "", ""
 		var widened []Entry
 		var handed []issueHandedBack
 		c := Context{RepoRoot: repoRoot, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &await,
 			Route: route, modelNote: &modelNote, widened: &widened, handedBack: &handed}
+		if !stood {
+			// A return a step finds standing may be a runner's still being
+			// written, so only a hand-in names an audit inconclusive.
+			c.inconclusive = &inconclusive
+		}
 		took := ""
 		if stood {
 			// One read: the check here and the verifier work from these bytes,
@@ -1853,6 +1868,14 @@ func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *run
 		}
 		if err := def.Verify(c, &lane, await.Receipt); err != nil {
 			if _, ok := AsRefusal(err); ok {
+				if inconclusive != "" && noteInconclusive(st, lane.ID, inconclusive, now) {
+					// The refusal stands and the run stays where it was but
+					// for the record's line naming the audit (itd-50,
+					// criterion 5): no fix round starts and nothing counts
+					// against the cap.
+					refused = err
+					return true, nil
+				}
 				return false, err
 			}
 			return false, refuse("receipt", "", lane.ID, err.Error(), "correct what the reason names, then hand the receipt back")
@@ -1930,6 +1953,9 @@ func handIn(repoRoot, runID, receipt string, steps Stages, o Options, route *run
 		res = laneResult(*st, lane, performed, nil)
 		return true, nil
 	})
+	if err == nil && refused != nil {
+		return StepResult{}, refused
+	}
 	if err == nil && noted != nil {
 		res.Route = noted
 	}

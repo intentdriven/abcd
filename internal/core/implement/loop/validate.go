@@ -101,6 +101,12 @@ const (
 	AuditRequestFileName = "request.md"
 )
 
+// StageAuditInconclusive is the run record's stage for an intent-auditor's
+// return the loop could not read as a verdict its request issued (itd-50,
+// criterion 5): named in the record, it starts no fix round and counts
+// against nothing.
+const StageAuditInconclusive = "audit-inconclusive"
+
 // Read caps for what a validator and an implementer hand back.
 const (
 	maxReturnBytes = 256 * 1024
@@ -1004,7 +1010,11 @@ func recordAudit(c Context, lane *Lane, v *ValidatorRun, raw []byte) error {
 	}
 	got, err := a.Check(raw)
 	if err != nil {
-		return refuse("receipt", "", lane.ID, fmt.Sprintf("%s is not a fidelity verdict this request issued: %s", v.Return, scanner.RedactRefusal(c.RepoRoot, err.Error())),
+		why := scanner.RedactRefusal(c.RepoRoot, err.Error())
+		if c.inconclusive != nil {
+			*c.inconclusive = inconclusiveNote(*lane, v.Return, why)
+		}
+		return refuse("receipt", "", lane.ID, fmt.Sprintf("%s is not a fidelity verdict this request issued: %s", v.Return, why),
 			"start a fresh intent-auditor with the brief "+v.Brief+"; its verdict echoes the request's receipt and Provenance block, then hand it back")
 	}
 	// An undecided criterion fails the round as a not-met one does (DQ1a).
@@ -1012,6 +1022,33 @@ func recordAudit(c Context, lane *Lane, v *ValidatorRun, raw []byte) error {
 	v.Audit.Worst, v.Audit.NotMet, v.Audit.Inconclusive = got.Worst, got.NotMet, got.Inconclusive
 	v.ReturnSHA256 = answerDigest(raw)
 	return nil
+}
+
+// inconclusiveNote is the run record's line naming an intent-auditor's return
+// at rel, in lane's latest round, that the loop could not read as a verdict
+// its request issued, and why (itd-50, criterion 5).
+func inconclusiveNote(lane Lane, rel, why string) string {
+	round := 0
+	if n := len(lane.Validation); n > 0 {
+		round = lane.Validation[n-1].Round
+	}
+	return fmt.Sprintf("the fidelity audit of round %d is inconclusive: its return at %s is not a verdict the loop can read (%s); "+
+		"no fix round starts and it counts against nothing, and the round's audit is still owed", round, rel, why)
+}
+
+// noteInconclusive writes note, an inconclusive audit's line, into st's
+// record for laneID, once: a line the record already holds for the lane is
+// not written again, so the same return handed in twice is named once. It
+// reports whether it wrote the line.
+func noteInconclusive(st *State, laneID, note string, now time.Time) bool {
+	for _, e := range st.Record {
+		if e.Stage == StageAuditInconclusive && e.Lane == laneID && e.Note == note {
+			return false
+		}
+	}
+	st.Record = append(st.Record, Entry{At: now, Lane: laneID, Stage: StageAuditInconclusive, Note: note})
+	st.UpdatedAt = now
+	return true
 }
 
 // readReturn reads a validator's return through the guarded reader.

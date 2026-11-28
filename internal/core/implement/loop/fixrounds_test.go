@@ -280,3 +280,87 @@ func TestAVersion5StateRunsOnTheBundledCap(t *testing.T) {
 		t.Fatalf("a version-5 file carrying a cap is refused: %+v", r)
 	}
 }
+
+// TestAnAuditWithNoReadableVerdictIsNamedAndCountsForNothing is itd-50's
+// criterion 5: an intent-auditor's return the loop cannot read as a verdict
+// the request issued is refused, starts no fix round and counts nothing
+// against the cap, and the run's record names it as an inconclusive audit,
+// once for the same return however often it is handed in. The record is the
+// run's summary, as `abcd implement record` renders it.
+func TestAnAuditWithNoReadableVerdictIsNamedAndCountsForNothing(t *testing.T) {
+	repo := briefRepo(t, agentsMarked)
+	start, err := Start(repo.Root(), "itd-10", Options{FixRounds: strp("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, stages := start.RunID, DefaultStages()
+	implemented(t, repo, id, stages, "one.txt")
+	passRound(t, repo, id, stages, RoleRuthless, RoleSecurity)
+	res, err := advance(repo.Root(), id, stages, Options{})
+	if err != nil || res.Awaiting == nil || res.Awaiting.Role != RoleAuditor {
+		t.Fatalf("want the intent-auditor handed out: %+v %v", res, err)
+	}
+	rel := res.Awaiting.Receipt
+	path := filepath.Join(repo.Root(), filepath.FromSlash(rel))
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inconclusive := func() []Entry {
+		t.Helper()
+		rec, err := ReadRecord(repo.Root(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []Entry
+		for _, e := range rec.Record {
+			if e.Stage == StageAuditInconclusive {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	for range 2 {
+		_, err = Receipt(repo.Root(), id, path, stages, Options{})
+		if r := mustRefusal(t, err); r.Stage != "receipt" || !strings.Contains(r.Reason, "not a fidelity verdict") {
+			t.Fatalf("an unreadable audit is refused at the receipt: %+v", r)
+		}
+		got := inconclusive()
+		if len(got) != 1 {
+			t.Fatalf("the run's record names the inconclusive audit once, however often the return is handed in: %+v", got)
+		}
+		for _, want := range []string{rel, "round 1", "no fix round", "counts against nothing"} {
+			if got[0].Lane != "lane-1" || !strings.Contains(got[0].Note, want) {
+				t.Fatalf("the record's line names the lane and %q: %+v", want, got[0])
+			}
+		}
+	}
+	st, _ := ReadState(repo.Root(), id)
+	lane := st.Lanes[0]
+	if lane.Stage != StageValidate || len(lane.Validation) != 1 || lane.Validation[0].Fix != "" {
+		t.Fatalf("an unreadable audit starts no fix round: %+v", lane)
+	}
+	vs := lane.Validation[0].Validators
+	if a := vs[len(vs)-1]; a.Role != RoleAuditor || a.Verdict != "" || a.Pass {
+		t.Fatalf("an unreadable audit records no verdict: %+v", a)
+	}
+
+	// The cap is one fix round, and the round's own audit is still owed: a
+	// readable verdict handed in at the same path is taken as the round's,
+	// with no round spent on the unreadable one.
+	body := auditorVerdict(t, filepath.Join(filepath.Dir(path), AuditRequestFileName), "MET")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Receipt(repo.Root(), id, path, stages, Options{}); err != nil {
+		t.Fatalf("a readable verdict after an unreadable one is taken: %v", err)
+	}
+	st, _ = ReadState(repo.Root(), id)
+	lane = st.Lanes[0]
+	vs = lane.Validation[0].Validators
+	if a := vs[len(vs)-1]; len(lane.Validation) != 1 || a.Verdict != "MET" || !a.Pass {
+		t.Fatalf("the round's audit is the readable verdict, in round 1: %+v", lane.Validation)
+	}
+	if got := inconclusive(); len(got) != 1 {
+		t.Fatalf("a readable verdict adds no inconclusive line: %+v", got)
+	}
+}
