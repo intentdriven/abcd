@@ -2422,7 +2422,8 @@ Print how to call one command, an input's shape, or what a refusal code means: W
 Print how to call one command, from the binary that runs it: its sentence, its usage
 line, each flag with its type, its allowed values, its default and whether it is
 required, the flags it inherits, each filled-in input it reads with that input's
-schema version, its worked example and its sub-commands, in at most 40 lines.
+schema version, its worked example, what usually follows its success and its
+sub-commands, in at most 40 lines.
 A hidden command is answered too, marked (hidden) on its first line.
 
 --input <flag> prints one input's schema version, its fields and an example that
@@ -6824,9 +6825,10 @@ that pull request is armed. One release is cut at a time: another release live
 backs this one off. --admit <pr>, from the copy cutting the release, records one
 withdrawn pull request admitted, then re-arms it in its recorded form, pinned to
 its withdrawn head. --release from that copy pushes the tombstone, then re-arms
-every other one the same way; once the tag is on origin, any act of a copy of
-the same person that fetches the reservations does so, and so does one five
-minutes after the lease lapsed with no tag, for the cut's own person alone; a cut
+every other one the same way; once the tag is on origin, the next reservation
+act or abcd peers of a copy of the same person does so (abcd status re-arms
+nothing), and so does one five minutes after the lease lapsed with no tag, for
+the cut's own person alone; a cut
 still going on renews it by reserving again. One
 whose head moved, that was closed or merged, or that can only be merged by hand
 (no merge queue), is skipped and named for its owner; every state is recorded on

@@ -269,6 +269,12 @@ func failOpenNoArgs(cmd *cobra.Command, args []string) error {
 // status board (abcd's convention: bare invocation never mutates); subcommands
 // carry the actions.
 func NewRootCommand() *cobra.Command {
+	return newRootCommand(surface.NextFor)
+}
+
+// newRootCommand is NewRootCommand with the next-steps lookup injected, so a
+// test can give a fixture verb an entry without swapping the binary's table.
+func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Command {
 	var asJSON bool
 	var noColor bool
 	var viewFlag, formatFlag string
@@ -292,6 +298,14 @@ func NewRootCommand() *cobra.Command {
 			"and staleness it reports are unchanged.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		// Under --json, a visible command's stdout carries its path and its
+		// next steps, so render can add them to a successful result
+		// (spc-2610301431108175 step 6, next_steps.go). No sub-command
+		// declares a pre-run hook of its own, which would replace this one.
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			installNextSteps(cmd, asJSON, nextFor)
+			return nil
+		},
 		// Bare answers "what can I do"; `abcd <id>` answers "what is this, and
 		// what is my next move" (spc-26). The positional is accepted iff it
 		// matches the record-id shape — any other positional reproduces
@@ -4637,9 +4651,14 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				}
 				fmt.Fprintf(w, "  gaps:        %d\n", len(res.Gaps))
 				// Each gap by its title, the words the install's approvals
-				// list (iss-2610071528375981).
+				// list (iss-2610071528375981), and under the title of a gap
+				// no install closes the step that does, so the text render
+				// is not the one without a way on (iss-2611252138558553).
 				for _, g := range res.Gaps {
 					fmt.Fprintf(w, "               %s\n", termsafe.Sanitize(g.Title))
+					if step := unresolvableGapStep(g); step != "" && !ahoyGapStepPrintedBelow(g) {
+						fmt.Fprintf(w, "                 %s\n", termsafe.Sanitize(step))
+					}
 				}
 				// The provider adapter's explanation (itd-2609081951381895
 				// criterion 6): optional, and named so a person meets it here.
@@ -5008,10 +5027,21 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				// for you, so name each one and what is wrong with it. The detail
 				// quotes a parser's own error over the user's file, so it is
 				// sanitised like any other input rendered to a terminal.
+				// An advisory gap no install closes is named too, by its
+				// title, and either kind carries its step on the line
+				// under it: otherwise only --json says what to do about
+				// it (iss-2611252138558553).
 				for _, g := range report.Detection.Gaps {
-					if g.Required && !g.Resolvable {
+					step := unresolvableGapStep(g)
+					switch {
+					case g.Required && !g.Resolvable:
 						fmt.Fprintf(w, "  diagnostic:     %s — %s\n",
 							termsafe.Sanitize(g.ID), termsafe.Sanitize(g.Detail))
+					case step != "":
+						fmt.Fprintf(w, "  advisory:       %s\n", termsafe.Sanitize(g.Title))
+					}
+					if step != "" {
+						fmt.Fprintf(w, "                  %s\n", termsafe.Sanitize(step))
 					}
 				}
 			})
@@ -5025,6 +5055,27 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 	ahoyCmd.AddCommand(newAhoySharedFolderCommand(asJSON))
 
 	return ahoyCmd
+}
+
+// unresolvableGapStep is the step a person takes for a gap no `ahoy install`
+// closes: its fix hint, or "" for a gap the install resolves (its step is the
+// install) or one that names none (iss-2611252138558553).
+func unresolvableGapStep(g ahoy.Gap) string {
+	if g.Resolvable {
+		return ""
+	}
+	return strings.TrimSpace(g.FixHint)
+}
+
+// ahoyGapStepPrintedBelow reports a gap whose own line further down bare
+// ahoy's board already carries its step, so the step is not printed twice.
+func ahoyGapStepPrintedBelow(g ahoy.Gap) bool {
+	switch g.ID {
+	case ahoy.StatusLineUntrustedGapID, ahoy.StoreWorktreeUnlinkedGapID,
+		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID:
+		return true
+	}
+	return strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".")
 }
 
 // renderSetupReport prints setup's three-part report (itd-2610240823055889,
@@ -5055,9 +5106,7 @@ func runAhoyDryRun(cmd *cobra.Command, cwd string) error {
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(res)
+	return render(cmd.OutOrStdout(), true, res, nil)
 }
 
 // runAhoyIdentity is `ahoy --identity`, the identity gate's canonical,
@@ -5786,8 +5835,7 @@ func renderLedger(w io.Writer, asJSON bool, root string, v any, text func(io.Wri
 		return err
 	}
 	buf.WriteByte('\n')
-	_, err = w.Write(buf.Bytes())
-	return err
+	return writeDocument(w, buf.Bytes(), docOne, renderStyle)
 }
 
 // strayStoreNotes names a record store sitting BELOW the checkout root, between
@@ -7783,6 +7831,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	called, err := root.ExecuteC()
 	if err == nil {
+		checkNextStepsExit(called, 0)
 		return 0
 	}
 	// A command may request a specific exit code (usage errors, the memory-lint
@@ -7793,6 +7842,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if errors.As(err, &coded) {
 		code = coded.ExitCode()
 	}
+	// An error object follows on stdout under --json, or the code alone
+	// ends the run: either way the command's document carries no next steps.
+	checkNextStepsExit(called, code)
 	msg := scrubPaths(err)
 	if msg == "" {
 		// A silent exit means the command already rendered its output. One
@@ -7999,15 +8051,13 @@ func embeddedPaths(err error) []string {
 
 // render writes v as indented JSON when asJSON is set, otherwise delegates to
 // the text renderer. Keeping this one helper is what makes every command's
-// --json behaviour uniform.
+// --json behaviour uniform. Written to a visible command's stdout, the
+// document carries the command's next steps as a top-level next_steps key,
+// spliced in after every key it already has (next_steps.go); a streaming
+// command's closing summary goes through renderFinal instead, and a document
+// a refusal follows through renderRefused.
 func render(w io.Writer, asJSON bool, v any, text func(io.Writer)) error {
-	if asJSON {
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		return enc.Encode(v)
-	}
-	text(w)
-	return nil
+	return renderAs(w, asJSON, v, text, docOne)
 }
 
 // enumHelp renders a closed enum's accepted values for a flag's help line. It

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -77,9 +76,9 @@ func loopFail(w io.Writer, asJSON bool, prefix string, err error) error {
 			code = 3
 		}
 		if asJSON {
-			enc := json.NewEncoder(w)
-			enc.SetIndent("", "  ")
-			if encErr := enc.Encode(loopRefusalDoc{Refusal: red}); encErr != nil {
+			// The refusal's document is no success, so it carries no next
+			// steps; the error object follows it.
+			if encErr := renderRefused(w, true, loopRefusalDoc{Refusal: red}, nil); encErr != nil {
 				return encErr
 			}
 		}
@@ -295,7 +294,7 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 				noticeUnattended(cmd, prefix)
 			}
 			warnOffProfileWhileAway(cmd, prefix, root)
-			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+			if err := renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				renderStartHead(w, args[0], res)
 				renderPace(w, res.Pace)
 				renderReview(w, res.Review)
@@ -356,7 +355,7 @@ func buildRelease(w io.Writer, asJSON bool, root, key string) error {
 		return &exitError{Code: 2, Msg: msg}
 	}
 	out := reserveView(res)
-	return render(w, asJSON, out, func(w io.Writer) {
+	return renderFinal(w, asJSON, out, func(w io.Writer) {
 		if out.Act == claim.ActAlreadyReleased {
 			fmt.Fprintf(w, "build %s: the reservation on %s was already released; nothing was pushed, and the run's state is unchanged\n", out.Record, out.Record)
 			return
@@ -470,7 +469,7 @@ func newBuildNextCommand(asJSON *bool) *cobra.Command {
 			for i := range res.Excluded {
 				res.Excluded[i].Reason = fsutil.RedactHome(res.Excluded[i].Reason)
 			}
-			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderNext(w, res) }); err != nil {
+			if err := renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderNext(w, res) }); err != nil {
 				return err
 			}
 			// The start it made warns on stderr of a directory its
@@ -860,7 +859,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					runs[i].Lanes[j].Worktree = fsutil.DisplayPath(runs[i].Lanes[j].Worktree)
 				}
 			}
-			return render(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr}, func(w io.Writer) {
+			return renderFinal(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr}, func(w io.Writer) {
 				if outageErr != "" {
 					fmt.Fprintf(w, "outage: unreadable: %s\n", termsafe.Sanitize(outageErr))
 				}
@@ -876,7 +875,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					}
 					for _, l := range st.Lanes {
 						if l.HandBack != nil {
-							state = "handed back (" + l.ID + ", " + l.HandBack.Verdict + ")"
+							state = "handed back (" + l.ID + ", " + handBackAs(l.HandBack) + ")"
 						}
 					}
 					fmt.Fprintf(w, "run %s  %s (%s)  %s, driven by the %s\n", st.RunID, st.Key, st.Spec, state, st.Driver)
@@ -937,12 +936,38 @@ func shortOrNone(sha string) string {
 	return sha[:12]
 }
 
+// handBackAs names what stopped a handed-back lane: its verdict when the loop
+// recorded one (unachievable at the fix-round cap, not-planned for an
+// auto-plan lane, cell-failed for a trial copy), otherwise the kind the lane's
+// receipt or the loop recorded (a design finding, stuck, closed), and never an
+// empty field.
+func handBackAs(hb *loop.HandBack) string {
+	switch {
+	case hb.Verdict != "":
+		return termsafe.Sanitize(hb.Verdict)
+	case hb.Kind != "":
+		return termsafe.Sanitize(hb.Kind)
+	}
+	return "an unrecorded kind"
+}
+
+// handBackStoppedAs is handBackAs with the cap the lane ran to, which only an
+// unachievable hand-back has: a not-planned or cell-failed lane and a kind
+// hand-back never ran fix rounds to the cap. The verdict decides it, not the
+// number, since a cap of 0 is a legal cap.
+func handBackStoppedAs(hb *loop.HandBack) string {
+	if hb.Verdict != loop.VerdictUnachievable {
+		return handBackAs(hb)
+	}
+	return fmt.Sprintf("%s after %d fix round(s)", handBackAs(hb), hb.FixRounds)
+}
+
 // renderStepResult is the text form of an `implement step` or `implement receipt` result.
 func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	switch {
 	case res.HandBack != nil:
-		fmt.Fprintf(w, "%s: HANDED BACK: %s's %s stopped as %s after %d fix round(s); the run starts nothing further for it\n",
-			verb, res.RunID, res.Lane, res.HandBack.Verdict, res.HandBack.FixRounds)
+		fmt.Fprintf(w, "%s: HANDED BACK: %s's %s stopped as %s; the run starts nothing further for it\n",
+			verb, res.RunID, res.Lane, handBackStoppedAs(res.HandBack))
 	case res.RateLimit != nil:
 		rl := res.RateLimit
 		fmt.Fprintf(w, "%s: the %s runner's rate limit on %s's %s ended %s's window early; paused until %s\n", verb,
@@ -1425,7 +1450,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "%s: warning: --route %s was not used: a landing ahead of its role moved first; the run record says so\n",
 					prefix, termsafe.Sanitize(text))
 			}
-			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "step", res) })
+			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "step", res) })
 		},
 	}
 	cmd.Flags().StringVar(&runID, "run", "", "the run to step (run-<16 digits>); the one run in progress when omitted")
@@ -1518,7 +1543,7 @@ func newImplementReceiptCommand(asJSON *bool) *cobra.Command {
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
 			}
 			res = redactStep(res)
-			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "receipt", res) })
+			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "receipt", res) })
 		},
 	}
 	cmd.Flags().StringVar(&runID, "run", "", "the run the receipt belongs to (run-<16 digits>); the one run in progress when omitted")
@@ -1582,7 +1607,7 @@ func newImplementRecordCommand(asJSON *bool) *cobra.Command {
 			} else if rec, err = loop.ReadRecord(root, id); err != nil {
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
 			}
-			return render(cmd.OutOrStdout(), *asJSON, rec, func(w io.Writer) { renderRunRecord(w, rec) })
+			return renderFinal(cmd.OutOrStdout(), *asJSON, rec, func(w io.Writer) { renderRunRecord(w, rec) })
 		},
 	}
 	cmd.Flags().StringVar(&runID, "run", "", "the run to render (run-<16 digits>); the one in progress, else the latest, when omitted")
@@ -1634,7 +1659,7 @@ func renderRunRecord(w io.Writer, rec loop.RunRecord) {
 		}
 		renderLanding(w, l.PR, l.Landing)
 		if l.HandBack != nil {
-			fmt.Fprintf(w, "    handed back as %s after %d fix round(s)\n", termsafe.Sanitize(l.HandBack.Verdict), l.HandBack.FixRounds)
+			fmt.Fprintf(w, "    handed back as %s\n", handBackStoppedAs(l.HandBack))
 		}
 	}
 	renderPending(w, rec.Pending)
