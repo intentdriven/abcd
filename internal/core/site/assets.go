@@ -460,6 +460,10 @@ func checkInlinableSVG(svg, rel string) error {
 		tokStart := int(dec.InputOffset())
 		tok, err := dec.Token()
 		if err == io.EOF {
+			// A drawing is one root element, so a file without one is refused.
+			if !sawRoot {
+				return bad("carries no root element; an inlined drawing is one <svg> root element")
+			}
 			return nil
 		}
 		if err != nil {

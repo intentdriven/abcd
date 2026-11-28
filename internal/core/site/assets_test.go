@@ -955,3 +955,26 @@ func TestAssetsAllowOnlyWhitespaceBeforeTheRoot(t *testing.T) {
 		})
 	}
 }
+
+// TestAssetsRefuseADrawingWithNoRoot pins that a drawing file carrying no root
+// element is refused at the asset, naming the asset: an empty file, a file of
+// whitespace alone, and a file of a byte-order mark alone.
+func TestAssetsRefuseADrawingWithNoRoot(t *testing.T) {
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, svg string }{
+		{"an empty file", ""},
+		{"a lone newline", "\n"},
+		{"a lone byte-order mark", "\xEF\xBB\xBF"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.svg})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing with no root element was inlined:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, "no root element") {
+				t.Errorf("the refusal names neither the asset nor the missing root: %v", err)
+			}
+		})
+	}
+}
