@@ -110,6 +110,104 @@ func TestNoteNamesALongRefWhole(t *testing.T) {
 	}
 }
 
+// promptNoteBytes is the most a behind note may take in a prompt, the bound
+// the prompt router's test holds the CHECKLIST line to.
+const promptNoteBytes = 4096
+
+// splitNamed is one list of a note, "a, b and N more", as the names it gives
+// whole and the count it gives for the rest.
+func splitNamed(t *testing.T, list string) (names []string, more int) {
+	t.Helper()
+	if at := strings.LastIndex(list, " and "); at >= 0 && strings.HasSuffix(list, " more") {
+		if _, err := fmt.Sscanf(list[at:], " and %d more", &more); err != nil {
+			t.Fatalf("an unreadable count in %q: %v", list[at:], err)
+		}
+		list = list[:at]
+	}
+	if list == "" {
+		return nil, more
+	}
+	return strings.Split(list, ", "), more
+}
+
+// TestNoteStaysWithinItsBudgetNamingRefsWhole: however many of the longest
+// refs the schema allows are behind, the note fits the prompt's budget, and so
+// does the bound it is read back under. Every ref it names is named whole, at
+// least one in each list, and the ones it has no room for are counted, never
+// cut: a cut ref is often still a valid one, and an item naming it would name
+// a branch that does not exist.
+func TestNoteStaysWithinItsBudgetNamingRefsWhole(t *testing.T) {
+	if maxNoteBytes > promptNoteBytes {
+		t.Errorf("a note is read back under %d bytes, over the prompt's %d", maxNoteBytes, promptNoteBytes)
+	}
+	longest := func(tag string, n int) []string {
+		var refs []string
+		for i := range n {
+			name := fmt.Sprintf("%s%02d-", tag, i)
+			ref := "branch:" + name + strings.Repeat("n", 255-len(name))
+			if len(ref) != checklist.MaxBranchRefBytes {
+				t.Fatalf("the test ref is %d bytes, not %d", len(ref), checklist.MaxBranchRefBytes)
+			}
+			refs = append(refs, ref)
+		}
+		if err := listOf(time.Now(), refs...).Checklist.Validate(); err != nil {
+			t.Fatalf("the test refs do not pass the schema: %v", err)
+		}
+		return refs
+	}
+	unlisted, moved := longest("u", maxBehindNamed+2), longest("m", maxBehindNamed+2)
+	// Six of the longest fit in half the lists' budget, so a list of six keeps
+	// its whole length beside a list that overflows the rest.
+	for _, b := range []Behind{
+		{Unlisted: unlisted, Moved: moved}, {Unlisted: unlisted}, {Moved: moved},
+		{Unlisted: unlisted[:6], Moved: moved}, {Unlisted: unlisted, Moved: moved[:6]},
+	} {
+		note := b.Note()
+		if len(note) > promptNoteBytes {
+			t.Errorf("a note of %d unlisted and %d moved refs is %d bytes, over %d", len(b.Unlisted), len(b.Moved), len(note), promptNoteBytes)
+		}
+		body, ok := strings.CutPrefix(note, notePrefix)
+		if !ok {
+			t.Fatalf("the note does not open as abcd's: %s", note)
+		}
+		body, _, _ = strings.Cut(body, ". Bring it up to date")
+		var unlistedPart, movedPart string
+		switch {
+		case len(b.Unlisted) > 0 && len(b.Moved) > 0:
+			unlistedPart, movedPart, _ = strings.Cut(body, "; ")
+		case len(b.Unlisted) > 0:
+			unlistedPart = body
+		default:
+			movedPart = body
+		}
+		unlistedPart = strings.TrimPrefix(unlistedPart, "it does not list ")
+		movedPart = strings.TrimSuffix(movedPart, " moved after it was last written")
+		for _, c := range []struct {
+			what, part string
+			refs       []string
+		}{{"unlisted", unlistedPart, b.Unlisted}, {"moved", movedPart, b.Moved}} {
+			if len(c.refs) == 0 {
+				continue
+			}
+			names, more := splitNamed(t, c.part)
+			if len(names) == 0 || len(names) > maxBehindNamed {
+				t.Errorf("%d %s refs are named, want 1 to %d: %s", len(names), c.what, maxBehindNamed, note)
+			}
+			for i, name := range names {
+				if i >= len(c.refs) || name != c.refs[i] {
+					t.Errorf("%s name %d is not the ref whole (%d bytes): %.40q", c.what, i, len(name), name)
+				}
+			}
+			if fits := len(c.refs)*(checklist.MaxBranchRefBytes+2) <= noteListBytes/2; fits && more != 0 {
+				t.Errorf("%d %s refs fit in half the budget, yet %d are counted, not named: %s", len(c.refs), c.what, more, note)
+			}
+			if len(names)+more != len(c.refs) {
+				t.Errorf("%d %s refs named and %d counted, want %d in all: %s", len(names), c.what, more, len(c.refs), note)
+			}
+		}
+	}
+}
+
 // TestNoteCleansARefTheSchemaRefuses: a ref the owner_refs rule refuses is
 // not printed as it is: no escape, control character or line break reaches
 // the note, and an over-long one is still cut.
