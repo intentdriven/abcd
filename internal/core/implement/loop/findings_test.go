@@ -360,7 +360,10 @@ func TestAReadIsNotChargedTheTimeItIsNotRunning(t *testing.T) {
 // moves only in ticks of 4ms, as a CPU clock read between a scheduler's
 // ticks does, a read of 100 microseconds a unit is still judged by its
 // growth, linear under quadraticGrowth and quadratic over it. Timed once, a
-// read under a tick reads as no time at all and every ratio is one.
+// read under a tick reads as no time at all, clamped to a nanosecond: every
+// round of the linear case reads one, and while two rounds of the quadratic
+// case cross a tick and read four million, the rest read one, and so does
+// the median.
 func TestAReadShorterThanTheClocksTickIsJudgedByItsGrowth(t *testing.T) {
 	saved := cpuTime
 	defer func() { cpuTime = saved }()
