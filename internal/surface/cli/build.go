@@ -759,6 +759,10 @@ type implementStatusRuns struct {
 	// OutageError names why the outage record could not be read, when it
 	// could not: the read-only status renders the runs regardless.
 	OutageError string `json:"outage_error,omitempty"`
+	// Drive is the drive's state in this checkout as stored and judged, with the
+	// line the drive's terminal and the board show (spc-2611141617199772 step 5);
+	// omitted where there is no line to show, which is said on stderr.
+	Drive *driveShown `json:"drive,omitempty"`
 }
 
 // renderStatusOutage renders the outage in force above the runs, as
@@ -819,6 +823,11 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"run record. It renews no issue run whose lane is parked at land, which the\n" +
 			"drain renews, nor one whose lane was handed back, whose hand-back released\n" +
 			"its reservation; it writes nothing else and creates nothing.\n" +
+			"Above the runs, --run included, it prints the drive's state as one line\n" +
+			"(drive: <line>), the line the drive's terminal and the board show, read from\n" +
+			"the state a drive stores in this checkout: a drive whose process is gone reads\n" +
+			"stopped. With no state file it says nothing; a file that cannot be read, is\n" +
+			"newer or holds a control code shows no line, and it says why on stderr.\n" +
 			"Exit 2 when --run names no run.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -851,6 +860,9 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				cur, outageErr = nil, fsutil.RedactHome(err.Error())
 			}
+			// The drive's state is read after the runs, so a refusal above prints
+			// nothing about it; a file there that shows no line is said on stderr.
+			drive := driveShownIn(root, cmd.ErrOrStderr())
 			for i := range runs {
 				for j := range runs[i].Lanes {
 					if runs[i].Lanes[j].Awaits != nil {
@@ -859,7 +871,8 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					runs[i].Lanes[j].Worktree = fsutil.DisplayPath(runs[i].Lanes[j].Worktree)
 				}
 			}
-			return renderFinal(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr}, func(w io.Writer) {
+			return renderFinal(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr, Drive: drive}, func(w io.Writer) {
+				renderDriveShown(w, drive)
 				if outageErr != "" {
 					fmt.Fprintf(w, "outage: unreadable: %s\n", termsafe.Sanitize(outageErr))
 				}
@@ -875,7 +888,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					}
 					for _, l := range st.Lanes {
 						if l.HandBack != nil {
-							state = "handed back (" + l.ID + ", " + l.HandBack.Verdict + ")"
+							state = "handed back (" + l.ID + ", " + handBackAs(l.HandBack) + ")"
 						}
 					}
 					fmt.Fprintf(w, "run %s  %s (%s)  %s, driven by the %s\n", st.RunID, st.Key, st.Spec, state, st.Driver)
@@ -936,12 +949,38 @@ func shortOrNone(sha string) string {
 	return sha[:12]
 }
 
+// handBackAs names what stopped a handed-back lane: its verdict when the loop
+// recorded one (unachievable at the fix-round cap, not-planned for an
+// auto-plan lane, cell-failed for a trial copy), otherwise the kind the lane's
+// receipt or the loop recorded (a design finding, stuck, closed), and never an
+// empty field.
+func handBackAs(hb *loop.HandBack) string {
+	switch {
+	case hb.Verdict != "":
+		return termsafe.Sanitize(hb.Verdict)
+	case hb.Kind != "":
+		return termsafe.Sanitize(hb.Kind)
+	}
+	return "an unrecorded kind"
+}
+
+// handBackStoppedAs is handBackAs with the cap the lane ran to, which only an
+// unachievable hand-back has: a not-planned or cell-failed lane and a kind
+// hand-back never ran fix rounds to the cap. The verdict decides it, not the
+// number, since a cap of 0 is a legal cap.
+func handBackStoppedAs(hb *loop.HandBack) string {
+	if hb.Verdict != loop.VerdictUnachievable {
+		return handBackAs(hb)
+	}
+	return fmt.Sprintf("%s after %d fix round(s)", handBackAs(hb), hb.FixRounds)
+}
+
 // renderStepResult is the text form of an `implement step` or `implement receipt` result.
 func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	switch {
 	case res.HandBack != nil:
-		fmt.Fprintf(w, "%s: HANDED BACK: %s's %s stopped as %s after %d fix round(s); the run starts nothing further for it\n",
-			verb, res.RunID, res.Lane, res.HandBack.Verdict, res.HandBack.FixRounds)
+		fmt.Fprintf(w, "%s: HANDED BACK: %s's %s stopped as %s; the run starts nothing further for it\n",
+			verb, res.RunID, res.Lane, handBackStoppedAs(res.HandBack))
 	case res.RateLimit != nil:
 		rl := res.RateLimit
 		fmt.Fprintf(w, "%s: the %s runner's rate limit on %s's %s ended %s's window early; paused until %s\n", verb,
@@ -1633,7 +1672,7 @@ func renderRunRecord(w io.Writer, rec loop.RunRecord) {
 		}
 		renderLanding(w, l.PR, l.Landing)
 		if l.HandBack != nil {
-			fmt.Fprintf(w, "    handed back as %s after %d fix round(s)\n", termsafe.Sanitize(l.HandBack.Verdict), l.HandBack.FixRounds)
+			fmt.Fprintf(w, "    handed back as %s\n", handBackStoppedAs(l.HandBack))
 		}
 	}
 	renderPending(w, rec.Pending)

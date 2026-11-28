@@ -52,9 +52,14 @@ Run:
 "${CLAUDE_PLUGIN_ROOT}/abcd" peers --json
 ```
 
-The payload carries `live` (the live-peer count), `ids` (the distinct records
-across every row), `default_ref` (the branch a peer is judged merged into),
-`sources` (the sources read: `worktree` and `branch`), `peers` and `skipped`.
+The payload carries:
+
+- `live`: The live-peer count.
+- `ids`: The distinct records across every row.
+- `default_ref`: The branch a peer is judged merged into.
+- `sources`: The sources read, `worktree` and `branch`.
+- `peers` and `skipped`, each described below.
+
 Each peer names its `source`, `branch`, `path` (home-relative, `~/…`, or the
 worktree's directory name when it sits outside HOME, never an absolute path)
 and its `rows`; each row is an `id`, a `kind`, the `folder` that holds it in the peer
@@ -144,9 +149,20 @@ payload adds:
   the file reads), or why the worktrees could not be
   listed (their holds then count as `elsewhere`). The text form prints the
   layer beside the number: `your holds: <holder> 7 of 10 (repository) (this
-  copy 2, ...)`. Absent when the reader's login cannot be named without the
-  network, or a `reservation.max_live` holds a value a reservation would be
-  refused on.
+  copy 2, ...)`. Absent when nothing here names the reader (no holder id,
+  no declared id, and no login that can be read without the network), when
+  the repository's settings at origin's default branch cannot be read (that
+  branch names no commit here, or its `.abcd/config.json` cannot be read or
+  does not parse), or when the repository's or this machine's settings
+  hold a `reservation` entry the file does not take (one that is not an
+  object, is spelt in another case, as `Reservation`, or as one dotted
+  key, as `reservation.max_live`, or holds a key the file does not take;
+  `reservation.github_username` is not taken in the repository's) or a
+  `reservation.max_live` a reservation would be refused on. The cap reads
+  no other value: a malformed `reservation.fork_origin` in either file
+  withholds nothing, and a malformed `reservation.github_username` in this
+  machine's only goes unread as a login. A machine configuration that
+  cannot be read withholds nothing either, as the `note` above says.
 - `drain_in_work`: while a drain is in progress in this checkout, its lanes
   in work against the limit it began with: `count`, `limit`, and the `layer`
   (`repo` for the repository's `drain.in_work_max` at origin's default

@@ -70,13 +70,21 @@ type reservationsBlock struct {
 	Settled []claim.Settle `json:"settled,omitempty"`
 	// Ceiling is the reader's live reservations against their ceiling, the
 	// repository's unless this machine lowers it, with the layer that set it,
-	// by copy, with its warning (iss-2610231004140527); absent when the
-	// reader's login cannot be named or the cap cannot be read.
+	// by copy, with its warning (iss-2610231004140527); absent when nothing
+	// names the reader (claim.Self.Known: no holder id, no declared id and no
+	// login readable without the network), when the repository's settings at
+	// origin's default branch cannot be read, or when its or this machine's
+	// hold a reservation entry the file does not take (one that is not an
+	// object, is spelt in another case, as Reservation, or as one dotted key,
+	// as reservation.max_live, or holds a key the file does not take) or a
+	// reservation.max_live an act would refuse (claim.CeilingFor); no other
+	// value is read, and a machine file that cannot be read withholds
+	// nothing and is named in the note.
 	Ceiling *ceilingRow `json:"ceiling,omitempty"`
 	// DrainInWork is this checkout's drain in progress, its lanes in work
 	// against the limit it began with and the layer that set it, read from
 	// the drain's state (loop.DrainInWork); absent with no drain in
-	// progress.
+	// progress, and when that state cannot be read.
 	DrainInWork      *loop.LanesInWork `json:"drain_in_work,omitempty"`
 	View             reservationView   `json:"view"`
 	FetchError       string            `json:"fetch_error,omitempty"`
