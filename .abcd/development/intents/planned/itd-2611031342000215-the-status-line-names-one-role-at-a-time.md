@@ -257,10 +257,10 @@ old off switches kept, the cache figure not read).
   when the repository's file sets them; **given** a repository name, branch
   name, worktree name, run-index intent or lane id, payload effort level or
   pull-request state carrying an escape, a C1 control, a bidirectional control
-  or a hidden rune, **then** each is sanitised and stripped of hidden runes
-  before its part is built and before any cut, a pull-request state that is
-  not one of its six words is dropped, and the coloured row still carries no
-  escape but abcd's own colours and the links it admits.
+  or a hidden rune, **then** each is stripped of hidden runes and then
+  sanitised before its part is built and before any cut, a pull-request state
+  that is not one of its six words is dropped, and the coloured row still
+  carries no escape but abcd's own colours and the links it admits.
 - **Given** the same payload, checkout and settings, **when**
   `abcd statusline --explain` runs, **then** it emits one JSON record naming
   the view and, for every element of the view's table, its value, whether it
@@ -384,7 +384,8 @@ old off switches kept, the cache figure not read).
   its key still reads; no cache figure is read; the open pull requests and the
   agents are absent at zero; and a person's off switch for `repo` or `branch`
   drops that half of the checkout, for `five_hour` or `seven_day` that window
-  of the usage, each part absent when both its halves are off.
+  of the usage, each part absent when nothing is left in it (a worktree's own
+  name being the checkout's repo half).
 - **Given** builds running, **when** the row renders in any view and whatever
   the chip names, **then** the builds part reads `🛠️`, the earliest-started
   build's intent in short form (a long numeric id as `itd-…0215`), its lanes
@@ -963,18 +964,20 @@ on 2026-11-28; a person may reverse any of them:
     keep their keys and their table entries with `visible: false` in every
     view; a person's switch for one still parses, a repository's or the
     machine's `visible: true` shows it, and `--explain` lists each as hidden.
-    A person's off switch keeps hiding what it hid (dcn-2611281659321827): the
-    checkout honours `repo` and `branch` set to false, dropping the half that
-    is off, and the usage honours `five_hour` and `seven_day`, dropping the
+    A person's off switch keeps hiding what it hid (dcn-2611281659321827,
+    amended by dcn-2611281727249855): the checkout honours `repo` and `branch`
+    set to false, dropping the half that is off, where a worktree that is not
+    a lane's shows its own name as the repo half, today's `repo` value, and no
+    branch half; the usage honours `five_hour` and `seven_day`, dropping the
     window that is off with its reset (and with the five-hour window the pace
-    and the projection); each part is absent when both its halves are off. The
-    context's cache figure, which today's row never showed, is not read at all
-    and has no entry. Grounds: every element after the chip was already
-    optional, so a reader of `--json` could never count on one, and no switch
-    a person set changes meaning, so nothing is renamed in effect and the
-    impact stays additive (decision 30). The cost: the table carries entries
-    the bundled row never shows. To reverse: drop the entries and their keys,
-    and mark the impact breaking.
+    and the projection); a part with nothing left in it is absent, with no
+    separator in its place. The context's cache figure, which today's row
+    never showed, is not read at all and has no entry. Grounds: every element
+    after the chip was already optional, so a reader of `--json` could never
+    count on one, and no switch a person set changes meaning, so nothing is
+    renamed in effect and the impact stays additive (decision 30). The cost:
+    the table carries entries the bundled row never shows. To reverse: drop
+    the entries and their keys, and mark the impact breaking.
 41. **The dirty marker is read from a file written off the status path.**
     (dcn-2611281615508175) The `*` after `repo:branch` comes from a small
     file, `~/.abcd.noindex/session-work/<key>.checkout.json`, that the
