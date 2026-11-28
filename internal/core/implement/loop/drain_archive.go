@@ -72,9 +72,14 @@ var errDrainArchiveUnpruned = errors.New("the ended drain was copied and its fol
 // refused, and the copy is created through the checkout's root without
 // replacing anything that holds its name.
 //
+// The folder is listed before the copy is made: one holding more than
+// maxDrainArchiveScan entries was not left by the drive, takes no copy and
+// has nothing removed, so the drive never grows a folder past its bound.
+//
 // The prune never removes the copy this call made, whatever the other names'
-// stamps say: names planted ahead of the clock, or a clock stepped back, cost
-// the oldest of the others instead. When the prune fails the copy still
+// stamps say, and a name stamped after now, planted ahead of the clock or
+// left by a clock since stepped back, is among the first to go: it never
+// outranks a copy made at a real time. When the prune fails the copy still
 // stands, and the call returns "" with an error wrapping
 // errDrainArchiveUnpruned that names it, never a path beside an error.
 func archiveEndedDrain(repoRoot string, st DrainState, now time.Time) (string, error) {
@@ -101,6 +106,10 @@ func archiveEndedDrain(repoRoot string, st DrainState, now time.Time) (string, e
 		return "", fmt.Errorf("opening the checkout: %w", err)
 	}
 	defer root.Close()
+	copies, err := listDrainArchive(root)
+	if err != nil {
+		return "", err
+	}
 	stamp := now.UTC().Format(drainArchiveStamp)
 	for n := 1; n <= maxDrainArchiveClash; n++ {
 		name := "drain-" + stamp + ".json"
@@ -115,7 +124,7 @@ func archiveEndedDrain(repoRoot string, st DrainState, now time.Time) (string, e
 		if err != nil {
 			return "", fmt.Errorf("copying the ended drain to %s: %w", rel, err)
 		}
-		if err := pruneDrainArchive(root, name); err != nil {
+		if err := pruneDrainArchive(root, copies, name, stamp); err != nil {
 			return "", fmt.Errorf("%w: the copy stands at %s; %w", errDrainArchiveUnpruned, rel, err)
 		}
 		return rel, nil
@@ -131,16 +140,14 @@ type archivedDrain struct {
 	n     int
 }
 
-// pruneDrainArchive keeps the copy named keep, the one this call made, and
-// the newest drainArchiveKeep-1 of the others by the instant and counter their
-// names carry, and removes the rest. Only a regular file whose name is a
-// copy's is counted or removed; anything else in the folder is left alone. A
-// folder holding more than maxDrainArchiveScan entries is refused whole, with
-// nothing removed.
-func pruneDrainArchive(root *os.Root, keep string) error {
+// listDrainArchive is every regular file in the folder whose name is a
+// copy's; anything else in the folder is left out. A folder holding more than
+// maxDrainArchiveScan entries is refused whole, before anything is added to
+// it or removed from it.
+func listDrainArchive(root *os.Root) ([]archivedDrain, error) {
 	dir, err := root.Open(drainArchiveRel)
 	if err != nil {
-		return fmt.Errorf("listing %s: %w", drainArchiveRel, err)
+		return nil, fmt.Errorf("listing %s: %w", drainArchiveRel, err)
 	}
 	defer dir.Close()
 	var copies []archivedDrain
@@ -149,10 +156,10 @@ func pruneDrainArchive(root *os.Root, keep string) error {
 		entries, err := dir.ReadDir(256)
 		for _, e := range entries {
 			if seen++; seen > maxDrainArchiveScan {
-				return fmt.Errorf("%s holds more than %d entries, which the drive did not leave; nothing was pruned", drainArchiveRel, maxDrainArchiveScan)
+				return nil, fmt.Errorf("%s holds more than %d entries, which the drive did not leave; no copy was added and nothing was pruned", drainArchiveRel, maxDrainArchiveScan)
 			}
 			m := drainArchiveName.FindStringSubmatch(e.Name())
-			if m == nil || !e.Type().IsRegular() || e.Name() == keep {
+			if m == nil || !e.Type().IsRegular() {
 				continue
 			}
 			n := 1
@@ -165,14 +172,32 @@ func pruneDrainArchive(root *os.Root, keep string) error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("listing %s: %w", drainArchiveRel, err)
+			return nil, fmt.Errorf("listing %s: %w", drainArchiveRel, err)
 		}
 	}
+	return copies, nil
+}
+
+// pruneDrainArchive keeps the copy named keep, the one this call made at the
+// stamp now, and the newest drainArchiveKeep-1 of the others listed before it
+// was made, and removes the rest. The others are ranked by the instant and
+// counter their names carry, except that a name stamped after now ranks below
+// every name that is not: a stamp ahead of the clock is no evidence that its
+// copy is recent, so it goes first, and the copies made at real times stand.
+func pruneDrainArchive(root *os.Root, listed []archivedDrain, keep, now string) error {
+	copies := slices.DeleteFunc(slices.Clone(listed), func(c archivedDrain) bool { return c.name == keep })
 	others := drainArchiveKeep - 1
 	if len(copies) <= others {
 		return nil
 	}
+	ahead := func(c archivedDrain) bool { return c.stamp > now }
 	slices.SortFunc(copies, func(a, b archivedDrain) int {
+		if aa, ba := ahead(a), ahead(b); aa != ba {
+			if aa {
+				return -1
+			}
+			return 1
+		}
 		return cmp.Or(cmp.Compare(a.stamp, b.stamp), cmp.Compare(a.n, b.n))
 	})
 	for _, c := range copies[:len(copies)-others] {

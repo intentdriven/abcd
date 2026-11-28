@@ -29,7 +29,7 @@ func repeated(line string, n int) []string {
 func TestThreeFailuresInARowEnterTheOutageSchedule(t *testing.T) {
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated("none", 40)...)...)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -70,12 +70,12 @@ func TestThreeFailuresInARowEnterTheOutageSchedule(t *testing.T) {
 func TestAJudgeFailureEntersTheOutageAtOnceAndIsAskedAgain(t *testing.T) {
 	w := newTerminalWorld(t, "none", "none")
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 1 {
+	if res.Ended != TerminalCap || len(lanesDone(t, w.repo)) != 1 {
 		t.Fatalf("the judge's later answer lets the run go on: %+v\n%s", res, strings.Join(w.lines, "\n"))
 	}
 	if len(w.sleeps) < 2 || w.sleeps[0] != time.Minute || w.sleeps[1] != 5*time.Minute {
@@ -123,7 +123,7 @@ func TestAJudgedMoveThatThenWaitsEndsTheCount(t *testing.T) {
 		}
 	}
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestARateLimitWaitsForTheResetItReports(t *testing.T) {
 	reset := w.clock.t.Add(3 * time.Hour)
 	t.Setenv(terminalResetEnv, strconv.FormatInt(reset.Unix(), 10))
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	launchesAtFirstWait := -1
 	w.onSleep = func(time.Duration) {
@@ -202,7 +202,7 @@ func TestARateLimitWaitsForTheResetItReports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the lane lands after the reset: %+v\n%s", res, strings.Join(w.lines, "\n"))
 	}
 	if got := slept(w.sleeps); got < 3*time.Hour-time.Minute || got > 4*time.Hour {
@@ -223,7 +223,7 @@ func TestARateLimitThatReportsNoResetWaitsLongerEachTimeThenStops(t *testing.T) 
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated("limited", 60)...)...)
 	w.realWorktree()
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -256,7 +256,7 @@ func TestAResetPastTheDeadlineEndsTheRunNamingIt(t *testing.T) {
 	reset := w.clock.t.Add(72 * time.Hour).UTC().Truncate(time.Second)
 	t.Setenv(terminalResetEnv, strconv.FormatInt(reset.Unix(), 10))
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -277,7 +277,7 @@ func TestAPreflightThatMintsNoReceiptCountsTowardStuck(t *testing.T) {
 	w := newTerminalWorld(t)
 	w.noReceipt = true
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.Drain.Skip, o.Drain.SkipReason = []string{secondIssue, thirdIssue}, "the one lane's alone"
 	w.guardSleeps(t, &o)
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {

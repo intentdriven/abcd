@@ -425,7 +425,7 @@ func TestAnOutageReadsStalledFromItsFirstFailure(t *testing.T) {
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated("none", 40)...)...)
 	repoConfig(t, w.repo, `{"pace": {"stuck_minutes": 60}}`)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	var states []DriveState
 	o.State = func(s DriveState) { states = append(states, s) }
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
@@ -484,7 +484,7 @@ func TestARateLimitSetsAnUntilOnlyWhereItNamesAReset(t *testing.T) {
 		reset := w.clock.t.Add(3 * time.Hour).UTC().Truncate(time.Second)
 		t.Setenv(terminalResetEnv, strconv.FormatInt(reset.Unix(), 10))
 		o := w.options(t)
-		o.Drain.Max = 1
+		o.MaxLanes = 1
 		var limited []DriveState
 		o.State = func(s DriveState) {
 			if s.On == driveOnLimit {
@@ -511,7 +511,7 @@ func TestARateLimitSetsAnUntilOnlyWhereItNamesAReset(t *testing.T) {
 		w.realWorktree()
 		repoConfig(t, w.repo, `{"pace": {"stuck_minutes": 60}}`)
 		o := w.options(t)
-		o.Drain.Max = 1
+		o.MaxLanes = 1
 		var limited []DriveState
 		o.State = func(s DriveState) {
 			if s.On == driveOnLimit {
@@ -542,7 +542,7 @@ func TestTheDriveStateIsRewrittenAtEachRenewalTick(t *testing.T) {
 	t.Cleanup(func() { terminalRenewTick = was })
 	w := newTerminalWorld(t, "shape", "slow")
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	var mu sync.Mutex
 	working := 0
 	o.State = func(s DriveState) {
@@ -699,7 +699,7 @@ func TestASetAsideLaneWithSomeHoldsLeftNamesThemPerIssue(t *testing.T) {
 func TestAJudgesCallNamesTheJudgementNotTheLastLane(t *testing.T) {
 	w := newTerminalWorld(t)
 	o := w.options(t)
-	o.Drain.Max = 2
+	o.MaxLanes = 2
 	var log []string
 	say := o.Say
 	o.Say = func(s string) {
@@ -734,7 +734,7 @@ func TestTheDriveStateIsRewrittenDuringAJudgesCall(t *testing.T) {
 	t.Cleanup(func() { terminalRenewTick = was })
 	w := newTerminalWorld(t, "slow")
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	var mu sync.Mutex
 	judging := 0
 	o.State = func(s DriveState) {

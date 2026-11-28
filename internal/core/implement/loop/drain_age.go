@@ -3,6 +3,8 @@ package loop
 import (
 	"fmt"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // drainAge is the drain a drive finds at its start, as the full plan's `drain`
@@ -41,6 +43,18 @@ func readDrainAge(repoRoot string) (drainAge, error) {
 	}
 	return drainAge{Found: true, Live: live, StartedAt: st.StartedAt, UpdatedAt: st.UpdatedAt, EndedAt: st.EndedAt,
 		Stopped: st.Stopped, Lanes: len(st.Lanes), Max: st.Max, Pace: st.Pace}, nil
+}
+
+// DrainAgeLine is the drain this checkout holds, in the one line a drive's
+// start names it with (drainAge.line), made safe for a terminal: the line is
+// composed of numbers, times and fixed words, and is sanitised whole on the
+// way out, so nothing a state file carries reaches the terminal raw.
+func DrainAgeLine(repoRoot string, now time.Time) (string, error) {
+	a, err := readDrainAge(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	return termsafe.Sanitize(a.line(now)), nil
 }
 
 // line is the drain in one line, its times in UTC with their ages at now. A

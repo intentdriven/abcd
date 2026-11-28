@@ -362,6 +362,37 @@ type DrainOptions struct {
 	// own end (terminal.go), so a move that ends the drain does not sweep
 	// for it as well (autosweep.go).
 	driveEnds bool
+	// driveCapped is set by a drive whose lanes have reached its own cap
+	// (TerminalOptions.MaxLanes): the move opens no lane, and once no lane is
+	// in work the drain ends at its cap, which ends the drive.
+	driveCapped bool
+	// paceNewOnly gives the pace flags (Options.Pace, SubAgents, FixRounds)
+	// to a drain this move begins, and none to a drain in progress: a drive
+	// keeps the flags its start was given for every drain it begins, and
+	// must not repace a drain whose pace a person may have changed since.
+	paceNewOnly bool
+	// carrySkips has a drain this move begins take the skip list the ended
+	// drain's state left: a drive's skips last for the drive, not the drain
+	// (spc-2611251810508418 step 4). Set only by the drive that ended it.
+	carrySkips bool
+}
+
+// drainGoesOn reports whether a drive goes on past a drain that ends as
+// stopped says, beginning the next itself, so the ended drain keeps its skip
+// list for the next to take: at its own cap while the drive's is not
+// reached, and on an outage or origin while the drive waits them out
+// (terminal.go).
+func (d DrainOptions) drainGoesOn(stopped string) bool {
+	if !d.driveEnds {
+		return false
+	}
+	switch stopped {
+	case DrainStoppedCap:
+		return !d.driveCapped
+	case DrainStoppedOutage, DrainStoppedOrigin:
+		return d.KeepWaiting
+	}
+	return false
 }
 
 // passedLane reports whether the drive passed the lane of runID over this run.
@@ -679,6 +710,11 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// bundleIgnored names a repository's drain.bundle_max above the cap
 	// it may only lower, when a new drain ignored one (drain_bundle.go).
 	bundleIgnored := ""
+	// endedBefore is the ended drain a new one replaces, copied aside when
+	// the new state is first written, and archiveNote what a copy that
+	// failed came to (drain_archive.go).
+	var endedBefore *DrainState
+	archiveNote := ""
 	// inWorkNote says why a new drain read no repository figure for
 	// drain.in_work_max where it could not, or that a drive narrowed the
 	// limit of the drain it took up to its one lane (drain_inwork.go).
@@ -723,9 +759,21 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		// A hand-back an ended drain could not publish is still a person's,
 		// so the new drain keeps it pending (drain_pending.go).
 		pending := st.PendingHandBacks
+		// A drive's skips last for the drive: the drain it begins takes the
+		// list the ended drain's state left, as it left it.
+		var skips []DrainSkip
+		if d.carrySkips && st.Stopped != "" {
+			skips = st.Skips
+		}
+		// The ended drain's state is copied aside as the new one is first
+		// written over it (save, below), for a postmortem.
+		if st.Stopped != "" {
+			prev := st
+			endedBefore = &prev
+		}
 		st = DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: now, UpdatedAt: now, Rule: rule.Record,
 			Max: d.Max, Pace: &pace, WindowStartedAt: &now, Lanes: []DrainLane{}, HandBacks: []DrainRoute{},
-			PendingHandBacks: pending, BundleMax: &bundleMax, InWorkMax: &inWorkMax}
+			PendingHandBacks: pending, BundleMax: &bundleMax, InWorkMax: &inWorkMax, Skips: skips}
 		started = true
 	} else {
 		if d.Max != 0 && d.Max != st.Max {
@@ -748,8 +796,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			st.InWorkMax = &v
 		}
 		// A running drain takes a new pace rather than refusing it
-		// (drain_pace.go).
-		if flags.set {
+		// (drain_pace.go), unless the flags are a drive's kept for the drains
+		// it begins.
+		if flags.set && !d.paceNewOnly {
 			if repace, repaced, err = repaceDrain(repoRoot, &st, o, flags); err != nil {
 				return DrainResult{}, err
 			}
@@ -806,8 +855,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			write = true
 		}
 		// A drain that ends clears its skip list: a hold for now never
-		// outlives the drain it was given to.
-		if st.Stopped != "" && len(st.Skips) > 0 {
+		// outlives the drain it was given to, unless a drive goes on past
+		// the end, whose next drain takes it (drainGoesOn).
+		if st.Stopped != "" && len(st.Skips) > 0 && !d.drainGoesOn(st.Stopped) {
 			res.Next = joinNext(res.Next, fmt.Sprintf("the skip list's %d entr%s cleared with the drain's end", len(st.Skips), plural(len(st.Skips), "y is", "ies are")))
 			st.Skips, write = nil, true
 		}
@@ -836,6 +886,15 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 				return nil
 			}
 			st.UpdatedAt = now
+			// A copy made only as the new state overwrites the old one is
+			// made once, however often a move refused before its write is
+			// tried again; one that fails is said and costs the move nothing.
+			if endedBefore != nil {
+				if _, aerr := archiveEndedDrain(repoRoot, *endedBefore, now); aerr != nil {
+					archiveNote = "the ended drain's state was not copied in full to " + drainArchiveRel + ": " + aerr.Error()
+				}
+				endedBefore = nil
+			}
 			if err := writeDrain(repoRoot, st); err != nil {
 				return err
 			}
@@ -871,6 +930,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			if err := save(); err != nil {
 				return DrainResult{}, err
 			}
+		}
+		if archiveNote != "" {
+			res.Next = joinNext(res.Next, archiveNote)
 		}
 		// The spot-check's record of what the drain decided alone: written
 		// from the state as the move leaves it, never failing the move
@@ -1398,15 +1460,26 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		return true, r, err
 	}
 
-	if st.Max > 0 && len(st.Lanes) >= st.Max {
-		if ok, r, err := inHand(fmt.Sprintf("the cap is reached: --max %d, and the drain opened %d lane(s)", st.Max, len(st.Lanes))); ok {
+	// The drain's own cap, or a drive's whose lanes have reached its cap
+	// (DrainOptions.driveCapped): no lane opens past either.
+	capWhy, capEnd := "", ""
+	switch {
+	case st.Max > 0 && len(st.Lanes) >= st.Max:
+		capWhy = fmt.Sprintf("the cap is reached: --max %d, and the drain opened %d lane(s)", st.Max, len(st.Lanes))
+		capEnd = "it stops here. `abcd drain` again begins a new drain"
+	case d.driveCapped:
+		capWhy = fmt.Sprintf("the drive's lane cap is reached, and this drain opened %d lane(s)", len(st.Lanes))
+		capEnd = "it stops here, and so does the drive"
+	}
+	if capWhy != "" {
+		if ok, r, err := inHand(capWhy); ok {
 			return r, err
 		}
 		if passed := passedInProgress(st, d); len(passed) > 0 {
 			return finish(passedOnlyMove(&res, passed, d.SetAside, "the cap is reached"))
 		}
 		st.Stopped, st.EndedAt = DrainStoppedCap, &now
-		res.Next = fmt.Sprintf("the cap is reached: --max %d, and the drain opened %d lane(s); it stops here. `abcd drain` again begins a new drain", st.Max, len(st.Lanes))
+		res.Next = capWhy + "; " + capEnd
 		return finish(true)
 	}
 

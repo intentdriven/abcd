@@ -303,10 +303,10 @@ func TestNinetyNineCopiesInOneSecondAreTheBound(t *testing.T) {
 	}
 }
 
-// TestAFolderOverItsBoundIsNotPruned: a folder holding more entries than the
-// prune lists has nothing removed; the copy is made, and the error says it
-// stands and names it, with no path beside the error.
-func TestAFolderOverItsBoundIsNotPruned(t *testing.T) {
+// TestAFolderOverItsBoundTakesNoCopy: a folder holding more entries than the
+// listing reads takes no copy and has nothing removed, so the drive never
+// grows a folder past its bound; the error says no copy was added.
+func TestAFolderOverItsBoundTakesNoCopy(t *testing.T) {
 	root := t.TempDir()
 	for i := 0; i < 25; i++ {
 		plant(t, root, fmt.Sprintf("drain-20261127T08%02d00Z.json", i))
@@ -314,20 +314,61 @@ func TestAFolderOverItsBoundIsNotPruned(t *testing.T) {
 	for i := 25; i <= maxDrainArchiveScan; i++ {
 		plant(t, root, fmt.Sprintf("other-%d", i))
 	}
+	before := len(archived(t, root))
 	rel, err := archiveEndedDrain(root, endedDrain(), time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC))
-	if !errors.Is(err, errDrainArchiveUnpruned) || rel != "" {
-		t.Fatalf("over the bound = %q, %v, want no path and errDrainArchiveUnpruned", rel, err)
+	if err == nil || rel != "" {
+		t.Fatalf("over the bound = %q, %v, want no path and a refusal", rel, err)
 	}
-	made := drainArchiveRel + "/drain-20261127T100000Z.json"
-	if !strings.Contains(err.Error(), "the copy stands at "+made) {
-		t.Errorf("the error does not name the copy that stands: %v", err)
+	if errors.Is(err, errDrainArchiveUnpruned) || !strings.Contains(err.Error(), "no copy was added") {
+		t.Errorf("the refusal does not say no copy was added: %v", err)
 	}
-	if _, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(made))); serr != nil {
-		t.Errorf("the copy the error names does not stand: %v", serr)
+	if _, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(drainArchiveRel), "drain-20261127T100000Z.json")); serr == nil {
+		t.Error("a copy is added to a folder over its bound")
+	}
+	if got := len(archived(t, root)); got != before {
+		t.Errorf("the folder holds %d entries, want the %d it held", got, before)
 	}
 	for i := 0; i < 25; i++ {
 		if _, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(drainArchiveRel), fmt.Sprintf("drain-20261127T08%02d00Z.json", i))); serr != nil {
 			t.Errorf("copy %d is pruned from a folder over the bound: %v", i, serr)
+		}
+	}
+}
+
+// TestAFutureStampedNameDoesNotOutrankARealCopy: nineteen copies made at real
+// times and five names stamped years ahead of the clock; the new copy keeps
+// the nineteen, and the five future names go, rather than the oldest real
+// copies.
+func TestAFutureStampedNameDoesNotOutrankARealCopy(t *testing.T) {
+	root := t.TempDir()
+	var real []string
+	for i := 0; i < drainArchiveKeep-1; i++ {
+		name := fmt.Sprintf("drain-20261127T08%02d00Z.json", i)
+		plant(t, root, name)
+		real = append(real, name)
+	}
+	var future []string
+	for i := 0; i < 5; i++ {
+		name := fmt.Sprintf("drain-2099010%dT000000Z.json", i+1)
+		plant(t, root, name)
+		future = append(future, name)
+	}
+	rel, err := archiveEndedDrain(root, endedDrain(), time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := archived(t, root)
+	if len(got) != drainArchiveKeep {
+		t.Fatalf("the folder holds %d copies, want %d: %v", len(got), drainArchiveKeep, got)
+	}
+	for _, name := range append(real, filepath.Base(rel)) {
+		if !slices.Contains(got, name) {
+			t.Errorf("%s, a copy made at a real time, is pruned while a future name stands: %v", name, got)
+		}
+	}
+	for _, name := range future {
+		if slices.Contains(got, name) {
+			t.Errorf("%s, stamped ahead of the clock, outranks a real copy", name)
 		}
 	}
 }

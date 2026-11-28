@@ -208,8 +208,10 @@ func TestABlockThatClearsJustAfterTheSetAsideLands(t *testing.T) {
 	if done := lanesDone(t, w.repo); len(done) != 3 || !slices.Contains(done, run.Key) {
 		t.Fatalf("the lane set aside lands once its block clears: %v\n%s", done, w.said())
 	}
-	if len(res.SetAside) != 0 || res.Ended != DrainStoppedCap {
-		t.Fatalf("nothing is left set aside, and the drive ends at its cap: %+v\n%s", res, w.said())
+	// The lane set aside is not one this drive opened, so the ledger empties
+	// before the drive's cap of three counts its third.
+	if len(res.SetAside) != 0 || res.Ended != DrainStoppedEmpty {
+		t.Fatalf("nothing is left set aside, and the drive ends with nothing eligible: %+v\n%s", res, w.said())
 	}
 	tip := tipOf(t, w.bare, run.Key)
 	if claim.LeftToLapse(w.repo.Root(), run.Key, tip.commit) {
@@ -420,7 +422,7 @@ func TestADrainWithACapOfOneWaitsOnItsSetAsideLane(t *testing.T) {
 	setAsideMinutes(t, w, 10)
 	recordGoneAtLand(t, w, eligibleIssue, secondIssue, thirdIssue)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.Until = w.clock.t.Add(4 * time.Hour)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {

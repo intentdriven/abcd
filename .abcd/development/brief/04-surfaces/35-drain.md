@@ -383,7 +383,26 @@ person's reservation ceiling as this checkout last fetched it (dcn-2611280516141
 first interrupt before the question, during the read of origin included, ends the start
 with nothing started, whatever a scripted yes would answer. The whole plan heads the
 drive's log, a scripted yes included. A re-execution passes the end in its arguments as that same instant, so a
-resuming start reads no default and keeps its end; one given none runs unbounded. The
+resuming start reads no default and keeps its end; one given none runs unbounded.
+A drive works many drains (spc-2611251810508418 step 4): the lane cap a person gives it is its own,
+`TerminalOptions.MaxLanes`, counted each time a move opens a lane across every drain
+it works, none by default, and a drain it begins has no cap of its own
+(`TerminalOptions.Drain.Max` is refused). A drain in progress with a cap of its own is
+driven to it. A drain that ends at its own cap, or, under the bound, on an outage or on
+origin, is followed by the next: the drive says "began drain <n> of this drive", waits
+first after an outage or origin, and its next move begins a drain, which resolves its
+pace, in-work limit and bundle cap again, takes the start's pace flags (never given to
+a drain in progress: `DrainOptions.paceNewOnly`), keeps the pending hand-backs and
+takes the ended drain's skip list as its state left it (`carrySkips`), the list
+clearing when the drive ends. The ended state is copied to
+`.abcd/.work.local/run/drains/` as the new one is first written, named by the move's
+clock, the newest twenty kept (`drain_archive.go`). The drive's own cap ends it with
+`TerminalCap`; at that cap it opens no lane and its drain ends at its cap once nothing
+is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
+re-execution passes on the drive's cap and the pace flags it was given, and, in two
+hidden flags a typed start refuses, its count of lanes opened and its drain's number,
+so neither begins again. The
+start names the drain it finds, with its age (`loop.DrainAgeLine`). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
 released, an agent in a call finishing that call first, and until then no limit, outage
@@ -1584,6 +1603,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--after-update` (hidden) | string |
+| `--drain-number` (hidden) | int |
 | `--drive` | bool |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
@@ -1591,6 +1611,7 @@ Sub-verbs: none.
 | `--judgement` | string |
 | `--max` | int |
 | `--no-self-update` | bool |
+| `--opened` (hidden) | int |
 | `--pace` | string |
 | `--profile` | string |
 | `--reason` | string |

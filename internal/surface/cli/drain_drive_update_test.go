@@ -625,7 +625,7 @@ func TestASwapKeepsThePreviousAndReexecutesWithTheSameArguments(t *testing.T) {
 	if got.path != w.target {
 		t.Fatalf("it re-executes the installed name it has just checked: %s", got.path)
 	}
-	want := []string{"abcd", "drain", "--drive", "--after-update", updFrom + "=" + updTo, "--yes", "--profile", "walled"}
+	want := []string{"abcd", "drain", "--drive", "--max", "3", "--opened", "0", "--drain-number", "1", "--after-update", updFrom + "=" + updTo, "--yes", "--profile", "walled"}
 	if !slices.Equal(got.args, want) {
 		t.Fatalf("args %q, want %q", got.args, want)
 	}
@@ -639,7 +639,7 @@ func TestAResumedDriveRewritesItsOwnFlagAndKeepsThePersons(t *testing.T) {
 		return []string{"abcd", "drain", "--drive", "--yes", "--profile=walled", "--after-update", "v0.16.0=" + updFrom, "--update-refused", "v0.17.5"}
 	}
 	w.step(t).atBoundary(context.Background())
-	want := []string{"abcd", "drain", "--drive", "--yes", "--profile=walled", "--update-refused", "v0.17.5", "--after-update", updFrom + "=" + updTo}
+	want := []string{"abcd", "drain", "--drive", "--yes", "--profile=walled", "--update-refused", "v0.17.5", "--opened", "0", "--drain-number", "1", "--after-update", updFrom + "=" + updTo}
 	if len(w.reexecs) != 1 || !slices.Equal(w.reexecs[0].args, want) {
 		t.Fatalf("got %v, want %q", w.reexecs, want)
 	}
@@ -1154,5 +1154,99 @@ func TestAReexecutionCarriesTheArgumentsAndReleasesTheDriveLock(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "took the lock after the exec") {
 		t.Fatalf("%v:\n%s", err, out)
+	}
+}
+
+// The drive's count and its start's flags across a re-execution
+// (spc-2611251810508418 step 4).
+
+// TestAReexecutionPassesOpenedAndTheCountGoesOn: the re-execution passes the
+// lanes the drive has opened and the drain it works, as the loop last handed
+// them, in place of any a resumed process was given, and the start it becomes
+// hands both to the loop, so the count and the number go on.
+func TestAReexecutionPassesOpenedAndTheCountGoesOn(t *testing.T) {
+	w := newUpdateWorld(t)
+	driveArgs = func() []string {
+		return []string{"abcd", "drain", "--drive", "--yes", "--max", "9", "--opened", "1", "--drain-number=1"}
+	}
+	u := w.step(t)
+	u.counted(4, 2)
+	u.atBoundary(context.Background())
+	if len(w.reexecs) != 1 {
+		t.Fatalf("re-executed %d times", len(w.reexecs))
+	}
+	want := []string{"abcd", "drain", "--drive", "--yes", "--max", "9", "--opened", "4", "--drain-number", "2", "--after-update", updFrom + "=" + updTo, "--profile", "walled"}
+	if got := w.reexecs[0].args; !slices.Equal(got, want) {
+		t.Fatalf("args %q, want %q", got, want)
+	}
+
+	resumed := newUpdateWorld(t)
+	resumed.useRelease(updTo)
+	resumed.recordTerminal(t)
+	standInHarness(t, true, wallInit+wallResult)
+	resumed.liveDrain(t, 0)
+	var out, errb strings.Builder
+	if code := Run(resumeArgs("--max", "9", "--opened", "4", "--drain-number", "2"), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if o := resumed.terminal; o.Opened != 4 || o.DrainNumber != 2 || o.MaxLanes != 9 {
+		t.Fatalf("the loop is handed %d opened in drain %d with cap %d, want 4 in drain 2 with cap 9", o.Opened, o.DrainNumber, o.MaxLanes)
+	}
+}
+
+// TestOpenedOnATypedStartIsRefused: the count is the drive's own, so a start a
+// person typed that names it is refused before anything starts, and a bare
+// drain that names it too.
+func TestOpenedOnATypedStartIsRefused(t *testing.T) {
+	for name, args := range map[string][]string{
+		"--opened on a typed drive":       {"drain", "--drive", "--yes", "--opened", "3"},
+		"--drain-number on a typed drive": {"drain", "--drive", "--yes", "--drain-number", "2"},
+		"--opened on a bare drain":        {"drain", "--opened", "3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newUpdateWorld(t)
+			w.passWalls(t)
+			var out, errb strings.Builder
+			code := Run(args, &out, &errb)
+			if code != 2 || w.terminalCalls != 0 {
+				t.Fatalf("exit %d, %d loop runs; want a refusal with nothing started:\n%s%s", code, w.terminalCalls, out.String(), errb.String())
+			}
+			if text := errb.String(); !strings.Contains(text, "--opened") || !strings.Contains(text, "a drive's own") {
+				t.Fatalf("the refusal does not name the flag as a drive's own:\n%s", text)
+			}
+		})
+	}
+}
+
+// TestAReexecutionKeepsTheDrivesMaxAndItsStartFlags: the re-execution keeps the
+// drive's --max and the pace flags as they were typed, since the cap is the
+// drive's and the loop gives the pace only to a drain it begins, and leaves out
+// the skip flags, which the drain's state holds.
+func TestAReexecutionKeepsTheDrivesMaxAndItsStartFlags(t *testing.T) {
+	w := newUpdateWorld(t)
+	driveArgs = func() []string {
+		return []string{"abcd", "drain", "--drive", "--yes", "--max", "5", "--pace=30/10", "--sub-agents", "2", "--fix-rounds=3",
+			"--skip", "iss-1", "--skip=iss-2", "--reason", "held", "--unskip", "iss-3", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled"}
+	}
+	w.step(t).atBoundary(context.Background())
+	want := []string{"abcd", "drain", "--drive", "--yes", "--max", "5", "--pace=30/10", "--sub-agents", "2", "--fix-rounds=3", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled",
+		"--opened", "0", "--drain-number", "1", "--after-update", updFrom + "=" + updTo}
+	if len(w.reexecs) != 1 || !slices.Equal(w.reexecs[0].args, want) {
+		t.Fatalf("got %v, want %q", w.reexecs, want)
+	}
+
+	resumed := newUpdateWorld(t)
+	resumed.useRelease(updTo)
+	resumed.recordTerminal(t)
+	standInHarness(t, true, wallInit+wallResult)
+	resumed.liveDrain(t, 0)
+	var out, errb strings.Builder
+	if code := Run(resumeArgs("--max", "5", "--pace=30/10", "--sub-agents", "2", "--fix-rounds=3"), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	o := resumed.terminal
+	if o.MaxLanes != 5 || o.Options.Pace == nil || *o.Options.Pace != "30/10" || o.Options.SubAgents == nil || *o.Options.SubAgents != "2" ||
+		o.Options.FixRounds == nil || *o.Options.FixRounds != "3" || !o.Resumed {
+		t.Fatalf("the resumed loop is handed cap %d and pace %v/%v/%v, resumed %v", o.MaxLanes, o.Options.Pace, o.Options.SubAgents, o.Options.FixRounds, o.Resumed)
 	}
 }

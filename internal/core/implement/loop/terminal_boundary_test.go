@@ -46,7 +46,7 @@ func TestTheBoundaryFallsBetweenLanesAndNeverInsideOne(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, w.said())
 	}
-	if res.Ended != DrainStoppedCap && res.Ended != DrainStoppedEmpty {
+	if res.Ended != TerminalCap && res.Ended != DrainStoppedEmpty {
 		t.Fatalf("ended %q\n%s", res.Ended, w.said())
 	}
 	got := *order
@@ -184,7 +184,7 @@ func TestMovedFallsAfterEachMoveAndBeforeItsBoundary(t *testing.T) {
 func TestARefusedFirstMoveIsNoMove(t *testing.T) {
 	w, o, order := boundaryWorld(t, "shape")
 	o.Moved = func() { *order = append(*order, "moved") }
-	o.Drain.Max = -1
+	o.Drain.InWork = 2
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err == nil {
 		t.Fatalf("the drain should refuse: %+v", res)
@@ -220,7 +220,7 @@ func lanesInProgress(t *testing.T, root string) []string {
 func TestNoBoundaryWhileARefusedStepLeavesItsLaneInProgress(t *testing.T) {
 	w, o, _ := boundaryWorld(t)
 	w.noReceipt = true
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.Drain.Skip, o.Drain.SkipReason = []string{secondIssue, thirdIssue}, "the one lane's alone"
 	w.guardSleeps(t, &o)
 	boundaries := 0

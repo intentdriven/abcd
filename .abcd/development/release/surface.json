@@ -1637,6 +1637,13 @@
           "hidden": true
         },
         {
+          "name": "drain-number",
+          "shorthand": "",
+          "type": "int",
+          "required": false,
+          "hidden": true
+        },
+        {
           "name": "drive",
           "shorthand": "",
           "type": "bool",
@@ -1684,6 +1691,13 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "opened",
+          "shorthand": "",
+          "type": "int",
+          "required": false,
+          "hidden": true
         },
         {
           "name": "pace",

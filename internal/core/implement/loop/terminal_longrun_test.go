@@ -33,7 +33,7 @@ func (w *terminalWorld) bounded(t *testing.T, d time.Duration) TerminalOptions {
 	w.clock.t = w.clock.t.Truncate(time.Second)
 	o := w.options(t)
 	o.Until = w.clock.t.Add(d)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	return o
 }
@@ -83,7 +83,7 @@ func TestAResetDaysAwayIsWaitedOutUnderABound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || w.launches(t) != 3 {
+	if res.Ended != TerminalCap || w.launches(t) != 3 {
 		t.Fatalf("the lane lands after the reset: %+v, %d launches\n%s", res, w.launches(t), w.said())
 	}
 	if got := slept(w.sleeps); got < 72*time.Hour-time.Minute || got > 73*time.Hour {
@@ -131,7 +131,7 @@ func TestALimitWithNoResetIsProbedOnACappedBackoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || probes != 30 {
+	if res.Ended != TerminalCap || probes != 30 {
 		t.Fatalf("the run goes on once a probe says so: %+v, %d probes\n%s", res, probes, w.said())
 	}
 	if w.launches(t) != 3 {
@@ -167,7 +167,7 @@ func TestAProbeThatNamesAResetWaitsForIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the lane lands after the reset: %+v, %d probes\n%s", res, probes, w.said())
 	}
 	if got := slept(w.sleeps); got < 48*time.Hour-time.Minute {
@@ -192,7 +192,7 @@ func TestAProbeThatGetsNoAnswerLeavesItToTheLane(t *testing.T) {
 		return false, &runner.Failure{Runner: runner.Claude, Reason: runner.ReasonFailed, Detail: "no answer"}
 	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the lane's own launch finds out: %+v %v, %d probes\n%s", res, err, probes, w.said())
 	}
 	if probes != terminalProbeMisses || w.launches(t) != 3 {
@@ -207,7 +207,7 @@ func TestWithNoBoundNoProbeRuns(t *testing.T) {
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated("limited", 60)...)...)
 	w.realWorktree()
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	probes := 0
 	o.Probe = func(context.Context, string, string) (bool, *runner.Failure) {
@@ -236,7 +236,7 @@ func TestAnImplausibleResetIsTreatedAsNone(t *testing.T) {
 	o := w.bounded(t, 30*24*time.Hour)
 	o.Probe = func(context.Context, string, string) (bool, *runner.Failure) { return true, nil }
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the run goes on: %+v %v\n%s", res, err, w.said())
 	}
 	if got := slept(w.sleeps); got > time.Hour {
@@ -250,7 +250,7 @@ func TestARateLimitedJudgeWaitsForTheReset(t *testing.T) {
 	w := newTerminalWorld(t, "limited")
 	w.resetIn(t, 3*time.Hour)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	w.onSleep = func(time.Duration) {
 		if n := w.launches(t); n != 1 {
@@ -261,7 +261,7 @@ func TestARateLimitedJudgeWaitsForTheReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the judge is asked again after the reset: %+v\n%s", res, w.said())
 	}
 	if got := slept(w.sleeps); got < 3*time.Hour-time.Minute || got > 4*time.Hour {
@@ -278,7 +278,7 @@ func TestAFarResetOnAJudgeWithNoBoundEndsAsALimit(t *testing.T) {
 	w := newTerminalWorld(t, "limited")
 	reset := w.resetIn(t, 72*time.Hour)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -306,7 +306,7 @@ func TestAFarResetOnAJudgeUnderABoundIsWaitedOut(t *testing.T) {
 		}
 	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the run goes on: %+v %v\n%s", res, err, w.said())
 	}
 	if got := slept(w.sleeps); got < 72*time.Hour-time.Minute {
@@ -451,7 +451,9 @@ func TestABoundEndsTheRunWithTheLaneSavedAndResumable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 1 {
+	// The lane taken up is not one this drive opened, so its cap of one counts
+	// the next lane it opens.
+	if res.Ended != TerminalCap || len(lanesDone(t, w.repo)) != 2 {
 		t.Fatalf("a later drive lands the lane: %+v\n%s", res, w.said())
 	}
 }
@@ -488,7 +490,7 @@ func TestAMachineAsleepCutsTheWaitAndRevivesTheClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the lane lands: %+v\n%s", res, w.said())
 	}
 	if w.clock.t.Before(reset) {
@@ -532,7 +534,7 @@ func TestAMachineAsleepCutsALongWaitToo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the lane lands: %+v\n%s", res, w.said())
 	}
 	if w.clock.t.Before(reset) {
@@ -548,7 +550,7 @@ func TestAPeerWhoTookALapsedIssueBacksTheLaneOff(t *testing.T) {
 	w.realWorktree()
 	w.resetIn(t, 30*time.Minute)
 	o := w.bounded(t, 30*24*time.Hour)
-	o.Drain.Max = 2
+	o.MaxLanes = 2
 	q := otherCopy(t, w.bare, quinnEmail)
 	took := ""
 	launchesAtWake := 0
@@ -847,7 +849,9 @@ func TestASilentAgentIsAHangWithRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 1 {
+	// The lane taken up is not one this drive opened, so its cap of one counts
+	// the next lane it opens.
+	if res.Ended != TerminalCap || len(lanesDone(t, w.repo)) != 2 {
 		t.Fatalf("the lane lands on the retry: %+v\n%s", res, w.said())
 	}
 	if _, err := os.Stat(filepath.Join(worktree, "half-done.txt")); err != nil {
@@ -984,7 +988,7 @@ func TestAJudgeThatRanAndAnsweredBadlyIsStillHeldBackUnderABound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || !strings.Contains(w.said(), "holding") {
+	if res.Ended != TerminalCap || !strings.Contains(w.said(), "holding") {
 		t.Fatalf("the issue is held back and the run goes on: %+v\n%s", res, w.said())
 	}
 }
@@ -1019,7 +1023,7 @@ func TestAPushToAPathNotYetThereWaitsUnderABound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a failed push is waited out: %v\n%s", err, w.said())
 	}
-	if res.Ended != DrainStoppedCap || waited < 2*time.Hour {
+	if res.Ended != TerminalCap || waited < 2*time.Hour {
 		t.Fatalf("the run carries on once the push goes through: %+v, waited %v\n%s", res, waited, w.said())
 	}
 
@@ -1054,7 +1058,7 @@ func poisonRun(t *testing.T, turn string, n int, probe func(*int) func(context.C
 	t.Helper()
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated(turn, n)...)...)
 	o := w.bounded(t, 30*24*time.Hour)
-	o.Drain.Max = 2
+	o.MaxLanes = 2
 	o.Runners.Timeout, o.Drain.JudgeTimeout = ordinaryLaunchLimit, ordinaryLaunchLimit
 	probes := 0
 	if probe != nil {
@@ -1329,13 +1333,13 @@ func TestAProbeAtTheProofHoldsToTheSettings(t *testing.T) {
 func TestWithNoBoundNothingIsCountedAgainstALane(t *testing.T) {
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated("crashes", terminalPoisonLaunches+1)...)...)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	st, _, _ := readDrain(w.repo.Root())
-	if res.Ended != DrainStoppedCap || len(st.HandBacks) != 0 {
+	if res.Ended != TerminalCap || len(st.HandBacks) != 0 {
 		t.Fatalf("the lane stays and lands: %+v %+v\n%s", res, st.HandBacks, w.said())
 	}
 }
@@ -1457,7 +1461,7 @@ func TestANamedResetIsAskedAboutAtALowRate(t *testing.T) {
 		}
 	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the lane lands after the reset: %+v %v\n%s", res, err, w.said())
 	}
 	if want := int(72*time.Hour/terminalNamedProbeEvery) - 1; probes < want-1 || probes > want+1 {
@@ -1486,7 +1490,7 @@ func TestAFalseLimitEndsAtTheFirstAnswer(t *testing.T) {
 		return true, nil
 	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the lane lands: %+v %v\n%s", res, err, w.said())
 	}
 	if got := slept(w.sleeps); got > 2*terminalNamedProbeEvery+time.Hour {
@@ -1502,7 +1506,7 @@ func TestAFarResetIsDoubtedSooner(t *testing.T) {
 	o := w.bounded(t, 30*24*time.Hour)
 	o.Probe = func(context.Context, string, string) (bool, *runner.Failure) { return true, nil }
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the lane lands: %+v %v\n%s", res, err, w.said())
 	}
 	if got := slept(w.sleeps); got > terminalFarResetFirstLook+time.Minute {
@@ -1530,7 +1534,7 @@ func TestAProbeThatSaysLittleLeavesTheNamedResetStanding(t *testing.T) {
 				}
 			}
 			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-			if err != nil || res.Ended != DrainStoppedCap {
+			if err != nil || res.Ended != TerminalCap {
 				t.Fatalf("the lane lands: %+v %v\n%s", res, err, w.said())
 			}
 			if got := slept(w.sleeps); got < 24*time.Hour-time.Minute {
@@ -1629,7 +1633,7 @@ func TestAnAgentsCallSaysItStartedAndStillRuns(t *testing.T) {
 func TestARunSaysWhenAnAgentStarts(t *testing.T) {
 	w := newTerminalWorld(t)
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 		t.Fatal(err)
 	}
@@ -1796,7 +1800,7 @@ func TestAKeptAwaitGoesBackUnderABound(t *testing.T) {
 func (w *terminalWorld) assertStallGoesBack(t *testing.T) {
 	t.Helper()
 	o := w.bounded(t, 30*24*time.Hour)
-	o.Drain.Max = 2
+	o.MaxLanes = 2
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -1841,7 +1845,7 @@ func TestWithNoBoundALaneThatCannotMoveStaysOnTheOutagesDeadline(t *testing.T) {
 		return &Await{Role: RoleAuditor, Brief: filepath.Join(c.RepoRoot, l.Brief), Receipt: filepath.Join(c.RepoRoot, RunRelDir, "receipt-held.json")}
 	})
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -1909,7 +1913,7 @@ func TestAStaleNetworkOutageIsProbedUnderABound(t *testing.T) {
 	o := w.bounded(t, 30*24*time.Hour)
 	o.Options.NetworkProbe = func() (bool, string) { return true, "origin answered" }
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the probe ends the outage and the lane lands: %+v %v\n%s", res, err, w.said())
 	}
 	if cur, _ := run.Outage().Current(); cur != nil {
@@ -1949,7 +1953,7 @@ func TestAStaleModelOutageIsClearedByAnAnsweredProbe(t *testing.T) {
 	probes := 0
 	o.Probe = probeAnswers(&probes)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap || probes == 0 {
+	if err != nil || res.Ended != TerminalCap || probes == 0 {
 		t.Fatalf("the probe ends the outage and the lane lands: %+v %v, %d probes\n%s", res, err, probes, w.said())
 	}
 }
@@ -2255,7 +2259,7 @@ func TestAGaveUpRecordIsClearedWhenItsProbesAnswer(t *testing.T) {
 	probes := 0
 	o.Probe = probeAnswers(&probes)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if err != nil || res.Ended != DrainStoppedCap {
+	if err != nil || res.Ended != TerminalCap {
 		t.Fatalf("the run goes on once the probes answer: %+v %v\n%s", res, err, w.said())
 	}
 	if cur, _ := run.Outage().Current(); cur != nil {

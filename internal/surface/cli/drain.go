@@ -38,7 +38,7 @@ type drainOutput struct {
 func newDrainCommand(asJSON *bool) *cobra.Command {
 	var dryRun, takeOver, drive, yes, noSelfUpdate bool
 	var profile string
-	var maxLanes, inWork int
+	var maxLanes, inWork, opened, drainNumber int
 	var pace, subAgents, fixRounds, judgement, skipReason, until, afterUpdate string
 	var skip, unskip, updateRefused []string
 	cmd := &cobra.Command{
@@ -99,8 +99,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"(a drive runs on a subscription alone, for now), when the judge is routed\n" +
 			"to opencode, when a role is pinned to the host, when a reviewer's model in the review set is\n" +
 			"one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an\n" +
-			"agent's own session. It shows the cap (eight unless --max says otherwise), an estimate\n" +
-			"of the agent runs, the runner and the route, and asks once; --yes is the scripted\n" +
+			"agent's own session. It shows its cap (none unless --max names one), an estimate\n" +
+			"of the agent runs (a lane's, with no cap), the drain it finds with when that began and\n" +
+			"last moved, the runner and the route, and asks once; --yes is the scripted\n" +
 			"answer, and with no terminal nothing else answers. A profile is a separate login and\n" +
 			"settings on this one account, not a boundary: a stage's shell reads what this account\n" +
 			"can. With one directory there it runs on that one. With several it refuses, naming them,\n" +
@@ -120,8 +121,14 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"whatever the case of the name: that change needs a person's own session. The driver's\n" +
 			"commit, merge and reset hooks, and any\n" +
 			"filter run inside those commands, get the stage's variables, while its network commands,\n" +
-			"its other filters and its forge calls keep the person's environment. It ends at the cap,\n" +
-			"when nothing is eligible, on a stop, or at its end time. With no --until that is seven\n" +
+			"its other filters and its forge calls keep the person's environment. --max <n> is the\n" +
+			"drive's own cap, the lanes it opens across every drain it works, and a drain the drive\n" +
+			"begins has none of its own: when a drain ends at a cap of its own (one begun by a\n" +
+			"session or an earlier release), or on an outage or origin, the drive says \"began drain\n" +
+			"<n> of this drive\" and begins the next itself, taking the ended drain's skip list as\n" +
+			"its state left it and copying that state under .abcd/.work.local/run/drains/ (the\n" +
+			"newest twenty are kept). It ends at its own cap, when nothing is eligible, on a stop,\n" +
+			"or at its end time. With no --until that is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
 			"day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and\n" +
@@ -147,7 +154,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"--dry-run`, then the live launch a drive proves itself with, before the binary is\n" +
 			"touched. Then it swaps the binary, keeps the previous one beside it as .abcd.previous,\n" +
 			"and starts itself again, asking nothing and going on from the drain's own state with\n" +
-			"the cap, pace and skips it holds, in one line naming both versions. A release that fails the checks or\n" +
+			"the skips it holds, the drive's --max, the lanes it has opened and the number of its\n" +
+			"drain, and the pace flags it was given for the drains it begins, in one line naming both versions. A release that fails the checks or\n" +
 			"the live launch is said once and is not taken again in this run, and the drive goes on\n" +
 			"with the one it has; a read-only run that fails is said once per reason and tried again\n" +
 			"at later checks; and a network fault, a rate limit or a timeout while fetching it, and a limit or an\n" +
@@ -341,6 +349,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd drain: --after-update is a drive's own, and this is no drive (nothing written)"}
 			case cmd.Flags().Changed("update-refused") && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --update-refused is a drive's own, and this is no drive (nothing written)"}
+			case (cmd.Flags().Changed(driveOpenedFlag[2:]) || cmd.Flags().Changed(driveDrainNumberFlag[2:])) && !drive:
+				return &exitError{Code: 2, Msg: "abcd drain: " + driveOpenedFlag + " and " + driveDrainNumberFlag + " are a drive's own, and this is no drive (nothing written)"}
 			case cmd.Flags().Changed("profile") && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --profile names what a drive runs on, and this is no drive; add --drive or leave it out (nothing written)"}
 			case cmd.Flags().Changed("profile") && profile == "":
@@ -356,7 +366,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			case drive:
 				f := driveFlags{yes: yes, maxLanes: maxLanes, takeOver: takeOver, profile: profile, noSelfUpdate: noSelfUpdate,
 					afterUpdate: afterUpdate, refused: updateRefused, self: driveSelfUpdateSteps.target(),
-					skips: drainSkips{skip: skip, reason: skipReason, unskip: unskip}}
+					skips:  drainSkips{skip: skip, reason: skipReason, unskip: unskip},
+					opened: opened, drainNumber: drainNumber,
+					seriesGiven: cmd.Flags().Changed(driveOpenedFlag[2:]) || cmd.Flags().Changed(driveDrainNumberFlag[2:])}
 				if err := driveResumeRefused(repoRoot, f); err != nil {
 					return err
 				}
@@ -409,20 +421,22 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login, until the cap, an empty ledger or a stop")
+	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, an empty ledger or a stop")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
 	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")
 	cmd.Flags().BoolVar(&noSelfUpdate, "no-self-update", false, "with --drive: take no new release of abcd during the run, and ask the release origin nothing")
 	cmd.Flags().StringVar(&afterUpdate, "after-update", "", "a drive's own, passed when it re-executes itself onto a release: <from>=<to>")
 	cmd.Flags().StringArrayVar(&updateRefused, "update-refused", nil, "a drive's own, passed when it goes back from a release that could not start")
-	for _, hidden := range []string{"after-update", "update-refused"} {
+	cmd.Flags().IntVar(&opened, driveOpenedFlag[2:], 0, "a drive's own, passed when it re-executes itself: the lanes it has opened")
+	cmd.Flags().IntVar(&drainNumber, driveDrainNumberFlag[2:], 0, "a drive's own, passed when it re-executes itself: the drain of the drive it goes on with")
+	for _, hidden := range []string{"after-update", "update-refused", driveOpenedFlag[2:], driveDrainNumberFlag[2:]} {
 		if err := cmd.Flags().MarkHidden(hidden); err != nil {
 			panic(err)
 		}
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show every open issue's disposition and the order a drain takes them; writes nothing")
-	cmd.Flags().IntVar(&maxLanes, "max", 0, "cap the lanes this drain opens; the default is all, and eight for a drive")
+	cmd.Flags().IntVar(&maxLanes, "max", 0, "cap the lanes this drain opens, or with --drive the lanes the drive opens across the drains it works; the default is all")
 	cmd.Flags().IntVar(&inWork, "in-work", 0, "the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)")
 	cmd.Flags().StringVar(&pace, "pace", "", "the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer")
 	cmd.Flags().StringVar(&subAgents, "sub-agents", "", "the ceiling on lanes and validators alive at once; wins over every configured layer")
