@@ -677,3 +677,63 @@ func TestALeftoverIsKeptWhenItsRunFolderIsALink(t *testing.T) {
 		t.Fatalf("the leftover behind the link was deleted: %v", err)
 	}
 }
+
+// A sizing that handed off every copy it names stays sized once its task's
+// review is drawn: the review was drawn from all of them.
+func TestASizingHandedOffWholeStaysSizedOnceTheReviewIsDrawn(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingSized || len(got[0].Handed) == 0 {
+		t.Fatalf("SizeRepeats = %+v, %v", got, err)
+	}
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = proc.WriteState(reviewAskRel(rec.RunID, "feature-a", "asked.json"), []byte("{}\n"))
+	proc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(again) != 1 || again[0].State != SizingSized || len(again[0].Handed) != 0 || strings.Contains(again[0].Note, "review") {
+		t.Fatalf("SizeRepeats once the review of a whole sizing is drawn = %+v, %v; want it sized as recorded, nothing more handed off", again, err)
+	}
+}
+
+// A run whose record is keyed on another repository's root commit than its
+// lab's is not sized: its clones would be made and deleted in another
+// repository's clone store.
+func TestARunKeyedOnAnotherRootCommitIsNotSized(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	path := filepath.Join(runDir(home, m, rec.RunID), "run.json")
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := `"root_sha": "` + rec.RootSHA + `"`
+	if strings.Count(string(raw), named) != 1 {
+		t.Fatalf("the run's record does not name its root commit once: %s", raw)
+	}
+	other := strings.Replace(string(raw), named, `"root_sha": "`+strings.Repeat("9", len(rec.RootSHA))+`"`, 1)
+	if other == string(raw) {
+		t.Fatalf("the run's record names no root_sha to replace: %s", raw)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(other), fi.Mode().Perm()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err == nil || !strings.Contains(err.Error(), "root commit") {
+		t.Fatalf("SizeRepeats of a run keyed on another root commit = %+v, %v; want it refused", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir(home, m, rec.RunID), "sizing", "feature-a.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a run keyed on another root commit was sized: %v", err)
+	}
+}

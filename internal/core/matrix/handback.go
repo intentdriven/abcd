@@ -735,10 +735,15 @@ func (sz *sizer) recorded(task Task) (TaskSizing, bool, error) {
 			return TaskSizing{Run: run, Task: task.ID}, true, fmt.Errorf("task %s's sizing record does not read as its own", task.ID)
 		}
 	}
-	// A review drawn since the sizing was recorded was drawn from the copies
-	// there were, once: a copy handed off past it would be built and scored
-	// and never reviewed. The record is kept, as every record is, and the
-	// rest of its copies are never handed off.
+	// A review drawn while the sizing still had copies to hand off was drawn
+	// from the copies there were, once: a copy handed off past it would be
+	// built and scored and never reviewed. The record is kept, as every
+	// record is, and the rest of its copies are never handed off. A sizing
+	// that handed off every copy it names was reviewed whole, and stays sized.
+	if !sz.unhanded(task, s) {
+		s, err = sz.handOff(task, s, true)
+		return s, true, err
+	}
 	if _, err := sz.proc.ReadState(reviewAskRel(run, task.ID, "asked.json")); err == nil {
 		s.State = SizingNotSized
 		s.Note = "the review of " + task.ID + " was drawn before every copy its sizing names was handed off, and a review is drawn once, " +
@@ -749,6 +754,22 @@ func (sz *sizer) recorded(task Task) (TaskSizing, bool, error) {
 	}
 	s, err = sz.handOff(task, s, true)
 	return s, true, err
+}
+
+// unhanded reports whether sizing s names a copy of task past the pilot that
+// has neither a hand-off nor a trial.
+func (sz *sizer) unhanded(task Task, s TaskSizing) bool {
+	for _, c := range s.Cells {
+		for r := sz.d.Repeats.Pilot + 1; r <= c.Repeats && r <= MaxRepeats; r++ {
+			key := TrialKey{Task: task.ID, Cell: c.Cell, Repeat: r}
+			_, handed := sz.byKey[key]
+			_, tried := sz.tried[key]
+			if !handed && !tried {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // task sizes task, which has no sizing recorded.
