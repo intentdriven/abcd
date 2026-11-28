@@ -778,3 +778,48 @@ func TestAssetsReadEachStartTagAsThePageDoes(t *testing.T) {
 		})
 	}
 }
+
+// TestAssetsAllowOnlyTextInTitleAndDesc pins that a drawing's <title> and
+// <desc> carry text alone: a child element inside either is refused at the
+// asset, naming the asset and the element, and the text-only twin is inlined
+// and read back by the page's reader.
+func TestAssetsAllowOnlyTextInTitleAndDesc(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, bad, says, twin string }{
+		{"a child element in title",
+			`<svg ` + ns + `><title>A <rect width="2" height="2"/></title><rect width="2" height="2"/></svg>`, "rect",
+			`<svg ` + ns + `><title>A drawing</title><rect width="2" height="2"/></svg>`},
+		{"a child element in desc",
+			`<svg ` + ns + `><desc><g><path d="M0 0"/></g></desc><rect width="2" height="2"/></svg>`, "g",
+			`<svg ` + ns + `><desc>Described</desc><rect width="2" height="2"/></svg>`},
+		{"a nested child under title",
+			`<svg ` + ns + `><g><title><tspan>x</tspan></title></g></svg>`, "tspan",
+			`<svg ` + ns + `><g><title>x</title></g></svg>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.bad})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing with a child element in its title or desc was inlined:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, "<"+tc.says+">") {
+				t.Errorf("the refusal names neither the asset nor <%s>: %v", tc.says, err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.twin})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the text-only twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the text-only twin: %v\n%s", err, out)
+			}
+		})
+	}
+}

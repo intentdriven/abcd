@@ -445,6 +445,9 @@ func checkInlinableSVG(svg, rel string) error {
 	dec.Strict = true
 	dec.Entity = map[string]string{}
 	sawRoot := false
+	// open is the stack of elements the walk is inside, so a start tag is
+	// judged against its parent.
+	var open []string
 	for {
 		// Bracketing the token, as rootStartTag does, gives its raw bytes: the
 		// decoder normalises a start tag's spelling and a reference in text away,
@@ -484,8 +487,17 @@ func checkInlinableSVG(svg, rel string) error {
 			// `<!DOCTYPE … [<!ENTITY x SYSTEM "file:///etc/passwd">]>` is the
 			// classic external-entity read, and no drawing has a doctype.
 			return bad("carries a document-type declaration")
+		case xml.EndElement:
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
 		case xml.StartElement:
 			name := t.Name.Local
+			// A <title> or <desc> carries text alone.
+			if n := len(open); n > 0 && (open[n-1] == "title" || open[n-1] == "desc") {
+				return bad("puts <%s> inside <%s>; a drawing's title and desc carry text alone", clip(name), open[n-1])
+			}
+			open = append(open, name)
 			if !svgElements[name] {
 				return bad("uses <%s>, which is not one of the drawing elements", name)
 			}
