@@ -255,8 +255,9 @@ old off switches kept, the cache figure not read).
   escape but abcd's own colours and the links it admits; and the badge
   colours, the text mode, the theme and the links switch are refused by name
   when the repository's file sets them; **given** a repository name, branch
-  name, worktree name, run-index intent or lane id, payload effort level or
-  pull-request state carrying an escape, a C1 control, a bidirectional control
+  name, worktree name, run-index intent or lane id, payload model name or
+  effort level, or pull-request state carrying an escape, a C1 control, a
+  bidirectional control
   or a hidden rune, **then** each is stripped of hidden runes and then
   sanitised before its part is built and before any cut, a pull-request state
   that is not one of its six words is dropped, and the coloured row still
