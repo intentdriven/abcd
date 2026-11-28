@@ -760,6 +760,10 @@ func TestAssetsReadEachStartTagAsThePageDoes(t *testing.T) {
 			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.says) {
 				t.Errorf("the refusal names neither the asset nor %s: %v", tc.says, err)
 			}
+			if want := "sets xlink:src on <use>, which is refused: the only prefixed pointing attribute a drawing carries is xlink:href"; tc.says == "xlink:src" &&
+				(err == nil || !strings.Contains(err.Error(), want)) {
+				t.Errorf("the refusal does not say %q: %v", want, err)
+			}
 			if tc.pageRefuses {
 				if _, err := parseHTML("index.html", page(hideRootDrawing(stripRootSize(tc.bad)))); err == nil {
 					t.Errorf("the page's reader accepts the verbatim spelling, so this case proves nothing")

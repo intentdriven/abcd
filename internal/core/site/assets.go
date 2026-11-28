@@ -211,11 +211,11 @@ func checkRawStartTag(raw string, bad func(string, ...any) error) error {
 					clip(attr), element)
 			}
 		}
-		if prefix, rest, prefixed := strings.Cut(attr, ":"); prefixed && attr != "xlink:href" {
+		if _, rest, prefixed := strings.Cut(attr, ":"); prefixed && attr != "xlink:href" {
 			for _, part := range strings.Split(rest, ":") {
 				if l := asciiLower(part); l == "href" || l == "src" {
-					return bad("points with %s on <%s>; the check settles a pointing attribute on its local name, so the only prefixed one a drawing carries is xlink:href, not one under %s:",
-						clip(attr), element, clip(prefix))
+					return bad("sets %s on <%s>, which is refused: the only prefixed pointing attribute a drawing carries is xlink:href",
+						clip(attr), element)
 				}
 			}
 		}
