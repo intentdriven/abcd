@@ -31,9 +31,16 @@ package matrix
 //     start; it is waited for, within serverReadyWait, until its address
 //     answers, and a server that ends first, or never answers, is the run's
 //     error and never a copy's failure. Its readiness is asked of its address
-//     on this machine alone, through no proxy and following no redirect.
+//     on this machine alone, through no proxy and following no redirect, and
+//     counts only while the started command still runs, through a short
+//     settling time after it first answers. A later copy of the cell runs only
+//     while that server still runs.
+//   - What the server writes on its error stream is kept, its tail bounded,
+//     and a start that fails says it, sealed by the repository's secret
+//     scanner and made inert for a terminal.
 //   - A process that leaves the group by setsid is out of every kill's reach,
-//     as a hidden test's is (dcn-2611251934117439).
+//     as a hidden test's is (dcn-2611251934117439), so a command that
+//     daemonises is not one abcd can stop.
 
 import (
 	"context"
@@ -45,6 +52,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,7 +60,9 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/procgroup"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // serverGrace bounds the wait for a stopped server's group to end, and for
@@ -65,6 +75,40 @@ const serverReadyWait = 10 * time.Minute
 
 // serverPoll is the pause between two asks of a starting server's address.
 const serverPoll = 200 * time.Millisecond
+
+// serverSettle is how long a started server must go on running once its
+// address first answers before it is taken as ready.
+const serverSettle = 2 * time.Second
+
+// maxServerWords bounds the tail of the server's error stream kept, and what
+// of it a refusal says.
+const (
+	maxServerWords = 16 << 10
+	maxServerSaid  = 1 << 10
+)
+
+// tailBuffer keeps the last limit bytes written to it.
+type tailBuffer struct {
+	mu    sync.Mutex
+	limit int
+	buf   []byte
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf = append(b.buf, p...)
+	if over := len(b.buf) - b.limit; over > 0 {
+		b.buf = append(b.buf[:0], b.buf[over:]...)
+	}
+	return len(p), nil
+}
+
+func (b *tailBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return string(b.buf)
+}
 
 // serverShell runs serverScript; it is the system's own shell on every system
 // abcd targets.
@@ -87,12 +131,14 @@ const LoadCapEnv = "ABCD_MATRIX_LOAD_CAP"
 
 // serverSpec is how one cell's server is started: the command the person's
 // machine layer names, the base URL it answers at ("" for a server no
-// address is asked of), what its environment adds, and its working folder.
+// address is asked of), what its environment adds, its working folder, and
+// the checkout whose secret scanner seals what it writes.
 type serverSpec struct {
-	argv []string
-	base string
-	env  []string
-	dir  string
+	argv     []string
+	base     string
+	env      []string
+	dir      string
+	scanRoot string
 }
 
 // localServer is the launch's one local inference server. The zero value
@@ -106,6 +152,8 @@ type localServer struct {
 	// ends the group.
 	alive *os.File
 	done  chan struct{}
+	// words is the tail of what the server wrote on its error stream.
+	words *tailBuffer
 }
 
 // start starts spec as the server for cell, leading its own process group,
@@ -147,6 +195,11 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 	cmd.Dir = spec.dir
 	cmd.Env = append(os.Environ(), spec.env...)
 	cmd.ExtraFiles = []*os.File{lr}
+	words := &tailBuffer{limit: maxServerWords}
+	cmd.Stderr = words
+	// A process that left the group holding the error stream cannot keep
+	// the server's end from being seen.
+	cmd.WaitDelay = serverGrace
 	procgroup.Lead(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = lr.Close()
@@ -160,15 +213,34 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 		_ = cmd.Wait()
 		close(done)
 	}()
-	s.cmd, s.cell, s.base, s.alive, s.done = cmd, cell, spec.base, alive, done
+	s.cmd, s.cell, s.base, s.alive, s.done, s.words = cmd, cell, spec.base, alive, done, words
 	s.mu.Unlock()
 	if spec.base == "" {
 		return nil
 	}
 	if err := awaitServer(ctx, done, spec.base); err != nil {
+		if ended(done, 0) {
+			if said := serverSaid(spec.scanRoot, words.String()); said != "" {
+				err = fmt.Errorf("%w; it wrote: %s", err, said)
+			}
+		}
 		return errors.Join(fmt.Errorf("the local server for cell %s: %w", cell, err), s.stop())
 	}
 	return nil
+}
+
+// serverSaid is the last of what a server wrote on its error stream made fit
+// to show: sealed by scanRoot's secret scanner (described, never echoed,
+// where the scanner cannot run), on one line, bounded.
+func serverSaid(scanRoot, words string) string {
+	words = strings.TrimSpace(strings.ToValidUTF8(words, "?"))
+	if words == "" {
+		return ""
+	}
+	if len(words) > maxServerSaid {
+		words = words[len(words)-maxServerSaid:]
+	}
+	return clipTo(termsafe.SanitizeLine(scanner.RedactRefusal(scanRoot, words)), maxServerSaid)
 }
 
 // serving names the cell the running server serves, "" when none runs.
@@ -233,7 +305,7 @@ func (s *localServer) runningLocked() bool {
 }
 
 func (s *localServer) clearLocked() {
-	s.cmd, s.cell, s.base, s.alive, s.done = nil, "", "", nil, nil
+	s.cmd, s.cell, s.base, s.alive, s.done, s.words = nil, "", "", nil, nil, nil
 }
 
 // ended reports whether done closes within wait.
@@ -293,6 +365,9 @@ var readyClient = &http.Client{
 	},
 }
 
+// errServerEnded is a started server that ended before it was ready.
+var errServerEnded = errors.New("it ended before it answered at its address")
+
 // awaitServer waits, within serverReadyWait, until the server at base answers
 // its model listing with any status but a server error, which a runtime
 // answers while it loads its model. A server that ends first, or ctx ending,
@@ -306,16 +381,31 @@ func awaitServer(ctx context.Context, done <-chan struct{}, base string) error {
 		if err != nil {
 			return err
 		}
+		if ended(done, 0) {
+			return errServerEnded
+		}
 		if resp, err := readyClient.Do(req); err == nil {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 			_ = resp.Body.Close()
 			if resp.StatusCode < http.StatusInternalServerError {
+				// The answer is the started server's only while it runs,
+				// and it must go on running a while after.
+				select {
+				case <-done:
+					return errServerEnded
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(serverSettle):
+				}
+				if ended(done, 0) {
+					return errServerEnded
+				}
 				return nil
 			}
 		}
 		select {
 		case <-done:
-			return errors.New("it ended before it answered at its address")
+			return errServerEnded
 		case <-ctx.Done():
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				return fmt.Errorf("it did not answer at its address within %s", serverReadyWait)
@@ -334,10 +424,16 @@ func awaitServer(ctx context.Context, done <-chan struct{}, base string) error {
 // whatever the person runs, so the cells still load one local model at a
 // time.
 type localSlot struct {
-	mu      sync.Mutex
-	server  localServer
-	cell    string
+	mu     sync.Mutex
+	server localServer
+	cell   string
+	// served says a server was started for cell, which its later copies
+	// need running.
+	served  bool
 	running int
+	// stopErr is a server's stop that failed: the slot is held by it, so no
+	// other server starts beside what is left of that one.
+	stopErr error
 	// left is each local cell's copies the launch has yet to end.
 	left    map[string]int
 	changed chan struct{}
@@ -359,12 +455,19 @@ func newLocalSlot(loadCap *int, cores int, pins []CellPin, spec func(CellPin) (*
 	return l
 }
 
+// errSlotStopped is an acquire that started nothing because the launch had
+// stopped while it waited.
+var errSlotStopped = errors.New("the launch stopped before the copy's turn came")
+
 // acquire holds the slot for one copy of pin's cell, starting the cell's
 // server where none serves it, and returns the release the copy calls once it
 // has ended. A cell that is not local holds nothing. It waits while another
 // cell's copies run, and refuses, starting nothing, a run that consented to
-// no load cap or one not below this machine's cores.
-func (l *localSlot) acquire(ctx context.Context, pin CellPin) (func() error, error) {
+// no load cap or one not below this machine's cores, a copy of a cell whose
+// server has ended, and every copy once a server's stop has failed. stopped,
+// where it is not nil, is asked before a server is started: one that reports
+// the launch stopped makes acquire return errSlotStopped, starting nothing.
+func (l *localSlot) acquire(ctx context.Context, pin CellPin, stopped func() bool) (func() error, error) {
 	if pin.Source != SourceLocal {
 		return func() error { return nil }, nil
 	}
@@ -379,16 +482,30 @@ func (l *localSlot) acquire(ctx context.Context, pin CellPin) (func() error, err
 	for {
 		l.mu.Lock()
 		switch {
+		case l.stopErr != nil:
+			err := l.stopErr
+			l.mu.Unlock()
+			return nil, fmt.Errorf("an earlier local server could not be stopped, so no other local cell's copy runs: %w", err)
 		case l.cell == pin.Cell:
+			if l.served && l.server.serving() != pin.Cell {
+				l.mu.Unlock()
+				return nil, fmt.Errorf("the local server for cell %s ended while the cell's copies ran, "+
+					"so no further copy of it runs", pin.Cell)
+			}
 			l.running++
 			l.mu.Unlock()
 			return l.releaser(pin.Cell), nil
 		case l.cell == "":
-			if err := l.startLocked(ctx, pin); err != nil {
+			if stopped != nil && stopped() {
+				l.mu.Unlock()
+				return nil, errSlotStopped
+			}
+			served, err := l.startLocked(ctx, pin)
+			if err != nil {
 				l.mu.Unlock()
 				return nil, err
 			}
-			l.cell, l.running = pin.Cell, 1
+			l.cell, l.served, l.running = pin.Cell, served, 1
 			l.mu.Unlock()
 			return l.releaser(pin.Cell), nil
 		case l.running == 0:
@@ -410,23 +527,29 @@ func (l *localSlot) acquire(ctx context.Context, pin CellPin) (func() error, err
 	}
 }
 
-// startLocked starts pin's cell's server, where the machine names one. The
-// caller holds l.mu.
-func (l *localSlot) startLocked(ctx context.Context, pin CellPin) error {
+// startLocked starts pin's cell's server, where the machine names one, and
+// reports whether it started one. The caller holds l.mu.
+func (l *localSlot) startLocked(ctx context.Context, pin CellPin) (bool, error) {
 	spec, err := l.spec(pin)
 	if err != nil || spec == nil {
-		return err
+		return false, err
 	}
-	spec.env = append(spec.env, LoadCapEnv+"="+strconv.Itoa(*l.loadCap))
-	return l.server.start(ctx, pin.Cell, *spec)
+	run := *spec
+	run.env = append(slices.Clone(spec.env), LoadCapEnv+"="+strconv.Itoa(*l.loadCap))
+	return true, l.server.start(ctx, pin.Cell, run)
 }
 
-// stopLocked stops the server and frees the slot. The caller holds l.mu.
+// stopLocked stops the server and frees the slot; a stop that fails holds
+// the slot instead (stopErr). The caller holds l.mu.
 func (l *localSlot) stopLocked() error {
-	err := l.server.stop()
-	l.cell, l.running = "", 0
+	if err := l.server.stop(); err != nil {
+		l.stopErr = err
+		l.broadcastLocked()
+		return err
+	}
+	l.cell, l.served, l.running = "", false, 0
 	l.broadcastLocked()
-	return err
+	return nil
 }
 
 func (l *localSlot) broadcastLocked() {

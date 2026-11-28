@@ -433,7 +433,8 @@ rather than skipped:
   account's home, with `ABCD_MATRIX_LOAD_CAP` set to the run's consented core
   cap, waits up to ten minutes for the block's model listing to answer with
   anything but a server error, and stops it, as one process group, when the
-  cell's copies end. It is a command abcd executes, so like the rest of the
+  cell's copies end. The command keeps the server in its own foreground: one
+  that daemonises leaves that process group, out of reach of the stop. It is a command abcd executes, so like the rest of the
   `runner` namespace it is read from `~/.abcd.noindex/config.json` alone and
   refused in `.abcd/config.json`, and a run's declaration cannot name one
   (`internal/core/runner/config.go`, `internal/core/matrix/localserver.go`).

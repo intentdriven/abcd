@@ -297,7 +297,7 @@ func personsServer(repoRoot, home string) func(CellPin) (*serverSpec, error) {
 		if !ok {
 			return nil, nil
 		}
-		return &serverSpec{argv: ls.Command, base: ls.BaseURL, dir: home}, nil
+		return &serverSpec{argv: ls.Command, base: ls.BaseURL, dir: home, scanRoot: repoRoot}, nil
 	}
 }
 
@@ -567,6 +567,9 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		l.configure = cells(rec, d)
 	}
 	checked := map[string]bool{}
+	// Each local cell's server is read once, before any copy runs, and the
+	// launch starts what it read then.
+	specs := map[string]*serverSpec{}
 	for _, p := range picks {
 		if checked[p.pin.Cell] {
 			continue
@@ -574,9 +577,11 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if _, err := l.configure(p.pin); err != nil {
 			return LaunchResult{}, err
 		}
-		if _, err := l.serverFor(p.pin); err != nil {
+		spec, err := l.serverFor(p.pin)
+		if err != nil {
 			return LaunchResult{}, fmt.Errorf("cell %s's local server cannot be read: %w", p.pin.Cell, err)
 		}
+		specs[p.pin.Cell] = spec
 		checked[p.pin.Cell] = true
 	}
 	// A local cell's copies are made together, so its server is started
@@ -590,7 +595,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if cores == 0 {
 		cores = currentMachine().Cores
 	}
-	slot := newLocalSlot(rec.LoadCap, cores, pins, l.serverFor)
+	slot := newLocalSlot(rec.LoadCap, cores, pins, func(pin CellPin) (*serverSpec, error) { return specs[pin.Cell], nil })
 	defer func() {
 		if err := slot.close(); err != nil {
 			retErr = errors.Join(retErr, fmt.Errorf("the local server could not be stopped: %w", err))
@@ -619,6 +624,11 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		defer mu.Unlock()
 		runErr = errors.Join(runErr, err)
 	}
+	stopped := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return runErr != nil
+	}
 	for i, p := range picks {
 		select {
 		case slots <- struct{}{}:
@@ -627,10 +637,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if ctx.Err() != nil {
 			break
 		}
-		mu.Lock()
-		stopped := runErr != nil
-		mu.Unlock()
-		if stopped {
+		if stopped() {
 			<-slots
 			break
 		}
@@ -646,13 +653,23 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		}
 		// A local cell's copy waits here while another local cell's copies
 		// run, and starts its cell's server where none serves it.
-		release, err := slot.acquire(ctx, p.pin)
+		release, err := slot.acquire(ctx, p.pin, stopped)
 		if err != nil {
 			<-slots
 			budget.settle(p.h.Key, p.pin, need, nil, false)
-			if ctx.Err() == nil {
+			if ctx.Err() == nil && !errors.Is(err, errSlotStopped) {
 				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
 			}
+			break
+		}
+		// The wait for the slot can be long: a run error raised meanwhile
+		// stops the launch before this copy runs.
+		if stopped() || ctx.Err() != nil {
+			if rerr := release(); rerr != nil {
+				fail(fmt.Errorf("the local server could not be stopped: %w", rerr))
+			}
+			<-slots
+			budget.settle(p.h.Key, p.pin, need, nil, false)
 			break
 		}
 		wg.Add(1)
@@ -660,6 +677,11 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			defer wg.Done()
 			defer func() { <-slots }()
 			lc, spent, took, err := l.one(ctx, rec, p)
+			// The copy's error is the run's before the slot is given up, so
+			// no copy waiting for the slot runs after it.
+			if err != nil {
+				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
+			}
 			if rerr := release(); rerr != nil {
 				fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
 			}
@@ -668,9 +690,6 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			results[i] = &lc
 			claimed = claimed || took
 			mu.Unlock()
-			if err != nil {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
 		}()
 	}
 	wg.Wait()

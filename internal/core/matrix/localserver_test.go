@@ -305,7 +305,7 @@ func TestNoLocalServerStartsWithoutTheConsentedLoadCap(t *testing.T) {
 	}
 	for name, cap := range map[string]*int{"no cap": nil, "a cap at the cores": ptr(8)} {
 		slot := newLocalSlot(cap, 8, []CellPin{pin}, spec)
-		if _, err := slot.acquire(context.Background(), pin); err == nil || !strings.Contains(err.Error(), "load cap") {
+		if _, err := slot.acquire(context.Background(), pin, nil); err == nil || !strings.Contains(err.Error(), "load cap") {
 			t.Errorf("%s: the slot is refused naming the load cap: %v", name, err)
 		}
 		if asked != 0 || slot.server.serving() != "" {
@@ -314,7 +314,7 @@ func TestNoLocalServerStartsWithoutTheConsentedLoadCap(t *testing.T) {
 	}
 	slot := newLocalSlot(ptr(3), 8, []CellPin{pin}, spec)
 	t.Cleanup(func() { _ = slot.close() })
-	release, err := slot.acquire(context.Background(), pin)
+	release, err := slot.acquire(context.Background(), pin, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,10 +409,9 @@ func TestLocalCellsAreServedByOneServerAtATime(t *testing.T) {
 	if f.peak != 2 {
 		t.Errorf("a cell's two copies run together beside its one server: peak %d", f.peak)
 	}
-	if servers["local-a"] != 2 || servers["local-b"] != 2 {
-		// Each cell's server is read once when the launch checks its cells,
-		// and once when it starts.
-		t.Errorf("each cell's server is started once: %v", servers)
+	if servers["local-a"] != 1 || servers["local-b"] != 1 {
+		// Each cell's server is read once, before any copy runs.
+		t.Errorf("each cell's server is read once: %v", servers)
 	}
 	for _, cell := range []string{"local-a", "local-b"} {
 		if !gone(serverPid(t, filepath.Join(pids, cell))) {
@@ -543,5 +542,162 @@ func TestTheLocalServerCommandComesOnlyFromThePersonsMachineLayer(t *testing.T) 
 	}
 	if spec, err := personsServer(repo, home)(CellPin{Cell: "local-b", Source: SourceLocal, Model: "local/devstral"}); err != nil || spec != nil {
 		t.Fatalf("a model with no server names none: %+v %v", spec, err)
+	}
+}
+
+// TestALocalServerStartReportsItsOwnOutcome: start's answer is the started
+// command's own.
+func TestALocalServerStartReportsItsOwnOutcome(t *testing.T) {
+	addr := freeAddr(t)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		mux := http.NewServeMux()
+		mux.HandleFunc("/v1/models", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"data":[]}`)) })
+		srv := &http.Server{Addr: addr, Handler: mux}
+		t.Cleanup(func() { _ = srv.Close() })
+		_ = srv.ListenAndServe()
+	}()
+	var s localServer
+	t.Cleanup(func() { _ = s.stop() })
+	err := s.start(context.Background(), "local-a", serverSpec{argv: []string{"/bin/sh", "-c", "sleep 1; exit 1"}, base: "http://" + addr + "/v1"})
+	if err == nil || !strings.Contains(err.Error(), "ended before it answered") {
+		t.Fatalf("start = %v", err)
+	}
+}
+
+// TestARunErrorInOneLocalCellStartsNothingForTheNext: a copy of one local
+// cell that ends the launch with the run's error leaves the next local cell's
+// copy unlaunched and its server unstarted.
+func TestARunErrorInOneLocalCellStartsNothingForTheNext(t *testing.T) {
+	r, home, m, rec := localLab(t, 2)
+	for _, cell := range []string{"local-a", "local-b"} {
+		awaitRunner(t, r, home, m, rec, TrialKey{Task: "feature-a", Cell: cell, Repeat: 1}, KindCode)
+	}
+	pids := t.TempDir()
+	l := testLauncher(r, home, m, nil)
+	l.server = func(pin CellPin) (*serverSpec, error) {
+		return &serverSpec{argv: []string{"/bin/sh", "-c", `echo $$ > "$1"; exec sleep 300`, "server", filepath.Join(pids, pin.Cell)}}, nil
+	}
+	var mu sync.Mutex
+	var dispatched []string
+	l.configure = func(pin CellPin) (cellDispatch, error) {
+		return func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
+			mu.Lock()
+			dispatched = append(dispatched, pin.Cell)
+			mu.Unlock()
+			// The launch reaches the next cell's copy while this one runs.
+			time.Sleep(300 * time.Millisecond)
+			return runner.Outcome{}, errors.New("the runner refused the dispatch whole")
+		}, nil
+	}
+	if _, err := l.launch(context.Background(), rec.RunID, nil, nil); err == nil {
+		t.Fatal("a run error ends the launch with it")
+	}
+	if strings.Join(dispatched, " ") != "local-a" {
+		t.Fatalf("copies launched after the run's error: %v", dispatched)
+	}
+	if _, err := os.Stat(filepath.Join(pids, "local-b")); err == nil {
+		t.Fatal("the next cell's server started after the run's error")
+	}
+	if h := handOffNow(t, r, m, rec, TrialKey{Task: "feature-a", Cell: "local-b", Repeat: 1}); h.State != HandOffAwaitingRunner {
+		t.Fatalf("the next cell's copy still waits for its runner: %+v", h)
+	}
+}
+
+// TestALocalServerThatCannotBeStoppedHoldsTheSlot: once a server's stop
+// fails, no other cell's server starts and no copy runs.
+func TestALocalServerThatCannotBeStoppedHoldsTheSlot(t *testing.T) {
+	a := CellPin{Cell: "local-a", Role: RoleBuilder, Source: SourceLocal, Model: "local/qwen"}
+	b := CellPin{Cell: "local-b", Role: RoleBuilder, Source: SourceLocal, Model: "local/devstral"}
+	pids := t.TempDir()
+	spec := func(pin CellPin) (*serverSpec, error) {
+		return &serverSpec{argv: []string{"/bin/sh", "-c", `echo $$ > "$1"; exec sleep 300`, "server", filepath.Join(pids, pin.Cell)}}, nil
+	}
+	slot := newLocalSlot(ptr(1), 8, []CellPin{a, b}, spec)
+	t.Cleanup(func() { _ = slot.close() })
+	release, err := slot.acquire(context.Background(), a, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverPid(t, filepath.Join(pids, "local-a"))
+	// Something answers where the server was, so its stop reports a failure.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	slot.mu.Lock()
+	slot.server.mu.Lock()
+	slot.server.base = "http://" + l.Addr().String() + "/v1"
+	slot.server.mu.Unlock()
+	slot.mu.Unlock()
+	if err := release(); err == nil {
+		t.Fatal("the stop's failure is reported")
+	}
+	for _, pin := range []CellPin{b, a} {
+		if _, err := slot.acquire(context.Background(), pin, nil); err == nil {
+			t.Fatalf("cell %s took the slot after a failed stop", pin.Cell)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(pids, "local-b")); err == nil {
+		t.Fatal("another server started after a failed stop")
+	}
+}
+
+// TestALocalCellsCopiesRunOnlyBesideItsServer: a later copy of the cell the
+// slot serves is refused once that cell's server has ended, and nothing is
+// started in its place; a cell with no server command is held as before.
+func TestALocalCellsCopiesRunOnlyBesideItsServer(t *testing.T) {
+	a := CellPin{Cell: "local-a", Role: RoleBuilder, Source: SourceLocal, Model: "local/qwen"}
+	pids := t.TempDir()
+	starts := 0
+	spec := func(pin CellPin) (*serverSpec, error) {
+		starts++
+		return &serverSpec{argv: []string{"/bin/sh", "-c", `echo $$ > "$1"; exec sleep 300`, "server", filepath.Join(pids, pin.Cell)}}, nil
+	}
+	slot := newLocalSlot(ptr(1), 8, []CellPin{a, a, a}, spec)
+	t.Cleanup(func() { _ = slot.close() })
+	if _, err := slot.acquire(context.Background(), a, nil); err != nil {
+		t.Fatal(err)
+	}
+	pid := serverPid(t, filepath.Join(pids, "local-a"))
+	if _, err := slot.acquire(context.Background(), a, nil); err != nil {
+		t.Fatalf("a second copy runs beside the running server: %v", err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for slot.server.serving() != "" && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := slot.acquire(context.Background(), a, nil); err == nil || !strings.Contains(err.Error(), "local-a") {
+		t.Fatalf("a copy runs with its cell's server ended: %v", err)
+	}
+	if starts != 1 {
+		t.Fatalf("a server was started in the ended one's place: %d starts", starts)
+	}
+
+	none := newLocalSlot(ptr(1), 8, []CellPin{a, a}, func(CellPin) (*serverSpec, error) { return nil, nil })
+	for i := 0; i < 2; i++ {
+		if _, err := none.acquire(context.Background(), a, nil); err != nil {
+			t.Fatalf("a cell with no server command is held: %v", err)
+		}
+	}
+}
+
+// TestALocalServersStartFailureSaysWhy: what the server wrote on its error
+// stream before it ended is in the refusal, made inert and bounded.
+func TestALocalServersStartFailureSaysWhy(t *testing.T) {
+	var s localServer
+	t.Cleanup(func() { _ = s.stop() })
+	addr := freeAddr(t)
+	script := `printf 'error: cannot load model file \033[31mqwen.gguf\033[0m\n' >&2; head -c 20000 /dev/zero | tr '\0' x >&2; printf '\nlast line\n' >&2; exit 1`
+	err := s.start(context.Background(), "local-a", serverSpec{argv: []string{"/bin/sh", "-c", script}, base: "http://" + addr + "/v1", scanRoot: gittest.NewRepo(t).Root()})
+	if err == nil || !strings.Contains(err.Error(), "last line") {
+		t.Fatalf("the refusal carries the server's last words: %v", err)
+	}
+	if strings.Contains(err.Error(), "\033") || len(err.Error()) > 4096 {
+		t.Fatalf("the server's words are inert and bounded: %d bytes, %q", len(err.Error()), err.Error())
 	}
 }
