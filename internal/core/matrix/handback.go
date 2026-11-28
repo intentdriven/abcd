@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -400,9 +401,10 @@ const (
 	// why: no smallest difference declared, no two cells compared, or a review
 	// drawn from the pilot's copies already.
 	SizingNotSized SizingState = "not_sized"
-	// SizingHeld: another sizing, or a review's draw, holds the run's sizing
-	// lock. It read the run after every trial written before it took the
-	// lock, so it sizes what this sizing would, and this one does nothing.
+	// SizingHeld: another sizing, or a review's draw, held the run's sizing
+	// lock past the wait, so this sizing did nothing. A sizing sizes, before
+	// it lets go, any pilot that ended while it held the lock; a review's
+	// draw sizes nothing, and a launch sizes the run again.
 	SizingHeld SizingState = "held"
 )
 
@@ -595,6 +597,11 @@ func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, err
 	if err != nil {
 		return nil, err
 	}
+	// The clone store is keyed on the run's root commit, so the run must be
+	// keyed on its lab's before any clone in it is made or deleted.
+	if rec.RootSHA != proc.Entry().RootSHA {
+		return nil, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab, so it is not sized", run)
+	}
 	handed, err := readHandOffs(proc, run)
 	if err != nil {
 		return nil, err
@@ -727,6 +734,18 @@ func (sz *sizer) recorded(task Task) (TaskSizing, bool, error) {
 		if !slices.Contains(heldByAll, c.HeldBy) {
 			return TaskSizing{Run: run, Task: task.ID}, true, fmt.Errorf("task %s's sizing record does not read as its own", task.ID)
 		}
+	}
+	// A review drawn since the sizing was recorded was drawn from the copies
+	// there were, once: a copy handed off past it would be built and scored
+	// and never reviewed. The record is kept, as every record is, and the
+	// rest of its copies are never handed off.
+	if _, err := sz.proc.ReadState(reviewAskRel(run, task.ID, "asked.json")); err == nil {
+		s.State = SizingNotSized
+		s.Note = "the review of " + task.ID + " was drawn before every copy its sizing names was handed off, and a review is drawn once, " +
+			"from every copy, so no more copies are handed off; the cells show the sizing as it was recorded"
+		return s, true, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return s, true, err
 	}
 	s, err = sz.handOff(task, s, true)
 	return s, true, err
@@ -920,8 +939,9 @@ func (sz *sizer) handOff(task Task, s TaskSizing, resumed bool) (TaskSizing, err
 // has no hand-off and no trial, so the copy is made afresh: its alias was
 // recorded and its clone begun, and no copy was ever handed it, since its
 // hand-off is written only once the clone is made and admitted. Only the
-// clone at the alias the run records is deleted, a directory abcd made under
-// the run's folder in the clone store; a copy with no alias has no clone.
+// clone at the alias the run records is deleted, under the run's folder in
+// the clone store, which must be a real directory; a copy with no alias has
+// no clone.
 // The caller holds the run's sizing lock, and no other writer makes a copy
 // past the pilot.
 func (sz *sizer) dropLeftover(store string, key TrialKey) error {
@@ -932,10 +952,14 @@ func (sz *sizer) dropLeftover(store string, key TrialKey) error {
 	case err != nil:
 		return err
 	}
-	dir := cloneDir(store, sz.rec.RunID, alias)
-	if filepath.Dir(dir) != filepath.Join(store, sz.rec.RunID) {
-		return fmt.Errorf("copy %s's clone is not in its run's folder in the clone store, so it is kept", key)
+	folder := filepath.Join(store, sz.rec.RunID)
+	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
+	if !fsutil.IsRealDir(folder) {
+		return fmt.Errorf("the run's folder in the clone store is not a real directory, so the clone a sizing cut short left for copy %s is kept", key)
+	}
+	dir := cloneDir(store, sz.rec.RunID, alias)
 	if err := removeClone(dir); err != nil {
 		return fmt.Errorf("the clone a sizing cut short left for copy %s could not be deleted: %w", key, err)
 	}

@@ -569,3 +569,111 @@ func TestTheSizingHolderSizesAPilotThatEndsWhileItHoldsTheLock(t *testing.T) {
 		}
 	}
 }
+
+// cutSizingShort takes back the hand-offs of the copies s handed off, as a
+// sizing cut short before it handed them off leaves them; with clones, their
+// clones are deleted too.
+func cutSizingShort(t *testing.T, home string, m lab.Minted, rec RunRecord, s TaskSizing, clones bool) {
+	t.Helper()
+	for _, h := range s.Handed {
+		if err := os.Remove(filepath.Join(runDir(home, m, rec.RunID), "copies", h.Key.Task, h.Key.Cell, strconv.Itoa(h.Key.Repeat)+".json")); err != nil {
+			t.Fatal(err)
+		}
+		if clones {
+			if err := os.RemoveAll(h.Clone); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A sizing recorded and cut short is not resumed once its task's review is
+// drawn: a review is drawn once, from every copy there is, so a copy handed
+// off past it would be built and scored and never reviewed. The record is
+// kept, and the sizing says why nothing more is handed off.
+func TestAResumedSizingHandsOffNothingOnceTheReviewIsDrawn(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingSized || len(got[0].Handed) == 0 {
+		t.Fatalf("SizeRepeats = %+v, %v", got, err)
+	}
+	cutSizingShort(t, home, m, rec, got[0], true)
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = proc.WriteState(reviewAskRel(rec.RunID, "feature-a", "asked.json"), []byte("{}\n"))
+	proc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(again) != 1 || again[0].State != SizingNotSized || len(again[0].Handed) != 0 || !strings.Contains(again[0].Note, "review") {
+		t.Fatalf("SizeRepeats once the review is drawn = %+v, %v; want nothing more handed off, naming the review", again, err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir(home, m, rec.RunID), "copies", "feature-a", "host-big", "4.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a copy past the drawn review was handed off: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(runDir(home, m, rec.RunID), "sizing", "feature-a.json")); err != nil {
+		t.Fatalf("the sizing's record is not kept: %v", err)
+	}
+}
+
+// A sizing that resumes past a leftover at a copy's alias deletes a link
+// there as the link it is, never what it points at, and makes the copy's
+// clone afresh.
+func TestALinkAtACopysAliasIsDeletedAsALink(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingSized {
+		t.Fatalf("SizeRepeats = %+v, %v", got, err)
+	}
+	key := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 4}
+	clone := handOffNow(t, r, m, rec, key).Clone
+	cutSizingShort(t, home, m, rec, TaskSizing{Handed: []HandOff{{Key: key, Clone: clone}}}, true)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "keep"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, clone); err != nil {
+		t.Fatal(err)
+	}
+	again, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(again) != 1 || len(again[0].Handed) != 1 || again[0].Handed[0].Key != key {
+		t.Fatalf("SizeRepeats past a link at the alias = %+v, %v; want copy %s handed off", again, err, key)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "keep")); err != nil {
+		t.Fatalf("what the link pointed at was deleted: %v", err)
+	}
+	if fi, err := os.Lstat(clone); err != nil || !fi.IsDir() {
+		t.Fatalf("the copy's clone is not a real directory: %v %v", fi, err)
+	}
+}
+
+// A sizing deletes a leftover clone only through a run folder in the clone
+// store that is a real directory: where the folder is a link, the leftover
+// it leads to is kept and the sizing says so.
+func TestALeftoverIsKeptWhenItsRunFolderIsALink(t *testing.T) {
+	r, home, m, rec := sizingLab(t, `{"pilot": 3, "max": 20, "min_difference": 0.7}`, 25, true)
+	got, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID)
+	if err != nil || len(got) != 1 || got[0].State != SizingSized {
+		t.Fatalf("SizeRepeats = %+v, %v", got, err)
+	}
+	key := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 4}
+	clone := handOffNow(t, r, m, rec, key).Clone
+	cutSizingShort(t, home, m, rec, TaskSizing{Handed: []HandOff{{Key: key, Clone: clone}}}, false)
+	folder := filepath.Dir(clone)
+	moved := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.Rename(folder, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SizeRepeats(r.Root(), home, m.ID, rec.RunID); err == nil {
+		t.Fatalf("SizeRepeats deleted a leftover through a linked run folder")
+	}
+	if _, err := os.Stat(filepath.Join(moved, filepath.Base(clone), "README.md")); err != nil {
+		t.Fatalf("the leftover behind the link was deleted: %v", err)
+	}
+}
