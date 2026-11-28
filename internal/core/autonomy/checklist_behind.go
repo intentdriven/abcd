@@ -32,11 +32,15 @@ const maxBehindNamed = 10
 // abcd's and is dropped.
 const notePrefix = "abcd: your checklist is behind the work this session owns: "
 
+// maxNamedBytes is the longest name namedRefs gives one reference: a ref the
+// schema accepts, named whole, or clean's 2*echoCap bytes of one it refuses.
+const maxNamedBytes = max(checklist.MaxBranchRefBytes, 2*echoCap)
+
 // maxNoteBytes bounds a note read back from the session's state: the fixed
 // words, under 512 bytes, and the two lists' maxBehindNamed names each, a name
-// at most clean's 2*echoCap bytes with its separator. A note Note words is
-// never longer, so a real one loses nothing.
-const maxNoteBytes = 512 + 2*maxBehindNamed*(2*echoCap+2)
+// at most maxNamedBytes with its separator. A note Note words is never longer,
+// so a real one loses nothing.
+const maxNoteBytes = 512 + 2*maxBehindNamed*(maxNamedBytes+2)
 
 // Behind is what a checklist does not keep up with.
 type Behind struct {
@@ -110,8 +114,12 @@ func (b Behind) Note() string {
 		". Bring it up to date now, naming each as written here with `--owner-ref` on `abcd checklist add \"<title>\"` or `abcd checklist set <id>`, so it is current before a compaction can come."
 }
 
-// namedRefs names at most maxBehindNamed references, each cleaned to one
-// line, and counts the rest.
+// namedRefs names at most maxBehindNamed references and counts the rest. The
+// note tells the agent to name each as written, so a ref the owner_refs rule
+// accepts is named whole: a cut one is often still a valid ref, and an item
+// naming it would name work that does not exist. A ref the rule refuses is
+// cleaned to one line and cut, as is one longer than any branch ref (the rule
+// bounds a record id's digits only by shape), so the note stays bounded.
 func namedRefs(refs []string) string {
 	shown := refs
 	if len(shown) > maxBehindNamed {
@@ -119,7 +127,11 @@ func namedRefs(refs []string) string {
 	}
 	names := make([]string, len(shown))
 	for i, r := range shown {
-		names[i] = clean(r)
+		if len(r) <= maxNamedBytes && checklist.ValidOwnerRef(r) {
+			names[i] = r
+		} else {
+			names[i] = clean(r)
+		}
 	}
 	s := strings.Join(names, ", ")
 	if rest := len(refs) - len(shown); rest > 0 {
