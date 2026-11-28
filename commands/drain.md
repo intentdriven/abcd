@@ -1182,7 +1182,8 @@ take-in that fails is said in `next` and never refuses the move, and a move
 refused after its take-in names what it took in. The store is shared by every
 checkout and worktree of the repository, and no lock covers two of them: a
 drive in one that hands the same issue back again just as a drain in another
-takes its earlier note in can have the later note removed unread, so that
+takes its earlier note in, or clears it (as every planning move does, a
+drive's included), can have the later note removed unread, so that
 issue's promotion or marker is not made here, while its hand-back still stands
 on origin.
 

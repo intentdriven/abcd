@@ -1017,6 +1017,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		}
 		if r, ok := AsRefusal(err); ok {
 			r.Reason += "; " + strings.Join(notes, "; ")
+			takenInWrote(r, res.TakenIn)
 			return left, err
 		}
 		return left, fmt.Errorf("%w; %s", err, strings.Join(notes, "; "))
@@ -2225,10 +2226,11 @@ func fieldFlags(plan capture.DrainPlan, routed []DrainRoute) []DrainRoute {
 // (spc-2610161044461448 step 3), so a person whose checkout holds the record
 // promotes it.
 //
-// A drive's move, its records kept outside the checkout, never comes here
-// for either of the two kinds that write: handBackRouter keeps each as a
-// note instead (drain_notes.go), and a later move outside a drive takes the
-// note in through this function.
+// A drive's move, its records kept outside the checkout, comes here for
+// either of the two kinds that write only in a checkout with no remote named
+// origin: elsewhere handBackRouter keeps each as a note instead
+// (drain_notes.go), and a later move outside a drive takes the note in
+// through this function.
 func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
 	r := DrainRoute{Issue: issue, From: from, Kind: hb.Kind, Reason: hb.Reason, Wrote: "nothing: a flag in this summary", At: &now}
 	switch hb.Kind {
@@ -2295,8 +2297,9 @@ func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigi
 // checkout holds as origin's default branch does, as a promotion is made
 // only there; the hand-back is still flagged in the summary and published on
 // origin, and the route says why the marker is not written here. A drive's
-// move, its records kept outside the checkout, never writes it
-// (handBackRouter).
+// move, its records kept outside the checkout, writes it only in a checkout
+// with no remote named origin, where no note could be judged
+// (handBackRouter); elsewhere it keeps a note instead.
 func markDecisionNeeded(repoRoot, issue, from, question string, origin *DrainOrigin) (string, error) {
 	written := "decision_needed: on " + issue + "'s open record, holding the question; no decision record is minted"
 	if held, err := capture.DecisionNeededHolds(repoRoot, issue, question); err == nil && held {

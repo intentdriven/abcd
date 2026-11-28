@@ -1141,6 +1141,9 @@ func TestAJudgementRefusedAfterTheTakeInNamesIt(t *testing.T) {
 		!strings.Contains(msg, "and removed the note") {
 		t.Fatalf("the refusal names what the take-in wrote: %v", err)
 	}
+	if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Wrote, "took in the hand-back note of "+secondIssue) || !strings.Contains(r.Wrote, "written in this checkout") {
+		t.Fatalf("the refusal says what it wrote: %+v", r)
+	}
 	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
 		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
 	}

@@ -633,7 +633,8 @@ func takenInClause(taken []DrainRoute) string {
 	return s
 }
 
-// withTakenIn is err with takenInClause(taken) added to what it says.
+// withTakenIn is err with takenInClause(taken) added to what it says, and,
+// for a refusal, to what it wrote (takenInWrote).
 func withTakenIn(err error, taken []DrainRoute) error {
 	clause := takenInClause(taken)
 	if err == nil || clause == "" {
@@ -641,7 +642,27 @@ func withTakenIn(err error, taken []DrainRoute) error {
 	}
 	if r, ok := AsRefusal(err); ok {
 		r.Reason += "; " + clause
+		takenInWrote(r, taken)
 		return err
 	}
 	return fmt.Errorf("%w; %s", err, clause)
+}
+
+// takenInWrote adds to r's Wrote the records the take-in wrote before r, so
+// the refusal's line and its JSON say the checkout changed: it never reads
+// "nothing written" over a promotion or a marker made.
+func takenInWrote(r *Refusal, taken []DrainRoute) {
+	if len(taken) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(taken))
+	for _, t := range taken {
+		ids = append(ids, t.Issue)
+	}
+	w := fmt.Sprintf("took in the hand-back %s of %s a drive kept outside this checkout: %s written in this checkout, uncommitted",
+		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its promotion or marker is", "their promotions or markers are"))
+	if r.Wrote != "" {
+		w = r.Wrote + "; " + w
+	}
+	r.Wrote = w
 }

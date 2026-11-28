@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -225,5 +226,67 @@ func TestALaterTypedDrainTakesInTheDrivesNotes(t *testing.T) {
 	}
 	if strings.Contains(errb.String(), w.home) {
 		t.Errorf("stderr names the home directory:\n%s", errb.String())
+	}
+}
+
+// TestARefusedTypedDrainSaysWhatItsTakeInWrote: a typed `abcd drain` that
+// takes a drive's note in and is then refused at the judgement answer given
+// never reads "nothing written": its line names the record the take-in wrote,
+// and its --json refusal carries it as wrote.
+func TestARefusedTypedDrainSaysWhatItsTakeInWrote(t *testing.T) {
+	for _, asJSON := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%v", asJSON), func(t *testing.T) {
+			w, _ := recordsWorld(t)
+			var noted string
+			driveTerminal = func(_ context.Context, root string, o loop.TerminalOptions) (loop.TerminalResult, error) {
+				w.terminalCalls++
+				first, err := loop.Drain(root, loop.Options{}, o.Drain)
+				if err != nil || first.Judging == nil {
+					return loop.TerminalResult{}, fmt.Errorf("the drive's first move asks no judgement: %v", err)
+				}
+				answer, _ := json.Marshal(map[string]any{"schema_version": loop.DrainJudgementSchemaVersion, "issue": first.Judging.Issue,
+					"remedy_sha256": first.Judging.RemedySHA256, "answer": "yes", "kind": "user-visible", "reason": "the page gains words a person reads"})
+				path := filepath.Join(root, filepath.FromSlash(first.Judging.Answer))
+				if err := os.WriteFile(path, answer, 0o644); err != nil {
+					return loop.TerminalResult{}, err
+				}
+				d := o.Drain
+				d.Judgement = path
+				if _, err := loop.Drain(root, loop.Options{}, d); err != nil {
+					return loop.TerminalResult{}, err
+				}
+				noted = first.Judging.Issue
+				return loop.TerminalResult{Ended: loop.DrainStoppedEmpty}, nil
+			}
+			var out, errb strings.Builder
+			if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 || noted == "" {
+				t.Fatalf("the drive exits %d:\n%s%s", code, out.String(), errb.String())
+			}
+			args := []string{"drain", "--judgement", "no/such/answer.json"}
+			if asJSON {
+				args = append(args, "--json")
+			}
+			out.Reset()
+			errb.Reset()
+			code := Run(args, &out, &errb)
+			text := out.String() + errb.String()
+			if code != 2 {
+				t.Fatalf("%v exits %d, want 2:\n%s", args, code, text)
+			}
+			if strings.Contains(text, "nothing written") || !strings.Contains(text, "took in the hand-back note of "+noted) {
+				t.Fatalf("the refusal says what its take-in wrote:\n%s", text)
+			}
+			if asJSON {
+				var doc struct {
+					Refusal struct {
+						Wrote string `json:"wrote"`
+					} `json:"refusal"`
+				}
+				dec := json.NewDecoder(strings.NewReader(out.String()))
+				if err := dec.Decode(&doc); err != nil || !strings.Contains(doc.Refusal.Wrote, noted) {
+					t.Fatalf("the --json refusal carries what it wrote: %v %+v\n%s", err, doc, out.String())
+				}
+			}
+		})
 	}
 }
