@@ -386,7 +386,7 @@ func checkJudges(d Declaration, t Task) JudgeNeed {
 	}
 	for _, c := range []*Cell{d.Matcher, d.Proposer} {
 		if c != nil && c.Route != "host" {
-			j.Note += "; " + c.ID + " is a runner cell, and its answer waits for a launcher this build of abcd does not have, so the check's judging stops there until one does"
+			j.Note += "; " + c.ID + " is a runner cell, and its own runner gives its answer when abcd lab matrix launch asks it, with nothing standing in for it where it fails"
 		}
 	}
 	return j

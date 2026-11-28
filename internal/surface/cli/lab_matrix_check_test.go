@@ -168,9 +168,9 @@ func TestACheckIsJudgedThroughTheCLIInTwoPhases(t *testing.T) {
 }
 
 // A matcher declared on a runner route is planned in its own role, its request
-// about the findings no exact key joins is drawn and waits for its launcher,
-// and the host never answers for it.
-func TestARunnerMatcherWaitsForItsLauncherThroughTheCLI(t *testing.T) {
+// about the findings no exact key joins is drawn and waits for the run's
+// launch to ask its runner, and the host never answers for it.
+func TestARunnerMatcherWaitsForTheLaunchThroughTheCLI(t *testing.T) {
 	_, id, run := matrixCheckRun(t, `,"matcher":{"id":"match-or","route":"matcher=runner:opencode@openrouter/vendor/model"}`,
 		"contradiction", "drift", "gap")
 	code, out, errOut := runLab(t, "lab", "--json", "matrix", "judge", id, run, "check-a")
@@ -186,7 +186,8 @@ func TestARunnerMatcherWaitsForItsLauncherThroughTheCLI(t *testing.T) {
 	if code, _, errOut := runLab(t, "lab", "matrix", "judge", id, run, "check-a", "--matcher", answer); code != 2 || !strings.Contains(errOut, "runner cell") {
 		t.Fatalf("a host answer for a runner matcher: exit %d, %s; want 2", code, errOut)
 	}
-	if code, out, _ := runLab(t, "lab", "matrix", "judge", id, run, "check-a"); code != 0 || !strings.Contains(out, "waits for a launcher") || !strings.Contains(out, "waiting: the matcher cell match-or is a runner cell") {
+	if code, out, _ := runLab(t, "lab", "matrix", "judge", id, run, "check-a"); code != 0 || !strings.Contains(out, "abcd lab matrix launch asks its own runner") || strings.Contains(out, "launcher") ||
+		!strings.Contains(out, "waiting: the matcher cell match-or is a runner cell") {
 		t.Fatalf("the printed judging (exit %d): %s; want it to say the matcher waits, and why", code, out)
 	}
 }
@@ -382,9 +383,9 @@ func TestAJudgeOnARunThatCannotBeReadSaysSo(t *testing.T) {
 	}
 }
 
-// The printed plan of a check with a runner matcher names the wait in its
-// judges note before the person consents.
-func TestThePrintedPlanSaysARunnerJudgeWaitsForALauncher(t *testing.T) {
+// The printed plan of a check with a runner matcher says, in its judges note
+// before the person consents, that the run's launch asks its runner.
+func TestThePrintedPlanSaysARunnerJudgeIsAnsweredByTheLaunch(t *testing.T) {
 	_, id, _ := matrixLabCLI(t, "builder=runner:opencode@openrouter/vendor/model", true)
 	decl := filepath.Join(t.TempDir(), "matrix.json")
 	body := `{"schema_version":1,"name":"check judging","tasks":[{"id":"check-a","kind":"check","material":["README.md"]}],` +
@@ -394,7 +395,7 @@ func TestThePrintedPlanSaysARunnerJudgeWaitsForALauncher(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, errOut := runLab(t, "lab", "matrix", id, decl)
-	if code != 0 || !strings.Contains(out, "match-or is a runner cell, and its answer waits for a launcher") {
+	if code != 0 || !strings.Contains(out, "match-or is a runner cell, and its own runner gives its answer when abcd lab matrix launch asks it") {
 		t.Fatalf("the plan (exit %d): %s%s; want its judges note to name the runner matcher's wait", code, out, errOut)
 	}
 }

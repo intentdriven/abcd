@@ -359,19 +359,20 @@ func TestAMatcherAndAProposerArePlannedAsTheChecksJudges(t *testing.T) {
 	if j := check(proposed); j.Count != 2 || !strings.Contains(j.Who, "the proposer cell propose-local") {
 		t.Fatalf("the check's judges with a proposer = %+v", j)
 	}
-	// A judge on a runner route waits for a launcher, and the plan says so
-	// before consent, naming each such judge.
+	// A judge on a runner route is answered by the run's launch, and the plan
+	// says so before consent, naming each such judge, and never that it waits
+	// for a launcher this build does not have.
 	for _, c := range []struct {
 		j    JudgeNeed
 		want []string
 	}{{check(matched), []string{"match-or is a runner cell"}}, {check(proposed), []string{"match-or is a runner cell", "propose-local is a runner cell"}}} {
 		for _, w := range c.want {
-			if !strings.Contains(c.j.Note, w) || !strings.Contains(c.j.Note, "waits for a launcher") {
-				t.Errorf("the judges note = %q; want it to say %s and waits for a launcher", c.j.Note, w)
+			if !strings.Contains(c.j.Note, w) || !strings.Contains(c.j.Note, "abcd lab matrix launch asks it") || strings.Contains(c.j.Note, "launcher") {
+				t.Errorf("the judges note = %q; want it to say %s, answered when abcd lab matrix launch asks it", c.j.Note, w)
 			}
 		}
 	}
-	if j := check(bare); strings.Contains(j.Note, "launcher") {
+	if j := check(bare); strings.Contains(j.Note, "runner cell") {
 		t.Errorf("the judges note with no judge declared = %q; want no wait named", j.Note)
 	}
 	roles := map[string]Role{}

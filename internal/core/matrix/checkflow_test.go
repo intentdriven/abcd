@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
@@ -347,17 +350,45 @@ func TestTheMatchersAgreementIsReportedFromTheFloorOfLabelledPairs(t *testing.T)
 	}
 }
 
-// A matcher or a proposer on a runner route answers through a launcher, and
-// nothing stands in for it: its request is drawn and waits, and an answer the
-// host hands in for it is refused.
-func TestARunnerMatcherWaitsForItsLauncher(t *testing.T) {
-	const shared = "The guard reads its registry from the plugin root."
-	runnerMatcher := func(in *runInputs) {
-		in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/judge"}`))
-		in.Cells = append(in.Cells, CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceOpenRouter, Runner: "opencode",
-			Model: "openrouter/vendor/judge", HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}})
+// runnerMatcher makes goodDeclaration's run one with a matcher on an
+// OpenRouter runner route, outside the matrix.
+func runnerMatcher(in *runInputs) {
+	in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/judge"}`))
+	in.Cells = append(in.Cells, CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceOpenRouter, Runner: "opencode",
+		Model: "openrouter/vendor/judge", HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}})
+}
+
+// runnerProposer makes goodDeclaration's run one with a proposer on an
+// OpenRouter runner route, outside the matrix.
+func runnerProposer(in *runInputs) {
+	in.Declaration = []byte(withJudges(`"proposer": {"id": "propose-or", "route": "proposer=runner:opencode@openrouter/vendor/judge"}`))
+	in.Cells = append(in.Cells, CellPin{Cell: "propose-or", Role: RoleProposer, Source: SourceOpenRouter, Runner: "opencode",
+		Model: "openrouter/vendor/judge", HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}})
+}
+
+// inFolder is a judge's transcript naming only its own folder.
+func inFolder(req runner.Request) string {
+	return "read " + req.Brief + "\nwrote " + req.Receipt + "\n"
+}
+
+// judgePass runs a launch of the whole run, its every cell dispatched by f.
+func judgePass(t *testing.T, r *gittest.Repo, home string, m lab.Minted, rec RunRecord, f *fakeCell) LaunchResult {
+	t.Helper()
+	res, err := testLauncher(r, home, m, f.dispatch).launch(context.Background(), rec.RunID, nil, nil)
+	if err != nil {
+		t.Fatalf("launch = %v", err)
 	}
-	r, _, m, rec := checkFlowLab(t, []checkCopyAt{
+	return res
+}
+
+// A matcher on a runner route is answered by its own runner in cell mode when
+// the run is launched, handed its request alone in a folder of its own, and
+// nothing stands in for it: an answer the host hands in is refused, a valid
+// answer moves the judging on to the packet as a host matcher's does, and the
+// folder is removed once its answer is read.
+func TestARunnerMatcherAnswersInCellModeAndMovesTheJudgingOn(t *testing.T) {
+	const shared = "The guard reads its registry from the plugin root."
+	r, home, m, rec := checkFlowLab(t, []checkCopyAt{
 		{TrialKey{Task: checkTask, Cell: "host-big", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Run ahoy first."), StatusPassed, ""},
 		{TrialKey{Task: checkTask, Cell: "or-cheap", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Ahoy is optional."), StatusPassed, ""},
 	}, runnerMatcher)
@@ -365,13 +396,74 @@ func TestARunnerMatcherWaitsForItsLauncher(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DrawCheck: %v", err)
 	}
-	if j.Stage != CheckAwaitingMatcher || j.Matcher == nil || !j.Matcher.AwaitingRunner {
-		t.Fatalf("judging = %+v; want the request waiting for the runner matcher", j)
+	if j.Stage != CheckAwaitingMatcher || j.Matcher == nil || !j.Matcher.AwaitingRunner || !strings.Contains(j.Waiting, "abcd lab matrix launch") {
+		t.Fatalf("judging = %+v; want the request waiting for the runner matcher's launch", j)
 	}
 	a, b := j.MatcherRequest.Items[0].ID, j.MatcherRequest.Items[1].ID
-	if _, err := RecordCheckMatcher(r.Root(), m.ID, rec.RunID, checkTask, []byte(`{"schema_version":1,"same":[["`+a+`","`+b+`"]]}`)); err == nil ||
-		!strings.Contains(err.Error(), "runner cell") {
+	answer := []byte(`{"schema_version":1,"same":[["` + a + `","` + b + `"]]}`)
+	if _, err := RecordCheckMatcher(r.Root(), m.ID, rec.RunID, checkTask, answer); err == nil || !strings.Contains(err.Error(), "runner cell") {
 		t.Fatalf("a host answer for a runner matcher = %v; want it refused", err)
+	}
+	f := &fakeCell{answer: answer, transcript: inFolder}
+	res := judgePass(t, r, home, m, rec, f)
+	if len(res.Judges) != 1 || res.Judges[0].Role != RoleMatcher || res.Judges[0].State != JudgeAnswered {
+		t.Fatalf("the launch's judges = %+v; want the matcher answered", res.Judges)
+	}
+	if len(f.reqs) != 1 {
+		t.Fatalf("the matcher was asked %d times; want once", len(f.reqs))
+	}
+	req := f.reqs[0]
+	if req.Role != "ruthless-reviewer" || filepath.Dir(req.Brief) != req.Dir || filepath.Dir(req.Receipt) != req.Dir ||
+		strings.HasPrefix(req.Dir, r.Root()) || !strings.HasPrefix(req.Dir, handoffStore(home, rec.RootSHA)) {
+		t.Fatalf("the matcher's request = %+v; want its brief and answer in a folder of its own in the hand-off store", req)
+	}
+	real := fsutil.RealExistingPath(req.Dir)
+	if len(req.Tools) != 2 || req.Tools[0] != "Read(/"+real+"/**)" || req.Tools[1] != "Edit(/"+filepath.Join(real, judgeAnswerName)+")" {
+		t.Errorf("the matcher is granted %v; want reading its folder and writing its answer alone", req.Tools)
+	}
+	if !slices.ContainsFunc(req.Denied, func(d string) bool { return strings.Contains(d, r.Root()) }) {
+		t.Errorf("the matcher is not refused the checkout: %v", req.Denied)
+	}
+	if _, err := os.Stat(req.Dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the matcher's folder is kept: %v", err)
+	}
+	j, err = DrawCheck(r.Root(), m.ID, rec.RunID, checkTask)
+	if err != nil || j.Stage != CheckAwaitingVerdicts || j.Packet == nil || j.Waiting != "" {
+		t.Fatalf("judging once the runner matcher answered = %+v, %v; want the packet drawn", j, err)
+	}
+	if len(j.Packet.Items) != 2 {
+		t.Errorf("the packet holds %d items; want the shared finding and the matcher's pair joined into one", len(j.Packet.Items))
+	}
+	// Asked again, the launch asks nothing more.
+	if res := judgePass(t, r, home, m, rec, f); len(res.Judges) != 0 || len(f.reqs) != 1 {
+		t.Fatalf("a second launch's judges = %+v, %d asks; want none", res.Judges, len(f.reqs))
+	}
+}
+
+// A runner matcher whose answer does not validate fails, and stays failed:
+// nothing is recorded of its answer, the judging says why it stops, a later
+// launch never asks it again, and the host is never handed its request.
+func TestARunnerMatcherThatFailsStaysFailedAndSaysWhy(t *testing.T) {
+	const shared = "The guard reads its registry from the plugin root."
+	r, home, m, rec := checkFlowLab(t, []checkCopyAt{
+		{TrialKey{Task: checkTask, Cell: "host-big", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Run ahoy first."), StatusPassed, ""},
+		{TrialKey{Task: checkTask, Cell: "or-cheap", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Ahoy is optional."), StatusPassed, ""},
+	}, runnerMatcher)
+	if _, err := DrawCheck(r.Root(), m.ID, rec.RunID, checkTask); err != nil {
+		t.Fatalf("DrawCheck: %v", err)
+	}
+	f := &fakeCell{answer: []byte(`{"schema_version":1,"same":[["x-not-an-id","y"]]}`), transcript: inFolder}
+	res := judgePass(t, r, home, m, rec, f)
+	if len(res.Judges) != 1 || res.Judges[0].State != JudgeFailed || res.Judges[0].Reason == "" {
+		t.Fatalf("the launch's judges = %+v; want the matcher failed, saying why", res.Judges)
+	}
+	j, err := DrawCheck(r.Root(), m.ID, rec.RunID, checkTask)
+	if err != nil || j.Stage != CheckAwaitingMatcher || !strings.Contains(j.Waiting, "failed") || !strings.Contains(j.Waiting, "nothing stands in") {
+		t.Fatalf("judging once the runner matcher failed = %+v, %v; want it stopped, saying why", j, err)
+	}
+	absent(t, "the matcher's answer", checkState(home, m, rec.RunID, "matcher.json"))
+	if res := judgePass(t, r, home, m, rec, f); len(res.Judges) != 0 || len(f.reqs) != 1 {
+		t.Fatalf("a later launch's judges = %+v, %d asks; want the failed matcher never asked again", res.Judges, len(f.reqs))
 	}
 }
 
@@ -444,17 +536,14 @@ func TestADrawLeftWithItsKeyAndNoPacketWritesThePacketTheKeyNames(t *testing.T) 
 	}
 }
 
-// A runner proposer's verdicts come only through a launcher: once the
-// person's verdicts lock, the judging stops at awaiting_proposer and says
-// why, and the table is refused saying the same.
-func TestARunnerProposerLeavesTheTableWaitingAndSaysSo(t *testing.T) {
+// A runner proposer is asked for its verdicts by the run's launch once the
+// person's verdicts lock: until then the judging stops at awaiting_proposer
+// and says why; proposals the person hands in for it are refused; and its
+// answer, once recorded, moves the judging on to the table, which takes its
+// verdicts as a host proposer's.
+func TestARunnerProposerAnswersOnceTheVerdictsLockAndTheTableTakesIt(t *testing.T) {
 	const shared = "The guard reads its registry from the plugin root."
-	runnerProposer := func(in *runInputs) {
-		in.Declaration = []byte(withJudges(`"proposer": {"id": "propose-or", "route": "proposer=runner:opencode@openrouter/vendor/judge"}`))
-		in.Cells = append(in.Cells, CellPin{Cell: "propose-or", Role: RoleProposer, Source: SourceOpenRouter, Runner: "opencode",
-			Model: "openrouter/vendor/judge", HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}})
-	}
-	r, _, m, rec := checkFlowLab(t, []checkCopyAt{
+	r, home, m, rec := checkFlowLab(t, []checkCopyAt{
 		{TrialKey{Task: checkTask, Cell: "host-big", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Run ahoy first."), StatusPassed, ""},
 		{TrialKey{Task: checkTask, Cell: "or-cheap", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Ahoy is optional."), StatusPassed, ""},
 	}, runnerProposer)
@@ -462,15 +551,46 @@ func TestARunnerProposerLeavesTheTableWaitingAndSaysSo(t *testing.T) {
 	if err != nil || j.Stage != CheckAwaitingVerdicts || j.Waiting != "" {
 		t.Fatalf("DrawCheck = %+v, %v; want the packet drawn, nothing waited on", j, err)
 	}
+	// Before the lock, a launch asks the proposer nothing.
+	f := &fakeCell{transcript: inFolder}
+	if res := judgePass(t, r, home, m, rec, f); len(res.Judges) != 0 || len(f.reqs) != 0 {
+		t.Fatalf("a launch before the lock asked %+v", res.Judges)
+	}
 	if _, err := RecordCheckVerdicts(r.Root(), m.ID, rec.RunID, checkTask, checkVerdicts(t, *j.Packet, CheckKey{Packet: j.PacketDigest}, true, nil)); err != nil {
 		t.Fatal(err)
 	}
 	j, err = DrawCheck(r.Root(), m.ID, rec.RunID, checkTask)
-	if err != nil || j.Stage != CheckAwaitingProposer || !strings.Contains(j.Waiting, "propose-or is a runner cell") || !strings.Contains(j.Waiting, "launcher") {
+	if err != nil || j.Stage != CheckAwaitingProposer || !strings.Contains(j.Waiting, "propose-or is a runner cell") || !strings.Contains(j.Waiting, "abcd lab matrix launch") {
 		t.Fatalf("judging after the lock = %+v, %v; want it awaiting the runner proposer, saying so", j, err)
 	}
 	if _, err := RecordCheckTable(r.Root(), m.ID, rec.RunID, checkTask, nil, nil); err == nil || !strings.Contains(err.Error(), j.Waiting) {
 		t.Fatalf("a table for a runner proposer = %v; want it refused with the wait", err)
+	}
+	var props []string
+	for _, it := range j.Packet.Items {
+		props = append(props, `{"code":"`+it.Code+`","valid":true,"reason":"it holds"}`)
+	}
+	answer := []byte(`{"schema_version":1,"packet":"` + j.PacketDigest + `","proposed":[` + strings.Join(props, ",") + `]}`)
+	if _, err := RecordCheckTable(r.Root(), m.ID, rec.RunID, checkTask, answer, nil); err == nil || !strings.Contains(err.Error(), "runner cell") {
+		t.Fatalf("proposals handed in for a runner proposer = %v; want them refused", err)
+	}
+	f.answer = answer
+	res := judgePass(t, r, home, m, rec, f)
+	if len(res.Judges) != 1 || res.Judges[0].Role != RoleProposer || res.Judges[0].State != JudgeAnswered {
+		t.Fatalf("the launch's judges = %+v; want the proposer answered", res.Judges)
+	}
+	j, err = DrawCheck(r.Root(), m.ID, rec.RunID, checkTask)
+	if err != nil || j.Stage != CheckVerdictsLocked || j.Waiting != "" {
+		t.Fatalf("judging once the runner proposer answered = %+v, %v; want it moved on to the table", j, err)
+	}
+	table, err := RecordCheckTable(r.Root(), m.ID, rec.RunID, checkTask, nil, nil)
+	if err != nil {
+		t.Fatalf("the table once the runner proposer answered: %v", err)
+	}
+	for _, row := range table.Rows {
+		if row.Proposed == nil || !row.Proposed.Valid {
+			t.Errorf("row %s carries no proposal of the runner proposer: %+v", row.Code, row.Proposed)
+		}
 	}
 }
 

@@ -489,6 +489,25 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return Report{}, err
 			}
+			// A runner reviewer cell's verdicts are recorded by its launch,
+			// each apart (judge.go), and join the host's here.
+			a, asked, err := readAsked(proc, run, task.ID)
+			if err != nil {
+				return Report{}, err
+			}
+			if asked {
+				rv, err := runnerVerdicts(proc, rec, task.ID, a)
+				if err != nil {
+					return Report{}, err
+				}
+				switch {
+				case len(rv) == 0:
+				case rr == nil:
+					rr = &reviewRecord{SchemaVersion: ReportSchema, Run: run, Task: task.ID, Copies: a.Copies, Verdicts: rv}
+				default:
+					rr.Verdicts = append(slices.Clone(rr.Verdicts), rv...)
+				}
+			}
 			cr, err := b.code(task, rr)
 			if err != nil {
 				return Report{}, err
@@ -736,8 +755,13 @@ func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
 		}
 		cr.Reviewers = scores
 		truth := map[string]ReviewedCopy{}
+		seeded := false
 		for _, c := range rr.Copies {
 			truth[c.Label] = c
+			seeded = seeded || c.Truth == TruthSeeded
+		}
+		if !seeded {
+			b.limit("no copy of %s with a defect seeded on purpose was reviewed, so its reviewers' recall on seeded defects is not measured", task.ID)
 		}
 		for _, v := range rr.Verdicts {
 			c, ok := truth[v.Label]

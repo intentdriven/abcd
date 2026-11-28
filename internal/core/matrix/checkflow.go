@@ -61,15 +61,16 @@ const (
 	// built.
 	CheckVerdictsLocked CheckStage = "verdicts_locked"
 	// CheckAwaitingProposer: the verdicts are locked, and the table waits
-	// for a proposer on a runner route, whose verdicts only a launcher gives.
+	// for a proposer on a runner route, whose verdicts only its own runner
+	// gives, when abcd lab matrix launch asks it (judge.go).
 	CheckAwaitingProposer CheckStage = "awaiting_proposer"
 	// CheckTabled: the second phase is recorded.
 	CheckTabled CheckStage = "tabled"
 )
 
 // JudgeCell is a check's matcher or proposer as its run pins it.
-// AwaitingRunner marks a runner cell, whose answer waits for a launcher and is
-// never the host's to give.
+// AwaitingRunner marks a runner cell, whose answer abcd lab matrix launch asks
+// its own runner for (judge.go) and is never the host's to give.
 type JudgeCell struct {
 	Cell           string `json:"cell"`
 	Source         Source `json:"source"`
@@ -98,6 +99,9 @@ type CheckJudging struct {
 	// answered marks a matcher's answer recorded, and keyed a key written
 	// with no packet beside it.
 	answered, keyed bool
+	// proposed is a runner proposer's answer as its launch recorded it, nil
+	// where none is.
+	proposed []byte
 }
 
 // checkMatchState is a matcher's request as the run keeps it: the copies
@@ -179,7 +183,21 @@ func judgeCellOf(rec RunRecord, c *Cell, role Role) (*JudgeCell, error) {
 // runnerWait is what a judge on a runner route leaves the judging waiting
 // for.
 func runnerWait(role Role, c *JudgeCell) string {
-	return fmt.Sprintf("the %s cell %s is a runner cell: its answer waits for a launcher this build of abcd does not have, and nothing stands in for it", role, c.Cell)
+	return fmt.Sprintf("the %s cell %s is a runner cell: its own runner gives its answer when abcd lab matrix launch asks it, and nothing stands in for it", role, c.Cell)
+}
+
+// runnerWaiting is what a runner judge leaves task's judging waiting for: its
+// answer, or, where its launch recorded it failed, why, since a failed judge
+// is never asked again and nothing stands in for it.
+func runnerWaiting(proc stateReader, run, task string, role Role, c *JudgeCell) (string, error) {
+	call, err := readJudgeCall(proc, run, role, task, c.Cell, "")
+	if err != nil {
+		return "", err
+	}
+	if call != nil && call.State == JudgeFailed {
+		return fmt.Sprintf("the %s cell %s is a runner cell and it failed (%s); a failed judge is not asked again and nothing stands in for it, so the judging stops here", role, c.Cell, call.Reason), nil
+	}
+	return runnerWait(role, c), nil
 }
 
 // judgeApart holds the judges to the models the run's host builders were
@@ -354,7 +372,9 @@ func checkJudgingOf(proc *lab.Procedure, rec RunRecord, d Declaration, task stri
 		req := st.Request
 		j.MatcherRequest, j.Copies, j.Leftovers, j.Stage = &req, len(st.Copies), len(req.Items), CheckAwaitingMatcher
 		if matcher != nil && matcher.AwaitingRunner {
-			j.Waiting = runnerWait(RoleMatcher, matcher)
+			if j.Waiting, err = runnerWaiting(proc, rec.RunID, task, RoleMatcher, matcher); err != nil {
+				return CheckJudging{}, false, err
+			}
 		}
 	}
 	if mr != nil {
@@ -388,7 +408,20 @@ func checkJudgingOf(proc *lab.Procedure, rec RunRecord, d Declaration, task stri
 		}
 	}
 	if j.Stage == CheckVerdictsLocked && proposer != nil && proposer.AwaitingRunner {
-		j.Stage, j.Waiting = CheckAwaitingProposer, runnerWait(RoleProposer, proposer)
+		// A runner proposer's answer, once its launch records it, moves the
+		// judging on to the table as a host proposer's does.
+		call, err := readJudgeCall(proc, rec.RunID, RoleProposer, task, proposer.Cell, "")
+		if err != nil {
+			return CheckJudging{}, false, err
+		}
+		if call != nil && call.State == JudgeAnswered {
+			j.proposed = []byte(call.Answer)
+		} else {
+			j.Stage = CheckAwaitingProposer
+			if j.Waiting, err = runnerWaiting(proc, rec.RunID, task, RoleProposer, proposer); err != nil {
+				return CheckJudging{}, false, err
+			}
+		}
 	}
 	return j, true, nil
 }
@@ -526,7 +559,7 @@ func drawCheckHeld(repoRoot, labID, run, task string) (CheckJudging, error) {
 			return CheckJudging{}, err
 		}
 		j.Stage, j.MatcherRequest = CheckAwaitingMatcher, &req
-		if j.Matcher.AwaitingRunner {
+		if j.Matcher != nil && j.Matcher.AwaitingRunner {
 			j.Waiting = runnerWait(RoleMatcher, j.Matcher)
 		}
 		return j, nil
@@ -645,14 +678,25 @@ func writeCheckState(repoRoot, labID, rel string, data []byte) error {
 // written together.
 func RecordCheckMatcher(repoRoot, labID, run, task string, answer []byte) (j CheckJudging, err error) {
 	err = withCheckLock(repoRoot, labID, run, task, func() error {
-		j, err = recordCheckMatcherHeld(repoRoot, labID, run, task, answer)
+		j, err = recordCheckMatcherHeld(repoRoot, labID, run, task, answer, false)
 		return err
 	})
 	return j, err
 }
 
-// recordCheckMatcherHeld is RecordCheckMatcher under the check's lock.
-func recordCheckMatcherHeld(repoRoot, labID, run, task string, answer []byte) (CheckJudging, error) {
+// recordRunnerMatcher is RecordCheckMatcher for a runner matcher's answer,
+// which only its launch hands in (judge.go).
+func recordRunnerMatcher(repoRoot, labID, run, task string, answer []byte) (j CheckJudging, err error) {
+	err = withCheckLock(repoRoot, labID, run, task, func() error {
+		j, err = recordCheckMatcherHeld(repoRoot, labID, run, task, answer, true)
+		return err
+	})
+	return j, err
+}
+
+// recordCheckMatcherHeld is RecordCheckMatcher under the check's lock;
+// byRunner marks the answer its runner matcher's, handed in by its launch.
+func recordCheckMatcherHeld(repoRoot, labID, run, task string, answer []byte, byRunner bool) (CheckJudging, error) {
 	proc, err := lab.OpenProcedure(repoRoot, labID)
 	if err != nil {
 		return CheckJudging{}, err
@@ -670,7 +714,7 @@ func recordCheckMatcherHeld(repoRoot, labID, run, task string, answer []byte) (C
 	st, _, _, _, err := readCheckState(proc, run, task)
 	var copies []CheckCopy
 	if err == nil {
-		err = matcherAdmits(j, st, task)
+		err = matcherAdmits(j, st, task, byRunner)
 	}
 	if err == nil {
 		copies, err = readCheckCopies(proc, run, st.Copies)
@@ -714,14 +758,17 @@ func recordCheckMatcherHeld(repoRoot, labID, run, task string, answer []byte) (C
 }
 
 // matcherAdmits refuses a matcher's answer the run does not wait for: no
-// matcher declared, one on a runner route, no request drawn, or an answer
-// already recorded.
-func matcherAdmits(j CheckJudging, st *checkMatchState, task string) error {
+// matcher declared, a runner matcher's answer handed in by the person or a
+// host matcher's by a launch, no request drawn, or an answer already
+// recorded.
+func matcherAdmits(j CheckJudging, st *checkMatchState, task string, byRunner bool) error {
 	switch {
 	case j.Matcher == nil:
 		return fmt.Errorf("the run declares no matcher cell, so the findings of %s no exact key joins stay rows of their own", task)
-	case j.Matcher.AwaitingRunner:
+	case j.Matcher.AwaitingRunner && !byRunner:
 		return errors.New(runnerWait(RoleMatcher, j.Matcher))
+	case !j.Matcher.AwaitingRunner && byRunner:
+		return fmt.Errorf("the matcher cell %s is the host's, so its answer is the host's to hand in, never a runner's", j.Matcher.Cell)
 	case j.Packet == nil && (j.answered || j.keyed):
 		return errors.New(interruptedDraw(task))
 	case j.Packet != nil && st != nil:
@@ -838,6 +885,9 @@ func recordCheckTableHeld(repoRoot, labID, run, task string, proposals, labels [
 	if err := proposalsAdmitted(j, proposals); err != nil {
 		return CheckTable{}, err
 	}
+	if j.Proposer != nil && j.Proposer.AwaitingRunner {
+		proposals = j.proposed
+	}
 	agreement, err := agreementOf(j, st, mr, labels)
 	if err != nil {
 		return CheckTable{}, err
@@ -846,16 +896,21 @@ func recordCheckTableHeld(repoRoot, labID, run, task string, proposals, labels [
 }
 
 // proposalsAdmitted holds the proposals to the proposer the run declares:
-// none without one, never for one on a runner route, and always for one on
-// the host's.
+// none without one, never handed in for one on a runner route, whose own
+// answer its launch recorded is taken, and always for one on the host's.
 func proposalsAdmitted(j CheckJudging, proposals []byte) error {
 	switch {
 	case j.Proposer == nil && proposals != nil:
 		return fmt.Errorf("the run declares no proposer cell, so the table of %s proposes no verdict", j.Task)
 	case j.Proposer == nil:
 		return nil
-	case j.Proposer.AwaitingRunner:
+	case j.Proposer.AwaitingRunner && proposals != nil:
+		return fmt.Errorf("the proposer cell %s is a runner cell: its verdicts are the ones its own runner gave, recorded by abcd lab matrix launch, never verdicts handed in", j.Proposer.Cell)
+	case j.Proposer.AwaitingRunner && j.proposed == nil && j.Waiting != "":
+		return errors.New(j.Waiting)
+	case j.Proposer.AwaitingRunner && j.proposed == nil:
 		return errors.New(runnerWait(RoleProposer, j.Proposer))
+	case j.Proposer.AwaitingRunner:
 	case proposals == nil:
 		return fmt.Errorf("the run declares the proposer cell %s: hand it the packet, and give its verdicts with the table", j.Proposer.Cell)
 	}

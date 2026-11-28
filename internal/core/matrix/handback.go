@@ -7,8 +7,9 @@ package matrix
 // copy withheld (drawJudging, writeJudging), whose session verdicts are then
 // validated and recorded (recordVerdicts). Each is the host's to carry: a host
 // reviewer cell's request is handed to a fresh host sub-agent, and a judging
-// packet to the person's judging session. A runner reviewer cell's request
-// waits for a launcher, as a runner builder cell's copy does (handoff.go).
+// packet to the person's judging session. A runner reviewer cell's request is
+// answered by its own runner when abcd lab matrix launch asks it (judge.go),
+// as a runner builder cell's copy is made.
 //
 // A code task's repeats past its pilot are sized here too (SizeRepeats, spec
 // step 13): once every pilot copy holds its trial, each builder cell is handed
@@ -37,12 +38,15 @@ import (
 
 // ReviewHandOff is one reviewer cell's request about one copy: the opaque
 // label the copy goes under, the request's text, and whether the host carries
-// it (a host reviewer cell's) or it waits for a launcher (a runner's).
+// it (a host reviewer cell's) or its launch asks its own runner (a runner's).
 type ReviewHandOff struct {
 	Reviewer string       `json:"reviewer"`
 	Label    string       `json:"label"`
 	State    HandOffState `json:"state"`
 	Request  string       `json:"request"`
+	// Reason is how a runner reviewer's answer came out where its launch
+	// recorded it: launched, answered or failed and why.
+	Reason string `json:"reason,omitempty"`
 }
 
 // reviewAskRel is a code task's pending review in its run's directory: the
@@ -96,7 +100,13 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	if err != nil {
 		return nil, err
 	}
-	if !declares(d, task, KindCode) {
+	var decl Task
+	for _, t := range d.Tasks {
+		if t.ID == task {
+			decl = t
+		}
+	}
+	if decl.Kind != KindCode {
 		return nil, fmt.Errorf("the run declares no code task %s", task)
 	}
 	if raw, err := proc.ReadState(reviewAskRel(run, task, "asked.json")); err == nil {
@@ -104,7 +114,7 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		if err := jsonstrict.Decode(raw, &a); err != nil || a.Run != run || a.Task != task || len(a.Requests) != len(a.Copies) {
 			return nil, fmt.Errorf("the review asked of %s does not read as its own", task)
 		}
-		return reviewHandOffs(rec, a), nil
+		return reviewHandOffs(proc, rec, a)
 	}
 	if err := awaitHost(proc, run, task, "its review"); err != nil {
 		return nil, err
@@ -122,9 +132,27 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	if len(judged) == 0 {
 		return nil, fmt.Errorf("the code task %s has no copy its hidden tests judged, so there is nothing to review", task)
 	}
-	labels, err := mintLabels(len(judged))
+	reviewed := false
+	for _, p := range rec.Cells {
+		reviewed = reviewed || p.Role == RoleReviewer
+	}
+	if !reviewed {
+		return nil, fmt.Errorf("the run pins no reviewer cell, so there is no review of %s to draw", task)
+	}
+	// The seeded copies are made first, each recorded as it is proved, so a
+	// draw cut short resumes from them, and their labels are taken before the
+	// copies' own are drawn.
+	taken := map[string]bool{}
+	seeds, err := seedTask(proc, repoRoot, home, rec, decl, judged, taken)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the review of %s is not drawn: %w", task, err)
+	}
+	labels := make([]string, len(judged))
+	for i := range labels {
+		if labels[i], err = mintLabelApart(taken); err != nil {
+			return nil, err
+		}
+		taken[labels[i]] = true
 	}
 	a := reviewAsked{SchemaVersion: ReviewSchema, Run: run, Task: task}
 	store := cloneStore(home, rec.RootSHA)
@@ -161,6 +189,21 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		files = append(files, lab.StateFile{Rel: reviewAskRel(run, task, "manifest-"+labels[i]+".json"), Data: mb})
 		screens = append(screens, screened{lab.StateFile{Rel: reviewAskRel(run, task, "request-"+labels[i]), Data: body}, body})
 	}
+	// A seeded copy keeps its source copy's key, and is asked about under a
+	// label of its own like any copy.
+	for _, sd := range seeds {
+		if !sd.Seeded {
+			continue
+		}
+		mb, err := json.Marshal(sd.Manifest)
+		if err != nil {
+			return nil, err
+		}
+		a.Copies = append(a.Copies, ReviewedCopy{Label: sd.Label, Key: sd.Source, Truth: TruthSeeded})
+		a.Requests = append(a.Requests, sd.Request)
+		files = append(files, lab.StateFile{Rel: reviewAskRel(run, task, "manifest-"+sd.Label+".json"), Data: mb})
+		screens = append(screens, screened{lab.StateFile{Rel: reviewAskRel(run, task, "request-"+sd.Label), Data: []byte(sd.Request)}, []byte(sd.Request)})
+	}
 	// The copies are put in the order of their labels, which are drawn at
 	// random, so a request's place says nothing of whose copy it is.
 	order := make([]int, len(a.Copies))
@@ -190,25 +233,32 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	if err := proc.WriteStates(files...); err != nil {
 		return nil, err
 	}
-	return reviewHandOffs(rec, shuffled), nil
+	return reviewHandOffs(proc, rec, shuffled)
 }
 
 // reviewHandOffs is every reviewer cell's request about every copy asked.
-func reviewHandOffs(rec RunRecord, a reviewAsked) []ReviewHandOff {
+func reviewHandOffs(proc stateReader, rec RunRecord, a reviewAsked) ([]ReviewHandOff, error) {
 	var out []ReviewHandOff
 	for _, p := range rec.Cells {
 		if p.Role != RoleReviewer {
 			continue
 		}
-		state := HandOffWaiting
-		if p.Source != SourceHost {
-			state = HandOffAwaitingRunner
-		}
 		for i, c := range a.Copies {
-			out = append(out, ReviewHandOff{Reviewer: p.Cell, Label: c.Label, State: state, Request: a.Requests[i]})
+			h := ReviewHandOff{Reviewer: p.Cell, Label: c.Label, State: HandOffWaiting, Request: a.Requests[i]}
+			if p.Source != SourceHost {
+				h.State = HandOffAwaitingRunner
+				call, err := readJudgeCall(proc, rec.RunID, RoleReviewer, a.Task, p.Cell, c.Label)
+				if err != nil {
+					return nil, err
+				}
+				if call != nil {
+					h.State, h.Reason = HandOffLaunched, string(call.State)+": "+call.Reason
+				}
+			}
+			out = append(out, h)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // RecordReviewAnswers reads each host reviewer cell's answer about each label
@@ -626,7 +676,11 @@ func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, err
 	for _, c := range d.Builders {
 		sz.perCopy[c.ID] = c.CostPerCopy
 	}
-	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed)
+	calls, err := readJudgeCalls(proc, rec, d)
+	if err != nil {
+		return nil, err
+	}
+	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls)
 	// Every sizing recorded before is resumed first, so each metered copy it
 	// still hands off is held against the remainder before a fresh task is
 	// sized from it, whichever task the run declares first.
@@ -673,13 +727,13 @@ func inTaskOrder(d Declaration, got map[string]TaskSizing) []TaskSizing {
 // off and awaiting its runner at its cell's declared cost per copy, since its
 // launch will spend that. unreckoned says why the remainder cannot be
 // reckoned, "" where it can.
-func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff) (left float64, unreckoned string) {
+func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) (left float64, unreckoned string) {
 	if rec.SpendCap == nil {
 		return 0, "the run names no spending cap"
 	}
-	b := newSpendBudget(rec, d, trials, handed)
+	b := newSpendBudget(rec, d, trials, handed, calls)
 	if b.unknown != "" {
-		return 0, "copy " + b.unknown + "'s spend is neither recorded nor declared"
+		return 0, "the spend of " + b.unknown + " is neither recorded nor declared"
 	}
 	tried := map[TrialKey]bool{}
 	for _, t := range trials {
