@@ -527,6 +527,10 @@ func checkInlinableSVG(svg, rel string) error {
 			// write; any other value is refused here, naming the asset.
 			if !sawRoot {
 				sawRoot = true
+				// An inlined drawing's root is <svg> in the SVG namespace.
+				if name != "svg" || t.Name.Space != svgNamespace {
+					return bad("has <%s> as its root element; an inlined drawing's root is <svg> in the SVG namespace", clip(name))
+				}
 				if v, declared := rootAriaHidden(t); declared && v != "true" {
 					return bad("declares aria-hidden=%q on its root; the page names the picture from its alt and hides the drawing, so drop the attribute or write aria-hidden=\"true\"", clip(v))
 				}

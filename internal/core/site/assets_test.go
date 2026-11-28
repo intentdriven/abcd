@@ -827,3 +827,48 @@ func TestAssetsAllowOnlyTextInTitleAndDesc(t *testing.T) {
 		})
 	}
 }
+
+// TestAssetsRequireAnSVGRoot pins that an inlined drawing's root element is
+// <svg> in the SVG namespace: any other root is refused at the asset, naming
+// the asset and the root element, and the <svg>-rooted twin is inlined and
+// read back by the page's reader.
+func TestAssetsRequireAnSVGRoot(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, bad, says, twin string }{
+		{"a g root",
+			`<g ` + ns + `><rect width="2" height="2"/></g>`, "<g>",
+			`<svg ` + ns + `><g><rect width="2" height="2"/></g></svg>`},
+		{"a title root",
+			`<title ` + ns + `>A drawing</title>`, "<title>",
+			`<svg ` + ns + `><title>A drawing</title></svg>`},
+		{"an svg root outside the SVG namespace",
+			`<svg><rect width="2" height="2"/></svg>`, "<svg>",
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.bad})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing whose root is not <svg> in the SVG namespace was inlined:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.says+" as its root") {
+				t.Errorf("the refusal names neither the asset nor the root %s: %v", tc.says, err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.twin})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the <svg>-rooted twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the <svg>-rooted twin: %v\n%s", err, out)
+			}
+		})
+	}
+}
