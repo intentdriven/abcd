@@ -872,3 +872,48 @@ func TestAssetsRequireAnSVGRoot(t *testing.T) {
 		})
 	}
 }
+
+// TestAssetsAllowOneRootElement pins that an inlined drawing is one root
+// element: a start element or non-whitespace text after the root closes is
+// refused at the asset, naming the asset, and the one-root twin, trailing
+// whitespace included, is inlined and read back by the page's reader.
+func TestAssetsAllowOneRootElement(t *testing.T) {
+	const ns = `xmlns="http://www.w3.org/2000/svg"`
+	page := func(body string) string {
+		return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>t</title>\n</head>\n<body>\n" +
+			body + "\n</body>\n</html>\n"
+	}
+	at := Source{Path: "p.md", Line: 1}
+	for _, tc := range []struct{ name, bad, says, twin string }{
+		{"a second svg after the root",
+			`<svg ` + ns + `><rect width="2" height="2"/></svg><svg ` + ns + ` width="9" height="9"><rect width="2" height="2"/></svg>`, "<svg>",
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>`},
+		{"a top-level g after the root",
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>` + "\n" + `<g><rect width="2" height="2"/></g>`, "<g>",
+			`<svg ` + ns + `><g><rect width="2" height="2"/></g></svg>`},
+		{"trailing text after the root",
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>` + "\ntrailing words\n", "text",
+			`<svg ` + ns + `><rect width="2" height="2"/></svg>` + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.bad})
+			pipe := newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err := pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err == nil {
+				t.Errorf("a drawing carrying more than its root element was inlined:\n%s", out)
+			} else if msg := err.Error(); !strings.Contains(msg, "docs/assets/img/x.svg") || !strings.Contains(msg, tc.says) || !strings.Contains(msg, "after its root") {
+				t.Errorf("the refusal names neither the asset nor %s after the root: %v", tc.says, err)
+			}
+
+			root = assetFixture(t, map[string]string{"docs/assets/img/x.svg": tc.twin})
+			pipe = newAssetPipe(root, mustOpenRoot(t, root), "/")
+			out, err = pipe.render("docs/explanation", "../assets/img/x.svg", "The brief", at)
+			if err != nil {
+				t.Fatalf("the one-root twin was refused: %v", err)
+			}
+			if _, err := parseHTML("index.html", page(out)); err != nil {
+				t.Errorf("the page's reader refused the one-root twin: %v\n%s", err, out)
+			}
+		})
+	}
+}

@@ -448,6 +448,9 @@ func checkInlinableSVG(svg, rel string) error {
 	// open is the stack of elements the walk is inside, so a start tag is
 	// judged against its parent.
 	var open []string
+	// rootClosed is set once the root element's end tag is read: an inlined
+	// drawing is one root element, so nothing but whitespace follows it.
+	rootClosed := false
 	for {
 		// Bracketing the token, as rootStartTag does, gives its raw bytes: the
 		// decoder normalises a start tag's spelling and a reference in text away,
@@ -468,6 +471,9 @@ func checkInlinableSVG(svg, rel string) error {
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
+			if rootClosed && strings.Trim(raw, " \t\r\n") != "" {
+				return bad("carries text after its root element closes; an inlined drawing is one root element")
+			}
 			// The decoder resolves a reference and the check reads no text, so a
 			// zero-padded one is caught on the raw bytes: the page's reader bounds
 			// a reference's length and refuses a longer one, naming the page.
@@ -491,8 +497,14 @@ func checkInlinableSVG(svg, rel string) error {
 			if len(open) > 0 {
 				open = open[:len(open)-1]
 			}
+			if sawRoot && len(open) == 0 {
+				rootClosed = true
+			}
 		case xml.StartElement:
 			name := t.Name.Local
+			if rootClosed {
+				return bad("carries <%s> after its root element closes; an inlined drawing is one root element", clip(name))
+			}
 			// A <title> or <desc> carries text alone.
 			if n := len(open); n > 0 && (open[n-1] == "title" || open[n-1] == "desc") {
 				return bad("puts <%s> inside <%s>; a drawing's title and desc carry text alone", clip(name), open[n-1])
