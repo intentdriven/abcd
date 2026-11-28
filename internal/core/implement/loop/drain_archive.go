@@ -52,10 +52,17 @@ func drainWorthKeeping(st DrainState) bool {
 		st.Judging != nil || len(st.Lapsed) > 0
 }
 
+// errDrainArchiveUnpruned marks an archive whose copy was written and whose
+// folder could not then be pruned: the copy stands, and the error names it, so
+// a caller can tell a postmortem folder it could not tidy from a copy that
+// failed, and need not end a move over it.
+var errDrainArchiveUnpruned = errors.New("the ended drain was copied and its folder was not pruned")
+
 // archiveEndedDrain copies the ended drain st into drainArchiveRel and prunes
 // the folder to its newest drainArchiveKeep copies, returning the copy's path
-// relative to repoRoot, or "" when st is not worth keeping. It refuses a
-// drain still in progress.
+// relative to repoRoot. It returns "" and no error when st is no drain at all
+// (no start: the checkout's first drain has nothing before it) or is not
+// worth keeping, and refuses a drain still in progress.
 //
 // The copy's name comes from now, the move's own clock, in a fixed UTC form,
 // never from a field of the state: a state's time is whatever its file says,
@@ -64,7 +71,16 @@ func drainWorthKeeping(st DrainState) bool {
 // real directory before anything is written, so a symlinked parent is
 // refused, and the copy is created through the checkout's root without
 // replacing anything that holds its name.
+//
+// The prune never removes the copy this call made, whatever the other names'
+// stamps say: names planted ahead of the clock, or a clock stepped back, cost
+// the oldest of the others instead. When the prune fails the copy still
+// stands, and the call returns "" with an error wrapping
+// errDrainArchiveUnpruned that names it, never a path beside an error.
 func archiveEndedDrain(repoRoot string, st DrainState, now time.Time) (string, error) {
+	if st.StartedAt.IsZero() {
+		return "", nil
+	}
 	if st.Stopped == "" {
 		return "", fmt.Errorf("the drain started %s is in progress; only an ended drain is copied to %s",
 			st.StartedAt.UTC().Format(time.RFC3339), drainArchiveRel)
@@ -99,7 +115,10 @@ func archiveEndedDrain(repoRoot string, st DrainState, now time.Time) (string, e
 		if err != nil {
 			return "", fmt.Errorf("copying the ended drain to %s: %w", rel, err)
 		}
-		return rel, pruneDrainArchive(root)
+		if err := pruneDrainArchive(root, name); err != nil {
+			return "", fmt.Errorf("%w: the copy stands at %s; %w", errDrainArchiveUnpruned, rel, err)
+		}
+		return rel, nil
 	}
 	return "", fmt.Errorf("%s already holds %d copies made at %s; none was added", drainArchiveRel, maxDrainArchiveClash, stamp)
 }
@@ -112,11 +131,13 @@ type archivedDrain struct {
 	n     int
 }
 
-// pruneDrainArchive removes every copy but the newest drainArchiveKeep, by
-// the instant and counter its name carries. Only a regular file whose name is
-// a copy's is counted or removed; anything else in the folder is left alone.
-// A folder holding more than maxDrainArchiveScan entries is refused whole.
-func pruneDrainArchive(root *os.Root) error {
+// pruneDrainArchive keeps the copy named keep, the one this call made, and
+// the newest drainArchiveKeep-1 of the others by the instant and counter their
+// names carry, and removes the rest. Only a regular file whose name is a
+// copy's is counted or removed; anything else in the folder is left alone. A
+// folder holding more than maxDrainArchiveScan entries is refused whole, with
+// nothing removed.
+func pruneDrainArchive(root *os.Root, keep string) error {
 	dir, err := root.Open(drainArchiveRel)
 	if err != nil {
 		return fmt.Errorf("listing %s: %w", drainArchiveRel, err)
@@ -131,7 +152,7 @@ func pruneDrainArchive(root *os.Root) error {
 				return fmt.Errorf("%s holds more than %d entries, which the drive did not leave; nothing was pruned", drainArchiveRel, maxDrainArchiveScan)
 			}
 			m := drainArchiveName.FindStringSubmatch(e.Name())
-			if m == nil || !e.Type().IsRegular() {
+			if m == nil || !e.Type().IsRegular() || e.Name() == keep {
 				continue
 			}
 			n := 1
@@ -147,13 +168,14 @@ func pruneDrainArchive(root *os.Root) error {
 			return fmt.Errorf("listing %s: %w", drainArchiveRel, err)
 		}
 	}
-	if len(copies) <= drainArchiveKeep {
+	others := drainArchiveKeep - 1
+	if len(copies) <= others {
 		return nil
 	}
 	slices.SortFunc(copies, func(a, b archivedDrain) int {
 		return cmp.Or(cmp.Compare(a.stamp, b.stamp), cmp.Compare(a.n, b.n))
 	})
-	for _, c := range copies[:len(copies)-drainArchiveKeep] {
+	for _, c := range copies[:len(copies)-others] {
 		if err := root.Remove(drainArchiveRel + "/" + c.name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("pruning %s: %w", drainArchiveRel, err)
 		}

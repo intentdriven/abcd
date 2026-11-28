@@ -2,11 +2,16 @@ package loop
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // endedDrain is writtenDrain ended at its cap.
@@ -86,19 +91,52 @@ func TestTheEndedDrainsStateIsCopiedUnderRunDrains(t *testing.T) {
 		t.Errorf("the folder holds %v, want the one copy", got)
 	}
 
-	hostile := t.TempDir()
-	away := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(hostile, filepath.FromSlash(RunRelDir)), 0o700); err != nil {
-		t.Fatal(err)
+	// The checkout's first drain has no state before it, and copies nothing.
+	if rel, err := archiveEndedDrain(t.TempDir(), DrainState{}, now); err != nil || rel != "" {
+		t.Errorf("a state with no start = %q, %v, want nothing copied and no error", rel, err)
 	}
-	if err := os.Symlink(away, filepath.Join(hostile, filepath.FromSlash(drainArchiveRel))); err != nil {
-		t.Fatal(err)
+	// A drain that did no more than ask or take a judgement is worth a copy.
+	for name, mod := range map[string]func(*DrainState){
+		"took a judgement":   func(q *DrainState) { q.Judgements = []DrainJudgement{{Issue: "iss-1", At: now}} },
+		"asked a judgement":  func(q *DrainState) { q.Judging = &DrainJudging{Issue: "iss-1", RequestedAt: now} },
+		"lapsed a judgement": func(q *DrainState) { q.Lapsed = []DrainLapse{{Issue: "iss-1"}} },
+	} {
+		q := quiet
+		mod(&q)
+		if !drainWorthKeeping(q) {
+			t.Errorf("a drain that %s and opened no lane is not worth keeping", name)
+		}
 	}
-	if _, err := archiveEndedDrain(hostile, st, now); err == nil {
-		t.Error("a symlinked run/drains is written through")
-	}
-	if entries, _ := os.ReadDir(away); len(entries) != 0 {
-		t.Errorf("the symlink's target holds %d entries, want none", len(entries))
+
+	// run/drains symlinked to another folder inside the checkout, or outside
+	// it, is refused, and nothing is written through it.
+	for _, inside := range []bool{true, false} {
+		hostile := t.TempDir()
+		away := t.TempDir()
+		if inside {
+			away = filepath.Join(hostile, "elsewhere")
+			if err := os.Mkdir(away, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.MkdirAll(filepath.Join(hostile, filepath.FromSlash(RunRelDir)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		// Inside the checkout the link is relative, the form os.Root follows
+		// on its own, so only the proof of each level refuses it.
+		link := away
+		if inside {
+			link = "../../../elsewhere"
+		}
+		if err := os.Symlink(link, filepath.Join(hostile, filepath.FromSlash(drainArchiveRel))); err != nil {
+			t.Fatal(err)
+		}
+		if rel, err := archiveEndedDrain(hostile, st, now); err == nil {
+			t.Errorf("a run/drains symlinked to a folder inside the checkout (%v) is written through: %q", inside, rel)
+		}
+		if entries, _ := os.ReadDir(away); len(entries) != 0 {
+			t.Errorf("the symlink's target, inside the checkout %v, holds %d entries, want none", inside, len(entries))
+		}
 	}
 }
 
@@ -162,5 +200,170 @@ func TestTheArchivesNameIsChosenByNoStateField(t *testing.T) {
 	}
 	if got := archived(t, root); len(got) != 1 || got[0] != "drain-20261127T143000Z.json" {
 		t.Errorf("the folder holds %v", got)
+	}
+}
+
+// plant writes a regular file named name in the archive folder, as an earlier
+// copy, a hand or a clock that was ahead would have left it.
+func plant(t *testing.T, root, name string) {
+	t.Helper()
+	if err := fsutil.EnsureRealDirAll(root, drainArchiveRel, dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(drainArchiveRel), name), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTheCutFallsByTheCounterWithinASecond: twelve copies made in one second,
+// counters 1 to 12, and ten made later; the new copy keeps nineteen of the
+// rest, so the cut falls inside the second and removes its first three by
+// counter, the plain name, -2 and -3, never -10 to -12, which a sort by name
+// would put first.
+func TestTheCutFallsByTheCounterWithinASecond(t *testing.T) {
+	root := t.TempDir()
+	plant(t, root, "drain-20261127T090000Z.json")
+	for n := 2; n <= 12; n++ {
+		plant(t, root, fmt.Sprintf("drain-20261127T090000Z-%d.json", n))
+	}
+	for m := 1; m <= 10; m++ {
+		plant(t, root, fmt.Sprintf("drain-20261127T09%02d00Z.json", m))
+	}
+	rel, err := archiveEndedDrain(root, endedDrain(), time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := archived(t, root)
+	if len(got) != drainArchiveKeep {
+		t.Fatalf("the folder holds %d copies, want %d: %v", len(got), drainArchiveKeep, got)
+	}
+	for _, gone := range []string{"drain-20261127T090000Z.json", "drain-20261127T090000Z-2.json", "drain-20261127T090000Z-3.json"} {
+		if slices.Contains(got, gone) {
+			t.Errorf("%s, among the oldest three by counter, is kept", gone)
+		}
+	}
+	for _, kept := range []string{"drain-20261127T090000Z-4.json", "drain-20261127T090000Z-10.json", "drain-20261127T090000Z-12.json", filepath.Base(rel)} {
+		if !slices.Contains(got, kept) {
+			t.Errorf("%s is pruned: the folder holds %v", kept, got)
+		}
+	}
+}
+
+// TestTheCopyJustMadeIsNeverPruned: twenty names stamped years ahead of the
+// clock, or twenty copies made before the clock was stepped back, sort after
+// the new copy, and the new copy still stands: the oldest of the others goes
+// instead.
+func TestTheCopyJustMadeIsNeverPruned(t *testing.T) {
+	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
+	future := t.TempDir()
+	plant(t, future, "drain-99990101T000000Z.json")
+	for n := 2; n <= drainArchiveKeep; n++ {
+		plant(t, future, fmt.Sprintf("drain-99990101T000000Z-%d.json", n))
+	}
+	stepped := t.TempDir()
+	for i := 0; i < drainArchiveKeep; i++ {
+		if _, err := archiveEndedDrain(stepped, endedDrain(), now.Add(24*time.Hour+time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, root := range map[string]string{"twenty future names": future, "a clock stepped back": stepped} {
+		rel, err := archiveEndedDrain(root, endedDrain(), now)
+		if err != nil || rel == "" {
+			t.Fatalf("with %s: %q, %v", name, rel, err)
+		}
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("with %s the copy just made is pruned: %v", name, err)
+		}
+		if got := archived(t, root); len(got) != drainArchiveKeep {
+			t.Errorf("with %s the folder holds %d copies, want %d", name, len(got), drainArchiveKeep)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(future, filepath.FromSlash(drainArchiveRel), "drain-99990101T000000Z.json")); err == nil {
+		t.Error("the oldest of the future names is kept and another pruned")
+	}
+}
+
+// TestNinetyNineCopiesInOneSecondAreTheBound: a second already holding the
+// plain name and counters 2 to 99 takes no hundredth copy, and says so.
+func TestNinetyNineCopiesInOneSecondAreTheBound(t *testing.T) {
+	root := t.TempDir()
+	plant(t, root, "drain-20261127T100000Z.json")
+	for n := 2; n <= maxDrainArchiveClash; n++ {
+		plant(t, root, fmt.Sprintf("drain-20261127T100000Z-%d.json", n))
+	}
+	rel, err := archiveEndedDrain(root, endedDrain(), time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC))
+	if err == nil || rel != "" {
+		t.Fatalf("a hundredth copy in one second = %q, %v, want a refusal", rel, err)
+	}
+	if !strings.Contains(err.Error(), "none was added") {
+		t.Errorf("the refusal does not say nothing was added: %v", err)
+	}
+	if got := archived(t, root); len(got) != maxDrainArchiveClash {
+		t.Errorf("the folder holds %d names, want %d", len(got), maxDrainArchiveClash)
+	}
+}
+
+// TestAFolderOverItsBoundIsNotPruned: a folder holding more entries than the
+// prune lists has nothing removed; the copy is made, and the error says it
+// stands and names it, with no path beside the error.
+func TestAFolderOverItsBoundIsNotPruned(t *testing.T) {
+	root := t.TempDir()
+	for i := 0; i < 25; i++ {
+		plant(t, root, fmt.Sprintf("drain-20261127T08%02d00Z.json", i))
+	}
+	for i := 25; i <= maxDrainArchiveScan; i++ {
+		plant(t, root, fmt.Sprintf("other-%d", i))
+	}
+	rel, err := archiveEndedDrain(root, endedDrain(), time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC))
+	if !errors.Is(err, errDrainArchiveUnpruned) || rel != "" {
+		t.Fatalf("over the bound = %q, %v, want no path and errDrainArchiveUnpruned", rel, err)
+	}
+	made := drainArchiveRel + "/drain-20261127T100000Z.json"
+	if !strings.Contains(err.Error(), "the copy stands at "+made) {
+		t.Errorf("the error does not name the copy that stands: %v", err)
+	}
+	if _, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(made))); serr != nil {
+		t.Errorf("the copy the error names does not stand: %v", serr)
+	}
+	for i := 0; i < 25; i++ {
+		if _, serr := os.Lstat(filepath.Join(root, filepath.FromSlash(drainArchiveRel), fmt.Sprintf("drain-20261127T08%02d00Z.json", i))); serr != nil {
+			t.Errorf("copy %d is pruned from a folder over the bound: %v", i, serr)
+		}
+	}
+}
+
+// TestOnlyRegularFilesAreCountedOrRemoved: a directory and a symlink holding
+// the oldest copies' names are neither counted nor removed, and the symlink's
+// target is untouched.
+func TestOnlyRegularFilesAreCountedOrRemoved(t *testing.T) {
+	root := t.TempDir()
+	plant(t, root, "drain-20261127T080000Z.json")
+	dir := filepath.Join(root, filepath.FromSlash(drainArchiveRel))
+	if err := os.Mkdir(filepath.Join(dir, "drain-20261127T070000Z.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "target.json")
+	if err := os.WriteFile(target, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "drain-20261127T070001Z.json")); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < drainArchiveKeep; i++ {
+		plant(t, root, fmt.Sprintf("drain-20261127T08%02d00Z.json", i))
+	}
+	if _, err := archiveEndedDrain(root, endedDrain(), time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"drain-20261127T070000Z.json", "drain-20261127T070001Z.json"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s, not a regular file, is removed: %v", name, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "drain-20261127T080000Z.json")); err == nil {
+		t.Error("the oldest regular copy is kept, so a name that is not a regular file was counted")
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("the symlink's target is touched: %v", err)
 	}
 }

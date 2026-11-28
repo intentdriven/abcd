@@ -34,8 +34,15 @@ func TestTheCountGoesOnAcrossDrainsAndEndsAtTheCap(t *testing.T) {
 		t.Fatalf("opened = %d after two lanes, a lane advanced and a judgement, want 2", s.opened)
 	}
 	ended := DrainResult{Stopped: DrainStoppedCap, Lanes: []DrainLane{{Issue: "iss-1"}, {Issue: "iss-2"}}}
-	if got, want := s.began(ended), "began drain 2 of this drive: the last opened 2 lanes and ended at its cap"; got != want {
-		t.Errorf("began = %q, want %q", got, want)
+	if got, want := s.beganLine(ended), "began drain 1 of this drive: the last opened 2 lanes and ended at its cap"; got != want {
+		t.Errorf("beganLine before nextDrain = %q, want %q", got, want)
+	}
+	s.nextDrain()
+	if got, want := s.beganLine(ended), "began drain 2 of this drive: the last opened 2 lanes and ended at its cap"; got != want {
+		t.Errorf("beganLine = %q, want %q", got, want)
+	}
+	if again := s.beganLine(ended); !strings.HasPrefix(again, "began drain 2 ") {
+		t.Errorf("saying the line again numbers another drain: %q", again)
 	}
 	if !s.count(openedMove("iss-3")) {
 		t.Fatal("a move that opened a lane is not counted")
@@ -50,10 +57,12 @@ func TestTheCountGoesOnAcrossDrainsAndEndsAtTheCap(t *testing.T) {
 		t.Errorf("a drive resumed with two lanes opened does not reach its cap of three at its next lane")
 	}
 	one := newDriveSeries(0, 0)
-	if got := one.began(DrainResult{Stopped: DrainStoppedOutage, Lanes: []DrainLane{{Issue: "iss-1"}}}); got != "began drain 2 of this drive: the last opened 1 lane and ended on an outage" {
+	one.nextDrain()
+	if got := one.beganLine(DrainResult{Stopped: DrainStoppedOutage, Lanes: []DrainLane{{Issue: "iss-1"}}}); got != "began drain 2 of this drive: the last opened 1 lane and ended on an outage" {
 		t.Errorf("began after an outage = %q", got)
 	}
-	if got := one.began(DrainResult{Stopped: "../../a hand-written stop", Lanes: nil}); !strings.HasSuffix(got, "drain 3 of this drive: the last opened 0 lanes and ended") {
+	one.nextDrain()
+	if got := one.beganLine(DrainResult{Stopped: "../../a hand-written stop", Lanes: nil}); !strings.HasSuffix(got, "drain 3 of this drive: the last opened 0 lanes and ended") {
 		t.Errorf("a stop the loop never writes is named in the line: %q", got)
 	}
 }

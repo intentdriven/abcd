@@ -44,13 +44,18 @@ func (s driveSeries) capReached() bool {
 	return s.maxLanes > 0 && s.opened >= s.maxLanes
 }
 
-// began records that the drive begins its next drain after the move ended
-// left the last one ended, and returns the one line the drive says for it:
-// "began drain <n> of this drive: the last opened <k> lanes and ended at its
-// cap". k is every lane the ended drain opened, as its move read them, which
-// includes the lanes an earlier start opened in a drain this drive took over.
-func (s *driveSeries) began(ended DrainResult) string {
-	s.drain++
+// nextDrain records that the drive begins its next drain, which takes the
+// next number. It is kept apart from the line, so a drive that begins a drain
+// can say so later, or not at all (step 5 says nothing for a drain that found
+// nothing).
+func (s *driveSeries) nextDrain() { s.drain++ }
+
+// beganLine is the one line the drive says for the drain it is working, after
+// ended left the one before it ended: "began drain <n> of this drive: the
+// last opened <k> lanes and ended at its cap". k is every lane the ended
+// drain opened, as its move read them, which includes the lanes an earlier
+// start opened in a drain this drive took over.
+func (s driveSeries) beganLine(ended DrainResult) string {
 	k := len(ended.Lanes)
 	return fmt.Sprintf("began drain %d of this drive: the last opened %d %s and %s",
 		s.drain, k, plural(k, "lane", "lanes"), drainEndedWords(ended.Stopped))
