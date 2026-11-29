@@ -30,8 +30,9 @@ the verb's refusal never said that the session itself may conduct the interview
 make a person do the orchestration abcd exists to do, and they ask questions (which
 category, which link, which route) that are about abcd rather than about the product.
 
-The person's own words: "too complicated. Not working … the user (TF / PT) is only
-presented with the options it can answer."
+The person found it too complicated and not working, and asked that the user, the
+technical facilitator or the product thinker, be shown only the options they can
+answer.
 
 ## Mechanism
 

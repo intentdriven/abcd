@@ -28,7 +28,7 @@ abcd's lab verbs (itd-2609212137128014: mint, preflight, record, sweep, harvest)
 
 What the downstream brief lab of 2026-10-04 needed by hand, in order:
 
-1. The question came from a design discussion here (the brief's tense), not from the lab: the product thinker's hypothesis was recorded verbatim in the decision log before anything ran.
+1. The question came from a design discussion here (the brief's tense), not from the lab: the product thinker's hypothesis was recorded in the decision log before anything ran.
 2. A state-of-the-art pass ran first and fed the lab (research note 2026-10-04-brief-to-record-traceability-sota).
 3. The facilitator wrote the intention by hand: the question, the hypothesis, four falsifiers, the measures, the stop conditions and the harvest's destination.
 4. The world is the downstream project itself, not a snapshot, which the lab discipline does not yet cover (iss-2610040758486433); this was recorded as an operating constraint.

@@ -30,7 +30,7 @@ Typed links: refines itd-61 (a brief edit's implied intents drawn out: this draf
 
 ## Decisions
 
-1. 2026-10-04, the product thinker, working hypothesis (verbatim on itd-61): the brief is the target design in the present tense; abcd lists what realises each section and assesses each brief change for a new intent or issue, or a contradiction owing a design decision.
+1. 2026-10-04, the product thinker, working hypothesis (recorded on itd-61): the brief is the target design in the present tense; abcd lists what realises each section and assesses each brief change for a new intent or issue, or a contradiction owing a design decision.
 2. 2026-10-04, the product thinker: file it now and revisit after the downstream lab.
 
 ## Mechanism

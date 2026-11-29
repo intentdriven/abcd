@@ -18,7 +18,7 @@ production_mode: hand-written
 
 > The technical facilitator and other team members open abcd's dashboard with a view made for their role, and the project chooses who sees what.
 
-_Filed by the facilitator on 2026-10-04 from the product thinker's words at the dashboard interview (itd-2610032150577708 decision 8): "for the techincal facilitator, for other team embers (configurable)"._
+_Filed by the facilitator on 2026-10-04 from what the product thinker asked for at the dashboard interview (itd-2610032150577708 decision 8): views for the technical facilitator and for other team members, configurable._
 
 ## Why This Matters
 

@@ -317,8 +317,8 @@ status kept apart from the grant, irreversible acts outside every level).
     force-push gap of Decision 19 never ships: the all-branch ruleset lands
     with the credential split, in the same release as the grant. This
     supersedes Decision 19's "ships with the stop that runs on this machine".
-    The checklist's 2026-10-17 ruling that the person says they are away "or
-    set it in the app" is narrowed by Decision 14, the same person's later
+    The checklist's 2026-10-17 ruling that the person says they are away, or
+    sets it in the app, is narrowed by Decision 14, the same person's later
     ruling: a sentence in chat sets nothing.
 21. **A grant holds only in a fenced session (product thinker, 2026-10-24,
     after the bundle's design review).** The person's own sessions run as the
