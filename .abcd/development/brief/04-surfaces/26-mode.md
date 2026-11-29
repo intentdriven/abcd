@@ -170,8 +170,9 @@ first that is not ending them. No word is kept after `echo`, `printf`, `print`
 or `yes`, whose words are data, wherever it stands among the kept words
 (`xargs echo hunter2` keeps `xargs echo`), nor after a word with a part, split
 on `-`, `_` and `.`, that names a credential (`auth`, `pass`, `passwd`,
-`password`, `token`, `secret`, `key`, `login`, `apikey` or `credentials`, in
-any case), so `redis-cli AUTH pass` keeps `redis-cli AUTH` and
+`password`, `token`, `secret`, `key`, `login`, `apikey`, `credential`,
+`credentials`, `authtoken`, `privatekey`, `accesskey` or `passphrase`, in any
+case), so `redis-cli AUTH pass` keeps `redis-cli AUTH` and
 `mytool set-password x` keeps `mytool set-password`. `…` marks anything
 left out. The command ends at the first `&&`, `;` or `|` on its first line,
 and `(and more)` marks a line holding one; the split does not read quotes, so a

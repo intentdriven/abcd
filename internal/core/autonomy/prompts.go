@@ -110,7 +110,8 @@ var dataCommands = map[string]bool{"echo": true, "printf": true, "print": true, 
 var credentialWords = map[string]bool{
 	"auth": true, "pass": true, "passwd": true, "password": true,
 	"token": true, "secret": true, "key": true, "login": true,
-	"apikey": true, "credentials": true,
+	"apikey": true, "credentials": true, "authtoken": true, "privatekey": true,
+	"accesskey": true, "passphrase": true, "credential": true,
 }
 
 // endsKeptWords reports whether a command's summary keeps no word after w: w

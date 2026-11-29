@@ -165,6 +165,11 @@ func TestRecordPromptKeepsNoArgument(t *testing.T) {
 		{"access-token", "mytool access-token t0k", "mytool access-token …"},
 		{"client-secret", "mytool client-secret s3c", "mytool client-secret …"},
 		{"credentials", "mytool credentials c4d", "mytool credentials …"},
+		{"authtoken", "mytool authtoken x", "mytool authtoken …"},
+		{"privatekey", "mytool privatekey x", "mytool privatekey …"},
+		{"accesskey", "mytool accesskey x", "mytool accesskey …"},
+		{"passphrase", "mytool passphrase x", "mytool passphrase …"},
+		{"credential", "mytool credential x", "mytool credential …"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, root, _ := promptStore(t)

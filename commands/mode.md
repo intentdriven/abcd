@@ -228,7 +228,8 @@ after it, nothing else:
   data, wherever it stands among the kept words: `xargs echo hunter2` keeps
   `xargs echo`. Nor is one kept after a word with a part, split on `-`, `_` and
   `.`, that names a credential (`auth`, `pass`, `passwd`, `password`, `token`,
-  `secret`, `key`, `login`, `apikey` or `credentials`, in any case):
+  `secret`, `key`, `login`, `apikey`, `credential`, `credentials`,
+  `authtoken`, `privatekey`, `accesskey` or `passphrase`, in any case):
   `redis-cli AUTH pass` keeps `redis-cli AUTH`, and `mytool set-password x`
   keeps `mytool set-password`.
 - `…` marks anything left out. The command ends at the first `&&`, `;` or `|`
