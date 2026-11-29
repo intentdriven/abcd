@@ -11,7 +11,7 @@ own space, it can list and reclaim.
 what they made, and a folder that fills on its own stops being a map. The
 2026-09-06 session that created twenty-two worktrees beside the other projects
 of the person who ran it did nothing wrong by isolating — parallel sessions need
-separate checkouts — and everything wrong by location; the maintainer objected
+separate checkouts — and everything wrong by location; the objection was
 not to how many there were, but that a user should never be surprised by a
 folder that is suddenly full of things. Twenty-one spent worktrees had already been cleared by
 hand five days earlier (iss-2609020721142452). An agent works unattended on
