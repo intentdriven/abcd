@@ -1,0 +1,6 @@
+---
+id: dcn-2611291442545005
+slug: a-gated-run-with-no-fresh-matching-dry
+date: 2026-11-29
+---
+2026-11-29 — A gated run with no fresh matching dry run refuses under one new code, dry-run/required, at exit 2, naming the dry run to run (iss-2611281623098395 step 1). Grounds: missing, stale and mismatched receipts share one remedy, so one code with the reason in its text keeps the registry small and the next step exact; exit 2 matches every other refusal of a verb's input, and nothing is written. The history discard dry run needs no --yes, and --yes is not part of the call, because the dry run is what the confirmation is about; the real discard still takes --yes. A dry run takes no lock and skips the transition's provisioning, so it leaves the tree as it found it; history's store resolution still provisions the home store as every history read already does. Spec close's review request is planned as a create or replace with no byte count, and its routing as a would_do effect, because the front door rewrites the request with its routing section after the core writes it. Reverse: split the code per reason in internal/core/refusal/codes_dryrun.go, or key --yes by removing it from previewUnkeyed.

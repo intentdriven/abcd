@@ -13,16 +13,20 @@
       ],
       "next": [
         {
-          "command": "abcd spec close <spc-N>",
-          "when": "once the change that delivers a spec lands"
+          "command": "abcd spec close <spc-N> --dry-run",
+          "when": "once the change that delivers a spec lands, to see what the close moves; then the same call without --dry-run"
         }
       ]
     },
     {
       "path": "abcd spec close",
-      "sentence": "Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.",
-      "usage": "abcd spec close <spc-N> [flags]",
+      "sentence": "Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.",
+      "usage": "abcd spec close <spc-N> [--dry-run] [flags]",
       "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool"
+        },
         {
           "name": "impact",
           "type": "string",
@@ -47,7 +51,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd spec close spc-2609010000000001",
+      "example": "abcd spec close spc-2609010000000001 --dry-run",
       "next": [
         {
           "command": "abcd land",

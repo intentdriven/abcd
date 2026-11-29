@@ -69,9 +69,13 @@
     },
     {
       "path": "abcd history discard",
-      "sentence": "Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes.",
-      "usage": "abcd history discard <staged-filename> --yes [flags]",
+      "sentence": "Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes or a fresh dry run.",
+      "usage": "abcd history discard <staged-filename> --yes [--dry-run] [flags]",
       "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool"
+        },
         {
           "name": "pending",
           "type": "bool"
@@ -86,7 +90,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd history discard 0123abcd-session.raw --yes",
+      "example": "abcd history discard 0123abcd-session.raw --yes --dry-run",
       "next": [
         {
           "command": "abcd history staged",
@@ -271,8 +275,12 @@
           "when": "to redact and store what is staged"
         },
         {
+          "command": "abcd history discard <staged-filename> --dry-run",
+          "when": "to see what discarding a staged transcript deletes"
+        },
+        {
           "command": "abcd history discard <staged-filename> --yes",
-          "when": "only when the person says yes, to delete a staged transcript for good"
+          "when": "only when the person says yes after that dry run, to delete a staged transcript for good"
         }
       ]
     }

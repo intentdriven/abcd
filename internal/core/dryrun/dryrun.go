@@ -10,7 +10,13 @@
 // share every check by construction. This package holds only the shapes the
 // plans are reported in; it is a leaf, so every core package that plans can
 // import it without importing another.
+//
+// The verbs that move, rewrite or delete a record or a transcript plan in the
+// same vocabulary for their --dry-run (iss-2611281623098395), and the
+// receipt subpackage is the gate that holds their real run to it.
 package dryrun
+
+import "sort"
 
 // Action is what a planned write does to its path.
 type Action string
@@ -22,6 +28,8 @@ const (
 	Replace Action = "replace"
 	// Move moves a path to another; From names where it moves from.
 	Move Action = "move"
+	// Delete removes a path: a file, or a directory with what it holds.
+	Delete Action = "delete"
 )
 
 // Write is one file a real run would write. Path is repo-relative, or
@@ -60,6 +68,43 @@ type Plan struct {
 // mints a record id: the id is drawn from the clock and entropy at the
 // moment of the write, so no plan can name it in advance.
 const MintedID = "<id>"
+
+// Rewrites adds to p the files a link repoint would rewrite after p's moves,
+// given as the bytes each would hold, in path order: each as a replace, except
+// a file p already writes (a record the same run moves), whose write takes the
+// rewritten bytes instead, since the repoint rewrites it where it lands.
+func (p *Plan) Rewrites(files map[string]string) {
+	paths := make([]string, 0, len(files))
+	for path := range files {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		folded := false
+		for i := len(p.Writes) - 1; i >= 0 && !folded; i-- {
+			if p.Writes[i].Path == path {
+				p.Writes[i].Bytes, p.Writes[i].Content = len(files[path]), []byte(files[path])
+				folded = true
+			}
+		}
+		if !folded {
+			p.Writes = append(p.Writes, Write{Path: path, Action: Replace, Bytes: len(files[path])})
+		}
+	}
+}
+
+// Paths is every path p touches: each write's path, and the path a move
+// leaves.
+func (p Plan) Paths() []string {
+	var out []string
+	for _, w := range p.Writes {
+		out = append(out, w.Path)
+		if w.From != "" {
+			out = append(out, w.From)
+		}
+	}
+	return out
+}
 
 // Normalise returns p with nil lists made empty, so a plan marshals as two
 // lists and never as null.

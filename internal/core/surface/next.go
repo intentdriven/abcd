@@ -153,7 +153,7 @@ var nextSteps = map[string]Next{
 
 	"abcd capture": steps(
 		step("abcd reserve <iss-N> --footprint <path>", "before starting work on the issue"),
-		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact>", "once the fix lands"),
+		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run", "once the fix lands, to see what the resolve moves; then the same call without --dry-run"),
 	),
 	"abcd capture admit": steps(
 		step("abcd capture disposition <rdi-N> --state <state> --grounds \"<why>\"", "to answer the run's other reading items"),
@@ -172,7 +172,7 @@ var nextSteps = map[string]Next{
 		step("abcd reserve <iss-N> --footprint <path>", "before starting work on one"),
 	),
 	"abcd capture mentions": steps(
-		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact>", "for an issue a landed change already fixed"),
+		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run", "for an issue a landed change already fixed; then the same call without --dry-run"),
 	),
 	"abcd capture migrate": steps(
 		step("abcd capture migrate --apply", "after a practice run, to rewrite what it listed"),
@@ -282,7 +282,7 @@ var nextSteps = map[string]Next{
 		step("abcd docs fidelity record --verdict-json <file>", "once a docs review has been run for HEAD"),
 	),
 	"abcd docs fidelity record": steps(
-		step("abcd spec close <spc-N>", "to close the spec the review was owed for"),
+		step("abcd spec close <spc-N> --dry-run", "to see what closing the spec the review was owed for moves; then the same call without --dry-run"),
 		step("abcd launch ship --dry-run", "to preview the release cut the review clears"),
 	),
 
@@ -305,7 +305,7 @@ var nextSteps = map[string]Next{
 		step("abcd embargo publish", "to see the publication plan the fix makes ready"),
 	),
 	"abcd embargo intake": steps(
-		step("abcd embargo triage <GHSA-id> <verdict>", "to record a verdict on an advisory taken in"),
+		step("abcd embargo triage <GHSA-id> <verdict> --dry-run", "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"),
 	),
 	"abcd embargo publish": steps(
 		step("abcd embargo close <GHSA-id>", "to close an advisory once it is published"),
@@ -374,7 +374,8 @@ var nextSteps = map[string]Next{
 	),
 	"abcd history staged": steps(
 		step("abcd history drain", "to redact and store what is staged"),
-		step("abcd history discard <staged-filename> --yes", "only when the person says yes, to delete a staged transcript for good"),
+		step("abcd history discard <staged-filename> --dry-run", "to see what discarding a staged transcript deletes"),
+		step("abcd history discard <staged-filename> --yes", "only when the person says yes after that dry run, to delete a staged transcript for good"),
 	),
 
 	"abcd ideate": steps(
@@ -731,7 +732,7 @@ var nextSteps = map[string]Next{
 	),
 
 	"abcd spec": steps(
-		step("abcd spec close <spc-N>", "once the change that delivers a spec lands"),
+		step("abcd spec close <spc-N> --dry-run", "once the change that delivers a spec lands, to see what the close moves; then the same call without --dry-run"),
 	),
 	"abcd spec close": steps(
 		step("abcd land", "to push the branch that carries the close and queue its pull request"),

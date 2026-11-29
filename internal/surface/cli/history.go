@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -295,7 +296,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 			pending, _ := history.ListPending()
 			notes := func(w io.Writer) {
 				if len(pending) > 0 {
-					fmt.Fprintf(w, "\nNOTE: %d ended session transcript(s) on this machine are not yet filed in any repository's store; `abcd history drain` or the next session start files each one it can, and names any it cannot, which `abcd history discard --pending <file> --yes` removes.\n", len(pending))
+					fmt.Fprintf(w, "\nNOTE: %d ended session transcript(s) on this machine are not yet filed in any repository's store; `abcd history drain` or the next session start files each one it can, and names any it cannot, which `abcd history discard --pending <file> --dry-run`, then the same call with --yes, removes.\n", len(pending))
 				}
 				if hasGap {
 					fmt.Fprintf(w, "\nNOTE: this harness fired %s %d time(s) without an agent_transcript_path (first %s). No sub-agent transcript can be captured on it, so an empty sub-agent corpus here is the harness, not the sessions.\n",
@@ -385,7 +386,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 						termsafe.Sanitize(filepath.Base(q.Path)), reason)
 					qbytes += q.Bytes
 				}
-				fmt.Fprintf(w, "\n%d quarantined transcript(s) hold %d bytes of UNREDACTED text indefinitely. Read one, then remove it deliberately with `abcd history discard <file> --yes`.\n",
+				fmt.Fprintf(w, "\n%d quarantined transcript(s) hold %d bytes of UNREDACTED text indefinitely. Read one, then remove it deliberately: `abcd history discard <file> --dry-run` shows what goes, then `abcd history discard <file> --yes` deletes it.\n",
 					len(quarantined), qbytes)
 			})
 		},
@@ -550,11 +551,17 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 	// can ever redact, still has a way out (iss-2609091717146700). It is the
 	// same per-file act under the same --yes; it only changes which store's
 	// file is named.
-	var discardYes bool
+	//
+	// The real run follows a dry run (iss-2611281623098395): --dry-run names
+	// every path the discard would delete and deletes nothing, needs no --yes,
+	// and writes the receipt the real run consumes. A discard from a checkout
+	// keeps it in that checkout's local tier; one by --root-sha or --pending
+	// acts on no checkout and keeps it in abcd's home.
+	var discardYes, discardDryRun bool
 	var discardRootSHA string
 	var discardPending bool
 	discardCmd := &cobra.Command{
-		Use:  "discard <staged-filename> --yes",
+		Use:  "discard <staged-filename> --yes [--dry-run]",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if discardPending && discardRootSHA != "" {
@@ -568,28 +575,58 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 					return err
 				}
 			}
-			if !discardYes {
+			if !discardYes && !discardDryRun {
 				// Named, not merely refused: the operator is being asked to
 				// confirm the destruction of the only copy of something, and a
 				// refusal that did not say WHAT would be confirmed is not a
 				// confirmation. It is named by its position on the command
 				// line the operator typed, never by repeating the text.
-				return errors.New("history discard: the staged file the first argument names (not repeated here) holds the only copy of an unredacted transcript and deleting it is irreversible; pass --yes to confirm (`abcd history staged` shows what each file is)")
+				return errors.New("history discard: the staged file the first argument names (not repeated here) holds the only copy of an unredacted transcript and deleting it is irreversible; run it with --dry-run to see what it deletes, then pass --yes to confirm (`abcd history staged` shows what each file is)")
 			}
 			discard := func() (history.DiscardResult, error) { return history.Discard(repoRoot, rootSHA, args[0]) }
+			plan := func() (history.DiscardResult, dryrun.Plan, error) {
+				return history.PlanDiscard(repoRoot, rootSHA, args[0])
+			}
 			if discardPending {
 				// A transcript session-end left pending that no start could
 				// file (iss-2610241519088123).
 				discard = func() (history.DiscardResult, error) { return history.DiscardPending(args[0]) }
+				plan = func() (history.DiscardResult, dryrun.Plan, error) { return history.PlanDiscardPending(args[0]) }
+			}
+			planned, p, err := plan()
+			if err != nil {
+				return err
+			}
+			// A discard by --root-sha or --pending acts on no checkout.
+			gateRoot := repoRoot
+			if discardRootSHA != "" || discardPending {
+				gateRoot = ""
+			}
+			gate, err := newPreviewGate(cmd, args, gateRoot, p)
+			if err != nil {
+				return err
+			}
+			// The file is named by its position, never repeated (see the
+			// --yes refusal above).
+			gate.again = strings.Replace(gate.again, " "+previewQuote(args[0]), " <staged-filename>", 1)
+			if discardDryRun {
+				r, err := gate.record()
+				if err != nil {
+					return err
+				}
+				redactDiscard(&planned)
+				return renderPreview(cmd.OutOrStdout(), *asJSON, "", gate, planned, p, r, func(w io.Writer) {
+					fmt.Fprintf(w, "  %d bytes of unredacted transcript would be deleted, unrecoverably; the real run takes --yes\n", planned.Bytes)
+				})
+			}
+			if err := gate.admit(); err != nil {
+				return err
 			}
 			res, err := discard()
 			if err != nil {
 				return err
 			}
-			res.Path = fsutil.RedactHome(res.Path)
-			for k := range res.Removed {
-				res.Removed[k] = fsutil.RedactHome(res.Removed[k])
-			}
+			redactDiscard(&res)
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprintf(w, "abcd history discard — deleted %d bytes of unredacted transcript, unrecoverably\n", res.Bytes)
 				for _, r := range res.Removed {
@@ -599,6 +636,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	discardCmd.Flags().BoolVar(&discardYes, "yes", false, "confirm the irreversible deletion of an unredacted transcript")
+	discardCmd.Flags().BoolVar(&discardDryRun, "dry-run", false, previewFlagUsage+"; it needs no --yes")
 	discardCmd.Flags().StringVar(&discardRootSHA, "root-sha", "",
 		"discard from the repository with this root-commit SHA, with no checkout to stand in (one whose checkout is gone)")
 	discardCmd.Flags().BoolVar(&discardPending, "pending", false,
@@ -611,6 +649,15 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 	historyCmd.AddCommand(newHistoryReconstructCommand(asJSON))
 
 	return historyCmd
+}
+
+// redactDiscard puts a discard's paths in the home-relative form output
+// carries.
+func redactDiscard(res *history.DiscardResult) {
+	res.Path = fsutil.RedactHome(res.Path)
+	for k := range res.Removed {
+		res.Removed[k] = fsutil.RedactHome(res.Removed[k])
+	}
 }
 
 // captureWholeSession is `history capture --session <id> --all`: the

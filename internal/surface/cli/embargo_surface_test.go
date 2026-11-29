@@ -71,6 +71,7 @@ func seedEmbargo(t *testing.T) {
 
 func runEmbargo(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
+	previewFirst(t, args)
 	var stdout, stderr bytes.Buffer
 	code := run(args, strings.NewReader(stdin), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()

@@ -34,6 +34,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/condition"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/grounds"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/core/identity"
@@ -4425,9 +4426,10 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 		closeImpact    string
 		closeRemainder string
 		closeMode      string
+		closeDryRun    bool
 	)
 	closeCmd := &cobra.Command{
-		Use: "close <spc-N>",
+		Use: "close <spc-N> [--dry-run]",
 		Long: "Moves the spec to closed/ and, when no open spec still names its intent, moves the intent to shipped/.\n\n" +
 			"The close that ships an intent also makes its fidelity review owed: it mints an OWED receipt (rcp-…), " +
 			"parks an `<!-- abcd-review: OWED receipt=rcp-… -->` marker in the intent's Audit Notes, and writes the " +
@@ -4438,7 +4440,11 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 			"In the repository whose brief describes the binary, a close that ships an intent first runs the " +
 			"doc-fidelity gate (`abcd docs fidelity`): a surface no brief chapter names, a missing or stale docs " +
 			"review, or a confirmed false sentence refuses the close, and nothing moves. A close that ships no " +
-			"intent, a --remainder close included, still refuses a surface no brief chapter names, and needs no docs review.",
+			"intent, a --remainder close included, still refuses a surface no brief chapter names, and needs no docs review.\n\n" +
+			"A close runs only after `abcd spec close <spc-N> --dry-run` of the same call: the dry run makes every check " +
+			"the close makes and names each move, rewrite and write it would make, the intent's move included, changing " +
+			"nothing; the close then refuses (dry-run/required) unless that dry run ran within the last " + receipt.BoundText +
+			" over the same HEAD and the same files.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := specStoreRoot(cmd)
@@ -4478,6 +4484,23 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 			if err := enforceDocFidelity(cmd.ErrOrStderr(), repoRoot, "abcd spec close", ships); err != nil {
 				return err
 			}
+			// The real run plans first, so it refuses exactly as its dry run
+			// did, then stands on the dry run's receipt (iss-2611281623098395).
+			planned, plan, err := intent.PlanReconcile(repoRoot, args[0], closeImpact, rem)
+			if err != nil {
+				return exitWith(2, specRefusalCode(err), "abcd spec close: "+err.Error())
+			}
+			plan = withCloseRouting(plan, planned)
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			if closeDryRun {
+				return renderClosePreview(cmd, *asJSON, gate, planned, plan)
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
 			res, err := intent.Reconcile(repoRoot, args[0], closeImpact, rem)
 			if err != nil {
 				return exitWith(2, specRefusalCode(err), "abcd spec close: "+err.Error())
@@ -4492,7 +4515,7 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 				}
 				routeCloseRequest(cmd, repoRoot, r)
 			}
-			emitRelinkError(cmd.ErrOrStderr(), "spec close", res.RelinkError, "re-run `abcd spec close "+args[0]+"` to repoint the links other files hold; record-lint's links_resolve names each link left behind")
+			emitRelinkError(cmd.ErrOrStderr(), "spec close", res.RelinkError, "re-run `abcd spec close "+args[0]+" --dry-run`, then the same call without --dry-run, to repoint the links other files hold; record-lint's links_resolve names each link left behind")
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprintf(w, "abcd spec close — %s open -> closed\n  %s\n", res.Spec.ID, termsafe.Sanitize(res.Spec.Path))
 				if res.Remainder.ID != "" {
@@ -4575,6 +4598,7 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 		" (an intent may not be internal); accepted only at the close that ships the intent")
 	closeCmd.Flags().StringVar(&closeRemainder, "remainder", "", "kebab-case slug of a follow-on spec to mint for what this spec did not deliver, attached to the same intent (which then stays planned); it carries the steps not marked landed")
 	productionModeFlag(closeCmd.Flags(), &closeMode, productionModeLead, productionModeTail)
+	closeCmd.Flags().BoolVar(&closeDryRun, "dry-run", false, previewFlagUsage)
 	specCmd.AddCommand(closeCmd)
 
 	return specCmd
@@ -6295,8 +6319,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprint(w, skippedLine(sk))
 				}
 				if len(res.Rows) > 0 {
-					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed:\n"+
-						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha>\n")
+					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed, its dry run first:\n"+
+						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha> --dry-run\n"+
+						"  and then the same call without --dry-run\n")
 				}
 			})
 		},
@@ -6309,8 +6334,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// that fixed it.
 	var resolveImpact, resolveByIntent, resolveBySpec, resolveByCommit, resolveShippedIn string
 	var resolveGrounds, resolveModeRestamp string
+	var resolveDryRun bool
 	resolveCmd := &cobra.Command{
-		Use:  "resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z]",
+		Use:  "resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
@@ -6320,15 +6346,32 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			if err := refuseSharedMainCheckout(cmd, "abcd capture resolve", repoRoot); err != nil {
 				return err
 			}
-			res, err := capture.Resolve(capture.ResolveRequest{
+			req := capture.ResolveRequest{
 				RepoRoot: repoRoot, ID: args[0], Resolution: args[1], Impact: resolveImpact,
 				ByIntent: resolveByIntent, BySpec: resolveBySpec, ByCommit: resolveByCommit,
 				ShippedIn: resolveShippedIn, Grounds: resolveGrounds,
 				ProductionMode: resolveModeRestamp,
-			})
+			}
+			// The real run plans first, so it refuses exactly as its dry run
+			// did, then stands on the dry run's receipt (iss-2611281623098395).
+			planned, plan, err := capture.PlanResolve(req)
 			if errors.Is(err, capture.ErrUnknownIssueID) {
 				err = peerHeldRefusal(repoRoot, "abcd capture resolve: ", args[0], refusal.None, err)
 			}
+			if err != nil {
+				return captureRefusal("resolve", err)
+			}
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			if resolveDryRun {
+				return renderTransitionPreview(cmd, *asJSON, repoRoot, gate, planned, plan)
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
+			res, err := capture.Resolve(req)
 			if err != nil {
 				return captureRefusal("resolve", err)
 			}
@@ -6362,6 +6405,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// and taking the repo default here would silently overwrite it (itd-178).
 	productionModeFlag(resolveCmd.Flags(), &resolveModeRestamp, restampModeLead, restampModeTail)
 	resolveCmd.Flags().StringVar(&resolveShippedIn, "shipped-in", "", "MIGRATION USE: the release that already carried this work (vX.Y.Z), leaving the record out of the current cut; unnecessary in a repo abcd managed from the start")
+	resolveCmd.Flags().BoolVar(&resolveDryRun, "dry-run", false, previewFlagUsage)
 	captureCmd.AddCommand(resolveCmd)
 
 	// link — edit one record's blocked_by AFTER capture (iss-2609200951237670).
@@ -6734,8 +6778,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// `declined: <reason>`. The flag overrides the TEXT for the case where the
 	// conjecture is worth stating separately from the user-facing reason.
 	var wontfixGrounds, wontfixProductionMode, wontfixDuplicates string
+	var wontfixDryRun bool
 	wontfixCmd := &cobra.Command{
-		Use:  "wontfix <iss-N> <reason> [--grounds \"declined: <text>\"] [--duplicates <iss-N|itd-N,...>]",
+		Use:  "wontfix <iss-N> <reason> [--grounds \"declined: <text>\"] [--duplicates <iss-N|itd-N,...>] [--dry-run]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
@@ -6745,10 +6790,25 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			if err := refuseSharedMainCheckout(cmd, "abcd capture wontfix", repoRoot); err != nil {
 				return err
 			}
-			res, err := capture.Wontfix(capture.WontfixRequest{
+			req := capture.WontfixRequest{
 				RepoRoot: repoRoot, ID: args[0], Reason: args[1], Grounds: wontfixGrounds,
 				ProductionMode: wontfixProductionMode, Duplicates: splitIDList(wontfixDuplicates),
-			})
+			}
+			planned, plan, err := capture.PlanWontfix(req)
+			if err != nil {
+				return captureRefusal("wontfix", err)
+			}
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			if wontfixDryRun {
+				return renderTransitionPreview(cmd, *asJSON, repoRoot, gate, planned, plan)
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
+			res, err := capture.Wontfix(req)
 			if err != nil {
 				return captureRefusal("wontfix", err)
 			}
@@ -6767,6 +6827,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 		"override the recorded grounds text (the token stays declined — a wontfix IS that non-action)")
 	productionModeFlag(wontfixCmd.Flags(), &wontfixProductionMode, restampModeLead, restampModeTail)
 	wontfixCmd.Flags().StringVar(&wontfixDuplicates, "duplicates", "", capture.DuplicatesFlagHelp)
+	wontfixCmd.Flags().BoolVar(&wontfixDryRun, "dry-run", false, previewFlagUsage)
 	captureCmd.AddCommand(wontfixCmd)
 
 	// defer — the release cut's waiver, written by a verb (iss-2609181223260994).

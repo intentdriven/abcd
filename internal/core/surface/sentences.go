@@ -99,11 +99,11 @@ var sentences = map[string]string{
 	"abcd capture reframe": "Record a reframe a reading occasioned: " +
 		"Writes one rfm-N fingerprinting the frame before and after; refuses an uncommitted occasion or frame edit without --open.",
 	"abcd capture resolve": "Move an open issue to resolved/, naming what fixed it: " +
-		"Writes the moved record; refuses without --impact or on an id this ledger does not hold.",
+		"Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.",
 	"abcd capture surprise": "Record one surprise a reading item, admission or disposition occasioned: " +
 		"Writes one srp-N record; refuses an unresolved occasion or a text below the floor.",
 	"abcd capture wontfix": "Move an open issue to wontfix/ with the reason it is not acted on: " +
-		"Writes the moved record; refuses an id this ledger does not hold.",
+		"Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
 
 	"abcd checklist": "List this working copy's checklist, every item and field: " +
 		"Writes nothing; refuses outside a git checkout.",
@@ -184,7 +184,7 @@ var sentences = map[string]string{
 	"abcd history capture": "Redact and store a session transcript, or a whole session with --all: " +
 		"Writes one record per transcript; refuses stdin or --all without --session.",
 	"abcd history discard": "Delete one staged or quarantined raw transcript for good: " +
-		"Writes the deletion; refuses without --yes.",
+		"Writes the deletion; refuses without --yes or a fresh dry run.",
 	"abcd history drain": "Redact and store every transcript staged for this repository: " +
 		"Writes the records into the store; refuses outside a git checkout.",
 	"abcd history ingest": "Redact and store transcripts already on disk into a named repository: " +
@@ -340,7 +340,7 @@ var sentences = map[string]string{
 	"abcd embargo publish": "Show the publication plan with computed patched versions, or publish it: " +
 		"Writes GitHub and the store only with --approve; refuses a digest for another plan.",
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
-		"Writes the embargo store; refuses an unknown verdict or one missing its reason.",
+		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
 	"abcd lab": "List this repository's labs with their pins, probe counts and halts: " +
 		"Writes nothing; refuses outside a git checkout.",
@@ -498,7 +498,7 @@ var sentences = map[string]string{
 	"abcd spec": "Render the spec store's status: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd spec close": "Close a spec, and ship its intent when no open spec names it: " +
-		"Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.",
+		"Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.",
 
 	"abcd statusline": "Render abcd's status-line row from the host's payload on stdin: " +
 		"Writes only the session's fill file; never refuses.",

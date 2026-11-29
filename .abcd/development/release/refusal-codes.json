@@ -71,6 +71,9 @@
       "code": "decide/outside-checkout"
     },
     {
+      "code": "dry-run/required"
+    },
+    {
       "code": "embargo/embargoed-text"
     },
     {

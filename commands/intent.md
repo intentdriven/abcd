@@ -745,10 +745,30 @@ is the spec store's close, which ships the linked intent as its close-hook —
 but only on the close after which no open spec names it:
 
 ```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --dry-run --json   # first, every time: what the close would move, rewrite and write, changing nothing
 "${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --json    # open/ -> closed/, and planned/ -> shipped/ when it was the last open spec
 "${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --impact fix --json   # …stamping the judgement the record lacks
 "${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --remainder <slug> --json   # partial delivery: close this spec, mint the rest, leave the intent planned
 ```
+
+**A close follows its dry run.** Every close moves records and rewrites the
+files that link them, so it stands on a dry run of the same call: the same
+arguments, `--impact` and `--remainder` included, with `--dry-run` added. The
+dry run makes every check the close makes — the issue links, the doc-fidelity
+gate, the impact, the hold — so it refuses exactly as the close would, with the
+same code and exit, and it changes nothing. It names each write the close would
+make: the spec's move to `closed/`, the close-hook's move of the intent to
+`shipped/` (or of each bundle member), a remainder spec it would mint, the
+intent's Audit Notes gaining the OWED marker, the review request it would write
+under `.abcd/.work.local/reviews/`, and every file whose links it would
+repoint; `--json` carries them under `would_write` beside `"dry_run": true`,
+the routing of the owed review under `would_do`, and the close it admits
+under `real_run`. The dry run leaves a
+receipt in `.abcd/.work.local/dry-runs/`, keyed on the call, the checkout's
+HEAD and the bytes of every file it would touch. The close plans again, then
+refuses with `dry-run/required` (exit 2, nothing moved) when no such dry run
+ran within the last 30 minutes, or when HEAD or any of those files changed
+since, naming which; a close consumes its receipt.
 
 **A close that ships needs its issue links settled first.** A close that would
 ship an intent whose `related_issues` names an issue not in `resolved/` refuses

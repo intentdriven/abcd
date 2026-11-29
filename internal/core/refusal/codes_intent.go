@@ -118,10 +118,10 @@ func init() {
 			Code:    SpecMissingImpact,
 			Summary: "the close ships an intent that records no impact, and none was given",
 			Explanation: "A close that ships its intent moves it to shipped/, which requires an impact:\n" +
-				"it decides the derived version, and there is no default. Re-run the close with\n" +
+				"it decides the derived version, and there is no default. Re-run the close's dry run with\n" +
 				"--impact additive, breaking or fix, or record the judgement in the intent first.\n" +
 				"Nothing moved.",
-			Next:     "abcd spec close <spc-n> --impact <impact>",
+			Next:     "abcd spec close <spc-n> --impact <impact> --dry-run",
 			RaisedBy: []string{"abcd spec close"},
 		},
 		Entry{
