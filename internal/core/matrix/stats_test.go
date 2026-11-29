@@ -223,3 +223,32 @@ func TestKrippendorffsAlphaIsTheSameEveryTimeItIsRead(t *testing.T) {
 		}
 	}
 }
+
+// The repeats a builder cell is sized to past the pilot are the most any pair
+// it is in needs, by the power estimate at that pair's pooled rate, to detect
+// the declared difference; a cell in no pair (refused, or the run's only
+// builder) is asked for none.
+func TestEachCellNeedsTheMostAnyOfItsPairsAsksFor(t *testing.T) {
+	cells := []pilotCount{
+		{passed: 3, counted: 3},
+		{passed: 0, counted: 3},
+		{passed: 3, counted: 3},
+		{refused: true},
+	}
+	got := neededRepeats(cells, 0.7)
+	// a against b pools at one half, a against c at one, b against c at one
+	// half: a and b and c each sit in a pair pooled at one half.
+	half := repeatsNeeded(0.7, 0.5)
+	if half != 9 {
+		t.Fatalf("repeatsNeeded(0.7, 0.5) = %d; want 9", half)
+	}
+	if len(got) != 4 || got[0] != half || got[1] != half || got[2] != half || got[3] != 0 {
+		t.Fatalf("neededRepeats = %v; want %d for each of the three compared and 0 for the refused cell", got, half)
+	}
+	if alone := neededRepeats([]pilotCount{{passed: 1, counted: 3}}, 0.7); len(alone) != 1 || alone[0] != 0 {
+		t.Fatalf("the run's only builder = %v; want none asked of it, since it is compared with nothing", alone)
+	}
+	if none := neededRepeats([]pilotCount{{counted: 0}, {counted: 0}}, 0.7); none[0] != 0 || none[1] != 0 {
+		t.Fatalf("two cells with no attempt that counts = %v; want none asked, since no rate is pooled", none)
+	}
+}
