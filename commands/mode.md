@@ -225,9 +225,12 @@ after it, nothing else:
   is a plain word (a letter, then letters, digits, `.`, `_` or `-`; never a
   flag), the first that is not ending them.
 - No word is kept after `echo`, `printf`, `print` or `yes`, whose words are
-  data, nor after a word that names a credential (`auth`, `pass`, `passwd`,
-  `password`, `token`, `secret`, `key` or `login`, in any case): `redis-cli
-  AUTH pass` keeps `redis-cli AUTH`.
+  data, wherever it stands among the kept words: `xargs echo hunter2` keeps
+  `xargs echo`. Nor is one kept after a word with a part, split on `-`, `_` and
+  `.`, that names a credential (`auth`, `pass`, `passwd`, `password`, `token`,
+  `secret`, `key`, `login`, `apikey` or `credentials`, in any case):
+  `redis-cli AUTH pass` keeps `redis-cli AUTH`, and `mytool set-password x`
+  keeps `mytool set-password`.
 - `…` marks anything left out. The command ends at the first `&&`, `;` or `|`
   on its first line, and `(and more)` marks a line holding one. The split does
   not read quotes, so a separator inside quotes, such as `grep -E 'foo|bar'`,

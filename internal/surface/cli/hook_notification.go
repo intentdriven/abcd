@@ -45,8 +45,11 @@ func newNotificationCommand() *cobra.Command {
 		Long: `Reads the host's Notification payload on stdin. For a permission_prompt
 notification while the person is away (abcd mode autonomous), or while
 abcd's build or drain runs for the session's checkout, it records the
-prompt as still waiting: when, the session, and the notification's message,
-its first line sanitised and capped. Bare ` + "`abcd mode`" + ` lists it. Any
+prompt as still waiting: when, the session, and the notification's message
+when it has the host's known shape ("<name> needs your permission to use
+<tool>", the tool one plain word, which is recorded as the tool). A message
+of any other shape is recorded with an empty summary. Bare ` + "`abcd mode`" + `
+lists it. Any
 other notification, or a prompt with someone there to answer it, records
 nothing.
 
