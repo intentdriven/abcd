@@ -76,6 +76,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -1427,9 +1428,9 @@ func (was *remoteIdentity) changed(repoRoot string, now *remoteIdentity) []strin
 // accounts for (rangeAccounts). Those the commits of the default branch the
 // drive took in may change; nothing else may, so a setting of git's own
 // configuration or a hook outside the tree that differs is named. Never a
-// value. at is every repository-relative path a difference was excused at,
-// sorted, for the caller to prove stands as the tip holds it
-// (standsAsTip): the path accounts for a difference, never the bytes there.
+// value. at is every held file and hooks entry whose difference was excused,
+// by its key, sorted, for the caller to prove holds what the tip holds
+// (provedAsTip): the path accounts for a difference, never the bytes there.
 func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, rng ffRangeRead) (names, at []string) {
 	accounted := rangeAccounts(repoRoot, rng)
 	excused := map[string]bool{}
@@ -1450,10 +1451,8 @@ func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, 
 				}
 				continue
 			}
-			if rels, ok := accounted(k); ok {
-				for _, r := range rels {
-					excused[r] = true
-				}
+			if accounted(k) {
+				excused[k] = true
 				continue
 			}
 			if ina {
@@ -1479,18 +1478,17 @@ func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, 
 }
 
 // rangeAccounts reports whether rng accounts for a difference at a held path
-// p, and the repository-relative paths it does so at. Only a p written inside
+// p. Only a p written inside
 // the checkout's tree is ever accounted for: an entry of a hooks directory
 // outside it, or a held file outside it, differs only by a change the range
 // never makes, its link's text or what it resolves to included, so it is
 // never excused. Such a p is accounted for at a path the range changes, adds
-// or removes, or at a directory above one: as written, and, where p is
-// itself a symbolic link, together with what it resolves to, which must lie
-// inside the checkout's tree (a link the range points elsewhere is accounted
-// for only together with where it now points); or as resolved through the
-// links that exist (an in-tree entry that links to a file the range
-// changed).
-func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) ([]string, bool) {
+// or removes, or at a directory above one: as written, where p is itself a
+// symbolic link only when what it resolves to lies inside the checkout's
+// tree; or as resolved through the links that exist (an in-tree entry that
+// links to a file the range changed). What it holds is the caller's to prove
+// (provedAsTip), never this path's.
+func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) bool {
 	paths := rng.all()
 	in := func(root, p string) string {
 		rel, err := filepath.Rel(root, p)
@@ -1507,86 +1505,116 @@ func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) ([]string, b
 	}
 	root := filepath.Clean(repoRoot)
 	real := fsutil.RealExistingPath(root)
-	return func(p string) ([]string, bool) {
-		p = filepath.Clean(p)
-		written := in(root, p)
+	return func(p string) bool {
+		written := treeRel(repoRoot, p)
 		if written == "" {
-			written = in(real, p)
+			return false
 		}
-		if written == "" {
-			return nil, false
-		}
-		resolved := in(real, fsutil.RealExistingPath(p))
+		resolved := in(real, fsutil.RealExistingPath(filepath.Clean(p)))
 		if holds(written) {
 			fi, err := os.Lstat(p)
-			if err != nil || fi.Mode()&os.ModeSymlink == 0 {
-				return []string{written}, true
-			}
-			if resolved == "" {
-				return nil, false
-			}
-			return []string{written, resolved}, true
+			return err != nil || fi.Mode()&os.ModeSymlink == 0 || resolved != ""
 		}
-		if holds(resolved) {
-			return []string{resolved}, true
-		}
-		return nil, false
+		return holds(resolved)
 	}
 }
 
-// standsAsTip names each of at, repository-relative paths the hold read
-// again excused a difference at (changedOutside), that does not stand as the
-// checkout's HEAD, the tip the boundary moved to, holds it: a tracked path
-// at or under it that the judge's own status read (ffReadStatus: as stored,
-// every content filter blanked, made after the hashing) lists as changed or
-// whose index entry that status passes over (marked assume-unchanged or
-// skip-worktree, ffReadIndexed's tags), or a path HEAD tracks nothing at or
-// under that stands in the working tree. A
-// difference the range accounts for by its path is taken only with the
-// tip's own bytes there.
-func standsAsTip(repoRoot string, at []string) ([]string, error) {
-	if len(at) == 0 {
-		return nil, nil
+// treeRel is the slash-separated path of p, a held path, inside the
+// checkout's tree at repoRoot as written (against repoRoot as given or as
+// resolved, no link of p's own followed), "" for one outside it.
+func treeRel(repoRoot, p string) string {
+	p = filepath.Clean(p)
+	root := filepath.Clean(repoRoot)
+	for _, base := range []string{root, fsutil.RealExistingPath(root)} {
+		rel, err := filepath.Rel(base, p)
+		if err != nil || !filepath.IsLocal(rel) {
+			continue
+		}
+		if rel = filepath.ToSlash(rel); ffTreePath(rel) {
+			return rel
+		}
 	}
-	entries, large, err := ffReadStatus(repoRoot)
-	if err == nil && large {
-		err = errors.New("the checkout's changes are past the bound the drive reads them to")
-	}
-	if err != nil {
-		return nil, err
-	}
-	tags, err := ffReadIndexed(repoRoot, at)
-	if err != nil {
-		return nil, err
-	}
-	under := func(p, rel string) bool { return p == rel || strings.HasPrefix(p, rel+"/") }
+	return ""
+}
+
+// provedAsTip names each held file and hooks entry of at (keys of now's
+// files and hooks whose difference the range excused, changedOutside) whose
+// record in now, the hold read again, is not what the tip holds there: the
+// record the reading itself took is compared with one made from bytes
+// proved, as they are read, to be the tip's blob (tipRecord), so nothing
+// standing there later stands in for what was hashed. An entry the tip holds
+// nothing at that the reading holds, or one the tip holds that the reading
+// does not, is named too. An error is a read of the tip that failed.
+func provedAsTip(repoRoot, tip string, now *remoteIdentity, at []string) ([]string, error) {
 	var named []string
-	for _, rel := range at {
-		if slices.ContainsFunc(entries, func(e gitutil.StatusEntry) bool { return under(strings.TrimSuffix(e.Path, "/"), rel) }) {
-			named = append(named, rel+" (not as the tip holds it)")
-			continue
+	for _, k := range at {
+		v, present := now.files[k]
+		if !present {
+			v, present = now.hooks[k]
 		}
-		tracked, passedOver := false, false
-		for p, tag := range tags {
-			if under(p, rel) {
-				tracked = true
-				passedOver = passedOver || tag == "S" || (len(tag) == 1 && tag[0] >= 'a' && tag[0] <= 'z')
-			}
-		}
-		if passedOver {
-			named = append(named, rel+" (not as the tip holds it)")
-			continue
-		}
-		if tracked {
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(repoRoot, filepath.FromSlash(rel))); err == nil {
-			named = append(named, rel+" (not the tip's)")
-		} else if !errors.Is(err, os.ErrNotExist) {
+		rec, held, err := tipRecord(repoRoot, tip, now.salt, k)
+		var nt *notTipsError
+		switch {
+		case errors.As(err, &nt):
+			named = append(named, nt.name)
+		case err != nil:
 			return nil, err
+		case !held && present:
+			named = append(named, treeRel(repoRoot, k)+" (not the tip's)")
+		case held && (!present || rec != v):
+			named = append(named, treeRel(repoRoot, k)+" (not as the tip holds it)")
 		}
 	}
 	return nameChanges(repoRoot, named), nil
+}
+
+// notTipsError is tipRecord's answer that what stands at a held path is not
+// what the tip holds there, naming it.
+type notTipsError struct{ name string }
+
+func (e *notTipsError) Error() string { return e.name }
+
+// tipRecord is the record, as hashDir and hashFile make it under salt, of
+// what the tip holds at the held path key, made from what stands there only
+// where each byte read is proved to be the tip's (provenEntry, one read of
+// each file): held is false where the tip holds nothing at its path. A
+// symlink's record holds what it resolves to, which must be a regular file
+// the tip holds inside the checkout's tree, proved the same way. Anything
+// else at key, a path outside the tree, or a link the proof does not follow
+// is a *notTipsError naming it; any other error is a read of the tip that
+// failed.
+func tipRecord(repoRoot, tip, salt, key string) (string, bool, error) {
+	rel := treeRel(repoRoot, key)
+	if rel == "" {
+		return "", false, &notTipsError{key + " (outside the checkout's tree)"}
+	}
+	e, ok, err := treeEntryAt(repoRoot, tip, rel)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	rec, target, err := provenEntry(salt, key, e)
+	if err != nil {
+		return "", true, &notTipsError{rel + " (not as the tip holds it: " + err.Error() + ")"}
+	}
+	if e.mode != "120000" {
+		return rec, true, nil
+	}
+	to := path.Join(path.Dir(rel), filepath.ToSlash(target))
+	if filepath.IsAbs(target) || !ffTreePath(to) {
+		return "", true, &notTipsError{rel + " (a link whose target the proof does not follow)"}
+	}
+	te, ok, err := treeEntryAt(repoRoot, tip, to)
+	if err != nil {
+		return "", true, err
+	}
+	if !ok || (te.mode != "100644" && te.mode != "100755") {
+		return "", true, &notTipsError{rel + " (a link to " + to + ", not a file the tip holds)"}
+	}
+	trec, _, err := provenEntry(salt, filepath.Join(filepath.Dir(key), filepath.FromSlash(target)), te)
+	if err != nil {
+		return "", true, &notTipsError{to + " (not as the tip holds it: " + err.Error() + ")"}
+	}
+	return saltedHash(salt, "symlink", target, "file", trec), true, nil
 }
 
 // laneChanged names, sorted by nothing (changed sorts), each key of
@@ -1921,17 +1949,14 @@ func heldChangedRefusal(names []string) error {
 // ask (spc-2611251808377435, step 5): the hold read again under was's salt
 // (readRemoteIdentityUnder), which may differ from was only in what the range
 // from from to the tip changed (changedOutside; a difference elsewhere is the
-// refusal of a held value that changed, heldChangedRefusal), with each path
-// that accounted for a difference standing as the tip holds it (standsAsTip,
-// read after the hashing; the same refusal otherwise), and the
+// refusal of a held value that changed, heldChangedRefusal), with each entry
+// whose difference was excused holding, by the reading's own record, what
+// the tip holds there (provedAsTip; the same refusal otherwise), and the
 // checkout's in-tree hooks proved against the same tip (proveCheckoutHooks),
 // with no second ask of origin: a tip origin has moved to since is the next
-// boundary's. The status standsAsTip reads is a git the drive's check is
-// asked about, and the hold that check compares with differs from the new
-// reading by the range: point has the check compare with the new reading
-// while the status runs, and the restore it returns puts the check back. A variable, so a test can stand in a reading that waits.
-var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from string, point func(*remoteIdentity) (restore func())) (*remoteIdentity, error) {
-	now, err := readRemoteIdentityUnder(repoRoot, was.salt)
+// boundary's. A variable, so a test can stand in a reading that waits.
+var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from string) (*remoteIdentity, error) {
+	now, err := heldReadAgain(repoRoot, was.salt)
 	if err != nil {
 		return nil, err
 	}
@@ -1948,12 +1973,9 @@ var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from 
 	if len(names) > 0 {
 		return nil, heldChangedRefusal(names)
 	}
-	restore := point(now)
-	names, err = standsAsTip(repoRoot, at)
-	restore()
-	if err != nil {
+	if names, err = provedAsTip(repoRoot, st.tip, now, at); err != nil {
 		return nil, refuse(StageConfig, "", "",
-			"what stands at the paths the fast-forward changed cannot be read, so the hold read again cannot be shown to be the tip's: "+nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0],
+			"what the tip holds at the paths the fast-forward changed cannot be read, so the hold read again cannot be shown to be the tip's: "+nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0],
 			readRemedy("start the drive again"))
 	}
 	if len(names) > 0 {
@@ -1965,19 +1987,34 @@ var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from 
 	return now, nil
 }
 
+// heldReadAgain is the reading boundaryHold makes (readRemoteIdentityUnder),
+// a variable so a test can change what stands once the reading is taken.
+var heldReadAgain = readRemoteIdentityUnder
+
+// parkedFingerprint is the read of a parked run's configuration rebaseParked
+// makes (takeFingerprint), a variable so a test can change what stands once
+// it is taken.
+var parkedFingerprint = takeFingerprint
+
 // rebaseParked brings the configuration fingerprint (configwatch.go) of each
 // run parked on its pull request (parkedAtLand; one a newer run of its issue
 // followed apart), which the start's fast-forward and a boundary's pass over,
 // up to that fast-forward from from to st.tip, once the hold has taken it
 // (the start's hooks proved against the tip, proveCheckoutHooks, or the
-// boundary's hold read again, boundaryHold): only the fingerprint's checkout Files entries at paths the
-// range admits (rangeAccounts) are recorded again, as they now stand, and
-// nothing else, so the run's next step is not refused over the commits the
-// drive has just proved, and is over anything else. The drive's hold, held,
-// is compared once a run's fingerprint is read again and before it is
-// written (heldBeforeGit), so what is written is what the hold proved. A run
-// with no fingerprint records one at its next step and is passed over.
-func rebaseParked(repoRoot string, held *remoteIdentity, st startTip, from string) error {
+// boundary's hold read again, boundaryHold): only the fingerprint's checkout
+// Files entries that differ at paths the range admits (rangeAccounts) are
+// recorded again, each as the tip holds it (tipRecord: from bytes proved to
+// be the tip's as they are read, never from the read that found the
+// difference), or dropped where the tip holds nothing there, and nothing
+// else, so the run's next step is not refused over the commits the drive has
+// just proved, and is over anything else. Each run is brought up on its
+// own: one whose state or fingerprint cannot be read or written, or whose
+// lanes cannot be read, is named in the error and the rest are still brought
+// up; an entry that does not stand as the tip holds it keeps its old record,
+// so that run's next step is refused over it, and is named in the error too
+// (dcn-2611292109037223, dcn-2611292244463995). A run with no fingerprint records one at its next
+// step and is passed over.
+func rebaseParked(repoRoot string, st startTip, from string) error {
 	runs, err := Runs(repoRoot)
 	if err != nil {
 		return err
@@ -2000,7 +2037,9 @@ func rebaseParked(repoRoot string, held *remoteIdentity, st startTip, from strin
 	}
 	accounted := rangeAccounts(repoRoot, rng)
 	now := time.Now().UTC().Truncate(time.Second)
+	var failed []error
 	for _, runID := range parked {
+		var kept []string
 		err := withLock(repoRoot, func(root *os.Root) error {
 			run, err := readStateIn(root, runID)
 			if err != nil || run.Complete() || parkedAtLand(run) < 0 {
@@ -2010,7 +2049,7 @@ func rebaseParked(repoRoot string, held *remoteIdentity, st startTip, from strin
 			if err != nil || !ok {
 				return err
 			}
-			cur, err := takeFingerprint(repoRoot, laneWorktrees(repoRoot, run), was.Salt, now)
+			cur, err := parkedFingerprint(repoRoot, laneWorktrees(repoRoot, run), was.Salt, now)
 			if err != nil {
 				return err
 			}
@@ -2024,15 +2063,20 @@ func rebaseParked(repoRoot string, held *remoteIdentity, st startTip, from strin
 			for _, k := range keys {
 				a, ina := was.Files[k]
 				b, inb := cur.Files[k]
-				if ina == inb && a == b {
+				if (ina == inb && a == b) || !accounted(k) {
 					continue
 				}
-				if _, ok := accounted(k); !ok {
+				rec, held, err := tipRecord(repoRoot, st.tip, was.Salt, k)
+				var nt *notTipsError
+				switch {
+				case errors.As(err, &nt):
+					kept = append(kept, nt.name)
 					continue
-				}
-				if inb {
-					was.Files[k] = b
-				} else {
+				case err != nil:
+					return err
+				case held:
+					was.Files[k] = rec
+				default:
 					delete(was.Files, k)
 				}
 				moved = true
@@ -2040,16 +2084,17 @@ func rebaseParked(repoRoot string, held *remoteIdentity, st startTip, from strin
 			if !moved {
 				return nil
 			}
-			if err := heldBeforeGit(repoRoot, held); err != nil {
-				return err
-			}
 			return writeFingerprint(root, runID, was)
 		})
+		if err == nil && len(kept) > 0 {
+			slices.Sort(kept)
+			err = fmt.Errorf("what stands at %s is not what the tip holds, so it was not recorded", strings.Join(nameChanges(repoRoot, slices.Compact(kept)), ", "))
+		}
 		if err != nil {
-			return fmt.Errorf("run %s: %w", runID, err)
+			failed = append(failed, fmt.Errorf("run %s: %w", runID, err))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // heldBeforeGitRefusal is heldBeforeGit's refusal of a read it depends on

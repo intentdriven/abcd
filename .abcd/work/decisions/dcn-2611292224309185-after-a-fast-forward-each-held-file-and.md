@@ -1,0 +1,6 @@
+---
+id: dcn-2611292224309185
+slug: after-a-fast-forward-each-held-file-and
+date: 2026-11-29
+---
+2026-11-29 — After a fast-forward, each held file and hooks entry whose difference the range excused is proved by the record the hold's new reading itself took: that record must equal one made from bytes proved, as they are read, to be the tip's blob (provedAsTip and tipRecord, through configwatch's provenEntry), a symlink with its target proved the same way; the status read and the check pointed at the new reading for it (pointCheck, dcn-2611292109037223) are gone. A run parked on its pull request records the same tip-proved record for each entry it moves, never the read that found the difference. Consequences: an in-tree link the hold reads that the tip does not track, or a link whose target is not a regular file the tip holds inside the tree, ends the drive when the range changes what it reaches. The test that the reading's own bytes are compared cannot fail first by a deterministic run: the window the old status read left open lies inside git's own read of the file, which no test can hold open, so it was proved by a mutant that drops the comparison, which the test kills. Reverse: compare the working tree again after the reading (the status read) in provedAsTip.

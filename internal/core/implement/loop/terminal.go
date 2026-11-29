@@ -1504,7 +1504,7 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		err = proveCheckoutHooks(t.repoRoot, id, st, blocked)
 	}
 	if err == nil && from != "" {
-		if err := rebaseParked(t.repoRoot, id, st, from); err != nil {
+		if err := rebaseParked(t.repoRoot, st, from); err != nil {
 			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
 		}
 	}
@@ -1690,7 +1690,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 		if ended, err := t.holdAgain(ctx, st, res.From); ended != "" || err != nil {
 			return ended, err
 		}
-		if err := rebaseParked(t.repoRoot, t.o.Options.remote, st, res.From); err != nil {
+		if err := rebaseParked(t.repoRoot, st, res.From); err != nil {
 			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
 		}
 		return "", nil
@@ -1761,7 +1761,7 @@ func (t *terminal) boundaryTip() (startTip, error) {
 // ends the drive, saying the checkout was fast-forwarded.
 func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (string, error) {
 	for {
-		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from, t.pointCheck)
+		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from)
 		if err == nil {
 			t.setHold(now)
 			return "", nil
@@ -1783,23 +1783,15 @@ func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (str
 	}
 }
 
-// parkedNotRebasedLine is what the drive says when a run parked on its pull
-// request could not have its configuration fingerprint brought up to a
-// boundary's fast-forward (rebaseParked): the drive goes on, and that run's
-// next step may stop at its configuration check, naming the files the
-// fast-forward changed.
+// parkedNotRebasedLine is what the drive says, on one line naming each, when
+// runs parked on their pull requests could not have their configuration
+// fingerprints brought up to a fast-forward (rebaseParked): the drive goes
+// on, and each such run's next step may stop at its configuration check,
+// naming the files the fast-forward changed.
 func parkedNotRebasedLine(repoRoot string, err error) string {
 	return "the configuration a run parked on its pull request recorded was not brought up to the fast-forward (" +
-		nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0] +
+		nameChanges(repoRoot, []string{fsutil.RedactHome(strings.ReplaceAll(err.Error(), "\n", "; "))})[0] +
 		"); its next step may stop at the configuration check over the files the fast-forward changed"
-}
-
-// pointCheck has the check registered with gitutil compare with id until
-// the returned restore puts back what it compared with before; what the
-// passes compare (Options.remote) is unchanged.
-func (t *terminal) pointCheck(id *remoteIdentity) (restore func()) {
-	prev := t.held.Swap(id)
-	return func() { t.held.Store(prev) }
 }
 
 // boundaryMovedRefusal is err, the refusal of the hold read again after a

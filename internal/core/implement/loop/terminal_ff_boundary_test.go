@@ -17,10 +17,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -255,14 +257,14 @@ func countHoldReads(t *testing.T, at func(n int) error) *int {
 	was := boundaryHold
 	t.Cleanup(func() { boundaryHold = was })
 	n := 0
-	boundaryHold = func(root string, held *remoteIdentity, st startTip, from string, point func(*remoteIdentity) func()) (*remoteIdentity, error) {
+	boundaryHold = func(root string, held *remoteIdentity, st startTip, from string) (*remoteIdentity, error) {
 		n++
 		if at != nil {
 			if err := at(n); err != nil {
 				return nil, err
 			}
 		}
-		return was(root, held, st, from, point)
+		return was(root, held, st, from)
 	}
 	return &n
 }
@@ -801,6 +803,207 @@ func TestAHookOutsideTheTreeIsNeverAccountedForByTheRange(t *testing.T) {
 	})
 }
 
+// attrsWorld is a repository whose held attributes file is the link at
+// link, written inside the tree, pointing at tools/a.attrs; tools/a.attrs
+// and tools/b.attrs are tracked.
+func attrsWorld(t *testing.T, link string, tracked bool) (*gittest.Repo, string) {
+	t.Helper()
+	repo, bare, _ := hookedOrigin(t)
+	repo.Write("tools/a.attrs", "*.txt text\n")
+	repo.Write("tools/b.attrs", "*.md text\n")
+	if !tracked {
+		ignore, _ := os.ReadFile(filepath.Join(repo.Root(), ".gitignore"))
+		repo.Write(".gitignore", string(ignore)+path.Dir(link)+"/\n")
+	}
+	at := filepath.Join(repo.Root(), filepath.FromSlash(link))
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target, err := filepath.Rel(filepath.Dir(at), filepath.Join(repo.Root(), "tools", "a.attrs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, at); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit("attributes behind a link")
+	repo.Git("push", "-q", "origin", "main")
+	repo.Git("config", "core.attributesFile", link)
+	return repo, bare
+}
+
+// TestALinkTheRangeDoesNotChangeIsTakenOnlyAsTheTipHoldsIt: an in-tree link
+// the hold reads, which the range does not change, pointed between the merge
+// and the new reading at another file the range changed, ends the drive,
+// tracked or not. Watched failing first: each boundary took the new reading.
+func TestALinkTheRangeDoesNotChangeIsTakenOnlyAsTheTipHoldsIt(t *testing.T) {
+	for _, c := range []struct {
+		name, link string
+		tracked    bool
+	}{
+		{"tracked", "tools/current.attrs", true},
+		{"untracked, in an ignored directory", ".cache/current.attrs", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo, bare := attrsWorld(t, c.link, c.tracked)
+			tm, _ := boundaryTerminal(t, repo)
+			at := filepath.Join(repo.Root(), filepath.FromSlash(c.link))
+			countHoldReads(t, func(int) error {
+				target, err := filepath.Rel(filepath.Dir(at), filepath.Join(repo.Root(), "tools", "b.attrs"))
+				if err != nil {
+					return err
+				}
+				if err := os.Remove(at); err != nil {
+					return err
+				}
+				return os.Symlink(target, at)
+			})
+			tip := peerLands(t, repo, bare, map[string]string{"tools/a.attrs": "*.txt -text\n", "tools/b.attrs": "*.md -text\n"})
+			ended, err := tm.boundaryFastForward(context.Background())
+			boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", c.link)
+		})
+	}
+}
+
+// TestTheNewReadingIsComparedByTheBytesItHashed: other bytes standing at a
+// held file the range changed while the hold is read again, and the tip's
+// bytes back there before anything else looks, end the drive: the reading's
+// own record is what is compared with the tip's. Watched failing with that
+// comparison taken out; no run fails first on the status read it replaced,
+// whose window lay inside git's own read (dcn-2611292224309185).
+func TestTheNewReadingIsComparedByTheBytesItHashed(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	repo.Write("held.attributes", "*.txt text\n")
+	repo.Commit("an attributes file in the tree")
+	repo.Git("push", "-q", "origin", "main")
+	repo.Git("config", "core.attributesFile", "held.attributes")
+	tm, _ := boundaryTerminal(t, repo)
+	const tips = "*.md text\n"
+	file := filepath.Join(repo.Root(), "held.attributes")
+	was := heldReadAgain
+	t.Cleanup(func() { heldReadAgain = was })
+	heldReadAgain = func(root, salt string) (*remoteIdentity, error) {
+		if err := os.WriteFile(file, []byte("* text eol=crlf\n"), 0o644); err != nil {
+			return nil, err
+		}
+		id, err := was(root, salt)
+		if werr := os.WriteFile(file, []byte(tips), 0o644); werr != nil {
+			return nil, werr
+		}
+		return id, err
+	}
+	tip := peerLands(t, repo, bare, map[string]string{"held.attributes": tips})
+	ended, err := tm.boundaryFastForward(context.Background())
+	boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", "held.attributes")
+}
+
+// TestAParkedRunRecordsOnlyWhatTheTipHolds: other bytes standing at an
+// in-tree hook file the range changed while a parked run's configuration is
+// read again, and the tip's bytes back there afterwards, are not what the
+// run records: once they stand there again, its next step is refused over
+// that file. Watched failing first: the run's next step passed.
+func TestAParkedRunRecordsOnlyWhatTheTipHolds(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	runID := runOnDisk(t, repo, "iss-2611290000000001", parkedLane())
+	for i := range 2 {
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the tripwire before the boundary, call %d: %v", i, err)
+		}
+	}
+	tm, said := boundaryTerminal(t, repo)
+	const tips, planted = "shared=2\n", "planted=1\n"
+	file := filepath.Join(repo.Root(), ".githooks", "lib", "common.sh")
+	was := parkedFingerprint
+	t.Cleanup(func() { parkedFingerprint = was })
+	parkedFingerprint = func(root string, lanes []laneDir, salt string, now time.Time) (configFingerprint, error) {
+		if err := os.WriteFile(file, []byte(planted), 0o644); err != nil {
+			return configFingerprint{}, err
+		}
+		fp, err := was(root, lanes, salt, now)
+		if werr := os.WriteFile(file, []byte(tips), 0o644); werr != nil {
+			return configFingerprint{}, werr
+		}
+		return fp, err
+	}
+	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": tips})
+	if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+		t.Fatalf("the boundary: %q %v", ended, err)
+	}
+	headIs(t, repo, tip, "moved")
+	if err := os.WriteFile(file, []byte(planted), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := mustRefusal(t, configTripwire(repo.Root(), runID))
+	if !strings.Contains(r.Reason, "common.sh") {
+		t.Fatalf("the parked run's next step is refused over the hook file: %+v\n%s", r, strings.Join(*said, "\n"))
+	}
+}
+
+// TestEachParkedRunIsBroughtUpOnItsOwn: of two runs parked on their pull
+// requests, one whose recorded configuration cannot be read is named on the
+// line the drive says, and the other is still brought up to the boundary's
+// fast-forward. Watched failing first: the second run's next step was
+// refused over the hook file.
+func TestEachParkedRunIsBroughtUpOnItsOwn(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	for _, issue := range []string{"iss-2611290000000003", "iss-2611290000000004"} {
+		id := runOnDisk(t, repo, issue, parkedLane())
+		for range 2 {
+			if err := configTripwire(repo.Root(), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	runs, err := Runs(repo.Root())
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("two runs: %d %v", len(runs), err)
+	}
+	first, second := runs[0].RunID, runs[1].RunID
+	if err := os.WriteFile(filepath.Join(repo.Root(), filepath.FromSlash(fingerprintRel(first))), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tm, said := boundaryTerminal(t, repo)
+	peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+	if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+		t.Fatalf("the boundary: %q %v", ended, err)
+	}
+	if err := configTripwire(repo.Root(), second); err != nil {
+		t.Fatalf("the second parked run's next step: %v\n%s", err, strings.Join(*said, "\n"))
+	}
+	if !slices.ContainsFunc(*said, func(l string) bool { return strings.Contains(l, "was not brought up") && strings.Contains(l, first) }) {
+		t.Fatalf("the run that could not be brought up is named:\n%s", strings.Join(*said, "\n"))
+	}
+}
+
+// TestAParkedRunIsNotBroughtUpOverBytesTheTipDoesNotHold: rebaseParked,
+// called once the boundary's hold is taken, with other bytes at the hook
+// file the range changed, records nothing for that file and names it, and
+// the run's next step is still refused over it.
+func TestAParkedRunIsNotBroughtUpOverBytesTheTipDoesNotHold(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	runID := runOnDisk(t, repo, "iss-2611290000000001", parkedLane())
+	for i := range 2 {
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the tripwire before the boundary, call %d: %v", i, err)
+		}
+	}
+	from := repo.Git("rev-parse", "HEAD")
+	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+	repo.Git("fetch", "-q", "origin")
+	repo.Git("merge", "-q", "--ff-only", tip)
+	if err := os.WriteFile(filepath.Join(repo.Root(), ".githooks", "lib", "common.sh"), []byte("planted=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := rebaseParked(repo.Root(), startTip{branch: "main", tip: tip, origin: true}, from)
+	if err == nil || !strings.Contains(err.Error(), "common.sh") || !strings.Contains(err.Error(), runID) {
+		t.Fatalf("the file is named, with the run: %v", err)
+	}
+	r := mustRefusal(t, configTripwire(repo.Root(), runID))
+	if !strings.Contains(r.Reason, "common.sh") {
+		t.Fatalf("the run's next step is refused over the file: %+v", r)
+	}
+}
+
 // TestAnIndexEntryStatusPassesOverIsNotTheTips: a held file the range
 // changed whose index entry is marked, after the merge, so that git status
 // passes over it, with other bytes written there, is not taken as the tip's.
@@ -947,6 +1150,38 @@ func TestARunParkedOnItsPullRequestKeepsItsTripwireOverTheBoundary(t *testing.T)
 		headIs(t, repo, tip, "the start moved")
 		if err := configTripwire(repo.Root(), runID); err != nil {
 			t.Fatalf("the parked run's next step: %v\n%s", err, strings.Join(*said, "\n"))
+		}
+	})
+	t.Run("nor info/attributes, which no range changes", func(t *testing.T) {
+		repo, bare, runID := parked(t)
+		info := filepath.Join(repo.Root(), ".git", "info")
+		if err := os.MkdirAll(info, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(info, "attributes"), []byte("* text\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		boundary(t, repo, bare)
+		r := mustRefusal(t, configTripwire(repo.Root(), runID))
+		if !strings.Contains(r.Reason, "attributes") || strings.Contains(r.Reason, "common.sh") {
+			t.Fatalf("the parked run's next step is refused over info/attributes alone: %+v", r)
+		}
+	})
+	t.Run("nor a hook file the range does not change", func(t *testing.T) {
+		repo, bare, _ := hookedOrigin(t)
+		hook := filepath.Join(repo.Root(), ".githooks", "pre-commit")
+		writeMode(t, hook, "#!/bin/sh\n# as the run recorded it\nexit 0\n", 0o755)
+		runID := runOnDisk(t, repo, issue, parkedLane())
+		for i := range 2 {
+			if err := configTripwire(repo.Root(), runID); err != nil {
+				t.Fatalf("the tripwire before the boundary, call %d: %v", i, err)
+			}
+		}
+		repo.Git("checkout", "--", ".githooks/pre-commit")
+		boundary(t, repo, bare)
+		r := mustRefusal(t, configTripwire(repo.Root(), runID))
+		if !strings.Contains(r.Reason, "pre-commit") || strings.Contains(r.Reason, "common.sh") {
+			t.Fatalf("the parked run's next step is refused over the hook the range does not change alone: %+v", r)
 		}
 	})
 	t.Run("and nothing else", func(t *testing.T) {

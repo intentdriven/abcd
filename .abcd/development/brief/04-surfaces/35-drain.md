@@ -666,20 +666,20 @@ a lane's own setting, or a file outside that range that differs ends the drive w
 refusal of a held value that changed. Only an entry written inside the checkout is ever
 accounted for: an entry of a hooks directory outside it, or a held file outside it, that
 differs ends the drive, its link's text or what it resolves to included, even where that is
-a file the range changed (dcn-2611292146468518). Each path a difference was excused at must
-stand as
-the tip holds it, read after the hashing through the judge's own status (`standsAsTip`): a
-tracked path that status lists, or whose index entry it passes over, or a path the tip does
-not track that stands there, ends the drive with the same refusal; a link the range points
-elsewhere is taken only together with where it now points, which must lie inside the
-checkout's tree. A reading that waits waits as the start's does; one
+a file the range changed (dcn-2611292146468518). Each held file and hooks entry whose difference was excused must hold what the tip holds
+there, judged by the record the new reading itself took against one made from bytes proved,
+as they are read, to be the tip's (`provedAsTip`, dcn-2611292224309185): other bytes, an
+entry the tip does not hold, or a link the tip does not record as it stands, or whose target
+is not a file the tip holds inside the checkout's tree, ends the drive with the same refusal.
+A reading that waits waits as the start's does; one
 that refuses ends the drive, saying the checkout was fast-forwarded. No agent runs between
 the comparison and the new reading. Once the new reading is taken, each run parked on its
 pull request, which the fast-forward passed over, has the configuration it recorded brought
-up to it at the files the range admits and nothing else (`rebaseParked`,
-dcn-2611292109037223), so its next step
-is not refused over the commits the drive has just proved; one that cannot be brought up is
-said, and the drive goes on. The start does the same once it has fast-forwarded the
+up to it at the files the range admits, each as the tip holds it, and nothing else
+(`rebaseParked`, dcn-2611292109037223), so its next step
+is not refused over the commits the drive has just proved; each run is brought up on its own,
+and every one that cannot be is named on the one line the drive says, and the drive goes on
+(dcn-2611292244463995). The start does the same once it has fast-forwarded the
 checkout and proved the hooks against the tip.
 
 Before the first move the drive writes the profile directory's settings, abcd's hooks
