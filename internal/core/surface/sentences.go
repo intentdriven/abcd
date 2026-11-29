@@ -411,8 +411,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses a tree with a blocker finding.",
 	"abcd lint identity": "Show this repository's identity block and every surface held to it: " +
 		"Writes nothing; refuses a repository that records no identity block.",
-	"abcd lint outbound": "Judge one outbound text against the session-URL and tool-footer policy: " +
-		"Writes nothing; refuses a text carrying either with exit 1.",
+	"abcd lint outbound": "Judge one outbound text against the session-URL, tool-footer and quoted-person policy: " +
+		"Writes nothing; refuses a text carrying any of the three with exit 1.",
 	"abcd lint site": "Gate the built website, rendering it first when absent: " +
 		"Writes only inside the output directory; refuses a site failing any gate with exit 1.",
 

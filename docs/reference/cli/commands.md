@@ -6252,7 +6252,7 @@ abcd lint identity
 
 #### `abcd lint outbound`
 
-Judge one outbound text against the session-URL and tool-footer policy: Writes nothing; refuses a text carrying either with exit 1.
+Judge one outbound text against the session-URL, tool-footer and quoted-person policy: Writes nothing; refuses a text carrying any of the three with exit 1.
 
 **Usage:** `abcd lint outbound [FILE] [flags]`
 
