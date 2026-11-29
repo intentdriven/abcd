@@ -12,14 +12,11 @@
 // any of them refuses the store. Inside the store a symlink, whether a file or
 // a directory, is reported and never followed. A file that is not valid UTF-8,
 // or holds a NUL byte, is not text the sweep can vouch for, and is reported
-// and left alone. A rewrite is atomic, keeps the file's permission bits, and
-// re-reads the file before replacing it, skipping a file whose bytes changed
-// since the sweep read them. The re-read and the rename are two steps, not
-// one compare-and-swap, and no store writer's lock is held across them, since
-// the stores share none (the transcript records, the findings list and the
-// memory notes each take their own, and the idea verdicts take none): a
-// writer that replaces a file between the two can still have its change
-// replaced.
+// and left alone. A rewrite is atomic and keeps the file's permission bits.
+// It holds the lock the store's own writer holds (see stores) across a
+// re-read of the file, the comparison with the bytes the sweep read, and the
+// rename, and skips a file whose bytes changed since the sweep read them, so
+// a writer that takes that lock and a rewrite never interleave.
 //
 // Nothing this package returns names the home: a store is named in tilde or
 // checkout-relative form and a file by its path inside the store.
@@ -40,6 +37,7 @@ package remask
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -52,7 +50,9 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/findings"
 	"github.com/intentdriven/abcd/internal/core/history"
+	"github.com/intentdriven/abcd/internal/core/memnote"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -80,6 +80,9 @@ type Store struct {
 	// Patterns are the records, slash-separated and relative to Dir, one
 	// path.Match pattern per segment.
 	Patterns []string
+	// lock runs fn holding the lock the store's writer holds over the record
+	// at rel, given the store's directory; nil where the writer takes none.
+	lock func(dir, rel string, fn func() error) error
 }
 
 // File is one record that holds the home path.
@@ -147,22 +150,43 @@ const maxRecordBytes = 64 << 20
 // launch ledger under ~/.abcd.noindex/agents/ is not among them: its writer
 // masks the home in an entry's reason alone and keeps the repository's path
 // whole by design, so re-masking that path would not be the writer's masking.
-func stores() []Store {
+//
+// Each rewrite holds its store writer's own lock: the lock beside a
+// transcript lane's records, a findings root's lock, and the flock on abcd's
+// home folder the memory notes' writer takes. The records at the earlier
+// transcript location have no writer but the move off it, which takes no
+// lock, and an idea verdict is created once, exclusively, and never
+// rewritten by its writer, which takes none either.
+func stores(home string) []Store {
 	names := []string{"transcripts", "transcripts (earlier location)", "transcripts (checkout)"}
+	recordsLock := func(dir, rel string, fn func() error) error {
+		return history.WithRecordsLock(filepath.Join(dir, filepath.Dir(filepath.FromSlash(rel))), fn)
+	}
 	var out []Store
 	for i, p := range history.RecordPlaces() {
-		base := BaseHome
+		base, lock := BaseHome, recordsLock
 		if p.Local {
 			base = BaseCheckout
 		}
-		out = append(out, Store{Name: names[i], Base: base, Dir: p.Dir, Patterns: []string{p.Pattern}})
+		if i == 1 {
+			lock = nil
+		}
+		out = append(out, Store{Name: names[i], Base: base, Dir: p.Dir, Patterns: []string{p.Pattern}, lock: lock})
 	}
 	return append(out,
-		Store{Name: "findings", Base: BaseHome, Dir: abcdhome.Rel("findings"), Patterns: []string{"*/open/*.json", "*/private/*.json", "*/settled/*.json"}},
+		Store{Name: "findings", Base: BaseHome, Dir: abcdhome.Rel("findings"), Patterns: []string{"*/open/*.json", "*/private/*.json", "*/settled/*.json"},
+			lock: func(_, rel string, fn func() error) error {
+				st, err := findings.NewStore(home, strings.SplitN(rel, "/", 2)[0])
+				if err != nil {
+					return err
+				}
+				return st.WithLock(context.Background(), fn)
+			}},
 		// The private verdicts of abcd ideate (ideate.PrivateRel).
 		Store{Name: "ideas", Base: BaseHome, Dir: abcdhome.Rel("ideas"), Patterns: []string{"*/*.md"}},
 		// The machine layer of the memory notes (memnote.MachineRelPath).
-		Store{Name: "memory notes", Base: BaseHome, Dir: abcdhome.Rel(), Patterns: []string{"memory.json"}},
+		Store{Name: "memory notes", Base: BaseHome, Dir: abcdhome.Rel(), Patterns: []string{"memory.json"},
+			lock: func(_, _ string, fn func() error) error { return memnote.WithMachineLock(home, fn) }},
 	)
 }
 
@@ -175,7 +199,7 @@ func Run(opts Options) (Result, error) {
 	}
 	homes := maskedHomes(opts)
 	res := Result{Applied: opts.Apply, Stores: []StoreReport{}}
-	for _, s := range stores() {
+	for _, s := range stores(opts.Home) {
 		rep := sweepStore(opts, homes, s)
 		for _, f := range rep.Files {
 			res.Files++
@@ -230,6 +254,9 @@ type sweep struct {
 	// tracked is the store-relative paths git tracks, folded where the
 	// filesystem folds case.
 	tracked map[string]bool
+	// store and dir are the store swept and its directory, for its lock.
+	store Store
+	dir   string
 }
 
 // maxTrackedListing bounds git's list of the files it tracks in one store.
@@ -313,7 +340,8 @@ func sweepStore(opts Options, homes []string, s Store) StoreReport {
 		rep.Refused = why
 		return rep
 	}
-	sw := &sweep{root: root, homes: homes, apply: opts.Apply, rep: &rep, seen: map[string]bool{}, shown: shown, tracked: tracked}
+	sw := &sweep{root: root, homes: homes, apply: opts.Apply, rep: &rep, seen: map[string]bool{}, shown: shown, tracked: tracked,
+		store: s, dir: filepath.Join(base, filepath.FromSlash(s.Dir))}
 	for _, p := range s.Patterns {
 		sw.walk(".", strings.Split(p, "/"))
 	}
@@ -436,10 +464,37 @@ func (sw *sweep) file(rel string) {
 	sw.rep.Files = append(sw.rep.Files, f)
 }
 
+// beforeReread is called in an apply run as each rewrite starts, under the
+// store writer's lock, before the file is read again: a seam a test uses to
+// act as a writer at that moment. It is nil in production.
+var beforeReread func(store, rel string)
+
 // rewrite lays out over rel, atomically and with rel's own mode, after
-// re-reading rel and finding it still holds was. The re-read is not held
-// across the rename (see the package comment).
+// re-reading rel and finding it still holds was, all under the store
+// writer's lock where it has one.
 func (sw *sweep) rewrite(rel string, was, out []byte) error {
+	if sw.store.lock == nil {
+		return sw.rewriteLocked(rel, was, out)
+	}
+	var inner error
+	err := sw.store.lock(sw.dir, rel, func() error {
+		inner = sw.rewriteLocked(rel, was, out)
+		return inner
+	})
+	if inner != nil {
+		return inner
+	}
+	if err != nil {
+		return errors.New("the store's lock could not be taken: " + sw.shown(err.Error()))
+	}
+	return nil
+}
+
+// rewriteLocked is rewrite under the store's lock, where it has one.
+func (sw *sweep) rewriteLocked(rel string, was, out []byte) error {
+	if beforeReread != nil {
+		beforeReread(sw.store.Name, rel)
+	}
 	now, err := fsutil.ReadGuardedInRoot(sw.root, rel, maxRecordBytes)
 	if err != nil {
 		return errors.New("it could not be read again before the rewrite: " + sw.shown(err.Error()))

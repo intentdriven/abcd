@@ -417,6 +417,14 @@ func (s Store) locked(ctx context.Context, fn func(d dirs) error) error {
 	return fmt.Errorf("findings: the lock at %s: %w", abcdhome.Display("findings", s.root, lockName), err)
 }
 
+// WithLock runs fn holding the lock every writer of this root's list holds,
+// for a caller outside this package that rewrites an entry's file in place
+// (abcd history resweep). Like every put, it makes the list's folders when
+// they are absent.
+func (s Store) WithLock(ctx context.Context, fn func() error) error {
+	return s.locked(ctx, func(dirs) error { return fn() })
+}
+
 // dirs is the three directories, each opened (or made, with ensure) once.
 type dirs map[string]*os.Root
 

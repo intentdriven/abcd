@@ -161,10 +161,13 @@ owns is refused and left untouched (iss-2609291610432030).
   re-masked record still dedups. It **reports by default**, as a practice
   run that can also be asked for by name: each file it would rewrite, with how
   many spans it would mask, and nothing changed. Told to apply, it rewrites
-  each atomically with its own mode, re-reading each before replacing it and
-  skipping one that changed since it was read; the re-read and the rename are
-  two steps under no store writer's lock, since the stores share none. A
-  second run is a no-op.
+  each atomically with its own mode, holding the lock that store's writer
+  takes across a re-read, a comparison and the rename, and skips one that
+  changed since it was read: the lock beside a transcript lane's records, a
+  findings root's lock, and the flock the memory notes' writer takes on abcd's
+  home folder. The records at the earlier transcript location and the idea
+  verdicts have no writer that takes a lock (the one is only moved off, the
+  other created once and never rewritten). A second run is a no-op.
   Each store is opened as one directory through the home-scope walk, which
   refuses a symlinked level, and everything inside is reached through that
   directory alone; a symlink inside is listed and not followed, a file git

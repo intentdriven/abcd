@@ -2,6 +2,7 @@ package remask
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -179,7 +180,7 @@ func skippedIn(res Result, store, path string) (Skipped, bool) {
 // storeRel is a planted record's path inside its store, as a report names it.
 func storeRel(t *testing.T, p plantAt) string {
 	t.Helper()
-	for _, s := range stores() {
+	for _, s := range stores("") {
 		if s.Name != p.store || (s.Base == BaseCheckout) != p.checkout {
 			continue
 		}
@@ -653,5 +654,98 @@ func TestResweepLeavesATrackedRecord(t *testing.T) {
 	}
 	if got := read(t, untracked); strings.Contains(got, home) {
 		t.Errorf("the untracked record beside it was not masked: %q", got)
+	}
+}
+
+// TestResweepKeepsAFileChangedBeforeItsRewrite holds --apply off a file a
+// writer replaced after the sweep read it: the rewrite is skipped and says
+// so, and the writer's bytes stay.
+func TestResweepKeepsAFileChangedBeforeItsRewrite(t *testing.T) {
+	base := t.TempDir()
+	home := plainHome(t, base)
+	checkout := declaredCheckout(t, home)
+	for _, p := range records {
+		write(t, p.path(home, checkout), "at "+home+"/x\n", 0o600)
+	}
+	const written = "a writer's newer record\n"
+	byRel := map[string]plantAt{}
+	for _, p := range records {
+		byRel[p.store+"\x00"+storeRel(t, p)] = p
+	}
+	prev := beforeReread
+	beforeReread = func(store, rel string) {
+		p, ok := byRel[store+"\x00"+rel]
+		if !ok {
+			t.Errorf("rewrite of an unplanted %s in %s", rel, store)
+			return
+		}
+		if err := os.WriteFile(p.path(home, checkout), []byte(written), 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { beforeReread = prev })
+
+	res, err := Run(Options{Home: home, Checkout: checkout, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Wrote != 0 {
+		t.Errorf("wrote %d files a writer had replaced", res.Wrote)
+	}
+	for _, p := range records {
+		if got := read(t, p.path(home, checkout)); got != written {
+			t.Errorf("%s: the writer's bytes were replaced: %q", p.rel, got)
+		}
+		k, ok := skippedIn(res, p.store, storeRel(t, p))
+		if !ok || !strings.Contains(k.Reason, "changed") {
+			t.Errorf("%s: not reported as changed: %+v", p.rel, k)
+		}
+	}
+}
+
+// TestResweepHoldsEachWritersLock holds each rewrite under the lock its
+// store's writer takes: while the rewrite runs, that lock cannot be had.
+func TestResweepHoldsEachWritersLock(t *testing.T) {
+	base := t.TempDir()
+	home := plainHome(t, base)
+	checkout := declaredCheckout(t, home)
+	for _, p := range records {
+		write(t, p.path(home, checkout), "at "+home+"/x\n", 0o600)
+	}
+	tryLock := map[string]func(rel string) error{
+		"transcripts": func(rel string) error {
+			return fsutil.WithFileLock(filepath.Join(abcdhome.Path(home, "transcripts"), filepath.Dir(filepath.FromSlash(rel)), ".lock"), 0, func() error { return nil })
+		},
+		"transcripts (checkout)": func(rel string) error {
+			return fsutil.WithFileLock(filepath.Join(checkout, ".abcd", ".work.local", "transcripts", filepath.Dir(filepath.FromSlash(rel)), ".lock"), 0, func() error { return nil })
+		},
+		"findings": func(rel string) error {
+			return fsutil.WithFileLock(abcdhome.Path(home, "findings", strings.Split(rel, "/")[0], ".lock"), 0, func() error { return nil })
+		},
+		"memory notes": func(string) error {
+			return fsutil.WithDirLock(abcdhome.Path(home), 0, func() error { return nil })
+		},
+	}
+	held := map[string]bool{}
+	prev := beforeReread
+	beforeReread = func(store, rel string) {
+		try, ok := tryLock[store]
+		if !ok {
+			return
+		}
+		if err := try(rel); errors.Is(err, fsutil.ErrLockContention) {
+			held[store] = true
+		} else {
+			t.Errorf("%s: the writer's lock was free during the rewrite of %s (%v)", store, rel, err)
+		}
+	}
+	t.Cleanup(func() { beforeReread = prev })
+	if _, err := Run(Options{Home: home, Checkout: checkout, Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	for store := range tryLock {
+		if !held[store] {
+			t.Errorf("%s: no rewrite ran under its writer's lock", store)
+		}
 	}
 }
