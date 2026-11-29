@@ -108,11 +108,12 @@ rule: no record and no commit message carries what a person said as a quotation
 (iss-2611291032489366). The text is judged a paragraph at a time, its lines
 joined, so a quote wrapped over lines is judged whole, and a paragraph longer
 than 64 KiB is judged in overlapping windows. A `person:quotation` finding,
-exit 1 at the line the quotation opens on, is any of six shapes, the role
+exit 1 at the line the quotation opens on, is any of eight shapes, the role
 being the product thinker, the technical facilitator, the person, the
 retired one-word title for either role (older records still use it) or PT or
-TF, and a quotation opening with a double quotation mark,
-or a single one after a space or punctuation:
+TF, and a quotation opening with a curly opening double quotation mark, or
+with a straight double or a single one after a space or punctuation and before
+a character that is not a space:
 
 - the role and, in the same sentence and within 80 characters, a quoting word
   (said, wrote, asked, ruled, replied, answered, put it, asked for, ruling,
@@ -122,17 +123,29 @@ or a single one after a space or punctuation:
   a quotation, with the role anywhere earlier in the paragraph;
 - a possessive lead, the role's words or own words, then a quotation;
 - a line opening with their own words, then a quotation;
-- a ruling of a date and, within 80 characters, a comma or colon and a
-  double-quoted span;
+- a ruling of a date and, within 80 characters, a comma, colon, semicolon or
+  dash and a double-quoted span;
 - a quotation followed by a verb of saying and the role, or by the role and
   its verb of saying, unless the role is asking for something (asked and then
-  a preposition).
+  a preposition);
+- a role used as a label, then a colon, an opening bracket or a dash, then a
+  quotation, the roles here also taking the human and the user, and the
+  product thinker, the technical facilitator and the retired title without
+  their article (a role after a or an, a persona, or after to, a role shown
+  something, is left clear);
+- a role's replies or answers (the role's replies, answers from the role),
+  then quoted items, on the same line or as the list items under a line that
+  ends with them.
 
 Its fix is to restate it in the writer's own plain words. The
 pattern is `lint.PersonQuotes`, the one record-lint's `person_quote` rule
 reads; the internals chapter on lint states its limits. A press release's
 persona quote (said Iris, a product thinker), a persona in a closed appositive
-with the role, a role spoken to, an on-screen label and a code span pass.
+with the role, a role spoken to, an on-screen label, a code span and a quoted
+phrase that ends in the role and its verb of saying (the closing mark straight
+after the verb opens nothing) pass, and so does a label such as a status
+field and its quoted value, or a list of quoted option labels with no role
+before it.
 
 **Why it exists in Go rather than as a regex in the CI gate.** The footer half was
 already gated by `scripts/check-attribution.sh`'s `GENERATED_RE`; the session-URL
