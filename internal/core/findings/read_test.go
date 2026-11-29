@@ -419,3 +419,28 @@ func TestPastTheBoundTheBlocksEntriesAreKept(t *testing.T) {
 		t.Errorf("past the bound with a block: %d entries, the block's kept %v, the last %q", len(got), slices.Contains(got, "untested:the rollback path"), got[len(got)-1])
 	}
 }
+
+// TestAWordsLinesCodeSpansPairAsMdrecordPairsThem: a backtick run closes
+// only on a run of its own length, and a backtick behind a backslash opens
+// no span; a flagged word inside a span makes no entry, and one outside does.
+func TestAWordsLinesCodeSpansPairAsMdrecordPairsThem(t *testing.T) {
+	for _, c := range []struct {
+		text    string
+		entries int
+	}{
+		// A one-backtick run that only a two-backtick run follows is
+		// literal, so the word between them is read.
+		{"The ` flaky `` test.", 1},
+		// A two-backtick run closes on a two-backtick run, past a single.
+		{"The `` a ` flaky `` test.", 0},
+		// An escaped backtick opens nothing, so the word after it is read.
+		{"The \\` flaky ` test.", 1},
+		// Inside a span the word is not read; outside one it is.
+		{"The `flaky` word is code.", 0},
+		{"A flaky test beside `code`.", 1},
+	} {
+		if got := kinds(ReadClosingText(ReadInput{Text: c.text})); len(got) != c.entries {
+			t.Errorf("%q: %q, want %d entries", c.text, got, c.entries)
+		}
+	}
+}
