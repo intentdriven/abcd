@@ -349,7 +349,7 @@ Per hand-run, append:
 ### 2026-08-19 — the itd-92 capability-ladder extension — EXCLUDED from the corpus
 
 - **Excluded from the calibration count:** the human directed the home before
-  any table ran ("draft the extension to itd-92"), so there is no blind
+  any table ran, asking for the extension to itd-92 to be drafted, so there is no blind
   prediction to grade — the label preceded the prediction. Recorded for the
   protocol's history, not as a sample toward the ~50-capture threshold.
 - **Proposal:** bring the collaborator fence (built by hand on this repo,
@@ -551,7 +551,7 @@ Per hand-run, append:
   explicitly leaves its "small colour logo — an obvious object" open, and
   this supplies it. No reversal flags.
 - **Confirmed routing:** adopted unchanged — the maintainer directed the
-  filing ("record it as an intent") after choosing the three assets
+  filing, asking for it to be recorded as an intent, after choosing the three assets
   in-session.
 - **Verdict:** FILE-AS-IS, proposed and confirmed — the initial verdict
   survived confirmation.
@@ -1993,7 +1993,7 @@ Per hand-run, append:
   first offered as a run-record rate and the human routed it through the lab
   verb filed the night before, which made the research note the evidence
   path rather than a new one.
-- **Notes:** the human corrected the vendor mid-pass ("from typescript"), and
+- **Notes:** the human corrected the vendor mid-pass to TypeScript, and
   the pass resolved it as a near-homophone with a primary source rather than
   guessing; a wrong vendor would have routed the whole proposal wrongly.
 
