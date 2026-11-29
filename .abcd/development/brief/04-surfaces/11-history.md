@@ -375,6 +375,18 @@ clear:
   queue. It is still raw, and nothing removes it but a person running
   the history verb's confirmed discard on that file. A retryable failure — an unwritable store
   path, a corrupt sidecar an operator can repair — stays staged and stays queued.
+- **A discard follows a dry run of the same call** (iss-2611281623098395).
+  The dry run makes every check the discard makes and names each path it would
+  delete — the transcript, its sidecar, its quarantine note and the parts a
+  drain kept of it — deleting nothing, and it needs no confirmation, because it
+  is the thing the confirmation is about. It leaves a receipt keyed on the call
+  (every flag but the dry run, the confirmation and the output form) and on a
+  digest of each of those paths: in the checkout's local tier, with its HEAD,
+  for a discard from a checkout, and in abcd's home for one by root-commit SHA
+  or from the pending directory, which act on no checkout. The confirmed discard
+  plans again, and refuses under `dry-run/required`, deleting nothing, unless
+  such a receipt is from within the last 30 minutes and what it read is
+  unchanged; it consumes the receipt.
 
 Each staged transcript carries a `.stage.json` sidecar holding its session and
 its lineage, so nothing is ever encoded in the filename; a staged file written
@@ -590,6 +602,7 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--dry-run` | bool |
 | `--pending` | bool |
 | `--root-sha` | string |
 | `--yes` | bool |

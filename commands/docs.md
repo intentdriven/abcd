@@ -183,7 +183,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - Reads `--verdict-json`, the docs review verdict, at schema_version 1; `"${CLAUDE_PLUGIN_ROOT}/abcd" explain docs fidelity record --input verdict-json` prints its shape.
   - An example call is `abcd docs fidelity record --verdict-json verdict.json`.
   - What usually follows:
-    - `abcd spec close <spc-N>`, to close the spec the review was owed for.
+    - `abcd spec close <spc-N> --dry-run`, to see what closing the spec the review was owed for moves; then the same call without --dry-run.
     - `abcd launch ship --dry-run`, to preview the release cut the review clears.
 <!-- /generated -->
 

@@ -1048,14 +1048,15 @@ abcd capture remedy iss-2609010000000001 "make the map before the first write"
 
 #### `abcd capture resolve`
 
-Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses without --impact or on an id this ledger does not hold.
+Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.
 
-**Usage:** `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [flags]`
+**Usage:** `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]`
 
 **Flags:**
 
 ```
       --commit string            resolved_by provenance: the fixing commit sha (7-64 hex chars, shape-checked only)
+      --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --grounds string           optional; recorded when given — the conjecture being acted on, not the route taken: "<pursued|deferred|declined>: <what is expected, and what would show it wrong>"
       --impact string            product impact: additive | breaking | fix | internal (required)
       --intent string            resolved_by provenance: the itd-N that fixed it (must exist)
@@ -1090,13 +1091,14 @@ abcd capture surprise --occasioned-by rdi-2609010000000001 "the proposal nobody 
 
 #### `abcd capture wontfix`
 
-Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses an id this ledger does not hold.
+Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.
 
-**Usage:** `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [flags]`
+**Usage:** `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [--dry-run] [flags]`
 
 **Flags:**
 
 ```
+      --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --duplicates string        comma-separated iss-N or itd-N ids this issue duplicates, written to its typed duplicates link; each must exist, and a link the record already carries is kept
       --grounds string           override the recorded grounds text (the token stays declined — a wontfix IS that non-action)
       --production-mode string   restamp how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: leave the record's existing stamp alone; refused on a record that predates disclosure)
@@ -3020,13 +3022,14 @@ abcd history capture 0123abcd-session.jsonl
 
 #### `abcd history discard`
 
-Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes.
+Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes or a fresh dry run.
 
-**Usage:** `abcd history discard <staged-filename> --yes [flags]`
+**Usage:** `abcd history discard <staged-filename> --yes [--dry-run] [flags]`
 
 **Flags:**
 
 ```
+      --dry-run[=true|false]   say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes; it needs no --yes
       --pending[=true|false]   discard a transcript session-end left pending that no session start could file in a store
       --root-sha string        discard from the repository with this root-commit SHA, with no checkout to stand in (one whose checkout is gone)
       --yes[=true|false]       confirm the irreversible deletion of an unredacted transcript
@@ -7647,9 +7650,9 @@ abcd spec
 
 #### `abcd spec close`
 
-Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.
+Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.
 
-**Usage:** `abcd spec close <spc-N> [flags]`
+**Usage:** `abcd spec close <spc-N> [--dry-run] [flags]`
 
 Moves the spec to closed/ and, when no open spec still names its intent, moves the intent to shipped/.
 
@@ -7659,9 +7662,12 @@ A close that ships an intent first runs issue-drift's check over it: an issue it
 
 In the repository whose brief describes the binary, a close that ships an intent first runs the doc-fidelity gate (`abcd docs fidelity`): a surface no brief chapter names, a missing or stale docs review, or a confirmed false sentence refuses the close, and nothing moves. A close that ships no intent, a --remainder close included, still refuses a surface no brief chapter names, and needs no docs review.
 
+A close runs only after `abcd spec close <spc-N> --dry-run` of the same call: the dry run makes every check the close makes and names each move, rewrite and write it would make, the intent's move included, changing nothing; the close then refuses (dry-run/required) unless that dry run ran within the last 30 minutes over the same HEAD and the same files.
+
 **Flags:**
 
 ```
+      --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --impact string            product impact to stamp on an intent that declares none: additive | breaking | fix (an intent may not be internal); accepted only at the close that ships the intent
       --production-mode string   how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: the repo's declared mode, else hand-written)
       --remainder string         kebab-case slug of a follow-on spec to mint for what this spec did not deliver, attached to the same intent (which then stays planned); it carries the steps not marked landed

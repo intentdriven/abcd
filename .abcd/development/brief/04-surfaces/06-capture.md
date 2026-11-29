@@ -412,6 +412,25 @@ resolved is left as written. Each rewrite is reported (file, line, the
 destination before and after), and a repoint that fails part-way is a warning,
 not a failure: the transition stands.
 
+**Both moves follow a dry run of the same call** (iss-2611281623098395). A
+move that renames a record and rewrites the files linking it is a destructive
+act, and the rule for such an act is that its preview runs first, every time.
+Each verb takes a dry run that makes every check the move makes, so it refuses
+exactly as the move would, with the same code and exit, and that changes
+nothing: it reports the move, each file the repoint would rewrite with the
+bytes it would hold, and the result the move would return, under the
+vocabulary every dry run shares (`core/dryrun`). It leaves one receipt in the
+checkout's local tier, keyed on the call (the verb, its arguments and every
+flag but the dry run and the output form) and on what it read: the checkout's
+HEAD and a digest of every file the plan touches. The move plans again, and
+refuses under `dry-run/required`, with nothing written, when no receipt of that
+call is on record from within the last 30 minutes, or when HEAD or any of
+those files changed since it ran; a move consumes its receipt. The gate is the
+front door's: the core's transition stays one primitive, and a caller inside
+abcd's own flow — an embargo verdict's wontfix — runs the same plan, records
+the receipt and consumes it over the state read again, so it passes the same
+gate rather than around it.
+
 ## 2. Which ledger a verb addresses
 
 Every verb addresses the checkout's ledger, whichever directory of the working
@@ -824,6 +843,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--commit` | string |
+| `--dry-run` | bool |
 | `--grounds` | string |
 | `--impact` | string |
 | `--intent` | string |
@@ -845,6 +865,7 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--dry-run` | bool |
 | `--duplicates` | string |
 | `--grounds` | string |
 | `--production-mode` | string |

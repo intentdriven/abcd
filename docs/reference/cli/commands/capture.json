@@ -123,8 +123,8 @@
           "when": "before starting work on the issue"
         },
         {
-          "command": "abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact>",
-          "when": "once the fix lands"
+          "command": "abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run",
+          "when": "once the fix lands, to see what the resolve moves; then the same call without --dry-run"
         }
       ]
     },
@@ -291,8 +291,8 @@
       "example": "abcd capture mentions",
       "next": [
         {
-          "command": "abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact>",
-          "when": "for an issue a landed change already fixed"
+          "command": "abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run",
+          "when": "for an issue a landed change already fixed; then the same call without --dry-run"
         }
       ]
     },
@@ -449,12 +449,16 @@
     },
     {
       "path": "abcd capture resolve",
-      "sentence": "Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses without --impact or on an id this ledger does not hold.",
-      "usage": "abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [flags]",
+      "sentence": "Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.",
+      "usage": "abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]",
       "flags": [
         {
           "name": "commit",
           "type": "string"
+        },
+        {
+          "name": "dry-run",
+          "type": "bool"
         },
         {
           "name": "grounds",
@@ -526,9 +530,13 @@
     },
     {
       "path": "abcd capture wontfix",
-      "sentence": "Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses an id this ledger does not hold.",
-      "usage": "abcd capture wontfix <iss-N> <reason> [--grounds \"declined: <text>\"] [--duplicates <iss-N|itd-N,...>] [flags]",
+      "sentence": "Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
+      "usage": "abcd capture wontfix <iss-N> <reason> [--grounds \"declined: <text>\"] [--duplicates <iss-N|itd-N,...>] [--dry-run] [flags]",
       "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool"
+        },
         {
           "name": "duplicates",
           "type": "string"

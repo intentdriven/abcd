@@ -1,7 +1,7 @@
 ---
 name: history
 description: "Keep session transcripts in the user-level store and read them back: Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb."
-argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | resweep [--dry-run | --apply] | reconstruct <session-id>"
+argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --dry-run [--root-sha <sha>] | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | resweep [--dry-run | --apply] | reconstruct <session-id>"
 block: agents
 user-invocable: false
 ---
@@ -284,9 +284,27 @@ retries it. Say which kind a failure is: they ask for different actions.
 ## Discard
 
 ```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --dry-run --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --yes --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --root-sha <sha> --dry-run --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --yes --root-sha <sha> --json
 ```
+
+**The dry run comes first, every time.** `--dry-run` makes every check the
+discard makes, refusing as it would, and names each path it would delete —
+the transcript, its sidecar and quarantine note, and the parts a drain kept of
+it — with `"dry_run": true` and `would_write` (each path with `action: delete`
+and its size) and `real_run` (the confirmed command it admits, the file named
+by a placeholder, and the instant `before` which it must run) in the JSON, and
+deletes nothing. It needs no `--yes`. The real
+run plans again, then refuses with `dry-run/required` (exit 2, nothing
+deleted) unless a dry run of the same call ran within the last 30 minutes over
+the same files: `--yes` and `--json` are not part of the call, every other
+flag is. The dry run's receipt is kept in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`) and keyed on its HEAD too; a discard by
+`--root-sha` or `--pending` acts on no checkout, so its receipt is kept in
+abcd's home (`~/.abcd.noindex/dry-runs/`) and keyed on the files alone. A real
+run consumes its receipt.
 
 Permanently delete ONE staged or quarantined raw transcript, named by its bare
 filename, together with its sidecar and quarantine note. This is the only path
@@ -513,7 +531,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd history capture 0123abcd-session.jsonl`.
   - What usually follows:
     - `abcd history list`, to see the stored transcript among the others.
-- `abcd history discard <staged-filename> --yes [flags]`
+- `abcd history discard <staged-filename> --yes [--dry-run] [flags]`
   - An example call is `abcd history discard 0123abcd-session.raw --yes`.
   - What usually follows:
     - `abcd history staged`, to see the transcripts still staged.
@@ -551,7 +569,8 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd history staged`.
   - What usually follows:
     - `abcd history drain`, to redact and store what is staged.
-    - `abcd history discard <staged-filename> --yes`, only when the person says yes, to delete a staged transcript for good.
+    - `abcd history discard <staged-filename> --dry-run`, to see what discarding a staged transcript deletes.
+    - `abcd history discard <staged-filename> --yes`, only when the person says yes after that dry run, to delete a staged transcript for good.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

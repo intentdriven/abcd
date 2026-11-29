@@ -1123,12 +1123,19 @@
     {
       "path": "abcd capture resolve",
       "hidden": false,
-      "sentence": "Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses without --impact or on an id this ledger does not hold.",
+      "sentence": "Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.",
       "flags": [
         {
           "name": "commit",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },
@@ -1193,8 +1200,15 @@
     {
       "path": "abcd capture wontfix",
       "hidden": false,
-      "sentence": "Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses an id this ledger does not hold.",
+      "sentence": "Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
       "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "duplicates",
           "shorthand": "",
@@ -2148,8 +2162,15 @@
     {
       "path": "abcd history discard",
       "hidden": false,
-      "sentence": "Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes.",
+      "sentence": "Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes or a fresh dry run.",
       "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "pending",
           "shorthand": "",
@@ -5048,8 +5069,15 @@
     {
       "path": "abcd spec close",
       "hidden": false,
-      "sentence": "Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.",
+      "sentence": "Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.",
       "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "impact",
           "shorthand": "",
