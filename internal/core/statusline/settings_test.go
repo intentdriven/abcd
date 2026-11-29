@@ -40,7 +40,7 @@ func TestDefaultsAreWellFormed(t *testing.T) {
 	if d.PreviousCommand != "" {
 		t.Fatalf("previous_command = %q, want empty until install records one", d.PreviousCommand)
 	}
-	for _, k := range Order() {
+	for _, k := range bundledOrder() {
 		if k == KeyPresence {
 			if _, named := d.Elements[k]; named {
 				t.Fatal("the defaults carry a switch for the badge, which is not switchable")
@@ -55,8 +55,8 @@ func TestDefaultsAreWellFormed(t *testing.T) {
 			t.Fatalf("%q ships switched off; every element after the badge is on by default", k)
 		}
 	}
-	if d.Presence.Foreground != "#f0c052" || d.Presence.Background != "#444444" {
-		t.Fatalf("presence pair = %+v, want the house yellow on dark grey", d.Presence)
+	if d.Presence.Foreground != "#e8e8e8" || d.Presence.Background != "#444444" {
+		t.Fatalf("presence pair = %+v, want white on grey (spc-2611281205023617)", d.Presence)
 	}
 	if err := validateSettings(d); err != nil {
 		t.Fatalf("the shipped defaults do not validate: %v", err)
@@ -73,7 +73,7 @@ func TestDefaultsAreACopy(t *testing.T) {
 	if !b.Elements[KeyBranch] {
 		t.Fatal("mutating one Defaults() changed the next")
 	}
-	if b.Presence.Foreground != "#f0c052" {
+	if b.Presence.Foreground != "#e8e8e8" {
 		t.Fatal("mutating one Defaults().Presence changed the next")
 	}
 }
@@ -451,5 +451,126 @@ func TestLoadReportsWhetherTheSettingWasInstalled(t *testing.T) {
 	}
 	if b, _ := json.Marshal(got); strings.Contains(string(b), "nstalled") {
 		t.Fatalf("Installed leaked into the serialised setting: %s", b)
+	}
+}
+
+// --- spc-2611281205023617 step 1 -------------------------------------------
+
+// TestTheNewSettingsReadWithTheirDefaults: text_mode, theme and links read
+// with their defaults (off, dark, on), and a file's values are taken.
+func TestTheNewSettingsReadWithTheirDefaults(t *testing.T) {
+	d := Defaults()
+	if d.TextMode || d.Theme != ThemeDark || !d.Links {
+		t.Fatalf("defaults: text_mode %t, theme %q, links %t; want false, dark, true", d.TextMode, d.Theme, d.Links)
+	}
+	home := t.TempDir()
+	writeSettings(t, home, `{"schema_version":1}`)
+	got, notes, err := LoadFrom(home)
+	if err != nil || len(notes) != 0 {
+		t.Fatalf("LoadFrom: %v %v", err, notes)
+	}
+	if got.TextMode || got.Theme != ThemeDark || !got.Links {
+		t.Fatalf("a file naming none: text_mode %t, theme %q, links %t", got.TextMode, got.Theme, got.Links)
+	}
+	writeSettings(t, home, `{"schema_version":1,"text_mode":true,"theme":"light","links":false}`)
+	got, notes, err = LoadFrom(home)
+	if err != nil || len(notes) != 0 {
+		t.Fatalf("LoadFrom: %v %v", err, notes)
+	}
+	if !got.TextMode || got.Theme != ThemeLight || got.Links {
+		t.Fatalf("a file setting all three: text_mode %t, theme %q, links %t", got.TextMode, got.Theme, got.Links)
+	}
+	writeSettings(t, home, "{\"schema_version\":1,\"theme\":\"ne\\u001bon\"}")
+	got, notes, err = LoadFrom(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Theme != ThemeDark || len(notes) != 1 || !strings.Contains(notes[0], "theme") || strings.ContainsRune(notes[0], 0x1b) {
+		t.Fatalf("an unknown theme: theme %q, notes %q; want dark and one masked note", got.Theme, notes)
+	}
+}
+
+// TestTheOldPresenceDefaultReadsAsUnset: a file that wrote the old bundled
+// pair out does not draw abcd-managed in the colours of building ...; any
+// other pair is still taken.
+func TestTheOldPresenceDefaultReadsAsUnset(t *testing.T) {
+	home := t.TempDir()
+	for _, body := range []string{
+		`{"schema_version":1,"presence":{"foreground":"#f0c052","background":"#444444"}}`,
+		`{"schema_version":1,"presence":{"foreground":"#F0C052","background":"#444444"}}`,
+	} {
+		writeSettings(t, home, body)
+		got, notes, err := LoadFrom(home)
+		if err != nil || len(notes) != 0 {
+			t.Fatalf("LoadFrom: %v %v", err, notes)
+		}
+		if got.Presence != (Pair{Foreground: "#e8e8e8", Background: "#444444"}) {
+			t.Errorf("%s: presence = %+v, want the new default", body, got.Presence)
+		}
+	}
+	writeSettings(t, home, `{"schema_version":1,"presence":{"foreground":"#ffffff","background":"#000000"}}`)
+	got, _, _ := LoadFrom(home)
+	if got.Presence != (Pair{Foreground: "#ffffff", Background: "#000000"}) {
+		t.Errorf("a pair of the person's own was not taken: %+v", got.Presence)
+	}
+}
+
+// TestTheHiddenKeysSwitchesStillParse and every new key's switch defaults on.
+func TestTheHiddenKeysSwitchesStillParse(t *testing.T) {
+	for _, k := range hiddenByDecision40 {
+		home := t.TempDir()
+		writeSettings(t, home, `{"schema_version":1,"elements":{"`+string(k)+`":false}}`)
+		got, notes, err := LoadFrom(home)
+		if err != nil || len(notes) != 0 {
+			t.Errorf("%s: LoadFrom: %v %v", k, err, notes)
+		}
+		if got.Enabled(k) {
+			t.Errorf("%s: the switch did not take", k)
+		}
+	}
+	for _, k := range []ElementKey{KeyReviews, KeyWaiting, KeyBuilds, KeyDecisions, KeyCheckout, KeyPR, KeyPRs, KeyAgents, KeyUsage, KeySpend} {
+		if on, named := Defaults().Elements[k]; !named || !on {
+			t.Errorf("%s: the bundled switch is named %t, on %t; want on", k, named, on)
+		}
+	}
+}
+
+// TestTheOldSwitchesKeepHidingWhatTheyHid: a person's repo or branch switch
+// drops that half of the checkout, five_hour or seven_day that window of the
+// usage (in this step's percentage form), each part absent with nothing left,
+// and the part's own switch hides it whatever the old keys say.
+func TestTheOldSwitchesKeepHidingWhatTheyHid(t *testing.T) {
+	cases := []struct {
+		off      []ElementKey
+		checkout string
+		usage    string
+	}{
+		{nil, "abcd:main", "use 24%/41%"},
+		{[]ElementKey{KeyRepo}, "main", "use 24%/41%"},
+		{[]ElementKey{KeyBranch}, "abcd", "use 24%/41%"},
+		{[]ElementKey{KeyRepo, KeyBranch}, "", "use 24%/41%"},
+		{[]ElementKey{KeyFiveHour}, "abcd:main", "use 41%"},
+		{[]ElementKey{KeySevenDay}, "abcd:main", "use 24%"},
+		{[]ElementKey{KeyFiveHour, KeySevenDay}, "abcd:main", ""},
+		{[]ElementKey{KeyCheckout}, "", "use 24%/41%"},
+		{[]ElementKey{KeyUsage}, "abcd:main", ""},
+	}
+	for _, c := range cases {
+		row := renderRow(approvedInput(t), withOff(c.off...))
+		co, hasCo := row.Element(KeyCheckout)
+		if hasCo != (c.checkout != "") || co.Plain != c.checkout {
+			t.Errorf("off %v: checkout = %q (present %t), want %q", c.off, co.Plain, hasCo, c.checkout)
+		}
+		us, hasUs := row.Element(KeyUsage)
+		if hasUs != (c.usage != "") || us.Plain != c.usage {
+			t.Errorf("off %v: usage = %q (present %t), want %q", c.off, us.Plain, hasUs, c.usage)
+		}
+		assertNoPlaceholder(t, row)
+	}
+	// A window the payload did not supply leaves the other.
+	in := approvedInput(t)
+	in.Payload.FiveHourPct = nil
+	if us, _ := renderRow(in, Defaults()).Element(KeyUsage); us.Plain != "use 41%" {
+		t.Errorf("no five-hour window: usage = %q", us.Plain)
 	}
 }

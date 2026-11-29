@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "separator": " ",
+  "order": [
+    "presence",
+    "session",
+    "reviews",
+    "waiting",
+    "builds",
+    "decisions",
+    "checkout",
+    "repo",
+    "branch",
+    "merging",
+    "pr",
+    "prs",
+    "model",
+    "agents",
+    "context",
+    "usage",
+    "five_hour",
+    "seven_day",
+    "intents",
+    "issues",
+    "spend"
+  ],
+  "elements": {
+    "presence": {"visible": true, "words": {}, "stages": []},
+    "session": {"visible": false, "words": {}, "stages": ["lines_changed", "token_total"], "drop": 10},
+    "reviews": {"visible": true, "words": {"figure": "👤"}, "stages": []},
+    "waiting": {"visible": true, "words": {"label": "waiting"}, "stages": []},
+    "builds": {
+      "visible": true, "words": {"figure": "🛠️"}, "stages": ["lane_list"], "drop": 20,
+      "tf_auto": {"drop": 27}
+    },
+    "decisions": {"visible": true, "words": {"figure": "⚖️"}, "stages": []},
+    "checkout": {"visible": true, "words": {}, "stages": [], "drop": 90},
+    "repo": {"visible": false, "words": {}, "stages": [], "drop": 10},
+    "branch": {"visible": false, "words": {}, "stages": [], "drop": 10},
+    "merging": {"visible": false, "words": {}, "stages": [], "drop": 10},
+    "pr": {
+      "visible": true, "words": {}, "stages": [], "drop": 27,
+      "pt": {"visible": false, "drop": 10},
+      "tf_auto": {"drop": 21}
+    },
+    "prs": {
+      "visible": true, "words": {"label": "PRs:"}, "stages": [], "drop": 25,
+      "pt": {"visible": false, "drop": 10},
+      "tf_auto": {"drop": 22}
+    },
+    "model": {
+      "visible": true, "words": {"fast": "fast"}, "stages": ["fast", "effort"], "drop": 24,
+      "pt": {"visible": false, "drop": 10},
+      "tf_auto": {"drop": 20}
+    },
+    "agents": {
+      "visible": true, "words": {"figure": "👷", "failed": "failed"}, "stages": [], "drop": 21,
+      "pt": {"visible": false, "drop": 10},
+      "tf_auto": {"drop": 25}
+    },
+    "context": {
+      "visible": true, "words": {"label": "ctx"}, "stages": [], "drop": 26,
+      "pt": {"visible": false, "drop": 10},
+      "tf_auto": {"drop": 23}
+    },
+    "usage": {
+      "visible": true, "words": {"label": "use"},
+      "stages": ["seven_day_reset", "pace", "five_hour_reset", "projection"], "drop": 23,
+      "pt": {"drop": 21},
+      "tf_auto": {"drop": 24}
+    },
+    "five_hour": {"visible": false, "words": {"label": "5h"}, "stages": [], "drop": 10},
+    "seven_day": {"visible": false, "words": {"label": "7d"}, "stages": [], "drop": 10},
+    "intents": {"visible": false, "words": {"label": "itd"}, "stages": [], "drop": 10},
+    "issues": {"visible": false, "words": {"label": "iss"}, "stages": [], "drop": 10},
+    "spend": {
+      "visible": true, "words": {"label": "spent"}, "stages": [], "drop": 22,
+      "tf_auto": {"drop": 26}
+    }
+  },
+  "detail_order": [
+    "lines_changed",
+    "fast",
+    "seven_day_reset",
+    "lane_list",
+    "pace",
+    "effort",
+    "five_hour_reset",
+    "projection",
+    "token_total"
+  ],
+  "thresholds": {
+    "reviews_count": 5,
+    "reviews_age_hours": 24,
+    "key_budget_pct": 80,
+    "context_pct": 80,
+    "usage_pct": 90,
+    "margin": 6,
+    "label_cut": 24
+  }
+}

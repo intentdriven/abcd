@@ -2,19 +2,33 @@
   "schema_version": 1,
   "disabled": false,
   "elements": {
+    "session": true,
+    "reviews": true,
+    "waiting": true,
+    "builds": true,
+    "decisions": true,
+    "checkout": true,
     "repo": true,
     "branch": true,
     "merging": true,
+    "pr": true,
+    "prs": true,
     "model": true,
+    "agents": true,
     "context": true,
+    "usage": true,
     "five_hour": true,
     "seven_day": true,
     "intents": true,
-    "issues": true
+    "issues": true,
+    "spend": true
   },
   "presence": {
-    "foreground": "#f0c052",
+    "foreground": "#e8e8e8",
     "background": "#444444"
   },
+  "text_mode": false,
+  "theme": "dark",
+  "links": true,
   "previous_command": ""
 }

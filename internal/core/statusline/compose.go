@@ -71,6 +71,13 @@ const RecordRelDir = ".abcd/development"
 // something there, and reporting "nobody is waiting" over it would hide the
 // parked stop the badge exists to show.
 //
+// The table is the bundled table with the machine's and the repository's
+// config.json over it (loadTableHome), read as two files with no git question;
+// the row draws the facilitator's view working by hand, the view step 1 of
+// spc-2611281205023617 draws for every state (the view follows the chip from
+// its step 2). The merging reader and the two counts are asked only for an
+// element that shows.
+//
 // The branch comes from git: the symbolic ref's short name, or the short sha
 // on a detached HEAD, or nothing (the element drops) when git will not answer.
 // The counts are the record's folder counts (see the package comment), and are
@@ -94,33 +101,43 @@ func Compose(ctx context.Context, root string, p Payload, set Settings, read fun
 	if err != nil {
 		return Result{}, err
 	}
+	table, notes := loadTableHome(ctx, root)
 	in := Input{
 		State:   state,
 		Repo:    Repo{Name: filepath.Base(root), Branch: branch(ctx, root)},
 		Payload: p,
+		Table:   table,
+		View:    ViewFacilitatorHuman,
 	}
+	shown := func(k ElementKey) bool { return isShown(table, set, k, in.View) }
 
 	set = clone(set)
-	var notes []string
-	if set.Enabled(KeyMerging) && read != nil {
+	if shown(KeyMerging) && read != nil {
 		m, note := read(ctx, root)
 		in.Merging = m
 		if note != "" {
 			notes = append(notes, note)
 		}
 	}
-	if fsutil.IsRealDir(filepath.Join(root, filepath.FromSlash(RecordRelDir))) {
-		if n, err := openIssues(root); err != nil {
-			set.Elements[KeyIssues] = false
-			notes = append(notes, dropped(KeyIssues, "issue ledger", root, err))
-		} else {
-			in.Counts.Issues = n
+	// The counts are read only for an element that shows: a hidden count
+	// costs the row nothing (the bundled table hides both, decision 40).
+	countIssues, countIntents := shown(KeyIssues), shown(KeyIntents)
+	if (countIssues || countIntents) && fsutil.IsRealDir(filepath.Join(root, filepath.FromSlash(RecordRelDir))) {
+		if countIssues {
+			if n, err := openIssues(root); err != nil {
+				set.Elements[KeyIssues] = false
+				notes = append(notes, dropped(KeyIssues, "issue ledger", root, err))
+			} else {
+				in.Counts.Issues = n
+			}
 		}
-		if n, err := unshippedIntents(root); err != nil {
-			set.Elements[KeyIntents] = false
-			notes = append(notes, dropped(KeyIntents, "intent store", root, err))
-		} else {
-			in.Counts.Intents = n
+		if countIntents {
+			if n, err := unshippedIntents(root); err != nil {
+				set.Elements[KeyIntents] = false
+				notes = append(notes, dropped(KeyIntents, "intent store", root, err))
+			} else {
+				in.Counts.Intents = n
+			}
 		}
 	} else {
 		set.Elements[KeyIssues] = false

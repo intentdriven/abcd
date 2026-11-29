@@ -1,7 +1,7 @@
 package statusline
 
 // The harness's status payload, reduced to the values the row reads: the four
-// figures, and the session's name; and to two it never renders: the working
+// figures, the model's effort and fast mode, and the session's name; and to two it never renders: the working
 // directory the checkout is resolved from, and the session id the session's
 // fill file is named by.
 //
@@ -34,8 +34,15 @@ import (
 // harness did not supply the field.
 type Payload struct {
 	// Model is the model's display name, falling back to its identifier when
-	// the harness supplies only that. Sanitized.
+	// the harness supplies only that. Hidden runes stripped, then sanitized
+	// (sourceText).
 	Model string `json:"model,omitempty"`
+	// Effort is the payload's `effort.level`, the model's effort detail
+	// (`[high]`), empty when the harness does not supply it. Hidden runes
+	// stripped, then sanitized (sourceText).
+	Effort string `json:"effort,omitempty"`
+	// Fast is the payload's `fast_mode`, the model part's ` fast` detail.
+	Fast bool `json:"fast,omitempty"`
 	// ContextPct is the percentage of the context window in use.
 	ContextPct *float64 `json:"context_pct,omitempty"`
 	// FiveHourPct and SevenDayPct are the percentages of the five-hour and
@@ -78,6 +85,10 @@ type harnessPayload struct {
 		ID          string `json:"id"`
 		DisplayName string `json:"display_name"`
 	} `json:"model"`
+	Effort *struct {
+		Level *string `json:"level"`
+	} `json:"effort"`
+	FastMode      *bool `json:"fast_mode"`
 	ContextWindow *struct {
 		UsedPercentage *float64 `json:"used_percentage"`
 	} `json:"context_window"`
@@ -123,10 +134,17 @@ func ParsePayload(data []byte) (Payload, error) {
 		if name == "" {
 			name = hp.Model.ID
 		}
-		// Payload text that reaches a terminal goes through the repo's one
-		// canonical mask; encoding/json passes DEL, the C1 range and the bidi
-		// controls through untouched.
-		p.Model = termsafe.Sanitize(name)
+		// Payload text that reaches a terminal has its hidden runes removed
+		// and then goes through the repo's one canonical mask, in that order
+		// (dcn-2611281727255637); encoding/json passes DEL, the C1 range and
+		// the bidi controls through untouched.
+		p.Model = sourceText(name)
+	}
+	if hp.Effort != nil && hp.Effort.Level != nil {
+		p.Effort = sourceText(*hp.Effort.Level)
+	}
+	if hp.FastMode != nil {
+		p.Fast = *hp.FastMode
 	}
 	if hp.ContextWindow != nil {
 		p.ContextPct = copyPct(hp.ContextWindow.UsedPercentage)

@@ -231,15 +231,25 @@ var promptHelp = map[string]PromptHelp{
 // statusLineElementAbout says what each switchable element of the status line
 // shows. The badge (element one) is not switchable and is never asked about.
 var statusLineElementAbout = map[statusline.ElementKey]string{
-	statusline.KeyRepo:     "the name of the repository you are working in",
-	statusline.KeyBranch:   "the git branch you are on",
-	statusline.KeyModel:    "which AI model the assistant is using",
-	statusline.KeyContext:  "how full the assistant's working memory for this conversation (its context window) is, as a percentage",
-	statusline.KeyFiveHour: "how much of your assistant plan's five-hour usage allowance is used, as a percentage",
-	statusline.KeySevenDay: "how much of your assistant plan's seven-day usage allowance is used, as a percentage",
-	statusline.KeyIntents:  "how many intents (the planned pieces of work abcd tracks) the repository holds",
-	statusline.KeyIssues:   "how many issues abcd's issue ledger holds for the repository",
-	statusline.KeyMerging:  "that abcd merges a ready pull request by someone with write access once a review pair passes it, without asking a person, when the repository is set to let it",
+	statusline.KeyReviews:   "how many reviews wait on the role the status line names, once abcd keeps that count",
+	statusline.KeyWaiting:   "that an answer you owe is blocking the work, and for how long",
+	statusline.KeyBuilds:    "which builds abcd is running, by intent and lane",
+	statusline.KeyDecisions: "how many decisions abcd recorded on its own today, while it merges without asking",
+	statusline.KeyCheckout:  "the repository and the git branch you are on, as repository:branch",
+	statusline.KeyPR:        "the number and state of the pull request for the branch you are on",
+	statusline.KeyPRs:       "how many pull requests are open in the repository, and how many of them are yours",
+	statusline.KeyAgents:    "how many agents this session has running, and how many it started",
+	statusline.KeyUsage:     "how much of your assistant plan's five-hour and seven-day usage allowances is used",
+	statusline.KeySpend:     "what this session's agents spent today on API keys, against their budgets",
+	statusline.KeyRepo:      "the name of the repository you are working in",
+	statusline.KeyBranch:    "the git branch you are on",
+	statusline.KeyModel:     "which AI model the assistant is using",
+	statusline.KeyContext:   "how full the assistant's working memory for this conversation (its context window) is, as a percentage",
+	statusline.KeyFiveHour:  "how much of your assistant plan's five-hour usage allowance is used, as a percentage",
+	statusline.KeySevenDay:  "how much of your assistant plan's seven-day usage allowance is used, as a percentage",
+	statusline.KeyIntents:   "how many intents (the planned pieces of work abcd tracks) the repository holds",
+	statusline.KeyIssues:    "how many issues abcd's issue ledger holds for the repository",
+	statusline.KeyMerging:   "that abcd merges a ready pull request by someone with write access once a review pair passes it, without asking a person, when the repository is set to let it",
 }
 
 // visibilityTrackedCaveat ends public's meaning where .abcd/ already holds
