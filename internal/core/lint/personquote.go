@@ -256,7 +256,11 @@ func addedLines(diff string) []addedLine {
 }
 
 // diffPath is the repo-relative path a +++ header names, or "" for /dev/null.
+// git ends the header with a tab when the path holds a space, quoted or not,
+// and writes a path holding a quote mark, a backslash or a control byte in
+// its C-quoted form; the tab is dropped first, then the quoting undone.
 func diffPath(h string) string {
+	h = strings.TrimSuffix(h, "\t")
 	if strings.HasPrefix(h, `"`) {
 		if u, err := strconv.Unquote(h); err == nil {
 			h = u

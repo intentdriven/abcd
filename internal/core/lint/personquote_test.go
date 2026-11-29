@@ -159,6 +159,51 @@ func newQuoteRepo(t *testing.T) *gittest.Repo {
 	return repo
 }
 
+// TestPersonQuoteJudgesASpacedOrQuotedPath: git ends a +++ header with a tab
+// when the path holds a space, and writes a path holding a quote mark in its
+// C-quoted form; a quote added under either path is still refused, at its own
+// file and line.
+func TestPersonQuoteJudgesASpacedOrQuotedPath(t *testing.T) {
+	for _, rel := range []string{
+		".abcd/work/decisions/dcn-2 board.md",
+		".abcd/work/decisions/dcn-3 \"board\".md",
+	} {
+		repo := newQuoteRepo(t)
+		repo.Write(rel, "2026-11-29 — the technical facilitator wrote: \"the queue goes second\"\n")
+		repo.Commit("quote")
+		fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), "main...HEAD"), repo.Root())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var hits []Finding
+		for _, f := range fs {
+			if f.RuleID == rulePersonQuote {
+				hits = append(hits, f)
+			}
+		}
+		if len(hits) != 1 || hits[0].File != rel || hits[0].Line != 1 {
+			t.Errorf("%q: want one finding at line 1; got %+v", rel, hits)
+		}
+	}
+}
+
+// TestDiffPathReadsEveryHeaderForm: the trailing tab git writes after a
+// spaced path is not part of the name, and a C-quoted path is unquoted.
+func TestDiffPathReadsEveryHeaderForm(t *testing.T) {
+	for h, want := range map[string]string{
+		"b/a.md":               "a.md",
+		"b/a b.md\t":           "a b.md",
+		`"b/a \"b\".md"`:       `a "b".md`,
+		`"b/caf\303\251 b.md"`: "café b.md",
+		"/dev/null":            "",
+		"/dev/null\t":          "",
+	} {
+		if got := diffPath(h); got != want {
+			t.Errorf("diffPath(%q) = %q, want %q", h, got, want)
+		}
+	}
+}
+
 // TestPersonQuoteJudgesOnlyAddedLines: the record still holds quotes until the
 // sweep, so the rule judges the lines a change adds, never the ones it
 // inherits. An untouched quote and a quote in a file the change edits elsewhere
