@@ -179,8 +179,8 @@ stop, and the drive's own cap still ends it. A drain a session steps still stops
 or not: a `--skip` or `--unskip` from another terminal changes that list and begins no
 drain, a bare `abcd drain` there begins one that keeps the list, and the drive clears it as
 it ends. A list a drive left by dying is no one's, and the next drain begins without it.
-The drive's end counts its lanes across every drain it worked since it started or last took
-a release.
+The drive's end counts its lanes across every drain it worked, a re-execution onto a
+release included.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
@@ -243,7 +243,8 @@ with the same cap, bound, skips and profile, asking nothing and printing
 `abcd updated from <old> to <new>`. The skips the state holds are not given again, so a <!-- facts-lint: historical -->
 change made to them since the start stands; the drive's cap, written as `--max`, and the
 pace flags are, and the hidden `--opened <n>` and `--drain-number <n>` carry its count of
-lanes and its drain's number on, so neither begins again. A re-execution that names no
+lanes and its drain's number on, so neither begins again, as the hidden `--drive-counts`
+carries the counts of the drains it went on past. A re-execution that names no
 count, as an earlier release composes it, takes the cap of the drain in progress as the
 drive's and that drain's lanes as its count, and is refused over a drain with no cap.
 The pace flags reach only a drain the drive begins, so a change made to the pace of the
@@ -290,9 +291,10 @@ drive to an account is the supported shape while a drive may take a release
 (dcn-2611070019463013), and a start that may take one says so in a line. A second drive on another checkout is not
 refused. `--after-update` and
 `--update-refused` are the drive's own, passed when it re-executes itself, as are
-`--opened` and `--drain-number`; they appear in no help text. `--opened` and
-`--drain-number` are refused on a start a person typed, so nothing but the drive's own
-re-execution sets its count. `--after-update` and `--update-refused` are refused outside a drive, with no drain in progress, in an agent's own
+`--opened`, `--drain-number` and `--drive-counts`; they appear in no help text. All three
+are refused on a start a person typed, so nothing but the drive's own re-execution sets its
+count, and `--drive-counts` takes only the counts a drive writes, each once and at most a
+million. `--after-update` and `--update-refused` are refused outside a drive, with no drain in progress, in an agent's own
 session and on a build that never self-updates. `--after-update` is honoured only for the
 release the running build claims. An attempt after a failed one proves itself, and the kept
 copy is verified before it is restored and proves itself in one live launch.

@@ -249,6 +249,15 @@ type TerminalOptions struct {
 	// either moves, so a re-execution can pass them on. Nil is called with
 	// nothing.
 	Counted func(opened, drain int)
+	// Carried is the counts of the drains this drive went on past before this
+	// process, and Folded is called with the drive's such counts each time a
+	// drain it goes on past adds to them: a re-execution passes them on, so the
+	// drive's end and its state count every drain it worked. Only the counts
+	// are carried; the pull-request list and the unread lanes are this
+	// process's (dcn-2611291045341738). Carried is zero at a start a person
+	// typed, and nil Folded is called with nothing.
+	Carried DrainCounts
+	Folded  func(DrainCounts)
 }
 
 // errRunStateChanged is a run whose state changed while nothing of the driver's
@@ -517,6 +526,9 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 		return TerminalResult{}, refuse(StageDrain, "", "", fmt.Sprintf("a drive caps the lanes it opens across its drains, and a drain it begins has no cap of its own; Drain.Max %d names one", o.Drain.Max),
 			"give the drive's cap as MaxLanes")
 	}
+	if !carriedCounts(o.Carried) {
+		return TerminalResult{}, refuse(StageDrain, "", "", "the counts a drive carried from its drains before this process are not all counts", "give each as zero or more")
+	}
 	if o.MaxLanes < 0 || o.Opened < 0 || o.DrainNumber < 0 {
 		return TerminalResult{}, refuse(StageDrain, "", "", fmt.Sprintf("a drive's cap, its lanes opened and its drain's number are counts; %d, %d and %d are not all counts", o.MaxLanes, o.Opened, o.DrainNumber),
 			"give each as zero or more")
@@ -556,6 +568,9 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	}
 	t.waited = terminalRenewEvery
 	t.series = newDriveSeries(o.MaxLanes, o.Opened)
+	// The drains a drive went on past before this process count as its own.
+	t.endedCounts = o.Carried
+	t.endedCounts.Spend.Unread, t.endedCounts.HandBacksByPR = nil, nil
 	if o.DrainNumber > 1 {
 		t.series.drain = o.DrainNumber
 	}
@@ -1038,6 +1053,21 @@ func (t *terminal) foldLast() {
 		return
 	}
 	t.endedCounts, t.lastFolded = addDrainCounts(t.endedCounts, t.last.Counts), true
+	if t.o.Folded != nil {
+		t.o.Folded(t.endedCounts)
+	}
+}
+
+// carriedCounts reports whether c, the counts a drive carried across a
+// re-execution, are all counts: none below zero.
+func carriedCounts(c DrainCounts) bool {
+	for _, n := range []int{c.LanesOpened, c.InProgress, c.PullRequests, c.LanesHandedBack, c.Promotions, c.DecisionRecords, c.Homes,
+		c.RuleFlags, c.Judgements, c.Passed, c.Spend.AgentRuns, c.Spend.Implementers, c.Spend.Validators, c.HandBacksNoPR} {
+		if n < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // addDrainCounts is a's counts and b's, b being the later: summed where a

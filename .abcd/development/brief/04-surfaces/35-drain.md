@@ -418,7 +418,8 @@ changes the list and begins no drain (`keptSkipMove`), a drain begun over it tak
 and keeps it if it ends in the same move, and the drive clears it as it ends
 (`clearKeptSkips`). A list a drive left by dying is no one's, and a move over it begins a
 drain without it. The drive's end and its state's lane counts sum every drain it worked
-since it started or last took a release (`terminal.driveCounts`). The
+(`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
+(`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
 start names the drain it finds, with its age (`loop.DrainAgeLine`). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
@@ -1682,6 +1683,7 @@ Sub-verbs: none.
 | `--after-update` (hidden) | string |
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |
+| `--drive-counts` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
 | `--in-work` | int |

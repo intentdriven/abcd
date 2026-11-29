@@ -611,3 +611,57 @@ func TestAMoveThatEndsPastTheEndTimeWaitsForNothing(t *testing.T) {
 		t.Fatalf("the drive ended %q after %d empty look line(s) and %d wait(s) on the empty queue, want its end time and none\n%s", res.Ended, len(emptyLooks(w.lines)), waited, w.said())
 	}
 }
+
+// TestADriveGoesOnFromTheCountsItCarries: a drive re-executed onto a release
+// is handed the counts of the drains it went on past before. It adds the
+// drains it works to them, hands the sum on as each drain ends, and counts it
+// in its waits and at its end. A carried count below zero is refused before
+// anything starts.
+func TestADriveGoesOnFromTheCountsItCarries(t *testing.T) {
+	w := newTerminalWorld(t)
+	o := w.bounded(t, 6*time.Hour)
+	o.MaxLanes = 0
+	o.Drain.Skip, o.Drain.SkipReason = []string{secondIssue, thirdIssue}, "not yet"
+	o.Carried = DrainCounts{LanesOpened: 2, PullRequests: 2, LanesHandedBack: 1, Judgements: 3, Spend: DrainSpend{AgentRuns: 5}}
+	var folded []DrainCounts
+	o.Folded = func(c DrainCounts) { folded = append(folded, c) }
+	var empty []DriveState
+	o.State = func(s DriveState) {
+		if s.State == DriveWaiting && s.On == driveOnEmpty {
+			empty = append(empty, s)
+		}
+	}
+	waits := 0
+	w.onSleep = func(d time.Duration) {
+		if d != drainWaitMinutes*time.Minute {
+			return
+		}
+		if waits++; waits == 2 {
+			close(w.stop)
+		}
+	}
+
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if res.Ended != TerminalStopped || waits != 2 {
+		t.Fatalf("the drive ended %q after %d empty waits, want the stop in the second\n%s", res.Ended, waits, w.said())
+	}
+	c := res.Last.Counts
+	if c.LanesOpened != 3 || c.PullRequests != 2 || c.LanesHandedBack != 1 || c.Judgements != 4 || c.Spend.AgentRuns <= 5 {
+		t.Fatalf("the drive's end counts %+v, want the carried counts and its own lane", c)
+	}
+	if len(folded) == 0 || folded[0].LanesOpened != 3 || folded[0].Spend.AgentRuns != c.Spend.AgentRuns {
+		t.Fatalf("the drive handed on %+v as its drains ended, want the carried counts and its own lane's first", folded)
+	}
+	if len(empty) == 0 || empty[0].Lanes.Done != 2 || empty[0].Lanes.HandedBack != 1 {
+		t.Fatalf("the waits on the empty queue count %+v, want the carried pull requests and hand-back", empty)
+	}
+
+	o = w.bounded(t, time.Hour)
+	o.Carried = DrainCounts{PullRequests: -1}
+	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err == nil || !strings.Contains(err.Error(), "carried") {
+		t.Fatalf("a carried count below zero was not refused: %v", err)
+	}
+}

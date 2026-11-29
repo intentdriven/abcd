@@ -1672,6 +1672,13 @@
           "hidden": false
         },
         {
+          "name": "drive-counts",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": true
+        },
+        {
           "name": "dry-run",
           "shorthand": "",
           "type": "bool",
