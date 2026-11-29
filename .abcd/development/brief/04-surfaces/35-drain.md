@@ -625,8 +625,8 @@ repository does not hold it, and fast-forwards the checkout to it where that is 
 (`checkoutff.go`, spc-2611251808377435 step 4): one `git merge --ff-only
 --no-overwrite-ignore --no-autostash <sha>` naming the object origin reported, never a
 ref, with hooks, auto-stash, submodule recursion and the branch's `mergeOptions` (but a
-`--verify-signatures` there, which the merge carries, and any other word there
-starting `--verify` or `--no-verify` declines it) off for
+`--verify-signatures` there, which the merge carries, and any other verify
+option there, a shortened spelling of that check included, declines it) off for
 that command, and the start's reading of what the drive holds compared immediately before
 it. HEAD off the default branch or detached, a diverged branch, an operation in progress,
 staged changes, a dirty path the range changes, anything in the way of a path it adds
