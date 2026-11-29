@@ -175,10 +175,12 @@ drain after a quiet spell opens its first lane or asks its first judgement. The 
 state reads `waiting` on an empty queue with its `until` at the next look, never
 `stalled`, however long the ledger stays empty. The wait ends at the end time, on a
 stop, and the drive's own cap still ends it. A drain a session steps still stops as
-`empty`. While the drive waits, the ended drain's state holds the drive's skip list: a
-`--skip` or `--unskip` from another terminal changes that list and begins no drain, a
-bare `abcd drain` there begins one that keeps the list, and the drive clears it as it
-ends. The drive's end counts its lanes across every drain it worked.
+`empty`. While the drive waits, the ended drain's state holds the drive's skip list, empty
+or not: a `--skip` or `--unskip` from another terminal changes that list and begins no
+drain, a bare `abcd drain` there begins one that keeps the list, and the drive clears it as
+it ends. A list a drive left by dying is no one's, and the next drain begins without it.
+The drive's end counts its lanes across every drain it worked since it started or last took
+a release.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
