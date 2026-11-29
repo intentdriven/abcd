@@ -19,7 +19,8 @@ decisions 1 to 20, its eight product criteria (P1 to P8 below, in the
 intent's order) and seven technical checks (T1 to T7), its three scope
 conditions, and the ADR's Decision with its interview section and its
 requirements. One finding of this design does reopen T1's wording, and it is
-put back to the product thinker rather than decided here (decision D1).
+put back to the product thinker rather than decided here (decision D1). The intent's decision 24 (2026-11-29) adds a ninth product criterion, P9
+below, designed into step 2.
 
 Six things land, one step each. A `dashboard` verb starts and stops one
 server on this computer, reachable only from devices on the person's own
@@ -586,6 +587,9 @@ another package is given.
 - **P8** (one start line; stop answers nothing; never starts by itself):
   step 1. `TestStartLineNamesAddressAndWhoCan`,
   `TestStopLeavesNothingListening`, `TestOnlyStartStartsTheServer`.
+- **P9** (approval prompts that held an agent, or that abcd refused, listed
+  in what waits on me): step 2, reading the record of each prompt that
+  iss-2611290852012305 adds. `TestSummaryListsHeldAndRefusedPrompts`.
 - **T1** (listeners; one package listens): step 1, as reworded under D1.
 - **T2** (identity from Tailscale's lookup, never a header): step 1.
 - **T3** (host names, timeouts, caps, one snapshot, capped live updates):
@@ -619,11 +623,11 @@ rather than adding to them.
    - needs: none
    - landed: f7fe95d79, 77ca9b27a
 2. The summary and item pages, from one snapshot through the site's renderer
-   - criteria: P1, P3, T3's shared snapshot and capped live updates, T4
+   - criteria: P1, P3, P9 (the record of held and refused prompts that iss-2611290852012305 adds), T3's shared snapshot and capped live updates, T4
    - security review: required before landing (routing, rendering of record text, live-update streams)
    - packages: internal/core/dashboard, internal/core/site, internal/surface/dashboard
-   - tests: TestSummaryShowsWaitingNowNextInPlainWords (golden, no record handle and no command word), TestItemPageShowsTheWholePrivateRecord, TestRecordsAreLookedUpByIDOnly, TestPagesRenderThroughTheSiteRenderer, TestPagesLoadNothingFromOffTheHost, TestOneSnapshotServesEveryViewer, TestLiveUpdateConnectionsAreCapped; the site's existing record-page tests unchanged
-   - needs: 1
+   - tests: TestSummaryShowsWaitingNowNextInPlainWords (golden, no record handle and no command word), TestItemPageShowsTheWholePrivateRecord, TestRecordsAreLookedUpByIDOnly, TestPagesRenderThroughTheSiteRenderer, TestPagesLoadNothingFromOffTheHost, TestOneSnapshotServesEveryViewer, TestLiveUpdateConnectionsAreCapped; the site's existing record-page tests unchanged, TestSummaryListsHeldAndRefusedPrompts
+   - needs: 1, and for P9 the record of held and refused prompts that iss-2611290852012305 adds
 3. The brief chapter pages: one reading page each, with dates and reliance
    - criteria: P4 ("last confirmed by you" reads "never" until step 4)
    - security review: not required; it adds GET routes through step 2's lookup table and changes neither the gate nor the router

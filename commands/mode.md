@@ -187,6 +187,14 @@ citing that decision, queues one only the person may answer with
 `abcd mode queue`, and takes the next ready item meanwhile rather than waiting
 for their return.
 
+**The host's approval prompt never waits while away.** While the away mode
+holds, the plugin's `PermissionRequest` hook refuses the host's approval prompt
+for a shell command at once, in every session of the repository, the one the
+person is talking to included, whatever runs. The agent is told to rewrite the
+command into plain steps that need no approval, or to skip the step and say why,
+or to queue it with `abcd mode queue`. The hook never grants a prompt, and the
+same command sent again is refused again.
+
 **A session whose setting reads as off a profile is warned.** After the set, one
 line on stderr opens `WARNING:` (stdout's JSON is untouched) when one setting in
 this session's environment reads as off a profile. A host that reports no such

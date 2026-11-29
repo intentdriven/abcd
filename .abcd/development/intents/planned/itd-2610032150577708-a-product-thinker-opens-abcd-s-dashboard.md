@@ -55,6 +55,7 @@ Typed links: builds on itd-2610031214560142 (the board: the same picture, from t
 21. 2026-10-04, the product thinker wearing the facilitator's hat, told by the spec writer that Tailscale Serve hides which device connects, so the identity check cannot be met behind it, and asked for the route (listen on the computer's own Tailscale addresses with Tailscale's certificate; embed Tailscale as its own device, a new dependency; keep Serve and trust its header; decide later): the computer's own Tailscale addresses. The first technical check is reworded to it, and no new dependency is added.
 22. 2026-10-04, the facilitator (decided, not asked: a rule is in force when the code that enforces it lands): adr-2610032150581128 is accepted in the change that lands the spec's step 1, with brief invariant 7's inbound clause.
 23. 2026-10-04, the product thinker, asked to explain and decide now, told that a certificate (the browser's padlock) publishes the computer's Tailscale name in a public register for good while Tailscale already encrypts the connection without one, and asked which for the first version (no certificate; certificate after renaming the computer; certificate as is; decide later): no certificate. The first and fifth technical checks are reworded to it; the cost accepted is the browser's "Not secure" label and the older form of cross-origin protection. A certificate stays possible later, with consent to the publication.
+24. 2026-11-29, the product thinker, unprompted, after two of the host's own approval prompts held an away run overnight (iss-2611290852012305), ruled that the planned dashboard showing the product thinker and the technical facilitator what waits on them must at the least list such approval requests as well, wherever abcd cannot avoid them altogether while the technical facilitator is on auto. The facilitator (decided, not asked: the product thinker's ruling set the scope) added the criterion below to the product thinker's checks; abcd refusing such a prompt while the person is away is the issue's own fix, and this criterion is what shows one that still reaches the person.
 
 ## Mechanism
 
@@ -88,6 +89,10 @@ _Technical checks, accepted as one list on 2026-10-04 (facilitator's hat):_
 - Given a note or a "Still right" tap, when it is written, then it is accepted only from a device on the person's Tailscale that the dashboard let in, with cross-origin protection.
 - Given a note, when it is stored, then it is anchored by quote, offsets and commit, and a note whose sentence is gone is kept as an orphan.
 - Given notes and stamps, when they are stored, then they live in the checkout's local tier until reviewed.
+
+_Added on 2026-11-29 from the product thinker's word (decision 24):_
+
+- Given an agent's command was held at the host's own approval prompt, or refused there by abcd, when I open the dashboard, then what waits on me lists each such request in plain words: which agent, what it wanted to do, since when, and whether it is still waiting for an answer or abcd refused it and the agent went on.
 
 ## SOTA
 
