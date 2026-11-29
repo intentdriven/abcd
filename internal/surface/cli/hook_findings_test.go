@@ -508,9 +508,15 @@ func TestTheOwedReadIsMovedOutByTheFindingsBudgetAtMost(t *testing.T) {
 		*v = d
 		t.Cleanup(func() { *v = prev })
 	}
+	// The findings part overruns its 10ms budget by three seconds. Capped,
+	// the deadline is at most 1.51s after the hook began; uncapped, it is at
+	// least 4s. The bound sits between them, 1.5s above the capped worst case
+	// for a slow start of the hook under load, and 1s below the uncapped.
+	const overrun = 3 * time.Second
+	limit := stopReadBudget + stopFindingsBudget + stopStateBudget + 1500*time.Millisecond
 	prevJudge := stopFindingsJudge
 	stopFindingsJudge = func(*cobra.Command, stopFindingsInput) autonomy.FindingsHold {
-		time.Sleep(1500 * time.Millisecond)
+		time.Sleep(overrun)
 		return autonomy.FindingsHold{}
 	}
 	t.Cleanup(func() { stopFindingsJudge = prevJudge })
@@ -526,7 +532,7 @@ func TestTheOwedReadIsMovedOutByTheFindingsBudgetAtMost(t *testing.T) {
 	if deadline.IsZero() {
 		t.Fatal("the owed read was not asked")
 	}
-	if got := deadline.Sub(began); got >= 2*time.Second {
-		t.Errorf("the owed read's deadline is %s after the hook began; want the read's 1s and at most 510ms more", got)
+	if got := deadline.Sub(began); got >= limit {
+		t.Errorf("the owed read's deadline is %s after the hook began; want under %s, the read's 1s and at most 510ms more with room for a slow start", got, limit)
 	}
 }
