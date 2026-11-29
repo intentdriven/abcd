@@ -145,3 +145,30 @@ func TestAnInProcessCallerPassesTheGateRatherThanAroundIt(t *testing.T) {
 		t.Errorf("a call whose state moved between its reads: reason %q, want %q", got, Mismatch)
 	}
 }
+
+// TestAReceiptBehindASymlinkedLevelAdmitsNothing: the checkout store is read
+// only through real directories, as it is written, so a receipt that stands
+// behind a symlinked level of the local tier does not admit the run.
+func TestAReceiptBehindASymlinkedLevelAdmitsNothing(t *testing.T) {
+	elsewhere, repo := t.TempDir(), t.TempDir()
+	call := Call{Command: "capture resolve", Args: []string{"iss-1", "fixed", "--impact=fix"}}
+	st := Observe("abc123", nil)
+	if _, err := Record(Checkout(elsewhere), call, st); err != nil {
+		t.Fatal(err)
+	}
+	// The local tier's own level is a symlink to another checkout's, whose
+	// store holds the matching receipt.
+	tier := filepath.Dir(filepath.FromSlash(LocalRelDir))
+	if err := os.MkdirAll(filepath.Join(repo, filepath.Dir(tier)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, tier), filepath.Join(repo, tier)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Consume(Checkout(repo), call, st); err == nil {
+		t.Fatal("a receipt behind a symlinked local tier admitted the run")
+	}
+	if left, _ := filepath.Glob(filepath.Join(elsewhere, filepath.FromSlash(LocalRelDir), "*.json")); len(left) != 1 {
+		t.Errorf("the refused read removed the receipt it was refused: %v left", left)
+	}
+}

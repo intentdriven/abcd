@@ -235,11 +235,16 @@ func (s Store) open(create bool) (*os.Root, error) {
 		}
 		return r, err
 	}
+	// Read only through real directories, as the store is written: every
+	// level from the repository root down is probed, so a symlinked .abcd or
+	// local tier is refused rather than followed.
 	if create {
 		if err := fsutil.EnsureRealDirAll(s.repoRoot, LocalRelDir, 0o755); err != nil {
 			return nil, err
 		}
-	} else if !fsutil.IsRealDir(filepath.Join(s.repoRoot, filepath.FromSlash(LocalRelDir))) {
+	} else if ok, err := fsutil.ProbeRealDirAll(s.repoRoot, LocalRelDir); err != nil {
+		return nil, err
+	} else if !ok {
 		return nil, nil
 	}
 	return os.OpenRoot(filepath.Join(s.repoRoot, filepath.FromSlash(LocalRelDir)))
