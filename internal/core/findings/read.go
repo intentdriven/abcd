@@ -27,6 +27,8 @@ const (
 	// faultReach is how near a fault word the second set's words must stand,
 	// in characters, on the same line.
 	faultReach = 40
+	// maxWordsLineBytes is the most of one line the words read: its start.
+	maxWordsLineBytes = 4 << 10
 )
 
 // BlockInfo is the info string of the fence the block is written in.
@@ -310,7 +312,7 @@ func readWords(lines []string, in ReadInput) []Found {
 		if strings.HasPrefix(strings.TrimLeft(ln, " "), ">") {
 			continue
 		}
-		plain := withoutCodeSpans(ln)
+		plain := withoutCodeSpans(lineStart(ln, maxWordsLineBytes))
 		kind := Kind("")
 		switch {
 		case near(plain, stillFailsRe, testWordRe):
@@ -329,29 +331,56 @@ func readWords(lines []string, in ReadInput) []Found {
 }
 
 // near reports whether a match of a and one of b stand within faultReach
-// characters of each other on line.
+// characters of each other on line. Each set's matches are in order and do
+// not overlap, so one pass over both finds, for each match of a, the nearest
+// of b before it and after it; a gap is judged by its bytes first, and its
+// characters counted only where the bytes alone cannot say.
 func near(line string, a, b *regexp.Regexp) bool {
 	as := a.FindAllStringSubmatchIndex(line, -1)
 	if as == nil {
 		return false
 	}
 	bs := b.FindAllStringSubmatchIndex(line, -1)
+	j := 0
 	for _, x := range as {
-		for _, y := range bs {
-			xs, xe, ys, ye := x[2], x[3], y[2], y[3]
-			gap := ""
-			switch {
-			case ye <= xs:
-				gap = line[ye:xs]
-			case xe <= ys:
-				gap = line[xe:ys]
-			}
-			if utf8.RuneCountInString(gap) <= faultReach {
+		xs, xe := x[2], x[3]
+		// bs[j] is the first match of b that does not end by xs.
+		for j < len(bs) && bs[j][3] <= xs {
+			j++
+		}
+		if j > 0 && inReach(line[bs[j-1][3]:xs]) {
+			return true
+		}
+		if j < len(bs) {
+			if ys := bs[j][2]; ys < xe || inReach(line[xe:ys]) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// inReach reports whether gap is faultReach characters or fewer: a character
+// is one to four bytes, so most gaps are judged by their length alone.
+func inReach(gap string) bool {
+	switch {
+	case len(gap) <= faultReach:
+		return true
+	case len(gap) > utf8.UTFMax*faultReach:
+		return false
+	}
+	return utf8.RuneCountInString(gap) <= faultReach
+}
+
+// lineStart is ln's first n bytes at most, cut where a character starts.
+func lineStart(ln string, n int) string {
+	if len(ln) <= n {
+		return ln
+	}
+	for n > 0 && !utf8.RuneStart(ln[n]) {
+		n--
+	}
+	return ln[:n]
 }
 
 // withoutCodeSpans is line with each code span, its backticks included,

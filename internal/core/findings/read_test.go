@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // read_test.go — step 2 of spc-2611252115253843: the readings of a closing
@@ -285,5 +286,76 @@ func TestClearingActsFollowTheKindTable(t *testing.T) {
 	}
 	if got := ClearingActs(KindCheck); slices.Contains(got, ActReceipt) {
 		t.Errorf("a receipt is no act a session is told: %v", got)
+	}
+}
+
+// within fails t unless fn returns inside limit: a reading that grows faster
+// than its text is cut off here, not at the test binary's timeout.
+func within(t *testing.T, limit time.Duration, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	began := time.Now()
+	go func() {
+		defer close(done)
+		fn()
+	}()
+	select {
+	case <-done:
+	case <-time.After(limit):
+		t.Fatalf("%s took more than %s", what, limit)
+	}
+	t.Logf("%s took %s", what, time.Since(began))
+}
+
+// manyNearMisses is one line of n known and m bug, no pair within reach.
+func manyNearMisses(n, m int) string {
+	return strings.Repeat("known  ", n) + strings.Repeat("x", 50) + strings.Repeat("bug  ", m)
+}
+
+// TestNearIsLinearInItsMatches: a line of thousands of matches of each set,
+// no pair within reach, is judged in one pass, and the pass still reads a gap
+// in characters, not bytes.
+func TestNearIsLinearInItsMatches(t *testing.T) {
+	line := manyNearMisses(18000, 26000)
+	var got bool
+	within(t, 10*time.Second, "near over a 256 KiB line", func() { got = near(line, nearRe, faultRe) })
+	if got {
+		t.Errorf("no pair within reach, near said one was")
+	}
+	for _, c := range []struct {
+		wide string
+		n    int
+		want bool
+	}{
+		{"é", 38, true}, {"é", 39, false},
+		{"\U0001D535", 38, true}, {"\U0001D535", 39, false},
+	} {
+		ln := "known " + strings.Repeat(c.wide, c.n) + " bug"
+		if got := near(ln, nearRe, faultRe); got != c.want {
+			t.Errorf("a gap of %d characters of %d bytes each: near = %v, want %v", c.n+2, len(c.wide), got, c.want)
+		}
+		ln = "bug " + strings.Repeat(c.wide, c.n) + " known"
+		if got := near(ln, nearRe, faultRe); got != c.want {
+			t.Errorf("the fault word first, a gap of %d characters: near = %v, want %v", c.n+2, got, c.want)
+		}
+	}
+}
+
+// TestALongLineIsReadForItsWordsInBoundedTime: the whole closing text is that
+// one line, and the reading ends well inside the stop's budget.
+func TestALongLineIsReadForItsWordsInBoundedTime(t *testing.T) {
+	text := manyNearMisses(18000, 26000)
+	within(t, 10*time.Second, "a reading of a 256 KiB line", func() { ReadClosingText(ReadInput{Text: text}) })
+}
+
+// TestTheWordsReadALinesStartAlone: past its first 4 KiB a line is not read
+// for words.
+func TestTheWordsReadALinesStartAlone(t *testing.T) {
+	head := strings.Repeat("x ", maxWordsLineBytes/2-8)
+	if got := kinds(ReadClosingText(ReadInput{Text: head + "a flaky test"})); len(got) != 1 {
+		t.Errorf("a phrase inside the line's first 4 KiB: %d entries, want 1", len(got))
+	}
+	if got := kinds(ReadClosingText(ReadInput{Text: head + strings.Repeat("y", 32) + " a flaky test"})); len(got) != 0 {
+		t.Errorf("a phrase past the line's first 4 KiB: %d entries, want none", len(got))
 	}
 }
