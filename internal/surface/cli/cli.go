@@ -204,7 +204,7 @@ func applyHookPlaneFailOpen(root *cobra.Command) {
 		{"hook", "session-start"}, {"hook", "session-end"},
 		{"hook", "subagent-stop"}, {"hook", "question-answered"},
 		{"hook", "subagent-start"},
-		{"hook", "permission-request"},
+		{"hook", "permission-request"}, {"hook", "notification"},
 		{"hook", "stop"}, {"hook", "stop-failure"},
 		{"hook", "dogfood-binary"},
 	} {
@@ -1779,6 +1779,10 @@ type hookInput struct {
 	// ToolName is supplied by the PostToolUse and PermissionRequest hooks;
 	// read by `hook question-answered` and `hook permission-request`.
 	ToolName string `json:"tool_name"`
+	// ToolInput is the PermissionRequest payload's tool input, kept raw so a
+	// shape another tool gives it never fails the parse; `hook
+	// permission-request` reads its command for the record of a refusal.
+	ToolInput json.RawMessage `json:"tool_input"`
 	// TranscriptPath names the session transcript on disk. It has two
 	// readers: `hook session-end`, which the Stop hook supplies it to and
 	// which captures the transcript, and `hook prompt-router`, which reads at
@@ -2652,6 +2656,10 @@ outside the dedup ledger.`,
 	// host's approval prompt while a build or drain runs with nobody at the
 	// terminal (hook_permission_request.go).
 	hookCmd.AddCommand(newPermissionRequestCommand())
+	// notification — Notification on the host's permission_prompt: record an
+	// approval prompt left waiting while the person is away or a build or
+	// drain runs (hook_notification.go).
+	hookCmd.AddCommand(newNotificationCommand())
 	// stop and stop-failure — Stop and StopFailure: the away mode's stop
 	// check (spc-2610180914469489 step 5). Their bodies live in hook_stop.go.
 	hookCmd.AddCommand(newHookStopCommand(), newHookStopFailureCommand())

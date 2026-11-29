@@ -154,6 +154,43 @@ lock and the away mode holds as before. With no record, or one already ended, it
 the person, or a session, can read what waits without ending the mode to see
 it (iss-2611220942578412).
 
+**The approval prompts that met nobody.** While the person is away, or a build
+or drain runs, the host's approval prompts have nobody to answer them
+(iss-2611290852012305). Each one abcd's `PermissionRequest` hook refuses, and
+each one the host still shows (its `permission_prompt` notification, which the
+`Notification` hook reads), is appended to a list beside the record, under the
+same lock and checks: when, the session, the tool, a summary, why nobody was
+there, and whether it was refused or left waiting. Of a refused command, the
+program and up to two plain words after it are kept, nothing else. Leading
+`NAME=value` assignments are skipped, and so is an `env`, `sudo` or `command`
+prefix, but only when no flag follows it (`sudo -u x psql` keeps `sudo`). The
+program is kept as its base name. The words after it are kept while each is a
+plain word (a letter, then letters, digits, `.`, `_` or `-`; never a flag), the
+first that is not ending them. No word is kept after `echo`, `printf`, `print`
+or `yes`, whose words are data, wherever it stands among the kept words
+(`xargs echo hunter2` keeps `xargs echo`), nor after a word with a part, split
+on `-`, `_` and `.`, that names a credential (`auth`, `pass`, `passwd`,
+`password`, `token`, `secret`, `key`, `login`, `apikey`, `credential`,
+`credentials`, `authtoken`, `privatekey`, `accesskey` or `passphrase`, in any
+case), so `redis-cli AUTH pass` keeps `redis-cli AUTH` and
+`mytool set-password x` keeps `mytool set-password`. `…` marks anything
+left out. The command ends at the first `&&`, `;` or `|` on its first line,
+and `(and more)` marks a line holding one; the split does not read quotes, so a
+separator inside quotes, such as `grep -E 'foo|bar'`, also ends the command and
+shows `(and more)`. The words kept still pass the repository's redactor. Of a
+waiting prompt, the host's message is kept only in its known shape, `<name>
+needs your permission to use <tool>` with the tool one plain word, and the
+tool is recorded from it; a message of any other shape is not kept, leaving
+the summary empty and only a tool name the hook was given. The
+newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
+24 hours under the badge's state, newest first, one plain line each, and its
+JSON carries them under `prompts`. abcd does not see a waiting prompt being
+answered, so the line says it is still waiting unless someone answered it.
+Every waiting notification is recorded, so a prompt the hook refused may also
+be listed as waiting when the host announces it. The
+dashboard's list of what waits on the person reads the same file
+(spc-2610040741034208, P9).
+
 **It grants no rights.** The person's own standing instruction stays what
 decides whether a session commits, pushes, or opens or merges a pull request.
 

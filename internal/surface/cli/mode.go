@@ -24,6 +24,10 @@ type modeOutput struct {
 	Notice string     `json:"notice,omitempty"`
 	// Away is present on the bare print only while an away record holds.
 	Away *modeAway `json:"away,omitempty"`
+	// Prompts is present on the bare print only when approval prompts that
+	// met nobody at the terminal were recorded in the last 24 hours, newest
+	// first.
+	Prompts []autonomy.Prompt `json:"prompts,omitempty"`
 }
 
 // modeAway is what bare `abcd mode` says of an away record that holds: when
@@ -51,7 +55,11 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"on the product thinker, who answers on a surface of their own). An absent\n" +
 			"store reads as `managed`. While an away record holds, a second line says when\n" +
 			"the away mode ends and how many steps are queued; --json carries both under\n" +
-			"`away`, absent otherwise.\n\n" +
+			"`away`, absent otherwise. Below that, it lists the host's approval prompts that\n" +
+			"met nobody at the terminal in the last 24 hours, newest first, one line each:\n" +
+			"which session, what it wanted, since when, and whether abcd refused it and the\n" +
+			"agent went on or it was left waiting. --json carries them under `prompts`,\n" +
+			"absent when there are none.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
 			"when it stops for a verdict other than a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
@@ -93,7 +101,8 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 				if err != nil {
 					return modeRefusal(err)
 				}
-				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd)}
+				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd),
+					Prompts: recentPrompts(cmd.ErrOrStderr(), cwd, time.Now())}
 				return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 					fmt.Fprintln(w, st)
 					if a := out.Away; a != nil {
@@ -102,6 +111,12 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 							end += " (open-ended, seven days at most)"
 						}
 						fmt.Fprintf(w, "away until %s, %d queued\n", end, a.Queued)
+					}
+					if len(out.Prompts) > 0 {
+						fmt.Fprintln(w, promptsHeading)
+						for _, p := range out.Prompts {
+							fmt.Fprintln(w, promptLine(p))
+						}
 					}
 				})
 			}

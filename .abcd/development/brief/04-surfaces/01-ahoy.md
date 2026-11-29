@@ -955,7 +955,7 @@ installed release from before that hook carries, is a gap of its own,
 `hooks.subagent_start_unwired`: plugin-owned, machine-scoped, not required and
 not resolvable, with the step `Update the plugin.` (spc-2611251757228271).
 
-The shipped manifest wires eleven event types, and every event command is a
+The shipped manifest wires twelve event types, and every event command is a
 resolving shim rather than a plain binary call. Six of them self-provision.
 `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest` and
 `PreCompact` each attempt
@@ -967,8 +967,9 @@ cancels it; `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`
 declare none and take the host's ten-minute default, so a slow first download finishes there. `SessionStart`
 declares 240 seconds, the script's worst case with room to spare,
 `SessionEnd`, `SubagentStop` and `StopFailure` declare none, `SubagentStart`
-declares 10 seconds, above the bound of 5 seconds its hook holds itself to, and
-`Stop` declares 30 seconds, room for the away mode's stop check to make its one forge listing
+declares 10 seconds, above the bound of 5 seconds its hook holds itself to,
+`Notification` declares 10 seconds, room for its one write under the away
+store's lock, and `Stop` declares 30 seconds, room for the away mode's stop check to make its one forge listing
 under its own ten-second deadline and its git reads. Every event that runs the script,
 `SessionStart` included, names a `statusMessage` the host shows as its spinner
 text while the hook runs, so the wait is never a silent stall: the salvage
@@ -993,6 +994,11 @@ host's BLOCKING status on that event and would stop the sub-agent finishing.
 wait on a fetch: it resolves the plugin root, then `PATH`, then says in one line,
 with exit 1, that the sub-agent was not told where the conventions and the rules
 are.
+`Notification`, matched on the host's `permission_prompt` alone, records an
+approval prompt left waiting while nobody is at the terminal
+(iss-2611290852012305) and downloads nothing either, since a notification does
+not wait on a fetch: it resolves the plugin root, then `PATH`, then says in one
+line, with exit 1, that the prompt was not recorded.
 `Stop` and `StopFailure`, which carry the away mode's stop check
 (spc-2610180914469489), download nothing either: both fire at a turn's end, where
 a fetch would hold the session, and each resolves the plugin root, then `PATH`,

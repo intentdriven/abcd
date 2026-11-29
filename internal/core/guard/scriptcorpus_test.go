@@ -32,6 +32,7 @@ const maxScriptCorpusWarns = 1
 // block when an agent runs them: each is named with what it runs.
 var scriptCorpusBlocks = map[string]string{
 	"bash scripts/dependency-reauthor.sh": "the dependency re-author pushes with --force-with-lease, from CI",
+	"bash hooks/notification.sh":          shimDogfoodBlock,
 	"bash hooks/permission-request.sh":    shimDogfoodBlock,
 	"bash hooks/post-tool-use.sh":         shimDogfoodBlock,
 	"bash hooks/pre-compact.sh":           shimDogfoodBlock,

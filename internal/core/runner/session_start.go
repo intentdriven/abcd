@@ -382,6 +382,7 @@ func SessionHooks() []SessionHook {
 		{"PreToolUse", "Bash|AskUserQuestion|Write|Edit|MultiEdit|NotebookEdit", []string{"guard hook"}},
 		{"PostToolUse", "AskUserQuestion", []string{"hook question-answered"}},
 		{"PermissionRequest", "Bash", []string{"hook permission-request"}},
+		{"Notification", "permission_prompt", []string{"hook notification"}},
 		{"PreCompact", "", []string{"hook prompt-router-reset"}},
 		{"SessionEnd", "", []string{"hook session-end"}},
 		{"SubagentStop", "", []string{"hook subagent-stop"}},
