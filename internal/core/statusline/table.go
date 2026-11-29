@@ -167,12 +167,17 @@ func (t *Table) Cell(k ElementKey, v View) Cell {
 func (t *Table) Word(k ElementKey, v View, slot string) string { return t.Cell(k, v).Words[slot] }
 
 // fieldSpec is one layer's fields for an entry or a view. A nil pointer is a
-// field the layer does not set.
+// field the layer does not set. refusedWords and refusedStages mark a field
+// the text check refused: overlay puts the bundled value back at that layer's
+// turn, so neither a lower layer's value nor the entry-wide one shows through.
 type fieldSpec struct {
 	Visible *bool             `json:"visible"`
 	Words   map[string]string `json:"words"`
 	Stages  *[]string         `json:"stages"`
 	Drop    *int              `json:"drop"`
+
+	refusedWords  map[string]bool
+	refusedStages bool
 }
 
 // entrySpec is one layer's entry: fields for every view, then per view.
@@ -434,8 +439,9 @@ func checkTableText(s string) string {
 }
 
 // checkSpecText applies checkTableText to every words and stages string of a
-// spec, removes each refused field from it, and returns one note per refusal,
-// naming origin and the key, never the bytes.
+// spec, removes each refused field from it and marks it refused, so overlay
+// renders the bundled value there, and returns one note per refusal, naming
+// origin and the key, never the bytes.
 func checkSpecText(spec tableSpec, origin string) []string {
 	var notes []string
 	refuse := func(key, why string) {
@@ -446,6 +452,10 @@ func checkSpecText(spec tableSpec, origin string) []string {
 			if why := checkTableText(f.Words[slot]); why != "" {
 				refuse(prefix+"words."+slot, why)
 				delete(f.Words, slot)
+				if f.refusedWords == nil {
+					f.refusedWords = map[string]bool{}
+				}
+				f.refusedWords[slot] = true
 			}
 		}
 		if f.Stages != nil {
@@ -453,6 +463,7 @@ func checkSpecText(spec tableSpec, origin string) []string {
 				if why := checkTableText(s); why != "" {
 					refuse(prefix+"stages", why)
 					f.Stages = nil
+					f.refusedStages = true
 					break
 				}
 			}
@@ -749,7 +760,8 @@ func overlay(base *Table, layers []layerSpec) *Table {
 	for _, k := range base.Order {
 		t.cells[k] = map[View]Cell{}
 		for _, v := range Views {
-			c := base.cells[k][v]
+			own := base.cells[k][v]
+			c := own
 			c.Words = copyWords(c.Words)
 			var votes []*bool
 			for _, l := range layers {
@@ -760,15 +772,30 @@ func overlay(base *Table, layers []layerSpec) *Table {
 				}
 				f := e.Views[v]
 				votes = append(votes, pick(f.Visible, e.Visible))
+				// A field the text check refused in this layer renders the
+				// bundled value (dcn-2611281903515049): the view's refusal
+				// holds against the entry's value, and the layer's against a
+				// lower layer's; a higher layer may still set it.
 				for _, slot := range elementWords[k] {
 					if w, ok := f.Words[slot]; ok {
 						c.Words[slot] = w
+					} else if f.refusedWords[slot] {
+						c.Words[slot] = own.Words[slot]
 					} else if w, ok := e.Words[slot]; ok {
 						c.Words[slot] = w
+					} else if e.refusedWords[slot] {
+						c.Words[slot] = own.Words[slot]
 					}
 				}
-				if s := pick(f.Stages, e.Stages); s != nil {
-					c.Stages = append([]string(nil), (*s)...)
+				switch {
+				case f.Stages != nil:
+					c.Stages = append([]string(nil), (*f.Stages)...)
+				case f.refusedStages:
+					c.Stages = append([]string(nil), own.Stages...)
+				case e.Stages != nil:
+					c.Stages = append([]string(nil), (*e.Stages)...)
+				case e.refusedStages:
+					c.Stages = append([]string(nil), own.Stages...)
 				}
 				if d := pick(f.Drop, e.Drop); d != nil {
 					c.Drop = *d

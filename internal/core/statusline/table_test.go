@@ -496,6 +496,59 @@ func indexKey(list []ElementKey, k ElementKey) int {
 
 // --- the review pair's findings at 7fdd476 --------------------------------
 
+// TestARefusedStringRendersTheBundledValue: a words or stages string the text
+// check refuses renders the bundled value (dcn-2611281903515049), not the
+// value a lower layer set, nor the same layer's entry-wide value under a
+// refused view value; a higher layer may still set the field.
+func TestARefusedStringRendersTheBundledValue(t *testing.T) {
+	const hostile = "up\x1b[2Ahere"
+	label := func(v string) map[string]any { return map[string]any{"words": map[string]any{"label": v}} }
+	cases := []struct {
+		name, machine, repo string
+		view                View
+		want                string
+	}{
+		{"a valid machine value under a hostile repo value",
+			elementsDoc(t, KeyContext, label("cx")), elementsDoc(t, KeyContext, label(hostile)), ViewFacilitatorHuman, "ctx"},
+		{"a valid entry value under a hostile view value",
+			"", elementsDoc(t, KeyContext, map[string]any{"words": map[string]any{"label": "cx"},
+				"tf_human": label(hostile)}), ViewFacilitatorHuman, "ctx"},
+		{"the entry value still holds in a view it was not refused in",
+			"", elementsDoc(t, KeyContext, map[string]any{"words": map[string]any{"label": "cx"},
+				"tf_human": label(hostile)}), ViewFacilitatorAuto, "cx"},
+		{"a valid repo value over a hostile machine value",
+			elementsDoc(t, KeyContext, label(hostile)), elementsDoc(t, KeyContext, label("cx")), ViewFacilitatorHuman, "cx"},
+	}
+	for _, c := range cases {
+		root, home := tableLayers(t, c.machine, c.repo)
+		tab, notes := loadTable(context.Background(), root, home)
+		if len(notes) != 1 || !strings.Contains(notes[0], "REFUSED") {
+			t.Errorf("%s: notes = %q, want one REFUSED", c.name, notes)
+		}
+		if got := tab.Word(KeyContext, c.view, "label"); got != c.want {
+			t.Errorf("%s: %s label = %q, want %q", c.name, c.view, got, c.want)
+		}
+	}
+	bundledStages := bundledTable().Cell(KeyModel, ViewFacilitatorHuman).Stages
+	for _, c := range []struct{ name, machine, repo string }{
+		{"a valid machine stages under hostile repo stages",
+			elementsDoc(t, KeyModel, map[string]any{"stages": []string{"fast"}}),
+			elementsDoc(t, KeyModel, map[string]any{"stages": []string{hostile}})},
+		{"valid entry stages under hostile view stages",
+			"", elementsDoc(t, KeyModel, map[string]any{"stages": []string{"fast"},
+				"tf_human": map[string]any{"stages": []string{hostile}}})},
+	} {
+		root, home := tableLayers(t, c.machine, c.repo)
+		tab, notes := loadTable(context.Background(), root, home)
+		if len(notes) != 1 {
+			t.Errorf("%s: notes = %q, want one", c.name, notes)
+		}
+		if got := tab.Cell(KeyModel, ViewFacilitatorHuman).Stages; !reflect.DeepEqual(got, bundledStages) {
+			t.Errorf("%s: stages = %q, want the bundled %q", c.name, got, bundledStages)
+		}
+	}
+}
+
 // TestALineSeparatorInALayerIsRefused: a label of ctx, U+2028 and x in a
 // repository layer is refused, and the row draws the bundled ctx.
 func TestALineSeparatorInALayerIsRefused(t *testing.T) {
