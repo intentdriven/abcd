@@ -465,6 +465,32 @@ func (d Declaration) judgesConfined() error {
 	return nil
 }
 
+// judgeUnpinned refuses a judge cell on a confined runner whose model is on
+// OpenRouter or a local provider, or one the machine pins: the claude runner
+// holds neither a provider pin nor a local pin, while a matrix cell on
+// OpenRouter or a local model must hold one, so such a judge could be neither
+// planned nor run (dcn-2611290148091216). It is refused here, as the
+// declaration's routes are read, before the runner's own route check, whose
+// advice for a pinned route names a runner and a route the matrix refuses.
+func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error {
+	if c.role == RoleBuilder || !confinedRunners[fr.Runner] || api == nil {
+		return nil
+	}
+	provider, model, ok := strings.Cut(fr.Model, "/")
+	if !ok {
+		return nil
+	}
+	_, pinned := api.PinFor(provider, model)
+	_, local := api.LocalPinFor(provider, model)
+	if !api.IsOpenRouter(provider) && !api.IsLocal(provider) && !pinned && !local {
+		return nil
+	}
+	return fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: a judge cell on the %s runner takes a model "+
+		"with no provider or local pin, since the runner holds neither and a matrix cell on OpenRouter or a local model must hold one; "+
+		"name, unpinned under another provider your configuration lists, a model the %s CLI serves under its own login, which is handed "+
+		"the model's name alone", c.role, c.ID, clip(fr.Model), fr.Runner, fr.Runner)
+}
+
 // judgeOnBuilder is the refusal of a judge named as a builder cell.
 func judgeOnBuilder(role Role, judge, builder string) error {
 	return fmt.Errorf("the %s cell %s is named as the builder cell %s: a %s judges from outside the matrix, never on a builder's own route or model", role, judge, builder, role)

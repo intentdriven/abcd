@@ -195,10 +195,13 @@ rely on, the claude runner today: a reviewer, matcher or proposer declared on
 any other runner is refused when the declaration is read, naming the cell and
 its runner, before anything is planned, spent or launched, while a builder cell
 runs on any runner. Claude holds no provider or local pin, and a matrix cell on
-OpenRouter or a local model must hold one, so a runner judge runs on another
+OpenRouter or a local model must hold one, so a runner judge names another
 provider the person's configuration lists, its model unpinned, and one on
-OpenRouter or a local model is refused when the matrix is planned
-(dcn-2611290148091216). Its answer is untrusted: it is held to the shape the request
+OpenRouter, a local model or a pinned one is refused as the declaration's
+routes are read, naming the cell (dcn-2611290148091216). That provider is only
+the label the plan files the judge's source and cost under: the claude runner
+hands its CLI the model's name alone, so the judge is served by whatever the
+claude CLI's own login serves under that name. Its answer is untrusted: it is held to the shape the request
 asks for by the parser a host judge's answer passes, as the runner's validator,
 and again before it is recorded, and it then moves the judging on from
 `awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands

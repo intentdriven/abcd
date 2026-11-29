@@ -315,8 +315,11 @@ runner, opencode among them, is refused when the matrix is read, before
 anything is planned or spent; builder cells run on any runner. Claude holds
 no provider or local pin, and a matrix cell on OpenRouter or a local model must
 hold one, so a runner judge names another provider your configuration lists,
-its model unpinned; one on OpenRouter or a local model is refused when the
-matrix is planned. Its answer is validated as a host judge's is before anything is
+its model unpinned; one on OpenRouter, a local model or a pinned one is refused
+when the matrix is read, naming the cell. That provider is only the label the
+plan files the judge's source and cost under: the claude runner hands its CLI
+the model's name alone, so the judge is served by whatever the claude CLI's own
+login serves under that name. Its answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
 `answered`; `failed`, when its runner failed, refused or answered something

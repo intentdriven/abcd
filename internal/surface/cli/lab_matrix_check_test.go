@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/lab"
 )
 
@@ -397,5 +398,41 @@ func TestThePrintedPlanSaysARunnerJudgeIsAnsweredByTheLaunch(t *testing.T) {
 	code, out, errOut := runLab(t, "lab", "matrix", id, decl)
 	if code != 0 || !strings.Contains(out, "match-or is a runner cell, and its own runner gives its answer when abcd lab matrix launch asks it") {
 		t.Fatalf("the plan (exit %d): %s%s; want its judges note to name the runner matcher's wait", code, out, errOut)
+	}
+}
+
+// A judge cell on the claude runner whose model is on OpenRouter or a local
+// provider, each pinned on this machine, is refused when the matrix is read,
+// naming the cell and the model a claude judge takes, and never sent to
+// another runner or told to drop its pin.
+func TestAClaudeJudgeOnAPinnedModelIsRefusedWhenTheMatrixIsRead(t *testing.T) {
+	home, id, _ := matrixLabCLI(t, "builder=runner:opencode@openrouter/vendor/model", true)
+	p := abcdhome.Path(home, "config.json")
+	cfg, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := `"local":{"base_url":"http://127.0.0.1:11535/v1","models":["qwen"],"pins":{"qwen":{"runtime":"ollama","runtime_version":"0.14.2",` +
+		`"weights_sha256":"sha256:06C1097EFCE0431C2045FE7B2E5108366E43BEE1B4603A7ADED8F21689E90BCA","quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}}},"example":{`
+	withLocal := strings.Replace(string(cfg), `"example":{`, local, 1)
+	if withLocal == string(cfg) {
+		t.Fatal("the fixture's configuration lists no example provider")
+	}
+	if err := os.WriteFile(p, []byte(withLocal), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"matcher=runner:claude@openrouter/vendor/model", "matcher=runner:claude@local/qwen"} {
+		decl := filepath.Join(t.TempDir(), "matrix.json")
+		body := `{"schema_version":1,"name":"check judging","tasks":[{"id":"check-a","kind":"check","material":["README.md"]}],` +
+			`"builders":[{"id":"host-big","route":"host"}],"matcher":{"id":"match-or","route":"` + route + `"},` +
+			`"repeats":{"pilot":3,"max":10},"load_cap":2,"concurrency":2,"judging":{"guests_may_judge":false}}`
+		if err := os.WriteFile(decl, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := runLab(t, "lab", "matrix", id, decl)
+		if code != 2 || !strings.Contains(errOut, "cell match-or") || !strings.Contains(errOut, "takes a model with no provider or local pin") ||
+			strings.Contains(errOut, "route the role through opencode") {
+			t.Errorf("%s: the plan (exit %d): %s%s; want it refused, naming the cell and the model a claude judge takes", route, code, out, errOut)
+		}
 	}
 }

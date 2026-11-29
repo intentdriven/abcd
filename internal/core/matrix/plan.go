@@ -212,6 +212,9 @@ func resolveCell(c roleCell, api *oracle.APIConfig, check func(oracle.FlagRoute)
 		return PlannedCell{}, declaredRoute(c.Route, err)
 	}
 	fr := routes[0]
+	if err := judgeUnpinned(c, fr, api); err != nil {
+		return PlannedCell{}, err
+	}
 	if err := check(fr); err != nil {
 		return PlannedCell{}, declaredRoute(c.Route, err)
 	}

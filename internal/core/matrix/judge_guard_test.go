@@ -285,3 +285,69 @@ func TestTheBundlesFolderIsClosedToListingWhileCopiesRun(t *testing.T) {
 		t.Fatalf("the bundles folder once the launch ended: %v; want it open again", err)
 	}
 }
+
+// A runner judge whose brief the secret screen refuses is never handed to
+// its runner: it is recorded failed, spending nothing, so the cap's remainder
+// stays where it was and stays known though its cell declares no cost, and a
+// later launch does not ask it again.
+func TestAJudgeWhoseBriefTheScreenRefusesIsRecordedSpendingNothing(t *testing.T) {
+	r, home, m, rec, answer := matcherFlow(t, runnerMatcher)
+	// The repository's own scanner configuration refuses the matcher's brief.
+	conf := `{"patterns": {"matcher_brief": {"regex": "Join every two that state", "kind": "matcher_brief", "label": "the matcher's brief", "severity": "hard_fail"}}}`
+	if err := os.MkdirAll(filepath.Join(r.Root(), ".abcd", "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.Root(), ".abcd", "config", "pii.json"), []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, d, err := readRun(proc, rec.RunID)
+	if err != nil {
+		proc.Close()
+		t.Fatal(err)
+	}
+	trials, err := readTrials(proc, rec.RunID, rec.RunID+"/trials")
+	if err != nil {
+		proc.Close()
+		t.Fatal(err)
+	}
+	handed, err := readHandOffs(proc, rec.RunID)
+	proc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := newSpendBudget(rec, d, trials, handed, nil)
+	f := &fakeCell{answer: answer, transcript: inFolder}
+	res := judgePass(t, r, home, m, rec, f)
+	if len(res.Judges) != 1 || res.Judges[0].State != JudgeFailed || !strings.Contains(res.Judges[0].Reason, "brief is refused by the secret screen") {
+		t.Fatalf("the launch's judges = %+v; want the matcher failed by the screen", res.Judges)
+	}
+	if len(f.reqs) != 0 {
+		t.Fatalf("a matcher whose brief is refused was handed to its runner %d times", len(f.reqs))
+	}
+	proc, err = lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, err := readJudgeCall(proc, rec.RunID, RoleMatcher, checkTask, "match-or", "")
+	proc.Close()
+	if err != nil || call == nil || call.State != JudgeFailed || call.Cost == nil || call.Cost.Amount != 0 {
+		t.Fatalf("the matcher's record = %+v, %v; want it failed, spending nothing", call, err)
+	}
+	b, err := testLauncher(r, home, m, f.dispatch).judgeBudget(rec, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.unknown != "" || b.spent != before.spent {
+		t.Fatalf("the cap's reckoning = %.2f spent, unknown %q; want %.2f, all known", b.spent, b.unknown, before.spent)
+	}
+	if _, err := b.reserve(pinOf(t, rec, "or-cheap")); err != nil {
+		t.Fatalf("a metered copy once the refused matcher is recorded = %v; want it covered", err)
+	}
+	if res := judgePass(t, r, home, m, rec, f); len(res.Judges) != 0 || len(f.reqs) != 0 {
+		t.Fatalf("a later launch = %+v, %d asks; want the matcher never asked", res.Judges, len(f.reqs))
+	}
+}

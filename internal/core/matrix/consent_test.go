@@ -20,18 +20,22 @@ func (c *countingStarter) Start(_ Plan, rec RunRecord) error {
 	return nil
 }
 
+// consentDeclaration is the run tests' declaration with its reviewer on a
+// route a claude judge takes, another provider's unpinned model.
+var consentDeclaration = strings.Replace(goodDeclaration, "reviewer=runner:claude@local/qwen", "reviewer=runner:claude@paid/judge", 1)
+
 // consentSetup is a lab, a plan of the run tests' declaration at the lab's pin,
 // and the inputs its consent writes the record from.
 func consentSetup(t *testing.T) (root string, runPath string, p Plan, in ConsentInputs) {
 	t.Helper()
 	root, home, m, ri := matrixLab(t)
-	p, err := buildPlan(PlanInputs{Lab: m.ID, FrozenCommit: m.Pin, Declaration: []byte(goodDeclaration),
+	p, err := buildPlan(PlanInputs{Lab: m.ID, FrozenCommit: m.Pin, Declaration: []byte(consentDeclaration),
 		API: planAPI(t, "https://api.example.com/v1"), CheckRoute: anyRoute,
 		Cap: ResolvedCap{Cap: &Money{Amount: 25, Unit: "usd"}, Origin: CapFromRun}, Cores: 16})
 	if err != nil {
 		t.Fatal(err)
 	}
-	in = ConsentInputs{RunID: ri.RunID, RootSHA: ri.RootSHA, Binary: ri.Binary, Declaration: []byte(goodDeclaration),
+	in = ConsentInputs{RunID: ri.RunID, RootSHA: ri.RootSHA, Binary: ri.Binary, Declaration: []byte(consentDeclaration),
 		PromptSHA256: ri.PromptSHA256, ToolDefinitionsSHA256: ri.ToolDefinitionsSHA256, Machine: Machine{OS: "darwin", Arch: "arm64", Cores: 16}}
 	return root, runDir(home, m, ri.RunID), p, in
 }
@@ -66,7 +70,7 @@ func TestAStaleDigestIsRefusedWithNothingWritten(t *testing.T) {
 	}
 	// The declaration consented to is the one the plan was built from.
 	other := in
-	other.Declaration = []byte(strings.Replace(goodDeclaration, "routing check", "another check", 1))
+	other.Declaration = []byte(strings.Replace(consentDeclaration, "routing check", "another check", 1))
 	if _, err := consent(root, p, p.Digest, other, s); err == nil || !strings.Contains(err.Error(), "declaration") {
 		t.Fatalf("err = %v; want a refusal naming the declaration", err)
 	}
