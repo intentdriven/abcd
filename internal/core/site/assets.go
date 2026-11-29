@@ -52,6 +52,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -160,6 +162,94 @@ func attrsSeparated(raw string) bool {
 	return true
 }
 
+// zeroPaddedCharRefRe matches a numeric character reference whose digits start
+// with a zero, decimal or hexadecimal. The decoder resolves it as it resolves
+// the plain spelling; the page's reader bounds a reference's length.
+var zeroPaddedCharRefRe = regexp.MustCompile(`&#[xX]?0[0-9a-fA-F]*;`)
+
+// plainClassRe is the name an inlined drawing's file may carry, since the
+// name becomes the wrapper's class.
+var plainClassRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// isXMLSpace reports whether a byte is XML whitespace.
+func isXMLSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+// checkRawStartTag reads one start tag's raw bytes, as the page's reader reads
+// them, and refuses each spelling the XML decoder normalises away: a prefixed
+// element name, which the element allowlist reads by its local name alone; an
+// attribute name carrying a non-ASCII byte, prefixed or not; a pointing
+// attribute (href or src) under any prefix but the one xlink:href spelling,
+// since the attribute check settles a pointer on its local name; space on
+// either side of an equals sign; and a single-quoted value. raw is a start tag
+// the decoder has already read as well-formed XML, bracketed from '<' to '>'.
+func checkRawStartTag(raw string, bad func(string, ...any) error) error {
+	i := 1
+	for i < len(raw) && !isTagSeparator(raw[i]) {
+		i++
+	}
+	element := raw[1:i]
+	// The decoder has read the tag, so a shape this reader does not expect is
+	// one the two read differently, and it is refused rather than passed.
+	unreadable := func() error {
+		return bad("has a start tag of <%s> the check cannot read as written", clip(element))
+	}
+	if strings.Contains(element, ":") {
+		return bad("writes the prefixed element <%s>; the element allowlist reads only the local name, so write the drawing's elements unprefixed",
+			clip(element))
+	}
+	for {
+		for i < len(raw) && isXMLSpace(raw[i]) {
+			i++
+		}
+		if i >= len(raw) || raw[i] == '>' || raw[i] == '/' {
+			return nil
+		}
+		start := i
+		for i < len(raw) && raw[i] != '=' && raw[i] != '/' && raw[i] != '>' && !isXMLSpace(raw[i]) {
+			i++
+		}
+		attr := raw[start:i]
+		for k := 0; k < len(attr); k++ {
+			if attr[k] >= 0x80 {
+				return bad("sets the attribute %s on <%s>, whose name carries a non-ASCII character; the page reads attribute names in ASCII alone",
+					clip(attr), element)
+			}
+		}
+		if _, rest, prefixed := strings.Cut(attr, ":"); prefixed && attr != "xlink:href" {
+			for _, part := range strings.Split(rest, ":") {
+				if l := asciiLower(part); l == "href" || l == "src" {
+					return bad("sets %s on <%s>, which is refused: the only prefixed pointing attribute a drawing carries is xlink:href",
+						clip(attr), element)
+				}
+			}
+		}
+		if i < len(raw) && isXMLSpace(raw[i]) {
+			return bad("puts space before the equals sign of %s on <%s>; write %s=\"…\" as the page reads it", clip(attr), element, clip(attr))
+		}
+		if i >= len(raw) || raw[i] != '=' {
+			return unreadable()
+		}
+		i++
+		if i < len(raw) && isXMLSpace(raw[i]) {
+			return bad("puts space after the equals sign of %s on <%s>; write %s=\"…\" as the page reads it", clip(attr), element, clip(attr))
+		}
+		if i >= len(raw) {
+			return unreadable()
+		}
+		if raw[i] == '\'' {
+			return bad("writes the value of %s on <%s> in single quotes; the page reads double-quoted values alone, so write %s=\"…\"",
+				clip(attr), element, clip(attr))
+		}
+		end := strings.IndexByte(raw[i+1:], '"')
+		if raw[i] != '"' || end < 0 {
+			return unreadable()
+		}
+		i += end + 2
+	}
+}
+
 // hideRootDrawing marks the ROOT <svg> element aria-hidden, so an inlined
 // drawing adds no name of its own beside the one its wrapper takes from the
 // page's alt (iss-2610241550257430). The attribute goes straight after the
@@ -214,7 +304,8 @@ func rootStartTag(svg string) (int, int, xml.StartElement, bool) {
 		// it returned — and nothing before it. Bracketing matters rather than
 		// merely reading tidily: anything the decoder passed over on the way to
 		// the root would otherwise be inside the replaced region, and a drawing
-		// may carry text before its root element.
+		// may carry a byte-order mark and whitespace before its root element
+		// (checkInlinableSVG refuses any other text there).
 		start := int(dec.InputOffset())
 		tok, err := dec.Token()
 		if err != nil {
@@ -361,18 +452,56 @@ func checkInlinableSVG(svg, rel string) error {
 	dec.Strict = true
 	dec.Entity = map[string]string{}
 	sawRoot := false
+	// open is the stack of elements the walk is inside, so a start tag is
+	// judged against its parent.
+	var open []string
+	// rootClosed is set once the root element's end tag is read: an inlined
+	// drawing is one root element, so nothing but whitespace follows it.
+	rootClosed := false
 	for {
-		// Bracketing the token, as rootStartTag does, gives a start tag's raw
-		// bytes for the spacing check below.
+		// Bracketing the token, as rootStartTag does, gives its raw bytes: the
+		// decoder normalises a start tag's spelling and a reference in text away,
+		// and the page's reader reads both as written, so the raw checks below
+		// judge what the page will read.
 		tokStart := int(dec.InputOffset())
 		tok, err := dec.Token()
 		if err == io.EOF {
+			// A drawing is one root element, so a file without one is refused.
+			if !sawRoot {
+				return bad("carries no root element; an inlined drawing is one <svg> root element")
+			}
 			return nil
 		}
 		if err != nil {
 			return bad("is not well-formed XML (%v)", err)
 		}
+		tokEnd := int(dec.InputOffset())
+		raw := ""
+		if tokStart >= 0 && tokEnd <= len(svg) && tokStart < tokEnd {
+			raw = svg[tokStart:tokEnd]
+		}
 		switch t := tok.(type) {
+		case xml.CharData:
+			if rootClosed && strings.Trim(raw, " \t\r\n") != "" {
+				return bad("carries text after its root element closes; an inlined drawing is one root element")
+			}
+			// Before the root, whitespace alone, after an optional byte-order
+			// mark at the very start of the file.
+			if !sawRoot {
+				lead := raw
+				if tokStart == 0 {
+					lead = strings.TrimPrefix(lead, "\uFEFF")
+				}
+				if strings.Trim(lead, " \t\r\n") != "" {
+					return bad("carries text before its root element; an inlined drawing is one root element, with whitespace alone before it")
+				}
+			}
+			// The decoder resolves a reference and the check reads no text, so a
+			// zero-padded one is caught on the raw bytes: the page's reader bounds
+			// a reference's length and refuses a longer one, naming the page.
+			if ref := zeroPaddedCharRefRe.FindString(raw); ref != "" {
+				return bad("writes the zero-padded character reference %s in its text; write it without the leading zeros", clip(ref))
+			}
 		case xml.ProcInst:
 			// Including the `<?xml … ?>` declaration every SVG exporter writes: it
 			// is inlined verbatim, and the emitted page carries no processing
@@ -386,14 +515,36 @@ func checkInlinableSVG(svg, rel string) error {
 			// `<!DOCTYPE … [<!ENTITY x SYSTEM "file:///etc/passwd">]>` is the
 			// classic external-entity read, and no drawing has a doctype.
 			return bad("carries a document-type declaration")
+		case xml.EndElement:
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
+			if sawRoot && len(open) == 0 {
+				rootClosed = true
+			}
 		case xml.StartElement:
 			name := t.Name.Local
+			if rootClosed {
+				return bad("carries <%s> after its root element closes; an inlined drawing is one root element", clip(name))
+			}
+			// A <title> or <desc> carries text alone.
+			if n := len(open); n > 0 && (open[n-1] == "title" || open[n-1] == "desc") {
+				return bad("puts <%s> inside <%s>; a drawing's title and desc carry text alone", clip(name), open[n-1])
+			}
+			open = append(open, name)
 			if !svgElements[name] {
 				return bad("uses <%s>, which is not one of the drawing elements", name)
 			}
-			if tokEnd := int(dec.InputOffset()); tokStart >= 0 && tokEnd <= len(svg) && tokStart < tokEnd &&
-				!attrsSeparated(svg[tokStart:tokEnd]) {
+			// A start tag the decoder cannot bracket is one these checks cannot
+			// read, so it is refused rather than passed unread.
+			if raw == "" || raw[0] != '<' {
+				return bad("has a start tag of <%s> the check cannot read as written", name)
+			}
+			if !attrsSeparated(raw) {
 				return bad("writes an attribute of <%s> straight after the closing quote of the one before it; separate attributes with a space", name)
+			}
+			if err := checkRawStartTag(raw, bad); err != nil {
+				return err
 			}
 			if a, ok := repeatedAttr(t); ok {
 				return bad("sets %s twice on <%s>; a browser keeps the first and drops the rest, so the drawing would say one thing to this check and another to the page",
@@ -410,6 +561,10 @@ func checkInlinableSVG(svg, rel string) error {
 			// write; any other value is refused here, naming the asset.
 			if !sawRoot {
 				sawRoot = true
+				// An inlined drawing's root is <svg> in the SVG namespace.
+				if name != "svg" || t.Name.Space != svgNamespace {
+					return bad("has <%s> as its root element; an inlined drawing's root is <svg> in the SVG namespace", clip(name))
+				}
 				if v, declared := rootAriaHidden(t); declared && v != "true" {
 					return bad("declares aria-hidden=%q on its root; the page names the picture from its alt and hides the drawing, so drop the attribute or write aria-hidden=\"true\"", clip(v))
 				}
@@ -448,6 +603,50 @@ func attrSpelling(a xml.Attr) string {
 	return a.Name.Local
 }
 
+// paddedValue reports whether an attribute value begins or ends with a control
+// character, a space or any other whitespace.
+func paddedValue(v string) bool {
+	if v == "" {
+		return false
+	}
+	padding := func(r rune) bool { return r < 0x20 || r == 0x7f || unicode.IsSpace(r) }
+	first, _ := utf8.DecodeRuneInString(v)
+	last, _ := utf8.DecodeLastRuneInString(v)
+	return padding(first) || padding(last)
+}
+
+// urlFragmentRe is the one url() a drawing's value may carry: a reference to
+// one of its own definitions, written url(#id).
+var urlFragmentRe = regexp.MustCompile(`^url\(#[A-Za-z0-9_-]+\)`)
+
+// checkURLValue holds an allowlisted attribute value to what a drawing writes:
+// no quotation mark, as written or as a character reference (the value is the
+// decoded one), no backslash, and no url() but url(#id). The value is read
+// without regard to case, so every url() a browser would read in it is one
+// this check reads.
+func checkURLValue(v, attr, element string, bad func(string, ...any) error) error {
+	if strings.ContainsAny(v, `"'`) {
+		return bad("writes a quotation mark in the value of %s on <%s>; a drawing's values carry none", attr, element)
+	}
+	if strings.Contains(v, `\`) {
+		return bad("writes a backslash in the value of %s on <%s>; a drawing's values carry no escape", attr, element)
+	}
+	lower := asciiLower(v)
+	for i := strings.Index(lower, "url("); i >= 0; {
+		m := urlFragmentRe.FindString(v[i:])
+		if m == "" {
+			return bad("points %s on <%s> at %q; a url() in a drawing refers only to its own definitions, written url(#id)",
+				attr, element, clip(v[i:]))
+		}
+		next := strings.Index(lower[i+len(m):], "url(")
+		if next < 0 {
+			break
+		}
+		i += len(m) + next
+	}
+	return nil
+}
+
 // checkSVGAttr holds one attribute to the allowlist rules.
 func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) error {
 	local := a.Name.Local
@@ -463,7 +662,13 @@ func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) er
 		return bad("sets %s on <%s>, which is an event handler", strings.ToLower(full), element)
 	}
 	if svgHrefAttrs[full] || svgHrefAttrs[local] {
-		v := strings.TrimSpace(a.Value)
+		// The value is judged exactly as written, so one padded at either end
+		// is refused rather than trimmed.
+		v := a.Value
+		if paddedValue(v) {
+			return bad("pads the value of %s on <%s> with whitespace or a control character; write it with nothing before or after it",
+				full, element)
+		}
 		if strings.HasPrefix(v, "#") {
 			return nil
 		}
@@ -485,7 +690,11 @@ func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) er
 	// is inlined into the page, so the two a drawing needs are named and the
 	// rest is refused.
 	if a.Name.Space == "xmlns" || (a.Name.Space == "" && local == "xmlns") {
-		if v := strings.TrimSpace(a.Value); v == svgNamespace || v == xlinkNamespace {
+		if paddedValue(a.Value) {
+			return bad("pads the value of %s on <%s> with whitespace or a control character; write it with nothing before or after it",
+				attrSpelling(a), element)
+		}
+		if v := a.Value; v == svgNamespace || v == xlinkNamespace {
 			return nil
 		}
 		return bad("declares the namespace %q on <%s>; a drawing is written in SVG, and in XLink for its <use> references, and in nothing else",
@@ -513,7 +722,7 @@ func checkSVGAttr(a xml.Attr, element string, bad func(string, ...any) error) er
 		return nil
 	}
 	if svgAttrs[local] {
-		return nil
+		return checkURLValue(a.Value, full, element, bad)
 	}
 	return bad("sets %s on <%s>, which is not one of the attributes a drawing is made of",
 		full, element)
@@ -590,7 +799,14 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 			return "", fmt.Errorf("%s:%d: %w", at.Path, at.Line, err)
 		}
 		svg := hideRootDrawing(stripRootSize(string(data)))
-		stem := strings.TrimSuffix(name, ".svg")
+		// The extension is taken off whatever its case, as ext was folded.
+		stem := name[:len(name)-len(".svg")]
+		// The file name becomes the wrapper's class, so it is held to a plain
+		// name: ASCII letters, digits, hyphens and underscores.
+		if !plainClassRe.MatchString(stem) {
+			return "", fmt.Errorf("%s:%d: %s: the file name %s becomes the drawing's class, so it is held to ASCII letters, digits, hyphens and underscores",
+				at.Path, at.Line, rel, quote(clip(stem)))
+		}
 		// The wrapper is the picture, named by the page's alt as an <img> is,
 		// so the site and the forge name it alike; the drawing inside says
 		// nothing of its own. An empty alt is a decorative picture, hidden
@@ -599,7 +815,9 @@ func (a *assetPipe) render(pageDir, src, alt string, at Source) (string, error) 
 		if alt == "" {
 			a11y = ` aria-hidden="true"`
 		}
-		return `<span class="svgasset ` + escapeAttr(stem) + `" data-asset="` + escapeAttr(rel) + `"` + a11y + `>` + svg + `</span>`, nil
+		// The name is written as a class of its own, svgasset-<name>, so it
+		// never carries a class the site gives any other element.
+		return `<span class="svgasset svgasset-` + escapeAttr(stem) + `" data-asset="` + escapeAttr(rel) + `"` + a11y + `>` + svg + `</span>`, nil
 	}
 
 	dst := assetOutDir + "/" + name

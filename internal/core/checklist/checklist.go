@@ -47,6 +47,10 @@ const (
 	maxBranchLen      = 255
 )
 
+// MaxBranchRefBytes is the longest `branch:<name>` owner ref ValidOwnerRef
+// accepts, so a reader that names refs whole can bound what it prints.
+const MaxBranchRefBytes = len("branch:") + maxBranchLen
+
 // State is an item's state: one of the four the spec names.
 type State string
 
@@ -238,7 +242,7 @@ func (it Item) validate(at string) error {
 		}
 	}
 	for i, ref := range it.OwnerRefs {
-		if !validOwnerRef(ref) {
+		if !ValidOwnerRef(ref) {
 			return refuse(fmt.Sprintf("%s.owner_refs[%d]", at, i), "must be a record id ("+recordid.CitedIDForms()+"), pr:<number> or branch:<name>")
 		}
 	}
@@ -347,7 +351,10 @@ func validWaitsOn(v string) bool {
 		(len(v) <= maxHandleLen && handleRe.MatchString(v))
 }
 
-func validOwnerRef(v string) bool {
+// ValidOwnerRef reports whether v is an owner ref the schema accepts: a record
+// id, `pr:<n>` or `branch:<name>`. None of the three carries whitespace or a
+// control character, so one that passes is safe to print as it is.
+func ValidOwnerRef(v string) bool {
 	if recordid.CitedIDRe.MatchString(v) || prRe.MatchString(v) {
 		return true
 	}

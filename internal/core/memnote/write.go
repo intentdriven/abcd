@@ -70,6 +70,13 @@ var machineScopeOpened = func() {}
 // lockTimeout bounds the wait for another writer of the machine layer.
 var lockTimeout = 10 * time.Second
 
+// WithMachineLock runs fn holding the lock every write of the machine layer
+// holds, the flock on abcd's home folder under home, for a caller outside
+// this package that rewrites the layer in place (abcd history resweep).
+func WithMachineLock(home string, fn func() error) error {
+	return fsutil.WithDirLock(abcdhome.Path(home), lockTimeout, fn)
+}
+
 // machineLeaf is the machine layer's name inside the abcd home.
 const machineLeaf = "memory.json"
 
