@@ -53,12 +53,16 @@ func pushLinkedHook(t *testing.T, repo *gittest.Repo, target string) {
 // repository starts. Watched failing: the first three with one reason for
 // all, the fourth refused.
 func TestADriveStartSaysWhichDifferenceItMet(t *testing.T) {
-	t.Run("behind the tip", func(t *testing.T) {
+	// A clean checkout behind the tip is fast-forwarded and starts
+	// (terminal_ff_start_test.go); a staged change declines that.
+	t.Run("behind the tip, with a staged change", func(t *testing.T) {
 		repo, _ := behindCheckout(t)
+		repo.Write("staged.txt", "x\n")
+		repo.Git("add", "staged.txt")
 		tm, err := startDrive(t, repo)
 		r := startRefused(t, tm, err, "the checkout is behind origin's tip")
-		if !strings.Contains(r.Remedy, "git pull --ff-only") {
-			t.Fatalf("the remedy brings the checkout up to the tip: %+v", r)
+		if !strings.Contains(r.Remedy, "git pull --ff-only") || !strings.Contains(r.Remedy, "staged changes") {
+			t.Fatalf("the remedy names what blocked the fast-forward and brings the checkout up to the tip: %+v", r)
 		}
 	})
 	t.Run("a file git does not track", func(t *testing.T) {

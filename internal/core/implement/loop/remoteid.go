@@ -1025,54 +1025,86 @@ func includePath(env *gitEnv, repoRoot, salt string, r scopedSetting, b readBoun
 	return filepath.Clean(p), nil
 }
 
-// proveCheckoutHooks is a drive's comparison, as it starts, of the checkout's
-// hooks with the tip origin reports at that moment, under the settings as
-// they stand at that moment: where a hooks directory the drive holds
-// (id.hooksDirs) lies inside the checkout (ownHooksDir) and the repository
-// has an origin, what stands there must be, at every depth, that directory
-// of the tip origin reports for its default branch, as stored (hooksTreeAt,
-// hookTreeEntries, provenHooks: each name, each file's bytes and exec bit,
-// each symlink's target, and what a link to elsewhere in the checkout points
-// at). A difference refuses the start (startHooksRefusal says which kind).
-// The ask of origin is a lane's: while the run's shared outage has the
-// network down it is not made and the start waits on the shared network
-// probe (g), and one that loses the network is reported to that outage
-// (netFailure, g.take) and is a contention refusal, which the drive waits
-// on as it waits on a lane's. One that cannot be asked otherwise refuses the
-// start. A tip this repository does not hold yet is fetched once, as a drain
-// move fetches origin's default branch (fetchUnheldTip), under the hold id
-// the start has just read (heldBeforeGitIn); the fetch is waited on or
-// refused as the ask is, and a tip still not held after it refuses the start
-// (iss-2611251741261124). A hooks directory outside the checkout, or no
-// origin, has nothing to be compared with, and passes. Beside that one
-// fetch, which moves only origin's remote-tracking ref, it reads and refuses
-// only, and a person's own git runs the hooks as before.
-func proveCheckoutHooks(repoRoot string, id *remoteIdentity, g *outageGate) error {
+// startTip is what a drive's start asked origin, once, for the fast-forward
+// of its checkout and the proof of the checkout's hooks both (askStartTip):
+// origin's default branch and its tip, a commit this repository holds. tip is
+// "" where there is no origin, and where a checkout with no hooks in its tree
+// got no tip the start can use, which why then says.
+type startTip struct {
+	branch, tip string
+	origin      bool
+	why         string
+}
+
+// checkoutHooksRels are the hooks directories id holds that lie inside the
+// checkout (ownHooksDir), as repository-relative paths, each once.
+func checkoutHooksRels(repoRoot string, id *remoteIdentity) ([]string, error) {
 	var rels []string
 	for _, d := range id.hooksDirs {
 		rel, err := ownHooksDir(repoRoot, d)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if rel != "" && !slices.Contains(rels, rel) {
 			rels = append(rels, rel)
 		}
 	}
-	if len(rels) == 0 {
-		return nil
+	return rels, nil
+}
+
+// askStartTip is a drive's one ask, as it starts, of the tip origin reports
+// for its default branch, made wherever the repository has an origin
+// (spc-2611251808377435, step 4): the start fast-forwards its checkout to the
+// answer and proves the checkout's hooks against the same answer
+// (proveCheckoutHooks), so a pull request merged between two asks cannot
+// leave the checkout behind the second. The ask is a lane's: while the run's
+// shared outage has the network down it is not made and, where the checkout
+// has hooks in its tree, the start waits on the shared network probe (g); one
+// that loses the network is reported to that outage (netFailure, g.take) and
+// is a contention refusal, which the drive waits on as it waits on a lane's.
+// One that cannot be asked otherwise refuses the start. A tip this repository
+// does not hold yet is fetched once, as a drain move fetches origin's default
+// branch (fetchUnheldTip), under the hold id the start has just read
+// (heldBeforeGitIn); the fetch is waited on or refused as the ask is, and a
+// tip still not held after it refuses the start (iss-2611251741261124).
+// Where the checkout has no hooks in its tree, nothing needs the tip but the
+// fast-forward, which a boundary skips on a lost network too: a network
+// down, an ask or a fetch that fails, or a tip still not held leaves the
+// checkout as it is, with why saying so, and the start goes on. A refusal of
+// the drive's own comparison is passed on in either case. Beside that one
+// fetch, which moves only origin's remote-tracking ref, it reads only.
+func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, error) {
+	var st startTip
+	rels, err := checkoutHooksRels(repoRoot, id)
+	if err != nil {
+		return st, err
 	}
+	hooked := len(rels) > 0
 	has, err := claim.HasOrigin(repoRoot)
-	if err != nil || !has {
-		return err
+	if err != nil && !hooked {
+		st.why = "its remotes could not be read: " + gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
+		return st, nil
 	}
-	shown := strings.Join(nameChanges(repoRoot, rels), ", ")
+	if err != nil || !has {
+		return st, err
+	}
+	st.origin = true
+	var shown, against string
+	if hooked {
+		shown = strings.Join(nameChanges(repoRoot, rels), ", ")
+		against = ", against which the checkout's hooks in " + shown + " are compared"
+	}
 	what := "git ls-remote " + Remote
 	if g != nil && g.down(implement.ServiceNetwork) {
+		if !hooked {
+			st.why = "the network is down, so " + Remote + " was not asked for its default branch's tip"
+			return st, nil
+		}
 		r := contend(string(StageDrain), "", "",
-			"the drive cannot start yet: asking "+Remote+" for its default branch's tip, against which the checkout's hooks in "+shown+" are compared, reaches the network, which is down; it "+g.waitText(implement.ServiceNetwork),
+			"the drive cannot start yet: asking "+Remote+" for its default branch's tip"+against+", reaches the network, which is down; it "+g.waitText(implement.ServiceNetwork),
 			g.waitRemedy(implement.ServiceNetwork))
 		r.Outage = g.info()
-		return r
+		return st, r
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), originAskTimeout)
 	defer cancel()
@@ -1082,33 +1114,41 @@ func proveCheckoutHooks(repoRoot string, id *remoteIdentity, g *outageGate) erro
 			err = fmt.Errorf("%s did not answer within %s: operation timed out", Remote, originAskTimeout)
 		}
 		if r, ok := heldStopOf(err); ok {
-			return r
+			return st, r
 		}
 		why := gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
+		if !hooked {
+			st.why = Remote + " could not be asked for its default branch's tip: " + why
+			return st, nil
+		}
 		if r := netFailure(StageDrain, "", what, err); r != nil {
-			r.Reason = "the drive cannot start yet: it lost the network asking " + Remote + " for its default branch's tip, against which the checkout's hooks in " + shown + " are compared: " + why
+			r.Reason = "the drive cannot start yet: it lost the network asking " + Remote + " for its default branch's tip" + against + ": " + why
 			r.Remedy = "keep to offline work; the drive waits as it waits on a lane's ask of " + Remote + ", within its own bounds, and asks again; nothing was made"
 			r.outage.lane = startOutageLane
 			if g != nil {
 				g.take(r)
 			}
-			return r
+			return st, r
 		}
-		return refuse(StageDrain, "", "",
+		return st, refuse(StageDrain, "", "",
 			"the drive cannot start: it could not ask "+Remote+" for its default branch's tip, so the checkout's hooks in "+shown+" cannot be compared with it: "+why,
 			"settle what git reports when it asks "+Remote+" for its default branch (git ls-remote --symref "+Remote+" HEAD), then start the drive again; nothing was made")
 	}
 	if !tipHeld(repoRoot, tip) {
 		fetched := "git fetch " + Remote + " " + branch
 		if err := heldBeforeGitIn(repoRoot, id, repoRoot, []string{"fetch", Remote, branch}); err != nil {
-			return err
+			return st, err
 		}
 		held, err := fetchUnheldTip(repoRoot, branch, tip)
 		if err != nil {
 			if r, ok := heldStopOf(err); ok {
-				return r
+				return st, r
 			}
 			why := gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
+			if !hooked {
+				st.why = "git could not fetch " + Remote + "'s " + branch + ", whose tip " + tip[:12] + " this repository does not hold yet: " + why
+				return st, nil
+			}
 			if r := netFailure(StageDrain, "", fetched, err); r != nil {
 				r.Reason = "the drive cannot start yet: it lost the network fetching " + Remote + "'s " + branch + ", whose tip " + tip[:12] + " this repository does not hold yet and against which the checkout's hooks in " + shown + " are compared: " + why
 				r.Remedy = "keep to offline work; the drive waits as it waits on a lane's ask of " + Remote + ", within its own bounds, and asks again; nothing was made"
@@ -1116,17 +1156,52 @@ func proveCheckoutHooks(repoRoot string, id *remoteIdentity, g *outageGate) erro
 				if g != nil {
 					g.take(r)
 				}
-				return r
+				return st, r
 			}
-			return refuse(StageDrain, "", "",
+			return st, refuse(StageDrain, "", "",
 				fmt.Sprintf("the drive cannot start: %s reports its tip at %s, which this repository does not hold yet, and git could not fetch %s from it, so the checkout's hooks in %s cannot be compared with it: %s", Remote, tip[:12], branch, shown, why),
 				"settle what git reports when it fetches (`git fetch "+Remote+"`), then start the drive again; nothing was made")
 		}
 		if !held {
-			return refuse(StageDrain, "", "",
+			if !hooked {
+				st.why = fmt.Sprintf("%s reports its tip at %s, which this repository does not hold even once it fetched %s's %s", Remote, tip[:12], Remote, branch)
+				return st, nil
+			}
+			return st, refuse(StageDrain, "", "",
 				fmt.Sprintf("the drive cannot start: %s reports its tip at %s, which this repository does not hold yet even once it fetched %s's %s, so the checkout's hooks in %s cannot be compared with it", Remote, tip[:12], Remote, branch, shown),
 				"fetch "+Remote+" (`git fetch "+Remote+"`) and see that its "+branch+" is the tip it reports (`git ls-remote --symref "+Remote+" HEAD`), then start the drive again; nothing was made")
 		}
+	}
+	st.branch, st.tip = branch, tip
+	return st, nil
+}
+
+// proveCheckoutHooks is a drive's comparison, as it starts, of the checkout's
+// hooks with the tip origin reported to the start's one ask (askStartTip;
+// it makes no ask of its own), under the settings as they stand at that
+// moment (id, read again after a fast-forward that moved the checkout):
+// where a hooks directory the drive holds (id.hooksDirs) lies inside the
+// checkout (ownHooksDir) and the repository has an origin, what stands there
+// must be, at every depth, that directory of the tip, as stored (hooksTreeAt,
+// hookTreeEntries, provenHooks: each name, each file's bytes and exec bit,
+// each symlink's target, and what a link to elsewhere in the checkout points
+// at). A difference refuses the start (startHooksRefusal says which kind;
+// blocked, when the start's fast-forward was declined, is what blocked it). A
+// hooks directory outside the checkout, or no origin, has nothing to be
+// compared with, and passes. It reads and refuses only, and a person's own
+// git runs the hooks as before.
+func proveCheckoutHooks(repoRoot string, id *remoteIdentity, st startTip, blocked string) error {
+	rels, err := checkoutHooksRels(repoRoot, id)
+	if err != nil || len(rels) == 0 || !st.origin {
+		return err
+	}
+	tip := st.tip
+	if tip == "" {
+		// Only a checkout with no hooks in its tree is let go on without a tip,
+		// and a start that took none moved nothing.
+		return refuse(StageDrain, "", "",
+			"the drive cannot start: the checkout's hooks in "+strings.Join(nameChanges(repoRoot, rels), ", ")+" cannot be compared with "+Remote+"'s tip, which the start did not take: "+st.why,
+			"start the drive again; nothing was made")
 	}
 	for _, rel := range rels {
 		shown := nameChanges(repoRoot, []string{rel})[0]
@@ -1142,7 +1217,7 @@ func proveCheckoutHooks(repoRoot string, id *remoteIdentity, g *outageGate) erro
 			_, err = provenHooks(id.salt, dir, want, &proofTree{repoRoot: repoRoot, commit: tip, dir: repoRoot})
 		}
 		if err != nil {
-			return startHooksRefusal(repoRoot, rel, tip, dir, id.salt, err)
+			return startHooksRefusal(repoRoot, rel, tip, dir, id.salt, blocked, err)
 		}
 	}
 	return nil
@@ -1187,8 +1262,10 @@ const startOutageLane = "drive-start"
 // files in the hooks directory git does not track; a checkout behind the tip,
 // whose hooks are its own commit's; or files that differ from the tip's. Each
 // file is named through the refusal redactor; no value read from the
-// settings is placed in a command to paste.
-func startHooksRefusal(repoRoot, rel, tip, dir, salt string, err error) error {
+// settings is placed in a command to paste. blocked, when it is not "", is
+// what declined the start's fast-forward of a checkout behind the tip, and
+// the remedy names it before the pull.
+func startHooksRefusal(repoRoot, rel, tip, dir, salt, blocked string, err error) error {
 	shown := nameChanges(repoRoot, []string{rel})[0]
 	named := nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0]
 	var pe *proofError
@@ -1205,11 +1282,22 @@ func startHooksRefusal(repoRoot, rel, tip, dir, salt string, err error) error {
 	case behindTip(repoRoot, rel, tip, dir, salt):
 		return refuse(StageDrain, "", "",
 			"the drive cannot start: the checkout is behind "+Remote+"'s tip "+tip[:12]+": its hooks in "+shown+" are those of its own commit, and the tip holds others: "+named,
-			"bring the checkout up to "+Remote+"'s tip (`git pull --ff-only`), then start the drive again; nothing was made")
+			behindRemedy(blocked))
 	}
 	return refuse(StageDrain, "", "",
 		"the drive cannot start: the checkout's hooks in "+shown+" differ from those of "+Remote+"'s tip "+tip[:12]+": "+named,
 		"look at what changed the checkout's hooks directory (git status, and git diff against "+tip[:12]+", name it); land the change through the default branch, or put the files back as the tip holds them, then start the drive again; the drive takes the settings of every scope as they stand when it starts, in each environment its git runs in (`git config --list --show-scope --show-origin`, run as yourself for the push's, and with HOME set to the stage's home for the lane's add and commit); nothing was made")
+}
+
+// behindRemedy is the remedy for a checkout behind origin's tip whose hooks
+// are its own commit's: what blocked the start's fast-forward, when one was
+// declined, then the pull.
+func behindRemedy(blocked string) string {
+	pull := "bring the checkout up to " + Remote + "'s tip (`git pull --ff-only`), then start the drive again; nothing was made"
+	if blocked == "" {
+		return pull
+	}
+	return "the drive did not fast-forward the checkout, since " + blocked + "; settle that, then " + pull
 }
 
 // untracked says whether git tracks none of paths, each under repoRoot.

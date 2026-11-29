@@ -106,6 +106,38 @@ later on that directory
 rewrites its `settings.json` and stops at anything a session left there that a launch
 would load.
 
+After your yes, and before its first move, the drive asks `origin` once for
+its default branch's tip, fetches it where this repository does not hold it,
+and fast-forwards this checkout to that commit where that is safe, saying
+"fast-forwarded this checkout to `<sha>` (`<n>` commits)". The tip is what
+`origin` itself reports, never `origin/<default>` in the repository. It never
+discards work and never moves a branch you took elsewhere: HEAD on another
+branch or detached, commits of yours `origin` lacks, an operation in progress,
+staged changes, a dirty file the incoming commits change, anything standing
+where they add a file (an ignored file included), a file marked
+assume-unchanged or skip-worktree among them, a checked-out submodule they
+move, replace refs or a graft file in the repository, more paths than the
+drive can judge, and a lane in progress in any run
+of this checkout (one parked on its pull request, handed back, held or
+discarded aside) each decline it, with
+nothing in the checkout changed and one line, said once while the reason
+stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
+fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
+except where the checkout's in-tree hooks then differ from the tip's: the
+start refuses as before, its remedy naming what blocked the fast-forward
+before `git pull --ff-only`. The merge runs with the repository's hooks off
+and your default branch's `mergeOptions` set aside, except
+`--verify-signatures`, which it keeps (any other word there starting
+`--verify` or `--no-verify`, a shortened spelling included, or a quote or a
+backslash anywhere in the setting, declines it),
+so no `post-merge` hook runs, and git refuses it on a file made dirty or in
+the way, or a commit made, since the drive looked; an assume-unchanged or
+skip-worktree mark set in that gap is not caught, since git does not look at
+such a file. The hooks the start then proves are the tip's, so a
+fast-forward can change a hook or a setting after your yes; the drive holds
+them from that point on. A checkout with no hooks in its tree that cannot
+reach `origin` is not fast-forwarded and starts as it stands.
+
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
 `drain:` line, the runner and the route, and asks once; `--yes` is
@@ -1254,7 +1286,11 @@ it to a claim of its own in the same folder, and only a claim holding the bytes
 that were read is removed: a drive in one worktree that hands the same issue
 back again just as a drain in another takes its earlier note in, or clears it,
 keeps its later note. A claim left by a removal that never finished is never
-read as a note, and the next listing of the store removes it after an hour.
+read as a note; after an hour (or at once, when its name dates it more than a
+day ahead) the next listing puts it back under its note's name, to be judged
+again, unless a newer note holds that name, which stands. An abcd folder that
+is a symbolic link and holds no store reads as no notes, with no line; a store
+there behind a link is refused and named.
 
 ### The run's payload
 

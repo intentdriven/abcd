@@ -36,10 +36,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -274,9 +276,12 @@ func (n handBackNote) invalid(name string) string {
 // readHandBackNotes reads the store of repoRoot's notes: the notes it takes,
 // sorted by issue, and one line for each it left, and for a store it could not
 // read, saying why. A store not made yet holds none, and a repository with no
-// commit yet has none to make. The one change it makes is to prune a removal's
-// claim older than handBackNoteClaimAge; a younger one, and a write's
-// temporary file, it passes over without naming.
+// commit yet has none to make, and absence is judged first, as the rules
+// loader judges a file in the account's abcd folder: a symlinked folder holding
+// no store reads as none, and only a store that is there behind a link is
+// refused. The one change it makes is to put back a removal's claim gone stale
+// (staleNoteClaim, putBackStaleClaims), reading the note it puts back; a claim
+// still fresh, and a write's temporary file, it passes over without naming.
 func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
 	s, err := handBackStoreOf(repoRoot)
 	if errors.Is(err, errNoRootCommit) {
@@ -284,6 +289,9 @@ func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
 	}
 	if err != nil {
 		return nil, []string{"the hand-back notes kept outside this checkout were not read: " + err.Error()}
+	}
+	if _, err := os.Lstat(filepath.Join(s.home, filepath.FromSlash(s.rel))); errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil
 	}
 	root, err := fsutil.OpenHomeDeclarationScope(s.home, s.rel)
 	if errors.Is(err, os.ErrNotExist) {
@@ -307,25 +315,74 @@ func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
 		entries = entries[:maxHandBackNotes]
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, handBackNoteTmpPrefix) {
-			continue
-		}
-		if at, ok := handBackNoteClaimedAt(name); ok {
-			if time.Since(at) > handBackNoteClaimAge {
-				_ = root.Remove(name)
-			}
-			continue
-		}
+	listed := make(map[string]bool, len(entries))
+	var stale []noteClaim
+	now := time.Now()
+	read := func(name string) {
 		n, why := readHandBackNote(root, s, name)
 		if why != "" {
 			left = append(left, "the hand-back note "+noteName(name)+" in "+s.shown+" was left where it is, and nothing was written for it: "+why)
-			continue
+			return
 		}
 		notes = append(notes, n)
 	}
+	for _, e := range entries {
+		name := e.Name()
+		listed[name] = true
+		if strings.HasPrefix(name, handBackNoteTmpPrefix) {
+			continue
+		}
+		if note, at, ok := handBackNoteClaimedAt(name); ok {
+			if staleNoteClaim(at, now) {
+				stale = append(stale, noteClaim{name: name, note: note, at: at, ahead: at.After(now)})
+			}
+			continue
+		}
+		read(name)
+	}
+	for _, note := range putBackStaleClaims(root, stale) {
+		if !listed[note] {
+			read(note)
+		}
+	}
+	sort.SliceStable(notes, func(i, j int) bool { return notes[i].Issue < notes[j].Issue })
 	return notes, left
+}
+
+// noteClaim is a removal's claim the listing found stale: its name, the name
+// of the note it claimed, when its name dates it, and whether that date is
+// ahead of the listing's now.
+type noteClaim struct {
+	name, note string
+	at         time.Time
+	ahead      bool
+}
+
+// putBackStaleClaims puts each stale claim back under its note's name, never
+// replacing a note that holds the name (putBackNoteClaim), and returns the
+// names it put a note back under. The newest claim of a note goes first, so it
+// is the one put back and every older claim of that note is dropped: a claim
+// holds the note that stood at the name when it was taken, so a later claim
+// holds a later note. A claim dated ahead of now says nothing true of when it
+// was taken and goes last. A claim that cannot be put back or dropped is left
+// for a later listing.
+func putBackStaleClaims(root *os.Root, claims []noteClaim) (put []string) {
+	sort.SliceStable(claims, func(i, j int) bool {
+		a, b := claims[i], claims[j]
+		if a.ahead != b.ahead {
+			return !a.ahead
+		}
+		if !a.at.Equal(b.at) {
+			return a.at.After(b.at)
+		}
+		return a.name > b.name
+	})
+	for _, c := range claims {
+		if ok, err := putBackNoteClaim(root, c.name, c.note); err == nil && ok {
+			put = append(put, c.note)
+		}
+	}
+	return put
 }
 
 // noteName is a store entry's name as a line shows it: a note's own shape as
@@ -393,11 +450,23 @@ func readHandBackNote(root *os.Root, s handBackStore, name string) (handBackNote
 const handBackNoteClaimInfix = ".taking-"
 
 // handBackNoteClaimAge is how long a claim may stand before a listing of the
-// store prunes it. A removal holds its claim for one bounded read, so a claim
-// that old was left by a removal that never finished, a crash mid-take, and
-// holds a note that the removal had already taken or a later drive would have
-// replaced.
+// store takes it as stale and puts it back. A removal holds its claim for one
+// bounded read, so a claim that old was left by a removal that never finished,
+// a crash mid-take; put back, its note is judged again by the next move, taken
+// in or cleared as the ledger then needs, unless a newer note holds its name.
 const handBackNoteClaimAge = time.Hour
+
+// handBackNoteClaimAhead is how far ahead of now a claim's name may date it
+// before a listing takes it as stale: no removal on this machine dates a claim
+// a day ahead, so one that does would otherwise stand for good.
+const handBackNoteClaimAhead = 24 * time.Hour
+
+// staleNoteClaim is whether a claim dated at is stale at now: older than
+// handBackNoteClaimAge, or dated more than handBackNoteClaimAhead ahead.
+func staleNoteClaim(at, now time.Time) bool {
+	age := now.Sub(at)
+	return age > handBackNoteClaimAge || age < -handBackNoteClaimAhead
+}
 
 // handBackNoteClaimRand is the hex digits of a claim's random part.
 const handBackNoteClaimRand = 16
@@ -411,24 +480,25 @@ func handBackNoteClaim(name string, at time.Time) (string, error) {
 	return name + handBackNoteClaimInfix + strconv.FormatInt(at.Unix(), 10) + "-" + hex.EncodeToString(b[:]), nil
 }
 
-// handBackNoteClaimedAt is when the store entry name was claimed, and whether
-// it is a claim's name at all: a note's name, the infix, the unix seconds, a
-// dash and handBackNoteClaimRand lower-case hex digits.
-func handBackNoteClaimedAt(name string) (time.Time, bool) {
-	note, rest, ok := strings.Cut(name, handBackNoteSuffix+handBackNoteClaimInfix)
-	if !ok || !validIssueKey(note) {
-		return time.Time{}, false
+// handBackNoteClaimedAt is the name of the note the store entry name claims,
+// when it was claimed, and whether it is a claim's name at all: a note's name,
+// the infix, the unix seconds, a dash and handBackNoteClaimRand lower-case hex
+// digits.
+func handBackNoteClaimedAt(name string) (string, time.Time, bool) {
+	issue, rest, ok := strings.Cut(name, handBackNoteSuffix+handBackNoteClaimInfix)
+	if !ok || !validIssueKey(issue) {
+		return "", time.Time{}, false
 	}
 	secs, rnd, ok := strings.Cut(rest, "-")
 	if !ok || len(rnd) != handBackNoteClaimRand || strings.Trim(rnd, "0123456789abcdef") != "" ||
 		secs == "" || strings.Trim(secs, "0123456789") != "" {
-		return time.Time{}, false
+		return "", time.Time{}, false
 	}
 	n, err := strconv.ParseInt(secs, 10, 64)
 	if err != nil {
-		return time.Time{}, false
+		return "", time.Time{}, false
 	}
-	return time.Unix(n, 0), true
+	return issue + handBackNoteSuffix, time.Unix(n, 0), true
 }
 
 // handBackNoteRemoving, when set, is called by removeHandBackNote once it has
@@ -502,11 +572,16 @@ func removeHandBackNote(repoRoot string, n handBackNote) error {
 // keptNoteClaim puts the claim back as name (putBackNoteClaim) and returns
 // why the note is kept, with what the put-back could not do.
 func keptNoteClaim(root *os.Root, claimed, name, why string) error {
-	if err := putBackNoteClaim(root, claimed, name); err != nil {
+	if _, err := putBackNoteClaim(root, claimed, name); err != nil {
 		return fmt.Errorf("%s, though it could not be put back under its name: %s", why, fsutil.RedactHome(err.Error()))
 	}
 	return errors.New(why)
 }
+
+// handBackNoteLink makes the hard link putBackNoteClaim puts a claim back
+// with: os.Root.Link, which never replaces a name already taken. A test seam,
+// so the fallback for a filesystem refusing hard links can be watched.
+var handBackNoteLink = (*os.Root).Link
 
 // putBackNoteClaim returns the file claimed to name without ever replacing
 // what name holds: a hard link of the claim at name, which fails when name
@@ -514,26 +589,32 @@ func keptNoteClaim(root *os.Root, claimed, name, why string) error {
 // note than the claim does, so the claim is removed and that note stands.
 // Where a hard link cannot be made at all, the claim is renamed back only once
 // name is seen free; the moment between the look and the rename is the one
-// window left, on a filesystem without hard links.
-func putBackNoteClaim(root *os.Root, claimed, name string) error {
-	err := root.Link(claimed, name)
+// window left, on a filesystem without hard links. put is whether name now
+// holds the claim's file: false for a claim dropped or already gone.
+func putBackNoteClaim(root *os.Root, claimed, name string) (put bool, err error) {
+	err = handBackNoteLink(root, claimed, name)
 	switch {
-	case err == nil, errors.Is(err, os.ErrExist):
+	case err == nil:
+		put = true
+	case errors.Is(err, os.ErrExist):
 	case errors.Is(err, os.ErrNotExist):
-		return nil
+		return false, nil
 	default:
 		if _, lerr := root.Lstat(name); !errors.Is(lerr, os.ErrNotExist) {
 			if lerr != nil {
-				return lerr
+				return false, lerr
 			}
 			break
 		}
-		return root.Rename(claimed, name)
+		if err := root.Rename(claimed, name); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
 	if err := root.Remove(claimed); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return put, err
 	}
-	return nil
+	return put, nil
 }
 
 // takeInHandBackNotes takes notes in, for a move of `abcd drain` made outside

@@ -619,6 +619,33 @@ the reset read, the loop's decision, each probe's answer and when the run resume
 harness wrote is redacted before it is cut; a file stops taking that detail at 64 KiB and
 goes on taking the answers; the newest twenty of a kind are kept.
 
+At its start, after the person's yes, the drive asks `origin` once for its default
+branch's tip (`askStartTip`, wherever the repository has an `origin`), fetches it where the
+repository does not hold it, and fast-forwards the checkout to it where that is safe
+(`checkoutff.go`, spc-2611251808377435 step 4): one `git merge --ff-only
+--no-overwrite-ignore --no-autostash <sha>` naming the object origin reported, never a
+ref, with hooks, auto-stash, submodule recursion and the branch's `mergeOptions` (but a
+`--verify-signatures` there, which the merge carries, and any other verify
+option there, a shortened spelling of that check included, or a quote or a
+backslash anywhere in the setting, declines it) off for
+that command, and the start's reading of what the drive holds compared immediately before
+it. HEAD off the default branch or detached, a diverged branch, an operation in progress,
+staged changes, a dirty path the range changes, anything in the way of a path it adds
+(ignored files and intent-to-add entries included), an assume-unchanged or skip-worktree
+entry it changes, a checked-out submodule it moves, a range past 20,000 paths or 4 MiB of
+listing, a replace ref or a graft file (the judge reads every object as stored, and the
+merge would not), and a lane in progress in any run of the checkout (one parked on its pull
+request, handed back, held or discarded aside) each decline it with nothing run, and a
+refusal git makes in the gap is declined the same way; a declined fast-forward is one
+line, said once while its reason stands, and never ends the start. A fast-forward that
+moved says so on one line, and the drive reads its hold again and proves the checkout's
+in-tree hooks against the same answer, so a pull request merged between two asks cannot
+refuse a start that has just caught up. Where the fast-forward was declined and the
+checkout is behind a tip with other hooks, the start refuses as before and its remedy
+names what blocked it before `git pull --ff-only`. A checkout with no hooks in its tree
+is not held back by an `origin` it cannot ask: it is not fast-forwarded, the line says
+why, and it starts.
+
 Before the first move the drive writes the profile directory's settings, abcd's hooks
 as commands naming its own binary and the harness's own attribution, off, and nothing
 else; moves the copy of the account's skills that the harness synced into the profile
