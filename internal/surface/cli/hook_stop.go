@@ -128,10 +128,13 @@ account's own agent; nothing enforces more. A last message ending on a
 question is blocked once. Plain stdout is then the host's non-error Stop
 feedback,
 {"hookSpecificOutput":{"hookEventName":"Stop","additionalContext":...}},
-which continues the session as a block does; the block passing the
+which continues the session as a block does. A block that would pass the
 host's cap of consecutive continuations (eight, or
-CLAUDE_CODE_STOP_HOOK_BLOCK_CAP) is recorded in the away record as a stop
-possibly forced by the cap. While the person is present the check reads disk
+CLAUDE_CODE_STOP_HOOK_BLOCK_CAP) is not made: the hook lets the stop go
+itself, rather than leave the release to the host, with a systemMessage
+giving the person the owed reason, and records it in the away record as a
+stop possibly forced by the cap; the count starts again at one once
+stop_hook_active is false or the owed set moves. While the person is present the check reads disk
 only and, with work owed, allows the stop with a systemMessage naming it.
 Work another live session holds (the lanes of a run it drives, a branch it
 created, a branch checked out in the worktree it started in) is not owed to
