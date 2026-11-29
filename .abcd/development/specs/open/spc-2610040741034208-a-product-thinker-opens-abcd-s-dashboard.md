@@ -626,8 +626,8 @@ rather than adding to them.
    - criteria: P1, P3, P9 (the record of held and refused prompts that iss-2611290852012305 adds), T3's shared snapshot and capped live updates, T4
    - security review: required before landing (routing, rendering of record text, live-update streams)
    - packages: internal/core/dashboard, internal/core/site, internal/surface/dashboard
-   - tests: TestSummaryShowsWaitingNowNextInPlainWords (golden, no record handle and no command word), TestItemPageShowsTheWholePrivateRecord, TestRecordsAreLookedUpByIDOnly, TestPagesRenderThroughTheSiteRenderer, TestPagesLoadNothingFromOffTheHost, TestOneSnapshotServesEveryViewer, TestLiveUpdateConnectionsAreCapped; the site's existing record-page tests unchanged
-   - needs: 1
+   - tests: TestSummaryShowsWaitingNowNextInPlainWords (golden, no record handle and no command word), TestItemPageShowsTheWholePrivateRecord, TestRecordsAreLookedUpByIDOnly, TestPagesRenderThroughTheSiteRenderer, TestPagesLoadNothingFromOffTheHost, TestOneSnapshotServesEveryViewer, TestLiveUpdateConnectionsAreCapped; the site's existing record-page tests unchanged, TestSummaryListsHeldAndRefusedPrompts
+   - needs: 1, and for P9 the record of held and refused prompts that iss-2611290852012305 adds
 3. The brief chapter pages: one reading page each, with dates and reliance
    - criteria: P4 ("last confirmed by you" reads "never" until step 4)
    - security review: not required; it adds GET routes through step 2's lookup table and changes neither the gate nor the router

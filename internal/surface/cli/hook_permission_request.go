@@ -12,7 +12,8 @@ package cli
 // Fail-open like every hook verb: an unreadable payload, a tool that is not
 // the shell, a checkout that cannot be read and an error of any kind print
 // nothing on stdout and exit 0, which is the host's "no decision", and its
-// prompt shows.
+// prompt shows. The one exception is a run state that cannot be read while the
+// person is away: the away mode still refuses the prompt.
 
 import (
 	"encoding/json"
@@ -112,7 +113,7 @@ func awayForPrompt(cwd string, stderr io.Writer) bool {
 	_, holds, err := autonomy.AwayAt(root, autonomy.Options{})
 	if err != nil {
 		if errors.Is(err, autonomy.ErrUnsafe) {
-			fmt.Fprintf(stderr, "abcd permission: the away record was refused (%s); the host's prompt shows\n", termsafe.Sanitize(err.Error()))
+			fmt.Fprintf(stderr, "abcd permission: the away mode could not be read (%s); the host's prompt shows\n", termsafe.Sanitize(err.Error()))
 		}
 		return false
 	}
@@ -140,7 +141,8 @@ refused every time it comes back, and abcd never grants one.
 
 In any other session, for a tool that is not the shell, and on an
 unreadable payload or any error, stdout is empty and the host's prompt
-shows as usual. Every outcome exits 0.`,
+shows as usual, except that a run state that cannot be read does not lift
+the away mode's refusal. Every outcome exits 0.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in, err := readHookInput(cmd)
