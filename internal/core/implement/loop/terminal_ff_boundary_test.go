@@ -255,14 +255,14 @@ func countHoldReads(t *testing.T, at func(n int) error) *int {
 	was := boundaryHold
 	t.Cleanup(func() { boundaryHold = was })
 	n := 0
-	boundaryHold = func(root string, held *remoteIdentity, st startTip, from string) (*remoteIdentity, error) {
+	boundaryHold = func(root string, held *remoteIdentity, st startTip, from string, point func(*remoteIdentity) func()) (*remoteIdentity, error) {
 		n++
 		if at != nil {
 			if err := at(n); err != nil {
 				return nil, err
 			}
 		}
-		return was(root, held, st, from)
+		return was(root, held, st, from, point)
 	}
 	return &n
 }
@@ -656,6 +656,285 @@ func TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive(t *testing.T)
 	if len(w.lanesSeen()) != 1 {
 		t.Fatalf("no lane opens after the refusal: %v", w.lanesSeen())
 	}
+}
+
+// heldChangedAfterMove fails the test unless err is the refusal of a held
+// value that changed, made once the boundary fast-forwarded the checkout to
+// tip, naming want, with no lane opened after it.
+func (w *ffWorld) heldChangedAfterMove(err error, tip, want string) {
+	w.t.Helper()
+	r := mustRefusal(w.t, err)
+	for _, s := range []string{"once it fast-forwarded the checkout to " + tip[:12], "what the drive holds changed since it started", want} {
+		if !strings.Contains(r.Reason, s) {
+			w.t.Fatalf("the refusal names %q: %+v\n%s", s, r, w.said())
+		}
+	}
+	if len(w.lanesSeen()) != 1 {
+		w.t.Fatalf("no lane opens after the refusal: %v", w.lanesSeen())
+	}
+}
+
+// TestAPathTheRangeExcusedStandsAsTheTipHoldsIt: a held file the range
+// changed is taken into the new reading only with the tip's bytes there, so
+// a write made to it between the merge and the new reading ends the drive
+// with the refusal of a held value that changed: a tracked file a hook
+// outside the tree links to, and the in-tree attributes file the hold reads.
+// Watched failing first: each drive ran its three lanes.
+func TestAPathTheRangeExcusedStandsAsTheTipHoldsIt(t *testing.T) {
+	t.Run("a tracked file a hook outside the tree links to", func(t *testing.T) {
+		w, o := newFFWorld(t)
+		w.repo.Write("tools/hook.sh", hookV1)
+		chmod(t, filepath.Join(w.repo.Root(), "tools", "hook.sh"), 0o755)
+		w.repo.Commit("the hook's body")
+		w.repo.Git("push", "-q", "origin", "main")
+		w.repo.Git("fetch", "-q", "origin")
+		outside := filepath.Join(t.TempDir(), "hooks")
+		if err := os.MkdirAll(outside, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(w.repo.Root(), "tools", "hook.sh"), filepath.Join(outside, "pre-commit")); err != nil {
+			t.Fatal(err)
+		}
+		w.repo.Git("config", "core.hooksPath", outside)
+		var tip string
+		w.once(StageBrief, func() { tip = w.land(map[string]string{"tools/hook.sh": hookV2}) })
+		w.onSay = func(s string) {
+			if strings.HasPrefix(s, "fast-forwarded this checkout") {
+				writeMode(t, filepath.Join(w.repo.Root(), "tools", "hook.sh"), "#!/bin/sh\n# not the tip's\nexit 0\n", 0o755)
+			}
+		}
+		_, err := RunTerminal(context.Background(), w.repo.Root(), o)
+		w.heldChangedAfterMove(err, tip, "tools/hook.sh")
+	})
+	t.Run("the in-tree attributes file", func(t *testing.T) {
+		w, o := newFFWorld(t)
+		w.repo.Write("held.attributes", "*.txt text\n")
+		w.repo.Commit("attributes")
+		w.repo.Git("config", "core.attributesFile", "held.attributes")
+		w.repo.Git("push", "-q", "origin", "main")
+		w.repo.Git("fetch", "-q", "origin")
+		var tip string
+		w.once(StageBrief, func() { tip = w.land(map[string]string{"held.attributes": "*.md text\n"}) })
+		w.onSay = func(s string) {
+			if strings.HasPrefix(s, "fast-forwarded this checkout") {
+				w.repo.Write("held.attributes", "* text eol=crlf\n")
+			}
+		}
+		_, err := RunTerminal(context.Background(), w.repo.Root(), o)
+		w.heldChangedAfterMove(err, tip, "held.attributes")
+	})
+}
+
+// TestALinkTheRangePointsElsewhereIsTakenOnlyWithWhereItPoints: a held
+// attributes file that is a tracked link, which a commit of the default
+// branch points at a file the repository does not track, ends the drive
+// with the refusal of a held value that changed, naming that file: the range
+// accounts for the link, not for what it now names. Watched failing first:
+// the drive ran its three lanes.
+func TestALinkTheRangePointsElsewhereIsTakenOnlyWithWhereItPoints(t *testing.T) {
+	w, o := newFFWorld(t)
+	w.repo.Write("tools/a.attrs", "*.txt text\n")
+	if err := os.Symlink("a.attrs", filepath.Join(w.repo.Root(), "tools", "current.attrs")); err != nil {
+		t.Fatal(err)
+	}
+	ignore, _ := os.ReadFile(filepath.Join(w.repo.Root(), ".gitignore"))
+	w.repo.Write(".gitignore", string(ignore)+".cache/\n")
+	w.repo.Commit("attributes behind a link")
+	w.repo.Git("config", "core.attributesFile", "tools/current.attrs")
+	w.repo.Git("push", "-q", "origin", "main")
+	w.repo.Git("fetch", "-q", "origin")
+	w.repo.Write(".cache/x.attrs", "* text eol=crlf\n")
+	var tip string
+	w.once(StageBrief, func() {
+		other := filepath.Join(t.TempDir(), "other")
+		w.repo.Git("clone", "-q", w.bare, other)
+		peer := gittest.OpenRepo(t, other)
+		link := filepath.Join(other, "tools", "current.attrs")
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../.cache/x.attrs", link); err != nil {
+			t.Fatal(err)
+		}
+		peer.Commit("the link points elsewhere")
+		peer.Git("push", "-q", "origin", "main")
+		tip = peer.Git("rev-parse", "main")
+	})
+	_, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	w.heldChangedAfterMove(err, tip, ".cache/x.attrs")
+}
+
+// boundaryRefused fails the test unless err is the refusal of the hold read
+// again once the boundary fast-forwarded the checkout to tip, naming each of
+// want, with the checkout left there.
+func boundaryRefused(t *testing.T, repo *gittest.Repo, ended string, err error, tip string, want ...string) {
+	t.Helper()
+	r := mustRefusal(t, err)
+	for _, s := range append([]string{"once it fast-forwarded the checkout to " + tip[:12]}, want...) {
+		if !strings.Contains(r.Reason, s) {
+			t.Fatalf("the refusal names %q: %+v (ended %q)", s, r, ended)
+		}
+	}
+	headIs(t, repo, tip, "the checkout stays fast-forwarded")
+}
+
+// TestAnIndexEntryStatusPassesOverIsNotTheTips: a held file the range
+// changed whose index entry is marked, after the merge, so that git status
+// passes over it, with other bytes written there, is not taken as the tip's.
+// Watched failing first: the boundary took the new reading.
+func TestAnIndexEntryStatusPassesOverIsNotTheTips(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	repo.Write("held.attributes", "*.txt text\n")
+	repo.Commit("an attributes file in the tree")
+	repo.Git("push", "-q", "origin", "main")
+	repo.Git("config", "core.attributesFile", "held.attributes")
+	tm, _ := boundaryTerminal(t, repo)
+	countHoldReads(t, func(int) error {
+		repo.Git("update-index", "--assume-unchanged", "held.attributes")
+		return os.WriteFile(filepath.Join(repo.Root(), "held.attributes"), []byte("* text eol=crlf\n"), 0o644)
+	})
+	tip := peerLands(t, repo, bare, map[string]string{"held.attributes": "*.md text\n"})
+	ended, err := tm.boundaryFastForward(context.Background())
+	boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", "held.attributes")
+}
+
+// TestAHookFileTheRangeChangedIsTakenOnlyAsTheTipHoldsIt: other bytes at an
+// in-tree hook file the range changed, written before the new reading, end
+// the drive.
+func TestAHookFileTheRangeChangedIsTakenOnlyAsTheTipHoldsIt(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	tm, _ := boundaryTerminal(t, repo)
+	countHoldReads(t, func(int) error {
+		return os.WriteFile(filepath.Join(repo.Root(), ".githooks", "lib", "common.sh"), []byte("planted=1\n"), 0o644)
+	})
+	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+	ended, err := tm.boundaryFastForward(context.Background())
+	boundaryRefused(t, repo, ended, err, tip, "common.sh")
+}
+
+// TestTheNewReadingProvesTheCheckoutsHooksAgainstTheTip: an exec bit set,
+// before the new reading, on an in-tree hook file the range changed, in a
+// repository whose git status does not read the exec bit (core.fileMode
+// false), ends the drive: the in-tree hooks are proved against the tip's
+// tree (proveCheckoutHooks), whatever status reports. Watched failing with
+// that proof left out of the new reading.
+func TestTheNewReadingProvesTheCheckoutsHooksAgainstTheTip(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	repo.Git("config", "core.fileMode", "false")
+	tm, _ := boundaryTerminal(t, repo)
+	countHoldReads(t, func(int) error {
+		return os.Chmod(filepath.Join(repo.Root(), ".githooks", "lib", "common.sh"), 0o755)
+	})
+	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+	ended, err := tm.boundaryFastForward(context.Background())
+	boundaryRefused(t, repo, ended, err, tip, "common.sh")
+}
+
+// TestASettingSetBeforeTheNewReadingEndsTheDrive: a held setting set between
+// the merge and the new reading is no change the range accounts for, and
+// ends the drive. Watched failing with the settings left out of the new
+// reading's comparison.
+func TestASettingSetBeforeTheNewReadingEndsTheDrive(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	tm, _ := boundaryTerminal(t, repo)
+	countHoldReads(t, func(int) error {
+		repo.Git("config", "filter.x.clean", "cat")
+		return nil
+	})
+	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+	ended, err := tm.boundaryFastForward(context.Background())
+	boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", "filter.x.clean")
+}
+
+// TestAHookLinkedToAFileTheRangeChangedIsTakenIn: a hook that links to
+// another hook file the range changed differs at the new reading by what it
+// resolves to, which the range accounts for: the boundary takes the new
+// reading and the drive's hold holds after it.
+func TestAHookLinkedToAFileTheRangeChangedIsTakenIn(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	tm, said := boundaryTerminal(t, repo)
+	other := filepath.Join(t.TempDir(), "other")
+	repo.Git("clone", "-q", bare, other)
+	peer := gittest.OpenRepo(t, other)
+	writeMode(t, filepath.Join(other, ".githooks", "pre-commit"), hookV2, 0o755)
+	peer.Commit("the hook a link names")
+	peer.Git("push", "-q", "origin", "main")
+	tip := peer.Git("rev-parse", "main")
+	if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+		t.Fatalf("the boundary takes the new reading: %q %v\n%s", ended, err, strings.Join(*said, "\n"))
+	}
+	headIs(t, repo, tip, "moved")
+	if err := heldBeforeGit(repo.Root(), tm.o.Options.remote); err != nil {
+		t.Fatalf("the drive's hold after the boundary: %v", err)
+	}
+}
+
+// parkedLane is a lane parked on its pull request, its merge armed.
+func parkedLane() Lane {
+	return Lane{ID: "lane-1", Stage: StageLand, PR: 7, Landing: &Landing{Merge: "queue", Armed: true, Pushed: strings.Repeat("a", 40)}}
+}
+
+// TestARunParkedOnItsPullRequestKeepsItsTripwireOverTheBoundary: a boundary's
+// fast-forward over a change to an in-tree hook file brings the configuration
+// a run parked on its pull request recorded up to the files the range
+// changed, so its next step is not refused over them, and the start's
+// fast-forward does the same; anything else that changed since it recorded
+// is still refused. Watched failing first: the parked run's next step was
+// refused over the hook file.
+func TestARunParkedOnItsPullRequestKeepsItsTripwireOverTheBoundary(t *testing.T) {
+	const issue = "iss-2611290000000001"
+	parked := func(t *testing.T) (*gittest.Repo, string, string) {
+		t.Helper()
+		repo, bare, _ := hookedOrigin(t)
+		runID := runOnDisk(t, repo, issue, parkedLane())
+		for i := range 2 {
+			if err := configTripwire(repo.Root(), runID); err != nil {
+				t.Fatalf("the tripwire before the boundary, call %d: %v", i, err)
+			}
+		}
+		return repo, bare, runID
+	}
+	boundary := func(t *testing.T, repo *gittest.Repo, bare string) {
+		t.Helper()
+		tm, said := boundaryTerminal(t, repo)
+		tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+		if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+			t.Fatalf("the boundary: %q %v", ended, err)
+		}
+		headIs(t, repo, tip, "moved")
+		if slices.ContainsFunc(*said, func(l string) bool { return strings.Contains(l, "was not brought up") }) {
+			t.Fatalf("the parked run's configuration is brought up to the fast-forward:\n%s", strings.Join(*said, "\n"))
+		}
+	}
+	t.Run("the files the range changed", func(t *testing.T) {
+		repo, bare, runID := parked(t)
+		boundary(t, repo, bare)
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the parked run's next step: %v", err)
+		}
+	})
+	t.Run("at the start's fast-forward", func(t *testing.T) {
+		repo, bare, runID := parked(t)
+		tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+		said := &[]string{}
+		tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: sayInto(said)})
+		if _, err := tm.startHold(); err != nil {
+			t.Fatal(err)
+		}
+		headIs(t, repo, tip, "the start moved")
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the parked run's next step: %v\n%s", err, strings.Join(*said, "\n"))
+		}
+	})
+	t.Run("and nothing else", func(t *testing.T) {
+		repo, bare, runID := parked(t)
+		repo.Git("config", "core.editor", "true")
+		boundary(t, repo, bare)
+		r := mustRefusal(t, configTripwire(repo.Root(), runID))
+		if !strings.Contains(r.Reason, "core.editor") || strings.Contains(r.Reason, "common.sh") {
+			t.Fatalf("the parked run's next step is refused over the setting alone: %+v", r)
+		}
+	})
 }
 
 // TestAHoldThatCannotBeReadAgain: a reading that waits waits as the start's

@@ -663,9 +663,20 @@ with git read it through the terminal. The new reading may differ from the old o
 held file or hooks entry inside the checkout at a path the range from the old HEAD to that
 tip changes, adds or removes, or a directory above one (`changedOutside`); a held setting,
 a lane's own setting, or a file outside that range that differs ends the drive with the
-refusal of a held value that changed. A reading that waits waits as the start's does; one
+refusal of a held value that changed. Each path a difference was excused at must stand as
+the tip holds it, read after the hashing through the judge's own status (`standsAsTip`): a
+tracked path that status lists, or whose index entry it passes over, or a path the tip does
+not track that stands there, ends the drive with the same refusal; a link the range points
+elsewhere is taken only together with where it now points, which must lie inside the
+checkout's tree. A reading that waits waits as the start's does; one
 that refuses ends the drive, saying the checkout was fast-forwarded. No agent runs between
-the comparison and the new reading.
+the comparison and the new reading. Once the new reading is taken, each run parked on its
+pull request, which the fast-forward passed over, has the configuration it recorded brought
+up to it at the files the range admits and nothing else (`rebaseParked`,
+dcn-2611292109037223), so its next step
+is not refused over the commits the drive has just proved; one that cannot be brought up is
+said, and the drive goes on. The start does the same once it has fast-forwarded the
+checkout and proved the hooks against the tip.
 
 Before the first move the drive writes the profile directory's settings, abcd's hooks
 as commands naming its own binary and the harness's own attribution, off, and nothing

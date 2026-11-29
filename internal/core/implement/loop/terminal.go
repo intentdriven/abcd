@@ -1479,7 +1479,9 @@ func (t *terminal) boundEnded(ctx context.Context) string {
 // fast-forwards the checkout to that tip where that is safe
 // (startFastForward), reading the hold again where it moved; and proves the
 // checkout's hooks against the same tip (proveCheckoutHooks), naming what
-// declined the fast-forward where the checkout stays behind. The person's yes
+// declined the fast-forward where the checkout stays behind, and where it
+// moved brings the runs parked on their pull requests up to the move
+// (rebaseParked). The person's yes
 // came before all of it, in the front door.
 func (t *terminal) startHold() (*remoteIdentity, error) {
 	id, err := readRemoteIdentity(t.repoRoot)
@@ -1491,16 +1493,20 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	st, err := askStartTip(t.repoRoot, id, g)
-	blocked, moved := "", ""
+	blocked, moved, from := "", "", ""
 	if err == nil {
-		var ok bool
-		id, blocked, ok, err = t.startFastForward(id, st)
-		if ok {
+		id, blocked, from, err = t.startFastForward(id, st)
+		if from != "" {
 			moved = st.tip
 		}
 	}
 	if err == nil {
 		err = proveCheckoutHooks(t.repoRoot, id, st, blocked)
+	}
+	if err == nil && from != "" {
+		if err := rebaseParked(t.repoRoot, id, st, from); err != nil {
+			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
+		}
 	}
 	err = movedRefusal(t.repoRoot, moved, err)
 	g.record()
@@ -1545,26 +1551,28 @@ func movedRefusal(repoRoot, moved string, err error) error {
 // proved against the same tip. A declined fast-forward, or a judgement that
 // could not be read, never ends the start: it is said once while its reason
 // stands (sayFF), and its clause is returned for the hooks' refusal to name.
-// moved is whether the checkout moved, so a refusal after the move, the hold
-// read again included, says so (movedRefusal).
-func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, bool, error) {
+// from is the HEAD the checkout moved from, "" where it did not move, so a
+// refusal after the move, the hold read again included, says so
+// (movedRefusal), and the runs parked on their pull requests are brought up
+// to the move (rebaseParked).
+func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, string, error) {
 	if st.tip == "" {
 		if st.why != "" {
 			t.sayFF(st.why, "this checkout was not fast-forwarded: "+st.why)
 		}
-		return id, "", false, nil
+		return id, "", "", nil
 	}
 	lanes, err := ffLanesInProgress(t.repoRoot)
 	if err != nil {
 		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, false, nil
+		return id, why, "", nil
 	}
 	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, false, nil
+		return id, why, "", nil
 	}
 	var held error
 	res, err := actCheckoutFF(j, func() error {
@@ -1575,9 +1583,9 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
-			return nil, "", false, &named
+			return nil, "", "", &named
 		}
-		return nil, "", false, held
+		return nil, "", "", held
 	}
 	if err != nil {
 		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
@@ -1585,7 +1593,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, "", false, refuse(StageDrain, "", "",
+		return nil, "", "", refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
@@ -1595,15 +1603,15 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		t.say("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
-			return nil, "", true, err
+			return nil, "", res.From, err
 		}
-		return now, "", true, nil
+		return now, "", res.From, nil
 	case ffDeclined:
 		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
-		return id, ffBlocked(t.repoRoot, res), false, nil
+		return id, ffBlocked(t.repoRoot, res), "", nil
 	}
 	t.ffNoted = ""
-	return id, "", false, nil
+	return id, "", "", nil
 }
 
 // holdCheck is the check the drive registers with gitutil
@@ -1679,7 +1687,13 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 	case ffMoved:
 		t.ffNoted = ""
 		t.say("%s", ffMovedLine(res))
-		return t.holdAgain(ctx, st, res.From)
+		if ended, err := t.holdAgain(ctx, st, res.From); ended != "" || err != nil {
+			return ended, err
+		}
+		if err := rebaseParked(t.repoRoot, t.o.Options.remote, st, res.From); err != nil {
+			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
+		}
+		return "", nil
 	case ffDeclined:
 		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
 		return "", nil
@@ -1747,7 +1761,7 @@ func (t *terminal) boundaryTip() (startTip, error) {
 // ends the drive, saying the checkout was fast-forwarded.
 func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (string, error) {
 	for {
-		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from)
+		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from, t.pointCheck)
 		if err == nil {
 			t.setHold(now)
 			return "", nil
@@ -1767,6 +1781,25 @@ func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (str
 			return ended, nil
 		}
 	}
+}
+
+// parkedNotRebasedLine is what the drive says when a run parked on its pull
+// request could not have its configuration fingerprint brought up to a
+// boundary's fast-forward (rebaseParked): the drive goes on, and that run's
+// next step may stop at its configuration check, naming the files the
+// fast-forward changed.
+func parkedNotRebasedLine(repoRoot string, err error) string {
+	return "the configuration a run parked on its pull request recorded was not brought up to the fast-forward (" +
+		nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0] +
+		"); its next step may stop at the configuration check over the files the fast-forward changed"
+}
+
+// pointCheck has the check registered with gitutil compare with id until
+// the returned restore puts back what it compared with before; what the
+// passes compare (Options.remote) is unchanged.
+func (t *terminal) pointCheck(id *remoteIdentity) (restore func()) {
+	prev := t.held.Swap(id)
+	return func() { t.held.Store(prev) }
 }
 
 // boundaryMovedRefusal is err, the refusal of the hold read again after a

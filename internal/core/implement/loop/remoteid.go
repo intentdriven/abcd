@@ -82,6 +82,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement"
@@ -1422,58 +1423,159 @@ func (was *remoteIdentity) changed(repoRoot string, now *remoteIdentity) []strin
 // the tip origin reported (spc-2611251808377435, step 5; decision 3): it
 // names each held setting any environment now reads otherwise, each lane
 // worktree's own setting that differs (laneChanged), and each held file and
-// hooks entry that was added, removed or changed, except a file or entry that
-// lies inside the checkout at a path the range changes, adds or removes, or
-// at a directory above one (rangeAccounts). Those the commits of the default
-// branch the drive took in may change; nothing else may, so a setting of
-// git's own configuration or a hook outside the tree that differs is named.
-// Never a value.
-func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, rng ffRangeRead) []string {
+// hooks entry that was added, removed or changed, except one the range
+// accounts for (rangeAccounts). Those the commits of the default branch the
+// drive took in may change; nothing else may, so a setting of git's own
+// configuration or a hook outside the tree that differs is named. Never a
+// value. at is every repository-relative path a difference was excused at,
+// sorted, for the caller to prove stands as the tip holds it
+// (standsAsTip): the path accounts for a difference, never the bytes there.
+func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, rng ffRangeRead) (names, at []string) {
 	accounted := rangeAccounts(repoRoot, rng)
-	outside := func(m map[string]string) map[string]string {
-		out := map[string]string{}
-		for k, v := range m {
-			if !accounted(k) {
-				out[k] = v
+	excused := map[string]bool{}
+	outside := func(a, b map[string]string) (map[string]string, map[string]string) {
+		ka, kb := map[string]string{}, map[string]string{}
+		keys := slices.Collect(maps.Keys(a))
+		for k := range b {
+			if _, ok := a[k]; !ok {
+				keys = append(keys, k)
 			}
 		}
-		return out
+		for _, k := range keys {
+			va, ina := a[k]
+			vb, inb := b[k]
+			if ina == inb && va == vb {
+				if ina {
+					ka[k], kb[k] = va, vb
+				}
+				continue
+			}
+			if rels, ok := accounted(k); ok {
+				for _, r := range rels {
+					excused[r] = true
+				}
+				continue
+			}
+			if ina {
+				ka[k] = va
+			}
+			if inb {
+				kb[k] = vb
+			}
+		}
+		return ka, kb
 	}
 	was.mu.Lock()
 	lanes := maps.Clone(was.lanes)
 	was.mu.Unlock()
-	then := &remoteIdentity{envs: was.envs, lanes: lanes, checkoutOwn: was.checkoutOwn, files: outside(was.files), salt: was.salt}
-	names := then.changed(repoRoot, &remoteIdentity{envs: now.envs, lanes: now.lanes, lanesRead: everyLane, files: outside(now.files)})
-	names = append(names, nameChanges(repoRoot, configFingerprint{Files: outside(was.hooks)}.changes(repoRoot, configFingerprint{Files: outside(now.hooks)}))...)
+	thenFiles, nowFiles := outside(was.files, now.files)
+	thenHooks, nowHooks := outside(was.hooks, now.hooks)
+	then := &remoteIdentity{envs: was.envs, lanes: lanes, checkoutOwn: was.checkoutOwn, files: thenFiles, salt: was.salt}
+	names = then.changed(repoRoot, &remoteIdentity{envs: now.envs, lanes: now.lanes, lanesRead: everyLane, files: nowFiles})
+	names = append(names, nameChanges(repoRoot, configFingerprint{Files: thenHooks}.changes(repoRoot, configFingerprint{Files: nowHooks}))...)
 	slices.Sort(names)
-	return slices.Compact(names)
+	at = slices.Sorted(maps.Keys(excused))
+	return slices.Compact(names), at
 }
 
-// rangeAccounts reports whether a held path p is one rng accounts for: inside
-// the checkout at repoRoot, as written or as resolved through the links that
-// exist (a hooks entry that links to a file the range changed), at a path the
-// range changes, adds or removes, or at a directory above one.
-func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) bool {
+// rangeAccounts reports whether rng accounts for a difference at a held path
+// p, and the repository-relative paths it does so at: p inside the checkout
+// as written, at a path the range changes, adds or removes or at a directory
+// above one, and, where p is itself a symbolic link, what it resolves to,
+// which must lie inside the checkout's tree (a link the range points
+// elsewhere is accounted for only together with where it now points); or p
+// as resolved through the links that exist (an entry that links to a file
+// the range changed) at such a path.
+func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) ([]string, bool) {
 	paths := rng.all()
 	in := func(root, p string) string {
 		rel, err := filepath.Rel(root, p)
 		if err != nil || !filepath.IsLocal(rel) {
 			return ""
 		}
-		return filepath.ToSlash(rel)
+		if rel = filepath.ToSlash(rel); !ffTreePath(rel) {
+			return ""
+		}
+		return rel
 	}
 	holds := func(rel string) bool {
 		return rel != "" && slices.ContainsFunc(paths, func(q string) bool { return q == rel || strings.HasPrefix(q, rel+"/") })
 	}
 	root := filepath.Clean(repoRoot)
 	real := fsutil.RealExistingPath(root)
-	return func(p string) bool {
+	return func(p string) ([]string, bool) {
 		p = filepath.Clean(p)
-		if holds(in(root, p)) || holds(in(real, fsutil.RealExistingPath(p))) {
-			return true
+		resolved := in(real, fsutil.RealExistingPath(p))
+		if written := in(root, p); holds(written) {
+			fi, err := os.Lstat(p)
+			if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+				return []string{written}, true
+			}
+			if resolved == "" {
+				return nil, false
+			}
+			return []string{written, resolved}, true
 		}
-		return false
+		if holds(resolved) {
+			return []string{resolved}, true
+		}
+		return nil, false
 	}
+}
+
+// standsAsTip names each of at, repository-relative paths the hold read
+// again excused a difference at (changedOutside), that does not stand as the
+// checkout's HEAD, the tip the boundary moved to, holds it: a tracked path
+// at or under it that the judge's own status read (ffReadStatus: as stored,
+// every content filter blanked, made after the hashing) lists as changed or
+// whose index entry that status passes over (marked assume-unchanged or
+// skip-worktree, ffReadIndexed's tags), or a path HEAD tracks nothing at or
+// under that stands in the working tree. A
+// difference the range accounts for by its path is taken only with the
+// tip's own bytes there.
+func standsAsTip(repoRoot string, at []string) ([]string, error) {
+	if len(at) == 0 {
+		return nil, nil
+	}
+	entries, large, err := ffReadStatus(repoRoot)
+	if err == nil && large {
+		err = errors.New("the checkout's changes are past the bound the drive reads them to")
+	}
+	if err != nil {
+		return nil, err
+	}
+	tags, err := ffReadIndexed(repoRoot, at)
+	if err != nil {
+		return nil, err
+	}
+	under := func(p, rel string) bool { return p == rel || strings.HasPrefix(p, rel+"/") }
+	var named []string
+	for _, rel := range at {
+		if slices.ContainsFunc(entries, func(e gitutil.StatusEntry) bool { return under(strings.TrimSuffix(e.Path, "/"), rel) }) {
+			named = append(named, rel+" (not as the tip holds it)")
+			continue
+		}
+		tracked, passedOver := false, false
+		for p, tag := range tags {
+			if under(p, rel) {
+				tracked = true
+				passedOver = passedOver || tag == "S" || (len(tag) == 1 && tag[0] >= 'a' && tag[0] <= 'z')
+			}
+		}
+		if passedOver {
+			named = append(named, rel+" (not as the tip holds it)")
+			continue
+		}
+		if tracked {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(repoRoot, filepath.FromSlash(rel))); err == nil {
+			named = append(named, rel+" (not the tip's)")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return nameChanges(repoRoot, named), nil
 }
 
 // laneChanged names, sorted by nothing (changed sorts), each key of
@@ -1808,11 +1910,16 @@ func heldChangedRefusal(names []string) error {
 // ask (spc-2611251808377435, step 5): the hold read again under was's salt
 // (readRemoteIdentityUnder), which may differ from was only in what the range
 // from from to the tip changed (changedOutside; a difference elsewhere is the
-// refusal of a held value that changed, heldChangedRefusal), and the
+// refusal of a held value that changed, heldChangedRefusal), with each path
+// that accounted for a difference standing as the tip holds it (standsAsTip,
+// read after the hashing; the same refusal otherwise), and the
 // checkout's in-tree hooks proved against the same tip (proveCheckoutHooks),
 // with no second ask of origin: a tip origin has moved to since is the next
-// boundary's. A variable, so a test can stand in a reading that waits.
-var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from string) (*remoteIdentity, error) {
+// boundary's. The status standsAsTip reads is a git the drive's check is
+// asked about, and the hold that check compares with differs from the new
+// reading by the range: point has the check compare with the new reading
+// while the status runs, and the restore it returns puts the check back. A variable, so a test can stand in a reading that waits.
+var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from string, point func(*remoteIdentity) (restore func())) (*remoteIdentity, error) {
 	now, err := readRemoteIdentityUnder(repoRoot, was.salt)
 	if err != nil {
 		return nil, err
@@ -1826,13 +1933,112 @@ var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from 
 			"what the fast-forward changed cannot be read, so the hold read again cannot be shown to differ only by it: "+nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0],
 			readRemedy("start the drive again"))
 	}
-	if names := was.changedOutside(repoRoot, now, rng); len(names) > 0 {
+	names, at := was.changedOutside(repoRoot, now, rng)
+	if len(names) > 0 {
+		return nil, heldChangedRefusal(names)
+	}
+	restore := point(now)
+	names, err = standsAsTip(repoRoot, at)
+	restore()
+	if err != nil {
+		return nil, refuse(StageConfig, "", "",
+			"what stands at the paths the fast-forward changed cannot be read, so the hold read again cannot be shown to be the tip's: "+nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0],
+			readRemedy("start the drive again"))
+	}
+	if len(names) > 0 {
 		return nil, heldChangedRefusal(names)
 	}
 	if err := proveCheckoutHooks(repoRoot, now, st, ""); err != nil {
 		return nil, err
 	}
 	return now, nil
+}
+
+// rebaseParked brings the configuration fingerprint (configwatch.go) of each
+// run parked on its pull request (parkedAtLand; one a newer run of its issue
+// followed apart), which the start's fast-forward and a boundary's pass over,
+// up to that fast-forward from from to st.tip, once the hold has taken it
+// (the start's hooks proved against the tip, proveCheckoutHooks, or the
+// boundary's hold read again, boundaryHold): only the fingerprint's checkout Files entries at paths the
+// range admits (rangeAccounts) are recorded again, as they now stand, and
+// nothing else, so the run's next step is not refused over the commits the
+// drive has just proved, and is over anything else. The drive's hold, held,
+// is compared once a run's fingerprint is read again and before it is
+// written (heldBeforeGit), so what is written is what the hold proved. A run
+// with no fingerprint records one at its next step and is passed over.
+func rebaseParked(repoRoot string, held *remoteIdentity, st startTip, from string) error {
+	runs, err := Runs(repoRoot)
+	if err != nil {
+		return err
+	}
+	var parked []string
+	for i, run := range runs {
+		if !superseded(runs, i) && parkedAtLand(run) >= 0 {
+			parked = append(parked, run.RunID)
+		}
+	}
+	if len(parked) == 0 {
+		return nil
+	}
+	rng, large, err := ffReadRange(repoRoot, from, st.tip)
+	if err == nil && large {
+		err = fmt.Errorf("the range from %s to %s is past the bound the drive reads a range to", from[:12], st.tip[:12])
+	}
+	if err != nil {
+		return err
+	}
+	accounted := rangeAccounts(repoRoot, rng)
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, runID := range parked {
+		err := withLock(repoRoot, func(root *os.Root) error {
+			run, err := readStateIn(root, runID)
+			if err != nil || run.Complete() || parkedAtLand(run) < 0 {
+				return err
+			}
+			was, ok, err := readFingerprint(root, runID)
+			if err != nil || !ok {
+				return err
+			}
+			cur, err := takeFingerprint(repoRoot, laneWorktrees(repoRoot, run), was.Salt, now)
+			if err != nil {
+				return err
+			}
+			keys := slices.Collect(maps.Keys(was.Files))
+			for k := range cur.Files {
+				if _, ok := was.Files[k]; !ok {
+					keys = append(keys, k)
+				}
+			}
+			moved := false
+			for _, k := range keys {
+				a, ina := was.Files[k]
+				b, inb := cur.Files[k]
+				if ina == inb && a == b {
+					continue
+				}
+				if _, ok := accounted(k); !ok {
+					continue
+				}
+				if inb {
+					was.Files[k] = b
+				} else {
+					delete(was.Files, k)
+				}
+				moved = true
+			}
+			if !moved {
+				return nil
+			}
+			if err := heldBeforeGit(repoRoot, held); err != nil {
+				return err
+			}
+			return writeFingerprint(root, runID, was)
+		})
+		if err != nil {
+			return fmt.Errorf("run %s: %w", runID, err)
+		}
+	}
+	return nil
 }
 
 // heldBeforeGitRefusal is heldBeforeGit's refusal of a read it depends on

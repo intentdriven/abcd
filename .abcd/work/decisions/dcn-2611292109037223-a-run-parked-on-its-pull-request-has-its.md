@@ -1,0 +1,6 @@
+---
+id: dcn-2611292109037223
+slug: a-run-parked-on-its-pull-request-has-its
+date: 2026-11-29
+---
+2026-11-29 — A run parked on its pull request has its recorded configuration fingerprint brought up to the start's fast-forward and to each boundary's (rebaseParked, spc-2611251808377435 step 5): only the fingerprint's checkout Files entries at paths the range admits (rangeAccounts) are recorded again, after the hold has taken the move and is compared once more, and nothing else; a run whose fingerprint cannot be read or written is said on one line and the drive goes on. Grounds: a parked run's next step was refused over commits the drive had just proved, and a failure here leaves that run to stop at its own configuration check, the safe side, so ending every lane over it buys nothing. The status read that proves each excused path stands as the tip holds it runs with the drive's check pointed at the new reading for that read alone (pointCheck), not as one of the check's own reads, which gitutil reserves to the comparison by audit. Reverse: remove the two rebaseParked calls in terminal.go (a parked run then needs its configuration change accepted by hand), or make its error a refusal that ends the drive.
