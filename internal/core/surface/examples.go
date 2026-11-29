@@ -126,6 +126,7 @@ var examples = map[string]string{
 	"abcd history list":        "abcd history list",
 	"abcd history migrate":     "abcd history migrate",
 	"abcd history reconstruct": "abcd history reconstruct 0123abcd-session",
+	"abcd history resweep":     "abcd history resweep --dry-run",
 	"abcd history separation":  "abcd history separation",
 	"abcd history show":        "abcd history show 0123abcd-session",
 	"abcd history staged":      "abcd history staged",

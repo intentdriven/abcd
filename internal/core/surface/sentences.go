@@ -195,6 +195,8 @@ var sentences = map[string]string{
 		"Writes a missing store, and the repaired records only with --apply; refuses outside a git checkout.",
 	"abcd history reconstruct": "Render one session and its sub-agents as one artefact plus telemetry: " +
 		"Writes both files into --out; refuses an --out that is not an existing directory.",
+	"abcd history resweep": "Re-mask the home path in records abcd's local stores hold: " +
+		"Writes the rewritten files only with --apply; refuses --dry-run with --apply.",
 	"abcd history separation": "Report whether a retained transcript held both a reading and one run's ledger: " +
 		"Writes a missing store or a legacy corpus move; refuses outside a git checkout.",
 	"abcd history show": "Show one stored transcript's metadata and redacted body: " +
