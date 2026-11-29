@@ -42,6 +42,9 @@ an older binary hoping it lists: it refuses.
 ```
 
 The text is one quoted operand, the decision in the words it should be read in.
+A decision a person made is written in your own plain words, keeping its
+meaning and naming whose it was (the product thinker ruled that ...), never
+quoted.
 The verb writes `.abcd/work/decisions/dcn-<id>-<slug>.md`, whose body is
 `<date> — <text>`, and nothing else: nothing is appended anywhere, so two
 branches that each record a decision merge with nothing to reconcile. The id is

@@ -92,6 +92,38 @@ func TestQuotingDomainRecallsRecordWritingWork(t *testing.T) {
 	}
 }
 
+// TestRecordWritingPagesAskForARestatement holds the pages that tell an agent
+// how to write down a person's answer to the QUOTING rule
+// (iss-2611291032489366): each asks for the answer restated in the writer's own
+// plain words, and none still asks for the person's words kept as given, the
+// instruction the records copied.
+func TestRecordWritingPagesAskForARestatement(t *testing.T) {
+	for _, tc := range []struct {
+		page    string
+		retired []string
+	}{
+		{"commands/intent.md", []string{"<their words>", "write\ndown their answer, not a paraphrase"}},
+		{"commands/capture.md", []string{"let them choose the words", "write\ndown their answer."}},
+		{"commands/decide.md", nil},
+		{"agents/planning-interviewer.md", nil},
+	} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(tc.page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := string(data)
+		flat := strings.Join(strings.Fields(page), " ")
+		if !strings.Contains(flat, "own plain words") || !strings.Contains(flat, "never quoted") {
+			t.Errorf("%s does not ask for a person's words restated in the writer's own plain words, never quoted", tc.page)
+		}
+		for _, r := range tc.retired {
+			if strings.Contains(page, r) {
+				t.Errorf("%s still asks for a person's words kept as given: %q", tc.page, r)
+			}
+		}
+	}
+}
+
 // TestQuotingDomainIgnoresOtherWork holds recall to record-writing work: a
 // prompt that writes no record and no outbound text recalls nothing of it.
 func TestQuotingDomainIgnoresOtherWork(t *testing.T) {

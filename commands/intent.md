@@ -274,8 +274,10 @@ somebody can later find wrong. abcd refuses only the degenerate texts — empty,
 too short, or the vocabulary word repeated back — and text the site cannot
 render, such as an unclosed backtick, an image or raw HTML, because the entry is
 append-only and the record must still build; it cannot tell a conjecture from a
-restatement. That part is yours: put the question to the product thinker and write
-down their answer, not a paraphrase of the route taken. A hand-typed bullet is
+restatement. That part is yours: put the question to the product thinker and
+record what they expect, restated in your own plain words and named as theirs
+(the product thinker expects ...), never quoted, and never replaced by a
+description of the route taken. A hand-typed bullet is
 held to the same floor: `- pursued: yes` is not an entry, and the gate reports
 the record as carrying none.
 
@@ -439,7 +441,8 @@ checks; the judgement is yours, as the host.
    planning is stamped by re-running `abcd intent plan <itd-N>`.
 7. **Grounds (required at the gate):** ask why this is being pursued NOW —
    the expectation, and what would show it wrong. Record the human's answer
-   with `abcd intent ready <itd-N> --grounds "pursued: <their words>"`. A
+   with `abcd intent ready <itd-N> --grounds "pursued: <their answer>"`,
+   written in your own plain words and named as theirs, never quoted. A
    conjecture that is being left for later is `deferred:`; one being turned
    down is `declined:`. Never write the restated decision; if the honest
    answer is "it is next in the queue", say so to the human and ask what they
