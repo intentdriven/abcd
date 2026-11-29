@@ -107,6 +107,8 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a label, a colon and a quoted value", `status: "Ready"`, false},
 		{"a persona, a colon and a quote", `Iris, a product thinker: "the board is lovely"`, false},
 		{"a role before a quoted label with a hyphen", `the user-facing "Ready" label`, false},
+		{"a role asked by a hook in brackets", `The hook asks the person ("Allow this push?") and waits.`, false},
+		{"a role shown a prompt in brackets", `The board shows the product thinker ("Ready to ship") first.`, false},
 		{"a role shown an interface's words in brackets", `the summary leaves the commit to the person ('Commit README.md.')`, false},
 		{"the role's replies restated", `The product thinker's replies are restated below, with no quotation.`, false},
 	} {

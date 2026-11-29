@@ -142,12 +142,13 @@ var (
 
 	// personRoleLabel is a role used as a label, then a colon, an opening
 	// bracket or a dash, then a quotation: (maintainer: "..."), PT — '...'.
-	// The caller leaves two roles clear: one after a or an, a persona's
-	// description (Iris, a product thinker: "..."), and one after to, a role
-	// shown something rather than speaking (the summary leaves the commit to
-	// the person, then the summary's own words in brackets).
+	// The caller leaves two kinds of role clear: one after a or an, a
+	// persona's description (Iris, a product thinker: "..."), and one after
+	// to or a verb of asking or showing, a role shown something rather than
+	// speaking (the summary leaves the commit to the person, or the hook asks
+	// the person, then the words shown in brackets).
 	personRoleLabel   = regexp.MustCompile(`(` + personRoleWideCore + `)\b\s{0,16}(?:[:(\[—–]|-{1,2})[\s*_]{0,16}` + personBareOpens)
-	personNotSpeaking = regexp.MustCompile(`(?i)\b(?:an?|to)\s{1,16}$`)
+	personNotSpeaking = regexp.MustCompile(`(?i)\b(?:an?|to|asks?|asked|shows?|showed|shown|prompts?|prompted|tells?|told)\s{1,16}$`)
 
 	// personReplies is a role's replies or answers and then the tail: The
 	// product thinker's replies: "yes", "later". personRepliesEnd is a line

@@ -131,7 +131,8 @@ a character that is not a space:
 - a role used as a label, then a colon, an opening bracket or a dash, then a
   quotation, the roles here also taking the human and the user, and the
   product thinker, the technical facilitator and the retired title without
-  their article (a role after a or an, a persona, or after to, a role shown
+  their article (a role after a or an, a persona, or after to or a verb of
+  asking or showing such as asks, shows, prompts or tells, a role shown
   something, is left clear);
 - a role's replies or answers (the role's replies, answers from the role),
   then quoted items, on the same line or as the list items under a line that
