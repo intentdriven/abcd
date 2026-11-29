@@ -130,7 +130,7 @@ _Proposed by the facilitator on filing (2026-10-03) from the product thinker's r
 
 ## Audit Notes
 
-Press release reworded 2026-10-04 under the product thinker's answer "Use the reworded text" (asked because the fidelity audit made this press release the site's front-page hero, and the site gate refuses a page naming a specific agent tool): "for Claude Code or for any other tool" became "for any tool", and "an older Claude Code" became "an older version of your agent tool"; every other word is as confirmed at the planning interview. The superseded filing-time wording moved out of the press release to its own section, unchanged.
+Press release reworded 2026-10-04 under the product thinker's answer taking the reworded text (asked because the fidelity audit made this press release the site's front-page hero, and the site gate refuses a page naming a specific agent tool): "for Claude Code or for any other tool" became "for any tool", and "an older Claude Code" became "an older version of your agent tool"; every other word is as confirmed at the planning interview. The superseded filing-time wording moved out of the press release to its own section, unchanged.
 
 A8 is evidenced so far by a scripted receipt (step 1: `claude -p` at the branch tip, dated, Claude Code version named, canary answered); the receipt from a person's own fresh session that the spec's Approach requires was requested on 2026-10-04 and is outstanding.
 
