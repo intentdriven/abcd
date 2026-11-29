@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -21,7 +23,7 @@ import (
 
 // previewStoreDirs are the receipt stores, the one thing a dry run writes. A
 // snapshot of the tree a dry run must leave as it was leaves them out.
-var previewStoreDirs = []string{".abcd/.work.local/dry-runs", ".abcd.noindex/dry-runs"}
+var previewStoreDirs = []string{receipt.LocalRelDir, abcdhome.Rel(receipt.HomeLeaf)}
 
 // previewSnapshot reads every file and directory under each root, keyed by its
 // path, with .git and the receipt stores left out.
@@ -429,7 +431,7 @@ func TestSpecCloseAndHistoryDiscardAreGatedToo(t *testing.T) {
 		wantDryRunRefusal(t, `no dry run`, "history", "discard", "--root-sha", goneSHA, name, "--yes")
 		previewJSON(t, "history", "discard", "--root-sha", goneSHA, name)
 		// A verb that acts on no checkout keeps its receipt in abcd's home.
-		if n := len(previewReceipts(t, filepath.Join(home, ".abcd.noindex", "dry-runs"))); n != 1 {
+		if n := len(previewReceipts(t, abcdhome.Path(home, receipt.HomeLeaf))); n != 1 {
 			t.Fatalf("the --root-sha dry run left %d receipts in abcd's home, want 1", n)
 		}
 		if code, out := previewRealRun(t, "history", "discard", "--root-sha", goneSHA, name, "--yes", "--json"); code != 0 {

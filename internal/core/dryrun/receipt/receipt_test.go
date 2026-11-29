@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 )
 
@@ -96,7 +97,7 @@ func TestTheHomeStoreKeepsItsReceiptsInAbcdsHome(t *testing.T) {
 	if _, err := Record(s, call, Observe("", nil)); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := filepath.Glob(filepath.Join(home, ".abcd.noindex", HomeLeaf, "*.json"))
+	got, _ := filepath.Glob(filepath.Join(abcdhome.Path(home, HomeLeaf), "*.json"))
 	if len(got) != 1 {
 		t.Fatalf("the home store holds %v, want one receipt", got)
 	}
@@ -127,7 +128,7 @@ func TestAnInProcessCallerPassesTheGateRatherThanAroundIt(t *testing.T) {
 	if err := Previewed(s, call, func() State { return Observe("", targets) }); err != nil {
 		t.Fatalf("a call whose state held was refused: %v", err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(home, ".abcd.noindex", HomeLeaf, "*.json")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(abcdhome.Path(home, HomeLeaf), "*.json")); len(left) != 0 {
 		t.Errorf("the gate left %v behind, want its receipt consumed", left)
 	}
 	reads := 0
