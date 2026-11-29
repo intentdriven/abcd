@@ -141,6 +141,13 @@ func TestRecordPromptKeepsNoArgument(t *testing.T) {
 		{"sudo with a flag", "sudo -u " + password + " psql", "sudo …"},
 		{"command prefix", "command git push origin main", "git push origin …"},
 		{"no plain program", `"$(cat ` + password + `)" run`, "…"},
+		{"echo", "echo hunter2", "echo …"},
+		{"printf", "printf x", "printf …"},
+		{"redis auth", "redis-cli AUTH pass", "redis-cli AUTH …"},
+		{"mysqladmin password", "mysqladmin password new", "mysqladmin password …"},
+		{"openssl passwd", "openssl passwd pass", "openssl passwd …"},
+		{"credential word first", "vault login s3cr3t", "vault login …"},
+		{"credential program", "passwd alice", "passwd …"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st, root, _ := promptStore(t)
@@ -168,10 +175,10 @@ func TestRecordPromptKeepsNoArgument(t *testing.T) {
 func TestRecordPromptSealsATokenAmongTheKeptWords(t *testing.T) {
 	st, root, _ := promptStore(t)
 	ghToken := "ghp_" + strings.Repeat("A1", 18)
-	mustRecord(t, st, root, Prompt{Tool: "Bash", Summary: "echo " + ghToken,
+	mustRecord(t, st, root, Prompt{Tool: "Bash", Summary: "git clone " + ghToken,
 		Reason: PromptReasonAway, Outcome: PromptRefused}, time.Now())
 	s := mustPrompts(t, st)[0].Summary
-	if strings.Contains(s, ghToken) || strings.Contains(s, "A1A1A1") || !strings.HasPrefix(s, "echo ") {
+	if strings.Contains(s, ghToken) || strings.Contains(s, "A1A1A1") || !strings.HasPrefix(s, "git clone ") {
 		t.Errorf("summary %q keeps the token or lost the program", s)
 	}
 }

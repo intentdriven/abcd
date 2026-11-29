@@ -98,6 +98,17 @@ var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // commandPrefixes run the command that follows them.
 var commandPrefixes = map[string]bool{"env": true, "sudo": true, "command": true}
 
+// dataCommands are programs whose every following word is data they print: a
+// command's summary keeps the program alone.
+var dataCommands = map[string]bool{"echo": true, "printf": true, "print": true, "yes": true}
+
+// credentialWords name a credential, compared lower-cased: a command's
+// summary keeps no word after one.
+var credentialWords = map[string]bool{
+	"auth": true, "pass": true, "passwd": true, "password": true,
+	"token": true, "secret": true, "key": true, "login": true,
+}
+
 // commandSummary is the summary kept of a refused shell command: no argument,
 // only the program and its sub-command words. Leading NAME=value assignments
 // are skipped, and so is an env, sudo or command prefix followed by a word
@@ -139,7 +150,9 @@ func commandSummary(repoRoot, text string) string {
 		if commandWord.MatchString(prog) {
 			kept = append(kept, prog)
 			for _, w := range words[i+1:] {
-				if len(kept) > maxCommandWords || !commandWord.MatchString(w) {
+				last := kept[len(kept)-1]
+				if len(kept) > maxCommandWords || dataCommands[prog] ||
+					credentialWords[strings.ToLower(last)] || !commandWord.MatchString(w) {
 					break
 				}
 				kept = append(kept, w)
