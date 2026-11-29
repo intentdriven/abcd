@@ -565,6 +565,12 @@ func swappedLevel(parent *os.Root, part, shown string, err error) error {
 	if errors.Is(err, ErrHomeScopeSwapped) {
 		return &os.PathError{Op: "openhomescope", Path: shown, Err: err}
 	}
+	// A failed open names the level as the walk names every level, in tilde
+	// form, keeping the error it wraps.
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return &os.PathError{Op: "openhomescope", Path: shown, Err: pe.Err}
+	}
 	return err
 }
 
@@ -784,7 +790,7 @@ func homeDeclarationLookup(home, rel string, limit int64, target string, fold, t
 	case DeclarationAbsent:
 		return nil, false, ""
 	case DeclarationBehindSymlink, DeclarationDirectoryExposed:
-		return nil, false, termsafe.Sanitize(err.Error())
+		return nil, false, termsafe.Sanitize(RedactHomeAt(err.Error(), home))
 	case DeclarationNotRegular:
 		return nil, false, "it is not a regular file"
 	case DeclarationWritableByOthers:
@@ -792,7 +798,9 @@ func homeDeclarationLookup(home, rel string, limit int64, target string, fold, t
 	case DeclarationForeignOwner:
 		return nil, false, "it is not owned by this session's uid"
 	default:
-		return nil, false, "it could not be read (" + termsafe.Sanitize(err.Error()) + ")"
+		// The reason names the home in tilde form, whatever path the read's
+		// own error carried.
+		return nil, false, "it could not be read (" + termsafe.Sanitize(RedactHomeAt(err.Error(), home)) + ")"
 	}
 	want := []string{FoldPath(filepath.Clean(target), fold), FoldPath(resolveOrClean(target), fold)}
 	for _, line := range strings.Split(string(raw), "\n") {
