@@ -85,13 +85,13 @@ func TestHomeScopeNamesALevelSwappedForAFileInTildeForm(t *testing.T) {
 // path, whatever the read's own error carried.
 func TestHomeDeclarationNoteNamesNoHome(t *testing.T) {
 	home := t.TempDir()
-	dir := filepath.Join(home, ".abcd")
+	dir := filepath.Join(home, "conf")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writeDeclaration(t, dir, "roots", "/real\n")
 	swapLevelForFileOnce(t, dir)
-	declared, ignored := HomeDeclarationNames(home, ".abcd/roots", 1<<16, "/real", false)
+	declared, ignored := HomeDeclarationNames(home, "conf/roots", 1<<16, "/real", false)
 	if declared || ignored == "" {
 		t.Fatalf("a declaration behind a swapped level is not honoured, and says why: declared=%v ignored=%q", declared, ignored)
 	}
