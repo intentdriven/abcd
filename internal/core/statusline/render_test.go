@@ -912,16 +912,25 @@ func TestEachHiddenElementShowsFromALayer(t *testing.T) {
 // TestHostileLayersLeaveTheRowClean: with each hostile string set in both
 // config.json files, the coloured row carries no escape but abcd's own SGR, no
 // OSC at all, no other C0 or C1 byte and no hidden rune, and its plain form
-// none of them.
+// none of them. The strings sit in words alone, the text the row draws: a
+// hostile stage is also an unknown one, which the structural check refuses
+// with the whole layer, so a stage here would keep the words from ever
+// reaching the row and the test could not fail (TestHostileTableTextIsRefused
+// covers stages).
 func TestHostileLayersLeaveTheRowClean(t *testing.T) {
 	for name, s := range hostileText {
 		doc := statuslineDoc(t, map[string]any{"elements": map[string]any{
 			"context": map[string]any{"words": map[string]any{"label": s}},
 			"usage":   map[string]any{"words": map[string]any{"label": s}},
-			"model":   map[string]any{"words": map[string]any{"fast": s}, "stages": []string{s}},
+			"model":   map[string]any{"words": map[string]any{"fast": s}},
 		}})
 		root, home := tableLayers(t, doc, doc)
-		tab, _ := loadTable(context.Background(), root, home)
+		tab, notes := loadTable(context.Background(), root, home)
+		for _, n := range notes {
+			if strings.Contains(n, "IGNORED") {
+				t.Fatalf("%s: the whole layer was left out, so its words never reached the row: %q", name, n)
+			}
+		}
 		in := approvedInput(t)
 		in.Payload.Fast = true
 		in.Table = tab
