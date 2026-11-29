@@ -2569,9 +2569,13 @@ It never grants a prompt, and in every other session it says nothing, so the
 host's prompt shows as usual. Each prompt it refuses, and each one the
 `Notification` hook finds waiting, is appended to `prompts.json` in the away
 store's folder for the repository, under that store's lock and checks: when,
-the session, the tool, a summary (of a refused command, only the program and
-sub-command words are kept; of a waiting prompt, the notification's message,
-the home redacted, sanitised, cut to 160 bytes), why nobody was there, and
+the session, the tool, a summary (of a refused command, the program and up to
+two plain words after it, none after `echo`, `printf`, `print` or `yes` or
+after a word naming a credential, a leading `env`, `sudo` or `command` skipped
+only when no flag follows it, and `(and more)` for an `&&`, `;` or `|` on the
+first line, inside quotes or not, as the mode surface describes; of a waiting
+prompt, the notification's message, the home redacted, sanitised, cut to 160
+bytes), why nobody was there, and
 whether it was refused or left waiting. The newest 50 within seven days are
 kept, and bare `abcd mode` lists those of the last day, newest first.
 

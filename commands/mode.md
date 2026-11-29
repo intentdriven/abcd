@@ -39,8 +39,7 @@ record holding, `away` is absent and the plain form prints the state alone.
 When the host's approval prompts met nobody at the terminal in the last 24
 hours (below), the JSON also carries `prompts`, newest first, each with `at`,
 `session`, `tool` (absent when the host did not say), `summary` (for a refused
-command, only the program and sub-command words are kept, with `…` when anything
-was left out and `(and more)` when the line chains further commands; for a
+command, the program and up to two plain words after it, as below; for a
 waiting prompt, the host's message, the home shown as `~`, cut to 160 bytes),
 `reason` (`away`, or `unattended` for a build or drain running) and `outcome`
 (`refused`: abcd refused it and the agent went on; `waiting`: the host showed it
@@ -213,11 +212,29 @@ while the person is away or a build or drain runs, and each prompt the host
 still shows then (its `permission_prompt` notification, for a prompt no hook
 can answer), is appended to
 `~/.abcd.noindex/away/<root-sha>/prompts.json`, beside the away record and under
-its lock: when, the session, the tool, a short summary (of a refused command,
-only the program and sub-command words are kept; of a waiting prompt, the
-host's message), why nobody was there, and `refused` or `waiting`. The newest
-50 within seven days are kept. Bare `abcd mode` lists those of the last 24 hours (above).
-abcd does not see a waiting prompt being answered, so it stays listed as
+its lock: when, the session, the tool, a short summary, why nobody was there,
+and `refused` or `waiting`. The newest 50 within seven days are kept.
+
+Of a refused command, the summary keeps the program and up to two plain words
+after it, nothing else:
+
+- Leading `NAME=value` assignments are skipped, and so is an `env`, `sudo` or
+  `command` prefix, but only when no flag follows it (`sudo -u x psql` keeps
+  `sudo`).
+- The program is kept as its base name. The words after it are kept while each
+  is a plain word (a letter, then letters, digits, `.`, `_` or `-`; never a
+  flag), the first that is not ending them.
+- No word is kept after `echo`, `printf`, `print` or `yes`, whose words are
+  data, nor after a word that names a credential (`auth`, `pass`, `passwd`,
+  `password`, `token`, `secret`, `key` or `login`, in any case): `redis-cli
+  AUTH pass` keeps `redis-cli AUTH`.
+- `…` marks anything left out. The command ends at the first `&&`, `;` or `|`
+  on its first line, and `(and more)` marks a line holding one. The split does
+  not read quotes, so a separator inside quotes, such as `grep -E 'foo|bar'`,
+  also ends the command and shows `(and more)`.
+
+Of a waiting prompt, the summary is the host's message. Bare `abcd mode` lists
+the prompts of the last 24 hours (above). abcd does not see a waiting prompt being answered, so it stays listed as
 waiting. Every such notification is recorded, so a prompt the hook refused may
 also appear as waiting if the host announces it.
 

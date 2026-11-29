@@ -109,18 +109,21 @@ var credentialWords = map[string]bool{
 	"token": true, "secret": true, "key": true, "login": true,
 }
 
-// commandSummary is the summary kept of a refused shell command: no argument,
-// only the program and its sub-command words. Leading NAME=value assignments
-// are skipped, and so is an env, sudo or command prefix followed by a word
-// that is not a flag. The program is taken as its base name, then up to
-// maxCommandWords following words, while each is a commandWord; the first
-// that is not ends it. The command is the first line up to its first "&&",
-// ";" or "|". The words kept go through the repository's redactor,
-// scanner.RedactRefusal, for the checkout at repoRoot, which seals a token
-// shaped as a plain word and describes the words rather than keep them when
-// it cannot vouch for them. " …" follows when any word of the command was
-// left out or more lines follow, and " (and more)" when the first line
-// chains further commands with "&&", ";" or "|".
+// commandSummary is the summary kept of a refused shell command: the program
+// and up to maxCommandWords plain words after it, nothing else. Leading
+// NAME=value assignments are skipped, and so is an env, sudo or command
+// prefix, but only when no flag follows it (otherwise the prefix is kept as
+// the program). The program is taken as its base name. The words after it
+// are kept while each is a commandWord, the first that is not ending them;
+// none is kept after a dataCommands program, and none after a word in
+// credentialWords. The command is the first line up to its first "&&", ";"
+// or "|"; the split does not read quotes, so a separator inside quotes, as in
+// grep -E 'foo|bar', ends it too. The words kept go through the repository's
+// redactor, scanner.RedactRefusal, for the checkout at repoRoot, which seals
+// a token shaped as a plain word and describes the words rather than keep
+// them when it cannot vouch for them. " …" follows when any word of the
+// command was left out or more lines follow, and " (and more)" when the
+// first line holds "&&", ";" or "|", inside quotes or not.
 func commandSummary(repoRoot, text string) string {
 	line, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	end := len(line)

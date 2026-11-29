@@ -160,13 +160,20 @@ or drain runs, the host's approval prompts have nobody to answer them
 each one the host still shows (its `permission_prompt` notification, which the
 `Notification` hook reads), is appended to a list beside the record, under the
 same lock and checks: when, the session, the tool, a summary, why nobody was
-there, and whether it was refused or left waiting. Of a refused command, only
-the program and sub-command words are kept: leading `NAME=value` assignments
-and an `env`, `sudo` or `command` prefix are skipped, the program is kept as
-its base name, then up to two following words while each is a plain word (a
-letter, then letters, digits, `.`, `_` or `-`), never a flag; `…` marks
-anything left out and `(and more)` a line that chains further commands with
-`&&`, `;` or `|`. The words kept still pass the repository's redactor. Of a
+there, and whether it was refused or left waiting. Of a refused command, the
+program and up to two plain words after it are kept, nothing else. Leading
+`NAME=value` assignments are skipped, and so is an `env`, `sudo` or `command`
+prefix, but only when no flag follows it (`sudo -u x psql` keeps `sudo`). The
+program is kept as its base name. The words after it are kept while each is a
+plain word (a letter, then letters, digits, `.`, `_` or `-`; never a flag), the
+first that is not ending them. No word is kept after `echo`, `printf`, `print`
+or `yes`, whose words are data, nor after a word that names a credential
+(`auth`, `pass`, `passwd`, `password`, `token`, `secret`, `key` or `login`, in
+any case), so `redis-cli AUTH pass` keeps `redis-cli AUTH`. `…` marks anything
+left out. The command ends at the first `&&`, `;` or `|` on its first line,
+and `(and more)` marks a line holding one; the split does not read quotes, so a
+separator inside quotes, such as `grep -E 'foo|bar'`, also ends the command and
+shows `(and more)`. The words kept still pass the repository's redactor. Of a
 waiting prompt, the host's message is kept, which names the tool and not the
 command, with the home shown as `~` and cut to 160 bytes. The
 newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
