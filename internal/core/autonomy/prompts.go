@@ -81,11 +81,11 @@ type promptList struct {
 	Prompts       []Prompt `json:"prompts"`
 }
 
-// PromptSummary is the summary kept of text: its first line only, with the
+// promptSummary is the summary kept of text: its first line only, with the
 // home directories named replaced by "~", credentials in a URL taken out,
 // control bytes masked, whitespace collapsed, and capped at MaxPromptSummary
 // bytes on a rune boundary, ending in "…" when anything was left out.
-func PromptSummary(text string, homes ...string) string {
+func promptSummary(text string, homes ...string) string {
 	first, rest, multi := strings.Cut(strings.TrimSpace(text), "\n")
 	cut := multi && strings.TrimSpace(rest) != ""
 	first = gitutil.ScrubURLCredentials(fsutil.RedactHomeAt(first, homes...))
@@ -129,7 +129,7 @@ func (s Store) readPrompts() (promptList, error) {
 }
 
 // RecordPrompt appends p at now under the store's lock, keeping the summary
-// only as PromptSummary makes it (the store's home redacted) and a session id
+// only as promptSummary makes it (the store's home redacted) and a session id
 // only when ValidSessionID passes it. Entries past PromptKeep, and the oldest
 // past MaxPrompts, are dropped. An outcome or reason outside the closed words
 // is ErrPromptField, with nothing written.
@@ -143,7 +143,7 @@ func (s Store) RecordPrompt(p Prompt, now time.Time) error {
 		p.Session = ""
 	}
 	p.Tool, _ = capLine(termsafe.SanitizeLine(p.Tool), maxPromptTool)
-	p.Summary = PromptSummary(p.Summary, s.home)
+	p.Summary = promptSummary(p.Summary, s.home)
 	return s.WithLock(func() error {
 		l, err := s.readPrompts()
 		if err != nil {
