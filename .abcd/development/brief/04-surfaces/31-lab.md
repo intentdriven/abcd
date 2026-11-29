@@ -180,8 +180,8 @@ review reads, is not seeded, and says why; each seed is recorded as it is
 proved, so a draw cut short resumes from them, and a report with no seeded
 copy says recall on seeded defects was not measured.
 
-A run's runner judge cells are answered by `abcd lab matrix launch`, once the
-run's copies are launched, by a launch of the whole run (dcn-2611282336456355).
+A run's runner judge cells are answered by a launch of the whole run, once its
+copies are launched (dcn-2611282336456355).
 A runner reviewer answers each request of a drawn review, a runner matcher a
 check's matcher request, and a runner proposer a check's packet once the
 person's verdicts are locked, each in the runners' cell mode, one at a time.
@@ -285,8 +285,8 @@ and the version number itself still tell two models apart, a host builder is
 compared by the model its copies were served, and the plan's judges note asks the person to check the
 routes shown, since a name read this way can still miss one model sold under
 two names.
-One on a runner route is answered by its own runner when `abcd lab matrix
-launch` asks it, and the host never answers for it: the plan's judges line says
+One on a runner route is answered by its own runner when the run's launch
+asks it, and the host never answers for it: the plan's judges line says
 so, and until it answers the judging stops at that cell's stage saying so. Nothing of a check is filed or
 written where the release gates read. A code task may name its hidden tests, a
 folder outside the checkout, and the command that runs them; the printed plan
