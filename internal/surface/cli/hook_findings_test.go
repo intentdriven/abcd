@@ -477,3 +477,22 @@ func TestAnAnswerNamingASettledHandleMakesNoEntry(t *testing.T) {
 		t.Fatalf("a line naming a settled handle, outside a chain: %+v", left)
 	}
 }
+
+// TestAWordsEntryDoesNotHoldASessionThePersonIsTalkingTo: the away record
+// holds, but the person typed a prompt in this session two minutes ago, so
+// it reads as present: an entry the words alone made is put and counted, and
+// holds nothing.
+func TestAWordsEntryDoesNotHoldASessionThePersonIsTalkingTo(t *testing.T) {
+	root := findingsCheckout(t)
+	setAwayAt(t, root, stopTestNow.Add(-30*time.Minute), false)
+	if err := autonomy.SaveSession(root, "v1", autonomy.SessionState{SchemaVersion: autonomy.SchemaVersion, PersonPromptAt: stopTestNow.Add(-2 * time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	out, so, _ := runStop(t, stopHookPayload(t, "v1", root, false, "The lint failure is pre-existing."))
+	if es := sessionOpen(t, root, "v1"); len(es) != 1 || !es[0].Words {
+		t.Fatalf("the words entry as stored: %+v", es)
+	}
+	if out.Decision == "block" || !strings.Contains(out.SystemMessage, "1 finding this session put") {
+		t.Fatalf("a words entry, the person talking to the session: %s", so)
+	}
+}

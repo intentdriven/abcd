@@ -48,18 +48,19 @@ var stopClock = func() (time.Time, *time.Location) { return time.Now(), nil }
 
 // stopReadBudget bounds the owed read, counted from the hook's start (the
 // checkout's root and root commit included), its forge listing's own
-// ten-second deadline inside it. Judging, the session's state and at most a
-// few store writes under their two-second lock follow, so the hook ends
-// within about 20 seconds, well inside the host's 30-second timeout. A read
+// ten-second deadline inside it, and moved out by the time the session's
+// state and the findings part took before it. Judging and at most a few
+// store writes under their two-second lock follow, so the hook ends within
+// about 20 seconds, well inside the host's 30-second timeout. A read
 // the budget cuts short is incomplete, and the stop is allowed, naming what
 // was not read (spc-2610180914469489, "Diff review round 1", major 6).
 //
 // A var only so a test can spend it.
 var stopReadBudget = 14 * time.Second
 
-// stopStateBudget bounds the away session's state read, the one git call it
-// makes (the tracked check) included, which follows the owed read and so
-// starts once stopReadBudget may already be spent.
+// stopStateBudget bounds the session's state read, the one git call it makes
+// (the tracked check) included, which comes before the findings part and the
+// owed read; the owed read's deadline is moved out by the time it took.
 var stopStateBudget = 2 * time.Second
 
 // stopBlockCapEnv names the host's setting that raises its continuation cap.
@@ -249,11 +250,34 @@ nothing.`,
 				SessionCrons: p.SessionCrons, BackgroundTasks: p.BackgroundTasks, Cap: stopBlockCap(cmd.ErrOrStderr()),
 				Location: loc,
 			}
+			// The session's state is read first, under a short bound of its
+			// own: the findings part needs it to know whether the person is
+			// talking to this session. It is read while present too, so the
+			// stop keeps the session's wakes for the prompt hook
+			// (iss-2611260602137306); a present state that cannot be read is
+			// named by the checklist's read below and left as it is, and an
+			// away one allows the stop once the owed read has run.
+			began := time.Now()
+			var prev autonomy.SessionState
+			var stateErr error
+			stateRead := false
+			if autonomy.ValidSessionID(p.SessionID) {
+				sctx, scancel := context.WithTimeout(context.Background(), stopStateBudget)
+				prev, stateErr = autonomy.LoadSession(sctx, copyRoot, p.SessionID)
+				scancel()
+				stateRead = stateErr == nil
+				if !stateRead {
+					prev = autonomy.SessionState{}
+				}
+			}
+			// A session the person is talking to reads as present, inside the
+			// conversation window (iss-2611260602137306), for the list's hold
+			// as for the checklist: an entry the words alone made holds it not.
+			awayNow := away && awayErr == nil && !prev.Conversing(rec, now)
 			// The closing text is read and the list's hold judged as soon as
 			// the session's copy is known, before the owed read, whose budget
-			// is moved out by the time this took.
-			began := time.Now()
-			judged := stopFindings(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: away && awayErr == nil})
+			// is moved out by the time the state's read and this took.
+			judged := stopFindings(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: awayNow})
 			fh = &judged
 			if dl, ok := ctx.Deadline(); ok {
 				var later context.CancelFunc
@@ -273,34 +297,13 @@ nothing.`,
 				stopKeepWakes(copyRoot, p, now)
 				return allow("owed work could not be read (%s)", fsutil.RedactHome(err.Error()))
 			}
-			// The state is read after the owed read's budget, as
-			// stopReadBudget counts it, under a short bound of its own. It is
-			// read while present too, so the stop keeps the session's wakes
-			// for the prompt hook (iss-2611260602137306); a present state that
-			// cannot be read is named by the checklist's read below and left
-			// as it is.
-			var prev autonomy.SessionState
-			stateRead := false
-			if autonomy.ValidSessionID(p.SessionID) {
-				sctx, scancel := context.WithTimeout(context.Background(), stopStateBudget)
-				prev, err = autonomy.LoadSession(sctx, copyRoot, p.SessionID)
-				scancel()
-				if err != nil && away {
-					return allow("the session's state could not be read (%s)", fsutil.RedactHome(err.Error()))
-				}
-				stateRead = err == nil
-				if !stateRead {
-					prev = autonomy.SessionState{}
-				}
+			if stateErr != nil && away {
+				return allow("the session's state could not be read (%s)", fsutil.RedactHome(stateErr.Error()))
 			}
 			v := autonomy.Judge(rec, owed, in, prev, now)
 			if !stateRead {
 				v.Save = false
 			}
-			// A session the person is talking to reads as present for the
-			// checklist too, inside the conversation window
-			// (iss-2611260602137306).
-			awayNow := away && !prev.Conversing(rec, now)
 			v = stopChecklistBehind(ctx, cmd, copyRoot, p.SessionID, owed, in, prev, stateRead, v, awayNow)
 			// The list's hold joins the away check's answer as one, and
 			// counts toward the same cap; no other hold changes.
