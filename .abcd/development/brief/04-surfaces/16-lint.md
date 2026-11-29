@@ -109,8 +109,9 @@ rule: no record and no commit message carries what a person said as a quotation
 joined, so a quote wrapped over lines is judged whole, and a paragraph longer
 than 64 KiB is judged in overlapping windows. A `person:quotation` finding,
 exit 1 at the line the quotation opens on, is any of six shapes, the role
-being the product thinker, the technical facilitator, the person or the
-maintainer (or PT, TF), and a quotation opening with a double quotation mark,
+being the product thinker, the technical facilitator, the person, the
+retired one-word title for either role (older records still use it) or PT or
+TF, and a quotation opening with a double quotation mark,
 or a single one after a space or punctuation:
 
 - the role and, in the same sentence and within 80 characters, a quoting word

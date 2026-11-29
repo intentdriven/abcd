@@ -67,7 +67,8 @@ The sub-verb judges a single artefact rather than the repo: a commit message, a
 pull-request body, an issue, a comment, a release note. It applies abcd's
 outbound policy — never a live agent-session URL, never a tool's own attribution
 footer — and refuses a quotation of a person: the product thinker, the
-technical facilitator, the person or the maintainer (or PT, TF) given a
+technical facilitator, the person, the retired one-word title for either role
+that older records still use, or PT or TF, given a
 quoting word and then a quotation, opened by a double quotation mark or by a
 single one after a space or punctuation. The text is judged a paragraph at a
 time, its lines joined, so a quote wrapped over lines counts, and a long
