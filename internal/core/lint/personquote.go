@@ -47,22 +47,42 @@ const personRole = `(?:\b(?i:the\s+(?:product\s+thinker|technical\s+facilitator|
 // something anyone said.
 const personMarker = `\b(?i:said|wrote|asked|ruled|replied|answered|put\s+it|verbatim|word[\s-]+for[\s-]+word|in\s+(?:their|his|her)\s+(?:own\s+)?words)\b`
 
+// personClearMarker is a marker that says outright the words are kept as
+// given: verbatim, word for word, in their own words, as given. Unlike a verb
+// of saying it reads as nothing but a quotation, so the role may stand
+// anywhere earlier on the line.
+const personClearMarker = `\b(?i:verbatim|word[\s-]+for[\s-]+word|in\s+(?:their|his|her)\s+(?:own\s+)?words|as\s+given)\b`
+
 // personQuoted is a quoted span, straight or curly.
 const personQuoted = `["\x{201C}][^"\x{201C}\x{201D}\n]+["\x{201D}]`
 
-var (
-	// personQuoteForward is the role, then within the same sentence a quoting
-	// word, then the quoted span after nothing but punctuation and at most one
-	// joining word (that, this, it, as follows, in full). The span must follow
-	// the word closely: "ruled that the "Ship" label stays" quotes an interface
-	// label, not the person.
-	personQuoteForward = regexp.MustCompile(`(` + personRole + `)[^.!?"\x{201C}\x{201D}\n]{0,80}?(` + personMarker + `)` +
-		`[\s:,;—–-]*(?:(?i:that|this|it|as\s+follows|in\s+full)[\s:,;—–-]*)?` + personQuoted)
+// personQuoteTail is what follows a quoting word: nothing but punctuation and
+// at most one joining word (that, this, it, as follows, in full), then the
+// quoted span. The span must follow the word closely: "ruled that the "Ship"
+// label stays" quotes an interface label, not the person.
+const personQuoteTail = `[\s:,;—–-]*(?:(?i:that|this|it|as\s+follows|in\s+full)[\s:,;—–-]*)?` + personQuoted
 
-	// personQuoteBackward is the quoted span, then the role and a quoting word:
-	// "No exceptions," the product thinker ruled. A persona's quote is written
-	// the other way about (said Iris, a product thinker), so it never matches.
-	personQuoteBackward = regexp.MustCompile(personQuoted + `[\s,;:—–-]*(` + personRole + `)\s+` + personMarker)
+var (
+	// personQuoteForward is the role, then within the same sentence and 80
+	// characters a quoting word, then the tail.
+	personQuoteForward = regexp.MustCompile(`(` + personRole + `)[^.!?"\x{201C}\x{201D}\n]{0,80}?(` + personMarker + `)` +
+		personQuoteTail)
+
+	// personQuoteClear is the role anywhere earlier on the line, then a clear
+	// marker and the tail: a planning entry that names the role, asks a long
+	// question with its options and a quoted phrase, and then gives the answer
+	// in their own words is still a quotation of the role.
+	personQuoteClear = regexp.MustCompile(`(` + personRole + `)[^\n]*?` + personClearMarker + personQuoteTail)
+
+	// personQuoteBackward is the quoted span, then either the role and a
+	// quoting word that ends its clause ("No exceptions," the product thinker
+	// ruled.), or the quoting word and then the role ("No exceptions," said
+	// the product thinker). The clause end keeps an interface label before
+	// the role asking for something ("Ready", the product thinker asked for
+	// the queue) clear. A persona's quote is written said Iris, a product
+	// thinker, so it never matches.
+	personQuoteBackward = regexp.MustCompile(personQuoted + `[\s,;:—–-]*(?:(?:` + personRole + `)\s+` + personMarker +
+		`(?:\s*[.,;:!?—–-]|\s*$)|` + personMarker + `\s+(?:` + personRole + `))`)
 
 	// personaAppositive and personaQualifier together are a closed appositive,
 	// as in Iris, the product thinker at a small studio, said: a capitalised
@@ -128,6 +148,9 @@ func personQuoteOnLine(line string) (int, bool) {
 		if persona || passiveAhead.MatchString(line[max(m[3], m[4]-personContextWindow):m[4]]) {
 			continue
 		}
+		return m[2] + 1, true
+	}
+	if m := personQuoteClear.FindStringSubmatchIndex(line); m != nil {
 		return m[2] + 1, true
 	}
 	if m := personQuoteBackward.FindStringIndex(line); m != nil {

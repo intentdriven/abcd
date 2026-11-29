@@ -36,6 +36,11 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"the quote before an abbreviation", `"Use the merge base," TF wrote.`, true},
 		{"a capitalised noun and a comma before the role", `- 2026-10-14: offered the criteria walk on the drafted Scope Conditions and Acceptance Criteria, the product thinker answered, verbatim: "accept them all".`, true},
 		{"a sentence-opening adverb before the role", `Later, the product thinker said: "ship it on Friday".`, true},
+		{"a long question and its options before in their own words", `7. 2026-10-04, the product thinker, asked how much of each item it shows (headline; headline and story; everything; decide later), answered in their own words: "everything, in one place".`, true},
+		{"a quoted phrase in the question before in their own words", `10. 2026-10-04, the product thinker, asked what the first version shows besides "waiting on you, now, next" (summary and public pages; everything private too; decide later), answered in their own words: "everything private, brief first".`, true},
+		{"as given after a long gap", `the person, offered the four layouts of the board and the queue on the left or the right of it, chose one, as given: "left, always"`, true},
+		{"the quote before the quoting word and the role", `"No exceptions," said the product thinker.`, true},
+		{"the quote before the quoting word and an abbreviation", `"Use the merge base", wrote TF in the thread.`, true},
 
 		// False positives the gate must pass.
 		{"a persona quote after the quote", `"I stopped losing decisions," said Iris, a product thinker.`, false},
@@ -48,6 +53,8 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a reviewer quoting code", `The reviewer wrote: "if err != nil { return err }" is unreachable.`, false},
 		{"the pattern inside a code span", "the lint refuses `the person said \"x\"` on an added line", false},
 		{"a persona is not the person", `the persona said: "it just works"`, false},
+		{"an interface label before a role asking for something", `When the board showed "Ready", the product thinker asked for the queue.`, false},
+		{"a clear marker with no quoted span after it", `the product thinker asked for the "Ship" label, and no record keeps an answer word for word.`, false},
 		{"a quote in the next sentence", `The product thinker ruled on it. The "Ship" label stays.`, false},
 		{"a restatement", `The product thinker ruled that no record may quote a person.`, false},
 		{"a waived line", `the person said: "x" <!-- abcd-lint:allow -->`, false},
