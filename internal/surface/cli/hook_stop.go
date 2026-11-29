@@ -274,14 +274,20 @@ nothing.`,
 			// conversation window (iss-2611260602137306), for the list's hold
 			// as for the checklist: an entry the words alone made holds it not.
 			awayNow := away && awayErr == nil && !prev.Conversing(rec, now)
+			stateTook := time.Since(began)
 			// The closing text is read and the list's hold judged as soon as
-			// the session's copy is known, before the owed read, whose budget
-			// is moved out by the time the state's read and this took.
-			judged := stopFindings(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: awayNow})
+			// the session's copy is known, before the owed read. The owed
+			// read's deadline is moved out by the time the state's read and
+			// this took, each up to its own budget and no further, so a part
+			// that overruns its budget never takes the hook past the host's
+			// timeout.
+			judging := time.Now()
+			judged := stopFindingsJudge(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: awayNow})
 			fh = &judged
 			if dl, ok := ctx.Deadline(); ok {
 				var later context.CancelFunc
-				ctx, later = context.WithDeadline(context.Background(), dl.Add(time.Since(began)))
+				shift := min(stateTook, stopStateBudget) + min(time.Since(judging), stopFindingsBudget)
+				ctx, later = context.WithDeadline(context.Background(), dl.Add(shift))
 				defer later()
 			}
 			if awayErr != nil {

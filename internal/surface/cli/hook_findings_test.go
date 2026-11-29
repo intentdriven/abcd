@@ -15,6 +15,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/findings"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/spf13/cobra"
 )
 
 // hook_findings_test.go — step 2 of spc-2611252115253843: a session's own
@@ -494,5 +495,38 @@ func TestAWordsEntryDoesNotHoldASessionThePersonIsTalkingTo(t *testing.T) {
 	}
 	if out.Decision == "block" || !strings.Contains(out.SystemMessage, "1 finding this session put") {
 		t.Fatalf("a words entry, the person talking to the session: %s", so)
+	}
+}
+
+// TestTheOwedReadIsMovedOutByTheFindingsBudgetAtMost: a findings part that
+// overruns its budget moves the owed read's deadline out by that budget and
+// the state read's at most, so the hook stays inside the host's timeout.
+func TestTheOwedReadIsMovedOutByTheFindingsBudgetAtMost(t *testing.T) {
+	root := findingsCheckout(t)
+	for v, d := range map[*time.Duration]time.Duration{&stopReadBudget: time.Second, &stopFindingsBudget: 10 * time.Millisecond, &stopStateBudget: 500 * time.Millisecond} {
+		prev := *v
+		*v = d
+		t.Cleanup(func() { *v = prev })
+	}
+	prevJudge := stopFindingsJudge
+	stopFindingsJudge = func(*cobra.Command, stopFindingsInput) autonomy.FindingsHold {
+		time.Sleep(1500 * time.Millisecond)
+		return autonomy.FindingsHold{}
+	}
+	t.Cleanup(func() { stopFindingsJudge = prevJudge })
+	var deadline time.Time
+	prevOwed := stopOwedReader
+	stopOwedReader = func(ctx context.Context, _ autonomy.ReadOptions) (autonomy.Owed, error) {
+		deadline, _ = ctx.Deadline()
+		return autonomy.Owed{}, nil
+	}
+	t.Cleanup(func() { stopOwedReader = prevOwed })
+	began := time.Now()
+	runStop(t, stopHookPayload(t, "d1", root, false, "Done."))
+	if deadline.IsZero() {
+		t.Fatal("the owed read was not asked")
+	}
+	if got := deadline.Sub(began); got >= 2*time.Second {
+		t.Errorf("the owed read's deadline is %s after the hook began; want the read's 1s and at most 510ms more", got)
 	}
 }

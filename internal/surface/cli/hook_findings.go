@@ -37,10 +37,15 @@ import (
 // stopFindingsBudget bounds the findings part of the stop: the rules' kill
 // switch, the records' questions, the redactor's scan, the place and the
 // store's reads and writes. The owed read's own budget is moved out by the
-// time this part took, so the away check keeps all of its.
+// time this part took, up to this budget and no further, so the away check
+// keeps all of its and the hook stays inside the host's timeout.
 //
 // A var only so a test can spend it.
 var stopFindingsBudget = 4 * time.Second
+
+// stopFindingsJudge is the findings part as the away check's stop runs it.
+// A var only so a test can make it slow.
+var stopFindingsJudge = stopFindings
 
 // stopFindingsInput is what the findings part reads of the stop.
 type stopFindingsInput struct {
