@@ -11,7 +11,7 @@ production_mode: hand-written
 found_at: "internal/core/autonomy/owedread.go"
 remedy: "In diskStackBase, when a candidate base reached the commit that b's history shares with it only by a reset or by creation, and b's own reflog shows that commit made by a commit or merge, treat the candidate as cut from b and not as b's base. Test it with two branches where the second is reset to the first's tip and both then commit."
 resolution: "Already fixed on main by e2bd6b812, which gives a tip several branches name to the branch that made it; the stop check that showed it ran a build from before that commit. TestABranchResetOntoAnotherIsNoBaseOfIt pins the case and fails on owedread.go before e2bd6b812."
-impact: internal
+impact: fix
 resolved_by:
   commit: "e2bd6b812"
 ---
