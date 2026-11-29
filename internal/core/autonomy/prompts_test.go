@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 )
@@ -161,13 +162,24 @@ func TestPromptSummaryStaysInsideTheHookBudget(t *testing.T) {
 	}
 }
 
-// The file keeps the newest MaxPrompts entries and lets go of any older than
-// PromptKeep.
-func TestRecordPromptKeepsTheNewestWithinItsBounds(t *testing.T) {
+// A cut lands on a rune boundary: multi-byte text past the cap is cut whole
+// runes short, never mid-rune.
+func TestRecordPromptCutsOnARuneBoundary(t *testing.T) {
+	st, root, _ := promptStore(t)
+	// One byte first, so a plain byte cut at the even cap splits a rune.
+	text := "x" + strings.Repeat("é", 200)
+	mustRecord(t, st, root, Prompt{Summary: text, Reason: PromptReasonAway, Outcome: PromptRefused}, time.Now())
+	s := mustPrompts(t, st)[0].Summary
+	body := strings.TrimSuffix(s, "…")
+	if !utf8.ValidString(s) || body == s || len(body) > MaxPromptSummary || !strings.HasPrefix(text, body) {
+		t.Errorf("summary %q (%d bytes) is not a whole-rune prefix within %d bytes marked as cut", s, len(s), MaxPromptSummary)
+	}
+}
+
+// The file keeps the newest MaxPrompts entries.
+func TestRecordPromptKeepsTheNewestMaxPrompts(t *testing.T) {
 	st, root, _ := promptStore(t)
 	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
-	mustRecord(t, st, root, Prompt{Session: "s-old", Summary: "old", Reason: PromptReasonAway, Outcome: PromptRefused},
-		now.Add(-PromptKeep-time.Hour))
 	for i := range MaxPrompts + 5 {
 		mustRecord(t, st, root, Prompt{Session: "s-new", Summary: "step", Reason: PromptReasonAway, Outcome: PromptRefused},
 			now.Add(time.Duration(i)*time.Minute))
@@ -179,10 +191,19 @@ func TestRecordPromptKeepsTheNewestWithinItsBounds(t *testing.T) {
 	if want := now.Add(time.Duration(MaxPrompts+4) * time.Minute); !got[0].At.Equal(want) {
 		t.Errorf("newest at %v, want %v", got[0].At, want)
 	}
-	for _, p := range got {
-		if p.Session == "s-old" {
-			t.Errorf("an entry past PromptKeep was kept: %+v", p)
-		}
+}
+
+// An entry older than PromptKeep is let go at the next write, with far fewer
+// than MaxPrompts entries, so the count cap plays no part.
+func TestRecordPromptLetsGoOfEntriesPastPromptKeep(t *testing.T) {
+	st, root, _ := promptStore(t)
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
+	mustRecord(t, st, root, Prompt{Session: "s-old", Summary: "old", Reason: PromptReasonAway, Outcome: PromptRefused},
+		now.Add(-PromptKeep-time.Hour))
+	mustRecord(t, st, root, Prompt{Session: "s-new", Summary: "new", Reason: PromptReasonAway, Outcome: PromptRefused}, now)
+	got := mustPrompts(t, st)
+	if len(got) != 1 || got[0].Session != "s-new" {
+		t.Errorf("kept %+v, want only the new entry", got)
 	}
 }
 

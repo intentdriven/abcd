@@ -133,3 +133,55 @@ func TestManifestWiresTheNotificationHookToPermissionPrompts(t *testing.T) {
 		t.Errorf("Notification runs %q", c)
 	}
 }
+
+// While a build runs and nobody is away, a waiting prompt is recorded as the
+// unattended run's.
+func TestNotificationRecordsUnattendedWhileABuildRuns(t *testing.T) {
+	root := awayCheckout(t)
+	t.Chdir(root)
+	putFreshRun(t, root, "run-0000000000000007")
+	if stdout, stderr, code := runNotificationHook(t, notificationPayload("permission_prompt", "Claude needs your permission to use Write", root)); code != 0 || stdout != "" {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout, stderr)
+	}
+	got := storedPrompts(t, root)
+	if len(got) != 1 || got[0].Reason != autonomy.PromptReasonUnattended || got[0].Outcome != autonomy.PromptWaiting {
+		t.Fatalf("entries = %+v", got)
+	}
+}
+
+// A list that does not parse, or a folder that cannot be written, records
+// nothing and says so on stderr; the refusal on stdout is the same, byte for
+// byte, as with a sound list.
+func TestPermissionRequestRefusesOverABrokenPromptList(t *testing.T) {
+	var want bytes.Buffer
+	if err := writePermissionDeny(&want, awayPromptRefusal); err != nil {
+		t.Fatal(err)
+	}
+	for name, breakIt := range map[string]func(t *testing.T, st autonomy.Store){
+		"unparsable": func(t *testing.T, st autonomy.Store) {
+			if err := st.WriteFile(autonomy.PromptsFile, []byte("{not json\n")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"unwritable": func(t *testing.T, st autonomy.Store) {
+			if err := os.Chmod(st.Dir(), 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(st.Dir(), 0o700) })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := awayCheckout(t)
+			t.Chdir(root)
+			setAwayHere(t)
+			breakIt(t, awayStore(t, root))
+			stdout, stderr, code := runPermissionHook(t, permissionPayload("Bash", root))
+			if code != 0 || stdout != want.String() {
+				t.Fatalf("exit %d stdout %q, want the refusal unchanged %q", code, stdout, want.String())
+			}
+			if !strings.Contains(stderr, "the prompt was not recorded") {
+				t.Errorf("stderr does not say the prompt was not recorded: %q", stderr)
+			}
+		})
+	}
+}
