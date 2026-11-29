@@ -216,7 +216,8 @@ its lock: when, the session, the tool, a short summary (never the whole
 command), why nobody was there, and `refused` or `waiting`. The newest 50 within
 seven days are kept. Bare `abcd mode` lists those of the last 24 hours (above).
 abcd does not see a waiting prompt being answered, so it stays listed as
-waiting.
+waiting. Every such notification is recorded, so a prompt the hook refused may
+also appear as waiting if the host announces it.
 
 **A session whose setting reads as off a profile is warned.** After the set, one
 line on stderr opens `WARNING:` (stdout's JSON is untouched) when one setting in

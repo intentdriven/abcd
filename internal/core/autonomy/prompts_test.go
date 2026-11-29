@@ -207,38 +207,18 @@ func TestRecordPromptLetsGoOfEntriesPastPromptKeep(t *testing.T) {
 	}
 }
 
-// A waiting prompt from a session whose refusal was recorded within
-// PromptEchoWindow is the host's notice of the prompt abcd already refused:
-// it is not recorded. Another session's, or one past the window, is.
-func TestRecordPromptSkipsTheWaitingEchoOfARefusal(t *testing.T) {
+// A waiting prompt is recorded even one second after the same session's
+// refusal: it may be a later prompt of that session, and nobody answers it.
+func TestRecordPromptKeepsAWaitingPromptJustAfterARefusal(t *testing.T) {
 	st, root, _ := promptStore(t)
 	t0 := time.Date(2026, 11, 29, 3, 17, 0, 0, time.UTC)
 	mustRecord(t, st, root, Prompt{Session: "s-one", Tool: "Bash", Summary: "rm -rf build",
 		Reason: PromptReasonAway, Outcome: PromptRefused}, t0)
-	waiting := func(session string) Prompt {
-		return Prompt{Session: session, Summary: "Claude needs your permission to use Bash",
-			Reason: PromptReasonAway, Outcome: PromptWaiting}
-	}
-	count := func(session, outcome string) int {
-		n := 0
-		for _, p := range mustPrompts(t, st) {
-			if p.Session == session && p.Outcome == outcome {
-				n++
-			}
-		}
-		return n
-	}
-	mustRecord(t, st, root, waiting("s-one"), t0.Add(PromptEchoWindow-time.Second))
-	if n := count("s-one", PromptWaiting); n != 0 {
-		t.Fatalf("the echo within the window was recorded (%d waiting)", n)
-	}
-	mustRecord(t, st, root, waiting("s-two"), t0.Add(time.Second))
-	if n := count("s-two", PromptWaiting); n != 1 {
-		t.Fatalf("another session's waiting prompt: %d recorded, want 1", n)
-	}
-	mustRecord(t, st, root, waiting("s-one"), t0.Add(PromptEchoWindow+time.Second))
-	if n := count("s-one", PromptWaiting); n != 1 {
-		t.Fatalf("a waiting prompt past the window: %d recorded, want 1", n)
+	mustRecord(t, st, root, Prompt{Session: "s-one", Summary: "Claude needs your permission to use Edit",
+		Reason: PromptReasonAway, Outcome: PromptWaiting}, t0.Add(time.Second))
+	got := mustPrompts(t, st)
+	if len(got) != 2 || got[0].Outcome != PromptWaiting || got[1].Outcome != PromptRefused {
+		t.Fatalf("entries = %+v, want the waiting prompt above the refusal", got)
 	}
 }
 
