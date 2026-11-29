@@ -75,7 +75,7 @@ func HoldWords(owed []Entry, fresh map[string]bool, abcd string) (reason, short 
 	var acts []string
 	for _, k := range kinds {
 		var flags []string
-		for _, a := range ClearingActs(k) {
+		for _, a := range clearingActs(k) {
 			flags = append(flags, actWords[a])
 		}
 		acts = append(acts, string(k)+": "+strings.Join(flags, " | "))

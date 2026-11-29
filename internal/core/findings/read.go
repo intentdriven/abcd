@@ -82,9 +82,9 @@ type Reading struct {
 // reviewRoles are the review roles whose return is read for the block alone.
 var reviewRoles = []string{"ruthless-reviewer", "security-reviewer", "docs-currency-reviewer"}
 
-// IsReviewRole reports whether agentType is a review role, with or without a
+// isReviewRole reports whether agentType is a review role, with or without a
 // plugin's prefix.
-func IsReviewRole(agentType string) bool {
+func isReviewRole(agentType string) bool {
 	if _, rest, ok := strings.Cut(agentType, ":"); ok {
 		agentType = rest
 	}
@@ -96,9 +96,9 @@ func IsReviewRole(agentType string) bool {
 	return false
 }
 
-// ClearingActs are the acts a session may take to clear an entry of kind, in
+// clearingActs are the acts a session may take to clear an entry of kind, in
 // the kind table's order: a receipt is the landing's, never a session's.
-func ClearingActs(k Kind) []Act {
+func clearingActs(k Kind) []Act {
 	var out []Act
 	for _, a := range clears[k] {
 		if a != ActReceipt {

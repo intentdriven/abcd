@@ -252,11 +252,11 @@ func TestAVerdictOrABlockOnlyTextIsReadForTheBlockAlone(t *testing.T) {
 		t.Errorf("a text read for the block alone: %q", got)
 	}
 	for _, role := range []string{"ruthless-reviewer", "security-reviewer", "docs-currency-reviewer", "abcd:ruthless-reviewer"} {
-		if !IsReviewRole(role) {
+		if !isReviewRole(role) {
 			t.Errorf("%s is a review role", role)
 		}
 	}
-	if IsReviewRole("general-purpose") {
+	if isReviewRole("general-purpose") {
 		t.Errorf("general-purpose is no review role")
 	}
 }
@@ -281,10 +281,10 @@ func TestTheReadingsBounds(t *testing.T) {
 
 // TestClearingActsFollowTheKindTable: what the hold names as clearing each kind.
 func TestClearingActsFollowTheKindTable(t *testing.T) {
-	if got := ClearingActs(KindDoubt); !slices.Equal(got, []Act{ActCaptured, ActSettled}) {
+	if got := clearingActs(KindDoubt); !slices.Equal(got, []Act{ActCaptured, ActSettled}) {
 		t.Errorf("doubt is cleared by %v", got)
 	}
-	if got := ClearingActs(KindCheck); slices.Contains(got, ActReceipt) {
+	if got := clearingActs(KindCheck); slices.Contains(got, ActReceipt) {
 		t.Errorf("a receipt is no act a session is told: %v", got)
 	}
 }
