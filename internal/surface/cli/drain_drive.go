@@ -818,6 +818,8 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	}
 	d := loop.DrainOptions{Max: lanes, Transcripts: &lazyHistoryStore{cmd: cmd}, PassOver: drivePassOver(repoRoot),
 		Skip: f.skips.skip, SkipReason: f.skips.reason, Unskip: f.skips.unskip}
+	// A drive's hand-back records stay outside the checkout (drain_notes.go).
+	d.RecordsOutside = true
 	if progress.Live {
 		d.Max = f.maxLanes
 		if progress.Max == 0 {
