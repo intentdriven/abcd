@@ -677,35 +677,9 @@ func (w *ffWorld) heldChangedAfterMove(err error, tip, want string) {
 // TestAPathTheRangeExcusedStandsAsTheTipHoldsIt: a held file the range
 // changed is taken into the new reading only with the tip's bytes there, so
 // a write made to it between the merge and the new reading ends the drive
-// with the refusal of a held value that changed: a tracked file a hook
-// outside the tree links to, and the in-tree attributes file the hold reads.
-// Watched failing first: each drive ran its three lanes.
+// with the refusal of a held value that changed: the in-tree attributes
+// file the hold reads. Watched failing first: the drive ran its three lanes.
 func TestAPathTheRangeExcusedStandsAsTheTipHoldsIt(t *testing.T) {
-	t.Run("a tracked file a hook outside the tree links to", func(t *testing.T) {
-		w, o := newFFWorld(t)
-		w.repo.Write("tools/hook.sh", hookV1)
-		chmod(t, filepath.Join(w.repo.Root(), "tools", "hook.sh"), 0o755)
-		w.repo.Commit("the hook's body")
-		w.repo.Git("push", "-q", "origin", "main")
-		w.repo.Git("fetch", "-q", "origin")
-		outside := filepath.Join(t.TempDir(), "hooks")
-		if err := os.MkdirAll(outside, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(filepath.Join(w.repo.Root(), "tools", "hook.sh"), filepath.Join(outside, "pre-commit")); err != nil {
-			t.Fatal(err)
-		}
-		w.repo.Git("config", "core.hooksPath", outside)
-		var tip string
-		w.once(StageBrief, func() { tip = w.land(map[string]string{"tools/hook.sh": hookV2}) })
-		w.onSay = func(s string) {
-			if strings.HasPrefix(s, "fast-forwarded this checkout") {
-				writeMode(t, filepath.Join(w.repo.Root(), "tools", "hook.sh"), "#!/bin/sh\n# not the tip's\nexit 0\n", 0o755)
-			}
-		}
-		_, err := RunTerminal(context.Background(), w.repo.Root(), o)
-		w.heldChangedAfterMove(err, tip, "tools/hook.sh")
-	})
 	t.Run("the in-tree attributes file", func(t *testing.T) {
 		w, o := newFFWorld(t)
 		w.repo.Write("held.attributes", "*.txt text\n")
@@ -776,6 +750,55 @@ func boundaryRefused(t *testing.T, repo *gittest.Repo, ended string, err error, 
 		}
 	}
 	headIs(t, repo, tip, "the checkout stays fast-forwarded")
+}
+
+// TestAHookOutsideTheTreeIsNeverAccountedForByTheRange: an entry of a hooks
+// directory outside the checkout that differs at the new reading ends the
+// drive, though what it resolves to is a tracked file the range changed: one
+// that links to such a file, and one pointed, between the merge and the new
+// reading, at another such file the tip holds as it stands. Watched failing
+// first: each boundary took the new reading.
+func TestAHookOutsideTheTreeIsNeverAccountedForByTheRange(t *testing.T) {
+	outsideHook := func(t *testing.T) (*gittest.Repo, string, string) {
+		t.Helper()
+		repo, bare, _ := hookedOrigin(t)
+		for _, name := range []string{"a.sh", "b.sh"} {
+			repo.Write("tools/"+name, hookV1)
+			chmod(t, filepath.Join(repo.Root(), "tools", name), 0o755)
+		}
+		repo.Commit("the hooks' bodies")
+		repo.Git("push", "-q", "origin", "main")
+		outside := filepath.Join(t.TempDir(), "hooks")
+		if err := os.MkdirAll(outside, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(outside, "pre-commit")
+		if err := os.Symlink(filepath.Join(repo.Root(), "tools", "a.sh"), link); err != nil {
+			t.Fatal(err)
+		}
+		repo.Git("config", "core.hooksPath", outside)
+		return repo, bare, link
+	}
+	t.Run("linked to a file the range changed", func(t *testing.T) {
+		repo, bare, _ := outsideHook(t)
+		tm, _ := boundaryTerminal(t, repo)
+		tip := peerLands(t, repo, bare, map[string]string{"tools/a.sh": hookV2})
+		ended, err := tm.boundaryFastForward(context.Background())
+		boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", "pre-commit")
+	})
+	t.Run("pointed at another file the range changed", func(t *testing.T) {
+		repo, bare, link := outsideHook(t)
+		tm, _ := boundaryTerminal(t, repo)
+		countHoldReads(t, func(int) error {
+			if err := os.Remove(link); err != nil {
+				return err
+			}
+			return os.Symlink(filepath.Join(repo.Root(), "tools", "b.sh"), link)
+		})
+		tip := peerLands(t, repo, bare, map[string]string{"tools/b.sh": hookV2})
+		ended, err := tm.boundaryFastForward(context.Background())
+		boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", "pre-commit")
+	})
 }
 
 // TestAnIndexEntryStatusPassesOverIsNotTheTips: a held file the range

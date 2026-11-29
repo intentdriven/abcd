@@ -156,7 +156,8 @@ a commit of the default branch changed is taken in and the next lane runs
 under it. The new reading may differ from the old only in a file the
 incoming commits change, and that file must hold what the tip holds there:
 any other difference, a setting of your git configuration, a hook outside
-the tree, or other bytes at a file the commits change, ends the drive with
+the tree (even one that links to a file the commits change), or other bytes
+at a file the commits change, ends the drive with
 the refusal of a held value that changed, and so does a held value changed
 before the boundary, with no fast-forward made. A run parked on its pull
 request keeps its place: the configuration it recorded is brought up to the

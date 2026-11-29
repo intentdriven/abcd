@@ -1479,13 +1479,17 @@ func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, 
 }
 
 // rangeAccounts reports whether rng accounts for a difference at a held path
-// p, and the repository-relative paths it does so at: p inside the checkout
-// as written, at a path the range changes, adds or removes or at a directory
-// above one, and, where p is itself a symbolic link, what it resolves to,
-// which must lie inside the checkout's tree (a link the range points
-// elsewhere is accounted for only together with where it now points); or p
-// as resolved through the links that exist (an entry that links to a file
-// the range changed) at such a path.
+// p, and the repository-relative paths it does so at. Only a p written inside
+// the checkout's tree is ever accounted for: an entry of a hooks directory
+// outside it, or a held file outside it, differs only by a change the range
+// never makes, its link's text or what it resolves to included, so it is
+// never excused. Such a p is accounted for at a path the range changes, adds
+// or removes, or at a directory above one: as written, and, where p is
+// itself a symbolic link, together with what it resolves to, which must lie
+// inside the checkout's tree (a link the range points elsewhere is accounted
+// for only together with where it now points); or as resolved through the
+// links that exist (an in-tree entry that links to a file the range
+// changed).
 func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) ([]string, bool) {
 	paths := rng.all()
 	in := func(root, p string) string {
@@ -1505,8 +1509,15 @@ func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) ([]string, b
 	real := fsutil.RealExistingPath(root)
 	return func(p string) ([]string, bool) {
 		p = filepath.Clean(p)
+		written := in(root, p)
+		if written == "" {
+			written = in(real, p)
+		}
+		if written == "" {
+			return nil, false
+		}
 		resolved := in(real, fsutil.RealExistingPath(p))
-		if written := in(root, p); holds(written) {
+		if holds(written) {
 			fi, err := os.Lstat(p)
 			if err != nil || fi.Mode()&os.ModeSymlink == 0 {
 				return []string{written}, true

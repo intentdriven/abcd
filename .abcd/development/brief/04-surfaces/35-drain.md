@@ -663,7 +663,11 @@ with git read it through the terminal. The new reading may differ from the old o
 held file or hooks entry inside the checkout at a path the range from the old HEAD to that
 tip changes, adds or removes, or a directory above one (`changedOutside`); a held setting,
 a lane's own setting, or a file outside that range that differs ends the drive with the
-refusal of a held value that changed. Each path a difference was excused at must stand as
+refusal of a held value that changed. Only an entry written inside the checkout is ever
+accounted for: an entry of a hooks directory outside it, or a held file outside it, that
+differs ends the drive, its link's text or what it resolves to included, even where that is
+a file the range changed (dcn-2611292146468518). Each path a difference was excused at must
+stand as
 the tip holds it, read after the hashing through the judge's own status (`standsAsTip`): a
 tracked path that status lists, or whose index entry it passes over, or a path the tip does
 not track that stands there, ends the drive with the same refusal; a link the range points
