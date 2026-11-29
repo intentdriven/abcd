@@ -71,6 +71,20 @@ func pidIn(path string) int {
 	return pid
 }
 
+// awaitPidIn is the pid a stand-in server wrote at path, waiting a bounded
+// while for it to write one, and 0 if it never does. Unlike serverPid it does
+// not end the test, so a copy's own goroutine may call it.
+func awaitPidIn(path string) int {
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if pid := pidIn(path); pid > 0 {
+			return pid
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return 0
+}
+
 // TestOneLocalServerAtATimeAsAnOwnedProcessGroup: a second cell's server is
 // refused while the first's runs; the first is its own process group, and
 // stopping it stops the group, the child it started included; the next cell's
@@ -374,7 +388,10 @@ func TestLocalCellsAreServedByOneServerAtATime(t *testing.T) {
 	l := testLauncher(r, home, m, nil)
 	l.server = func(pin CellPin) (*serverSpec, error) {
 		servers[pin.Cell]++
-		return &serverSpec{argv: []string{"/bin/sh", "-c", `echo $$ > "$1"; exec sleep 300`, "server", filepath.Join(pids, pin.Cell)}}, nil
+		// The stand-in writes its pid a moment after its process starts, as a
+		// real server is not ready the instant it starts; a spec naming no
+		// address is not waited for, so a copy may start in that moment.
+		return &serverSpec{argv: []string{"/bin/sh", "-c", `sleep 0.3; echo $$ > "$1"; exec sleep 300`, "server", filepath.Join(pids, pin.Cell)}}, nil
 	}
 	var mu sync.Mutex
 	var order []string
@@ -382,7 +399,7 @@ func TestLocalCellsAreServedByOneServerAtATime(t *testing.T) {
 	l.configure = func(pin CellPin) (cellDispatch, error) {
 		return func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
 			// The copy's own server serves it, and no other cell's runs.
-			if own := pidIn(filepath.Join(pids, pin.Cell)); own == 0 || !alive(own) {
+			if own := awaitPidIn(filepath.Join(pids, pin.Cell)); own == 0 || !alive(own) {
 				t.Errorf("a copy of %s ran with its server down", pin.Cell)
 			}
 			for _, cell := range []string{"local-a", "local-b"} {
