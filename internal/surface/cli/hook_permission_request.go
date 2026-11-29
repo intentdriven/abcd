@@ -2,8 +2,8 @@ package cli
 
 // The PermissionRequest hook (iss-2610171110154902): the host is about to show
 // the person an approval prompt for a shell command. While abcd's build or
-// drain runs for the session's checkout nobody is at the terminal to answer
-// it, and the run would wait until someone came back; so abcd refuses the
+// drain runs for the session's checkout, or the person is away
+// (iss-2611290852012305), nobody is at the terminal to answer it, and the run would wait until someone came back; so abcd refuses the
 // prompt and tells the agent how to rewrite the command. It never grants one:
 // an approval granted to whatever the agent retries would let any command past
 // every check by being sent twice. In every other session it says nothing and
@@ -24,7 +24,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/mode"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -87,10 +89,32 @@ func unattendedRefusal(u loop.Unattended) string {
 		"going any more, tell them: the refusal ends two hours after the run last wrote its state."
 }
 
+// awayPromptRefusal is the message the agent is told when its prompt is refused
+// because the person is away: nobody is at the terminal to answer it, and the
+// person's word for an autonomous run is that it asks the facilitator nothing.
+const awayPromptRefusal = "abcd refused this approval prompt: the person is away (abcd mode autonomous), with nobody at the terminal to approve it. " +
+	"Rewrite the command so it needs no approval: run each step as its own plain command, and write a script to a file in the checkout's " +
+	"local tier and run it as its own command rather than in a heredoc, a `bash -c` string or a chain of steps. If the step cannot be done " +
+	"that way, skip it and say why in your report, or queue it for the person with `abcd mode queue`. The same command sent again is refused again."
+
+// awayForPrompt reports whether the person is away for the repository holding
+// cwd, so an approval prompt there has nobody to answer it. A session the
+// person is talking to counts as away too: the away mode is their word that the
+// run asks nothing, and a refusal grants nothing. It fails open: outside a
+// checkout, or with a store that cannot be read, nobody is away.
+func awayForPrompt(cwd string) bool {
+	root, err := mode.Root(cwd)
+	if err != nil {
+		return false
+	}
+	_, holds, err := autonomy.AwayAt(root, autonomy.Options{})
+	return err == nil && holds
+}
+
 func newPermissionRequestCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "permission-request",
-		Short: "PermissionRequest on the shell tool: refuse the approval prompt while a build or drain runs",
+		Short: "PermissionRequest on the shell tool: refuse the approval prompt while a build or drain runs or the person is away",
 		Long: `Reads the host's PermissionRequest payload on stdin. While abcd's build or
 drain is running for the session's checkout, or the session is one of a
 running build's lanes, stdout is the host's refusal of the prompt, one line:
@@ -102,8 +126,9 @@ and the message tells the agent to rewrite the command into plain steps
 abcd can check, or skip the step and say why. A build counts while its run
 is unfinished, no lane of it is handed back or held (the person's by then),
 and its state was written within the reservation lease (two hours); a drain while it has not stopped and was written within the same
-window. The prompt is refused every time it comes back, and abcd never
-grants one.
+window. While the person is away (abcd mode autonomous), the prompt is
+refused the same way whatever runs, and the message says so. The prompt is
+refused every time it comes back, and abcd never grants one.
 
 In any other session, for a tool that is not the shell, and on an
 unreadable payload or any error, stdout is empty and the host's prompt
@@ -129,10 +154,16 @@ shows as usual. Every outcome exits 0.`,
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the run state could not be read (%s); the host's prompt shows\n", termsafe.Sanitize(err.Error()))
 				return nil
 			}
-			if !on {
+			message := ""
+			switch {
+			case on:
+				message = unattendedRefusal(u)
+			case awayForPrompt(cwd):
+				message = awayPromptRefusal
+			default:
 				return nil
 			}
-			if err := writePermissionDeny(cmd.OutOrStdout(), unattendedRefusal(u)); err != nil {
+			if err := writePermissionDeny(cmd.OutOrStdout(), message); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the refusal could not be written (%s)\n", termsafe.Sanitize(err.Error()))
 			}
 			return nil
