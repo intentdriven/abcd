@@ -1906,7 +1906,7 @@
     {
       "path": "abcd embargo triage",
       "hidden": false,
-      "sentence": "Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict or one missing its reason.",
+      "sentence": "Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, one missing its reason, or no fresh dry run.",
       "flags": [
         {
           "name": "by",
@@ -1919,6 +1919,13 @@
           "name": "cannot-help",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

@@ -2357,9 +2357,9 @@ abcd embargo queue
 
 #### `abcd embargo triage`
 
-Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict or one missing its reason.
+Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, one missing its reason, or no fresh dry run.
 
-**Usage:** `abcd embargo triage <iss-N|GHSA-id> <verdict> [flags]`
+**Usage:** `abcd embargo triage <iss-N|GHSA-id> <verdict> [--dry-run] [flags]`
 
 Record your verdict on one private advisory, with who decided it (--by) and
 when (the clock, never typed). The verdicts:
@@ -2376,11 +2376,17 @@ drafts the closing explanation, printed here, for `abcd embargo close`. A
 second triage of the same advisory keeps the earlier verdict in its history. An
 unknown verdict, or one missing its reason, is refused with nothing written.
 
+A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> ... --dry-run` of the
+same call: the dry run makes every check the triage makes and names the record's move, the draft
+and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran
+within the last 30 minutes over the same files. The verdict stays yours.
+
 **Flags:**
 
 ```
       --by string               who decided the verdict (required)
       --cannot-help string      not-abcds: why abcd cannot help without changing how the repository works
+      --dry-run[=true|false]    say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --exists-without string   not-abcds: why the problem would exist without abcd
       --reason string           why: required for not-a-vulnerability and public-track
 ```
@@ -2388,7 +2394,7 @@ unknown verdict, or one missing its reason, is refused with nothing written.
 **Example:**
 
 ```
-abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one"
+abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one" --dry-run
 ```
 
 ### `abcd embark`

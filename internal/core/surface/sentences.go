@@ -340,7 +340,7 @@ var sentences = map[string]string{
 	"abcd embargo publish": "Show the publication plan with computed patched versions, or publish it: " +
 		"Writes GitHub and the store only with --approve; refuses a digest for another plan.",
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
-		"Writes the embargo store; refuses an unknown verdict or one missing its reason.",
+		"Writes the embargo store; refuses an unknown verdict, one missing its reason, or no fresh dry run.",
 
 	"abcd lab": "List this repository's labs with their pins, probe counts and halts: " +
 		"Writes nothing; refuses outside a git checkout.",

@@ -147,8 +147,21 @@ lists each restore owed, as for publish below.
 ## Triage
 
 ```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" embargo triage --json <iss-N|GHSA-id> <verdict> --by "<who decided>" [...] --dry-run
 "${CLAUDE_PLUGIN_ROOT}/abcd" embargo triage --json <iss-N|GHSA-id> <verdict> --by "<who decided>" [...]
 ```
+
+**The dry run comes first, every time**, once the person has given the
+verdict. `--dry-run` makes every check the triage makes, refusing as it would,
+and names what recording the verdict would do — the private record's move to
+the store's `wontfix/` with each file whose links it repoints, the closing
+draft written or removed, and the state saved — under `would_write`, beside
+`"dry_run": true` and `real_run`, changing nothing. Its receipt is kept in
+abcd's home (`~/.abcd.noindex/dry-runs/`), since the store is no checkout. The
+triage itself plans again, then refuses with `dry-run/required` (exit 2,
+nothing written) unless a dry run of the same call ran within the last 30
+minutes over the same files; `--json` is not part of the call. The dry run
+decides nothing: the verdict stays the person's.
 
 The verdict is the person's decision, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.
 
@@ -444,7 +457,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd embargo intake [flags]`
   - An example call is `abcd embargo intake`.
   - What usually follows:
-    - `abcd embargo triage <GHSA-id> <verdict>`, to record a verdict on an advisory taken in.
+    - `abcd embargo triage <GHSA-id> <verdict> --dry-run`, to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run.
 - `abcd embargo publish [flags]`
   - An example call is `abcd embargo publish`.
   - What usually follows:
@@ -453,8 +466,8 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd embargo queue`.
   - What usually follows:
     - `abcd mode back`, only when the person says yes, once they are back, to print what was queued.
-- `abcd embargo triage <iss-N|GHSA-id> <verdict> [flags]`
-  - An example call is `abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one"`.
+- `abcd embargo triage <iss-N|GHSA-id> <verdict> [--dry-run] [flags]`
+  - An example call is `abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one" --dry-run`.
   - What usually follows:
     - `abcd embargo fixed <GHSA-id> <commit>`, once the commits that fix the advisory exist.
 <!-- /generated -->

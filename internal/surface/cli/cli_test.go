@@ -779,7 +779,7 @@ func runCLIErr(t *testing.T, args ...string) ([]byte, error) {
 // same call (iss-2611281623098395).
 var previewGatedVerbs = map[[2]string]bool{
 	{"capture", "resolve"}: true, {"capture", "wontfix"}: true,
-	{"spec", "close"}: true, {"history", "discard"}: true,
+	{"spec", "close"}: true, {"history", "discard"}: true, {"embargo", "triage"}: true,
 }
 
 // previewFirst runs the dry run of a gated verb's call, as a person or an

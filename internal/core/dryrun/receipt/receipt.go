@@ -121,19 +121,6 @@ func Targets(base, home string, paths []string) []Target {
 	return out
 }
 
-// Previewed is the gate as a caller inside abcd's own flow meets it, a call
-// no person types (the drive's landing, an embargo verdict): the caller has
-// run the plan — whose refusal it returns before this — and this records the
-// receipt that dry run leaves and consumes it at once, over the state read
-// again, so the call passes the same gate a front door's does and a state
-// that moved between the two reads refuses it.
-func Previewed(s Store, c Call, plan func() State) error {
-	if _, err := Record(s, c, plan()); err != nil {
-		return err
-	}
-	return Consume(s, c, plan())
-}
-
 // Observe reads the state a plan acts on: head, and the digest of each target,
 // in the order of their Show names, each named once.
 func Observe(head string, targets []Target) State {
@@ -201,15 +188,6 @@ func Home() (Store, error) {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
 		return Store{}, fmt.Errorf("receipt: cannot resolve the caller's home directory: %v", err)
-	}
-	return Store{home: home}, nil
-}
-
-// HomeAt is the store in the abcd home under home, for a caller that already
-// resolved the home it acts in (the embargo store's); "" is the caller's own.
-func HomeAt(home string) (Store, error) {
-	if home == "" {
-		return Home()
 	}
 	return Store{home: home}, nil
 }

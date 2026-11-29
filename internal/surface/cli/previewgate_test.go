@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -383,6 +384,40 @@ func TestTheRealRunADryRunNamesKeepsAFalseBooleanInOneWord(t *testing.T) {
 	if want := "abcd close spc-1 --force --relink=false"; got != want {
 		t.Errorf("the real run reads %q, want %q", got, want)
 	}
+}
+
+// TestEmbargoTriageDryRunChangesNothingAndTheRunNeedsIt: a verdict the person
+// types moves the private record to the store's wontfix/ and drafts its
+// closing text, so it is gated like the other four: the real run refuses with
+// no dry run, the dry run names the move, the draft and the state and changes
+// nothing in the checkout or the home (the store lives there), and the real
+// run after it does what it named. The verdict stays the person's.
+func TestEmbargoTriageDryRunChangesNothingAndTheRunNeedsIt(t *testing.T) {
+	r := embargoSurfaceRepo(t)
+	seedEmbargo(t)
+	home := os.Getenv("HOME")
+	args := []string{"embargo", "triage", surfaceGHSA, "not-a-vulnerability", "--by", "Alice",
+		"--reason", "the behaviour is documented"}
+	wantDryRunRefusal(t, `no dry run`, args...)
+
+	before := previewSnapshot(t, r.Root(), home)
+	env := previewJSON(t, args...)
+	previewSameTree(t, "embargo triage --dry-run", before, previewSnapshot(t, r.Root(), home))
+	moved := false
+	for _, w := range env.WouldWrite {
+		moved = moved || (w.Action == "move" && strings.Contains(w.Path, "/wontfix/") && strings.Contains(w.From, "/open/"))
+	}
+	if !moved {
+		t.Errorf("the dry run does not name the private record's move to wontfix/: %+v", env.WouldWrite)
+	}
+	if n := len(previewReceipts(t, abcdhome.Path(home, receipt.HomeLeaf))); n != 1 {
+		t.Fatalf("the triage dry run left %d receipts in abcd's home, want 1", n)
+	}
+
+	if code, out := previewRealRun(t, append(slices.Clone(args), "--json")...); code != 0 {
+		t.Fatalf("the triage after its dry run: exit %d\n%s", code, out)
+	}
+	previewHoldsToPlan(t, env, r.Root(), home)
 }
 
 func TestADestructiveRunRefusesWithoutAMatchingFreshDryRun(t *testing.T) {

@@ -2,8 +2,8 @@ package cli
 
 // previewgate.go is the front doors' half of the preview gate
 // (iss-2611281623098395): a verb that moves, rewrites or deletes a record or a
-// transcript — capture resolve, capture wontfix, spec close and history
-// discard — takes --dry-run, which reports what its real run would do and
+// transcript — capture resolve, capture wontfix, spec close, history discard
+// and embargo triage — takes --dry-run, which reports what its real run would do and
 // writes only the receipt that admits that run, and its real run plans first,
 // refusing as the dry run refused, then refuses unless a dry run of the same
 // call over the same state ran within receipt.Bound. The core plans; this file

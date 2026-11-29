@@ -102,7 +102,7 @@ var examples = map[string]string{
 	"abcd embargo queue":   "abcd embargo queue",
 	"abcd embargo intake":  "abcd embargo intake",
 	"abcd embargo publish": "abcd embargo publish",
-	"abcd embargo triage":  `abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one"`,
+	"abcd embargo triage":  `abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one" --dry-run`,
 
 	"abcd embark":         "abcd embark",
 	"abcd embark from":    "abcd embark from ../lifeboat",

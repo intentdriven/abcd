@@ -110,43 +110,6 @@ func TestTheHomeStoreKeepsItsReceiptsInAbcdsHome(t *testing.T) {
 	}
 }
 
-// TestAnInProcessCallerPassesTheGateRatherThanAroundIt holds Previewed, the
-// gate as the drive's landing and an embargo verdict meet it: it admits a
-// call whose state held between its two reads and leaves no receipt behind,
-// and refuses, as mismatched, one whose state moved between them.
-func TestAnInProcessCallerPassesTheGateRatherThanAroundIt(t *testing.T) {
-	home := t.TempDir()
-	file := filepath.Join(home, "record.md")
-	if err := os.WriteFile(file, []byte("before\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s, err := HomeAt(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := Call{Command: "capture wontfix", Args: []string{"iss-1", "declined"}}
-	targets := []Target{{Show: "record.md", Abs: file}}
-	if err := Previewed(s, call, func() State { return Observe("", targets) }); err != nil {
-		t.Fatalf("a call whose state held was refused: %v", err)
-	}
-	if left, _ := filepath.Glob(filepath.Join(abcdhome.Path(home, HomeLeaf), "*.json")); len(left) != 0 {
-		t.Errorf("the gate left %v behind, want its receipt consumed", left)
-	}
-	reads := 0
-	moving := func() State {
-		reads++
-		if reads == 2 {
-			if err := os.WriteFile(file, []byte("after\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return Observe("", targets)
-	}
-	if got := reasonOf(t, Previewed(s, call, moving)); got != Mismatch {
-		t.Errorf("a call whose state moved between its reads: reason %q, want %q", got, Mismatch)
-	}
-}
-
 // TestAReceiptDatedAheadOfTheClockIsRefusedAsSuch: a receipt written more than
 // a minute ahead of the clock (the clock stepped back since the dry run) is
 // refused under its own reason and wording, never as one older than the bound.

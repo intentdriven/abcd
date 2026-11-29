@@ -17,7 +17,7 @@ func init() {
 			"dry run, it is older than 30 minutes, or what it read has changed since. Run the\n" +
 			"dry run, read it, then run the command again. Nothing was changed.",
 		Next: "abcd {command} <same-arguments> --dry-run",
-		RaisedBy: []string{"abcd capture resolve", "abcd capture wontfix", "abcd history discard",
+		RaisedBy: []string{"abcd capture resolve", "abcd capture wontfix", "abcd embargo triage", "abcd history discard",
 			"abcd spec close"},
 	})
 }
