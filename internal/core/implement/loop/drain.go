@@ -388,6 +388,56 @@ type DrainOptions struct {
 	waitsOnEmpty bool
 }
 
+// keptSkipMove is a --skip or --unskip made over an ended drain whose skip
+// list a drive keeps for the next drain it begins: the move changes that list
+// in the ended state and begins no drain, plans nothing and pushes nothing,
+// so the drive's next drain takes the list as it now stands.
+func keptSkipMove(repoRoot string, st DrainState, d DrainOptions, now time.Time) (DrainResult, error) {
+	if _, err := applySkips(&st, d, now); err != nil {
+		return DrainResult{}, err
+	}
+	if err := writeDrain(repoRoot, st); err != nil {
+		return DrainResult{}, err
+	}
+	targets := make([]string, 0, len(st.Skips))
+	for _, s := range st.Skips {
+		targets = append(targets, s.Target)
+	}
+	held := "it now holds nothing back"
+	if len(targets) > 0 {
+		held = "it now holds back " + strings.Join(targets, ", ")
+	}
+	res := DrainResult{State: DrainStateRel, Rule: st.Rule, Max: st.Max, Pace: st.Pace, Lanes: st.Lanes, HandBacks: st.HandBacks,
+		Judgements: st.Judgements, Routed: []DrainRoute{}, Passed: []Excluded{}, Finished: []DrainFinished{}, Parked: []DrainParked{},
+		Stopped: st.Stopped, Complete: true, PendingHandBacks: st.PendingHandBacks, Skips: st.Skips,
+		Next: fmt.Sprintf("the drain ended (%s) and a drive keeps its skip list for the next drain it begins, so this move changed that list and began no drain: %s", st.Stopped, held)}
+	if res.Judgements == nil {
+		res.Judgements = []DrainJudgement{}
+	}
+	return res, nil
+}
+
+// clearKeptSkips clears the skip list an ended drain's state kept for a drive
+// that went on past it (drainGoesOn), as that drive ends: the list lasts for
+// the drive, so the next start holds no skip it was not given. A drain in
+// progress keeps its list, which clears when that drain ends, as any drain's
+// does. It takes the drain's lock, and a move holding it leaves the list for
+// the next drive's end to clear.
+func clearKeptSkips(repoRoot string) error {
+	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(drainLockRel)), lockTimeout, func() error {
+		st, live, err := readDrain(repoRoot)
+		if err != nil || live || st.Stopped == "" || len(st.Skips) == 0 {
+			return err
+		}
+		st.Skips = nil
+		return writeDrain(repoRoot, st)
+	})
+	if errors.Is(err, fsutil.ErrLockContention) {
+		return contend(StageDrain, "", "", "another drain is moving in this checkout", "back off and retry")
+	}
+	return err
+}
+
 // drainGoesOn reports whether a drive goes on past a drain that ends as
 // stopped says, beginning the next itself, so the ended drain keeps its skip
 // list for the next to take: at its own cap, or with nothing eligible under
@@ -680,6 +730,19 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	if err != nil {
 		return DrainResult{}, err
 	}
+	// An ended drain that still holds a skip list kept it for a drive that
+	// goes on (drainGoesOn), and the drive clears it as it ends
+	// (clearKeptSkips): a --skip or --unskip from another terminal changes
+	// that list and begins no drain, so the drive's next drain takes the
+	// whole of it (keptSkipMove).
+	keptSkips := !live && st.Stopped != "" && len(st.Skips) > 0
+	if keptSkips && !d.driveEnds && (len(d.Skip) > 0 || len(d.Unskip) > 0) {
+		return keptSkipMove(repoRoot, st, d, now)
+	}
+	// tookKept is whether the drain this move begins took a kept list:
+	// such a drain keeps it if it ends in the same move, whoever moves it,
+	// so a bare move from another terminal does not undo the drive's list.
+	tookKept := false
 	// The drain's judgement holds this move knows (drain_hold.go): each it
 	// leaves unused is released on the way out, on every path the process
 	// lives through, a panic included. persisted is the judgement awaited as
@@ -773,8 +836,8 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		// A drive's skips last for the drive: the drain it begins takes the
 		// list the ended drain's state left, as it left it.
 		var skips []DrainSkip
-		if d.carrySkips && st.Stopped != "" {
-			skips = st.Skips
+		if (d.carrySkips || keptSkips) && st.Stopped != "" {
+			skips, tookKept = st.Skips, keptSkips
 		}
 		// The ended drain's state is copied aside as the new one is first
 		// written over it (save, below), for a postmortem.
@@ -873,7 +936,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		// A drain that ends clears its skip list: a hold for now never
 		// outlives the drain it was given to, unless a drive goes on past
 		// the end, whose next drain takes it (drainGoesOn).
-		if st.Stopped != "" && len(st.Skips) > 0 && !d.drainGoesOn(st.Stopped) {
+		if st.Stopped != "" && len(st.Skips) > 0 && !d.drainGoesOn(st.Stopped) && !tookKept {
 			res.Next = joinNext(res.Next, fmt.Sprintf("the skip list's %d entr%s cleared with the drain's end", len(st.Skips), plural(len(st.Skips), "y is", "ies are")))
 			st.Skips, write = nil, true
 		}

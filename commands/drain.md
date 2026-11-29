@@ -175,7 +175,10 @@ drain after a quiet spell opens its first lane or asks its first judgement. The 
 state reads `waiting` on an empty queue with its `until` at the next look, never
 `stalled`, however long the ledger stays empty. The wait ends at the end time, on a
 stop, and the drive's own cap still ends it. A drain a session steps still stops as
-`empty`.
+`empty`. While the drive waits, the ended drain's state holds the drive's skip list: a
+`--skip` or `--unskip` from another terminal changes that list and begins no drain, a
+bare `abcd drain` there begins one that keeps the list, and the drive clears it as it
+ends. The drive's end counts its lanes across every drain it worked.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
@@ -1197,7 +1200,8 @@ one path (a package a fix is in flight in), hold it back with a reason:
 ```
 
 The move adds the entry to the drain's skip list (beginning a drain when none
-is in progress) and then moves as usual; every move that takes up the eligible
+is in progress) and then moves as usual, except over an ended drain whose list a
+drive keeps, where it changes that list and begins nothing; every move that takes up the eligible
 issues passes a held-back issue over before anything is pushed or asked, in `passed` with check `skipped` and
 the reason. `--skip` may be repeated, all with the one `--reason`; a target
 already listed takes the new reason; `--unskip` takes an entry off. The list

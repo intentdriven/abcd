@@ -470,6 +470,12 @@ type terminal struct {
 	// whose successor's line is owed to the move that next opens a lane or
 	// asks a judgement (sayBeganOwed); nil when none is owed.
 	beganOwed *DrainResult
+	// endedCounts are the counts of the drains the drive went on past, and
+	// lastFolded whether last's are among them: the drive's totals are these
+	// and the drain it works (driveCounts), so a drive whose last drain found
+	// nothing still reports what it did.
+	endedCounts DrainCounts
+	lastFolded  bool
 }
 
 // laneBlock is where a lane waits on what the drive cannot end, and since when.
@@ -1006,9 +1012,53 @@ func (t *terminal) showEnded(res TerminalResult) {
 
 // lanes counts the drive's lanes from the last move and the lanes set aside.
 func (t *terminal) lanes() DriveLanes {
-	c := t.last.Counts
+	c := t.driveCounts()
 	aside := len(t.setAside)
 	return DriveLanes{Done: c.PullRequests, InFlight: max(c.InProgress-aside, 0), SetAside: aside, HandedBack: c.LanesHandedBack}
+}
+
+// driveCounts are the drive's counts across the drains it worked: those it
+// went on past and the one it works. What a drain counts once, its lanes,
+// pull requests, hand-backs, judgements and spend, is summed; what each move
+// reads afresh from the ledger, the rule's flags and the issues passed over,
+// is the last move's.
+func (t *terminal) driveCounts() DrainCounts {
+	if t.lastFolded {
+		c := t.endedCounts
+		c.RuleFlags, c.Passed = t.last.Counts.RuleFlags, t.last.Counts.Passed
+		return c
+	}
+	return addDrainCounts(t.endedCounts, t.last.Counts)
+}
+
+// foldLast adds the counts of the drain the last move ended to the drive's
+// totals, once, as the drive goes on past it.
+func (t *terminal) foldLast() {
+	if t.lastFolded {
+		return
+	}
+	t.endedCounts, t.lastFolded = addDrainCounts(t.endedCounts, t.last.Counts), true
+}
+
+// addDrainCounts is a's counts and b's, b being the later: summed where a
+// drain counts a thing once, b's where each move reads it afresh.
+func addDrainCounts(a, b DrainCounts) DrainCounts {
+	c := b
+	c.LanesOpened += a.LanesOpened
+	c.InProgress += a.InProgress
+	c.PullRequests += a.PullRequests
+	c.LanesHandedBack += a.LanesHandedBack
+	c.Promotions += a.Promotions
+	c.DecisionRecords += a.DecisionRecords
+	c.Homes += a.Homes
+	c.Judgements += a.Judgements
+	c.Spend.AgentRuns += a.Spend.AgentRuns
+	c.Spend.Implementers += a.Spend.Implementers
+	c.Spend.Validators += a.Spend.Validators
+	c.Spend.Unread = append(slices.Clone(a.Spend.Unread), b.Spend.Unread...)
+	c.HandBacksByPR = append(slices.Clone(a.HandBacksByPR), b.HandBacksByPR...)
+	c.HandBacksNoPR += a.HandBacksNoPR
+	return c
 }
 
 // process is the drive's own process as a run's driver record names it (selfDriver),
@@ -1260,7 +1310,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			}
 			return t.ended(TerminalRefused), err
 		}
-		t.last = res
+		t.last, t.lastFolded = res, false
 		if t.o.Moved != nil {
 			t.o.Moved()
 		}
@@ -1418,6 +1468,7 @@ func (t *terminal) drainEnded(res DrainResult) (string, bool) {
 	t.series.nextDrain()
 	t.counted()
 	t.say("%s", t.series.beganLine(res))
+	t.foldLast()
 	t.o.Drain.carrySkips = true
 	// No release is taken between two drains: a re-executed start goes on
 	// only with a drain in progress, so the boundary waits for the next
@@ -1441,6 +1492,7 @@ func (t *terminal) emptyEnded(res DrainResult) (string, bool) {
 		ended := res
 		t.beganOwed = &ended
 	}
+	t.foldLast()
 	t.o.Drain.carrySkips = true
 	t.boundaryDue = false
 	return "", true
@@ -1472,6 +1524,12 @@ func (t *terminal) sayBeganOwed(res DrainResult) {
 // state reads waiting on an empty queue, its Until the next look: a named end,
 // so a drive on an empty ledger never reads stalled.
 func (t *terminal) awaitEmpty(ctx context.Context) {
+	// A move that ended at or past the end time leaves nothing to wait for:
+	// the next pass ends the drive, and no wait is written with its end
+	// already behind it.
+	if !t.now().Before(t.o.Until) {
+		return
+	}
 	d := drainWaitMinutes * time.Minute
 	look := t.now().Add(d)
 	why := "nothing is eligible; looking again at " + stamp(look)
@@ -4355,6 +4413,13 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 		t.letGo()
 	}
 	res = TerminalResult{Ended: why, Last: t.last, HeldBack: t.heldBack, PassedOver: t.passedOver, PassedLanes: t.passedLanes, SetAside: t.setAside}
+	// The end reports the drive's counts across its drains, not its last
+	// drain's alone.
+	res.Last.Counts = t.driveCounts()
+	// The skip list a drive kept across its drains clears as it ends.
+	if err := clearKeptSkips(t.repoRoot); err != nil {
+		t.say("the skip list this drive kept was not cleared: %v", err)
+	}
 	// A drive that ends, other than killed, halted on a check or stopped by
 	// a person, sweeps on its own once, after it has let its lanes go
 	// (autosweep.go); the line is the drive's end's to print (Swept). A

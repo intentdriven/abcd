@@ -411,7 +411,11 @@ the next move begins a drain that reads origin afresh and takes the ended drain'
 ends `driveWait` lists, so it never reads `stalled`. A drain that found nothing takes no
 number and no copy under `run/drains/`; the "began drain" line after one that worked is
 said at the next lane or judgement (`sayBeganOwed`). An unbounded drive, and a drain a
-session steps, still stop as `empty`. The
+session steps, still stop as `empty`. An ended drain whose state still holds a skip list
+kept it for a drive: a `--skip` or `--unskip` over it changes the list and begins no drain
+(`keptSkipMove`), a drain begun over it takes the list and keeps it if it ends in the same
+move, and the drive clears it as it ends (`clearKeptSkips`). The drive's end and its
+state's lane counts sum every drain it worked (`terminal.driveCounts`). The
 start names the drain it finds, with its age (`loop.DrainAgeLine`). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
@@ -1439,7 +1443,8 @@ A person holds one issue, or every issue whose `found_at` path lies in a path
 or contains it, back from the drain in progress, with a reason
 (iss-2610090642385898): a peer's fix in flight in one package, or an issue a
 person means to take themselves. The move adds the entry to the drain's skip
-list in its state, beginning a drain when none is in progress, and every move
+list in its state, beginning a drain when none is in progress (over an ended drain
+whose list a drive keeps it changes that list and begins nothing), and every move
 that takes up the eligible issues passes a held-back issue over before anything is pushed or asked over it,
 naming it among the passed issues with the check `skipped`, the entry and its
 reason. Several targets may be held back at once, all with the one reason; a

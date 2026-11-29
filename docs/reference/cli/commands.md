@@ -2044,7 +2044,8 @@ opened; the next `abcd drain`, once the outage is cleared, begins a new one.
 
 --skip <iss-N|path> --reason <why> holds one issue, or every issue whose found_at
 lies in that path, back for now: the move adds it to the drain's skip list (beginning
-a drain when none is in progress) and every move that takes up the eligible issues
+a drain when none is in progress, except over an ended drain whose list a drive keeps,
+which it changes and begins nothing) and every move that takes up the eligible issues
 passes it over before anything is pushed or asked, named in passed with check "skipped" and the reason. --skip may be
 given more than once, all with the one --reason; --unskip takes an entry off. The
 list clears when the drain ends, except that a drive carries it into each next drain

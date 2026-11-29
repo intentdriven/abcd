@@ -60,6 +60,10 @@ func TestADriveOnAnEmptyLedgerWaitsAndLooksAgain(t *testing.T) {
 	o.Drain.Skip, o.Drain.SkipReason = []string{eligibleIssue, secondIssue, thirdIssue}, "not this drive"
 	var states []DriveState
 	o.State = func(s DriveState) { states = append(states, s) }
+	// No release is taken between two drains, so the boundary is never
+	// offered while the drive waits on the empty ledger.
+	boundaries := 0
+	o.AtBoundary = func(context.Context) bool { boundaries++; return false }
 	var at []time.Time
 	refs := ""
 	w.onSleep = func(time.Duration) {
@@ -75,6 +79,12 @@ func TestADriveOnAnEmptyLedgerWaitsAndLooksAgain(t *testing.T) {
 	}
 	if res.Ended != TerminalUntil {
 		t.Fatalf("the drive ended %q, want its end time\n%s", res.Ended, w.said())
+	}
+	if boundaries != 0 {
+		t.Fatalf("the boundary was offered %d time(s) between empty looks, want none", boundaries)
+	}
+	if st, _, err := readDrain(w.repo.Root()); err != nil || len(st.Skips) != 0 {
+		t.Fatalf("the drive ended leaving skips %v in the drain's state (%v), want the list cleared with the drive", skipTargets(st), err)
 	}
 	if w.launches(t) != 0 {
 		t.Fatalf("%d agent runs on an empty ledger", w.launches(t))
@@ -125,9 +135,12 @@ func TestADriveOnAnEmptyLedgerWaitsAndLooksAgain(t *testing.T) {
 		t.Fatalf("no state names the empty queue: %+v", states)
 	}
 	for _, s := range empty {
-		if s.State != DriveWaiting || s.Until == nil || !s.Until.After(s.Written) || s.Until.Sub(s.Written) > drainWaitMinutes*time.Minute {
-			t.Fatalf("a wait on the empty queue reads %+v, want waiting until the next look", s)
+		if s.State != DriveWaiting || s.Until == nil || !s.Until.After(s.Written) || s.Until.Sub(s.Written) > drainWaitMinutes*time.Minute || s.Until.After(o.Until) {
+			t.Fatalf("a wait on the empty queue reads %+v, want waiting until the next look, never past the end %s", s, o.Until)
 		}
+	}
+	if u := empty[len(empty)-1].Until; u == nil || !u.Equal(o.Until) {
+		t.Fatalf("the last wait names its end as %v, want the drive's end %s, which comes before the look", u, o.Until)
 	}
 	last := empty[len(empty)-1]
 	minutes, _ := newTerminal(w.repo.Root(), o).stateBounds()
@@ -333,5 +346,119 @@ func TestADrainASessionStepsStillStopsAsEmpty(t *testing.T) {
 	}
 	if ended.Ended != DrainStoppedEmpty || len(emptyLooks(w.lines)) != 0 {
 		t.Fatalf("a drive with no end time ended %q after %d empty looks, want empty at the first", ended.Ended, len(emptyLooks(w.lines)))
+	}
+}
+
+// TestASkipFromAnotherTerminalDuringTheWaitIsKept: while the drive waits on an
+// empty ledger, another terminal makes a bare move, then skips a path, then
+// unskips an issue the start skipped. The bare move takes the drive's list and
+// keeps it; the skip and the unskip change the drive's kept list and begin no
+// drain. The drive's next look opens the unskipped issue's lane and no other.
+func TestASkipFromAnotherTerminalDuringTheWaitIsKept(t *testing.T) {
+	w := newTerminalWorld(t)
+	o := w.bounded(t, 6*time.Hour)
+	o.Drain.Skip, o.Drain.SkipReason = []string{eligibleIssue, secondIssue, thirdIssue}, "not this drive"
+	seen := watchDrains(t, w.repo.Root(), &o)
+	session := func(d DrainOptions) DrainResult {
+		t.Helper()
+		res, err := Drain(w.repo.Root(), Options{Now: w.clock.now}, d)
+		if err != nil {
+			t.Fatalf("the other terminal's move: %v", err)
+		}
+		return res
+	}
+	waits := 0
+	w.onSleep = func(d time.Duration) {
+		if d != drainWaitMinutes*time.Minute {
+			return
+		}
+		switch waits++; waits {
+		case 1:
+			before, _, _ := readDrain(w.repo.Root())
+			bare := session(DrainOptions{})
+			if bare.Stopped != DrainStoppedEmpty || bare.Start != nil || bare.Judging != nil {
+				t.Fatalf("the bare move from another terminal stopped %q, opened %v, asked %v; want it to find nothing, holding the drive's list", bare.Stopped, bare.Start, bare.Judging)
+			}
+			skip := session(DrainOptions{Skip: []string{"commands/never.md"}, SkipReason: "from another terminal"})
+			st, live, err := readDrain(w.repo.Root())
+			if err != nil || live || skip.Started {
+				t.Fatalf("the skip from another terminal began a drain: live %v, started %v, %v", live, skip.Started, err)
+			}
+			if want := []string{"commands/never.md", thirdIssue, eligibleIssue, secondIssue}; !slices.Equal(skipTargets(st), want) {
+				t.Fatalf("the drive's kept list is %v after the other terminal's moves, want %v (it was %v)", skipTargets(st), want, skipTargets(before))
+			}
+		case 2:
+			if res := session(DrainOptions{Unskip: []string{thirdIssue}}); res.Started {
+				t.Fatal("the unskip from another terminal began a drain")
+			}
+		}
+	}
+
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if res.Ended != TerminalCap || waits < 2 {
+		t.Fatalf("the drive ended %q after %d empty waits, want its cap of one lane after two\n%s", res.Ended, waits, w.said())
+	}
+	last := seen.drain(len(seen.starts))
+	if !slices.Equal(drainLaneIssues(last), []string{thirdIssue}) {
+		t.Fatalf("the drive's next drain opened %v, want the unskipped %s alone\n%s", drainLaneIssues(last), thirdIssue, w.said())
+	}
+	if want := []string{"commands/never.md", eligibleIssue, secondIssue}; !slices.Equal(skipTargets(seen.begun(len(seen.starts))), want) {
+		t.Fatalf("the drive's next drain began with skips %v, want %v", skipTargets(seen.begun(len(seen.starts))), want)
+	}
+}
+
+// TestADrivesCountsSpanItsDrains: a drive that lands a lane and then waits
+// three empty looks ends reporting that lane, in its result and in its last
+// waiting state, though its last drain found nothing.
+func TestADrivesCountsSpanItsDrains(t *testing.T) {
+	w := newTerminalWorld(t)
+	o := w.bounded(t, 6*time.Hour)
+	o.MaxLanes = 0
+	o.Drain.Skip, o.Drain.SkipReason = []string{secondIssue, thirdIssue}, "not yet"
+	// The lane's landing opens a pull request, as a forge's would.
+	for i := range w.stages {
+		if w.stages[i].Name == StageLand {
+			land := w.stages[i].Run
+			w.stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+				out, err := land(c, l)
+				if err == nil {
+					l.PR = 42
+				}
+				return out, err
+			}
+		}
+	}
+	o.Stages = w.stages
+	var last DriveState
+	o.State = func(s DriveState) {
+		if s.State == DriveWaiting && s.On == driveOnEmpty {
+			last = s
+		}
+	}
+	waits := 0
+	w.onSleep = func(d time.Duration) {
+		if d != drainWaitMinutes*time.Minute {
+			return
+		}
+		if waits++; waits == 3 {
+			close(w.stop)
+		}
+	}
+
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if res.Ended != TerminalStopped || waits != 3 {
+		t.Fatalf("the drive ended %q after %d empty waits, want the stop in the third\n%s", res.Ended, waits, w.said())
+	}
+	if c := res.Last.Counts; c.LanesOpened != 1 || c.PullRequests != 1 {
+		t.Fatalf("the drive's end counts %d lane(s) opened and %d pull request(s), want the one it landed", c.LanesOpened, c.PullRequests)
+	}
+	if last.Lanes.Done != 1 {
+		t.Fatalf("the last wait on the empty queue counts %+v, want the lane landed", last.Lanes)
 	}
 }
