@@ -218,8 +218,8 @@ func mustBundledTable() (*Table, tableSpec) {
 	return t, spec
 }
 
-// BundledTable returns the binary's own table.
-func BundledTable() *Table { return bundled }
+// bundledTable returns the binary's own table.
+func bundledTable() *Table { return bundled }
 
 // knownKey reports whether k names an element this binary knows.
 func knownKey(k ElementKey) bool {
@@ -627,19 +627,19 @@ type layerSpec struct {
 	spec   tableSpec
 }
 
-// LoadTable resolves the table for the checkout at root: the bundled table
+// loadTableHome resolves the table for the checkout at root: the bundled table
 // with the machine's and then the repository's config.json over it. It reads
 // two small files and asks git nothing. A layer that cannot be read, or whose
 // `statusline` object holds an unknown key, a person's setting or a value of
 // the wrong type, is left out whole and named in a note; a words or stages
 // string the text check refuses is left out alone, its field at the bundled
 // value, and named. The row always renders.
-func LoadTable(ctx context.Context, root string) (*Table, []string) {
+func loadTableHome(ctx context.Context, root string) (*Table, []string) {
 	r, _ := layered.HomeRoots()
 	return loadTable(ctx, root, r.Home)
 }
 
-// loadTable is LoadTable with the machine layer's home given; "" reads no
+// loadTable is loadTableHome with the machine layer's home given; "" reads no
 // machine layer.
 func loadTable(ctx context.Context, root, home string) (*Table, []string) {
 	var layers []layerSpec

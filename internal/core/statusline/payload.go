@@ -35,11 +35,11 @@ import (
 type Payload struct {
 	// Model is the model's display name, falling back to its identifier when
 	// the harness supplies only that. Hidden runes stripped, then sanitized
-	// (SourceText).
+	// (sourceText).
 	Model string `json:"model,omitempty"`
 	// Effort is the payload's `effort.level`, the model's effort detail
 	// (`[high]`), empty when the harness does not supply it. Hidden runes
-	// stripped, then sanitized (SourceText).
+	// stripped, then sanitized (sourceText).
 	Effort string `json:"effort,omitempty"`
 	// Fast is the payload's `fast_mode`, the model part's ` fast` detail.
 	Fast bool `json:"fast,omitempty"`
@@ -138,10 +138,10 @@ func ParsePayload(data []byte) (Payload, error) {
 		// and then goes through the repo's one canonical mask, in that order
 		// (dcn-2611281727255637); encoding/json passes DEL, the C1 range and
 		// the bidi controls through untouched.
-		p.Model = SourceText(name)
+		p.Model = sourceText(name)
 	}
 	if hp.Effort != nil && hp.Effort.Level != nil {
-		p.Effort = SourceText(*hp.Effort.Level)
+		p.Effort = sourceText(*hp.Effort.Level)
 	}
 	if hp.FastMode != nil {
 		p.Fast = *hp.FastMode

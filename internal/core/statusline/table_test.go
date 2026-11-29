@@ -62,10 +62,10 @@ func elementsDoc(t *testing.T, k ElementKey, fields map[string]any) string {
 	return statuslineDoc(t, map[string]any{"elements": map[string]any{string(k): fields}})
 }
 
-const (
-	machineOrigin = "~/.abcd.noindex/config.json"
-	repoOrigin    = ".abcd/config.json"
-)
+// machineOrigin and repoOrigin are how a note names each layer's file.
+var machineOrigin = abcdhome.Display("config.json")
+
+const repoOrigin = ".abcd/config.json"
 
 // approvedOrder is the bundled order: the approved row's parts, with each
 // hidden element of decision 40 beside the part that replaces it.
@@ -85,7 +85,7 @@ var hiddenByDecision40 = []ElementKey{KeySession, KeyMerging, KeyIntents, KeyIss
 var leftOutOfThePTView = []ElementKey{KeyPR, KeyPRs, KeyModel, KeyContext, KeyAgents}
 
 func TestTheBundledTableValidatesAtInit(t *testing.T) {
-	tab := BundledTable()
+	tab := bundledTable()
 	if tab == nil {
 		t.Fatal("no bundled table")
 	}
@@ -154,7 +154,7 @@ func TestNoLayerIsTheBundledTable(t *testing.T) {
 	if len(notes) != 0 {
 		t.Fatalf("notes = %v", notes)
 	}
-	assertCellsEqual(t, tab, BundledTable(), nil)
+	assertCellsEqual(t, tab, bundledTable(), nil)
 }
 
 // TestAMachineFieldReplacesThatFieldAlone: one entry's field in the machine
@@ -166,7 +166,7 @@ func TestAMachineFieldReplacesThatFieldAlone(t *testing.T) {
 		t.Fatalf("notes = %v", notes)
 	}
 	for _, v := range Views {
-		got, want := tab.Cell(KeyContext, v), BundledTable().Cell(KeyContext, v)
+		got, want := tab.Cell(KeyContext, v), bundledTable().Cell(KeyContext, v)
 		if got.Words["label"] != "cx" {
 			t.Errorf("%s: label = %q, want cx", v, got.Words["label"])
 		}
@@ -174,7 +174,7 @@ func TestAMachineFieldReplacesThatFieldAlone(t *testing.T) {
 			t.Errorf("%s: another field moved: %+v, want %+v", v, got, want)
 		}
 	}
-	assertCellsEqual(t, tab, BundledTable(), []ElementKey{KeyContext})
+	assertCellsEqual(t, tab, bundledTable(), []ElementKey{KeyContext})
 	// A field under one view replaces it in that view alone.
 	root, home = tableLayers(t, elementsDoc(t, KeyContext, map[string]any{"tf_auto": map[string]any{"words": map[string]any{"label": "cx"}}}), "")
 	tab, _ = loadTable(context.Background(), root, home)
@@ -259,10 +259,10 @@ func TestOffWinsFromEitherLayer(t *testing.T) {
 	tab, _ := loadTable(context.Background(), root, home)
 	set := Defaults()
 	set.Elements[KeyMerging] = false
-	if Shown(tab, set, KeyMerging, ViewFacilitatorHuman) {
+	if isShown(tab, set, KeyMerging, ViewFacilitatorHuman) {
 		t.Error("a repository's visible: true showed an element the person switched off")
 	}
-	if !Shown(tab, Defaults(), KeyMerging, ViewFacilitatorHuman) {
+	if !isShown(tab, Defaults(), KeyMerging, ViewFacilitatorHuman) {
 		t.Error("a repository's visible: true did not show the hidden element")
 	}
 }
@@ -336,7 +336,7 @@ func TestThePersonsSettingsAreRefusedByName(t *testing.T) {
 
 // TestADropRankMovesOneEntryAlone, ties broken by the bundled order.
 func TestADropRankMovesOneEntryAlone(t *testing.T) {
-	before := BundledTable().DropOrder(ViewFacilitatorHuman)
+	before := bundledTable().DropOrder(ViewFacilitatorHuman)
 	root, home := tableLayers(t, "", elementsDoc(t, KeyContext, map[string]any{"tf_human": map[string]any{"drop": 1}}))
 	tab, notes := loadTable(context.Background(), root, home)
 	if len(notes) != 0 {
@@ -355,7 +355,7 @@ func TestADropRankMovesOneEntryAlone(t *testing.T) {
 	if !reflect.DeepEqual(after[1:], rest) {
 		t.Errorf("the other entries moved:\n%v\nwant\n%v", after[1:], rest)
 	}
-	if !reflect.DeepEqual(tab.DropOrder(ViewFacilitatorAuto), BundledTable().DropOrder(ViewFacilitatorAuto)) {
+	if !reflect.DeepEqual(tab.DropOrder(ViewFacilitatorAuto), bundledTable().DropOrder(ViewFacilitatorAuto)) {
 		t.Error("a rank set for one view moved another view")
 	}
 	// A tie keeps the bundled order: the model set to the builds' rank sheds
@@ -429,7 +429,7 @@ func TestHostileTableTextIsRefused(t *testing.T) {
 						t.Errorf("drop = %d, want the layer's 2: only the refused field falls back", d)
 					}
 				} else {
-					want := BundledTable().Cell(KeyModel, ViewFacilitatorHuman).Stages
+					want := bundledTable().Cell(KeyModel, ViewFacilitatorHuman).Stages
 					if got := tab.Cell(KeyModel, ViewFacilitatorHuman).Stages; !reflect.DeepEqual(got, want) {
 						t.Errorf("stages = %q, want the bundled %q", got, want)
 					}

@@ -86,10 +86,10 @@ var allKeys = []ElementKey{
 	KeyIssues, KeySpend,
 }
 
-// Order returns the bundled table's element order as a copy the caller may
+// bundledOrder returns the bundled table's element order as a copy the caller may
 // mutate: the approved row's parts, with each hidden element of decision 40
 // beside the part that replaces it.
-func Order() []ElementKey { return append([]ElementKey(nil), bundled.Order...) }
+func bundledOrder() []ElementKey { return append([]ElementKey(nil), bundled.Order...) }
 
 // Element is one rendered slot of the row: what it is, how it looks with
 // colour, and how it reads without.
@@ -226,7 +226,7 @@ func renderRow(in Input, set Settings) Row {
 			row.Elements = append(row.Elements, renderBadge(in.State, set.Presence))
 			continue
 		}
-		if !Shown(t, set, k, v) {
+		if !isShown(t, set, k, v) {
 			continue
 		}
 		if el, ok := renderElement(k, in, set, t, t.Cell(k, v)); ok {
@@ -262,13 +262,13 @@ func renderElement(k ElementKey, in Input, set Settings, t *Table, c Cell) (Elem
 	return Element{Key: k, Rendered: rendered, Plain: plain}, true
 }
 
-// SourceText is how every string a part takes from a source reaches it: the
+// sourceText is how every string a part takes from a source reaches it: the
 // runes termsafe.IsHidden reports removed first, then termsafe.Sanitize, then
 // trimmed (dcn-2611281727255637). Sanitize maps a hidden rune to '?', so
 // stripping first removes a zero-width or bidirectional rune from a branch
 // name instead of showing a '?' in it; an escape and a C1 control are masked
 // as Sanitize masks them. A cut runs after this, never before.
-func SourceText(s string) string {
+func sourceText(s string) string {
 	stripped := strings.Map(func(r rune) rune {
 		if termsafe.IsHidden(r) {
 			return -1
@@ -285,10 +285,10 @@ func SourceText(s string) string {
 func checkoutText(r Repo, set Settings, cut int) string {
 	name, branch := "", ""
 	if set.Enabled(KeyRepo) {
-		name = SourceText(r.Name)
+		name = sourceText(r.Name)
 	}
 	if set.Enabled(KeyBranch) {
-		branch = SourceText(r.Branch)
+		branch = sourceText(r.Branch)
 	}
 	label := name
 	switch {
@@ -420,9 +420,9 @@ func elementText(k ElementKey, in Input, c Cell) string {
 	case KeySession:
 		return in.Payload.SessionName
 	case KeyRepo:
-		return SourceText(in.Repo.Name)
+		return sourceText(in.Repo.Name)
 	case KeyBranch:
-		return SourceText(in.Repo.Branch)
+		return sourceText(in.Repo.Branch)
 	case KeyMerging:
 		return mergingText(in.Merging)
 	case KeyContext:

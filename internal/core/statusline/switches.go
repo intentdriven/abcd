@@ -32,9 +32,9 @@ func shownBy(bundledVisible bool, votes []*bool) bool {
 	return bundledVisible
 }
 
-// Shown reports whether element k renders in view v: the table shows it there
+// isShown reports whether element k renders in view v: the table shows it there
 // and the person's setting does not switch it off. The chip always shows.
-func Shown(t *Table, set Settings, k ElementKey, v View) bool {
+func isShown(t *Table, set Settings, k ElementKey, v View) bool {
 	if k == KeyPresence {
 		return true
 	}

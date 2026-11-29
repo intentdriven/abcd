@@ -377,7 +377,7 @@ func TestStatusLineConsentWiresBothFiles(t *testing.T) {
 	if set.Enabled(statusline.KeyCheckout) {
 		t.Error("checkout was switched off at the prompt but is enabled")
 	}
-	for _, k := range statusline.Order() {
+	for _, k := range statusline.AskedKeys() {
 		if k != statusline.KeyCheckout && !set.Enabled(k) {
 			t.Errorf("%s is off; only checkout was switched off", k)
 		}

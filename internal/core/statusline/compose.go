@@ -72,7 +72,7 @@ const RecordRelDir = ".abcd/development"
 // parked stop the badge exists to show.
 //
 // The table is the bundled table with the machine's and the repository's
-// config.json over it (LoadTable), read as two files with no git question;
+// config.json over it (loadTableHome), read as two files with no git question;
 // the row draws the facilitator's view working by hand, the view step 1 of
 // spc-2611281205023617 draws for every state (the view follows the chip from
 // its step 2). The merging reader and the two counts are asked only for an
@@ -101,7 +101,7 @@ func Compose(ctx context.Context, root string, p Payload, set Settings, read fun
 	if err != nil {
 		return Result{}, err
 	}
-	table, notes := LoadTable(ctx, root)
+	table, notes := loadTableHome(ctx, root)
 	in := Input{
 		State:   state,
 		Repo:    Repo{Name: filepath.Base(root), Branch: branch(ctx, root)},
@@ -109,7 +109,7 @@ func Compose(ctx context.Context, root string, p Payload, set Settings, read fun
 		Table:   table,
 		View:    ViewFacilitatorHuman,
 	}
-	shown := func(k ElementKey) bool { return Shown(table, set, k, in.View) }
+	shown := func(k ElementKey) bool { return isShown(table, set, k, in.View) }
 
 	set = clone(set)
 	if shown(KeyMerging) && read != nil {

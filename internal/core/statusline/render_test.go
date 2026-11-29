@@ -128,22 +128,22 @@ func TestRenderFullRow(t *testing.T) {
 // each hidden element of decision 40 beside the part that replaces it.
 func TestRenderOrderIsFixed(t *testing.T) {
 	want := approvedOrder
-	got := Order()
+	got := bundledOrder()
 	if len(got) != len(want) {
-		t.Fatalf("Order() has %d keys, want %d: %v", len(got), len(want), got)
+		t.Fatalf("bundledOrder() has %d keys, want %d: %v", len(got), len(want), got)
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("Order()[%d] = %q, want %q", i, got[i], want[i])
+			t.Fatalf("bundledOrder()[%d] = %q, want %q", i, got[i], want[i])
 		}
 	}
 	if got[0] != KeyPresence {
 		t.Fatal("the badge is not element one")
 	}
-	// Order() hands back a copy; mutating it must not move the badge.
+	// bundledOrder() hands back a copy; mutating it must not move the badge.
 	got[0] = KeyIssues
-	if Order()[0] != KeyPresence {
-		t.Fatal("Order() returned the package's own slice")
+	if bundledOrder()[0] != KeyPresence {
+		t.Fatal("bundledOrder() returned the package's own slice")
 	}
 }
 
@@ -227,7 +227,7 @@ func TestRenderNeverSwitchesTheBadgeOff(t *testing.T) {
 // element off the row is the badge alone, and nothing else.
 func TestRenderEverySwitchOffStillLeadsWithTheBadge(t *testing.T) {
 	set := Defaults()
-	for _, k := range Order() {
+	for _, k := range bundledOrder() {
 		set.Elements[k] = false
 	}
 	row := renderRow(fullInput(t), set)
@@ -470,7 +470,7 @@ func TestEveryPrefixOfTheRowBeginsWithTheBadge(t *testing.T) {
 		{name: "defaults", set: Defaults()},
 		{name: "counts off", set: withOff(KeyIntents, KeyIssues)},
 		{name: "repo and branch off", set: withOff(KeyRepo, KeyBranch)},
-		{name: "everything switchable off", set: withOff(Order()...)},
+		{name: "everything switchable off", set: withOff(bundledOrder()...)},
 		{name: "checkout and usage off", set: withOff(KeyCheckout, KeyUsage)},
 	}
 	inputs := map[string]func(*testing.T) Input{"today's table": fullInput, "the bundled table": approvedInput}
@@ -644,7 +644,7 @@ func indexOf(row Row, k ElementKey) int {
 func assertOrdered(t *testing.T, row Row) {
 	t.Helper()
 	pos := map[ElementKey]int{}
-	for i, k := range Order() {
+	for i, k := range bundledOrder() {
 		pos[k] = i
 	}
 	last := -1
@@ -749,7 +749,7 @@ func TestRenderShowsTheSessionNameAfterTheBadge(t *testing.T) {
 	// its own since the bundled table hides it (decision 40), so a person's
 	// switch for it parses and is honoured.
 	var others []ElementKey
-	for _, k := range Order() {
+	for _, k := range bundledOrder() {
 		if k != KeySession {
 			others = append(others, k)
 		}

@@ -40,7 +40,7 @@ func TestDefaultsAreWellFormed(t *testing.T) {
 	if d.PreviousCommand != "" {
 		t.Fatalf("previous_command = %q, want empty until install records one", d.PreviousCommand)
 	}
-	for _, k := range Order() {
+	for _, k := range bundledOrder() {
 		if k == KeyPresence {
 			if _, named := d.Elements[k]; named {
 				t.Fatal("the defaults carry a switch for the badge, which is not switchable")
