@@ -1,0 +1,192 @@
+package lint
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// TestPersonQuotesOnALine is the pattern's table (iss-2611291032489366): a line
+// that gives a human role (the product thinker, the technical facilitator, the
+// person, PT, TF) a quoting word and then a quoted span is a quotation of a
+// person, which no record and no commit message may carry. The false positives
+// below are the shapes records legitimately hold: a press release's persona
+// quote, an interface label, a record quoting another record's title, a
+// reviewer quoting code, and the pattern shown inside a code span.
+func TestPersonQuotesOnALine(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		line string
+		want bool
+	}{
+		// True positives.
+		{"an entry 24-style line", `- 2026-11-28: the product thinker, verbatim: "the dashboard comes first, then the queue"`, true},
+		{"said with a colon", `The product thinker said: "ship it on Friday".`, true},
+		{"wrote with no punctuation", `the technical facilitator wrote "the gate stays red until the sweep"`, true},
+		{"asked with a comma", `Then the person asked, "can the board show the queue?"`, true},
+		{"ruled that", `The product thinker ruled that "no record carries a quotation".`, true},
+		{"the abbreviation PT, word for word", `PT, word for word: "keep it plain"`, true},
+		{"the abbreviation TF with curly quotes", "TF said " + string(rune(0x201C)) + "use the merge base" + string(rune(0x201D)), true},
+		{"in their own words", `the person, in their own words: "I am away until nine"`, true},
+		{"a possessive role", `the product thinker's answer, verbatim: "the dashboard first"`, true},
+		{"the quote before the role", `"No exceptions," the product thinker ruled.`, true},
+		{"the quote before an abbreviation", `"Use the merge base," TF wrote.`, true},
+
+		// False positives the gate must pass.
+		{"a persona quote after the quote", `"I stopped losing decisions," said Iris, a product thinker.`, false},
+		{"a persona named before the role", `Iris, the product thinker at a small studio, said: "I stopped losing decisions."`, false},
+		{"an indefinite role is a persona's description", `A product thinker said: "I stopped losing decisions."`, false},
+		{"interface labels", `The person clicks the "Ship" button, and the board shows "Ready".`, false},
+		{"an interface label after a ruling", `the product thinker ruled that the "Ship" label stays`, false},
+		{"a record quoting another record's title", `the person asked for itd-24, "A product thinker opens abcd's dashboard", to ship first`, false},
+		{"a record title with no role", `See iss-2611291032489366, "Records quote people word for word".`, false},
+		{"a reviewer quoting code", `The reviewer wrote: "if err != nil { return err }" is unreachable.`, false},
+		{"the pattern inside a code span", "the lint refuses `the person said \"x\"` on an added line", false},
+		{"a persona is not the person", `the persona said: "it just works"`, false},
+		{"a quote in the next sentence", `The product thinker ruled on it. The "Ship" label stays.`, false},
+		{"a restatement", `The product thinker ruled that no record may quote a person.`, false},
+		{"a waived line", `the person said: "x" <!-- abcd-lint:allow -->`, false},
+		{"pt inside a word", `the script said: "done"`, false},
+		{"a criterion's scenario in the present tense", `- **Given** the person writes "I'm away, carry on" in chat, **when** a session starts`, false},
+		{"the role spoken to", `- The technical facilitator (Nia), who is asked "is it working?" and looks at the terminal`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PersonQuotes(tc.line)
+			if (len(got) > 0) != tc.want {
+				t.Fatalf("PersonQuotes(%q) = %+v, want a finding: %v", tc.line, got, tc.want)
+			}
+			if tc.want && got[0].Line != 1 {
+				t.Errorf("PersonQuotes(%q) reports line %d, want 1", tc.line, got[0].Line)
+			}
+		})
+	}
+}
+
+// TestPersonQuotesNamesEachLine: a text of several lines is judged line by
+// line, each finding naming its own line once.
+func TestPersonQuotesNamesEachLine(t *testing.T) {
+	text := "fix: keep the board plain\n\nThe product thinker said: \"keep it plain\".\nNothing else.\nPT wrote \"twice\" and TF wrote \"thrice\".\n"
+	got := PersonQuotes(text)
+	if len(got) != 2 || got[0].Line != 3 || got[1].Line != 5 {
+		t.Fatalf("PersonQuotes = %+v, want one finding on line 3 and one on line 5", got)
+	}
+	if got[0].Column != 1 {
+		t.Errorf("the finding on line 3 starts at column %d, want 1 (the role)", got[0].Column)
+	}
+}
+
+// personQuoteCfg builds a one-rule person_quote config over the record root and
+// the shared working tier.
+func personQuoteCfg() Config {
+	return Config{
+		Roots: []string{".abcd/development"},
+		Rules: map[string]RuleConfig{
+			rulePersonQuote: {Enabled: true, Severity: severityBlocker, ExtraRoots: []string{".abcd/work"}},
+		},
+	}
+}
+
+const (
+	quotedLine   = "- 2026-11-28: the product thinker, verbatim: \"the dashboard comes first\"\n"
+	restatedLine = "- 2026-11-29: the product thinker ruled that the dashboard comes first.\n"
+	intentRel    = ".abcd/development/intents/planned/itd-1-dashboard.md"
+	decisionRel  = ".abcd/work/decisions/dcn-1-board.md"
+)
+
+// newQuoteRepo commits an intent that already quotes a person, the state the
+// tree is in until the sweep, on main, and checks out a topic branch.
+func newQuoteRepo(t *testing.T) *gittest.Repo {
+	t.Helper()
+	repo := gittest.NewRepo(t)
+	repo.Write(intentRel, "# Dashboard\n\n## Decisions\n\n"+quotedLine)
+	repo.Write(decisionRel, "2026-11-28 — the board stays plain\n")
+	repo.Commit("seed")
+	repo.Git("checkout", "-q", "-b", "topic")
+	return repo
+}
+
+// TestPersonQuoteJudgesOnlyAddedLines: the record still holds quotes until the
+// sweep, so the rule judges the lines a change adds, never the ones it
+// inherits. An untouched quote and a quote in a file the change edits elsewhere
+// both pass; a quote the change adds, in the record root or the working tier,
+// is refused at its own line.
+func TestPersonQuoteJudgesOnlyAddedLines(t *testing.T) {
+	repo := newQuoteRepo(t)
+	root := repo.Root()
+	for _, rng := range []string{"HEAD", "main...HEAD", "main..HEAD"} {
+		if fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), rng), root); err != nil || countRule(fs, rulePersonQuote) != 0 {
+			t.Fatalf("%s: an unchanged tree must lint clean; got %v %+v", rng, err, fs)
+		}
+	}
+
+	repo.Write(intentRel, "# Dashboard\n\n## Decisions\n\n"+quotedLine+restatedLine)
+	repo.Commit("restate")
+	for _, rng := range []string{"HEAD", "main...HEAD", "main..HEAD"} {
+		if fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), rng), root); err != nil || countRule(fs, rulePersonQuote) != 0 {
+			t.Fatalf("%s: an inherited quote in an edited file must pass; got %v %+v", rng, err, fs)
+		}
+	}
+
+	repo.Write(decisionRel, "2026-11-28 — the board stays plain\n"+
+		"2026-11-29 — the technical facilitator wrote: \"the queue goes second\"\n")
+	repo.Commit("quote")
+	for _, rng := range []string{"main...HEAD", "main..HEAD"} {
+		fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), rng), root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var hits []Finding
+		for _, f := range fs {
+			if f.RuleID == rulePersonQuote {
+				hits = append(hits, f)
+			}
+		}
+		if len(hits) != 1 || hits[0].File != decisionRel || hits[0].Line != 2 || hits[0].Severity != severityBlocker {
+			t.Fatalf("%s: want one blocker at %s:2; got %+v", rng, decisionRel, hits)
+		}
+		if !strings.Contains(hits[0].Message, "own plain words") {
+			t.Errorf("%s: the finding does not say how to fix it: %s", rng, hits[0].Message)
+		}
+	}
+
+	// A quote in the working tree is judged against a single revision, and a
+	// non-markdown file under the roots is not a record page.
+	repo.Write(intentRel, "# Dashboard\n\n## Decisions\n\n"+quotedLine+restatedLine+"The person said: \"ship it\".\n")
+	repo.Write(filepath.ToSlash(".abcd/work/board.json"), "{\"note\": \"the person said: \\\"ship it\\\"\"}\n")
+	repo.Git("add", "-N", ".abcd/work/board.json")
+	fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), "HEAD"), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits []Finding
+	for _, f := range fs {
+		if f.RuleID == rulePersonQuote {
+			hits = append(hits, f)
+		}
+	}
+	if len(hits) != 1 || hits[0].File != intentRel || hits[0].Line != 7 {
+		t.Fatalf("HEAD: want the working tree's new quote reported once at %s:7; got %+v", intentRel, hits)
+	}
+}
+
+// TestPersonQuoteIsUnarmedWithoutADiff: with no range the rule has no change to
+// judge, so a tree full of quotes lints clean: the sweep, not this gate, owns
+// what the record already holds.
+func TestPersonQuoteIsUnarmedWithoutADiff(t *testing.T) {
+	repo := newQuoteRepo(t)
+	repo.Write(decisionRel, "the person said: \"ship it\"\n")
+	if fs, err := Lint(personQuoteCfg(), repo.Root()); err != nil || countRule(fs, rulePersonQuote) != 0 {
+		t.Fatalf("unarmed, the rule must report nothing; got %v %+v", err, fs)
+	}
+}
+
+// TestPersonQuoteRefusesHostileDiffRange: the range reaches a git subprocess,
+// so a value git would read as an option is refused rather than run.
+func TestPersonQuoteRefusesHostileDiffRange(t *testing.T) {
+	repo := newQuoteRepo(t)
+	if _, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), "--output=/tmp/pwned"), repo.Root()); err == nil {
+		t.Fatal("expected an option-shaped diff range to be refused")
+	}
+}

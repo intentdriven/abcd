@@ -502,6 +502,16 @@ func LintAt(cfg Config, repoRoot string, now time.Time) ([]Finding, error) {
 		findings = append(findings, ac...)
 	}
 
+	// person_quote judges the lines the armed range adds under the record roots
+	// and its extra roots, so it reads one diff once, outside the per-root loop.
+	if pqCfg, ok := cfg.Rules[rulePersonQuote]; ok && pqCfg.Enabled {
+		pq, err := checkPersonQuote(repoRoot, cfg.Roots, pqCfg)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, pq...)
+	}
+
 	// context_status_free targets one work-tier file (CONTEXT.md) that lives
 	// outside cfg.Roots, so it too runs once, outside the per-root loop.
 	if ctxCfg, ok := cfg.Rules["context_status_free"]; ok && ctxCfg.Enabled {
