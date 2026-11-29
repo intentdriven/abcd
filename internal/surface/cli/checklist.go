@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -105,6 +106,7 @@ func newChecklistCommand(asJSON *bool) *cobra.Command {
 
 func newChecklistAddCommand(asJSON *bool) *cobra.Command {
 	var waitsOn, nextLook, promise string
+	var ownerRefs []string
 	cmd := &cobra.Command{
 		Use: `add "<title>"`,
 		Long: "Add one item under a new id: a short slug of the title, with -2, -3 and so on\n" +
@@ -112,10 +114,12 @@ func newChecklistAddCommand(asJSON *bool) *cobra.Command {
 			"The item is working, or waiting when --waits-on names what it waits on: a record\n" +
 			"id, pr:<number>, person:<role> or slot:<kind>. --next-look is when to look again,\n" +
 			"an RFC 3339 timestamp. --promise is \"<trigger> => <act>\", split at the first =>.\n" +
-			"The title is one line of at most 200 characters.",
+			"--owner-ref names the work the item is about, once per reference: " + checklistOwnerRefWords + ";\n" +
+			"a repeat is kept once. The title is one line of at most 200 characters.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			it := checklist.Item{Title: args[0], State: checklist.Working, WaitsOn: waitsOn, NextLook: nextLook}
+			it := checklist.Item{Title: args[0], State: checklist.Working, WaitsOn: waitsOn, NextLook: nextLook,
+				OwnerRefs: appendOwnerRefs(nil, ownerRefs)}
 			if waitsOn != "" {
 				it.State = checklist.Waiting
 			}
@@ -136,32 +140,67 @@ func newChecklistAddCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&waitsOn, "waits-on", "", "what the item waits on: a record id, pr:<number>, person:<role> or slot:<kind>")
 	cmd.Flags().StringVar(&nextLook, "next-look", "", "when to look at the item again, an RFC 3339 timestamp")
 	cmd.Flags().StringVar(&promise, "promise", "", `a trigger and the act it promises, as "<trigger> => <act>"`)
+	cmd.Flags().StringArrayVar(&ownerRefs, "owner-ref", nil, "the work the item is about, repeatable: "+checklistOwnerRefWords)
 	return cmd
 }
 
 func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 	var state string
+	var ownerRefs []string
+	var clearOwnerRefs bool
 	cmd := &cobra.Command{
-		Use: "set <id> --state <state>",
-		Long: "Set one item's state: " + checklistStateWords() + ". The id is the one `add`\n" +
-			"minted, and it stays the same. An unknown id or state is refused (exit 2).",
+		Use: "set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs]",
+		Long: "Change one item, by the id `add` minted, which stays the same. --state sets its\n" +
+			"state: " + checklistStateWords() + ". --owner-ref adds a reference to the work the\n" +
+			"item is about, once per reference (" + checklistOwnerRefWords + "), after the\n" +
+			"ones it holds, a repeat kept once. --clear-owner-refs empties the list first, so\n" +
+			"with --owner-ref it replaces the list. What no flag names is left as it was, and\n" +
+			"at least one of the three is required. An unknown id, state or reference is\n" +
+			"refused (exit 2).",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if state == "" {
-				return &exitError{Code: 2, Msg: "abcd checklist set: --state is required: one of " + checklistStateWords() + " (nothing written)"}
+			if state == "" && len(ownerRefs) == 0 && !clearOwnerRefs {
+				return &exitError{Code: 2, Msg: "abcd checklist set: name what to change: --state (one of " + checklistStateWords() +
+					"), --owner-ref or --clear-owner-refs (nothing written)"}
 			}
 			return checklistWrite(cmd, *asJSON, "set", func(c *checklist.Checklist) (int, error) {
 				i := checklistIndex(c.Items, args[0])
 				if i < 0 {
 					return 0, errChecklistNoItem
 				}
-				c.Items[i].State = checklist.State(state)
+				it := &c.Items[i]
+				if state != "" {
+					it.State = checklist.State(state)
+				}
+				if clearOwnerRefs {
+					it.OwnerRefs = nil
+				}
+				it.OwnerRefs = appendOwnerRefs(it.OwnerRefs, ownerRefs)
 				return i, nil
 			})
 		},
 	}
 	enumFlag(cmd.Flags(), &state, "state", "", "the item's new state: ", enumWords(checklist.States()), "")
+	cmd.Flags().StringArrayVar(&ownerRefs, "owner-ref", nil, "add a reference to the work the item is about, repeatable: "+checklistOwnerRefWords)
+	cmd.Flags().BoolVar(&clearOwnerRefs, "clear-owner-refs", false, "empty the item's references before any --owner-ref is added")
 	return cmd
+}
+
+// checklistOwnerRefWords is the shapes an owner ref takes, as the help lines
+// name them; the schema's own rule (checklist.Item.validate) is what checks
+// them, on the write.
+const checklistOwnerRefWords = "a record id, pr:<number> or branch:<name>"
+
+// appendOwnerRefs is held with each of add not already in it appended, in the
+// order given. The refs are not checked here: the write validates the whole
+// item, so a refusal names the field's index in the list as written.
+func appendOwnerRefs(held, add []string) []string {
+	for _, ref := range add {
+		if !slices.Contains(held, ref) {
+			held = append(held, ref)
+		}
+	}
+	return held
 }
 
 func newChecklistShowCommand(asJSON *bool) *cobra.Command {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1220,5 +1221,205 @@ func TestAMoveRefusedLaterAfterTheTakeInSaysWhatItWrote(t *testing.T) {
 	}
 	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
 		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
+	}
+}
+
+// TestARepositoryWithNoCommitHasNoNotesToRead: a repository with no commit
+// yet has no root commit to key a store on, so none was ever written there;
+// the take-in reads none and says nothing, which keeps a --json move's stderr
+// clean.
+func TestARepositoryWithNoCommitHasNoNotesToRead(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	t.Setenv("HOME", t.TempDir())
+	notes, left := readHandBackNotes(repo.Root())
+	if len(notes) != 0 || len(left) != 0 {
+		t.Fatalf("a repository with no commit reads no notes and says nothing: notes %v, left %q", notes, left)
+	}
+}
+
+// TestANoteRenamedInWhileOneIsTakenInIsKept: a later hand-back's note that
+// another drive renames into the note's name after the remover proved the
+// earlier one unchanged, and before it removed it, stands after the removal;
+// the earlier note is gone and no other file is left in the store.
+func TestANoteRenamedInWhileOneIsTakenInIsKept(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	notes, left := readHandBackNotes(repo.Root())
+	if len(notes) != 1 || len(left) != 0 {
+		t.Fatalf("the one note is read: %+v %v", notes, left)
+	}
+	renamedIn := false
+	handBackNoteRemoving = func() {
+		if renamedIn {
+			return
+		}
+		renamedIn = true
+		if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, origin, noteClock); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { handBackNoteRemoving = nil })
+	if err := removeHandBackNote(repo.Root(), notes[0]); err != nil {
+		t.Fatalf("the earlier note is removed: %v", err)
+	}
+	if !renamedIn {
+		t.Fatal("the later note was never renamed in")
+	}
+	if m := noteFields(t, notePathOf(t, home, repo, secondIssue)); m["reason"] != "the later question?" {
+		t.Fatalf("the later note stands: %v", m)
+	}
+	entries, err := os.ReadDir(storeDir(t, home, repo))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("the store holds the later note alone: %v %v", entries, err)
+	}
+}
+
+// TestTakingAnUnchangedNoteRemovesIt: a note that still holds the bytes it
+// was read from is removed, and the store is left empty, with no file of the
+// removal's own left behind.
+func TestTakingAnUnchangedNoteRemovesIt(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	notes, _ := readHandBackNotes(repo.Root())
+	if len(notes) != 1 {
+		t.Fatalf("the one note is read: %+v", notes)
+	}
+	if err := removeHandBackNote(repo.Root(), notes[0]); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(storeDir(t, home, repo))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("the store is empty: %v %v", entries, err)
+	}
+	if err := removeHandBackNote(repo.Root(), notes[0]); err != nil {
+		t.Fatalf("removing a note already gone is no error: %v", err)
+	}
+}
+
+// TestANoteChangedAtItsRemovalIsPutBack: a later note found in the file the
+// remover took is put back under the note's name, whole, and the removal says
+// it was kept.
+func TestANoteChangedAtItsRemovalIsPutBack(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	notes, _ := readHandBackNotes(repo.Root())
+	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	err := removeHandBackNote(repo.Root(), notes[0])
+	if err == nil || !strings.Contains(err.Error(), "it changed since it was read, a later hand-back's note, so it is kept") {
+		t.Fatalf("the removal says the later note is kept: %v", err)
+	}
+	if m := noteFields(t, notePathOf(t, home, repo, secondIssue)); m["reason"] != "the later question?" {
+		t.Fatalf("the later note stands: %v", m)
+	}
+	entries, rerr := os.ReadDir(storeDir(t, home, repo))
+	if rerr != nil || len(entries) != 1 {
+		t.Fatalf("the store holds the later note alone: %v %v", entries, rerr)
+	}
+	again, left := readHandBackNotes(repo.Root())
+	if len(again) != 1 || len(left) != 0 || again[0].Reason != "the later question?" {
+		t.Fatalf("the later note reads as a note: %+v %v", again, left)
+	}
+}
+
+// noteClaimOf is the name a removal of issue's note claimed it under at, with a
+// fixed random part.
+func noteClaimOf(issue string, at time.Time) string {
+	return issue + ".json.taking-" + strconv.FormatInt(at.Unix(), 10) + "-0123456789abcdef"
+}
+
+// TestALeftoverClaimIsNotReadAsANote: a file a removal claimed a note under
+// and never finished with, as a crash leaves it, holding a note's bytes, is
+// neither taken as a note nor named as one left; one claimed within the hour
+// stays, and one claimed longer ago is pruned.
+func TestALeftoverClaimIsNotReadAsANote(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	dir := storeDir(t, home, repo)
+	note := notePathOf(t, home, repo, secondIssue)
+	data, err := os.ReadFile(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(note); err != nil {
+		t.Fatal(err)
+	}
+	young := filepath.Join(dir, noteClaimOf(secondIssue, time.Now().Add(-time.Minute)))
+	stale := filepath.Join(dir, noteClaimOf(eligibleIssue, time.Now().Add(-2*time.Hour)))
+	for _, p := range []string{young, stale} {
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes, left := readHandBackNotes(repo.Root())
+	if len(notes) != 0 || len(left) != 0 {
+		t.Fatalf("no claim is read as a note or named: %+v %v", notes, left)
+	}
+	if _, err := os.Lstat(young); err != nil {
+		t.Fatalf("a claim made within the hour stays: %v", err)
+	}
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+		t.Fatalf("a claim made over an hour ago is pruned: %v", err)
+	}
+}
+
+// TestAClaimPutBackNeverReplacesAStillLaterNote: a claim being put back under
+// a name a still later note has taken since is dropped, and the later note
+// stands; under a free name it is put back whole, and no claim is left.
+func TestAClaimPutBackNeverReplacesAStillLaterNote(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	name := secondIssue + ".json"
+	claimed := noteClaimOf(secondIssue, time.Now())
+	write := func(rel, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(rel string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	write(claimed, "the later note")
+	write(name, "the still later note")
+	if err := putBackNoteClaim(root, claimed, name); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(name); got != "the still later note" {
+		t.Fatalf("the still later note stands: %q", got)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, claimed)); !os.IsNotExist(err) {
+		t.Fatalf("the claim is dropped: %v", err)
+	}
+	if err := os.Remove(filepath.Join(dir, name)); err != nil {
+		t.Fatal(err)
+	}
+	write(claimed, "the later note")
+	if err := putBackNoteClaim(root, claimed, name); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(name); got != "the later note" {
+		t.Fatalf("the claim is put back under the free name: %q", got)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Fatalf("no claim is left: %v %v", entries, err)
 	}
 }

@@ -101,6 +101,12 @@ const (
 	AuditRequestFileName = "request.md"
 )
 
+// StageAuditInconclusive is the run record's stage for an intent-auditor's
+// return the loop could not read as a verdict its request issued (itd-50,
+// criterion 5): named in the record, it starts no fix round and counts
+// against nothing.
+const StageAuditInconclusive = "audit-inconclusive"
+
 // Read caps for what a validator and an implementer hand back.
 const (
 	maxReturnBytes = 256 * 1024
@@ -1004,7 +1010,11 @@ func recordAudit(c Context, lane *Lane, v *ValidatorRun, raw []byte) error {
 	}
 	got, err := a.Check(raw)
 	if err != nil {
-		return refuse("receipt", "", lane.ID, fmt.Sprintf("%s is not a fidelity verdict this request issued: %s", v.Return, scanner.RedactRefusal(c.RepoRoot, err.Error())),
+		why := scanner.RedactRefusal(c.RepoRoot, err.Error())
+		if c.inconclusive != nil {
+			*c.inconclusive = inconclusiveNote(*lane, v.Return, raw, why)
+		}
+		return refuse("receipt", "", lane.ID, fmt.Sprintf("%s is not a fidelity verdict this request issued: %s", v.Return, why),
 			"start a fresh intent-auditor with the brief "+v.Brief+"; its verdict echoes the request's receipt and Provenance block, then hand it back")
 	}
 	// An undecided criterion fails the round as a not-met one does (DQ1a).
@@ -1012,6 +1022,66 @@ func recordAudit(c Context, lane *Lane, v *ValidatorRun, raw []byte) error {
 	v.Audit.Worst, v.Audit.NotMet, v.Audit.Inconclusive = got.Worst, got.NotMet, got.Inconclusive
 	v.ReturnSHA256 = answerDigest(raw)
 	return nil
+}
+
+// inconclusiveWhyBytes caps how much of the decoder's refusal an inconclusive
+// audit's line keeps: the return is an agent's, and the refusal can echo it
+// whole, so the line holds only the start of why.
+const inconclusiveWhyBytes = 200
+
+// inconclusiveNote is the run record's line naming an intent-auditor's return
+// at rel, in lane's latest round, that the loop could not read as a verdict
+// its request issued (itd-50, criterion 5): the round, the return's path and
+// the sha256 of its bytes, and the start of why, so what one line adds is
+// bounded whatever the return holds.
+func inconclusiveNote(lane Lane, rel string, raw []byte, why string) string {
+	return fmt.Sprintf("%sits return at %s (sha256 %s) is not a verdict the loop can read (%s); "+
+		"no fix round starts and it counts against nothing, and the round's audit is still owed",
+		inconclusivePrefix(latestRound(lane)), rel, answerDigest(raw), clipWhy(why))
+}
+
+// inconclusivePrefix opens the inconclusive line of round, and is what a
+// round's line is found by: it holds no home and no character the state's
+// masking changes.
+func inconclusivePrefix(round int) string {
+	return fmt.Sprintf("the fidelity audit of round %d is inconclusive: ", round)
+}
+
+// latestRound is lane's latest validation round, 0 before its first.
+func latestRound(lane Lane) int {
+	if n := len(lane.Validation); n > 0 {
+		return lane.Validation[n-1].Round
+	}
+	return 0
+}
+
+// clipWhy is why cut to inconclusiveWhyBytes at a rune boundary, marked as cut.
+func clipWhy(why string) string {
+	if len(why) <= inconclusiveWhyBytes {
+		return why
+	}
+	cut := inconclusiveWhyBytes
+	for cut > 0 && !utf8.RuneStart(why[cut]) {
+		cut--
+	}
+	return why[:cut] + "…"
+}
+
+// noteInconclusive writes note, the inconclusive audit's line of round, into
+// st's record for laneID, once per lane and round: a round whose line the
+// record already holds writes nothing more, whatever return is handed in, so
+// a round's unreadable audits add one bounded line between them. It reports
+// whether it wrote the line.
+func noteInconclusive(st *State, laneID string, round int, note string, now time.Time) bool {
+	prefix := inconclusivePrefix(round)
+	for _, e := range st.Record {
+		if e.Stage == StageAuditInconclusive && e.Lane == laneID && strings.HasPrefix(e.Note, prefix) {
+			return false
+		}
+	}
+	st.Record = append(st.Record, Entry{At: now, Lane: laneID, Stage: StageAuditInconclusive, Note: note})
+	st.UpdatedAt = now
+	return true
 }
 
 // readReturn reads a validator's return through the guarded reader.

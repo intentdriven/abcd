@@ -463,6 +463,12 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			if cmd.Flags().Changed("timeout") {
 				return &exitError{Code: 2, Msg: "abcd implement load: --timeout is for --wait or --race-gate (nothing checked)"}
 			}
+			if !cmd.Flags().Changed("site") {
+				// No value was given, so the refusal asks for one rather than
+				// withholding one (iss-2611040712378570).
+				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd implement load: the load check needs --site, one of: %s; or wait with --wait or --race-gate (nothing checked)",
+					strings.Join(implement.LoadSites(), ", "))}
+			}
 			if !slices.Contains(implement.LoadSites(), site) {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd implement load: --site is not one of: %s (the value given is not repeated here; nothing checked)",
 					strings.Join(implement.LoadSites(), ", "))}

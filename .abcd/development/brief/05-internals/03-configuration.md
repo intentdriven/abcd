@@ -440,6 +440,22 @@ rather than skipped:
   person's environment sets `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or
   `OPENCODE_CONFIG_CONTENT`, which the run's sealed configuration would
   otherwise replace ([`02-adapters.md`](02-adapters.md)).
+- **A local model's server is named by the person alone**
+  (spc-2610161949559050 step 12). `runner.local_servers.<provider>/<model>`
+  holds `command`, the absolute, clean path of the program that serves that
+  model and then its arguments (at most 128 words of printable text, no
+  program looked up on a `PATH`), for a model on a block whose `base_url` is on
+  this machine and that lists it; anything else is refused when the
+  configuration is read, naming the key. A model matrix launch starts it as
+  the one local inference server for that model's local cell, in the
+  account's home, with `ABCD_MATRIX_LOAD_CAP` set to the run's consented core
+  cap, waits up to ten minutes for the block's model listing to answer with
+  anything but a server error, and stops it, as one process group, when the
+  cell's copies end. The command keeps the server in its own foreground: one
+  that daemonises leaves that process group, out of reach of the stop. It is a command abcd executes, so like the rest of the
+  `runner` namespace it is read from `~/.abcd.noindex/config.json` alone and
+  refused in `.abcd/config.json`, and a run's declaration cannot name one
+  (`internal/core/runner/config.go`, `internal/core/matrix/localserver.go`).
 - **A local pin names a model on this machine down to its weights**
   (iss-2610161734428291, itd-2610161733316518's local cells). On a block whose
   `base_url` is on this machine, `oracle.api.<provider>.pins.<model>` declares
@@ -1611,7 +1627,8 @@ the machine layer, the person's global setting, decides only where the
 repository commits none, and `question`,
 where the machine's file may only lower a limit; the
 provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
-`runner` namespace (`runner.fallback_host` and every `runner.<name>`),
+`runner` namespace (`runner.fallback_host`, every `runner.<name>` and
+`runner.local_servers`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),
 `review.max_reviewers`, `models.classes` and `models.effort` (a repository's skipped with a warning),
 `reservation.github_username`, `load.preflights` (how many preflights the first
