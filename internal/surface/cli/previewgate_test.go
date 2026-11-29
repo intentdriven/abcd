@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -360,6 +362,26 @@ func wantDryRunRefusal(t *testing.T, why string, args ...string) {
 	}
 	if !regexp.MustCompile(why).MatchString(env.Error) {
 		t.Errorf("the refusal does not say %q:\n%s", why, env.Error)
+	}
+}
+
+// TestTheRealRunADryRunNamesKeepsAFalseBooleanInOneWord: the command a dry
+// run says it admits is typed back as given, so a boolean set false keeps its
+// value in the same word (`--flag=false`); a separate `false` would be read as
+// a positional argument and name another call.
+func TestTheRealRunADryRunNamesKeepsAFalseBooleanInOneWord(t *testing.T) {
+	root := &cobra.Command{Use: "abcd"}
+	cmd := &cobra.Command{Use: "close", RunE: func(*cobra.Command, []string) error { return nil }}
+	cmd.Flags().Bool("relink", true, "")
+	cmd.Flags().Bool("force", false, "")
+	cmd.Flags().Bool("dry-run", false, "")
+	root.AddCommand(cmd)
+	if err := cmd.ParseFlags([]string{"--relink=false", "--force", "--dry-run"}); err != nil {
+		t.Fatal(err)
+	}
+	got := previewAgain(cmd, []string{"spc-1"})
+	if want := "abcd close spc-1 --force --relink=false"; got != want {
+		t.Errorf("the real run reads %q, want %q", got, want)
 	}
 }
 

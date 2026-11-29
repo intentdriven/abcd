@@ -65,6 +65,10 @@ func previewAgain(cmd *cobra.Command, args []string) string {
 		case f.Name == "dry-run" || f.Name == "json" || f.Name == "yes":
 		case f.Value.Type() == "bool" && f.Value.String() == "true":
 			words = append(words, "--"+f.Name)
+		case f.Value.Type() == "bool":
+			// A false boolean takes its value in the same word: a separate
+			// word would be read as a positional.
+			words = append(words, "--"+f.Name+"="+f.Value.String())
 		default:
 			words = append(words, "--"+f.Name, previewQuote(f.Value.String()))
 		}
