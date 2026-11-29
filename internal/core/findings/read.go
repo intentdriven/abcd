@@ -21,8 +21,8 @@ const (
 	// maxClosingBytes is the most of a closing text read: past it, its last
 	// part is read, and one entry says so.
 	maxClosingBytes = 256 << 10
-	// maxFoundPerText is the most entries one closing text gives; one more
-	// holds the count of the rest.
+	// maxFoundPerText is the most entries one closing text gives, the
+	// block's kept ahead of the words'; one more holds the count of the rest.
 	maxFoundPerText = 32
 	// faultReach is how near a fault word the second set's words must stand,
 	// in characters, on the same line.
@@ -139,13 +139,30 @@ func ReadClosingText(in ReadInput) Reading {
 		found = append(found, readBlock(blockLines, in.Records)...)
 	}
 	if len(found) > maxFoundPerText {
-		rest := found[maxFoundPerText:]
-		words := true
-		for _, f := range rest {
+		// The block's entries are kept first, and the words' fill what is
+		// left, each in the order read.
+		keep := make([]bool, len(found))
+		n := 0
+		for _, words := range []bool{false, true} {
+			for i, f := range found {
+				if f.Words == words && n < maxFoundPerText {
+					keep[i] = true
+					n++
+				}
+			}
+		}
+		kept := make([]Found, 0, maxFoundPerText+1)
+		rest, words := 0, true
+		for i, f := range found {
+			if keep[i] {
+				kept = append(kept, f)
+				continue
+			}
+			rest++
 			words = words && f.Words
 		}
-		found = append(found[:maxFoundPerText:maxFoundPerText], Found{Kind: KindLine, Words: words,
-			Text: fmt.Sprintf("%d more entries this closing text gave were not put", len(rest))})
+		found = append(kept, Found{Kind: KindLine, Words: words,
+			Text: fmt.Sprintf("%d more entries this closing text gave were not put", rest)})
 	}
 	for i := range found {
 		found[i].Index = i

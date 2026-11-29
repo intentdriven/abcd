@@ -405,3 +405,17 @@ func TestAReadingAsksAboutABoundedNumberOfRecordIDs(t *testing.T) {
 		t.Errorf("%d claims asked %d times and put %q; want %d asked and the last one known", maxIDsPerText+1, len(st.asked), got, maxIDsPerText)
 	}
 }
+
+// TestPastTheBoundTheBlocksEntriesAreKept: a text of more words lines than
+// the bound and a block keeps every entry of the block, and the words fill
+// what is left.
+func TestPastTheBoundTheBlocksEntriesAreKept(t *testing.T) {
+	var b strings.Builder
+	for i := range maxFoundPerText + 1 {
+		fmt.Fprintf(&b, "flaky test %d\n", i)
+	}
+	got := kinds(ReadClosingText(ReadInput{Text: b.String() + block("untested: the rollback path")}))
+	if len(got) != maxFoundPerText+1 || !slices.Contains(got, "untested:the rollback path") || !strings.Contains(got[maxFoundPerText], "2 more") {
+		t.Errorf("past the bound with a block: %d entries, the block's kept %v, the last %q", len(got), slices.Contains(got, "untested:the rollback path"), got[len(got)-1])
+	}
+}
