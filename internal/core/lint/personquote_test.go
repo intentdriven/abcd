@@ -42,6 +42,8 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"as given after a long gap", `the person, offered the four layouts of the board and the queue on the left or the right of it, chose one, as given: "left, always"`, true},
 		{"the quote before the quoting word and the role", `"No exceptions," said the product thinker.`, true},
 		{"the quote before the quoting word and an abbreviation", `"Use the merge base", wrote TF in the thread.`, true},
+		{"the quote before the role and a verb with words after it", `"Ship it Friday," the product thinker said in the meeting.`, true},
+		{"the quote before the role asking whether", `"Ship it Friday?" the person asked whether anyone minded.`, true},
 
 		// False positives the gate must pass.
 		{"a persona quote after the quote", `"I stopped losing decisions," said Iris, a product thinker.`, false},

@@ -86,14 +86,14 @@ var (
 	// personQuoteBackward is a quotation's closing mark straight after the
 	// quoted text, then either the role and a quoting word ("No exceptions,"
 	// the product thinker ruled.), or the quoting word and then the role ("No
-	// exceptions," said the product thinker). The role and its word must end
-	// the clause, which keeps an interface label before the role asking for
-	// something ("Ready", the product thinker asked for the queue) clear. A
-	// persona's quote is written said Iris, a product thinker, so it never
-	// matches.
+	// exceptions," said the product thinker). The one shape left clear is the
+	// role asking for something, asked and then a preposition ("Ready", the
+	// product thinker asked for the queue): an interface label before a
+	// request, not a quotation. A persona's quote is written said Iris, a
+	// product thinker, so it never matches.
 	personQuoteBackward = regexp.MustCompile(`[^\s"\x{201C}\x{201D}](["\x{201D}])[\s,;:—–-]{0,16}(?:(?:` + personRole + `)\s{1,16}(` +
 		personMarker + `)|(?:` + personMarker + `)\s{1,16}(?:` + personRole + `))`)
-	personClauseEnd = regexp.MustCompile(`^\s{0,16}(?:[.,;:!?—–-]|$)`)
+	personAskedFor = regexp.MustCompile(`^(?i:asked)\s{1,16}(?i:for|about|after|to|of|on|over)\b`)
 
 	// personaAppositive and personaQualifier together are a closed appositive,
 	// as in Iris, the product thinker at a small studio, said: a capitalised
@@ -248,7 +248,7 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 			if cut(m[0], m[1]) {
 				continue
 			}
-			if m[4] >= 0 && !personClauseEnd.MatchString(para[w[0]+m[5]:]) {
+			if m[4] >= 0 && personAskedFor.MatchString(para[w[0]+m[4]:]) {
 				continue
 			}
 			closeAt := w[0] + m[2]
