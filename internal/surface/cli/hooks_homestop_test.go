@@ -39,6 +39,7 @@ var stopWrapperEvents = []struct {
 	{"SubagentStart", 1, []string{"hook subagent-start"}},
 	{"Stop", 1, []string{"hook stop"}},
 	{"StopFailure", 1, []string{"hook stop-failure"}},
+	{"Notification", 1, []string{"hook notification"}},
 }
 
 // oldHomeWithPathEntry stands up a home holding the old ~/.abcd, whose

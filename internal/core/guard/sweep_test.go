@@ -94,8 +94,12 @@ import (
 // shim's command line and the file whole move from warn to block, as the
 // same lines do written outside a branch. Measured before and after: 7,603
 // allow, 54 block and 34 warn, then 7,599 allow, 76 block and 16 warn.
+//
+// Blocks raised to 78 when the Notification hook's shim landed
+// (hooks/notification.sh, iss-2611290852012305): the same launcher, whose
+// command line and file whole block as every other shim's do.
 const (
-	maxSweepBlocks = 76
+	maxSweepBlocks = 78
 	maxSweepWarns  = 16
 )
 

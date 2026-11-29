@@ -104,8 +104,9 @@ const awayPromptRefusal = "abcd refused this approval prompt: the person is away
 // person is talking to counts as away too: the away mode is their word that the
 // run asks nothing, and a refusal grants nothing. It fails open: outside a
 // checkout, or with a store that cannot be read, nobody is away, and a record
-// or lock the store refuses is named in one line on stderr.
-func awayForPrompt(cwd string, stderr io.Writer) bool {
+// or lock the store refuses is named in one line on stderr, opening with
+// prefix.
+func awayForPrompt(cwd, prefix string, stderr io.Writer) bool {
 	root, err := mode.Root(cwd)
 	if err != nil {
 		return false
@@ -113,11 +114,37 @@ func awayForPrompt(cwd string, stderr io.Writer) bool {
 	_, holds, err := autonomy.AwayAt(root, autonomy.Options{})
 	if err != nil {
 		if errors.Is(err, autonomy.ErrUnsafe) {
-			fmt.Fprintf(stderr, "abcd permission: the away mode could not be read (%s); the host's prompt shows\n", termsafe.Sanitize(err.Error()))
+			fmt.Fprintf(stderr, "%s: the away mode could not be read (%s); read as not away\n", prefix, termsafe.Sanitize(err.Error()))
 		}
 		return false
 	}
 	return holds
+}
+
+// recordPrompt appends p to the list of prompts that met nobody at the
+// terminal, in the away store of cwd's repository. It fails open: a checkout
+// it cannot key, or a store or lock it cannot use, records nothing and is
+// named in one line on stderr, opening with prefix.
+func recordPrompt(cwd, prefix string, p autonomy.Prompt, stderr io.Writer) {
+	_, st, err := autonomy.Resolve(cwd, autonomy.Options{})
+	if err == nil {
+		err = st.RecordPrompt(p, time.Now())
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: the prompt was not recorded (%s)\n", prefix, termsafe.Sanitize(scrubPaths(err)))
+	}
+}
+
+// commandOf is the shell command in a PermissionRequest's tool input, "" when
+// it carries none.
+func commandOf(toolInput json.RawMessage) string {
+	var in struct {
+		Command string `json:"command"`
+	}
+	if len(toolInput) == 0 || json.Unmarshal(toolInput, &in) != nil {
+		return ""
+	}
+	return in.Command
 }
 
 func newPermissionRequestCommand() *cobra.Command {
@@ -160,7 +187,7 @@ the away mode's refusal. Every outcome exits 0.`,
 				}
 			}
 			u, on, err := loop.RunningUnattended(rulesRoot(cwd, cmd.ErrOrStderr()), time.Now())
-			away := !on && awayForPrompt(cwd, cmd.ErrOrStderr())
+			away := !on && awayForPrompt(cwd, "abcd permission", cmd.ErrOrStderr())
 			if err != nil {
 				// An unread run state hides no away mode: the prompt is
 				// refused all the same while the person is away.
@@ -170,18 +197,25 @@ the away mode's refusal. Every outcome exits 0.`,
 				}
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the run state could not be read (%s); %s\n", termsafe.Sanitize(err.Error()), shows)
 			}
-			message := ""
+			message, reason := "", ""
 			switch {
 			case on:
-				message = unattendedRefusal(u)
+				message, reason = unattendedRefusal(u), autonomy.PromptReasonUnattended
 			case away:
-				message = awayPromptRefusal
+				message, reason = awayPromptRefusal, autonomy.PromptReasonAway
 			default:
 				return nil
 			}
 			if err := writePermissionDeny(cmd.OutOrStdout(), message); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the refusal could not be written (%s)\n", termsafe.Sanitize(err.Error()))
+				return nil
 			}
+			// The refusal is written first: a record that cannot be kept
+			// never holds it back.
+			recordPrompt(cwd, "abcd permission", autonomy.Prompt{
+				Session: in.SessionID, Tool: in.ToolName, Summary: commandOf(in.ToolInput),
+				Reason: reason, Outcome: autonomy.PromptRefused,
+			}, cmd.ErrOrStderr())
 			return nil
 		},
 	}

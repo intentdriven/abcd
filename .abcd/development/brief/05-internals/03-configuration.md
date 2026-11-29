@@ -2521,7 +2521,7 @@ names a `statusMessage`, the host's spinner text while the hook runs, because th
 salvage sends the script's output nowhere; the text states no duration, since
 those limits differ. A test pins every event's timeout and the message
 (`internal/surface/cli/hooks_timeout_test.go`). `SessionEnd` and
-`SubagentStop` are among the five
+`SubagentStop` are among the six
 exceptions and download nothing at all: each fires where the harness cancels a slow
 hook rather than wait — one as the session exits, the other inside a live session as
 a sub-agent finishes — so a fetch there races that cancellation and loses the
@@ -2540,6 +2540,12 @@ root, then PATH, then says what did not happen, at exit 1, never `Stop`'s
 blocking 2: `Stop` that the stop check did not run, `StopFailure` that a turn
 ended on an API error was not recorded. `Stop` declares a 30-second `timeout`, room for the check's one forge
 listing under its own ten-second deadline; `StopFailure` declares none.
+`Notification` is matched to the host's `permission_prompt` alone and carries
+`hook notification`, which records an approval prompt left waiting while the
+person is away or a build or drain runs (iss-2611290852012305). It downloads
+nothing, since a notification does not wait on a fetch: it resolves the plugin
+root, then PATH, then says the prompt was not recorded, at exit 1. It declares
+a 10-second `timeout`, room for its one write under the away store's lock.
 
 `SessionEnd` carries `hook session-end`, which stages the session's own transcript;
 `SubagentStop` carries `hook subagent-stop`, which stages a finished sub-agent's
@@ -2557,8 +2563,16 @@ into plain steps abcd can check, or skip the step and say why. A build counts
 while its run is unfinished, no lane of it is handed back or held, and its
 state was written within the reservation lease; a drain while it has not
 stopped and was written within the same window.
+While the person is away (`abcd mode autonomous`) it refuses the prompt the
+same way whatever runs (iss-2611290852012305).
 It never grants a prompt, and in every other session it says nothing, so the
-host's prompt shows as usual.
+host's prompt shows as usual. Each prompt it refuses, and each one the
+`Notification` hook finds waiting, is appended to `prompts.json` in the away
+store's folder for the repository, under that store's lock and checks: when,
+the session, the tool, the command's first line or the notification's message
+(the home redacted, sanitised, cut to 160 bytes), why nobody was there, and
+whether it was refused or left waiting. The newest 50 within seven days are
+kept, and bare `abcd mode` lists those of the last day, newest first.
 
 **The plugin-internal development namespace** (committed in private repos,
 gitignored in public) holds, at its root, the config file and the per-surface

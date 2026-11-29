@@ -129,6 +129,7 @@ type hookEntry struct{ verb, fn, use string }
 var hookEntries = []hookEntry{
 	{"guard hook", "newGuardHookCommand", "hook"},
 	{"hook dogfood-binary", "newDogfoodBinaryCommand", "dogfood-binary"},
+	{"hook notification", "newNotificationCommand", "notification"},
 	{"hook permission-request", "newPermissionRequestCommand", "permission-request"},
 	{"hook prompt-router", "newHookCommand", "prompt-router"},
 	{"hook prompt-router-reset", "newHookCommand", "prompt-router-reset"},

@@ -2333,6 +2333,11 @@
       "flags": []
     },
     {
+      "path": "abcd hook notification",
+      "hidden": false,
+      "flags": []
+    },
+    {
       "path": "abcd hook permission-request",
       "hidden": false,
       "flags": []
