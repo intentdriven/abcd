@@ -140,6 +140,14 @@ func stopFindings(cmd *cobra.Command, in stopFindingsInput) (h autonomy.Findings
 		return s
 	}
 	if len(fresh) == 0 {
+		// A stop outside any chain of held stops ends the chain the mark
+		// counts, so a chain another hold begins counts from none.
+		if !p.StopHookActive && mark.Chain != 0 {
+			mark.Chain, mark.At = 0, time.Now().UTC()
+			if err := s.MarkHeld(ctx, p.SessionID, mark); err != nil {
+				notes = append(notes, fmt.Sprintf("the mark of what this session's stops were held for could not be written (%s), so a later chain of held stops may be held fewer times", findingsWords(err)))
+			}
+		}
 		return autonomy.FindingsHold{Line: withNotes(line)}
 	}
 	chain := 0

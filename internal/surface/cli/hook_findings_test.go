@@ -418,3 +418,34 @@ func TestAnEntryIsALanesOnlyWhereARunNamesIt(t *testing.T) {
 		t.Fatalf("a run names the lane: %+v", es)
 	}
 }
+
+// untestedBlock is a closing text whose block puts one untested entry.
+func untestedBlock(what string) string {
+	return "Done.\n```abcd-findings\nuntested: " + what + "\n```\n"
+}
+
+// TestAStopOutsideAChainStartsTheCountAgain: a chain that reached the cap,
+// then a stop outside any chain with nothing new, then a chain another hold
+// began (the away check's): the list holds that chain's first new entry.
+func TestAStopOutsideAChainStartsTheCountAgain(t *testing.T) {
+	root := findingsCheckout(t)
+	for i, text := range []string{"one", "two", "three", "four", "five"} {
+		runStop(t, stopHookPayload(t, "r1", root, i > 0, untestedBlock(text)))
+	}
+	setAwayAt(t, root, stopTestNow, false)
+	owed := autonomy.Owed{Items: []autonomy.OwedItem{behindItem}}
+	fakeOwed(t, &owed)
+	if out, so, _ := runStop(t, stopHookPayload(t, "r1", root, false, "Done.")); out.Decision != "block" {
+		t.Fatalf("away with work owed, the away check's block: %s", so)
+	}
+	out, so, _ := runStop(t, stopHookPayload(t, "r1", root, true, untestedBlock("six")))
+	var six string
+	for _, e := range sessionOpen(t, root, "r1") {
+		if e.Text == "six" {
+			six = e.Handle()
+		}
+	}
+	if six == "" || out.Decision != "block" || !strings.Contains(out.Reason, six) {
+		t.Fatalf("the first findings hold of a chain the away check began: %s", so)
+	}
+}
