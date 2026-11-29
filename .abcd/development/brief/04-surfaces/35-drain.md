@@ -624,17 +624,18 @@ branch's tip (`askStartTip`, wherever the repository has an `origin`), fetches i
 repository does not hold it, and fast-forwards the checkout to it where that is safe
 (`checkoutff.go`, spc-2611251808377435 step 4): one `git merge --ff-only
 --no-overwrite-ignore --no-autostash <sha>` naming the object origin reported, never a
-ref, with hooks, auto-stash, submodule recursion and the branch's `mergeOptions` (but a
-`--verify-signatures` there, which the merge carries, and any other verify
-option there, a shortened spelling of that check included, or a quote or a
-backslash anywhere in the setting, declines it) off for
+ref, with hooks, auto-stash, submodule recursion and the branch's `mergeOptions` off for
 that command, and the start's reading of what the drive holds compared immediately before
-it. HEAD off the default branch or detached, a diverged branch, an operation in progress,
+it. The fast-forward's reads of the person's settings and its merge run in the person's own
+environment (`gitutil.PersonLocalGit`: their home, their global and system files), as their
+own pull does, never the stage's narrowed one the lanes' commands get, so
+`merge.verifySignatures` and settings such as `core.autocrlf` apply to it as to that pull. HEAD off the default branch or detached, a diverged branch, an operation in progress,
 staged changes, a dirty path the range changes, anything in the way of a path it adds
 (ignored files and intent-to-add entries included), an assume-unchanged or skip-worktree
 entry it changes, a checked-out submodule it moves, a range past 20,000 paths or 4 MiB of
 listing, a replace ref or a graft file (the judge reads every object as stored, and the
-merge would not), and a lane in progress in any run of the checkout (one parked on its pull
+merge would not), any value of the default branch's `mergeOptions` in any of the person's files (the
+drive cannot read one as git does; `merge.verifySignatures` stays git's to apply), and a lane in progress in any run of the checkout (one parked on its pull
 request, handed back, held or discarded aside) each decline it with nothing run, and a
 refusal git makes in the gap is declined the same way; a declined fast-forward is one
 line, said once while its reason stands, and never ends the start. A fast-forward that

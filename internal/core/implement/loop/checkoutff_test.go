@@ -697,10 +697,11 @@ func TestTheTipIsOriginsAnswer(t *testing.T) {
 }
 
 // TestTheMergeTakesNoneOfThePersonsMergeSettings: with merge.autoStash set,
-// and with branch.main.mergeOptions holding --autostash or --no-ff, a dirty
-// path in the way leaves the stash list empty and the checkout as it was; a
-// clean one is fast-forwarded with no merge commit. Watched failing with the
-// row's --no-autostash and its emptied mergeOptions taken out.
+// or with branch.main.mergeOptions holding --autostash or --no-ff written
+// after the judge read the key, a dirty path in the way leaves the stash list
+// empty and the checkout as it was; a clean one is fast-forwarded with no
+// merge commit. Watched failing with the row's --no-autostash and its emptied
+// mergeOptions taken out.
 func TestTheMergeTakesNoneOfThePersonsMergeSettings(t *testing.T) {
 	settings := [][2]string{
 		{"merge.autoStash", "true"},
@@ -711,13 +712,22 @@ func TestTheMergeTakesNoneOfThePersonsMergeSettings(t *testing.T) {
 		t.Run(s[0]+"="+s[1], func(t *testing.T) {
 			f := newFF(t)
 			f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
-			f.co.Git("config", s[0], s[1])
-			f.raced(func() { ffWrite(t, f.co, "f.txt", "mine\n") })
+			f.raced(func() {
+				f.co.Git("config", s[0], s[1])
+				ffWrite(t, f.co, "f.txt", "mine\n")
+			})
 			if got := f.co.Git("stash", "list"); got != "" {
 				t.Fatalf("nothing is stashed: %q", got)
 			}
 			f.co.Git("checkout", "--", "f.txt")
-			f.moved(1)
+			f.co.Git("config", "--unset-all", s[0])
+			res := f.ff(nil, func() error { f.co.Git("config", s[0], s[1]); return nil })
+			if res.Outcome != ffMoved || res.To != f.tip {
+				t.Fatalf("a clean checkout is fast-forwarded: %+v", res)
+			}
+			if parents := f.co.Git("rev-list", "--parents", "-n1", "HEAD"); len(strings.Fields(parents)) != 2 {
+				t.Fatalf("no merge commit is made: %s", parents)
+			}
 		})
 	}
 }
@@ -783,14 +793,14 @@ func TestTheTableHoldsNoCommandThatDiscardsWork(t *testing.T) {
 			}
 		}
 	}
-	for _, argv := range [][]string{ffMergeArgv("main", strings.Repeat("a", 40), false), ffStatusArgv([]string{"lfs"})} {
+	for _, argv := range [][]string{ffMergeArgv("main", strings.Repeat("a", 40)), ffStatusArgv([]string{"lfs"})} {
 		for _, w := range argv {
 			if slices.Contains(ffForbidden, w) {
 				t.Errorf("%q holds %q", argv, w)
 			}
 		}
 	}
-	merge := ffMergeArgv("main", strings.Repeat("a", 40), false)
+	merge := ffMergeArgv("main", strings.Repeat("a", 40))
 	for _, w := range []string{"--ff-only", "--no-overwrite-ignore", "--no-autostash", "core.hooksPath=" + os.DevNull,
 		"merge.autoStash=false", "submodule.recurse=false", "branch.main.mergeOptions="} {
 		if !slices.Contains(merge, w) {
@@ -981,29 +991,6 @@ func TestAHeadMovedInTheGapIsTakenAsItStands(t *testing.T) {
 	})
 }
 
-// TestAFastForwardDeclinesAMergeSettingItDoesNotReadExactly: a word in the
-// default branch's mergeOptions that starts --verify or --no-verify and is not
-// one of the two whole words the judge reads declines the fast-forward as
-// merge-options, with nothing changed, since git would take a shortened
-// spelling as the setting it shortens.
-func TestAFastForwardDeclinesAMergeSettingItDoesNotReadExactly(t *testing.T) {
-	for _, opts := range []string{
-		"--ff-only --verify-sig",
-		"--verify-signatures --no-verify-sig",
-		"'--verify-s'",
-	} {
-		t.Run(opts, func(t *testing.T) {
-			f := newFF(t)
-			f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
-			f.co.Git("config", "branch.main.mergeOptions", opts)
-			res := f.declined(ffMergeOptions, "")
-			if strings.Contains(res.Sentence, "verify-s") {
-				t.Fatalf("the sentence does not repeat the setting's words: %+v", res)
-			}
-		})
-	}
-}
-
 // TestAFastForwardDeclinesAReplaceBaseWithNoTrailingSlash: with
 // GIT_REPLACE_REF_BASE naming a base that does not end in a slash, which git
 // takes as a plain prefix of the ref's name, a ref written as the base and the
@@ -1016,29 +1003,4 @@ func TestAFastForwardDeclinesAReplaceBaseWithNoTrailingSlash(t *testing.T) {
 	f.co.Git("update-ref", "refs/x"+f.tip, other)
 	t.Setenv("GIT_REPLACE_REF_BASE", "refs/x")
 	ffStoodIn(f, "g.txt", "(absent)")
-}
-
-// TestAFastForwardDeclinesAMergeSettingItCannotSplitExactly: a quote or a
-// backslash anywhere in the default branch's mergeOptions declines the
-// fast-forward as merge-options, with nothing changed, since git splits the
-// key as a shell would and the judge reads only a value it can split exactly.
-func TestAFastForwardDeclinesAMergeSettingItCannotSplitExactly(t *testing.T) {
-	for name, opts := range map[string]string{
-		"a single quote": `--ver'ify-signatures'`,
-		"a double quote": `--ver"ify-signatures"`,
-		"a backslash":    `--ve\rify-signatures`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFF(t)
-			f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
-			f.co.Git("config", "branch.main.mergeOptions", opts)
-			if got := f.co.Git("config", "--get", "branch.main.mergeOptions"); got != opts {
-				t.Fatalf("the key reads back as written: %q", got)
-			}
-			res := f.declined(ffMergeOptions, "")
-			if strings.Contains(res.Sentence, "ify-signatures") {
-				t.Fatalf("the sentence does not repeat the setting's words: %+v", res)
-			}
-		})
-	}
 }

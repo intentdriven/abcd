@@ -114,7 +114,6 @@ type ffJudgement struct {
 	root, branch, tip string
 	head              string
 	rng               ffRangeRead
-	verify            bool
 }
 
 // ffCmd names one row of ffCommands.
@@ -165,10 +164,11 @@ var ffCommands = map[ffCmd][]string{
 	// replace ref or a graft file, which the merge would follow, declines.
 	ffReplaceRefs: {"for-each-ref", "--count=1", "--format=%(refname)"},
 	ffGrafts:      {"rev-parse", "--path-format=absolute", "--git-common-dir"},
-	ffMergeOpts:   {"config", "--get-all"},
+	ffMergeOpts:   {"config", "--null", "--get-all"},
 	// The two flags are on the command line because branch.<name>.mergeOptions
-	// is read as arguments, which a -c setting does not outrank; the emptied
-	// key takes the person's out all the same. Hooks are off, so neither a
+	// is read as arguments, which a -c setting does not outrank; the judge
+	// declines wherever the key holds a value, and the emptied key covers one
+	// written after the judge read it. Hooks are off, so neither a
 	// post-merge nor a reference-transaction hook runs.
 	ffMerge: {"-c", "core.hooksPath=" + os.DevNull, "-c", "merge.autoStash=false", "-c", "submodule.recurse=false",
 		"-c", ffBranchSlot,
@@ -191,16 +191,11 @@ func ffArgv(c ffCmd, extra ...string) []string {
 	return append(slices.Clone(row), extra...)
 }
 
-// ffMergeArgv is ffMerge's row for branch, merging tip, with
-// --verify-signatures where verify is set: the one word of the person's
-// emptied mergeOptions the merge keeps (ffVerifies).
-func ffMergeArgv(branch, tip string, verify bool) []string {
-	var argv []string
-	if verify {
-		argv = ffArgv(ffMerge, "--verify-signatures", tip)
-	} else {
-		argv = ffArgv(ffMerge, tip)
-	}
+// ffMergeArgv is ffMerge's row for branch, merging tip. The judge declines
+// wherever the key holds a value (ffMergeOptionsSet), so emptying it on the
+// command line drops nothing; it covers a value written after the judge read.
+func ffMergeArgv(branch, tip string) []string {
+	argv := ffArgv(ffMerge, tip)
 	for i, w := range argv {
 		if w == ffBranchSlot {
 			argv[i] = "branch." + branch + ".mergeOptions="
@@ -386,14 +381,13 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 	if len(hidden) > 0 {
 		return decline(ffHiddenChange, "a file the incoming commits change is marked assume-unchanged or skip-worktree, so git would not look at it", hidden)
 	}
-	verify, odd, err := ffVerifies(root, branch)
+	set, err := ffMergeOptionsSet(root, branch)
 	if err != nil {
 		return j, err
 	}
-	if odd != "" {
-		return decline(ffMergeOptions, odd, nil)
+	if set != "" {
+		return decline(ffMergeOptions, set, nil)
 	}
-	j.verify = verify
 	j.move = true
 	j.rng = rng
 	j.result = ffResult{Outcome: ffMoved, From: head, To: tip, Commits: behind}
@@ -461,7 +455,7 @@ func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 	if base.standIn != "" {
 		return ffDeclinedAs(ffReplaced, base.standIn, nil, behind), nil
 	}
-	_, merr := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip, j.verify)...)
+	_, merr := gitutil.PersonLocalGit(j.root, ffMergeArgv(j.branch, j.tip)...)
 	var nr *gitutil.NotRunError
 	if errors.As(merr, &nr) {
 		return ffResult{}, merr
@@ -511,16 +505,26 @@ func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 // runner's own words are read: "git merge: exit status <n> (". Anything else
 // is not a refusal, and the caller returns it as an error.
 func ffExitedByItself(err error) bool {
-	if gitutil.ExitCode(err) > 0 {
-		return true
+	return ffExitStatus(err, "merge") > 0
+}
+
+// ffExitStatus is the exit status of the hooked git command verb that err
+// reports, -1 when there is none: the error's type where it carries one,
+// otherwise the hooked runner's own words, "git <verb>: exit status <n> (".
+func ffExitStatus(err error, verb string) int {
+	if n := gitutil.ExitCode(err); n >= 0 {
+		return n
 	}
-	rest, ok := strings.CutPrefix(err.Error(), "git merge: exit status ")
+	rest, ok := strings.CutPrefix(err.Error(), "git "+verb+": exit status ")
 	if !ok {
-		return false
+		return -1
 	}
 	digits, _, ok := strings.Cut(rest, " (")
 	n, perr := strconv.Atoi(digits)
-	return ok && perr == nil && n > 0
+	if !ok || perr != nil || n < 0 {
+		return -1
+	}
+	return n
 }
 
 // ffLockWhat is ffMarkerWhat's entry for a held index.lock.
@@ -766,39 +770,33 @@ func ffStandIn(root string) (string, error) {
 	return "", nil
 }
 
-// ffVerifies reports whether the default branch's mergeOptions, which the
-// merge empties, ask for --verify-signatures, the last of it and
-// --no-verify-signatures deciding: the merge then carries the check, so the
-// person's own signature check is not dropped for the one merge abcd makes.
-// git takes a shortened option as the one it shortens, so a word that starts
-// --verify or --no-verify and is not one of those two whole words is a
-// setting the judge does not read exactly: odd says so, and the fast-forward
-// is declined rather than made without a check the person's merge would make.
-// git also splits the key as a shell would, taking a quote or a backslash out
-// of the middle of a word, so a value holding either is declined the same way:
-// the judge splits on spaces alone, and reads only a value that splits exactly.
-func ffVerifies(root, branch string) (verify bool, odd string, err error) {
-	out, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
+// ffMergeOptionsSet reports, as a sentence, a value of the default branch's
+// mergeOptions that is not empty, in any file the merge reads: the judge then
+// declines. git reads the key as a command line, through a splitter and an
+// option parser of its own (quotes, backslashes, shortened options, words
+// after -- or taken as another option's argument), and every reading of the
+// words abcd tried fell short of git's somewhere, so no value is read at all.
+// With no value set the merge's emptied key loses nothing, and a signature
+// check set as merge.verifySignatures is git's to apply. The key is read
+// through the merge's own runner (gitutil.PersonLocalGit), so the judge and
+// the merge see one configuration: the person's own, their home's and their
+// global and system files included, never the stage's a drive sets for its
+// lanes, since the fast-forward acts on the person's checkout as their own
+// pull would. A read git answers with exit 1 is a key with no value.
+func ffMergeOptionsSet(root, branch string) (string, error) {
+	out, err := gitutil.PersonLocalGit(root, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
 	if err != nil {
-		return false, "", fmt.Errorf("reading the default branch's merge options: %w", err)
+		if ffExitStatus(err, "config") == 1 {
+			return "", nil
+		}
+		return "", fmt.Errorf("reading the default branch's merge options: %w", err)
 	}
-	if none {
-		return false, "", nil
-	}
-	if strings.ContainsAny(string(out), `'"\`) {
-		return false, "the default branch's mergeOptions hold a quote or a backslash, which git reads as a shell would and the drive does not split exactly", nil
-	}
-	for _, w := range strings.Fields(string(out)) {
-		switch {
-		case w == "--verify-signatures":
-			verify = true
-		case w == "--no-verify-signatures":
-			verify = false
-		case strings.HasPrefix(w, "--verify"), strings.HasPrefix(w, "--no-verify"):
-			return false, "the default branch's mergeOptions hold a --verify or --no-verify option the drive does not read exactly", nil
+	for _, v := range strings.Split(out, "\x00") {
+		if v != "" {
+			return "the default branch has mergeOptions set, which the drive does not read as git does", nil
 		}
 	}
-	return verify, "", nil
+	return "", nil
 }
 
 // ffUnmerged reports whether a status entry's columns are an unmerged pair.

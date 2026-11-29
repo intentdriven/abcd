@@ -59,3 +59,53 @@ func TestNetContextEndsWithItsContext(t *testing.T) {
 		t.Fatalf("NetContext with an ended context = %v; want it to end with context.Canceled", err)
 	}
 }
+
+// TestPersonLocalGitRunsInThePersonsOwnEnvironment: with a narrowing set
+// (SetHookedEnv) that names another home and global file, LocalGit reads the
+// narrowed configuration and PersonLocalGit reads the person's own, from the
+// home and the global file the process was given; both ask the check
+// SetBeforeHookedGit set before git runs.
+func TestPersonLocalGitRunsInThePersonsOwnEnvironment(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	person := filepath.Join(t.TempDir(), "person.gitconfig")
+	stage := filepath.Join(t.TempDir(), "stage.gitconfig")
+	for file, who := range map[string]string{person: "person", stage: "stage"} {
+		if err := os.WriteFile(file, []byte("[abcdtest]\n\twho = "+who+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", person)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	gitutil.SetHookedEnv(func(env []string) []string {
+		var out []string
+		for _, kv := range env {
+			if !strings.HasPrefix(kv, "GIT_CONFIG_GLOBAL=") {
+				out = append(out, kv)
+			}
+		}
+		return append(out, "GIT_CONFIG_GLOBAL="+stage)
+	})
+	t.Cleanup(func() { gitutil.SetHookedEnv(nil) })
+	for name, tc := range map[string]struct {
+		run  func(dir string, args ...string) (string, error)
+		want string
+	}{
+		"LocalGit":       {gitutil.LocalGit, "stage"},
+		"PersonLocalGit": {gitutil.PersonLocalGit, "person"},
+	} {
+		got, err := tc.run(repo.Root(), "config", "--get", "abcdtest.who")
+		if err != nil || strings.TrimSpace(got) != tc.want {
+			t.Errorf("%s reads %q (%v), want %q", name, got, err, tc.want)
+		}
+		refused := errors.New("held setting changed")
+		unset, err := gitutil.SetBeforeHookedGit(func([]string) error { return refused })
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = tc.run(repo.Root(), "config", "--get", "abcdtest.who")
+		unset()
+		if !errors.Is(err, refused) {
+			t.Errorf("%s does not ask the check first: %v", name, err)
+		}
+	}
+}
