@@ -654,8 +654,15 @@ type layerSpec struct {
 // string the text check refuses is left out alone, its field at the bundled
 // value, and named. The row always renders.
 func loadTableHome(ctx context.Context, root string) (*Table, []string) {
-	r, _ := layered.HomeRoots()
-	return loadTable(ctx, root, r.Home)
+	r, note := layered.HomeRoots()
+	t, notes := loadTable(ctx, root, r.Home)
+	if note != "" {
+		// A home refused as the machine's layer is said, as every layered
+		// reader says it: its visible: false would otherwise stop applying
+		// with nothing on stderr.
+		notes = append([]string{"statusline: " + termsafe.Sanitize(note)}, notes...)
+	}
+	return t, notes
 }
 
 // loadTable is loadTableHome with the machine layer's home given; "" reads no

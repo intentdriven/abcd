@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/layered"
 )
 
 // The table and its layers (spc-2611281205023617 step 1; criteria 10 and 24).
@@ -596,5 +597,32 @@ func TestARefusedDetailOrderDropsThatFieldAlone(t *testing.T) {
 	}
 	if tab.Cell(KeyCheckout, ViewFacilitatorHuman).Visible {
 		t.Error("the layer's visible: false was lost with its refused detail_order")
+	}
+}
+
+// TestAHomeInsideAWorkingTreeIsNamed: a HOME inside a git working tree that is
+// not the account's own is not read as the machine's layer, and a note says
+// so, as the other layered readers say it.
+func TestAHomeInsideAWorkingTreeIsNamed(t *testing.T) {
+	tree := t.TempDir()
+	if err := os.Mkdir(filepath.Join(tree, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(tree, "home")
+	dir := abcdhome.Path(home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"),
+		[]byte(elementsDoc(t, KeyCheckout, map[string]any{"visible": false})), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(layered.SwapUserHomeForTest(func() (string, error) { return home, nil }))
+	tab, notes := loadTableHome(context.Background(), "")
+	if !tab.Cell(KeyCheckout, ViewFacilitatorHuman).Visible {
+		t.Error("the refused home's layer was read")
+	}
+	if len(notes) != 1 || !strings.HasPrefix(notes[0], "statusline: ") || !strings.Contains(notes[0], "HOME lies inside the git working tree") {
+		t.Errorf("notes = %q, want one saying the home was not read", notes)
 	}
 }
