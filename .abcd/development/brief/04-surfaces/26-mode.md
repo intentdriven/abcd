@@ -159,9 +159,16 @@ or drain runs, the host's approval prompts have nobody to answer them
 (iss-2611290852012305). Each one abcd's `PermissionRequest` hook refuses, and
 each one the host still shows (its `permission_prompt` notification, which the
 `Notification` hook reads), is appended to a list beside the record, under the
-same lock and checks: when, the session, the tool, the command's first line or
-the host's message (credentials scrubbed through the repository's redactor, the
-home shown as `~`, cut to 160 bytes, never the whole command), why nobody was there, and whether it was refused or left waiting. The
+same lock and checks: when, the session, the tool, a summary, why nobody was
+there, and whether it was refused or left waiting. Of a refused command, only
+the program and sub-command words are kept: leading `NAME=value` assignments
+and an `env`, `sudo` or `command` prefix are skipped, the program is kept as
+its base name, then up to two following words while each is a plain word (a
+letter, then letters, digits, `.`, `_` or `-`), never a flag; `…` marks
+anything left out and `(and more)` a line that chains further commands with
+`&&`, `;` or `|`. The words kept still pass the repository's redactor. Of a
+waiting prompt, the host's message is kept, which names the tool and not the
+command, with the home shown as `~` and cut to 160 bytes. The
 newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
 24 hours under the badge's state, newest first, one plain line each, and its
 JSON carries them under `prompts`. abcd does not see a waiting prompt being

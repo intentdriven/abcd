@@ -52,8 +52,8 @@ func TestPermissionRequestRecordsEachRefusedPrompt(t *testing.T) {
 	if p.At.Before(before) || p.At.After(time.Now().Add(time.Second)) {
 		t.Errorf("entry at %v, want now", p.At)
 	}
-	if !strings.HasPrefix(p.Summary, "python3 ~/x.py - <<EOF") || strings.Contains(p.Summary, "print(1)") || strings.Contains(p.Summary, home) {
-		t.Errorf("summary = %q, want the first line, the home redacted", p.Summary)
+	if p.Summary != "python3 …" {
+		t.Errorf("summary = %q, want the program alone", p.Summary)
 	}
 }
 
@@ -66,7 +66,7 @@ func TestPermissionRequestRecordsTheUnattendedRefusal(t *testing.T) {
 		t.Fatalf("precondition: the build's refusal: %q", stdout)
 	}
 	got := storedPrompts(t, root)
-	if len(got) != 1 || got[0].Reason != autonomy.PromptReasonUnattended || got[0].Summary != "bash ./script.sh" {
+	if len(got) != 1 || got[0].Reason != autonomy.PromptReasonUnattended || got[0].Summary != "bash …" {
 		t.Fatalf("entries = %+v", got)
 	}
 }

@@ -71,8 +71,9 @@ type Prompt struct {
 	Session string `json:"session,omitempty"`
 	// Tool is the tool the prompt was for, "" when the host did not say.
 	Tool string `json:"tool,omitempty"`
-	// Summary is the command's first line, or the notification's message,
-	// redacted, sanitised and capped: never the whole command.
+	// Summary is, for a refused prompt, the command's program and sub-command
+	// words alone (commandSummary), and for a waiting prompt the
+	// notification's message, redacted, sanitised and capped (messageSummary).
 	Summary string `json:"summary"`
 	Reason  string `json:"reason"`
 	Outcome string `json:"outcome"`
@@ -83,42 +84,92 @@ type promptList struct {
 	Prompts       []Prompt `json:"prompts"`
 }
 
-// credentialWord is a name that marks the value after it as a credential.
-const credentialWord = `(?:token|secret|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential)`
+// maxCommandWords is how many words after the program a command's summary
+// keeps.
+const maxCommandWords = 2
 
-// credentialRes match a credential's value on a command line, the part
-// before it kept as the first group: an Authorization header's value, a
-// bearer token, a NAME=value assignment or --flag=value whose name holds a
-// credential word, and such a flag followed by its value.
-var credentialRes = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\b(authorization\s*:\s*(?:(?:bearer|basic|token|digest)\s+)?)[^\s"']+`),
-	regexp.MustCompile(`(?i)\b(bearer\s+)[^\s"']+`),
-	regexp.MustCompile(`(?i)\b([A-Za-z0-9_-]*` + credentialWord + `[A-Za-z0-9_-]*=)(?:"[^"]*"|'[^']*'|[^\s"']+)`),
-	regexp.MustCompile(`(?i)(--?[A-Za-z0-9-]*` + credentialWord + `[A-Za-z0-9-]*\s+)(?:"[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`),
-}
+// commandWord is a word a command's summary may keep: a plain word, never a
+// flag, a path, a quoted string or an assignment.
+var commandWord = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*$`)
 
-// credentialMask stands where a scrubbed value was.
-const credentialMask = "[redacted]"
+// assignment is a NAME=value word ahead of a command.
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
-// scrubCredentials replaces each value credentialRes match with credentialMask.
-func scrubCredentials(s string) string {
-	for _, re := range credentialRes {
-		s = re.ReplaceAllString(s, "${1}"+credentialMask)
+// commandPrefixes run the command that follows them.
+var commandPrefixes = map[string]bool{"env": true, "sudo": true, "command": true}
+
+// commandSummary is the summary kept of a refused shell command: no argument,
+// only the program and its sub-command words. Leading NAME=value assignments
+// are skipped, and so is an env, sudo or command prefix followed by a word
+// that is not a flag. The program is taken as its base name, then up to
+// maxCommandWords following words, while each is a commandWord; the first
+// that is not ends it. The command is the first line up to its first "&&",
+// ";" or "|". The words kept go through the repository's redactor,
+// scanner.RedactRefusal, for the checkout at repoRoot, which seals a token
+// shaped as a plain word and describes the words rather than keep them when
+// it cannot vouch for them. " …" follows when any word of the command was
+// left out or more lines follow, and " (and more)" when the first line
+// chains further commands with "&&", ";" or "|".
+func commandSummary(repoRoot, text string) string {
+	line, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	end := len(line)
+	for _, sep := range []string{"&&", ";", "|"} {
+		if i := strings.Index(line, sep); i >= 0 && i < end {
+			end = i
+		}
+	}
+	chained := end < len(line)
+	words := strings.Fields(line[:end])
+	i := 0
+	for i < len(words) {
+		w := words[i]
+		if assignment.MatchString(w) ||
+			(commandPrefixes[w] && i+1 < len(words) && !strings.HasPrefix(words[i+1], "-")) {
+			i++
+			continue
+		}
+		break
+	}
+	var kept []string
+	if i < len(words) {
+		prog := words[i]
+		if j := strings.LastIndexByte(prog, '/'); j >= 0 {
+			prog = prog[j+1:]
+		}
+		if commandWord.MatchString(prog) {
+			kept = append(kept, prog)
+			for _, w := range words[i+1:] {
+				if len(kept) > maxCommandWords || !commandWord.MatchString(w) {
+					break
+				}
+				kept = append(kept, w)
+			}
+		}
+	}
+	s, capped := "", false
+	if len(kept) > 0 {
+		s, capped = capLine(termsafe.SanitizeLine(scanner.RedactRefusal(repoRoot, strings.Join(kept, " "))), MaxPromptSummary)
+	}
+	if capped || len(kept) < len(words) || strings.TrimSpace(rest) != "" {
+		s = strings.TrimSpace(s + " " + promptCut)
+	}
+	if chained {
+		s = strings.TrimSpace(s + " (and more)")
 	}
 	return s
 }
 
-// promptSummary is the summary kept of text: its first line only, with
-// credentials scrubbed (scrubCredentials, then the repository's redactor,
-// scanner.RedactRefusal, for the checkout at repoRoot, which describes the
-// line rather than keep it when it cannot vouch for it), the home directories
-// named replaced by "~", credentials in a URL taken out, control bytes
-// masked, whitespace collapsed, and capped at MaxPromptSummary bytes on a
-// rune boundary, ending in "…" when anything was left out.
-func promptSummary(repoRoot, text string, homes ...string) string {
+// messageSummary is the summary kept of the host's notification message: its
+// first line only, through the repository's redactor, scanner.RedactRefusal,
+// for the checkout at repoRoot, which describes the line rather than keep it
+// when it cannot vouch for it, the home directories named replaced by "~",
+// credentials in a URL taken out, control bytes masked, whitespace collapsed,
+// and capped at MaxPromptSummary bytes on a rune boundary, ending in "…" when
+// anything was left out.
+func messageSummary(repoRoot, text string, homes ...string) string {
 	first, rest, multi := strings.Cut(strings.TrimSpace(text), "\n")
 	cut := multi && strings.TrimSpace(rest) != ""
-	first = scanner.RedactRefusal(repoRoot, scrubCredentials(first))
+	first = scanner.RedactRefusal(repoRoot, first)
 	first = gitutil.ScrubURLCredentials(fsutil.RedactHomeAt(first, homes...))
 	s, capped := capLine(termsafe.SanitizeLine(first), MaxPromptSummary)
 	if cut || capped {
@@ -160,8 +211,10 @@ func (s Store) readPrompts() (promptList, error) {
 }
 
 // RecordPrompt appends p at now under the store's lock, keeping the summary
-// only as promptSummary makes it for the checkout at repoRoot (credentials
-// scrubbed, the store's home redacted) and a session id only when
+// only as the checkout at repoRoot makes it: commandSummary for a refused
+// prompt's command (its program and sub-command words alone), messageSummary
+// for a waiting prompt's message (the store's home redacted), and a session
+// id only when
 // ValidSessionID passes it. Entries past PromptKeep, and the oldest past
 // MaxPrompts, are dropped. An outcome or reason outside the closed words is
 // ErrPromptField, with nothing written.
@@ -175,7 +228,11 @@ func (s Store) RecordPrompt(repoRoot string, p Prompt, now time.Time) error {
 		p.Session = ""
 	}
 	p.Tool, _ = capLine(termsafe.SanitizeLine(p.Tool), maxPromptTool)
-	p.Summary = promptSummary(repoRoot, p.Summary, s.home)
+	if p.Outcome == PromptRefused {
+		p.Summary = commandSummary(repoRoot, p.Summary)
+	} else {
+		p.Summary = messageSummary(repoRoot, p.Summary, s.home)
+	}
 	return s.WithLock(func() error {
 		l, err := s.readPrompts()
 		if err != nil {

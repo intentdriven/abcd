@@ -45,7 +45,7 @@ func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 		t.Errorf("a prompt past the window is listed:\n%s", stdout)
 	}
 	for _, want := range []string{
-		"git push origin main", "refused", "went on",
+		`"git push origin …"`, "refused", "went on",
 		"Claude needs your permission to use Write", "still waiting",
 		now.Add(-time.Hour).Local().Format("15:04"),
 	} {
