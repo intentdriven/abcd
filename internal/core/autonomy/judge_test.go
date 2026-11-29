@@ -682,6 +682,19 @@ func TestRowOnePastCapRecordsStop(t *testing.T) {
 			t.Errorf("row 1 past the cap with %d owed: the person's line %q", len(c.owed.Items), v.SystemMessage)
 		}
 	}
+	// Nothing owed and a qualifying wake: the session did what row 7 asked
+	// and scheduled its look, so the question is let go as row 6 lets a stop
+	// go, waiting on that look, with no stop recorded and no line.
+	none := Owed{}
+	st := SessionState{Fingerprint: none.Fingerprint(), WakeFingerprint: none.CappedFingerprint(), Blocks: DefaultBlockCap}
+	v := judgeAt(t, rec, none, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?", SessionCrons: crons("*/10 * * * *")}, st, now)
+	if v.Row != 1 || v.Block {
+		t.Fatalf("a wake held, nothing owed: row %d block %v, want row 1 let go", v.Row, v.Block)
+	}
+	if v.Stop != nil || v.State.State != StateWaiting || v.State.NextLook.IsZero() || v.State.Blocks != 0 || v.SystemMessage != "" {
+		t.Errorf("a wake held, nothing owed: stop %+v state %q next look %v count %d line %q; want waiting on the look, nothing recorded",
+			v.Stop, v.State.State, v.State.NextLook, v.State.Blocks, v.SystemMessage)
+	}
 }
 
 // TestIncompleteReadAllows: a reading the time budget cut short allows the

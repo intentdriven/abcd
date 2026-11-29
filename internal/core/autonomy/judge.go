@@ -157,7 +157,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		}
 		v.Row, v.Reason = 5, owedReason(rec, owed,
 			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)))
-		return holdStop(v, next, in, owed, false)
+		return holdStop(v, next, in, owed, false, false, time.Time{})
 	}
 	owed, handBacks := settleHandBacks(rec, owed, away)
 	if !away {
@@ -245,7 +245,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	// A stop the cap let go is followed by a fresh count once the owed set
 	// moves, though the host still says it continues; a question's block
 	// keeps the set as last seen, so it restarts nothing.
-	return holdStop(v, next, in, owed, st.State == StateStopped && next.Fingerprint != st.Fingerprint)
+	return holdStop(v, next, in, owed, st.State == StateStopped && next.Fingerprint != st.Fingerprint, wake, look)
 }
 
 // holdStop is the verdict v blocking the stop, with next the session's state:
@@ -255,8 +255,10 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 // not made: abcd lets the stop go itself, recording it as a stop possibly
 // forced by the cap and giving the person the owed reason as their line
 // (iss-2611291415429473), since a host that does not end the chain at its own
-// cap resumes the session on every block.
-func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart bool) Verdict {
+// cap resumes the session on every block. wake and look are the qualifying
+// wake and its next fire time: a question let go past the cap with nothing
+// owed and a wake waits on it, as row 6 does, recording nothing.
+func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wake bool, look time.Time) Verdict {
 	v.Block = true
 	next.State, next.NextLook = StateWorking, time.Time{}
 	if in.StopHookActive && !restart {
@@ -270,6 +272,15 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart boo
 	}
 	if next.Blocks > limit {
 		row, body := v.Row, strings.TrimPrefix(v.Reason, "abcd: ")
+		if row == 1 && owed.Empty() && wake {
+			// Nothing owed and a qualifying wake: the question is let go
+			// as row 6 lets a stop go, waiting on that look, with nothing
+			// recorded.
+			v.Block = false
+			next.State, next.NextLook, next.Blocks = StateWaiting, look, 0
+			v.State = next
+			return v
+		}
 		if row == 1 {
 			// A question blocked past the cap is a stop like any other:
 			// with work owed, or with none and no look scheduled. Its
