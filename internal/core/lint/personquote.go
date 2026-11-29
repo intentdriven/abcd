@@ -146,9 +146,13 @@ var (
 	// persona's description (Iris, a product thinker: "..."), and one after
 	// to or a verb of asking or showing, a role shown something rather than
 	// speaking (the summary leaves the commit to the person, or the hook asks
-	// the person, then the words shown in brackets).
-	personRoleLabel   = regexp.MustCompile(`(` + personRoleWideCore + `)\b\s{0,16}(?:[:(\[—–]|-{1,2})[\s*_]{0,16}` + personBareOpens)
-	personNotSpeaking = regexp.MustCompile(`(?i)\b(?:an?|to|asks?|asked|shows?|showed|shown|prompts?|prompted|tells?|told)\s{1,16}$`)
+	// the person, then the words shown in brackets), so long as no role
+	// stands earlier in the sentence: when one role asks or tells another,
+	// the words after the second are the first one's.
+	personRoleLabel  = regexp.MustCompile(`(` + personRoleWideCore + `)\b\s{0,16}(?:[:(\[—–]|-{1,2})[\s*_]{0,16}` + personBareOpens)
+	personPersonaArt = regexp.MustCompile(`(?i)\ban?\s{1,16}$`)
+	personShownTo    = regexp.MustCompile(`(?i)\b(?:to|asks?|asked|shows?|showed|shown|prompts?|prompted|tells?|told)\s{1,16}$`)
+	personRoleWide   = regexp.MustCompile(personRoleWideCore + `\b`)
 
 	// personReplies is a role's replies or answers and then the tail: The
 	// product thinker's replies: "yes", "later". personRepliesEnd is a line
@@ -204,6 +208,27 @@ const (
 // look: room for a persona's name, its comma and spacing ahead of the role, or
 // a form of be or get ahead of the quoting word.
 const personContextWindow = 64
+
+// personSentenceWindow is how far before a role used as a label the check
+// for a role shown something looks for another role in the same sentence.
+const personSentenceWindow = 160
+
+// personLabelNotSpeaking reports whether the text before a role used as a
+// label shows the role is not speaking: a or an ends it (a persona), or to or
+// a verb of asking or showing does with no other role in its sentence. before
+// is at most personSentenceWindow bytes, so the check is bounded.
+func personLabelNotSpeaking(before string) bool {
+	if personPersonaArt.MatchString(before) {
+		return true
+	}
+	if !personShownTo.MatchString(before) {
+		return false
+	}
+	if i := strings.LastIndexAny(before, ".!?"); i >= 0 {
+		before = before[i+1:]
+	}
+	return !personRoleWide.MatchString(before)
+}
 
 // personBlockStart is a line that opens a block of its own however it is
 // spaced: a list item, a heading or a table row. A paragraph never runs on
@@ -386,7 +411,7 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 		}
 		for _, m := range personRoleLabel.FindAllStringSubmatchIndex(text, -1) {
 			roleAt := w[0] + m[2]
-			if !cut(m[0], m[1]) && !personNotSpeaking.MatchString(para[max(0, roleAt-personContextWindow):roleAt]) {
+			if !cut(m[0], m[1]) && !personLabelNotSpeaking(para[max(0, roleAt-personSentenceWindow):roleAt]) {
 				opens(w[0] + m[4])
 			}
 		}

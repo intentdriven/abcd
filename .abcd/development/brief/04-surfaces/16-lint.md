@@ -133,7 +133,8 @@ a character that is not a space:
   product thinker, the technical facilitator and the retired title without
   their article (a role after a or an, a persona, or after to or a verb of
   asking or showing such as asks, shows, prompts or tells, a role shown
-  something, is left clear);
+  something, is left clear, unless another role stands earlier in the
+  sentence, since one role asking or telling another quotes the first);
 - a role's replies or answers (the role's replies, answers from the role),
   then quoted items, on the same line or as the list items under a line that
   ends with them.

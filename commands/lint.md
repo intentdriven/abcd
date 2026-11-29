@@ -91,8 +91,9 @@ paragraph is read whole in overlapping windows. Eight shapes count:
 - a role used as a label, then a colon, an opening bracket or a dash, then a
   quotation, where the human and the user count as roles too and the article
   may be left off the product thinker, the technical facilitator and the
-  retired title, unless the role follows a or an, to, or a verb of asking or
-  showing (asks, shows, prompts, tells);
+  retired title, unless the role follows a or an, or follows to or a verb of
+  asking or showing (asks, shows, prompts, tells) with no other role earlier
+  in the sentence;
 - a role's replies or answers, then quoted items, on the same line or as the
   list items under a line that ends with them.
 
