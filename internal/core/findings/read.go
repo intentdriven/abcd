@@ -29,6 +29,11 @@ const (
 	faultReach = 40
 	// maxWordsLineBytes is the most of one line the words read: its start.
 	maxWordsLineBytes = 4 << 10
+	// maxIDsPerLine and maxIDsPerText bound the record ids one reading asks
+	// the records about: on one words line, and in the whole text, block and
+	// words together. Each id is asked once.
+	maxIDsPerLine = 8
+	maxIDsPerText = 64
 )
 
 // BlockInfo is the info string of the fence the block is written in.
@@ -107,6 +112,9 @@ func ClearingActs(k Kind) []Act {
 // unless the text is read for the block alone, the words of every line
 // outside fences, quotes and code spans.
 func ReadClosingText(in ReadInput) Reading {
+	if in.Records != nil {
+		in.Records = newAsker(in.Records)
+	}
 	text := strings.ReplaceAll(in.Text, "\r\n", "\n")
 	var out Reading
 	var found []Found
@@ -421,14 +429,80 @@ func passed(line string, in ReadInput) bool {
 	if in.Records == nil {
 		return false
 	}
+	seen := map[string]bool{}
 	for _, id := range citedRe.FindAllString(line, -1) {
 		canon := recordid.CanonCitedID(id)
-		if canon == "" {
+		if canon == "" || seen[canon] {
 			continue
 		}
+		if len(seen) == maxIDsPerLine {
+			break
+		}
+		seen[canon] = true
 		if ok, err := in.Records.Passes(canon); err == nil && ok {
 			return true
 		}
 	}
 	return false
+}
+
+// errTooManyIDs is the answer to a question past a reading's bound.
+var errTooManyIDs = fmt.Errorf("more than %d record ids in one closing text were asked about", maxIDsPerText)
+
+// asker is Standing as one reading asks it: each question asked once, and at
+// most maxIDsPerText ids asked about; past them every new question is
+// errTooManyIDs, which passes no line and holds no claim.
+type asker struct {
+	s       Standing
+	asked   map[string]bool
+	answers map[string]askedAnswer
+	passes  map[string]askedPass
+}
+
+type askedAnswer struct {
+	a   Answer
+	err error
+}
+
+type askedPass struct {
+	ok  bool
+	err error
+}
+
+func newAsker(s Standing) *asker {
+	return &asker{s: s, asked: map[string]bool{}, answers: map[string]askedAnswer{}, passes: map[string]askedPass{}}
+}
+
+// admit reports whether a new question on id may be asked, counting it.
+func (k *asker) admit(id string) bool {
+	if !k.asked[id] && len(k.asked) == maxIDsPerText {
+		return false
+	}
+	k.asked[id] = true
+	return true
+}
+
+func (k *asker) Answer(act Act, id string) (Answer, error) {
+	key := string(act) + " " + id
+	if got, ok := k.answers[key]; ok {
+		return got.a, got.err
+	}
+	if !k.admit(id) {
+		return Answer{}, errTooManyIDs
+	}
+	a, err := k.s.Answer(act, id)
+	k.answers[key] = askedAnswer{a, err}
+	return a, err
+}
+
+func (k *asker) Passes(id string) (bool, error) {
+	if got, ok := k.passes[id]; ok {
+		return got.ok, got.err
+	}
+	if !k.admit(id) {
+		return false, errTooManyIDs
+	}
+	ok, err := k.s.Passes(id)
+	k.passes[id] = askedPass{ok, err}
+	return ok, err
 }

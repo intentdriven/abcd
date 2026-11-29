@@ -27,19 +27,28 @@ const (
 // looked for with recordid.LookupOne in the checkout and then the session's
 // start copy, and nowhere else. With no default branch the checkouts answer
 // alone; a git that cannot read the checkout, or does not answer in time, is an
-// error. Every git question is bounded by the context it was made with.
+// error. Every git question is bounded by the context it was made with, and no
+// question is answered once it has ended. Each checkout's store of a family is
+// read once, the first time it is asked.
 type Records struct {
 	ctx       context.Context
 	checkouts []string
 	ref       string
 	refRead   bool
 	listed    map[string]*recordid.Resolver
+	// scanned is each checkout's family, by its index and the prefix.
+	scanned map[scanKey]*recordid.Resolver
+}
+
+type scanKey struct {
+	checkout int
+	prefix   string
 }
 
 // NewRecords is the resolver for a payload's checkout and, after it, the
 // session's start copy (either may be ""). git is asked in the first.
 func NewRecords(ctx context.Context, checkouts ...string) *Records {
-	return &Records{ctx: ctx, checkouts: checkouts, listed: map[string]*recordid.Resolver{}}
+	return &Records{ctx: ctx, checkouts: checkouts, listed: map[string]*recordid.Resolver{}, scanned: map[scanKey]*recordid.Resolver{}}
 }
 
 // familyDirs are the families a claim can be answered by, and the two more a
@@ -101,6 +110,9 @@ func (r *Records) Passes(id string) (bool, error) {
 // locate is where id's record is and who answered for it: the default branch
 // for every record it holds, then the checkout and the session's start copy.
 func (r *Records) locate(prefix, id string) (p, where string, ok bool, err error) {
+	if err := r.ctx.Err(); err != nil {
+		return "", "", false, fmt.Errorf("findings: the records were not read in time: %w", err)
+	}
 	onDefault, err := r.defaultListing(prefix)
 	if err != nil {
 		return "", "", false, err
@@ -118,7 +130,11 @@ func (r *Records) locate(prefix, id string) (p, where string, ok bool, err error
 		if co == "" {
 			continue
 		}
-		p, ok, err := recordid.LookupOne(co, id)
+		res, err := r.checkoutFamily(i, prefix)
+		if err != nil {
+			return "", "", false, err
+		}
+		p, ok, err := res.Lookup(id)
 		if err != nil {
 			return "", "", false, err
 		}
@@ -131,6 +147,20 @@ func (r *Records) locate(prefix, id string) (p, where string, ok bool, err error
 		}
 	}
 	return "", "", false, nil
+}
+
+// checkoutFamily is the family's store in checkout i, read the first time.
+func (r *Records) checkoutFamily(i int, prefix string) (*recordid.Resolver, error) {
+	k := scanKey{i, prefix}
+	if res, ok := r.scanned[k]; ok {
+		return res, nil
+	}
+	res, err := recordid.NewFamilyResolver(r.checkouts[i], prefix)
+	if err != nil {
+		return nil, err
+	}
+	r.scanned[k] = res
+	return res, nil
 }
 
 // judge is the claim's answer for a record found at p. A captured claim holds

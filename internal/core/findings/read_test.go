@@ -359,3 +359,49 @@ func TestTheWordsReadALinesStartAlone(t *testing.T) {
 		t.Errorf("a phrase past the line's first 4 KiB: %d entries, want none", len(got))
 	}
 }
+
+// TestAReadingAsksAboutABoundedNumberOfRecordIDs: one closing text asks the
+// records about each id once, at most eight on a line and sixty-four in all,
+// block and words together; a claim past them is a known entry that says so.
+func TestAReadingAsksAboutABoundedNumberOfRecordIDs(t *testing.T) {
+	var b strings.Builder
+	for i := range 1000 {
+		b.WriteString("a flaky test,")
+		for j := range 20 {
+			fmt.Fprintf(&b, " iss-%d", i*20+j+1)
+		}
+		b.WriteString("\n")
+	}
+	st := &fakeStanding{}
+	ReadClosingText(ReadInput{Text: b.String(), Records: st})
+	if len(st.asked) > maxIDsPerText {
+		t.Errorf("20000 distinct ids asked the records %d times, want at most %d", len(st.asked), maxIDsPerText)
+	}
+	st = &fakeStanding{}
+	ReadClosingText(ReadInput{Text: "a flaky test," + strings.Repeat(" iss-7", 200) + "\n" + strings.Repeat("a flaky test, iss-7\n", 200), Records: st})
+	if len(st.asked) != 1 {
+		t.Errorf("one id named 400 times asked the records %d times, want once", len(st.asked))
+	}
+	st = &fakeStanding{}
+	var line strings.Builder
+	line.WriteString("a flaky test,")
+	for j := range 20 {
+		fmt.Fprintf(&line, " iss-%d", j+1)
+	}
+	ReadClosingText(ReadInput{Text: line.String(), Records: st})
+	if len(st.asked) != maxIDsPerLine {
+		t.Errorf("one line of 20 ids asked the records %d times, want %d", len(st.asked), maxIDsPerLine)
+	}
+	var claims []string
+	for i := range maxIDsPerText + 1 {
+		claims = append(claims, fmt.Sprintf("captured iss-%d: the %d", i+1, i))
+	}
+	st = &fakeStanding{answers: map[string]Answer{}}
+	for i := range maxIDsPerText + 1 {
+		st.answers[fmt.Sprintf("iss-%d", i+1)] = Answer{Holds: true}
+	}
+	got := kinds(ReadClosingText(ReadInput{Text: block(claims...), Records: st}))
+	if len(st.asked) != maxIDsPerText || len(got) != 1 || !strings.Contains(got[0], "could not be checked") {
+		t.Errorf("%d claims asked %d times and put %q; want %d asked and the last one known", maxIDsPerText+1, len(st.asked), got, maxIDsPerText)
+	}
+}
