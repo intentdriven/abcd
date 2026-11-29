@@ -227,6 +227,11 @@ func TestPersonQuotesAcrossTheLinesOfAParagraph(t *testing.T) {
 	}
 }
 
+// linearBoundFloor is the least time assertScalesLinearly gives the large
+// run. The costs the timing tests guard against take seconds at their large
+// sizes, so the floor stays well below them.
+const linearBoundFloor = 500 * time.Millisecond
+
 // assertScalesLinearly runs judge on small and then on big, and fails t unless
 // big takes at most slack times as much longer than small as big is longer
 // than small. It compares two sizes of one shape rather than holding one size
@@ -237,8 +242,11 @@ func TestPersonQuotesAcrossTheLinesOfAParagraph(t *testing.T) {
 // 1.5 a thousand times, and a quadratic one ten thousand. small takes its
 // fastest of five runs, so a pause in one does not count, and big is given
 // only the bound that follows from it, so a cost that is not linear fails as
-// soon as it passes the bound rather than running on. judge's last run is
-// big's, so a caller that keeps judge's result reads big's.
+// soon as it passes the bound rather than running on. The bound is never less
+// than linearBoundFloor, so a scheduler or collector pause of a few hundred
+// milliseconds cannot fail a large run whose linear cost is only tens of
+// milliseconds. judge's last run is big's, so a caller that keeps judge's
+// result reads big's.
 func assertScalesLinearly(t *testing.T, what string, slack float64, judge func(string), small, big string) {
 	t.Helper()
 	smallTime := time.Duration(-1)
@@ -251,14 +259,16 @@ func assertScalesLinearly(t *testing.T, what string, slack float64, judge func(s
 	}
 	smallTime = max(smallTime, time.Microsecond)
 	sizes := float64(len(big)) / float64(len(small))
-	bound := time.Duration(slack * sizes * float64(smallTime))
+	bound := max(time.Duration(slack*sizes*float64(smallTime)), linearBoundFloor)
 	done := make(chan struct{})
+	start := time.Now()
 	go func() { judge(big); close(done) }()
 	select {
 	case <-done:
+		t.Logf("%s: %d bytes took %v, and %d bytes %v, within its bound of %v", what, len(small), smallTime, len(big), time.Since(start), bound)
 	case <-time.After(bound):
-		t.Fatalf("%s: %d bytes took %v, and %d bytes, %.0f times the length, took over %v, %.0f times as long again: the cost is not linear",
-			what, len(small), smallTime, len(big), sizes, bound, slack)
+		t.Fatalf("%s: %d bytes took %v, and %d bytes, %.0f times the length, took over its bound of %v (%.0f times as long again, and never under %v): the cost is not linear",
+			what, len(small), smallTime, len(big), sizes, bound, slack, linearBoundFloor)
 	}
 }
 
