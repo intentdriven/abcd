@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 )
 
@@ -160,7 +161,17 @@ func Triage(req TriageRequest) (TriageResult, error) {
 			VerdictNotAVulnerability: "not a vulnerability: " + reason,
 			VerdictPublicTrack:       publicTrackPrefix + reason,
 		}[req.Verdict]
-		moved, err := capture.Wontfix(capture.WontfixRequest{RepoRoot: s.Root, ID: a.IssueID, Reason: note})
+		// The verdict's wontfix passes the preview gate a person's `capture
+		// wontfix` passes (iss-2611281623098395): its dry run first, refusing
+		// as the move would, then the receipt that dry run leaves, kept in
+		// abcd's home since the store is no checkout, consumed over the state
+		// read again.
+		wf := capture.WontfixRequest{RepoRoot: s.Root, ID: a.IssueID, Reason: note}
+		err := previewWontfix(req.Home, wf)
+		var moved capture.TransitionResult
+		if err == nil {
+			moved, err = capture.Wontfix(wf)
+		}
 		if err != nil {
 			return TriageResult{}, refuse("the private record could not be moved to wontfix/ in the store: "+err.Error(),
 				"settle what it reports, then run it again")
@@ -230,6 +241,32 @@ func Triage(req TriageRequest) (TriageResult, error) {
 		res.CaptureCommand = publicCaptureCommand(a.Severity)
 	}
 	return res, nil
+}
+
+// previewWontfix is the dry run of a verdict's wontfix and the gate it opens,
+// as `abcd capture wontfix <iss-N> <reason>` meets them, keyed on that call.
+// The store is no checkout, so the receipt is kept in the abcd home under
+// home (the caller's own when "") and keyed on no HEAD.
+func previewWontfix(home string, req capture.WontfixRequest) error {
+	if _, _, err := capture.PlanWontfix(req); err != nil {
+		return err
+	}
+	store, err := receipt.HomeAt(home)
+	if err != nil {
+		return err
+	}
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	call := receipt.Call{Command: "capture wontfix", Args: []string{req.ID, req.Reason}}
+	return receipt.Previewed(store, call, func() receipt.State {
+		_, plan, err := capture.PlanWontfix(req)
+		if err != nil {
+			// A state the plan now refuses is no state the receipt admits.
+			return receipt.State{Head: "refused: " + err.Error()}
+		}
+		return receipt.Observe("", receipt.Targets(req.RepoRoot, home, plan.Paths()))
+	})
 }
 
 // publicCaptureCommand is the capture the person runs in the public checkout
