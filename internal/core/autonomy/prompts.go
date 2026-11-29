@@ -100,14 +100,33 @@ var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 var commandPrefixes = map[string]bool{"env": true, "sudo": true, "command": true}
 
 // dataCommands are programs whose every following word is data they print: a
-// command's summary keeps the program alone.
+// command's summary keeps no word after one, whether it is the program or a
+// kept word after it.
 var dataCommands = map[string]bool{"echo": true, "printf": true, "print": true, "yes": true}
 
-// credentialWords name a credential, compared lower-cased: a command's
-// summary keeps no word after one.
+// credentialWords name a credential, compared lower-cased with each part of a
+// word split on "-", "_" and ".": a command's summary keeps no word after a
+// word holding one.
 var credentialWords = map[string]bool{
 	"auth": true, "pass": true, "passwd": true, "password": true,
 	"token": true, "secret": true, "key": true, "login": true,
+	"apikey": true, "credentials": true,
+}
+
+// endsKeptWords reports whether a command's summary keeps no word after w: w
+// is a dataCommands program, or a part of w split on "-", "_" and "." is a
+// credentialWords word, ignoring case.
+func endsKeptWords(w string) bool {
+	w = strings.ToLower(w)
+	if dataCommands[w] {
+		return true
+	}
+	for _, part := range strings.FieldsFunc(w, func(r rune) bool { return r == '-' || r == '_' || r == '.' }) {
+		if credentialWords[part] {
+			return true
+		}
+	}
+	return false
 }
 
 // commandSummary is the summary kept of a refused shell command: the program
@@ -116,8 +135,8 @@ var credentialWords = map[string]bool{
 // prefix, but only when no flag follows it (otherwise the prefix is kept as
 // the program). The program is taken as its base name. The words after it
 // are kept while each is a commandWord, the first that is not ending them;
-// none is kept after a dataCommands program, and none after a word in
-// credentialWords. The command is the first line up to its first "&&", ";"
+// none is kept after a kept word endsKeptWords reports (a data command, or a
+// word holding a credential word). The command is the first line up to its first "&&", ";"
 // or "|"; the split does not read quotes, so a separator inside quotes, as in
 // grep -E 'foo|bar', ends it too. The words kept go through the repository's
 // redactor, scanner.RedactRefusal, for the checkout at repoRoot, which seals
@@ -154,9 +173,7 @@ func commandSummary(repoRoot, text string) string {
 		if commandWord.MatchString(prog) {
 			kept = append(kept, prog)
 			for _, w := range words[i+1:] {
-				last := kept[len(kept)-1]
-				if len(kept) > maxCommandWords || dataCommands[prog] ||
-					credentialWords[strings.ToLower(last)] || !commandWord.MatchString(w) {
+				if len(kept) > maxCommandWords || endsKeptWords(kept[len(kept)-1]) || !commandWord.MatchString(w) {
 					break
 				}
 				kept = append(kept, w)
