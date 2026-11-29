@@ -106,12 +106,16 @@ stated rule, and a gate that reds on the innocent is a gate somebody switches of
 The verb adds one class of its own beside `scanner.CheckOutbound`'s, a stated
 rule: no record and no commit message carries what a person said as a quotation
 (iss-2611291032489366). A line that gives the product thinker, the technical
-facilitator or the person (or PT, TF) a past-tense quoting word or a marker
-(said, wrote, asked, ruled, verbatim, word for word, in their words) and then a
-quoted span, or a quoted span the role then attributes, is a `person:quotation`
-finding, exit 1, whose fix is to restate it in the writer's own plain words.
-The pattern is `lint.PersonQuotes`, the one record-lint's `person_quote` rule
-reads; a press release's persona quote, an on-screen label and a code span pass.
+facilitator or the person (or PT, TF) a past-tense verb of saying in the same
+sentence and within 80 characters (said, wrote, asked, ruled, replied,
+answered, put it) and then a quoted span, a line where a clear marker (verbatim,
+word for word, in their own words, as given) and a quoted span follow the role
+anywhere earlier on it, and a quoted span the quoting word and the role then
+attribute, is a `person:quotation` finding, exit 1, whose fix is to restate it
+in the writer's own plain words. The pattern is `lint.PersonQuotes`, the one
+record-lint's `person_quote` rule reads; the internals chapter on lint states
+its limits. A press release's persona quote (said Iris, a product thinker), an
+on-screen label and a code span pass.
 
 **Why it exists in Go rather than as a regex in the CI gate.** The footer half was
 already gated by `scripts/check-attribution.sh`'s `GENERATED_RE`; the session-URL

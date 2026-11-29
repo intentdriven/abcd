@@ -68,8 +68,11 @@ pull-request body, an issue, a comment, a release note. It applies abcd's
 outbound policy — never a live agent-session URL, never a tool's own attribution
 footer — and refuses a quotation of a person: a line that gives the product
 thinker, the technical facilitator or the person (or PT, TF) a quoting word
-(said, wrote, asked, ruled, verbatim, word for word, in their words) and then a
-quoted span. What a person said is restated in your own plain words, keeping its
+and then a quoted span. A verb of saying (said, wrote, asked, ruled, replied,
+answered) counts in the same sentence and within 80 characters of the role; a
+clear marker (verbatim, word for word, in their own words, as given) counts
+anywhere after the role on the line; and a quoted span followed by the quoting
+word and the role counts too. What a person said is restated in your own plain words, keeping its
 meaning and naming whose it was; a press release's persona quote and an
 on-screen label pass. It **reports and refuses; it never rewrites the text**,
 because the text belongs to whoever wrote it.
