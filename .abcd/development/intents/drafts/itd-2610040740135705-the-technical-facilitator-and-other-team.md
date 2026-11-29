@@ -24,7 +24,7 @@ _Filed by the facilitator on 2026-10-04 from what the product thinker asked for 
 
 _Facilitator-written._
 
-The first version is made for the product thinker. The technical facilitator needs the developers' side of the record (the product thinker's description at decision 7 there: "everything the developers need in addition to the public facing website content"), and other team members need a view for their role. Who sees what is the project's choice.
+The first version is made for the product thinker. The technical facilitator needs the developers' side of the record (as the product thinker described it at decision 7 there, everything the developers need beyond the content of the public website), and other team members need a view for their role. Who sees what is the project's choice.
 
 Typed links: builds on itd-2610032150577708.
 

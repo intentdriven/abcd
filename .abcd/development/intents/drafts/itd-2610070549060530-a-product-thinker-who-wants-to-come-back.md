@@ -50,7 +50,7 @@ The independent fit-challenge runs at plan time.
 
 ## Decisions
 
-Answered by the product thinker on 2026-10-07, in reply to the six open questions this draft was filed with ("1. marker and/or --urgent; 2. one level (revisit / not revisit); 3. revisit list, but also prioritise for building; 4. when build or marker removed; 5. abcd:abcd for now, dashboard later; 6. can be marked later (incl. in dashboard)").
+Answered by the product thinker on 2026-10-07, in reply to the six open questions this draft was filed with: a marker word, a flag or both; one level, to revisit or not; the revisit list and a higher place in what is built; ending when the idea is built or the marker removed; the board now and the dashboard later; and marking later, the dashboard included. Each answer is restated below.
 
 1. **How the mark is given.** A marker word at the start of the filing text (such as `urgent:`), and/or a flag on the filing command (`--urgent`). A word elsewhere in the text does not mark the idea, so "this is important because…" marks nothing.
 2. **Levels.** One: an idea is marked to revisit or it is not. "Urgent", "important" and their kin are the same mark.

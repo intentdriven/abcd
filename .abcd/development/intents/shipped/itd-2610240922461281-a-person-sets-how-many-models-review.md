@@ -114,8 +114,8 @@ _All resolved: the default and the judge's authority by the product thinker on
 
 ## Decisions
 
-Recorded 2026-10-24 by the facilitator on delegation (the product thinker: "you could
-run the planning interview, then plan, etc.; you don't need to wait for me"), after an
+Recorded 2026-10-24 by the facilitator on delegation (the product thinker said the
+planning interview, the plan and what follows could go ahead without waiting for them), after an
 adversarial review pair (Opus and Sonnet, design and record discipline, both FIX FIRST,
 every finding applied here); the two open questions above are the product thinker's.
 

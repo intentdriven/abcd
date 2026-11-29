@@ -41,7 +41,7 @@ Extension proposed on 2026-11-01, for the product thinker to confirm at planning
 
 ## Decisions
 
-Answered by the product thinker on 2026-10-07 ("1. PT order decides, but can be 'resetted'/reverted; 2. suggest changes to it (e.g. notes, etc. as discussed in dashboard intent); 3. depends on abcdesign.app -- if a session can 'pull' it straight away, the anser is meediate; if not, the PT will have to export and import into a session; 4. which picture?; 6. yes").
+Answered by the product thinker on 2026-10-07: their order decides and can be reset; reviewing an idea means suggesting changes to it, such as notes, as the dashboard intent discussed; a reorder takes effect at once if a session can pull it from abcdesign.app, and otherwise the product thinker exports it and imports it into a session; for question 4 they asked which picture was meant; and the answer numbered 6 was yes. Each answer is restated below.
 
 1. **The product thinker's order decides what is built next**, and can be reset, returning to the scored pick. This reverses the design of itd-2609211116005482 (planned), whose pick scores only facts each intent's record holds; that intent must be reconciled with this one before either is built, and the revisit mark of itd-2610070549060530 is one way into the same order.
 2. **Reviewing an idea is suggesting changes to it**: notes and marks, as the dashboard already provides for the brief (itd-2610032150577708), brought to a session for the technical facilitator to propose and the product thinker to confirm.
