@@ -1,0 +1,6 @@
+---
+id: dcn-2611291210384576
+slug: land-branch-tildetree-1129-without
+date: 2026-11-29
+---
+2026-11-29 — Land branch tildetree-1129 without changing the printers that redact HOME over a whole note (iss-2611291210163902), and fix them in a change of their own. Grounds: the printers did this before the branch and do it to every message they carry, through the shared redaction, so changing them changes what ~ means across the whole CLI, which wants its own tests and review; one shape is new with the branch, a HOME outside the account's home that resolves into a checkout inside it now printing as ~~, a shape no printer gave before, and it is deferred with the rest because it is the same printer pass and the same fix; the residue misleads only the displayed path when HOME is planted at a checkout outside the account's home, while the refusal still fails closed and nothing is read, written or leaked (security review at e7fa257, minor). It is filed as an open issue, not as a private advisory, because it is not security-relevant: it changes no confidentiality or integrity, no file is read or written and no refusal is lifted, and the path it shows wrongly is one the HOME it was given already holds; both reviews at e7fa257 and a4ccd37 judged it a display fault. To reverse: fold the printer change into tildetree-1129 before it lands, or fix iss-2611291210163902 next.
