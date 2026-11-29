@@ -353,9 +353,11 @@ func isWordByte(b byte) bool {
 	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
 
-// blankCodeSpans replaces the content of every code span on the line with
-// spaces, so columns still point into the line as written. Spans are paired by
-// termsafe.PairCodeSpan, the tree's one pairer, walking each backtick run whole.
+// blankCodeSpans replaces the content of every code span in the text with
+// spaces, so columns still point into the text as written. Spans are paired by
+// termsafe's CodeSpanPairer, PairCodeSpan's rule over runs it lists once, so a
+// paragraph of backtick runs that never close costs time in line with its
+// length rather than a scan to its end for every run.
 func blankCodeSpans(line string) string {
 	if termsafe.LongestFenceRun(line, termsafe.FenceBacktick) == 0 {
 		return line
@@ -363,22 +365,25 @@ func blankCodeSpans(line string) string {
 	isTick := func(i int) bool {
 		return termsafe.LongestFenceRun(line[i:i+1], termsafe.FenceBacktick) == 1
 	}
+	pairer := termsafe.NewCodeSpanPairer(line)
 	b := []byte(line)
 	for i := 0; i < len(line); {
 		if !isTick(i) {
 			i++
 			continue
 		}
-		if span, ok := termsafe.PairCodeSpan(line, i); ok {
+		end := i
+		for end < len(line) && isTick(end) {
+			end++
+		}
+		if span, ok := pairer.Pair(i, end); ok {
 			for j := span.ContentStart; j < span.ContentEnd; j++ {
 				b[j] = ' '
 			}
 			i = span.End
 			continue
 		}
-		for i < len(line) && isTick(i) {
-			i++
-		}
+		i = end
 	}
 	return string(b)
 }

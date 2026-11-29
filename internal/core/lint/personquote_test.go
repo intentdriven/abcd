@@ -184,7 +184,38 @@ func TestPersonQuotesStaysLinearOnIgnoredMatches(t *testing.T) {
 	}
 }
 
-// BenchmarkPersonQuotesIgnoredMatches measures the shape above.
+// unclosedRunsParagraph is one paragraph of backtick runs of rising length,
+// none of which closes, since a span closes only at a later run of its own
+// length, then a quotation of a person after them.
+func unclosedRunsParagraph() string {
+	var b strings.Builder
+	for n := 1; n <= 3000; n++ {
+		b.WriteString(strings.Repeat("`", n))
+		b.WriteString(" a ")
+	}
+	b.WriteString(`the person said: "ship it"`)
+	return b.String()
+}
+
+// TestPersonQuotesStaysLinearOnUnclosedCodeSpans: blanking the code spans of
+// a paragraph of many backtick runs that never close costs time in line with
+// its length, not a scan to the paragraph's end for every run, and the
+// quotation after the runs is still found.
+func TestPersonQuotesStaysLinearOnUnclosedCodeSpans(t *testing.T) {
+	para := unclosedRunsParagraph()
+	done := make(chan []PersonQuote, 1)
+	go func() { done <- PersonQuotes(para) }()
+	select {
+	case got := <-done:
+		if len(got) != 1 {
+			t.Fatalf("a quotation after %d bytes of unclosed backtick runs: got %+v, want one finding", len(para), got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("PersonQuotes took over 2s on a %d-byte paragraph of unclosed backtick runs: the code-span pairing is not linear", len(para))
+	}
+}
+
+// BenchmarkPersonQuotesIgnoredMatches measures ignoredMatchesLine's shape.
 func BenchmarkPersonQuotesIgnoredMatches(b *testing.B) {
 	line := ignoredMatchesLine()
 	b.SetBytes(int64(len(line)))
