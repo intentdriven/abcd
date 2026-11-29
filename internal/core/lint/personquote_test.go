@@ -57,6 +57,8 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a ruling of a date and a quote", `Ruling CY2 of 2026-10-02, relayed by the interviewer, "SAME, DECLARED PAIRS".`, true},
 		{"the ruling of a date and a quote", `the ruling of 2026-10-02, "keep both routes"`, true},
 		{"in these words after a ruling", `The product thinker ruled it on 2026-10-14, in these words: "defer nothing past one cycle".`, true},
+		{"the quote before the role after an inch mark", `The board is 27" wide. "Ship it," the product thinker said.`, true},
+		{"the quote before the role opened curly and closed straight", string(rune(0x201C)) + `Ship it," the product thinker said.`, true},
 		{"a quote straight after a colon", `the person said:"ship it on Friday"`, true},
 		{"a quote in emphasis", `the person said *"ship it on Friday"*`, true},
 		{"a curly opening mark straight after the verb", "TF said" + string(rune(0x201C)) + "use the merge base" + string(rune(0x201D)), true},

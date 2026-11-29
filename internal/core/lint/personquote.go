@@ -165,8 +165,11 @@ var (
 	// role asking for something, asked and then a preposition ("Ready", the
 	// product thinker asked for the queue): an interface label before a
 	// request, not a quotation. A persona's quote is written said Iris, a
-	// product thinker, so it never matches.
-	personQuoteBackward = regexp.MustCompile(`[^\s"\x{201C}\x{201D}](["\x{201D}])[\s,;:—–-]{0,16}(?:(?:` + personRole + `)\s{1,16}(` +
+	// product thinker, so it never matches. A closing mark is followed by a
+	// space or punctuation before the role: a mark followed straight by a
+	// letter opens a quotation, as in a call that prints the words the person
+	// said.
+	personQuoteBackward = regexp.MustCompile(`[^\s"\x{201C}\x{201D}](["\x{201D}])[\s,;:—–-]{1,16}(?:(?:` + personRole + `)\s{1,16}(` +
 		personBackwardMarker + `)|(?:` + personBackwardMarker + `)\s{1,16}(?:` + personRole + `))`)
 	personAskedFor = regexp.MustCompile(`^(?i:asked)\s{1,16}(?i:for|about|after|to|of|on|over)\b`)
 
@@ -329,18 +332,11 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 		}
 	}
 	// marks holds every quotation mark, so a quote-first match finds the mark
-	// its quotation opened with, and straight the straight double ones, which
-	// alternate: the first opens, the second closes. A straight mark a
-	// quote-first match takes for a closing one that stands first, third or
-	// so on opens a quotation instead, as in a call that prints the words
-	// the person said.
-	var marks, straight []int
+	// its quotation opened with.
+	var marks []int
 	for i, r := range para {
 		if r == '"' || r == 0x201C || r == 0x201D {
 			marks = append(marks, i)
-		}
-		if r == '"' {
-			straight = append(straight, i)
 		}
 	}
 	role := personRoleAnywhere.FindStringIndex(para)
@@ -406,9 +402,6 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 				continue
 			}
 			closeAt := w[0] + m[2]
-			if para[closeAt] == '"' && sort.SearchInts(straight, closeAt)%2 == 0 {
-				continue
-			}
 			if i := sort.SearchInts(marks, closeAt) - 1; i >= 0 {
 				opens(marks[i])
 			} else {
