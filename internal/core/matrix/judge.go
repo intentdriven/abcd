@@ -20,7 +20,9 @@ package matrix
 //     in that folder, is granted reading only that folder and writing only its
 //     answer, and is refused the run's checkout, the clone store and the lab
 //     state, so the record that maps a label to its copy's model is out of its
-//     reach. The folder is removed once its answer is read.
+//     reach. The folder is removed once its answer is read. A judge cell is
+//     declared only on a runner that enforces those grants (declaration.go,
+//     judgesConfined).
 //   - The answer is a model's output and untrusted: it is read through an
 //     os.Root of the folder within its bound and held to the shape the
 //     request asks for by the same parser a host judge's answer passes
@@ -55,7 +57,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -658,9 +659,6 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 	if err == nil {
 		err = j.parse(answer)
 	}
-	if err == nil {
-		err = confined(j.pin, check.transcript(), dir, l.repoRoot, l.home, rec.RootSHA)
-	}
 	// The answer is recorded through the secret screen: one it refuses is
 	// the judge's failure, recorded without it, so it is never asked, and
 	// paid for, again.
@@ -743,33 +741,4 @@ func pathRule(p string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-// confined holds a judge to its folder where its runner does not enforce the
-// grants it is handed (opencode leaves permissions to its own configuration,
-// so a judge there could read the run's records, the label-to-builder map
-// among them): its transcript must be kept, and must name, outside its own
-// folder, none of the checkout, the account's abcd home, nor the repository's
-// root commit every store there is keyed on. A judge on the claude runner is
-// held by its grants. No transcript scan sees every read, as a copy's own
-// scan does not; one that finds a read outside is the judge's failure.
-func confined(pin CellPin, transcript []byte, dir, checkout, home, rootSHA string) error {
-	if pin.Runner == runner.Claude {
-		return nil
-	}
-	if len(transcript) == 0 {
-		return errors.New("its runner does not hold it to its folder, and it left no transcript to show what it read, so its answer is not taken")
-	}
-	t := string(transcript)
-	for _, own := range []string{fsutil.RealExistingPath(dir), dir} {
-		t = strings.ReplaceAll(t, own, "")
-	}
-	root := abcdhome.Path(home)
-	for _, outside := range []string{checkout, fsutil.RealExistingPath(checkout), root, fsutil.RealExistingPath(root),
-		filepath.Base(root), rootSHA} {
-		if outside != "" && strings.Contains(t, outside) {
-			return errors.New("its transcript names a place outside its own folder, so it may have read what a judge is never shown, and its answer is not taken")
-		}
-	}
-	return nil
 }

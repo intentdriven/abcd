@@ -21,6 +21,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -262,6 +263,9 @@ func (d Declaration) validate() error {
 	if err := d.validateJudges(); err != nil {
 		return err
 	}
+	if err := d.judgesConfined(); err != nil {
+		return err
+	}
 	r := d.Repeats
 	if r.Pilot < MinPilot || r.Pilot > MaxPilot {
 		return fmt.Errorf("repeats.pilot is %d; a pilot runs %d to %d copies a cell", r.Pilot, MinPilot, MaxPilot)
@@ -430,6 +434,32 @@ func (d Declaration) validateJudges() error {
 			if j.Route == b.Route || (model != "" && model == modelKey(routeModel(b.Route))) {
 				return judgeOnBuilder(j.role, j.ID, b.ID)
 			}
+		}
+	}
+	return nil
+}
+
+// confinedRunners are the runners whose tool grants abcd can rely on, the
+// only ones a judge cell runs on: a judge is handed its request and nothing
+// else, and on a runner that leaves permissions to its own configuration
+// nothing would hold it to its folder (dcn-2611290023443126).
+var confinedRunners = map[string]bool{runner.Claude: true}
+
+// judgesConfined refuses a judge cell (a reviewer, a matcher or a proposer)
+// declared on a runner abcd cannot confine to the judge's folder. A builder
+// cell is not a judge, and runs on any runner.
+func (d Declaration) judgesConfined() error {
+	for _, c := range d.cells() {
+		if c.role == RoleBuilder || c.Route == "host" {
+			continue
+		}
+		routes, err := oracle.ParseRunnerRoutes([]string{c.Route}, []string{string(c.role)})
+		if err != nil {
+			return fmt.Errorf("cell %s: %w", c.ID, declaredRoute(c.Route, err))
+		}
+		if r := routes[0].Runner; !confinedRunners[r] {
+			return fmt.Errorf("the %s cell %s runs on the runner %s, which cannot be confined to the judge's folder: a judge cell runs only on a runner whose tool grants abcd can rely on (claude)",
+				c.role, c.ID, clip(r))
 		}
 	}
 	return nil

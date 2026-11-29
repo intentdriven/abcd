@@ -63,7 +63,7 @@ var usd25 = ResolvedCap{Cap: &Money{Amount: 25, Unit: "usd"}, Origin: CapFromRun
 
 func TestThePlanCountsPilotAndMaximumCopiesPerCell(t *testing.T) {
 	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"}`,
-		`{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, `"load_cap": 4,`), usd25)
+		`{"id":"local-rev","route":"reviewer=runner:claude@local/qwen"}`, `"load_cap": 4,`), usd25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestAPlanThatCannotBeEncodedHasNoDigest(t *testing.T) {
 
 func TestThePlanNamesEachCellsSource(t *testing.T) {
 	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"},{"id":"paid-big","route":"builder=runner:opencode@paid/big"}`,
-		`{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, `"load_cap": 4,`), usd25)
+		`{"id":"local-rev","route":"reviewer=runner:claude@local/qwen"}`, `"load_cap": 4,`), usd25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestAMeteredRunWithoutANamedCapIsRefused(t *testing.T) {
 }
 
 func TestALocalOrHostOnlyRunNeedsNoCap(t *testing.T) {
-	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, `{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, `"load_cap": 4,`), ResolvedCap{})
+	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, `{"id":"local-rev","route":"reviewer=runner:claude@local/qwen"}`, `"load_cap": 4,`), ResolvedCap{})
 	if err != nil || p.SpendCap != nil {
 		t.Fatalf("plan = %+v, %v; want a plan with no cap", p.SpendCap, err)
 	}
@@ -180,7 +180,7 @@ func TestALocalOrHostOnlyRunNeedsNoCap(t *testing.T) {
 
 func TestThePlanShowsTheLoadCapTheCoresTimeAndJudges(t *testing.T) {
 	p, err := plan(t, planDecl(`{"id":"host-big","route":"host","minutes_per_copy":6}`,
-		`{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen","minutes_per_copy":2}`, `"load_cap": 4,`), ResolvedCap{})
+		`{"id":"local-rev","route":"reviewer=runner:claude@local/qwen","minutes_per_copy":2}`, `"load_cap": 4,`), ResolvedCap{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestAWritingTaskNeedsEnoughJudgesThatEveryPairOfModelsMeets(t *testing.T) {
 
 func TestALoadCapAtOrAboveTheCoreCountIsRefused(t *testing.T) {
 	for _, extra := range []string{`"load_cap": 16,`, `"load_cap": 20,`, ``} {
-		_, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, `{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, extra), ResolvedCap{})
+		_, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, `{"id":"local-rev","route":"reviewer=runner:claude@local/qwen"}`, extra), ResolvedCap{})
 		if err == nil || !strings.Contains(err.Error(), "load_cap") {
 			t.Fatalf("%q: err = %v; want the load cap refused", extra, err)
 		}
@@ -241,7 +241,7 @@ func TestACellRouteTheRunnerConfigRefusesIsRefused(t *testing.T) {
 	for _, c := range []struct{ route, want string }{
 		{"builder=runner:opencode", "names its model"},
 		{"builder=runner:opencode@openrouter/unlisted", "not on openrouter's list"},
-		{"reviewer=runner:opencode@local/qwen", "reviewer"},
+		{"reviewer=runner:claude@local/qwen", "reviewer"},
 		{"builder=strong", "runner"},
 		{"builder=runner:opencode@openrouter/vendor/unpinned", "no provider pin"},
 		{"builder=runner:opencode@local/bare", "no pin"},
@@ -337,7 +337,7 @@ func TestAMatcherAndAProposerArePlannedAsTheChecksJudges(t *testing.T) {
 		t.Fatalf("the check's judges with none declared = %+v", j)
 	}
 	matched, err := plan(t, planDecl(builders, ``, `
-  "matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/model", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},`), usd25)
+  "matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/model", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},`), usd25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,8 +347,8 @@ func TestAMatcherAndAProposerArePlannedAsTheChecksJudges(t *testing.T) {
 		t.Fatalf("a proposer on the builder's route = %v; want it refused", err)
 	}
 	proposed, err := plan(t, planDecl(builders, ``, `
-  "matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/model", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},
-  "proposer": {"id": "propose-local", "route": "proposer=runner:opencode@local/qwen"},
+  "matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/model", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},
+  "proposer": {"id": "propose-local", "route": "proposer=runner:claude@local/qwen"},
   "load_cap": 4,`), usd25)
 	if err != nil {
 		t.Fatal(err)
@@ -405,9 +405,9 @@ func TestThePlanAsksToCheckTheJudgesRoutesOnlyWhereAJudgeIsDeclared(t *testing.T
 	const sentence = "a judge is held apart from the builders by its model's name read with its provider, carrier, variant tag and date set aside, so check that the judges' routes above name other models than the builders'"
 	builders := `{"id":"host-big","route":"host"}`
 	matcher := `
-  "matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/model", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},`
+  "matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/model", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},`
 	proposer := `
-  "proposer": {"id": "propose-local", "route": "proposer=runner:opencode@local/qwen"},
+  "proposer": {"id": "propose-local", "route": "proposer=runner:claude@local/qwen"},
   "load_cap": 4,`
 	for _, c := range []struct {
 		name, extra string

@@ -171,7 +171,7 @@ func TestACheckIsJudgedThroughTheCLIInTwoPhases(t *testing.T) {
 // about the findings no exact key joins is drawn and waits for the run's
 // launch to ask its runner, and the host never answers for it.
 func TestARunnerMatcherWaitsForTheLaunchThroughTheCLI(t *testing.T) {
-	_, id, run := matrixCheckRun(t, `,"matcher":{"id":"match-or","route":"matcher=runner:opencode@openrouter/vendor/model"}`,
+	_, id, run := matrixCheckRun(t, `,"matcher":{"id":"match-or","route":"matcher=runner:claude@openrouter/vendor/model"}`,
 		"contradiction", "drift", "gap")
 	code, out, errOut := runLab(t, "lab", "--json", "matrix", "judge", id, run, "check-a")
 	var j checkJudged
@@ -389,7 +389,7 @@ func TestThePrintedPlanSaysARunnerJudgeIsAnsweredByTheLaunch(t *testing.T) {
 	_, id, _ := matrixLabCLI(t, "builder=runner:opencode@openrouter/vendor/model", true)
 	decl := filepath.Join(t.TempDir(), "matrix.json")
 	body := `{"schema_version":1,"name":"check judging","tasks":[{"id":"check-a","kind":"check","material":["README.md"]}],` +
-		`"builders":[{"id":"host-big","route":"host"}],"matcher":{"id":"match-or","route":"matcher=runner:opencode@openrouter/vendor/model"},` +
+		`"builders":[{"id":"host-big","route":"host"}],"matcher":{"id":"match-or","route":"matcher=runner:claude@openrouter/vendor/model"},` +
 		`"repeats":{"pilot":3,"max":10},"concurrency":2,"judging":{"guests_may_judge":false}}`
 	if err := os.WriteFile(decl, []byte(body), 0o600); err != nil {
 		t.Fatal(err)

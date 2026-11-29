@@ -188,11 +188,11 @@ person's verdicts are locked, each in the runners' cell mode, one at a time.
 Each is handed its request alone, in a folder of its own in the hand-off store
 it may read, with only its answer to write, refused the checkout, the clone
 store and the lab's state, so the record mapping a label to its builder is out
-of its reach. A runner that does not enforce those grants (opencode leaves
-permissions to its own configuration) holds its judge to its transcript
-instead: one that names the checkout, the account's abcd home or the root commit
-the stores are keyed on outside its own folder, or that leaves no transcript,
-fails. Its answer is untrusted: it is held to the shape the request
+of its reach. So a judge cell runs only on a runner whose tool grants abcd can
+rely on, the claude runner today: a reviewer, matcher or proposer declared on
+any other runner is refused when the declaration is read, naming the cell and
+its runner, before anything is planned, spent or launched, while a builder cell
+runs on any runner. Its answer is untrusted: it is held to the shape the request
 asks for by the parser a host judge's answer passes, as the runner's validator,
 and again before it is recorded, and it then moves the judging on from
 `awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands

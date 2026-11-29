@@ -353,16 +353,16 @@ func TestTheMatchersAgreementIsReportedFromTheFloorOfLabelledPairs(t *testing.T)
 // runnerMatcher makes goodDeclaration's run one with a matcher on an
 // OpenRouter runner route, outside the matrix.
 func runnerMatcher(in *runInputs) {
-	in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/judge"}`))
-	in.Cells = append(in.Cells, CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceOpenRouter, Runner: "opencode",
+	in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/judge"}`))
+	in.Cells = append(in.Cells, CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceOpenRouter, Runner: "claude",
 		Model: "openrouter/vendor/judge", HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}})
 }
 
 // runnerProposer makes goodDeclaration's run one with a proposer on an
 // OpenRouter runner route, outside the matrix.
 func runnerProposer(in *runInputs) {
-	in.Declaration = []byte(withJudges(`"proposer": {"id": "propose-or", "route": "proposer=runner:opencode@openrouter/vendor/judge"}`))
-	in.Cells = append(in.Cells, CellPin{Cell: "propose-or", Role: RoleProposer, Source: SourceOpenRouter, Runner: "opencode",
+	in.Declaration = []byte(withJudges(`"proposer": {"id": "propose-or", "route": "proposer=runner:claude@openrouter/vendor/judge"}`))
+	in.Cells = append(in.Cells, CellPin{Cell: "propose-or", Role: RoleProposer, Source: SourceOpenRouter, Runner: "claude",
 		Model: "openrouter/vendor/judge", HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}})
 }
 
@@ -475,8 +475,8 @@ func TestAJudgeNamingTheModelAHostBuilderServedIsRefused(t *testing.T) {
 	const shared = "The guard reads its registry from the plugin root."
 	runnerMatcher := func(model string) func(in *runInputs) {
 		return func(in *runInputs) {
-			in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@` + model + `"}`))
-			pin := CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceProvider, Runner: "opencode", Model: model, HarnessVersion: "1.2.3"}
+			in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:claude@` + model + `"}`))
+			pin := CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceProvider, Runner: "claude", Model: model, HarnessVersion: "1.2.3"}
 			if strings.HasPrefix(model, "openrouter/") {
 				pin.Source, pin.ProviderPin = SourceOpenRouter, &ProviderPin{Order: []string{"provider-a"}}
 			}

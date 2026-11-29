@@ -306,9 +306,10 @@ request of a drawn review, a runner matcher on a check's matcher request, and a
 runner proposer on a check's packet once the verdicts are locked. Each is handed
 its request alone, in a folder of its own in the hand-off store it may read,
 with only its answer to write, and is refused the checkout, the clone store and
-the lab's state; a judge on a runner that does not enforce that (opencode) is
-held to its transcript, and fails where it names a place outside its folder or
-leaves none. Its answer is validated as a host judge's is before anything is
+the lab's state. A judge cell runs only on a runner whose tool grants abcd can
+rely on (claude today): a reviewer, matcher or proposer declared on another
+runner, opencode among them, is refused when the matrix is read, before
+anything is planned or spent; builder cells run on any runner. Its answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
 `answered`; `failed`, when its runner failed, refused or answered something

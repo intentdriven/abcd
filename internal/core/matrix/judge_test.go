@@ -142,41 +142,15 @@ func TestARunnerReviewerAnswersInCellModeAndAFailureStaysFailed(t *testing.T) {
 	}
 }
 
-// A judge whose runner does not hold it to its folder is held to its
-// transcript: one that names a place outside its folder (the run's records
-// among them), or that left none, fails and stays failed; and an answer the
-// secret screen refuses fails the judge, recorded without it, so it is never
-// asked, and paid for, again.
-func TestARunnerJudgeReadingOutsideItsFolderOrAnsweringASecretFails(t *testing.T) {
+// A runner judge's answer the secret screen refuses fails the judge,
+// recorded without the answer, so it is never asked, and paid for, again.
+func TestARunnerJudgeAnswerTheScreenRefusesFailsTheJudge(t *testing.T) {
 	const shared = "The guard reads its registry from the plugin root."
 	copies := []checkCopyAt{
 		{TrialKey{Task: checkTask, Cell: "host-big", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Run ahoy first."), StatusPassed, ""},
 		{TrialKey{Task: checkTask, Cell: "or-cheap", Repeat: 1}, dfAnswer(t, shared, "public:docs/guide.md:Ahoy is optional."), StatusPassed, ""},
 	}
-	for name, transcript := range map[string]func(runner.Request) string{
-		"read the lab state": func(req runner.Request) string {
-			return inFolder(req) + "cat " + labStore(os.Getenv("HOME"), "") + "/asked.json\n"
-		},
-		"left no transcript": nil,
-	} {
-		t.Run(name, func(t *testing.T) {
-			r, home, m, rec := checkFlowLab(t, copies, runnerMatcher)
-			j, err := DrawCheck(r.Root(), m.ID, rec.RunID, checkTask)
-			if err != nil {
-				t.Fatal(err)
-			}
-			a, b := j.MatcherRequest.Items[0].ID, j.MatcherRequest.Items[1].ID
-			f := &fakeCell{answer: []byte(`{"schema_version":1,"same":[["` + a + `","` + b + `"]]}`), transcript: transcript}
-			res := judgePass(t, r, home, m, rec, f)
-			if len(res.Judges) != 1 || res.Judges[0].State != JudgeFailed {
-				t.Fatalf("the launch's judges = %+v; want the matcher failed", res.Judges)
-			}
-			if j, err := DrawCheck(r.Root(), m.ID, rec.RunID, checkTask); err != nil || j.Stage != CheckAwaitingMatcher || !strings.Contains(j.Waiting, "failed") {
-				t.Fatalf("judging = %+v, %v; want it stopped at the matcher, failed", j, err)
-			}
-		})
-	}
-	t.Run("a secret in its answer", func(t *testing.T) {
+	{
 		r, home, m, rec := checkFlowLab(t, copies, runnerProposer)
 		j, err := DrawCheck(r.Root(), m.ID, rec.RunID, checkTask)
 		if err != nil {
@@ -201,5 +175,5 @@ func TestARunnerJudgeReadingOutsideItsFolderOrAnsweringASecretFails(t *testing.T
 		if res := judgePass(t, r, home, m, rec, f); len(res.Judges) != 0 || len(f.reqs) != 1 {
 			t.Fatalf("a later launch = %+v, %d asks; want the proposer never asked again", res.Judges, len(f.reqs))
 		}
-	})
+	}
 }
