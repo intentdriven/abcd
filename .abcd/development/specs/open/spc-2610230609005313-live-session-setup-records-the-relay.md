@@ -13,8 +13,8 @@ Filed 2026-10-23 by the remainder close of spc-2610141709430146, on abcd-ae's ru
 
 spc-2610141709430146 delivered live brief sessions. Its intent-fidelity
 audit (Opus, with a Sonnet second; receipt rcp-a260a0a30612) found one
-acceptance criterion not met, and this spec carries it. The criterion, in the
-product thinker's words:
+acceptance criterion not met, and this spec carries it. The criterion, which the
+product thinker set, reads:
 
 > (setup) **Given** Cloud, **when** the technical facilitator sets it up,
 > **then** it takes two one-click steps: creating the team's GitHub App from a
