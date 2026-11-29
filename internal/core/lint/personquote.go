@@ -64,9 +64,15 @@ var (
 	// the other way about (said Iris, a product thinker), so it never matches.
 	personQuoteBackward = regexp.MustCompile(personQuoted + `[\s,;:—–-]*(` + personRole + `)\s+` + personMarker)
 
-	// personaAppositive is a name directly ahead of the role, as in Iris, the
-	// product thinker at a small studio, said: a persona introduced by name.
+	// personaAppositive and personaQualifier together are a closed appositive,
+	// as in Iris, the product thinker at a small studio, said: a capitalised
+	// word and a comma directly ahead of the role, and between the role and
+	// the quoting word a qualifier that opens with a preposition or who and
+	// closes with a comma. Both must hold: a capitalised word and a comma
+	// alone (Later, or Acceptance Criteria,) open many a sentence that does
+	// quote the role.
 	personaAppositive = regexp.MustCompile(`\b[A-Z][a-z]+,\s*$`)
+	personaQualifier  = regexp.MustCompile(`^\s+(?i:at|from|of|in|on|with|for|behind|who)\b[^,]*,\s*$`)
 
 	// passiveAhead is a form of be or get directly ahead of the quoting word:
 	// the facilitator who is asked "is it working?" is spoken to, not speaking.
@@ -115,8 +121,11 @@ func personQuoteOnLine(line string) (int, bool) {
 		// Each context check reads a fixed window ending at the role or the
 		// quoting word, never the line ahead of it, so a line of ignored
 		// matches costs time in line with its length.
-		if personaAppositive.MatchString(line[max(0, m[2]-personContextWindow):m[2]]) ||
-			passiveAhead.MatchString(line[max(m[3], m[4]-personContextWindow):m[4]]) {
+		// The gap between role and quoting word is at most 80 characters,
+		// so the qualifier check reads a bounded span too.
+		persona := personaAppositive.MatchString(line[max(0, m[2]-personContextWindow):m[2]]) &&
+			personaQualifier.MatchString(line[m[3]:m[4]])
+		if persona || passiveAhead.MatchString(line[max(m[3], m[4]-personContextWindow):m[4]]) {
 			continue
 		}
 		return m[2] + 1, true

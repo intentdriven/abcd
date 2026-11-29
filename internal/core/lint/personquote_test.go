@@ -34,6 +34,8 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a possessive role", `the product thinker's answer, verbatim: "the dashboard first"`, true},
 		{"the quote before the role", `"No exceptions," the product thinker ruled.`, true},
 		{"the quote before an abbreviation", `"Use the merge base," TF wrote.`, true},
+		{"a capitalised noun and a comma before the role", `- 2026-10-14: offered the criteria walk on the drafted Scope Conditions and Acceptance Criteria, the product thinker answered, verbatim: "accept them all".`, true},
+		{"a sentence-opening adverb before the role", `Later, the product thinker said: "ship it on Friday".`, true},
 
 		// False positives the gate must pass.
 		{"a persona quote after the quote", `"I stopped losing decisions," said Iris, a product thinker.`, false},
@@ -79,10 +81,11 @@ func TestPersonQuotesNamesEachLine(t *testing.T) {
 }
 
 // ignoredMatchesLine is a line of matches the pattern finds and then ignores,
-// each a persona named ahead of its role, repeated to the outbound lint's
-// 1 MiB cap: the shape that made each ignored match rescan the line before it.
+// each a persona in a closed appositive with its role, repeated to the
+// outbound lint's 1 MiB cap: the shape that made each ignored match rescan the
+// line before it.
 func ignoredMatchesLine() string {
-	const unit = `Ab, PT said "x" `
+	const unit = `Ab, PT of it, said "x" `
 	return strings.Repeat(unit, (1<<20)/len(unit))
 }
 
