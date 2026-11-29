@@ -37,7 +37,7 @@ func TestCheckBehindNamesWhatTheChecklistDoesNotList(t *testing.T) {
 		t.Fatalf("behind = %+v", b)
 	}
 	note := b.Note()
-	for _, want := range []string{"branch:feat/c", "iss-2611100900000001", "branch:feat/b moved", "abcd checklist add"} {
+	for _, want := range []string{"branch:feat/c", "iss-2611100900000001", "branch:feat/b moved", "abcd checklist add", "--owner-ref"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("the note does not say %q: %s", want, note)
 		}
