@@ -1017,3 +1017,28 @@ func TestAFastForwardDeclinesAReplaceBaseWithNoTrailingSlash(t *testing.T) {
 	t.Setenv("GIT_REPLACE_REF_BASE", "refs/x")
 	ffStoodIn(f, "g.txt", "(absent)")
 }
+
+// TestAFastForwardDeclinesAMergeSettingItCannotSplitExactly: a quote or a
+// backslash anywhere in the default branch's mergeOptions declines the
+// fast-forward as merge-options, with nothing changed, since git splits the
+// key as a shell would and the judge reads only a value it can split exactly.
+func TestAFastForwardDeclinesAMergeSettingItCannotSplitExactly(t *testing.T) {
+	for name, opts := range map[string]string{
+		"a single quote": `--ver'ify-signatures'`,
+		"a double quote": `--ver"ify-signatures"`,
+		"a backslash":    `--ve\rify-signatures`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFF(t)
+			f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+			f.co.Git("config", "branch.main.mergeOptions", opts)
+			if got := f.co.Git("config", "--get", "branch.main.mergeOptions"); got != opts {
+				t.Fatalf("the key reads back as written: %q", got)
+			}
+			res := f.declined(ffMergeOptions, "")
+			if strings.Contains(res.Sentence, "ify-signatures") {
+				t.Fatalf("the sentence does not repeat the setting's words: %+v", res)
+			}
+		})
+	}
+}

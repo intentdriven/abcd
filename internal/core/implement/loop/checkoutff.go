@@ -774,6 +774,9 @@ func ffStandIn(root string) (string, error) {
 // --verify or --no-verify and is not one of those two whole words is a
 // setting the judge does not read exactly: odd says so, and the fast-forward
 // is declined rather than made without a check the person's merge would make.
+// git also splits the key as a shell would, taking a quote or a backslash out
+// of the middle of a word, so a value holding either is declined the same way:
+// the judge splits on spaces alone, and reads only a value that splits exactly.
 func ffVerifies(root, branch string) (verify bool, odd string, err error) {
 	out, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
 	if err != nil {
@@ -782,8 +785,11 @@ func ffVerifies(root, branch string) (verify bool, odd string, err error) {
 	if none {
 		return false, "", nil
 	}
+	if strings.ContainsAny(string(out), `'"\`) {
+		return false, "the default branch's mergeOptions hold a quote or a backslash, which git reads as a shell would and the drive does not split exactly", nil
+	}
 	for _, w := range strings.Fields(string(out)) {
-		switch w = strings.Trim(w, `"'`); {
+		switch {
 		case w == "--verify-signatures":
 			verify = true
 		case w == "--no-verify-signatures":
