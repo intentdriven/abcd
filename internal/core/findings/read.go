@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 )
 
@@ -409,29 +410,21 @@ func lineStart(ln string, n int) string {
 }
 
 // withoutCodeSpans is line with each code span, its backticks included,
-// taken out; an unmatched run of backticks is left as it stands.
+// taken out, as mdrecord pairs a line's spans; an unmatched run of backticks
+// is left as it stands.
 func withoutCodeSpans(line string) string {
-	var b strings.Builder
-	for i := 0; i < len(line); {
-		if line[i] != '`' {
-			b.WriteByte(line[i])
-			i++
-			continue
-		}
-		j := i
-		for j < len(line) && line[j] == '`' {
-			j++
-		}
-		run := line[i:j]
-		end := strings.Index(line[j:], run)
-		if end < 0 {
-			b.WriteString(run)
-			i = j
-			continue
-		}
-		b.WriteByte(' ')
-		i = j + end + len(run)
+	spans := mdrecord.CodeSpanRanges(line)
+	if len(spans) == 0 {
+		return line
 	}
+	var b strings.Builder
+	at := 0
+	for _, sp := range spans {
+		b.WriteString(line[at:sp[0]])
+		b.WriteByte(' ')
+		at = sp[1]
+	}
+	b.WriteString(line[at:])
 	return b.String()
 }
 
