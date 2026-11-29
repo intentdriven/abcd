@@ -60,6 +60,16 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a quote straight after a colon", `the person said:"ship it on Friday"`, true},
 		{"a quote in emphasis", `the person said *"ship it on Friday"*`, true},
 		{"a curly opening mark straight after the verb", "TF said" + string(rune(0x201C)) + "use the merge base" + string(rune(0x201D)), true},
+		{"a bare role, a colon and a quote in brackets", `(maintainer: "all I want is the queue first")`, true},
+		{"the role, a colon and a quote", `the product thinker: "you could run the sweep first"`, true},
+		{"an abbreviation, a dash and a single-quoted quote", `PT — 'show me the board'`, true},
+		{"the user, a colon and a quote", `the user: "keep it short"`, true},
+		{"the human, a bracket and a curly quote", "the human (" + string(rune(0x201C)) + "use the queue" + string(rune(0x201D)) + ")", true},
+		{"a role confirming in brackets", `Verdict at filing: kept, confirmed by the product thinker ("yes, file it").`, true},
+		{"an abbreviation, two hyphens and a quote", `TF -- "merge it once it is green"`, true},
+		{"the role's replies and quoted items", `The product thinker's replies: "yes", "later", "no"`, true},
+		{"answers from the role and quoted items", `Answers from PT: "the board", "the queue"`, true},
+		{"a list item of the role's answers", `- the person's answers — "board first"; "queue second"`, true},
 
 		// False positives the gate must pass.
 		{"a persona quote after the quote", `"I stopped losing decisions," said Iris, a product thinker.`, false},
@@ -92,6 +102,11 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a code line printing the words", `fmt.Println("the person said")`, false},
 		{"a code line printing two strings", `fmt.Println("a","the person said")`, false},
 		{"a quoted phrase ending in a clear marker", `The person asked that nothing be "kept verbatim" in a record.`, false},
+		{"a label, a colon and a quoted value", `status: "Ready"`, false},
+		{"a persona, a colon and a quote", `Iris, a product thinker: "the board is lovely"`, false},
+		{"a role before a quoted label with a hyphen", `the user-facing "Ready" label`, false},
+		{"a role shown an interface's words in brackets", `the summary leaves the commit to the person ('Commit README.md.')`, false},
+		{"the role's replies restated", `The product thinker's replies are restated below, with no quotation.`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := PersonQuotes(tc.line)
@@ -115,6 +130,43 @@ func TestPersonQuotesNamesEachLine(t *testing.T) {
 	}
 	if got[0].Column != 27 {
 		t.Errorf("the finding on line 3 starts at column %d, want 27 (the opening quotation mark)", got[0].Column)
+	}
+}
+
+// TestPersonQuotesReadsAListOfReplies: a line that ends by naming a role's
+// replies or answers introduces the list items after it, and each item that
+// opens with a quotation is one of the role's quoted replies. A list of quoted
+// option labels with no role named before it passes.
+func TestPersonQuotesReadsAListOfReplies(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		text string
+		want []int
+	}{
+		{"the role's answers and a list of quotes",
+			"The person's answers:\n- \"the board first\"\n- \"then the queue\"\n", []int{2, 3}},
+		{"replies from the role, a blank line and a numbered list",
+			"Replies from the product thinker:\n\n1. \"yes\"\n2. **\"later\"**\n", []int{3, 4}},
+		{"a list item of the role's replies and nested quotes",
+			"- PT's replies:\n  - \"keep it\"\n  - plain words, no quote\n", []int{2}},
+		{"the list ends at a paragraph",
+			"The person's answers:\n- \"the board first\"\nThen the record moves on.\n- \"Later\"\n", []int{2}},
+		{"a list of quoted option labels",
+			"Options:\n- \"Ready\"\n- \"Later\"\n", nil},
+		{"the role's replies restated in a list",
+			"The product thinker's replies:\n- the board first\n- then the queue\n", nil},
+		{"a code span in the list",
+			"The person's answers:\n- `\"Ready\"` is the label\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var lines []int
+			for _, q := range PersonQuotes(tc.text) {
+				lines = append(lines, q.Line)
+			}
+			if fmt.Sprint(lines) != fmt.Sprint(tc.want) {
+				t.Fatalf("PersonQuotes(%q) names lines %v, want %v", tc.text, lines, tc.want)
+			}
+		})
 	}
 }
 

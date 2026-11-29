@@ -79,6 +79,24 @@ const personClearMarker = `\b(?i:verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s
 // quoting word opens the quote whatever its length.
 const personOpens = `(?:(\x{201C})[^"\x{201C}\x{201D}]|[\s:,;—–*_-](")[^"\x{201C}\x{201D}\s]|[\s:,;—–*_-](['\x{2018}])[^'\x{2018}\x{2019}\s])`
 
+// personRoleWideCore is the wider set of roles a label shape names: the
+// product thinker, the technical facilitator and the maintainer with or
+// without the definite article, the person, the human and the user with it,
+// or PT and TF. A label (maintainer: then a quote) often drops the article;
+// the person, the human and the user never do, so a field named person or
+// user stays clear.
+const personRoleWideCore = `(?:\b(?i:(?:the\s{1,16})?(?:product\s{1,16}thinker|technical\s{1,16}facilitator|maintainer)|the\s{1,16}(?:person|human|user))|\b(?:PT|TF))`
+
+// personRepliesLead is a role's replies or answers: the role's replies (or
+// reply, answer, answers), or replies (answers) from, of or by the role.
+const personRepliesLead = `(?:` + personRoleWideCore + `(?:'s|\x{2019}s)\s{1,16}(?i:(?:own\s{1,16})?(?:repl(?:y|ies)|answers?))` +
+	`|(?i:replies|answers)\s{1,16}(?i:from|of|by)\s{1,16}` + personRoleWideCore + `)\b`
+
+// personBareOpens is an opening quotation mark, double or single, straight or
+// curly, and a first character that is not a space, for a shape whose
+// separator is already matched.
+const personBareOpens = `(["'\x{201C}\x{2018}])[^"'\x{201C}\x{201D}\x{2018}\x{2019}\s]`
+
 // personQuoteTail is what follows a quoting word: nothing but punctuation
 // (emphasis marks included) and at most one joining word (that, this, it, as
 // follows, in full), then the quotation's opening. The quotation must follow
@@ -121,6 +139,24 @@ var (
 	// label ("Ship") clear.
 	personRulingOf = regexp.MustCompile(`\b(?i:ruling)(?:\s{1,16}[A-Z][A-Za-z0-9-]{0,15})?\s{1,16}of\s{1,16}\d{4}-\d{2}-\d{2}` +
 		`[^.!?"\x{201C}\x{201D}]{0,80}?[,:;—–]\s{0,16}(["\x{201C}])[^"\x{201C}\x{201D}\s]`)
+
+	// personRoleLabel is a role used as a label, then a colon, an opening
+	// bracket or a dash, then a quotation: (maintainer: "..."), PT — '...'.
+	// The caller leaves two roles clear: one after a or an, a persona's
+	// description (Iris, a product thinker: "..."), and one after to, a role
+	// shown something rather than speaking (the summary leaves the commit to
+	// the person, then the summary's own words in brackets).
+	personRoleLabel   = regexp.MustCompile(`(` + personRoleWideCore + `)\b\s{0,16}(?:[:(\[—–]|-{1,2})[\s*_]{0,16}` + personBareOpens)
+	personNotSpeaking = regexp.MustCompile(`(?i)\b(?:an?|to)\s{1,16}$`)
+
+	// personReplies is a role's replies or answers and then the tail: The
+	// product thinker's replies: "yes", "later". personRepliesEnd is a line
+	// that ends with them, which introduces the list items after it, and
+	// personReplyItem a list item that opens with a quotation.
+	personReplies    = regexp.MustCompile(personRepliesLead + personQuoteTail)
+	personRepliesEnd = regexp.MustCompile(personRepliesLead + `[\s:,;—–*_-]{0,16}$`)
+	personReplyItem  = regexp.MustCompile(`^(?:[-*+]|\d{1,9}[.)])\s{1,16}[*_]{0,4}` + personBareOpens)
+	personListItem   = regexp.MustCompile(`^(?:[-*+]|\d{1,9}[.)])\s`)
 
 	// personQuoteBackward is a quotation's closing mark straight after the
 	// quoted text, then either the role and a quoting word ("No exceptions,"
@@ -213,7 +249,58 @@ func personQuotesInLines(lines []string) []PersonQuote {
 		}
 	}
 	flush(len(lines))
+	return mergePersonQuotes(out, personReplyItems(lines))
+}
+
+// personReplyItems finds the lists of a role's quoted replies: a line that
+// ends with a role's replies or answers introduces the list items after it,
+// blank lines and indented continuation lines included, until a line that is
+// neither. Each item that opens with a quotation, its code spans blanked, is
+// one of the role's replies. A waived line ends the list.
+func personReplyItems(lines []string) []PersonQuote {
+	var out []PersonQuote
+	open := false
+	for i, l := range lines {
+		if strings.Contains(l, harnessLeakWaiver) || strings.Contains(l, harnessLeakAuditWaiver) {
+			open = false
+			continue
+		}
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		t := strings.TrimLeft(l, " \t")
+		if open {
+			if m := personReplyItem.FindStringSubmatchIndex(blankCodeSpans(t)); m != nil {
+				out = append(out, PersonQuote{Line: i + 1, Column: len(l) - len(t) + m[2] + 1})
+			} else if len(t) == len(l) && !personListItem.MatchString(t) {
+				open = false
+			}
+		}
+		if personRepliesEnd.MatchString(blankCodeSpans(l)) {
+			open = true
+		}
+	}
 	return out
+}
+
+// mergePersonQuotes adds the findings of more to out, one per line at its
+// first column, in line order.
+func mergePersonQuotes(out, more []PersonQuote) []PersonQuote {
+	if len(more) == 0 {
+		return out
+	}
+	cols := map[int]int{}
+	for _, q := range append(out, more...) {
+		if c, ok := cols[q.Line]; !ok || q.Column < c {
+			cols[q.Line] = q.Column
+		}
+	}
+	merged := make([]PersonQuote, 0, len(cols))
+	for line, c := range cols {
+		merged = append(merged, PersonQuote{Line: line, Column: c})
+	}
+	sort.Slice(merged, func(i, j int) bool { return merged[i].Line < merged[j].Line })
+	return merged
 }
 
 // isFenceLine reports whether a line, its indent trimmed, opens or closes a
@@ -298,6 +385,17 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 		for _, m := range personRulingOf.FindAllStringSubmatchIndex(text, -1) {
 			if !cut(m[0], m[1]) {
 				opens(w[0] + m[2])
+			}
+		}
+		for _, m := range personRoleLabel.FindAllStringSubmatchIndex(text, -1) {
+			roleAt := w[0] + m[2]
+			if !cut(m[0], m[1]) && !personNotSpeaking.MatchString(para[max(0, roleAt-personContextWindow):roleAt]) {
+				opens(w[0] + m[4])
+			}
+		}
+		for _, m := range personReplies.FindAllStringSubmatchIndex(text, -1) {
+			if !cut(m[0], m[1]) {
+				opens(w[0] + openingMark(m, 2))
 			}
 		}
 		for _, m := range personQuoteBackward.FindAllStringSubmatchIndex(text, -1) {
