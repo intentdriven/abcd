@@ -203,8 +203,9 @@ var handleShapeRe = regexp.MustCompile(`\bf-[0-9a-f]{8}\b`)
 
 // stopPutReading reads the payload's closing text and puts what it finds,
 // and returns a note for the person where the put failed. In a chain of held
-// stops a text that names a handle of its session answers the hold: it is
-// read for the block and not for the words.
+// stops a text that names a handle of its session, open or settled, answers
+// the hold: it is read for the block and not for the words. A words line
+// naming a handle of the list, or one its session settled, is passed.
 func stopPutReading(ctx context.Context, s findings.Store, in stopFindingsInput) string {
 	p := in.payload
 	text := p.LastAssistantMessage
@@ -219,7 +220,21 @@ func stopPutReading(ctx context.Context, s findings.Store, in stopFindingsInput)
 					mine[e.Handle()] = true
 				}
 			}
-			for _, h := range handleShapeRe.FindAllString(text, -1) {
+			// A handle this session has settled answers too: the hold asks
+			// for the entry to be cleared and then named.
+			named := handleShapeRe.FindAllString(text, -1)
+			var gone []string
+			for _, h := range named {
+				if !handles[h] {
+					gone = append(gone, h)
+				}
+			}
+			if settled, err := s.SettledOf(p.SessionID, gone); err == nil {
+				for h := range settled {
+					handles[h], mine[h] = true, true
+				}
+			}
+			for _, h := range named {
 				answers = answers || mine[h]
 			}
 		}

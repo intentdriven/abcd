@@ -449,3 +449,31 @@ func TestAStopOutsideAChainStartsTheCountAgain(t *testing.T) {
 		t.Fatalf("the first findings hold of a chain the away check began: %s", so)
 	}
 }
+
+// TestAnAnswerNamingASettledHandleMakesNoEntry: the hold's own order, the
+// entry cleared first and the closing text naming it after, answers the hold:
+// the answer's words put nothing and the list does not hold the stop again.
+func TestAnAnswerNamingASettledHandleMakesNoEntry(t *testing.T) {
+	root := findingsCheckout(t)
+	setAwayAt(t, root, stopTestNow, false)
+	if out, so, _ := runStop(t, stopHookPayload(t, "z1", root, false, "The flaky test is pre-existing.")); out.Decision != "block" {
+		t.Fatalf("away, a words entry: %s", so)
+	}
+	es := sessionOpen(t, root, "z1")
+	if len(es) != 1 {
+		t.Fatalf("the words put %d entries, want 1", len(es))
+	}
+	h := es[0].Handle()
+	if _, err := owedStore(t, root).Settle(context.Background(), findings.SettleRequest{Handles: []string{h}, Act: findings.ActRefuted, Reason: "ran it twenty times", Checkout: root, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	out, so, _ := runStop(t, stopHookPayload(t, "z1", root, true, h+": refuted, the flaky test passed 20 runs."))
+	if left := sessionOpen(t, root, "z1"); len(left) != 0 || strings.Contains(out.Reason, "abcd findings") {
+		t.Fatalf("an answer naming a settled handle: %d open, %s", len(left), so)
+	}
+	// Outside a chain too, a line naming it is passed.
+	runStop(t, stopHookPayload(t, "z1", root, false, h+": the flaky test is known to be fine now."))
+	if left := sessionOpen(t, root, "z1"); len(left) != 0 {
+		t.Fatalf("a line naming a settled handle, outside a chain: %+v", left)
+	}
+}
