@@ -2357,7 +2357,7 @@ abcd embargo queue
 
 #### `abcd embargo triage`
 
-Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, one missing its reason, or no fresh dry run.
+Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.
 
 **Usage:** `abcd embargo triage <iss-N|GHSA-id> <verdict> [--dry-run] [flags]`
 
