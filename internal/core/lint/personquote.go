@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 const rulePersonQuote = "person_quote"
@@ -109,20 +110,31 @@ func personQuoteOnLine(line string) (int, bool) {
 	return 0, false
 }
 
-// blankCodeSpans replaces every byte inside a backtick span with a space, so
-// columns still point into the line as written.
+// blankCodeSpans replaces the content of every code span on the line with
+// spaces, so columns still point into the line as written. Spans are paired by
+// termsafe.PairCodeSpan, the tree's one pairer, walking each backtick run whole.
 func blankCodeSpans(line string) string {
-	if !strings.Contains(line, "`") {
+	if termsafe.LongestFenceRun(line, termsafe.FenceBacktick) == 0 {
 		return line
 	}
+	isTick := func(i int) bool {
+		return termsafe.LongestFenceRun(line[i:i+1], termsafe.FenceBacktick) == 1
+	}
 	b := []byte(line)
-	in := false
-	for i, c := range b {
-		switch {
-		case c == '`':
-			in = !in
-		case in:
-			b[i] = ' '
+	for i := 0; i < len(line); {
+		if !isTick(i) {
+			i++
+			continue
+		}
+		if span, ok := termsafe.PairCodeSpan(line, i); ok {
+			for j := span.ContentStart; j < span.ContentEnd; j++ {
+				b[j] = ' '
+			}
+			i = span.End
+			continue
+		}
+		for i < len(line) && isTick(i) {
+			i++
 		}
 	}
 	return string(b)
