@@ -606,6 +606,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 	historyCmd.AddCommand(discardCmd)
 
 	historyCmd.AddCommand(newHistoryMigrateCommand(asJSON))
+	historyCmd.AddCommand(newHistoryResweepCommand(asJSON))
 	historyCmd.AddCommand(newHistoryIngestCommand(asJSON))
 	historyCmd.AddCommand(newHistoryReconstructCommand(asJSON))
 

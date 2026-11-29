@@ -101,6 +101,29 @@ const (
 	legacyTombstoneHeader = "The transcript corpus for this repo lives at:\n"
 )
 
+// RecordPlace is one place the store's redacted records sit, for a reader
+// that sweeps every repository's records at once rather than resolving one
+// repository's store (abcd history resweep): Dir is relative to the caller's
+// home, or to a checkout when Local is set, and Pattern is the records below
+// it, slash-separated, one path.Match pattern per segment. It names records
+// only: staging is raw, and is no reader's but a drain's.
+type RecordPlace struct {
+	Dir     string
+	Local   bool
+	Pattern string
+}
+
+// RecordPlaces is every place a record can sit: the user-level store, a
+// record the move off the legacy location left behind, and a checkout's
+// opt-in local store.
+func RecordPlaces() []RecordPlace {
+	return []RecordPlace{
+		{Dir: userStoreRelPath, Pattern: "*/" + recordsDirName + "/*.md"},
+		{Dir: legacyStoreRelPath, Pattern: "*/" + legacyRecordsDirName + "/*.md"},
+		{Dir: LocalStoreRelPath, Local: true, Pattern: "*/" + recordsDirName + "/*.md"},
+	}
+}
+
 // Resolution is where this repo's transcripts live, and what resolving it had
 // to say out loud.
 //
@@ -358,6 +381,16 @@ func localDeclared(repoRoot string) (bool, string) {
 // so a detector can force the case-folding branch of the local-roots match on
 // a case-sensitive host (iss-2609090951297149).
 var caseFoldingFS = fsutil.CaseFoldingFS
+
+// LocalStoreDeclared reports whether the person has declared repoRoot in
+// ~/.abcd.noindex/local-transcript-roots, the one test that decides whether
+// the store keeps that checkout's transcripts in its own local tier
+// (localDeclared). A reader of that tier asks it before taking a file there
+// for a record this store wrote.
+func LocalStoreDeclared(repoRoot string) bool {
+	declared, _ := localDeclared(repoRoot)
+	return declared
+}
 
 // ignoredDeclaration renders the one-line reason a present declaration was not
 // honoured, naming the file in tilde form so no home path is carried.

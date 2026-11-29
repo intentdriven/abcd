@@ -16,6 +16,7 @@
         "list",
         "migrate",
         "reconstruct",
+        "resweep",
         "separation",
         "show",
         "staged"
@@ -201,6 +202,29 @@
       "inputs": [],
       "example": "abcd history reconstruct 0123abcd-session",
       "no_next": "the artefact and its telemetry are written for reading; nothing usually follows"
+    },
+    {
+      "path": "abcd history resweep",
+      "sentence": "Re-mask the home path in records abcd's local stores hold: Writes the rewritten files only with --apply; refuses --dry-run with --apply.",
+      "usage": "abcd history resweep [--dry-run | --apply] [flags]",
+      "flags": [
+        {
+          "name": "apply",
+          "type": "bool"
+        },
+        {
+          "name": "dry-run",
+          "type": "bool"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd history resweep --dry-run",
+      "next": [
+        {
+          "command": "abcd history resweep --apply",
+          "when": "after a practice run the person has seen, to rewrite what it listed"
+        }
+      ]
     },
     {
       "path": "abcd history separation",

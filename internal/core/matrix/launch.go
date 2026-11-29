@@ -171,6 +171,9 @@ type LaunchedCopy struct {
 type LaunchResult struct {
 	Run    string         `json:"run"`
 	Copies []LaunchedCopy `json:"copies"`
+	// Sized is each code task's repeats past the pilot, which the front door
+	// sizes once a launch has written its copies (SizeRepeats).
+	Sized []TaskSizing `json:"sized,omitempty"`
 }
 
 // cellDispatch runs one try of a launched copy's request in its cell: the

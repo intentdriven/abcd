@@ -1,0 +1,6 @@
+---
+id: dcn-2611282121207090
+slug: the-checklist-behind-note-gets-a-fixed
+date: 2026-11-28
+---
+2026-11-28 — The checklist-behind note gets a fixed total budget of 4096 bytes (maxNoteBytes), the CHECKLIST line bound the prompt router's test holds, used both for what Note words and for the read-back cut in TakeChecklistNote, instead of a cap derived from 2*maxBehindNamed*(MaxBranchRefBytes+2), which grew to 5792 once refs were named whole. namedRefs now names refs whole while they fit the list's budget and counts the rest as 'and N more', so a ref the schema accepts is never cut; the maxBehindNamed bound of 10 per list stays. When both lists overflow, a list that fits in half the budget keeps its length and the other takes the rest, otherwise each takes half; a compile-time check holds half the budget to at least one 262-byte ref plus the count. Grounds: a planted note could otherwise take 5792 bytes of the prompt, more than a real note needs, and naming fewer refs whole serves the copy-as-written instruction better than naming more refs cut. Reverse by deriving maxNoteBytes from the per-name bound again and dropping namedRefs's budget argument, raising the router's 4096 line bound to match.

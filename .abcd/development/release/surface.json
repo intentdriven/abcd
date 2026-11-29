@@ -2264,6 +2264,27 @@
       ]
     },
     {
+      "path": "abcd history resweep",
+      "hidden": false,
+      "sentence": "Re-mask the home path in records abcd's local stores hold: Writes the rewritten files only with --apply; refuses --dry-run with --apply.",
+      "flags": [
+        {
+          "name": "apply",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd history separation",
       "hidden": false,
       "sentence": "Report whether a retained transcript held both a reading and one run's ledger: Writes a missing store or a legacy corpus move; refuses outside a git checkout.",

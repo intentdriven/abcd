@@ -32,11 +32,34 @@ const maxBehindNamed = 10
 // abcd's and is dropped.
 const notePrefix = "abcd: your checklist is behind the work this session owns: "
 
-// maxNoteBytes bounds a note read back from the session's state: the fixed
-// words, under 512 bytes, and the two lists' maxBehindNamed names each, a name
-// at most clean's 2*echoCap bytes with its separator. A note Note words is
-// never longer, so a real one loses nothing.
-const maxNoteBytes = 512 + 2*maxBehindNamed*(2*echoCap+2)
+// The words Note puts around the two lists.
+const (
+	unlistedLead = "it does not list "
+	listsSep     = "; "
+	movedTail    = " moved after it was last written"
+	noteTail     = ". Bring it up to date now, naming each as written here with `--owner-ref` on `abcd checklist add \"<title>\"` or `abcd checklist set <id>`, so it is current before a compaction can come."
+)
+
+// maxNamedBytes is the longest name namedRefs gives one reference: a ref the
+// schema accepts, named whole, or clean's 2*echoCap bytes of one it refuses.
+const maxNamedBytes = max(checklist.MaxBranchRefBytes, 2*echoCap)
+
+// maxNoteBytes bounds a note: Note never words a longer one, and one read back
+// from the session's state is cut to it. It is the note's budget in the
+// prompt, so a planted note can take no more of it than a real one.
+const maxNoteBytes = 4096
+
+// noteListBytes is what the two lists may take between them, the fixed words
+// taken out.
+const noteListBytes = maxNoteBytes - len(notePrefix) - len(unlistedLead) - len(listsSep) - len(movedTail) - len(noteTail)
+
+// maxMoreBytes is the longest count namedRefs ends a list with.
+const maxMoreBytes = len(" and  more") + len("9223372036854775807")
+
+// Half the lists' budget holds one name of the longest kind and the count of
+// the rest, so each list Note words names at least one ref whole; a budget
+// that could not would not compile.
+const _ = uint(noteListBytes/2 - maxNamedBytes - maxMoreBytes)
 
 // Behind is what a checklist does not keep up with.
 type Behind struct {
@@ -94,38 +117,76 @@ func CheckBehind(owned []OwnedRef, res checklist.Result) Behind {
 }
 
 // Note is the behind set in plain words, for the agent: what the checklist
-// does not list, what moved since it was written, and how to catch up.
+// does not list, what moved since it was written, and how to catch up. It is
+// at most maxNoteBytes: when both lists are long, a list that fits in half the
+// budget keeps its whole length and the other takes the rest, and otherwise
+// each takes half.
 func (b Behind) Note() string {
 	if b.Empty() {
 		return ""
 	}
+	unlisted := namedRefs(b.Unlisted, noteListBytes)
+	moved := namedRefs(b.Moved, noteListBytes)
+	if len(unlisted)+len(moved) > noteListBytes {
+		half := noteListBytes / 2
+		switch {
+		case len(unlisted) <= half:
+			moved = namedRefs(b.Moved, noteListBytes-len(unlisted))
+		case len(moved) <= half:
+			unlisted = namedRefs(b.Unlisted, noteListBytes-len(moved))
+		default:
+			unlisted, moved = namedRefs(b.Unlisted, half), namedRefs(b.Moved, noteListBytes-half)
+		}
+	}
 	var parts []string
 	if len(b.Unlisted) > 0 {
-		parts = append(parts, "it does not list "+namedRefs(b.Unlisted))
+		parts = append(parts, unlistedLead+unlisted)
 	}
 	if len(b.Moved) > 0 {
-		parts = append(parts, namedRefs(b.Moved)+" moved after it was last written")
+		parts = append(parts, moved+movedTail)
 	}
-	return notePrefix + strings.Join(parts, "; ") +
-		". Bring it up to date now, naming each as written here with `--owner-ref` on `abcd checklist add \"<title>\"` or `abcd checklist set <id>`, so it is current before a compaction can come."
+	return notePrefix + strings.Join(parts, listsSep) + noteTail
 }
 
-// namedRefs names at most maxBehindNamed references, each cleaned to one
-// line, and counts the rest.
-func namedRefs(refs []string) string {
-	shown := refs
-	if len(shown) > maxBehindNamed {
-		shown = shown[:maxBehindNamed]
+// namedRefs names refs in order, at most maxBehindNamed of them and only
+// while they fit budget bytes, and counts the rest: "" for no refs. The note
+// tells the agent to name each as written, so a ref the owner_refs rule
+// accepts is named whole or not at all: a cut one is often still a valid ref,
+// and an item naming it would name work that does not exist. A ref the rule
+// refuses is cleaned to one line and cut, as is one longer than any branch
+// ref (the rule bounds a record id's digits only by shape). A budget of half
+// noteListBytes or more always holds the first name and the count.
+func namedRefs(refs []string, budget int) string {
+	var s strings.Builder
+	named := 0
+	for _, r := range refs {
+		if named == maxBehindNamed {
+			break
+		}
+		name := r
+		if len(r) > maxNamedBytes || !checklist.ValidOwnerRef(r) {
+			name = clean(r)
+		}
+		sep := ""
+		if named > 0 {
+			sep = ", "
+		}
+		if s.Len()+len(sep)+len(name)+len(moreRefs(len(refs)-named-1)) > budget {
+			break
+		}
+		s.WriteString(sep + name)
+		named++
 	}
-	names := make([]string, len(shown))
-	for i, r := range shown {
-		names[i] = clean(r)
+	s.WriteString(moreRefs(len(refs) - named))
+	return s.String()
+}
+
+// moreRefs is the count that ends a list naming all but rest refs.
+func moreRefs(rest int) string {
+	if rest <= 0 {
+		return ""
 	}
-	s := strings.Join(names, ", ")
-	if rest := len(refs) - len(shown); rest > 0 {
-		s += fmt.Sprintf(" and %d more", rest)
-	}
-	return s
+	return fmt.Sprintf(" and %d more", rest)
 }
 
 // JudgeChecklist folds the behind check into the stop verdict v that Judge

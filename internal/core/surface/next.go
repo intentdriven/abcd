@@ -365,7 +365,10 @@ var nextSteps = map[string]Next{
 		step("abcd history list", "to see the repaired records"),
 	),
 	"abcd history reconstruct": none("the artefact and its telemetry are written for reading; nothing usually follows"),
-	"abcd history separation":  none("the report answers the question asked; nothing usually follows"),
+	"abcd history resweep": steps(
+		step("abcd history resweep --apply", "after a practice run the person has seen, to rewrite what it listed"),
+	),
+	"abcd history separation": none("the report answers the question asked; nothing usually follows"),
 	"abcd history show": steps(
 		step("abcd history reconstruct <session-id>", "to render the session with its sub-agents as one artefact"),
 	),
