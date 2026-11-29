@@ -408,12 +408,16 @@ step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes
 the next move begins a drain that reads origin afresh and takes the ended drain's skip list
 (`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). The wait's state reads
 `waiting` on "an empty queue" with its `Until` at the next look, one of the four named
-ends `driveWait` lists, so it never reads `stalled`. A drain that found nothing takes no
+ends `driveWait` lists, so the empty ledger alone never makes it read `stalled`; a streak
+of lanes handed back still does (`handBackStreak.over`). A drain that found nothing takes no
 number and no copy under `run/drains/`; the "began drain" line after one that worked is
 said at the next lane or judgement (`sayBeganOwed`). An unbounded drive, and a drain a
-session steps, still stop as `empty`. A drain that ended `empty` while the drive's state
-reads waiting on "an empty queue" and its process is alive (`driveWaitsOnEmpty`) left its
-skip list, empty or not, to that drive: a move that only adds or removes a skip over it
+session steps, still stop as `empty`. The drive holds a lock of its own from before it
+writes its first state to its end (`driveAliveLockRel`), which the kernel lets go however
+the process ends, and the move that ends a drain with its list kept for the drive names
+that drain under the drain's lock (`drainKeptRel`). A drain so named, while the lock is
+held (`driveAlive`), left its skip list, empty or not, to that drive, whatever word the
+drive's state shows: a move that only adds or removes a skip over it
 changes the list and begins no drain (`keptSkipMove`), a drain begun over it takes the list
 and keeps it if it ends in the same move, and the drive clears it as it ends
 (`clearKeptSkips`). A list a drive left by dying is no one's, and a move over it begins a

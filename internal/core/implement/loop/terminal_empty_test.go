@@ -2,11 +2,16 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // A drive waits on an empty ledger (spc-2611251810508418 step 5; criterion 9):
@@ -543,6 +548,10 @@ func TestAListADeadDriveLeftIsNotKept(t *testing.T) {
 	if err := writeDrain(root, st); err != nil {
 		t.Fatal(err)
 	}
+	// The drive's move named the list as its own before it died.
+	if err := writeDrainKept(root, st.StartedAt); err != nil {
+		t.Fatal(err)
+	}
 	// The drive's process: this one's id, started at another time, so the
 	// table reads it gone; and past the time it said it would write again.
 	until := w.clock.now().Add(time.Hour)
@@ -663,5 +672,171 @@ func TestADriveGoesOnFromTheCountsItCarries(t *testing.T) {
 	o.Carried = DrainCounts{PullRequests: -1}
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err == nil || !strings.Contains(err.Error(), "carried") {
 		t.Fatalf("a carried count below zero was not refused: %v", err)
+	}
+}
+
+// endedEmpty reports whether the drain's state under root is an ended drain
+// that found nothing eligible.
+func endedEmpty(t *testing.T, root string) bool {
+	t.Helper()
+	st, live, err := readDrain(root)
+	return err == nil && !live && st.Stopped == DrainStoppedEmpty
+}
+
+// TestASkipInTheWaitAfterThreeStuckLanesIsKept: a drive hands back three lanes
+// in a row as stuck at the same check and then finds nothing eligible, so its
+// wait reads stalled on the streak. A skip from another terminal in that wait
+// still begins no drain and is kept, and the drive's next look opens no lane
+// for the skipped issue.
+func TestASkipInTheWaitAfterThreeStuckLanesIsKept(t *testing.T) {
+	w := newTerminalWorld(t)
+	for i := range w.stages {
+		if w.stages[i].Name == StageImplement {
+			w.stages[i].Verify = refusedDifferently(nil)
+		}
+	}
+	o := w.bounded(t, 72*time.Hour)
+	o.MaxLanes = 0
+	var last DriveState
+	o.State = func(s DriveState) { last = s }
+	waits := 0
+	w.onSleep = func(d time.Duration) {
+		if d != drainWaitMinutes*time.Minute || !endedEmpty(t, w.repo.Root()) {
+			return
+		}
+		switch waits++; waits {
+		case 1:
+			if last.State != DriveStalled {
+				t.Fatalf("the wait after three stuck lanes reads %q on %q, want stalled on the streak\n%s", last.State, last.On, w.said())
+			}
+			res, err := Drain(w.repo.Root(), Options{Now: w.clock.now}, DrainOptions{Skip: []string{originIssue}, SkipReason: "a peer has it"})
+			if err != nil {
+				t.Fatalf("the other terminal's skip: %v", err)
+			}
+			st, live, err := readDrain(w.repo.Root())
+			if err != nil || live || res.Started || !slices.Equal(skipTargets(st), []string{originIssue}) {
+				t.Fatalf("the skip from another terminal began a drain %v (live %v), leaving skips %v: %v", res.Started, live, skipTargets(st), err)
+			}
+			pushFromOtherCopy(t, w.bare, "file "+originIssue, func(dir string) { fileIssueAtRoot(t, dir, originIssue) })
+		case 2:
+			close(w.stop)
+		}
+	}
+
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if res.Ended != TerminalStopped || waits != 2 {
+		t.Fatalf("the drive ended %q after %d empty waits, want the stop in the second\n%s", res.Ended, waits, w.said())
+	}
+	if strings.Contains(w.said(), "opened the lane of "+originIssue) {
+		t.Fatalf("the drive opened the lane of the issue skipped in its wait:\n%s", w.said())
+	}
+}
+
+// TestASkipAsTheDrivesDrainEndsIsKept: a skip from another terminal made the
+// moment the drive's drain ends with nothing eligible, before the drive has
+// written that it waits, begins no drain and is kept.
+func TestASkipAsTheDrivesDrainEndsIsKept(t *testing.T) {
+	w := newTerminalWorld(t)
+	o := w.bounded(t, 6*time.Hour)
+	o.Drain.Skip, o.Drain.SkipReason = []string{eligibleIssue, secondIssue, thirdIssue}, "not this drive"
+	skipped := false
+	o.Moved = func() {
+		if skipped || !endedEmpty(t, w.repo.Root()) {
+			return
+		}
+		skipped = true
+		res, err := Drain(w.repo.Root(), Options{Now: w.clock.now}, DrainOptions{Skip: []string{"commands/never.md"}, SkipReason: "from another terminal"})
+		if err != nil {
+			t.Fatalf("the other terminal's skip: %v", err)
+		}
+		st, live, err := readDrain(w.repo.Root())
+		if want := []string{"commands/never.md", thirdIssue, eligibleIssue, secondIssue}; err != nil || live || res.Started || !slices.Equal(skipTargets(st), want) {
+			t.Fatalf("the skip as the drain ended began a drain %v (live %v), leaving skips %v, want %v: %v", res.Started, live, skipTargets(st), want, err)
+		}
+	}
+	stopAtEmptyLook(&o, make(chan struct{}))
+
+	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if !skipped {
+		t.Fatalf("the drive's drain never ended empty\n%s", w.said())
+	}
+}
+
+// TestADriveIsNotTakenForAliveOnItsWordAlone: an ended drain named as kept,
+// and a drive's state reading waiting on an empty queue with its next write
+// still ahead, while the machine's process table cannot be read: with no drive
+// holding the checkout's drive lock, a skip from another terminal begins a
+// drain as over any ended drain.
+func TestADriveIsNotTakenForAliveOnItsWordAlone(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	all := []string{eligibleIssue, secondIssue, thirdIssue}
+	if _, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: all, SkipReason: "not this drain"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _, err := readDrain(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Skips = []DrainSkip{{Target: "commands/never.md", Reason: "the drive's", At: w.clock.now()}}
+	if err := writeDrain(root, st); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeDrainKept(root, st.StartedAt); err != nil {
+		t.Fatal(err)
+	}
+	until := w.clock.now().Add(time.Hour)
+	if _, err := writeDriveState(root, DriveState{State: DriveWaiting, Since: w.clock.now(), Until: &until, On: driveOnEmpty,
+		Process: DriveProcess{PID: os.Getpid(), StartUnix: 1}}, w.clock.now(), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	old := readProcs
+	readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, errors.New("the table cannot be read") }
+	t.Cleanup(func() { readProcs = old })
+
+	res, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: all, SkipReason: "from another terminal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Started || res.Stopped != DrainStoppedEmpty || strings.Contains(res.Next, "keeps its skip list") {
+		t.Fatalf("the skip with no drive alive started %v, stopped %q, said %q; want a drain begun that ends empty", res.Started, res.Stopped, res.Next)
+	}
+}
+
+// TestADrainASessionEndedIsNotKeptWhileADriveRuns: while a drive holds the
+// checkout, an ended drain that no move kept for it, such as one a session
+// stepped to its end, is no drive's: a skip over it begins a drain.
+func TestADrainASessionEndedIsNotKeptWhileADriveRuns(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	all := []string{eligibleIssue, secondIssue, thirdIssue}
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(driveAliveLockRel)), time.Second, func() error {
+		if !driveAlive(root) {
+			t.Fatal("a drive holding its lock does not read as alive")
+		}
+		for i := range 2 {
+			res, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: all, SkipReason: "this session's"})
+			if err != nil {
+				return err
+			}
+			if !res.Started || res.Stopped != DrainStoppedEmpty || len(res.Skips) != 0 {
+				t.Fatalf("session move %d started %v, stopped %q, kept %v; want a drain begun that ends empty and clears its list", i+1, res.Started, res.Stopped, res.Skips)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if driveAlive(root) {
+		t.Fatal("the lock let go still reads as a drive alive")
 	}
 }

@@ -131,7 +131,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"newest twenty are kept); a --max below zero is refused before the question. A drain\n" +
 			"that finds nothing eligible does not end a drive with an end time: it says \"nothing\n" +
 			"is eligible; looking again at <time>\", waits fifteen minutes and begins a drain that\n" +
-			"reads origin afresh, reading waiting, never stalled; a drive with no end time, and a\n" +
+			"reads origin afresh, reading waiting rather than stalled however long the ledger stays\n" +
+			"empty; a drive with no end time, and a\n" +
 			"drain a session steps, still stop as empty. It ends at its own cap, on a stop,\n" +
 			"or at its end time. With no --until that is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +

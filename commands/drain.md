@@ -172,8 +172,9 @@ queue, is taken at the next look. A look that finds nothing reserves and pushes 
 keeps the skip list for the next drain, and leaves no copy under `run/drains/`; it is
 no drain of the drive's, so no `began drain` line names it, and the line is said when a
 drain after a quiet spell opens its first lane or asks its first judgement. The drive's
-state reads `waiting` on an empty queue with its `until` at the next look, never
-`stalled`, however long the ledger stays empty. The wait ends at the end time, on a
+state reads `waiting` on an empty queue with its `until` at the next look, so the empty
+ledger never makes it `stalled`, however long it stays empty; lanes handed back in a row
+still read `stalled`, since they ask for a look. The wait ends at the end time, on a
 stop, and the drive's own cap still ends it. A drain a session steps still stops as
 `empty`. While the drive waits, the ended drain's state holds the drive's skip list, empty
 or not: a `--skip` or `--unskip` from another terminal changes that list and begins no

@@ -1839,7 +1839,8 @@ its state left it and copying that state under .abcd/.work.local/run/drains/ (th
 newest twenty are kept); a --max below zero is refused before the question. A drain
 that finds nothing eligible does not end a drive with an end time: it says "nothing
 is eligible; looking again at <time>", waits fifteen minutes and begins a drain that
-reads origin afresh, reading waiting, never stalled; a drive with no end time, and a
+reads origin afresh, reading waiting rather than stalled however long the ledger stays
+empty; a drive with no end time, and a
 drain a session steps, still stop as empty. It ends at its own cap, on a stop,
 or at its end time. With no --until that is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at

@@ -537,7 +537,28 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	// --no-follow-tags (claim.DrivePushes), as the landing push does
 	// (landPushArgs), so no tag a lane made is sent with either.
 	defer claim.DrivePushes()()
-	return newTerminal(repoRoot, o).run(ctx)
+	// The drive holds driveAliveLockRel from before it writes its first state
+	// to its end, so a move from another terminal knows from the kernel
+	// alone, with no gap and no process table, that a drive is alive here
+	// (drainMove's kept skip list).
+	if err := fsutil.EnsureRealDirAll(repoRoot, RunRelDir, 0o700); err != nil {
+		return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot make the folder of its lock: "+err.Error(), "make the checkout's local tier writable")
+	}
+	var res TerminalResult
+	ran := false
+	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(driveAliveLockRel)), lockTimeout, func() error {
+		ran = true
+		var err error
+		res, err = newTerminal(repoRoot, o).run(ctx)
+		return err
+	})
+	if !ran {
+		if errors.Is(err, fsutil.ErrLockContention) {
+			return TerminalResult{}, contend(StageDrain, "", "", "another drive holds this checkout", "let it end, or run this one in another checkout")
+		}
+		return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot take its lock: "+err.Error(), "make the checkout's local tier writable")
+	}
+	return res, err
 }
 
 // newTerminal is one run, not yet started.
@@ -1552,7 +1573,8 @@ func (t *terminal) sayBeganOwed(res DrainResult) {
 // interval, the one a drain waits at its cap and on held work
 // (drainWaitMinutes), said once and cut at the end time as every wait is. Its
 // state reads waiting on an empty queue, its Until the next look: a named end,
-// so a drive on an empty ledger never reads stalled.
+// so the empty ledger alone never makes a drive read stalled; lanes handed back
+// in a row still do (handBackStreak.over).
 func (t *terminal) awaitEmpty(ctx context.Context) {
 	// A move that ended at or past the end time leaves nothing to wait for:
 	// the next pass ends the drive, and no wait is written with its end
