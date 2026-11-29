@@ -325,8 +325,8 @@ review with a date, the Best Practices gold criterion. The seam is the rung
 record: one schema (track, rung, what was checked, by whom or what, when)
 that a later outside service or paid audit writes into without a new shape.
 
-Where this touches the ruling of 2026-08-29: the ruling lists "two models from
-one provider" as a rung, two different models from the same vendor. The
+Where this touches the ruling of 2026-08-29: the ruling lists two models from
+one provider as a rung, two different models from the same vendor. The
 repository's own notes say of that rung that distinct models give a second
 opinion, not a second vote (panels do not beat the best single judge), so its
 findings are reported beside the first rung's and never merged by vote, and

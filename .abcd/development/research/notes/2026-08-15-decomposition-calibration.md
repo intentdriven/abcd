@@ -1993,7 +1993,7 @@ Per hand-run, append:
   first offered as a run-record rate and the human routed it through the lab
   verb filed the night before, which made the research note the evidence
   path rather than a new one.
-- **Notes:** the human corrected the vendor mid-pass to TypeScript, and
+- **Notes:** the human corrected the vendor mid-pass, saying it was from TypeScript, and
   the pass resolved it as a near-homophone with a primary source rather than
   guessing; a wrong vendor would have routed the whole proposal wrongly.
 
@@ -2546,7 +2546,7 @@ automatic compaction, so the checklist is kept current at each turn's end
 instead (recorded in the checklist draft's decisions). Advisory reversal
 flags: one, from the facilitator's confirming question, which the product
 thinker answered by reversing: the model budget shared across sessions
-reverses itd-2610100704270254's "each abcd run" (dcn-2610222025116937).
+reverses itd-2610100704270254's answer that the budget covers each abcd run (dcn-2610222025116937).
 
 ## 2026-10-17: headless agents in parallel coordinate through the shared remote (product thinker, routing confirmed)
 
