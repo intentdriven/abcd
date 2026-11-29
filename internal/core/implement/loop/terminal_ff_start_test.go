@@ -13,6 +13,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -393,4 +394,60 @@ func TestARefusalAfterTheStartMovedTheCheckoutSaysSo(t *testing.T) {
 	if !strings.Contains(r.Remedy, "the start had fast-forwarded the checkout to "+merged[:12]+"; nothing else was made") {
 		t.Fatalf("the remedy says the checkout moved: %+v", r)
 	}
+}
+
+// TestAStartWhoseHoldCannotBeReadAgainAfterItMovedSaysSo: a start whose
+// fast-forward brought in more hooks than the drive can hold, so the hold
+// cannot be read again after the move, is refused saying the checkout was
+// fast-forwarded, not that nothing was made.
+func TestAStartWhoseHoldCannotBeReadAgainAfterItMovedSaysSo(t *testing.T) {
+	repo, merged := behindCheckoutWith(t, func(up *gittest.Repo) {
+		for i := range maxHookEntries + 1 {
+			up.Write(fmt.Sprintf(".githooks/many/h%04d", i), "x\n")
+		}
+	})
+	tm, err, _ := startSaying(t, repo)
+	r := startRefused(t, tm, err, "hooks directory holds more than")
+	headIs(t, repo, merged, "the start fast-forwarded first")
+	if strings.Contains(r.Remedy, "nothing was made") || !strings.Contains(r.Remedy, "the start had fast-forwarded the checkout to "+merged[:12]+"; nothing else was made") {
+		t.Fatalf("the remedy says the checkout moved: %+v", r)
+	}
+}
+
+// TestAStartErrorAfterTheMoveIsWordedAsMoved: an error that is not yet a
+// refusal, met after the start's fast-forward moved the checkout, is worded
+// as a refusal that says the checkout was fast-forwarded; with no move it is
+// left for the start's refusal to word as before.
+func TestAStartErrorAfterTheMoveIsWordedAsMoved(t *testing.T) {
+	root := t.TempDir()
+	tip := strings.Repeat("c", 40)
+	for _, err := range []error{
+		errors.New("a read failed"),
+		&readFailure{what: "reading a setting", why: "no answer"},
+		errHooksPastCap,
+	} {
+		r, ok := AsRefusal(movedRefusal(root, tip, err))
+		if !ok || strings.Contains(r.Remedy, "nothing was made") || !strings.Contains(r.Remedy, "the start had fast-forwarded the checkout to "+tip[:12]+"; nothing else was made") {
+			t.Fatalf("an error after the move says the checkout moved: %v -> %+v", err, r)
+		}
+	}
+	plain := errors.New("a read failed")
+	if got := movedRefusal(root, "", plain); got != plain {
+		t.Fatalf("with no move the error is left as it is: %v", got)
+	}
+}
+
+// behindCheckoutWith is behindCheckout with change made in the reviewed commit
+// on origin's main beside the hook change: the checkout is reset behind it.
+func behindCheckoutWith(t *testing.T, change func(*gittest.Repo)) (*gittest.Repo, string) {
+	t.Helper()
+	repo, _, first := hookedOrigin(t)
+	writeHook(t, repo, "pre-commit", hookV2)
+	change(repo)
+	repo.Commit("a reviewed change")
+	merged := repo.Git("rev-parse", "main")
+	repo.Git("push", "-q", "origin", "main")
+	repo.Git("fetch", "-q", "origin")
+	repo.Git("reset", "-q", "--hard", first)
+	return repo, merged
 }

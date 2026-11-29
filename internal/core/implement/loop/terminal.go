@@ -1466,20 +1466,16 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 	st, err := askStartTip(t.repoRoot, id, g)
 	blocked, moved := "", ""
 	if err == nil {
-		was := id
-		id, blocked, err = t.startFastForward(id, st)
-		if err == nil && id != was {
+		var ok bool
+		id, blocked, ok, err = t.startFastForward(id, st)
+		if ok {
 			moved = st.tip
 		}
 	}
 	if err == nil {
 		err = proveCheckoutHooks(t.repoRoot, id, st, blocked)
 	}
-	// A refusal after the fast-forward moved the checkout says so: the
-	// checkout is no longer as the person left it.
-	if r, ok := AsRefusal(err); ok && moved != "" {
-		r.Remedy = strings.Replace(r.Remedy, "nothing was made", "the start had fast-forwarded the checkout to "+moved[:12]+"; nothing else was made", 1)
-	}
+	err = movedRefusal(t.repoRoot, moved, err)
 	g.record()
 	if note := g.recordNote(); note != "" {
 		if r, ok := AsRefusal(err); ok {
@@ -1490,6 +1486,22 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	return id, nil
+}
+
+// movedRefusal is err, the start's refusal, where its fast-forward had
+// already moved the checkout to moved: a refusal after the move says so,
+// since the checkout is no longer as the person left it, and an error not yet
+// a refusal is worded here (startRefusal) so that it says so too. With no
+// move, err is left as it is, for the start's refusal to word.
+func movedRefusal(repoRoot, moved string, err error) error {
+	if err == nil || moved == "" {
+		return err
+	}
+	err = startRefusal(repoRoot, err)
+	if r, ok := AsRefusal(err); ok {
+		r.Remedy = strings.Replace(r.Remedy, "nothing was made", "the start had fast-forwarded the checkout to "+moved[:12]+"; nothing else was made", 1)
+	}
+	return err
 }
 
 // startFastForward is the start's fast-forward of the checkout to the tip
@@ -1506,24 +1518,26 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 // proved against the same tip. A declined fast-forward, or a judgement that
 // could not be read, never ends the start: it is said once while its reason
 // stands (sayFF), and its clause is returned for the hooks' refusal to name.
-func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, error) {
+// moved is whether the checkout moved, so a refusal after the move, the hold
+// read again included, says so (movedRefusal).
+func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, bool, error) {
 	if st.tip == "" {
 		if st.why != "" {
 			t.sayFF(st.why, "this checkout was not fast-forwarded: "+st.why)
 		}
-		return id, "", nil
+		return id, "", false, nil
 	}
 	lanes, err := ffLanesInProgress(t.repoRoot)
 	if err != nil {
 		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, nil
+		return id, why, false, nil
 	}
 	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, nil
+		return id, why, false, nil
 	}
 	var held error
 	res, err := actCheckoutFF(j, func() error {
@@ -1534,9 +1548,9 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
-			return nil, "", &named
+			return nil, "", false, &named
 		}
-		return nil, "", held
+		return nil, "", false, held
 	}
 	if err != nil {
 		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
@@ -1544,7 +1558,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, "", refuse(StageDrain, "", "",
+		return nil, "", false, refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
@@ -1554,15 +1568,15 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		t.say("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
-			return nil, "", err
+			return nil, "", true, err
 		}
-		return now, "", nil
+		return now, "", true, nil
 	case ffDeclined:
 		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
-		return id, ffBlocked(t.repoRoot, res), nil
+		return id, ffBlocked(t.repoRoot, res), false, nil
 	}
 	t.ffNoted = ""
-	return id, "", nil
+	return id, "", false, nil
 }
 
 // sayFF says line, why the checkout was not fast-forwarded, unless the

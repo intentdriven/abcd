@@ -1590,3 +1590,30 @@ func TestAClaimIsPutBackWhereHardLinksCannotBeMade(t *testing.T) {
 		t.Fatalf("no claim is left: %v %v", entries, err)
 	}
 }
+
+// TestAStaleClaimDatedAheadGoesAfterOneDatedInThePast: of two stale claims of
+// one note, one dated more than a day ahead and one dated over an hour ago,
+// the one dated in the past is put back, though the date ahead is the later,
+// and the one dated ahead is dropped.
+func TestAStaleClaimDatedAheadGoesAfterOneDatedInThePast(t *testing.T) {
+	repo, _, home, origin := notesRepo(t)
+	write := func(reason string) {
+		t.Helper()
+		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: reason}, origin, noteClock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("the reason claimed ahead")
+	ahead, _ := leftClaim(t, home, repo, secondIssue, time.Now().Add(48*time.Hour))
+	write("the reason claimed in the past")
+	past, _ := leftClaim(t, home, repo, secondIssue, time.Now().Add(-2*time.Hour))
+	notes, left := readHandBackNotes(repo.Root())
+	if len(notes) != 1 || len(left) != 0 || notes[0].Reason != "the reason claimed in the past" {
+		t.Fatalf("the claim dated in the past is put back: %+v %v", notes, left)
+	}
+	for _, p := range []string{ahead, past} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Fatalf("no claim is left: %s %v", filepath.Base(p), err)
+		}
+	}
+}
