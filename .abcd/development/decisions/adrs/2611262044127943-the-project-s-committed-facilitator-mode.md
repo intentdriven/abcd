@@ -47,20 +47,21 @@ dcn-2611252040395990 had held the mode as a personal setting for each
 repository, and had said that adr-2610150603484802's "human from any layer
 wins" was left untouched.
 
-On 2026-11-26 the product thinker ruled again, and more simply. Their own
-words, so that no later reader has to take the reversal on trust:
+On 2026-11-26 the product thinker ruled again, and more simply:
 
-- Asked whether two clauses of adr-2610150603484802 go, "human from any layer
-  wins over auto" and the setting living only in `.abcd/config.json`: "yes,
-  both go".
-- On the per-repository personal setting: "I think we should remove the
-  personal per-repo option -- it's global and enforced per repo only; simpler;
-  if we ever need a third option, we can revisit. For now, we don't".
+- Asked whether two clauses of adr-2610150603484802 go, that human from any
+  layer wins over auto and that the setting lives only in `.abcd/config.json`,
+  they ruled that both go.
+- On the per-repository personal setting, they ruled that it is removed: the
+  setting is global and is enforced for each repository only, which is
+  simpler, and a third option is to be revisited only if one is ever needed,
+  not now.
 - On abcd never merging a change to the repository's committed mode line, the
-  person merging it on the forge by hand (dcn-2611252138203673): "confirmed".
-- On whether a person's own `auto` merges a colleague's pull request: "only
-  your own".
-- On the plan of itd-2611252049031692: "yes, I sign the plan off".
+  person merging it on the forge by hand (dcn-2611252138203673), they
+  confirmed it.
+- On whether a person's own `auto` merges a colleague's pull request, they
+  ruled that a person's own `auto` arms only their own pull requests.
+- On the plan of itd-2611252049031692, they signed it off.
 
 ## Decision
 

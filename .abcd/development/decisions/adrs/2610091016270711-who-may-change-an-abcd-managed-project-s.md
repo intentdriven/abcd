@@ -34,7 +34,7 @@ On 2026-10-14 the product thinker narrowed these requirements for the first rele
 
 ## Decision
 
-Decided by the product thinker's rulings of 2026-10-14, recorded verbatim in itd-2610091016262335's Decisions:
+Decided by the product thinker's rulings of 2026-10-14, recorded in itd-2610091016262335's Decisions:
 
 1. **abcd runs no server and holds no key.** A session runs on the team's own machine, reached over Tailscale, or on the team's own relay, deployed once from a blueprint abcd ships to the team's own account (the pattern the rascals demo repository uses on Render). Partner-run hosting is a later intent.
 2. **Joining is by the host's QR code or short code.** There are two kinds of participant:
