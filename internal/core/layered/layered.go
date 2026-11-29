@@ -231,7 +231,7 @@ func HomeRoots() (Roots, string) {
 func MachineRoots(home string) (Roots, string) {
 	if tree := gitutil.HomeInsideWorkingTree(home); tree != "" {
 		return Roots{HomeRefused: true}, fmt.Sprintf("HOME lies inside the git working tree at %s and is not this account's home, "+
-			"so %s is not read as this machine's layer and nothing is written there; run abcd with your own HOME", tree, abcdhome.Display())
+			"so %s is not read as this machine's layer and nothing is written there; run abcd with your own HOME", gitutil.ShownTree(tree), abcdhome.Display())
 	}
 	return Roots{Home: home}, ""
 }
