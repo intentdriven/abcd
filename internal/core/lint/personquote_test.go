@@ -217,42 +217,73 @@ func TestPersonQuotesAcrossTheLinesOfAParagraph(t *testing.T) {
 	}
 }
 
-// ignoredMatchesLine is a line of matches the pattern finds and then ignores,
-// each a persona in a closed appositive with its role, repeated to the
-// outbound lint's 1 MiB cap: the shape that made each ignored match rescan the
-// line before it.
-func ignoredMatchesLine() string {
+// assertScalesLinearly runs judge on small and then on big, and fails t unless
+// big takes at most slack times as much longer than small as big is longer
+// than small. It compares two sizes of one shape rather than holding one size
+// to a fixed bound, so the race detector's instrumentation and a loaded
+// machine, which slow both sizes alike, cannot fail it, while a cost that
+// grows faster than the length does: at a hundred times the length a linear
+// cost takes about a hundred times as long, a cost in the length to the power
+// 1.5 a thousand times, and a quadratic one ten thousand. small takes its
+// fastest of five runs, so a pause in one does not count, and big is given
+// only the bound that follows from it, so a cost that is not linear fails as
+// soon as it passes the bound rather than running on. judge's last run is
+// big's, so a caller that keeps judge's result reads big's.
+func assertScalesLinearly(t *testing.T, what string, slack float64, judge func(string), small, big string) {
+	t.Helper()
+	smallTime := time.Duration(-1)
+	for i := 0; i < 5; i++ {
+		start := time.Now()
+		judge(small)
+		if d := time.Since(start); smallTime < 0 || d < smallTime {
+			smallTime = d
+		}
+	}
+	smallTime = max(smallTime, time.Microsecond)
+	sizes := float64(len(big)) / float64(len(small))
+	bound := time.Duration(slack * sizes * float64(smallTime))
+	done := make(chan struct{})
+	go func() { judge(big); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(bound):
+		t.Fatalf("%s: %d bytes took %v, and %d bytes, %.0f times the length, took over %v, %.0f times as long again: the cost is not linear",
+			what, len(small), smallTime, len(big), sizes, bound, slack)
+	}
+}
+
+// ignoredMatchesLine is a line of n bytes of matches the pattern finds and
+// then ignores, each a persona in a closed appositive with its role: the shape
+// that made each ignored match rescan the line before it.
+func ignoredMatchesLine(n int) string {
 	const unit = `Ab, PT of it, said "x" `
-	return strings.Repeat(unit, (1<<20)/len(unit))
+	return strings.Repeat(unit, n/len(unit))
 }
 
 // TestPersonQuotesStaysLinearOnIgnoredMatches: judging a match's persona and
 // passive context reads a fixed window before it, never the whole paragraph
-// ahead, so a 1 MiB line of ignored matches is judged well inside two seconds.
-// The line spans sixteen of the 64 KiB windows and its context checks read the
-// paragraph, so reading the text ahead of each match again, the fix this test
-// guards, makes it quadratic in the whole megabyte and fails it.
+// ahead, so a line of ignored matches at the outbound lint's 1 MiB cap costs
+// about a hundred times what one of 10 KiB does, and the bound allows twenty
+// times that. The 1 MiB line spans sixteen of the 64 KiB windows and its
+// context checks read the paragraph, so reading the text ahead of each match
+// again, the fix this test guards, makes the cost quadratic in the whole line,
+// ten thousand times the small line's, and fails it.
 func TestPersonQuotesStaysLinearOnIgnoredMatches(t *testing.T) {
-	line := ignoredMatchesLine()
-	done := make(chan []PersonQuote, 1)
-	go func() { done <- PersonQuotes(line) }()
-	select {
-	case got := <-done:
-		if len(got) != 0 {
-			t.Fatalf("a line of persona-attributed matches reported %+v, want none", got)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("PersonQuotes took over 2s on a 1 MiB line of ignored matches: the context check is not bounded")
+	var got []PersonQuote
+	judge := func(s string) { got = PersonQuotes(s) }
+	assertScalesLinearly(t, "PersonQuotes on a line of ignored matches", 20, judge, ignoredMatchesLine(10<<10), ignoredMatchesLine(1<<20))
+	if len(got) != 0 {
+		t.Fatalf("a line of persona-attributed matches reported %+v, want none", got)
 	}
 }
 
-// unclosedRunsParagraph is one paragraph of backtick runs of rising length,
-// none of which closes, since a span closes only at a later run of its own
-// length, then a quotation of a person after them.
-func unclosedRunsParagraph() string {
+// unclosedRunsParagraph is one paragraph of at least n bytes of backtick runs
+// of rising length, none of which closes, since a span closes only at a later
+// run of its own length, then a quotation of a person after them.
+func unclosedRunsParagraph(n int) string {
 	var b strings.Builder
-	for n := 1; n <= 3000; n++ {
-		b.WriteString(strings.Repeat("`", n))
+	for k := 1; b.Len() < n; k++ {
+		b.WriteString(strings.Repeat("`", k))
 		b.WriteString(" a ")
 	}
 	b.WriteString(`the person said: "ship it"`)
@@ -261,25 +292,24 @@ func unclosedRunsParagraph() string {
 
 // TestPersonQuotesStaysLinearOnUnclosedCodeSpans: blanking the code spans of
 // a paragraph of many backtick runs that never close costs time in line with
-// its length, not a scan to the paragraph's end for every run, and the
-// quotation after the runs is still found.
+// its length, not a scan to the paragraph's end for every run. It times
+// blankCodeSpans alone, since the patterns' linear pass over the whole
+// paragraph would hide a pairing cost in the length to the power 1.5: 40 MiB
+// of such runs costs about a hundred times what 400 KiB does, and the bound
+// allows four times that, while pairing each run by a scan to its closer costs
+// a thousand times as much. The quotation after 4 MiB of runs is still found.
 func TestPersonQuotesStaysLinearOnUnclosedCodeSpans(t *testing.T) {
-	para := unclosedRunsParagraph()
-	done := make(chan []PersonQuote, 1)
-	go func() { done <- PersonQuotes(para) }()
-	select {
-	case got := <-done:
-		if len(got) != 1 {
-			t.Fatalf("a quotation after %d bytes of unclosed backtick runs: got %+v, want one finding", len(para), got)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatalf("PersonQuotes took over 2s on a %d-byte paragraph of unclosed backtick runs: the code-span pairing is not linear", len(para))
+	judge := func(s string) { blankCodeSpans(s) }
+	assertScalesLinearly(t, "blankCodeSpans on a paragraph of unclosed backtick runs", 4, judge, unclosedRunsParagraph(400<<10), unclosedRunsParagraph(40<<20))
+	para := unclosedRunsParagraph(4 << 20)
+	if got := PersonQuotes(para); len(got) != 1 {
+		t.Fatalf("a quotation after %d bytes of unclosed backtick runs: got %+v, want one finding", len(para), got)
 	}
 }
 
 // BenchmarkPersonQuotesIgnoredMatches measures ignoredMatchesLine's shape.
 func BenchmarkPersonQuotesIgnoredMatches(b *testing.B) {
-	line := ignoredMatchesLine()
+	line := ignoredMatchesLine(1 << 20)
 	b.SetBytes(int64(len(line)))
 	for i := 0; i < b.N; i++ {
 		PersonQuotes(line)
