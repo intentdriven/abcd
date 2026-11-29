@@ -1220,9 +1220,10 @@ the third added a judge fallback receipt's `spent`, and an earlier version's sta
 the fourth, and a first-version one that carries any of the second's fields is refused naming the
 field, which the first version never wrote. A drain that has ended is
 kept for reading, and the next invocation begins a new one. With no cap named,
-a drain's lanes are uncapped and a drive's are capped at eight. The cap is set when
-a drain begins, and a different cap named while it runs is refused rather than
-ignored. The pace is the implement loop's, resolved through the same layers when
+a drain's lanes are uncapped. The cap is set when a drain begins, and a different
+cap named to the bare verb while it runs is refused rather than ignored. A drive's
+lane cap is its own, counted across every drain it works and none by default, and
+never becomes a drain's cap (above). The pace is the implement loop's, resolved through the same layers when
 the drain begins, and every lane the drain opens starts on the drain's pace, not
 on what the layers resolve when it opens (spc-2610161044461448 step 16,
 dcn-2610161040399117). A running drain given a new pace, sub-agent ceiling or
