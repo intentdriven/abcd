@@ -5,7 +5,7 @@ intent: itd-2611252049031692
 origin: researcher-authored
 production_mode: hand-written
 ---
-# The guard holds the committed mode line and "only your own"
+# The guard holds the committed mode line, and a person's own global auto arms only their own pull requests
 
 ## Summary
 
