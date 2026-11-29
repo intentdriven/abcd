@@ -35,6 +35,10 @@
           "type": "string"
         },
         {
+          "name": "owner-ref",
+          "type": "list"
+        },
+        {
           "name": "promise",
           "type": "string"
         },
@@ -68,9 +72,17 @@
     },
     {
       "path": "abcd checklist set",
-      "sentence": "Set one checklist item's state by its id: Writes checklist.json and its last-good copy; refuses an unknown id or state.",
-      "usage": "abcd checklist set <id> --state <state> [flags]",
+      "sentence": "Change one checklist item's state or owner refs by its id: Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.",
+      "usage": "abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]",
       "flags": [
+        {
+          "name": "clear-owner-refs",
+          "type": "bool"
+        },
+        {
+          "name": "owner-ref",
+          "type": "list"
+        },
         {
           "name": "state",
           "type": "string",
