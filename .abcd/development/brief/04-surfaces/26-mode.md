@@ -160,8 +160,8 @@ or drain runs, the host's approval prompts have nobody to answer them
 each one the host still shows (its `permission_prompt` notification, which the
 `Notification` hook reads), is appended to a list beside the record, under the
 same lock and checks: when, the session, the tool, the command's first line or
-the host's message (the home shown as `~`, cut to 160 bytes, never the whole
-command), why nobody was there, and whether it was refused or left waiting. The
+the host's message (credentials scrubbed through the repository's redactor, the
+home shown as `~`, cut to 160 bytes, never the whole command), why nobody was there, and whether it was refused or left waiting. The
 newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
 24 hours under the badge's state, newest first, one plain line each, and its
 JSON carries them under `prompts`. abcd does not see a waiting prompt being

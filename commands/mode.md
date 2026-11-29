@@ -39,7 +39,8 @@ record holding, `away` is absent and the plain form prints the state alone.
 When the host's approval prompts met nobody at the terminal in the last 24
 hours (below), the JSON also carries `prompts`, newest first, each with `at`,
 `session`, `tool` (absent when the host did not say), `summary` (the command's
-first line or the host's message, the home shown as `~`, cut to 160 bytes),
+first line or the host's message, credentials shown as `[redacted]`, the home
+shown as `~`, cut to 160 bytes),
 `reason` (`away`, or `unattended` for a build or drain running) and `outcome`
 (`refused`: abcd refused it and the agent went on; `waiting`: the host showed it
 and it waited for an answer abcd does not see). The plain form prints a heading

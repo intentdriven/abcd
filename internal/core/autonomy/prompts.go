@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -81,13 +83,42 @@ type promptList struct {
 	Prompts       []Prompt `json:"prompts"`
 }
 
-// promptSummary is the summary kept of text: its first line only, with the
-// home directories named replaced by "~", credentials in a URL taken out,
-// control bytes masked, whitespace collapsed, and capped at MaxPromptSummary
-// bytes on a rune boundary, ending in "…" when anything was left out.
-func promptSummary(text string, homes ...string) string {
+// credentialWord is a name that marks the value after it as a credential.
+const credentialWord = `(?:token|secret|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential)`
+
+// credentialRes match a credential's value on a command line, the part
+// before it kept as the first group: an Authorization header's value, a
+// bearer token, a NAME=value assignment or --flag=value whose name holds a
+// credential word, and such a flag followed by its value.
+var credentialRes = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\b(authorization\s*:\s*(?:(?:bearer|basic|token|digest)\s+)?)[^\s"']+`),
+	regexp.MustCompile(`(?i)\b(bearer\s+)[^\s"']+`),
+	regexp.MustCompile(`(?i)\b([A-Za-z0-9_-]*` + credentialWord + `[A-Za-z0-9_-]*=)(?:"[^"]*"|'[^']*'|[^\s"']+)`),
+	regexp.MustCompile(`(?i)(--?[A-Za-z0-9-]*` + credentialWord + `[A-Za-z0-9-]*\s+)(?:"[^"]*"|'[^']*'|[^\s"'-][^\s"']*)`),
+}
+
+// credentialMask stands where a scrubbed value was.
+const credentialMask = "[redacted]"
+
+// scrubCredentials replaces each value credentialRes match with credentialMask.
+func scrubCredentials(s string) string {
+	for _, re := range credentialRes {
+		s = re.ReplaceAllString(s, "${1}"+credentialMask)
+	}
+	return s
+}
+
+// promptSummary is the summary kept of text: its first line only, with
+// credentials scrubbed (scrubCredentials, then the repository's redactor,
+// scanner.RedactRefusal, for the checkout at repoRoot, which describes the
+// line rather than keep it when it cannot vouch for it), the home directories
+// named replaced by "~", credentials in a URL taken out, control bytes
+// masked, whitespace collapsed, and capped at MaxPromptSummary bytes on a
+// rune boundary, ending in "…" when anything was left out.
+func promptSummary(repoRoot, text string, homes ...string) string {
 	first, rest, multi := strings.Cut(strings.TrimSpace(text), "\n")
 	cut := multi && strings.TrimSpace(rest) != ""
+	first = scanner.RedactRefusal(repoRoot, scrubCredentials(first))
 	first = gitutil.ScrubURLCredentials(fsutil.RedactHomeAt(first, homes...))
 	s, capped := capLine(termsafe.SanitizeLine(first), MaxPromptSummary)
 	if cut || capped {
@@ -129,11 +160,12 @@ func (s Store) readPrompts() (promptList, error) {
 }
 
 // RecordPrompt appends p at now under the store's lock, keeping the summary
-// only as promptSummary makes it (the store's home redacted) and a session id
-// only when ValidSessionID passes it. Entries past PromptKeep, and the oldest
-// past MaxPrompts, are dropped. An outcome or reason outside the closed words
-// is ErrPromptField, with nothing written.
-func (s Store) RecordPrompt(p Prompt, now time.Time) error {
+// only as promptSummary makes it for the checkout at repoRoot (credentials
+// scrubbed, the store's home redacted) and a session id only when
+// ValidSessionID passes it. Entries past PromptKeep, and the oldest past
+// MaxPrompts, are dropped. An outcome or reason outside the closed words is
+// ErrPromptField, with nothing written.
+func (s Store) RecordPrompt(repoRoot string, p Prompt, now time.Time) error {
 	if (p.Outcome != PromptRefused && p.Outcome != PromptWaiting) ||
 		(p.Reason != PromptReasonAway && p.Reason != PromptReasonUnattended) {
 		return ErrPromptField
@@ -143,7 +175,7 @@ func (s Store) RecordPrompt(p Prompt, now time.Time) error {
 		p.Session = ""
 	}
 	p.Tool, _ = capLine(termsafe.SanitizeLine(p.Tool), maxPromptTool)
-	p.Summary = promptSummary(p.Summary, s.home)
+	p.Summary = promptSummary(repoRoot, p.Summary, s.home)
 	return s.WithLock(func() error {
 		l, err := s.readPrompts()
 		if err != nil {

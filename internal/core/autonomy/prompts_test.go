@@ -10,33 +10,44 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
-func promptStore(t *testing.T) (Store, string) {
+// promptStore is a managed checkout's away store under a HOME the test owns,
+// with the checkout's root and that home.
+func promptStore(t *testing.T) (Store, string, string) {
 	t.Helper()
 	root, home := managedCopy(t)
 	_, st, err := Resolve(root, Options{Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return st, home
+	return st, root, home
+}
+
+func mustRecord(t *testing.T, st Store, root string, p Prompt, at time.Time) {
+	t.Helper()
+	if err := st.RecordPrompt(root, p, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustPrompts(t *testing.T, st Store) []Prompt {
+	t.Helper()
+	got, err := st.Prompts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
 }
 
 // A refused prompt and a waiting one are kept in the away store's folder,
 // owner-only, and read back newest first with every field the listing names.
 func TestRecordPromptKeepsEachPromptNewestFirst(t *testing.T) {
-	st, _ := promptStore(t)
+	st, root, _ := promptStore(t)
 	t0 := time.Date(2026, 11, 29, 3, 17, 0, 0, time.UTC)
-	if err := st.RecordPrompt(Prompt{Session: "s-one", Tool: "Bash", Summary: "git status",
-		Reason: PromptReasonAway, Outcome: PromptRefused}, t0); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.RecordPrompt(Prompt{Session: "s-two", Summary: "Claude needs your permission to use Bash",
-		Reason: PromptReasonUnattended, Outcome: PromptWaiting}, t0.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	got, err := st.Prompts()
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustRecord(t, st, root, Prompt{Session: "s-one", Tool: "Bash", Summary: "git status",
+		Reason: PromptReasonAway, Outcome: PromptRefused}, t0)
+	mustRecord(t, st, root, Prompt{Session: "s-two", Summary: "Claude needs your permission to use Bash",
+		Reason: PromptReasonUnattended, Outcome: PromptWaiting}, t0.Add(time.Hour))
+	got := mustPrompts(t, st)
 	if len(got) != 2 {
 		t.Fatalf("got %d prompts, want 2: %+v", len(got), got)
 	}
@@ -61,16 +72,14 @@ func TestRecordPromptKeepsEachPromptNewestFirst(t *testing.T) {
 // redacted, control bytes masked, credentials in a URL taken out, and capped,
 // marked as cut. A session id abcd would not key a file on is dropped.
 func TestRecordPromptKeepsOnlyASanitisedSummary(t *testing.T) {
-	st, home := promptStore(t)
+	st, root, home := promptStore(t)
 	cmd := "cat " + filepath.Join(home, "notes.txt") + " \x1b[31m https://user:sekrit@example.com/x " +
 		strings.Repeat("a", 400) + "\nSECOND-LINE-BODY"
-	if err := st.RecordPrompt(Prompt{Session: "bad id/../x", Tool: "Bash", Summary: cmd,
-		Reason: PromptReasonAway, Outcome: PromptRefused}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	got, err := st.Prompts()
-	if err != nil || len(got) != 1 {
-		t.Fatalf("prompts = %+v, %v", got, err)
+	mustRecord(t, st, root, Prompt{Session: "bad id/../x", Tool: "Bash", Summary: cmd,
+		Reason: PromptReasonAway, Outcome: PromptRefused}, time.Now())
+	got := mustPrompts(t, st)
+	if len(got) != 1 {
+		t.Fatalf("prompts = %+v", got)
 	}
 	s := got[0].Summary
 	for _, bad := range []string{home, "\x1b", "sekrit", "SECOND-LINE-BODY"} {
@@ -96,25 +105,74 @@ func TestRecordPromptKeepsOnlyASanitisedSummary(t *testing.T) {
 	}
 }
 
+// A credential on the command's first line is scrubbed before it is stored:
+// an Authorization header's value, a token assigned ahead of the command,
+// and a password flag's value. The rest of the line stays readable, and the
+// file holds none of the values.
+func TestRecordPromptScrubsCredentials(t *testing.T) {
+	bearer := "opaque" + strings.Repeat("Z9x", 14)
+	ghToken := "ghp_" + strings.Repeat("A1", 18)
+	password := "hunter2" + "-correct-horse"
+	for _, tc := range []struct {
+		name, cmd, secret, keep string
+	}{
+		{"authorization header", `curl -sS -H "Authorization: Bearer ` + bearer + `" https://api.example.com/v1/me`, bearer, "api.example.com/v1/me"},
+		{"token assignment", "GITHUB_TOKEN=" + ghToken + " gh api user", ghToken, "gh api user"},
+		{"password flag", "mysql --password=" + password + " -u root shop", password, "-u root shop"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, root, _ := promptStore(t)
+			mustRecord(t, st, root, Prompt{Session: "s-cred", Tool: "Bash", Summary: tc.cmd,
+				Reason: PromptReasonAway, Outcome: PromptRefused}, time.Now())
+			got := mustPrompts(t, st)
+			if len(got) != 1 {
+				t.Fatalf("prompts = %+v", got)
+			}
+			if strings.Contains(got[0].Summary, tc.secret) {
+				t.Errorf("the summary keeps the credential: %q", got[0].Summary)
+			}
+			if !strings.Contains(got[0].Summary, tc.keep) {
+				t.Errorf("the summary lost the rest of the line (%q): %q", tc.keep, got[0].Summary)
+			}
+			raw, err := st.ReadFile(PromptsFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), tc.secret) {
+				t.Errorf("the file keeps the credential:\n%s", raw)
+			}
+		})
+	}
+}
+
+// Scrubbing builds the repository's redactor once per prompt: it stays well
+// inside the hook's 10-second budget, and the mean is logged.
+func TestPromptSummaryStaysInsideTheHookBudget(t *testing.T) {
+	_, root, home := promptStore(t)
+	const n = 10
+	start := time.Now()
+	for range n {
+		promptSummary(root, "GITHUB_TOKEN=x curl -H 'Authorization: Bearer y' https://example.com", home)
+	}
+	mean := time.Since(start) / n
+	t.Logf("promptSummary: mean %s over %d calls", mean, n)
+	if mean > 2*time.Second {
+		t.Errorf("promptSummary takes %s a call, past a fifth of the hook's 10-second timeout", mean)
+	}
+}
+
 // The file keeps the newest MaxPrompts entries and lets go of any older than
 // PromptKeep.
 func TestRecordPromptKeepsTheNewestWithinItsBounds(t *testing.T) {
-	st, _ := promptStore(t)
+	st, root, _ := promptStore(t)
 	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
-	if err := st.RecordPrompt(Prompt{Session: "s-old", Summary: "old", Reason: PromptReasonAway, Outcome: PromptRefused},
-		now.Add(-PromptKeep-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
+	mustRecord(t, st, root, Prompt{Session: "s-old", Summary: "old", Reason: PromptReasonAway, Outcome: PromptRefused},
+		now.Add(-PromptKeep-time.Hour))
 	for i := range MaxPrompts + 5 {
-		at := now.Add(time.Duration(i) * time.Minute)
-		if err := st.RecordPrompt(Prompt{Session: "s-new", Summary: "step", Reason: PromptReasonAway, Outcome: PromptRefused}, at); err != nil {
-			t.Fatal(err)
-		}
+		mustRecord(t, st, root, Prompt{Session: "s-new", Summary: "step", Reason: PromptReasonAway, Outcome: PromptRefused},
+			now.Add(time.Duration(i)*time.Minute))
 	}
-	got, err := st.Prompts()
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := mustPrompts(t, st)
 	if len(got) != MaxPrompts {
 		t.Fatalf("kept %d, want %d", len(got), MaxPrompts)
 	}
@@ -131,15 +189,15 @@ func TestRecordPromptKeepsTheNewestWithinItsBounds(t *testing.T) {
 // An outcome or reason outside the closed words is refused, with nothing
 // written; an absent file reads as no prompts.
 func TestRecordPromptRefusesAnUnknownOutcome(t *testing.T) {
-	st, _ := promptStore(t)
-	if got, err := st.Prompts(); err != nil || len(got) != 0 {
-		t.Fatalf("absent file: %+v, %v", got, err)
+	st, root, _ := promptStore(t)
+	if got := mustPrompts(t, st); len(got) != 0 {
+		t.Fatalf("absent file: %+v", got)
 	}
 	for _, p := range []Prompt{
 		{Summary: "x", Reason: PromptReasonAway, Outcome: "granted"},
 		{Summary: "x", Reason: "bored", Outcome: PromptRefused},
 	} {
-		if err := st.RecordPrompt(p, time.Now()); err == nil {
+		if err := st.RecordPrompt(root, p, time.Now()); err == nil {
 			t.Errorf("RecordPrompt(%+v) wrote", p)
 		}
 	}

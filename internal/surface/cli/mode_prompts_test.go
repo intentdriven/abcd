@@ -17,15 +17,15 @@ func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 	t.Chdir(root)
 	st := awayStore(t, root)
 	now := time.Now()
-	if err := st.RecordPrompt(autonomy.Prompt{Session: "s-first", Tool: "Bash", Summary: "git push origin main",
+	if err := st.RecordPrompt(root, autonomy.Prompt{Session: "s-first", Tool: "Bash", Summary: "git push origin main",
 		Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptRefused}, now.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordPrompt(autonomy.Prompt{Session: "s-second", Summary: "Claude needs your permission to use Write",
+	if err := st.RecordPrompt(root, autonomy.Prompt{Session: "s-second", Summary: "Claude needs your permission to use Write",
 		Reason: autonomy.PromptReasonUnattended, Outcome: autonomy.PromptWaiting}, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RecordPrompt(autonomy.Prompt{Session: "s-stale", Summary: "long ago",
+	if err := st.RecordPrompt(root, autonomy.Prompt{Session: "s-stale", Summary: "long ago",
 		Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptRefused}, now.Add(-2*promptsShownFor)); err != nil {
 		t.Fatal(err)
 	}

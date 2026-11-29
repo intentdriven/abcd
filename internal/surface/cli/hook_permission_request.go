@@ -126,9 +126,9 @@ func awayForPrompt(cwd, prefix string, stderr io.Writer) bool {
 // it cannot key, or a store or lock it cannot use, records nothing and is
 // named in one line on stderr, opening with prefix.
 func recordPrompt(cwd, prefix string, p autonomy.Prompt, stderr io.Writer) {
-	_, st, err := autonomy.Resolve(cwd, autonomy.Options{})
+	root, st, err := autonomy.Resolve(cwd, autonomy.Options{})
 	if err == nil {
-		err = st.RecordPrompt(p, time.Now())
+		err = st.RecordPrompt(root, p, time.Now())
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: the prompt was not recorded (%s)\n", prefix, termsafe.Sanitize(scrubPaths(err)))
