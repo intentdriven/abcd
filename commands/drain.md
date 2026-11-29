@@ -1284,7 +1284,11 @@ it to a claim of its own in the same folder, and only a claim holding the bytes
 that were read is removed: a drive in one worktree that hands the same issue
 back again just as a drain in another takes its earlier note in, or clears it,
 keeps its later note. A claim left by a removal that never finished is never
-read as a note, and the next listing of the store removes it after an hour.
+read as a note; after an hour (or at once, when its name dates it more than a
+day ahead) the next listing puts it back under its note's name, to be judged
+again, unless a newer note holds that name, which stands. An abcd folder that
+is a symbolic link and holds no store reads as no notes, with no line; a store
+there behind a link is refused and named.
 
 ### The run's payload
 
