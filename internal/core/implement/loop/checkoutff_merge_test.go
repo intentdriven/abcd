@@ -14,8 +14,10 @@ import (
 
 // TestTheFastForwardKeepsTheSignatureCheckThePersonSet: with
 // --verify-signatures in branch.main.mergeOptions, an unsigned tip is declined
-// by git, as the person's own merge would decline it, with nothing changed; a
-// later --no-verify-signatures in the same key leaves the merge as it was.
+// by git, as the person's own merge would decline it, with nothing changed.
+// A later --no-verify-signatures in the same key does not take the check back
+// (TestAFastForwardKeepsTheSignatureCheckWheneverTheMergeOptionsNameIt), and
+// a key that never names the check leaves the merge as it was.
 func TestTheFastForwardKeepsTheSignatureCheckThePersonSet(t *testing.T) {
 	t.Run("asked for", func(t *testing.T) {
 		f := newFF(t)
@@ -26,10 +28,10 @@ func TestTheFastForwardKeepsTheSignatureCheckThePersonSet(t *testing.T) {
 			t.Fatalf("git's own words say why: %+v", res)
 		}
 	})
-	t.Run("asked for, then taken back", func(t *testing.T) {
+	t.Run("never asked for", func(t *testing.T) {
 		f := newFF(t)
 		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
-		f.co.Git("config", "branch.main.mergeOptions", "--verify-signatures --no-verify-signatures")
+		f.co.Git("config", "branch.main.mergeOptions", "--ff-only --no-verify-signatures")
 		f.moved(1)
 	})
 	t.Run("the argument vector", func(t *testing.T) {

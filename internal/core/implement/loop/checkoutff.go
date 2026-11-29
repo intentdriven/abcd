@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
@@ -767,16 +768,25 @@ func ffStandIn(root string) (string, error) {
 }
 
 // ffVerifies reports whether the default branch's mergeOptions, which the
-// merge empties, ask for --verify-signatures, the last of it and
-// --no-verify-signatures deciding: the merge then carries the check, so the
-// person's own signature check is not dropped for the one merge abcd makes.
+// merge empties, name --verify-signatures as a whole word anywhere: the merge
+// then carries the check, so the person's own signature check is not dropped
+// for the one merge abcd makes. git turns the check on only through that whole
+// word, so no later word takes it back here: a --no-verify-signatures after
+// it may be, to git, a path after -- or another option's argument, and the
+// cost of reading it so is a key that really takes the check back losing the
+// automatic fast-forward on an unsigned tip.
 // git takes a shortened option as the one it shortens, so a word that starts
 // --verify or --no-verify and is not one of those two whole words is a
 // setting the judge does not read exactly: odd says so, and the fast-forward
 // is declined rather than made without a check the person's merge would make.
 // git also splits the key as a shell would, taking a quote or a backslash out
-// of the middle of a word, so a value holding either is declined the same way:
-// the judge splits on spaces alone, and reads only a value that splits exactly.
+// of the middle of a word, and splits on white space Go's own splitting does
+// not share, so a value holding a quote, a backslash, or any white space or
+// control character other than a space or a tab is declined the same way: the
+// judge splits each value on spaces and tabs alone, and reads only a value
+// that splits exactly. The values git lists for the key are one to a line;
+// git splits a value at a line's end too, so reading every value only adds
+// the check or declines.
 func ffVerifies(root, branch string) (verify bool, odd string, err error) {
 	out, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
 	if err != nil {
@@ -788,17 +798,31 @@ func ffVerifies(root, branch string) (verify bool, odd string, err error) {
 	if strings.ContainsAny(string(out), `'"\`) {
 		return false, "the default branch's mergeOptions hold a quote or a backslash, which git reads as a shell would and the drive does not split exactly", nil
 	}
-	for _, w := range strings.Fields(string(out)) {
-		switch {
-		case w == "--verify-signatures":
-			verify = true
-		case w == "--no-verify-signatures":
-			verify = false
-		case strings.HasPrefix(w, "--verify"), strings.HasPrefix(w, "--no-verify"):
-			return false, "the default branch's mergeOptions hold a --verify or --no-verify option the drive does not read exactly", nil
+	for _, value := range strings.Split(string(out), "\n") {
+		if strings.IndexFunc(value, ffOddSpace) >= 0 {
+			return false, "the default branch's mergeOptions hold white space or a control character other than a space or a tab, which the drive does not split exactly", nil
+		}
+		for _, w := range strings.FieldsFunc(value, func(r rune) bool { return r == ' ' || r == '\t' }) {
+			switch {
+			case w == "--verify-signatures":
+				verify = true
+			case w == "--no-verify-signatures":
+				// Read exactly, and never a reason to drop the check.
+			case strings.HasPrefix(w, "--verify"), strings.HasPrefix(w, "--no-verify"):
+				return false, "the default branch's mergeOptions hold a --verify or --no-verify option the drive does not read exactly", nil
+			}
 		}
 	}
 	return verify, "", nil
+}
+
+// ffOddSpace reports a rune the judge does not split a merge option on and
+// git may: white space or a control character other than a space or a tab.
+func ffOddSpace(r rune) bool {
+	if r == ' ' || r == '\t' {
+		return false
+	}
+	return unicode.IsSpace(r) || unicode.IsControl(r)
 }
 
 // ffUnmerged reports whether a status entry's columns are an unmerged pair.

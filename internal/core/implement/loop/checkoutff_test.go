@@ -1004,6 +1004,45 @@ func TestAFastForwardDeclinesAMergeSettingItDoesNotReadExactly(t *testing.T) {
 	}
 }
 
+// TestAFastForwardKeepsTheSignatureCheckWheneverTheMergeOptionsNameIt: with
+// the whole word --verify-signatures anywhere in the default branch's
+// mergeOptions, the merge carries the check, whatever words follow it, so an
+// unsigned tip is declined by git with nothing changed; a later
+// --no-verify-signatures does not take it back, since git may read that word
+// as a path or as another option's argument. A value holding white space
+// other than a space or a tab, which the two readers split differently, is
+// declined as merge-options with nothing changed.
+func TestAFastForwardKeepsTheSignatureCheckWheneverTheMergeOptionsNameIt(t *testing.T) {
+	for _, c := range []struct {
+		name, opts string
+		kind       ffKind
+	}{
+		{"after the paths' marker", "--verify-signatures -- --no-verify-signatures", ffGitRefused},
+		{"as a message", "--verify-signatures -m --no-verify-signatures", ffGitRefused},
+		{"as a strategy option", "--verify-signatures -X --no-verify-signatures", ffGitRefused},
+		{"as a branch name", "--verify-signatures --into-name --no-verify-signatures", ffGitRefused},
+		{"taken back as a word of its own", "--verify-signatures --no-verify-signatures", ffGitRefused},
+		{"parted by a tab", "--ff-only\t--verify-signatures", ffGitRefused},
+		{"parted by a vertical tab", "--verify-signatures -mx\v--no-verify-signatures", ffMergeOptions},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFF(t)
+			f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+			f.co.Git("config", "branch.main.mergeOptions", c.opts)
+			if got := f.co.Git("config", "--get", "branch.main.mergeOptions"); got != c.opts {
+				t.Fatalf("the key reads back as written: %q", got)
+			}
+			res := f.declined(c.kind, "")
+			if c.kind == ffGitRefused && !strings.Contains(res.Sentence, "signature") {
+				t.Fatalf("git's own words say why: %+v", res)
+			}
+			if c.kind == ffMergeOptions && strings.Contains(res.Sentence, "verify-s") {
+				t.Fatalf("the sentence does not repeat the setting's words: %+v", res)
+			}
+		})
+	}
+}
+
 // TestAFastForwardDeclinesAReplaceBaseWithNoTrailingSlash: with
 // GIT_REPLACE_REF_BASE naming a base that does not end in a slash, which git
 // takes as a plain prefix of the ref's name, a ref written as the base and the
