@@ -1409,8 +1409,8 @@ target, oracle backend, deep-scan toggle, visibility) is held to the
 `config-change` approval like any other settings change: one that would change
 a saved setting puts that approval even with no `config-change` gap, and a
 decline drops it, saves nothing and names it (the product thinker's ruling on
-iss-2610071538032843, "do what the user tells you in their response, no
-surprises").
+iss-2610071538032843: abcd does what the user's answer tells it to, with no
+surprises).
 
 **The seeded roots are what exists** (iss-2610040758095861). The seeded
 docs-lint config lists `docs` in `roots` only when that folder exists and
