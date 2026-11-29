@@ -154,6 +154,21 @@ lock and the away mode holds as before. With no record, or one already ended, it
 the person, or a session, can read what waits without ending the mode to see
 it (iss-2611220942578412).
 
+**The approval prompts that met nobody.** While the person is away, or a build
+or drain runs, the host's approval prompts have nobody to answer them
+(iss-2611290852012305). Each one abcd's `PermissionRequest` hook refuses, and
+each one the host still shows (its `permission_prompt` notification, which the
+`Notification` hook reads), is appended to a list beside the record, under the
+same lock and checks: when, the session, the tool, the command's first line or
+the host's message (the home shown as `~`, cut to 160 bytes, never the whole
+command), why nobody was there, and whether it was refused or left waiting. The
+newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
+24 hours under the badge's state, newest first, one plain line each, and its
+JSON carries them under `prompts`. abcd does not see a waiting prompt being
+answered, so the line says it is still waiting unless someone answered it. The
+dashboard's list of what waits on the person reads the same file
+(spc-2610040741034208, P9).
+
 **It grants no rights.** The person's own standing instruction stays what
 decides whether a session commits, pushes, or opens or merges a pull request.
 

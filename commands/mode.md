@@ -36,6 +36,17 @@ for the person's return; the plain form prints them on a second line, as
 `away until 2026-10-19 09:00 BST, 2 queued`. Tell the user both. With no away
 record holding, `away` is absent and the plain form prints the state alone.
 
+When the host's approval prompts met nobody at the terminal in the last 24
+hours (below), the JSON also carries `prompts`, newest first, each with `at`,
+`session`, `tool` (absent when the host did not say), `summary` (the command's
+first line or the host's message, the home shown as `~`, cut to 160 bytes),
+`reason` (`away`, or `unattended` for a build or drain running) and `outcome`
+(`refused`: abcd refused it and the agent went on; `waiting`: the host showed it
+and it waited for an answer abcd does not see). The plain form prints a heading
+and one line per prompt after the state. Tell the user each one: which session,
+what it wanted, since when, and whether it was refused or is waiting. With none,
+`prompts` is absent.
+
 ## Set the state — two writers, one verb
 
 **The agent, at a question.** abcd's question is headed with its number
@@ -194,6 +205,17 @@ person is talking to included, whatever runs. The agent is told to rewrite the
 command into plain steps that need no approval, or to skip the step and say why,
 or to queue it with `abcd mode queue`. The hook never grants a prompt, and the
 same command sent again is refused again.
+
+**Every such prompt is recorded for the person.** Each prompt the hook refuses,
+while the person is away or a build or drain runs, and each prompt the host
+still shows then (its `permission_prompt` notification, for a prompt no hook
+can answer), is appended to
+`~/.abcd.noindex/away/<root-sha>/prompts.json`, beside the away record and under
+its lock: when, the session, the tool, a short summary (never the whole
+command), why nobody was there, and `refused` or `waiting`. The newest 50 within
+seven days are kept. Bare `abcd mode` lists those of the last 24 hours (above).
+abcd does not see a waiting prompt being answered, so it stays listed as
+waiting.
 
 **A session whose setting reads as off a profile is warned.** After the set, one
 line on stderr opens `WARNING:` (stdout's JSON is untouched) when one setting in

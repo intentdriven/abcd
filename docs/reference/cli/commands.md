@@ -6399,7 +6399,11 @@ at the terminal running the agents), or `product-thinker` (the loop is parked
 on the product thinker, who answers on a surface of their own). An absent
 store reads as `managed`. While an away record holds, a second line says when
 the away mode ends and how many steps are queued; --json carries both under
-`away`, absent otherwise.
+`away`, absent otherwise. Below that, it lists the host's approval prompts that
+met nobody at the terminal in the last 24 hours, newest first, one line each:
+which session, what it wanted, since when, and whether abcd refused it and the
+agent went on or it was left waiting. --json carries them under `prompts`,
+absent when there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
 when it stops for a verdict other than a question, naming whom it is
