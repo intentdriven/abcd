@@ -12,11 +12,13 @@ package loop
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -162,6 +164,9 @@ func TestAStartBehindATipWithOtherHooksFastForwardsAndStarts(t *testing.T) {
 			t.Fatalf("the drive fast-forwards and starts: %v", err)
 		}
 		headIs(t, repo, merged, "the checkout is at origin's tip")
+		if err := heldBeforeGit(repo.Root(), tm.o.Options.remote); err != nil {
+			t.Fatalf("the hold the drive took is the one read after the fast-forward: %v", err)
+		}
 		if got := ffRead(t, filepath.Join(repo.Root(), ".githooks", "pre-commit")); got != hookV2 {
 			t.Fatalf("the tip's hook stands in the checkout: %q", got)
 		}
@@ -213,10 +218,13 @@ func TestAStartsFastForwardHoldsWhatTheDriveRead(t *testing.T) {
 	t.Run("a setting changed before the merge", func(t *testing.T) {
 		repo, bare := hooksOff(t)
 		peerPushes(t, repo, bare)
+		repo.Git("fetch", "-q", "origin")
 		first := repo.Git("rev-parse", "HEAD")
 		countAsks(t, func() { repo.Git("config", "filter.x.clean", "cat") })
 		tm, err, _ := startSaying(t, repo)
-		mustRefusal(t, err)
+		if r := mustRefusal(t, err); !strings.Contains(r.Reason, "before it fast-forwarded the checkout") {
+			t.Fatalf("the comparison before the merge refuses the start: %+v", r)
+		}
 		if tm.o.Options.remote != nil {
 			t.Fatal("nothing is held")
 		}
@@ -262,5 +270,127 @@ func TestADeclinedFastForwardAtTheStartIsSaidOnce(t *testing.T) {
 	lines := strings.Join(said, "\n")
 	if strings.Count(lines, "commit behind origin/main and was not fast-forwarded") != 1 || !strings.Contains(lines, "notes.txt") {
 		t.Fatalf("the declined fast-forward is said once, naming the path: %q", said)
+	}
+}
+
+// peerLands has a second clone of bare land files on origin's main, which
+// repo has not fetched, and returns origin's new tip.
+func peerLands(t *testing.T, repo *gittest.Repo, bare string, files map[string]string) string {
+	t.Helper()
+	other := filepath.Join(t.TempDir(), "other")
+	repo.Git("clone", "-q", bare, other)
+	peer := gittest.OpenRepo(t, other)
+	for p, c := range files {
+		peer.Write(p, c)
+	}
+	peer.Commit("landed elsewhere")
+	peer.Git("push", "-q", "origin", "main")
+	return peer.Git("rev-parse", "main")
+}
+
+// startsUnmoved fails the test unless the drive started with HEAD at first
+// and said, once, that the checkout was not fast-forwarded, naming want.
+func startsUnmoved(t *testing.T, repo *gittest.Repo, first, want string) {
+	t.Helper()
+	tm, err, said := startSaying(t, repo)
+	if err != nil || tm.o.Options.remote == nil {
+		t.Fatalf("the drive starts: %v", err)
+	}
+	headIs(t, repo, first, "nothing moved")
+	lines := strings.Join(*said, "\n")
+	if strings.Count(lines, "this checkout was not fast-forwarded: ") != 1 || !strings.Contains(lines, want) {
+		t.Fatalf("the start says once why it did not fast-forward, naming %q: %q", want, *said)
+	}
+}
+
+// TestAStartWithNoHooksInItsTreeGoesOnWithoutATip (dcn-2611282233438233):
+// where the checkout has no hooks in its tree, an ask of origin that fails, a
+// tip still not held once fetched, and a fetch that fails each leave the
+// checkout as it stands, say why once, and start.
+func TestAStartWithNoHooksInItsTreeGoesOnWithoutATip(t *testing.T) {
+	t.Run("an ask that fails", func(t *testing.T) {
+		repo, _ := hooksOff(t)
+		first := repo.Git("rev-parse", "HEAD")
+		was := remoteHeadTip
+		t.Cleanup(func() { remoteHeadTip = was })
+		remoteHeadTip = func(context.Context, func(context.Context, string, ...string) (string, error), string, string) (string, string, error) {
+			return "", "", errors.New("fatal: unable to access 'https://origin.invalid/x.git/': Could not resolve host: origin.invalid")
+		}
+		startsUnmoved(t, repo, first, "origin could not be asked for its default branch's tip")
+	})
+	t.Run("a tip not held once fetched", func(t *testing.T) {
+		repo, _ := hooksOff(t)
+		first := repo.Git("rev-parse", "HEAD")
+		was := remoteHeadTip
+		t.Cleanup(func() { remoteHeadTip = was })
+		remoteHeadTip = func(context.Context, func(context.Context, string, ...string) (string, error), string, string) (string, string, error) {
+			return "main", strings.Repeat("1", 40), nil
+		}
+		startsUnmoved(t, repo, first, "does not hold even once it fetched")
+	})
+	t.Run("a fetch that fails", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads a directory whatever its mode")
+		}
+		repo, bare := hooksOff(t)
+		peerPushes(t, repo, bare)
+		first := repo.Git("rev-parse", "HEAD")
+		countAsks(t, func() { chmod(t, bare, 0) })
+		t.Cleanup(func() { _ = os.Chmod(bare, 0o755) })
+		startsUnmoved(t, repo, first, "git could not fetch origin's main")
+	})
+}
+
+// TestAStartGoesOnPastAJudgementItCannotRead (dcn-2611282233436175): runs'
+// state that cannot be read, and a read of the checkout the judge cannot
+// take, each leave the checkout as it stands, say so once, and start; a merge
+// that stopped part-way refuses the start, naming what it wrote.
+func TestAStartGoesOnPastAJudgementItCannotRead(t *testing.T) {
+	t.Run("runs' state that cannot be read", func(t *testing.T) {
+		repo, bare := hooksOff(t)
+		peerPushes(t, repo, bare)
+		first := repo.Git("rev-parse", "HEAD")
+		id := "run-" + strings.Repeat("7", 16)
+		if err := fsutil.EnsureRealDirAll(repo.Root(), runRel(id), dirPerm); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo.Root(), filepath.FromSlash(StateRelPath(id))), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		startsUnmoved(t, repo, first, "the runs in this checkout could not be read")
+	})
+	t.Run("a read of the checkout the judge cannot take", func(t *testing.T) {
+		repo, bare := hooksOff(t)
+		peerPushes(t, repo, bare)
+		first := repo.Git("rev-parse", "HEAD")
+		repo.Git("config", "filter.a=b.clean", "cat")
+		startsUnmoved(t, repo, first, "what stands in it could not be read")
+	})
+	t.Run("a merge that stopped part-way", func(t *testing.T) {
+		repo, bare := hooksOff(t)
+		repo.Write(".gitattributes", "*.bin filter=boom\n")
+		repo.Commit("attributes")
+		repo.Git("push", "-q", "origin", "main")
+		repo.Git("config", "filter.boom.smudge", "false")
+		repo.Git("config", "filter.boom.required", "true")
+		peerLands(t, repo, bare, map[string]string{"a.txt": "a\n", "z.bin": "z\n"})
+		tm, err, _ := startSaying(t, repo)
+		r := startRefused(t, tm, err, "did not finish")
+		if !strings.Contains(r.Reason, "a.txt") || !strings.Contains(r.Remedy, "git status") {
+			t.Fatalf("the refusal names what the merge wrote and sends the person to look: %+v", r)
+		}
+	})
+}
+
+// TestARefusalAfterTheStartMovedTheCheckoutSaysSo: a start that fast-forwarded
+// and is then refused does not say nothing was made.
+func TestARefusalAfterTheStartMovedTheCheckoutSaysSo(t *testing.T) {
+	repo, merged := behindCheckout(t)
+	writeMode(t, filepath.Join(repo.Root(), ".githooks", "notes.txt"), "x\n", 0o644)
+	tm, err, _ := startSaying(t, repo)
+	r := startRefused(t, tm, err, "files git does not track")
+	headIs(t, repo, merged, "the start fast-forwarded first")
+	if !strings.Contains(r.Remedy, "the start had fast-forwarded the checkout to "+merged[:12]+"; nothing else was made") {
+		t.Fatalf("the remedy says the checkout moved: %+v", r)
 	}
 }

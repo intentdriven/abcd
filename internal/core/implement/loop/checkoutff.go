@@ -22,6 +22,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,12 +67,13 @@ const (
 	ffTooLarge       ffKind = "too-large"
 	ffLaneInProgress ffKind = "lane-in-progress"
 	ffGitRefused     ffKind = "git-refused"
+	ffReplaced       ffKind = "replaced-objects"
 )
 
 // ffKinds is every kind a declined result can carry.
 var ffKinds = []ffKind{
 	ffOtherBranch, ffDetached, ffDiverged, ffInProgress, ffStaged, ffDirtyPath,
-	ffInTheWay, ffHiddenChange, ffSubmodule, ffTooLarge, ffLaneInProgress, ffGitRefused,
+	ffInTheWay, ffHiddenChange, ffSubmodule, ffTooLarge, ffLaneInProgress, ffGitRefused, ffReplaced,
 }
 
 // ffOutcome is which of the three results a fast-forward has.
@@ -110,6 +112,7 @@ type ffJudgement struct {
 	root, branch, tip string
 	head              string
 	rng               ffRangeRead
+	verify            bool
 }
 
 // ffCmd names one row of ffCommands.
@@ -126,6 +129,9 @@ const (
 	ffStatus
 	ffRange
 	ffIndexed
+	ffReplaceRefs
+	ffGrafts
+	ffMergeOpts
 	ffMerge
 )
 
@@ -153,6 +159,11 @@ var ffCommands = map[ffCmd][]string{
 		"--untracked-files=no", "--no-renames"},
 	ffRange:   {"diff-tree", "-r", "-z", "--raw", "--no-renames", "--no-relative", "--ignore-submodules=none"},
 	ffIndexed: {"--literal-pathspecs", "ls-files", "-v", "-z", "--"},
+	// The judge reads every object as stored and the merge does not, so a
+	// replace ref or a graft file, which the merge would follow, declines.
+	ffReplaceRefs: {"for-each-ref", "--count=1", "--format=%(refname)"},
+	ffGrafts:      {"rev-parse", "--path-format=absolute", "--git-common-dir"},
+	ffMergeOpts:   {"config", "--get-all"},
 	// The two flags are on the command line because branch.<name>.mergeOptions
 	// is read as arguments, which a -c setting does not outrank; the emptied
 	// key takes the person's out all the same. Hooks are off, so neither a
@@ -178,9 +189,16 @@ func ffArgv(c ffCmd, extra ...string) []string {
 	return append(slices.Clone(row), extra...)
 }
 
-// ffMergeArgv is ffMerge's row for branch, merging tip.
-func ffMergeArgv(branch, tip string) []string {
-	argv := ffArgv(ffMerge, tip)
+// ffMergeArgv is ffMerge's row for branch, merging tip, with
+// --verify-signatures where verify is set: the one word of the person's
+// emptied mergeOptions the merge keeps (ffVerifies).
+func ffMergeArgv(branch, tip string, verify bool) []string {
+	var argv []string
+	if verify {
+		argv = ffArgv(ffMerge, "--verify-signatures", tip)
+	} else {
+		argv = ffArgv(ffMerge, tip)
+	}
 	for i, w := range argv {
 		if w == ffBranchSlot {
 			argv[i] = "branch." + branch + ".mergeOptions="
@@ -200,16 +218,6 @@ func ffStatusArgv(filters []string) []string {
 			"-c", "filter."+name+".process=", "-c", "filter."+name+".required=false")
 	}
 	return append(pre, ffArgv(ffStatus)...)
-}
-
-// fastForwardCheckout judges the checkout at root and, where nothing is in
-// the way, fast-forwards it (judgeCheckoutFF, then actCheckoutFF).
-func fastForwardCheckout(root, branch, tip string, lanes []string, before func() error) (ffResult, error) {
-	j, err := judgeCheckoutFF(root, branch, tip, lanes)
-	if err != nil {
-		return ffResult{}, err
-	}
-	return actCheckoutFF(j, before)
 }
 
 // judgeCheckoutFF reads whether the checkout at root may be fast-forwarded to
@@ -267,6 +275,12 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 			return j, err
 		}
 		return decline(ffInProgress, what, nil)
+	}
+	if what, err := ffStandIn(root); err != nil || what != "" {
+		if err != nil {
+			return j, err
+		}
+		return decline(ffReplaced, what, nil)
 	}
 	// Unmerged entries are an operation in progress, whatever HEAD names.
 	st, large, err := ffReadStatus(root)
@@ -370,6 +384,9 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 	if len(hidden) > 0 {
 		return decline(ffHiddenChange, "a file the incoming commits change is marked assume-unchanged or skip-worktree, so git would not look at it", hidden)
 	}
+	if j.verify, err = ffVerifies(root, branch); err != nil {
+		return j, err
+	}
 	j.move = true
 	j.rng = rng
 	j.result = ffResult{Outcome: ffMoved, From: head, To: tip, Commits: behind}
@@ -434,7 +451,10 @@ func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 	if base.marker != "" {
 		return ffDeclinedAs(ffInProgress, base.marker, nil, behind), nil
 	}
-	_, merr := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip)...)
+	if base.standIn != "" {
+		return ffDeclinedAs(ffReplaced, base.standIn, nil, behind), nil
+	}
+	_, merr := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip, j.verify)...)
 	var nr *gitutil.NotRunError
 	if errors.As(merr, &nr) {
 		return ffResult{}, merr
@@ -528,8 +548,9 @@ func (e *ffStoppedError) Error() string {
 // whether something stands there for a path HEAD does not track, and the
 // first operation marker that stands.
 type ffAround struct {
-	state  map[string]string
-	marker string
+	state   map[string]string
+	marker  string
+	standIn string
 }
 
 // ffReadAround reads ffAround for rng.
@@ -537,6 +558,9 @@ func ffReadAround(root string, rng ffRangeRead) (ffAround, error) {
 	a := ffAround{state: map[string]string{}}
 	var err error
 	if a.marker, err = ffMarkerFound(root); err != nil {
+		return a, err
+	}
+	if a.standIn, err = ffStandIn(root); err != nil {
 		return a, err
 	}
 	st, large, err := ffReadStatus(root)
@@ -685,6 +709,74 @@ func ffMarkerFound(root string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// ffStandIn says why git, which the merge runs as the person's own git
+// runs, would read an object otherwise than as stored, as the judge reads
+// every one, "" when it would not: a replace ref stands (under refs/replace/,
+// or the base GIT_REPLACE_REF_BASE names), or a graft file (the git
+// directory's, or one GIT_GRAFT_FILE names). The merge would then write the
+// content the replacement holds under a HEAD naming origin's tip, and the
+// judge would have protected the wrong paths. A repository that keeps them on
+// purpose is left as it is, and only its automatic fast-forward is declined.
+func ffStandIn(root string) (string, error) {
+	const why = ", so git would read the incoming commits otherwise than as origin holds them"
+	if os.Getenv("GIT_GRAFT_FILE") != "" {
+		return "the environment names a graft file" + why, nil
+	}
+	patterns := []string{"refs/replace/"}
+	if base := os.Getenv("GIT_REPLACE_REF_BASE"); base != "" {
+		if !strings.HasPrefix(base, "refs/") || strings.ContainsAny(base, " \t\n\r") {
+			return "the environment names a replace-ref base the drive does not read" + why, nil
+		}
+		patterns = append(patterns, base)
+	}
+	out, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffReplaceRefs, patterns...)...)
+	if err != nil {
+		return "", fmt.Errorf("listing the repository's replace refs: %w", err)
+	}
+	if out != "" {
+		return "the repository holds replace refs" + why, nil
+	}
+	// The as-stored reads name a graft file of their own, so the one the
+	// person's git reads is found where git keeps it: info/grafts in the
+	// common git directory.
+	common, err := gitutil.RunCappedAsStored(root, ffSmallRead, ffArgv(ffGrafts)...)
+	if err != nil {
+		return "", fmt.Errorf("naming the repository's common git directory: %w", err)
+	}
+	if !strings.HasPrefix(common, "/") || strings.Contains(common, "\n") {
+		return "", fmt.Errorf("git named a common git directory %q that is not one absolute path", bounded(common, 120))
+	}
+	if _, err := os.Lstat(filepath.Join(common, "info", "grafts")); err == nil {
+		return "the repository holds a graft file" + why, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("reading the repository's graft file: %w", err)
+	}
+	return "", nil
+}
+
+// ffVerifies reports whether the default branch's mergeOptions, which the
+// merge empties, ask for --verify-signatures, the last of it and
+// --no-verify-signatures deciding: the merge then carries the check, so the
+// person's own signature check is not dropped for the one merge abcd makes.
+func ffVerifies(root, branch string) (bool, error) {
+	out, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
+	if err != nil {
+		return false, fmt.Errorf("reading the default branch's merge options: %w", err)
+	}
+	verify := false
+	if !none {
+		for _, w := range strings.Fields(string(out)) {
+			switch strings.Trim(w, `"'`) {
+			case "--verify-signatures":
+				verify = true
+			case "--no-verify-signatures":
+				verify = false
+			}
+		}
+	}
+	return verify, nil
 }
 
 // ffUnmerged reports whether a status entry's columns are an unmerged pair.

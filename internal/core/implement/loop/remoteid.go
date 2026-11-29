@@ -1029,13 +1029,10 @@ func includePath(env *gitEnv, repoRoot, salt string, r scopedSetting, b readBoun
 // of its checkout and the proof of the checkout's hooks both (askStartTip):
 // origin's default branch and its tip, a commit this repository holds. tip is
 // "" where there is no origin, and where a checkout with no hooks in its tree
-// got no tip the start can use, which why then says. rels are the in-tree
-// hooks directories the proof compares, read from the hold the ask was made
-// under.
+// got no tip the start can use, which why then says.
 type startTip struct {
 	branch, tip string
 	origin      bool
-	rels        []string
 	why         string
 }
 
@@ -1082,7 +1079,6 @@ func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, 
 	if err != nil {
 		return st, err
 	}
-	st.rels = rels
 	hooked := len(rels) > 0
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil && !hooked {

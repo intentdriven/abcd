@@ -1464,12 +1464,21 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	st, err := askStartTip(t.repoRoot, id, g)
-	blocked := ""
+	blocked, moved := "", ""
 	if err == nil {
+		was := id
 		id, blocked, err = t.startFastForward(id, st)
+		if err == nil && id != was {
+			moved = st.tip
+		}
 	}
 	if err == nil {
 		err = proveCheckoutHooks(t.repoRoot, id, st, blocked)
+	}
+	// A refusal after the fast-forward moved the checkout says so: the
+	// checkout is no longer as the person left it.
+	if r, ok := AsRefusal(err); ok && moved != "" {
+		r.Remedy = strings.Replace(r.Remedy, "nothing was made", "the start had fast-forwarded the checkout to "+moved[:12]+"; nothing else was made", 1)
 	}
 	g.record()
 	if note := g.recordNote(); note != "" {

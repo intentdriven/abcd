@@ -31,6 +31,17 @@ import (
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
+// fastForwardCheckout judges the checkout at root and, where nothing is in
+// the way, fast-forwards it (judgeCheckoutFF, then actCheckoutFF), as the
+// drive's start does with the two told apart (terminal.startFastForward).
+func fastForwardCheckout(root, branch, tip string, lanes []string, before func() error) (ffResult, error) {
+	j, err := judgeCheckoutFF(root, branch, tip, lanes)
+	if err != nil {
+		return ffResult{}, err
+	}
+	return actCheckoutFF(j, before)
+}
+
 // ffFix is an upstream clone and the person's checkout over one bare origin.
 type ffFix struct {
 	t      *testing.T
@@ -772,14 +783,14 @@ func TestTheTableHoldsNoCommandThatDiscardsWork(t *testing.T) {
 			}
 		}
 	}
-	for _, argv := range [][]string{ffMergeArgv("main", strings.Repeat("a", 40)), ffStatusArgv([]string{"lfs"})} {
+	for _, argv := range [][]string{ffMergeArgv("main", strings.Repeat("a", 40), false), ffStatusArgv([]string{"lfs"})} {
 		for _, w := range argv {
 			if slices.Contains(ffForbidden, w) {
 				t.Errorf("%q holds %q", argv, w)
 			}
 		}
 	}
-	merge := ffMergeArgv("main", strings.Repeat("a", 40))
+	merge := ffMergeArgv("main", strings.Repeat("a", 40), false)
 	for _, w := range []string{"--ff-only", "--no-overwrite-ignore", "--no-autostash", "core.hooksPath=" + os.DevNull,
 		"merge.autoStash=false", "submodule.recurse=false", "branch.main.mergeOptions="} {
 		if !slices.Contains(merge, w) {

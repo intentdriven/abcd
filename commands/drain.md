@@ -116,14 +116,18 @@ branch or detached, commits of yours `origin` lacks, an operation in progress,
 staged changes, a dirty file the incoming commits change, anything standing
 where they add a file (an ignored file included), a file marked
 assume-unchanged or skip-worktree among them, a checked-out submodule they
-move, more paths than the drive can judge, and a lane in progress in any run
-of this checkout (one parked on its pull request aside) each decline it, with
+move, replace refs or a graft file in the repository, more paths than the
+drive can judge, and a lane in progress in any run
+of this checkout (one parked on its pull request, handed back, held or
+discarded aside) each decline it, with
 nothing in the checkout changed and one line, said once while the reason
 stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
 fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
-before `git pull --ff-only`. The merge runs with the repository's hooks off,
+before `git pull --ff-only`. The merge runs with the repository's hooks off
+and your default branch's `mergeOptions` set aside, except
+`--verify-signatures`, which it keeps,
 so no `post-merge` hook runs, and git refuses it on a file made dirty or in
 the way, or a commit made, since the drive looked; an assume-unchanged or
 skip-worktree mark set in that gap is not caught, since git does not look at
