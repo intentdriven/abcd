@@ -2574,8 +2574,9 @@ two plain words after it, none after `echo`, `printf`, `print` or `yes` or
 after a word naming a credential, a leading `env`, `sudo` or `command` skipped
 only when no flag follows it, and `(and more)` for an `&&`, `;` or `|` on the
 first line, inside quotes or not, as the mode surface describes; of a waiting
-prompt, the notification's message, the home redacted, sanitised, cut to 160
-bytes), why nobody was there, and
+prompt, the notification's message only in the host's known shape, `<name>
+needs your permission to use <tool>`, its tool recorded too, and none of any
+other shape), why nobody was there, and
 whether it was refused or left waiting. The newest 50 within seven days are
 kept, and bare `abcd mode` lists those of the last day, newest first.
 

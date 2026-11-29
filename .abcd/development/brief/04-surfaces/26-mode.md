@@ -174,8 +174,10 @@ left out. The command ends at the first `&&`, `;` or `|` on its first line,
 and `(and more)` marks a line holding one; the split does not read quotes, so a
 separator inside quotes, such as `grep -E 'foo|bar'`, also ends the command and
 shows `(and more)`. The words kept still pass the repository's redactor. Of a
-waiting prompt, the host's message is kept, which names the tool and not the
-command, with the home shown as `~` and cut to 160 bytes. The
+waiting prompt, the host's message is kept only in its known shape, `<name>
+needs your permission to use <tool>` with the tool one plain word, and the
+tool is recorded from it; a message of any other shape is not kept, leaving
+the summary empty and only a tool name the hook was given. The
 newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
 24 hours under the badge's state, newest first, one plain line each, and its
 JSON carries them under `prompts`. abcd does not see a waiting prompt being

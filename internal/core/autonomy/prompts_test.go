@@ -53,7 +53,7 @@ func TestRecordPromptKeepsEachPromptNewestFirst(t *testing.T) {
 		t.Fatalf("got %d prompts, want 2: %+v", len(got), got)
 	}
 	if got[0].Session != "s-two" || got[0].Outcome != PromptWaiting || got[0].Reason != PromptReasonUnattended ||
-		!got[0].At.Equal(t0.Add(time.Hour)) || got[0].Tool != "" {
+		!got[0].At.Equal(t0.Add(time.Hour)) || got[0].Tool != "Bash" {
 		t.Errorf("newest = %+v", got[0])
 	}
 	if got[1].Session != "s-one" || got[1].Tool != "Bash" || got[1].Summary != "git status" ||
@@ -69,40 +69,47 @@ func TestRecordPromptKeepsEachPromptNewestFirst(t *testing.T) {
 	}
 }
 
-// A waiting prompt's message keeps only its first line, the home redacted,
-// control bytes masked, credentials in a URL taken out, and capped, marked as
-// cut. A session id abcd would not key a file on is dropped.
-func TestRecordPromptKeepsOnlyASanitisedSummary(t *testing.T) {
-	st, root, home := promptStore(t)
-	cmd := "cat " + filepath.Join(home, "notes.txt") + " \x1b[31m https://user:sekrit@example.com/x " +
-		strings.Repeat("a", 400) + "\nSECOND-LINE-BODY"
-	mustRecord(t, st, root, Prompt{Session: "bad id/../x", Summary: cmd,
-		Reason: PromptReasonAway, Outcome: PromptWaiting}, time.Now())
-	got := mustPrompts(t, st)
-	if len(got) != 1 {
-		t.Fatalf("prompts = %+v", got)
-	}
-	s := got[0].Summary
-	for _, bad := range []string{home, "\x1b", "sekrit", "SECOND-LINE-BODY"} {
-		if strings.Contains(s, bad) {
-			t.Errorf("summary keeps %q: %q", bad, s)
-		}
-	}
-	if !strings.Contains(s, "~/notes.txt") {
-		t.Errorf("summary lost the redacted path: %q", s)
-	}
-	if len(s) > MaxPromptSummary+len("…") || !strings.HasSuffix(s, "…") {
-		t.Errorf("summary is %d bytes, want at most %d and marked as cut: %q", len(s), MaxPromptSummary, s)
-	}
-	if got[0].Session != "" {
-		t.Errorf("an invalid session id was kept: %q", got[0].Session)
-	}
-	raw, err := st.ReadFile(PromptsFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "SECOND-LINE-BODY") || strings.Contains(string(raw), "sekrit") {
-		t.Errorf("the file keeps more than the summary:\n%s", raw)
+// A waiting prompt's message is kept only in the host's known shape, "<name>
+// needs your permission to use <tool>", and then names the tool too. Any
+// other message is dropped, keeping the tool name alone when the hook gave
+// one. A session id abcd would not key a file on is dropped.
+func TestRecordPromptKeepsOnlyTheHostsMessageShape(t *testing.T) {
+	_, _, home := promptStore(t)
+	other := "cat " + filepath.Join(home, "notes.txt") + " \x1b[31m https://user:sekrit@example.com/x"
+	for _, tc := range []struct {
+		name, msg, tool, wantSummary, wantTool string
+	}{
+		{"the host's shape", "Claude needs your permission to use Bash", "", "Claude needs your permission to use Bash", "Bash"},
+		{"an MCP tool", "Claude needs your permission to use mcp__srv__create_issue", "", "Claude needs your permission to use mcp__srv__create_issue", "mcp__srv__create_issue"},
+		{"a command in the message", "Claude needs your permission to run curl -u admin:" + "sekrit", "", "", ""},
+		{"words after the tool", "Claude needs your permission to use Bash rm -rf build", "", "", ""},
+		{"no tool named", "Claude needs your permission", "", "", ""},
+		{"a control byte", "Claude needs your permission to use Bash\x1b[2J", "", "", ""},
+		{"a second line", "Claude needs your permission to use Bash\nSECOND-LINE-BODY", "", "", ""},
+		{"another message", other, "", "", ""},
+		{"another message with the tool given", other, "Edit", "", "Edit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, root, _ := promptStore(t)
+			mustRecord(t, st, root, Prompt{Session: "bad id/../x", Tool: tc.tool, Summary: tc.msg,
+				Reason: PromptReasonAway, Outcome: PromptWaiting}, time.Now())
+			got := mustPrompts(t, st)
+			if len(got) != 1 || got[0].Summary != tc.wantSummary || got[0].Tool != tc.wantTool {
+				t.Fatalf("entry = %+v, want summary %q and tool %q", got, tc.wantSummary, tc.wantTool)
+			}
+			if got[0].Session != "" {
+				t.Errorf("an invalid session id was kept: %q", got[0].Session)
+			}
+			raw, err := st.ReadFile(PromptsFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, bad := range []string{"sekrit", "SECOND-LINE-BODY", "notes.txt", "rm -rf"} {
+				if strings.Contains(string(raw), bad) {
+					t.Errorf("the file keeps %q:\n%s", bad, raw)
+				}
+			}
+		})
 	}
 }
 
@@ -218,17 +225,16 @@ func TestPromptSummaryStaysInsideTheHookBudget(t *testing.T) {
 	}
 }
 
-// A cut lands on a rune boundary: a multi-byte message past the cap is cut
+// A cut lands on a rune boundary: a multi-byte tool name past its cap is cut
 // whole runes short, never mid-rune.
 func TestRecordPromptCutsOnARuneBoundary(t *testing.T) {
 	st, root, _ := promptStore(t)
 	// One byte first, so a plain byte cut at the even cap splits a rune.
 	text := "x" + strings.Repeat("é", 200)
-	mustRecord(t, st, root, Prompt{Summary: text, Reason: PromptReasonAway, Outcome: PromptWaiting}, time.Now())
-	s := mustPrompts(t, st)[0].Summary
-	body := strings.TrimSuffix(s, "…")
-	if !utf8.ValidString(s) || body == s || len(body) > MaxPromptSummary || !strings.HasPrefix(text, body) {
-		t.Errorf("summary %q (%d bytes) is not a whole-rune prefix within %d bytes marked as cut", s, len(s), MaxPromptSummary)
+	mustRecord(t, st, root, Prompt{Tool: text, Reason: PromptReasonAway, Outcome: PromptWaiting}, time.Now())
+	s := mustPrompts(t, st)[0].Tool
+	if !utf8.ValidString(s) || s == text || len(s) > maxPromptTool || !strings.HasPrefix(text, s) {
+		t.Errorf("tool %q (%d bytes) is not a whole-rune prefix within %d bytes", s, len(s), maxPromptTool)
 	}
 }
 

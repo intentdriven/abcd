@@ -58,6 +58,14 @@ func promptLine(p autonomy.Prompt) string {
 	if p.Outcome == autonomy.PromptRefused {
 		return fmt.Sprintf("  At %s, %s asked to run %q; abcd refused it (%s) and the agent went on.", when, who, what, why)
 	}
+	if what == "" {
+		prompt := "an approval prompt"
+		if tool := termsafe.SanitizeLine(p.Tool); tool != "" {
+			prompt += " for " + tool
+		}
+		return fmt.Sprintf("  Since %s, %s has had %s open (%s). It is still waiting unless someone answered it; abcd does not see the answer.",
+			when, who, prompt, why)
+	}
 	return fmt.Sprintf("  Since %s, %s has had an approval prompt open (%s): %q. It is still waiting unless someone answered it; abcd does not see the answer.",
 		when, who, why, what)
 }

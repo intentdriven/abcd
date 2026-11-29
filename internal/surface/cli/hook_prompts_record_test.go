@@ -108,17 +108,30 @@ func TestNotificationRecordsAWaitingPrompt(t *testing.T) {
 	if stdout, stderr, code := runNotificationHook(t, notificationPayload("idle_prompt", msg, root)); code != 0 || stdout != "" {
 		t.Fatalf("idle_prompt: exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
+	if stdout, stderr, code := runNotificationHook(t, notificationPayload("permission_prompt", msg, root)); code != 0 || stdout != "" {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout, stderr)
+	}
 	if stdout, stderr, code := runNotificationHook(t, notificationPayload("permission_prompt", msg+"\\u001b[2J", root)); code != 0 || stdout != "" {
 		t.Fatalf("exit %d stdout %q stderr %q", code, stdout, stderr)
 	}
 	got := storedPrompts(t, root)
-	if len(got) != 1 {
-		t.Fatalf("recorded %d, want 1: %+v", len(got), got)
+	if len(got) != 2 {
+		t.Fatalf("recorded %d, want 2: %+v", len(got), got)
 	}
-	p := got[0]
-	if p.Session != "s-wait" || p.Outcome != autonomy.PromptWaiting || p.Reason != autonomy.PromptReasonAway ||
-		!strings.HasPrefix(p.Summary, msg) || strings.Contains(p.Summary, "\x1b") {
-		t.Errorf("entry = %+v", p)
+	kept, dropped := 0, 0
+	for _, p := range got {
+		if p.Session != "s-wait" || p.Outcome != autonomy.PromptWaiting || p.Reason != autonomy.PromptReasonAway {
+			t.Errorf("entry = %+v", p)
+		}
+		switch {
+		case p.Summary == msg && p.Tool == "Bash":
+			kept++
+		case p.Summary == "" && p.Tool == "":
+			dropped++
+		}
+	}
+	if kept != 1 || dropped != 1 {
+		t.Errorf("entries = %+v, want the host's message kept with its tool and the other message dropped", got)
 	}
 }
 

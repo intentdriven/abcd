@@ -73,7 +73,8 @@ type Prompt struct {
 	Tool string `json:"tool,omitempty"`
 	// Summary is, for a refused prompt, the command's program and sub-command
 	// words alone (commandSummary), and for a waiting prompt the
-	// notification's message, redacted, sanitised and capped (messageSummary).
+	// notification's message when it has the host's known shape
+	// (hostPromptMessage), "" otherwise.
 	Summary string `json:"summary"`
 	Reason  string `json:"reason"`
 	Outcome string `json:"outcome"`
@@ -175,6 +176,12 @@ func commandSummary(repoRoot, text string) string {
 	return s
 }
 
+// hostPromptMessage is the host's permission_prompt message in its known
+// shape, "<name> needs your permission to use <tool>", the tool one plain
+// word, as the first group. A waiting prompt keeps its message only in this
+// shape.
+var hostPromptMessage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9 ._-]{0,31} needs your permission to use ([A-Za-z][A-Za-z0-9_.-]{0,63})$`)
+
 // messageSummary is the summary kept of the host's notification message: its
 // first line only, through the repository's redactor, scanner.RedactRefusal,
 // for the checkout at repoRoot, which describes the line rather than keep it
@@ -229,7 +236,9 @@ func (s Store) readPrompts() (promptList, error) {
 // RecordPrompt appends p at now under the store's lock, keeping the summary
 // only as the checkout at repoRoot makes it: commandSummary for a refused
 // prompt's command (its program and sub-command words alone), messageSummary
-// for a waiting prompt's message (the store's home redacted), and a session
+// for a waiting prompt's message in hostPromptMessage's shape (the store's
+// home redacted, and the tool it names kept when p names none), and no
+// summary for a waiting prompt's message in any other shape, and a session
 // id only when
 // ValidSessionID passes it. Entries past PromptKeep, and the oldest past
 // MaxPrompts, are dropped. An outcome or reason outside the closed words is
@@ -246,8 +255,13 @@ func (s Store) RecordPrompt(repoRoot string, p Prompt, now time.Time) error {
 	p.Tool, _ = capLine(termsafe.SanitizeLine(p.Tool), maxPromptTool)
 	if p.Outcome == PromptRefused {
 		p.Summary = commandSummary(repoRoot, p.Summary)
+	} else if m := hostPromptMessage.FindStringSubmatch(strings.TrimSpace(p.Summary)); m != nil {
+		p.Summary = messageSummary(repoRoot, m[0], s.home)
+		if p.Tool == "" {
+			p.Tool = m[1]
+		}
 	} else {
-		p.Summary = messageSummary(repoRoot, p.Summary, s.home)
+		p.Summary = ""
 	}
 	return s.WithLock(func() error {
 		l, err := s.readPrompts()

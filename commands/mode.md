@@ -40,7 +40,7 @@ When the host's approval prompts met nobody at the terminal in the last 24
 hours (below), the JSON also carries `prompts`, newest first, each with `at`,
 `session`, `tool` (absent when the host did not say), `summary` (for a refused
 command, the program and up to two plain words after it, as below; for a
-waiting prompt, the host's message, the home shown as `~`, cut to 160 bytes),
+waiting prompt, the host's message only in its known shape, empty otherwise),
 `reason` (`away`, or `unattended` for a build or drain running) and `outcome`
 (`refused`: abcd refused it and the agent went on; `waiting`: the host showed it
 and it waited for an answer abcd does not see). The plain form prints a heading
@@ -233,7 +233,12 @@ after it, nothing else:
   not read quotes, so a separator inside quotes, such as `grep -E 'foo|bar'`,
   also ends the command and shows `(and more)`.
 
-Of a waiting prompt, the summary is the host's message. Bare `abcd mode` lists
+Of a waiting prompt, the summary is the host's message only when it has the
+host's known shape, `<name> needs your permission to use <tool>` with the tool
+one plain word, and the entry's `tool` is that tool. A message of any other
+shape is not kept: the summary is empty, the entry keeps only a tool name the
+hook was given, and the line names the tool, or says an approval prompt is
+open. Bare `abcd mode` lists
 the prompts of the last 24 hours (above). abcd does not see a waiting prompt being answered, so it stays listed as
 waiting. Every such notification is recorded, so a prompt the hook refused may
 also appear as waiting if the host announces it.

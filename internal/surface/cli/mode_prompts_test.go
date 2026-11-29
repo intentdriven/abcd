@@ -75,3 +75,16 @@ func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 		t.Errorf("--json prompts = %+v", out.Prompts)
 	}
 }
+
+// A waiting prompt kept with no message is listed by its tool, or as an
+// approval prompt when no tool was named, never with an empty quote.
+func TestPromptLineWithNoMessageKept(t *testing.T) {
+	at := time.Date(2026, 11, 29, 3, 17, 0, 0, time.UTC)
+	for tool, want := range map[string]string{"Edit": "an approval prompt for Edit open", "": "an approval prompt open"} {
+		line := promptLine(autonomy.Prompt{At: at, Session: "s-one", Tool: tool,
+			Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptWaiting})
+		if !strings.Contains(line, want) || strings.Contains(line, `""`) {
+			t.Errorf("tool %q: line %q, want %q and no empty quote", tool, line, want)
+		}
+	}
+}
