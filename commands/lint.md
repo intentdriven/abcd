@@ -75,9 +75,10 @@ before a character that is not a space. The text is judged a paragraph at a
 time, its lines joined, so a quote wrapped over lines counts, and a long
 paragraph is read whole in overlapping windows. Eight shapes count:
 
-- a quoting word (said, wrote, asked, ruled, replied, answered, put it, asked
-  for, ruling, verbatim, word for word, in their, these or those own words)
-  within 80 characters of the role in the same sentence, then a quotation;
+- a quoting word (said, wrote, asked, ruled, replied, answered, confirmed,
+  agreed, put it, asked for, ruling, verbatim, word for word, in their, these
+  or those own words) within 80 characters of the role in the same sentence,
+  then a quotation, or a few words later a bracket that opens on one;
 - a clear marker (verbatim, word for word, in their own words, as given) and
   a quotation anywhere after the role in the paragraph;
 - the role's words or own words, then a quotation (in the product thinker's

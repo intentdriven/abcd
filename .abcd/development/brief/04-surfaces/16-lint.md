@@ -116,9 +116,10 @@ with a straight double or a single one after a space or punctuation and before
 a character that is not a space:
 
 - the role and, in the same sentence and within 80 characters, a quoting word
-  (said, wrote, asked, ruled, replied, answered, put it, asked for, ruling,
-  verbatim, word for word, in their, these or those own words), then a
-  quotation;
+  (said, wrote, asked, ruled, replied, answered, confirmed, agreed, put it,
+  asked for, ruling, verbatim, word for word, in their, these or those own
+  words), then a quotation, or within 40 characters more of the clause an
+  opening bracket with a quotation straight inside it;
 - a clear marker (verbatim, word for word, in their own words, as given) and
   a quotation, with the role anywhere earlier in the paragraph;
 - a possessive lead, the role's words or own words, then a quotation;

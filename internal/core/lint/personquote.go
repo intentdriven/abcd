@@ -53,7 +53,7 @@ const personRole = personRoleBase + `(?:'s|\x{2019}s)?\b`
 // marker that the words are kept as given. The present tense is left out: a
 // criterion's "Given the person writes "I'm away"" describes a scenario, not
 // something anyone said.
-const personSaying = `said|wrote|asked|ruled|replied|answered|put\s{1,16}it|verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her|these|those)\s{1,16}(?:own\s{1,16})?words`
+const personSaying = `said|wrote|asked|ruled|replied|answered|confirmed|agreed|put\s{1,16}it|verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her|these|those)\s{1,16}(?:own\s{1,16})?words`
 
 // personMarker is personSaying, or a ruling or a request (asked for), which
 // quote the role only after it, never before.
@@ -109,6 +109,15 @@ var (
 	// characters a quoting word, then the tail.
 	personQuoteForward = regexp.MustCompile(`(` + personRole + `)[^.!?"\x{201C}\x{201D}]{0,80}?(` + personMarker + `)` +
 		personQuoteTail)
+
+	// personQuoteBracketed is the role and a quoting word as above, then
+	// within 40 characters of the same clause an opening bracket and a
+	// quotation straight inside it: the product thinker confirmed the same
+	// day, then the words in brackets. The bracket must open on the quotation,
+	// so a bracketed pointer (see the Scope section) stays clear. Its groups
+	// are the forward pattern's, the opening mark third.
+	personQuoteBracketed = regexp.MustCompile(`(` + personRole + `)[^.!?"\x{201C}\x{201D}]{0,80}?(` + personMarker + `)` +
+		`[^.!?"\x{201C}\x{201D}()]{0,40}?\(\s{0,4}` + personBareOpens)
 
 	// personRoleAnywhere finds the first role of a paragraph, and
 	// personQuoteClear a clear marker and the tail: a clear marker with the
@@ -377,7 +386,9 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 			return (from == 0 && w[0] > 0 && isWordByte(para[w[0]-1])) ||
 				(to == len(text) && w[1] < len(para) && isWordByte(para[w[1]]))
 		}
-		for _, m := range personQuoteForward.FindAllStringSubmatchIndex(text, -1) {
+		forward := personQuoteForward.FindAllStringSubmatchIndex(text, -1)
+		forward = append(forward, personQuoteBracketed.FindAllStringSubmatchIndex(text, -1)...)
+		for _, m := range forward {
 			if cut(m[0], m[1]) {
 				continue
 			}
