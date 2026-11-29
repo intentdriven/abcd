@@ -61,9 +61,9 @@ var examples = map[string]string{
 	"abcd capture promote":     "abcd capture promote iss-2609010000000001",
 	"abcd capture reframe":     `abcd capture reframe --occasioned-by rdi-2609010000000001 --grounds "the reading showed the construal assumed a single operator" --open`,
 	"abcd capture remedy":      `abcd capture remedy iss-2609010000000001 "make the map before the first write"`,
-	"abcd capture resolve":     `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix`,
+	"abcd capture resolve":     `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix --dry-run`,
 	"abcd capture surprise":    `abcd capture surprise --occasioned-by rdi-2609010000000001 "the proposal nobody expected ranked first"`,
-	"abcd capture wontfix":     `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one"`,
+	"abcd capture wontfix":     `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" --dry-run`,
 
 	"abcd checklist":        "abcd checklist",
 	"abcd checklist add":    `abcd checklist add "Regenerate the CLI reference"`,
@@ -120,7 +120,7 @@ var examples = map[string]string{
 
 	"abcd history":             "abcd history",
 	"abcd history capture":     "abcd history capture 0123abcd-session.jsonl",
-	"abcd history discard":     "abcd history discard 0123abcd-session.raw --yes",
+	"abcd history discard":     "abcd history discard 0123abcd-session.raw --yes --dry-run",
 	"abcd history drain":       "abcd history drain",
 	"abcd history ingest":      "abcd history ingest --into .",
 	"abcd history list":        "abcd history list",
@@ -268,7 +268,7 @@ var examples = map[string]string{
 	"abcd site setup": "abcd site setup",
 
 	"abcd spec":       "abcd spec",
-	"abcd spec close": "abcd spec close spc-2609010000000001",
+	"abcd spec close": "abcd spec close spc-2609010000000001 --dry-run",
 
 	"abcd start": "abcd start",
 

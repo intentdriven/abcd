@@ -443,8 +443,8 @@ word — reporting it anyway would teach people to stop declaring.
 
 Relay the `id`, `strength` and the naming commit; the JSON carries every mention
 under `evidence`. The next move is a human's: read the commit, then
-`capture resolve <iss-N> "<what fixed it>" --commit <sha>` with its impact and
-grounds, or leave the record open.
+`capture resolve <iss-N> "<what fixed it>" --commit <sha> --dry-run` with its impact and
+grounds, then the same call without `--dry-run`, or leave the record open.
 
 ## Grounds: why this triage, not just which one
 
@@ -1015,7 +1015,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd reserve <iss-N> --footprint <path>`, before starting the fix.
 - `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]`
-  - An example call is `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix`.
+  - An example call is `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix --dry-run`.
   - What usually follows:
     - `abcd reserve <iss-N> --release`, to release the issue's reservation.
     - `abcd land`, to push the branch carrying the fix and queue its pull request.
@@ -1024,7 +1024,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd capture list --open`, to see the ledger the surprise sits beside.
 - `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [--dry-run] [flags]`
-  - An example call is `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one"`.
+  - An example call is `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" --dry-run`.
   - What usually follows:
     - `abcd reserve <iss-N> --release`, to release the issue's reservation, if one was held.
 <!-- /generated -->

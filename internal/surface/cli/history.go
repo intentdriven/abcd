@@ -296,7 +296,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 			pending, _ := history.ListPending()
 			notes := func(w io.Writer) {
 				if len(pending) > 0 {
-					fmt.Fprintf(w, "\nNOTE: %d ended session transcript(s) on this machine are not yet filed in any repository's store; `abcd history drain` or the next session start files each one it can, and names any it cannot, which `abcd history discard --pending <file> --yes` removes.\n", len(pending))
+					fmt.Fprintf(w, "\nNOTE: %d ended session transcript(s) on this machine are not yet filed in any repository's store; `abcd history drain` or the next session start files each one it can, and names any it cannot, which `abcd history discard --pending <file> --dry-run`, then the same call with --yes, removes.\n", len(pending))
 				}
 				if hasGap {
 					fmt.Fprintf(w, "\nNOTE: this harness fired %s %d time(s) without an agent_transcript_path (first %s). No sub-agent transcript can be captured on it, so an empty sub-agent corpus here is the harness, not the sessions.\n",
@@ -386,7 +386,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 						termsafe.Sanitize(filepath.Base(q.Path)), reason)
 					qbytes += q.Bytes
 				}
-				fmt.Fprintf(w, "\n%d quarantined transcript(s) hold %d bytes of UNREDACTED text indefinitely. Read one, then remove it deliberately with `abcd history discard <file> --yes`.\n",
+				fmt.Fprintf(w, "\n%d quarantined transcript(s) hold %d bytes of UNREDACTED text indefinitely. Read one, then remove it deliberately: `abcd history discard <file> --dry-run` shows what goes, then `abcd history discard <file> --yes` deletes it.\n",
 					len(quarantined), qbytes)
 			})
 		},

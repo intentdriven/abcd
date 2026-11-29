@@ -497,7 +497,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd capture resolve iss-2609010000000001 \"fixed by the parser change\" --impact fix",
+      "example": "abcd capture resolve iss-2609010000000001 \"fixed by the parser change\" --impact fix --dry-run",
       "next": [
         {
           "command": "abcd reserve <iss-N> --release",
@@ -556,7 +556,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd capture wontfix iss-2609010000000001 \"the behaviour is the documented one\"",
+      "example": "abcd capture wontfix iss-2609010000000001 \"the behaviour is the documented one\" --dry-run",
       "next": [
         {
           "command": "abcd reserve <iss-N> --release",

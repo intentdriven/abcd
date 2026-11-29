@@ -200,7 +200,7 @@ func withCloseRouting(p dryrun.Plan, res intent.ReconcileResult) dryrun.Plan {
 	for _, r := range closeReviewResults(res) {
 		if r.AuditEmitError == "" && (r.ReceiptStatus == "owed" || r.ReceiptStatus == "already_owed") {
 			p.Effects = append(p.Effects, dryrun.Effect{
-				Effect: "route the fidelity review of " + r.Intent.ID + " (its request gains the routing section, and goes to a provider the route names)",
+				Effect: "route the fidelity review of " + r.Intent.ID + " (its request gains the routing section; a provider the route names reviews it, and ingesting that verdict may file, resolve or mark wontfix issues, which this dry run does not plan)",
 				Target: r.ReceiptID})
 		}
 	}

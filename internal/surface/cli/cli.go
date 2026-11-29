@@ -4507,7 +4507,7 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 				}
 				routeCloseRequest(cmd, repoRoot, r)
 			}
-			emitRelinkError(cmd.ErrOrStderr(), "spec close", res.RelinkError, "re-run `abcd spec close "+args[0]+"` to repoint the links other files hold; record-lint's links_resolve names each link left behind")
+			emitRelinkError(cmd.ErrOrStderr(), "spec close", res.RelinkError, "re-run `abcd spec close "+args[0]+" --dry-run`, then the same call without --dry-run, to repoint the links other files hold; record-lint's links_resolve names each link left behind")
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprintf(w, "abcd spec close — %s open -> closed\n  %s\n", res.Spec.ID, termsafe.Sanitize(res.Spec.Path))
 				if res.Remainder.ID != "" {
@@ -6311,8 +6311,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprint(w, skippedLine(sk))
 				}
 				if len(res.Rows) > 0 {
-					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed:\n"+
-						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha>\n")
+					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed, its dry run first:\n"+
+						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha> --dry-run\n"+
+						"  and then the same call without --dry-run\n")
 				}
 			})
 		},

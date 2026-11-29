@@ -332,6 +332,7 @@ landed, from the store's folder, naming the commit by its full id:
 
 ```bash
 cd ~/.abcd.noindex/worktrees/<root-sha>/embargo
+"${CLAUDE_PLUGIN_ROOT}/abcd" capture resolve <iss-N> "<what fixed it>" --impact fix --commit <full commit id> --dry-run
 "${CLAUDE_PLUGIN_ROOT}/abcd" capture resolve <iss-N> "<what fixed it>" --impact fix --commit <full commit id>
 ```
 

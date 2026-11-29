@@ -1068,7 +1068,7 @@ Move an open issue to resolved/, naming what fixed it: Writes the moved record; 
 **Example:**
 
 ```
-abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix
+abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix --dry-run
 ```
 
 #### `abcd capture surprise`
@@ -1107,7 +1107,7 @@ Move an open issue to wontfix/ with the reason it is not acted on: Writes the mo
 **Example:**
 
 ```
-abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one"
+abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" --dry-run
 ```
 
 ### `abcd checklist`
@@ -3044,7 +3044,7 @@ Delete one staged or quarantined raw transcript for good: Writes the deletion; r
 **Example:**
 
 ```
-abcd history discard 0123abcd-session.raw --yes
+abcd history discard 0123abcd-session.raw --yes --dry-run
 ```
 
 #### `abcd history drain`
@@ -7682,7 +7682,7 @@ A close runs only after `abcd spec close <spc-N> --dry-run` of the same call: th
 **Example:**
 
 ```
-abcd spec close spc-2609010000000001
+abcd spec close spc-2609010000000001 --dry-run
 ```
 
 ### `abcd start`

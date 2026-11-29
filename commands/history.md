@@ -532,7 +532,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd history list`, to see the stored transcript among the others.
 - `abcd history discard <staged-filename> --yes [--dry-run] [flags]`
-  - An example call is `abcd history discard 0123abcd-session.raw --yes`.
+  - An example call is `abcd history discard 0123abcd-session.raw --yes --dry-run`.
   - What usually follows:
     - `abcd history staged`, to see the transcripts still staged.
 - `abcd history drain [flags]`

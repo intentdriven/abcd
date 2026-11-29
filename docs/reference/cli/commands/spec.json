@@ -51,7 +51,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd spec close spc-2609010000000001",
+      "example": "abcd spec close spc-2609010000000001 --dry-run",
       "next": [
         {
           "command": "abcd land",

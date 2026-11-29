@@ -90,7 +90,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd history discard 0123abcd-session.raw --yes",
+      "example": "abcd history discard 0123abcd-session.raw --yes --dry-run",
       "next": [
         {
           "command": "abcd history staged",
