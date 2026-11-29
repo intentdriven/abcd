@@ -66,14 +66,29 @@ Conftest tri-state — `0` clean, `1` warnings only, `2` any error — so
 The sub-verb judges a single artefact rather than the repo: a commit message, a
 pull-request body, an issue, a comment, a release note. It applies abcd's
 outbound policy — never a live agent-session URL, never a tool's own attribution
-footer — and refuses a quotation of a person: a line that gives the product
-thinker, the technical facilitator or the person (or PT, TF) a quoting word
-and then a quoted span. A verb of saying (said, wrote, asked, ruled, replied,
-answered) counts in the same sentence and within 80 characters of the role; a
-clear marker (verbatim, word for word, in their own words, as given) counts
-anywhere after the role on the line; and a quoted span followed by the quoting
-word and the role counts too. What a person said is restated in your own plain words, keeping its
-meaning and naming whose it was; a press release's persona quote and an
+footer — and refuses a quotation of a person: the product thinker, the
+technical facilitator, the person or the maintainer (or PT, TF) given a
+quoting word and then a quotation, opened by a double quotation mark or by a
+single one after a space or punctuation. The text is judged a paragraph at a
+time, its lines joined, so a quote wrapped over lines counts, and a long
+paragraph is read whole in overlapping windows. Six shapes count:
+
+- a quoting word (said, wrote, asked, ruled, replied, answered, put it, asked
+  for, ruling, verbatim, word for word, in their, these or those own words)
+  within 80 characters of the role in the same sentence, then a quotation;
+- a clear marker (verbatim, word for word, in their own words, as given) and
+  a quotation anywhere after the role in the paragraph;
+- the role's words or own words, then a quotation (in the product thinker's
+  words);
+- a line opening with their own words, then a quotation;
+- a ruling of a date, then a comma or colon and a double-quoted span;
+- a quotation followed by a verb of saying and the role, or by the role and
+  its verb of saying, unless the role is asking for something (asked and then
+  a preposition).
+
+The finding names the line the quotation opens on. What a
+person said is restated in your own plain words, keeping its meaning and
+naming whose it was; a press release's persona quote, a role spoken to and an
 on-screen label pass. It **reports and refuses; it never rewrites the text**,
 because the text belongs to whoever wrote it.
 
