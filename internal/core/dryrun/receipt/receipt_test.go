@@ -1,0 +1,146 @@
+package receipt
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/refusal"
+)
+
+// reasonOf is the gate's reason for refusing err, or "" when err admits.
+func reasonOf(t *testing.T, err error) Reason {
+	t.Helper()
+	if err == nil {
+		return ""
+	}
+	var r *Refusal
+	if !errors.As(err, &r) {
+		t.Fatalf("Consume failed without a gate refusal: %v", err)
+	}
+	if refusal.CodeOf(err) != refusal.DryRunRequired {
+		t.Errorf("the refusal carries %q, want %q", refusal.CodeOf(err), refusal.DryRunRequired)
+	}
+	return r.Reason
+}
+
+func TestConsumeAdmitsOnlyAFreshMatchingDryRunAndOnlyOnce(t *testing.T) {
+	repo := t.TempDir()
+	file := filepath.Join(repo, "record.md")
+	if err := os.WriteFile(file, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := Checkout(repo)
+	call := Call{Command: "capture resolve", Args: []string{"iss-1", "fixed", "--impact=fix"}}
+	targets := []Target{{Show: "record.md", Abs: file}, {Show: "gone.md", Abs: filepath.Join(repo, "gone.md")}}
+	observe := func() State { return Observe("abc123", targets) }
+
+	if got := reasonOf(t, Consume(s, call, observe())); got != Missing {
+		t.Fatalf("a real run with no dry run: reason %q, want %q", got, Missing)
+	}
+	if _, err := Record(s, call, observe()); err != nil {
+		t.Fatal(err)
+	}
+	other := Call{Command: "capture resolve", Args: []string{"iss-1", "another note", "--impact=fix"}}
+	if got := reasonOf(t, Consume(s, other, observe())); got != Missing {
+		t.Fatalf("another call over the same state: reason %q, want %q", got, Missing)
+	}
+	if err := Consume(s, call, observe()); err != nil {
+		t.Fatalf("the real run after a matching dry run was refused: %v", err)
+	}
+	if got := reasonOf(t, Consume(s, call, observe())); got != Missing {
+		t.Fatalf("a second real run on one dry run: reason %q, want %q", got, Missing)
+	}
+
+	if _, err := Record(s, call, observe()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("after\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := Consume(s, call, observe())
+	if got := reasonOf(t, err); got != Mismatch {
+		t.Fatalf("a real run over a changed file: reason %q, want %q", got, Mismatch)
+	}
+	var r *Refusal
+	if errors.As(err, &r) && (len(r.Changed) != 1 || r.Changed[0] != "record.md") {
+		t.Errorf("the mismatch names %v, want [record.md]", r.Changed)
+	}
+	if _, err := Record(s, call, observe()); err != nil {
+		t.Fatal(err)
+	}
+	if got := reasonOf(t, Consume(s, call, Observe("def456", targets))); got != Mismatch {
+		t.Fatalf("a real run at another HEAD: reason %q, want %q", got, Mismatch)
+	}
+
+	if _, err := Record(s, call, observe()); err != nil {
+		t.Fatal(err)
+	}
+	defer func(was func() time.Time) { now = was }(now)
+	now = func() time.Time { return time.Now().Add(Bound + time.Second) }
+	if got := reasonOf(t, Consume(s, call, observe())); got != Stale {
+		t.Fatalf("a real run past the bound: reason %q, want %q", got, Stale)
+	}
+}
+
+func TestTheHomeStoreKeepsItsReceiptsInAbcdsHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, err := Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := Call{Command: "history discard", Args: []string{"x.raw", "--pending=true"}}
+	if _, err := Record(s, call, Observe("", nil)); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := filepath.Glob(filepath.Join(home, ".abcd.noindex", HomeLeaf, "*.json"))
+	if len(got) != 1 {
+		t.Fatalf("the home store holds %v, want one receipt", got)
+	}
+	if fi, err := os.Stat(filepath.Dir(got[0])); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("the home store's mode is %v (%v), want 0700", fi.Mode().Perm(), err)
+	}
+	if err := Consume(s, call, Observe("", nil)); err != nil {
+		t.Fatalf("the real run after its dry run was refused: %v", err)
+	}
+}
+
+// TestAnInProcessCallerPassesTheGateRatherThanAroundIt holds Previewed, the
+// gate as the drive's landing and an embargo verdict meet it: it admits a
+// call whose state held between its two reads and leaves no receipt behind,
+// and refuses, as mismatched, one whose state moved between them.
+func TestAnInProcessCallerPassesTheGateRatherThanAroundIt(t *testing.T) {
+	home := t.TempDir()
+	file := filepath.Join(home, "record.md")
+	if err := os.WriteFile(file, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := HomeAt(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := Call{Command: "capture wontfix", Args: []string{"iss-1", "declined"}}
+	targets := []Target{{Show: "record.md", Abs: file}}
+	if err := Previewed(s, call, func() State { return Observe("", targets) }); err != nil {
+		t.Fatalf("a call whose state held was refused: %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, ".abcd.noindex", HomeLeaf, "*.json")); len(left) != 0 {
+		t.Errorf("the gate left %v behind, want its receipt consumed", left)
+	}
+	reads := 0
+	moving := func() State {
+		reads++
+		if reads == 2 {
+			if err := os.WriteFile(file, []byte("after\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return Observe("", targets)
+	}
+	if got := reasonOf(t, Previewed(s, call, moving)); got != Mismatch {
+		t.Errorf("a call whose state moved between its reads: reason %q, want %q", got, Mismatch)
+	}
+}
