@@ -66,9 +66,9 @@ through C1 to C13 below; 7 by piece 4; 8 by piece 5.
 
 ## Concurrent lanes and validators (ruling DR6, 2026-09-29)
 
-The product thinker ruled, verbatim: "per-run agent limit: WORK IN PARALLEL
-— a run may build several pieces and run reviewers concurrently up to its
-limit (new build-loop work; then AC6 is testable)." Without this piece the
+The product thinker ruled that under the per-run agent limit a run works in
+parallel, building several pieces and running reviewers concurrently up to its
+limit, which is new build-loop work and makes AC6 testable. Without this piece the
 loop hands out one agent at a time, so a run never has more than one agent
 alive and criterion 6's ceiling, which is at least 1, can never be reached.
 This section is the design that makes it reachable. The pieces it
@@ -164,10 +164,10 @@ hand out the same work.
 - A spec step may carry a `- needs:` line beside its `- packages:` and
   `- tests:` lines: `- needs: none`, or `- needs: 1, 3`, naming earlier steps
   by number.
-- **A step without the line (ruling DR6b).** The product thinker ruled,
-  verbatim: "(a) ONE AFTER ANOTHER BY DEFAULT: a step runs alongside earlier
-  ones only if its plan says so; nothing already planned changes; reviews
-  run side by side; the 2026-09-21 wording stands." So the default `needs`
+- **A step without the line (ruling DR6b).** The product thinker chose
+  option a: by default steps run one at a time, and a step runs beside
+  earlier ones only when its plan says so; nothing already planned changes,
+  reviews still run side by side, and the wording of 2026-09-21 stands. So the default `needs`
   of a step is every step before it, and running beside earlier steps is an
   opt-in the step declares for itself (`- needs: none`, or a list naming
   only the steps it waits for). The loop never infers independence, from
@@ -335,10 +335,9 @@ The state goes to schema version 8 (version 7 is the landing's, piece 9):
 
 ### After a hand-back, the siblings finish and are held (ruling DR6c)
 
-The product thinker ruled, verbatim: "(c) FINISH, BUT HOLD THEM: when one
-piece is handed back, pieces in flight finish but nothing merges until the
-person re-plans; the person then decides whether the held pieces land as they
-are." The rules it implies:
+The product thinker chose option c: when one piece is handed back, the
+pieces already in flight finish but none merges until the person plans again,
+and the person then decides whether the held pieces land as they are. The rules it implies:
 
 - **Who finishes.** A hand-back stops only the lane handed back. Every sibling
   lane open at that moment runs to completion: its implementer, its rounds and

@@ -631,8 +631,8 @@ These are the facilitator's design calls; none changes a criterion.
 - `abcd peers` exits 1 when its fetch fails, after rendering the last view.
 - `build --release` changes nothing in the run's state.
 - **`abcd reserve` is an agent's verb** (the product thinker's ruling,
-  2026-10-12, in their words: "I suggest /abcd:reserve becomes an agent-only
-  verb"). It is listed in the agents-and-hosts block, not in a person's
+  2026-10-12, which suggested that /abcd:reserve become a verb for agents
+  only). It is listed in the agents-and-hosts block, not in a person's
   group, and `commands/reserve.md` carries `user-invocable: false`; the page is
   still the plugin surface, so the verb is wired on both surfaces. It stays
   runnable from the CLI, and a person sees reservations through the record
@@ -1057,7 +1057,7 @@ These are the facilitator's design calls; none changes a criterion.
   - The state's schema is unchanged: `reserved_at` (version 11) carries the
     reservation, and `reservation_released` is a record entry.
 - **Builds in sibling worktrees serialise on their footprints** (ruling of
-  the product thinker, 2026-10-15, answered "agreed!" on the review of steps
+  the product thinker, 2026-10-15, who agreed on the review of steps
   12 to 15): each worktree is its own copy (its local tier holds its own copy
   key), so two concurrent sessions building intents whose footprints overlap
   in sibling worktrees of one checkout still back off, and the second is
