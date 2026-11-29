@@ -127,7 +127,8 @@ except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
 before `git pull --ff-only`. The merge runs with the repository's hooks off
 and your default branch's `mergeOptions` set aside, except
-`--verify-signatures`, which it keeps,
+`--verify-signatures`, which it keeps (any other word there starting
+`--verify` or `--no-verify`, a shortened spelling included, declines it),
 so no `post-merge` hook runs, and git refuses it on a file made dirty or in
 the way, or a commit made, since the drive looked; an assume-unchanged or
 skip-worktree mark set in that gap is not caught, since git does not look at

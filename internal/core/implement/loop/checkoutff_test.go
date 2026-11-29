@@ -980,3 +980,40 @@ func TestAHeadMovedInTheGapIsTakenAsItStands(t *testing.T) {
 		}
 	})
 }
+
+// TestAFastForwardDeclinesAMergeSettingItDoesNotReadExactly: a word in the
+// default branch's mergeOptions that starts --verify or --no-verify and is not
+// one of the two whole words the judge reads declines the fast-forward as
+// merge-options, with nothing changed, since git would take a shortened
+// spelling as the setting it shortens.
+func TestAFastForwardDeclinesAMergeSettingItDoesNotReadExactly(t *testing.T) {
+	for _, opts := range []string{
+		"--ff-only --verify-sig",
+		"--verify-signatures --no-verify-sig",
+		"'--verify-s'",
+	} {
+		t.Run(opts, func(t *testing.T) {
+			f := newFF(t)
+			f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+			f.co.Git("config", "branch.main.mergeOptions", opts)
+			res := f.declined(ffMergeOptions, "")
+			if strings.Contains(res.Sentence, "verify-s") {
+				t.Fatalf("the sentence does not repeat the setting's words: %+v", res)
+			}
+		})
+	}
+}
+
+// TestAFastForwardDeclinesAReplaceBaseWithNoTrailingSlash: with
+// GIT_REPLACE_REF_BASE naming a base that does not end in a slash, which git
+// takes as a plain prefix of the ref's name, a ref written as the base and the
+// tip's name declines the fast-forward as replaced-objects, with every byte of
+// the checkout as it was.
+func TestAFastForwardDeclinesAReplaceBaseWithNoTrailingSlash(t *testing.T) {
+	f := newFF(t)
+	f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+	other := ffSide(f, map[string]string{"f.txt": "b\n", "g.txt": "other\n"})
+	f.co.Git("update-ref", "refs/x"+f.tip, other)
+	t.Setenv("GIT_REPLACE_REF_BASE", "refs/x")
+	ffStoodIn(f, "g.txt", "(absent)")
+}

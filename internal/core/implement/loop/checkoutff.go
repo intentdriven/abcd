@@ -68,12 +68,14 @@ const (
 	ffLaneInProgress ffKind = "lane-in-progress"
 	ffGitRefused     ffKind = "git-refused"
 	ffReplaced       ffKind = "replaced-objects"
+	ffMergeOptions   ffKind = "merge-options"
 )
 
 // ffKinds is every kind a declined result can carry.
 var ffKinds = []ffKind{
 	ffOtherBranch, ffDetached, ffDiverged, ffInProgress, ffStaged, ffDirtyPath,
 	ffInTheWay, ffHiddenChange, ffSubmodule, ffTooLarge, ffLaneInProgress, ffGitRefused, ffReplaced,
+	ffMergeOptions,
 }
 
 // ffOutcome is which of the three results a fast-forward has.
@@ -384,9 +386,14 @@ func judgeCheckoutFF(root, branch, tip string, lanes []string) (ffJudgement, err
 	if len(hidden) > 0 {
 		return decline(ffHiddenChange, "a file the incoming commits change is marked assume-unchanged or skip-worktree, so git would not look at it", hidden)
 	}
-	if j.verify, err = ffVerifies(root, branch); err != nil {
+	verify, odd, err := ffVerifies(root, branch)
+	if err != nil {
 		return j, err
 	}
+	if odd != "" {
+		return decline(ffMergeOptions, odd, nil)
+	}
+	j.verify = verify
 	j.move = true
 	j.rng = rng
 	j.result = ffResult{Outcome: ffMoved, From: head, To: tip, Commits: behind}
@@ -726,7 +733,10 @@ func ffStandIn(root string) (string, error) {
 	}
 	patterns := []string{"refs/replace/"}
 	if base := os.Getenv("GIT_REPLACE_REF_BASE"); base != "" {
-		if !strings.HasPrefix(base, "refs/") || strings.ContainsAny(base, " \t\n\r") {
+		// git takes the base as a plain prefix of a ref's name, while
+		// for-each-ref matches a pattern only whole or up to a slash, so a base
+		// not ending in one could name replace refs the listing never sees.
+		if !strings.HasPrefix(base, "refs/") || !strings.HasSuffix(base, "/") || strings.ContainsAny(base, " \t\n\r") {
 			return "the environment names a replace-ref base the drive does not read" + why, nil
 		}
 		patterns = append(patterns, base)
@@ -760,23 +770,29 @@ func ffStandIn(root string) (string, error) {
 // merge empties, ask for --verify-signatures, the last of it and
 // --no-verify-signatures deciding: the merge then carries the check, so the
 // person's own signature check is not dropped for the one merge abcd makes.
-func ffVerifies(root, branch string) (bool, error) {
+// git takes a shortened option as the one it shortens, so a word that starts
+// --verify or --no-verify and is not one of those two whole words is a
+// setting the judge does not read exactly: odd says so, and the fast-forward
+// is declined rather than made without a check the person's merge would make.
+func ffVerifies(root, branch string) (verify bool, odd string, err error) {
 	out, none, err := gitutil.RunCappedExitOneAsStored(root, ffSmallRead, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
 	if err != nil {
-		return false, fmt.Errorf("reading the default branch's merge options: %w", err)
+		return false, "", fmt.Errorf("reading the default branch's merge options: %w", err)
 	}
-	verify := false
-	if !none {
-		for _, w := range strings.Fields(string(out)) {
-			switch strings.Trim(w, `"'`) {
-			case "--verify-signatures":
-				verify = true
-			case "--no-verify-signatures":
-				verify = false
-			}
+	if none {
+		return false, "", nil
+	}
+	for _, w := range strings.Fields(string(out)) {
+		switch w = strings.Trim(w, `"'`); {
+		case w == "--verify-signatures":
+			verify = true
+		case w == "--no-verify-signatures":
+			verify = false
+		case strings.HasPrefix(w, "--verify"), strings.HasPrefix(w, "--no-verify"):
+			return false, "the default branch's mergeOptions hold a --verify or --no-verify option the drive does not read exactly", nil
 		}
 	}
-	return verify, nil
+	return verify, "", nil
 }
 
 // ffUnmerged reports whether a status entry's columns are an unmerged pair.
