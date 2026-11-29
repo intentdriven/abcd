@@ -29,6 +29,8 @@ package loop
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +38,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -270,8 +273,10 @@ func (n handBackNote) invalid(name string) string {
 
 // readHandBackNotes reads the store of repoRoot's notes: the notes it takes,
 // sorted by issue, and one line for each it left, and for a store it could not
-// read, saying why; nothing is changed. A store not made yet holds none, and
-// a repository with no commit yet has none to make.
+// read, saying why. A store not made yet holds none, and a repository with no
+// commit yet has none to make. The one change it makes is to prune a removal's
+// claim older than handBackNoteClaimAge; a younger one, and a write's
+// temporary file, it passes over without naming.
 func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
 	s, err := handBackStoreOf(repoRoot)
 	if errors.Is(err, errNoRootCommit) {
@@ -305,6 +310,12 @@ func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
 	for _, e := range entries {
 		name := e.Name()
 		if strings.HasPrefix(name, handBackNoteTmpPrefix) {
+			continue
+		}
+		if at, ok := handBackNoteClaimedAt(name); ok {
+			if time.Since(at) > handBackNoteClaimAge {
+				_ = root.Remove(name)
+			}
 			continue
 		}
 		n, why := readHandBackNote(root, s, name)
@@ -375,11 +386,70 @@ func readHandBackNote(root *os.Root, s handBackStore, name string) (handBackNote
 	return n, ""
 }
 
+// handBackNoteClaimInfix joins a note's name and the claim a removal takes it
+// under: <issue>.json.taking-<unix seconds>-<hex>. A claim's name does not end
+// in handBackNoteSuffix, so it is never read as a note, and the listing passes
+// over one without naming it (handBackNoteClaimedAt).
+const handBackNoteClaimInfix = ".taking-"
+
+// handBackNoteClaimAge is how long a claim may stand before a listing of the
+// store prunes it. A removal holds its claim for one bounded read, so a claim
+// that old was left by a removal that never finished, a crash mid-take, and
+// holds a note that the removal had already taken or a later drive would have
+// replaced.
+const handBackNoteClaimAge = time.Hour
+
+// handBackNoteClaimRand is the hex digits of a claim's random part.
+const handBackNoteClaimRand = 16
+
+// handBackNoteClaim is a fresh claim's name for the note name, claimed at.
+func handBackNoteClaim(name string, at time.Time) (string, error) {
+	var b [handBackNoteClaimRand / 2]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return name + handBackNoteClaimInfix + strconv.FormatInt(at.Unix(), 10) + "-" + hex.EncodeToString(b[:]), nil
+}
+
+// handBackNoteClaimedAt is when the store entry name was claimed, and whether
+// it is a claim's name at all: a note's name, the infix, the unix seconds, a
+// dash and handBackNoteClaimRand lower-case hex digits.
+func handBackNoteClaimedAt(name string) (time.Time, bool) {
+	note, rest, ok := strings.Cut(name, handBackNoteSuffix+handBackNoteClaimInfix)
+	if !ok || !validIssueKey(note) {
+		return time.Time{}, false
+	}
+	secs, rnd, ok := strings.Cut(rest, "-")
+	if !ok || len(rnd) != handBackNoteClaimRand || strings.Trim(rnd, "0123456789abcdef") != "" ||
+		secs == "" || strings.Trim(secs, "0123456789") != "" {
+		return time.Time{}, false
+	}
+	n, err := strconv.ParseInt(secs, 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(n, 0), true
+}
+
+// handBackNoteRemoving, when set, is called by removeHandBackNote once it has
+// proved the file it holds is n's and before it removes it: the window in
+// which another drive may rename a later note in. A test seam; nil otherwise.
+var handBackNoteRemoving func()
+
 // removeHandBackNote removes n's file from the store of repoRoot's notes only
-// when it is read again, whole and as a note may be read, and holds exactly the
-// bytes n was read from. A file already gone is nil. Anything else keeps the
-// file and returns why: a later hand-back's note written since, or an entry
-// that can no longer be read as a note, is never removed unjudged.
+// when it holds exactly the bytes n was read from, read whole and as a note
+// may be read. A file already gone is nil. Anything else keeps the file and
+// returns why: a later hand-back's note written since, or an entry that can no
+// longer be read as a note, is never removed unjudged.
+//
+// Two worktrees of one repository share the store, so a drive in one may
+// rename a later note into the name at any moment. The removal therefore
+// first claims the file, renaming it to a name of its own in the same
+// directory (handBackNoteClaim), and judges and removes the claim: a note
+// renamed in after the claim lands at the free name and stands. A claim that
+// holds other bytes is put back only while the name is free (putBackNoteClaim);
+// a name already taken holds a still later note, which would have replaced the
+// claimed one anyway.
 func removeHandBackNote(repoRoot string, n handBackNote) error {
 	if !validIssueKey(n.Issue) {
 		return fmt.Errorf("a hand-back note names an issue by its id, and %s is not one", termsafe.DescribeRefused(n.Issue))
@@ -394,16 +464,73 @@ func removeHandBackNote(repoRoot string, n handBackNote) error {
 	}
 	defer root.Close()
 	name := n.Issue + handBackNoteSuffix
-	now, refusal, rerr := fsutil.ReadHomeDeclarationDenyingIn(root, s.home, s.rel+"/"+name, maxHandBackNoteBytes, 0)
+	fi, err := root.Lstat(name)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	case err != nil || !fi.Mode().IsRegular():
+		return errors.New("it could not be read again to prove it unchanged, so it is kept")
+	}
+	claimed, err := handBackNoteClaim(name, time.Now())
+	if err != nil {
+		return err
+	}
+	if err := root.Rename(name, claimed); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	held, refusal, rerr := fsutil.ReadHomeDeclarationDenyingIn(root, s.home, s.rel+"/"+claimed, maxHandBackNoteBytes, 0)
 	switch {
 	case refusal == fsutil.DeclarationAbsent && errors.Is(rerr, os.ErrNotExist):
 		return nil
 	case refusal != fsutil.DeclarationOK:
-		return errors.New("it could not be read again to prove it unchanged, so it is kept")
-	case !bytes.Equal(now, n.raw):
-		return errors.New("it changed since it was read, a later hand-back's note, so it is kept")
+		return keptNoteClaim(root, claimed, name, "it could not be read again to prove it unchanged, so it is kept")
+	case !bytes.Equal(held, n.raw):
+		return keptNoteClaim(root, claimed, name, "it changed since it was read, a later hand-back's note, so it is kept")
 	}
-	if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if handBackNoteRemoving != nil {
+		handBackNoteRemoving()
+	}
+	if err := root.Remove(claimed); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// keptNoteClaim puts the claim back as name (putBackNoteClaim) and returns
+// why the note is kept, with what the put-back could not do.
+func keptNoteClaim(root *os.Root, claimed, name, why string) error {
+	if err := putBackNoteClaim(root, claimed, name); err != nil {
+		return fmt.Errorf("%s, though it could not be put back under its name: %s", why, fsutil.RedactHome(err.Error()))
+	}
+	return errors.New(why)
+}
+
+// putBackNoteClaim returns the file claimed to name without ever replacing
+// what name holds: a hard link of the claim at name, which fails when name
+// exists, then the claim's removal. A name taken since the claim holds a later
+// note than the claim does, so the claim is removed and that note stands.
+// Where a hard link cannot be made at all, the claim is renamed back only once
+// name is seen free; the moment between the look and the rename is the one
+// window left, on a filesystem without hard links.
+func putBackNoteClaim(root *os.Root, claimed, name string) error {
+	err := root.Link(claimed, name)
+	switch {
+	case err == nil, errors.Is(err, os.ErrExist):
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	default:
+		if _, lerr := root.Lstat(name); !errors.Is(lerr, os.ErrNotExist) {
+			if lerr != nil {
+				return lerr
+			}
+			break
+		}
+		return root.Rename(claimed, name)
+	}
+	if err := root.Remove(claimed); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil

@@ -1219,12 +1219,12 @@ or another kind is left where it is and named on stderr by `abcd drain`
 without `--drive`, a refused move's included, and nothing is written for it. A
 take-in that fails is said in `next` and never refuses the move, and a move
 refused after its take-in names what it took in. The store is shared by every
-checkout and worktree of the repository, and no lock covers two of them: a
-drive in one that hands the same issue back again just as a drain in another
-takes its earlier note in, or clears it (as every planning move does, a
-drive's included), can have the later note removed unread, so that
-issue's promotion or marker is not made here, while its hand-back still stands
-on origin.
+checkout and worktree of the repository, so a note is removed by first renaming
+it to a claim of its own in the same folder, and only a claim holding the bytes
+that were read is removed: a drive in one worktree that hands the same issue
+back again just as a drain in another takes its earlier note in, or clears it,
+keeps its later note. A claim left by a removal that never finished is never
+read as a note, and the next listing of the store removes it after an hour.
 
 ### The run's payload
 
