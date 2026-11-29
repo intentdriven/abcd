@@ -195,6 +195,10 @@ type tableSpec struct {
 	Elements      map[ElementKey]entrySpec
 	DetailOrder   *[]string
 	Thresholds    map[string]int
+
+	// refusedDetailOrder marks a detail_order the text check refused, which
+	// overlay resets to the bundled order as it does a refused words field.
+	refusedDetailOrder bool
 }
 
 //go:embed defaults/table.json
@@ -208,7 +212,7 @@ func mustBundledTable() (*Table, tableSpec) {
 	if err != nil {
 		panic("statusline: the bundled table is malformed: " + err.Error())
 	}
-	if refused := checkSpecText(spec, "the bundled table"); len(refused) > 0 {
+	if refused := checkSpecText(&spec, "the bundled table"); len(refused) > 0 {
 		panic("statusline: the bundled table fails its own text check: " + strings.Join(refused, "; "))
 	}
 	t, err := resolveBundled(spec)
@@ -439,10 +443,10 @@ func checkTableText(s string) string {
 }
 
 // checkSpecText applies checkTableText to every words and stages string of a
-// spec, removes each refused field from it and marks it refused, so overlay
-// renders the bundled value there, and returns one note per refusal, naming
-// origin and the key, never the bytes.
-func checkSpecText(spec tableSpec, origin string) []string {
+// spec and to its detail_order, removes each refused field from it and marks
+// it refused, so overlay renders the bundled value there, and returns one
+// note per refusal, naming origin and the key, never the bytes.
+func checkSpecText(spec *tableSpec, origin string) []string {
 	var notes []string
 	refuse := func(key, why string) {
 		notes = append(notes, "statusline: REFUSED "+TableNamespace+"."+key+" in "+origin+" — "+why+"; the bundled value renders")
@@ -485,6 +489,7 @@ func checkSpecText(spec tableSpec, origin string) []string {
 			if why := checkTableText(s); why != "" {
 				refuse("detail_order", why)
 				spec.DetailOrder = nil
+				spec.refusedDetailOrder = true
 				break
 			}
 		}
@@ -704,7 +709,7 @@ func readLayer(ctx context.Context, r layered.Roots, origin string) (*layerSpec,
 		if err != nil {
 			return nil, refused(err)
 		}
-		notes := checkSpecText(spec, origin)
+		notes := checkSpecText(&spec, origin)
 		if err := checkStages(spec); err != nil {
 			return nil, append(notes, refused(err)...)
 		}
@@ -739,8 +744,11 @@ func overlay(base *Table, layers []layerSpec) *Table {
 	}
 	th := map[string]int{}
 	for _, l := range layers {
-		if l.spec.DetailOrder != nil {
+		switch {
+		case l.spec.DetailOrder != nil:
 			t.DetailOrder = append([]string(nil), *l.spec.DetailOrder...)
+		case l.spec.refusedDetailOrder:
+			t.DetailOrder = base.DetailOrder
 		}
 		for k, v := range l.spec.Thresholds {
 			th[k] = v

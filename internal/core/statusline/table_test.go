@@ -566,3 +566,35 @@ func TestALineSeparatorInALayerIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestARefusedDetailOrderDropsThatFieldAlone: a detail_order carrying a
+// string the text check refuses is left out alone, as a refused words or
+// stages string is (dcn recorded with this test): the note says the bundled
+// value renders, the layer's other fields still apply, and a lower layer's
+// valid order does not show through.
+func TestARefusedDetailOrderDropsThatFieldAlone(t *testing.T) {
+	bundledDetail := bundledTable().DetailOrder
+	hostileOrder := append([]string{"lines\x1b[2A"}, bundledDetail[1:]...)
+	reversed := make([]string, len(bundledDetail))
+	for i, s := range bundledDetail {
+		reversed[len(bundledDetail)-1-i] = s
+	}
+	machine := statuslineDoc(t, map[string]any{"detail_order": reversed})
+	repo := statuslineDoc(t, map[string]any{
+		"detail_order": hostileOrder,
+		"elements":     map[string]any{"checkout": map[string]any{"visible": false}},
+	})
+	root, home := tableLayers(t, machine, repo)
+	tab, notes := loadTable(context.Background(), root, home)
+	if len(notes) != 1 || !strings.Contains(notes[0], "REFUSED statusline.detail_order in "+repoOrigin) ||
+		!strings.Contains(notes[0], "the bundled value renders") {
+		t.Fatalf("notes = %q, want one refusing detail_order alone", notes)
+	}
+	assertNoHostileByte(t, notes[0])
+	if !reflect.DeepEqual(tab.DetailOrder, bundledDetail) {
+		t.Errorf("detail_order = %q, want the bundled %q", tab.DetailOrder, bundledDetail)
+	}
+	if tab.Cell(KeyCheckout, ViewFacilitatorHuman).Visible {
+		t.Error("the layer's visible: false was lost with its refused detail_order")
+	}
+}
