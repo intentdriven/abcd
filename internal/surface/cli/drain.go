@@ -127,8 +127,11 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"session or an earlier release), the drive says \"began drain\n" +
 			"<n> of this drive\" and begins the next itself, taking the ended drain's skip list as\n" +
 			"its state left it and copying that state under .abcd/.work.local/run/drains/ (the\n" +
-			"newest twenty are kept); a --max below zero is refused before the question. It ends at\n" +
-			"its own cap, when nothing is eligible, on a stop,\n" +
+			"newest twenty are kept); a --max below zero is refused before the question. A drain\n" +
+			"that finds nothing eligible does not end a drive with an end time: it says \"nothing\n" +
+			"is eligible; looking again at <time>\", waits fifteen minutes and begins a drain that\n" +
+			"reads origin afresh, reading waiting, never stalled; a drive with no end time, and a\n" +
+			"drain a session steps, still stop as empty. It ends at its own cap, on a stop,\n" +
 			"or at its end time. With no --until that is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
@@ -330,7 +333,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"a drain when none is in progress) and every move that takes up the eligible issues\n" +
 			"passes it over before anything is pushed or asked, named in passed with check \"skipped\" and the reason. --skip may be\n" +
 			"given more than once, all with the one --reason; --unskip takes an entry off. The\n" +
-			"list clears when the drain ends.\n\n" +
+			"list clears when the drain ends, except that a drive carries it into each next drain\n" +
+			"it begins, and it clears when the drive ends.\n\n" +
 			"While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a\n" +
 			"session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,\n" +
 			"naming what abcd cannot check and addressed to the person; it never refuses and the exit code does not\n" +
@@ -437,7 +441,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, an empty ledger or a stop")
+	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
 	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")

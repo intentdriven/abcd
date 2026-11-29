@@ -407,8 +407,8 @@ step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes
 (`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
 the next move begins a drain that reads origin afresh and takes the ended drain's skip list
 (`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). The wait's state reads
-`waiting` on "an empty queue" with its `Until` at the next look, a named end beside the
-three of `driveWait`, so it never reads `stalled`. A drain that found nothing takes no
+`waiting` on "an empty queue" with its `Until` at the next look, one of the four named
+ends `driveWait` lists, so it never reads `stalled`. A drain that found nothing takes no
 number and no copy under `run/drains/`; the "began drain" line after one that worked is
 said at the next lane or judgement (`sayBeganOwed`). An unbounded drive, and a drain a
 session steps, still stop as `empty`. The
@@ -1447,7 +1447,9 @@ target already on the list takes the new reason; an entry can be taken off
 again. The list is the drain's, not the ledger's: nothing is written onto the
 issue, and the list clears when the drain ends, so a hold for now never
 outlives the drain it was given to. A drain left with only held-back issues has
-nothing eligible to take and ends, clearing the list. A target that is neither
+nothing eligible to take and ends, clearing the list, unless a drive goes on past
+it, at the drain's own cap or, under an end time, on the empty ledger, when the next
+drain the drive begins takes the list (`drainGoesOn`). A target that is neither
 an issue id nor a clean repository-relative path, a hold without a reason or a
 reason without a hold, and a list past sixty-four entries are refused with
 nothing written.
