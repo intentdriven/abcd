@@ -103,10 +103,10 @@ func (a *applyCtx) offerStatusLine() {
 		return // declined: nothing written, nothing recorded
 	}
 	switches := make(map[statusline.ElementKey]bool)
-	for _, k := range statusline.Order() {
-		if k == statusline.KeyPresence {
-			continue // the badge is element one and is not switchable
-		}
+	// The parts the bundled table shows in at least one view, after the chip,
+	// which is not switchable. A key the table hides in every view is not
+	// asked: its answer would change nothing on the bundled row.
+	for _, k := range statusline.AskedKeys() {
 		ans := a.prompter.Prompt(elementPromptPrefix+string(k), []string{"on", "off"}, "on")
 		// Default on: EOF, a bare Enter and anything that is not the word "off"
 		// keep the element, so a run that says nothing loses nothing.

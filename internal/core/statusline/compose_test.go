@@ -65,6 +65,17 @@ func seedRecord(t *testing.T, root string) {
 	}
 }
 
+// showByRepo shows the given elements, hidden on the bundled row, through
+// the repository's config.json at root.
+func showByRepo(t *testing.T, root string, keys ...ElementKey) {
+	t.Helper()
+	els := map[string]any{}
+	for _, k := range keys {
+		els[string(k)] = map[string]any{"visible": true}
+	}
+	writeRepoConfig(t, root, statuslineDoc(t, map[string]any{"elements": els}))
+}
+
 func plainOf(t *testing.T, row Row, k ElementKey) string {
 	t.Helper()
 	el, ok := row.Element(k)
@@ -81,6 +92,7 @@ func plainOf(t *testing.T, row Row, k ElementKey) string {
 func TestComposeReadsTheThreeInputs(t *testing.T) {
 	root := composeRepo(t)
 	seedRecord(t, root)
+	showByRepo(t, root, KeyIntents, KeyIssues)
 	if err := mode.SetAt(root, mode.ProductThinker); err != nil {
 		t.Fatal(err)
 	}
@@ -98,13 +110,10 @@ func TestComposeReadsTheThreeInputs(t *testing.T) {
 	if res.Row.Elements[0].Key != KeyPresence || res.Row.Elements[0].Plain != "waiting on the product thinker" {
 		t.Errorf("the badge is not element one: %+v", res.Row.Elements[0])
 	}
-	if got := plainOf(t, res.Row, KeyRepo); got != filepath.Base(root) {
-		t.Errorf("repo = %q, want %q", got, filepath.Base(root))
+	if got := plainOf(t, res.Row, KeyCheckout); got != filepath.Base(root)+":main" {
+		t.Errorf("checkout = %q, want %q", got, filepath.Base(root)+":main")
 	}
-	if got := plainOf(t, res.Row, KeyBranch); got != "main" {
-		t.Errorf("branch = %q, want main", got)
-	}
-	if got := plainOf(t, res.Row, KeyModel); got != "Opus" {
+	if got := plainOf(t, res.Row, KeyModel); got != "Opus[high]" {
 		t.Errorf("model = %q", got)
 	}
 	if got := plainOf(t, res.Row, KeyIssues); got != "iss 1" {
@@ -123,6 +132,7 @@ func TestComposeReadsTheThreeInputs(t *testing.T) {
 // not rendered (the render's own rule for Counts).
 func TestComposeWithoutARecordDropsTheCounts(t *testing.T) {
 	root := composeRepo(t)
+	showByRepo(t, root, KeyIntents, KeyIssues)
 	set := Defaults()
 	res, err := ComposeContext(context.Background(), root, Payload{}, set)
 	if err != nil {
@@ -140,7 +150,7 @@ func TestComposeWithoutARecordDropsTheCounts(t *testing.T) {
 	if !set.Enabled(KeyIssues) || !set.Enabled(KeyIntents) {
 		t.Error("Compose switched the caller's own settings off")
 	}
-	want := "abcd-managed · " + filepath.Base(root) + " · main"
+	want := "abcd-managed " + filepath.Base(root) + ":main"
 	if res.Row.Plain() != want {
 		t.Errorf("Plain = %q, want %q", res.Row.Plain(), want)
 	}
@@ -165,8 +175,8 @@ func TestComposeRendersTheShortShaOnADetachedHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := plainOf(t, res.Row, KeyBranch); got != want {
-		t.Errorf("branch on a detached HEAD = %q, want the short sha %q", got, want)
+	if got := plainOf(t, res.Row, KeyCheckout); got != filepath.Base(root)+":"+want {
+		t.Errorf("checkout on a detached HEAD = %q, want the short sha %q after the repository", got, want)
 	}
 }
 
@@ -209,6 +219,7 @@ func TestComposeNotesAnUnreadableRecordAndKeepsTheRow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := composeRepo(t)
 			seedRecord(t, root)
+			showByRepo(t, root, KeyIntents, KeyIssues)
 			drafts := filepath.Join(root, ".abcd", "development", "intents", "drafts")
 			if err := os.RemoveAll(drafts); err != nil {
 				t.Fatal(err)
@@ -273,6 +284,7 @@ func TestComposeCountsAreFolderCounts(t *testing.T) {
 	lay(".abcd/development/intents/drafts/notes.md", "not an intent\n")
 	lay(".abcd/development/intents/planned/itd-3-c.md", "garbage\n")
 	lay(".abcd/development/intents/shipped/itd-4-d.md", "shipped, not counted\n")
+	showByRepo(t, root, KeyIntents, KeyIssues)
 
 	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
 	if err != nil {
@@ -286,5 +298,61 @@ func TestComposeCountsAreFolderCounts(t *testing.T) {
 	}
 	if len(res.Notes) != 0 {
 		t.Errorf("unexpected notes: %v", res.Notes)
+	}
+}
+
+// TestComposeReadsNoHiddenCount: the bundled row hides the two counts
+// (decision 40), so neither folder is read: an unreadable bucket gives no note
+// and no count renders.
+func TestComposeReadsNoHiddenCount(t *testing.T) {
+	root := composeRepo(t)
+	seedRecord(t, root)
+	drafts := filepath.Join(root, ".abcd", "development", "intents", "drafts")
+	if err := os.RemoveAll(drafts); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), drafts); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Notes) != 0 {
+		t.Errorf("notes = %v, want none: a hidden count is not read", res.Notes)
+	}
+	for _, k := range []ElementKey{KeyIntents, KeyIssues} {
+		if _, ok := res.Row.Element(k); ok {
+			t.Errorf("%s rendered on the bundled row: %q", k, res.Row.Plain())
+		}
+	}
+}
+
+// TestComposeReadsTheTablesLayers: a repository's config.json reaches the row
+// Compose draws, and a refused layer is named in a note.
+func TestComposeReadsTheTablesLayers(t *testing.T) {
+	root := composeRepo(t)
+	writeRepoConfig(t, root, elementsDoc(t, KeyContext, map[string]any{"words": map[string]any{"label": "cx"}}))
+	p, err := ParsePayload([]byte(fullPayloadJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := ComposeContext(context.Background(), root, p, Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plainOf(t, res.Row, KeyContext); got != "cx 8%" {
+		t.Errorf("context = %q, want the repository's label", got)
+	}
+	writeRepoConfig(t, root, `{"statusline": {"theme": "light"}}`)
+	res, err = ComposeContext(context.Background(), root, p, Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Notes) != 1 || !strings.Contains(res.Notes[0], ".abcd/config.json") || !strings.Contains(res.Notes[0], "theme") {
+		t.Errorf("notes = %v, want one refusing the theme in .abcd/config.json", res.Notes)
+	}
+	if got := plainOf(t, res.Row, KeyContext); got != "ctx 8%" {
+		t.Errorf("context = %q, want the bundled label once the layer is refused", got)
 	}
 }

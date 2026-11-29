@@ -58,7 +58,7 @@ func TestEveryInstallQuestionCarriesPlainLanguageHelp(t *testing.T) {
 	// would say nothing about the one it skipped. The oracle question is asked
 	// only once a second answer has an adapter (iss-2610031236155833); until
 	// then a first install records host-delegated without asking it.
-	wants := []string{"visibility", "docs_target", "scan_deep", emDashPromptKey, elementPromptPrefix + "repo"}
+	wants := []string{"visibility", "docs_target", "scan_deep", emDashPromptKey, elementPromptPrefix + "checkout"}
 	if oracleBackendAsked() {
 		wants = append(wants, "oracle_backend")
 	} else if _, asked := p.asked["oracle_backend"]; asked {

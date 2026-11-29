@@ -13,14 +13,17 @@ package statusline
 // arguments. The one file this package touches at all is the user-level
 // setting, behind Load, which is a separate call a front door makes once.
 //
-// TRUNCATION SAFETY COMES FROM ORDER ALONE. The harness hands the status
-// command no terminal width and runs it with no controlling terminal, so the
-// width is not merely unread but unknowable, and the right edge is what a
-// narrow host cuts first (iss-168, settled by demonstration 2026-08-29). This
-// package therefore implements no truncation of its own. It puts the badge
-// first and makes every later element optional, so cutting the row at any
-// point leaves the badge — the property ac-10 states and
-// TestEveryPrefixOfTheRowBeginsWithTheBadge checks directly, over every prefix.
+// TRUNCATION SAFETY COMES FROM ORDER. The badge (the chip) is first and every
+// later element is optional, so cutting the row at any point leaves the chip —
+// the property ac-10 states and TestEveryPrefixOfTheRowBeginsWithTheBadge
+// checks directly, over every prefix.
+//
+// THE ROW IS READ FROM THE TABLE (table.go): its order, its separator, and for
+// each element in the view being drawn whether it shows, its words and the
+// detail stages it carries. The bundled table draws the row the product
+// thinker approved on 2026-11-28 (spc-2611281205023617, decision 38); a table
+// that restores today's order, separator and keys draws today's row, so the
+// row is the engine's and the table's, not a fixture's.
 
 import (
 	"math"
@@ -28,63 +31,65 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/termsafe"
+	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
-// Separator sits between two elements. It is the same one-line separator the
-// rest of this codebase already uses for a run of short facts (capture's
-// reading positions, lifeboat's coverage line, the intent audit's rollup),
-// rather than a new one invented for this row.
-const Separator = " · "
+// Separator sits between two parts of the bundled row: one space, never
+// ` · ` (decision 38). The table carries it, and a Row joins with its own
+// table's.
+const Separator = " "
 
 // ElementKey names one element of the row. The keys are also the names the
-// per-element switches carry in the user-level setting, so a switch and the
-// thing it switches cannot drift apart.
+// per-element switches carry in the user-level setting and the entries carry
+// in the table, so a switch and the thing it switches cannot drift apart.
 type ElementKey string
 
 const (
 	KeyPresence ElementKey = "presence"
+	// KeySession is the session's name (itd-2610111707085098); the bundled
+	// table hides it (decision 40).
+	KeySession   ElementKey = "session"
+	KeyReviews   ElementKey = "reviews"
+	KeyWaiting   ElementKey = "waiting"
+	KeyBuilds    ElementKey = "builds"
+	KeyDecisions ElementKey = "decisions"
+	// KeyCheckout is the approved row's `repo:branch`, which honours the
+	// person's `repo` and `branch` switches as halves (dcn-2611281659321827).
+	KeyCheckout ElementKey = "checkout"
 	KeyRepo     ElementKey = "repo"
 	KeyBranch   ElementKey = "branch"
-	KeyModel    ElementKey = "model"
-	KeyContext  ElementKey = "context"
+	// KeyMerging names the repository's facilitator.mode, human and auto
+	// alike, and whose setting it is, or says it was not read
+	// (itd-2611252117557299). The bundled table hides it (decision 40).
+	KeyMerging ElementKey = "merging"
+	KeyPR      ElementKey = "pr"
+	KeyPRs     ElementKey = "prs"
+	KeyModel   ElementKey = "model"
+	KeyAgents  ElementKey = "agents"
+	KeyContext ElementKey = "context"
+	// KeyUsage is the approved row's usage part, which honours the person's
+	// `five_hour` and `seven_day` switches as its two windows.
+	KeyUsage    ElementKey = "usage"
 	KeyFiveHour ElementKey = "five_hour"
 	KeySevenDay ElementKey = "seven_day"
 	KeyIntents  ElementKey = "intents"
 	KeyIssues   ElementKey = "issues"
-	// KeyMerging names the repository's facilitator.mode, human and auto
-	// alike, and whose setting it is, or says it was not read
-	// (itd-2611252117557299). The key keeps its name, which a setting and a
-	// program may carry.
-	KeyMerging ElementKey = "merging"
-	// KeySession is the session's name (itd-2610111707085098). It is not in
-	// order and has no switch: it is the session's own name, shown whenever
-	// the harness supplies one, directly after the badge.
-	KeySession ElementKey = "session"
+	KeySpend    ElementKey = "spend"
 )
 
-// order is the fixed element order itd-200's commitments set: the badge, the
-// repository name, the branch, the model, the context percentage, the
-// five-hour and seven-day usage percentages, and the record's intent and issue
-// counts. The merging element (itd-2611252117557299) follows the branch: like
-// the two before it, it is a fact about the repository, and it sits left of
-// the payload elements so a narrow host cuts it after them.
-//
-// The badge is element one and is not switchable. Everything after it is.
-var order = []ElementKey{
-	KeyPresence,
-	KeyRepo,
-	KeyBranch,
-	KeyMerging,
-	KeyModel,
-	KeyContext,
-	KeyFiveHour,
-	KeySevenDay,
-	KeyIntents,
-	KeyIssues,
+// allKeys is every element key this binary knows. The bundled table's order
+// names each exactly once.
+var allKeys = []ElementKey{
+	KeyPresence, KeySession, KeyReviews, KeyWaiting, KeyBuilds, KeyDecisions,
+	KeyCheckout, KeyRepo, KeyBranch, KeyMerging, KeyPR, KeyPRs, KeyModel,
+	KeyAgents, KeyContext, KeyUsage, KeyFiveHour, KeySevenDay, KeyIntents,
+	KeyIssues, KeySpend,
 }
 
-// Order returns the fixed element order as a copy the caller may mutate.
-func Order() []ElementKey { return append([]ElementKey(nil), order...) }
+// Order returns the bundled table's element order as a copy the caller may
+// mutate: the approved row's parts, with each hidden element of decision 40
+// beside the part that replaces it.
+func Order() []ElementKey { return append([]ElementKey(nil), bundled.Order...) }
 
 // Element is one rendered slot of the row: what it is, how it looks with
 // colour, and how it reads without.
@@ -105,6 +110,8 @@ type Element struct {
 // that.
 type Row struct {
 	Elements []Element `json:"elements"`
+	// sep is the table's separator; "" joins with Separator.
+	sep string
 }
 
 // Empty reports whether the row carries nothing at all, which is what an
@@ -133,7 +140,11 @@ func (r Row) join(pick func(Element) string) string {
 	for _, el := range r.Elements {
 		parts = append(parts, pick(el))
 	}
-	return strings.Join(parts, Separator)
+	sep := r.sep
+	if sep == "" {
+		sep = Separator
+	}
+	return strings.Join(parts, sep)
 }
 
 // Repo is the repository half of the render's input: the two facts that come
@@ -162,47 +173,202 @@ type Input struct {
 	// Merging is the repository's facilitator.mode as the composition knows
 	// it; MergingUnasked renders no merging element.
 	Merging Merging `json:"merging"`
+	// Table is the resolved table the row is drawn from; nil draws the
+	// bundled table.
+	Table *Table `json:"-"`
+	// View is the table's column being drawn; "" draws the facilitator's
+	// working by hand, the one view step 1 of spc-2611281205023617 draws
+	// (the view follows the chip from its step 2).
+	View View `json:"-"`
+}
+
+// deEmphasis is the colour every bracket, the checkout and the pull request
+// render in, the same in both themes (decision 38).
+const deEmphasis = "#737880"
+
+// dim paints text in the de-emphasised colour, ending on the default
+// foreground (39) and nothing else, as the badge ends on its own two.
+func dim(text string) string {
+	c, err := parseColor(deEmphasis)
+	if err != nil {
+		return text
+	}
+	return "\x1b[" + c.sgr(38) + "m" + text + "\x1b[39m"
 }
 
 // renderRow composes the row.
 //
-// An element renders when it is switched on AND has something to say. The
-// second half is itd-200's absent-field rule: a payload field the harness did
-// not supply DROPS its element — no placeholder, no empty slot, and no
-// separator left where the element was, because the separator is placed
-// between the elements that survived rather than between the slots that might
-// have existed.
+// An element renders when the table shows it in the view, the person's
+// setting does not switch it off, AND it has something to say. The last half
+// is itd-200's absent-field rule: a payload field the harness did not supply
+// DROPS its element — no placeholder, no empty slot, and no separator left
+// where the element was, because the separator is placed between the elements
+// that survived rather than between the slots that might have existed.
 func renderRow(in Input, set Settings) Row {
 	if set.Disabled {
 		return Row{}
 	}
-	row := Row{Elements: make([]Element, 0, len(order))}
-	for _, k := range order {
+	t := in.Table
+	if t == nil {
+		t = bundled
+	}
+	v := in.View
+	if v == "" {
+		v = ViewFacilitatorHuman
+	}
+	row := Row{Elements: make([]Element, 0, len(t.Order)), sep: t.Separator}
+	for _, k := range t.Order {
 		if k == KeyPresence {
 			// The badge leads, and nothing abcd owns precedes it (ac-1). It is
 			// placed from inside the ordered walk rather than prepended
 			// afterwards, so its position is the SAME fact as every other
-			// element's: move it in `order` and it moves in the row.
+			// element's: move it in the order and it moves in the row.
 			row.Elements = append(row.Elements, renderBadge(in.State, set.Presence))
-			// The session's name follows the badge, so the row says which
-			// session it belongs to before anything else, and the badge
-			// still leads every prefix of the row (ac-1, ac-10). An absent
-			// name drops, as every payload element does (itd-200).
-			if name := in.Payload.SessionName; name != "" {
-				row.Elements = append(row.Elements, Element{Key: KeySession, Rendered: name, Plain: name})
-			}
 			continue
 		}
-		if !set.Enabled(k) {
+		if !Shown(t, set, k, v) {
 			continue
 		}
-		text := elementText(k, in)
-		if text == "" {
-			continue
+		if el, ok := renderElement(k, in, set, t, t.Cell(k, v)); ok {
+			row.Elements = append(row.Elements, el)
 		}
-		row.Elements = append(row.Elements, Element{Key: k, Rendered: text, Plain: text})
 	}
 	return row
+}
+
+// renderElement is one non-badge element, or false when it has nothing to say
+// and must drop. An element whose source has not shipped (the reviews, the
+// waiting age, the builds, the decisions count, the pull requests, the agents
+// and the spend) has nothing to say yet.
+func renderElement(k ElementKey, in Input, set Settings, t *Table, c Cell) (Element, bool) {
+	plain, rendered := "", ""
+	switch k {
+	case KeyCheckout:
+		plain = checkoutText(in.Repo, set, t.Thresholds.LabelCut)
+		rendered = dim(plain)
+	case KeyModel:
+		plain, rendered = modelText(in.Payload, c)
+	case KeyUsage:
+		plain = usageText(c.Words["label"], in.Payload, set)
+	default:
+		plain = elementText(k, in, c)
+	}
+	if plain == "" {
+		return Element{}, false
+	}
+	if rendered == "" {
+		rendered = plain
+	}
+	return Element{Key: k, Rendered: rendered, Plain: plain}, true
+}
+
+// SourceText is how every string a part takes from a source reaches it: the
+// runes termsafe.IsHidden reports removed first, then termsafe.Sanitize, then
+// trimmed (dcn-2611281727255637). Sanitize maps a hidden rune to '?', so
+// stripping first removes a zero-width or bidirectional rune from a branch
+// name instead of showing a '?' in it; an escape and a C1 control are masked
+// as Sanitize masks them. A cut runs after this, never before.
+func SourceText(s string) string {
+	stripped := strings.Map(func(r rune) rune {
+		if termsafe.IsHidden(r) {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(termsafe.Sanitize(stripped))
+}
+
+// checkoutText is the checkout part's text in the main checkout:
+// `repo:branch`, either half left out where the person's own `repo` or
+// `branch` switch is off (or its source said nothing), and "" with neither.
+// A label wider than cut columns is cut in the middle, after sanitising.
+func checkoutText(r Repo, set Settings, cut int) string {
+	name, branch := "", ""
+	if set.Enabled(KeyRepo) {
+		name = SourceText(r.Name)
+	}
+	if set.Enabled(KeyBranch) {
+		branch = SourceText(r.Branch)
+	}
+	label := name
+	switch {
+	case name != "" && branch != "":
+		label = name + ":" + branch
+	case branch != "":
+		label = branch
+	}
+	return middleCut(label, cut)
+}
+
+// middleCut cuts s to at most n display columns by taking runes out of its
+// middle and putting `…` in their place; s within n is returned whole.
+func middleCut(s string, n int) string {
+	if n <= 0 || textwidth.Columns(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	headBudget := n / 2
+	tailBudget := n - 1 - headBudget
+	head, cols := 0, 0
+	for head < len(r) {
+		w := textwidth.Columns(string(r[head]))
+		if cols+w > headBudget {
+			break
+		}
+		cols += w
+		head++
+	}
+	tail, cols := len(r), 0
+	for tail > head {
+		w := textwidth.Columns(string(r[tail-1]))
+		if cols+w > tailBudget {
+			break
+		}
+		cols += w
+		tail--
+	}
+	return string(r[:head]) + "…" + string(r[tail:])
+}
+
+// modelText is the model part: the name, ` fast` where the payload says so
+// and the cell carries the fast stage, and the effort in a de-emphasised
+// bracket where the cell carries the effort stage (`Opus 5.5 fast[high]`).
+func modelText(p Payload, c Cell) (plain, rendered string) {
+	name := strings.TrimSpace(p.Model)
+	if name == "" {
+		return "", ""
+	}
+	plain, rendered = name, name
+	if p.Fast && c.HasStage("fast") && c.Words["fast"] != "" {
+		plain += " " + c.Words["fast"]
+		rendered += " " + c.Words["fast"]
+	}
+	if p.Effort != "" && c.HasStage("effort") {
+		plain += "[" + p.Effort + "]"
+		rendered += dim("[" + p.Effort + "]")
+	}
+	return plain, rendered
+}
+
+// usageText is the usage part in this step's percentage form, `use 24%/41%`,
+// the five-hour window first; a window the payload did not supply, or whose
+// switch the person turned off, is left out, and "" with neither.
+func usageText(label string, p Payload, set Settings) string {
+	var parts []string
+	if set.Enabled(KeyFiveHour) {
+		if s := pct(p.FiveHourPct); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	if set.Enabled(KeySevenDay) {
+		if s := pct(p.SevenDayPct); s != "" {
+			parts = append(parts, s)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return label + " " + strings.Join(parts, "/")
 }
 
 // MergingLabel opens the merging element, and MergingUnread is the whole of it
@@ -247,34 +413,44 @@ func mergingText(m Merging) string {
 	return termsafe.Sanitize(MergingLabel + " " + string(m.State) + " (" + strings.TrimPrefix(in, ", ") + ")")
 }
 
-// elementText is the plain text of one non-badge element, or "" when the
-// element has nothing to say and must drop.
-func elementText(k ElementKey, in Input) string {
+// elementText is the plain text of an element whose two forms are the same,
+// or "" when the element has nothing to say and must drop.
+func elementText(k ElementKey, in Input, c Cell) string {
 	switch k {
+	case KeySession:
+		return in.Payload.SessionName
 	case KeyRepo:
-		return termsafe.Sanitize(strings.TrimSpace(in.Repo.Name))
+		return SourceText(in.Repo.Name)
 	case KeyBranch:
-		return termsafe.Sanitize(strings.TrimSpace(in.Repo.Branch))
+		return SourceText(in.Repo.Branch)
 	case KeyMerging:
 		return mergingText(in.Merging)
-	case KeyModel:
-		return strings.TrimSpace(in.Payload.Model)
 	case KeyContext:
-		return percent("ctx", in.Payload.ContextPct)
+		return percent(c.Words["label"], in.Payload.ContextPct)
 	case KeyFiveHour:
-		return percent("5h", in.Payload.FiveHourPct)
+		return percent(c.Words["label"], in.Payload.FiveHourPct)
 	case KeySevenDay:
-		return percent("7d", in.Payload.SevenDayPct)
+		return percent(c.Words["label"], in.Payload.SevenDayPct)
 	case KeyIntents:
-		return "itd " + strconv.Itoa(in.Counts.Intents)
+		return c.Words["label"] + " " + strconv.Itoa(in.Counts.Intents)
 	case KeyIssues:
-		return "iss " + strconv.Itoa(in.Counts.Issues)
+		return c.Words["label"] + " " + strconv.Itoa(in.Counts.Issues)
 	}
 	return ""
 }
 
 // percent renders a usage figure as a whole percent behind its label, or ""
 // when the harness did not supply it.
+func percent(label string, v *float64) string {
+	s := pct(v)
+	if s == "" {
+		return ""
+	}
+	return label + " " + s
+}
+
+// pct renders a usage figure as a whole percent, or "" when the harness did
+// not supply it or supplied one abcd does not understand.
 //
 // It rounds rather than truncating, because a 99.6% context window reported as
 // 99% is the one reading that matters being wrong in the reassuring direction.
@@ -284,18 +460,18 @@ func elementText(k ElementKey, in Input) string {
 // It DOES drop an implausible one. A percentage above maxPercent is a
 // payload abcd does not understand, and rendering it verbatim would let one
 // field decide the width of the whole row — 1e300 formats to three hundred
-// digits, which pushes every later element off a line this package is
-// forbidden to truncate. A NEGATIVE percentage is a payload abcd does not
-// understand either: no usage window can be less than empty, so "-7%" is not
-// a reading, and negative zero — which a float carries and would render as
-// "-0%" — is dropped with it by testing the sign bit rather than the value.
-// Dropping either is the same answer an absent field gets, and for the same
-// reason: the row says nothing rather than something wrong.
-func percent(label string, v *float64) string {
+// digits, which pushes every later element off the line. A NEGATIVE
+// percentage is a payload abcd does not understand either: no usage window
+// can be less than empty, so "-7%" is not a reading, and negative zero —
+// which a float carries and would render as "-0%" — is dropped with it by
+// testing the sign bit rather than the value. Dropping either is the same
+// answer an absent field gets, and for the same reason: the row says nothing
+// rather than something wrong.
+func pct(v *float64) string {
 	if v == nil || math.IsNaN(*v) || math.Signbit(*v) || *v > maxPercent {
 		return ""
 	}
-	return label + " " + strconv.FormatFloat(math.Round(*v), 'f', -1, 64) + "%"
+	return strconv.FormatFloat(math.Round(*v), 'f', -1, 64) + "%"
 }
 
 // maxPercent bounds a rendered percentage. It is far above any figure the
