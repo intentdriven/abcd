@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
@@ -349,5 +351,120 @@ func TestChecklistAddRefusesATrackedChecklist(t *testing.T) {
 	}
 	if after, err := os.ReadFile(p); err != nil || !bytes.Equal(after, before) {
 		t.Errorf("the refused add changed the tracked file: %v", err)
+	}
+}
+
+// TestChecklistAddRecordsOwnerRefs: --owner-ref names the work an item is
+// about, repeatable, in the order given, a repeat collapsed, through the same
+// checked write as every other field (iss-2611281550014412).
+func TestChecklistAddRecordsOwnerRefs(t *testing.T) {
+	root := checklistCheckout(t)
+	got := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "Land the parser fix",
+		"--owner-ref", "branch:fix/parser", "--owner-ref", "pr:42",
+		"--owner-ref", "iss-2611100900000001", "--owner-ref", "branch:fix/parser", "--json"))
+	want := []string{"branch:fix/parser", "pr:42", "iss-2611100900000001"}
+	if strings.Join(got.Item.OwnerRefs, " ") != strings.Join(want, " ") {
+		t.Errorf("owner_refs = %q, want %q", got.Item.OwnerRefs, want)
+	}
+	if c := onDisk(t, root); len(c.Items) != 1 || strings.Join(c.Items[0].OwnerRefs, " ") != strings.Join(want, " ") {
+		t.Errorf("items on disk = %+v", c.Items)
+	}
+	if out := mustChecklist(t, "show", got.ID); !strings.Contains(out, "about: branch:fix/parser, pr:42, iss-2611100900000001") {
+		t.Errorf("show does not list the refs:\n%s", out)
+	}
+}
+
+// TestChecklistSetChangesOwnerRefsWithoutAState: set takes --owner-ref, which
+// appends with a repeat collapsed, and --clear-owner-refs, which empties the
+// list first, so the two together replace it; neither needs --state, and the
+// state stays as it was unless --state is given too.
+func TestChecklistSetChangesOwnerRefsWithoutAState(t *testing.T) {
+	root := checklistCheckout(t)
+	id := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "Build the verbs", "--waits-on", "pr:7", "--json")).ID
+
+	refs := func(args ...string) checklist.Item {
+		t.Helper()
+		return decodeJSON[checklistItemOutput](t, mustChecklist(t, append(append([]string{"set", id}, args...), "--json")...)).Item
+	}
+	if it := refs("--owner-ref", "branch:feat/a"); it.State != checklist.Waiting || strings.Join(it.OwnerRefs, " ") != "branch:feat/a" {
+		t.Errorf("set --owner-ref = %+v, want the ref added and the state kept", it)
+	}
+	if it := refs("--owner-ref", "branch:feat/a", "--owner-ref", "pr:9"); strings.Join(it.OwnerRefs, " ") != "branch:feat/a pr:9" {
+		t.Errorf("a second set = %q, want the new ref appended and the repeat collapsed", it.OwnerRefs)
+	}
+	if it := refs("--clear-owner-refs", "--owner-ref", "iss-2611100900000001"); strings.Join(it.OwnerRefs, " ") != "iss-2611100900000001" {
+		t.Errorf("--clear-owner-refs with --owner-ref = %q, want the list replaced", it.OwnerRefs)
+	}
+	if it := refs("--state", "done", "--owner-ref", "pr:9"); it.State != checklist.Done || strings.Join(it.OwnerRefs, " ") != "iss-2611100900000001 pr:9" {
+		t.Errorf("--state with --owner-ref = %+v, want both changed", it)
+	}
+	if it := refs("--clear-owner-refs"); len(it.OwnerRefs) != 0 || it.State != checklist.Done {
+		t.Errorf("--clear-owner-refs = %+v, want no refs and the state kept", it)
+	}
+	if c := onDisk(t, root); len(c.Items) != 1 || len(c.Items[0].OwnerRefs) != 0 {
+		t.Errorf("items on disk = %+v", c.Items)
+	}
+}
+
+// TestChecklistOwnerRefRefusalsNameTheFieldNotTheValue: a ref the owner_refs
+// rule refuses is refused by the write's own validation, exit 2, naming the
+// field and never the value, and leaves the file as it was.
+func TestChecklistOwnerRefRefusalsNameTheFieldNotTheValue(t *testing.T) {
+	root := checklistCheckout(t)
+	id := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "Build the verbs", "--owner-ref", "pr:1", "--json")).ID
+	before, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(checklist.FileRelPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const marker = "zq-unrepeated-value"
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"add bad ref", []string{"add", "Wait", "--owner-ref", marker}, "owner_refs[0]"},
+		{"add bad branch", []string{"add", "Wait", "--owner-ref", "pr:2", "--owner-ref", "branch:" + marker + "..x"}, "owner_refs[1]"},
+		{"set bad ref", []string{"set", id, "--owner-ref", marker}, "owner_refs[1]"},
+		{"set nothing to change", []string{"set", id}, "--owner-ref"},
+		{"set unknown state with a ref", []string{"set", id, "--state", marker, "--owner-ref", "pr:3"}, "state"},
+	} {
+		out, errOut, code := runChecklist(t, append(tc.args, "--json")...)
+		if code != 2 {
+			t.Errorf("%s: exit %d, want 2\n%s%s", tc.name, code, out, errOut)
+		}
+		if strings.Contains(out+errOut, marker) {
+			t.Errorf("%s: the refusal repeats the value:\n%s%s", tc.name, out, errOut)
+		}
+		if !strings.Contains(out+errOut, tc.want) {
+			t.Errorf("%s: the refusal does not name %q:\n%s%s", tc.name, tc.want, out, errOut)
+		}
+	}
+	after, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(checklist.FileRelPath)))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Errorf("a refused write changed the file (%v)", err)
+	}
+}
+
+// TestChecklistOwnerRefClearsTheStopHooksBehindNote: the stop check's note
+// that the list is behind names --owner-ref, and naming the branch through it
+// is what clears the note: while away, a stop over an unlisted branch blocks,
+// and once `checklist add --owner-ref` names the branch a new session's stop
+// goes unblocked (iss-2611040554222004's test).
+func TestChecklistOwnerRefClearsTheStopHooksBehindNote(t *testing.T) {
+	root := awayCheckout(t)
+	t.Setenv(hostSessionIDEnv, testSessionID)
+	pinStopClock(t, stopTestNow, time.UTC)
+	owed := autonomy.Owed{Owned: []autonomy.OwnedRef{{Ref: "branch:feat/unlisted"}}}
+	fakeOwed(t, &owed)
+	setAwayAt(t, root, stopTestNow, false)
+
+	out, so, _ := runStop(t, stopHookPayload(t, "s1", root, false, "Done.", "*/30 * * * *"))
+	if out.Decision != "block" || !strings.Contains(out.Reason, "checklist is behind") || !strings.Contains(out.Reason, "--owner-ref") {
+		t.Fatalf("away, the checklist behind: want a block naming --owner-ref, got %s", so)
+	}
+
+	mustChecklist(t, "add", "Ship the feature", "--owner-ref", "branch:feat/unlisted")
+	if out, so, _ := runStop(t, stopHookPayload(t, "s2", root, false, "Done.", "*/30 * * * *")); out.Decision != "" || strings.Contains(so, "checklist is behind") {
+		t.Fatalf("the checklist names the branch: the stop must not be blocked for it, got %s", so)
 	}
 }

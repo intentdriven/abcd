@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -678,6 +679,26 @@ func TestAReturnTheLoopCannotReadAVerdictFromIsRefused(t *testing.T) {
 			r := mustRefusal(t, err)
 			if r.Stage != "receipt" || !strings.Contains(r.Reason, tc.reason) {
 				t.Fatalf("want a receipt refusal naming %q: %+v", tc.reason, r)
+			}
+			if tc.role == RoleAuditor {
+				// An audit with no verdict the loop can read is named in the
+				// run's record, and moves nothing else (itd-50, criterion 5).
+				var was, now State
+				if err := json.Unmarshal(before, &was); err != nil {
+					t.Fatal(err)
+				}
+				now, _ = ReadState(repo.Root(), id)
+				added := now.Record[len(was.Record):]
+				if len(added) != 1 || added[0].Stage != StageAuditInconclusive {
+					t.Fatalf("an unreadable audit adds one line to the record, naming it: %+v", added)
+				}
+				now.Record, now.UpdatedAt = was.Record, was.UpdatedAt
+				a, _ := json.Marshal(was)
+				b, _ := json.Marshal(now)
+				if !bytes.Equal(a, b) {
+					t.Fatal("a refused audit moves nothing but the record's line")
+				}
+				return
 			}
 			if string(before) != string(stateBytes(t, repo.Root(), id)) {
 				t.Fatal("a refused return moves nothing")

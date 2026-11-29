@@ -35,6 +35,14 @@ package runner
 //     provider allowlist.
 //   - runner.fallback_host names the enabled runner that runs a role when abcd
 //     runs with no host session (the intent's Decision 2).
+//   - runner.local_servers names, by the <provider>/<model> route a local
+//     matrix cell runs on, the command that serves that model on this machine
+//     (spc-2610161949559050 step 12): an absolute program and its arguments,
+//     which abcd starts as the one local inference server a launch serves the
+//     cell from. The route's provider is a block whose base URL is on this
+//     machine and lists the model; the command is checked when it is read. It
+//     is a command abcd executes, so only the machine layer names it, as it
+//     names everything else in this namespace.
 //
 // The runner namespace is the machine's alone: which harness abcd starts, and
 // on whose credential it runs, is the person's own machine's to say, as a
@@ -50,13 +58,17 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -74,6 +86,8 @@ const (
 	retentionCountKey = "retention_count"
 	modelKey          = "model"
 	timeoutKey        = "timeout"
+	localServersKey   = "local_servers"
+	localCommandKey   = "command"
 )
 
 // roleImplementer is the loop's implementer and roleDrainJudge the drain's
@@ -130,7 +144,9 @@ type Config struct {
 	// model.
 	flagModels map[string]string
 	fallback   string
-	api        *oracle.APIConfig
+	// localServers is the machine's runner.local_servers, by model route.
+	localServers map[string]LocalServer
+	api          *oracle.APIConfig
 	// ledger is the launch ledger under the home this configuration was read
 	// from: every launch dispatched on this configuration is written there.
 	ledger *Ledger
@@ -165,7 +181,7 @@ func Load(r layered.Roots) (*Config, error) {
 	if err := s.Claim(ledgerKey, retentionDaysKey, retentionCountKey); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
-	if err := s.Claim(runnerKey, append([]string{fallbackKey}, runnerNames...)...); err != nil {
+	if err := s.Claim(runnerKey, append([]string{fallbackKey, localServersKey}, runnerNames...)...); err != nil {
 		return nil, fmt.Errorf("runner: %w", err)
 	}
 	for _, n := range runnerNames {
@@ -194,6 +210,9 @@ func Load(r layered.Roots) (*Config, error) {
 		return nil, err
 	}
 	if err := c.readFallback(s); err != nil {
+		return nil, err
+	}
+	if err := c.readLocalServers(s); err != nil {
 		return nil, err
 	}
 	if err := c.readRoles(s); err != nil {
@@ -884,6 +903,109 @@ func (c *Config) RouteFor(role string) Route {
 func (c *Config) Runner(name string) (RunnerConfig, bool) {
 	rc, ok := c.runners[name]
 	return rc, ok
+}
+
+// LocalServer is the command that serves one local model on this machine, as
+// the machine's runner.local_servers names it.
+type LocalServer struct {
+	// Model is the <provider>/<model> route the server serves.
+	Model string
+	// Command is the absolute program and its arguments.
+	Command []string
+	// BaseURL is the provider block's base URL, on this machine: where the
+	// server answers once it has started.
+	BaseURL string
+	Origin  string
+}
+
+// The bounds on a local server's command as the machine names it.
+const (
+	maxLocalServers   = 64
+	maxLocalCommand   = 128
+	maxLocalArgLength = 4096
+)
+
+// readLocalServers reads runner.local_servers: each member a model route on a
+// block on this machine that lists it, holding the command that serves it.
+// Only the machine layer can hold it here (Load refuses the namespace in any
+// other); a fault is refused, naming the key, since a server the person named
+// is never dropped silently.
+func (c *Config) readLocalServers(s *layered.Stack) error {
+	key := runnerKey + "." + localServersKey
+	found, err := s.Lookup(key)
+	if err != nil {
+		return fmt.Errorf("runner: %w", err)
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	f := found[0]
+	where := fmt.Sprintf("%s (%s layer): %s", f.Origin, f.Layer, key)
+	byModel, err := layered.Decode[map[string]json.RawMessage](f.Raw)
+	if err != nil {
+		return fmt.Errorf("runner: %s: %w", where, err)
+	}
+	if len(byModel) > maxLocalServers {
+		return fmt.Errorf("runner: %s names %d servers; at most %d", where, len(byModel), maxLocalServers)
+	}
+	c.localServers = make(map[string]LocalServer, len(byModel))
+	for model, raw := range byModel {
+		at := fmt.Sprintf("%s.%q", where, layered.BoundKey(termsafe.SanitizeLine(model)))
+		if err := c.admitModel(model); err != nil {
+			return fmt.Errorf("runner: %s names a model route, %w", at, err)
+		}
+		provider, _, _ := strings.Cut(model, "/")
+		p, ok := c.api.Provider(provider)
+		if !ok || !c.api.IsLocal(provider) {
+			return fmt.Errorf("runner: %s names a model on %s, whose base URL is not on this machine; "+
+				"a local server serves a model on a block whose base_url is localhost or a loopback address", at, provider)
+		}
+		entry, err := layered.Decode[struct {
+			Command []string `json:"command"`
+		}](raw)
+		if err != nil {
+			return fmt.Errorf("runner: %s: %w", at, err)
+		}
+		if err := checkLocalCommand(entry.Command); err != nil {
+			return fmt.Errorf("runner: %s.%s %w", at, localCommandKey, err)
+		}
+		c.localServers[model] = LocalServer{Model: model, Command: slices.Clone(entry.Command), BaseURL: p.BaseURL, Origin: f.Origin}
+	}
+	return nil
+}
+
+// checkLocalCommand holds a local server's command to an absolute, clean
+// program path and at most maxLocalCommand words of printable text, so the
+// program abcd starts is the one named and no word carries what a terminal or
+// an argument list would read otherwise.
+func checkLocalCommand(argv []string) error {
+	if len(argv) == 0 {
+		return errors.New("names no program; it is a list, the program's absolute path first and then its arguments")
+	}
+	if len(argv) > maxLocalCommand {
+		return fmt.Errorf("names %d words; at most %d", len(argv), maxLocalCommand)
+	}
+	for i, a := range argv {
+		if a == "" || len(a) > maxLocalArgLength || !utf8.ValidString(a) || strings.ContainsFunc(a, unicode.IsControl) {
+			return fmt.Errorf("word %d is empty, longer than %d bytes, or holds a control character", i+1, maxLocalArgLength)
+		}
+	}
+	if !filepath.IsAbs(argv[0]) || filepath.Clean(argv[0]) != argv[0] {
+		return fmt.Errorf("names its program as %q; the program is named by its absolute, clean path, never looked up on a PATH",
+			layered.BoundKey(termsafe.SanitizeLine(argv[0])))
+	}
+	return nil
+}
+
+// LocalServer returns the command this machine names to serve model, a
+// <provider>/<model> route, and false where it names none.
+func (c *Config) LocalServer(model string) (LocalServer, bool) {
+	ls, ok := c.localServers[model]
+	if !ok {
+		return LocalServer{}, false
+	}
+	ls.Command = slices.Clone(ls.Command)
+	return ls, true
 }
 
 // FallbackHost is the runner that runs a role when there is no host session,
