@@ -508,6 +508,7 @@ func TestAClaudeJudgeOnAPinnedModelIsRefusedNamingTheCell(t *testing.T) {
 		{"a pinned OpenRouter matcher", ``, `"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/model"},`, "match-or"},
 		{"an unpinned OpenRouter proposer", ``, `"proposer": {"id": "propose-or", "route": "proposer=runner:claude@openrouter/vendor/unpinned"},`, "propose-or"},
 		{"a local reviewer", `{"id":"local-rev","route":"reviewer=runner:claude@local/qwen"}`, `"load_cap": 4,`, "local-rev"},
+		{"an unpinned local reviewer", `{"id":"bare-rev","route":"reviewer=runner:claude@local/bare"}`, `"load_cap": 4,`, "bare-rev"},
 	} {
 		asked := false
 		_, err := buildPlan(PlanInputs{Lab: "lab-1", FrozenCommit: strings.Repeat("a", 40),

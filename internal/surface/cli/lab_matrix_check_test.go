@@ -436,3 +436,35 @@ func TestAClaudeJudgeOnAPinnedModelIsRefusedWhenTheMatrixIsRead(t *testing.T) {
 		}
 	}
 }
+
+// A judge cell naming the claude runner and no model, on a machine whose
+// layer pins claude's own model, is refused when the matrix is read, naming
+// the cell and the model a claude judge takes, and never sent to another
+// runner or told to drop its pin.
+func TestAClaudeJudgeNamingNoModelIsRefusedWhenTheMatrixIsRead(t *testing.T) {
+	home, id, _ := matrixLabCLI(t, "builder=runner:opencode@openrouter/vendor/model", true)
+	p := abcdhome.Path(home, "config.json")
+	cfg, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := strings.Replace(string(cfg), `"claude":{}`, `"claude":{"model":"openrouter/vendor/model"}`, 1)
+	if pinned == string(cfg) {
+		t.Fatal("the fixture's configuration does not enable claude")
+	}
+	if err := os.WriteFile(p, []byte(pinned), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	decl := filepath.Join(t.TempDir(), "matrix.json")
+	body := `{"schema_version":1,"name":"check judging","tasks":[{"id":"check-a","kind":"check","material":["README.md"]}],` +
+		`"builders":[{"id":"host-big","route":"host"}],"matcher":{"id":"match-or","route":"matcher=runner:claude"},` +
+		`"repeats":{"pilot":3,"max":10},"concurrency":2,"judging":{"guests_may_judge":false}}`
+	if err := os.WriteFile(decl, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runLab(t, "lab", "matrix", id, decl)
+	if code != 2 || !strings.Contains(errOut, "cell match-or") || !strings.Contains(errOut, "takes a model with no provider or local pin") ||
+		strings.Contains(errOut, "route the role through opencode") {
+		t.Errorf("the plan (exit %d): %s%s; want it refused, naming the cell and the model a claude judge takes", code, out, errOut)
+	}
+}

@@ -476,6 +476,14 @@ func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error
 	if c.role == RoleBuilder || !confinedRunners[fr.Runner] || api == nil {
 		return nil
 	}
+	takes := fmt.Sprintf("a judge cell on the %s runner takes a model with no provider or local pin, named in its route, since the runner "+
+		"holds neither and a matrix cell on OpenRouter or a local model must hold one; name, unpinned under another provider your "+
+		"configuration lists, a model the %s CLI serves under its own login, which is handed the model's name alone", fr.Runner, fr.Runner)
+	// A route naming no model would take the runner's own from the
+	// machine's layer, which can be pinned and can change before the run.
+	if fr.Model == "" {
+		return fmt.Errorf("the %s cell %s names the %s runner and no model: %s", c.role, c.ID, fr.Runner, takes)
+	}
 	provider, model, ok := strings.Cut(fr.Model, "/")
 	if !ok {
 		return nil
@@ -485,10 +493,7 @@ func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error
 	if !api.IsOpenRouter(provider) && !api.IsLocal(provider) && !pinned && !local {
 		return nil
 	}
-	return fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: a judge cell on the %s runner takes a model "+
-		"with no provider or local pin, since the runner holds neither and a matrix cell on OpenRouter or a local model must hold one; "+
-		"name, unpinned under another provider your configuration lists, a model the %s CLI serves under its own login, which is handed "+
-		"the model's name alone", c.role, c.ID, clip(fr.Model), fr.Runner, fr.Runner)
+	return fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: %s", c.role, c.ID, clip(fr.Model), takes)
 }
 
 // judgeOnBuilder is the refusal of a judge named as a builder cell.
