@@ -1,6 +1,7 @@
 package matrix
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,9 @@ const seedCheck = "test -f hidden_check.sh && grep -q fixed feature.go && echo r
 // seedLab is a run of hiddenDeclaration whose hidden test is seedCheck, its
 // host builder's three copies of feature-a handed back: the first changing
 // two files a review reads and passing, the second changing one and passing,
-// the third changing one and failing.
+// the third changing one and failing. Its load cap is one core, not
+// goodDeclaration's four, so a launch that serves its local reviewer, local-rev,
+// starts on any machine of two cores or more rather than only on one of five.
 func seedLab(t *testing.T) (*gittest.Repo, string, lab.Minted, RunRecord) {
 	t.Helper()
 	if _, err := os.Stat("/bin/sh"); err != nil {
@@ -25,7 +28,11 @@ func seedLab(t *testing.T) (*gittest.Repo, string, lab.Minted, RunRecord) {
 	}
 	folder := hiddenFolderWith(t, map[string]string{"hidden_check.sh": seedCheck})
 	r, home, m, rec, _ := checkLab(t, func(in *runInputs) {
-		in.Declaration = hiddenDeclaration(folder, []string{"/bin/sh", "hidden_check.sh"})
+		d := hiddenDeclaration(folder, []string{"/bin/sh", "hidden_check.sh"})
+		in.Declaration = bytes.Replace(d, []byte(`"load_cap": 4,`), []byte(`"load_cap": 1,`), 1)
+		if bytes.Equal(in.Declaration, d) {
+			t.Fatal("hiddenDeclaration names no load cap of 4 to lower")
+		}
 	})
 	l := &Launcher{RepoRoot: r.Root(), Home: home}
 	if err := l.Start(Plan{}, rec); err != nil {
