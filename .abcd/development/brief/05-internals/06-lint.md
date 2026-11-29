@@ -35,6 +35,10 @@ A record is cited by id, never in words, even when the record it cites is still 
 
 The forward-looking marker keeps its first meaning, a record not minted yet, and the cut reports every marker whose records have all reached the tree for removal (`stale_markers`), so the next reader can tell a pending citation from a dead one.
 
+### 1.3 A rule that judges only the lines a change adds
+
+`person_quote` refuses a record line that quotes a person: the product thinker, the technical facilitator or the person (or PT, TF) given a past-tense quoting word or a marker (said, wrote, asked, ruled, verbatim, word for word, in their words) and then a quoted span, or a quoted span the role then attributes (iss-2611291032489366). What a person said is restated in the writer's own plain words, naming whose it was. The record still holds quotes written before the rule, so the rule judges only the markdown lines a change adds under the record roots and its `extra_roots` (`.abcd/work`), read from `git diff -U0` over the range `-agent-diff` arms; unarmed, it judges nothing. The pattern is `lint.PersonQuotes`, which `abcd lint outbound` reads too, so the record gate and the commit-message gate cannot disagree. A line carrying `abcd-lint:allow` passes, and so does a code span, a persona named ahead of the role, a role spoken to (is asked) and a present-tense scenario (Given the person writes).
+
 ## 2. Severity model
 
 Three severities, resolved per rule:

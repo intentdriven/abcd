@@ -66,8 +66,13 @@ Conftest tri-state — `0` clean, `1` warnings only, `2` any error — so
 The sub-verb judges a single artefact rather than the repo: a commit message, a
 pull-request body, an issue, a comment, a release note. It applies abcd's
 outbound policy — never a live agent-session URL, never a tool's own attribution
-footer — and it **reports and refuses; it never rewrites the text**, because the
-text belongs to whoever wrote it.
+footer — and refuses a quotation of a person: a line that gives the product
+thinker, the technical facilitator or the person (or PT, TF) a quoting word
+(said, wrote, asked, ruled, verbatim, word for word, in their words) and then a
+quoted span. What a person said is restated in your own plain words, keeping its
+meaning and naming whose it was; a press release's persona quote and an
+on-screen label pass. It **reports and refuses; it never rewrites the text**,
+because the text belongs to whoever wrote it.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" lint outbound --label pr-body ./body.md
@@ -87,8 +92,8 @@ here; a caller that branches on non-zero is right either way, and one that
 distinguishes must not read "the gate was broken" as a verdict on the text.
 
 With `--json` it emits one document: `label`, `findings` (each with a `kind` of
-`harness:session_url` or `harness:attribution_footer`, a `line`, a `column` and a
-`suggested_fix`), and the `policy` text. The matched span is masked in both
+`harness:session_url`, `harness:attribution_footer` or `person:quotation`, a
+`line`, a `column` and a `suggested_fix`), and the `policy` text. The matched span is masked in both
 renderings — a CI log on a public repository is public text, so the gate must not
 republish the leak it is reporting. A refusal arrives as the exit status alone;
 there is no second error envelope on top of the report.

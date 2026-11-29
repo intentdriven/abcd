@@ -103,6 +103,16 @@ names is not — this runs as a required check over every commit message of ever
 pull request, so each extra class is a new way to go red on text that breaks no
 stated rule, and a gate that reds on the innocent is a gate somebody switches off.
 
+The verb adds one class of its own beside `scanner.CheckOutbound`'s, a stated
+rule: no record and no commit message carries what a person said as a quotation
+(iss-2611291032489366). A line that gives the product thinker, the technical
+facilitator or the person (or PT, TF) a past-tense quoting word or a marker
+(said, wrote, asked, ruled, verbatim, word for word, in their words) and then a
+quoted span, or a quoted span the role then attributes, is a `person:quotation`
+finding, exit 1, whose fix is to restate it in the writer's own plain words.
+The pattern is `lint.PersonQuotes`, the one record-lint's `person_quote` rule
+reads; a press release's persona quote, an on-screen label and a code span pass.
+
 **Why it exists in Go rather than as a regex in the CI gate.** The footer half was
 already gated by `scripts/check-attribution.sh`'s `GENERATED_RE`; the session-URL
 half was gated nowhere at all, and one reached three commit messages and two
