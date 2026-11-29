@@ -11,9 +11,9 @@ own space, it can list and reclaim.
 what they made, and a folder that fills on its own stops being a map. The
 2026-09-06 session that created twenty-two worktrees beside the other projects
 of the person who ran it did nothing wrong by isolating — parallel sessions need
-separate checkouts — and everything wrong by location; the objection was not
-"why so many" but "I don't want a user to be surprised that a folder is all of
-a sudden full of stuff". Twenty-one spent worktrees had already been cleared by
+separate checkouts — and everything wrong by location; the maintainer objected
+not to how many there were, but that a user should never be surprised by a
+folder that is suddenly full of things. Twenty-one spent worktrees had already been cleared by
 hand five days earlier (iss-2609020721142452). An agent works unattended on
 trust, and a surprise in the user's own directory is what spends it.
 [adr-2609091248200336](../decisions/adrs/2609091248200336-a-tool-never-creates-directories-in-user.md)
