@@ -167,7 +167,9 @@ func checkPersonQuote(repoRoot string, roots []string, cfg RuleConfig) ([]Findin
 	if err != nil {
 		return nil, &configError{rulePersonQuote + ": reading the diff for " + quote(cfg.DiffRange) + ": " + err.Error()}
 	}
-	args := append(filters, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+	// -M whatever the repository's diff.renames says: a record a verb moves
+	// between status folders carries its lines, and a move adds none of them.
+	args := append(filters, "-c", "core.quotePath=false", "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv",
 		"--ignore-submodules=dirty", "--diff-filter=AMRC", cfg.DiffRange, "--")
 	for _, p := range paths {
 		args = append(args, filepath.ToSlash(p))

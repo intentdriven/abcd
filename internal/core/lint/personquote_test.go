@@ -171,6 +171,24 @@ func TestPersonQuoteJudgesOnlyAddedLines(t *testing.T) {
 	}
 }
 
+// TestPersonQuotePassesAMovedRecord: a record a verb moves between status
+// folders (an intent shipped, an issue resolved) carries its old lines with it,
+// and a move is not a change that adds them, so the quotes it already held
+// pass even where the repository turns rename detection off.
+func TestPersonQuotePassesAMovedRecord(t *testing.T) {
+	repo := newQuoteRepo(t)
+	repo.Git("config", "diff.renames", "false")
+	shipped := ".abcd/development/intents/shipped/itd-1-dashboard.md"
+	repo.Write(shipped, "# Dashboard\n\n## Decisions\n\n"+quotedLine+restatedLine)
+	repo.Git("rm", "-q", intentRel)
+	repo.Commit("ship")
+	for _, rng := range []string{"main...HEAD", "main..HEAD"} {
+		if fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), rng), repo.Root()); err != nil || countRule(fs, rulePersonQuote) != 0 {
+			t.Fatalf("%s: a moved record's inherited quote must pass; got %v %+v", rng, err, fs)
+		}
+	}
+}
+
 // TestPersonQuoteIsUnarmedWithoutADiff: with no range the rule has no change to
 // judge, so a tree full of quotes lints clean: the sweep, not this gate, owns
 // what the record already holds.
