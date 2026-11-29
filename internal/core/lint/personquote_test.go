@@ -143,8 +143,11 @@ func ignoredMatchesLine() string {
 }
 
 // TestPersonQuotesStaysLinearOnIgnoredMatches: judging a match's persona and
-// passive context reads a fixed window before it, never the whole line ahead,
-// so a 1 MiB line of ignored matches is judged well inside two seconds.
+// passive context reads a fixed window before it, never the whole paragraph
+// ahead, so a 1 MiB line of ignored matches is judged well inside two seconds.
+// The line spans sixteen of the 64 KiB windows and its context checks read the
+// paragraph, so reading the text ahead of each match again, the fix this test
+// guards, makes it quadratic in the whole megabyte and fails it.
 func TestPersonQuotesStaysLinearOnIgnoredMatches(t *testing.T) {
 	line := ignoredMatchesLine()
 	done := make(chan []PersonQuote, 1)

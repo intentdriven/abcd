@@ -139,8 +139,11 @@ func blocksOutbound(f Finding) bool {
 // private address is the live example), and a gate that reds on the innocent is
 // a gate somebody switches off. Committed text is judged for the other classes
 // by `abcd lint`'s privacy rule and by the record/docs `harness_leak` rule; this
-// door judges the two shapes a harness stamps onto public text, which is the
-// class OutboundPolicy actually states.
+// door judges the two shapes a harness stamps onto public text. OutboundPolicy
+// also states a third rule, that no text quotes a person, and `abcd lint
+// outbound` refuses that class itself with lint.PersonQuotes, beside this
+// door rather than inside it, so the record gate and the outbound gate read
+// one pattern (dcn-2611291129377213).
 //
 // The error is non-nil whenever the artefact is refused, findings or not, so a
 // caller that reads only the error still fails closed.
