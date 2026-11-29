@@ -1,6 +1,9 @@
 package autonomy
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestABranchResetOntoAnotherIsNoBaseOfIt: a branch made elsewhere and then
 // reset onto another own branch's tip was cut from that branch. Once both make
@@ -21,5 +24,8 @@ func TestABranchResetOntoAnotherIsNoBaseOfIt(t *testing.T) {
 	owed := f.read(true)
 	if has(owed, OwedStacked, "feat/base") {
 		t.Fatalf("feat/cut was reset onto feat/base, not the reverse: %s", describe(owed))
+	}
+	if it, ok := find(owed, OwedStacked, "feat/cut"); !ok || !strings.Contains(it.Reason, "feat/base") {
+		t.Fatalf("feat/cut is still stacked on feat/base: %s", describe(owed))
 	}
 }
