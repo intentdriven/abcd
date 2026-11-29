@@ -943,3 +943,61 @@ func ffWords(root, s string) string {
 	}
 	return s
 }
+
+// ffLanesInProgress names the run of each lane in progress in the checkout,
+// read from the runs' state on disk (Runs), for judgeCheckoutFF: a lane at a
+// stage with a body (worktree to land) in any run, one the drive set aside or
+// passed over, or another session's, included. A lane parked on its pull
+// request (parkedAtLand) does not count, nor does a run a newer run of its
+// issue followed (superseded), nor a lane handed back, held or discarded,
+// which runs nothing until a person acts.
+func ffLanesInProgress(repoRoot string) ([]string, error) {
+	runs, err := Runs(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, run := range runs {
+		if superseded(runs, i) || parkedAtLand(run) >= 0 {
+			continue
+		}
+		if slices.ContainsFunc(run.Lanes, func(l Lane) bool {
+			switch l.Stage {
+			case StageWorktree, StageBrief, StageImplement, StageValidate, StageLand:
+				return true
+			}
+			return false
+		}) {
+			out = append(out, run.RunID)
+		}
+	}
+	return out, nil
+}
+
+// ffCommits is n commits, in words.
+func ffCommits(n int) string {
+	if n == 1 {
+		return "1 commit"
+	}
+	return strconv.Itoa(n) + " commits"
+}
+
+// ffBlocked is what declined res, as a clause: its sentence, then the paths
+// it names, masked through the refusal redactor and termsafe.
+func ffBlocked(root string, res ffResult) string {
+	s := res.Sentence
+	if len(res.Paths) > 0 {
+		s += " (" + termsafe.Sanitize(strings.Join(nameChanges(root, res.Paths), ", ")) + ")"
+	}
+	return s
+}
+
+// ffMovedLine is the line a fast-forward that moved says.
+func ffMovedLine(res ffResult) string {
+	return fmt.Sprintf("fast-forwarded this checkout to %s (%s)", res.To[:12], ffCommits(res.Commits))
+}
+
+// ffDeclinedLine is the line a declined fast-forward says.
+func ffDeclinedLine(root, branch string, res ffResult) string {
+	return fmt.Sprintf("this checkout is %s behind origin/%s and was not fast-forwarded: %s", ffCommits(res.Commits), branch, ffBlocked(root, res))
+}

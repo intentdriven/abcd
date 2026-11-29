@@ -106,6 +106,32 @@ later on that directory
 rewrites its `settings.json` and stops at anything a session left there that a launch
 would load.
 
+After your yes, and before its first move, the drive asks `origin` once for
+its default branch's tip, fetches it where this repository does not hold it,
+and fast-forwards this checkout to that commit where that is safe, saying
+"fast-forwarded this checkout to `<sha>` (`<n>` commits)". The tip is what
+`origin` itself reports, never `origin/<default>` in the repository. It never
+discards work and never moves a branch you took elsewhere: HEAD on another
+branch or detached, commits of yours `origin` lacks, an operation in progress,
+staged changes, a dirty file the incoming commits change, anything standing
+where they add a file (an ignored file included), a file marked
+assume-unchanged or skip-worktree among them, a checked-out submodule they
+move, more paths than the drive can judge, and a lane in progress in any run
+of this checkout (one parked on its pull request aside) each decline it, with
+nothing in the checkout changed and one line, said once while the reason
+stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
+fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
+except where the checkout's in-tree hooks then differ from the tip's: the
+start refuses as before, its remedy naming what blocked the fast-forward
+before `git pull --ff-only`. The merge runs with the repository's hooks off,
+so no `post-merge` hook runs, and git refuses it on a file made dirty or in
+the way, or a commit made, since the drive looked; an assume-unchanged or
+skip-worktree mark set in that gap is not caught, since git does not look at
+such a file. The hooks the start then proves are the tip's, so a
+fast-forward can change a hook or a setting after your yes; the drive holds
+them from that point on. A checkout with no hooks in its tree that cannot
+reach `origin` is not fast-forwarded and starts as it stands.
+
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
 `drain:` line, the runner and the route, and asks once; `--yes` is
