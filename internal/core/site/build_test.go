@@ -1098,7 +1098,7 @@ func TestBuildLandingCarriesProvenance(t *testing.T) {
 	}
 	// The SVG is inlined so its var(--token) colours follow the theme; the
 	// raster is referenced from the copied file.
-	if !strings.Contains(html, `<span class="svgasset artefact-brief"`) || !strings.Contains(html, "var(--ink, #000)") {
+	if !strings.Contains(html, `<span class="svgasset svgasset-artefact-brief"`) || !strings.Contains(html, "var(--ink, #000)") {
 		t.Error("the SVG asset was not inlined")
 	}
 	if strings.Contains(html, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="10"`) {
