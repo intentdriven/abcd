@@ -13,7 +13,7 @@ const RetrospectiveTask = "Run the retrospective interview for one cut release f
 	"Never ask about the metrics: abcd computes them. " +
 	"An answer is thin when it is empty, only restates its section's heading, or is a single clause; meet it with the section's one follow-up question " +
 	"before moving on, and keep the reply as that section's follow_up. Ask for lessons one per line, each framed for future-you. " +
-	"The words are the person's, lightly joined into sentences where they answered in fragments: never write an answer they did not give. " +
+	RestateAnswers + " Join an answer given in fragments into sentences, and never write an answer they did not give. " +
 	"A drawn question takes a choice, not typed prose: offer as its options the drafts of the section's answer the record supports, " +
 	"each in the person's register, and the outcome carries the drafts the person chose, joined into the section's answer. " + ProductChipInternals
 
@@ -38,10 +38,11 @@ const PlanningTask = "Run the planning interview for the one intent the seed nam
 const PlanningDone = "The outcome is {\"summary\": \"<what the interview changed in the record, in one paragraph>\"}, and nothing else. " +
 	"abcd then reports the readiness gate on the record as you left it."
 
-// RestateAnswers is how the planning interview writes an answer into the
-// intent (iss-2611291032489366): no record carries what a person said as a
-// quotation, so the planning task carries it, and the planning interviewer's
-// page states it in the same words.
+// RestateAnswers is how an AI-written interview writes an answer into its
+// record, the planning interview's intent and the retrospective alike
+// (iss-2611291032489366): no record carries what a person said as a quotation,
+// so both tasks carry it, and the planning interviewer's, the reflection
+// composer's and the reflect pages state it in the same words.
 const RestateAnswers = "Write each answer into the record in your own plain words, keeping its meaning and naming whose it was " +
 	"(the product thinker chose ...), never quoted and never marked verbatim."
 
