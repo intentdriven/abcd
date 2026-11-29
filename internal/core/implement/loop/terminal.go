@@ -55,6 +55,9 @@ const (
 	TerminalWaited = "waited"
 	// TerminalUntil: the bound the person set with --until has passed.
 	TerminalUntil = "until"
+	// TerminalCap: the drive has opened as many lanes as its own cap allows
+	// (TerminalOptions.MaxLanes), across the drains it began.
+	TerminalCap = "drive-cap"
 	// TerminalKilled: the context ended, a second signal: the agent's process
 	// group was killed, and what it held lapses on its own unless a load-gate
 	// waiter in this copy renews it (gateWaiterRenews).
@@ -231,6 +234,21 @@ type TerminalOptions struct {
 	// the failure says what came back. Nil leaves the lane's next launch to find
 	// out.
 	Probe func(ctx context.Context, role, model string) (bool, *runner.Failure)
+	// MaxLanes is the drive's own cap (--max): the lanes it opens across every
+	// drain it works, zero for none, when only its end time ends it
+	// (spc-2611251810508418 step 4). A drain the drive begins has no cap of its
+	// own, so Drain.Max is refused: the cap is the drive's.
+	MaxLanes int
+	// Opened is the lanes this drive opened before this process, and DrainNumber
+	// the drain of the drive it goes on with, counted from one (zero reads as
+	// one): a re-execution passes both on, so the count and the number go on
+	// rather than begin again. Both are zero at a start a person typed.
+	Opened      int
+	DrainNumber int
+	// Counted is called with the lanes opened and the drain's number each time
+	// either moves, so a re-execution can pass them on. Nil is called with
+	// nothing.
+	Counted func(opened, drain int)
 }
 
 // errRunStateChanged is a run whose state changed while nothing of the driver's
@@ -445,6 +463,9 @@ type terminal struct {
 	state    DriveState
 	stateErr string
 	proc     *DriveProcess
+	// series counts the lanes the drive opens across its drains, against its
+	// own cap, and numbers the drain it works (drive_series.go).
+	series driveSeries
 }
 
 // laneBlock is where a lane waits on what the drive cannot end, and since when.
@@ -478,6 +499,16 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	o.Drain.driveEnds = true
 	if o.Drain.Transcripts == nil {
 		o.Drain.Transcripts = o.Runners.Transcripts
+	}
+	// The cap is the drive's, never a drain's: a drain the drive begins has
+	// none of its own (spc-2611251810508418 step 4).
+	if o.Drain.Max != 0 {
+		return TerminalResult{}, refuse(StageDrain, "", "", fmt.Sprintf("a drive caps the lanes it opens across its drains, and a drain it begins has no cap of its own; Drain.Max %d names one", o.Drain.Max),
+			"give the drive's cap as MaxLanes")
+	}
+	if o.MaxLanes < 0 || o.Opened < 0 || o.DrainNumber < 0 {
+		return TerminalResult{}, refuse(StageDrain, "", "", fmt.Sprintf("a drive's cap, its lanes opened and its drain's number are counts; %d, %d and %d are not all counts", o.MaxLanes, o.Opened, o.DrainNumber),
+			"give each as zero or more")
 	}
 	// Every push the reservation code makes while the drive runs passes
 	// --no-follow-tags (claim.DrivePushes), as the landing push does
@@ -513,6 +544,17 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 		t.showWorking(on)
 	}
 	t.waited = terminalRenewEvery
+	t.series = newDriveSeries(o.MaxLanes, o.Opened)
+	if o.DrainNumber > 1 {
+		t.series.drain = o.DrainNumber
+	}
+	// A drive that has reached its cap opens no lane, and its drain ends at
+	// that cap once nothing is in work.
+	t.o.Drain.driveCapped = t.series.capReached()
+	// A drive that goes on from another process gives the pace flags only to
+	// a drain it begins: the drain in progress keeps the pace its state holds,
+	// which a person may have changed since the start.
+	t.o.Drain.paceNewOnly = o.Resumed
 	if t.bounded() {
 		t.o.Drain.KeepWaiting = true
 		t.outage.noLimit, t.limit.noLimit = true, true
@@ -1226,12 +1268,25 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		}
 		t.boundaryDue = true
 		t.inHand = res.Judging != nil
-		// What was given once is taken once: the pace, the skips.
-		t.o.Options.Pace, t.o.Options.SubAgents, t.o.Options.FixRounds = nil, nil, nil
+		// What was given once is taken once: the skips. The pace flags are
+		// kept for each drain the drive begins, and given to no drain in
+		// progress (DrainOptions.paceNewOnly).
+		t.o.Drain.paceNewOnly = true
 		t.o.Drain.Skip, t.o.Drain.SkipReason, t.o.Drain.Unskip = nil, "", nil
+		if res.Started {
+			t.o.Drain.carrySkips = false
+		}
+		if t.series.count(res) {
+			t.o.Drain.driveCapped = t.series.capReached()
+			t.counted()
+		}
 		t.sayMove(res)
 		if res.Stopped != "" {
-			return t.ended(res.Stopped), nil
+			ended, goOn := t.drainEnded(res)
+			if !goOn {
+				return t.ended(ended), nil
+			}
+			continue
 		}
 		// Only lanes passed over are left. A lane passed over for its file's version is a
 		// later drive's, so the drive ends; one set aside is this drive's to try again, so
@@ -1324,6 +1379,40 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		// A lane the take-up in driveLane has just passed over is not in hand, so a new
 		// release does not wait on it.
 		t.inHand = !t.passedLane(res.Lane.RunID) && t.laneInProgress(res.Lane.RunID)
+	}
+}
+
+// drainEnded is what the drive does with a drain that ended as res says. It
+// begins the next itself (spc-2611251810508418 step 4) after a drain that
+// ended at its own cap while the drive's is not reached: it says which drain
+// it began, and the next pass's move begins it and takes the ended drain's
+// skip list. Any other end, the drive's own cap among them, ends the drive: it
+// returns why and false. A bounded drive's move waits out an outage and origin
+// inside the drain (DrainOptions.KeepWaiting), so no drain it works ends on
+// either, and an unbounded one ends with it (dcn-2611282046227426).
+func (t *terminal) drainEnded(res DrainResult) (string, bool) {
+	if res.Stopped != DrainStoppedCap {
+		return res.Stopped, false
+	}
+	if t.series.capReached() {
+		return TerminalCap, false
+	}
+	t.series.nextDrain()
+	t.counted()
+	t.say("%s", t.series.beganLine(res))
+	t.o.Drain.carrySkips = true
+	// No release is taken between two drains: a re-executed start goes on
+	// only with a drain in progress, so the boundary waits for the next
+	// drain's first move.
+	t.boundaryDue = false
+	return "", true
+}
+
+// counted hands the lanes the drive has opened and its drain's number to
+// Counted.
+func (t *terminal) counted() {
+	if t.o.Counted != nil {
+		t.o.Counted(t.series.opened, t.series.drain)
 	}
 }
 
@@ -4204,7 +4293,7 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// The lanes passed over are a later drive's to take up, so the command that starts one
 	// is named, as it is for a lane left on its branch.
 	if why == TerminalPassedLanes || len(t.setAside) > 0 {
-		res.Resume = TerminalResumeCommand
+		res.Resume = t.resumeCommand()
 	}
 	st, _, err := readDrain(t.repoRoot)
 	if err != nil {
@@ -4229,7 +4318,7 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 		}
 		// Nor is any named after a hold to a run's profile, whose reason names the ways on.
 		if why != TerminalHalted && !driveStopped(l.RunID) && (!parked || marked) && !t.heldToProfile {
-			res.Resume = TerminalResumeCommand
+			res.Resume = t.resumeCommand()
 		}
 		if note != "" {
 			t.say("%s: %s", l.Issue, note)
@@ -4268,20 +4357,6 @@ func ReadDrainProgress(repoRoot string) (DrainProgress, error) {
 		return DrainProgress{}, err
 	}
 	return DrainProgress{Live: live, Max: st.Max, Lanes: len(st.Lanes)}, nil
-}
-
-// CapDrainInProgress gives a drain in progress that has no cap one: lanes more
-// than it has opened. A drive is always bounded (adr-2610222222326104), and a
-// cap is otherwise set only when a drain starts.
-func CapDrainInProgress(repoRoot string, lanes int) error {
-	return fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(drainLockRel)), lockTimeout, func() error {
-		st, live, err := readDrain(repoRoot)
-		if err != nil || !live || st.Max != 0 {
-			return err
-		}
-		st.Max = len(st.Lanes) + lanes
-		return writeDrain(repoRoot, st)
-	})
 }
 
 // ReviewSetFor is the review set a run started now would run on, as a drive's

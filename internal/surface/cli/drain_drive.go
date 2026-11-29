@@ -36,9 +36,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// driveDefaultCap is the lanes a drive opens when --max does not say.
-const driveDefaultCap = 8
-
 // driveSessionMarkers are the variables a harness sets for what runs inside its
 // session. A drive starts only from a command the person typed in a terminal.
 var driveSessionMarkers = []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"}
@@ -260,9 +257,16 @@ func drivePassOver(repoRoot string) func(id, foundAt string) string {
 
 // driveFlags are what `abcd drain --drive` was given.
 type driveFlags struct {
-	yes      bool
+	yes bool
+	// maxLanes is --max, the drive's own cap on the lanes it opens across the
+	// drains it works; zero for none, when only its end time ends it.
 	maxLanes int
-	takeOver bool
+	// opened and drainNumber are the hidden --opened and --drain-number a
+	// drive's own re-execution passes, so its count and its drain's number go
+	// on (seriesGiven says either was given, which only a resuming start may).
+	opened, drainNumber int
+	seriesGiven         bool
+	takeOver            bool
 	// profile is the --profile name, "" for none given.
 	profile string
 	skips   drainSkips
@@ -454,21 +458,22 @@ func driveBeforeStage(sig *driveSignals, repoRoot string, p runner.Profile, o lo
 // start fixed, note why no repository figure for it was read ("" when one
 // was), and holds the full plan's holds line. It returns the plan it showed,
 // line for line, for the head of the drive's log.
-func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, lanes, runs int, review string, p runner.Profile, b driveBound, note, holds string) (bool, []string, error) {
+func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review string, p runner.Profile, b driveBound, note, holds, found string) (bool, []string, error) {
 	if !f.yes && !connectIsTerminal(cmd.InOrStdin()) {
 		return false, nil, driveRefusal("there is no terminal to ask at; `abcd drain --drive --yes` is the scripted yes")
 	}
 	plan := []string{
 		"abcd drain --drive works through this repository's issues with no further input:",
-		fmt.Sprintf("  cap:      %d lane(s)", lanes),
-		fmt.Sprintf("  estimate: about %d agent run(s) if nothing fails; retries through failures and short probes of a limit add to it", runs),
+		"  cap:      " + driveCapLine(f.maxLanes),
+		"  estimate: " + driveEstimateLine(f.maxLanes, runs),
 		"  bound:    ends " + b.endsPlanLine() + "; a time, not a limit on what it spends",
+		"  drain:    " + strings.TrimPrefix(found, "drain: "),
 	}
 	if note != "" {
 		plan = append(plan, "  default:  "+note)
 	}
 	plan = append(plan,
-		"  restart:  "+b.restartLine(f.profile),
+		"  restart:  "+b.restartLine(f.profile, f.maxLanes),
 		"  holds:    "+holds,
 		// The pair each review runs, with each class's model and effort, so what
 		// a review round costs is named before the yes (itd-2611101419006280).
@@ -503,6 +508,24 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, lanes, runs int
 	}
 	a := strings.ToLower(strings.TrimSpace(line))
 	return a == "y" || a == "yes", plan, nil
+}
+
+// driveCapLine is the full plan's `cap` line after its label: the drive's own
+// cap across the drains it works, or none, when only its end time ends it.
+func driveCapLine(maxLanes int) string {
+	if maxLanes > 0 {
+		return fmt.Sprintf("%d lane(s) in all, across the drains this drive works (--max)", maxLanes)
+	}
+	return "none: the drive opens lanes until its end time, beginning each next drain itself"
+}
+
+// driveEstimateLine is the full plan's `estimate` line after its label: the
+// agent runs of the cap's lanes, or of one lane where the drive has no cap.
+func driveEstimateLine(maxLanes, runs int) string {
+	if maxLanes > 0 {
+		return fmt.Sprintf("about %d agent run(s) if nothing fails; retries through failures and short probes of a limit add to it", runs)
+	}
+	return fmt.Sprintf("about %d agent run(s) a lane if nothing fails, for each lane it opens until its end time; retries through failures and short probes of a limit add to it", runs)
 }
 
 // driveFixEnd is the end a start the person typed runs to, fixed once, before the
@@ -695,20 +718,16 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	if err := driveHoldsToProfile(repoRoot, p.Name()); err != nil {
 		return err
 	}
-	progress, err := loop.ReadDrainProgress(repoRoot)
+	// The drain the start finds, named with its age, so a stale one is seen
+	// before it is driven: a drain in progress goes on, to its own cap if it
+	// has one, and an ended one is followed by a new drain.
+	found, err := loop.DrainAgeLine(repoRoot, driveClock())
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
 	}
-	if progress.Live && progress.Max > 0 && f.maxLanes > 0 && f.maxLanes != progress.Max {
-		return driveRefusal("--max %d differs from the cap of %d the drain in progress began with; leave --max out", f.maxLanes, progress.Max)
-	}
-	lanes := driveDefaultCap
-	if f.maxLanes > 0 {
-		lanes = f.maxLanes
-	}
-	if progress.Live && progress.Max > 0 {
-		lanes = max(progress.Max-progress.Lanes, 0)
-	}
+	// With no cap of its own the drive opens lanes until its end time, so its
+	// estimate is a lane's; with one it is the cap's.
+	lanes := max(f.maxLanes, 1)
 	// A re-executed drive asks nothing: the yes was given once, and covered this, and
 	// it reads no default: its end is the one its arguments carry.
 	if !f.resuming() {
@@ -737,7 +756,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if starting.Err() != nil {
 			return &exitError{Code: driveKilledExit, Msg: driveLine + "interrupted before the question (nothing started, nothing reserved)"}
 		}
-		yes, plan, err := driveConsent(cmd, asked, f, lanes, runs, review.Pair(), p, b, note, driveHoldsLine(ceiling, layer))
+		yes, plan, err := driveConsent(cmd, asked, f, runs, review.Pair(), p, b, note, driveHoldsLine(ceiling, layer), found)
 		if err != nil {
 			return err
 		}
@@ -748,7 +767,8 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		f.plan = plan
 		// Nothing starts a drive again after a reboot, a logout or a crash, so the one
 		// command that carries it on to this end is said once, after the yes.
-		fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile))
+		fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))
+		fmt.Fprintln(asked, driveLine+found)
 	}
 	driveAtYes(starting)
 	// Ending the start's own handling ends its context too, so what it heard is read first.
@@ -816,19 +836,12 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 			return nil
 		}
 	}
-	d := loop.DrainOptions{Max: lanes, Transcripts: &lazyHistoryStore{cmd: cmd}, PassOver: drivePassOver(repoRoot),
+	// The cap is the drive's (loop.TerminalOptions.MaxLanes): a drain the drive
+	// begins has none of its own, and one in progress keeps the cap it began with.
+	d := loop.DrainOptions{Transcripts: &lazyHistoryStore{cmd: cmd}, PassOver: drivePassOver(repoRoot),
 		Skip: f.skips.skip, SkipReason: f.skips.reason, Unskip: f.skips.unskip}
 	// A drive's hand-back records stay outside the checkout (drain_notes.go).
 	d.RecordsOutside = true
-	if progress.Live {
-		d.Max = f.maxLanes
-		if progress.Max == 0 {
-			if err := loop.CapDrainInProgress(repoRoot, lanes); err != nil {
-				return driveFail(cmd, asJSON, f, nil, err)
-			}
-			d.Max = 0
-		}
-	}
 	return driveRun(sig, cmd, asJSON, repoRoot, roots, p, o, d, f, lines)
 }
 
@@ -938,6 +951,10 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		BeforeStage:      driveBeforeStage(sig, repoRoot, p, o, until, say),
 		Resumed:          f.resuming(),
 		Moved:            func() { *f.reached = true },
+		MaxLanes:         f.maxLanes,
+		Opened:           f.opened,
+		DrainNumber:      f.drainNumber,
+		Counted:          updates.counted,
 	}
 	// A run that takes no release has no check to hold, and nothing to say waits for one.
 	if !f.noSelfUpdate && f.self.Refusal == nil {
@@ -952,7 +969,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		if !driveClock().Before(end) {
 			end = time.Time{}
 		}
-		res.Resume = loop.DriveResumeCommand(end, f.profile)
+		res.Resume = loop.DriveResumeCommand(end, f.profile, f.maxLanes)
 	}
 	if err != nil {
 		return driveFail(cmd, asJSON, f, &res, err)
@@ -1226,6 +1243,7 @@ func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 func driveEndWords(ended string) string {
 	why := map[string]string{
 		loop.DrainStoppedCap:    "the cap is reached",
+		loop.TerminalCap:        "the drive's lane cap is reached",
 		loop.DrainStoppedEmpty:  "nothing eligible is left",
 		loop.DrainStoppedOutage: "a run gave up on a lost connection",
 		loop.DrainStoppedOrigin: "the drain gave up waiting on origin",

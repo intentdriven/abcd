@@ -60,7 +60,7 @@ func refusingWorld(t *testing.T, bound bool, verify func(c Context, l *Lane, rec
 func (w *terminalWorld) refusingOptions(t *testing.T, bound bool) TerminalOptions {
 	t.Helper()
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	if bound {
 		o.Until = w.clock.now().Add(72 * time.Hour)
 	}
@@ -78,6 +78,23 @@ func (w *terminalWorld) refusingOptions(t *testing.T, bound bool) TerminalOption
 		sleep(ctx, d)
 	}
 	return o
+}
+
+// othersSkipped has a drive that takes the lane up skip the other issues: the
+// first drive's cap was its own, so with none of its own the drive would go on
+// to them once the lane is handed back.
+func (w *terminalWorld) othersSkipped(t *testing.T, o *TerminalOptions) {
+	t.Helper()
+	st, _, err := readDrain(w.repo.Root())
+	if err != nil || len(st.Lanes) == 0 {
+		t.Fatalf("the first drive left no lane: %+v %v", st.Lanes, err)
+	}
+	for _, id := range []string{eligibleIssue, secondIssue, thirdIssue} {
+		if id != st.Lanes[0].Issue {
+			o.Drain.Skip = append(o.Drain.Skip, id)
+		}
+	}
+	o.Drain.SkipReason = "the lane taken up alone"
 }
 
 // wantStuckAtTheThird wants the judge and three implementer launches, the lane
@@ -142,7 +159,7 @@ func TestADriveHandsBackALaneWhoseReceiptsAreRefusedForTheWork(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.Ended != DrainStoppedCap {
+			if res.Ended != TerminalCap {
 				t.Fatalf("the lane goes back and the run reaches its cap: %+v\n%s", res, strings.Join(w.lines, "\n"))
 			}
 			w.wantStuckAtTheThird(t, bound)
@@ -182,7 +199,8 @@ func TestAFreshDriveCarriesOnTheCountOfConsumedReceipts(t *testing.T) {
 			}
 			o = w.refusingOptions(t, bound)
 			o.Stop = make(chan struct{})
-			o.Drain.Max = 0
+			o.MaxLanes = 0
+			w.othersSkipped(t, &o)
 			res, err = RunTerminal(context.Background(), w.repo.Root(), o)
 			if err != nil {
 				t.Fatal(err)
@@ -253,7 +271,8 @@ func TestAStandingReceiptThatBringsTheLaneToTheBoundStartsNoFurtherLaunch(t *tes
 			}
 			o = w.refusingOptions(t, bound)
 			o.Stop = make(chan struct{})
-			o.Drain.Max = 0
+			o.MaxLanes = 0
+			w.othersSkipped(t, &o)
 			if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 				t.Fatal(err)
 			}
@@ -309,7 +328,7 @@ func TestADriveHandsBackALaneHeldOnAReceiptItCannotConsume(t *testing.T) {
 		}
 	}
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.Until = w.clock.now().Add(72 * time.Hour)
 	sleep := o.Sleep
 	o.Sleep = func(ctx context.Context, d time.Duration) {
@@ -322,7 +341,7 @@ func TestADriveHandsBackALaneHeldOnAReceiptItCannotConsume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the lane goes back and the run reaches its cap: %+v\n%s", res, strings.Join(w.lines, "\n"))
 	}
 	if n := w.launches(t); n != 2 {

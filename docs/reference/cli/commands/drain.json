@@ -12,6 +12,11 @@
           "hidden": true
         },
         {
+          "name": "drain-number",
+          "type": "int",
+          "hidden": true
+        },
+        {
           "name": "drive",
           "type": "bool"
         },
@@ -38,6 +43,11 @@
         {
           "name": "no-self-update",
           "type": "bool"
+        },
+        {
+          "name": "opened",
+          "type": "int",
+          "hidden": true
         },
         {
           "name": "pace",
