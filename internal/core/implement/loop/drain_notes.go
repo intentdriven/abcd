@@ -117,6 +117,10 @@ type handBackStore struct {
 	home, rel, shown string
 }
 
+// errNoRootCommit is handBackStoreOf's answer for a repository with no commit
+// yet: there is nothing to key a store on, so none can have been written.
+var errNoRootCommit = errors.New("the repository has no root commit to key the hand-back notes on")
+
 // handBackStoreOf is the store of repoRoot's notes, keyed on its root commit.
 func handBackStoreOf(repoRoot string) (handBackStore, error) {
 	home, err := abcdhome.MachineHome()
@@ -128,7 +132,7 @@ func handBackStoreOf(repoRoot string) (handBackStore, error) {
 		return handBackStore{}, fmt.Errorf("the repository's root commit could not be read: %s", fsutil.RedactHome(err.Error()))
 	}
 	if !gitutil.IsFullSHA(sha) {
-		return handBackStore{}, errors.New("the repository has no root commit to key the hand-back notes on")
+		return handBackStore{}, errNoRootCommit
 	}
 	return handBackStore{home: home, rel: abcdhome.Rel(handBackNotesDir, sha), shown: abcdhome.Display(handBackNotesDir, sha)}, nil
 }
@@ -266,9 +270,13 @@ func (n handBackNote) invalid(name string) string {
 
 // readHandBackNotes reads the store of repoRoot's notes: the notes it takes,
 // sorted by issue, and one line for each it left, and for a store it could not
-// read, saying why; nothing is changed. A store not made yet holds none.
+// read, saying why; nothing is changed. A store not made yet holds none, and
+// a repository with no commit yet has none to make.
 func readHandBackNotes(repoRoot string) (notes []handBackNote, left []string) {
 	s, err := handBackStoreOf(repoRoot)
+	if errors.Is(err, errNoRootCommit) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, []string{"the hand-back notes kept outside this checkout were not read: " + err.Error()}
 	}

@@ -1222,3 +1222,16 @@ func TestAMoveRefusedLaterAfterTheTakeInSaysWhatItWrote(t *testing.T) {
 		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
 	}
 }
+
+// TestARepositoryWithNoCommitHasNoNotesToRead: a repository with no commit
+// yet has no root commit to key a store on, so none was ever written there;
+// the take-in reads none and says nothing, which keeps a --json move's stderr
+// clean.
+func TestARepositoryWithNoCommitHasNoNotesToRead(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	t.Setenv("HOME", t.TempDir())
+	notes, left := readHandBackNotes(repo.Root())
+	if len(notes) != 0 || len(left) != 0 {
+		t.Fatalf("a repository with no commit reads no notes and says nothing: notes %v, left %q", notes, left)
+	}
+}
