@@ -111,7 +111,7 @@ Ruled by the product thinker, 2026-11-26, who let both go.
 - **Three places, with a person's entry for each project** between the two,
   selected by the identity record and matched on the project's first commit
   and forge address: what the draft built first. Rejected by the product
-  thinker as more than is needed now ("For now, we don't"); it brought an identity check, a fork rule
+  thinker as more than is needed for now; it brought an identity check, a fork rule
   and a kept set of project facts, each a way for the row and the gate to
   disagree. It can be revisited if a third option is ever needed.
 - **`human` from any layer wins**, as before: rejected on 2026-11-25, since a
