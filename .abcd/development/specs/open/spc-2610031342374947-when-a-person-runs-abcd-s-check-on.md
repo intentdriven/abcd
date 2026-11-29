@@ -27,7 +27,7 @@ reaches the network, even within the one command that does.
 Nothing about the reading is new. The installed-version reading and the floor
 are owned by
 [spc-2610031156364295](../closed/spc-2610031156364295-evaluate-whether-claude-md-can-be.md)
-step 5, which ships first; this spec widens that one reading from one harness
+step 5, which is closed and landed in #803; this spec widens that one reading from one harness
 to a table of them, gives each outcome a reason, and puts the result in the
 update check.
 
@@ -65,11 +65,11 @@ In:
 
 Builds on and reuses:
 
-- spc-2610031156364295 step 5: the installed-version reading (the command on
+- spc-2610031156364295 step 5, closed and landed in #803: the installed-version reading (the command on
   the search path, one subprocess, a short timeout, the first
   `major.minor.patch` it prints) and the one floor it defines. Reused, never
   restated: this spec changes that code in place, and step 5's own test
-  (`TestHostVersionWarning`) stays as it is. <!-- record-lint: forward-looking -->
+  (`TestHostVersionWarning`) stays as it is.
 - itd-111 and adr-38: the update check is the one explicit check; the harness
   line adds no fetch to it, so adr-38's tiers and brief invariant 7 are
   untouched (decision 7).
