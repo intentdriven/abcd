@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/provenance"
@@ -159,6 +160,66 @@ func CreateWithSteps(repoRoot, intentID, slug, productionMode string, steps []St
 		return Spec{}, fmt.Errorf("spec: intent id %q must match ^itd-[0-9]+$", intentID)
 	}
 	return create(repoRoot, intentID, nil, "", slug, productionMode, steps)
+}
+
+// PlanCreateWithSteps is CreateWithSteps's dry run (iss-2611281623098395):
+// the checks the mint makes before it draws an id, and the record it would
+// write, appended to plan, with nothing written. The id is drawn at the write,
+// so the planned spec carries dryrun.MintedID in its id and its path.
+func PlanCreateWithSteps(repoRoot, intentID, slug, productionMode string, steps []Step, plan *dryrun.Plan) (Spec, error) {
+	if !recordid.ValidIntentID(intentID) {
+		return Spec{}, fmt.Errorf("spec: intent id %q must match ^itd-[0-9]+$", intentID)
+	}
+	if !slugRe.MatchString(slug) {
+		return Spec{}, fmt.Errorf("spec: slug %q must be kebab-case", slug)
+	}
+	slugCap, err := layered.RecordSlugCap(repoRoot)
+	if err != nil {
+		return Spec{}, fmt.Errorf("spec: %w", err)
+	}
+	slug = recordid.CapSlug(slug, slugCap)
+	stamp, err := provenance.NewStamp(provenance.KindResearcherAuthored, productionMode)
+	if err != nil {
+		return Spec{}, fmt.Errorf("spec: %w", err)
+	}
+	id := specFamily + "-" + dryrun.MintedID
+	rel := filepath.ToSlash(filepath.Join(SpecsRelDir, StatusOpen, id+"-"+slug+".md"))
+	body := renderSpecRecord(id, slug, intentID, nil, "", stamp, steps)
+	plan.Writes = append(plan.Writes, dryrun.Write{Path: rel, Action: dryrun.Create, Bytes: len(body),
+		Pending: "the spc id is minted at the write", Content: []byte(body)})
+	return Spec{ID: id, Slug: slug, Intent: intentID, Status: StatusOpen, Path: rel}, nil
+}
+
+// PlanClose is Close's dry run: the same lookups and clobber guard, and the
+// spec's move to closed/, appended to plan, with nothing moved.
+func PlanClose(repoRoot, specID string, plan *dryrun.Plan) (Spec, error) {
+	if !recordid.ValidSpecID(specID) {
+		return Spec{}, fmt.Errorf("spec: id %q must match ^spc-[0-9]+$", specID)
+	}
+	store, err := Load(repoRoot)
+	if err != nil {
+		return Spec{}, err
+	}
+	sp, ok := store.Lookup(specID)
+	if !ok {
+		return Spec{}, fmt.Errorf("spec: %s not found", specID)
+	}
+	if sp.Status == StatusClosed {
+		return Spec{}, fmt.Errorf("spec: %s is already closed", specID)
+	}
+	name := filepath.Base(sp.Path)
+	dstRel := filepath.Join(SpecsRelDir, StatusClosed, name)
+	if _, err := os.Lstat(filepath.Join(repoRoot, dstRel)); err == nil {
+		return Spec{}, fmt.Errorf("spec: refusing to overwrite existing %s", dstRel)
+	}
+	w := dryrun.Write{Path: filepath.ToSlash(dstRel), Action: dryrun.Move, From: filepath.ToSlash(sp.Path)}
+	if fi, err := os.Lstat(filepath.Join(repoRoot, sp.Path)); err == nil {
+		w.Bytes = int(fi.Size())
+	}
+	plan.Writes = append(plan.Writes, w)
+	sp.Status = StatusClosed
+	sp.Path = dstRel
+	return sp, nil
 }
 
 // CreateBundle mints ONE spec realising every member of a bundle (itd-34): its
