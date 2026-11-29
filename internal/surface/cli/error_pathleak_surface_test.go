@@ -131,6 +131,9 @@ func TestJSONSuccessEnvelopeNoAbsolutePathLeak(t *testing.T) {
 			repo := captureLedgerRepo(t)
 			args := withTestRemedy(NewRootCommand(), tc.args(t))
 			var stdout, stderr bytes.Buffer
+			// A gated verb's real run follows its dry run, whose envelope
+			// is held to the same rule.
+			previewFirst(t, args)
 			code := Run(args, &stdout, &stderr)
 			if code != 0 {
 				t.Fatalf("expected a zero exit; code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())

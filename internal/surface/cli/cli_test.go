@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -774,6 +775,38 @@ func runCLIErr(t *testing.T, args ...string) ([]byte, error) {
 	return runCLIStdinErr(t, "", args...)
 }
 
+// previewGatedVerbs are the verbs whose real run stands on a dry run of the
+// same call (iss-2611281623098395).
+var previewGatedVerbs = map[[2]string]bool{
+	{"capture", "resolve"}: true, {"capture", "wontfix"}: true,
+	{"spec", "close"}: true, {"history", "discard"}: true,
+}
+
+// previewFirst runs the dry run of a gated verb's call, as a person or an
+// agent runs it before the call itself, so a test that drives the verb for
+// real through this harness reaches the run it is testing. Its result is not
+// read: a call its dry run refuses is refused again, the same way, by the run
+// that follows. A test of the gate itself runs the front door without this
+// harness (previewgate_test.go).
+func previewFirst(t *testing.T, args []string) {
+	t.Helper()
+	if len(args) < 2 || !previewGatedVerbs[[2]string{args[0], args[1]}] {
+		return
+	}
+	for _, a := range args {
+		if a == "--dry-run" || a == "--help" || a == "-h" {
+			return
+		}
+	}
+	cmd := NewRootCommand()
+	var sink bytes.Buffer
+	cmd.SetOut(&sink)
+	cmd.SetErr(&sink)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs(append(slices.Clone(args), "--dry-run"))
+	_ = cmd.Execute()
+}
+
 // cliTestRemedy is the remedy a test files with when the remedy is not what it
 // tests. Every new issue carries one (ruling BX3 of 2026-09-29), so the one
 // harness below defaults it rather than every `capture <text>` call naming one.
@@ -807,6 +840,7 @@ func withTestRemedy(root *cobra.Command, args []string) []string {
 // payload arrives on "-" needs both halves at once.
 func runCLIStdinErr(t *testing.T, stdin string, args ...string) ([]byte, error) {
 	t.Helper()
+	previewFirst(t, args)
 	cmd := NewRootCommand()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
