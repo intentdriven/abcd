@@ -33,8 +33,9 @@ type SessionState struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// QuestionHash is the last prose question blocked, hashed.
 	QuestionHash string `json:"question_hash,omitempty"`
-	// Blocks is the count of consecutive blocks, which stop_hook_active alone
-	// drives (dcn-2610181003484631).
+	// Blocks is the count of consecutive blocks, which stop_hook_active
+	// drives (dcn-2610181003484631), but for a restart at one once the owed
+	// set moves after a stop the cap let go (iss-2611291415429473).
 	Blocks int `json:"blocks"`
 	// Wakes is how many times in a row a wake released an unchanged set of
 	// capped items, and WakeFingerprint those items' fingerprint
