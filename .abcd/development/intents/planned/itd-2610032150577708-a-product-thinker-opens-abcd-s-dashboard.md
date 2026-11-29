@@ -79,7 +79,6 @@ _The product thinker's checks, accepted one at a time on 2026-10-04:_
 - Given I marked, noted or confirmed anything on the dashboard, when the facilitator next opens a Terminal or Claude Code session, then each item appears there for review one at a time, quoting what I touched; their proposal comes back to my dashboard and next session, and nothing in the brief changes until I confirm.
 - Given I read a brief chapter and it is still right, when I tap 'Still right', then the chapter shows today as 'last confirmed by you', and the tap goes to the facilitator's review like any note.
 - Given someone starts the dashboard at the computer, when it starts, then it says in one line where to open it and who can; when they stop it, the address answers nothing until it is started again, and it never starts by itself.
-- Given an agent's command was held at the host's own approval prompt, or refused there by abcd, when I open the dashboard, then what waits on me lists each such request in plain words: which agent, what it wanted to do, since when, and whether it is still waiting for an answer or abcd refused it and the agent went on.
 
 _Technical checks, accepted as one list on 2026-10-04 (facilitator's hat):_
 
@@ -90,6 +89,10 @@ _Technical checks, accepted as one list on 2026-10-04 (facilitator's hat):_
 - Given a note or a "Still right" tap, when it is written, then it is accepted only from a device on the person's Tailscale that the dashboard let in, with cross-origin protection.
 - Given a note, when it is stored, then it is anchored by quote, offsets and commit, and a note whose sentence is gone is kept as an orphan.
 - Given notes and stamps, when they are stored, then they live in the checkout's local tier until reviewed.
+
+_Added on 2026-11-29 from the product thinker's word (decision 24):_
+
+- Given an agent's command was held at the host's own approval prompt, or refused there by abcd, when I open the dashboard, then what waits on me lists each such request in plain words: which agent, what it wanted to do, since when, and whether it is still waiting for an answer or abcd refused it and the agent went on.
 
 ## SOTA
 
