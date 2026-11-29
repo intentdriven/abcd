@@ -38,18 +38,30 @@ const PersonQuoteFix = "restate what the person said in your own plain words, ke
 // Every repetition below is bounded, so no match is longer than about 600
 // bytes (an 80-character gap is the largest part); personQuoteOverlap rests on
 // that bound. The curly apostrophe and quotation marks are spelled as RE2
-// escapes (U+2019, U+201C, U+201D) so the source carries none.
+// escapes (U+2018, U+2019, U+201C, U+201D) so the source carries none.
 
-// personRole is a human role: the product thinker, the technical facilitator or
-// the person, with the definite article (a press release's "a product thinker"
-// describes a persona), or the abbreviations PT and TF, upper case only.
-const personRole = `(?:\b(?i:the\s{1,16}(?:product\s{1,16}thinker|technical\s{1,16}facilitator|person))|\b(?:PT|TF))(?:'s|\x{2019}s)?\b`
+// personRoleBase is a human role: the product thinker, the technical
+// facilitator, the person or the maintainer, with the definite article (a
+// press release's "a product thinker" describes a persona), or the
+// abbreviations PT and TF, upper case only.
+const personRoleBase = `(?:\b(?i:the\s{1,16}(?:product\s{1,16}thinker|technical\s{1,16}facilitator|person|maintainer))|\b(?:PT|TF))`
 
-// personMarker is a quoting word: a verb of saying in the past tense, or a
+// personRole is personRoleBase, possessive or not.
+const personRole = personRoleBase + `(?:'s|\x{2019}s)?\b`
+
+// personSaying is a quoting word: a verb of saying in the past tense, or a
 // marker that the words are kept as given. The present tense is left out: a
 // criterion's "Given the person writes "I'm away"" describes a scenario, not
 // something anyone said.
-const personMarker = `\b(?i:said|wrote|asked|ruled|replied|answered|put\s{1,16}it|verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her)\s{1,16}(?:own\s{1,16})?words)\b`
+const personSaying = `said|wrote|asked|ruled|replied|answered|put\s{1,16}it|verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her|these|those)\s{1,16}(?:own\s{1,16})?words`
+
+// personMarker is personSaying, or a ruling or a request (asked for), which
+// quote the role only after it, never before.
+const personMarker = `\b(?i:` + personSaying + `|ruling|asked\s{1,16}for)\b`
+
+// personBackwardMarker is personSaying alone: a quote-first line attributes
+// the quote with a verb or marker after the role, never with a ruling noun.
+const personBackwardMarker = `\b(?i:` + personSaying + `)\b`
 
 // personClearMarker is a marker that says outright the words are kept as
 // given: verbatim, word for word, in their own words, as given. Unlike a verb
@@ -57,16 +69,19 @@ const personMarker = `\b(?i:said|wrote|asked|ruled|replied|answered|put\s{1,16}i
 // anywhere earlier in the paragraph.
 const personClearMarker = `\b(?i:verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her)\s{1,16}(?:own\s{1,16})?words|as\s{1,16}given)\b`
 
-// personOpens is a quotation opening, straight or curly, and its first
-// character, the opening mark captured. Its close is not needed: a quotation
-// mark straight after a quoting word opens the quote whatever its length.
-const personOpens = `(["\x{201C}])[^"\x{201C}\x{201D}]`
+// personOpens is a quotation opening and its first character, the opening mark
+// captured: a double quotation mark, straight or curly, or a single one,
+// straight or curly, after a space or punctuation, so the apostrophe in it's
+// never opens one. Its close is not needed: a quotation mark straight after a
+// quoting word opens the quote whatever its length.
+const personOpens = `(?:(["\x{201C}])[^"\x{201C}\x{201D}]|[\s:,;—–*_-](['\x{2018}])[^'\x{2018}\x{2019}\s])`
 
-// personQuoteTail is what follows a quoting word: nothing but punctuation and
-// at most one joining word (that, this, it, as follows, in full), then the
-// quotation's opening. The quotation must follow the word closely: "ruled
-// that the "Ship" label stays" quotes an interface label, not the person.
-const personQuoteTail = `[\s:,;—–-]{0,16}(?:(?i:that|this|it|as\s{1,16}follows|in\s{1,16}full)[\s:,;—–-]{0,16})?` + personOpens
+// personQuoteTail is what follows a quoting word: nothing but punctuation
+// (emphasis marks included) and at most one joining word (that, this, it, as
+// follows, in full), then the quotation's opening. The quotation must follow
+// the word closely: "ruled that the "Ship" label stays" quotes an interface
+// label, not the person.
+const personQuoteTail = `[\s:,;—–*_-]{0,16}(?:(?i:that|this|it|as\s{1,16}follows|in\s{1,16}full)[\s:,;—–*_-]{0,16})?` + personOpens
 
 var (
 	// personQuoteForward is the role, then within the same sentence and 80
@@ -83,6 +98,27 @@ var (
 	personRoleAnywhere = regexp.MustCompile(personRole)
 	personQuoteClear   = regexp.MustCompile(personClearMarker + personQuoteTail)
 
+	// personPossessiveWords is a possessive lead, the role's words or own
+	// words and then the tail: In the product thinker's words: "...". The
+	// words must belong to the role; the words "Ship it" after a ruling are a
+	// label's.
+	personPossessiveWords = regexp.MustCompile(`(` + personRoleBase + `(?:'s|\x{2019}s))\s{1,16}(?i:(?:own\s{1,16})?words)\b` +
+		personQuoteTail)
+
+	// personOwnWordsLead is a line that opens with their own words (or his,
+	// her, in their own words), after any list marker or emphasis, and then a
+	// quotation: the lead names whose words follow without naming the role.
+	personOwnWordsLead = regexp.MustCompile(`^[\s>*_-]{0,16}(?:\d{1,9}[.)]\s{1,16})?[*_]{0,4}` +
+		`(?i:(?:in\s{1,16})?(?:their|his|her)\s{1,16}own\s{1,16}words)\b` + personQuoteTail)
+
+	// personRulingOf is a ruling of a date, then within the same sentence and
+	// 80 characters a comma or colon and a double-quoted span: Ruling CY2 of
+	// 2026-10-02, relayed by the interviewer, "...". A ruling is a person's,
+	// so no role need be named; the comma keeps a ruling that renames a
+	// label ("Ship") clear.
+	personRulingOf = regexp.MustCompile(`\b(?i:ruling)(?:\s{1,16}[A-Z][A-Za-z0-9-]{0,15})?\s{1,16}of\s{1,16}\d{4}-\d{2}-\d{2}` +
+		`[^.!?"\x{201C}\x{201D}]{0,80}?[,:;—–]\s{0,16}(["\x{201C}])[^"\x{201C}\x{201D}]`)
+
 	// personQuoteBackward is a quotation's closing mark straight after the
 	// quoted text, then either the role and a quoting word ("No exceptions,"
 	// the product thinker ruled.), or the quoting word and then the role ("No
@@ -92,7 +128,7 @@ var (
 	// request, not a quotation. A persona's quote is written said Iris, a
 	// product thinker, so it never matches.
 	personQuoteBackward = regexp.MustCompile(`[^\s"\x{201C}\x{201D}](["\x{201D}])[\s,;:—–-]{0,16}(?:(?:` + personRole + `)\s{1,16}(` +
-		personMarker + `)|(?:` + personMarker + `)\s{1,16}(?:` + personRole + `))`)
+		personBackwardMarker + `)|(?:` + personBackwardMarker + `)\s{1,16}(?:` + personRole + `))`)
 	personAskedFor = regexp.MustCompile(`^(?i:asked)\s{1,16}(?i:for|about|after|to|of|on|over)\b`)
 
 	// personaAppositive and personaQualifier together are a closed appositive,
@@ -237,10 +273,20 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 			if persona || passiveAhead.MatchString(para[max(roleEnd, markerAt-personContextWindow):markerAt]) {
 				continue
 			}
-			opens(w[0] + m[6])
+			opens(w[0] + openingMark(m, 6))
 		}
 		for _, m := range personQuoteClear.FindAllStringSubmatchIndex(text, -1) {
 			if !cut(m[0], m[1]) && role != nil && role[1] <= w[0]+m[0] {
+				opens(w[0] + openingMark(m, 2))
+			}
+		}
+		for _, m := range personPossessiveWords.FindAllStringSubmatchIndex(text, -1) {
+			if !cut(m[0], m[1]) {
+				opens(w[0] + openingMark(m, 4))
+			}
+		}
+		for _, m := range personRulingOf.FindAllStringSubmatchIndex(text, -1) {
+			if !cut(m[0], m[1]) {
 				opens(w[0] + m[2])
 			}
 		}
@@ -259,6 +305,13 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 			}
 		}
 	}
+	// A line that leads with their own words: the anchored pattern reads a
+	// bounded span from each line's start, never the paragraph after it.
+	for _, at := range starts {
+		if m := personOwnWordsLead.FindStringSubmatchIndex(para[at:]); m != nil {
+			opens(at + openingMark(m, 2))
+		}
+	}
 
 	out := make([]PersonQuote, 0, len(cols))
 	for li, c := range cols {
@@ -266,6 +319,16 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
+}
+
+// openingMark is the offset of a match's opening quotation mark, read from
+// personOpens' two groups starting at index i: the double mark's, or the
+// single mark's when the double group did not take part.
+func openingMark(m []int, i int) int {
+	if m[i] >= 0 {
+		return m[i]
+	}
+	return m[i+2]
 }
 
 // personWindows splits n bytes into the windows a paragraph is judged in: one
