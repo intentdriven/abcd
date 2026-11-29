@@ -766,7 +766,7 @@ case. No dependency.
 ### Options weighed
 
 1. **A report from use is a new issue naming the intent.** Rejected by the
-   ruling: "Not a bare new item".
+   ruling, which wants more than a bare new item.
 2. **A report attaches to the concern it bears on, the concern gains a
    persistent id and a state that stays**, and the fix links to it. The
    decision-journal loop at record granularity.

@@ -73,8 +73,8 @@ was cut to its first line, with "10 lines hidden".
   (`TestRowEstimateMatchesTheHostAt80By24`).
 - **No side previews.** With a preview, the host hides what every option means
   and cuts the preview itself to the rows left, at any width. On this evidence
-  the product thinker decided "No side previews" (the layout intent's decision
-  20). abcd's questions put each option's meaning, gain and cost in its
+  the product thinker decided against side previews (the layout intent's
+  decision 20). abcd's questions put each option's meaning, gain and cost in its
   description, and the question check refuses a preview (its rule 14).
   Criterion A5 is reworded to match. The preview layout is therefore not
   estimated.
