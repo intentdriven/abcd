@@ -34,6 +34,11 @@ const PromptKeep = MaxWindow
 // summary ends with.
 const MaxPromptSummary = 160
 
+// PromptEchoWindow is how soon after a session's refused prompt a waiting
+// prompt from the same session is taken for the host's notice of that
+// refusal, and not recorded.
+const PromptEchoWindow = 10 * time.Second
+
 // maxPromptTool caps an entry's tool name in bytes.
 const maxPromptTool = 64
 
@@ -163,8 +168,9 @@ func (s Store) readPrompts() (promptList, error) {
 // only as promptSummary makes it for the checkout at repoRoot (credentials
 // scrubbed, the store's home redacted) and a session id only when
 // ValidSessionID passes it. Entries past PromptKeep, and the oldest past
-// MaxPrompts, are dropped. An outcome or reason outside the closed words is
-// ErrPromptField, with nothing written.
+// MaxPrompts, are dropped. A waiting prompt that echoes the same session's
+// refusal (echoesRefusal) is not recorded. An outcome or reason outside the
+// closed words is ErrPromptField, with nothing written.
 func (s Store) RecordPrompt(repoRoot string, p Prompt, now time.Time) error {
 	if (p.Outcome != PromptRefused && p.Outcome != PromptWaiting) ||
 		(p.Reason != PromptReasonAway && p.Reason != PromptReasonUnattended) {
@@ -180,6 +186,9 @@ func (s Store) RecordPrompt(repoRoot string, p Prompt, now time.Time) error {
 		l, err := s.readPrompts()
 		if err != nil {
 			return err
+		}
+		if p.Outcome == PromptWaiting && echoesRefusal(l.Prompts, p, now) {
+			return nil
 		}
 		kept := l.Prompts[:0]
 		for _, e := range l.Prompts {
@@ -198,6 +207,25 @@ func (s Store) RecordPrompt(repoRoot string, p Prompt, now time.Time) error {
 		}
 		return s.WriteFile(PromptsFile, append(raw, '\n'))
 	})
+}
+
+// echoesRefusal reports whether the waiting prompt p, from a named session,
+// comes within PromptEchoWindow after that session's last refused prompt in
+// kept: the host's notice of the prompt abcd already refused, which the host
+// is not known to hold back.
+func echoesRefusal(kept []Prompt, p Prompt, now time.Time) bool {
+	if p.Session == "" {
+		return false
+	}
+	for _, e := range kept {
+		if e.Session != p.Session || e.Outcome != PromptRefused {
+			continue
+		}
+		if d := now.Sub(e.At); d >= 0 && d < PromptEchoWindow {
+			return true
+		}
+	}
+	return false
 }
 
 // Prompts is the kept entries, newest first; none when there is no file. A

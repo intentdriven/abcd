@@ -149,6 +149,26 @@ func TestNotificationRecordsUnattendedWhileABuildRuns(t *testing.T) {
 	}
 }
 
+// The host's notice of a prompt the PermissionRequest hook just refused, from
+// the same session, is not listed a second time as waiting.
+func TestNotificationSkipsTheNoticeOfARefusedPrompt(t *testing.T) {
+	root := awayCheckout(t)
+	t.Chdir(root)
+	setAwayHere(t)
+	if stdout, _, _ := runPermissionHook(t, permissionPayload("Bash", root)); !strings.Contains(stdout, `"deny"`) {
+		t.Fatalf("precondition: the away refusal: %q", stdout)
+	}
+	notice := `{"session_id":"s-perm","hook_event_name":"Notification","notification_type":"permission_prompt",` +
+		`"message":"Claude needs your permission to use Bash","cwd":"` + root + `"}`
+	if stdout, stderr, code := runNotificationHook(t, notice); code != 0 || stdout != "" {
+		t.Fatalf("exit %d stdout %q stderr %q", code, stdout, stderr)
+	}
+	got := storedPrompts(t, root)
+	if len(got) != 1 || got[0].Outcome != autonomy.PromptRefused {
+		t.Fatalf("entries = %+v, want the refusal alone", got)
+	}
+}
+
 // A list that does not parse, or a folder that cannot be written, records
 // nothing and says so on stderr; the refusal on stdout is the same, byte for
 // byte, as with a sound list.

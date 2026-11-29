@@ -165,7 +165,10 @@ home shown as `~`, cut to 160 bytes, never the whole command), why nobody was th
 newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
 24 hours under the badge's state, newest first, one plain line each, and its
 JSON carries them under `prompts`. abcd does not see a waiting prompt being
-answered, so the line says it is still waiting unless someone answered it. The
+answered, so the line says it is still waiting unless someone answered it. A
+waiting prompt from a session whose refusal was recorded in the ten seconds
+before it is taken for the host's notice of that refusal and is not listed
+again. The
 dashboard's list of what waits on the person reads the same file
 (spc-2610040741034208, P9).
 
