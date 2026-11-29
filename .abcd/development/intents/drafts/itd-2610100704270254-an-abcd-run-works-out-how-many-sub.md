@@ -76,7 +76,7 @@ and the subscription ordering is "several times" with no number); an agent at
 re-counted from `modelUsage`; the pool sits beside the pacing ceiling with the
 lower winning, and the host's concurrent-sub-agent cap is a third ceiling. The
 glossary word is "slots", keeping "budget" for the pacing lane's quota check.
-The ruling "double per class" is left intact; the evidence says the ratio is
+The ruling that each class counts double the one below is left intact; the evidence says the ratio is
 contestable, and the table is how that is carried. No Go dependency. The
 independent fit-challenge runs at plan time.
 
