@@ -16,6 +16,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -101,14 +102,21 @@ const awayPromptRefusal = "abcd refused this approval prompt: the person is away
 // cwd, so an approval prompt there has nobody to answer it. A session the
 // person is talking to counts as away too: the away mode is their word that the
 // run asks nothing, and a refusal grants nothing. It fails open: outside a
-// checkout, or with a store that cannot be read, nobody is away.
-func awayForPrompt(cwd string) bool {
+// checkout, or with a store that cannot be read, nobody is away, and a record
+// or lock the store refuses is named in one line on stderr.
+func awayForPrompt(cwd string, stderr io.Writer) bool {
 	root, err := mode.Root(cwd)
 	if err != nil {
 		return false
 	}
 	_, holds, err := autonomy.AwayAt(root, autonomy.Options{})
-	return err == nil && holds
+	if err != nil {
+		if errors.Is(err, autonomy.ErrUnsafe) {
+			fmt.Fprintf(stderr, "abcd permission: the away record was refused (%s); the host's prompt shows\n", termsafe.Sanitize(err.Error()))
+		}
+		return false
+	}
+	return holds
 }
 
 func newPermissionRequestCommand() *cobra.Command {
@@ -150,15 +158,21 @@ shows as usual. Every outcome exits 0.`,
 				}
 			}
 			u, on, err := loop.RunningUnattended(rulesRoot(cwd, cmd.ErrOrStderr()), time.Now())
+			away := !on && awayForPrompt(cwd, cmd.ErrOrStderr())
 			if err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the run state could not be read (%s); the host's prompt shows\n", termsafe.Sanitize(err.Error()))
-				return nil
+				// An unread run state hides no away mode: the prompt is
+				// refused all the same while the person is away.
+				shows := "the host's prompt shows"
+				if away {
+					shows = "the person is away, so the prompt is refused"
+				}
+				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the run state could not be read (%s); %s\n", termsafe.Sanitize(err.Error()), shows)
 			}
 			message := ""
 			switch {
 			case on:
 				message = unattendedRefusal(u)
-			case awayForPrompt(cwd):
+			case away:
 				message = awayPromptRefusal
 			default:
 				return nil
