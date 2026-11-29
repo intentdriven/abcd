@@ -2401,6 +2401,11 @@ outside the dedup ledger.`,
 			if block := sessionStartAway(cmd.ErrOrStderr(), in, cwd); block != "" {
 				fmt.Fprint(out, block)
 			}
+			// The findings an earlier session left in this checkout, by
+			// handle and kind alone (spc-2611252115253843 step 2).
+			if n := sessionStartFindings(ctx, cmd.ErrOrStderr(), in.SessionID, cwd); n != "" {
+				fmt.Fprint(out, n)
+			}
 			var notices []string
 			// currentSHA is remembered so the cross-repository survey below can
 			// leave this repository out: the drain reports it entry by entry,

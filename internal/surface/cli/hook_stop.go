@@ -14,6 +14,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/checklist"
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
@@ -70,6 +72,7 @@ type stopPayload struct {
 	Cwd                  string                    `json:"cwd"`
 	StopHookActive       bool                      `json:"stop_hook_active"`
 	LastAssistantMessage string                    `json:"last_assistant_message"`
+	TranscriptPath       string                    `json:"transcript_path"`
 	BackgroundTasks      []autonomy.BackgroundTask `json:"background_tasks"`
 	SessionCrons         []autonomy.SessionCron    `json:"session_crons"`
 	// Error is StopFailure's error type (rate_limit, overloaded, …).
@@ -161,6 +164,18 @@ While away, a stop is blocked once per consecutive set, naming it, never past
 the host's cap; while present the stop is not blocked, and the next prompt
 carries the note to the session (abcd hook prompt-router).
 
+The closing text is read for findings first (abcd capture owed): the
+abcd-findings block it ends with, and, outside fences, quotes and code spans,
+its words. What they find is put on the list under abcd's home, and the stop
+is held once for each entry of the session not yet held for, present or away,
+naming each by handle, kind and its text, at most four times in one chain of
+held stops; an entry the words alone made holds nothing while the person is
+present. While away the hold is one answer with the away check's and counts
+toward the same cap. Which entries a stop was held for is kept per session
+under the findings list's held/ folder. A list or a mark that cannot be read
+or written holds nothing, and the person's line says so. In a drive's
+implementer stage only this is read; any other stage is left alone.
+
 The session's state is kept per session id in its start copy's local tier,
 .abcd/.work.local/autonomy/sessions/<session-id>.json. A malformed payload,
 an unreadable record or a lock not had allows the stop, naming why on
@@ -169,15 +184,37 @@ at its root, nor at its main worktree's) it reads nothing and prints
 nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (ret error) {
-			// An agent of a drive's ends its turn when its stage does.
+			// An agent of a drive's ends its turn when its stage does: the
+			// away check returns at once. An implementer's stage alone has
+			// its closing text read and its stop held for the findings list
+			// (spc-2611252115253843 step 2); any other role's is left alone.
 			if stageActive() {
-				return nil
+				if os.Getenv(runner.StageRoleEnv) != loop.RoleImplementer {
+					return nil
+				}
+				return stopStageFindings(cmd)
+			}
+			// The findings list's hold, once judged: every exit after it goes
+			// through it, so an owed read that fails or is cut short does not
+			// drop it.
+			var fh *autonomy.FindingsHold
+			var in autonomy.StopInput
+			allow := func(format string, a ...any) error {
+				if fh == nil {
+					return stopAllow(cmd, format, a...)
+				}
+				tail := "; the stop is allowed"
+				if fh.Hold {
+					tail = "; the away check allows the stop"
+				}
+				diagnosticLine(cmd.ErrOrStderr(), "abcd stop: "+format+tail, a...)
+				return emitStop(cmd, autonomy.JudgeFindings(autonomy.Verdict{}, *fh, in, autonomy.SessionState{}, false))
 			}
 			// A panic allows the stop: exit 2 is the host's block on this
 			// event, and a stop is never blocked on abcd's own fault.
 			defer func() {
 				if r := recover(); r != nil {
-					ret = stopAllow(cmd, "the stop check failed (%s)", termsafe.CleanProseLine(fsutil.RedactHome(fmt.Sprint(r)), 256))
+					ret = allow("the stop check failed (%s)", termsafe.CleanProseLine(fsutil.RedactHome(fmt.Sprint(r)), 256))
 				}
 			}()
 			ctx, cancel := context.WithTimeout(context.Background(), stopReadBudget)
@@ -206,24 +243,35 @@ nothing.`,
 				return nil // not a checkout abcd can key a store on: nothing to check
 			}
 			now, loc := stopClock()
-			rec, away, err := st.Away(now)
-			if err != nil {
+			rec, away, awayErr := st.Away(now)
+			in = autonomy.StopInput{
+				SessionID: p.SessionID, StopHookActive: p.StopHookActive, LastAssistantMessage: p.LastAssistantMessage,
+				SessionCrons: p.SessionCrons, BackgroundTasks: p.BackgroundTasks, Cap: stopBlockCap(cmd.ErrOrStderr()),
+				Location: loc,
+			}
+			// The closing text is read and the list's hold judged as soon as
+			// the session's copy is known, before the owed read, whose budget
+			// is moved out by the time this took.
+			began := time.Now()
+			judged := stopFindings(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: away && awayErr == nil})
+			fh = &judged
+			if dl, ok := ctx.Deadline(); ok {
+				var later context.CancelFunc
+				ctx, later = context.WithDeadline(context.Background(), dl.Add(time.Since(began)))
+				defer later()
+			}
+			if awayErr != nil {
 				stopKeepWakes(copyRoot, p, now)
-				return stopAllow(cmd, "%s; read as not away", fsutil.RedactHome(err.Error()))
+				return allow("%s; read as not away", fsutil.RedactHome(awayErr.Error()))
 			}
 			if away && !autonomy.ValidSessionID(p.SessionID) {
-				return stopAllow(cmd, "the session id %q is not [A-Za-z0-9_-]{1,128}", termsafe.CleanProseLine(p.SessionID, 64))
+				return allow("the session id %q is not [A-Za-z0-9_-]{1,128}", termsafe.CleanProseLine(p.SessionID, 64))
 			}
 			home, _ := os.UserHomeDir()
 			owed, err := stopOwedReader(ctx, autonomy.ReadOptions{Root: copyRoot, Record: rec, Home: home, Now: func() time.Time { return now }, SessionID: p.SessionID})
 			if err != nil {
 				stopKeepWakes(copyRoot, p, now)
-				return stopAllow(cmd, "owed work could not be read (%s)", fsutil.RedactHome(err.Error()))
-			}
-			in := autonomy.StopInput{
-				SessionID: p.SessionID, StopHookActive: p.StopHookActive, LastAssistantMessage: p.LastAssistantMessage,
-				SessionCrons: p.SessionCrons, BackgroundTasks: p.BackgroundTasks, Cap: stopBlockCap(cmd.ErrOrStderr()),
-				Location: loc,
+				return allow("owed work could not be read (%s)", fsutil.RedactHome(err.Error()))
 			}
 			// The state is read after the owed read's budget, as
 			// stopReadBudget counts it, under a short bound of its own. It is
@@ -238,7 +286,7 @@ nothing.`,
 				prev, err = autonomy.LoadSession(sctx, copyRoot, p.SessionID)
 				scancel()
 				if err != nil && away {
-					return stopAllow(cmd, "the session's state could not be read (%s)", fsutil.RedactHome(err.Error()))
+					return allow("the session's state could not be read (%s)", fsutil.RedactHome(err.Error()))
 				}
 				stateRead = err == nil
 				if !stateRead {
@@ -252,11 +300,15 @@ nothing.`,
 			// A session the person is talking to reads as present for the
 			// checklist too, inside the conversation window
 			// (iss-2611260602137306).
-			v = stopChecklistBehind(ctx, cmd, copyRoot, p.SessionID, owed, in, prev, stateRead, v, away && !prev.Conversing(rec, now))
+			awayNow := away && !prev.Conversing(rec, now)
+			v = stopChecklistBehind(ctx, cmd, copyRoot, p.SessionID, owed, in, prev, stateRead, v, awayNow)
+			// The list's hold joins the away check's answer as one, and
+			// counts toward the same cap; no other hold changes.
+			v = autonomy.JudgeFindings(v, judged, in, prev, awayNow)
 			if v.Save {
 				if err := autonomy.SaveSession(copyRoot, p.SessionID, v.State); err != nil {
 					if v.Block {
-						return stopAllow(cmd, "the session's state could not be saved (%s)", fsutil.RedactHome(err.Error()))
+						return allow("the session's state could not be saved (%s)", fsutil.RedactHome(err.Error()))
 					}
 					// An allowed stop goes as judged, its line shown and its
 					// stop recorded: only the state it would have kept, the
@@ -266,17 +318,45 @@ nothing.`,
 			}
 			for _, h := range v.HandBacks {
 				if _, err := st.RecordHandBack(h.Branch, h.Head, now); err != nil {
-					return stopAllow(cmd, "the hand-back of %s was not recorded (%s)", termsafe.CleanProseLine(h.Branch, 128), stopStoreWords(err))
+					return allow("the hand-back of %s was not recorded (%s)", termsafe.CleanProseLine(h.Branch, 128), stopStoreWords(err))
 				}
 			}
 			if v.Stop != nil {
 				if _, err := st.RecordStop(*v.Stop, now); err != nil {
-					return stopAllow(cmd, "the stop was not recorded (%s)", stopStoreWords(err))
+					return allow("the stop was not recorded (%s)", stopStoreWords(err))
 				}
 			}
 			return emitStop(cmd, v)
 		},
 	}
+}
+
+// stopStageFindings is the stop of a drive's implementer stage: no away
+// check, only its closing text read, put and held, every open entry of its
+// session counting. Every fault allows the stop.
+func stopStageFindings(cmd *cobra.Command) (ret error) {
+	defer func() {
+		if r := recover(); r != nil {
+			ret = stopAllow(cmd, "the findings check failed (%s)", termsafe.CleanProseLine(fsutil.RedactHome(fmt.Sprint(r)), 256))
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), stopReadBudget)
+	defer cancel()
+	p, err := readStopPayload(cmd)
+	if err != nil {
+		return stopAllow(cmd, "unreadable Stop payload (%s)", termsafe.Sanitize(err.Error()))
+	}
+	root, ok := managedRootContext(ctx, p.Cwd)
+	if !ok {
+		return nil
+	}
+	copyRoot, st, err := autonomy.ResolveCopyContext(ctx, root, p.SessionID, autonomy.Options{})
+	if err != nil {
+		return nil
+	}
+	h := stopFindings(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: true})
+	in := autonomy.StopInput{SessionID: p.SessionID, StopHookActive: p.StopHookActive, Cap: stopBlockCap(cmd.ErrOrStderr())}
+	return emitStop(cmd, autonomy.JudgeFindings(autonomy.Verdict{}, h, in, autonomy.SessionState{}, false))
 }
 
 // stopKeepWakes keeps the payload's wakes in the session's state on a stop
