@@ -488,6 +488,11 @@ func openHomeScope(home, dir string, create bool, perm os.FileMode, vet func(st 
 	}
 	cur, err := os.OpenRoot(home)
 	if err != nil {
+		// The home is named as the walk names every level, in tilde form.
+		var pe *os.PathError
+		if errors.As(err, &pe) {
+			return nil, &os.PathError{Op: "openhomescope", Path: "~", Err: pe.Err}
+		}
 		return nil, err
 	}
 	if dir == "." {
@@ -524,12 +529,12 @@ func openHomeScopeLevel(parent *os.Root, part, full, shown string, create bool, 
 		return nil, &HomeScopeLinkError{Link: shown}
 	}
 	if !fi.IsDir() {
-		return nil, &os.PathError{Op: "openhomescope", Path: full, Err: ErrNotRealDir}
+		return nil, &os.PathError{Op: "openhomescope", Path: shown, Err: ErrNotRealDir}
 	}
 	homeScopeVetted(full)
 	next, err := parent.OpenRoot(part)
 	if err != nil {
-		return nil, swappedLevel(parent, part, full, shown, err)
+		return nil, swappedLevel(parent, part, shown, err)
 	}
 	st, err := next.Stat(".")
 	if err != nil {
@@ -538,7 +543,7 @@ func openHomeScopeLevel(parent *os.Root, part, full, shown string, create bool, 
 	}
 	if !os.SameFile(fi, st) {
 		next.Close()
-		return nil, swappedLevel(parent, part, full, shown, ErrHomeScopeSwapped)
+		return nil, swappedLevel(parent, part, shown, ErrHomeScopeSwapped)
 	}
 	if vet != nil {
 		if err := vet(st, shown); err != nil {
@@ -553,12 +558,18 @@ func openHomeScopeLevel(parent *os.Root, part, full, shown string, create bool, 
 // vetted: a symlink standing there now is refused as the link it is, so the
 // operator reads the same sentence the unraced refusal gives; anything else is
 // reported with err.
-func swappedLevel(parent *os.Root, part, full, shown string, err error) error {
+func swappedLevel(parent *os.Root, part, shown string, err error) error {
 	if fi, lerr := parent.Lstat(part); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return &HomeScopeLinkError{Link: shown}
 	}
 	if errors.Is(err, ErrHomeScopeSwapped) {
-		return &os.PathError{Op: "openhomescope", Path: full, Err: err}
+		return &os.PathError{Op: "openhomescope", Path: shown, Err: err}
+	}
+	// A failed open names the level as the walk names every level, in tilde
+	// form, keeping the error it wraps.
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return &os.PathError{Op: "openhomescope", Path: shown, Err: pe.Err}
 	}
 	return err
 }
@@ -779,7 +790,7 @@ func homeDeclarationLookup(home, rel string, limit int64, target string, fold, t
 	case DeclarationAbsent:
 		return nil, false, ""
 	case DeclarationBehindSymlink, DeclarationDirectoryExposed:
-		return nil, false, termsafe.Sanitize(err.Error())
+		return nil, false, termsafe.Sanitize(RedactHomeAt(err.Error(), home))
 	case DeclarationNotRegular:
 		return nil, false, "it is not a regular file"
 	case DeclarationWritableByOthers:
@@ -787,7 +798,9 @@ func homeDeclarationLookup(home, rel string, limit int64, target string, fold, t
 	case DeclarationForeignOwner:
 		return nil, false, "it is not owned by this session's uid"
 	default:
-		return nil, false, "it could not be read (" + termsafe.Sanitize(err.Error()) + ")"
+		// The reason names the home in tilde form, whatever path the read's
+		// own error carried.
+		return nil, false, "it could not be read (" + termsafe.Sanitize(RedactHomeAt(err.Error(), home)) + ")"
 	}
 	want := []string{FoldPath(filepath.Clean(target), fold), FoldPath(resolveOrClean(target), fold)}
 	for _, line := range strings.Split(string(raw), "\n") {
