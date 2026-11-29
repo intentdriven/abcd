@@ -324,7 +324,7 @@ Each is designed to the marked option, and the reason is given beneath it.
    - criteria: the core halves of H2, H3 and H4
    - packages: internal/core/ahoy, internal/core/runner
    - tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, each watched fail first; TestHostVersionWarning and the runner's adapter tests pass unchanged
-   - waits on spc-2610031156364295 step 5, which writes the reading and the floor this step widens <!-- record-lint: forward-looking -->
+   - builds on spc-2610031156364295 step 5, closed and landed in #803, whose reading and floor in `internal/core/ahoy/host_version.go` this step widens
    - needs: none
 2. The update check carries the harness lines
    - criteria: H1, H2, H3, H4, H5

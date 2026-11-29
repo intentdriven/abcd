@@ -940,8 +940,9 @@ its text:
 - a removal whose fixed target lies outside the launched working tree, the
   run's own directories (the brief's and the receipt's, which the runner names
   to the approver) and the temporary directory. Writes outside the working tree are judged by
-  the protected set alone: bounding them is the OS sandbox's job
-  (spc-2610161751056096), not the approver's (dcn-2610161930191632); <!-- record-lint: forward-looking -->
+  the protected set alone: bounding them is the job of the OS sandbox the
+  open spec spc-2610161751056096 builds, not the approver's
+  (dcn-2610161930191632);
 - `git config` writing outside the repository's own file (its global or
   system scope, or a file it names), setting a key that starts a program (the keys `gitutil.ExecPins` pins and the others git
   documents) or `core.worktree`, which moves the working tree git writes to
@@ -1062,8 +1063,9 @@ steers an agent that starts another harness by an ordinary route, a harness
 started by any route outside it (another name, a copied binary, a
 configuration file it reads) is bounded by the OS sandbox and not by the list,
 so a further form is added when it is common, not to close the class
-(dcn-2610162040034117). Bounding all of those is the OS sandbox for launched
-agents (spc-2610161751056096), not the approver. <!-- record-lint: forward-looking -->
+(dcn-2610162040034117). Bounding all of those is the job of the OS sandbox for
+launched agents, which the open spec spc-2610161751056096 builds, not the
+approver's.
 
 What this widens, plainly: on such a launch, a shell command the harness would
 have refused for want of a person, such as a compound line its parser cannot

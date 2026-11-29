@@ -462,7 +462,8 @@ own command is not a race run, judges it as the settle hold
 (dcn-2610300618371321), so a raised count reaches a run already queued behind
 it, and the running preflights are still counted against the slots. How many preflights
 the first gate admits at once, each a whole run, is the person's own machine
-setting (iss-2610161639025702): `load.preflights` in <!-- record-lint: forward-looking -->
+setting (the open issue iss-2610161639025702 holds the throughput it answers):
+`load.preflights` in
 `~/.abcd.noindex/config.json`, read through the layered configuration with the
 machine layer alone, or `ABCD_LOAD_PREFLIGHTS` in the environment for a trial;
 one by default, from 1 to 4 (dcn-2610161814279204 trialled two; the product
@@ -491,8 +492,8 @@ so a second one waits for the first rather than open beside it at its full
 `-p`; each
 stage's `go test -p` is at most the cores divided by the setting, since the
 one-minute load a second stage starts under lags the first stage's demand.
-Deriving the count from the machine's resources is a later step
-(iss-2610161756384596). <!-- record-lint: forward-looking -->
+The count is not derived from the machine's resources; the open issue
+iss-2610161756384596 holds that work.
 
 A narrow run waits at a gate of its own (`internal/core/implement/load_narrow.go`,
 `internal/core/machineload/narrow.go`), because on 2026-11-04 about thirty builders
