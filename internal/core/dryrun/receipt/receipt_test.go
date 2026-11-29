@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,6 +144,28 @@ func TestAnInProcessCallerPassesTheGateRatherThanAroundIt(t *testing.T) {
 	}
 	if got := reasonOf(t, Previewed(s, call, moving)); got != Mismatch {
 		t.Errorf("a call whose state moved between its reads: reason %q, want %q", got, Mismatch)
+	}
+}
+
+// TestAReceiptDatedAheadOfTheClockIsRefusedAsSuch: a receipt written more than
+// a minute ahead of the clock (the clock stepped back since the dry run) is
+// refused under its own reason and wording, never as one older than the bound.
+func TestAReceiptDatedAheadOfTheClockIsRefusedAsSuch(t *testing.T) {
+	s := Checkout(t.TempDir())
+	call := Call{Command: "capture wontfix", Args: []string{"iss-1", "declined"}}
+	st := Observe("abc123", nil)
+	if _, err := Record(s, call, st); err != nil {
+		t.Fatal(err)
+	}
+	real := now
+	t.Cleanup(func() { now = real })
+	now = func() time.Time { return real().Add(-2 * time.Minute) }
+	err := Consume(s, call, st)
+	if got := reasonOf(t, err); got != Future {
+		t.Errorf("a receipt dated two minutes ahead: reason %q, want %q", got, Future)
+	}
+	if err != nil && (strings.Contains(err.Error(), "older than") || !strings.Contains(err.Error(), "ahead of")) {
+		t.Errorf("the refusal reads %q, want it to say the dry run is dated ahead of the clock", err.Error())
 	}
 }
 

@@ -294,6 +294,9 @@ const (
 	Stale Reason = "stale"
 	// Mismatch is a dry run of this call over a state that has changed since.
 	Mismatch Reason = "mismatch"
+	// Future is a dry run of this call dated more than a minute ahead of the
+	// clock, whose age the gate cannot judge.
+	Future Reason = "future"
 )
 
 // Refusal is a real run the gate refused. Changed names what moved under a
@@ -311,6 +314,8 @@ func (r *Refusal) Error() string {
 		return fmt.Sprintf("the dry run of this call is older than %s (it ran %s ago)", BoundText, r.Age.Round(time.Second))
 	case Mismatch:
 		return "what the dry run read has changed since it ran (" + strings.Join(r.Changed, ", ") + "), so the plan it showed is not the run that would happen"
+	case Future:
+		return fmt.Sprintf("the dry run of this call is dated %s ahead of this machine's clock, so how long ago it ran cannot be told", (-r.Age).Round(time.Second))
 	}
 	return fmt.Sprintf("no dry run of this call is on record from within the last %s", BoundText)
 }
@@ -342,7 +347,10 @@ func Consume(s Store, c Call, st State) error {
 		return refuse(&Refusal{Reason: Missing})
 	}
 	age := now().Sub(r.At)
-	if age > Bound || age < -time.Minute {
+	if age < -time.Minute {
+		return refuse(&Refusal{Reason: Future, Age: age})
+	}
+	if age > Bound {
 		return refuse(&Refusal{Reason: Stale, Age: age})
 	}
 	if r.State != st.key() {
