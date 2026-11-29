@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -74,6 +75,57 @@ func TestPersonQuotesNamesEachLine(t *testing.T) {
 	}
 	if got[0].Column != 1 {
 		t.Errorf("the finding on line 3 starts at column %d, want 1 (the role)", got[0].Column)
+	}
+}
+
+// ignoredMatchesLine is a line of matches the pattern finds and then ignores,
+// each a persona named ahead of its role, repeated to the outbound lint's
+// 1 MiB cap: the shape that made each ignored match rescan the line before it.
+func ignoredMatchesLine() string {
+	const unit = `Ab, PT said "x" `
+	return strings.Repeat(unit, (1<<20)/len(unit))
+}
+
+// TestPersonQuotesStaysLinearOnIgnoredMatches: judging a match's persona and
+// passive context reads a fixed window before it, never the whole line ahead,
+// so a 1 MiB line of ignored matches is judged well inside two seconds.
+func TestPersonQuotesStaysLinearOnIgnoredMatches(t *testing.T) {
+	line := ignoredMatchesLine()
+	done := make(chan []PersonQuote, 1)
+	go func() { done <- PersonQuotes(line) }()
+	select {
+	case got := <-done:
+		if len(got) != 0 {
+			t.Fatalf("a line of persona-attributed matches reported %+v, want none", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("PersonQuotes took over 2s on a 1 MiB line of ignored matches: the context check is not bounded")
+	}
+}
+
+// BenchmarkPersonQuotesIgnoredMatches measures the shape above.
+func BenchmarkPersonQuotesIgnoredMatches(b *testing.B) {
+	line := ignoredMatchesLine()
+	b.SetBytes(int64(len(line)))
+	for i := 0; i < b.N; i++ {
+		PersonQuotes(line)
+	}
+}
+
+// TestPersonQuotesReadsALineUpToItsCap: the pattern reads a line up to
+// personQuoteLineCap bytes and judges a longer one on its first part, so a
+// quote inside the cap is found and one past it is not read.
+func TestPersonQuotesReadsALineUpToItsCap(t *testing.T) {
+	quote := ` the person said: "ship it"`
+	pad := strings.Repeat("a", personQuoteLineCap)
+	if got := PersonQuotes("x" + quote + pad); len(got) != 1 {
+		t.Errorf("a quote at the start of a line past the cap was not found: %+v", got)
+	}
+	if got := PersonQuotes(pad + quote); len(got) != 0 {
+		t.Errorf("a quote past the %d-byte cap was read: %+v", personQuoteLineCap, got)
+	}
+	if got := PersonQuotes(pad[:personQuoteLineCap-len(quote)] + quote); len(got) != 1 {
+		t.Errorf("a quote ending at the cap was not found: %+v", got)
 	}
 }
 

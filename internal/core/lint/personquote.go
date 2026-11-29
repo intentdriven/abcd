@@ -73,6 +73,16 @@ var (
 	passiveAhead = regexp.MustCompile(`(?i)\b(?:is|are|was|were|be|been|being|gets|got)\s+$`)
 )
 
+// personQuoteLineCap is the most of one line the pattern reads: a longer line
+// is judged on its first personQuoteLineCap bytes. No record or commit line
+// comes near it, and it bounds what one line can cost.
+const personQuoteLineCap = 64 << 10
+
+// personContextWindow is how far before a match the persona and passive checks
+// look: room for a persona's name, its comma and spacing ahead of the role, or
+// a form of be or get ahead of the quoting word.
+const personContextWindow = 64
+
 // PersonQuote is one line of a text that attributes a quotation to a person:
 // its 1-based line and the 1-based byte column the attribution starts at.
 type PersonQuote struct{ Line, Column int }
@@ -97,9 +107,16 @@ func personQuoteOnLine(line string) (int, bool) {
 	if strings.Contains(line, harnessLeakWaiver) || strings.Contains(line, harnessLeakAuditWaiver) {
 		return 0, false
 	}
+	if len(line) > personQuoteLineCap {
+		line = line[:personQuoteLineCap]
+	}
 	line = blankCodeSpans(line)
 	for _, m := range personQuoteForward.FindAllStringSubmatchIndex(line, -1) {
-		if personaAppositive.MatchString(line[:m[2]]) || passiveAhead.MatchString(line[m[3]:m[4]]) {
+		// Each context check reads a fixed window ending at the role or the
+		// quoting word, never the line ahead of it, so a line of ignored
+		// matches costs time in line with its length.
+		if personaAppositive.MatchString(line[max(0, m[2]-personContextWindow):m[2]]) ||
+			passiveAhead.MatchString(line[max(m[3], m[4]-personContextWindow):m[4]]) {
 			continue
 		}
 		return m[2] + 1, true
