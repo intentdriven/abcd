@@ -35,55 +35,65 @@ const PersonQuoteKind = "person:quotation"
 const PersonQuoteFix = "restate what the person said in your own plain words, keeping its meaning and naming whose it was " +
 	"(the product thinker ruled that ...), with no quotation marks and no verbatim or word for word marker"
 
+// Every repetition below is bounded, so no match is longer than about 600
+// bytes (an 80-character gap is the largest part); personQuoteOverlap rests on
+// that bound. The curly apostrophe and quotation marks are spelled as RE2
+// escapes (U+2019, U+201C, U+201D) so the source carries none.
+
 // personRole is a human role: the product thinker, the technical facilitator or
 // the person, with the definite article (a press release's "a product thinker"
 // describes a persona), or the abbreviations PT and TF, upper case only.
-// The curly apostrophe and quotation marks are spelled as RE2 escapes
-// (U+2019, U+201C, U+201D) so the source carries none.
-const personRole = `(?:\b(?i:the\s+(?:product\s+thinker|technical\s+facilitator|person))|\b(?:PT|TF))(?:'s|\x{2019}s)?\b`
+const personRole = `(?:\b(?i:the\s{1,16}(?:product\s{1,16}thinker|technical\s{1,16}facilitator|person))|\b(?:PT|TF))(?:'s|\x{2019}s)?\b`
 
 // personMarker is a quoting word: a verb of saying in the past tense, or a
 // marker that the words are kept as given. The present tense is left out: a
 // criterion's "Given the person writes "I'm away"" describes a scenario, not
 // something anyone said.
-const personMarker = `\b(?i:said|wrote|asked|ruled|replied|answered|put\s+it|verbatim|word[\s-]+for[\s-]+word|in\s+(?:their|his|her)\s+(?:own\s+)?words)\b`
+const personMarker = `\b(?i:said|wrote|asked|ruled|replied|answered|put\s{1,16}it|verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her)\s{1,16}(?:own\s{1,16})?words)\b`
 
 // personClearMarker is a marker that says outright the words are kept as
 // given: verbatim, word for word, in their own words, as given. Unlike a verb
 // of saying it reads as nothing but a quotation, so the role may stand
-// anywhere earlier on the line.
-const personClearMarker = `\b(?i:verbatim|word[\s-]+for[\s-]+word|in\s+(?:their|his|her)\s+(?:own\s+)?words|as\s+given)\b`
+// anywhere earlier in the paragraph.
+const personClearMarker = `\b(?i:verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her)\s{1,16}(?:own\s{1,16})?words|as\s{1,16}given)\b`
 
-// personQuoted is a quoted span, straight or curly, its opening mark captured.
-const personQuoted = `(["\x{201C}])[^"\x{201C}\x{201D}\n]+["\x{201D}]`
+// personOpens is a quotation opening, straight or curly, and its first
+// character, the opening mark captured. Its close is not needed: a quotation
+// mark straight after a quoting word opens the quote whatever its length.
+const personOpens = `(["\x{201C}])[^"\x{201C}\x{201D}]`
 
 // personQuoteTail is what follows a quoting word: nothing but punctuation and
 // at most one joining word (that, this, it, as follows, in full), then the
-// quoted span. The span must follow the word closely: "ruled that the "Ship"
-// label stays" quotes an interface label, not the person.
-const personQuoteTail = `[\s:,;—–-]*(?:(?i:that|this|it|as\s+follows|in\s+full)[\s:,;—–-]*)?` + personQuoted
+// quotation's opening. The quotation must follow the word closely: "ruled
+// that the "Ship" label stays" quotes an interface label, not the person.
+const personQuoteTail = `[\s:,;—–-]{0,16}(?:(?i:that|this|it|as\s{1,16}follows|in\s{1,16}full)[\s:,;—–-]{0,16})?` + personOpens
 
 var (
 	// personQuoteForward is the role, then within the same sentence and 80
 	// characters a quoting word, then the tail.
-	personQuoteForward = regexp.MustCompile(`(` + personRole + `)[^.!?"\x{201C}\x{201D}\n]{0,80}?(` + personMarker + `)` +
+	personQuoteForward = regexp.MustCompile(`(` + personRole + `)[^.!?"\x{201C}\x{201D}]{0,80}?(` + personMarker + `)` +
 		personQuoteTail)
 
-	// personQuoteClear is the role anywhere earlier on the line, then a clear
-	// marker and the tail: a planning entry that names the role, asks a long
-	// question with its options and a quoted phrase, and then gives the answer
-	// in their own words is still a quotation of the role.
-	personQuoteClear = regexp.MustCompile(`(` + personRole + `)[^\n]*?` + personClearMarker + personQuoteTail)
+	// personRoleAnywhere finds the first role of a paragraph, and
+	// personQuoteClear a clear marker and the tail: a clear marker with the
+	// role anywhere earlier in the paragraph is a quotation of the role, as in
+	// a planning entry that names the role, asks a long question with its
+	// options and a quoted phrase, and then gives the answer in their own
+	// words.
+	personRoleAnywhere = regexp.MustCompile(personRole)
+	personQuoteClear   = regexp.MustCompile(personClearMarker + personQuoteTail)
 
-	// personQuoteBackward is the quoted span, then either the role and a
-	// quoting word that ends its clause ("No exceptions," the product thinker
-	// ruled.), or the quoting word and then the role ("No exceptions," said
-	// the product thinker). The clause end keeps an interface label before
-	// the role asking for something ("Ready", the product thinker asked for
-	// the queue) clear. A persona's quote is written said Iris, a product
-	// thinker, so it never matches.
-	personQuoteBackward = regexp.MustCompile(personQuoted + `[\s,;:—–-]*(?:(?:` + personRole + `)\s+` + personMarker +
-		`(?:\s*[.,;:!?—–-]|\s*$)|` + personMarker + `\s+(?:` + personRole + `))`)
+	// personQuoteBackward is a quotation's closing mark straight after the
+	// quoted text, then either the role and a quoting word ("No exceptions,"
+	// the product thinker ruled.), or the quoting word and then the role ("No
+	// exceptions," said the product thinker). The role and its word must end
+	// the clause, which keeps an interface label before the role asking for
+	// something ("Ready", the product thinker asked for the queue) clear. A
+	// persona's quote is written said Iris, a product thinker, so it never
+	// matches.
+	personQuoteBackward = regexp.MustCompile(`[^\s"\x{201C}\x{201D}](["\x{201D}])[\s,;:—–-]{0,16}(?:(?:` + personRole + `)\s{1,16}(` +
+		personMarker + `)|(?:` + personMarker + `)\s{1,16}(?:` + personRole + `))`)
+	personClauseEnd = regexp.MustCompile(`^\s{0,16}(?:[.,;:!?—–-]|$)`)
 
 	// personaAppositive and personaQualifier together are a closed appositive,
 	// as in Iris, the product thinker at a small studio, said: a capitalised
@@ -100,11 +110,16 @@ var (
 	passiveAhead = regexp.MustCompile(`(?i)\b(?:is|are|was|were|be|been|being|gets|got)\s+$`)
 )
 
-// personQuoteParagraphCap is the most of one paragraph the pattern reads: a
-// longer paragraph is judged on its first personQuoteParagraphCap bytes. No
-// record or commit paragraph comes near it, and it bounds what one paragraph
-// can cost.
-const personQuoteParagraphCap = 64 << 10
+// personQuoteWindow and personQuoteOverlap bound what a paragraph costs: one
+// longer than a window is judged in windows of personQuoteWindow bytes, each
+// starting personQuoteOverlap bytes before the last one ends. The overlap is
+// several times the longest match the patterns can make, so every match lies
+// whole inside some window, and the windows together read a paragraph about
+// once, however long it is.
+const (
+	personQuoteWindow  = 64 << 10
+	personQuoteOverlap = 4 << 10
+)
 
 // personContextWindow is how far before a match the persona and passive checks
 // look: room for a persona's name, its comma and spacing ahead of the role, or
@@ -178,11 +193,7 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 		starts[i] = off
 		off += len(lines[i]) + 1
 	}
-	para := strings.Join(lines, " ")
-	if len(para) > personQuoteParagraphCap {
-		para = para[:personQuoteParagraphCap]
-	}
-	para = blankCodeSpans(para)
+	para := blankCodeSpans(strings.Join(lines, " "))
 
 	cols := map[int]int{}
 	opens := func(off int) {
@@ -191,24 +202,62 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 			cols[li] = off - starts[li] + 1
 		}
 	}
-	for _, m := range personQuoteForward.FindAllStringSubmatchIndex(para, -1) {
-		// Each context check reads a fixed window ending at the role or the
-		// quoting word, never the text ahead of it, so a paragraph of ignored
-		// matches costs time in line with its length. The gap between role
-		// and quoting word is at most 80 characters, so the qualifier check
-		// reads a bounded span too.
-		persona := personaAppositive.MatchString(para[max(0, m[2]-personContextWindow):m[2]]) &&
-			personaQualifier.MatchString(para[m[3]:m[4]])
-		if persona || passiveAhead.MatchString(para[max(m[3], m[4]-personContextWindow):m[4]]) {
-			continue
+	// marks holds every quotation mark, so a quote-first match finds the mark
+	// its quotation opened with.
+	var marks []int
+	for i, r := range para {
+		if r == '"' || r == 0x201C || r == 0x201D {
+			marks = append(marks, i)
 		}
-		opens(m[6])
 	}
-	for _, m := range personQuoteClear.FindAllStringSubmatchIndex(para, -1) {
-		opens(m[4])
-	}
-	for _, m := range personQuoteBackward.FindAllStringSubmatchIndex(para, -1) {
-		opens(m[2])
+	role := personRoleAnywhere.FindStringIndex(para)
+
+	for _, w := range personWindows(len(para)) {
+		text := para[w[0]:w[1]]
+		// cut reports a match a window boundary may have made: one starting
+		// at the window's first byte or ending at its last, where the
+		// neighbouring byte is part of a word. The neighbouring window, which
+		// overlaps this one, holds that match whole.
+		cut := func(from, to int) bool {
+			return (from == 0 && w[0] > 0 && isWordByte(para[w[0]-1])) ||
+				(to == len(text) && w[1] < len(para) && isWordByte(para[w[1]]))
+		}
+		for _, m := range personQuoteForward.FindAllStringSubmatchIndex(text, -1) {
+			if cut(m[0], m[1]) {
+				continue
+			}
+			// Each context check reads a fixed window ending at the role or
+			// the quoting word, never the text ahead of it, so a paragraph of
+			// ignored matches costs time in line with its length. The gap
+			// between role and quoting word is at most 80 characters, so the
+			// qualifier check reads a bounded span too.
+			roleAt, roleEnd, markerAt := w[0]+m[2], w[0]+m[3], w[0]+m[4]
+			persona := personaAppositive.MatchString(para[max(0, roleAt-personContextWindow):roleAt]) &&
+				personaQualifier.MatchString(para[roleEnd:markerAt])
+			if persona || passiveAhead.MatchString(para[max(roleEnd, markerAt-personContextWindow):markerAt]) {
+				continue
+			}
+			opens(w[0] + m[6])
+		}
+		for _, m := range personQuoteClear.FindAllStringSubmatchIndex(text, -1) {
+			if !cut(m[0], m[1]) && role != nil && role[1] <= w[0]+m[0] {
+				opens(w[0] + m[2])
+			}
+		}
+		for _, m := range personQuoteBackward.FindAllStringSubmatchIndex(text, -1) {
+			if cut(m[0], m[1]) {
+				continue
+			}
+			if m[4] >= 0 && !personClauseEnd.MatchString(para[w[0]+m[5]:]) {
+				continue
+			}
+			closeAt := w[0] + m[2]
+			if i := sort.SearchInts(marks, closeAt) - 1; i >= 0 {
+				opens(marks[i])
+			} else {
+				opens(closeAt)
+			}
+		}
 	}
 
 	out := make([]PersonQuote, 0, len(cols))
@@ -217,6 +266,28 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
+}
+
+// personWindows splits n bytes into the windows a paragraph is judged in: one
+// window when it fits, otherwise windows of personQuoteWindow bytes, each
+// starting personQuoteOverlap bytes before the one before it ends.
+func personWindows(n int) [][2]int {
+	if n <= personQuoteWindow {
+		return [][2]int{{0, n}}
+	}
+	var out [][2]int
+	for from := 0; ; from += personQuoteWindow - personQuoteOverlap {
+		to := min(from+personQuoteWindow, n)
+		out = append(out, [2]int{from, to})
+		if to == n {
+			return out
+		}
+	}
+}
+
+// isWordByte reports whether b is part of a word as \b reads it.
+func isWordByte(b byte) bool {
+	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
 
 // blankCodeSpans replaces the content of every code span on the line with

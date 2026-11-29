@@ -166,20 +166,18 @@ func BenchmarkPersonQuotesIgnoredMatches(b *testing.B) {
 	}
 }
 
-// TestPersonQuotesReadsAParagraphUpToItsCap: the pattern reads a paragraph up to
-// personQuoteParagraphCap bytes and judges a longer one on its first part, so a
-// quote inside the cap is found and one past it is not read.
-func TestPersonQuotesReadsAParagraphUpToItsCap(t *testing.T) {
-	quote := ` the person said: "ship it"`
-	pad := strings.Repeat("a", personQuoteParagraphCap)
-	if got := PersonQuotes("x" + quote + pad); len(got) != 1 {
-		t.Errorf("a quote at the start of a line past the cap was not found: %+v", got)
-	}
-	if got := PersonQuotes(pad + quote); len(got) != 0 {
-		t.Errorf("a quote past the %d-byte cap was read: %+v", personQuoteParagraphCap, got)
-	}
-	if got := PersonQuotes(pad[:personQuoteParagraphCap-len(quote)] + quote); len(got) != 1 {
-		t.Errorf("a quote ending at the cap was not found: %+v", got)
+// TestPersonQuotesReadsALongParagraphWhole: a paragraph longer than one 64 KiB
+// window is judged in overlapping windows, so no padding lets a quote past:
+// a quote after 64 KiB of padding, and one placed across each window boundary,
+// is found, at its own column.
+func TestPersonQuotesReadsALongParagraphWhole(t *testing.T) {
+	const quote = `the person said: "ship it"`
+	for _, at := range []int{64<<10 + 5, 64<<10 - 10, 60<<10 - 7, 60<<10 + 3, 120<<10 - 12, 200 << 10, 1<<20 - 64} {
+		pad := strings.Repeat("x", at-1) + " "
+		got := PersonQuotes(pad + quote + " and more after it")
+		if len(got) != 1 || got[0].Column != at+len(`the person said: `)+1 {
+			t.Errorf("a quote at byte %d of a long line: got %+v, want one finding at column %d", at, got, at+len(`the person said: `)+1)
+		}
 	}
 }
 
