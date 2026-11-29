@@ -1,8 +1,9 @@
 package loop
 
 // checkoutff_merge_test.go holds the person's merge settings as a drive's
-// fast-forward meets them: any branch.<default>.mergeOptions declines it,
-// wherever git would read the key, and merge.verifySignatures is left to git.
+// fast-forward meets them: it reads and runs with the person's own git
+// configuration, any branch.<default>.mergeOptions declines it, and
+// merge.verifySignatures is left to git.
 
 import (
 	"os"
@@ -11,7 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // TestAFastForwardDeclinesWheneverTheDefaultBranchHasMergeOptions: a value of
@@ -54,31 +57,103 @@ func TestAFastForwardDeclinesWheneverTheDefaultBranchHasMergeOptions(t *testing.
 	}
 }
 
-// TestAFastForwardReadsMergeOptionsWhereTheMergeReadsThem: a value kept only
-// in the person's global file (a file GIT_CONFIG_GLOBAL names, and the
-// .gitconfig in HOME) declines as one in the repository's file does, since
-// the judge reads the key in the merge's own environment.
-func TestAFastForwardReadsMergeOptionsWhereTheMergeReadsThem(t *testing.T) {
-	const global = "[branch \"main\"]\n\tmergeOptions = --verify-signatures\n"
-	t.Run("a file GIT_CONFIG_GLOBAL names", func(t *testing.T) {
-		f := newFF(t)
-		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+// TestAFastForwardReadsThePersonsOwnConfiguration: under the environment a
+// real drive sets for the commands that run a repository's hooks
+// (runner.HookedEnv: the stage's home and global file), the start's
+// fast-forward reads and runs with the person's own configuration, as their
+// own pull does. A mergeOptions value in the person's .gitconfig in HOME, or
+// in a file GIT_CONFIG_GLOBAL names, declines; merge.verifySignatures set in
+// either has git refuse an unsigned tip; with neither, the checkout moves,
+// and the person's core.autocrlf is applied to what the move writes.
+func TestAFastForwardReadsThePersonsOwnConfiguration(t *testing.T) {
+	const options = "[branch \"main\"]\n\tmergeOptions = --verify-signatures\n"
+	const verify = "[merge]\n\tverifySignatures = true\n"
+	t.Run("mergeOptions in HOME", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, options, false)
+		ffDeclinedForMergeOptions(f)
+	})
+	t.Run("mergeOptions in a file GIT_CONFIG_GLOBAL names", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, options, true)
+		ffDeclinedForMergeOptions(f)
+	})
+	t.Run("verifySignatures in HOME", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, verify, false)
+		ffDeclinedForTheSignature(f)
+	})
+	t.Run("verifySignatures in a file GIT_CONFIG_GLOBAL names", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, verify, true)
+		ffDeclinedForTheSignature(f)
+	})
+	t.Run("neither", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, "", false)
+		f.moved(1)
+	})
+	t.Run("core.autocrlf in HOME", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, "[core]\n\tautocrlf = true\n", false)
+		f.land(func(up *gittest.Repo) { up.Write("c.txt", "one\ntwo\n") })
+		f.moved(2)
+		if got := ffRead(t, filepath.Join(f.co.Root(), "c.txt")); got != "one\r\ntwo\r\n" {
+			t.Fatalf("the move writes the file as the person's own merge would: %q", got)
+		}
+	})
+}
+
+// ffBehindUnderTheDrive is a checkout one commit behind an unsigned tip, with
+// the person's global configuration holding global (in HOME's .gitconfig, or,
+// with named, in a file GIT_CONFIG_GLOBAL names) and the narrowing a real
+// drive sets for the commands that run a repository's hooks in force: a
+// stage whose home is its own and whose global file holds an identity alone.
+func ffBehindUnderTheDrive(t *testing.T, global string, named bool) *ffFix {
+	t.Helper()
+	f := newFF(t)
+	f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "")
+	os.Unsetenv("GIT_CONFIG_GLOBAL") // put back by t.Setenv's cleanup
+	if named {
 		file := filepath.Join(t.TempDir(), "global.gitconfig")
 		ffWriteFile(t, file, global)
 		t.Setenv("GIT_CONFIG_GLOBAL", file)
-		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	} else if global != "" {
+		ffWriteFile(t, filepath.Join(home, ".gitconfig"), global)
+	}
+	stage := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(stage, "home"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ffWriteFile(t, filepath.Join(stage, "gitconfig"), "[user]\n\tname = Stage\n\temail = stage@example.invalid\n")
+	gitutil.SetHookedEnv(runner.HookedEnv(runner.Profile{StageRoot: stage, ShellHome: filepath.Join(stage, "home"), PersonHome: home}))
+	t.Cleanup(func() { gitutil.SetHookedEnv(nil) })
+	return f
+}
+
+// TestAFastForwardDeclinesALaterValueOfMergeOptions: with the key given
+// more than one value, the first of them empty, a later value that is not
+// empty declines as merge-options with nothing changed, whether the values
+// stand in one file or in two (the person's .gitconfig in HOME, then the
+// repository's own, under the narrowing a real drive sets); so does a value
+// in the person's file under an empty one in the repository's.
+func TestAFastForwardDeclinesALaterValueOfMergeOptions(t *testing.T) {
+	t.Run("in one file", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, "", false)
+		f.co.Git("config", "branch.main.mergeOptions", "")
+		f.co.Git("config", "--add", "branch.main.mergeOptions", "--ff-only")
+		if got := f.co.Git("config", "--get-all", "branch.main.mergeOptions"); got != "--ff-only" {
+			t.Fatalf("the key holds an empty value, then one: %q", got)
+		}
 		ffDeclinedForMergeOptions(f)
 	})
-	t.Run("the .gitconfig in HOME", func(t *testing.T) {
-		f := newFF(t)
-		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
-		home := t.TempDir()
-		ffWriteFile(t, filepath.Join(home, ".gitconfig"), global)
-		t.Setenv("HOME", home)
-		t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-		t.Setenv("GIT_CONFIG_GLOBAL", "")
-		os.Unsetenv("GIT_CONFIG_GLOBAL") // put back by t.Setenv's cleanup
-		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Run("in two files, the later set", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, "[branch \"main\"]\n\tmergeOptions =\n", false)
+		f.co.Git("config", "branch.main.mergeOptions", "--ff-only")
+		ffDeclinedForMergeOptions(f)
+	})
+	t.Run("in two files, the earlier set", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, "[branch \"main\"]\n\tmergeOptions = --ff-only\n", false)
+		f.co.Git("config", "branch.main.mergeOptions", "")
 		ffDeclinedForMergeOptions(f)
 	})
 }
@@ -108,23 +183,19 @@ func TestAFastForwardMovesWithNoMergeOptions(t *testing.T) {
 }
 
 // TestTheFastForwardKeepsTheSignatureCheckThePersonSet: with
-// merge.verifySignatures true in the repository's file, or in a global file
-// GIT_CONFIG_GLOBAL names, an unsigned tip is declined by git, as the
-// person's own merge declines it, with nothing changed.
+// merge.verifySignatures true in the repository's file, an unsigned tip is
+// declined by git, as the person's own merge declines it, with nothing
+// changed, both outside a drive and under the narrowing a drive sets.
 func TestTheFastForwardKeepsTheSignatureCheckThePersonSet(t *testing.T) {
-	t.Run("in the repository's file", func(t *testing.T) {
+	t.Run("outside a drive", func(t *testing.T) {
 		f := newFF(t)
 		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
 		f.co.Git("config", "merge.verifySignatures", "true")
 		ffDeclinedForTheSignature(f)
 	})
-	t.Run("in a global file", func(t *testing.T) {
-		f := newFF(t)
-		f.land(func(up *gittest.Repo) { up.Write("f.txt", "b\n") })
-		file := filepath.Join(t.TempDir(), "global.gitconfig")
-		ffWriteFile(t, file, "[merge]\n\tverifySignatures = true\n")
-		t.Setenv("GIT_CONFIG_GLOBAL", file)
-		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Run("under a drive", func(t *testing.T) {
+		f := ffBehindUnderTheDrive(t, "", false)
+		f.co.Git("config", "merge.verifySignatures", "true")
 		ffDeclinedForTheSignature(f)
 	})
 }

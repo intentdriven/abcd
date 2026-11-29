@@ -455,7 +455,7 @@ func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 	if base.standIn != "" {
 		return ffDeclinedAs(ffReplaced, base.standIn, nil, behind), nil
 	}
-	_, merr := gitutil.LocalGit(j.root, ffMergeArgv(j.branch, j.tip)...)
+	_, merr := gitutil.PersonLocalGit(j.root, ffMergeArgv(j.branch, j.tip)...)
 	var nr *gitutil.NotRunError
 	if errors.As(merr, &nr) {
 		return ffResult{}, merr
@@ -778,11 +778,13 @@ func ffStandIn(root string) (string, error) {
 // words abcd tried fell short of git's somewhere, so no value is read at all.
 // With no value set the merge's emptied key loses nothing, and a signature
 // check set as merge.verifySignatures is git's to apply. The key is read
-// through the merge's own runner, so the judge and the merge see one
-// configuration, the person's global and system files included; a read git
-// answers with exit 1 is a key with no value.
+// through the merge's own runner (gitutil.PersonLocalGit), so the judge and
+// the merge see one configuration: the person's own, their home's and their
+// global and system files included, never the stage's a drive sets for its
+// lanes, since the fast-forward acts on the person's checkout as their own
+// pull would. A read git answers with exit 1 is a key with no value.
 func ffMergeOptionsSet(root, branch string) (string, error) {
-	out, err := gitutil.LocalGit(root, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
+	out, err := gitutil.PersonLocalGit(root, ffArgv(ffMergeOpts, "branch."+branch+".mergeOptions")...)
 	if err != nil {
 		if ffExitStatus(err, "config") == 1 {
 			return "", nil

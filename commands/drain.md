@@ -125,12 +125,15 @@ stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
 fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
-before `git pull --ff-only`. The merge runs with the repository's hooks off,
-so no `post-merge` hook runs, and with your default branch's `mergeOptions`
-set aside: any value of that setting, in any of your git configuration files,
-declines the fast-forward, since the drive cannot read it as git does, and
-your own `git pull --ff-only` still runs. A `merge.verifySignatures` you set
-is left to git, which applies it. git refuses the merge on a file made dirty
+before `git pull --ff-only`. The fast-forward reads and runs with your own
+git configuration, as your own pull does: your home, your global and system
+files and the repository's, not the narrowed set the drive gives its lanes.
+The merge runs with the repository's hooks off, so no `post-merge` hook runs,
+and with your default branch's `mergeOptions` set aside: any value of that
+setting, in any of those files, declines the fast-forward, since the drive
+cannot read it as git does, and your own `git pull --ff-only` still runs. A
+`merge.verifySignatures` you set is left to git, which applies it, and your
+other settings, such as `core.autocrlf`, shape what the move writes. git refuses the merge on a file made dirty
 or in the way, or a commit made, since the drive looked; an assume-unchanged or
 skip-worktree mark set in that gap is not caught, since git does not look at
 such a file. The hooks the start then proves are the tip's, so a

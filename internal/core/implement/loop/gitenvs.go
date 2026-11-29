@@ -52,10 +52,11 @@ var (
 	// personEnv is the person's own: their home, their global and system
 	// settings and their credentials (gitutil.ScrubbedEnv). The landing
 	// push and the reservation's pushes and fetches run in it with the
-	// repository's hooks on; the ask of origin and the other reads in it
-	// run with the hooks pinned off.
+	// repository's hooks on; the ask of origin, the other reads in it and
+	// the start's fast-forward of the person's checkout run with the hooks
+	// pinned off.
 	personEnv = &gitEnv{
-		name: "the person's own environment (their home and global settings: the landing push, the reservation's pushes and fetches, the ask of origin)",
+		name: "the person's own environment (their home and global settings: the landing push, the reservation's pushes and fetches, the ask of origin, the start's fast-forward)",
 		ask:  personAsk,
 		environ: func() []string {
 			return gitutil.NetEnviron()
@@ -108,6 +109,10 @@ var driveGitCommands = []driveGitCommand{
 	// confirms a branch origin lacks with it.
 	{"gitutil.NetEachContext", personEnv, false},
 	{"gitutil.NetAskContext", personEnv, false},
+	// The start's fast-forward of the person's own checkout: its reads of the
+	// default branch's settings and its merge, as the person's own pull runs
+	// them (the hooks pinned off on its command line).
+	{"gitutil.PersonLocalGit", personEnv, true},
 	{"gitutil.RemoteHeadTip", personEnv, false},
 	{"gitutil.WorkingTreeCommand", personEnv, false},
 	{"gitutil.WorkingTreeCommandContext", personEnv, false},

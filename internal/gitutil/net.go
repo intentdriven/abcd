@@ -210,6 +210,18 @@ func LocalGit(dir string, args ...string) (string, error) {
 	return runHooked(dir, false, "", args, nil)
 }
 
+// PersonLocalGit is LocalGit in the person's own environment: ScrubbedEnv,
+// GIT_TERMINAL_PROMPT=0 and core.quotePath=false, never the narrowing
+// SetHookedEnv sets for a stage. It is for a command that acts on the
+// person's own checkout, outside every working tree a drive makes, as the
+// person's own git would: their home, their global and system settings. The
+// check SetBeforeHookedGitAt set is asked first, as for LocalGit, and its
+// bounds and its output are LocalGit's. A caller that wants no hook to run
+// says so on the command line (core.hooksPath).
+func PersonLocalGit(dir string, args ...string) (string, error) {
+	return runHookedAs(context.Background(), dir, false, false, "", args, nil)
+}
+
 // NetContext is Net bounded by ctx as well as by NetTimeout: a caller with a
 // deadline of its own (the shell guard reading the merge mode inside a host's
 // hook) has git killed when ctx ends, and the error says so. It runs with the
@@ -340,12 +352,18 @@ func askBeforeHooked(dir string, args []string) error {
 // runHookedContext is runHooked under parent, after the check
 // SetBeforeHookedGit set, when one is set.
 func runHookedContext(parent context.Context, dir string, network bool, stdin string, args []string, sink io.Writer) (string, error) {
+	return runHookedAs(parent, dir, network, !network, stdin, args, sink)
+}
+
+// runHookedAs is runHookedContext with narrow saying whether the narrowing
+// SetHookedEnv set applies (hookedCommandAs).
+func runHookedAs(parent context.Context, dir string, network, narrow bool, stdin string, args []string, sink io.Writer) (string, error) {
 	if err := askBeforeHooked(dir, args); err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(parent, NetTimeout)
 	defer cancel()
-	cmd := hookedCommand(ctx, dir, network, args)
+	cmd := hookedCommandAs(ctx, dir, network, narrow, args)
 	if cmd.Err != nil {
 		if perr := parent.Err(); perr != nil {
 			return "", fmt.Errorf("git %s: %w", gitVerb(args), perr)
@@ -403,6 +421,13 @@ func notStarted(args []string, err error) error {
 // command whose read of core.sshCommand gave no answer of git's carries that
 // as its Err (a NotRunError), so it never starts.
 func hookedCommand(ctx context.Context, dir string, network bool, args []string) *exec.Cmd {
+	return hookedCommandAs(ctx, dir, network, !network, args)
+}
+
+// hookedCommandAs is hookedCommand with narrow saying whether the narrowing
+// SetHookedEnv set applies: LocalGit's is narrowed, PersonLocalGit's and a
+// networked command's are not.
+func hookedCommandAs(ctx context.Context, dir string, network, narrow bool, args []string) *exec.Cmd {
 	full := []string{"-c", "core.quotePath=false"}
 	if network {
 		full = append(full, "-c", "http.lowSpeedLimit="+netLowSpeedLimit, "-c", "http.lowSpeedTime="+netLowSpeedTime)
@@ -411,7 +436,7 @@ func hookedCommand(ctx context.Context, dir string, network bool, args []string)
 	full = append(append(full, "-C", dir), args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Env = append(ScrubbedEnv(), "GIT_TERMINAL_PROMPT=0")
-	if !network {
+	if narrow {
 		cmd.Env = narrowHooked(cmd.Env)
 	}
 	if network {
