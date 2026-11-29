@@ -427,13 +427,13 @@ refuses under `dry-run/required`, with nothing written, when no receipt of that
 call is on record from within the last 30 minutes, or when HEAD or any of
 those files changed since it ran; a move consumes its receipt. The gate is the
 front door's: the core's transition stays one primitive. An embargo verdict
-moves its private record the same way, and `abcd embargo triage` takes its own
+moves its private record the same way, and the embargo's triage takes its own
 dry run under the same gate, its receipt kept in abcd's home since the store is
-no checkout. Two callers inside abcd's own flow still move records with no dry
-run, and are left to a later step of the issue: the drive's landing, which
-resolves the lane's issues, and the audit ledger, which resolves or marks
-wontfix the issues a verdict ingest settles, whether `abcd intent audit ingest`
-or a provider-routed spec close runs it.
+no checkout ([`37-embargo.md`](37-embargo.md)). Two callers inside abcd's own
+flow still move records with no dry run, and are left to a later step of the
+issue: the drive's landing, which resolves the lane's issues, and the audit
+ledger, which resolves or marks wontfix the issues a verdict ingest settles,
+whether the intent audit's own ingest or a provider-routed spec close runs it.
 
 ## 2. Which ledger a verb addresses
 
