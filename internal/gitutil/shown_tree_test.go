@@ -26,6 +26,18 @@ func TestShownTreeNamesATreeUnderTheAccountHomeInTildeForm(t *testing.T) {
 	}
 }
 
+// TestShownTreeIgnoresTheDeclinedHOME: with the account home known, a HOME set
+// to a tree outside it does not make that tree read as "~", since "~" in the
+// note means the account's home.
+func TestShownTreeIgnoresTheDeclinedHOME(t *testing.T) {
+	accountHomeIs(t, t.TempDir(), nil)
+	tree := filepath.Join(t.TempDir(), "checkout")
+	t.Setenv("HOME", tree)
+	if got := gitutil.ShownTree(tree); got != tree {
+		t.Fatalf("ShownTree(%q) = %q, want it shown as it is", tree, got)
+	}
+}
+
 // TestShownTreeWithNoAccountHomeStillHidesHOME: when the account database
 // names no home, the tree is still shown with HOME's own spellings redacted.
 func TestShownTreeWithNoAccountHomeStillHidesHOME(t *testing.T) {

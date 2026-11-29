@@ -287,11 +287,13 @@ func passwdHome(path string, uid int) (string, error) {
 
 // ShownTree is tree as a message names it: relative to the account's own home
 // (AccountHome) in tilde form, since the tree a declined HOME lies in is not
-// HOME's own, and with HOME's spellings redacted besides (fsutil.RedactHome).
-// A tree under neither is shown as it is.
+// HOME's own, so "~" in it always means the account's home. HOME is the
+// declined one and is not used. Only when the account database names no home
+// are HOME's spellings redacted instead (fsutil.RedactHome). A tree under
+// neither is shown as it is.
 func ShownTree(tree string) string {
 	if acct, err := accountHome(); err == nil && acct != "" {
-		tree = fsutil.RedactHomeAt(tree, acct)
+		return fsutil.RedactHomeAt(tree, acct)
 	}
 	return fsutil.RedactHome(tree)
 }
