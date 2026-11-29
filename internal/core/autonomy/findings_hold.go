@@ -34,7 +34,7 @@ type FindingsHold struct {
 // Not holding, v is unchanged but for the person's line, added to its own on
 // a stop it allows. Holding, a block v already makes carries the list's words
 // after its own reason, one answer counted once; a stop v allows is held for
-// the list alone. While away (a verdict that saves the session's state) that
+// the list alone, and the stop it would have recorded is not. While away (a verdict that saves the session's state) that
 // hold is counted toward the host's continuation cap as every block is, from
 // the state before this check, and never past it: at the cap the stop is
 // allowed with the line.
@@ -68,7 +68,9 @@ func JudgeFindings(v Verdict, h FindingsHold, in StopInput, st SessionState, awa
 		}
 		v.State.State, v.State.NextLook, v.State.Blocks = StateWorking, time.Time{}, blocks
 	}
-	v.Block, v.Reason = true, h.Reason
+	// A held stop is no stop: the session goes on, so the stop the allow
+	// would have recorded is not.
+	v.Block, v.Reason, v.Stop = true, h.Reason, nil
 	return v
 }
 

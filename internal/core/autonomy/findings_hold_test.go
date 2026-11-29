@@ -66,3 +66,17 @@ func TestAFindingsHoldJoinsTheAwayReasonAsOneAnswer(t *testing.T) {
 		t.Errorf("an away block, the list not holding: %+v", got)
 	}
 }
+
+// TestAStopTheListHoldsIsNotRecordedAsAStop: an away allow that would record
+// a stop (a check cut short) and that the list's hold turns into a block
+// records none, for the session goes on; at the cap the allow and its stop
+// stand.
+func TestAStopTheListHoldsIsNotRecordedAsAStop(t *testing.T) {
+	incomplete := Verdict{Save: true, State: SessionState{State: StateWaiting}, Stop: &Stop{Kind: StopCheckIncomplete}, SystemMessage: "abcd: the check was cut short"}
+	if got := JudgeFindings(incomplete, aHold, StopInput{}, SessionState{}, true); !got.Block || got.Stop != nil {
+		t.Errorf("held over an allow that recorded a stop: block %v, stop %+v", got.Block, got.Stop)
+	}
+	if got := JudgeFindings(incomplete, aHold, StopInput{StopHookActive: true}, SessionState{Blocks: DefaultBlockCap}, true); got.Block || got.Stop == nil {
+		t.Errorf("at the cap, the allow and its stop: block %v, stop %+v", got.Block, got.Stop)
+	}
+}
