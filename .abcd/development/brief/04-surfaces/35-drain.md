@@ -647,6 +647,26 @@ names what blocked it before `git pull --ff-only`. A checkout with no hooks in i
 is not held back by an `origin` it cannot ask: it is not fast-forwarded, the line says
 why, and it starts.
 
+Between lanes the drive does the same (`boundaryFastForward`, step 5): at the top of a
+pass, once the pass's comparison of what it holds has passed, with a move made since the
+last boundary and nothing in hand, it asks `origin` once, through the run's shared outage,
+and fast-forwards the checkout to that answer under the start's judge, whether or not a
+release is looked for there, and before one is. A tip the repository does not hold yet is
+fetched once, as the start fetches it, since the move that would fetch it comes after the
+boundary (dcn-2611291703251232). A lost network, a tip still not held, or an outage record
+that cannot be read makes no fast-forward, says nothing and holds nothing
+(dcn-2611291703259429). The merge's runner asks the drive's check first, so the hold is compared
+immediately before it. After a fast-forward that moved, the drive reads its hold again
+under the same salt and proves the in-tree hooks against the tip it moved to, with no
+second ask, and swaps the new reading in: each pass's comparison and the check registered
+with git read it through the terminal. The new reading may differ from the old only in a
+held file or hooks entry inside the checkout at a path the range from the old HEAD to that
+tip changes, adds or removes, or a directory above one (`changedOutside`); a held setting,
+a lane's own setting, or a file outside that range that differs ends the drive with the
+refusal of a held value that changed. A reading that waits waits as the start's does; one
+that refuses ends the drive, saying the checkout was fast-forwarded. No agent runs between
+the comparison and the new reading.
+
 Before the first move the drive writes the profile directory's settings, abcd's hooks
 as commands naming its own binary and the harness's own attribution, off, and nothing
 else; moves the copy of the account's skills that the harness synced into the profile

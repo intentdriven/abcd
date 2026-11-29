@@ -141,6 +141,24 @@ fast-forward can change a hook or a setting after your yes; the drive holds
 them from that point on. A checkout with no hooks in its tree that cannot
 reach `origin` is not fast-forwarded and starts as it stands.
 
+Between lanes, whenever a lane has ended and nothing is in hand, the drive
+asks `origin` for its default branch's tip again and fast-forwards this
+checkout to it under the same rules and with the same lines, whether or not
+it looks for a new release there, and before it does. A lane in progress in
+any run of the checkout (one set aside, one passed over, another session's)
+declines it. A tip this repository does not hold yet is fetched first; a lost
+network makes no fast-forward and says nothing, and the next boundary asks
+again. A
+declined fast-forward never ends the drive and never holds a lane. After a
+fast-forward that moved, the drive reads what it holds again and proves the
+checkout's in-tree hooks against the tip it moved to, so a hook or a setting
+a commit of the default branch changed is taken in and the next lane runs
+under it. The new reading may differ from the old only in a file the
+incoming commits change: any other difference, a setting of your git
+configuration or a hook outside the tree, ends the drive with the refusal of
+a held value that changed, and so does a held value changed before the
+boundary, with no fast-forward made.
+
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
 `drain:` line, the runner and the route, and asks once; `--yes` is

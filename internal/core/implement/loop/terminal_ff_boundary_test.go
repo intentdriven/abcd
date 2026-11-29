@@ -1,0 +1,767 @@
+package loop
+
+// terminal_ff_boundary_test.go holds the fast-forward a drive makes of its own
+// checkout between lanes, and the hold it reads again after one that moved
+// (spc-2611251808377435, step 5; itd-2611141610201875 decision 3): at a
+// boundary with nothing in hand the drive asks origin for its default
+// branch's tip and fast-forwards the checkout to that answer where that is
+// safe, before it looks for a release; a lane in progress, a dirty path in
+// the way or a lost network holds nothing; after a move the hold is read
+// again, and may differ from the old one only in what the range changed.
+// Watched failing first: on the branch before the boundary was wired, the
+// checkout never moved while a drive ran, so every case that waits for a
+// move failed, and a tip that changes a hook was never taken in.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
+
+// ffWorld is the terminal world with every stage of every lane, every line
+// the drive says and every boundary it reaches recorded in one order, each
+// stage with the checkout's HEAD as the stage begins.
+type ffWorld struct {
+	*terminalWorld
+	t     *testing.T
+	order []string
+	// atStage, when set, runs as each stage begins, before the stage itself.
+	atStage func(c Context, l *Lane, stage Stage)
+	// onSay, when set, runs as each line is said, after it is recorded.
+	onSay func(line string)
+}
+
+// stageMark is how the order records a stage of issue's lane begun at head.
+func stageMark(stage Stage, issue, head string) string {
+	return "stage:" + string(stage) + ":" + issue + "@" + head
+}
+
+// newFFWorld is the terminal world of three lanes, recording its order, with
+// its options; AtBoundary records a boundary and takes no release.
+func newFFWorld(t *testing.T, script ...string) (*ffWorld, TerminalOptions) {
+	t.Helper()
+	w := &ffWorld{terminalWorld: newTerminalWorld(t, script...), t: t}
+	for i := range w.stages {
+		stage := w.stages[i]
+		run := stage.Run
+		stage.Run = func(c Context, l *Lane) (Outcome, error) {
+			w.order = append(w.order, stageMark(stage.Name, c.State.Key, w.repo.Git("rev-parse", "HEAD")))
+			if w.atStage != nil {
+				w.atStage(c, l, stage.Name)
+			}
+			return run(c, l)
+		}
+		w.stages[i] = stage
+	}
+	o := w.options(t)
+	o.Stages = w.stages
+	o.Say = func(s string) {
+		w.lines = append(w.lines, s)
+		w.order = append(w.order, "say:"+s)
+		if w.onSay != nil {
+			w.onSay(s)
+		}
+	}
+	o.AtBoundary = func(context.Context) bool {
+		w.order = append(w.order, "boundary")
+		return false
+	}
+	return w, o
+}
+
+// run drives the world to its end, failing the test on a refusal.
+func (w *ffWorld) run(o TerminalOptions) TerminalResult {
+	w.t.Helper()
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		w.t.Fatalf("the drive: %v\n%s", err, w.said())
+	}
+	return res
+}
+
+// lanesSeen are the issues whose lanes' stages ran, in the order each first ran.
+func (w *ffWorld) lanesSeen() []string {
+	var out []string
+	for _, e := range w.order {
+		if rest, ok := strings.CutPrefix(e, "stage:"); ok {
+			_, after, _ := strings.Cut(rest, ":")
+			issue, _, _ := strings.Cut(after, "@")
+			if !slices.Contains(out, issue) {
+				out = append(out, issue)
+			}
+		}
+	}
+	return out
+}
+
+// headsOf are the checkout's HEADs as each stage of issue's lane began.
+func (w *ffWorld) headsOf(issue string) []string {
+	var out []string
+	for _, e := range w.order {
+		if rest, ok := strings.CutPrefix(e, "stage:"); ok {
+			_, after, _ := strings.Cut(rest, ":")
+			if is, head, _ := strings.Cut(after, "@"); is == issue {
+				out = append(out, head)
+			}
+		}
+	}
+	return out
+}
+
+// firstAt is the index in the order of the first entry, at or after from,
+// that has prefix, -1 for none.
+func (w *ffWorld) firstAt(from int, prefix string) int {
+	for i := from; i < len(w.order); i++ {
+		if strings.HasPrefix(w.order[i], prefix) {
+			return i
+		}
+	}
+	return -1
+}
+
+// count is how many lines the drive said that hold want.
+func (w *ffWorld) count(want string) int {
+	n := 0
+	for _, l := range w.lines {
+		if strings.Contains(l, want) {
+			n++
+		}
+	}
+	return n
+}
+
+// once runs f the first time the stage of the lane that opened first begins.
+func (w *ffWorld) once(stage Stage, f func()) {
+	done := false
+	w.atStage = func(c Context, _ *Lane, s Stage) {
+		if !done && s == stage {
+			done = true
+			f()
+		}
+	}
+}
+
+// land has a second clone of the world's origin land files on its main, and
+// returns origin's new tip.
+func (w *ffWorld) land(files map[string]string) string {
+	w.t.Helper()
+	return peerLands(w.t, w.repo, w.bare, files)
+}
+
+// hooked commits an in-tree hooks directory to the world, pushed, and has git
+// run it (core.hooksPath), so the drive's start proves it against origin.
+func (w *ffWorld) hooked(body string) {
+	w.t.Helper()
+	writeHook(w.t, w.repo, "pre-commit", body)
+	w.repo.Commit("hooks")
+	w.repo.Git("config", "core.hooksPath", ".githooks")
+	w.repo.Git("push", "-q", "origin", "main")
+	w.repo.Git("fetch", "-q", "origin")
+}
+
+// movedLine is the line a fast-forward to tip of n commits says.
+func movedLine(tip string, n int) string {
+	return "fast-forwarded this checkout to " + tip[:12] + " (" + ffCommits(n) + ")"
+}
+
+// TestABoundaryFastForwardsTheCheckoutBeforeTheNextLaneOpens: origin moves
+// while the first lane runs; the checkout stays where it was at every stage of
+// that lane, and once the lane ends it is at origin's tip before the next lane
+// opens, said on one line, with AtBoundary set and with none; where a release
+// is looked for, the fast-forward comes first.
+func TestABoundaryFastForwardsTheCheckoutBeforeTheNextLaneOpens(t *testing.T) {
+	for _, release := range []bool{true, false} {
+		t.Run(map[bool]string{true: "with a release looked for", false: "with none"}[release], func(t *testing.T) {
+			w, o := newFFWorld(t)
+			if !release {
+				o.AtBoundary = nil
+			}
+			first := w.repo.Git("rev-parse", "HEAD")
+			var tip string
+			w.once(StageBrief, func() { tip = w.land(map[string]string{"landed.txt": "a\n"}) })
+			w.run(o)
+			lanes := w.lanesSeen()
+			if len(lanes) != 3 {
+				t.Fatalf("three lanes ran: %v\n%s", lanes, w.said())
+			}
+			for _, h := range w.headsOf(lanes[0]) {
+				if h != first {
+					t.Fatalf("the checkout moved while the first lane was in progress: %v", w.headsOf(lanes[0]))
+				}
+			}
+			for _, issue := range lanes[1:] {
+				for _, h := range w.headsOf(issue) {
+					if h != tip {
+						t.Fatalf("the checkout is at origin's tip %s at every stage of the next lanes: %s %v\n%s", tip[:12], issue, w.headsOf(issue), w.said())
+					}
+				}
+			}
+			headIs(t, w.repo, tip, "the checkout ends at origin's tip")
+			if n := w.count(movedLine(tip, 1)); n != 1 {
+				t.Fatalf("the fast-forward is said on one line, once, not %d times:\n%s", n, w.said())
+			}
+			landed := w.firstAt(0, stageMark(StageLand, lanes[0], ""))
+			ff := w.firstAt(landed, "say:"+movedLine(tip, 1))
+			next := w.firstAt(landed, "stage:"+string(StageWorktree)+":"+lanes[1])
+			if landed < 0 || ff < landed || next < ff {
+				t.Fatalf("the fast-forward falls after the first lane ends and before the next opens: %v", w.order)
+			}
+			if release {
+				if b := w.firstAt(landed, "boundary"); b < ff {
+					t.Fatalf("the fast-forward comes before a release is looked for: %v", w.order)
+				}
+			}
+		})
+	}
+}
+
+// atLand runs f(n) as the land stage of the n-th lane to reach it begins.
+func (w *ffWorld) atLand(f func(n int)) {
+	n := 0
+	w.atStage = func(_ Context, _ *Lane, s Stage) {
+		if s == StageLand {
+			n++
+			f(n)
+		}
+	}
+}
+
+// peerHook has a second clone of the world's origin land body as its in-tree
+// pre-commit hook, executable, and returns origin's new tip.
+func (w *ffWorld) peerHook(body string) string {
+	w.t.Helper()
+	other := filepath.Join(w.t.TempDir(), "other")
+	w.repo.Git("clone", "-q", w.bare, other)
+	peer := gittest.OpenRepo(w.t, other)
+	writeHook(w.t, peer, "pre-commit", body)
+	peer.Commit("a reviewed hook change")
+	peer.Git("push", "-q", "origin", "main")
+	return peer.Git("rev-parse", "main")
+}
+
+// countHoldReads stands in for the hold read again after a boundary's
+// fast-forward, counting each reading; at, when set, runs before each and may
+// answer in its place.
+func countHoldReads(t *testing.T, at func(n int) error) *int {
+	t.Helper()
+	was := boundaryHold
+	t.Cleanup(func() { boundaryHold = was })
+	n := 0
+	boundaryHold = func(root string, held *remoteIdentity, st startTip, from string) (*remoteIdentity, error) {
+		n++
+		if at != nil {
+			if err := at(n); err != nil {
+				return nil, err
+			}
+		}
+		return was(root, held, st, from)
+	}
+	return &n
+}
+
+// TestABoundaryTakesOriginsAnswerAndNeverATrackingRef: a tracking ref moved by
+// hand, as the first lane lands, to a commit that changes a hook and that
+// origin never held is not fast-forwarded to, and the hold is not read again
+// for it; once origin itself moves, the next boundary takes origin's answer.
+func TestABoundaryTakesOriginsAnswerAndNeverATrackingRef(t *testing.T) {
+	w, o := newFFWorld(t)
+	w.hooked(hookV1)
+	first := w.repo.Git("rev-parse", "HEAD")
+	reads := countHoldReads(t, nil)
+	var planted, tip string
+	w.atLand(func(n int) {
+		switch n {
+		case 1:
+			other := filepath.Join(t.TempDir(), "planted")
+			w.repo.Git("clone", "-q", w.bare, other)
+			p := gittest.OpenRepo(t, other)
+			writeHook(t, p, "pre-commit", hookV2)
+			p.Commit("a hook origin never held")
+			planted = p.Git("rev-parse", "HEAD")
+			w.repo.Git("fetch", "-q", other, "main")
+			w.repo.Git("update-ref", "refs/remotes/origin/main", planted)
+		case 2:
+			tip = w.land(map[string]string{"landed.txt": "a\n"})
+		}
+	})
+	w.run(o)
+	lanes := w.lanesSeen()
+	if len(lanes) != 3 {
+		t.Fatalf("three lanes ran: %v\n%s", lanes, w.said())
+	}
+	for _, h := range w.headsOf(lanes[1]) {
+		if h != first {
+			t.Fatalf("the checkout was moved to a ref origin never held: %v (planted %s)", w.headsOf(lanes[1]), planted[:12])
+		}
+	}
+	headIs(t, w.repo, tip, "the checkout is at the tip origin answered")
+	if *reads != 1 || w.count("fast-forwarded this checkout") != 1 {
+		t.Fatalf("the hold is read again once, for origin's own tip, not %d times:\n%s", *reads, w.said())
+	}
+}
+
+// TestALostNetworkAtABoundaryMakesNoFastForwardAndHoldsNothing: the ask of
+// origin at a boundary that loses the network makes no fast-forward, says
+// nothing and holds nothing: the next lane opens, and the boundary after it
+// asks again and fast-forwards.
+func TestALostNetworkAtABoundaryMakesNoFastForwardAndHoldsNothing(t *testing.T) {
+	w, o := newFFWorld(t)
+	first := w.repo.Git("rev-parse", "HEAD")
+	lose := false
+	was := remoteHeadTip
+	t.Cleanup(func() { remoteHeadTip = was })
+	remoteHeadTip = func(ctx context.Context, git func(context.Context, string, ...string) (string, error), root, remote string) (string, string, error) {
+		if lose {
+			lose = false
+			return "", "", errors.New("fatal: unable to access 'https://origin.invalid/x.git/': Could not resolve host: origin.invalid")
+		}
+		return was(ctx, git, root, remote)
+	}
+	var tip string
+	w.atLand(func(n int) {
+		if n == 1 {
+			tip = w.land(map[string]string{"landed.txt": "a\n"})
+			lose = true
+		}
+	})
+	w.run(o)
+	if lose {
+		t.Fatal("the boundary after the first lane did not ask origin")
+	}
+	lanes := w.lanesSeen()
+	if len(lanes) != 3 {
+		t.Fatalf("the next lane opens past a lost network: %v\n%s", lanes, w.said())
+	}
+	for _, h := range w.headsOf(lanes[1]) {
+		if h != first {
+			t.Fatalf("no fast-forward on a lost network: %v", w.headsOf(lanes[1]))
+		}
+	}
+	for _, h := range w.headsOf(lanes[2]) {
+		if h != tip {
+			t.Fatalf("the next boundary asks again and fast-forwards: %v\n%s", w.headsOf(lanes[2]), w.said())
+		}
+	}
+	if w.count("not fast-forwarded") != 0 {
+		t.Fatalf("a lost network says nothing:\n%s", w.said())
+	}
+}
+
+// TestOriginMovingAgainAfterTheFastForwardDoesNotEndTheDrive: a pull request
+// merged on origin between a boundary's fast-forward and the hold's new
+// reading, one that changes a hook, does not end the drive: the hold is
+// proved against the tip the boundary fast-forwarded to, and the next
+// boundary takes the newer one.
+func TestOriginMovingAgainAfterTheFastForwardDoesNotEndTheDrive(t *testing.T) {
+	w, o := newFFWorld(t)
+	w.hooked(hookV1)
+	var tip, later string
+	w.once(StageBrief, func() { tip = w.land(map[string]string{"landed.txt": "a\n"}) })
+	w.onSay = func(s string) {
+		if later == "" && strings.HasPrefix(s, "fast-forwarded this checkout") {
+			later = w.peerHook(hookV2)
+		}
+	}
+	w.run(o)
+	lanes := w.lanesSeen()
+	if len(lanes) != 3 || later == "" {
+		t.Fatalf("the drive goes on past origin's move: %v\n%s", lanes, w.said())
+	}
+	for _, h := range w.headsOf(lanes[1]) {
+		if h != tip {
+			t.Fatalf("the first boundary took the tip it was answered: %v", w.headsOf(lanes[1]))
+		}
+	}
+	headIs(t, w.repo, later, "the next boundary takes origin's newer tip")
+	if w.count(movedLine(tip, 1)) != 1 || w.count(movedLine(later, 1)) != 1 {
+		t.Fatalf("each fast-forward is said once:\n%s", w.said())
+	}
+}
+
+// boundaryTerminal is a drive's terminal on repo as its loop stands at a
+// boundary: the start's hold read and registered with gitutil as the loop
+// registers it, with nothing in hand.
+func boundaryTerminal(t *testing.T, repo *gittest.Repo) (*terminal, *[]string) {
+	t.Helper()
+	said := &[]string{}
+	tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: sayInto(said)})
+	id, err := tm.startHold()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm.setHold(id)
+	unset, err := gitutil.SetBeforeHookedGitAt(tm.holdCheck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unset)
+	return tm, said
+}
+
+// runOnDisk writes a run of issue whose one lane is lane, as another session
+// or a lane the drive set aside leaves it, and returns its id.
+func runOnDisk(t *testing.T, repo *gittest.Repo, issue string, lane Lane) string {
+	t.Helper()
+	start, err := Start(repo.Root(), "itd-10", Options{noReserve: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := ReadState(repo.Root(), start.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	st.Key, st.Lanes, st.Pending = issue, []Lane{lane}, nil
+	if err := writeState(root, st); err != nil {
+		t.Fatal(err)
+	}
+	return st.RunID
+}
+
+// TestALaneParkedOnItsPullRequestDoesNotHoldTheBoundaryBack: a run whose lane
+// is parked on its pull request leaves the boundary's fast-forward to go on;
+// a run of another session with a lane in progress declines it, said once on
+// one line naming the run, at the boundary and the next.
+func TestALaneParkedOnItsPullRequestDoesNotHoldTheBoundaryBack(t *testing.T) {
+	const issue = "iss-2611290000000001"
+	t.Run("parked", func(t *testing.T) {
+		repo, bare, _ := hookedOrigin(t)
+		tm, said := boundaryTerminal(t, repo)
+		runOnDisk(t, repo, issue, Lane{ID: "lane-1", Stage: StageLand, PR: 7, Landing: &Landing{Merge: "queue", Armed: true, Pushed: strings.Repeat("a", 40)}})
+		tip := peerPushes(t, repo, bare)
+		if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+			t.Fatalf("the boundary goes on: %q %v", ended, err)
+		}
+		headIs(t, repo, tip, "a parked lane does not hold the fast-forward back")
+		if !slices.Contains(*said, movedLine(tip, 1)) {
+			t.Fatalf("the fast-forward is said: %q", *said)
+		}
+	})
+	t.Run("another session's", func(t *testing.T) {
+		repo, bare, first := hookedOrigin(t)
+		tm, said := boundaryTerminal(t, repo)
+		runID := runOnDisk(t, repo, issue, Lane{ID: "lane-1", Stage: StageImplement})
+		peerPushes(t, repo, bare)
+		for range 2 {
+			if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+				t.Fatalf("a declined fast-forward holds nothing: %q %v", ended, err)
+			}
+		}
+		headIs(t, repo, first, "a lane in progress declines the fast-forward")
+		lines := strings.Join(*said, "\n")
+		if strings.Count(lines, "was not fast-forwarded") != 1 || !strings.Contains(lines, "a lane of run "+runID+" is in progress") {
+			t.Fatalf("the decline is said once, naming the run: %q", *said)
+		}
+	})
+}
+
+// TestALaneSetAsideDeclinesTheBoundaryFastForward: a lane the drive set aside
+// is a lane in progress, so once origin moves the boundaries after it decline
+// the fast-forward, said once, naming its run, while the other lanes land.
+func TestALaneSetAsideDeclinesTheBoundaryFastForward(t *testing.T) {
+	w, o := newFFWorld(t)
+	setAsideMinutes(t, w.terminalWorld, 30)
+	recordGoneAtLand(t, w.terminalWorld, eligibleIssue)
+	o.Stages = w.stages
+	var at string
+	w.onSay = func(s string) {
+		if at == "" && strings.HasPrefix(s, "set aside ") {
+			at = w.repo.Git("rev-parse", "HEAD")
+			w.land(map[string]string{"landed.txt": "a\n"})
+		}
+	}
+	res := w.run(o)
+	if at == "" {
+		t.Fatalf("no lane was set aside:\n%s", w.said())
+	}
+	s := setAsideOf(t, w.terminalWorld, res, drainRunOf(t, w.repo.Root(), eligibleIssue))
+	headIs(t, w.repo, at, "a lane set aside declines the fast-forward")
+	if w.count("was not fast-forwarded") != 1 || w.count("a lane of run "+s.Run+" is in progress") != 1 {
+		t.Fatalf("the decline is said once, naming the run set aside:\n%s", w.said())
+	}
+}
+
+// TestADirtyPathDeclinesTheBoundaryUntilThePersonCommitsIt: a file of the
+// person's, dirty on a path origin's new commit changes, declines the
+// boundary's fast-forward, said once, and the next lane opens; once the
+// person has committed it and landed it, the next boundary fast-forwards.
+func TestADirtyPathDeclinesTheBoundaryUntilThePersonCommitsIt(t *testing.T) {
+	w, o := newFFWorld(t)
+	w.repo.Write("notes.txt", "one\ntwo\nthree\nfour\nfive\nsix\n")
+	w.repo.Commit("notes")
+	w.repo.Git("push", "-q", "origin", "main")
+	w.repo.Git("fetch", "-q", "origin")
+	first := w.repo.Git("rev-parse", "HEAD")
+	var tip string
+	w.atLand(func(n int) {
+		switch n {
+		case 1:
+			w.land(map[string]string{"notes.txt": "ONE\ntwo\nthree\nfour\nfive\nsix\n"})
+			w.repo.Write("notes.txt", "one\ntwo\nthree\nfour\nfive\nSIX\n")
+		case 2:
+			w.repo.Git("commit", "-qam", "the person's notes")
+			w.repo.Git("pull", "-q", "--rebase", "origin", "main")
+			w.repo.Git("push", "-q", "origin", "main")
+			tip = w.land(map[string]string{"landed.txt": "a\n"})
+		}
+	})
+	w.run(o)
+	lanes := w.lanesSeen()
+	if len(lanes) != 3 {
+		t.Fatalf("the next lane opens past a declined fast-forward: %v\n%s", lanes, w.said())
+	}
+	for _, h := range w.headsOf(lanes[1])[:1] {
+		if h != first {
+			t.Fatalf("a dirty path in the way declines the fast-forward: %v", w.headsOf(lanes[1]))
+		}
+	}
+	if w.count("was not fast-forwarded") != 1 || w.count("notes.txt") != 1 {
+		t.Fatalf("the decline is said once, naming the path:\n%s", w.said())
+	}
+	headIs(t, w.repo, tip, "once the person committed their file the next boundary fast-forwards")
+	if got := ffRead(t, filepath.Join(w.repo.Root(), "notes.txt")); got != "ONE\ntwo\nthree\nfour\nfive\nSIX\n" {
+		t.Fatalf("the person's change stands: %q", got)
+	}
+}
+
+// TestABoundaryOverAChangeTheHoldReadsTakesTheNewHold (decision 3): over a
+// commit of the default branch that changes a file in the in-tree hooks
+// directory, or the in-tree attributes file the hold reads, the checkout
+// moves, the hold is read again, and the next lane's hooked git runs under
+// the new reading with no refusal: the new hook itself runs.
+func TestABoundaryOverAChangeTheHoldReadsTakesTheNewHold(t *testing.T) {
+	t.Run("a hook", func(t *testing.T) {
+		w, o := newFFWorld(t)
+		w.hooked(hookV1)
+		mark := filepath.Join(t.TempDir(), "hook-v2-ran")
+		var tip string
+		var ran error
+		lanes := 0
+		w.atStage = func(c Context, _ *Lane, s Stage) {
+			switch {
+			case s == StageBrief && tip == "":
+				tip = w.peerHook("#!/bin/sh\necho ran > '" + mark + "'\n")
+			case s == StageValidate:
+				if lanes++; lanes == 2 {
+					_, ran = gitutil.LocalGit(w.repo.Root(), "hook", "run", "pre-commit")
+				}
+			}
+		}
+		w.run(o)
+		if ran != nil {
+			t.Fatalf("the next lane's hooked git runs with no refusal: %v", ran)
+		}
+		if _, err := os.Stat(mark); err != nil {
+			t.Fatalf("the next lane's git ran the new hook: %v\n%s", err, w.said())
+		}
+		headIs(t, w.repo, tip, "the checkout moved over the hook's change")
+	})
+	t.Run("the attributes file", func(t *testing.T) {
+		w, o := newFFWorld(t)
+		w.repo.Write("held.attributes", "*.txt text\n")
+		w.repo.Commit("attributes")
+		w.repo.Git("config", "core.attributesFile", "held.attributes")
+		w.repo.Git("push", "-q", "origin", "main")
+		w.repo.Git("fetch", "-q", "origin")
+		reads := countHoldReads(t, nil)
+		var tip string
+		var ran error
+		lanes := 0
+		w.atStage = func(c Context, _ *Lane, s Stage) {
+			switch {
+			case s == StageBrief && tip == "":
+				tip = w.land(map[string]string{"held.attributes": "*.md text\n"})
+			case s == StageValidate:
+				if lanes++; lanes == 2 {
+					_, ran = gitutil.LocalGit(w.repo.Root(), "rev-parse", "HEAD")
+				}
+			}
+		}
+		w.run(o)
+		if ran != nil || *reads != 1 {
+			t.Fatalf("the hold is read again once and the next lane's git runs: %d %v\n%s", *reads, ran, w.said())
+		}
+		headIs(t, w.repo, tip, "the checkout moved over the attributes file's change")
+	})
+}
+
+// TestASettingChangedBeforeABoundaryEndsTheDriveAtTheComparison: a setting of
+// git's own configuration changed after a boundary that fast-forwarded ends
+// the drive at the comparison that opens the next pass, and the fast-forward
+// to the tip origin moved to since is never made.
+func TestASettingChangedBeforeABoundaryEndsTheDriveAtTheComparison(t *testing.T) {
+	w, o := newFFWorld(t)
+	var tip, later string
+	reads := countHoldReads(t, nil)
+	w.atLand(func(n int) {
+		switch n {
+		case 1:
+			tip = w.land(map[string]string{"landed.txt": "a\n"})
+		case 2:
+			later = w.land(map[string]string{"later.txt": "b\n"})
+			w.repo.Git("config", "filter.x.clean", "cat")
+		}
+	})
+	_, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "what the drive holds changed since it started") {
+		t.Fatalf("the comparison ends the drive: %+v\n%s", r, w.said())
+	}
+	headIs(t, w.repo, tip, "the first boundary fast-forwarded and no later one did")
+	if *reads != 1 || w.count(movedLine(later, 1)) != 0 {
+		t.Fatalf("no fast-forward is made past the changed setting: %d\n%s", *reads, w.said())
+	}
+}
+
+// TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive: a hook
+// outside the tree, which no commit of the default branch changes, that
+// differs when the hold is read again ends the drive with the refusal of a
+// held value that changed, saying the checkout was fast-forwarded.
+func TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive(t *testing.T) {
+	w, o := newFFWorld(t)
+	outside := filepath.Join(t.TempDir(), "hooks")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeMode(t, filepath.Join(outside, "pre-commit"), hookV1, 0o755)
+	w.repo.Git("config", "core.hooksPath", outside)
+	var tip string
+	w.once(StageBrief, func() { tip = w.land(map[string]string{"landed.txt": "a\n"}) })
+	w.onSay = func(s string) {
+		if strings.HasPrefix(s, "fast-forwarded this checkout") {
+			writeMode(t, filepath.Join(outside, "pre-commit"), hookV2, 0o755)
+		}
+	}
+	_, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	r := mustRefusal(t, err)
+	for _, want := range []string{"once it fast-forwarded the checkout to " + tip[:12], "what the drive holds changed since it started", "pre-commit"} {
+		if !strings.Contains(r.Reason, want) {
+			t.Fatalf("the refusal names %q: %+v\n%s", want, r, w.said())
+		}
+	}
+	if !strings.Contains(r.Remedy, "the drive had fast-forwarded the checkout to "+tip[:12]) {
+		t.Fatalf("the remedy says the checkout moved: %+v", r)
+	}
+	if len(w.lanesSeen()) != 1 {
+		t.Fatalf("no lane opens after the refusal: %v", w.lanesSeen())
+	}
+}
+
+// TestAHoldThatCannotBeReadAgain: a reading that waits waits as the start's
+// does and is made again, and the drive goes on; one that refuses ends the
+// drive, saying the checkout was fast-forwarded.
+func TestAHoldThatCannotBeReadAgain(t *testing.T) {
+	t.Run("waits", func(t *testing.T) {
+		w, o := newFFWorld(t)
+		reads := countHoldReads(t, func(n int) error {
+			if n == 1 {
+				return contend(string(StageConfig), "", "", "a read the hold depends on is busy", "wait")
+			}
+			return nil
+		})
+		var tip string
+		w.once(StageBrief, func() { tip = w.land(map[string]string{"landed.txt": "a\n"}) })
+		w.run(o)
+		if *reads != 2 || !slices.Contains(w.sleeps, TerminalWaitFloor) {
+			t.Fatalf("the reading waits at the floor and is made again: %d %v\n%s", *reads, w.sleeps, w.said())
+		}
+		if len(w.lanesSeen()) != 3 {
+			t.Fatalf("the drive goes on: %v\n%s", w.lanesSeen(), w.said())
+		}
+		headIs(t, w.repo, tip, "the checkout moved")
+	})
+	t.Run("refuses", func(t *testing.T) {
+		w, o := newFFWorld(t)
+		w.hooked(hookV1)
+		many := map[string]string{}
+		for i := range maxHookEntries + 1 {
+			many[fmt.Sprintf(".githooks/many/h%04d", i)] = "x\n"
+		}
+		var tip string
+		w.once(StageBrief, func() { tip = w.land(many) })
+		_, err := RunTerminal(context.Background(), w.repo.Root(), o)
+		r := mustRefusal(t, err)
+		if !strings.Contains(r.Reason, "hooks directory holds more than") || !strings.Contains(r.Remedy, "the drive had fast-forwarded the checkout to "+tip[:12]) || strings.Contains(r.Remedy, "nothing was made") {
+			t.Fatalf("the refusal ends the drive, saying the checkout moved: %+v\n%s", r, w.said())
+		}
+	})
+}
+
+// TestNoAgentStartsBetweenTheComparisonAndTheNewReading: the agents started
+// when the boundary asks origin, after the pass's comparison, are those
+// started when the hold is read again after the fast-forward.
+func TestNoAgentStartsBetweenTheComparisonAndTheNewReading(t *testing.T) {
+	w, o := newFFWorld(t)
+	asked, askedThen := -1, -1
+	was := remoteHeadTip
+	t.Cleanup(func() { remoteHeadTip = was })
+	landed := false
+	remoteHeadTip = func(ctx context.Context, git func(context.Context, string, ...string) (string, error), root, remote string) (string, string, error) {
+		if landed {
+			asked = w.launches(t)
+		}
+		return was(ctx, git, root, remote)
+	}
+	read := -1
+	reads := countHoldReads(t, func(int) error {
+		read, askedThen = w.launches(t), asked
+		return nil
+	})
+	w.atLand(func(n int) {
+		if n == 1 {
+			w.land(map[string]string{"landed.txt": "a\n"})
+			landed = true
+		}
+	})
+	w.run(o)
+	if *reads != 1 || askedThen < 0 || askedThen != read {
+		t.Fatalf("no agent starts between the ask and the new reading: %d asked at %d launches, read at %d", *reads, askedThen, read)
+	}
+}
+
+// TestADriveWhoseHandBacksWriteNothingFastForwardsAtTheBoundary: with the
+// drive's records kept outside the checkout (step 3), an issue handed back
+// leaves nothing in the checkout's way, so the boundary after it, origin
+// having moved, fast-forwards with nothing declined: the lab's F-19 undone.
+func TestADriveWhoseHandBacksWriteNothingFastForwardsAtTheBoundary(t *testing.T) {
+	w, o := newFFWorld(t, "yes")
+	o.Drain.RecordsOutside = true
+	status := func() string {
+		var keep []string
+		for _, l := range strings.Split(w.repo.Git("status", "--porcelain", "--untracked-files=all"), "\n") {
+			if l != "" && !strings.Contains(l, ".abcd/.work.local") {
+				keep = append(keep, l)
+			}
+		}
+		return strings.Join(keep, "\n")
+	}
+	before := status()
+	var tips []string
+	w.onSay = func(s string) {
+		if strings.HasPrefix(s, "handed back: ") {
+			tips = append(tips, w.land(map[string]string{fmt.Sprintf("landed-%d.txt", len(tips)): "a\n"}))
+		}
+	}
+	w.run(o)
+	if len(tips) != 1 || len(w.lanesSeen()) != 2 {
+		t.Fatalf("one issue is handed back and two lanes run: %d %v\n%s", len(tips), w.lanesSeen(), w.said())
+	}
+	if w.count("was not fast-forwarded") != 0 || w.count(movedLine(tips[0], 1)) != 1 {
+		t.Fatalf("the boundary after the hand-back fast-forwards to origin's tip, nothing in its way:\n%s", w.said())
+	}
+	headIs(t, w.repo, tips[0], "the checkout ends at origin's tip")
+	if got := status(); got != before {
+		t.Fatalf("the hand-backs wrote nothing in the checkout: %q, was %q", got, before)
+	}
+}

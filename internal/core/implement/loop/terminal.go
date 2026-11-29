@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
@@ -332,7 +333,16 @@ type terminal struct {
 	// boundaryDue is a move made since the last boundary: the first move of a run
 	// has none before it, since its start has just proved what it runs.
 	boundaryDue bool
-	outage      terminalOutageClock
+	// ffDue is a move made since the drive last asked whether its checkout
+	// can be fast-forwarded (boundaryFastForward): set with boundaryDue after
+	// every move, and taken at the next pass with nothing in hand, whether or
+	// not a release is looked for there.
+	ffDue bool
+	// held is what the drive holds, as the check it registers with gitutil
+	// reads it: the start's reading, swapped with Options.remote where a
+	// boundary's fast-forward moved the checkout (setHold).
+	held   atomic.Pointer[remoteIdentity]
+	outage terminalOutageClock
 	// limit is the outage's schedule run for a rate limit.
 	limit terminalOutageClock
 	last  DrainResult
@@ -1175,7 +1185,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			return t.ended(ended), nil
 		}
 	}
-	t.o.Options.remote = id
+	t.setHold(id)
 	// From here every git command of the drive that runs the repository's
 	// hooks, merge drivers or content filters, or reaches the network, first
 	// compares what the drive holds (heldBeforeGitIn: heldBeforeGit, reading
@@ -1186,9 +1196,12 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 	// a step (the lane's add, commit, merge and reset, the landing push) or
 	// outside one (a move's reservation, a renewal while an agent runs, the
 	// network probe) never runs under a setting or hook changed since the
-	// drive started; it fails instead, naming the difference. One drive runs
-	// in a process: a check already set refuses the start.
-	unset, err := gitutil.SetBeforeHookedGitAt(func(dir string, args []string) error { return heldBeforeGitIn(t.repoRoot, id, dir, args) })
+	// drive started; it fails instead, naming the difference. The check reads
+	// the hold through the terminal (held), so a boundary that fast-forwarded
+	// the checkout and read the hold again compares against the new reading
+	// from then on. One drive runs in a process: a check already set refuses
+	// the start.
+	unset, err := gitutil.SetBeforeHookedGitAt(t.holdCheck)
 	if err != nil {
 		t.leaveSharedRun()
 		t.showEnded(TerminalResult{Ended: TerminalRefused})
@@ -1213,6 +1226,20 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		// starts, rather than have each git command of the pass refused.
 		if err := heldBeforeGit(t.repoRoot, t.o.Options.remote); err != nil {
 			return t.ended(TerminalRefused), err
+		}
+		// Between lanes, with nothing in hand, the drive fast-forwards its
+		// checkout to origin's tip where that is safe (boundaryFastForward),
+		// before it looks for a release, so a drive that starts itself again
+		// for one starts from the checkout as it now stands.
+		if t.ffDue && !t.inHand {
+			t.ffDue = false
+			ended, err := t.boundaryFastForward(ctx)
+			if err != nil {
+				return t.ended(TerminalRefused), err
+			}
+			if ended != "" {
+				return t.ended(ended), nil
+			}
 		}
 		if t.boundaryDue && t.o.AtBoundary != nil && !t.boundaryHeld() {
 			t.boundaryDue = false
@@ -1272,7 +1299,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			}
 			t.say("passed over %s for the rest of this drive, as a bundle's lead whose start was refused: %s", p.ID, p.Reason)
 		}
-		t.boundaryDue = true
+		t.boundaryDue, t.ffDue = true, true
 		t.inHand = res.Judging != nil
 		// What was given once is taken once: the skips. The pace flags are
 		// kept for each drain the drive begins, and given to no drain in
@@ -1577,6 +1604,184 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 	}
 	t.ffNoted = ""
 	return id, "", false, nil
+}
+
+// holdCheck is the check the drive registers with gitutil
+// (SetBeforeHookedGitAt): the comparison of what the drive holds now (held)
+// for a git about to run in dir with args (heldBeforeGitIn).
+func (t *terminal) holdCheck(dir string, args []string) error {
+	return heldBeforeGitIn(t.repoRoot, t.held.Load(), dir, args)
+}
+
+// setHold makes id what the drive holds: what each pass compares
+// (Options.remote) and what the check registered with gitutil compares
+// before each hooked git (held).
+func (t *terminal) setHold(id *remoteIdentity) {
+	t.o.Options.remote = id
+	t.held.Store(id)
+}
+
+// boundaryFastForward is the drive's fast-forward of its checkout between
+// lanes (spc-2611251808377435, step 5; decision 3), called at the top of a
+// pass once heldBeforeGit has passed, with a move made since the last one and
+// nothing in hand, whether or not a release is looked for there. It asks
+// origin for its default branch's tip once (boundaryTip) and fast-forwards
+// the checkout to that answer as the start does (checkoutff.go), never to a
+// ref in the repository; a lane in progress in any run of the checkout, one
+// set aside, passed over or another session's, declines it. The merge runs
+// through the gitutil runner that asks the drive's check first, so the hold
+// is compared immediately before it, and a difference there ends the drive.
+// A lost network, a tip the repository still does not hold once fetched, or
+// an outage record that cannot be read makes no fast-forward and holds
+// nothing: the pass goes on and the next boundary asks again
+// (dcn-2611291703259429). A declined fast-forward, or
+// a judgement that could not be read, is said once while its reason stands
+// (sayFF) and holds nothing. A fast-forward that moved says so on one line,
+// and the drive reads its hold again (holdAgain) before anything else runs.
+// It returns why the drive ended, or the refusal that ends it.
+func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
+	st, err := t.boundaryTip()
+	if err != nil || st.tip == "" {
+		return "", err
+	}
+	lanes, err := ffLanesInProgress(t.repoRoot)
+	if err != nil {
+		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
+		return "", nil
+	}
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	if err != nil {
+		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
+		return "", nil
+	}
+	res, err := actCheckoutFF(j, nil)
+	if err != nil {
+		if gitNotRun(err) {
+			if r, ok := heldStopOf(err); ok {
+				named := *r
+				named.Reason = "before it fast-forwarded the checkout between lanes, " + r.Reason
+				return "", &named
+			}
+			return "", err
+		}
+		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
+		var stopped *ffStoppedError
+		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
+			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
+		}
+		return "", refuse(StageDrain, "", "",
+			"the drive stops: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" between lanes did not finish: "+named,
+			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
+	}
+	switch res.Outcome {
+	case ffMoved:
+		t.ffNoted = ""
+		t.say("%s", ffMovedLine(res))
+		return t.holdAgain(ctx, st, res.From)
+	case ffDeclined:
+		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
+		return "", nil
+	}
+	t.ffNoted = ""
+	return "", nil
+}
+
+// boundaryTip is a boundary's one ask of origin for its default branch's tip,
+// made through the run's shared outage (outageFor): while the outage has the
+// network down it is not made. A tip the repository does not hold yet is
+// fetched once, as the start fetches it (fetchUnheldTip): the move that would
+// fetch it comes after the boundary, so without it the fast-forward would
+// fall a lane behind origin (dcn-2611291703251232). A tip is "" where
+// there is no origin, the outage record or the remotes cannot be read, the
+// ask or the fetch fails (a lost network among them), or the tip is still not
+// held. The only error is the drive's own comparison refusing a git of the
+// ask or the fetch.
+func (t *terminal) boundaryTip() (startTip, error) {
+	var st startTip
+	g, err := outageFor(t.repoRoot, "", t.o.Options)
+	if err != nil || g.down(implement.ServiceNetwork) {
+		return st, nil
+	}
+	if has, err := claim.HasOrigin(t.repoRoot); err != nil || !has {
+		return st, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), originAskTimeout)
+	defer cancel()
+	branch, tip, err := remoteHeadTip(ctx, nil, t.repoRoot, Remote)
+	if err != nil {
+		if gitNotRun(err) {
+			if r, ok := heldStopOf(err); ok {
+				return st, r
+			}
+			return st, err
+		}
+		return st, nil
+	}
+	if !gitutil.IsFullSHA(tip) {
+		return st, nil
+	}
+	if !tipHeld(t.repoRoot, tip) {
+		held, err := fetchUnheldTip(t.repoRoot, branch, tip)
+		if err != nil && gitNotRun(err) {
+			if r, ok := heldStopOf(err); ok {
+				return st, r
+			}
+			return st, err
+		}
+		if err != nil || !held {
+			return st, nil
+		}
+	}
+	st.branch, st.tip, st.origin = branch, tip, true
+	return st, nil
+}
+
+// holdAgain reads what the drive holds once a boundary's fast-forward moved
+// the checkout from from to st.tip (boundaryHold) and makes it the drive's
+// hold (setHold). No agent runs between the comparison before the merge and
+// this reading: the loop's own goroutine makes both, with nothing in hand. A
+// reading that waits (a contention refusal) waits as the start's does, within
+// the drive's bounds and its idle wait, and is made again; one that refuses
+// ends the drive, saying the checkout was fast-forwarded.
+func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (string, error) {
+	for {
+		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from)
+		if err == nil {
+			t.setHold(now)
+			return "", nil
+		}
+		if r, ok := AsRefusal(err); !ok || !r.Contention {
+			return "", boundaryMovedRefusal(t.repoRoot, st.tip, err)
+		}
+		r, _ := AsRefusal(err)
+		if ended := t.boundEnded(ctx); ended != "" {
+			return ended, nil
+		}
+		t.waitFor(driveOnHeld, time.Time{}, driveAct{})
+		if t.idle(ctx, TerminalWaitFloor, r.Reason) {
+			return TerminalWaited, nil
+		}
+		if ended := t.boundEnded(ctx); ended != "" {
+			return ended, nil
+		}
+	}
+}
+
+// boundaryMovedRefusal is err, the refusal of the hold read again after a
+// boundary's fast-forward moved the checkout to moved, worded as the drive's
+// stop: it says the checkout was fast-forwarded, not that nothing was made.
+func boundaryMovedRefusal(repoRoot, moved string, err error) error {
+	err = startRefusal(repoRoot, err)
+	r, ok := AsRefusal(err)
+	if !ok {
+		return err
+	}
+	named := *r
+	named.Reason = "the drive stops: once it fast-forwarded the checkout to " + moved[:12] + " between lanes, " + strings.TrimPrefix(r.Reason, "the drive cannot start: ")
+	named.Remedy = strings.Replace(r.Remedy, "nothing was made", "the drive had fast-forwarded the checkout to "+moved[:12]+"; nothing else was made", 1)
+	return &named
 }
 
 // sayFF says line, why the checkout was not fast-forwarded, unless the

@@ -329,6 +329,14 @@ func readRemoteIdentity(repoRoot string) (*remoteIdentity, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readRemoteIdentityUnder(repoRoot, salt)
+}
+
+// readRemoteIdentityUnder is readRemoteIdentity under a salt already drawn:
+// the hold a boundary's fast-forward reads again keeps the salt of the one it
+// replaces, so the two readings' hashes and masked names compare
+// (changedOutside).
+func readRemoteIdentityUnder(repoRoot, salt string) (*remoteIdentity, error) {
 	id := &remoteIdentity{salt: salt}
 	r, err := readHeld(repoRoot, salt, "", boundsNow(driveEnvs()...), everyLane)
 	if err != nil {
@@ -1409,6 +1417,65 @@ func (was *remoteIdentity) changed(repoRoot string, now *remoteIdentity) []strin
 	return out
 }
 
+// changedOutside is changed for the hold read again once a boundary's
+// fast-forward moved the checkout over rng, the range from the old HEAD to
+// the tip origin reported (spc-2611251808377435, step 5; decision 3): it
+// names each held setting any environment now reads otherwise, each lane
+// worktree's own setting that differs (laneChanged), and each held file and
+// hooks entry that was added, removed or changed, except a file or entry that
+// lies inside the checkout at a path the range changes, adds or removes, or
+// at a directory above one (rangeAccounts). Those the commits of the default
+// branch the drive took in may change; nothing else may, so a setting of
+// git's own configuration or a hook outside the tree that differs is named.
+// Never a value.
+func (was *remoteIdentity) changedOutside(repoRoot string, now *remoteIdentity, rng ffRangeRead) []string {
+	accounted := rangeAccounts(repoRoot, rng)
+	outside := func(m map[string]string) map[string]string {
+		out := map[string]string{}
+		for k, v := range m {
+			if !accounted(k) {
+				out[k] = v
+			}
+		}
+		return out
+	}
+	was.mu.Lock()
+	lanes := maps.Clone(was.lanes)
+	was.mu.Unlock()
+	then := &remoteIdentity{envs: was.envs, lanes: lanes, checkoutOwn: was.checkoutOwn, files: outside(was.files), salt: was.salt}
+	names := then.changed(repoRoot, &remoteIdentity{envs: now.envs, lanes: now.lanes, lanesRead: everyLane, files: outside(now.files)})
+	names = append(names, nameChanges(repoRoot, configFingerprint{Files: outside(was.hooks)}.changes(repoRoot, configFingerprint{Files: outside(now.hooks)}))...)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// rangeAccounts reports whether a held path p is one rng accounts for: inside
+// the checkout at repoRoot, as written or as resolved through the links that
+// exist (a hooks entry that links to a file the range changed), at a path the
+// range changes, adds or removes, or at a directory above one.
+func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) bool {
+	paths := rng.all()
+	in := func(root, p string) string {
+		rel, err := filepath.Rel(root, p)
+		if err != nil || !filepath.IsLocal(rel) {
+			return ""
+		}
+		return filepath.ToSlash(rel)
+	}
+	holds := func(rel string) bool {
+		return rel != "" && slices.ContainsFunc(paths, func(q string) bool { return q == rel || strings.HasPrefix(q, rel+"/") })
+	}
+	root := filepath.Clean(repoRoot)
+	real := fsutil.RealExistingPath(root)
+	return func(p string) bool {
+		p = filepath.Clean(p)
+		if holds(in(root, p)) || holds(in(real, fsutil.RealExistingPath(p))) {
+			return true
+		}
+		return false
+	}
+}
+
 // laneChanged names, sorted by nothing (changed sorts), each key of
 // driveHeldConfig whose values at a lane worktree's own scope differ between
 // was and now, among the lanes now read (now.lanesRead), as "<key> in the
@@ -1722,10 +1789,50 @@ func heldBeforeGitReading(repoRoot string, held *remoteIdentity, which lanesRead
 	if len(names) == 0 {
 		return nil
 	}
+	return heldChangedRefusal(names)
+}
+
+// heldChangedRefusal is the refusal of a hold that differs from what the
+// drive holds, naming each difference (names, as changed and the hooks'
+// changes name them).
+func heldChangedRefusal(names []string) error {
+	names = slices.Clone(names)
 	slices.Sort(names)
 	return refuse(StageConfig, "", "",
 		"what the drive holds changed since it started ("+strings.Join(slices.Compact(names), ", ")+"): the settings it holds ("+remoteIdentityHeld+"), or a hooks directory its git runs, info/attributes or the sparse-checkout patterns file; its next git command would run hooks or reach the network under them, so no git step is taken",
 		"look at what changed them (`git config --show-origin --show-scope --get-regexp '"+heldPattern+"'`, the hooks directories and the files named), in each environment the drive's git runs in: as yourself for the push's and the ask of origin's, and with HOME set to the stage's home, as the drive sets it, for the lane's add and commit; the drive reads them once, as it starts, so stop it and start it again once they are as they should be; nothing was made")
+}
+
+// boundaryHold is what a drive holds once a boundary's fast-forward moved its
+// checkout from from to st.tip, the tip origin reported to that boundary's
+// ask (spc-2611251808377435, step 5): the hold read again under was's salt
+// (readRemoteIdentityUnder), which may differ from was only in what the range
+// from from to the tip changed (changedOutside; a difference elsewhere is the
+// refusal of a held value that changed, heldChangedRefusal), and the
+// checkout's in-tree hooks proved against the same tip (proveCheckoutHooks),
+// with no second ask of origin: a tip origin has moved to since is the next
+// boundary's. A variable, so a test can stand in a reading that waits.
+var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from string) (*remoteIdentity, error) {
+	now, err := readRemoteIdentityUnder(repoRoot, was.salt)
+	if err != nil {
+		return nil, err
+	}
+	rng, large, err := ffReadRange(repoRoot, from, st.tip)
+	if err == nil && large {
+		err = fmt.Errorf("the range from %s to %s is past the bound the drive reads a range to", from[:12], st.tip[:12])
+	}
+	if err != nil {
+		return nil, refuse(StageConfig, "", "",
+			"what the fast-forward changed cannot be read, so the hold read again cannot be shown to differ only by it: "+nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0],
+			readRemedy("start the drive again"))
+	}
+	if names := was.changedOutside(repoRoot, now, rng); len(names) > 0 {
+		return nil, heldChangedRefusal(names)
+	}
+	if err := proveCheckoutHooks(repoRoot, now, st, ""); err != nil {
+		return nil, err
+	}
+	return now, nil
 }
 
 // heldBeforeGitRefusal is heldBeforeGit's refusal of a read it depends on
