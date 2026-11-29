@@ -98,7 +98,7 @@ dcn-2611252040395990, the setting held for each repository is reversed, and so
 is its leaving "human from any layer wins" untouched; that the mode is a
 person's own setting and that the status line says whose it is both stand.
 
-Ruled by the product thinker, 2026-11-26 ("yes, both go").
+Ruled by the product thinker, 2026-11-26, who let both go.
 
 ## Alternatives Considered
 

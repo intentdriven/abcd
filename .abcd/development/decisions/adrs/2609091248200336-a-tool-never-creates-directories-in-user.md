@@ -22,8 +22,8 @@ by hand from the maintainer's project directory on 2026-09-01
 ([iss-2609020721142452](../../../work/issues/resolved/iss-2609020721142452-worktrees-for-parallel-lanes-are-created.md))
 and twenty-two more created there by a single session on 2026-09-06, beside
 four projects that have nothing to do with abcd, with `git worktree list`
-naming twenty-seven; the maintainer's objection, verbatim, was "I don't want a
-user to be surprised that a folder is all of a sudden full of stuff". The
+naming twenty-seven; the maintainer objected that a
+user should never be surprised by a folder that is suddenly full of things. The
 record already had a home for machine-scoped state, `~/.abcd/`, and a key for
 it, the repository's root-commit SHA, for the reason
 `internal/core/history/location.go` gives: a checkout moves, is renamed and is
