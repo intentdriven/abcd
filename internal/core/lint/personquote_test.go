@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,16 +75,59 @@ func TestPersonQuotesOnALine(t *testing.T) {
 	}
 }
 
-// TestPersonQuotesNamesEachLine: a text of several lines is judged line by
-// line, each finding naming its own line once.
+// TestPersonQuotesNamesEachLine: each finding names the line its quote opens
+// on, once per line, at the column of the opening quotation mark.
 func TestPersonQuotesNamesEachLine(t *testing.T) {
 	text := "fix: keep the board plain\n\nThe product thinker said: \"keep it plain\".\nNothing else.\nPT wrote \"twice\" and TF wrote \"thrice\".\n"
 	got := PersonQuotes(text)
 	if len(got) != 2 || got[0].Line != 3 || got[1].Line != 5 {
 		t.Fatalf("PersonQuotes = %+v, want one finding on line 3 and one on line 5", got)
 	}
-	if got[0].Column != 1 {
-		t.Errorf("the finding on line 3 starts at column %d, want 1 (the role)", got[0].Column)
+	if got[0].Column != 27 {
+		t.Errorf("the finding on line 3 starts at column %d, want 27 (the opening quotation mark)", got[0].Column)
+	}
+}
+
+// TestPersonQuotesAcrossTheLinesOfAParagraph: a paragraph, a run of lines up
+// to a blank line, is judged as one text with its lines joined by a space, so
+// a quote the writer wrapped is still a quote, refused at the line it opens
+// on. A list item, a heading, a table row and a fence line start a block of
+// their own, and a waived line passes and ends the paragraph.
+func TestPersonQuotesAcrossTheLinesOfAParagraph(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		text string
+		want []int
+	}{
+		{"a commit body whose quote closes on the next line",
+			"fix: keep the board plain\n\nThe product thinker said: \"keep the board\nplain and quiet\".\n\nRefs: iss-1\n", []int{3}},
+		{"a quote over three lines of a list item",
+			"- **A step waits for a helper (ruling DR1).**\n  The product thinker, verbatim: \"open a step's worktree ONLY\n  WHEN A HELPER IS FREE, and never\n  sooner.\" It reverses the eager opening.\n", []int{2}},
+		{"the role split across lines too",
+			"- **A missing receipt holds one lane (ruling DR2).** The\n  product thinker, verbatim: \"carry on, wait\n  shown\". Other lanes go on.\n", []int{2}},
+		{"the quote opening on the line after the role",
+			"The technical facilitator wrote:\n\"use the merge base\" in the thread.\n", []int{2}},
+		{"two paragraphs, each judged",
+			"The person said: \"one\nmore\".\n\nPT wrote \"two\".\n", []int{1, 4}},
+		{"a code span across lines passes",
+			"The lint refuses `the person\nsaid \"x\"` on an added line.\n", nil},
+		{"a blank line ends the paragraph",
+			"The product thinker ruled on it.\n\n\"Ship\" stays the label.\n", nil},
+		{"a new list item starts a block",
+			"- the person said nothing more\n- \"Ready\" shows on the board\n", nil},
+		{"a waived line passes and ends the paragraph",
+			"The person said: \"x\" <!-- abcd-lint:allow -->\nand nothing else.\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PersonQuotes(tc.text)
+			var lines []int
+			for _, q := range got {
+				lines = append(lines, q.Line)
+			}
+			if fmt.Sprint(lines) != fmt.Sprint(tc.want) {
+				t.Fatalf("PersonQuotes(%q) names lines %v, want %v", tc.text, lines, tc.want)
+			}
+		})
 	}
 }
 
@@ -122,19 +166,19 @@ func BenchmarkPersonQuotesIgnoredMatches(b *testing.B) {
 	}
 }
 
-// TestPersonQuotesReadsALineUpToItsCap: the pattern reads a line up to
-// personQuoteLineCap bytes and judges a longer one on its first part, so a
+// TestPersonQuotesReadsAParagraphUpToItsCap: the pattern reads a paragraph up to
+// personQuoteParagraphCap bytes and judges a longer one on its first part, so a
 // quote inside the cap is found and one past it is not read.
-func TestPersonQuotesReadsALineUpToItsCap(t *testing.T) {
+func TestPersonQuotesReadsAParagraphUpToItsCap(t *testing.T) {
 	quote := ` the person said: "ship it"`
-	pad := strings.Repeat("a", personQuoteLineCap)
+	pad := strings.Repeat("a", personQuoteParagraphCap)
 	if got := PersonQuotes("x" + quote + pad); len(got) != 1 {
 		t.Errorf("a quote at the start of a line past the cap was not found: %+v", got)
 	}
 	if got := PersonQuotes(pad + quote); len(got) != 0 {
-		t.Errorf("a quote past the %d-byte cap was read: %+v", personQuoteLineCap, got)
+		t.Errorf("a quote past the %d-byte cap was read: %+v", personQuoteParagraphCap, got)
 	}
-	if got := PersonQuotes(pad[:personQuoteLineCap-len(quote)] + quote); len(got) != 1 {
+	if got := PersonQuotes(pad[:personQuoteParagraphCap-len(quote)] + quote); len(got) != 1 {
 		t.Errorf("a quote ending at the cap was not found: %+v", got)
 	}
 }
@@ -194,6 +238,31 @@ func TestPersonQuoteJudgesASpacedOrQuotedPath(t *testing.T) {
 		if len(hits) != 1 || hits[0].File != rel || hits[0].Line != 1 {
 			t.Errorf("%q: want one finding at line 1; got %+v", rel, hits)
 		}
+	}
+}
+
+// TestPersonQuoteJudgesAWrappedQuoteInAddedLines: a run of added lines is
+// judged a paragraph at a time, so a quote the change wraps over lines is
+// refused at the line it opens on, and an inherited paragraph stays unjudged.
+func TestPersonQuoteJudgesAWrappedQuoteInAddedLines(t *testing.T) {
+	repo := newQuoteRepo(t)
+	repo.Write(decisionRel, "2026-11-28 — the board stays plain\n"+
+		"2026-11-29 — the technical facilitator, verbatim: \"the queue\n"+
+		"goes second, after the board\".\n\n"+
+		"2026-11-30 — the product thinker ruled that the queue goes second.\n")
+	repo.Commit("wrap")
+	fs, err := Lint(ArmPersonQuoteDiff(personQuoteCfg(), "main...HEAD"), repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hits []Finding
+	for _, f := range fs {
+		if f.RuleID == rulePersonQuote {
+			hits = append(hits, f)
+		}
+	}
+	if len(hits) != 1 || hits[0].File != decisionRel || hits[0].Line != 2 {
+		t.Fatalf("want one finding at %s:2, where the wrapped quote opens; got %+v", decisionRel, hits)
 	}
 }
 

@@ -32,6 +32,24 @@ func TestLintOutboundRefusesAQuotedPerson(t *testing.T) {
 	}
 }
 
+// A quote wrapped over two lines of a commit body is still a quote: the
+// message is judged a paragraph at a time.
+func TestLintOutboundRefusesAWrappedQuote(t *testing.T) {
+	msg := "docs: put the dashboard first\n\n" +
+		"The product thinker said: \"the dashboard comes first,\n" +
+		"then the queue\".\n\n" +
+		"Refs: iss-2611291032489366\nAssisted-by: Claude:claude-opus-5-5\n"
+
+	var stdout, stderr bytes.Buffer
+	code := runOutbound(t, msg, &stdout, &stderr, "lint", "outbound", "--label", "commit-message")
+	if code != 1 {
+		t.Fatalf("want exit 1 for a wrapped quote of a person, got %d\nstdout: %s\nstderr: %s", code, stdout.String(), stderr.String())
+	}
+	if out := stdout.String(); !strings.Contains(out, "line 3") {
+		t.Errorf("the verdict does not name line 3, where the quote opens:\n%s", out)
+	}
+}
+
 func TestLintOutboundReportsAQuotedPersonInJSON(t *testing.T) {
 	msg := "Closes the gate.\n\nThe person asked, \"can the board show the queue?\"\n"
 

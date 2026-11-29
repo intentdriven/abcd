@@ -17,6 +17,7 @@ package lint
 import (
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -53,8 +54,8 @@ const personMarker = `\b(?i:said|wrote|asked|ruled|replied|answered|put\s+it|ver
 // anywhere earlier on the line.
 const personClearMarker = `\b(?i:verbatim|word[\s-]+for[\s-]+word|in\s+(?:their|his|her)\s+(?:own\s+)?words|as\s+given)\b`
 
-// personQuoted is a quoted span, straight or curly.
-const personQuoted = `["\x{201C}][^"\x{201C}\x{201D}\n]+["\x{201D}]`
+// personQuoted is a quoted span, straight or curly, its opening mark captured.
+const personQuoted = `(["\x{201C}])[^"\x{201C}\x{201D}\n]+["\x{201D}]`
 
 // personQuoteTail is what follows a quoting word: nothing but punctuation and
 // at most one joining word (that, this, it, as follows, in full), then the
@@ -99,64 +100,123 @@ var (
 	passiveAhead = regexp.MustCompile(`(?i)\b(?:is|are|was|were|be|been|being|gets|got)\s+$`)
 )
 
-// personQuoteLineCap is the most of one line the pattern reads: a longer line
-// is judged on its first personQuoteLineCap bytes. No record or commit line
-// comes near it, and it bounds what one line can cost.
-const personQuoteLineCap = 64 << 10
+// personQuoteParagraphCap is the most of one paragraph the pattern reads: a
+// longer paragraph is judged on its first personQuoteParagraphCap bytes. No
+// record or commit paragraph comes near it, and it bounds what one paragraph
+// can cost.
+const personQuoteParagraphCap = 64 << 10
 
 // personContextWindow is how far before a match the persona and passive checks
 // look: room for a persona's name, its comma and spacing ahead of the role, or
 // a form of be or get ahead of the quoting word.
 const personContextWindow = 64
 
+// personBlockStart is a line that opens a block of its own however it is
+// spaced: a list item, a heading or a table row. A paragraph never runs on
+// into it, so a quote never pairs across two list items.
+var personBlockStart = regexp.MustCompile(`^(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|\|)`)
+
 // PersonQuote is one line of a text that attributes a quotation to a person:
-// its 1-based line and the 1-based byte column the attribution starts at.
+// its 1-based line and the 1-based byte column its quotation opens at.
 type PersonQuote struct{ Line, Column int }
 
-// PersonQuotes returns each line of text that attributes a quotation to a
-// person, at most once per line. A line carrying the `abcd-lint:allow` waiver
-// is deliberately illustrative and passes.
+// PersonQuotes returns each line of text a quotation of a person opens on, at
+// most once per line. The text is judged a paragraph at a time, see
+// personQuotesInLines.
 func PersonQuotes(text string) []PersonQuote {
+	return personQuotesInLines(strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n"))
+}
+
+// personQuotesInLines judges lines a paragraph at a time: a run of lines up to
+// a blank line, joined by a space, so a quote the writer wrapped is judged
+// whole. A list item, a heading, a table row and a code fence line each start
+// a new paragraph. A line carrying the `abcd-lint:allow` waiver is
+// deliberately illustrative: it passes, and it ends the paragraph before it.
+// Line numbers are 1-based indexes into lines.
+func personQuotesInLines(lines []string) []PersonQuote {
 	var out []PersonQuote
-	for i, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		if col, ok := personQuoteOnLine(line); ok {
-			out = append(out, PersonQuote{Line: i + 1, Column: col})
+	start := -1
+	flush := func(end int) {
+		if start >= 0 {
+			for _, q := range personQuotesInParagraph(lines[start:end]) {
+				q.Line += start
+				out = append(out, q)
+			}
+		}
+		start = -1
+	}
+	for i, l := range lines {
+		t := strings.TrimLeft(l, " \t")
+		switch {
+		case strings.TrimSpace(l) == "" || strings.Contains(l, harnessLeakWaiver) || strings.Contains(l, harnessLeakAuditWaiver):
+			flush(i)
+			continue
+		case personBlockStart.MatchString(t) || isFenceLine(t):
+			flush(i)
+		}
+		if start < 0 {
+			start = i
 		}
 	}
+	flush(len(lines))
 	return out
 }
 
-// personQuoteOnLine reports the column the first quotation of a person on line
-// starts at. Inline code spans are blanked first: a command or a pattern shown
-// in backticks is code, not anyone's words.
-func personQuoteOnLine(line string) (int, bool) {
-	if strings.Contains(line, harnessLeakWaiver) || strings.Contains(line, harnessLeakAuditWaiver) {
-		return 0, false
+// isFenceLine reports whether a line, its indent trimmed, opens or closes a
+// fenced code block: three backticks or three tildes.
+func isFenceLine(t string) bool {
+	return termsafe.LongestFenceRun(t[:min(3, len(t))], termsafe.FenceBacktick, termsafe.FenceTilde) == 3
+}
+
+// personQuotesInParagraph judges one paragraph, its lines joined by a space,
+// and names each line a quotation opens on, once, at its first such column.
+// Inline code spans are blanked first: a command or a pattern shown in
+// backticks is code, not anyone's words.
+func personQuotesInParagraph(lines []string) []PersonQuote {
+	starts := make([]int, len(lines))
+	for i, off := 1, len(lines[0])+1; i < len(lines); i++ {
+		starts[i] = off
+		off += len(lines[i]) + 1
 	}
-	if len(line) > personQuoteLineCap {
-		line = line[:personQuoteLineCap]
+	para := strings.Join(lines, " ")
+	if len(para) > personQuoteParagraphCap {
+		para = para[:personQuoteParagraphCap]
 	}
-	line = blankCodeSpans(line)
-	for _, m := range personQuoteForward.FindAllStringSubmatchIndex(line, -1) {
+	para = blankCodeSpans(para)
+
+	cols := map[int]int{}
+	opens := func(off int) {
+		li := sort.SearchInts(starts, off+1) - 1
+		if c, ok := cols[li]; !ok || off-starts[li]+1 < c {
+			cols[li] = off - starts[li] + 1
+		}
+	}
+	for _, m := range personQuoteForward.FindAllStringSubmatchIndex(para, -1) {
 		// Each context check reads a fixed window ending at the role or the
-		// quoting word, never the line ahead of it, so a line of ignored
-		// matches costs time in line with its length.
-		// The gap between role and quoting word is at most 80 characters,
-		// so the qualifier check reads a bounded span too.
-		persona := personaAppositive.MatchString(line[max(0, m[2]-personContextWindow):m[2]]) &&
-			personaQualifier.MatchString(line[m[3]:m[4]])
-		if persona || passiveAhead.MatchString(line[max(m[3], m[4]-personContextWindow):m[4]]) {
+		// quoting word, never the text ahead of it, so a paragraph of ignored
+		// matches costs time in line with its length. The gap between role
+		// and quoting word is at most 80 characters, so the qualifier check
+		// reads a bounded span too.
+		persona := personaAppositive.MatchString(para[max(0, m[2]-personContextWindow):m[2]]) &&
+			personaQualifier.MatchString(para[m[3]:m[4]])
+		if persona || passiveAhead.MatchString(para[max(m[3], m[4]-personContextWindow):m[4]]) {
 			continue
 		}
-		return m[2] + 1, true
+		opens(m[6])
 	}
-	if m := personQuoteClear.FindStringSubmatchIndex(line); m != nil {
-		return m[2] + 1, true
+	for _, m := range personQuoteClear.FindAllStringSubmatchIndex(para, -1) {
+		opens(m[4])
 	}
-	if m := personQuoteBackward.FindStringIndex(line); m != nil {
-		return m[0] + 1, true
+	for _, m := range personQuoteBackward.FindAllStringSubmatchIndex(para, -1) {
+		opens(m[2])
 	}
-	return 0, false
+
+	out := make([]PersonQuote, 0, len(cols))
+	for li, c := range cols {
+		out = append(out, PersonQuote{Line: li + 1, Column: c})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Line < out[j].Line })
+	return out
 }
 
 // blankCodeSpans replaces the content of every code span on the line with
@@ -240,11 +300,16 @@ func checkPersonQuote(repoRoot string, roots []string, cfg RuleConfig) ([]Findin
 		return nil, &configError{rulePersonQuote + ": reading the diff for " + quote(cfg.DiffRange) + ": " + err.Error()}
 	}
 	var findings []Finding
-	for _, a := range addedLines(out) {
-		if !strings.HasSuffix(a.file, ".md") {
+	for _, run := range addedRuns(addedLines(out)) {
+		if !strings.HasSuffix(run[0].file, ".md") {
 			continue
 		}
-		if _, ok := personQuoteOnLine(a.text); ok {
+		texts := make([]string, len(run))
+		for i, a := range run {
+			texts[i] = a.text
+		}
+		for _, q := range personQuotesInLines(texts) {
+			a := run[q.Line-1]
 			findings = append(findings, Finding{
 				File: a.file, Line: a.line, RuleID: rulePersonQuote, Severity: cfg.Severity,
 				Message: "this change adds a line that quotes a person (a role given a quoting word and then a quoted span); " +
@@ -254,6 +319,21 @@ func checkPersonQuote(repoRoot string, roots []string, cfg RuleConfig) ([]Findin
 		}
 	}
 	return findings, nil
+}
+
+// addedRuns groups added lines into runs: consecutive lines of one file, each
+// directly after the one before. A run is judged a paragraph at a time, so a
+// quote a change wraps over its own added lines is judged whole.
+func addedRuns(lines []addedLine) [][]addedLine {
+	var runs [][]addedLine
+	for i, a := range lines {
+		if i > 0 && a.file == lines[i-1].file && a.line == lines[i-1].line+1 {
+			runs[len(runs)-1] = append(runs[len(runs)-1], a)
+			continue
+		}
+		runs = append(runs, []addedLine{a})
+	}
+	return runs
 }
 
 // addedLine is one line a unified diff adds, at its line in the new side.
