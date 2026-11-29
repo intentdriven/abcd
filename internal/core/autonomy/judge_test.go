@@ -233,9 +233,10 @@ func TestJudgeEscapeBoundReproducesNoStall(t *testing.T) {
 	}
 }
 
-// TestJudgeCapRecordsStop: the block passing the cap, and one passing a cap
-// the environment raised, records the stop labelled possibly forced by the
-// cap; rows 2, 4 and 5 as work owed, row 7 as no next look.
+// TestJudgeCapRecordsStop: the stop whose block would pass the cap, and one
+// passing a cap the environment raised, is let go and recorded labelled
+// possibly forced by the cap (iss-2611291415429473); rows 2, 4 and 5 as work
+// owed, row 7 as no next look.
 func TestJudgeCapRecordsStop(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
@@ -248,8 +249,11 @@ func TestJudgeCapRecordsStop(t *testing.T) {
 		st := seen
 		st.Blocks = c.blocks
 		v := judgeAt(t, rec, owed, StopInput{StopHookActive: true, Cap: c.cap}, st, now)
-		if !v.Block {
-			t.Fatalf("cap %d after %d blocks: allowed", c.cap, c.blocks)
+		if v.Block == c.record {
+			t.Fatalf("cap %d after %d blocks: block %v, want %v", c.cap, c.blocks, v.Block, !c.record)
+		}
+		if c.record != (v.SystemMessage != "") {
+			t.Errorf("cap %d after %d blocks: the person's line %q", c.cap, c.blocks, v.SystemMessage)
 		}
 		if got := v.Stop != nil; got != c.record {
 			t.Errorf("cap %d after %d blocks: stop recorded %v, want %v", c.cap, c.blocks, got, c.record)
@@ -265,14 +269,18 @@ func TestJudgeCapRecordsStop(t *testing.T) {
 	none := Owed{}
 	st := SessionState{Fingerprint: none.Fingerprint(), WakeFingerprint: none.CappedFingerprint(), Blocks: 8}
 	v := judgeAt(t, rec, none, StopInput{StopHookActive: true}, st, now)
-	if v.Row != 7 || v.Stop == nil || v.Stop.Kind != StopNoNextLook || !v.Stop.PossiblyForcedByCap {
-		t.Errorf("row 7 past the cap: row %d stop %+v; want stopped with no next look", v.Row, v.Stop)
+	if v.Row != 7 || v.Block || v.Stop == nil || v.Stop.Kind != StopNoNextLook || !v.Stop.PossiblyForcedByCap {
+		t.Errorf("row 7 past the cap: row %d block %v stop %+v; want let go, stopped with no next look", v.Row, v.Block, v.Stop)
+	}
+	if !strings.Contains(v.SystemMessage, "nothing is owed") {
+		t.Errorf("row 7 past the cap: the person's line %q", v.SystemMessage)
 	}
 }
 
-// TestCountResetsOnlyOnInactive: a change in the owed set at the sixth block
-// does not reset the count, and the ninth consecutive block still records the
-// stop; a block with stop_hook_active false sets it to one.
+// TestCountResetsOnlyOnInactive: before the cap lets a stop go, a change in
+// the owed set at the sixth block does not reset the count, and the ninth
+// consecutive stop is still let go and recorded; a block with
+// stop_hook_active false sets it to one.
 func TestCountResetsOnlyOnInactive(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	s := newSequence(t, awayRec(now, false), now)
@@ -283,8 +291,8 @@ func TestCountResetsOnlyOnInactive(t *testing.T) {
 			owed = owedOf(behindPR, renewalDue)
 		}
 		v = s.stop(owed, StopInput{StopHookActive: i > 1})
-		if !v.Block || v.State.Blocks != i {
-			t.Fatalf("block %d: block %v count %d", i, v.Block, v.State.Blocks)
+		if v.Block != (i < 9) || v.State.Blocks != i {
+			t.Fatalf("stop %d: block %v count %d", i, v.Block, v.State.Blocks)
 		}
 		if (v.Stop != nil) != (i == 9) {
 			t.Fatalf("block %d: stop recorded %v, want only at the ninth", i, v.Stop != nil)
@@ -293,6 +301,80 @@ func TestCountResetsOnlyOnInactive(t *testing.T) {
 	v = s.stop(owedOf(behindPR, renewalDue), StopInput{StopHookActive: false})
 	if v.State.Blocks != 1 {
 		t.Errorf("a block with stop_hook_active false leaves the count at %d, want 1", v.State.Blocks)
+	}
+}
+
+// holdToCap replays nine stops with stop_hook_active true on an unchanged
+// owed set, through the session's state file, and returns the ninth verdict;
+// the first eight must be held, and none of them recorded.
+func holdToCap(t *testing.T, s *sequence, owed Owed) Verdict {
+	t.Helper()
+	var v Verdict
+	for i := 1; i <= DefaultBlockCap+1; i++ {
+		v = s.stop(owed, StopInput{StopHookActive: true})
+		if i <= DefaultBlockCap && (!v.Block || v.Stop != nil || v.State.Blocks != i) {
+			t.Fatalf("stop %d: block %v, stop %+v, count %d; want held, unrecorded, at %d", i, v.Block, v.Stop, v.State.Blocks, i)
+		}
+	}
+	return v
+}
+
+// TestCapReleasesStop (iss-2611291415429473): the ninth held stop in a row on
+// an unchanged set, past the cap of eight, is let go by abcd itself rather
+// than left to the host: allowed, recorded as possibly forced by the cap, the
+// session stopped, and the owed reason given to the person as one bounded
+// line. A further stop the host continues on the same set is let go again.
+func TestCapReleasesStop(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	s := newSequence(t, awayRec(now, false), now)
+	owed := owedOf(behindPR)
+	v := holdToCap(t, s, owed)
+	if v.Block {
+		t.Fatalf("the ninth stop past the cap is still held: the host is left to end the chain (reason %q)", v.Reason)
+	}
+	if v.Stop == nil || v.Stop.Kind != StopWorkOwed || !v.Stop.PossiblyForcedByCap || !strings.Contains(v.Stop.Detail, "feat/behind") {
+		t.Errorf("the ninth stop recorded %+v, want work owed, possibly forced by the cap", v.Stop)
+	}
+	if v.State.State != StateStopped || v.State.Blocks != DefaultBlockCap+1 {
+		t.Errorf("state %q count %d, want stopped at %d", v.State.State, v.State.Blocks, DefaultBlockCap+1)
+	}
+	line := v.SystemMessage
+	for _, want := range []string{"cap of 8", "work is owed (1 item)", "feat/behind"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the person's line lacks %q: %q", want, line)
+		}
+	}
+	if !strings.HasPrefix(line, "abcd: ") || strings.ContainsAny(line, "\n\r") || len(line) > 1024 {
+		t.Errorf("the person's line is not one bounded abcd line: %q", line)
+	}
+	if again := s.stop(owed, StopInput{StopHookActive: true}); again.Block || again.Stop == nil {
+		t.Errorf("a stop continued once more on the same set: block %v stop %+v, want let go and recorded", again.Block, again.Stop)
+	}
+}
+
+// TestCapReleaseCountRestarts (iss-2611291415429473): after the cap let a stop
+// go, a stop with stop_hook_active false, or one the host continues with a
+// changed owed set, is held again from a count of one.
+func TestCapReleaseCountRestarts(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	owed := owedOf(behindPR)
+	for _, c := range []struct {
+		name   string
+		owed   Owed
+		active bool
+	}{
+		{"stop_hook_active false", owed, false},
+		{"a changed owed set", owedOf(behindPR, renewalDue), true},
+	} {
+		s := newSequence(t, awayRec(now, false), now)
+		if v := holdToCap(t, s, owed); v.Block {
+			t.Errorf("%s: the ninth stop is still held", c.name)
+		}
+		v := s.stop(c.owed, StopInput{StopHookActive: c.active})
+		if !v.Block || v.Stop != nil || v.State.Blocks != 1 || v.State.State != StateWorking {
+			t.Errorf("%s after the release: block %v stop %+v count %d state %q; want held from a count of 1, working",
+				c.name, v.Block, v.Stop, v.State.Blocks, v.State.State)
+		}
 	}
 }
 
@@ -577,8 +659,10 @@ func TestSuggestedQueueCommandQuotesBranch(t *testing.T) {
 	}
 }
 
-// TestRowOnePastCapRecordsStop: a question blocked once more past the cap
-// records the stop: work owed when anything is, else no next look.
+// TestRowOnePastCapRecordsStop: a question that would be blocked once more
+// past the cap is let go and records the stop: work owed when anything is,
+// else no next look, the person's line naming what the stop leaves rather
+// than the question.
 func TestRowOnePastCapRecordsStop(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
@@ -588,12 +672,28 @@ func TestRowOnePastCapRecordsStop(t *testing.T) {
 	}{{owedOf(behindPR), StopWorkOwed}, {Owed{}, StopNoNextLook}} {
 		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Blocks: DefaultBlockCap}
 		v := judgeAt(t, rec, c.owed, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?"}, st, now)
-		if v.Row != 1 || !v.Block {
-			t.Fatalf("row %d block %v, want row 1 blocked", v.Row, v.Block)
+		if v.Row != 1 || v.Block {
+			t.Fatalf("row %d block %v, want row 1 let go", v.Row, v.Block)
 		}
 		if v.Stop == nil || v.Stop.Kind != c.kind || !v.Stop.PossiblyForcedByCap || v.State.State != StateStopped {
 			t.Errorf("row 1 past the cap with %d owed: stop %+v state %q, want %s", len(c.owed.Items), v.Stop, v.State.State, c.kind)
 		}
+		if strings.Contains(v.SystemMessage, "question") || !strings.Contains(v.SystemMessage, "cap of 8") {
+			t.Errorf("row 1 past the cap with %d owed: the person's line %q", len(c.owed.Items), v.SystemMessage)
+		}
+	}
+	// Nothing owed and a qualifying wake: the session did what row 7 asked
+	// and scheduled its look, so the question is let go as row 6 lets a stop
+	// go, waiting on that look, with no stop recorded and no line.
+	none := Owed{}
+	st := SessionState{Fingerprint: none.Fingerprint(), WakeFingerprint: none.CappedFingerprint(), Blocks: DefaultBlockCap}
+	v := judgeAt(t, rec, none, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?", SessionCrons: crons("*/10 * * * *")}, st, now)
+	if v.Row != 1 || v.Block {
+		t.Fatalf("a wake held, nothing owed: row %d block %v, want row 1 let go", v.Row, v.Block)
+	}
+	if v.Stop != nil || v.State.State != StateWaiting || v.State.NextLook.IsZero() || v.State.Blocks != 0 || v.SystemMessage != "" {
+		t.Errorf("a wake held, nothing owed: stop %+v state %q next look %v count %d line %q; want waiting on the look, nothing recorded",
+			v.Stop, v.State.State, v.State.NextLook, v.State.Blocks, v.SystemMessage)
 	}
 }
 
