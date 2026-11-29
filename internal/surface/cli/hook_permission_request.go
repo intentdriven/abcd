@@ -93,9 +93,9 @@ func unattendedRefusal(u loop.Unattended) string {
 // because the person is away: nobody is at the terminal to answer it, and the
 // person's word for an autonomous run is that it asks the facilitator nothing.
 const awayPromptRefusal = "abcd refused this approval prompt: the person is away (abcd mode autonomous), with nobody at the terminal to approve it. " +
-	"Rewrite the command so it needs no approval: run each step as its own plain command, and write a script to a file in the checkout's " +
-	"local tier and run it as its own command rather than in a heredoc, a `bash -c` string or a chain of steps. If the step cannot be done " +
-	"that way, skip it and say why in your report, or queue it for the person with `abcd mode queue`. The same command sent again is refused again."
+	"Rewrite the command so it needs no approval: run each step as its own plain command, and put a script's steps on the " +
+	"command line rather than in a file, a heredoc or a `bash -c` string. If the step cannot be done that way, skip it and " +
+	"say why in your report, or queue it for the person with `abcd mode queue`. The same command sent again is refused again."
 
 // awayForPrompt reports whether the person is away for the repository holding
 // cwd, so an approval prompt there has nobody to answer it. A session the
