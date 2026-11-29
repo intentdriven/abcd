@@ -466,6 +466,10 @@ type terminal struct {
 	// series counts the lanes the drive opens across its drains, against its
 	// own cap, and numbers the drain it works (drive_series.go).
 	series driveSeries
+	// beganOwed is the drain that worked and then found nothing eligible,
+	// whose successor's line is owed to the move that next opens a lane or
+	// asks a judgement (sayBeganOwed); nil when none is owed.
+	beganOwed *DrainResult
 }
 
 // laneBlock is where a lane waits on what the drive cannot end, and since when.
@@ -488,8 +492,9 @@ type terminalCall struct {
 	since, said time.Time
 }
 
-// RunTerminal drives the drain from here until its cap, an empty ledger, the
-// outage limit or a stop. An error is a refusal the run cannot go past.
+// RunTerminal drives the drain from here until its cap, an empty ledger (only
+// without an end time: with one it waits and looks again), the outage limit
+// or a stop. An error is a refusal the run cannot go past.
 func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (TerminalResult, error) {
 	if o.Stages == nil {
 		o.Stages = DefaultStages()
@@ -557,6 +562,7 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	t.o.Drain.paceNewOnly = o.Resumed
 	if t.bounded() {
 		t.o.Drain.KeepWaiting = true
+		t.o.Drain.waitsOnEmpty = true
 		t.outage.noLimit, t.limit.noLimit = true, true
 	}
 	return t
@@ -894,6 +900,7 @@ const (
 	driveOnProof    = "the live check"
 	driveOnStart    = "the drive's start"
 	driveOnJudge    = "the drain's judgement"
+	driveOnEmpty    = "an empty queue"
 )
 
 // driveStateMargin is how far past the end of a stretch or a tick the drive's next write
@@ -902,7 +909,7 @@ const (
 const driveStateMargin = 2 * time.Minute
 
 // waitFor names what the next sleep waits on, for the drive's state: on what, its named
-// end (zero for none: decisions 6 and 9 name the only three) and its act.
+// end (zero for none: driveWait names the only four) and its act.
 func (t *terminal) waitFor(on string, until time.Time, act driveAct) {
 	t.wait = driveWait{On: on, Until: until, Act: act}
 }
@@ -1276,6 +1283,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if res.Started {
 			t.o.Drain.carrySkips = false
 		}
+		t.sayBeganOwed(res)
 		if t.series.count(res) {
 			t.o.Drain.driveCapped = t.series.capReached()
 			t.counted()
@@ -1285,6 +1293,9 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			ended, goOn := t.drainEnded(res)
 			if !goOn {
 				return t.ended(ended), nil
+			}
+			if res.Stopped == DrainStoppedEmpty {
+				t.awaitEmpty(ctx)
 			}
 			continue
 		}
@@ -1386,11 +1397,18 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 // begins the next itself (spc-2611251810508418 step 4) after a drain that
 // ended at its own cap while the drive's is not reached: it says which drain
 // it began, and the next pass's move begins it and takes the ended drain's
-// skip list. Any other end, the drive's own cap among them, ends the drive: it
+// skip list. A drive with an end time goes on past a drain that found nothing
+// eligible as well (step 5): its caller waits a look's interval
+// (awaitEmpty), and the next pass's move begins a drain that reads origin
+// afresh. Any other end, the drive's own cap among them, ends the drive: it
 // returns why and false. A bounded drive's move waits out an outage and origin
 // inside the drain (DrainOptions.KeepWaiting), so no drain it works ends on
-// either, and an unbounded one ends with it (dcn-2611282046227426).
+// either, and an unbounded one ends with it, and on an empty ledger, as before
+// (dcn-2611282046227426).
 func (t *terminal) drainEnded(res DrainResult) (string, bool) {
+	if res.Stopped == DrainStoppedEmpty && t.bounded() {
+		return t.emptyEnded(res)
+	}
 	if res.Stopped != DrainStoppedCap {
 		return res.Stopped, false
 	}
@@ -1406,6 +1424,63 @@ func (t *terminal) drainEnded(res DrainResult) (string, bool) {
 	// drain's first move.
 	t.boundaryDue = false
 	return "", true
+}
+
+// emptyEnded is drainEnded for a drain that found nothing eligible under the
+// drive's end time: the drive goes on, unless its own cap is reached. A drain
+// that found nothing takes no number and says no line, so a quiet night is not
+// ninety-six drains; where the drain that ended had worked, the line that the
+// next one began is owed to the drain that next opens a lane or asks a
+// judgement (sayBeganOwed). The next drain takes the ended drain's skip list,
+// and no release is taken between them, as at a cap.
+func (t *terminal) emptyEnded(res DrainResult) (string, bool) {
+	if t.series.capReached() {
+		return TerminalCap, false
+	}
+	if drainWorked(res) {
+		ended := res
+		t.beganOwed = &ended
+	}
+	t.o.Drain.carrySkips = true
+	t.boundaryDue = false
+	return "", true
+}
+
+// drainWorked reports whether the drain res reads did anything: opened a
+// lane, handed an issue back or took a judgement.
+func drainWorked(res DrainResult) bool {
+	return len(res.Lanes) > 0 || len(res.HandBacks) > 0 || len(res.Judgements) > 0
+}
+
+// sayBeganOwed says the line owed since a drain that had worked ended with
+// nothing eligible, at the move that opens the next lane or asks the next
+// judgement: the drain that move works is the drive's next, and takes its
+// number.
+func (t *terminal) sayBeganOwed(res DrainResult) {
+	if t.beganOwed == nil || (res.Judging == nil && (res.Start == nil || res.Lane == nil)) {
+		return
+	}
+	t.series.nextDrain()
+	t.counted()
+	t.say("%s", t.series.beganLine(*t.beganOwed))
+	t.beganOwed = nil
+}
+
+// awaitEmpty is the wait after a drain that found nothing eligible: one look's
+// interval, the one a drain waits at its cap and on held work
+// (drainWaitMinutes), said once and cut at the end time as every wait is. Its
+// state reads waiting on an empty queue, its Until the next look: a named end,
+// so a drive on an empty ledger never reads stalled.
+func (t *terminal) awaitEmpty(ctx context.Context) {
+	d := drainWaitMinutes * time.Minute
+	look := t.now().Add(d)
+	why := "nothing is eligible; looking again at " + stamp(look)
+	if t.o.Until.Before(look) {
+		look = t.o.Until
+		why = "nothing is eligible; the drive ends at " + stamp(look) + ", before it would look again"
+	}
+	t.waitFor(driveOnEmpty, look, driveAct{})
+	t.sleep(ctx, d, why)
 }
 
 // counted hands the lanes the drive has opened and its drain's number to

@@ -382,14 +382,21 @@ type DrainOptions struct {
 	// drain's state left: a drive's skips last for the drive, not the drain
 	// (spc-2611251810508418 step 4). Set only by the drive that ended it.
 	carrySkips bool
+	// waitsOnEmpty is set by a drive with an end time, which waits on an
+	// empty ledger and begins the next drain itself rather than end
+	// (spc-2611251810508418 step 5).
+	waitsOnEmpty bool
 }
 
 // drainGoesOn reports whether a drive goes on past a drain that ends as
 // stopped says, beginning the next itself, so the ended drain keeps its skip
-// list for the next to take: at its own cap while the drive's is not reached
-// (terminal.go).
+// list for the next to take: at its own cap, or with nothing eligible under
+// the drive's end time, while the drive's cap is not reached (terminal.go).
 func (d DrainOptions) drainGoesOn(stopped string) bool {
-	return d.driveEnds && stopped == DrainStoppedCap && !d.driveCapped
+	if !d.driveEnds || d.driveCapped {
+		return false
+	}
+	return stopped == DrainStoppedCap || (stopped == DrainStoppedEmpty && d.waitsOnEmpty)
 }
 
 // passedLane reports whether the drive passed the lane of runID over this run.

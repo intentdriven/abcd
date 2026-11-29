@@ -139,7 +139,8 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 --discard <lane>`) or restore its state and remove the stop the message names.
 
 It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
-at its own cap, when nothing is eligible, at the bound below, or on a stop.
+at its own cap, at the bound below, or on a stop; a drive with no bound also ends
+when nothing is eligible.
 
 **One drive, many drains.** `--max <n>` is the drive's own cap: the lanes it opens
 across every drain it works, counted each time a move opens one, with none by default,
@@ -162,6 +163,19 @@ the clock is the first to go, and nothing reads a copy back. No release is taken
 between two drains. The start's `drain:` line, and one line after the yes, name the
 drain it finds: one in progress with when it began and last moved, the lanes it has
 opened, its pace and its cap, or an ended one as ended, after which a new drain begins.
+
+**An empty ledger is waited on.** Under the bound a drain that finds nothing eligible,
+held or not, ends without ending the drive. The drive says `nothing is eligible; looking
+again at <time>` once per wait, waits fifteen minutes, and its next move begins a drain,
+which reads origin afresh, so an issue another machine captures, or one put back in the
+queue, is taken at the next look. A look that finds nothing reserves and pushes nothing,
+keeps the skip list for the next drain, and leaves no copy under `run/drains/`; it is
+no drain of the drive's, so no `began drain` line names it, and the line is said when a
+drain after a quiet spell opens its first lane or asks its first judgement. The drive's
+state reads `waiting` on an empty queue with its `until` at the next look, never
+`stalled`, however long the ledger stays empty. The wait ends at the end time, on a
+stop, and the drive's own cap still ends it. A drain a session steps still stops as
+`empty`.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
@@ -312,7 +326,7 @@ bound and keeps the eight-hour endings below.
 
 The bound is a time, not a limit on what the run spends: the yes's estimate is what
 the work costs if nothing fails, and retries and probes add to it. Under a bound
-nothing but the bound, the cap, an empty ledger or a stop ends the run:
+nothing but the bound, the cap or a stop ends the run:
 
 - **A limit or an outage at the live check.** A limit met by the check before the
   first move is no failed check, nor is a launch that came to no verdict on any check.

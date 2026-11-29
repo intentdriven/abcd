@@ -402,7 +402,16 @@ clock, the newest twenty kept (`drain_archive.go`). The drive's own cap ends it 
 is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
 re-execution passes on the drive's cap and the pace flags it was given, and, in two
 hidden flags a typed start refuses, its count of lanes opened and its drain's number,
-so neither begins again. The
+so neither begins again. A bounded drive waits on an empty ledger (spc-2611251810508418
+step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes`
+(`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
+the next move begins a drain that reads origin afresh and takes the ended drain's skip list
+(`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). The wait's state reads
+`waiting` on "an empty queue" with its `Until` at the next look, a named end beside the
+three of `driveWait`, so it never reads `stalled`. A drain that found nothing takes no
+number and no copy under `run/drains/`; the "began drain" line after one that worked is
+said at the next lane or judgement (`sayBeganOwed`). An unbounded drive, and a drain a
+session steps, still stop as `empty`. The
 start names the drain it finds, with its age (`loop.DrainAgeLine`). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
