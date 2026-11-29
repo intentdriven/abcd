@@ -296,14 +296,14 @@ func unclosedRunsParagraph(n int) string {
 // a paragraph of many backtick runs that never close costs time in line with
 // its length, not a scan to the paragraph's end for every run. It times
 // blankCodeSpans alone, since the patterns' linear pass over the whole
-// paragraph would hide a pairing cost in the length to the power 1.5: 40 MiB
-// of such runs costs about a hundred times what 400 KiB does, and the bound
-// allows four times that, while pairing each run by a scan to its closer costs
-// a thousand times as much. The quotation after 4 MiB of runs is still found.
+// paragraph would hide a pairing cost in the length to the power 1.5: 4 MiB
+// of such runs costs about 256 times what 16 KiB does, and the bound allows
+// six times that, while pairing each run by a scan to its closer costs about
+// 4,000 times as much. The quotation after the 4 MiB of runs is still found.
 func TestPersonQuotesStaysLinearOnUnclosedCodeSpans(t *testing.T) {
-	judge := func(s string) { blankCodeSpans(s) }
-	assertScalesLinearly(t, "blankCodeSpans on a paragraph of unclosed backtick runs", 4, judge, unclosedRunsParagraph(400<<10), unclosedRunsParagraph(40<<20))
 	para := unclosedRunsParagraph(4 << 20)
+	judge := func(s string) { blankCodeSpans(s) }
+	assertScalesLinearly(t, "blankCodeSpans on a paragraph of unclosed backtick runs", 6, judge, unclosedRunsParagraph(16<<10), para)
 	if got := PersonQuotes(para); len(got) != 1 {
 		t.Fatalf("a quotation after %d bytes of unclosed backtick runs: got %+v, want one finding", len(para), got)
 	}
