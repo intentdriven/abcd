@@ -1032,7 +1032,7 @@ func assertOnlyOwnSGR(t *testing.T, name, s string) {
 func assertNoControl(t *testing.T, name, s string) {
 	t.Helper()
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || termsafeHidden(r) {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == 0x2028 || r == 0x2029 || termsafeHidden(r) {
 			t.Errorf("%s: %q carries U+%04X", name, s, r)
 			return
 		}

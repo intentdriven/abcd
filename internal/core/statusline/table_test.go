@@ -393,6 +393,8 @@ var hostileText = map[string]string{
 	"a zero-width rune":                "ab​cd",
 	"an undeclared joined figure":      "👷‍♀️",
 	"41 runes":                         strings.Repeat("x", 41),
+	"a line separator":                 "ctx\u2028x",
+	"a paragraph separator":            "ctx\u2029x",
 }
 
 // TestHostileTableTextIsRefused: a words or stages string carrying ESC, a C1
@@ -457,7 +459,7 @@ func TestADeclaredFigurePassesTheTextCheck(t *testing.T) {
 // assertNoHostileByte fails if s carries a byte of any hostile string.
 func assertNoHostileByte(t *testing.T, s string) {
 	t.Helper()
-	for _, r := range []rune{0x1b, 0x07, 0x7f, 0x9b, 0x202e, 0x200b, 0x200d} {
+	for _, r := range []rune{0x1b, 0x07, 0x7f, 0x9b, 0x202e, 0x200b, 0x200d, 0x2028, 0x2029} {
 		if strings.ContainsRune(s, r) {
 			t.Errorf("%q carries U+%04X", s, r)
 		}
@@ -490,4 +492,24 @@ func indexKey(list []ElementKey, k ElementKey) int {
 		}
 	}
 	return -1
+}
+
+// --- the review pair's findings at 7fdd476 --------------------------------
+
+// TestALineSeparatorInALayerIsRefused: a label of ctx, U+2028 and x in a
+// repository layer is refused, and the row draws the bundled ctx.
+func TestALineSeparatorInALayerIsRefused(t *testing.T) {
+	for _, sep := range []string{"\u2028", "\u2029"} {
+		root, home := tableLayers(t, "", elementsDoc(t, KeyContext, map[string]any{"words": map[string]any{"label": "ctx" + sep + "x"}}))
+		tab, notes := loadTable(context.Background(), root, home)
+		if len(notes) != 1 || !strings.Contains(notes[0], "REFUSED") || !strings.Contains(notes[0], "statusline.elements.context.words.label") {
+			t.Errorf("%q: notes = %q, want one REFUSED naming the label", sep, notes)
+		}
+		assertNoHostileByte(t, strings.Join(notes, "\n"))
+		in := approvedInput(t)
+		in.Table = tab
+		if got := plainOf(t, renderRow(in, Defaults()), KeyContext); got != "ctx 8%" {
+			t.Errorf("%q: context = %q, want the bundled ctx 8%%", sep, got)
+		}
+	}
 }

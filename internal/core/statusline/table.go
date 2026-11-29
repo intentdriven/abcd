@@ -404,7 +404,8 @@ func parseFields(k ElementKey, obj map[string]json.RawMessage) (fieldSpec, error
 // checkTableText judges one words or stages string, and says why it is
 // refused, or "" for a string it admits. The declared figures are set aside
 // first and the rest judged: no C0 or C1 control, no DEL, nothing Sanitize
-// would change, no rune IsHidden reports, and no more than 40 runes in all.
+// would change, no rune IsHidden reports, no line or paragraph separator
+// (SanitizeLine's two), and no more than 40 runes in all.
 func checkTableText(s string) string {
 	if !utf8.ValidString(s) {
 		return "it is not valid UTF-8"
@@ -420,11 +421,13 @@ func checkTableText(s string) string {
 		switch {
 		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
 			return "it carries a control character"
+		case r == 0x2028 || r == 0x2029:
+			return "it carries a line or paragraph separator"
 		case termsafe.IsHidden(r):
 			return "it carries a bidirectional control or a zero-width rune"
 		}
 	}
-	if termsafe.Sanitize(rest) != rest {
+	if termsafe.SanitizeLine(rest) != rest {
 		return "it carries a character the terminal mask would change"
 	}
 	return ""
