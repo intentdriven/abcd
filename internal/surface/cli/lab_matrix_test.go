@@ -30,8 +30,9 @@ func matrixLabCLI(t *testing.T, route string, capped bool) (home, id, decl strin
 		t.Fatalf("lab preflight exit %d:\n%s", code, out)
 	}
 	cfg := `{"oracle":{"api":{"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"],` +
-		`"pins":{"vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"}}}}},` +
-		`"runner":{"opencode":{"model":"openrouter/vendor/model"}}`
+		`"pins":{"vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"}}},` +
+		`"example":{"base_url":"https://api.example.com/v1","key":"example","models":["judge"]}}},` +
+		`"runner":{"opencode":{"model":"openrouter/vendor/model"},"claude":{}}`
 	if capped {
 		cfg += `,"matrix":{"spend_cap":{"amount":25,"unit":"usd"}}`
 	}

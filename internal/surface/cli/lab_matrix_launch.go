@@ -38,7 +38,20 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"spending cap's remainder does not cover is left waiting and named. Every launch\n" +
 			"then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix\n" +
 			"copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or\n" +
-			"left held, and the copies it hands off past the pilot wait for the next launch.\n\n" +
+			"left held, and the copies it hands off past the pilot wait for the next launch.\n" +
+			"A launch of the whole run then asks each runner judge cell the run waits for,\n" +
+			"one at a time, in cell mode, each in a folder of its own in the hand-off store\n" +
+			"with only its request to read and its answer to write: a runner reviewer on each\n" +
+			"blinded request a drawn review holds, a runner matcher on a check's matcher\n" +
+			"request, and a runner proposer on a check's packet once the verdicts are locked.\n" +
+			"Its answer is validated as a host judge's is before anything is recorded, and\n" +
+			"moves the check's judging on as a host answer does; one that fails, refuses or\n" +
+			"does not validate is recorded failed with why, and is never asked again or\n" +
+			"handed to the host. Last, every scored copy's clone nothing reads again is\n" +
+			"bundled beside the run's clones and deleted, as `abcd lab matrix copy` and `abcd\n" +
+			"lab matrix review` do: a writing copy's once it is scored, a code copy's once\n" +
+			"its task's review is drawn (or once scored where no reviewer cell is pinned);\n" +
+			"one not yet scored keeps its clone.\n\n" +
 			"An interrupt, a termination or a hangup stops the launch: every runner at work\n" +
 			"is killed with its process group, and each copy it was making is left\n" +
 			"interrupted, which is the run's error and never the copy's score; such a copy is\n" +
@@ -82,11 +95,14 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			for i := range res.Copies {
 				res.Copies[i].Reason = fsutil.RedactHome(res.Copies[i].Reason)
 			}
+			for i := range res.Judges {
+				res.Judges[i].Reason = fsutil.RedactHome(res.Judges[i].Reason)
+			}
 			if errors.Is(err, matrix.ErrLaunchHeld) {
 				return matrixHeld(verb, err)
 			}
 			if err != nil {
-				if len(res.Copies) > 0 {
+				if len(res.Copies) > 0 || len(res.Judges) > 0 {
 					renderLaunch(cmd.ErrOrStderr(), verb, res)
 				}
 				return verbFailure(verb, err)
@@ -102,6 +118,10 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 				renderLaunch(cmd.ErrOrStderr(), verb, res)
 				return sizingFailure(verb, "the launch's copies are written", err)
 			}
+			if res.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+				renderLaunch(cmd.ErrOrStderr(), verb, res)
+				return bundleFailure(verb, "the launch's copies are written", err)
+			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLaunch(w, verb, res) })
 		},
 	}
@@ -113,7 +133,9 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 func renderLaunch(w io.Writer, verb string, res matrix.LaunchResult) {
 	if len(res.Copies) == 0 {
 		fmt.Fprintf(w, "%s %s: no copy waits for its cell's runner\n", verb, termsafe.Sanitize(res.Run))
+		renderJudgeAnswers(w, res.Judges)
 		renderSizing(w, res.Sized)
+		renderBundled(w, res.Bundled)
 		return
 	}
 	fmt.Fprintf(w, "%s %s: %d copies\n", verb, termsafe.Sanitize(res.Run), len(res.Copies))
@@ -125,5 +147,19 @@ func renderLaunch(w io.Writer, verb string, res matrix.LaunchResult) {
 		fmt.Fprintf(w, "  %-28s %-12s %-11s %s\n", termsafe.Sanitize(c.Key.String()), termsafe.Sanitize(string(c.State)),
 			termsafe.Sanitize(status), termsafe.Sanitize(c.Reason))
 	}
+	renderJudgeAnswers(w, res.Judges)
 	renderSizing(w, res.Sized)
+	renderBundled(w, res.Bundled)
+}
+
+// renderJudgeAnswers prints each runner judge's answer a launch asked for, every
+// field read back from the lab's state escaped.
+func renderJudgeAnswers(w io.Writer, judges []matrix.JudgeAnswer) {
+	for _, j := range judges {
+		on := j.Task
+		if j.Label != "" {
+			on += " " + j.Label
+		}
+		fmt.Fprintf(w, "  %-9s %-14s %-24s %-11s %s\n", j.Role, termsafe.Sanitize(j.Cell), termsafe.Sanitize(on), j.State, termsafe.SanitizeLine(j.Reason))
+	}
 }

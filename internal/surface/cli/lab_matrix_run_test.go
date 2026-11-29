@@ -224,6 +224,10 @@ func TestAConsentedMatrixRunGoesFromItsClonesToItsReportThroughTheCLI(t *testing
 	if code != 0 || json.Unmarshal([]byte(out), &asked) != nil || len(asked.Requests) != 3 {
 		t.Fatalf("review requests (exit %d): %s%s", code, out, errOut)
 	}
+	// The draw read the scored code copies' clones for the last time.
+	for r := 1; r <= 3; r++ {
+		bundledBy(t, home, out, "feature-a/host-big/"+itoa(r))
+	}
 	answers := t.TempDir()
 	for i, rq := range asked.Requests {
 		if rq.Reviewer != "host-rev" || rq.State != "handed_off" || !strings.Contains(rq.Request, "feature.go") {
@@ -265,9 +269,12 @@ func TestAConsentedMatrixRunGoesFromItsClonesToItsReportThroughTheCLI(t *testing
 		if err := os.WriteFile(transcript, []byte("read README.md\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if code, out, errOut := runLab(t, "lab", "matrix", "copy", id, run, h.key(), "--receipt", receipt, "--transcript", transcript, "--answer", answer); code != 0 {
+		code, out, errOut := runLab(t, "lab", "--json", "matrix", "copy", id, run, h.key(), "--receipt", receipt, "--transcript", transcript, "--answer", answer)
+		if code != 0 {
 			t.Fatalf("handing back %s (exit %d): %s%s", h.key(), code, out, errOut)
 		}
+		// A scored writing copy's clone is read no more.
+		bundledBy(t, home, out, h.key())
 	}
 	good := filepath.Join(t.TempDir(), "good.md")
 	bad := filepath.Join(t.TempDir(), "bad.md")

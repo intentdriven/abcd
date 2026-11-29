@@ -5078,7 +5078,10 @@ that does not validate, and a trial the secret screen refuses. A check copy's
 clone is deleted only once its trial is written. A refusal raised once a check
 copy's findings are recorded, or a writing copy's document is kept, says so
 instead, as does a sizing that fails once the trial is written, which `abcd lab
-matrix launch` asks again. A halted lab exits 1.
+matrix launch` asks again. Last, the hand-back bundles and deletes the clone of
+every scored copy of the run nothing reads again, as `abcd lab matrix launch`
+does; a bundling that fails exits 2 and says what was written. A halted lab
+exits 1.
 
 **Flags:**
 
@@ -5133,9 +5136,10 @@ unique valid findings, recall and overlap. --proposals <file> is the proposer
 cell's verdict on each finding, given exactly when the declaration names a
 proposer; --labels <file> is the people's labels on the matcher's sample, and
 its agreement is reported on ten labelled pairs or more, otherwise not
-estimable. A matcher or proposer on a runner route waits for a launcher, and
-the host never answers for it. Nothing of a check is filed or written where
-the release gates read.
+estimable. A matcher or proposer on a runner route is answered by its own runner
+when `abcd lab matrix launch` is next run, which moves the judging on as a host
+answer does; the host never answers for it, and one that fails stays failed and
+says why. Nothing of a check is filed or written where the release gates read.
 
 Refused, exit 2, with no record written: a task that is not one of the run's
 writing or check tasks, no made copy, a missing example, too few judges, a
@@ -5189,6 +5193,19 @@ spending cap's remainder does not cover is left waiting and named. Every launch
 then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix
 copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or
 left held, and the copies it hands off past the pilot wait for the next launch.
+A launch of the whole run then asks each runner judge cell the run waits for,
+one at a time, in cell mode, each in a folder of its own in the hand-off store
+with only its request to read and its answer to write: a runner reviewer on each
+blinded request a drawn review holds, a runner matcher on a check's matcher
+request, and a runner proposer on a check's packet once the verdicts are locked.
+Its answer is validated as a host judge's is before anything is recorded, and
+moves the check's judging on as a host answer does; one that fails, refuses or
+does not validate is recorded failed with why, and is never asked again or
+handed to the host. Last, every scored copy's clone nothing reads again is
+bundled beside the run's clones and deleted, as `abcd lab matrix copy` and `abcd
+lab matrix review` do: a writing copy's once it is scored, a code copy's once
+its task's review is drawn (or once scored where no reviewer cell is pinned);
+one not yet scored keeps its clone.
 
 An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left
@@ -5290,17 +5307,26 @@ from the frozen tree and the copy's clone read as data, under an opaque label,
 with no trailer, author, branch or run metadata, and the run keeps each copy's
 known truth apart from it. A host reviewer cell's request is the host's to
 hand to a fresh sub-agent, which answers with the one JSON object the request
-asks for; a runner reviewer cell's waits for a launcher. Asked again, the verb
-shows the requests it drew.
+asks for; a runner reviewer cell's is answered by its own runner when `abcd lab
+matrix launch` is next run, and nothing stands in for it. Where abcd placed the
+task's hidden tests, each passing copy is also seeded: one file of its change is
+cut back in a fresh export, and where abcd's run of the hidden tests then fails
+it, that tree goes to the reviewers too, under a label of its own and the source
+copy's key, so the reviewers' recall on a seeded defect is measured. The draw
+is the last read of a copy's clone, so the scored copies' clones are then
+bundled and deleted. Asked again, the verb shows the requests it drew, with each
+runner reviewer's answer as its launch recorded it.
 
 --answers <dir> records the answers, each at <dir>/<reviewer-cell>/<label>.json,
 read as untrusted input and scored before anything is recorded.
 
 Refused, exit 2, with nothing written: a task that is not one of the run's code
-tasks, a task no copy of which its hidden tests judged, an answer that does not
-validate or names a label never asked about, an answer for a runner reviewer
-cell, reviews already recorded, a task with a copy handed to the host and not
-handed back, and a request the secret screen refuses. A halted lab exits 1.
+tasks, a run that pins no reviewer cell, a task no copy of which its hidden
+tests judged, an answer that does not validate or names a label never asked
+about, an answer for a runner reviewer cell, reviews already recorded, a task
+with a copy handed to the host and not handed back, and a request the secret
+screen refuses. A bundling that fails once the review is drawn exits 2 and says
+so; `abcd lab matrix launch` bundles again. A halted lab exits 1.
 
 **Flags:**
 

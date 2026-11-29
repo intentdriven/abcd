@@ -33,9 +33,50 @@ func startedMatrixRun(t *testing.T) (home, id, run string) {
 	return home, id, started.RunID
 }
 
+// bundledBy fails the test unless a front door's JSON output out shows copy
+// key's clone bundled and deleted: its bundle, spelled from the home
+// directory, there, and its clone, beside the bundles folder by its alias,
+// gone.
+func bundledBy(t *testing.T, home, out, key string) {
+	t.Helper()
+	var res struct {
+		Bundled []struct {
+			Key struct {
+				Task   string `json:"task"`
+				Cell   string `json:"cell"`
+				Repeat int    `json:"repeat"`
+			} `json:"key"`
+			State  string `json:"state"`
+			Bundle string `json:"bundle"`
+		} `json:"bundled"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("the output: %v\n%s", err, out)
+	}
+	for _, b := range res.Bundled {
+		if b.Key.Task+"/"+b.Key.Cell+"/"+itoa(b.Key.Repeat) != key {
+			continue
+		}
+		if b.State != "bundled" || !strings.HasPrefix(b.Bundle, "~") {
+			t.Fatalf("copy %s's sweep = %+v; want its clone bundled, spelled from home", key, b)
+		}
+		bundle := strings.Replace(b.Bundle, "~", home, 1)
+		if _, err := os.Stat(bundle); err != nil {
+			t.Fatalf("copy %s's bundle is not there: %v", key, err)
+		}
+		clone := filepath.Join(filepath.Dir(filepath.Dir(bundle)), strings.TrimSuffix(filepath.Base(bundle), ".tar.gz"))
+		if _, err := os.Lstat(clone); !os.IsNotExist(err) {
+			t.Fatalf("copy %s's clone is not deleted: %v", key, err)
+		}
+		return
+	}
+	t.Fatalf("the output shows no sweep of copy %s:\n%s", key, out)
+}
+
 // A runner cell's copy is launched from the CLI: its cell's runner (a fake
 // opencode on PATH, no network) makes it in its clone and its trial is
-// written, and the output carries no home path; a host cell's copy, a key the
+// written, its clone bundled and deleted once it is scored, and the output
+// carries no home path; a host cell's copy, a key the
 // run did not hand off and a copy launched already are refused at exit 2.
 func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 	// opencode 1.18.31's run mode, as the runners' fixture records it, read
@@ -84,6 +125,7 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 	if _, err := os.Stat(labState(t, home, id, run, "trials", "doc-a", "or-cheap", "1.json")); err != nil {
 		t.Fatalf("the copy's trial is not written: %v", err)
 	}
+	bundledBy(t, home, out, "doc-a/or-cheap/1")
 	if strings.Contains(out+errOut, home) {
 		t.Errorf("the launch's output carries the home path:\n%s%s", out, errOut)
 	}

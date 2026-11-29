@@ -134,7 +134,9 @@ a type on is the user's decision, never yours.
 It shows the plan and writes nothing: `cells` (each cell's role, model and
 `source`: host, openrouter, local or provider), `copies` (the pilot and the most
 the run may make), `cost` (the expected cost by source at the most copies,
-reckoned only from each cell's declared `cost_per_copy`; a metered source with a
+reckoned only from each cell's declared `cost_per_copy`, a judge's being its
+cost per answer, a reviewer's counted at an answer for each builder copy and a
+seeded copy of each; a metered source with a
 cell that declared none says `not estimated; bounded by your cap`), `spend_cap`
 and where it came from, `load_cap` and `cores`, `time` (a bound when every cell
 declares `minutes_per_copy`, otherwise known after the pilot), `judges` (each
@@ -300,6 +302,40 @@ run runs at a time: a second is refused at exit 3, naming who holds the run,
 so wait for that one to end. A launch stopped part-way exits 2 and says what it
 wrote.
 
+A launch of the whole run (no key) then asks each runner judge cell the run
+waits for, one at a time, in the runners' cell mode: a runner reviewer on each
+request of a drawn review, a runner matcher on a check's matcher request, and a
+runner proposer on a check's packet once the verdicts are locked. Each is handed
+its request alone, in a folder of its own in the hand-off store it may read,
+with only its answer to write, and is refused the checkout, the clone store,
+the lab's state, every copy's hand-off folder and every other run's folder of
+the hand-off store. A judge cell runs only on a runner whose tool grants abcd can
+rely on (claude today): a reviewer, matcher or proposer declared on another
+runner, opencode among them, is refused when the matrix is read, before
+anything is planned or spent; builder cells run on any runner. Claude holds
+no provider or local pin, and a matrix cell on OpenRouter or a local model must
+hold one, so a runner judge names another provider your configuration lists,
+its model unpinned; one on OpenRouter, a local model or a pinned one is refused
+when the matrix is read, naming the cell. That provider is only the label the
+plan files the judge's source and cost under: the claude runner hands its CLI
+the model's name alone, so the judge is served by whatever the claude CLI's own
+login serves under that name. Its answer is validated as a host judge's is before anything is
+recorded, and moves the judging on as a host answer does. `judges` lists each
+one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
+`answered`; `failed`, when its runner failed, refused or answered something
+that does not validate, which is recorded (under a fixed reason where the
+secret screen refuses its own), never asked again and never handed to you; `not_started`, when its provider was down on every try, asked again by
+the next launch; or `held`, when the spending cap's remainder does not cover its
+declared `cost_per_copy`. Last, `bundled` lists each scored copy whose clone is
+done with: `bundled` (its tree kept as a gzipped tar beside the run's clones,
+then the clone deleted), `kept` with why, or `removed` where a link or file
+sat at the clone's path and was removed as it is, never followed. A writing
+copy's clone is bundled once it is scored, a code copy's once its task's review
+is drawn (or once scored where the run pins no reviewer cell), and a copy not
+scored keeps its clone. `lab matrix copy --receipt` and `lab matrix review`
+bundle too, after their own step; a bundling that fails exits 2 saying what
+was written, and the next launch bundles again.
+
 **Review a code task's copies**, once every copy of it handed to you is back:
 the review is drawn once, so it is refused while one is out.
 
@@ -310,9 +346,19 @@ the review is drawn once, so it is refused while one is out.
 `requests` gives each reviewer cell's blinded `request` about each copy under
 an opaque `label`. Hand each `handed_off` request, and nothing else, to a fresh
 sub-agent, and save its one JSON answer at `<dir>/<reviewer-cell>/<label>.json`;
-a request `awaiting_runner` waits, as a runner cell's copy does. Every request
-passes the secret screen before it is stored or handed out, and a refusal
-draws nothing. Then record
+a request `awaiting_runner` is answered by its own runner at the next `lab
+matrix launch`, and never by you; asked again, the verb shows it `launched`
+with a `reason` saying how it came out. Where abcd placed the task's hidden
+tests, the draw also seeds a defect into each passing copy that changed two
+files or more a review reads: one file's change is cut back in a fresh export
+and abcd's run of the hidden tests must then fail it. That tree goes to the
+reviewers under a label of its own, keeping its source copy's key, so the
+report measures each reviewer's `recall_seeded`; a copy that cannot be seeded
+is reviewed as it is, and a report with no seeded copy says so in its
+`limitations`. Seeding runs the hidden tests once more for each try, so the
+draw can take as long as scoring did. Every request passes the secret screen
+before it is stored or handed out, and a refusal draws nothing. A run that pins
+no reviewer cell draws no review. Then record
 them, read as untrusted input and scored before anything is written:
 
 ```bash
@@ -361,9 +407,12 @@ The answer is refused whole, with nothing recorded, when it names a finding it
 was not shown; once taken, its pairs are joined, a `sample` of pairs is drawn
 for the person to label, in an order that says nothing of which pairs the
 matcher joined, and the `packet` is drawn. A matcher or proposer cell marked
-`awaiting_runner` waits for a launcher this build does not have: the judging
-stops at `awaiting_matcher` or `awaiting_proposer` with `waiting` saying so.
-Never answer for it yourself, and tell the person it waits. Where `waiting` says
+`awaiting_runner` is answered by its own runner at the next `lab matrix
+launch`: until then the judging stops at `awaiting_matcher` or
+`awaiting_proposer` with `waiting` saying so, and once it answers the judging
+moves on as a host answer does (a runner proposer's verdicts are then taken by
+`--table`, with no `--proposals`). One that failed stays failed, and `waiting`
+says why. Never answer for it yourself, and tell the person it waits. Where `waiting` says
 the draw of the packet was interrupted, run the verb with no flag: it draws the
 packet from what the draw recorded. The packet shows each distinct finding under a `code`,
 shuffled, with no model, cell, run or path named and no verdict proposed. Show
