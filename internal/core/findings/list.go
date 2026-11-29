@@ -263,6 +263,11 @@ type Entry struct {
 	// Head names a gate's entry: set, the entry is named by kind, place and
 	// head, so a failure at a new head is a new entry.
 	Head string `json:"head,omitempty"`
+	// Words is true for an entry the words of a closing text alone made: a
+	// word match is not a confirmed finding, so it holds no stop while the
+	// person is present (dcn-2611252038554826). Its name does not depend on
+	// it.
+	Words bool `json:"words,omitempty"`
 	// Position is where in the transcript a reading took the text from; a
 	// withheld reading's entry is named by it.
 	Position string `json:"position,omitempty"`

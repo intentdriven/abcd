@@ -42,11 +42,14 @@ func NewRecords(ctx context.Context, checkouts ...string) *Records {
 	return &Records{ctx: ctx, checkouts: checkouts, listed: map[string]*recordid.Resolver{}}
 }
 
-// familyDirs are the families a claim can be answered by.
+// familyDirs are the families a claim can be answered by, and the two more a
+// words line is passed by (an open spec, a draft or planned intent).
 var familyDirs = map[string]string{
 	"iss": recordid.IssuesRelDir,
 	"adr": recordid.ADRsRelDir,
 	"dcn": recordid.DecisionsRelDir,
+	"spc": ".abcd/development/specs",
+	"itd": ".abcd/development/intents",
 }
 
 // Answer is what id says to act (ActCaptured or ActSettled).
@@ -61,17 +64,54 @@ func (r *Records) Answer(act Act, id string) (Answer, error) {
 	case "spc":
 		return Answer{State: "a spec"}, nil
 	}
+	p, where, ok, err := r.locate(prefix, id)
+	switch {
+	case err != nil:
+		return Answer{}, err
+	case !ok:
+		return Answer{State: "absent"}, nil
+	}
+	return judge(act, prefix, p, where), nil
+}
+
+// Passes reports whether id passes a words line beside it (step 2): an open
+// issue, an open spec, or a draft or planned intent, found where Answer finds
+// a record. Any other id passes nothing.
+func (r *Records) Passes(id string) (bool, error) {
+	if !recordid.CitedIDRe.MatchString(id) {
+		return false, nil
+	}
+	prefix, _, _ := strings.Cut(id, "-")
+	if prefix != "iss" && prefix != "spc" && prefix != "itd" {
+		return false, nil
+	}
+	p, _, ok, err := r.locate(prefix, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	switch path.Base(path.Dir(p)) {
+	case "open":
+		return prefix != "itd", nil
+	case "drafts", "planned":
+		return prefix == "itd", nil
+	}
+	return false, nil
+}
+
+// locate is where id's record is and who answered for it: the default branch
+// for every record it holds, then the checkout and the session's start copy.
+func (r *Records) locate(prefix, id string) (p, where string, ok bool, err error) {
 	onDefault, err := r.defaultListing(prefix)
 	if err != nil {
-		return Answer{}, err
+		return "", "", false, err
 	}
 	if onDefault != nil {
 		p, ok, err := onDefault.Lookup(id)
 		if err != nil {
-			return Answer{}, err
+			return "", "", false, err
 		}
 		if ok {
-			return judge(act, prefix, p, whereDefault), nil
+			return p, whereDefault, true, nil
 		}
 	}
 	for i, co := range r.checkouts {
@@ -80,17 +120,17 @@ func (r *Records) Answer(act Act, id string) (Answer, error) {
 		}
 		p, ok, err := recordid.LookupOne(co, id)
 		if err != nil {
-			return Answer{}, err
+			return "", "", false, err
 		}
 		if ok {
 			where := whereCheckout
 			if i > 0 {
 				where = whereStart
 			}
-			return judge(act, prefix, p, where), nil
+			return p, where, true, nil
 		}
 	}
-	return Answer{State: "absent"}, nil
+	return "", "", false, nil
 }
 
 // judge is the claim's answer for a record found at p. A captured claim holds
