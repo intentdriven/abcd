@@ -70,11 +70,14 @@ const personBackwardMarker = `\b(?i:` + personSaying + `)\b`
 const personClearMarker = `\b(?i:verbatim|word[\s-]{1,16}for[\s-]{1,16}word|in\s{1,16}(?:their|his|her)\s{1,16}(?:own\s{1,16})?words|as\s{1,16}given)\b`
 
 // personOpens is a quotation opening and its first character, the opening mark
-// captured: a double quotation mark, straight or curly, or a single one,
-// straight or curly, after a space or punctuation, so the apostrophe in it's
-// never opens one. Its close is not needed: a quotation mark straight after a
+// captured in one of three groups: a curly opening double quotation mark, or a
+// straight double or a single one, straight or curly, after a space or
+// punctuation and before a character that is not a space. So the apostrophe
+// in it's never opens one, and nor does the closing mark of a quoted phrase
+// that ends in a quoting word (to write down what the person said, then the
+// closing mark). Its close is not needed: a quotation mark straight after a
 // quoting word opens the quote whatever its length.
-const personOpens = `(?:(["\x{201C}])[^"\x{201C}\x{201D}]|[\s:,;—–*_-](['\x{2018}])[^'\x{2018}\x{2019}\s])`
+const personOpens = `(?:(\x{201C})[^"\x{201C}\x{201D}]|[\s:,;—–*_-](")[^"\x{201C}\x{201D}\s]|[\s:,;—–*_-](['\x{2018}])[^'\x{2018}\x{2019}\s])`
 
 // personQuoteTail is what follows a quoting word: nothing but punctuation
 // (emphasis marks included) and at most one joining word (that, this, it, as
@@ -117,7 +120,7 @@ var (
 	// so no role need be named; the comma keeps a ruling that renames a
 	// label ("Ship") clear.
 	personRulingOf = regexp.MustCompile(`\b(?i:ruling)(?:\s{1,16}[A-Z][A-Za-z0-9-]{0,15})?\s{1,16}of\s{1,16}\d{4}-\d{2}-\d{2}` +
-		`[^.!?"\x{201C}\x{201D}]{0,80}?[,:;—–]\s{0,16}(["\x{201C}])[^"\x{201C}\x{201D}]`)
+		`[^.!?"\x{201C}\x{201D}]{0,80}?[,:;—–]\s{0,16}(["\x{201C}])[^"\x{201C}\x{201D}\s]`)
 
 	// personQuoteBackward is a quotation's closing mark straight after the
 	// quoted text, then either the role and a quoting word ("No exceptions,"
@@ -239,11 +242,18 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 		}
 	}
 	// marks holds every quotation mark, so a quote-first match finds the mark
-	// its quotation opened with.
-	var marks []int
+	// its quotation opened with, and straight the straight double ones, which
+	// alternate: the first opens, the second closes. A straight mark a
+	// quote-first match takes for a closing one that stands first, third or
+	// so on opens a quotation instead, as in a call that prints the words
+	// the person said.
+	var marks, straight []int
 	for i, r := range para {
 		if r == '"' || r == 0x201C || r == 0x201D {
 			marks = append(marks, i)
+		}
+		if r == '"' {
+			straight = append(straight, i)
 		}
 	}
 	role := personRoleAnywhere.FindStringIndex(para)
@@ -298,6 +308,9 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 				continue
 			}
 			closeAt := w[0] + m[2]
+			if para[closeAt] == '"' && sort.SearchInts(straight, closeAt)%2 == 0 {
+				continue
+			}
 			if i := sort.SearchInts(marks, closeAt) - 1; i >= 0 {
 				opens(marks[i])
 			} else {
@@ -322,13 +335,16 @@ func personQuotesInParagraph(lines []string) []PersonQuote {
 }
 
 // openingMark is the offset of a match's opening quotation mark, read from
-// personOpens' two groups starting at index i: the double mark's, or the
-// single mark's when the double group did not take part.
+// personOpens' three groups starting at index i: the first of them that took
+// part.
 func openingMark(m []int, i int) int {
 	if m[i] >= 0 {
 		return m[i]
 	}
-	return m[i+2]
+	if m[i+2] >= 0 {
+		return m[i+2]
+	}
+	return m[i+4]
 }
 
 // personWindows splits n bytes into the windows a paragraph is judged in: one

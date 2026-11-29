@@ -57,6 +57,9 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"a ruling of a date and a quote", `Ruling CY2 of 2026-10-02, relayed by the interviewer, "SAME, DECLARED PAIRS".`, true},
 		{"the ruling of a date and a quote", `the ruling of 2026-10-02, "keep both routes"`, true},
 		{"in these words after a ruling", `The product thinker ruled it on 2026-10-14, in these words: "defer nothing past one cycle".`, true},
+		{"a quote straight after a colon", `the person said:"ship it on Friday"`, true},
+		{"a quote in emphasis", `the person said *"ship it on Friday"*`, true},
+		{"a curly opening mark straight after the verb", "TF said" + string(rune(0x201C)) + "use the merge base" + string(rune(0x201D)), true},
 
 		// False positives the gate must pass.
 		{"a persona quote after the quote", `"I stopped losing decisions," said Iris, a product thinker.`, false},
@@ -84,6 +87,11 @@ func TestPersonQuotesOnALine(t *testing.T) {
 		{"pt inside a word", `the script said: "done"`, false},
 		{"a criterion's scenario in the present tense", `- **Given** the person writes "I'm away, carry on" in chat, **when** a session starts`, false},
 		{"the role spoken to", `- The technical facilitator (Nia), who is asked "is it working?" and looks at the terminal`, false},
+		{"a quoted phrase ending in the role and its verb", `The page told agents to "write down what the person said" and now asks for a restatement.`, false},
+		{"a restated remedy in frontmatter", "remedy: \"Put the queue second, as the product thinker asked\"\nseverity: minor", false},
+		{"a code line printing the words", `fmt.Println("the person said")`, false},
+		{"a code line printing two strings", `fmt.Println("a","the person said")`, false},
+		{"a quoted phrase ending in a clear marker", `The person asked that nothing be "kept verbatim" in a record.`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := PersonQuotes(tc.line)

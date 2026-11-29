@@ -32,6 +32,19 @@ func TestLintOutboundRefusesAQuotedPerson(t *testing.T) {
 	}
 }
 
+// A quoted phrase that ends in the role and its verb of saying quotes no one:
+// its closing mark opens nothing, so the message passes.
+func TestLintOutboundPassesAQuotedPhraseEndingInARole(t *testing.T) {
+	msg := "docs: ask for a restatement\n\n" +
+		"The page told agents to \"write down what the person said\" and now asks for a restatement.\n\n" +
+		"Refs: iss-2611291032489366\nAssisted-by: Claude:claude-opus-5-5\n"
+
+	var stdout, stderr bytes.Buffer
+	if code := runOutbound(t, msg, &stdout, &stderr, "lint", "outbound", "--label", "commit-message"); code != 0 {
+		t.Fatalf("want exit 0 for a quoted phrase ending in a role and its verb, got %d\nstdout: %s\nstderr: %s", code, stdout.String(), stderr.String())
+	}
+}
+
 // A quote wrapped over two lines of a commit body is still a quote: the
 // message is judged a paragraph at a time.
 func TestLintOutboundRefusesAWrappedQuote(t *testing.T) {
