@@ -24,11 +24,11 @@ Previous wording (superseded by decisions 3 to 8):
 
 > When a person runs abcd's check on purpose, abcd also says whether the harness it runs in is behind that harness's latest release: it reads the installed version from this computer, asks the internet for the newest one only because the person asked, and names the update to run. Nothing leaves the computer unless the person runs the check.
 
-> _Proposed by the facilitator on filing (2026-10-03) from the product thinker's request "Warn the user if the harness isn't on it's latest version (if possible to test)"; to be confirmed at the planning interview._
+> _Proposed by the facilitator on filing (2026-10-03) from the product thinker's request that the user be warned when the harness is not on its latest version, where that can be tested; to be confirmed at the planning interview._
 
 ## Why This Matters
 
-The product thinker asked on 2026-10-03: "Warn the user if the harness isn't on it's latest version (if possible to test)".
+On 2026-10-03 the product thinker asked for the user to be warned when the harness is behind its latest version, where that can be tested.
 
 What the facilitator's feasibility test found that day, on the product thinker's machine: the harness's command on the search path prints its installed version (the version the command printed that day is kept in the local-tier test note, not here); the harness's native installer keeps downloaded versions in a versions folder beside the active one, three of them that day, downloaded on three consecutive days; and the harness's own configuration read its automatic updates as off, a reading taken from an undocumented state file whose authority was not checked. The harness's newest release is not on disk: knowing it means asking the internet, which decision 7 rules out.
 

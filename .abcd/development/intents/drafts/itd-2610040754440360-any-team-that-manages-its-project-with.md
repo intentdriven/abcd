@@ -17,7 +17,7 @@ production_mode: hand-written
 
 > Any team that manages its project with abcd opens the same private dashboard on their own project, and it works there as it does on abcd's own, shown on a second, sparse sample project before it is promised.
 
-_Filed by the facilitator on 2026-10-04 at the product thinker's request: "a follow-up intent to make the web dashboard available and workable for all abcd-managed repos". Routing confirmed by the product thinker: one draft, with the proof inside._
+_Filed by the facilitator on 2026-10-04 at the product thinker's request for a follow-up intent that makes the web dashboard available, and working, for every abcd-managed repository. Routing confirmed by the product thinker: one draft, with the proof inside._
 
 ## Why This Matters
 

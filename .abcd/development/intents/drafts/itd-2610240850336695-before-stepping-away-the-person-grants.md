@@ -42,8 +42,8 @@ On 2026-10-24 the product thinker asked a session to build an issue. Getting
 it started meant committing the issue record on a branch, running the
 preflight, pushing and opening a pull request, and the session stopped at the
 push on its own rule that a push or pull request needs a standing permission.
-The product thinker asked why it paused when "haven't we set the TF role to
-autonomous?", and found that no such setting exists:
+The product thinker asked why it paused, since they believed the technical
+facilitator role had been set to autonomous, and found that no such setting exists:
 
 - The badge (`managed`, `facilitator`, `product-thinker`) is the only thing the
   mode page offers, and in practice the agent writes it: a question's chip sets

@@ -876,9 +876,9 @@ reverse any of them:
     thinker's view.
 
 The person approved the move to planned on 2026-11-28 at about 12:25Z, after
-it was made, in their own words: "correct, I approve", and "I really would
-like to see a live version ... we may have to make amendments, depending on
-how it looks" (dcn-2611281230532771). Decisions 31 to 35 stay open to
+it was made, confirming that it was correct and that they approve, and adding
+that they would very much like to see a live version and that amendments may
+be needed depending on how it looks (dcn-2611281230532771). Decisions 31 to 35 stay open to
 amendment after that preview. At the preview the person ruled that 32 is
 superseded and 34 stands (dcn-2611281615258288), and the row they approved
 supersedes 35 and amends 33 (dcn-2611281615249856); no record says they

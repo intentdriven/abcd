@@ -42,9 +42,9 @@ naming its record:
 
 ## Why
 
-The product thinker ruled it on 2026-10-14, in these words: "deferrals must
-always be captures. no exception." and "capture this as an enforced abcd
-discipline. No exceptions." The ruling followed a reading of the committed
+The product thinker ruled on 2026-10-14 that a deferral is always a
+capture, with no exception, and asked for this to be captured as an enforced
+abcd discipline, again with no exceptions. The ruling followed a reading of the committed
 release receipts under `.abcd/work/reviews/`.
 
 Those receipts record 2,178 findings. 1,090 of them, across the receipts of 12

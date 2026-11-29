@@ -264,7 +264,7 @@ Further decisions of 2026-10-03, at the planning interview:
 36. **The Scope Conditions are confirmed as written** (the product thinker).
 37. **Impact is additive** (the product thinker). `abcd intent plan --impact additive` stamps it; it is not hand-written.
 38. **Two specs, through the verbs that exist** (decided without a question). `intent plan` mints spec 1, whose `## Steps` list the spec-1 work first and the spec-2 work after; when spec 1's steps land, `spec close <spc-N> --remainder <slug>` mints spec 2, carrying the unlanded steps; the intent ships when spec 2 closes. This realises decision 19.
-39. **`abcd reserve` is an agent's verb** (the product thinker, 2026-10-12: "I suggest /abcd:reserve becomes an agent-only verb"). This refines decision 20, which had it cover hand work: the verb is listed in the agents-and-hosts block and hidden from a person's `/abcd:` menu, it stays runnable from the CLI, and a person sees reservations through `abcd peers` and the record and board renders.
+39. **`abcd reserve` is an agent's verb** (the product thinker, 2026-10-12, suggested that /abcd:reserve become a verb for agents only). This refines decision 20, which had it cover hand work: the verb is listed in the agents-and-hosts block and hidden from a person's `/abcd:` menu, it stays runnable from the CLI, and a person sees reservations through `abcd peers` and the record and board renders.
 
 Ruled by the product thinker on 2026-10-15, at about 20:15 BST (iss-2610152020234609):
 
