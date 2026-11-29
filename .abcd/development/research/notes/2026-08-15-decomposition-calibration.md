@@ -941,8 +941,8 @@ Per hand-run, append:
   itself); both extend the spc-17 citation lint family rather than adding
   a parallel checker.
 - **Confirmed routing:** the two-intent split and the issue-first order
-  were proposed to the human and confirmed in-session before filing
-  ("yes, capture the issue and draft the two intents"); the stance line's
+  were proposed to the human and confirmed in-session before filing,
+  the human agreeing to capture the issue and draft the two intents; the stance line's
   final home is left as a planning question.
 - **Verdict:** SPLIT, proposed and confirmed; filed as itd-163 and
   itd-164.
