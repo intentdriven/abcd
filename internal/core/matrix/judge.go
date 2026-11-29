@@ -53,6 +53,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -327,7 +328,7 @@ func (l *copyLauncher) judgeJobs(rec RunRecord, d Declaration) ([]judgeJob, erro
 								return call, err
 							}
 							call.Verdict = &v
-							return call, l.writeJudgeCall(call)
+							return call, l.writeJudgeCall(&call)
 						}})
 				}
 			}
@@ -387,7 +388,7 @@ func (l *copyLauncher) checkJob(proc *lab.Procedure, rec RunRecord, task string,
 					return call, err
 				}
 				call.Answer = string(answer)
-				if err := l.writeJudgeCall(call); err != nil {
+				if err := l.writeJudgeCall(&call); err != nil {
 					return call, err
 				}
 				return call, afterWriteIf(apply(answer))
@@ -416,7 +417,7 @@ func (l *copyLauncher) checkJob(proc *lab.Procedure, rec RunRecord, task string,
 					return call, err
 				}
 				call.Answer = string(answer)
-				return call, l.writeJudgeCall(call)
+				return call, l.writeJudgeCall(&call)
 			}}, true, nil
 	}
 	return judgeJob{}, false, nil
@@ -430,15 +431,32 @@ func afterWriteIf(err error) error {
 	return afterWrite(err)
 }
 
-// writeJudgeCall records a judge's answer once, through the secret screen.
-func (l *copyLauncher) writeJudgeCall(c judgeCall) error {
+// screenedReason is a failed judge's reason where the secret screen refuses
+// the one its runner's words made.
+const screenedReason = "its failure's reason is refused by the secret screen, so it is recorded without it"
+
+// writeJudgeCall records a judge's answer once, through the secret screen. A
+// record the screen refuses is written again without the words its runner
+// gave it (a failure's reason, the model and provider it says served it),
+// its spend kept, so a judge that ran is recorded and never asked, and paid
+// for, again; an answered judge's answer passed the screen on its own.
+func (l *copyLauncher) writeJudgeCall(c *judgeCall) error {
+	rel := judgeCallRel(c.Run, c.Role, c.Task, c.Cell, c.Label)
 	data, err := encodeCheck(c)
 	if err != nil {
 		return err
 	}
-	rel := judgeCallRel(c.Run, c.Role, c.Task, c.Cell, c.Label)
 	if err := screen(l.repoRoot, []screened{{lab.StateFile{Rel: rel, Data: data}, data}}); err != nil {
-		return err
+		c.ModelServed, c.ServedProvider = "", ""
+		if c.State == JudgeFailed {
+			c.Reason = screenedReason
+		}
+		if data, err = encodeCheck(c); err != nil {
+			return err
+		}
+		if err := screen(l.repoRoot, []screened{{lab.StateFile{Rel: rel, Data: data}, data}}); err != nil {
+			return err
+		}
 	}
 	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
 	if err != nil {
@@ -466,6 +484,9 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 	}
 	if rec.RootSHA != rootSHA {
 		return nil, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab", run)
+	}
+	if err := sweepJudgeFolders(handoffStore(l.home, rootSHA), run); err != nil {
+		return nil, fmt.Errorf("the judges' folders a launch that was killed left could not be deleted: %w", err)
 	}
 	jobs, err := l.judgeJobs(rec, d)
 	if err != nil || len(jobs) == 0 {
@@ -601,8 +622,16 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 		call := judgeCall{SchemaVersion: JudgeCallSchema, Run: rec.RunID, Task: j.task, Role: j.pin.Role, Cell: j.pin.Cell, Source: j.pin.Source,
 			Label: j.label, ModelAsked: j.pin.Model, StartedAt: l.now(), FinishedAt: l.now(), State: JudgeFailed,
 			Reason: "its brief is refused by the secret screen, so it was never handed to its runner"}
+		// Nothing was sent, so it is recorded as spending nothing, not at
+		// its cell's declared cost per answer.
+		unit := oracle.CostUSD
+		if rec.SpendCap != nil {
+			unit = rec.SpendCap.Unit
+		}
+		call.Cost = &oracle.Cost{Amount: 0, Unit: unit}
+		err := l.writeJudgeCall(&call)
 		ans.State, ans.Reason = call.State, call.Reason
-		return ans, nil, false, l.writeJudgeCall(call)
+		return ans, nil, false, err
 	}
 	store := handoffStore(l.home, rec.RootSHA)
 	dir, root, err := judgeFolder(store, rec.RunID)
@@ -620,7 +649,7 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 	if err != nil {
 		return ans, nil, false, err
 	}
-	granted, denied := judgeGrants(dir, l.repoRoot, cloneStore(l.home, rec.RootSHA), labStore(l.home, rec.RootSHA))
+	granted, denied := judgeGrants(dir, l.repoRoot, cloneStore(l.home, rec.RootSHA), labStore(l.home, rec.RootSHA), store, rec.RunID)
 	req := runner.Request{Role: loopRole[j.pin.Role], Brief: filepath.Join(dir, judgeBriefName), Receipt: filepath.Join(dir, judgeAnswerName),
 		Dir: dir, Tools: granted, Denied: denied, SessionID: filepath.Base(dir), Work: runner.LaunchWork{Run: rec.RunID}}
 	check := &copyCheck{root: root, name: judgeAnswerName, parse: j.parse}
@@ -650,10 +679,16 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 		ans.State, ans.Reason = JudgeNotStarted, res.Reason+"; the next launch asks it again"
 		return ans, nil, false, nil
 	}
-	if !res.Made() {
-		call.State, call.Reason = JudgeFailed, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
+	// A failure is recorded with what it spent, under the reason the record
+	// keeps (writeJudgeCall), which is the one shown.
+	fail := func(reason string) (JudgeAnswer, *oracle.Cost, bool, error) {
+		call.State, call.Reason = JudgeFailed, clipTo(termsafe.SanitizeLine(reason), maxReasonBytes)
+		err := l.writeJudgeCall(&call)
 		ans.State, ans.Reason = call.State, call.Reason
-		return ans, spent, true, l.writeJudgeCall(call)
+		return ans, spent, true, err
+	}
+	if !res.Made() {
+		return fail(res.Reason)
 	}
 	answer, err := fsutil.ReadGuardedInRoot(root, judgeAnswerName, maxLaunchReceiptBytes)
 	if err == nil {
@@ -664,15 +699,11 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 	// paid for, again.
 	if err == nil {
 		if serr := screen(l.repoRoot, []screened{{lab.StateFile{Rel: judgeCallRel(rec.RunID, j.pin.Role, j.task, j.pin.Cell, j.label), Data: answer}, answer}}); serr != nil {
-			call.State, call.Reason = JudgeFailed, "its answer is refused by the secret screen, so nothing of it is recorded"
-			ans.State, ans.Reason = call.State, call.Reason
-			return ans, spent, true, l.writeJudgeCall(call)
+			return fail("its answer is refused by the secret screen, so nothing of it is recorded")
 		}
 	}
 	if err != nil {
-		call.State, call.Reason = JudgeFailed, clipTo(termsafe.SanitizeLine("its answer, read again once its runner had answered, does not validate: "+err.Error()), maxReasonBytes)
-		ans.State, ans.Reason = call.State, call.Reason
-		return ans, spent, true, l.writeJudgeCall(call)
+		return fail("its answer, read again once its runner had answered, does not validate: " + err.Error())
 	}
 	call.State, call.Reason = JudgeAnswered, "its runner answered in cell mode, and its answer validates"
 	if _, err := j.record(call, answer); err != nil {
@@ -715,17 +746,57 @@ func judgeFolder(store, run string) (string, *os.Root, error) {
 
 // judgeGrants is what a judge's harness is granted and refused: reading its
 // own folder and writing its answer alone, and neither reading nor writing
-// the run's checkout, the clone store or the lab state.
-func judgeGrants(dir, checkout, clones, labs string) (granted, denied []string) {
+// the run's checkout, the clone store, the lab state, or the hand-off store
+// it sits in (handoffs, run's folder there holding its own): every copy's
+// hand-off folder of every run, and every other run's folder there now. A
+// rule refusing the run's own folder would refuse the judge's own, since a
+// refusal outranks a grant, so the copies' folders are refused by their
+// names' shape.
+func judgeGrants(dir, checkout, clones, labs, handoffs, run string) (granted, denied []string) {
 	// A grant matches the real path the harness reads, so the folder is
 	// named as it resolves.
 	dir = fsutil.RealExistingPath(filepath.Clean(dir))
 	granted = []string{"Read(" + pathRule(dir) + "/**)", "Edit(" + pathRule(filepath.Join(dir, judgeAnswerName)) + ")"}
+	refuse := func(rule string) { denied = append(denied, "Read("+rule+")", "Edit("+rule+")") }
 	for _, p := range []string{checkout, clones, labs} {
-		r := pathRule(fsutil.RealExistingPath(filepath.Clean(p)))
-		denied = append(denied, "Read("+r+"/**)", "Edit("+r+"/**)")
+		refuse(pathRule(fsutil.RealExistingPath(filepath.Clean(p))) + "/**")
+	}
+	hand := fsutil.RealExistingPath(filepath.Clean(handoffs))
+	refuse(pathRule(hand) + "/*/copy_*/**")
+	if ents, err := os.ReadDir(hand); err == nil {
+		for _, e := range ents {
+			if e.Name() != run {
+				refuse(pathRule(filepath.Join(hand, e.Name())) + "/**")
+			}
+		}
 	}
 	return granted, denied
+}
+
+// judgeDirRe is the name of a judge's folder in its run's hand-off folder.
+var judgeDirRe = regexp.MustCompile(`^judge_[0-9a-f]{32}$`)
+
+// sweepJudgeFolders deletes every judge's folder in run's folder of the
+// hand-off store store, each a link removed as the link it is: a launch
+// killed while a judge ran leaves its folder and brief. Its caller holds the
+// run's launch lock, the only lock a judge's folder is made under, so none
+// is in use.
+func sweepJudgeFolders(store, run string) error {
+	folder := filepath.Join(store, run)
+	if !fsutil.IsRealDir(store) || !fsutil.IsRealDir(folder) {
+		return nil
+	}
+	ents, err := os.ReadDir(folder)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range ents {
+		if judgeDirRe.MatchString(e.Name()) {
+			errs = append(errs, removeClone(filepath.Join(folder, e.Name())))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // pathRule is the absolute path p as a permission rule names it: `//` before

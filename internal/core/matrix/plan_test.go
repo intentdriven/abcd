@@ -476,3 +476,25 @@ func TestAPlanCarryingHiddenTestsShowsTheConsentLine(t *testing.T) {
 		t.Fatal("naming hidden tests did not change the plan's digest")
 	}
 }
+
+// A reviewer cell's cost is counted at an answer for each copy a code task's
+// review can ask about: every builder's copies at the most, and a seeded copy
+// made from each.
+func TestThePlanCountsAReviewerAtAnAnswerForEachCopyItCanBeAsked(t *testing.T) {
+	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"host-small","route":"host"}`,
+		`{"id":"paid-rev","route":"reviewer=runner:claude@paid/big","cost_per_copy":{"amount":0.01,"unit":"usd"}}`, ``), usd25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two builders, one code task, at the most 10 copies each, and a seed
+	// of each: 40 answers at 0.01 usd.
+	var got *SourceCost
+	for i := range p.Cost {
+		if p.Cost[i].Source == SourceProvider {
+			got = &p.Cost[i]
+		}
+	}
+	if got == nil || got.Expected == nil || got.Expected.Amount != 0.4 {
+		t.Fatalf("the reviewer's cost = %+v; want 0.40 usd, forty answers", got)
+	}
+}

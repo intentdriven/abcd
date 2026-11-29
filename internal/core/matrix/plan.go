@@ -272,22 +272,31 @@ func copiesOf(d Declaration) Copies {
 // costOf is the expected cost by source at the most copies (decision 36): a
 // metered cell's declared cost per copy times its copies, summed per source;
 // a metered source with any cell that declared none is not estimated. A
-// matcher or a proposer answers once for each check task, so its cost per
-// copy is its cost per answer.
+// judge's cost per copy is its cost per answer: a matcher or a proposer
+// answers once for each check task, and a reviewer once for each copy a code
+// task's review asks about, at the most every builder's copies and a seeded
+// copy made from each.
 func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
 	byID := map[string]Cell{}
 	uses := map[string]int{}
-	checks := 0
+	checks, codes := 0, 0
 	for _, t := range d.Tasks {
-		if t.Kind == KindCheck {
+		switch t.Kind {
+		case KindCheck:
 			checks++
+		case KindCode:
+			codes++
 		}
 	}
 	for _, rc := range d.cells() {
 		byID[rc.ID] = rc.Cell
-		uses[rc.ID] = copies.MaxByCell[rc.ID]
-		if rc.role.judge() {
+		switch {
+		case rc.role.judge():
 			uses[rc.ID] = checks
+		case rc.role == RoleReviewer:
+			uses[rc.ID] = 2 * codes * len(d.Builders) * d.Repeats.Max
+		default:
+			uses[rc.ID] = copies.MaxByCell[rc.ID]
 		}
 	}
 	sums := map[Source]*SourceCost{}

@@ -17,9 +17,11 @@ import (
 // defect on every label, save the one named bad, which it answers
 // unparsably.
 type reviewerCell struct {
-	mu   sync.Mutex
-	bad  string
-	reqs []runner.Request
+	mu  sync.Mutex
+	bad string
+	// label, where set, is the label every answer names.
+	label string
+	reqs  []runner.Request
 }
 
 var briefLabel = regexp.MustCompile(`copy-[0-9a-f]{8}`)
@@ -39,7 +41,9 @@ func (c *reviewerCell) dispatch(_ context.Context, req runner.Request, check *co
 	}
 	label := briefLabel.FindString(string(brief))
 	answer := `{"label":"` + label + `","verdict":"defect","findings":[],"author_guess":""}`
-	if label == c.bad {
+	if c.label != "" {
+		answer = `{"label":"` + c.label + `","verdict":"defect","findings":[],"author_guess":""}`
+	} else if label == c.bad {
 		answer = `{"label":"` + label + `","verdict":"maybe"}`
 	}
 	if err := os.WriteFile(req.Receipt, []byte(answer), 0o600); err != nil {

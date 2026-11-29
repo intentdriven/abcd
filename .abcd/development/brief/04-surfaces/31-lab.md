@@ -187,21 +187,32 @@ check's matcher request, and a runner proposer a check's packet once the
 person's verdicts are locked, each in the runners' cell mode, one at a time.
 Each is handed its request alone, in a folder of its own in the hand-off store
 it may read, with only its answer to write, refused the checkout, the clone
-store and the lab's state, so the record mapping a label to its builder is out
-of its reach. So a judge cell runs only on a runner whose tool grants abcd can
+store, the lab's state, every copy's hand-off folder and every other run's
+folder of the hand-off store, so the record mapping a label to its builder is
+out of its reach; a judge's folder a killed launch left behind is deleted by
+the run's next launch. So a judge cell runs only on a runner whose tool grants abcd can
 rely on, the claude runner today: a reviewer, matcher or proposer declared on
 any other runner is refused when the declaration is read, naming the cell and
 its runner, before anything is planned, spent or launched, while a builder cell
-runs on any runner. Its answer is untrusted: it is held to the shape the request
+runs on any runner. Claude holds no provider or local pin, and a matrix cell on
+OpenRouter or a local model must hold one, so a runner judge runs on another
+provider the person's configuration lists, its model unpinned, and one on
+OpenRouter or a local model is refused when the matrix is planned
+(dcn-2611290148091216). Its answer is untrusted: it is held to the shape the request
 asks for by the parser a host judge's answer passes, as the runner's validator,
 and again before it is recorded, and it then moves the judging on from
 `awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands
 in for it: one whose runner fails, refuses or answers what does not validate
 is recorded failed with why, as is one whose answer the secret screen refuses,
-never asked again and never handed to the host,
+never asked again and never handed to the host (where the screen refuses the
+reason its runner's words make, the failure is recorded under a reason that
+carries none of them, its spend kept),
 and the judging says why it stops there. A metered judge is held to the
 spending cap's remainder at its declared cost per answer, and every judge
-answer recorded counts in the remainder a launch and a sizing reckon.
+answer recorded counts in the remainder a launch and a sizing reckon; one whose
+brief the screen refused was never sent, and counts as spending nothing. The
+plan counts a reviewer at an answer for each copy a code task's review can ask
+about: every builder's copies at the most, and a seeded copy of each.
 
 A scored copy's clone is bundled and then deleted once nothing reads it again,
 as a check copy's clone is deleted once its findings are recorded: a writing

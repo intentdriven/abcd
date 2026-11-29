@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -219,4 +220,111 @@ func TestAWritingCopyIsBundledALinkRemovedAsALinkAndAForeignRunRefused(t *testin
 		t.Errorf("a copy not handed back lost its clone: %v", err)
 	}
 
+}
+
+// copyTree copies the folder src to dst, which must not exist, modes kept.
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	if out, err := exec.Command("cp", "-Rp", src, dst).CombinedOutput(); err != nil {
+		t.Fatalf("cp: %v: %s", err, out)
+	}
+}
+
+// A sweep deletes a clone only where it can prove the clone is what its
+// bundle holds: a code clone no longer the tree its trial scored is kept
+// unbundled, and where a sweep was cut short between its bundle and the
+// deletion, the clone is kept while its bundle cannot be read, is not the
+// one recorded, or holds another tree, and deleted once all three hold.
+func TestASweepKeepsACloneItCannotProveIsBundled(t *testing.T) {
+	r, home, m, rec := seedLab(t)
+	store := cloneStore(home, rec.RootSHA)
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, cut := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 2}, TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 1}
+	clone := map[TrialKey]string{}
+	for _, key := range []TrialKey{changed, cut} {
+		alias, err := readAlias(proc, rec.RunID, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clone[key] = cloneDir(store, rec.RunID, alias)
+	}
+	proc.Close()
+	if tr, ok := trialOf(t, r, m, rec, changed); !ok || tr.TreeDigest == "" {
+		t.Fatalf("copy %s's trial = %+v; want its tree's digest recorded", changed, tr)
+	}
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(clone[changed], "stray.txt"), []byte("written after its score\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(t.TempDir(), "clone")
+	copyTree(t, clone[cut], backup)
+	sweep := func() []BundledCopy {
+		t.Helper()
+		got, err := BundleScored(r.Root(), home, m.ID, rec.RunID)
+		if err != nil {
+			t.Fatalf("BundleScored = %v", err)
+		}
+		return got
+	}
+	got := sweep()
+	if b := bundled(got, changed); b == nil || b.State != BundleKept || !strings.Contains(b.Reason, "no longer the tree its trial scored") {
+		t.Fatalf("copy %s, changed since its score = %+v; want its clone kept", changed, b)
+	}
+	if _, err := os.Stat(filepath.Join(clone[changed], "stray.txt")); err != nil {
+		t.Fatalf("copy %s's changed clone is not kept: %v", changed, err)
+	}
+	if _, err := os.Lstat(bundleFile(store, rec.RunID, filepath.Base(clone[changed]))); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("copy %s's changed clone is bundled: %v", changed, err)
+	}
+	b := bundled(got, cut)
+	if b == nil || b.State != BundleBundled {
+		t.Fatalf("copy %s = %+v; want it bundled", cut, b)
+	}
+	bundle := b.Bundle
+	good, err := os.ReadFile(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The sweep is cut short after its bundle: the clone is back.
+	copyTree(t, backup, clone[cut])
+	keptFor := func(what, why string) {
+		t.Helper()
+		b := bundled(sweep(), cut)
+		if b == nil || b.State != BundleKept || !strings.Contains(b.Reason, why) {
+			t.Fatalf("copy %s with %s = %+v; want its clone kept, saying %q", cut, what, b, why)
+		}
+		if fi, err := os.Lstat(clone[cut]); err != nil || !fi.IsDir() {
+			t.Fatalf("copy %s's clone with %s is deleted: %v", cut, what, err)
+		}
+	}
+	if err := os.Remove(bundle); err != nil {
+		t.Fatal(err)
+	}
+	keptFor("its bundle gone", "cannot be read")
+	if err := os.WriteFile(bundle, append(bytes.Clone(good), 0), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keptFor("another bundle in its bundle's place", "not the one recorded")
+	if err := os.WriteFile(bundle, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(clone[cut], "extra.txt")
+	if err := os.WriteFile(extra, []byte("not in the bundle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keptFor("a tree its bundle does not hold", "not the tree its bundle holds")
+	if err := os.Remove(extra); err != nil {
+		t.Fatal(err)
+	}
+	if b := bundled(sweep(), cut); b == nil || b.State != BundleBundled {
+		t.Fatalf("copy %s once its bundle stands = %+v; want its clone deleted", cut, b)
+	}
+	if _, err := os.Lstat(clone[cut]); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("copy %s's clone is not deleted once its bundle stands: %v", cut, err)
+	}
 }

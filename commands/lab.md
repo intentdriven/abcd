@@ -134,7 +134,9 @@ a type on is the user's decision, never yours.
 It shows the plan and writes nothing: `cells` (each cell's role, model and
 `source`: host, openrouter, local or provider), `copies` (the pilot and the most
 the run may make), `cost` (the expected cost by source at the most copies,
-reckoned only from each cell's declared `cost_per_copy`; a metered source with a
+reckoned only from each cell's declared `cost_per_copy`, a judge's being its
+cost per answer, a reviewer's counted at an answer for each builder copy and a
+seeded copy of each; a metered source with a
 cell that declared none says `not estimated; bounded by your cap`), `spend_cap`
 and where it came from, `load_cap` and `cores`, `time` (a bound when every cell
 declares `minutes_per_copy`, otherwise known after the pilot), `judges` (each
@@ -305,16 +307,21 @@ waits for, one at a time, in the runners' cell mode: a runner reviewer on each
 request of a drawn review, a runner matcher on a check's matcher request, and a
 runner proposer on a check's packet once the verdicts are locked. Each is handed
 its request alone, in a folder of its own in the hand-off store it may read,
-with only its answer to write, and is refused the checkout, the clone store and
-the lab's state. A judge cell runs only on a runner whose tool grants abcd can
+with only its answer to write, and is refused the checkout, the clone store,
+the lab's state, every copy's hand-off folder and every other run's folder of
+the hand-off store. A judge cell runs only on a runner whose tool grants abcd can
 rely on (claude today): a reviewer, matcher or proposer declared on another
 runner, opencode among them, is refused when the matrix is read, before
-anything is planned or spent; builder cells run on any runner. Its answer is validated as a host judge's is before anything is
+anything is planned or spent; builder cells run on any runner. Claude holds
+no provider or local pin, and a matrix cell on OpenRouter or a local model must
+hold one, so a runner judge names another provider your configuration lists,
+its model unpinned; one on OpenRouter or a local model is refused when the
+matrix is planned. Its answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
 `answered`; `failed`, when its runner failed, refused or answered something
-that does not validate, which is recorded, never asked again and never handed
-to you; `not_started`, when its provider was down on every try, asked again by
+that does not validate, which is recorded (under a fixed reason where the
+secret screen refuses its own), never asked again and never handed to you; `not_started`, when its provider was down on every try, asked again by
 the next launch; or `held`, when the spending cap's remainder does not cover its
 declared `cost_per_copy`. Last, `bundled` lists each scored copy whose clone is
 done with: `bundled` (its tree kept as a gzipped tar beside the run's clones,

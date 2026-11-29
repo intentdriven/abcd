@@ -543,6 +543,24 @@ func removeClone(dir string) error {
 	return os.Remove(dir)
 }
 
+// bundlesFolder makes run's folder in the clone store store, and its bundles
+// folder, each a real directory outside every working tree.
+func bundlesFolder(store, run string) error {
+	if !filepath.IsAbs(store) || !runIDRe.MatchString(run) {
+		return errors.New("a run's folder in the clone store is named by an absolute store and a run id")
+	}
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		return fmt.Errorf("the clone store could not be made: %w", err)
+	}
+	if err := outsideWorkingTrees(store); err != nil {
+		return err
+	}
+	if err := fsutil.EnsureRealDirAll(store, run+"/"+bundlesDir, 0o700); err != nil {
+		return fmt.Errorf("the run's bundles folder could not be made: %w", err)
+	}
+	return nil
+}
+
 // runFolder makes run's folder in the hand-off store, a real directory
 // outside every working tree.
 func runFolder(store, run string) error {
@@ -623,6 +641,12 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			retErr = errors.Join(retErr, fmt.Errorf("the local server could not be stopped: %w", err))
 		}
 	}()
+	// The run's folder of the clone store and its bundles folder are made
+	// before they are closed, so neither is first made open to listing while
+	// the copies run, by a clone or by a hand-back's sweep (bundle.go).
+	if err := bundlesFolder(cloneStore(l.home, rootSHA), run); err != nil {
+		return LaunchResult{}, err
+	}
 	restore, err := denyListing(folders...)
 	if err != nil {
 		return LaunchResult{}, fmt.Errorf("the run's folders could not be closed to listing while its copies run: %w", err)
