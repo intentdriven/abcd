@@ -1120,7 +1120,9 @@ store is never safe, nor is one holding a working tree of the repository the
 command runs in or of the one the tree is in, or a checked-out working tree of
 another repository git records in it (a submodule or an embedded repository).
 An operand is proven as the path it names, one ending in a slash as where a
-symbolic link at its end leads (refused, as `-H` is, after an `ln` on the same
+symbolic link at its end leads, a pattern's match with more of the path after
+it followed as the walk goes through each link (a later pattern the walk
+passes through refused) (refused, as `-H` is, after an `ln` on the same
 line), a `..` taken from where a symbolic
 link before it leads and its case as the filesystem folds it, and a glob or a
 word a variable ends as every entry it can match there, each bracket expression

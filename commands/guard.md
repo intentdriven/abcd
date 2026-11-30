@@ -861,7 +861,10 @@ Each operand is proven as the absolute path it names, `~/` read as the home
 folder, and a `..` is taken from where a symbolic link before it leads, as the
 kernel walks the path. An operand or starting point ending in a slash (`link/`,
 `link/.`, a pattern's `*/`) is proven as where a symbolic link at its end
-leads, since rm and every find walk through it there; on a line where `ln` makes
+leads, since rm and every find walk through it there. A pattern's match with
+more of the path after it (`intern*/link/b`) is followed as the walk goes, each
+folder it passes through taken where a symbolic link there leads, and a pattern
+in a folder the walk passes through after it is refused; on a line where `ln` makes
 a link before the delete, such a path, and a find's `-H`, is refused, since the
 link is not there when the line is judged. A glob, or a word whose end a variable prints
 (`build/$name`), is proven as every entry where it stands that it can match,

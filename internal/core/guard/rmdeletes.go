@@ -1126,6 +1126,39 @@ func treeOperand(s segment, i int, dir, home string, moved string) ([]string, st
 		}
 		return at, ""
 	}
+	// walkOn follows the path after a pattern's match m as the kernel walks
+	// it: each folder the walk passes through is taken where a symbolic link
+	// there leads, and a slash at the end walks through the last one too. A
+	// pattern in a folder the walk passes through is refused, since which of
+	// its matches are links is not read; one last in the path, which the
+	// walk does not pass through, leaves the folder it stands in proven.
+	walkOn := func(m, after string) (string, string) {
+		trailing := strings.HasSuffix(tok, "/") || strings.HasSuffix(tok, "/.")
+		var comps []string
+		for _, c := range strings.Split(after, "/") {
+			if c != "" && c != "." {
+				comps = append(comps, c)
+			}
+		}
+		p := m
+		for k, c := range comps {
+			var w string
+			if p, w = through(p); w != "" {
+				return "", w
+			}
+			if strings.Contains(c, unknownText) || glob && strings.ContainsAny(c, "*?[") || extendedPattern(c, glob) {
+				if k < len(comps)-1 || trailing {
+					return "", "the recursive delete's " + tok + " holds a pattern in a folder the walk passes through, whose matches this reading does not follow through symbolic links"
+				}
+				return p, ""
+			}
+			p = filepath.Join(p, c)
+		}
+		if trailing {
+			return through(p)
+		}
+		return p, ""
+	}
 	if wild < 0 {
 		p, why := resolve(tok)
 		if why != "" {
@@ -1184,12 +1217,9 @@ func treeOperand(s segment, i int, dir, home string, moved string) ([]string, st
 			if len(out) == maxTreeEntries {
 				return nil, "the recursive delete's pattern " + comp + " matches more entries than this reading proves one by one"
 			}
-			m := filepath.Join(at, e.Name())
-			if len(rest) > len(comp) {
-				// A slash after the match walks through it.
-				if m, why = through(m); why != "" {
-					return nil, why
-				}
+			m, why := walkOn(filepath.Join(at, e.Name()), rest[len(comp):])
+			if why != "" {
+				return nil, why
 			}
 			out = append(out, m)
 		}

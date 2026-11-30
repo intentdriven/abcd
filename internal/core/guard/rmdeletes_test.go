@@ -1019,6 +1019,7 @@ func TestGuardEndsAFindsClauseWhereAnyFindEndsIt(t *testing.T) {
 		`command find internal -exec echo {} +x -delete`,
 		`find internal -exec echo {} \;x -delete`,
 		`find internal -execdir echo {} +x -rm`,
+		`yes | find internal -ok rm {} + -rf \;`,
 	} {
 		p := &recordingProver{proof: DeleteProof{Safe: true}}
 		d, err := deleteRegistry(t, dir, p).Check(line)
@@ -1057,6 +1058,12 @@ func TestGuardProvesWhereATrailingSlashLeads(t *testing.T) {
 		`rm -rf internal/link/.`:                target,
 		"rm -rf " + link + "/":                  target,
 		`rm -rf internal/l*/`:                   target,
+		`rm -rf intern*/link/`:                  target,
+		`find intern*/link/ -delete`:            target,
+		`rm -rf ?nternal/link/`:                 target,
+		`rm -rf intern[a]l/link/`:               target,
+		`rm -rf intern*/link/b`:                 filepath.Join(target, "b"),
+		`rm -rf intern*/link`:                   link,
 		`rm -rf internal/link`:                  link,
 		`find internal/link -delete`:            link,
 	} {
@@ -1103,6 +1110,35 @@ func TestGuardRefusesAWalkThroughALinkTheLineMakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "build"))}; !reflect.DeepEqual(p.asked, want) {
+		t.Errorf("asked %+v, want %+v", p.asked, want)
+	}
+}
+
+// TestGuardRefusesAPatternBeforeAPatternThatWalksThroughIt pins a path with
+// a pattern in a component the walk passes through after an earlier
+// pattern: which entries there are links is not read, so it is refused; a
+// pattern last in the path, which the walk does not pass through, is proven
+// as the folder it stands in.
+func TestGuardRefusesAPatternBeforeAPatternThatWalksThroughIt(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "build", "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{`rm -rf bu*/*/b`, `rm -rf bu*/a*/`} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+		}
+	}
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	if _, err := deleteRegistry(t, dir, p).Check(`rm -rf bu*/a/*.o`); err != nil {
+		t.Fatal(err)
+	}
+	if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "build", "a"))}; !reflect.DeepEqual(p.asked, want) {
 		t.Errorf("asked %+v, want %+v", p.asked, want)
 	}
 }
