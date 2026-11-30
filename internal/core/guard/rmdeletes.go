@@ -387,8 +387,19 @@ var findPrimaryArity = map[string]int{
 	"-mmin": 1, "-mnewer": 1, "-mtime": 1, "-name": 1, "-newer": 1, "-path": 1, "-perm": 1,
 	"-regex": 1, "-regextype": 1, "-samefile": 1, "-size": 1, "-type": 1, "-uid": 1, "-used": 1,
 	"-user": 1, "-wholename": 1, "-xtype": 1, "-xattrname": 1, "-printf": 1, "-limit": 1,
+	"-capable": 0, "-noerror": 0, "-rm": 0, "-exit": 0,
+	"-since": 1, "-asince": 1, "-Bsince": 1, "-csince": 1, "-msince": 1,
 	"-D": 1, "-S": 1,
 	"-fprintf": 2,
+}
+
+// findOptionalNumber is the primaries a number after them is the value of,
+// with the shape of that number: BSD's and bfs's -depth N, and bfs's -exit
+// STATUS, nine digits at most (a longer word is a starting point, as bfs
+// reads it). bfs's -d takes none.
+var findOptionalNumber = map[string]*regexp.Regexp{
+	"-depth": regexp.MustCompile(`^[-+]?[0-9]+$`),
+	"-exit":  regexp.MustCompile(`^[0-9]{1,9}$`),
 }
 
 // findNewerXY is the -newerXY family (-newermt, -neweraa, ...), each taking
@@ -411,7 +422,7 @@ var findGluedOption = regexp.MustCompile(`^-(O[0-9]+|j[0-9]+|S[a-z]+)$`)
 func readFind(s segment, from int) findReading {
 	toks := s.tokens
 	var f findReading
-	leading, depth := true, 0
+	leading, depth, expr := true, 0, false
 	i := from
 	for i < len(toks) && f.why == "" {
 		t := toks[i]
@@ -434,11 +445,19 @@ func readFind(s segment, from int) findReading {
 			continue
 		case "(":
 			depth++
+			leading, expr = false, true
+			i++
+			continue
+		case ",":
+			// BSD reads a `,` before the expression as a starting point.
+			if !expr {
+				f.starts = append(f.starts, i)
+			}
 			leading = false
 			i++
 			continue
-		case "!", ",":
-			leading = false
+		case "!":
+			leading, expr = false, true
 			i++
 			continue
 		case "--":
@@ -449,12 +468,12 @@ func readFind(s segment, from int) findReading {
 			f.why = "find's -files0-from reads its starting points from a file, which the line does not fix"
 			continue
 		case "-exec", "-execdir", "-ok", "-okdir":
-			c, why := readFindClause(toks, i)
+			c, why := readFindClause(s, i)
 			f.clauses = append(f.clauses, c)
 			if why != "" {
 				f.why = why
 			}
-			leading = false
+			leading, expr = false, true
 			i = c.end + 1
 			continue
 		case "-f":
@@ -480,11 +499,22 @@ func readFind(s segment, from int) findReading {
 				f.why = "find's " + t + " has not the values it takes after it"
 				continue
 			}
-			if t != "-D" && t != "-S" && n == 0 && len(t) == 2 && strings.ContainsRune("HLPEXsx", rune(t[1])) {
+			if leading && n == 0 && len(t) == 2 && strings.ContainsRune("HLPEXdsx", rune(t[1])) {
+				// A leading option (BSD's -d among them), so a word
+				// opening -f after it is still read as BSD reads it.
 				i++
 				continue
 			}
-			leading = leading && (t == "-D" || t == "-S")
+			if !leading && n == 0 && len(t) == 2 && strings.ContainsRune("HLPEXsx", rune(t[1])) {
+				i++
+				continue
+			}
+			if num := findOptionalNumber[t]; num != nil && i+1 < len(toks) && num.MatchString(toks[i+1]) {
+				n = 1
+			}
+			if t != "-D" && t != "-S" {
+				leading, expr = false, true
+			}
 			i += 1 + n
 			continue
 		}
@@ -514,14 +544,28 @@ func readFind(s segment, from int) findReading {
 		f.why = "find's " + t + " is a word this reading does not place as a primary, an option or a starting point"
 	}
 	if f.why != "" {
-		for _, t := range toks[from:] {
-			if !isUnknown(t) && (path.Base(t) == "rm" || stringHoldsRecursiveRm(t, 0)) {
-				f.mayRemove = true
-				break
-			}
-		}
+		f.mayRemove = mayRunRecursiveRm(toks[from:])
 	}
 	return f
+}
+
+// mayRunRecursiveRm reports whether any of words is a clause primary, an rm,
+// or a string holding a recursive rm: what makes a word a find's reading
+// cannot place matter.
+func mayRunRecursiveRm(words []string) bool {
+	for _, t := range words {
+		if isUnknown(t) {
+			continue
+		}
+		switch t {
+		case "-exec", "-execdir", "-ok", "-okdir":
+			return true
+		}
+		if path.Base(t) == "rm" || stringHoldsRecursiveRm(t, 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // readFindClause reads the clause whose primary is toks[at] up to its end, as
@@ -530,13 +574,24 @@ func readFind(s segment, from int) findReading {
 // read differently there refuses: one opening with `;` that is not `;`
 // (BSD ends the clause at it), one opening with `+` straight after {} that is
 // not the `+` ending an -exec, and any `+` straight after {} in an -ok.
-func readFindClause(toks []string, at int) (findClause, string) {
+func readFindClause(s segment, at int) (findClause, string) {
+	toks := s.tokens
 	verb := toks[at]
 	batch := verb == "-exec" || verb == "-execdir"
 	for e := at + 1; e < len(toks); e++ {
 		w := toks[e]
 		if isUnknown(w) {
+			// A word no line fixes may print `;` or `+` and end the
+			// clause there, which matters when what follows may run a
+			// recursive rm.
+			if mayRunRecursiveRm(toks[e+1:]) {
+				return findClause{at: at, end: e}, "find's " + verb + " holds a word no line fixes, which may end the clause before a later clause or rm"
+			}
 			continue
+		}
+		if s.globAt(e) && strings.ContainsAny(w, "*?[") && mayRunRecursiveRm(toks[e+1:]) {
+			// A pattern may match a file named `;` and end the clause there.
+			return findClause{at: at, end: e}, "find's " + verb + " holds the pattern " + w + ", which may match a file that ends the clause before a later clause or rm"
 		}
 		afterBraces := e > at+1 && toks[e-1] == "{}"
 		switch {

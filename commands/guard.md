@@ -868,10 +868,13 @@ passed over. A find holding a recursive rm is read as an allowlist: every word
 must be placed by its table, or the line is refused naming the word. A word is
 a leading option (GNU's `-H`, `-L`, `-P`, `-O<n>`, `-D`; BSD's `-E`, `-X`,
 `-d`, `-s`, `-x`, and `-f`, alone or ending a cluster such as `-xf`, which
-names the next word a starting point; bfs's `-j<n>` and `-S`), a primary read
-with exactly the values it takes (`-fprintf` takes two), an operator, a
-starting point (every bare word outside a clause, wherever it stands, `-` and a
-`)` no `(` opened among them), or a word of an `-exec`, `-execdir`, `-ok` or
+names the next word a starting point, a word opening `-f` after them refused
+as BSD's `-f` with a starting point glued on; bfs's `-j<n>` and `-S`), a
+primary read with exactly the values it takes (`-fprintf` takes two; `-depth`
+and bfs's `-exit` take a number after them, `-exit` one of nine digits at most),
+an operator, a starting point
+(every bare word outside a clause, wherever it stands, `-` and a `)` no `(`
+opened among them, and a `,` before the expression), or a word of an `-exec`, `-execdir`, `-ok` or
 `-okdir` clause. Each clause ends the strictest way GNU find, BSD find and bfs
 end it: an `-exec` or `-execdir` at `;` or at a `+` straight after `{}`, an
 `-ok` or `-okdir` at `;` alone. Every clause is judged, its rm read under the
@@ -881,9 +884,10 @@ in any spelling) is read for a recursive rm.
 A line whose trees the reading cannot fix is refused: operands `xargs`
 supplies or that feed a find, a find reading its starting points from a file
 (`-files0-from`), a value glued after the `f` of a find's leading options
-(`-f<path>`, `-xf<path>`), a word a find's table does not place, a word in a
-clause opening with `;`, or with `+` straight after `{}`, that is not the one
-ending it, an empty word as a path, an `-exec` rm operand other than `{}`, an
+(`-f<path>`, `-xf<path>`), a word a find's table does not place where the find
+holds a clause, a word in a clause opening with `;`, or with `+` straight after
+`{}`, that is not the one ending it, a word no line fixes or an unquoted pattern in a
+clause a later clause or rm follows, since it may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
 rm a clause runs under xargs, a program no line fixes given a recursive option
 in a clause, a clause holding a recursive rm that nothing ends, a clause running
 another find's `-exec`, an option rm's reading does not know,

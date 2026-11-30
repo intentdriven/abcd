@@ -1122,13 +1122,14 @@ program the reading does not take for a wrapper is read all the same; a find
 holding a recursive rm is read as an allowlist, each word placed by a table of
 GNU's, BSD's and bfs's leading options, primaries with the values each takes,
 operators, starting points (every bare word outside a clause, wherever it
-stands) and clause words, each clause ending the strictest way the three end it,
+stands, and a `,` before the expression) and clause words, each clause ending the strictest way the three end it,
 and every clause, the wrappers each runs rm under and the strings each hands on
 are read. A line
 whose trees the reading cannot fix is refused: xargs supplying the operands or
 feeding a find, a find reading its starting points from a file or given a value
-glued after its leading `f`, a word a find's table does not place or a clause
-word the finds end the clause at differently, an empty word as a path, an
+glued after its leading `f`, a word a find's table does not place where the
+find holds a clause, a clause word the finds end the clause at differently or
+one no line fixes or an unquoted pattern that a later clause or rm follows, an empty word as a path, an
 `-exec` rm operand other than `{}` or an rm a clause runs under xargs, a clause
 program no line fixes given a recursive option, a clause holding a recursive rm
 that nothing ends or running another find's `-exec`, an option rm's or find's

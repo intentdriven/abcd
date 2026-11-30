@@ -566,6 +566,7 @@ func TestGuardPlacesEveryWordOfAFind(t *testing.T) {
 		"printf '%s\\n' " + other + ` | find internal -maxdepth 0 -exec xargs rm -rf \;`: "xargs",
 		"find ')' " + other + " -exec rm -rf {} +":                                       ")",
 		"find a ')' " + other + " -exec rm -rf {} +":                                     ")",
+		`find . -bogus -exec echo {} \;`:                                                 "-bogus",
 		"find internal -bogus -exec rm -rf {} +":                                         "-bogus",
 		"find internal -O -exec rm -rf {} +":                                             "-O",
 		"find internal -j -exec rm -rf {} +":                                             "-j",
@@ -587,8 +588,148 @@ func TestGuardPlacesEveryWordOfAFind(t *testing.T) {
 	for _, line := range []string{
 		"find . -name '*.tmp' -print0 | xargs -0 rm -f",
 		`find . -name x -exec rm {} \;`,
-		`find . -bogus -exec echo {} \;`,
 		"find . -type f -exec grep -l rm {} +",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+}
+
+// TestGuardPlacesAFindsLeadingAndOptionalWords pins the rest of the table:
+// BSD's -d stays a leading option, so a primary opening with f after it is
+// refused as -f with a starting point glued on; a word the table does not
+// place refuses any find with a clause; a word no line fixes inside a clause
+// that a later clause or rm follows may end the clause and is refused; a `,`
+// before the expression is a starting point; bfs's -since family, -capable,
+// -rm and -noerror are placed; and -depth and -exit take a number after them
+// as their value.
+func TestGuardPlacesAFindsLeadingAndOptionalWords(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	in := treeAt(dir, filepath.Join(dir, "internal"))
+	for line, want := range map[string][]DeleteTarget{
+		"find internal -msince 2000-01-01 -exec rm -rf {} +":           {in},
+		"find internal -Bsince 2000-01-01 -since 1d -exec rm -rf {} +": {in},
+		"find internal -capable -noerror -exec rm -rf {} +":            {in},
+		"find internal -depth 3 -exec rm -rf {} +":                     {in},
+		"find -depth 3 -exec rm -rf {} +":                              {treeAt(dir, dir)},
+		"find internal -exit 3 -exec rm -rf {} +":                      {in},
+		"find , " + other + " -exec rm -rf {} +":                       {treeAt(dir, filepath.Join(dir, ",")), treeAt(dir, other)},
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+			continue
+		}
+		if !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+	}
+	for line, says := range map[string]string{
+		"find -d -fls " + other + " -exec rm -rf {} +":                         "-fls",
+		"find -d -fprint " + other + " -exec rm -rf {} +":                      "-fprint",
+		"find -d -fstype " + other + " -exec rm -rf {} +":                      "-fstype",
+		"find -d -flags " + other + " -exec rm -rf {} +":                       "-flags",
+		"find -E -d -flags " + other + " -exec rm -rf {} +":                    "-flags",
+		`find internal -bogus 2000-01-01 -exec $RM -rf {} +`:                   "-bogus",
+		`find internal -bogus -exec env -S "$C" \;`:                            "-bogus",
+		`find internal -exec echo $S -exec rm -rf ` + other + ` \;`:            "no line fixes",
+		`find internal -exec echo {} $P -exec rm -rf ` + other + ` {} +`:       "no line fixes",
+		`find internal -exec echo $(printf ';') -exec rm -rf ` + other + ` \;`: "no line fixes",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+	for _, line := range []string{
+		`find . -name x -exec echo "$x" {} \;`,
+		`find . -exec grep -l "$pat" {} +`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+}
+
+// TestGuardReadsAFindsNumbersAndClausePatternsAsBfsDoes pins three readings:
+// bfs's -d takes no value, so a number after it is a starting point; -exit
+// takes a status of nine digits at most, a longer number being a starting
+// point; and an unquoted pattern in a clause, which may match a file named `;`
+// and end the clause there, is refused when a later clause or rm follows.
+func TestGuardReadsAFindsNumbersAndClausePatternsAsBfsDoes(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	in := treeAt(dir, filepath.Join(dir, "internal"))
+	for line, want := range map[string][]DeleteTarget{
+		"find internal -d 3 -exec rm -rf {} +":              {in, treeAt(dir, filepath.Join(dir, "3"))},
+		"find internal -exit 4294967296 -exec rm -rf {} +":  {in, treeAt(dir, filepath.Join(dir, "4294967296"))},
+		"find internal -exit 255 -exec rm -rf {} +":         {in},
+		`find internal -exec echo '?' \; -exec rm -rf {} +`: {in},
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+			continue
+		}
+		if !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+	}
+	for _, line := range []string{
+		`find internal -exec echo ? -exec rm -rf ` + other + ` \;`,
+		`find internal -exec echo [\;] -exec rm -rf ` + other + ` \;`,
+		`find internal -exec echo {} * -exec rm -rf ` + other + ` {} +`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, "pattern") {
+			t.Errorf("%q: the refusal does not name the pattern: %s", line, d.Message)
+		}
+	}
+	for _, line := range []string{
+		`find . -exec grep -l 'a*' {} +`,
+		`find . -exec grep -l a* {} +`,
 	} {
 		p := &recordingProver{proof: DeleteProof{Safe: true}}
 		d, err := deleteRegistry(t, dir, p).Check(line)
