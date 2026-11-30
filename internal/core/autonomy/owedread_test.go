@@ -75,6 +75,9 @@ type fakeForge struct {
 	// merge queue; armedErr fails that listing.
 	queued   []int
 	armedErr error
+	// queuedHeads are the head commits of the queued pull requests, by
+	// number; one not named lists a commit no checkout holds.
+	queuedHeads map[int]string
 	// api is every `gh api` call, with the context it ran under.
 	api     [][]string
 	apiCtxs []context.Context
@@ -114,7 +117,11 @@ func (f *fakeForge) runAPI(ctx context.Context, args []string) (string, error) {
 		}
 		nodes := []map[string]any{}
 		for _, n := range f.queued {
-			nodes = append(nodes, map[string]any{"number": n, "id": fmt.Sprintf("PR_%d", n), "headRefOid": strings.Repeat("a", 40),
+			head := strings.Repeat("a", 40)
+			if h, ok := f.queuedHeads[n]; ok {
+				head = h
+			}
+			nodes = append(nodes, map[string]any{"number": n, "id": fmt.Sprintf("PR_%d", n), "headRefOid": head,
 				"headRefName": fmt.Sprintf("q/%d", n), "isCrossRepository": false, "isInMergeQueue": true, "autoMergeRequest": nil})
 		}
 		page := map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequests": map[string]any{

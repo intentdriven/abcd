@@ -213,7 +213,7 @@ func TestTheLandingReceiptIsReadUnderTheDeadline(t *testing.T) {
 // not listed, the fetch stamp not judged, the stack index cut short before it
 // asks for a reflog, the reservations as last fetched not read, the live
 // sessions not read, the merge queue's rules and its armed pull requests not
-// read, and the whole test runs not looked for (at their first look at the
+// read, what a behind one shares with those not read, and the whole test runs not looked for (at their first look at the
 // deadline; their table read and worktree listing are held by
 // TestLiveWorkDeadlineInTheTableRead and
 // TestLiveWorkDeadlineBeforeTheWorktreeListing). These are the reads named
@@ -253,10 +253,17 @@ func TestEachOwedReadMarksASpentDeadline(t *testing.T) {
 		},
 		"the reservations":      func(r *owedReader) { r.readReservations(ReadOptions{}) },
 		"the live sessions":     func(r *owedReader) { r.liveSessions() },
-		"the merge queue rules": func(r *owedReader) { r.queueKeepsCurrent(behind) },
+		"the merge queue rules": func(r *owedReader) { r.queueKeepsCurrent(behind, f.head("main")) },
 		"the armed pull requests": func(r *owedReader) {
 			r.queueRead, r.queue = true, queueRule{queue: true}
-			r.queueKeepsCurrent(behind)
+			r.queueKeepsCurrent(behind, f.head("main"))
+		},
+		"the armed pull requests' shared commits": func(r *owedReader) {
+			r.defTip = f.head("main")
+			r.armedInto = armedSet{armed: map[int]bool{2: true}, heads: map[int]string{2: f.head("main")}, order: []int{2}}
+			if got := r.stackedOnArmed(behind, f.head("main")); got != queueCutShort {
+				t.Errorf("the shared-commit read the deadline ended answers %v, want it cut short", got)
+			}
 		},
 		"the whole test runs": func(r *owedReader) {
 			r.away = true

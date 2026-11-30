@@ -359,9 +359,15 @@ func readQueueRule(ctx context.Context, forge Forge, dir, branch string, deadlin
 
 // armedSet is the open pull requests into the default branch that are armed
 // or queued, by number, as the forge's GraphQL listing reads them; complete
-// when the listing showed them all, and why it was not read otherwise.
+// when the listing showed them all, and why it was not read otherwise. Each
+// one's head commit and branch are kept for land's stacked check
+// (stackedOnArmed), its head "" when the listing named none land could read.
 type armedSet struct {
 	armed    map[int]bool
+	heads    map[int]string
+	names    map[int]string
+	inQueue  map[int]bool
+	order    []int
 	complete bool
 	unread   string
 }
@@ -389,6 +395,8 @@ func readArmedInto(ctx context.Context, forge Forge, dir, base string, deadline 
 					} `json:"pageInfo"`
 					Nodes []struct {
 						Number           int             `json:"number"`
+						HeadRefOid       string          `json:"headRefOid"`
+						HeadRefName      string          `json:"headRefName"`
 						IsInMergeQueue   bool            `json:"isInMergeQueue"`
 						AutoMergeRequest json.RawMessage `json:"autoMergeRequest"`
 					} `json:"nodes"`
@@ -400,11 +408,21 @@ func readArmedInto(ctx context.Context, forge Forge, dir, base string, deadline 
 	if json.Unmarshal([]byte(out), &page) != nil || len(page.Errors) > 0 || page.Data.Repository == nil {
 		return armedSet{unread: "the forge's answer does not read as the pull requests into " + base}
 	}
-	s := armedSet{armed: map[int]bool{}, complete: !page.Data.Repository.PullRequests.PageInfo.HasNextPage}
+	s := armedSet{armed: map[int]bool{}, heads: map[int]string{}, names: map[int]string{}, inQueue: map[int]bool{},
+		complete: !page.Data.Repository.PullRequests.PageInfo.HasNextPage}
 	for _, n := range page.Data.Repository.PullRequests.Nodes {
-		if n.IsInMergeQueue || rawSet(n.AutoMergeRequest) {
-			s.armed[n.Number] = true
+		if !n.IsInMergeQueue && !rawSet(n.AutoMergeRequest) {
+			continue
 		}
+		if !s.armed[n.Number] {
+			s.order = append(s.order, n.Number)
+		}
+		s.armed[n.Number] = true
+		s.inQueue[n.Number] = n.IsInMergeQueue
+		if gitutil.IsFullSHA(n.HeadRefOid) {
+			s.heads[n.Number] = n.HeadRefOid
+		}
+		s.names[n.Number] = n.HeadRefName
 	}
 	return s
 }

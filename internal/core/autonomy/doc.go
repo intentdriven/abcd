@@ -185,7 +185,13 @@
 // mirror under .abcd/work/rulesets/), and where they declare a merge queue a
 // pull request armed, or already queued (claim.ArmedPullRequestsQuery, read
 // once and only for one the listing shows unarmed), is not owed; one nobody
-// armed is owed with "arm it" as its next move. Each read runs under
+// armed is owed with "arm it" as its next move, unless its branch carries
+// commits of another armed or queued pull request that are not on the
+// last-fetched default branch (iss-2611262226253325): land refuses to arm that
+// one until its base merges (landing.SharesCommitsContext, the check land
+// asks), so it is owed nothing and a note names it as waiting on its base.
+// The check fetches nothing: a base head this checkout does not hold, or a
+// share git cannot read, is a note, and the arming stays owed. Each read runs under
 // RulesetDeadline (three seconds, o.RulesetDeadline in a test); one that
 // fails, is late or cannot be read whole is a note, and the pull request is
 // owed its merge as before, unless the check's own deadline ended it: then
@@ -275,7 +281,8 @@
 // check, this copy's key and the created-branch list's store, the other
 // worktrees, the fetch stamp, the stack index, the reservations as last
 // fetched, the live sessions' wait, the merge queue's rules and its armed
-// set, and each call made through `r.git`. A reservations read the context
+// set, what a behind pull request shares with that set, and each call made
+// through `r.git`. A reservations read the context
 // ended uses none of what it read: no reservation reads as live from it, and
 // none counts as this copy's. The pull-request listing and the landing
 // check's merge-driver, merge-tree and cherry reads are marked when the
