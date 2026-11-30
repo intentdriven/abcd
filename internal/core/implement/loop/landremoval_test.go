@@ -132,3 +132,100 @@ func TestADiscardRefusesALaneWorktreeThatChangedAfterItsRemovalsDryRun(t *testin
 		t.Fatal("the lane's branch stays")
 	}
 }
+
+// removalCap lowers the removal row's entry cap for one test.
+func removalCap(t *testing.T, n int) {
+	t.Helper()
+	was := maxRemovalEntries
+	t.Cleanup(func() { maxRemovalEntries = was })
+	maxRemovalEntries = n
+}
+
+// TestALandingKeepsALaneWorktreeThatChangedAfterItsRemovalsDryRun: the land
+// step's own retirement of a merged lane keeps a worktree written in after
+// the removal's dry run, as the build's closing does: the lane is done, its
+// worktree and branch stay, and the landing's record entry says why.
+func TestALandingKeepsALaneWorktreeThatChangedAfterItsRemovalsDryRun(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	l := f.landedToArmedOnce(t)
+	sweepCalls(t, func(string) string { return "" })
+	late := filepath.Join(l.Worktree, ".abcd", ".work.local", "late.md")
+	onRemovalShown(t, func(string) {
+		if err := os.MkdirAll(filepath.Dir(late), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(late, []byte("written after the dry run\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	f.merged(t, l.HeadSHA)
+	if _, err := advance(f.repo.Root(), f.runID, f.stages, Options{}); err != nil {
+		t.Fatalf("the landing goes through: %v", err)
+	}
+	if _, err := os.Stat(late); err != nil {
+		t.Fatalf("the file written after the dry run stays: %v", err)
+	}
+	st, err := ReadState(f.repo.Root(), f.runID)
+	if err != nil || st.Lanes[0].Stage != StageDone {
+		t.Fatalf("the lane is done: %+v, %v", st.Lanes, err)
+	}
+	if !slices.ContainsFunc(st.Record, func(e Entry) bool {
+		return e.Stage == string(StageLand) && strings.Contains(e.Note, "landed") &&
+			strings.Contains(e.Note, "kept its worktree and branch") && strings.Contains(e.Note, ".abcd/.work.local/")
+	}) {
+		t.Fatalf("the landing's record says the worktree was kept and why: %+v", st.Record)
+	}
+}
+
+// TestALaneWorktreeTooLargeForItsRemovalsDryRunIsKeptSayingWhatToDo: a
+// worktree whose untracked and ignored files exceed what the removal's row
+// reads is kept, and the record says what the person can do about it rather
+// than to run the build again.
+func TestALaneWorktreeTooLargeForItsRemovalsDryRunIsKeptSayingWhatToDo(t *testing.T) {
+	f, l := mergedLaneFixture(t)
+	f.mergeCommit(t, l.Landing.Pushed)
+	removalCap(t, 1)
+	if _, err := Start(f.repo.Root(), "itd-10", Options{noReserve: true}); err != nil {
+		t.Fatalf("the build resumes the run: %v", err)
+	}
+	if _, err := os.Stat(l.Worktree); err != nil {
+		t.Fatalf("the lane's worktree is kept: %v", err)
+	}
+	st, err := ReadState(f.repo.Root(), f.runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(st.Record, func(e Entry) bool {
+		return e.Lane == l.ID && strings.Contains(e.Note, "kept its worktree and branch") &&
+			strings.Contains(e.Note, "more than 1 files and directories") && strings.Contains(e.Note, "by its own path")
+	}) {
+		t.Fatalf("the record says the row was too large and what to do: %+v", st.Record)
+	}
+}
+
+// TestADiscardOfALaneTooLargeForItsRemovalsDryRunSaysWhatToDo: the held
+// discard of such a lane is refused, and its remedy names what the person
+// can do instead of running the discard again.
+func TestADiscardOfALaneTooLargeForItsRemovalsDryRunSaysWhatToDo(t *testing.T) {
+	repo, runID, l, _ := issueAwaiting(t)
+	laneCommit(t, repo, l, "one.txt")
+	big := filepath.Join(l.Worktree, ".abcd", ".work.local", "big")
+	if err := os.MkdirAll(big, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(filepath.Join(big, n), []byte(n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removalCap(t, 2)
+	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+	r, ok := AsRefusal(err)
+	if !ok || !strings.Contains(r.Remedy, "by its own path") || !strings.Contains(r.Remedy, "git worktree remove") {
+		t.Fatalf("the refusal's remedy says what the person can do: %v", err)
+	}
+	if _, err := os.Stat(big); err != nil {
+		t.Fatalf("nothing of the lane is removed: %v", err)
+	}
+}

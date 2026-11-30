@@ -40,8 +40,8 @@ var afterRemovalShown = func(context.Context, string) {}
 
 // maxRemovalEntries bounds the files and directories a removal's row reads
 // below the paths it lists; past it the row cannot be drawn, and the
-// worktree is kept.
-const maxRemovalEntries = 20000
+// worktree is kept. A variable only so a test can lower it.
+var maxRemovalEntries = 20000
 
 // removalRow is a lane worktree's removal as its dry run shows it. Path is
 // "" when git lists no worktree at the lane's path: the removal removes
@@ -55,6 +55,9 @@ type removalRow struct {
 	Taken []takenPath
 	// Unread is why the row could not be drawn whole, "" when it was.
 	Unread string
+	// TooLarge marks an Unread past maxRemovalEntries, which drawing the row
+	// again does not settle.
+	TooLarge bool
 }
 
 // takenPath is one path a removal takes and the digest of what stands there:
@@ -179,6 +182,10 @@ func showRemoval(ctx context.Context, repoRoot, worktree string) removalRow {
 			continue
 		}
 		d, err := treeDigest(filepath.Join(wt.Path, filepath.FromSlash(strings.TrimSuffix(p, "/"))), &budget)
+		if errors.Is(err, errTooMany) {
+			row.Unread, row.TooLarge = tooLarge(p), true
+			return row
+		}
 		if err != nil {
 			row.Unread = termsafe.Sanitize(p) + " could not be read: " + redacted(err)
 			return row
@@ -189,7 +196,19 @@ func showRemoval(ctx context.Context, repoRoot, worktree string) removalRow {
 }
 
 // errTooMany is a row past maxRemovalEntries.
-var errTooMany = fmt.Errorf("it holds more than %d files and directories", maxRemovalEntries)
+var errTooMany = errors.New("it holds more files and directories than the removal's dry run reads")
+
+// tooLarge is why a row past maxRemovalEntries at p, a path its worktree
+// holds that no commit does, cannot be drawn, and what the person can do.
+func tooLarge(p string) string {
+	return termsafe.Sanitize(p) + " holds more than " + strconv.Itoa(maxRemovalEntries) +
+		" files and directories, more than the removal's dry run reads (a dependency or build folder, say); " +
+		tooLargeRemedy
+}
+
+// tooLargeRemedy is what settles a row past maxRemovalEntries.
+const tooLargeRemedy = "remove that folder by its own path in the lane's worktree, then run the step again; or, " +
+	"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
 
 // treeDigest is the digest of what stands at abs: its kind, size and
 // modification time, and for a directory those of every entry below it by

@@ -3380,7 +3380,11 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 	afterRemovalShown(ctx, lane.Worktree)
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
 	if err == nil && kept != "" {
-		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", again)
+		settle := again
+		if shown.TooLarge {
+			settle = tooLargeRemedy
+		}
+		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", settle)
 	}
 	return err
 }
