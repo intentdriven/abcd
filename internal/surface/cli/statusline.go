@@ -187,7 +187,11 @@ func newStatuslineCommand(asJSON *bool) *cobra.Command {
 			"payload on stdin, and shows what it prints. In a checkout abcd manages the\n" +
 			"row is abcd's own: the presence badge first — `abcd-managed`, `waiting on\n" +
 			"the technical facilitator` or `waiting on the product thinker`, from the state\n" +
-			"`abcd mode` stores, its colour ending at the badge — then the session's\n" +
+			"`abcd mode` stores, its colour ending at the badge — then, while approval\n" +
+			"prompts met nobody at the terminal in the last 24 hours (the ones bare\n" +
+			"`abcd mode` lists), the count recorded as waiting and as refused\n" +
+			"(`2 prompts waited, 1 refused`; abcd does not see a prompt answered), and\n" +
+			"nothing at zero; then the session's\n" +
 			"name when the harness supplies one, the repository name, the branch,\n" +
 			"`facilitator:` naming the repository's facilitator.mode, human or auto, and\n" +
 			"whose setting decides it (`facilitator: auto (project)`, `facilitator: human\n" +
@@ -198,10 +202,7 @@ func newStatuslineCommand(asJSON *bool) *cobra.Command {
 			"gate does not rely on it, and it is not the state `abcd mode` keeps. Then the\n" +
 			"model, the context\n" +
 			"percentage, the five-hour and seven-day usage percentages, and the record's\n" +
-			"counts of intents not yet shipped and open issues. While approval prompts\n" +
-			"met nobody at the terminal in the last 24 hours, the ones bare `abcd mode`\n" +
-			"lists, it counts those still waiting and those abcd refused (`2 prompts wait,\n" +
-			"1 refused`), and says nothing at zero. Each element after the\n" +
+			"counts of intents not yet shipped and open issues. Each element after the\n" +
 			"session name is switchable in\n" +
 			"`" + abcdhome.Display("statusline.json") + "`; a payload field the harness did not\n" +
 			"supply drops its element with no placeholder.\n\n" +
