@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,6 +57,17 @@ func sweepFixture(t *testing.T) (*gittest.Repo, string) {
 // exit code it asked for.
 func runSweepCLI(t *testing.T, asJSON bool, args ...string) (string, int) {
 	t.Helper()
+	// --apply stands on the bare sweep (iss-2611281623098395): run it first,
+	// as a person does, so the test reaches the --apply it tests. A test of
+	// the gate runs the front door without this harness
+	// (previewgate_apply_test.go).
+	if dry := previewOf(append([]string{"sweep"}, args...)); dry != nil {
+		pre := newSweepCommand(&asJSON)
+		pre.SetOut(io.Discard)
+		pre.SetErr(io.Discard)
+		pre.SetArgs(dry[1:])
+		_ = pre.Execute()
+	}
 	cmd := newSweepCommand(&asJSON)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
@@ -88,7 +100,8 @@ func sweepRow(t *testing.T, res sweep.Result, kind sweep.RowKind, name string) s
 // TestSweepVerbRowsJSONAndExitCodes: the bare verb lists what --apply would do
 // and changes nothing, exiting 0 because apply would act; --json carries the
 // same rows; --apply removes the worktree and deletes the branch, naming
-// each, and exits 0; a second --apply finds nothing and exits 1.
+// each, and exits 0, keeping the worktree's branch its bare sweep did not
+// show; a second deletes that branch; a third finds nothing and exits 1.
 func TestSweepVerbRowsJSONAndExitCodes(t *testing.T) {
 	repo, done := sweepFixture(t)
 
@@ -135,9 +148,20 @@ func TestSweepVerbRowsJSONAndExitCodes(t *testing.T) {
 		t.Fatalf("the worktree stands after --apply: %v", err)
 	}
 
+	// The worktree's branch was held by the worktree when the bare sweep
+	// ran, so the --apply that stood on it keeps the branch, though removing
+	// the worktree freed it: it acts only on what its dry run showed. The
+	// next bare sweep shows it, and the --apply after that deletes it.
+	if r := sweepRow(t, applied, sweep.RowBranch, "done"); r.Outcome != sweep.OutcomeKept || !strings.Contains(r.Reason, "not in the dry run") {
+		t.Fatalf("the branch the bare sweep did not show was acted on: %+v", r)
+	}
+	if text, code = runSweepCLI(t, false, "--apply"); code != sweep.ExitActed || !strings.Contains(text, "deleted  branch  done") {
+		t.Fatalf("a second --apply after its own bare sweep: exit %d, want 0 deleting done:\n%s", code, text)
+	}
+
 	text, code = runSweepCLI(t, false, "--apply")
 	if code != sweep.ExitNothing || !strings.Contains(text, "--apply") {
-		t.Fatalf("a second --apply with nothing spent: exit %d, want 1:\n%s", code, text)
+		t.Fatalf("a third --apply with nothing spent: exit %d, want 1:\n%s", code, text)
 	}
 }
 

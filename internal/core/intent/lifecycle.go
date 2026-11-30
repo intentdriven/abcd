@@ -802,7 +802,7 @@ func AddRelatedIssue(repoRoot, intentID, source string) (Intent, error) {
 		}
 		fields := frontmatter.Fields(strings.Split(string(data), "\n"))
 		if _, retired := fields[RetiredRelatedIssuesKey]; retired {
-			return fmt.Errorf("%w: %s carries `%s`, renamed to `%s`; run `abcd capture migrate --apply` first, nothing written",
+			return fmt.Errorf("%w: %s carries `%s`, renamed to `%s`; run `abcd capture migrate`, then `abcd capture migrate --apply`, first; nothing written",
 				ErrRetiredField, intentID, RetiredRelatedIssuesKey, RelatedIssuesKey)
 		}
 		var have []string

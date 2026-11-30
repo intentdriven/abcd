@@ -43,6 +43,9 @@ func runApply(ctx context.Context, repoRoot string, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	for i := range res.Rows {
+		res.Rows[i] = heldToShown(res.Rows[i], o.shown)
+	}
 	// The prune asks the forge too, so it is handed the client the judgement
 	// pinned to origin's repository.
 	o = pl.o

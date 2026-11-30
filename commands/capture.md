@@ -947,6 +947,23 @@ count and each `notes` entry — a note names a join whose other end the tree do
 not hold. Then run `/abcd:intent audit --issue-drift` to confirm the join reads
 the same from both ends.
 
+**The report comes first, every time.** The report is the dry run `--apply`
+stands on: it writes nothing but one receipt in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`), keyed on the call and on what it read, the
+checkout's HEAD and the bytes of every record it would rewrite, and its JSON
+carries `real_run` (the `command` it admits, `abcd capture migrate --apply`,
+and the instant `before` which it must run). Show the user the changes before
+running `--apply`. `--apply` reads the records again and refuses with
+`dry-run/required` (exit 2, nothing written) when no report of that call is on
+record, when it is older than 30 minutes, or when HEAD or any of those records
+changed since it ran, naming which; it consumes the receipt, so the next
+`--apply` needs a report of its own. `--json` is not part of the call. Admitted,
+it rewrites the report whole or not at all: when any rewrite under the locks
+differs from the report (shown otherwise, not shown, or no longer needed), it
+writes nothing and refuses with `dry-run/required`, naming every record and
+why, since a promote join is rewritten as a pair and one end alone would lose
+it.
+
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a
 plugin user. If that path does not exist, try `abcd` on `PATH`; if that fails
@@ -998,7 +1015,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd capture migrate [--apply] [flags]`
   - An example call is `abcd capture migrate`.
   - What usually follows:
-    - `abcd capture migrate --apply`, after a practice run, to rewrite what it listed.
+    - `abcd capture migrate --apply`, after its report, the bare run, to rewrite what it listed.
 - `abcd capture owed [<handle>...] [--captured <iss-N> | --settled <record> | --refuted <test> | --own <run> | --not-a-finding <reason> | --private] | owed --untested|--doubt|--handed-up|--private - | owed --settled [flags]`
   - An example call is `abcd capture owed`.
   - What usually follows:

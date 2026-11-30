@@ -158,3 +158,38 @@ func TestAReceiptBehindASymlinkedLevelAdmitsNothing(t *testing.T) {
 		t.Errorf("the refused read removed the receipt it was refused: %v left", left)
 	}
 }
+
+// TestItemsKeysAPlanOverThingsOtherThanFiles: a plan that removes worktrees
+// or deletes branches keys its state on what it judged of each, so a branch
+// that moved, or one the real run would act on that the dry run did not
+// name, refuses the run as mismatched and names it.
+func TestItemsKeysAPlanOverThingsOtherThanFiles(t *testing.T) {
+	s := Checkout(t.TempDir())
+	call := Call{Command: "reserve", Args: []string{"--sweep=true"}}
+	judged := map[string]string{"refs/heads/abcd/claims/iss-1": "commit:aaa", "refs/heads/abcd/claims/iss-2": "commit:bbb"}
+	if _, err := Record(s, call, Items("h", judged)); err != nil {
+		t.Fatal(err)
+	}
+	moved := map[string]string{"refs/heads/abcd/claims/iss-1": "commit:ccc", "refs/heads/abcd/claims/iss-2": "commit:bbb"}
+	err := Consume(s, call, Items("h", moved))
+	var r *Refusal
+	if got := reasonOf(t, err); got != Mismatch || !errors.As(err, &r) || len(r.Changed) != 1 || r.Changed[0] != "refs/heads/abcd/claims/iss-1" {
+		t.Fatalf("a branch that moved: %v, want a mismatch naming it", err)
+	}
+	if _, err := Record(s, call, Items("h", judged)); err != nil {
+		t.Fatal(err)
+	}
+	more := map[string]string{"refs/heads/abcd/claims/iss-3": "commit:ddd"}
+	for k, v := range judged {
+		more[k] = v
+	}
+	if got := reasonOf(t, Consume(s, call, Items("h", more))); got != Mismatch {
+		t.Fatalf("a branch the dry run did not name: reason %q, want %q", got, Mismatch)
+	}
+	if _, err := Record(s, call, Items("h", judged)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Consume(s, call, Items("h", map[string]string{"refs/heads/abcd/claims/iss-2": "commit:bbb", "refs/heads/abcd/claims/iss-1": "commit:aaa"})); err != nil {
+		t.Fatalf("the same items in another order were refused: %v", err)
+	}
+}

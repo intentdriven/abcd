@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -154,6 +155,13 @@ func reserveRunRaw(t *testing.T, dir string, args ...string) (int, string, strin
 	t.Chdir(dir)
 	if h := cmp.Or(cloneHomes[dir], worldHome); h != "" && harnessHome(os.Getenv("HOME")) {
 		t.Setenv("HOME", h)
+	}
+	// --sweep --apply stands on its dry run (iss-2611281623098395): run it
+	// first, as a person does, so the test reaches the --apply it tests. A
+	// test of the gate runs the front door after this harness has set the
+	// checkout and home (previewgate_apply_test.go).
+	if dry := previewOf(args); dry != nil {
+		Run(dry, io.Discard, io.Discard)
 	}
 	var stdout, stderr bytes.Buffer
 	code := Run(args, &stdout, &stderr)

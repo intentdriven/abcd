@@ -138,6 +138,20 @@ func Observe(head string, targets []Target) State {
 	return st
 }
 
+// Items is the state of a plan that acts on things other than files — the
+// worktrees a prune removes, the branches a sweep deletes on origin: head,
+// and each item by the name a refusal shows, with the digest of what the run
+// judged of it, in name order. A thing the dry run would act on and the real
+// run would not, or the reverse, differs as a path does.
+func Items(head string, items map[string]string) State {
+	st := State{Head: head, Paths: []PathState{}}
+	for name, d := range items {
+		st.Paths = append(st.Paths, PathState{Path: name, Digest: d})
+	}
+	sort.Slice(st.Paths, func(i, j int) bool { return st.Paths[i].Path < st.Paths[j].Path })
+	return st
+}
+
 // digest names what stands at abs: a regular file's sha256, a directory's
 // sorted entry names, absent, or the kind of anything else. It never follows a
 // symlink.

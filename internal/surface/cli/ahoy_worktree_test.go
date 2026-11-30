@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -56,6 +57,16 @@ func laneWorktree(t *testing.T, repo *gittest.Repo, name string) string {
 // the exit code it asked for.
 func runWorktree(t *testing.T, asJSON bool, args ...string) (string, int) {
 	t.Helper()
+	// A prune stands on its dry run (iss-2611281623098395): run it first, as a
+	// person does, so the test reaches the prune it tests. A test of the gate
+	// runs the front door without this harness (previewgate_apply_test.go).
+	if dry := previewOf(append([]string{"ahoy", "worktree"}, args...)); dry != nil {
+		pre := newAhoyWorktreeCommand(&asJSON)
+		pre.SetOut(io.Discard)
+		pre.SetErr(io.Discard)
+		pre.SetArgs(dry[2:])
+		_ = pre.Execute()
+	}
 	cmd := newAhoyWorktreeCommand(&asJSON)
 	var out bytes.Buffer
 	cmd.SetOut(&out)

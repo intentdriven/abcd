@@ -2712,7 +2712,7 @@ func TestRetiredPromoteStampIsNamedWithItsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !findingWith(fs, filepath.Join("work", "issues", "open", "iss-2-a-finding.md"), ruleRecordSchema,
-		"'related_intents'; run `abcd capture migrate --apply`") {
+		"'related_intents'; run `abcd capture migrate`, then `abcd capture migrate --apply`") {
 		t.Fatalf("a retired promoted_to must be a finding naming its successor and the migration: %+v", fs)
 	}
 }
