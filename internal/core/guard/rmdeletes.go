@@ -154,7 +154,10 @@ func (r Registry) TreeDeleteLesson() string {
 // treeTargets reads every tree the line's segments remove recursively.
 // found reports whether any segment holds a recursive rm; why is non-empty
 // when one removes a tree the reading cannot name, and the line is then
-// refused whole.
+// refused whole. A relative operand is read against dir only while nothing
+// moves the command elsewhere: a cd, pushd or popd anywhere on the line, or a
+// wrapper before the rm or find that changes directory (env -C, sudo -D,
+// unshare -w) or that the reading cannot follow (wrapperChdirs).
 func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, found bool, why string) {
 	moved := false
 	for _, s := range segs {
@@ -164,7 +167,11 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 			}
 		}
 	}
-	add := func(s segment, i int) string {
+	movedAt := func(s segment, at int) bool {
+		changes, unread := wrapperChdirs(s, at)
+		return moved || len(changes) > 0 || unread != ""
+	}
+	add := func(s segment, i int, moved bool) string {
 		paths, why := treeOperand(s, i, dir, home, moved)
 		for _, p := range paths {
 			targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: p})
@@ -187,8 +194,9 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 			if _, under := xargsBefore(s, site.idx); under {
 				return nil, true, "xargs hands the recursive delete operands its input supplies, which the line does not fix"
 			}
+			m := movedAt(s, site.idx)
 			for _, i := range ops {
-				if w := add(s, i); w != "" {
+				if w := add(s, i, m); w != "" {
 					return nil, true, w
 				}
 			}
@@ -198,15 +206,16 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 				continue
 			}
 			found = true
+			m := movedAt(s, site.idx)
 			starts := findStarts(s, site.idx+1)
 			if len(starts) == 0 {
-				if dir == "" || moved {
+				if dir == "" || m {
 					return nil, true, "the directory the find starts in is not fixed"
 				}
 				targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: dir})
 			}
 			for _, i := range starts {
-				if w := add(s, i); w != "" {
+				if w := add(s, i, m); w != "" {
 					return nil, true, w
 				}
 			}
@@ -324,6 +333,9 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 		return nil, ""
 	}
 	glob := s.globAt(i)
+	if extendedPattern(tok, glob) {
+		return nil, "the recursive delete's " + tok + " holds a character the shell may read as a pattern this reading does not match"
+	}
 	wild := strings.Index(tok, unknownText)
 	if glob {
 		if g := strings.IndexAny(tok, "*?["); g >= 0 && (wild < 0 || g < wild) {
@@ -331,16 +343,25 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 		}
 	}
 	resolve := func(p string) (string, string) {
-		if filepath.IsAbs(p) {
-			return filepath.Clean(p), ""
+		abs := p
+		if !filepath.IsAbs(p) {
+			if moved {
+				return "", "the line changes directory, so which directory the recursive delete's " + p + " names is not fixed"
+			}
+			if dir == "" || !filepath.IsAbs(dir) {
+				return "", "the directory the command runs in is not known"
+			}
+			abs = dir + string(filepath.Separator) + p
 		}
-		if moved {
-			return "", "the line changes directory, so which directory the recursive delete's " + p + " names is not fixed"
+		// A `..` steps out of where a symbolic link before it leads, as the
+		// kernel walks the path, not out of the link's own folder as a
+		// lexical clean would (physicalPath). A path whose folder before its
+		// last `..` is not there names nothing rm can reach; it is proven as
+		// it reads.
+		if at, ok := physicalPath(abs); ok {
+			return at, ""
 		}
-		if dir == "" || !filepath.IsAbs(dir) {
-			return "", "the directory the command runs in is not known"
-		}
-		return filepath.Join(dir, p), ""
+		return filepath.Clean(abs), ""
 	}
 	if wild < 0 {
 		p, why := resolve(tok)
@@ -388,14 +409,29 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 // treePattern is one component of an operand as a filepath.Match pattern:
 // each part a substitution prints matches anything, and the glob's own
 // characters are read as the shell reads them only where the word carries an
-// unquoted glob; anywhere else they are literal. A pattern's `*` matching a
-// leading dot, which the shell's does not, only widens what is proven.
+// unquoted glob; anywhere else they are literal. Each bracket expression is
+// read as `?`, any one character: filepath.Match reads neither `[!...]` nor
+// `[[:class:]]` as the shell does, and `?` matches at least what any of them
+// matches. A pattern's `*` or `?` matching a leading dot, which the shell's
+// does not, only widens what is proven.
 func treePattern(comp string, glob bool) string {
 	var b strings.Builder
 	for _, part := range strings.SplitAfter(comp, unknownText) {
 		lit, mark := strings.CutSuffix(part, unknownText)
 		if glob {
-			b.WriteString(lit)
+			for j := 0; j < len(lit); j++ {
+				switch c := lit[j]; c {
+				case '[':
+					b.WriteByte('?')
+					if end := treeBracketEnd(lit, j); end > j {
+						j = end
+					}
+				case '\\':
+					b.WriteString(`\\`)
+				default:
+					b.WriteByte(c)
+				}
+			}
 		} else {
 			for _, c := range lit {
 				if strings.ContainsRune("*?[\\", c) {
@@ -409,4 +445,48 @@ func treePattern(comp string, glob bool) string {
 		}
 	}
 	return b.String()
+}
+
+// extendedPattern reports whether tok holds, outside a bracket expression of
+// a globbed word, a character zsh's extended patterns (^x, x#, a~b, a
+// qualifier's parentheses) or ksh's and bash's extglob (@(a|b)) read as
+// pattern syntax, which this reading cannot match as the shell does.
+func extendedPattern(tok string, glob bool) bool {
+	for j := 0; j < len(tok); j++ {
+		switch tok[j] {
+		case '[':
+			if end := treeBracketEnd(tok, j); glob && end > j {
+				j = end
+			}
+		case '^', '#', '~', '(', ')', '|':
+			return true
+		}
+	}
+	return false
+}
+
+// treeBracketEnd is the index of the `]` closing the bracket expression that
+// opens at lit[open], as the shell reads one: a leading `!` or `^`, then a
+// `]` first in the list taken as itself, and `[:class:]`, `[=c=]` and `[.c.]`
+// read whole. It is -1 when nothing closes it, and the `[` is then a
+// character of its own.
+func treeBracketEnd(lit string, open int) int {
+	j := open + 1
+	if j < len(lit) && (lit[j] == '!' || lit[j] == '^') {
+		j++
+	}
+	if j < len(lit) && lit[j] == ']' {
+		j++
+	}
+	for ; j < len(lit); j++ {
+		switch {
+		case lit[j] == ']':
+			return j
+		case lit[j] == '[' && j+1 < len(lit) && strings.IndexByte(":=.", lit[j+1]) >= 0:
+			if k := strings.Index(lit[j+2:], string(lit[j+1])+"]"); k >= 0 {
+				j += 2 + k + 1
+			}
+		}
+	}
+	return -1
 }

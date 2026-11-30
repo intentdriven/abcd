@@ -180,3 +180,86 @@ func TestGuardLeavesARecursiveDeleteToTheBundledDefaults(t *testing.T) {
 		t.Errorf("verdict %q under %q, want an allow", d.Verdict, d.EntryID)
 	}
 }
+
+// TestGuardReadsARecursiveDeleteWhereTheShellDoes pins the reading against
+// the shell's: a bracket expression, negated or naming a class, matches at
+// least what the shell's matches, and a `..` after a symbolic link is taken
+// from where the link leads, as the kernel takes it, not cut lexically.
+func TestGuardReadsARecursiveDeleteWhereTheShellDoes(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"internal/a", "internal/b", "internal/.h", "deep/x", "deep/src", "src"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(dir, "deep", "x"), filepath.Join(dir, "build")); err != nil {
+		t.Fatal(err)
+	}
+	in := func(p string) DeleteTarget { return treeAt(dir, filepath.Join(dir, p)) }
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][]DeleteTarget{
+		"rm -rf internal/[!.]*":       {in("internal/.h"), in("internal/a"), in("internal/b")},
+		"rm -rf internal/[^.]*":       {in("internal/.h"), in("internal/a"), in("internal/b")},
+		"rm -rf internal/[[:alpha:]]": {in("internal/a"), in("internal/b")},
+		"rm -rf internal/[]a]":        {in("internal/a"), in("internal/b")},
+		"rm -rf build/../src":         {treeAt(dir, filepath.Join(real, "deep", "src"))},
+		"rm -rf src/../internal":      {treeAt(dir, filepath.Join(real, "internal"))},
+	}
+	for line, want := range cases {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		if _, err := deleteRegistry(t, dir, p).Check(line); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		var asked []DeleteTarget
+		for _, a := range p.asked {
+			if a.Kind == DeleteTree {
+				asked = append(asked, a)
+			}
+		}
+		if !reflect.DeepEqual(asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, asked, want)
+		}
+	}
+}
+
+// TestGuardRefusesARecursiveDeleteAWrapperMoves: a wrapper that changes the
+// directory its command runs in (env -C, sudo -D or -i, unshare -w) leaves a
+// relative operand unfixed, as a cd before it does, and so does a wrapper the
+// reading cannot follow; an absolute operand is still read. A pattern the
+// shell may read with more than `*`, `?` and brackets is refused too.
+func TestGuardRefusesARecursiveDeleteAWrapperMoves(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"env -C /elsewhere rm -rf internal",
+		"env --chdir=/elsewhere rm -rf internal",
+		"sudo -D /elsewhere rm -rf internal",
+		"sudo -i rm -rf internal",
+		"unshare -w /elsewhere rm -rf internal",
+		"env -C /elsewhere find . -exec rm -rf {} +",
+		"rm -rf internal/^a",
+		"rm -rf internal/a*~b",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q", line, d.Verdict, d.EntryID, treeDeleteEntryID)
+		}
+	}
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	d, err := deleteRegistry(t, dir, p).Check("env -C /elsewhere rm -rf " + filepath.Join(dir, "internal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.EntryID == treeDeleteEntryID {
+		t.Errorf("an absolute operand under a wrapper's directory change is refused: %s", d.Message)
+	}
+}
