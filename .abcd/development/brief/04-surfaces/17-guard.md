@@ -1118,18 +1118,24 @@ An operand is proven as the path it names, a `..` taken from where a symbolic
 link before it leads and its case as the filesystem folds it, and a glob or a
 word a variable ends as every entry it can match there, each bracket expression
 any one character. Options a variable prints may recurse; an rm behind a
-program the reading does not take for a wrapper is read all the same; a find's
-leading options, every `-exec` clause it runs (each ending where find ends it)
-and the wrappers each runs rm under are read. A line
+program the reading does not take for a wrapper is read all the same; a find
+holding a recursive rm is read as an allowlist, each word placed by a table of
+GNU's, BSD's and bfs's leading options, primaries with the values each takes,
+operators, starting points (every bare word outside a clause, wherever it
+stands) and clause words, each clause ending the strictest way the three end it,
+and every clause, the wrappers each runs rm under and the strings each hands on
+are read. A line
 whose trees the reading cannot fix is refused: xargs supplying the operands or
 feeding a find, a find reading its starting points from a file or given a value
-glued after its leading `f`, an empty word as a path, an `-exec` rm operand
-other than `{}`, a clause holding a recursive rm that nothing ends or running
-another find's `-exec`, an option rm's or find's
+glued after its leading `f`, a word a find's table does not place or a clause
+word the finds end the clause at differently, an empty word as a path, an
+`-exec` rm operand other than `{}` or an rm a clause runs under xargs, a clause
+program no line fixes given a recursive option, a clause holding a recursive rm
+that nothing ends or running another find's `-exec`, an option rm's or find's
 reading does not know, another account's home, a pattern that steps out of a
 match with `..`, a word that may be a pattern beyond `*`, `?` and brackets, a
-find whose `-exec` runs a shell or `env -S` string holding a recursive rm, behind
-a wrapper or not, and a relative operand where a `cd`, `pushd` or `popd` anywhere on the
+find whose `-exec` hands a recursive rm on in a string (a shell's `-c`, whichever
+shell, or `env -S`), behind a wrapper or not, and a relative operand where a `cd`, `pushd` or `popd` anywhere on the
 line, a wrapper that changes or may change directory, or, for a shell string,
 the same of each command that runs it, leaves it unfixed. A tracked listing
 git writes that the proof cannot read refuses the tree. Two readings are narrower than the
