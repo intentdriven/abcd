@@ -460,7 +460,8 @@ lead:
 	for i < len(toks) {
 		t := toks[i]
 		switch {
-		case isUnknown(t):
+		case isUnknown(t) || t == "":
+			// An empty word is a starting point; treeOperand refuses it.
 			break lead
 		case t == "--":
 			i++
@@ -484,7 +485,7 @@ lead:
 			return nil, "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
 		case len(t) == 2 && t[0] == '-' && t[1] != '-':
 			return nil, "find's option " + t + " is one this reading does not know"
-		case t[0] == '-' && len(t) > 2 && t[1] != '-' && strings.Trim(t[1:], "HLPEXdsxf") == "":
+		case len(t) > 2 && t[0] == '-' && t[1] != '-' && strings.Trim(t[1:], "HLPEXdsxf") == "":
 			return nil, "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
 		default:
 			break lead
@@ -582,6 +583,9 @@ func rmLongOption(name string) string {
 // where it stands that it can match.
 func treeOperand(s segment, i int, dir, home string, moved string) ([]string, string) {
 	tok := s.tokens[i]
+	if tok == "" {
+		return nil, "an empty word names no path, which this reading does not prove"
+	}
 	if strings.HasPrefix(tok, "~") {
 		rest := tok[1:]
 		switch {

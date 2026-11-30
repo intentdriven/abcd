@@ -433,6 +433,11 @@ func TestGuardReadsAFindsStartsAndExecAsFindDoes(t *testing.T) {
 		`find . -exec rm -rf {}/../internal \;`:                          "{}/../internal",
 		`printf 'a\n' | xargs -I@ find ` + abs + `/@ -exec rm -rf {} +`:  "xargs",
 		"find -files0-from list -exec rm -rf {} +":                       "-files0-from",
+		`find "" -exec rm -rf {} +`:                                      "empty word",
+		`find -s "" -exec rm -rf {} +`:                                   "empty word",
+		`find -- "" -exec rm -rf {} +`:                                   "empty word",
+		`find internal "" -exec rm -rf {} +`:                             "empty word",
+		`rm -rf ""`:                                                      "empty word",
 	} {
 		p := &recordingProver{proof: DeleteProof{Safe: true}}
 		d, err := deleteRegistry(t, dir, p).Check(line)
