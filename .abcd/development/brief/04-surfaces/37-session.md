@@ -264,6 +264,8 @@ text is put on the page as text, never as markup.
 `0` done; `1` a failure after the relay started, when no app is recorded (stopped, the hour ran out, GitHub's conversion failed three times, or the app came back owned by another account than the organisation), or while the page or the blueprint was being
 written; `2` refused, with nothing
 started or written, but for the live brief session question a person at a terminal answers first, whose answer is kept, and a blueprint that cannot be written once the app is recorded, which exits 2 with the app and the answer kept.
+`130` Ctrl-C at the live brief session question at a terminal, which keeps
+the answers given.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
 
