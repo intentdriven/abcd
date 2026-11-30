@@ -24,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/localtier"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // StaleWindow bounds ownership through the reflog or a recorded creation: such
@@ -277,6 +278,15 @@ type owedReader struct {
 	// queueCut is a queue read, the rules or the armed set, the check's
 	// deadline ended: a behind pull request then owes nothing on its account.
 	queueCut bool
+	// defHead is the default branch's head as the forge answers it, read at
+	// most once a check and only when a behind pull request shares commits
+	// with an armed one against the default branch as last fetched; defHeadWhy
+	// is why it cannot stand for the default branch ("" when it can).
+	// defHeadCut is that read the check's deadline ended.
+	defHeadRead bool
+	defHead     string
+	defHeadWhy  string
+	defHeadCut  bool
 
 	// me is the stopping session (ReadOptions.SessionID), and the rest of
 	// this block what holders.go reads to tell its work from another live
@@ -1145,8 +1155,8 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 		switch strings.ToUpper(p.MergeStateStatus) {
 		case "BEHIND":
 			reason := fmt.Sprintf("pull request #%d (%s) is behind its base: merge it in", p.Number, name)
-			switch r.queueKeepsCurrent(p) {
-			case queueArmed, queueCutShort:
+			switch r.queueKeepsCurrent(p, head) {
+			case queueArmed, queueCutShort, queueStacked:
 				return
 			case queueUnarmed:
 				reason = fmt.Sprintf("pull request #%d (%s) is behind its base, which a merge queue guards, and auto-merge is not armed: arm it", p.Number, name)
@@ -1182,6 +1192,12 @@ const (
 	// queueCutShort: a queue read the check's deadline ended cannot say, so
 	// it owes nothing, and the reading is marked cut short.
 	queueCutShort
+	// queueStacked: nobody armed it, but its branch carries commits of
+	// another queued or armed pull request that are not on the default
+	// branch, so land refuses to arm it (iss-2611262226253325): it is
+	// waiting on that base, named in a note, and owed nothing on its
+	// account.
+	queueStacked
 )
 
 // queueKeepsCurrent decides a behind pull request in a repository whose
@@ -1195,10 +1211,13 @@ const (
 // fails, is late or cannot be read named in a note; a queued listing that
 // fails leaves the pull request unarmed, so it stays owed. Either read the
 // check's own deadline ended owes nothing (queueCutShort), as the receipt
-// and ancestry reads do, and marks the reading cut short. A stacked base never
+// and ancestry reads do, and marks the reading cut short. One nobody armed
+// whose branch, at head, carries commits of another armed or queued pull
+// request that are not on the default branch is the one land refuses to arm
+// (stackedOnArmed): it waits on that base (queueStacked). A stacked base never
 // reaches here: stacked judges it, and a conflict and failing checks are owed
 // apart from it.
-func (r *owedReader) queueKeepsCurrent(p pullRequest) queueStanding {
+func (r *owedReader) queueKeepsCurrent(p pullRequest, head string) queueStanding {
 	if p.IsDraft || r.defName == "" || p.BaseRefName != r.defName || r.forge == nil {
 		return queueNone
 	}
@@ -1241,7 +1260,159 @@ func (r *owedReader) queueKeepsCurrent(p pullRequest) queueStanding {
 	if r.armedInto.armed[p.Number] {
 		return queueArmed
 	}
-	return queueUnarmed
+	return r.stackedOnArmed(p, head)
+}
+
+// stackedOnArmed applies land's stacked check (landing.SharesCommitsContext,
+// the one land asks before it arms) to a behind pull request nobody armed:
+// one whose branch shares a commit not on the default branch with another
+// armed or queued pull request is waiting on that base (queueStacked), said
+// in a note, since land refuses to arm it until the base merges. land judges
+// the share against the default branch as just fetched, and nothing fetches
+// here, so a share found against the default branch as last fetched is
+// checked against the forge's head of it (defaultHeadNow): the same head, it
+// stands; a later one this checkout holds, it is judged again against that.
+// A forge head this checkout does not hold, or not read, a base head the
+// forge did not name as a commit or this checkout does not hold, a share git
+// cannot read, or no default branch read proves nothing, so the pull request
+// stays owed its arming as before (queueUnarmed), said in a note; a read the
+// check's deadline ended owes nothing and marks the reading cut short
+// (queueCutShort), as the other queue reads do.
+func (r *owedReader) stackedOnArmed(p pullRequest, head string) queueStanding {
+	if r.defTip == "" || len(r.armedInto.order) == 0 {
+		return queueUnarmed
+	}
+	if gitutil.IsFullSHA(p.HeadRefOid) && r.holds(p.HeadRefOid) {
+		head = p.HeadRefOid
+	}
+	if head == "" {
+		return queueUnarmed
+	}
+	name := termsafe.Sanitize(p.HeadRefName)
+	unarmed := func(unread []string) queueStanding {
+		if len(unread) > 0 {
+			r.note("whether pull request #%d (%s) carries commits of another armed or queued pull request was not read (%s), so it is owed its arming as before",
+				p.Number, name, strings.Join(unread, "; "))
+		}
+		return queueUnarmed
+	}
+	var others []int
+	for _, n := range r.armedInto.order {
+		if n != p.Number {
+			others = append(others, n)
+		}
+	}
+	on, unread, cut := r.sharedWith(others, head, r.defTip)
+	if cut {
+		return queueCutShort
+	}
+	if len(on) == 0 {
+		return unarmed(unread)
+	}
+	tip, why := r.defaultHeadNow()
+	switch {
+	case why == "" && tip != r.defTip:
+		// The forge's default branch has moved on since the last fetch:
+		// judged again against it, as land judges after its fetch.
+		var again []string
+		on, again, cut = r.sharedWith(on, head, tip)
+		if cut {
+			return queueCutShort
+		}
+		unread = append(unread, again...)
+	case r.defHeadCut:
+		return queueCutShort
+	case why != "":
+		return unarmed(append(unread, why))
+	}
+	if len(on) == 0 {
+		return unarmed(unread)
+	}
+	named := make([]string, 0, len(on))
+	for _, n := range on {
+		named = append(named, r.armedNamed(n))
+	}
+	r.note("pull request #%d (%s) is waiting on its base: its branch carries commits of %s not on %s, so land arms it only once that base merges, or once it is rebased onto %s without them",
+		p.Number, name, strings.Join(named, ", "), r.defName, r.defName)
+	return queueStacked
+}
+
+// sharedWith is which of the armed or queued pull requests nums share a
+// commit with head that is not on tracking, and what could not be read of
+// the rest; cut when the check's deadline ended a read, the reading then
+// marked cut short.
+func (r *owedReader) sharedWith(nums []int, head, tracking string) (on []int, unread []string, cut bool) {
+	for _, n := range nums {
+		other := r.armedInto.heads[n]
+		if other == "" {
+			unread = append(unread, fmt.Sprintf("#%d's head, which the forge did not name as a commit", n))
+			continue
+		}
+		if !r.holds(other) {
+			if r.cutShort(true) {
+				return nil, nil, true
+			}
+			unread = append(unread, fmt.Sprintf("#%d's head %s, which this checkout does not hold", n, other[:12]))
+			continue
+		}
+		shared, err := landing.SharesCommitsContext(r.ctx, r.root, tracking, other, head)
+		if err != nil {
+			if r.cutShort(true) {
+				return nil, nil, true
+			}
+			unread = append(unread, fmt.Sprintf("what it shares with #%d (%s)", n, termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 160)))
+			continue
+		}
+		if shared {
+			on = append(on, n)
+		}
+	}
+	return on, unread, false
+}
+
+// defaultHeadNow is the default branch's head as the forge answers it,
+// read once a check under RulesetDeadline (readDefaultHead), and why it
+// cannot stand for the default branch here instead: not read, or a commit
+// this checkout does not hold. A read the check's deadline ended marks the
+// reading cut short (defHeadCut).
+func (r *owedReader) defaultHeadNow() (string, string) {
+	if !r.defHeadRead {
+		r.defHeadRead = true
+		head, why := readDefaultHead(r.ctx, r.forge, r.root, r.defName, r.rulesDeadline)
+		r.defHeadCut = r.cutShort(why != "")
+		switch {
+		case why != "":
+			r.defHeadWhy = "the forge's head of " + r.defName + " was not read: " + why
+		case head != r.defTip && !r.holds(head):
+			r.defHeadWhy = fmt.Sprintf("the forge's %s is at %s, which this checkout does not hold, so what %s holds now was not read", r.defName, head[:12], r.defName)
+		}
+		r.defHead = head
+	}
+	return r.defHead, r.defHeadWhy
+}
+
+// holds reports whether the checkout holds the commit sha, under the check's
+// ctx.
+func (r *owedReader) holds(sha string) bool {
+	_, err := r.git("cat-file", "-e", sha+"^{commit}")
+	return err == nil
+}
+
+// armedNamed names armed or queued pull request n as a note says it: its
+// number, its branch and whether it is queued or armed.
+func (r *owedReader) armedNamed(n int) string {
+	ref := strings.TrimSpace(termsafe.Sanitize(r.armedInto.names[n]))
+	if rs := []rune(ref); len(rs) > 80 {
+		ref = string(rs[:80])
+	}
+	if ref == "" {
+		ref = "an unnamed branch"
+	}
+	state := "armed"
+	if r.armedInto.inQueue[n] {
+		state = "in the merge queue"
+	}
+	return fmt.Sprintf("#%d (%s, %s)", n, ref, state)
 }
 
 // stacked applies the clearing rule (dcn-2610180936571036,
