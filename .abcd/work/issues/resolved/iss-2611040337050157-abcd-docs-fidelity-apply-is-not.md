@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/docfidelity"
 remedy: "Skip a sentence whose replacement already stands on that line and a flag already recorded for that commit and sentence; a test applies twice and asserts one result."
-resolution: "Apply now reads an edit as applied when the chapter carries its replacement with no instance of the sentence outside it, skips a flag the ledger already holds for the same chapter, sentence and commit, and writes nothing when nothing is left; TestApplyTwiceAppliesOnce applies twice and asserts one replacement and one flag."
+resolution: "Apply and the gate now read an edit as applied by one rule: the chapter carries its replacement and no instance of the sentence stands outside it. Apply passes such an edit over, records a flag for every edit it writes, keyed on chapter, sentence, replacement and commit, and writes nothing when nothing is left; the gate lets an applied, flagged edit proceed, a replacement that begins with its sentence included. TestApplyTwiceAppliesOnce, TestApplyFlagsEveryEditItWrites, TestTheGateReadsAnAppliedPrefixReplacementAsApplied and TestApplyRefusesASentenceStandingOutsideItsReplacement cover it."
 impact: fix
 ---
 
