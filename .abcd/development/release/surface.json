@@ -2656,7 +2656,7 @@
     {
       "path": "abcd implement load",
       "hidden": false,
-      "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.",
+      "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
       "flags": [
         {
           "name": "narrow",

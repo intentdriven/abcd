@@ -3509,7 +3509,7 @@ abcd implement leave --session s-example
 
 #### `abcd implement load`
 
-Check the load before abcd's tests start, or wait for capacity: Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.
+Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.
 
 **Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
 
@@ -3521,8 +3521,8 @@ one-minute load, and never more than one core. A lifetime CPU share of at least 
 of it makes a stray, so forty busy loops on 16 cores, each at 0.4 of a core, are all
 strays, as one loop at a full core of an idle machine is. Your programs and other
 accounts' are judged alike. `make preflight` runs it first, and the eval harness runs
-it once at its start; it never runs once per test package. Without --wait it never
-refuses, never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped
+it once at its start; it never runs once per test package. Without --wait or
+--race-gate it never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped
 (in CI, where the line says why) and unchecked (a platform other than macOS and
 Linux, or a read that failed).
 
@@ -3731,13 +3731,14 @@ and exits between two looks is never seen, so a tree of short children (git)
 reads low, and counts as working: neither the notice nor the mark calls it
 quiet; a waiter's own reads of the table and its renewals' git and gh in the
 tree are not counted. A
-symlinked ~/.abcd.noindex is refused. On a CI runner it opens at once.
+symlinked ~/.abcd.noindex, or a home inside a git working tree that is not
+your account's own, is refused. On a CI runner it opens at once.
 
 While it waits, and while its command runs, in a checkout, the waiter keeps
 your own reservations from lapsing: at once and then every five minutes it
 renews each of your live
 reservations that is half through its lease and whose latest commit this copy
-pushed, for its own term or
+pushed (never a release reservation, which its cut keeps), for its own term or
 two hours, whichever is longer, and says each renewal on standard error. Your
 own reservations it only renews: it reserves nothing new, takes nothing over and
 revives none that has lapsed, so a lease shorter than ten minutes can still lapse between two rounds;

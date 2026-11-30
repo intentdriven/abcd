@@ -160,8 +160,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"of it makes a stray, so forty busy loops on 16 cores, each at 0.4 of a core, are all\n" +
 			"strays, as one loop at a full core of an idle machine is. Your programs and other\n" +
 			"accounts' are judged alike. `make preflight` runs it first, and the eval harness runs\n" +
-			"it once at its start; it never runs once per test package. Without --wait it never\n" +
-			"refuses, never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped\n" +
+			"it once at its start; it never runs once per test package. Without --wait or\n" +
+			"--race-gate it never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped\n" +
 			"(in CI, where the line says why) and unchecked (a platform other than macOS and\n" +
 			"Linux, or a read that failed).\n\n" +
 			"Your own strays are named with their pid, process group, age and CPU share, with\n" +
@@ -360,12 +360,13 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"reads low, and counts as working: neither the notice nor the mark calls it\n" +
 			"quiet; a waiter's own reads of the table and its renewals' git and gh in the\n" +
 			"tree are not counted. A\n" +
-			"symlinked " + abcdhome.Display() + " is refused. On a CI runner it opens at once.\n\n" +
+			"symlinked " + abcdhome.Display() + ", or a home inside a git working tree that is not\n" +
+			"your account's own, is refused. On a CI runner it opens at once.\n\n" +
 			"While it waits, and while its command runs, in a checkout, the waiter keeps\n" +
 			"your own reservations from lapsing: at once and then every five minutes it\n" +
 			"renews each of your live\n" +
 			"reservations that is half through its lease and whose latest commit this copy\n" +
-			"pushed, for its own term or\n" +
+			"pushed (never a release reservation, which its cut keeps), for its own term or\n" +
 			"two hours, whichever is longer, and says each renewal on standard error. Your\n" +
 			"own reservations it only renews: it reserves nothing new, takes nothing over and\n" +
 			"revives none that has lapsed, so a lease shorter than ten minutes can still lapse between two rounds;\n" +
