@@ -91,6 +91,16 @@ func readFlags(root string) ([]Flag, error) {
 // the flag ledger are read and written inside an os.Root on root, so a
 // directory on the way that links out of the repository is an error, not a
 // file read or written elsewhere.
+//
+// Apply is idempotent (iss-2611040337050157): an edit the chapter already
+// carries (carriesEdit, the rule the gate's applied reads by too) is not
+// written again, and a flag the ledger already holds for the same chapter,
+// sentence, replacement and commit is not recorded twice. A replacement that
+// begins with its sentence still carries that sentence once applied, so
+// without the first rule a second run doubles the clause. The replacement is
+// part of a flag's identity, so every edit Apply writes has a flag naming it,
+// a second, different edit to the same sentence included. An apply with
+// nothing left writes nothing, and the flags it returns are the ones it added.
 func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
@@ -98,6 +108,7 @@ func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, erro
 	}
 	defer r.Close()
 	next := map[string]string{}
+	changed := map[string]bool{}
 	edits = append([]Edit(nil), edits...)
 	for i := range edits {
 		name, err := chapterFile(edits[i].Chapter)
@@ -122,6 +133,10 @@ func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, erro
 				return nil, fmt.Errorf("reading %s/%s: %w", ChaptersDir, e.Chapter, err)
 			}
 			text = string(data)
+			next[e.Chapter] = text
+		}
+		if carriesEdit(text, e.Sentence, e.Replacement) {
+			continue
 		}
 		switch n := strings.Count(text, e.Sentence); n {
 		case 1:
@@ -131,29 +146,85 @@ func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, erro
 			return nil, fmt.Errorf("%s carries the sentence %q %d times, so which one is false is not known", e.Chapter, e.Sentence, n)
 		}
 		next[e.Chapter] = strings.Replace(text, e.Sentence, e.Replacement, 1)
+		changed[e.Chapter] = true
 	}
 	existing, err := readFlags(root)
 	if err != nil {
 		return nil, err
 	}
+	type flagKey struct{ chapter, sentence, replacement, commit string }
+	held := map[flagKey]bool{}
+	for _, f := range existing {
+		held[flagKey{f.Chapter, f.Sentence, f.Replacement, f.Commit}] = true
+	}
 	var added []Flag
 	for _, e := range edits {
+		k := flagKey{e.Chapter, e.Sentence, e.Replacement, commit}
+		if held[k] {
+			continue
+		}
+		held[k] = true
 		added = append(added, Flag{Chapter: e.Chapter, Sentence: e.Sentence, Replacement: e.Replacement,
 			Evidence: e.Evidence, Commit: commit, Applied: at.UTC().Format(time.RFC3339)})
+	}
+	if len(changed) == 0 && len(added) == 0 {
+		return nil, nil
 	}
 	data, err := json.MarshalIndent(flagFile{SchemaVersion: 1, Flags: append(existing, added...)}, "", "  ")
 	if err != nil {
 		return nil, err
 	}
-	for chapter, text := range next {
-		if err := fsutil.WriteFileAtomicPreserveModeInRoot(r, ChaptersDir+"/"+chapter, []byte(text)); err != nil {
+	for chapter := range changed {
+		if err := fsutil.WriteFileAtomicPreserveModeInRoot(r, ChaptersDir+"/"+chapter, []byte(next[chapter])); err != nil {
 			return nil, err
 		}
 	}
-	if err := fsutil.WriteFileAtomicInRoot(r, FlagsPath, append(data, '\n'), 0o644); err != nil {
-		return nil, err
+	if len(added) > 0 {
+		if err := fsutil.WriteFileAtomicInRoot(r, FlagsPath, append(data, '\n'), 0o644); err != nil {
+			return nil, err
+		}
 	}
 	return added, nil
+}
+
+// carriesEdit reports whether a chapter's text carries an edit already: the
+// replacement stands in it, and every instance of the sentence lies inside an
+// instance of the replacement. A sentence standing outside every replacement
+// is still to be replaced (or is ambiguous, which Apply's count refuses). It
+// is the one rule both Apply's skip and the gate's applied read, so the gate
+// never points at an apply that has nothing left to do.
+func carriesEdit(text, sentence, replacement string) bool {
+	spans := occurrences(text, replacement)
+	if len(spans) == 0 {
+		return false
+	}
+	for _, at := range occurrences(text, sentence) {
+		inside := false
+		for _, r := range spans {
+			if at >= r && at+len(sentence) <= r+len(replacement) {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			return false
+		}
+	}
+	return true
+}
+
+// occurrences returns the offset of every instance of sub in text, overlapping
+// instances included.
+func occurrences(text, sub string) []int {
+	var at []int
+	for i := 0; ; {
+		j := strings.Index(text[i:], sub)
+		if j < 0 {
+			return at
+		}
+		at = append(at, i+j)
+		i += j + 1
+	}
 }
 
 // Request is what an unattended routine hands the delegated reviewer, the way
