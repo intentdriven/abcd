@@ -222,7 +222,12 @@ func TestTheHookReadsRunNoGitOnASpentDeadline(t *testing.T) {
 			return err
 		},
 		"MergeDriverOverridesContext": func() error { _, err := gitutil.MergeDriverOverridesContext(ctx, root); return err },
-		"RunCappedContext":            func() error { _, err := gitutil.RunCappedContext(ctx, root, 1<<10, "rev-parse", "HEAD"); return err },
+		"StatusContext": func() error {
+			_, err := gitutil.StatusContext(ctx, root, 1<<10, gitutil.StatusOptions{Ignored: true})
+			return err
+		},
+		"RunLimitedContext": func() error { _, err := gitutil.RunLimitedContext(ctx, root, 1<<10, "rev-parse", "HEAD"); return err },
+		"RunCappedContext":  func() error { _, err := gitutil.RunCappedContext(ctx, root, 1<<10, "rev-parse", "HEAD"); return err },
 		"RunCappedExitOneContext": func() error {
 			_, _, err := gitutil.RunCappedExitOneContext(ctx, root, 1<<10, "rev-parse", "HEAD")
 			return err

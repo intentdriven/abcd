@@ -603,6 +603,9 @@ func (r Registry) check(command string) (Decision, error) {
 	if sig, ok := r.deleteSignal(v); ok {
 		v.signals = append(v.signals, sig)
 	}
+	if sig, ok := r.treeDeleteSignal(v); ok {
+		v.signals = append(v.signals, sig)
+	}
 	if sig, ok := r.allowStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}

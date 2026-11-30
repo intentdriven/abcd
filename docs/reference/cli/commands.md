@@ -2515,8 +2515,9 @@ Allows one exact command line through the shell guard's hook, once, within
 ten minutes: the person's way past a branch delete or a worktree removal the
 guard could not prove safe (merged, with no open pull request, in no
 worktree, held by no reservation, and for a worktree clean and in use by
-nothing). It lets past nothing else: a line any other hazard blocks stays
-blocked.
+nothing), or a recursive rm of tracked paths it could not prove hold nothing
+uncommitted. It lets past nothing else: a line any other hazard blocks
+stays blocked.
 
 The allow is the person's own act. The guard refuses this verb when an
 agent runs it, and refuses a shell write into the store, so run it yourself

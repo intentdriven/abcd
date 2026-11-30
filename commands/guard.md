@@ -819,6 +819,92 @@ the proof and keeps its warning. The refusal names the check that failed and
 what settles it: merge the branch, close the pull request, fetch, or remove the
 worktree first.
 
+### Recursive deletes of tracked paths
+
+A recursive `rm` of paths git tracks gets the same proof (iss-2611281623098395):
+`rm` with `-r`, `-R` or `--recursive` (or a prefix of it), alone or among other
+letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run directly,
+behind a launcher or in a `-c` string, and a `find` whose `-exec`, `-execdir`,
+`-ok` or `-okdir` runs one. In a repository, `check` and `hook` refuse each
+tree it removes that they cannot prove safe (`rm-tracked-unproven`), and the
+person's `allow` below lets one such line through as it does a branch delete. No
+remote or forge is asked. A tree is safe when:
+
+- **Nothing stands there**, or it is **in no checkout**, or it **holds nothing
+  git tracks**: build output, the scratch and local tiers, an untracked or
+  ignored directory. Deleting those is not this proof's concern.
+- **For a tree holding a tracked path, git lists nothing under it that is not
+  committed**: no edit, no staged change, no untracked file and no ignored file.
+  So `rm -rf .abcd` is refused while the local tier stands under it, and a
+  tracked directory holding ignored output is refused until that output goes by
+  its own path. A tree is also refused while it holds a tracked file git is
+  told not to look at (skip-worktree or assume-unchanged), whose edits git does
+  not list. Where the filesystem folds case, the tree is read whatever case the
+  operand spells it in.
+
+A tree in git's own store (`.git`, or anything under it) is never safe, nor is
+one that holds a working tree: the checkout the command runs in or the one the
+tree is in (`rm -rf ..` from the repository root), a linked worktree, which
+`git worktree remove` removes under the proof above, or a working tree of
+another repository git records in it (a submodule or an added embedded
+repository) that is checked out, whose own changes git does not read from the
+outer checkout.
+
+Each operand is proven as the absolute path it names, `~/` read as the home
+folder, and a `..` is taken from where a symbolic link before it leads, as the
+kernel walks the path. A glob, or a word whose end a variable prints
+(`build/$name`), is proven as every entry where it stands that it can match,
+the unfixed part matching anything and each bracket expression (`[!.]`,
+`[[:alpha:]]`) any one character; that is the shell's expansion or more, up to
+4096 matches for one pattern. An operand a
+variable or substitution opens (`"$tmp"`, `"$HOME/x"`) is not read, since
+nothing on the line says where it points; the `rm-unguarded-variable-path`
+entry below already refuses its empty-value shape. Options a variable or
+substitution prints (`rm $FLAGS x`, `rm -r$(…) x`) may recurse, so the rm's
+other operands are proven. An rm behind a program the reading does not take
+for a wrapper (`caffeinate`, `gtimeout`, `arch`) is read all the same; only a
+program that takes `rm` as a word of its own (`git rm`, `echo`, `grep`) is
+passed over. A find holding a recursive rm is read as an allowlist: every word
+must be placed by its table, or the line is refused naming the word. A word is
+a leading option (GNU's `-H`, `-L`, `-P`, `-O<n>`, `-D`; BSD's `-E`, `-X`,
+`-d`, `-s`, `-x`, and `-f`, alone or ending a cluster such as `-xf`, which
+names the next word a starting point, a word opening `-f` after them refused
+as BSD's `-f` with a starting point glued on; bfs's `-j<n>` and `-S`), a
+primary read with exactly the values it takes (`-fprintf` takes two; `-depth`
+and bfs's `-exit` take a number after them, `-exit` one of nine digits at most),
+an operator, a starting point
+(every bare word outside a clause, wherever it stands, `-` and a `)` no `(`
+opened among them, and a `,` before the expression), or a word of an `-exec`, `-execdir`, `-ok` or
+`-okdir` clause. Each clause ends the strictest way GNU find, BSD find and bfs
+end it: an `-exec` or `-execdir` at `;` or at a `+` straight after `{}`, an
+`-ok` or `-okdir` at `;` alone. Every clause is judged, its rm read under the
+wrappers it runs under, and a string any program but rm and those that take rm
+as a word of their own is handed (a shell's `-c`, whichever shell, or `env -S`
+in any spelling) is read for a recursive rm.
+A line whose trees the reading cannot fix is refused: operands `xargs`
+supplies or that feed a find, a find reading its starting points from a file
+(`-files0-from`), a value glued after the `f` of a find's leading options
+(`-f<path>`, `-xf<path>`), a word a find's table does not place where the find
+holds a clause, a word in a clause opening with `;`, or with `+` straight after
+`{}`, that is not the one ending it, a word no line fixes or an unquoted pattern in a
+clause a later clause or rm follows, since it may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
+rm a clause runs under xargs, a program no line fixes given a recursive option
+in a clause, a clause holding a recursive rm that nothing ends, a clause running
+another find's `-exec`, an option rm's reading does not know,
+another account's
+`~user`, a pattern that steps out of a match with `..` (`*/../src`), a word
+that may be a pattern this reading does not match (zsh's `^`, `#` and `a~b`, a
+qualifier's or extglob's parentheses, `|`) where it is globbed or nothing
+stands at it as written, a find whose `-exec` hands a recursive rm on in a
+string, directly or behind a wrapper, or runs rm under a wrapper that changes directory or that the
+reading cannot follow, and a relative operand where the directory may have
+moved: a `cd`, `pushd` or `popd` anywhere on the line, before or after the rm,
+a wrapper before it that changes directory (`env -C`, `sudo -D` or `-i`,
+`unshare -w`) or that the reading cannot follow, and, for a shell string
+(`sh -c '…'`), the same of each command that runs the string, or a find's
+`-execdir`. The refusal names what moved it. A script the line runs is not
+read for a recursive `rm`; the registry's own rm entries still read it.
+
 ### `allow` — the person's one-shot way past
 
 When the person decides a refused delete is safe anyway, they run, themselves,

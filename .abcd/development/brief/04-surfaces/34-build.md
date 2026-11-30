@@ -1313,7 +1313,14 @@ mode is `auto`, back at `validate`, and a sync.
 6. It fetches the default branch and waits, exiting 3, until the pushed head
    is an ancestor of it, read by the parents the commits store; only then does it remove the lane's worktree (never
    forced) and delete the lane's branch at a tip the same check proves landed,
-   and the lane is done. The wait names the forge's verdict, and `UNKNOWN`, a
+   and the lane is done. The removal is held to a dry run the loop draws itself,
+   since an unattended drive has nobody to run one (iss-2611281623098395): the
+   worktree git lists at the lane's path, its branch and HEAD, and each path in
+   it no commit holds with what stands there, drawn before anything of the lane
+   is removed and again immediately before git removes it. Only an unchanged row
+   is removed, and the paths it listed are named in the run's record; a changed
+   or unreadable one keeps the worktree and branch, the lane done all the same,
+   and the record says why. The wait names the forge's verdict, and `UNKNOWN`, a
    verdict the forge computes lazily and has not computed yet, keeps it
    waiting. A pull request closed without merging, or merged in a way that
    rewrote the head, is refused and nothing is cleaned up, and so is an open

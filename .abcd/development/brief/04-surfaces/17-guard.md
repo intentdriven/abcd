@@ -1104,6 +1104,47 @@ whose targets the guard cannot read. The refusal names the check that failed
 and what settles it, and the `SHELL` listing carries the same words as one rule
 beside the entries'.
 
+A recursive `rm` of tracked paths, or a `find` whose `-exec` runs one, gets the
+same proof under its own refusal (iss-2611281623098395), and asks nothing of a
+remote: each tree it removes is safe when nothing stands there, when it is in no
+checkout, or when it holds nothing git tracks (build output, the scratch and
+local tiers), and otherwise only when git lists nothing under it that is not
+committed, ignored files included, and nothing under it is a tracked file git
+is told not to look at (skip-worktree or assume-unchanged). A tree in git's own
+store is never safe, nor is one holding a working tree of the repository the
+command runs in or of the one the tree is in, or a checked-out working tree of
+another repository git records in it (a submodule or an embedded repository).
+An operand is proven as the path it names, a `..` taken from where a symbolic
+link before it leads and its case as the filesystem folds it, and a glob or a
+word a variable ends as every entry it can match there, each bracket expression
+any one character. Options a variable prints may recurse; an rm behind a
+program the reading does not take for a wrapper is read all the same; a find
+holding a recursive rm is read as an allowlist, each word placed by a table of
+GNU's, BSD's and bfs's leading options, primaries with the values each takes,
+operators, starting points (every bare word outside a clause, wherever it
+stands, and a `,` before the expression) and clause words, each clause ending the strictest way the three end it,
+and every clause, the wrappers each runs rm under and the strings each hands on
+are read. A line
+whose trees the reading cannot fix is refused: xargs supplying the operands or
+feeding a find, a find reading its starting points from a file or given a value
+glued after its leading `f`, a word a find's table does not place where the
+find holds a clause, a clause word the finds end the clause at differently or
+one no line fixes or an unquoted pattern that a later clause or rm follows, an empty word as a path, an
+`-exec` rm operand other than `{}` or an rm a clause runs under xargs, a clause
+program no line fixes given a recursive option, a clause holding a recursive rm
+that nothing ends or running another find's `-exec`, an option rm's or find's
+reading does not know, another account's home, a pattern that steps out of a
+match with `..`, a word that may be a pattern beyond `*`, `?` and brackets, a
+find whose `-exec` hands a recursive rm on in a string (a shell's `-c`, whichever
+shell, or `env -S`), behind a wrapper or not, and a relative operand where a `cd`, `pushd` or `popd` anywhere on the
+line, a wrapper that changes or may change directory, or, for a shell string,
+the same of each command that runs it, leaves it unfixed. A tracked listing
+git writes that the proof cannot read refuses the tree. Two readings are narrower than the
+git deletes', for the false positives a recursive delete meets far more often:
+an operand a variable or substitution opens is not read (the registry's
+unguarded-variable entry already refuses its empty-value shape), and a script
+the line runs is not read for one; a `-c` string is.
+
 The person's way past is theirs alone: a one-shot allow of the one exact line,
 recorded in their home folder, read only as their own (the rule the rules
 loader applies to the machine's rules file), used once within ten minutes by
