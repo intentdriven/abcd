@@ -7905,7 +7905,7 @@ abcd statusline < payload.json
 
 ### `abcd sweep`
 
-List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses --apply with no dry run.
+List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.
 
 **Usage:** `abcd sweep [flags]`
 

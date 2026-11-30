@@ -444,7 +444,7 @@ var sentences = map[string]string{
 		"Writes that profile once, a copy of abcd, a ledger entry; refuses off a terminal.",
 
 	"abcd sweep": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: " +
-		"Writes only the fetch bare; refuses --apply with no dry run.",
+		"Writes a fetch and receipt bare; refuses --apply with no dry run.",
 
 	"abcd landings": "List how each change landed on the default branch and what admitted it: " +
 		"Writes only its forge cache in the local tier; refuses no default branch or no range.",

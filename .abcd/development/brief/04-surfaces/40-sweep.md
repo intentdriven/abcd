@@ -17,6 +17,11 @@ checkout's HEAD. The applying form fetches, judges every half as the bare form
 does, and hands that judgement to the gate before it acts: with no receipt of
 that call from within the last 30 minutes, or one whose items differ, it
 refuses under `dry-run/required` and acts on nothing. It consumes the receipt.
+Admitted, each half acts only on the items the bare form showed, judged the
+same way, and keeps any other with a reason naming the dry run: an item that
+becomes one to act on while the run goes, a worktree's branch its removal
+frees among them, waits for the next bare form. A half that cannot be judged
+holds the whole applying form to nothing.
 The sweep abcd runs on its own after a landing or a drain is not held to it,
 since no person reads a dry run there.
 

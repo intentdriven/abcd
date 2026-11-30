@@ -1902,7 +1902,9 @@ worktree again and refuses with `dry-run/required` (exit 2, nothing archived
 or removed) when no dry run of that call is on record, when it is older than
 30 minutes, or when what it would reclaim differs from what the dry run
 listed, naming which; it consumes the receipt, so the next prune needs a dry
-run of its own. `--json` is not part of the call. `--json` gives `lane`, `dry_run`, `rows` (each with `name`,
+run of its own. `--json` is not part of the call. Admitted, it reclaims only
+the worktrees the dry run listed: one that becomes reclaimable while it runs is
+kept, its reason naming the dry run. `--json` gives `lane`, `dry_run`, `rows` (each with `name`,
 `branch`, `path`, `where`, `outcome`, `reason`, `notes`, `archive` and
 `dossier`), `forge_note` and `cache_trim`.
 

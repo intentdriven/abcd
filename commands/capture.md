@@ -955,7 +955,9 @@ running `--apply`. `--apply` reads the records again and refuses with
 `dry-run/required` (exit 2, nothing written) when no report of that call is on
 record, when it is older than 30 minutes, or when HEAD or any of those records
 changed since it ran, naming which; it consumes the receipt, so the next
-`--apply` needs a report of its own. `--json` is not part of the call.
+`--apply` needs a report of its own. `--json` is not part of the call. Admitted,
+it rewrites only what the report showed: a record whose rewrite the report did
+not show, or showed otherwise, is left as it is and named in `notes`.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

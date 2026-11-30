@@ -1,6 +1,6 @@
 ---
 name: sweep
-description: "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses --apply with no dry run."
+description: "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run."
 argument-hint: "[--apply]"
 block: people
 ---
@@ -35,7 +35,12 @@ acted on) when no bare sweep of that call is on record, when it is older than
 30 minutes, or when what it would act on differs from what the bare sweep
 listed (an item joined or left the set, a branch's tip moved on origin, HEAD
 moved), naming which. It consumes the receipt, so the next `--apply` needs a
-bare sweep of its own. `--json` is not part of the call.
+bare sweep of its own. `--json` is not part of the call. Admitted, it acts only
+on what the bare sweep showed: an item that becomes one to act on while it
+runs, a worktree's branch freed by that worktree's removal among them, is kept
+with a reason saying the dry run did not show it, for the next bare sweep to
+list. If any half of the sweep cannot be judged, `--apply` acts on nothing and
+says why.
 
 ## What it lists
 
