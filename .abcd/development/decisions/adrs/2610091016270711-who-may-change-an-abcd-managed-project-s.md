@@ -30,11 +30,11 @@ Requirements the product thinker set on 2026-10-09, which any decision here must
 - A build for a signed-in person spends that person's own GitHub allowance, never the site's.
 - A shared cache is wanted where it is possible: a page built from a public repository can be served to everyone, but one built from a private repository with one person's sign-in may be served only to people that repository also admits, so a private cache entry is keyed to access, never shared beyond it.
 
-On 2026-10-14 the product thinker narrowed these requirements for the first release, verbatim: "for now, public projects only in abcd, but private ones must be an option later". The private-repository requirements above stand for the later intent that adds private repositories; the decision here must leave room for them.
+On 2026-10-14 the product thinker narrowed these requirements for the first release: for now abcd handles public projects only, but private ones must become an option later. The private-repository requirements above stand for the later intent that adds private repositories; the decision here must leave room for them.
 
 ## Decision
 
-Decided by the product thinker's rulings of 2026-10-14, recorded verbatim in itd-2610091016262335's Decisions:
+Decided by the product thinker's rulings of 2026-10-14, recorded in itd-2610091016262335's Decisions:
 
 1. **abcd runs no server and holds no key.** A session runs on the team's own machine, reached over Tailscale, or on the team's own relay, deployed once from a blueprint abcd ships to the team's own account (the pattern the rascals demo repository uses on Render). Partner-run hosting is a later intent.
 2. **Joining is by the host's QR code or short code.** There are two kinds of participant:
@@ -53,7 +53,7 @@ Decision 1's two ways to host stand. On the host's own computer, that computer a
 
 ## Alternatives Considered
 
-- **A relay abcd runs.** Rejected: abcd never runs a server holding or serving project content ("not us. never.").
+- **A relay abcd runs.** Rejected: abcd never runs a server holding or serving project content, which the product thinker ruled out for abcd itself, permanently.
 - **A partner's live-collaboration service** (Liveblocks, Tiptap's cloud). Deferred to a later intent: the partner holds a readable copy and someone pays monthly.
 - **Browsers connecting directly, the host's browser as the hub.** Not chosen: unreliable on company networks without a relay.
 - **A shared GitHub branch refreshed every few seconds.** Chosen first, then reversed the same day: not live enough for a team working in a call.

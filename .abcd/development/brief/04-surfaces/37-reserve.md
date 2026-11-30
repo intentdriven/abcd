@@ -5,8 +5,8 @@ intent: it reserves the record on the shared remote as a branch nobody merges,
 so a second person, a second computer or a hosted cloud session sees the
 reservation before starting the same item (itd-2609091034175565,
 spc-2610031753359849, adr-2610031352212697). It is an agent's verb (the product
-thinker's ruling of 2026-10-12, "I suggest /abcd:reserve becomes an agent-only
-verb"): it is listed in the agents-and-hosts block, its page is hidden from a
+thinker's ruling of 2026-10-12, which made /abcd:reserve a verb for agents
+only): it is listed in the agents-and-hosts block, its page is hidden from a
 person's `/abcd:` menu. `abcd peers`, which lists the reservations, is an
 agent's verb too; a person sees them on the board (bare `abcd`) and on a
 record's page (`abcd <record-id>`), as [`08-abcd.md`](08-abcd.md) states.

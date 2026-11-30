@@ -15,7 +15,7 @@ resolved_by:
   commit: "5357c4c68128e1d656e0cb105391ea3893bcfb8a"
 ---
 
-When an agent asks the person a question through the interactive question tool, the example that makes the question answerable must be visible IN the question: in the question text and in each option's preview. Prose written before the tool call is not visible while the question shows. On 2026-09-29 the person twice answered 'explain in laypersons terms' / 'show me the example, I can't see it' because the example sat in prose above the question.
+When an agent asks the person a question through the interactive question tool, the example that makes the question answerable must be visible IN the question: in the question text and in each option's preview. Prose written before the tool call is not visible while the question shows. On 2026-09-29 the person twice asked for an explanation in lay terms, and to be shown the example they could not see, because the example sat in prose above the question.
 
 Delivered: the GRILL rule in 5357c4c68 (the quoting rule aligned in 3f07017cf); the interview command page line in 66b5512e9 (commands/intent.md is the only interview page; no grill page exists); the eval or lint that flags an option with no example is owned by iss-2609300112146660.
 

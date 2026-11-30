@@ -350,7 +350,7 @@ class. No Go dependency.
 
 ### Local fit risks
 
-- The product thinker ruled "double per class"; the evidence says no vendor
+- The product thinker ruled that each class is worth double the next; the evidence says no vendor
   publishes a ratio, so the ruling is unsupported and uncontradicted. The
   ruling stands; the table makes it overridable without a second ruling,
   which the fit-challenge should confirm is acceptable.

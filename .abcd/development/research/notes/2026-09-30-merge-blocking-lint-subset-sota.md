@@ -1,10 +1,10 @@
 # SOTA survey and proposal — which `abcd lint` findings block a merge, and which only warn
 
 Dated 2026-09-30. For the technical facilitator, who owes the product thinker
-the proposal that ruling M10 (2026-09-23) asked for: "abcd lint becomes
-merge-blocking on a narrow, high-precision subset and stays advisory for the
-rest; the technical facilitator proposes the subset and the product thinker
-confirms it", starting from real home-folder paths in privacy-hygiene. It
+the proposal that ruling M10 (2026-09-23) asked for: abcd lint blocks a
+merge on a narrow subset of high-precision findings and only advises on the
+rest, with the technical facilitator proposing the subset and the product
+thinker confirming it, starting from real home-folder paths in privacy-hygiene. It
 serves iss-2608231000561060. One host-run research pass (primary sources read
 on 2026-09-30) plus a measurement of the rule set at the lane base, challenged
 for fit per [`prefer-sota`](../../principles/prefer-sota.md).

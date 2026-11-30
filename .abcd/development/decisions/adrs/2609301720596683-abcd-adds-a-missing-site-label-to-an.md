@@ -37,11 +37,11 @@ lane raised it as a ruling owed before the v0.12.0 cut.
 
 ## Decision
 
-The product thinker ruled on 2026-09-30 (ruling TG1), verbatim as relayed:
-"(b) ABCD ADDS THE MISSING LABELS: on the next site setup or site build, abcd
-adds only the missing required labels (with the default words); the
-project's own wording elsewhere in ui.json is never changed. No failure, no
-manual step; both intents stay impact: additive."
+The product thinker ruled on 2026-09-30 (ruling TG1), as relayed, for option
+b: on the next site setup or site build abcd adds only the missing required
+labels, with the default words, and never changes the project's own wording
+elsewhere in ui.json; nothing fails, no manual step is needed, and both
+intents stay impact additive.
 
 We therefore make one exception to "a file the repository owns once it exists
 is kept": `abcd site setup` and `abcd site build` add to an existing

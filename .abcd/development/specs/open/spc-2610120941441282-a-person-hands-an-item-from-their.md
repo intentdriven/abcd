@@ -20,8 +20,9 @@ the contract these scripts prove. Its trust rule is
 and the brief's invariant 23.
 
 Planned on 2026-10-12 by the technical facilitator on the product thinker's
-delegation ("decide the deferred item so that you can plan the intent. I want
-it ready to be build in a few days (while I'm away)"). A build session builds
+delegation, which asked for the deferred item to be decided so that the
+intent could be planned and be ready to build within a few days, while they
+were away. A build session builds
 it without the person as far as the steps marked **build-alone** reach; the
 steps marked **needs the person** are acts only the person can perform (a
 hosted session in their claude.ai account, a forge setting only an admin can

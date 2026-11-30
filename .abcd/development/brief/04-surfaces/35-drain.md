@@ -28,9 +28,9 @@ and is bounded by the pace rule's window and a cap on the lanes it opens.
 ## The rule
 
 Which issues a machine may take alone is the drained repository's own decision
-(the product thinker's ruling BX2 of 2026-09-29: "the PROJECT MUST HOLD the
-eligibility decision in its own record (e.g. added at setup); drain refuses there
-until it does"). The rule is read from an accepted decision record in the
+(the product thinker's ruling BX2 of 2026-09-29: the project must hold the
+eligibility decision in its own record, added at setup for example, and the
+drain refuses in that project until it does). The rule is read from an accepted decision record in the
 repository's own store, `.abcd/development/decisions/adrs/`, whose frontmatter
 carries four fields:
 
@@ -51,8 +51,8 @@ The setup verb offers the baseline to a repository without a record and
 writes it only on the person's yes (see [`01-ahoy.md`](01-ahoy.md)).
 
 A repository's record may narrow the fixable set and the severities. It may
-loosen abcd's floors (ruling H11 of 2026-09-29: "MAY LOOSEN abcd's floors (a
-project may let drain take major/critical and security issues)"): listing
+loosen abcd's floors (ruling H11 of 2026-09-29, which lets a project allow the
+drain to take major, critical and security issues): listing
 `major` or `critical` in `drain_severities`, or setting `drain_security: take`.
 It may not widen `drain_categories` past the fixable set, since the other
 categories are decisions by kind, and `drain_remedy` has the one value

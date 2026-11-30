@@ -18,7 +18,7 @@ production_mode: hand-written
 
 > A product thinker rewrites a line of the brief and approves an intent from abcd's dashboard, and the technical facilitator reviews each change before it enters the record.
 
-_Filed by the facilitator on 2026-10-04 from the product thinker's words at the dashboard interview (itd-2610032150577708 decision 8): "Later additions: Rewrite the brief; approve intents"._
+_Filed by the facilitator on 2026-10-04 from what the product thinker named at the dashboard interview (itd-2610032150577708 decision 8) as later additions: rewriting the brief, and approving intents._
 
 ## Why This Matters
 

@@ -19,7 +19,7 @@ The rule, as the product thinker ruled it on 2026-10-14:
 
 - Every review, security or code, runs as a pair: a middle-class reviewer and a reviewer from the class below it, in parallel, on the same frozen copy with the same brief. The stricter verdict decides, and every finding is kept.
 - Code is written by the middle class.
-- The top class is a consult-only advisor, consulted in exactly four cases, which the product thinker confirmed the same day ("yes, those are exactly the cases where we need fable"):
+- The top class is a consult-only advisor, consulted in exactly four cases, which the product thinker confirmed the same day as exactly the cases that need Fable:
   1. a third read of release-blocking security changes: the shell guard, installing and updating the binary, secrets, and what is published;
   2. before a design-heavy plan locks;
   3. when the executor fails twice with the same failure fingerprint;
