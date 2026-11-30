@@ -4,6 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -349,122 +350,212 @@ func insideFind(finds []arrival, j int) bool {
 	return false
 }
 
-// findReading is a find's arguments as find itself parses them: its leading
-// options, its starting points (indexes into the segment's words), and the
-// clauses of its expression that run a command (-exec, -execdir, -ok,
-// -okdir). why is non-empty when the reading cannot tell starting points
-// from options, or the find reads its starting points from a file.
+// findReading is a find's arguments as an allowlist places them: every word
+// is a leading option, a starting point, a primary or one of its values, an
+// operator, or a word of a clause that runs a command (-exec, -execdir, -ok,
+// -okdir). why is non-empty, naming the word, when one is placed by nothing,
+// and mayRemove then says whether any word after the find may run a
+// recursive rm, which is what makes the refusal matter.
 type findReading struct {
-	starts  []int
-	clauses []findClause
-	why     string
+	starts    []int
+	clauses   []findClause
+	why       string
+	mayRemove bool
 }
 
 // findClause is one command-running clause: its primary at s.tokens[at],
-// the command's words s.tokens[at+1:end], and whether a `;` or a `+` straight
-// after {} ends it (open is true when nothing does).
+// the command's words s.tokens[at+1:end], and whether nothing ends it.
 type findClause struct {
 	at, end int
 	open    bool
 }
 
-// readFind reads a find whose arguments open at s.tokens[from]. The leading
-// options come first: GNU's -H, -L, -P, -O<n> and -D <opts>; BSD's -E, -X,
-// -d, -s and -x, alone or together, where an f ending the word names the
-// next word a starting point and an f with anything after it (a glued value)
-// is refused; `--` ends them, and an empty word or one no line fixes is a
-// starting point. The starting points run up to the first word with a dash or
-// a `(`, `!` or `)`, and the expression after them is split into clauses.
+// findPrimaryArity is how many values each primary GNU find, BSD find and
+// bfs share or add takes after it; a primary not here is not placed.
+var findPrimaryArity = map[string]int{
+	"-delete": 0, "-depth": 0, "-d": 0, "-daystart": 0, "-empty": 0, "-executable": 0, "-false": 0,
+	"-follow": 0, "-ignore_readdir_race": 0, "-noignore_readdir_race": 0, "-ls": 0, "-mount": 0,
+	"-nogroup": 0, "-noleaf": 0, "-nouser": 0, "-print": 0, "-print0": 0, "-prune": 0, "-quit": 0,
+	"-readable": 0, "-true": 0, "-writable": 0, "-xdev": 0, "-warn": 0, "-nowarn": 0, "-sparse": 0,
+	"-xattr": 0, "-acl": 0, "-hidden": 0, "-nohidden": 0, "-unique": 0, "-color": 0, "-nocolor": 0,
+	"-printx": 0, "-status": 0, "-o": 0, "-or": 0, "-a": 0, "-and": 0, "-not": 0, "-exclude": 0,
+	"-H": 0, "-L": 0, "-P": 0, "-E": 0, "-X": 0, "-s": 0, "-x": 0,
+	"-amin": 1, "-anewer": 1, "-atime": 1, "-Bmin": 1, "-Bnewer": 1, "-Btime": 1, "-cmin": 1,
+	"-cnewer": 1, "-ctime": 1, "-context": 1, "-fls": 1, "-fprint": 1, "-fprint0": 1, "-fstype": 1,
+	"-flags": 1, "-gid": 1, "-group": 1, "-ilname": 1, "-iname": 1, "-inum": 1, "-ipath": 1,
+	"-iregex": 1, "-iwholename": 1, "-links": 1, "-lname": 1, "-maxdepth": 1, "-mindepth": 1,
+	"-mmin": 1, "-mnewer": 1, "-mtime": 1, "-name": 1, "-newer": 1, "-path": 1, "-perm": 1,
+	"-regex": 1, "-regextype": 1, "-samefile": 1, "-size": 1, "-type": 1, "-uid": 1, "-used": 1,
+	"-user": 1, "-wholename": 1, "-xtype": 1, "-xattrname": 1, "-printf": 1, "-limit": 1,
+	"-D": 1, "-S": 1,
+	"-fprintf": 2,
+}
+
+// findNewerXY is the -newerXY family (-newermt, -neweraa, ...), each taking
+// one value.
+var findNewerXY = regexp.MustCompile(`^-newer[aBcmt][aBcmt]$`)
+
+// findGluedOption is a leading option with its value glued on: GNU's
+// -O<level>, bfs's -j<threads> and -S<strategy>.
+var findGluedOption = regexp.MustCompile(`^-(O[0-9]+|j[0-9]+|S[a-z]+)$`)
+
+// readFind reads a find whose arguments open at s.tokens[from], placing every
+// word or naming the one it cannot place. A bare word outside a clause is a
+// starting point wherever it stands, as bfs reads it, `-` and an empty word
+// among them, and so is a `)` no `(` opened, as BSD reads it. A dash word is a
+// primary read with its values (findPrimaryArity), a leading option (GNU's,
+// BSD's, bfs's; -f naming the next word a starting point, alone or ending a
+// cluster of -HLPEXdsx), or a clause; before any starting point or primary, a
+// word opening -f with more after it is refused, since BSD reads it as -f
+// with a starting point glued on.
 func readFind(s segment, from int) findReading {
 	toks := s.tokens
 	var f findReading
+	leading, depth := true, 0
 	i := from
-lead:
-	for i < len(toks) {
+	for i < len(toks) && f.why == "" {
 		t := toks[i]
-		switch {
-		case isUnknown(t) || t == "" || t[0] != '-' || t == "-":
-			break lead
-		case t == "--":
-			i++
-			break lead
-		case t == "-D":
-			i += 2
-			continue
-		case strings.HasPrefix(t, "-O") && len(t) > 2:
+		if isUnknown(t) || t == "" || t == "-" || t[0] != '-' && t != "(" && t != "!" && t != "," && t != ")" {
+			// A starting point; one no line fixes is not read (treeOperand).
+			f.starts = append(f.starts, i)
+			leading = false
 			i++
 			continue
-		case t[1] == '-':
-			break lead
 		}
-		run := len(t) - len(strings.TrimLeft(t[1:], "HLPEXdsx")) - 1
-		rest := t[1+run:]
-		switch {
-		case rest == "":
+		switch t {
+		case ")":
+			if depth == 0 {
+				f.starts = append(f.starts, i)
+			} else {
+				depth--
+			}
+			leading = false
 			i++
-		case rest == "f":
+			continue
+		case "(":
+			depth++
+			leading = false
+			i++
+			continue
+		case "!", ",":
+			leading = false
+			i++
+			continue
+		case "--":
+			leading = false
+			i++
+			continue
+		case "-files0-from":
+			f.why = "find's -files0-from reads its starting points from a file, which the line does not fix"
+			continue
+		case "-exec", "-execdir", "-ok", "-okdir":
+			c, why := readFindClause(toks, i)
+			f.clauses = append(f.clauses, c)
+			if why != "" {
+				f.why = why
+			}
+			leading = false
+			i = c.end + 1
+			continue
+		case "-f":
 			if i+1 >= len(toks) {
-				f.why = "find's " + t + " names no starting point after it"
-				break lead
+				f.why = "find's -f names no starting point after it"
+				continue
 			}
 			f.starts = append(f.starts, i+1)
 			i += 2
-		case rest[0] == 'f':
-			// A value glued to f (-f<path>, -xf<path>), or a primary
-			// opening with f (-follow, -fstype) where BSD reads -f.
+			continue
+		}
+		if leading && strings.HasPrefix(t, "-f") {
+			// BSD reads -follow, -fstype or -f<path> here as -f with a
+			// starting point glued on, GNU as a primary.
 			f.why = "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
-			break lead
-		case len(t) == 2:
-			f.why = "find's option " + t + " is one this reading does not know"
-			break lead
-		default:
-			// A primary (-name, -depth): the expression opens here.
-			break lead
-		}
-	}
-	if f.why == "" {
-		for ; i < len(toks); i++ {
-			t := toks[i]
-			if !isUnknown(t) && (strings.HasPrefix(t, "-") || t == "(" || t == "!" || t == ")") {
-				break
-			}
-			f.starts = append(f.starts, i)
-		}
-	} else {
-		i = from
-	}
-	for ; i < len(toks); i++ {
-		switch toks[i] {
-		case "-files0-from":
-			if f.why == "" {
-				f.why = "find's -files0-from reads its starting points from a file, which the line does not fix"
-			}
-			continue
-		case "-exec", "-execdir", "-ok", "-okdir":
-		default:
 			continue
 		}
-		c := findClause{at: i, end: i + 1}
-		for ; c.end < len(toks); c.end++ {
-			// find ends a clause at `;`, or at a `+` straight after {}.
-			if toks[c.end] == ";" || toks[c.end] == "+" && c.end > i+1 && toks[c.end-1] == "{}" {
+		if n, ok := findPrimaryArity[t]; ok || findNewerXY.MatchString(t) {
+			if !ok {
+				n = 1
+			}
+			if i+n >= len(toks) && n > 0 {
+				f.why = "find's " + t + " has not the values it takes after it"
+				continue
+			}
+			if t != "-D" && t != "-S" && n == 0 && len(t) == 2 && strings.ContainsRune("HLPEXsx", rune(t[1])) {
+				i++
+				continue
+			}
+			leading = leading && (t == "-D" || t == "-S")
+			i += 1 + n
+			continue
+		}
+		if findGluedOption.MatchString(t) {
+			i++
+			continue
+		}
+		if leading {
+			run := len(t) - len(strings.TrimLeft(t[1:], "HLPEXdsx")) - 1
+			switch rest := t[1+run:]; {
+			case run > 0 && rest == "":
+				i++
+				continue
+			case run > 0 && rest == "f":
+				if i+1 >= len(toks) {
+					f.why = "find's " + t + " names no starting point after it"
+					continue
+				}
+				f.starts = append(f.starts, i+1)
+				i += 2
+				continue
+			case run > 0 && rest[0] == 'f':
+				f.why = "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
+				continue
+			}
+		}
+		f.why = "find's " + t + " is a word this reading does not place as a primary, an option or a starting point"
+	}
+	if f.why != "" {
+		for _, t := range toks[from:] {
+			if !isUnknown(t) && (path.Base(t) == "rm" || stringHoldsRecursiveRm(t, 0)) {
+				f.mayRemove = true
 				break
 			}
 		}
-		c.open = c.end >= len(toks)
-		f.clauses = append(f.clauses, c)
-		i = c.end
 	}
 	return f
 }
 
-// findRemovesTrees reports whether any of a find's clauses runs a recursive
-// rm on what it finds: -exec, -execdir, -ok or -okdir naming rm, directly or
-// under wrappers, with the recursion among rm's words. Every clause is read,
-// and why is the first refusal any of them gives: a string (a shell's -c, env
-// -S) holding a recursive rm, an rm operand other than {}, a wrapper that
-// changes or may change directory, another find's -exec, or a clause nothing
-// ends.
+// readFindClause reads the clause whose primary is toks[at] up to its end, as
+// the strictest of GNU, BSD and bfs ends it: -exec and -execdir end at `;` or
+// at a `+` straight after {}, -ok and -okdir at `;` alone. A word the finds
+// read differently there refuses: one opening with `;` that is not `;`
+// (BSD ends the clause at it), one opening with `+` straight after {} that is
+// not the `+` ending an -exec, and any `+` straight after {} in an -ok.
+func readFindClause(toks []string, at int) (findClause, string) {
+	verb := toks[at]
+	batch := verb == "-exec" || verb == "-execdir"
+	for e := at + 1; e < len(toks); e++ {
+		w := toks[e]
+		if isUnknown(w) {
+			continue
+		}
+		afterBraces := e > at+1 && toks[e-1] == "{}"
+		switch {
+		case w == ";":
+			return findClause{at: at, end: e}, ""
+		case batch && afterBraces && w == "+":
+			return findClause{at: at, end: e}, ""
+		case strings.HasPrefix(w, ";"):
+			return findClause{at: at, end: e}, "find's " + verb + " holds " + w + ", which one find ends the clause at and another does not"
+		case afterBraces && strings.HasPrefix(w, "+"):
+			return findClause{at: at, end: e}, "find's " + verb + " holds " + w + " straight after {}, which one find ends the clause at and another does not"
+		}
+	}
+	return findClause{at: at, end: len(toks), open: true}, ""
+}
+
+// findRemovesTrees reports whether a find may run a recursive rm, and why it
+// is refused: the word its reading could not place (when a word after it may
+// run one), or the first refusal any clause gives.
 func findRemovesTrees(s segment, f findReading) (rec bool, why string) {
 	for _, c := range f.clauses {
 		r, w := findClauseRemovesTrees(s.tokens, c)
@@ -476,10 +567,17 @@ func findRemovesTrees(s segment, f findReading) (rec bool, why string) {
 			why = w
 		}
 	}
+	if f.why != "" && (rec || f.mayRemove) {
+		return true, f.why
+	}
 	return rec, why
 }
 
-// findClauseRemovesTrees judges one clause of a find (findRemovesTrees).
+// findClauseRemovesTrees judges one clause of a find (findRemovesTrees): a
+// string it hands on holding a recursive rm, another find's clause, a program
+// no line fixes given a recursive option, and an rm that recurses, whose
+// operands must be {} alone and whose wrappers must neither move it nor feed
+// it (xargs).
 func findClauseRemovesTrees(toks []string, c findClause) (bool, string) {
 	verb, words := toks[c.at], toks[c.at+1:c.end]
 	if stringRemovesTrees(words, 0) {
@@ -505,6 +603,16 @@ func findClauseRemovesTrees(toks []string, c findClause) (bool, string) {
 		j++
 	}
 	if j >= len(words) {
+		// A program no line fixes ($RM) given a recursive option may be rm.
+		for k, w := range words {
+			if !isUnknown(w) {
+				continue
+			}
+			if rec, _, _ := rmReading(words, k+1, len(words)); rec {
+				return true, "find's " + verb + " runs a program no line fixes with what may be a recursive rm's options"
+			}
+			break
+		}
 		return false, ""
 	}
 	rec, ops, _ := rmReading(words, j+1, len(words))
@@ -518,6 +626,9 @@ func findClauseRemovesTrees(toks []string, c findClause) (bool, string) {
 			return true, "find's " + verb + " rm names " + words[o] + ", an operand other than {}, which this reading does not prove"
 		}
 	}
+	if _, under := xargsBefore(cmd, j); under {
+		return true, "find's " + verb + " runs its recursive rm under xargs, which hands it operands from its input"
+	}
 	if j > 0 {
 		if r := wrapperMoves(cmd, j); r != "" {
 			return true, "find's " + verb + " runs its recursive rm under a wrapper this reading cannot place: " + r
@@ -527,48 +638,32 @@ func findClauseRemovesTrees(toks []string, c findClause) (bool, string) {
 }
 
 // stringRemovesTrees reports whether words, a command run with no shell in
-// between, hand a string holding a recursive rm to a shell (-c, after the
-// shell word, behind any wrapper) or to env -S (--split-string). The guard
-// does not read such a string as its own command there. A string that does
-// not parse, or an env -S value no line fixes, counts as holding one.
+// between, hand a string holding a recursive rm on: to env -S in any of its
+// spellings (scanEnvSplits), or as any word of a program other than rm and
+// those that take rm as a word of their own (rmAsWord) — a shell's -c string
+// whichever shell it is. A string that does not parse, or an env -S value no
+// line fixes, counts as holding one.
 func stringRemovesTrees(words []string, depth int) bool {
 	if depth > 4 {
 		return true
 	}
+	var envs []int
 	for k, w := range words {
-		if isUnknown(w) {
-			continue
+		if nameCouldBe(w, "env") {
+			envs = append(envs, k+1)
 		}
-		switch path.Base(w) {
-		case "env":
-			for m := k + 1; m < len(words); m++ {
-				o := words[m]
-				val, ok := "", true
-				switch {
-				case o == "-S" || o == "--split-string":
-					if m+1 < len(words) {
-						val = words[m+1]
-					}
-				case strings.HasPrefix(o, "--split-string="):
-					val = strings.TrimPrefix(o, "--split-string=")
-				case strings.HasPrefix(o, "-S"):
-					val = o[2:]
-				default:
-					ok = false
-				}
-				if ok && (isUnknown(val) || stringHoldsRecursiveRm(val, depth)) {
-					return true
-				}
-			}
-		default:
-			if !execShells[path.Base(w)] {
-				continue
-			}
-			for _, v := range words[k+1:] {
-				if !isUnknown(v) && stringHoldsRecursiveRm(v, depth) {
-					return true
-				}
-			}
+	}
+	for _, sp := range scanEnvSplits(words, envs) {
+		if sp.value == "" || isUnknown(sp.value) || stringHoldsRecursiveRm(sp.value, depth) {
+			return true
+		}
+	}
+	if prog := commandWord(segment{tokens: words}); prog == "rm" || prog != "" && rmAsWord[prog] {
+		return false
+	}
+	for _, w := range words {
+		if !isUnknown(w) && stringHoldsRecursiveRm(w, depth) {
+			return true
 		}
 	}
 	return false
@@ -577,7 +672,7 @@ func stringRemovesTrees(words []string, depth int) bool {
 // stringHoldsRecursiveRm reports whether w, read as a shell would read it,
 // runs a recursive rm, or hands one on in a string of its own.
 func stringHoldsRecursiveRm(w string, depth int) bool {
-	if !strings.Contains(w, "rm") {
+	if !strings.Contains(w, "rm") || !strings.ContainsAny(w, " \t\n;|&") {
 		return false
 	}
 	segs, err := tokenize(w)
@@ -598,9 +693,6 @@ func stringHoldsRecursiveRm(w string, depth int) bool {
 	}
 	return false
 }
-
-// execShells are the shells a find's -exec may hand a string with -c.
-var execShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "mksh": true, "ash": true, "fish": true, "busybox": true}
 
 // rmReading reads an rm's arguments, tokens[from:to]: whether it recurses,
 // the indexes of its operands, and why the reading refuses it. Options are

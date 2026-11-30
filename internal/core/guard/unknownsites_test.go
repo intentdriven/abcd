@@ -95,6 +95,7 @@ var wordReaders = map[string]string{
 	"treeTargets":            "isUnknown on the program word; an rm or find site comes from sitesNamed",
 	"rmReading":              "isUnknown on every word before it is read as an option",
 	"rmLongOption":           "exempt: reads a word rmReading has already found fixed",
+	"readFindClause":         "isUnknown on each word before it is read as a clause's end",
 	"readFind":               "isUnknown on each word before its dash is read",
 	"findClauseRemovesTrees": "isUnknown on each word before it is read as rm; rm's words are read by rmReading",
 	"commandWord":            "isUnknown on the word the walk to command position arrives at",
