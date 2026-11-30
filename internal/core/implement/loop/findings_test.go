@@ -1165,3 +1165,19 @@ func TestALineInAnHTMLCommentIsNeitherAHeadingNorAFinding(t *testing.T) {
 		t.Fatalf("the located findings: %v, want %v", at(v.Findings), want)
 	}
 }
+
+// TestAReturnEndingWithTheFindingsBlockRecordsAsWithout: the block a return
+// ends with (spc-2611252115253843) is neither a Findings nor a Verdict
+// heading, so the loop's findings reader records the return's findings as it
+// records them without, a location inside the block among none of them.
+func TestAReturnEndingWithTheFindingsBlockRecordsAsWithout(t *testing.T) {
+	const block = "\n```abcd-findings\nuntested: c.go:7 may loop\nhanded-up: d.go:9 takes the lock twice\n```\n"
+	plain := findingsReturn("SHIP", "a.go:1", "b.go:2")
+	var want, got ValidatorRun
+	want.Role, got.Role = RoleRuthless, RoleRuthless
+	want.recordFindings(plain, "")
+	got.recordFindings(plain+block, "")
+	if !slices.Equal(at(got.Findings), at(want.Findings)) || *got.Located != *want.Located {
+		t.Fatalf("with the block: %v (%d); without: %v (%d)", at(got.Findings), *got.Located, at(want.Findings), *want.Located)
+	}
+}

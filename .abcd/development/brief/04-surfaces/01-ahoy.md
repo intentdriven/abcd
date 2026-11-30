@@ -614,6 +614,11 @@ earlier version wrote wider is narrowed when abcd next writes it
   runs/<root-sha>/               an autonomous run's shared state: the run log, one
                                  claim per record, one record per joined session
                                  (itd-2609221656373558)
+  findings/<root-sha>/           the findings list a session's stop and a landing
+                                 are held to: open/, private/ and settled/, one
+                                 file a finding, and held/, one file a session
+                                 naming the entries its stops were held for,
+                                 never committed (itd-2611251831138387)
   tests/<root-sha>/              the check directory make preflight's test stages
                                  run from, outside every working tree, so Go's test
                                  cache holds across worktrees

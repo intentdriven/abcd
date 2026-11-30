@@ -187,6 +187,12 @@ The following are non-negotiable invariants — any architectural choice that vi
    `TestPresentReadsDiskOnly`
    ([adr-2610181003541997](../../decisions/adrs/2610181003541997-the-away-mode-s-stop-check-reads-the.md),
    which refines adr-38 for this verb's meaning alone).
+   While the person is present, nothing but the findings list
+   (itd-2611251831138387) holds a stop: a closing text whose block or words
+   put an entry of the session on the list under abcd's home holds that
+   session's stop once for the entry, read from disk alone, and an entry the
+   words alone made holds nothing while the person is present. While they
+   are away the list's hold is one answer with the away check's own.
    `landings` (itd-2610301850454860) reads the default branch as this
    checkout last fetched it, and fetches nothing and pushes nothing: its
    meaning is reads through the forge client (`gh api graphql`) of each pull

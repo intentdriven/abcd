@@ -2,9 +2,11 @@ package findings
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -123,5 +125,58 @@ func TestARecordQuestionGitCannotAnswerIsAnError(t *testing.T) {
 	}
 	if got, err := NewRecords(context.Background(), notARepo).Answer(ActCaptured, "iss-2611250000000001"); err == nil {
 		t.Errorf("a checkout git cannot read = %+v; want an error, not no default branch", got)
+	}
+}
+
+// TestEachLedgerIsScannedOncePerReading: a resolver asked about many ids that
+// no ledger holds reads each checkout's ledger once, not once for each id.
+func TestEachLedgerIsScannedOncePerReading(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	repo.Commit("empty")
+	start := t.TempDir()
+	for _, co := range []string{repo.Root(), start} {
+		dir := filepath.Join(co, issues, "open")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 5000 {
+			if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("iss-26112500%08d-x.md", i)), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	r := NewRecords(context.Background(), repo.Root(), start)
+	began := time.Now()
+	if _, err := r.Passes("iss-2611259999990000"); err != nil {
+		t.Fatal(err)
+	}
+	first := time.Since(began)
+	began = time.Now()
+	for i := range 64 {
+		if _, err := r.Passes(fmt.Sprintf("iss-26112599999901%02d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rest := time.Since(began)
+	t.Logf("the first question %s, the 64 after it %s", first, rest)
+	if rest > first {
+		t.Errorf("64 questions after the first took %s, longer than the first's %s: each scanned the ledgers again", rest, first)
+	}
+}
+
+// TestARecordQuestionPastTheDeadlineIsAnError: a listing read before the
+// deadline answers nothing after it.
+func TestARecordQuestionPastTheDeadlineIsAnError(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	repo.Write(issues+"open/iss-2611250000000001-open-on-main.md", "x\n")
+	repo.Commit("one record")
+	ctx, cancel := context.WithCancel(context.Background())
+	r := NewRecords(ctx, repo.Root())
+	if ok, err := r.Passes("iss-2611250000000001"); err != nil || !ok {
+		t.Fatalf("before the deadline = %v, %v; want it passed", ok, err)
+	}
+	cancel()
+	if ok, err := r.Passes("iss-2611250000000002"); err == nil {
+		t.Errorf("a question past the deadline = %v; want an error", ok)
 	}
 }

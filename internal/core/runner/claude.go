@@ -50,6 +50,12 @@ import (
 	"github.com/intentdriven/abcd/internal/core/oracle"
 )
 
+// StageRoleEnv names the role a walled launch runs, sealed beside the other
+// stage variables, so the stop hook tells an implementer's stage, whose
+// closing text it reads for findings, from any other role's, which it leaves
+// alone (spc-2611252115253843 step 2).
+const StageRoleEnv = "ABCD_STAGE_ROLE"
+
 // ClaudeCLI is the claude CLI runner.
 type ClaudeCLI struct {
 	// model is the model route, <provider>/<model>, or "" for the harness's
@@ -327,7 +333,8 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 		}
 		list := string(os.PathListSeparator)
 		seal = append(slices.Clone(c.profile.Env), StageWritesEnv+"="+strings.Join(stageWriteDirs(req), list),
-			StageDeclaredEnv+"="+strings.Join(req.Declared, list), StageBaseEnv+"="+req.Base, StageHarnessEnv+"="+bin)
+			StageDeclaredEnv+"="+strings.Join(req.Declared, list), StageBaseEnv+"="+req.Base, StageHarnessEnv+"="+bin,
+			StageRoleEnv+"="+req.Role)
 		launch.carry = stageEnv
 	}
 	res, err := launch.run(ctx, Claude, bin, c.args(req), seal, req.Dir, req.timeout())
