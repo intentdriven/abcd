@@ -64,8 +64,15 @@ hidden from a person's `/abcd:` menu (the product thinker's placement of
   one that list says owes a review.
 - The shipped intents with **no audit notes**, each with the command that
   audits it: an offer, never a gate.
-- The planned intents whose `target_release` names the release and which **did
-  not ship**.
+- The planned intents targeted at the release which **did not ship**, from two
+  sources: those whose `target_release` names the release now, and those the
+  release's own changelog section names in the cut's target-move note and which
+  are still planned, whatever their `target_release` says. The cut moves each
+  target it passes to `next` in the commit that rolls the changelog, before the
+  tag exists, so by the time the seed is read the note is the only record left
+  that names the release. The note is history and the list is what is still
+  unshipped, so a noted intent that has shipped since, or that the store no
+  longer holds, is not named.
 - The **changelog section** the cut composed, found by the heading predicate
   the cut and the tagger use.
 - The **metrics**: intents shipped, audited and not, the verdict and gap

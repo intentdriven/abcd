@@ -139,7 +139,7 @@ var setupConfirmIDs = []struct {
 	{StatusLineOfferGapID, isStatusLineOfferQuestion},
 	{DownloadQuestionID, isDownloadQuestion},
 	{DrainRuleOfferGapID, func(s string) bool { return s == drainRuleQuestion() }},
-	{"history.lineage", func(s string) bool {
+	{lineageQuestionID, func(s string) bool {
 		return strings.HasPrefix(s, "Re-founded from ") && strings.HasSuffix(s, "? Link lineage?")
 	}},
 	{"git_identity.establish", func(s string) bool { return strings.HasPrefix(s, "Commit to this repository as ") }},
@@ -149,6 +149,22 @@ var setupConfirmIDs = []struct {
 	{LegacyPinGapID, func(s string) bool { return strings.HasPrefix(s, legacyPinQuestionPrefix) }},
 	{"remote.apply", func(s string) bool { return strings.HasPrefix(s, "Change GitHub settings on ") }},
 }
+
+// lineageQuestionID is the id of the re-founding lineage question
+// registerRepo puts while it first registers a root whose name or GitHub
+// repository the session store holds under another root commit.
+const lineageQuestionID = "history.lineage"
+
+// The lineage question's three meanings say what registerRepo does with each
+// answer: it registers the root whatever the answer, linking it only on a
+// yes, and it asks only while the root is unregistered, so a no or a later is
+// never asked again (iss-2610241550119108). The generic meanings, that
+// nothing is written and the next install asks again, are false for it.
+const (
+	lineageYesMeaning   = "Registers this repository on this machine and records that it supersedes the one named."
+	lineageNoMeaning    = "Registers this repository on this machine as a new project, with no link to the one named; the question is not asked again."
+	lineageLaterMeaning = "Registers this repository on this machine as a new project, with no link to the one named, as a no does; the question is not asked again."
+)
 
 // approvePrefix ids a category approval: the approval of the kind of change
 // c (categoryApprovalText) is approve.<c>.
@@ -177,7 +193,8 @@ func setupConfirmID(text string) string {
 // at the material only where there is material: the approval of a kind of
 // change says how many listed changes it writes, or which questions it goes
 // on to (approvalYes), and an approval asked whole makes the change its
-// question names (iss-2610071528375981).
+// question names (iss-2610071528375981). The re-founding lineage question
+// says what registerRepo does with each answer instead.
 func SetupConfirmQuestion(n int, text string) question.Question {
 	material, ask := splitConfirm(text)
 	id := setupConfirmID(text)
@@ -188,6 +205,11 @@ func SetupConfirmQuestion(n int, text string) question.Question {
 	case len(material) > 0:
 		yes.Meaning = "Writes what the text above describes."
 	}
+	noMeaning := "Writes nothing, so the next install asks again."
+	laterMeaning := "Declines for now and writes nothing, so the next install asks again."
+	if id == lineageQuestionID {
+		yes.Meaning, noMeaning, laterMeaning = lineageYesMeaning, lineageNoMeaning, lineageLaterMeaning
+	}
 	return question.Question{
 		ID:       id,
 		Chip:     setupChip(n),
@@ -195,10 +217,10 @@ func SetupConfirmQuestion(n int, text string) question.Question {
 		Ask:      ask,
 		Options: []question.Option{
 			yes,
-			{Value: "no", Label: "No, leave it", Meaning: "Writes nothing, so the next install asks again."},
+			{Value: "no", Label: "No, leave it", Meaning: noMeaning},
 		},
 		Later: question.Option{Value: SetupLaterValue, Label: question.Default.LaterLabels[0],
-			Meaning: "Declines for now and writes nothing, so the next install asks again."},
+			Meaning: laterMeaning},
 		Now:         question.Default.NotApplicable,
 		ChangeLater: question.Default.NotApplicable,
 	}
