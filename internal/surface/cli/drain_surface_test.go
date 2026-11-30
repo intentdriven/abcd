@@ -733,6 +733,7 @@ func TestDrainHelpNamesItsWaitAndRefusalFields(t *testing.T) {
 		"refused in the run's state",
 		"kept refusing at one stage for sixty minutes",
 		"a land fence that cannot read origin",
+		"a release being cut that holds merges are never counted",
 		"a lane handed back is renewed by none",
 	} {
 		if !strings.Contains(long, want) {
