@@ -884,12 +884,14 @@ in any spelling) is read for a recursive rm.
 A line whose trees the reading cannot fix is refused: operands `xargs`
 supplies or that feed a find, a find reading its starting points from a file
 (`-files0-from`), a value glued after the `f` of a find's leading options
-(`-f<path>`, `-xf<path>`), a word a find's table does not place where the find
-holds a clause, a word in a clause opening with `;`, or with `+` straight after
-`{}`, that is not the one ending it, a word no line fixes or an unquoted pattern in a
-clause a later clause or rm follows, since it may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
+(`-f<path>`, `-xf<path>`), a word a find's table does not place, a word in a
+clause opening with `;`, or with `+` straight after `{}`, that is not the one
+ending it, and a word no line fixes or a pattern in a clause, each in a find any
+of whose clauses runs a recursive rm (a pattern being an unquoted `*`, `?` or bracket expression something closes, a lone
+`[` or `]` being itself, or zsh's or extglob's `^`, `#`, `a~b`, parentheses or
+`|`), since either may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
 rm a clause runs under xargs, a program no line fixes given a recursive option
-in a clause, a clause holding a recursive rm that nothing ends, a clause running
+in a clause, a clause nothing ends in a find that runs a recursive rm, a clause running
 another find's `-exec`, an option rm's reading does not know,
 another account's
 `~user`, a pattern that steps out of a match with `..` (`*/../src`), a word
