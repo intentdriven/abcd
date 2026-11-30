@@ -98,6 +98,7 @@ var wordReaders = map[string]string{
 	"commandBase":            "exempt: its callers (commandWord, rmWord) refuse a word no line fixes before its name is read",
 	"findRunsRecursiveRm":    "exempt: matches whole primaries, which a word no line fixes never is; each clause's words are read by findClauseRemovesTrees",
 	"readFindClause":         "isUnknown on each word before it is read as a clause's end",
+	"findSites":              "exempt: names the find programs to sitesNamed, which reads each word through unknown.go",
 	"readFind":               "isUnknown on each word before its dash is read",
 	"findClauseRemovesTrees": "isUnknown on each word before it is read as rm; rm's words are read by rmReading",
 	"movedBy":                "reads find's -execdir and -okdir as fixed words; a wrapper's words go through wrapperChdirs",

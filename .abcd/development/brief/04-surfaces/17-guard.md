@@ -1105,8 +1105,9 @@ and what settles it, and the `SHELL` listing carries the same words as one rule
 beside the entries'.
 
 A recursive `rm` of tracked paths (by any path, or as zsh's `=rm`), a `find` whose
-`-exec` runs one, or a `find` that deletes what it finds (`-delete`, bfs's `-rm`,
-its starting points proven as an `-exec rm -rf {} +` would have them), gets the
+`-exec` runs one, or a `find` that deletes what it finds (`-delete`, bfs's `-rm`, each only as
+the find's own primary outside every clause, the find or bfs by any path or as
+zsh's `=find`, its starting points proven as an `-exec rm -rf {} +` would have them), gets the
 same proof under its own refusal (iss-2611281623098395), and asks nothing of a
 remote: each tree it removes is safe when nothing stands there, when it is in no
 checkout, or when it holds nothing git tracks (build output, the scratch and
@@ -1119,14 +1120,14 @@ another repository git records in it (a submodule or an embedded repository).
 An operand is proven as the path it names, a `..` taken from where a symbolic
 link before it leads and its case as the filesystem folds it, and a glob or a
 word a variable ends as every entry it can match there, each bracket expression
-any one character. Options a variable prints may recurse; an rm behind a
-program the reading does not take for a wrapper is read all the same; a find
+any one character. Options a variable prints may recurse; an rm or a find
+behind a program the reading does not take for a wrapper is read all the same; a find
 holding a recursive rm is read as an allowlist, each word placed by a table of
 GNU's, BSD's and bfs's leading options, primaries with the values each takes,
 operators, starting points (every bare word outside a clause, wherever it
 stands, and a `,` before the expression) and clause words, each clause ending the strictest way the three end it,
 and every clause, the wrappers each runs rm under and the strings each hands on
-are read. A line
+are read, for a recursive rm or a find that deletes. A line
 whose trees the reading cannot fix is refused: xargs supplying the operands or
 feeding a find, a find reading its starting points from a file or given a value
 glued after its leading `f`, a word a find's table does not place, a globbed
@@ -1134,10 +1135,10 @@ value of a primary, a clause word the finds end the clause at differently, a
 clause word no line fixes or a clause pattern (an
 unquoted `*`, `?` or closed bracket expression, or zsh's or extglob's pattern
 characters) in a find that runs a recursive rm in any clause or deletes what it
-finds, or with a recursive rm after it in the clause, an empty word as a path, an
+finds, or with a recursive rm, `-delete` or `-rm` after it in the clause, an empty word as a path, an
 `-exec` rm operand other than `{}` or an rm a clause runs under xargs, a clause
 program no line fixes given a recursive option, a clause nothing ends in a find
-that runs a recursive rm, a clause running another find's `-exec`, an option rm's or find's
+that runs a recursive rm, a clause running another find that has a clause or deletes what it finds, an option rm's or find's
 reading does not know, another account's home, a pattern that steps out of a
 match with `..`, a word that may be a pattern beyond `*`, `?` and brackets, a
 find whose `-exec` hands a recursive rm on in a string (a shell's `-c`, whichever

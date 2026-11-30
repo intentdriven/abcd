@@ -887,3 +887,70 @@ func TestGuardReadsWhatAFindsWordsMayBecome(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardReadsAFindAClauseOrStringRuns pins a find that another command
+// runs: a find a clause runs, a find in a string, and a find a word that may
+// end a clause leaves to run, each deleting with -delete or -rm as with rm -rf, are
+// refused; a find behind a program the walk does not step through is read as
+// a find, and its trees proven; and
+// -delete or -rm as a clause's argument, which deletes nothing unless a word
+// before it in the clause may end the clause.
+func TestGuardReadsAFindAClauseOrStringRuns(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for line, says := range map[string]string{
+		`find internal -exec find {} -delete \;`:                       "another find",
+		`find internal -exec bfs {} -delete \;`:                        "another find",
+		`find internal -exec sh -c 'bfs "$1" -rm' _ {} \;`:             "string",
+		`find internal -exec find {} -rm \;`:                           "another find",
+		`find internal -exec find {} -exec rm -rf {} + \;`:             "another find",
+		`find internal -exec sh -c 'find "$1" -delete' _ {} \;`:        "string",
+		`find internal -exec echo $X find . -delete \;`:                "no line fixes",
+		`sh -c 'find internal -exec sh -c "find \$1 -delete" _ {} \;'`: "string",
+		`find internal -exec echo ? -delete \;`:                        "pattern",
+		`caffeinate find internal -delete`:                             "caffeinate",
+		`caffeinate /usr/bin/find internal -exec rm -rf {} +`:          "caffeinate",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+	for _, line := range []string{
+		`find internal -exec echo -delete \; -exec echo $X \;`,
+		`find internal -exec grep -l -- -rm {} + -exec echo ? \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+	for _, line := range []string{
+		"caffeinate find " + filepath.Join(dir, "internal") + " -delete",
+		`=find internal -delete`,
+		`bfs internal -rm`,
+		"caffeinate /usr/bin/find " + filepath.Join(dir, "internal") + " -exec rm -rf {} +",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		if _, err := deleteRegistry(t, dir, p).Check(line); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "internal"))}; !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+	}
+}
