@@ -13,6 +13,7 @@ func TestImplementLogHelpNamesTheVerbOwnedEventsAndScopesTheFieldRule(t *testing
 	_, out, _ := implementCLI(t, "implement", "log", "--help")
 	help := strings.Join(strings.Fields(out), " ")
 	for _, want := range []string{
+		"Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
 		"The claim, window, session, load and outage events are written by their own verbs and are refused here",
 		"an at or last_productive (intervention, decision, stop) is an RFC 3339 time",
 		"a *_min or minutes field (intervention, stop, agent_end, ceiling_overrun, backoff) a number",

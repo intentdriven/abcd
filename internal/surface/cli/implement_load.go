@@ -145,7 +145,9 @@ func withoutNarrow(args []string) []string {
 // newImplementLoadCommand builds `implement load`, the load check that runs once
 // at the start of `make preflight` and of the eval harness
 // (itd-2609231434459890). It formats implement.CheckLoad's result and holds no
-// logic of its own. It exits 0 on every status: it warns, never refuses.
+// logic of its own. Given a site alone it exits 0 on every status and only
+// warns; with neither the wait nor the race gate, a missing or unknown site, a
+// timeout, the narrow mark or a command after `--` is refused.
 func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var site string
 	var wait, race, narrowMark bool

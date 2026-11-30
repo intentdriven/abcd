@@ -231,7 +231,7 @@ var sentences = map[string]string{
 	"abcd implement load": "Check the load before abcd's tests start, or wait for capacity: " +
 		"Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
 	"abcd implement log": "Append one of the run's events to today's run log: " +
-		"Writes one line; refuses the claim, window, and session events their own verbs write.",
+		"Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
 	"abcd implement mode": "Open a window by logging its division mode: " +
 		"Writes a window_mode line; refuses any session but the first.",
 	"abcd implement outage": "Render the run's shared lost connection and when its next probe is due: " +

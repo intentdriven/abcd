@@ -3817,7 +3817,7 @@ abcd implement load --site preflight
 
 #### `abcd implement log`
 
-Append one of the run's events to today's run log: Writes one line; refuses the claim, window, and session events their own verbs write.
+Append one of the run's events to today's run log: Writes one line; refuses the claim, window, session, load and outage events their own verbs write.
 
 **Usage:** `abcd implement log <event> --session <id> [--field key=value ...] [flags]`
 

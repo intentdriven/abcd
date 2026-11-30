@@ -211,7 +211,7 @@
     },
     {
       "path": "abcd implement log",
-      "sentence": "Append one of the run's events to today's run log: Writes one line; refuses the claim, window, and session events their own verbs write.",
+      "sentence": "Append one of the run's events to today's run log: Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
       "usage": "abcd implement log <event> --session <id> [--field key=value ...] [flags]",
       "flags": [
         {

@@ -271,11 +271,12 @@ a read fails, the check says it could not check. Inside a live run (a run state
 with a joined session) a warning is also written as a load event, attributed
 to the first-role session, carrying the verdict's facts so it renders exactly
 as it was printed; the run's hand-written load samples share the name and carry
-no `triggers`. Without its wait flag the check needs its site flag, which names
+no `triggers`. Without its wait flag or the race gate's own flag the check needs its site flag, which names
 where it runs and takes one of two values, `preflight` or `eval-harness`: with
-neither, or with any other value, it exits 2 having checked nothing. Given a site
+neither, or with any other value, it exits 2 having checked nothing, as it does
+given a timeout, the narrow flag or a command to run. Given a site alone
 it exits 0 on every status: it never
-refuses, waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
+waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
 concurrent sessions gate a preflight or a race run with, and `make preflight`
 waits at it once, as one whole run (a records-only change takes a shorter
 rule that waits at no gate), running `make precheck`'s audit tests beside that
