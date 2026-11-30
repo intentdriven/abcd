@@ -536,3 +536,53 @@ func TestTheOwedReadIsMovedOutByTheFindingsBudgetAtMost(t *testing.T) {
 		t.Errorf("the owed read's deadline is %s after the hook began; want under %s, the read's 1s and at most 510ms more with room for a slow start", got, limit)
 	}
 }
+
+// TestTheOwedReadIsMovedOutByTheStateBudgetAtMost: a state read that overruns
+// its budget moves the owed read's deadline out by that budget and the
+// findings part's at most, so the hook stays inside the host's timeout.
+func TestTheOwedReadIsMovedOutByTheStateBudgetAtMost(t *testing.T) {
+	root := findingsCheckout(t)
+	for v, d := range map[*time.Duration]time.Duration{&stopReadBudget: time.Second, &stopFindingsBudget: 10 * time.Millisecond, &stopStateBudget: 500 * time.Millisecond} {
+		prev := *v
+		*v = d
+		t.Cleanup(func() { *v = prev })
+	}
+	// The state read takes three seconds, past its 500ms budget and its own
+	// deadline. Capped, the owed read's deadline is at most 1.51s after the
+	// hook began; uncapped, it is at least 4s. The bound sits between them,
+	// 1.5s above the capped worst case for a slow start of the hook under
+	// load, and 1s below the uncapped.
+	const slow = 3 * time.Second
+	limit := stopReadBudget + stopFindingsBudget + stopStateBudget + 1500*time.Millisecond
+	loaded := false
+	prevLoader := stopStateLoader
+	stopStateLoader = func(context.Context, string, string) (autonomy.SessionState, error) {
+		loaded = true
+		time.Sleep(slow)
+		return autonomy.SessionState{}, nil
+	}
+	t.Cleanup(func() { stopStateLoader = prevLoader })
+	prevJudge := stopFindingsJudge
+	stopFindingsJudge = func(*cobra.Command, stopFindingsInput) autonomy.FindingsHold {
+		return autonomy.FindingsHold{}
+	}
+	t.Cleanup(func() { stopFindingsJudge = prevJudge })
+	var deadline time.Time
+	prevOwed := stopOwedReader
+	stopOwedReader = func(ctx context.Context, _ autonomy.ReadOptions) (autonomy.Owed, error) {
+		deadline, _ = ctx.Deadline()
+		return autonomy.Owed{}, nil
+	}
+	t.Cleanup(func() { stopOwedReader = prevOwed })
+	began := time.Now()
+	runStop(t, stopHookPayload(t, "d1", root, false, "Done."))
+	if !loaded {
+		t.Fatal("the session's state was not read")
+	}
+	if deadline.IsZero() {
+		t.Fatal("the owed read was not asked")
+	}
+	if got := deadline.Sub(began); got >= limit {
+		t.Errorf("the owed read's deadline is %s after the hook began; want under %s, the read's 1s and at most 510ms more with room for a slow start", got, limit)
+	}
+}
