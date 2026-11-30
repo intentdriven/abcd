@@ -270,3 +270,39 @@ func TestReserveSweepApplyStandsOnItsDryRun(t *testing.T) {
 		t.Fatal("--apply after its dry run left a spent branch on origin")
 	}
 }
+
+// previewChangeOnAdmit has fn run in the window after the gate admits a real
+// run and before it acts, for the rest of t.
+func previewChangeOnAdmit(t *testing.T, fn func()) {
+	t.Helper()
+	previewAdmitted = func(string) { fn() }
+	t.Cleanup(func() { previewAdmitted = nil })
+}
+
+// TestAPruneReclaimsOnlyWhatItsDryRunListed: a worktree that becomes one to
+// reclaim after the gate admitted the prune — merged in that window — is kept,
+// naming the dry run, while the worktree the dry run listed is reclaimed.
+func TestAPruneReclaimsOnlyWhatItsDryRunListed(t *testing.T) {
+	repo := worktreeFixture(t)
+	done := mergedLaneWorktree(t, repo, "done")
+	wip := laneWorktree(t, repo, "wip")
+	repo.Git("-C", wip, "commit", "-q", "--allow-empty", "-m", "work on wip")
+
+	if code, out := previewRealRun(t, "ahoy", "worktree", "prune", "--dry-run"); code != 0 || !strings.Contains(out, "unmerged") {
+		t.Fatalf("the dry run: exit %d, or it does not keep wip unmerged:\n%s", code, out)
+	}
+	previewChangeOnAdmit(t, func() { repo.Git("merge", "-q", "--ff-only", "wip") })
+	code, out := previewRealRun(t, "ahoy", "worktree", "prune")
+	if code != 0 {
+		t.Fatalf("the prune after its dry run: exit %d\n%s", code, out)
+	}
+	if _, err := os.Stat(done); err == nil {
+		t.Errorf("the prune left the worktree its dry run listed:\n%s", out)
+	}
+	if _, err := os.Stat(wip); err != nil {
+		t.Fatalf("the prune reclaimed a worktree its dry run kept: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "not in the dry run") {
+		t.Errorf("the prune does not say why it kept wip:\n%s", out)
+	}
+}

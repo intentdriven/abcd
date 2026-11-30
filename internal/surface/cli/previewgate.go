@@ -258,8 +258,16 @@ func (g previewGate) admit() error {
 	if err != nil {
 		return fmt.Errorf("%s: %s", g.verb, scrubPaths(err))
 	}
+	if previewAdmitted != nil {
+		previewAdmitted(g.verb)
+	}
 	return nil
 }
+
+// previewAdmitted, when a test sets it, is told each real run the gate
+// admits, after the receipt is consumed and before the run acts: the window
+// in which what the dry run judged can change under the run.
+var previewAdmitted func(verb string)
 
 // previewText is a dry run's text render: a heading naming the verb, one line
 // per planned write and effect, the verb's own lines, and the receipt's term.

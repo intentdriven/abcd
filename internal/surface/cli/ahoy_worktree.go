@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -296,6 +297,21 @@ func newAhoyWorktreePruneCommand(asJSON *bool) *cobra.Command {
 			} else {
 				if err := gate.admit(); err != nil {
 					return err
+				}
+				// The prune judges again as it acts; it reclaims only what the
+				// admitted dry run listed, keeping any other worktree a judgement
+				// made since would reclaim.
+				listed := map[string]bool{}
+				for _, r := range got.Rows {
+					if r.Outcome == worktree.OutcomeWouldReclaim {
+						listed[r.Name] = true
+					}
+				}
+				opts.PreRemove = func(abs string) (bool, string) {
+					if listed[filepath.Base(filepath.Clean(abs))] {
+						return false, ""
+					}
+					return true, "not in the dry run this prune stands on, which kept it; run `abcd ahoy worktree prune --dry-run` again to see it"
 				}
 				opts.DryRun, opts.TrimCache = false, worktreeTrimCache
 				if got, err = worktree.Prune(root, opts); err != nil {
