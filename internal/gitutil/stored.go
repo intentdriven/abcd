@@ -2,10 +2,8 @@ package gitutil
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -91,27 +89,7 @@ func RootCommitAsStored(root string) (string, error) {
 // RootCommitAsStoredContext is RootCommitAsStored bound to ctx, as
 // RootCommitContext is RootCommit.
 func RootCommitAsStoredContext(ctx context.Context, root string) (string, error) {
-	if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	out, _, err := runBoundedCmd(ctx, asStored(isolatedGitContext(ctx, root, "rev-list", "-n", "1", "--max-parents=0", "HEAD")), 4096)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return "", ctxErr
-	}
-	if err != nil {
-		if notARepository(root, err) || emptyHistory(ctx, root, err) {
-			return "", nil
-		}
-		return "", fmt.Errorf("%w: %s: %w", ErrNoRootAnswer, root, err)
-	}
-	fields := strings.Fields(string(out))
-	if len(fields) == 0 {
-		return "", nil
-	}
-	return fields[0], nil
+	return rootCommitContext(ctx, root, true)
 }
 
 // IsAncestorAsStored is IsAncestor reading history as stored (asStored): for
