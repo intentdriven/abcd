@@ -1104,6 +1104,19 @@ whose targets the guard cannot read. The refusal names the check that failed
 and what settles it, and the `SHELL` listing carries the same words as one rule
 beside the entries'.
 
+A recursive `rm` of tracked paths, or a `find` whose `-exec` runs one, gets the
+same proof under its own refusal (iss-2611281623098395), and asks nothing of a
+remote: each tree it removes is safe when nothing stands there, when it is in no
+checkout, or when it holds nothing git tracks (build output, the scratch and
+local tiers), and otherwise only when git lists nothing under it that is not
+committed, ignored files included; a tree in git's own store, or one holding a
+working tree, is never safe. An operand is proven as the path it names, and a
+glob or a word a variable ends as every entry it can match there. Two readings
+are narrower than the git deletes', for the false positives a recursive delete
+meets far more often: an operand a variable opens is not read (the registry's
+unguarded-variable entry already refuses its empty-value shape), and a script
+the line runs is not read for one; a `-c` string is.
+
 The person's way past is theirs alone: a one-shot allow of the one exact line,
 recorded in their home folder, read only as their own (the rule the rules
 loader applies to the machine's rules file), used once within ten minutes by

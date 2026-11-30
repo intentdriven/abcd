@@ -819,6 +819,43 @@ the proof and keeps its warning. The refusal names the check that failed and
 what settles it: merge the branch, close the pull request, fetch, or remove the
 worktree first.
 
+### Recursive deletes of tracked paths
+
+A recursive `rm` of paths git tracks gets the same proof (iss-2611281623098395):
+`rm` with `-r`, `-R` or `--recursive` (or a prefix of it), alone or among other
+letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run directly,
+behind a launcher or in a `-c` string, and a `find` whose `-exec`, `-execdir`,
+`-ok` or `-okdir` runs one. In a repository, `check` and `hook` refuse each
+tree it removes that they cannot prove safe (`rm-tracked-unproven`), and the
+person's `allow` below lets one such line through as it does a branch delete. No
+remote or forge is asked. A tree is safe when:
+
+- **Nothing stands there**, or it is **in no checkout**, or it **holds nothing
+  git tracks**: build output, the scratch and local tiers, an untracked or
+  ignored directory. Deleting those is not this proof's concern.
+- **For a tree holding a tracked path, git lists nothing under it that is not
+  committed**: no edit, no staged change, no untracked file and no ignored file.
+  So `rm -rf .abcd` is refused while the local tier stands under it, and a
+  tracked directory holding ignored output is refused until that output goes by
+  its own path.
+
+A tree in git's own store (`.git`, or anything under it) is never safe, nor is
+one that holds a working tree: the checkout the command runs in or the one the
+tree is in (`rm -rf ..` from the repository root), or a linked worktree, which
+`git worktree remove` removes under the proof above.
+
+Each operand is proven as the absolute path it names, `~/` read as the home
+folder. A glob, or a word whose end a variable prints (`build/$name`), is
+proven as every entry where it stands that it can match, the unfixed part
+matching anything; that is the shell's expansion or more. An operand a
+variable or substitution opens (`"$tmp"`, `"$HOME/x"`) is not read, since
+nothing on the line says where it points; the `rm-unguarded-variable-path`
+entry below already refuses its empty-value shape. A line whose trees the
+reading cannot fix is refused: operands `xargs` supplies, an option rm's
+reading does not know beside the recursion, another account's `~user`, and a
+relative operand after a `cd`, `pushd` or `popd`. A script the line runs is not
+read for a recursive `rm`; the registry's own rm entries still read it.
+
 ### `allow` — the person's one-shot way past
 
 When the person decides a refused delete is safe anyway, they run, themselves,
