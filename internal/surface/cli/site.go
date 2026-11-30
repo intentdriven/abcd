@@ -218,6 +218,7 @@ func renderSiteStatus(w io.Writer, st site.Status) {
 		fmt.Fprintf(w, "  chapters:     %d\n", st.Chapters)
 	}
 	fmt.Fprintf(w, "  issue ledger: %s\n", publishedWord(st.IssueLedge))
+	fmt.Fprintf(w, "  decision log: %s\n", publishedWord(st.Decisions))
 	if !st.Project {
 		fmt.Fprintf(w, "  ui strings:   %s\n", mark(st.UIStrings, termsafe.Sanitize(st.UIPath)))
 	}
@@ -290,7 +291,8 @@ func mark(present bool, label string) string {
 	return label + " (absent)"
 }
 
-// publishedWord says whether the working-tier issue ledger is opted in.
+// publishedWord says whether a working-tier store, the issue ledger or the
+// decision log, is opted in.
 func publishedWord(on bool) string {
 	if on {
 		return "published"

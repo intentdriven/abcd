@@ -130,7 +130,10 @@ commit) stands on the receipt, and the verb says so. When a
 HOLD carries drafted replacements, `docs fidelity --apply` writes them into the
 brief and flags each in `.abcd/work/brief-review-flags.json`: tell the user
 which sentences changed, because the brief now carries sentences they did not
-write until they read them. `--autonomous` does the same in an unattended run
+write until they read them. An edit the brief already carries is passed over,
+so a second `--apply` writes nothing; a sentence that still stands outside its
+replacement, so that it stands more than once, refuses the apply with exit 2 and
+nothing is written. `--autonomous` does the same in an unattended run
 and adds the reviewer's `request` to the JSON. If an applied sentence is then
 tidied by hand before the commit, bring its flag's `replacement` to the wording
 committed (the part on one line, where it wraps): the flag records what the user
