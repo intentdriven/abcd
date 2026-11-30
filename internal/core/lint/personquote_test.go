@@ -232,44 +232,119 @@ func TestPersonQuotesAcrossTheLinesOfAParagraph(t *testing.T) {
 // sizes, so the floor stays well below them.
 const linearBoundFloor = 500 * time.Millisecond
 
-// assertScalesLinearly runs judge on small and then on big, and fails t unless
-// big takes at most slack times as much longer than small as big is longer
-// than small. It compares two sizes of one shape rather than holding one size
-// to a fixed bound, so the race detector's instrumentation and a loaded
-// machine, which slow both sizes alike, cannot fail it, while a cost that
-// grows faster than the length does: at a hundred times the length a linear
-// cost takes about a hundred times as long, a cost in the length to the power
-// 1.5 a thousand times, and a quadratic one ten thousand. small takes its
-// fastest of five runs, so a pause in one does not count, and big is given
-// only the bound that follows from it, so a cost that is not linear fails as
-// soon as it passes the bound rather than running on. The bound is never less
-// than linearBoundFloor, so a scheduler or collector pause of a few hundred
-// milliseconds cannot fail a large run whose linear cost is only tens of
-// milliseconds. judge's last run is big's, so a caller that keeps judge's
-// result reads big's.
-func assertScalesLinearly(t *testing.T, what string, slack float64, judge func(string), small, big string) {
-	t.Helper()
-	smallTime := time.Duration(-1)
-	for i := 0; i < 5; i++ {
-		start := time.Now()
-		judge(small)
-		if d := time.Since(start); smallTime < 0 || d < smallTime {
-			smallTime = d
-		}
-	}
-	smallTime = max(smallTime, time.Microsecond)
-	sizes := float64(len(big)) / float64(len(small))
-	bound := max(time.Duration(slack*sizes*float64(smallTime)), linearBoundFloor)
+// linearAttempts is how many times scalesLinearly measures both sizes before
+// it calls a cost not linear. One large run held up by a load spike on a
+// shared runner went over its bound with the cost linear (iss-2611301329282941);
+// a cost that is not linear is over its bound on every attempt.
+const linearAttempts = 3
+
+// linearStraggle is how many times its bound a large run is waited for in all.
+// A run over its bound is waited for until then rather than abandoned, since
+// the next attempt cannot start while it runs (judge's state is the caller's);
+// a run still going then fails at once: it has taken that many times the
+// bound, which is itself several times what a linear cost takes, and a further
+// attempt would only add to the wait.
+const linearStraggle = 4
+
+// linearClock is where scalesLinearly reads time: the wall clock in the timing
+// tests, and a fake one in the tests of scalesLinearly itself, so that no real
+// time decides their verdicts.
+type linearClock interface {
+	// took runs fn and says how long it took.
+	took(fn func()) time.Duration
+	// tookWithin runs fn and says how long it took, giving up at limit, when
+	// it returns limit and false and leaves fn running.
+	tookWithin(fn func(), limit time.Duration) (time.Duration, bool)
+}
+
+// wallClock is the real time the timing tests are judged by.
+type wallClock struct{}
+
+func (wallClock) took(fn func()) time.Duration {
+	start := time.Now()
+	fn()
+	return time.Since(start)
+}
+
+func (wallClock) tookWithin(fn func(), limit time.Duration) (time.Duration, bool) {
 	done := make(chan struct{})
 	start := time.Now()
-	go func() { judge(big); close(done) }()
+	go func() { fn(); close(done) }()
 	select {
 	case <-done:
-		t.Logf("%s: %d bytes took %v, and %d bytes %v, within its bound of %v", what, len(small), smallTime, len(big), time.Since(start), bound)
-	case <-time.After(bound):
-		t.Fatalf("%s: %d bytes took %v, and %d bytes, %.0f times the length, took over its bound of %v (%.0f times as long again, and never under %v): the cost is not linear",
-			what, len(small), smallTime, len(big), sizes, bound, slack, linearBoundFloor)
+		return time.Since(start), true
+	case <-time.After(limit):
+		return limit, false
 	}
+}
+
+// assertScalesLinearly fails t unless judge's cost on big is in line with its
+// cost on small, as scalesLinearly judges it on the wall clock with
+// linearBoundFloor.
+func assertScalesLinearly(t *testing.T, what string, slack float64, judge func(string), small, big string) {
+	t.Helper()
+	report, err := scalesLinearly(wallClock{}, what, slack, linearBoundFloor, judge, small, big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(report)
+}
+
+// scalesLinearly runs judge on small and then on big, and returns an error
+// unless big takes at most slack times as much longer than small as big is
+// longer than small. It compares two sizes of one shape rather than holding
+// one size to a fixed bound, so the race detector's instrumentation and a
+// loaded machine, which slow both sizes alike, cannot fail it, while a cost
+// that grows faster than the length does: at a hundred times the length a
+// linear cost takes about a hundred times as long, a cost in the length to the
+// power 1.5 a thousand times, and a quadratic one ten thousand. small takes its
+// fastest of five runs, so a pause in one does not count, and big is given
+// only linearStraggle times the bound that follows from it, so a cost far from
+// linear is cut off rather than judged when it ends. The bound is never less
+// than floor, so a scheduler or collector pause of a few hundred milliseconds
+// cannot fail a large run whose linear cost is only tens of milliseconds.
+//
+// big runs once an attempt against small's five, so a load spike over that one
+// run could fail a linear cost on its own: a large run over its bound is
+// followed by a fresh measurement of both sizes, up to linearAttempts in all.
+// Any attempt within its bound passes; a cost that is not linear is over it on
+// every one, and each attempt is bounded, so the verdict still comes in
+// bounded time. judge's last run is big's, so a caller that keeps judge's
+// result reads big's.
+func scalesLinearly(clock linearClock, what string, slack float64, floor time.Duration, judge func(string), small, big string) (string, error) {
+	sizes := float64(len(big)) / float64(len(small))
+	var over []string
+	for attempt := 1; attempt <= linearAttempts; attempt++ {
+		smallTime := time.Duration(-1)
+		for i := 0; i < 5; i++ {
+			if d := clock.took(func() { judge(small) }); smallTime < 0 || d < smallTime {
+				smallTime = d
+			}
+		}
+		smallTime = max(smallTime, time.Microsecond)
+		bound := max(time.Duration(slack*sizes*float64(smallTime)), floor)
+		bigTime, ended := clock.tookWithin(func() { judge(big) }, time.Duration(linearStraggle)*bound)
+		if !ended {
+			return "", fmt.Errorf("%s: %d bytes took %v, and %d bytes, %.0f times the length, ran on past %d times its bound of %v (%g times as long again, and never under %v) on attempt %d%s: the cost is not linear",
+				what, len(small), smallTime, len(big), sizes, linearStraggle, bound, slack, floor, attempt, overSoFar(over))
+		}
+		if bigTime <= bound {
+			return fmt.Sprintf("%s: %d bytes took %v, and %d bytes %v, within its bound of %v on attempt %d of %d%s",
+				what, len(small), smallTime, len(big), bigTime, bound, attempt, linearAttempts, overSoFar(over)), nil
+		}
+		over = append(over, fmt.Sprintf("%v against a bound of %v from %v", bigTime, bound, smallTime))
+	}
+	return "", fmt.Errorf("%s: %d bytes, %.0f times the length of %d, took over its bound (%g times as long again as the small input's fastest run, and never under %v) on all %d attempts: %s: the cost is not linear",
+		what, len(big), sizes, len(small), slack, floor, linearAttempts, strings.Join(over, "; "))
+}
+
+// overSoFar names the attempts that went over their bound before the one
+// reported, or nothing when there were none.
+func overSoFar(over []string) string {
+	if len(over) == 0 {
+		return ""
+	}
+	return ", after " + strings.Join(over, "; ")
 }
 
 // ignoredMatchesLine is a line of n bytes of matches the pattern finds and
@@ -325,6 +400,96 @@ func TestPersonQuotesStaysLinearOnUnclosedCodeSpans(t *testing.T) {
 	if got := PersonQuotes(para); len(got) != 1 {
 		t.Fatalf("a quotation after %d bytes of unclosed backtick runs: got %+v, want one finding", len(para), got)
 	}
+}
+
+// fakeClock is a linearClock whose time moves only when a fake judge spends
+// it, so the tests of scalesLinearly read no real time and no load can move
+// their verdicts.
+type fakeClock struct{ now time.Duration }
+
+func (c *fakeClock) spend(d time.Duration) { c.now += d }
+
+func (c *fakeClock) took(fn func()) time.Duration {
+	start := c.now
+	fn()
+	return c.now - start
+}
+
+func (c *fakeClock) tookWithin(fn func(), limit time.Duration) (time.Duration, bool) {
+	if d := c.took(fn); d <= limit {
+		return d, true
+	}
+	return limit, false
+}
+
+// TestScalesLinearlyReportsAQuadraticCost: a cost in the square of the length
+// is reported as not linear however many times it is measured. Four times the
+// length costs sixteen times as long, past a bound of six times and inside the
+// four times the bound it is waited for, so all three attempts run and each is
+// over; a hundred times the length, ten thousand times as long, runs on past
+// the wait on the first attempt and is reported then.
+func TestScalesLinearlyReportsAQuadraticCost(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		slack           float64
+		small, big      int
+		wantBigRuns     int
+		wantInTheReport string
+	}{
+		{"over its bound on every attempt", 1.5, 2000, 8000, linearAttempts, "on all 3 attempts"},
+		{"past its wait on the first attempt", 6, 100, 10000, 1, "ran on past 4 times its bound"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			clock := &fakeClock{}
+			bigRuns := 0
+			judge := func(s string) {
+				if len(s) == c.big {
+					bigRuns++
+				}
+				clock.spend(time.Duration(len(s)*len(s)) * time.Nanosecond)
+			}
+			_, err := scalesLinearly(clock, "a quadratic judge", c.slack, time.Millisecond, judge, strings.Repeat("a", c.small), strings.Repeat("a", c.big))
+			if err == nil || !strings.Contains(err.Error(), "not linear") || !strings.Contains(err.Error(), c.wantInTheReport) {
+				t.Fatalf("a quadratic cost was judged %v, want it reported as not linear, %s", err, c.wantInTheReport)
+			}
+			if bigRuns != c.wantBigRuns {
+				t.Fatalf("the large input ran %d times, want %d", bigRuns, c.wantBigRuns)
+			}
+			t.Log(err)
+		})
+	}
+}
+
+// TestScalesLinearlyOutlastsOneSlowLargeRun: one large run held up by a load
+// spike, past its bound, does not fail a linear cost, since both sizes are
+// measured again and the second large run is within its bound. The judge's
+// last run is still the large input's. The fake judge spends a microsecond a
+// byte, so the bound is a hundred milliseconds and the spike, four times the
+// large run's fifty, is over it and inside the four times the bound it is
+// waited for.
+func TestScalesLinearlyOutlastsOneSlowLargeRun(t *testing.T) {
+	const small, big = 5000, 50000
+	clock := &fakeClock{}
+	var bigRuns, last int
+	judge := func(s string) {
+		d := time.Duration(len(s)) * time.Microsecond
+		if len(s) == big {
+			bigRuns++
+			if bigRuns == 1 {
+				d *= 4
+			}
+		}
+		clock.spend(d)
+		last = len(s)
+	}
+	report, err := scalesLinearly(clock, "a linear judge with one spike", 2, time.Millisecond, judge, strings.Repeat("a", small), strings.Repeat("a", big))
+	if err != nil {
+		t.Fatalf("one slow large run failed a linear cost: %v", err)
+	}
+	if bigRuns != 2 || last != big {
+		t.Fatalf("the large input ran %d times and the last run read %d bytes, want 2 and %d", bigRuns, last, big)
+	}
+	t.Log(report)
 }
 
 // BenchmarkPersonQuotesIgnoredMatches measures ignoredMatchesLine's shape.
