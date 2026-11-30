@@ -71,19 +71,19 @@ no decision, and route every other open issue by the rule that excluded it.
    (`drain_categories`, `drain_severities`, `drain_security`,
    `drain_remedy`), and a repository whose store holds no accepted record
    carrying them is refused by the dry run and the start alike, naming how to
-   add one (the product thinker's ruling BX2 of 2026-09-29, verbatim: "the
-   PROJECT MUST HOLD the eligibility decision in its own record (e.g. added
-   at setup); drain refuses there until it does"). This repository states
+   add one (the product thinker's ruling BX2 of 2026-09-29: the project must hold
+   the eligibility decision in its own record, added at setup for example,
+   and the drain refuses in that project until it does). This repository states
    abcd's strict baseline, which the binary bundles as the measure a
    loosening is named against, and a test holds this record to it.
 7. **Another project may loosen the floors, loudly.** A project's own record
    may list `major` or `critical` among its severities, or set
    `drain_security: take`, and every floor it loosens is named by the dry run
-   and at the start (ruling H11 of 2026-09-29, verbatim: "MAY LOOSEN abcd's
-   floors (a project may let drain take major/critical and security issues).
-   NOTE for the lane: make a loosened floor loud (drain --dry-run and the
-   drain start name every floor the project loosened), and keep abcd's own
-   repository at the stricter default."). It may narrow the fixable set but
+   and at the start (ruling H11 of 2026-09-29: a project may loosen abcd's
+   floors, letting the drain take major, critical and security issues, and
+   the lane was asked to make a loosened floor loud, with drain --dry-run and
+   the drain's start naming every floor the project loosened, and to keep
+   abcd's own repository at the stricter default). It may narrow the fixable set but
    never widen it, and it cannot drop the remedy. A partial or malformed
    record refuses rather than falling back to either rule.
 8. **A record waiting on a person is a person's.** Whatever the record says,

@@ -17,7 +17,7 @@ production_mode: hand-written
 
 > A product thinker who wants to come back to an idea marks it to revisit: a word such as urgent at the start of the text, or one option, when they file it, or at any time later. From then on abcd's board shows it in a short list of ideas to revisit, above everything else, and it is built before ideas that carry no mark. It leaves the list when it is built or when they take the mark off; an idea never marked is shown and built as before.
 
-_Worded by the facilitator from the product thinker's request of 2026-10-07 ("all it takes is to add a word urgent, important, etc. to the PT's initial intent text … ranked higher and/or added to a list of 'should be revisited'"); revised the same day from the product thinker's answers to the six open questions below; the revised wording is not yet confirmed._
+_Worded by the facilitator from the product thinker's request of 2026-10-07, which held that adding a word such as urgent or important to the product thinker's first intent text should be enough for it to rank higher or join a list of intents to revisit; revised the same day from the product thinker's answers to the six open questions below; the revised wording is not yet confirmed._
 
 ## Why This Matters
 
@@ -50,7 +50,7 @@ The independent fit-challenge runs at plan time.
 
 ## Decisions
 
-Answered by the product thinker on 2026-10-07, in reply to the six open questions this draft was filed with ("1. marker and/or --urgent; 2. one level (revisit / not revisit); 3. revisit list, but also prioritise for building; 4. when build or marker removed; 5. abcd:abcd for now, dashboard later; 6. can be marked later (incl. in dashboard)").
+Answered by the product thinker on 2026-10-07, in reply to the six open questions this draft was filed with: a marker word, a flag or both; one level, to revisit or not; the revisit list and a higher place in what is built; ending when the idea is built or the marker removed; the board now and the dashboard later; and marking later, the dashboard included. Each answer is restated below.
 
 1. **How the mark is given.** A marker word at the start of the filing text (such as `urgent:`), and/or a flag on the filing command (`--urgent`). A word elsewhere in the text does not mark the idea, so "this is important because…" marks nothing.
 2. **Levels.** One: an idea is marked to revisit or it is not. "Urgent", "important" and their kin are the same mark.

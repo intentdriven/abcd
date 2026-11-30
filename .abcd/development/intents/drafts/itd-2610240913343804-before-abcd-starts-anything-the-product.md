@@ -21,7 +21,7 @@ production_mode: hand-written
 
 _Drafted by the agent from the 2026-10-24 session; not yet confirmed by the product thinker._
 
-On 2026-10-24 the product thinker said there are "too many surprises at the moment for the PT and TF", and that "it must be clear to them what will be automated". The same day, in one session:
+On 2026-10-24 the product thinker said that product thinkers and technical facilitators currently meet too many surprises, and that what will be automated must be clear to them. The same day, in one session:
 
 - Setup asked every status-line question, then refused the status line afterwards for a prerequisite nobody had mentioned (iss-2610240823574047).
 - A no to a generic "Change the settings listed above?" silently skipped the identity question the person wanted (iss-2610240824005655).

@@ -27,8 +27,8 @@ user keeps their projects in. On 2026-09-01 twenty-one spent worktrees
 ([iss-2609020721142452](../../../work/issues/resolved/iss-2609020721142452-worktrees-for-parallel-lanes-are-created.md)).
 On 2026-09-06 a single session created twenty-two more, beside four projects
 that have nothing to do with abcd, and `git worktree list` on that checkout
-names twenty-seven. The maintainer's objection, verbatim: "I don't want a user
-to be surprised that a folder is all of a sudden full of stuff."
+names twenty-seven. The maintainer objected
+that a user should never be surprised by a folder that is suddenly full of things.
 
 The record already has a home for machine-scoped state and a key for it.
 `~/.abcd/history/<root-sha>/`, `~/.abcd/transcripts/<root-sha>/` and

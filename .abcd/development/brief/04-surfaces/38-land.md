@@ -455,7 +455,8 @@ The decision, in order:
    compared without regard to case) is judged as in 5. Anyone else's, or one
    where the forge cannot say which account that is, is judged as in 4: it
    waits for an approval of its head, or for its author to land it, and the
-   note says whose it is ("only your own", the product thinker, 2026-11-26).
+   note says whose it is (the product thinker ruled on 2026-11-26 that a
+   person's own global `auto` arms only their own pull requests).
 
 `human` holds against an agent merging by mistake, not against one set on
 getting round it, and the verb says so wherever it describes the mode. The

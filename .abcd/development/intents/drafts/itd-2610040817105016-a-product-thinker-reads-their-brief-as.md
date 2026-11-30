@@ -18,7 +18,7 @@ production_mode: hand-written
 
 > A product thinker reads their brief as the target design, in the present tense, and beside each section abcd shows which intents realise it: shipped, planned or still drafts. When they change a section, abcd names exactly which intents to re-check, proposes whether the change needs a new intent, an issue, or a design decision because it contradicts work already planned or built, and records nothing until they confirm.
 
-_Filed by the facilitator on 2026-10-04 at the product thinker's request ("we should file what we've decided so that we can revist after the lab experiemnt"), from their working hypothesis and the state-of-the-art pass that followed it. Under test in a downstream lab; revisited after it._
+_Filed by the facilitator on 2026-10-04 at the product thinker's request to file what had been decided, so that it can be revisited after the lab experiment, from their working hypothesis and the state-of-the-art pass that followed it. Under test in a downstream lab; revisited after it._
 
 ## Why This Matters
 
@@ -30,7 +30,7 @@ Typed links: refines itd-61 (a brief edit's implied intents drawn out: this draf
 
 ## Decisions
 
-1. 2026-10-04, the product thinker, working hypothesis (verbatim on itd-61): the brief is the target design in the present tense; abcd lists what realises each section and assesses each brief change for a new intent or issue, or a contradiction owing a design decision.
+1. 2026-10-04, the product thinker, working hypothesis (recorded on itd-61): the brief is the target design in the present tense; abcd lists what realises each section and assesses each brief change for a new intent or issue, or a contradiction owing a design decision.
 2. 2026-10-04, the product thinker: file it now and revisit after the downstream lab.
 
 ## Mechanism

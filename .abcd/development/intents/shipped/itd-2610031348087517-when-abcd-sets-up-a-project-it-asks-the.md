@@ -27,7 +27,7 @@ Previous wording (superseded by decisions 1 to 7):
 
 > When abcd sets up a project, it asks the owner whether abcd should keep parts of the project's README.md current or leave the README entirely to them. If the owner says yes, abcd asks which parts it keeps, such as the title and the badges, including a badge saying abcd manages the project, and it keeps only those parts, inside marked places, never rewriting the owner's own text.
 
-> _Proposed by the facilitator on filing (2026-10-03) from the product thinker's request, quoted verbatim: "when running /abcd:ahoy, ask the repo owner whether they want abcd to manage the repo's main README.md, or whether they want them to maintain it. If the answer is yes, ask what elements abcd should maintain (run SOTA), incl." and, asked what "incl." introduced: "incl. title, badges (incl. an abcd-managed badge) etc."; to be confirmed at the planning interview._
+> _Proposed by the facilitator on filing (2026-10-03) from the product thinker's request: when /abcd:ahoy runs, it asks the repository's owner whether they want abcd to manage the repository's main README.md or to maintain it themselves, and if abcd is to manage it, which elements abcd should maintain, with a state-of-the-art pass; asked what the list was to include, the product thinker named the title and the badges, an abcd-managed badge among them, and the like; to be confirmed at the planning interview._
 
 ## Why This Matters
 

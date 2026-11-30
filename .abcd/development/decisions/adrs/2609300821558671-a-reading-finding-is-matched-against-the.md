@@ -37,12 +37,12 @@ form of that recognition. A link the matcher wrote at ingest would be exactly
 the mechanical join itd-180 forbade, so the route went back to the person as
 DQ2b.
 
-The person ruled on 2026-09-30, verbatim: "reading findings and repeats: ALL
-THREE — (a) store a 'same as / builds on' link on the stored reading finding
-(this REVERSES itd-180's ruling that spotting a recurrence is the researcher's
-warm work, never a mechanical join; record it as a typed 'reverses' decision
-against itd-180), (b) at storing time also SHOW the likely repeats, and (c)
-check again at the promote step."
+The person ruled on 2026-09-30 for all three options on reading findings and
+their repeats: (a) the stored reading finding carries a link saying it is the
+same as, or builds on, an earlier record, which reverses itd-180's ruling that
+spotting a recurrence is the researcher's warm work and never a mechanical
+join, and is recorded as a typed reverses decision against itd-180; (b)
+storing also shows the likely repeats; and (c) the promote step checks again.
 
 ## Decision
 

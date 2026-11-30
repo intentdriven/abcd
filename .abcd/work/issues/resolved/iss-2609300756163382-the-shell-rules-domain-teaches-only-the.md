@@ -9,7 +9,7 @@ found_during: "autonomous run A resumed 2026-09-25 (lane teachRepoGuard, ruling 
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/rules/shell.go"
-remedy: "Rebuild SHELL on every rules load from the registry the guard enforces in the repository (guard.LoadRepo: the bundled entries merged with .abcd/guard.json), through the same generator (Lessons/RecallTerms), marking every lesson whose words are the repository's with (repo) after its entry id so provenance is visible (GHSA-22f8-qf5r-gjgq); a guard.json the guard refuses is refused here too, loudly (a load note on stderr naming the file and reason) and never taught, while SHELL teaches the registry the guard falls back to. Grounds: ruling CK1 verbatim, and J10's single-source rule (the registry is the one source)."
+remedy: "Rebuild SHELL on every rules load from the registry the guard enforces in the repository (guard.LoadRepo: the bundled entries merged with .abcd/guard.json), through the same generator (Lessons/RecallTerms), marking every lesson whose words are the repository's with (repo) after its entry id so provenance is visible (GHSA-22f8-qf5r-gjgq); a guard.json the guard refuses is refused here too, loudly (a load note on stderr naming the file and reason) and never taught, while SHELL teaches the registry the guard falls back to. Grounds: ruling CK1, followed exactly, and J10's single-source rule (the registry is the one source)."
 resolution: "SHELL is rebuilt on every rules load from the registry the guard enforces in the repository, through the same generator; a repository's own entries are taught marked (repo), and a refused guard.json is named on stderr and never taught."
 impact: additive
 resolved_by:

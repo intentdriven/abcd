@@ -262,7 +262,7 @@ Per hand-run, append:
   bucket. The merge is captured as iss-251, a deliberate future intent.
 - **Verdict:** FILE-AS-IS, proposed and confirmed — the initial verdict
   survived.
-- **Notes:** the maintainer's "adversarially review both" instruction is a
+- **Notes:** the maintainer's instruction to review both adversarially is a
   useful grill pattern: the review moved the ruling from taste to facts
   (importer counts, existing cross-import, contract differences). Filed as
   itd-124/spc-29.
@@ -349,7 +349,7 @@ Per hand-run, append:
 ### 2026-08-19 — the itd-92 capability-ladder extension — EXCLUDED from the corpus
 
 - **Excluded from the calibration count:** the human directed the home before
-  any table ran ("draft the extension to itd-92"), so there is no blind
+  any table ran, asking for the extension to itd-92 to be drafted, so there is no blind
   prediction to grade — the label preceded the prediction. Recorded for the
   protocol's history, not as a sample toward the ~50-capture threshold.
 - **Proposal:** bring the collaborator fence (built by hand on this repo,
@@ -551,7 +551,7 @@ Per hand-run, append:
   explicitly leaves its "small colour logo — an obvious object" open, and
   this supplies it. No reversal flags.
 - **Confirmed routing:** adopted unchanged — the maintainer directed the
-  filing ("record it as an intent") after choosing the three assets
+  filing, asking for it to be recorded as an intent, after choosing the three assets
   in-session.
 - **Verdict:** FILE-AS-IS, proposed and confirmed — the initial verdict
   survived confirmation.
@@ -941,8 +941,8 @@ Per hand-run, append:
   itself); both extend the spc-17 citation lint family rather than adding
   a parallel checker.
 - **Confirmed routing:** the two-intent split and the issue-first order
-  were proposed to the human and confirmed in-session before filing
-  ("yes, capture the issue and draft the two intents"); the stance line's
+  were proposed to the human and confirmed in-session before filing,
+  the human agreeing to capture the issue and draft the two intents; the stance line's
   final home is left as a planning question.
 - **Verdict:** SPLIT, proposed and confirmed; filed as itd-163 and
   itd-164.
@@ -1548,8 +1548,8 @@ Per hand-run, append:
   as an alternative in the source record's own "wanted" paragraph, costed as "a
   new id family" and not routed anywhere.
 - **Confirmed routing:** the product thinker reframed the question before
-  routing it. Not "how does abcd propagate its two workarounds" but "why do these
-  two files conflict when five record families did not" — and the answer is in
+  routing it: not how abcd propagates its two workarounds, but why these
+  two files conflicted when five record families did not — and the answer is in
   the run's own positive finding, iss-2609100508570803: the two that conflicted
   are the two single append-to-the-bottom files, and the five that did not are
   all one file per entry. That makes the capability a shape change (the decisions
@@ -1597,8 +1597,8 @@ Per hand-run, append:
   when the criteria are visibly unmet. The first two are the source record's own
   "wanted" paragraph; the third is its fallback.
 - **Confirmed routing:** the product thinker reframed the question before routing
-  it. Not "what should the verb do when an intent is half delivered" but "what is
-  the relationship between an intent and its specs" — and the answer is 1:n. An
+  it: not what the verb should do when an intent is half delivered, but what
+  the relationship between an intent and its specs is — and the answer is 1:n. An
   intent that has been thought through stands as written, so a spec that delivers
   part of it is closed on its own terms and a new spec is minted for the
   remainder and attached to the same intent; the intent ships when its last spec
@@ -1789,8 +1789,8 @@ Per hand-run, append:
   unroutable) and was re-taken twice — verb, then agent — as the frame
   moved from operator-written to abcd-proposed. The near-duplicate with
   itd-17 was resolved as `itd-17 refines this`. The fallback ruling
-  reversed mid-interview (refuse → fall back loudly) when "harness always
-  as fallback" was stated. The adr-25 reversal flag was ruled a refinement
+  reversed mid-interview (refuse → fall back loudly) when the human stated
+  that the harness is always the fallback. The adr-25 reversal flag was ruled a refinement
   on the ground that acceptance of the proposal is the opt-in.
 - **Notes:** the first run where the two reviews converged on the same
   finding (the binary has no enforcement site on a host-delegated step; the
@@ -1993,7 +1993,7 @@ Per hand-run, append:
   first offered as a run-record rate and the human routed it through the lab
   verb filed the night before, which made the research note the evidence
   path rather than a new one.
-- **Notes:** the human corrected the vendor mid-pass ("from typescript"), and
+- **Notes:** the human corrected the vendor mid-pass, saying it was from TypeScript, and
   the pass resolved it as a near-homophone with a primary source rather than
   guessing; a wrong vendor would have routed the whole proposal wrongly.
 
@@ -2040,7 +2040,7 @@ Per hand-run, append:
 
 - **Verdict:** FILE-AS-IS (the review proposed SPLIT with an ADR).
 - **Routing survived?** No, in one row: the ADR the review proposed depended on a refusal, and the human's answer to
-  the override question ("warn only", confirmed on a re-ask as a change to their own earlier ruling) removed the
+  the override question, to warn only, confirmed on a re-ask as a change to their own earlier ruling, removed the
   invariant the ADR would have recorded.
 - **Notes:** the design review showed the load average cannot separate the incident from the run's normal state
   (one preflight near 7, eight near 42, the incident near 8 to 12 on 16 cores); that finding opened the interview and
@@ -2048,7 +2048,7 @@ Per hand-run, append:
 
 ### Run: the Group J plan rulings, seven drafts minted without a person present (2026-09-29, lane recGroupJ of autonomous run A)
 
-- **Proposal (as received):** the product thinker's Group J rulings of 2026-09-29 said "plan it" for seven
+- **Proposal (as received):** the product thinker's Group J rulings of 2026-09-29 said to plan seven
   records that had no draft (J2, J3 with J4, J5 with J6, J11, J14, J22, J24). The lane minted one draft per
   ruling, the two joined rulings as one draft each, and hand-ran the table at filing. No person confirmed the
   routing: every draft stays in `drafts/`, so each entry below is a **prediction with no label yet**. It is
@@ -2194,7 +2194,7 @@ Links: refines itd-2609081951381895. Verdict proposed: SPLIT (connect here, pick
 | part | type | home |
 |---|---|---|
 | abcd's check says when the harness is behind its latest release | capability | intent itd-2610031026190632 (draft) |
-| finding the latest release asks the internet | trust boundary | existing adr-38 and brief invariant 7 (unchanged: the product thinker chose "only when asked") |
+| finding the latest release asks the internet | trust boundary | existing adr-38 and brief invariant 7 (unchanged: the product thinker chose to reach the internet only when asked) |
 | reading the installed harness version | plumbing | the intent's spec, shared with itd-2610030814013772's floor warning |
 
 Links: builds on itd-111. Verdict proposed: SPLIT, offered beside one draft for everything and later. Routing survived confirmation: yes (unchanged). The reversal flag (a daily check at session start would reverse adr-38) was put as its own question and declined.
@@ -2211,7 +2211,7 @@ Addendum (2026-10-03, appended): at the harness draft's interview the product th
 | which README elements tools keep current, and how they mark them | research | a state-of-the-art pass, then the draft's reviews |
 | abcd writes only inside marked parts and never rewrites the owner's text | standing stance | existing principle the-users-directory-is-theirs, reused |
 
-Links: refines itd-3's setup interview. Verdict proposed: SPLIT, offered beside waiting for the research and later. Routing survived confirmation: yes (unchanged). The request ended at "incl."; asked, the product thinker completed it: "title, badges (incl. an abcd-managed badge) etc."
+Links: refines itd-3's setup interview. Verdict proposed: SPLIT, offered beside waiting for the research and later. Routing survived confirmation: yes (unchanged). The request ended on an unfinished list; asked, the product thinker completed it with the title and the badges, an abcd-managed badge among them, and the like.
 
 ## 2026-10-03: a readable status board for the product thinker (product thinker, routing confirmed)
 
@@ -2222,7 +2222,7 @@ Links: refines itd-3's setup interview. Verdict proposed: SPLIT, offered beside 
 | a "what next?" menu under the board, arrow keys or number in a Terminal, the question tool in a session | capability | intent itd-2610031215002409 (draft) |
 | one wrap-to-window helper extended from the banner's fixed-width wrap | plumbing | the issue's remedy (one-canonical-primitive) |
 
-Links: itd-2610031215002409 builds on itd-2610031214560142 and itd-2610030810370060; interacts with iss-2609201954342967 (board rows) and itd-200 (role colours). Verdict proposed: SPLIT, offered beside tidy only, the board alone, and later; the product thinker chose the board plus a menu, then asked "two drafts, one bundle?", answered as two drafts with the bundle decided at planning, since a new bundle forms only there. Routing survived confirmation: yes (the menu was kept as its own draft). The reversal flag (the board setting the status would reverse the board's zero-writes promise and the status's "answer owed" meaning) was put as an option and not chosen; the product thinker added a "view for" label in the role colours instead.
+Links: itd-2610031215002409 builds on itd-2610031214560142 and itd-2610030810370060; interacts with iss-2609201954342967 (board rows) and itd-200 (role colours). Verdict proposed: SPLIT, offered beside tidy only, the board alone, and later; the product thinker chose the board plus a menu, then asked whether that meant two drafts in one bundle, answered as two drafts with the bundle decided at planning, since a new bundle forms only there. Routing survived confirmation: yes (the menu was kept as its own draft). The reversal flag (the board setting the status would reverse the board's zero-writes promise and the status's "answer owed" meaning) was put as an option and not chosen; the product thinker added a "view for" label in the role colours instead.
 
 Addendum (2026-10-03, appended): at the README draft's interview the product thinker widened "keeps current" to include a separate check that reports stale parts; filed as itd-2610031651058674 (draft, builds on itd-2610031348087517). The routing row above held for the setup half.
 
@@ -2245,9 +2245,9 @@ Links: itd-2610031259176838 builds on itd-2609150819440345 and refines iss-26090
 | abcd listens on a network only while the person runs the dashboard, only for people the person lets in | trust boundary | adr-2610032150581128 (proposed), plus a brief invariant 7 clause when accepted |
 | what the dashboard shows and how to serve it safely | research | a state-of-the-art pass, then the drafts' reviews |
 
-Links: builds on itd-2610031214560142 (the board); supersedes itd-139 (the static team site), as the product thinker ruled ("Dashboard replaces it"). Verdict proposed: SPLIT. Routing survived confirmation: yes (unchanged: "Split as shown").
+Links: builds on itd-2610031214560142 (the board); supersedes itd-139 (the static team site), as the product thinker ruled that the dashboard replaces it. Verdict proposed: SPLIT. Routing survived confirmation: yes (unchanged: the split was confirmed as shown).
 
-Addendum (2026-10-04, appended): at the dashboard's interview the product thinker chose Tailscale first ("revert my decision: tailscale only first"), so the Tailscale draft itd-2610032150580455 was folded into itd-2610032150577708 and superseded; the home network without Tailscale became the later draft itd-2610040740108331. The product thinker named later additions in their own words, routed by the facilitator as two more drafts: acting from the dashboard (itd-2610040740122709) and the dashboard for more people (itd-2610040740135705). The original SPLIT survived as to the ADR; the capability split was re-cut by the product thinker's revision.
+Addendum (2026-10-04, appended): at the dashboard's interview the product thinker chose Tailscale first, reverting their earlier decision so that only Tailscale comes first, so the Tailscale draft itd-2610032150580455 was folded into itd-2610032150577708 and superseded; the home network without Tailscale became the later draft itd-2610040740108331. The product thinker named later additions themselves, routed by the facilitator as two more drafts: acting from the dashboard (itd-2610040740122709) and the dashboard for more people (itd-2610040740135705). The original SPLIT survived as to the ADR; the capability split was re-cut by the product thinker's revision.
 
 ## 2026-10-04: the dashboard and the public site for every abcd-managed project (product thinker, routing confirmed)
 
@@ -2257,7 +2257,7 @@ Addendum (2026-10-04, appended): at the dashboard's interview the product thinke
 | the public record site for any abcd-managed project | capability | intent itd-2610040754453237 (draft, later) |
 | no genericity claim without a second instance | standing rule | existing discipline itd-140, reused |
 
-Links: itd-2610040754440360 builds on itd-2610032150577708; both return, for later, the promise given up at that intent's decision 13 (reversal flag raised in the routing question, confirmed). Verdict proposed: FILE-AS-IS, offered beside two ideas and later; the product thinker chose one idea with the proof inside, then filed the public site as "a separate intent for later, not now". Routing survived confirmation: yes.
+Links: itd-2610040754440360 builds on itd-2610032150577708; both return, for later, the promise given up at that intent's decision 13 (reversal flag raised in the routing question, confirmed). Verdict proposed: FILE-AS-IS, offered beside two ideas and later; the product thinker chose one idea with the proof inside, then filed the public site as a separate intent for later, not now. Routing survived confirmation: yes.
 
 ## 2026-10-04: the brief as target design, traced to what realises it (product thinker, routing decided by the facilitator)
 
@@ -2267,7 +2267,7 @@ Links: itd-2610040754440360 builds on itd-2610032150577708; both return, for lat
 | a brief edit's implied intents drawn out | capability | existing itd-61, refined |
 | the tense of a brief | working hypothesis | the decision log, and itd-61, itd-142, itd-143 |
 
-Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's "we should file what we've decided" (one defensible routing: the mechanics are one capability; the hypothesis is not yet a ruling). Routing not put to a separate question; graded as unconfirmed.
+Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's wish to file what had been decided (one defensible routing: the mechanics are one capability; the hypothesis is not yet a ruling). Routing not put to a separate question; graded as unconfirmed.
 
 ## 2026-10-04: labs run end to end (product thinker, routing decided by the facilitator)
 
@@ -2276,7 +2276,7 @@ Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's "we sho
 | a lab runs end to end from a question, with the hand-set-up steps of the first downstream lab recorded | capability | intent itd-2610040822131032 (draft) |
 | a lab in the real project rather than a snapshot | defect in the discipline | existing iss-2610040758486433 |
 
-Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's "We only need an intent or something" (one defensible routing). Routing not put to a separate question; graded as unconfirmed.
+Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's view that only an intent or something like it was needed (one defensible routing). Routing not put to a separate question; graded as unconfirmed.
 
 ## 2026-10-05: abcd owns the handover-note reminder (product thinker, routing confirmed)
 
@@ -2286,7 +2286,7 @@ Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's "We onl
 | a stop is never blocked for changes another session left behind | acceptance criterion, not a trust rule | the same intent |
 | the stop hook's place among abcd's hooks | plumbing | the brief's hook list, when the intent is planned |
 
-Verdict: FILE-AS-IS. The product thinker chose "abcd owns it" over fixing or removing the personal hook in the harness's user folder, and confirmed the routing ("agreed"). The personal hook is removed once the intent ships; the same day the product thinker ruled that nothing in that folder calls abcd except the consented status line.
+Verdict: FILE-AS-IS. The product thinker chose that abcd owns it over fixing or removing the personal hook in the harness's user folder, and agreed to the routing. The personal hook is removed once the intent ships; the same day the product thinker ruled that nothing in that folder calls abcd except the consented status line.
 
 ## 2026-10-05: an abcdesign.app page for editing a public project's brief (product thinker, routing confirmed in part)
 
@@ -2297,7 +2297,7 @@ Verdict: FILE-AS-IS. The product thinker chose "abcd owns it" over fixing or rem
 | what a submission may do in someone else's project (a proposal only, never a direct write) | trust rule | open question on itd-2610052000411162; a decision record and brief invariant at planning |
 | the state-of-the-art pass on shared, offline editing | research | open question on both; a dated research note before planning |
 
-Verdict: SPLIT. The product thinker chose two intents over one ("Two intents"), a new site abcdesign.app over abcd's own site, and filing now with the research owed before planning ("File now, research later"). The trust-rule and research rows were not put to a separate question; graded as unconfirmed.
+Verdict: SPLIT. The product thinker chose two intents over one, a new site abcdesign.app over abcd's own site, and filing now with the research owed before planning. The trust-rule and research rows were not put to a separate question; graded as unconfirmed.
 
 ## 2026-10-07: abcd works natively on Windows (product thinker, routing confirmed in part)
 
@@ -2318,7 +2318,7 @@ Verdict: FILE-AS-IS. The product thinker chose one goal over two (tool first, pl
 | the board lists marked ideas first, as ones to revisit | capability | the same intent; it builds on the product thinker's board, itd-2610031214560142 |
 | whether the mark also raises an idea in the build pick | open question, flagged as a possible change to itd-2609211116005482's record-facts-only scoring | the same intent's Open Questions |
 
-Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's "Clear?" (one defensible routing: marking and showing are one user moment). Routing not put to a separate question; graded as unconfirmed.
+Verdict: FILE-AS-IS, decided by the facilitator on the product thinker's question whether it was clear (one defensible routing: marking and showing are one user moment). Routing not put to a separate question; graded as unconfirmed.
 
 ## 2026-10-07: the brief and the intents together on the dashboard (product thinker, routing confirmed in part)
 
@@ -2342,7 +2342,7 @@ Follow-up the same day on the revisit mark (itd-2610070549060530): the product t
 | a rule for which class a verb belongs to | trust rule | held: a decision record only if the audit finds a verb whose class decides who may run it |
 | "every verb is reachable from both the CLI and the plugin surface" | standing boundary, flagged as a possible reversal for confirmation | the intent's Open Questions, not decided here |
 
-Verdict: SPLIT. The facilitator proposed the three-way routing and confirmed it as proposed ("Split as proposed"). The reversal flag was carried in the question, not put to a separate one, so that row is graded unconfirmed.
+Verdict: SPLIT. The facilitator proposed the three-way routing, and the product thinker confirmed the split as proposed. The reversal flag was carried in the question, not put to a separate one, so that row is graded unconfirmed.
 
 ## 2026-10-09: abcdev.app shows any public abcd-managed project (technical facilitator, routing confirmed)
 
@@ -2351,9 +2351,9 @@ Verdict: SPLIT. The facilitator proposed the three-way routing and confirmed it 
 | abcdev.app renders a landing page and record for any public abcd-managed GitHub repository, at /<owner>/<repo>/, with abcd's own pages as the showcase at /intentdriven/abcd/ | capability | intent itd-2610091010348892 (draft); builds on itd-135 |
 | which repositories may be rendered, how one joins or leaves, and what a page says about who wrote it | trust rule | adr-2610091010387033 (proposed), flagged as reversing adr-47 decision 1 ("this repository and nothing else") |
 | building from GitHub within its rate limits and terms | research | iss-2610091010558682, owing a dated research note before planning |
-| the overlap with abcdesign.app (itd-2610052000411162) | overlap | asked separately; the product thinker ruled "Keep both sites": abcdev.app shows, abcdesign.app edits |
+| the overlap with abcdesign.app (itd-2610052000411162) | overlap | asked separately; the product thinker ruled to keep both sites: abcdev.app shows, abcdesign.app edits |
 
-Verdict: SPLIT, confirmed as proposed ("Split as proposed"). The reversal of adr-47 decision 1 was flagged in the question and is carried as the proposed record's open decision, not settled.
+Verdict: SPLIT, confirmed as proposed. The reversal of adr-47 decision 1 was flagged in the question and is carried as the proposed record's open decision, not settled.
 
 ## 2026-10-09: the product thinker and facilitator decide on abcdesign.app (technical facilitator, routing confirmed)
 
@@ -2363,7 +2363,7 @@ Verdict: SPLIT, confirmed as proposed ("Split as proposed"). The reversal of adr
 | who may change a project, which change each role may make, and how it lands | trust rule | adr-2610091016270711 (proposed) |
 | the local dashboard's planned routes for acting | overlap | kept both ("Keep both routes"); itd-2610040740122709 and itd-2610040740135705 stand |
 
-Verdict: SPLIT. The facilitator offered rewriting the existing draft, a new intent beside it, or superseding it; the product thinker chose "New intent beside it", so the proposed routing (a rewrite) did not survive the confirmation.
+Verdict: SPLIT. The facilitator offered rewriting the existing draft, a new intent beside it, or superseding it; the product thinker chose a new intent beside it, so the proposed routing (a rewrite) did not survive the confirmation.
 
 ## 2026-10-09: agents keep memory notes with /abcd:memory (product thinker, routing confirmed)
 
@@ -2373,7 +2373,7 @@ Verdict: SPLIT. The facilitator offered rewriting the existing draft, a new inte
 | what may enter a note without the person's yes, and how a note is promoted | trust rule | adr-2610091918443997 (proposed) |
 | where notes are stored (memory.json beside rules.json, or inside rules.json) | design choice | the intent's Open Questions, with the facilitator's lean |
 
-Verdict: SPLIT, as proposed ("yes, file it as A"). The storage file was raised by the product thinker and is carried as an open question.
+Verdict: SPLIT, as proposed, the product thinker agreeing to file it as A. The storage file was raised by the product thinker and is carried as an open question.
 
 ## 2026-10-10: a general rewriter for abcd-managed repositories (product thinker, routing confirmed)
 
@@ -2385,7 +2385,7 @@ Verdict: SPLIT, as proposed ("yes, file it as A"). The storage file was raised b
 | a record's path can pass the Windows limit | fix | iss-2610100626320367 |
 | which model is the default | research | the lab already planned in iss-2610090816296964 |
 
-Verdict: SPLIT. The proposal entered as one agent for every writing task; the review routed the counts to code and the register work to the drafter, and the product thinker confirmed the order ("C first, then A").
+Verdict: SPLIT. The proposal entered as one agent for every writing task; the review routed the counts to code and the register work to the drafter, and the product thinker confirmed the order, C first and then A.
 
 ## 2026-10-10: a model-weighted sub-agent budget (product thinker, routing confirmed)
 
@@ -2394,7 +2394,7 @@ Verdict: SPLIT. The proposal entered as one agent for every writing task; the re
 | a run's sub-agent budget, eight of the middle class by default, each class double or half the next, set in the repository's config | capability | intent itd-2610100704270254 (draft); builds on itd-2609201925079472 |
 | vendor-neutral class names with each vendor's models mapped onto them | design choice | the same intent, with the routing table's tiers as the neighbour |
 
-Verdict: FILE-AS-IS, confirmed ("File as proposed"). The product thinker's rough exchange rule did not survive: "Double per class" replaced "times 2 minus 1" once the facilitator showed the latter's inverse gives 4.5, not 3; the scope narrowed from the machine to each abcd run.
+Verdict: FILE-AS-IS, confirmed to file as proposed. The product thinker's rough exchange rule did not survive: a rule that each class is worth double the next replaced their first rule, twice the next class minus one, once the facilitator showed the latter's inverse gives 4.5, not 3; the scope narrowed from the machine to each abcd run.
 
 ## 2026-10-11: a toggle that automates the technical facilitator (product thinker, routing confirmed)
 
@@ -2404,7 +2404,7 @@ Verdict: FILE-AS-IS, confirmed ("File as proposed"). The product thinker's rough
 | auto-merge refused as a hard rule while the facilitator is human, armed automatically while it is auto | the first two-mode gate | itd-97's acceptance criteria, with how the guard enforces it as an open question |
 | other facilitator responsibilities follow the same pattern | plumbing | the brief, once itd-97 is planned (adr-2609151528057260: every gate declares both modes) |
 
-Verdict: refine, not file. The proposal entered as a new intent; the record grill found itd-97 and the three-roles ADR already holding the switch, and the product thinker confirmed "Add to the draft". A tension surfaced and is carried as an open question: itd-97 keeps irreversible actions with the product thinker in both modes, which would bar an auto facilitator from merging unless a revertable merge is not one.
+Verdict: refine, not file. The proposal entered as a new intent; the record grill found itd-97 and the three-roles ADR already holding the switch, and the product thinker confirmed adding it to the draft. A tension surfaced and is carried as an open question: itd-97 keeps irreversible actions with the product thinker in both modes, which would bar an auto facilitator from merging unless a revertable merge is not one.
 
 ## 2026-10-14: abcd's home ignores itself (product thinker, routing confirmed)
 
@@ -2415,7 +2415,7 @@ Verdict: refine, not file. The proposal entered as a new intent; the record gril
 | the lay runs at the front door, before and after every command, recorded by a marker | plumbing | the brief (05-internals/03-configuration) |
 | a private ideate verdict is allowed in the account's own git-tracked home once it ignores itself | refines iss-2610090740139804 | the same branch |
 
-Verdict: SPLIT, confirmed ("Confirm SPLIT"). The routing survived as proposed. The proposal entered from a security review finding on private ideate verdicts in a dotfiles home; the product thinker widened it from ideate alone to the whole of abcd's home, chose a self-ignoring home over refusing every write ("that may break things"), and kept credentials refused regardless.
+Verdict: SPLIT, confirmed. The routing survived as proposed. The proposal entered from a security review finding on private ideate verdicts in a dotfiles home; the product thinker widened it from ideate alone to the whole of abcd's home, chose a self-ignoring home over refusing every write, since refusing may break things, and kept credentials refused regardless.
 
 ## 2026-10-15: sessions announce what they are doing across accounts (product thinker, routing confirmed in part)
 
@@ -2434,7 +2434,7 @@ Verdict: SPLIT, confirmed ("Confirm SPLIT"). The routing survived as proposed. T
 
 Verdict: SPLIT, routing confirmed in part. The product thinker answered both overlap questions (keep the broker draft and rewrite it later; plan apart from the session register) and signed off the plan, but no question put the table as a whole. The routing moved twice after filing:
 
-- **The pre-pass caught a conflict.** The draft's first delivery path was a background fetch from the prompt hook, which conflicts with invariant 7. The product thinker kept the invariant whole ("Only when a command checks").
+- **The pre-pass caught a conflict.** The draft's first delivery path was a background fetch from the prompt hook, which conflicts with invariant 7. The product thinker kept the invariant whole: the internet is reached only when a command checks.
 - **The naming changed after the criteria were accepted.** `abcd-notes/` became `abcd-status/`, and the note became an announcement, posted with `abcd announce` and read with `abcd status`. Two follow-up captures fell out of the vocabulary: the dashboard rename and the future of `peers`.
 
 The planning interview added two criteria from the product thinker's pushback on scope conditions, so the criteria count rose from 16 to 18:
@@ -2546,7 +2546,7 @@ automatic compaction, so the checklist is kept current at each turn's end
 instead (recorded in the checklist draft's decisions). Advisory reversal
 flags: one, from the facilitator's confirming question, which the product
 thinker answered by reversing: the model budget shared across sessions
-reverses itd-2610100704270254's "each abcd run" (dcn-2610222025116937).
+reverses itd-2610100704270254's answer that the budget covers each abcd run (dcn-2610222025116937).
 
 ## 2026-10-17: headless agents in parallel coordinate through the shared remote (product thinker, routing confirmed)
 
@@ -2682,9 +2682,9 @@ The proposal: "is there a way to autonomously adjust the number of preflights de
 | the per-machine measurement log under `~/.abcd.noindex/` | plumbing | the brief, at planning |
 | self-optimisation of the whole setup (CPU, tokens, everything measurable) | capability | stays iss-2610241215547722; this intent is its narrowest case |
 
-Verdict at filing: FILE-AS-IS, confirmed by the product thinker ("yes, file it"). Verdict at planning: SPLIT, confirmed by the product thinker the same evening, after both pre-interview reviewers (design and feasibility; record discipline) returned SPLIT independently: itd-2610262127138979 became the first piece (a preflight waits for its turn as one whole run, a fix), with itd-2610262140595217 (the run record) and itd-2610262141001890 (the automatic count) after it; idle-slot release went to iss-2610262155232329 and the short-run lane stayed iss-2610260845422800. Typed links: the first piece builds on itd-2609231434459890 and itd-2609201925079472, and each later piece builds on and is blocked by the one before. Advisory reversal flag, confirmed by the product thinker: the count is adjusted automatically and never by hand, reversing the rule that the person writes it (the LOAD rules, dcn-2610161814279204), carried to itd-2610262141001890.
+Verdict at filing: FILE-AS-IS, confirmed by the product thinker, who agreed to file it. Verdict at planning: SPLIT, confirmed by the product thinker the same evening, after both pre-interview reviewers (design and feasibility; record discipline) returned SPLIT independently: itd-2610262127138979 became the first piece (a preflight waits for its turn as one whole run, a fix), with itd-2610262140595217 (the run record) and itd-2610262141001890 (the automatic count) after it; idle-slot release went to iss-2610262155232329 and the short-run lane stayed iss-2610260845422800. Typed links: the first piece builds on itd-2609231434459890 and itd-2609201925079472, and each later piece builds on and is blocked by the one before. Advisory reversal flag, confirmed by the product thinker: the count is adjusted automatically and never by hand, reversing the rule that the person writes it (the LOAD rules, dcn-2610161814279204), carried to itd-2610262141001890.
 
-Grade: the first routing did not survive. It was right that the capability is an intent, and wrong that it was one: it held two major fixes, a measurement primitive and a trust decision, the same miss as the 2026-10-24 setup entry, caught again by both reviewers. It moved once before filing, from "an intent already exists" (the person's recollection) to a new one: the nearest draft, itd-2610100704270254, budgets sub-agents by model class and does not touch preflights or load.
+Grade: the first routing did not survive. It was right that the capability is an intent, and wrong that it was one: it held two major fixes, a measurement primitive and a trust decision, the same miss as the 2026-10-24 setup entry, caught again by both reviewers. It moved once before filing, from the person's recollection that an intent already existed to a new one: the nearest draft, itd-2610100704270254, budgets sub-agents by model class and does not touch preflights or load.
 
 ## 2026-10-28: the status line says what each session is working on (product thinker, routing confirmed)
 

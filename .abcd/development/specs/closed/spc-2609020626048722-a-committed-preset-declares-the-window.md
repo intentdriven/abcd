@@ -178,7 +178,7 @@ uses the entry at the same hash the opening run's manifest records under
 different hash the closing run record's `bounds` list, defined below, states
 the mismatch as a bound on the comparison,
 on ruling M5 that a reading which departs from the one the documents state is
-"stated as a bound rather than passed off", and never silently. Nothing at the
+stated as a bound rather than passed off, and never silently. Nothing at the
 invocation can choose the entry, so the pin is a check on the record and not an
 operand: An operator who moves the entry between the runs has made a recorded
 change, and the closing run's record says the comparison crosses it. The pin is
@@ -335,7 +335,7 @@ of the include table admits the directory and no entry narrows a constraint
 source. So the widening reading receives twenty-four terms against a stated
 bound of three to six, and the run record's `bounds` list, defined below,
 states the bound as exceeded, on ruling M5 that a reading which departs from
-the one the documents state is "stated as a bound rather than passed off".
+the one the documents state is stated as a bound rather than passed off.
 The alternative, narrowing the glossary the widening receives to the ledger
 context's nine terms, would still exceed six and would hand the position less
 than section 5.2 names, so it is not taken. The statement is the whole of what

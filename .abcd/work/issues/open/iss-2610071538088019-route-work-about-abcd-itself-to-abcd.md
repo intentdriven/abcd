@@ -18,11 +18,11 @@ Route work about abcd itself to abcd report, never into a managed repository's i
 
 In a managed repository (pge, a game engine), an accepted decision about how pge settles borderline banned names called for three new capabilities: in-session judging of warn-tier hits, a local-model shadow log, and a review of that log. All three are features of abcd's name check, not of pge. They were nevertheless filed as three pge draft intents (commit 490d14d). The decomposition step on 2026-10-03 did offer abcd as their home; the owner declined then, and nothing restated the question.
 
-On 2026-10-07 the drafts reached a planning interview in pge before the owner caught it ("are these not abcd questions? Why in pge?"). They were then sent to abcd as rpt-2610071222173136 and removed from pge (commit 79e9eba). Planning time had already been spent on a record in the wrong repository.
+On 2026-10-07 the drafts reached a planning interview in pge before the owner caught it, asking whether these were not abcd's questions and why they were in pge. They were then sent to abcd as rpt-2610071222173136 and removed from pge (commit 79e9eba). Planning time had already been spent on a record in the wrong repository.
 
 ## The owner's convention
 
-In the owner's words: "anything related to abcd (the tooling) should go in via /abcd:report", and this "must become an intent for abcd to implement".
+The owner holds that anything about abcd, the tooling, goes in through /abcd:report, and that this convention must become an intent for abcd to implement.
 
 The boundary: what the tool does goes to abcd through a report; what the managed repository decides about its own use of the tool (its policy, as in adr2610031742534388) stays in that repository and cites the report.
 

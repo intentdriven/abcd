@@ -34,8 +34,8 @@ public address is kept privately but is not a private source.
 
 - **Unknown rights are all rights reserved.** A part of a source whose rights the
   librarian cannot establish is recorded as all rights reserved: studied and
-  quoted briefly, never reused. The product thinker, verbatim: "if we don't find
-  any info, we must assume no rights". Rights are recorded per part (a page's
+  quoted briefly, never reused. The product thinker ruled that when no
+  information is found, no rights may be assumed. Rights are recorded per part (a page's
   text, its images, its comments, the artefacts it links to) and for every page
   found while searching that a pack quotes; a part readable by people but barred
   for use by AI is recorded as such. This holds for the librarian's packs only;
