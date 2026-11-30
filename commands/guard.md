@@ -865,15 +865,19 @@ other operands are proven. An rm behind a program the reading does not take
 for a wrapper (`caffeinate`, `gtimeout`, `arch`) is read all the same; only a
 program that takes `rm` as a word of its own (`git rm`, `echo`, `grep`) is
 passed over. A find's leading options are read (GNU's `-H`, `-L`, `-P`,
-`-O<n>`, `-D`; BSD's `-E`, `-X`, `-d`, `-s`, `-x`, and `-f`, which names a
-starting point), and its `-exec` rm is read under the wrappers it runs under.
+`-O<n>`, `-D`; BSD's `-E`, `-X`, `-d`, `-s`, `-x`, and `-f`, alone or ending a
+cluster such as `-xf`, which names the next word a starting point), `--` ends
+them, and its `-exec` rm is read under the wrappers it runs under.
 A line whose trees the reading cannot fix is refused: operands `xargs`
-supplies, an option rm's or find's reading does not know, another account's
+supplies or that feed a find, a find reading its starting points from a file
+(`-files0-from`), a glued `-f<value>` among a find's leading options, an
+`-exec` rm operand other than `{}`, an option rm's or find's reading does not
+know, another account's
 `~user`, a pattern that steps out of a match with `..` (`*/../src`), a word
 that may be a pattern this reading does not match (zsh's `^`, `#` and `a~b`, a
 qualifier's or extglob's parentheses, `|`) where it is globbed or nothing
 stands at it as written, a find whose `-exec` runs a shell string holding a
-recursive rm or runs rm under a wrapper that changes directory or that the
+recursive rm, directly or behind a wrapper, or runs rm under a wrapper that changes directory or that the
 reading cannot follow, and a relative operand where the directory may have
 moved: a `cd`, `pushd` or `popd` anywhere on the line, before or after the rm,
 a wrapper before it that changes directory (`env -C`, `sudo -D` or `-i`,

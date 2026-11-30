@@ -1120,11 +1120,13 @@ word a variable ends as every entry it can match there, each bracket expression
 any one character. Options a variable prints may recurse; an rm behind a
 program the reading does not take for a wrapper is read all the same; a find's
 leading options and the wrappers its `-exec` runs rm under are read. A line
-whose trees the reading cannot fix is refused: xargs supplying the operands, an
-option rm's or find's reading does not know, another account's home, a pattern
-that steps out of a match with `..`, a word that may be a pattern beyond `*`,
-`?` and brackets, a find whose `-exec` runs a shell string holding a recursive
-rm, and a relative operand where a `cd`, `pushd` or `popd` anywhere on the
+whose trees the reading cannot fix is refused: xargs supplying the operands or
+feeding a find, a find reading its starting points from a file or given a glued
+`-f<value>`, an `-exec` rm operand other than `{}`, an option rm's or find's
+reading does not know, another account's home, a pattern that steps out of a
+match with `..`, a word that may be a pattern beyond `*`, `?` and brackets, a
+find whose `-exec` runs a shell string holding a recursive rm, behind a wrapper
+or not, and a relative operand where a `cd`, `pushd` or `popd` anywhere on the
 line, a wrapper that changes or may change directory, or, for a shell string,
 the same of each command that runs it, leaves it unfixed. A tracked listing
 git writes that the proof cannot read refuses the tree. Two readings are narrower than the
