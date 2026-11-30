@@ -1796,7 +1796,8 @@ holder git's identity names, when it names one, and the copy's key), and
 writes nothing; on a copy with no key yet it takes each group oldest first and
 says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as
 last fetched, and says how old that view is, how many commits the checkout is
-behind it, and which issues open in the checkout it has already finished. The host
+behind it, and which issues open in the checkout it has already finished; when that
+branch cannot be read, it plans from the checkout's own ledger and says why. The host
 judgement over each eligible remedy does not run; it can only ever hand an issue
 back. Under drain.bundle_max above 1 (1 by default; 1 to 10, set in ~/.abcd.noindex/config.json,
 which a repository's .abcd/config.json may lower and never raise), it shows under each issue that would lead the members of its
@@ -1927,7 +1928,8 @@ says it was dropped and why; a default branch that could not be read keeps it
 pending. A promotion
 this checkout cannot make, not holding the record as origin does, is left to a
 checkout that can. The reservation is taken once per request: one unanswered when it lapses is
-dropped and the issue asked again only after the drain's other eligible work. The
+dropped and the issue asked again only after the drain's other eligible work, and no
+sooner than five minutes after it was dropped. The
 judgement can never make an issue eligible:
 an answer over an issue that has left the eligible set decides nothing, and one over
 a remedy rewritten since the request is refused and asked again. Once judged, the
@@ -1972,7 +1974,8 @@ hands it back at once; the wait for a preflight receipt, an outage's wait, a lan
 fence that cannot read origin and a release being cut that holds merges are never
 counted, and a
 step that succeeds as the move hands the lane back keeps it. `abcd implement step
---discard` removes a stuck lane's worktree and branch and ends its run. Every move
+--run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes
+its pull request and ends its run. Every move
 that neither waits on origin nor stops at a given-up outage renews the reservation
 of the lane in progress at half its lease, waiting on the pace or a judgement or not
 (a lane handed back is renewed by none); once the lane's validators pass and it is
@@ -2066,7 +2069,8 @@ abcd drain --drive is the unattended start: it runs agents of its own on a separ
 Without the repository's record, the dry run and the run both refuse (exit 2),
 naming how to add it; `abcd ahoy install` offers it. A run that opens nothing or
 merges nothing exits 0 and says why. Exit 2 on a refusal, exit 3 when another
-drain or run holds the state lock.
+drain or run holds the state lock, except a run's lock met as a lane starts, which
+passes that issue over as held.
 
 **Flags:**
 

@@ -762,6 +762,31 @@ func TestDrainHelpNamesTheNoFoundAtHandBackAndTheMergedFinish(t *testing.T) {
 	}
 }
 
+// TestDrainHelpStatesItsClausesPrecisely: the seven clauses of the drain's
+// help iss-2610251559345278 found imprecise say what the code does: the
+// unreadable disposition, the dry run's fall-back to the checkout's ledger,
+// the lapsed judgement's cool-down, the discard's lane id and pull request,
+// which moves renew, a max_live that may lower the cap, and the run lock a
+// lane's start meets. The generated reference renders this text, so it is
+// held too.
+func TestDrainHelpStatesItsClausesPrecisely(t *testing.T) {
+	var asJSON bool
+	long := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
+	for _, want := range []string{
+		"listed as ineligible or unreadable",
+		"when that branch cannot be read, it plans from the checkout's own ledger and says why",
+		"and no sooner than five minutes after it was dropped",
+		"`abcd implement step --run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes its pull request and ends its run",
+		"Every move that neither waits on origin nor stops at a given-up outage renews",
+		"from 1 to 100, or your machine's config.json lowers it",
+		"except a run's lock met as a lane starts, which passes that issue over as held",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the drain help does not say %q:\n%s", want, long)
+		}
+	}
+}
+
 // TestDrainListsTakeOverInItsHelpAndTheReference: `--take-over` is a drain
 // flag (spc-2610161044461448 step 15), listed in its help and in the
 // generated CLI reference, and the dry run refuses it.
