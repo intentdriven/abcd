@@ -1133,7 +1133,19 @@ A lane's stages run in order:
    the run and come back later. Once it is, the loop removes the lane's
    worktree and branch, deleting the branch only at a tip that commit stores,
    the lane is done, and the next pending step opens the
-   next lane. The proved landing is observed for the spot-check, as `abcd
+   next lane. The removal stands on its own dry run, which the loop draws
+   before anything of the lane is removed, since nobody runs one for an
+   unattended drive (iss-2611281623098395): the worktree git lists at the
+   lane's path, its branch and HEAD, and every path in it no commit holds,
+   the local tier among them, each with what stands there. Immediately before
+   git removes the worktree the loop draws it again, and removes only what the
+   dry run showed: a worktree that changed since, or whose row cannot be
+   drawn, is kept, and its branch with it, the lane is done all the same, and
+   the step's note says what changed (`abcd sweep` lists the worktree for
+   its own cleanup). A removal that goes ahead names in its note the paths
+   its dry run listed, which went with the worktree. The same holds where a
+   build closes a merged lane, and `implement step --discard` refuses
+   instead of keeping. The proved landing is observed for the spot-check, as `abcd
    land` observes one (`commands/land.md`, "The spot-check at a landing"),
    and its note says what the observation did. In a repository abcd manages, that step then sweeps on its own
    once its save is written: the provably spent part of `abcd sweep --apply`,

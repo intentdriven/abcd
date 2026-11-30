@@ -1112,7 +1112,11 @@ over each of the run's lanes' own diff.
    for the forge's stale verdict. Nothing is pushed to the lane while it is armed.
 6. It waits (exit 3) until the pushed head is an ancestor of the default branch
    on `origin`, then removes the lane's worktree and branch, and the lane is
-   done. The wait names the forge's verdict; `UNKNOWN`, a verdict the forge has
+   done. The removal is held to its own dry run, which the step draws before
+   anything is removed and again immediately before the removal: a worktree
+   that changed in between is kept with its branch, the lane still done, and
+   the note says what changed; one removed names the paths its dry run listed
+   that went with it (`commands/build.md`). The wait names the forge's verdict; `UNKNOWN`, a verdict the forge has
    not computed yet, keeps it waiting. A pull request closed without merging,
    or merged in a way that rewrote the head, is refused and nothing is cleaned
    up. So is an open one the forge reports `CONFLICTING`, at exit 2, since it
