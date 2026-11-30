@@ -187,7 +187,12 @@ newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
 JSON carries them under `prompts`. abcd does not see a waiting prompt being
 answered, so the line says it is still waiting unless someone answered it.
 Every waiting notification is recorded, so a prompt the hook refused may also
-be listed as waiting when the host announces it. The
+be listed as waiting when the host announces it. The status line counts the
+same 24 hours' prompts, waiting and refused, as its `prompts` element (`2
+prompts waited, 1 refused`, in the past tense, since abcd does not see a prompt
+answered), read through the store's checks and inside the
+row's time budget, and says nothing while there are none
+(iss-2611300053442453). The
 dashboard's list of what waits on the person reads the same file
 (spc-2610040741034208, P9).
 

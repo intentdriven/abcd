@@ -150,7 +150,10 @@ is untouched. It writes nothing, and it is time-bounded: abcd's own work stops
 at 500ms and the recorded command at 5s, and at either bound it prints what it
 has and exits 0. Each element after the session name is switchable in
 `~/.abcd.noindex/statusline.json` (`merging` is the autonomous-merging
-element's switch); an element that cannot be read drops and is named on
+element's switch, and `prompts` the count of approval prompts recorded as
+waiting or refused that `/abcd:mode` lists, `2 prompts waited, 1 refused`, the
+row's third part after the badge and `waiting`, shown only above zero); an
+element that cannot be read drops and is named on
 stderr. `/abcd:ahoy install` offers and wires it, after a yes and only
 to the trusted PATH install abcd recorded, never to the plugin's own copy;
 nothing here invokes it.

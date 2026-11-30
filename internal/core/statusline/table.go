@@ -97,7 +97,7 @@ var elementStages = map[ElementKey][]string{
 
 // unranked are the parts the fit never sheds: they carry no drop rank, and a
 // layer setting one is refused.
-var unranked = map[ElementKey]bool{KeyPresence: true, KeyReviews: true, KeyWaiting: true, KeyDecisions: true}
+var unranked = map[ElementKey]bool{KeyPresence: true, KeyReviews: true, KeyWaiting: true, KeyPrompts: true, KeyDecisions: true}
 
 // personKeys are the person's own settings, kept in statusline.json because
 // they are about the terminal the row is drawn on: a config.json naming one
