@@ -5,6 +5,7 @@
     "session": true,
     "reviews": true,
     "waiting": true,
+    "prompts": true,
     "builds": true,
     "decisions": true,
     "checkout": true,

@@ -303,8 +303,9 @@ It explains the offer, asks once, and lets you switch each element after the
 badge on or off, all but the session name. On consent the line leads with a
 badge saying whether abcd is here and whose answer the loop is waiting on,
 followed by the session's name, the repository, the
-branch, the model, the context and usage figures, and the record's intent and
-issue counts; in every other repository the status command you had before runs
+branch, the model, the context and usage figures, a count of the approval
+prompts still waiting or refused while nobody was at the terminal (shown only
+when there are some), and the record's intent and issue counts; in every other repository the status command you had before runs
 untouched, because abcd records it and hands the payload straight through.
 Declining writes nothing. `--yes` never takes this choice for you. Switch the
 line off, or change which elements show, at any time in

@@ -71,7 +71,7 @@ const repoOrigin = ".abcd/config.json"
 // approvedOrder is the bundled order: the approved row's parts, with each
 // hidden element of decision 40 beside the part that replaces it.
 var approvedOrder = []ElementKey{
-	KeyPresence, KeySession, KeyReviews, KeyWaiting, KeyBuilds, KeyDecisions,
+	KeyPresence, KeySession, KeyReviews, KeyWaiting, KeyPrompts, KeyBuilds, KeyDecisions,
 	KeyCheckout, KeyRepo, KeyBranch, KeyMerging, KeyPR, KeyPRs, KeyModel,
 	KeyAgents, KeyContext, KeyUsage, KeyFiveHour, KeySevenDay, KeyIntents,
 	KeyIssues, KeySpend,

@@ -7866,7 +7866,10 @@ layer as it is now; `facilitator: not read` with no reading kept. The merge
 gate does not rely on it, and it is not the state `abcd mode` keeps. Then the
 model, the context
 percentage, the five-hour and seven-day usage percentages, and the record's
-counts of intents not yet shipped and open issues. Each element after the
+counts of intents not yet shipped and open issues. While approval prompts
+met nobody at the terminal in the last 24 hours, the ones bare `abcd mode`
+lists, it counts those still waiting and those abcd refused (`2 prompts wait,
+1 refused`), and says nothing at zero. Each element after the
 session name is switchable in
 `~/.abcd.noindex/statusline.json`; a payload field the harness did not
 supply drops its element with no placeholder.
