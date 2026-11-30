@@ -1108,7 +1108,8 @@ beside the entries'.
 A recursive `rm` of tracked paths (by any path, or as zsh's `=rm`), a `find` whose
 `-exec` runs one, or a `find` that deletes what it finds (`-delete`, bfs's `-rm`, each only as
 the find's own primary outside every clause, a clause ending at the earliest
-word any of the finds ends it at, the find or bfs by any path or as
+word any of the finds ends it at (an `-ok` read both to `;` and to the `{} +`
+where BSD find ends it), the find or bfs by any path or as
 zsh's `=find`, its starting points proven as an `-exec rm -rf {} +` would have them), gets the
 same proof under its own refusal (iss-2611281623098395), and asks nothing of a
 remote: each tree it removes is safe when nothing stands there, when it is in no

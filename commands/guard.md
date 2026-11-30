@@ -831,7 +831,8 @@ or as zsh's `=rm`, directly, behind a launcher or in a `-c` string, a `find`
 whose `-exec`, `-execdir`, `-ok` or `-okdir` runs one, and a `find` that deletes
 what it finds (`-delete`, or bfs's `-rm`, each counted only as the find's own
 primary, outside every clause, each clause read as ending at the earliest word
-any of the finds ends it at, BSD's `;x` among them), `find` or bfs run by any path or as zsh's `=find`, whose starting points are proven as
+any of the finds ends it at, BSD's `;x` among them, and an `-ok` or `-okdir`
+read to `;` and at the `{} +` where BSD find also ends it), `find` or bfs run by any path or as zsh's `=find`, whose starting points are proven as
 an `-exec rm -rf {} +` in their place would have them proven. In a repository, `check` and `hook` refuse each
 tree it removes that they cannot prove safe (`rm-tracked-unproven`), and the
 person's `allow` below lets one such line through as it does a branch delete. No

@@ -513,8 +513,10 @@ var findRemover = map[string]bool{"rm": true, "rmdir": true, "unlink": true}
 // clause that removes, as removes judges each clause. Each clause is read
 // from its primary to the earliest word any of the finds ends it at (a word
 // opening with `;`, or for -exec and -execdir with `+` straight after {}), or
-// to the next clause
-// primary, so a clause an earlier one may swallow is judged on its own.
+// to the next clause primary, so a clause an earlier one may swallow is
+// judged on its own. An -ok or -okdir is read to `;`, and a -delete or -rm
+// after a `+` straight after {} in it, where BSD find ends it, counts as the
+// find's own.
 func findScan(toks []string, from int, removes func(findClause) bool) bool {
 	for i := from; i < len(toks); i++ {
 		if findDeletePrimary[toks[i]] {
@@ -527,6 +529,21 @@ func findScan(toks []string, from int, removes func(findClause) bool) bool {
 		end := i + 1
 		for end < len(toks) && !strings.HasPrefix(toks[end], ";") && !(batch && strings.HasPrefix(toks[end], "+") && toks[end-1] == "{}") && !findClausePrimary[toks[end]] {
 			end++
+		}
+		if !batch {
+			// BSD find also ends an -ok or -okdir at a `+` straight after
+			// {} and reads the words after it as the find's own, where GNU
+			// find and bfs read on to `;`; the clause is judged to `;` too.
+			for k := i + 2; k < end; k++ {
+				if strings.HasPrefix(toks[k], "+") && toks[k-1] == "{}" {
+					for _, w := range toks[k+1 : end] {
+						if findDeletePrimary[w] {
+							return true
+						}
+					}
+					break
+				}
+			}
 		}
 		if removes(findClause{at: i, end: end}) {
 			return true

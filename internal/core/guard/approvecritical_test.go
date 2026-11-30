@@ -78,6 +78,7 @@ func TestApproveReadsADeletingFindAsTheGuardDoes(t *testing.T) {
 		{`find $D -exec busybox rm -rf {} +`, refused},
 		{`find $D -exec env unlink {} \;`, refused},
 		{`bfs ~ -delete`, refused},
+		{`yes | command find $D -ok echo {} + -delete`, refused},
 		{`find build -exec command rm -rf {} +`, nil},
 		{`bfs build -delete`, nil},
 	})

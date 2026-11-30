@@ -1019,6 +1019,8 @@ func TestGuardEndsAFindsClauseWhereAnyFindEndsIt(t *testing.T) {
 		`command find internal -exec echo {} +x -delete`,
 		`find internal -exec echo {} \;x -delete`,
 		`find internal -execdir echo {} +x -rm`,
+		`yes | command find internal -ok echo {} + -delete`,
+		`yes | find internal -okdir echo {} + -rm`,
 		`yes | find internal -ok rm {} + -rf \;`,
 	} {
 		p := &recordingProver{proof: DeleteProof{Safe: true}}
