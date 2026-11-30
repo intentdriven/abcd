@@ -1098,10 +1098,28 @@ func treeOperand(s segment, i int, dir, home string, moved string) ([]string, st
 		}
 		return filepath.Clean(abs), ""
 	}
+	// A slash at the end (`link/`, `link/.`) makes rm and every find walk
+	// through a symbolic link there to where it leads, so the tree removed
+	// is the link's target.
+	through := func(p string) (string, string) {
+		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return p, ""
+		}
+		at, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return "", "the recursive delete's " + tok + " ends in a slash after a symbolic link whose target could not be read"
+		}
+		return at, ""
+	}
 	if wild < 0 {
 		p, why := resolve(tok)
 		if why != "" {
 			return nil, why
+		}
+		if strings.HasSuffix(tok, "/") || strings.HasSuffix(tok, "/.") {
+			if p, why = through(p); why != "" {
+				return nil, why
+			}
 		}
 		// A word with no glob the shell matches as written, unless zsh or
 		// extglob reads it as a pattern; a path standing there is the one
@@ -1151,7 +1169,14 @@ func treeOperand(s segment, i int, dir, home string, moved string) ([]string, st
 			if len(out) == maxTreeEntries {
 				return nil, "the recursive delete's pattern " + comp + " matches more entries than this reading proves one by one"
 			}
-			out = append(out, filepath.Join(at, e.Name()))
+			m := filepath.Join(at, e.Name())
+			if len(rest) > len(comp) {
+				// A slash after the match walks through it.
+				if m, why = through(m); why != "" {
+					return nil, why
+				}
+			}
+			out = append(out, m)
 		}
 	}
 	sort.Strings(out)

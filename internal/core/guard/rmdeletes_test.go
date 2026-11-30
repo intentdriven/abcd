@@ -1030,3 +1030,43 @@ func TestGuardEndsAFindsClauseWhereAnyFindEndsIt(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardProvesWhereATrailingSlashLeads pins an operand or starting point
+// ending in a slash, which every find and rm follow through a symbolic link
+// at its end: the tree proven is the link's target, and an operand with no
+// slash is the link itself.
+func TestGuardProvesWhereATrailingSlashLeads(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"internal", "other/a"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../other", filepath.Join(dir, "internal", "link")); err != nil {
+		t.Fatal(err)
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(dir, "other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "internal", "link")
+	for line, want := range map[string]string{
+		`find internal/link/ -delete`:           target,
+		`find internal/link/ -exec rm -rf {} +`: target,
+		`rm -rf internal/link/`:                 target,
+		`rm -rf internal/link/.`:                target,
+		"rm -rf " + link + "/":                  target,
+		`rm -rf internal/l*/`:                   target,
+		`rm -rf internal/link`:                  link,
+		`find internal/link -delete`:            link,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if got := []DeleteTarget{treeAt(dir, want)}; !reflect.DeepEqual(p.asked, got) {
+			t.Errorf("%q: asked %+v, want %+v (%s)", line, p.asked, got, d.Message)
+		}
+	}
+}

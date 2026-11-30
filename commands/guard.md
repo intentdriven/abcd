@@ -859,7 +859,9 @@ outer checkout.
 
 Each operand is proven as the absolute path it names, `~/` read as the home
 folder, and a `..` is taken from where a symbolic link before it leads, as the
-kernel walks the path. A glob, or a word whose end a variable prints
+kernel walks the path. An operand or starting point ending in a slash (`link/`,
+`link/.`, a pattern's `*/`) is proven as where a symbolic link at its end
+leads, since rm and every find walk through it there. A glob, or a word whose end a variable prints
 (`build/$name`), is proven as every entry where it stands that it can match,
 the unfixed part matching anything and each bracket expression (`[!.]`,
 `[[:alpha:]]`) any one character; that is the shell's expansion or more, up to
