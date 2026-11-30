@@ -3805,7 +3805,7 @@ code still shows it; with --json that line is the last on stderr.
       --race-gate[=true|false]   wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string              where the check runs: preflight | eval-harness
       --timeout duration         with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
-      --wait[=true|false]        wait until the load is below the wait limit and no other go test -race run is live
+      --wait[=true|false]        wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
 **Example:**
