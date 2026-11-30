@@ -192,8 +192,9 @@ and a release's own receipts never fail the charter.
 1. On a release branch, roll `## [Unreleased]` into the dated heading and commit
    it. That commit is the content commit.
 2. Run the semantic gates above against it and record each verdict as a receipt
-   keyed to its full sha; commit the receipts on top. The branch is exactly two
-   commits.
+   keyed to its full sha; commit the receipts on top, so the branch is the roll
+   and then the receipts naming it. Capture each finding deferred and commit
+   the captures after the receipts.
 3. Run `abcd launch receipts`; it exits 0 only when the release job's receipt
    gate would admit the branch.
 4. Open the pull request and merge it once the merge gate is green.
