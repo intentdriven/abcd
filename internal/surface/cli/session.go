@@ -572,7 +572,7 @@ func newSessionBlueprintCommand(asJSON *bool) *cobra.Command {
 			}
 			// The live-session question, while it is open, is asked again
 			// here, of a person at a terminal (spc-2610141709430146 step 6).
-			if v, answered, aerr := ahoy.AskLiveSessions(root, recordingNothing(newPrompter(cmd))); aerr == nil && answered {
+			if v, answered, aerr := ahoy.AskLiveSessions(root, stoppingWith(newPrompter(cmd), stopRecordsNothing)); aerr == nil && answered {
 				fmt.Fprintf(cmd.ErrOrStderr(), "%srecorded sessions.live: %s in .abcd/config.json\n", prefix, v)
 			}
 			clientID, err := coresession.ReadAppClientID(root)
@@ -671,7 +671,7 @@ func newSessionPageCommand(asJSON *bool) *cobra.Command {
 // terminal is asked it here, as repository setup asks it
 // (spc-2610141709430146 step 6), and the hint follows the answer.
 func sessionSetupHint(cmd *cobra.Command, root string) string {
-	if v, answered, err := ahoy.AskLiveSessions(root, recordingNothing(newPrompter(cmd))); err == nil && answered {
+	if v, answered, err := ahoy.AskLiveSessions(root, stoppingWith(newPrompter(cmd), stopRecordsNothing)); err == nil && answered {
 		if v == ahoy.LiveSessionsNone {
 			return "live sessions were declined for this project; abcd session setup still sets them up by hand"
 		}
@@ -819,7 +819,7 @@ func newSessionSetupCommand(asJSON *bool) *cobra.Command {
 				chosen = stored
 			}
 			if chosen == "" {
-				v, ok := ahoy.AskSessionsWhere(recordingNothing(newPrompter(cmd)))
+				v, ok := ahoy.AskSessionsWhere(stoppingWith(newPrompter(cmd), stopRecordsNothing))
 				if !ok {
 					return refuse("say where sessions may run with --where local|cloud|both, or run it at a terminal and answer the question")
 				}

@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/setup_interview.go"
 remedy: "Let the caller say whether answers already given are kept, and print the kept clause only when they are; a session verb's stop says nothing is recorded. A test stops a session question and a setup question and reads each message."
-resolution: "The drawn door now takes a caller's word that the verb keeps none of its answers: every verb that ends on endOnStop marks it so (the live brief session verbs, ahoy remote apply and site setup), and a stop there says nothing is recorded, for the question or the answers before it, while setup's stop still says the earlier answers are kept."
+resolution: "The drawn door now takes the asking verb's word for what a stop says of the answers given before it. Setup still says they are kept, as its answers record holds them. The live brief session verbs act on no answer until they have them all, so their stop says nothing is recorded, for the question or the answers before it. ahoy remote apply and site setup act on each answer as it is given, so their stop says nothing is recorded or done for the stopped question and the steps before it stay done."
 impact: fix
 ---
 
