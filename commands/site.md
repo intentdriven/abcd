@@ -35,6 +35,9 @@ emits `{ "manifest": …, "ui_strings": …, "baseline": …, "out_dir": … }`:
 - `chapters` — how many chapters the manifest composes the landing page from.
 - `issue_ledger` — whether the working-tier issue ledger is published. It is an
   explicit per-repo opt-in; the default renders the durable record only.
+- `decisions` — whether the decision records under `.abcd/work/decisions/` are
+  published, as the decision log page and a page per record. Like the issue
+  ledger it is an explicit opt-in, `"record": {"decisions": true}`.
 - `ui_strings` — whether the interface-string allowlist the manifest names is
   present. It is the complete list of words the generator may add.
 - `baseline` and `baseline_entries` — the committed unresolved-reference
