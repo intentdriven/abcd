@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/37-session.md"
 remedy: "Add exit 130 for a question stopped at a terminal, keeping any answers already given."
-resolution: "The session chapter's exit codes now name 130, Ctrl-C at the live brief session question at a terminal, which keeps the answers given."
+resolution: "The session chapter's exit codes now name 130, Ctrl-C at the live brief session question at a terminal, which stops it with nothing recorded."
 impact: fix
 ---
 
