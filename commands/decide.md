@@ -1,7 +1,7 @@
 ---
 name: decide
 description: "Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able."
-argument-hint: "[\"<the decision>\" | --adr \"<title>\"]"
+argument-hint: "[\"<the decision>\" | --adr \"<title>\" | accept <adr-id>]"
 block: people
 ---
 
@@ -11,7 +11,7 @@ block: people
 Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide`, and where its answer and this page disagree, follow the binary, since this page may be older than it.
 <!-- /generated -->
 
-One verb, three forms:
+One verb, four forms:
 
 - `abcd decide "<text>"` **records a decision**: one new file in
   `.abcd/work/decisions/`, the repository's decision log.
@@ -20,6 +20,8 @@ One verb, three forms:
 - `abcd decide --adr "<title>"` **mints an architecture decision record**: the
   id, the date, the filename, and the four empty sections the ADR store
   specifies.
+- `abcd decide accept <adr-id>` **accepts a proposed ADR**: it sets
+  `status: accepted` and stamps who accepted it and when.
 
 Most decisions are the first kind: a dated line saying what was settled and
 why, the way the old single log held them. A decision that is hard to reverse,
@@ -50,8 +52,9 @@ The verb writes `.abcd/work/decisions/dcn-<id>-<slug>.md`, whose body is
 branches that each record a decision merge with nothing to reconcile. The id is
 minted through the same seam as every other record, the date comes from it, and
 the slug is cut from the text, so a text with no letters or digits in it is
-refused. So is a single bare word (`abcd decide list`), which reads as a
-mistyped sub-verb rather than a decision. The text passes the secret scanner
+refused. So is a single bare word (`list`, say), which reads as a mistyped
+sub-verb rather than a decision; one a letter or two from `accept` is answered
+with a did-you-mean. The text passes the secret scanner
 before anything is written.
 
 Report the `id` and the `path` from the JSON. A record is never edited: a
@@ -105,7 +108,7 @@ line. The verb derives the record's slug from it, so keep it in plain words.
 branches — allocating an id that cannot collide, and putting the file in the
 right place with the right shape. The Context, the Decision, the Alternatives
 Considered and the Consequences are yours to write, and the record lands with
-`status: proposed` until you set `accepted`. Report the `id` and the `path` from
+`status: proposed` until it is accepted with `decide accept` (below). Report the `id` and the `path` from
 the JSON, then open the record and write the four sections with the user.
 
 The id is `adr-<yymmddHHMMSS><rrrr>`: a UTC second stamp and four random digits,
@@ -119,14 +122,33 @@ cited — `abcd adr-58` and `abcd adr-2609021016286571` both answer.
 
 After the mint:
 
-- Write the four sections, then set `status: accepted` in the same change that
-  states the decision in force.
+- Write the four sections, then accept the record in the same change that
+  states the decision in force:
+
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/abcd" decide accept <adr-id> --json
+  ```
+
+  It sets `status: accepted` and stamps `accepted_by` (the checkout's git author
+  name) and `accepted_at` (the instant, UTC) beneath it, touching nothing else.
+  Show those three values from the JSON. Both id vintages resolve. It refuses at
+  exit 2, writing nothing, when the record is not `proposed` (an accepted record
+  is never accepted twice, so its stamp is never overwritten), when the id names
+  no record, and when git has no author name to stamp: relay the diagnostic and
+  its code. An agent may run it as well as a person: the commit that lands the
+  acceptance carries the agent's `Assisted-by:` trailer, and that trailer is the
+  disclosure, so the guard does not hold it back. Run it once the decision is in
+  force, as the person has said, not to settle an open question. A binary from
+  before the sub-verb refuses `decide accept <adr-id>` as one operand too many,
+  at exit 2 with nothing written; take the update as the binary check above
+  says, and do not edit the status by hand meanwhile.
 - Bring the index table in the store README up to date — a decision missing
   from it is a decision a reader does not find. Where the table sits between
   `<!-- index: ... -->` markers it is generated: rerun the generator the README
   names rather than editing the rows. A row's title is the record's H1 and its
   status and date its frontmatter, so a wrong row is fixed in the record, then
-  regenerated. Otherwise add the row by hand.
+  regenerated, and so is a row whose record was just accepted. Otherwise add
+  the row by hand.
 - Link it both ways: a supersession declares `supersedes` on the successor and
   `superseded_by` on the predecessor, and the record gate refuses a one-way pair.
 
@@ -175,6 +197,11 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd decide "<text>"`, to record the next decision.
     - `abcd decide --adr "<title>"`, when a decision shapes the architecture and should be an ADR.
+    - `abcd decide accept <adr-id>`, once a minted ADR's sections are written and the decision is in force.
+- `abcd decide accept <adr-id> [flags]`
+  - An example call is `abcd decide accept adr-2609010000000001`.
+  - What usually follows:
+    - `abcd decide`, to see the decisions recorded beside the accepted ADR.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS
