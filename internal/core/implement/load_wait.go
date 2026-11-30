@@ -404,10 +404,14 @@ type WaitRequest struct {
 	// Words are the command form's command, as it runs: a narrow wait keys the
 	// budget it carries to its next try on them (load_narrow_carry.go).
 	Words []string
-	// OnWait is called once, at the first look that finds the gate shut.
+	// OnWait is called at the first look that finds the gate shut, again at
+	// each look whose conditions holding it shut (WaitResult.Still) differ
+	// from the last line's, a re-check after a settle line included, and once
+	// every QuietSpan while they stay the same (iss-2610230426248185).
 	OnWait func(WaitResult)
-	// OnSettle is called once, at the first look that finds the machine free,
-	// with the jitter the waiter waits before it checks again.
+	// OnSettle is called at the first look that finds the machine free, and
+	// again at a later one when a waiting line was said since, with the jitter
+	// the waiter waits before it checks again.
 	OnSettle func(time.Duration)
 	// Jitter is the wait between a look that finds the machine free and the
 	// re-check that opens the gate; nil is a random WaitJitterMin to
@@ -786,7 +790,11 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	paused := req.Race && req.Timeout > 0
 	ceiling := start.Add(WaitRaceCeilingFactor * req.Timeout)
 	lastLook := start
+	// announced is true once a waiting line was said, announcedShut the
+	// conditions it named, and settled true while the last line said is the
+	// settle line.
 	announced, settled := false, false
+	var announcedShut []string
 	// crossedSince is the first look of the run of looks at which crossed
 	// waiters alone held the gate shut, zero outside one, crossedN how many
 	// were queued ahead at the last of them, and crossedSeen every waiter
@@ -986,28 +994,39 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 			lastLook = t
 		}
 		// A waiting line is said at the first look that finds the gate shut,
+		// again at each look whose conditions differ from the last line's or
+		// that follows a settle line, so the log never reads free, or names a
+		// blocker, while something else holds the gate (iss-2610230426248185),
 		// and again once every QuietSpan while it stays shut, so the holders'
 		// CPU, measured over a span, reaches the line; a line saying a holder
 		// has gone quiet stands for the span's line. Each is timed by its
 		// look's moment, the one the holders' meters take their samples at,
 		// so a look slower than the first cannot bring the span's line
 		// forward to before the holders it names are measured.
+		said := true
 		switch {
 		case !announced:
-			announced, announcedAt = true, res.lookedAt
+			announced = true
 			if req.OnWait != nil {
 				req.OnWait(res)
 			}
 		case res.Quiet != nil && !quietSaid:
-			announcedAt = res.lookedAt
 			if req.OnQuiet != nil {
 				req.OnQuiet(res)
 			}
-		case res.lookedAt.Sub(announcedAt) >= QuietSpan:
-			announcedAt = res.lookedAt
+		case settled || !sameConditions(shut, announcedShut):
 			if req.OnWait != nil {
 				req.OnWait(res)
 			}
+		case res.lookedAt.Sub(announcedAt) >= QuietSpan:
+			if req.OnWait != nil {
+				req.OnWait(res)
+			}
+		default:
+			said = false
+		}
+		if said {
+			announcedAt, announcedShut, settled = res.lookedAt, slices.Clone(shut), false
 		}
 		quietSaid = res.Quiet != nil
 		left := deadline.Sub(now())
@@ -1018,6 +1037,19 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		}
 		sleep(min(pollEvery, left))
 	}
+}
+
+// sameConditions says whether a and b name the same conditions, in any order.
+func sameConditions(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, c := range a {
+		if !slices.Contains(b, c) {
+			return false
+		}
+	}
+	return true
 }
 
 // openLook is the command form's last look, once it has opened and before it
