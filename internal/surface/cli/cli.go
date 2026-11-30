@@ -6568,7 +6568,13 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if err := gate.admit(); err != nil {
 					return err
 				}
-				if res, err = capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: true}); err != nil {
+				// The rewrite is held to the report the gate admitted: a record
+				// whose rewrite it did not show is left and named.
+				admitted := map[string]capture.MigrateChange{}
+				for _, c := range res.Changes {
+					admitted[c.Path] = c
+				}
+				if res, err = capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: true, Admitted: admitted}); err != nil {
 					return fmt.Errorf("abcd capture migrate: %w", err)
 				}
 				doc = res

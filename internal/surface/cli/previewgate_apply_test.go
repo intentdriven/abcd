@@ -306,3 +306,26 @@ func TestAPruneReclaimsOnlyWhatItsDryRunListed(t *testing.T) {
 		t.Errorf("the prune does not say why it kept wip:\n%s", out)
 	}
 }
+
+// TestAMigrateRewritesOnlyWhatItsReportListed: a record that comes to carry a
+// retired key after the gate admitted --apply is left as it is, while the
+// records the report listed are rewritten.
+func TestAMigrateRewritesOnlyWhatItsReportListed(t *testing.T) {
+	repo, issRel, _ := migrateRepo(t)
+	const lateRel = ".abcd/work/issues/open/iss-5-five.md"
+	if code, out := previewRealRun(t, "capture", "migrate"); code != 0 {
+		t.Fatalf("the report: exit %d\n%s", code, out)
+	}
+	previewChangeOnAdmit(t, func() {
+		writeRepoFile(t, repo, lateRel, driftIssueText("iss-5", "five", "promoted_to: itd-3\n"))
+	})
+	if code, out := previewRealRun(t, "capture", "migrate", "--apply"); code != 0 {
+		t.Fatalf("--apply after its report: exit %d\n%s", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, issRel)); !strings.Contains(string(b), "\nrelated_intents: [itd-3]\n") {
+		t.Errorf("the record the report listed was not rewritten:\n%s", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, lateRel)); !strings.Contains(string(b), "promoted_to: itd-3") {
+		t.Errorf("--apply rewrote a record its report never listed:\n%s", b)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,6 +29,11 @@ type MigrateRequest struct {
 	RepoRoot   string
 	IssuesRoot string
 	Apply      bool
+	// Admitted, when set, holds an Apply to the report it stands on
+	// (iss-2611281623098395): each change that report showed, by path. A
+	// record whose rewrite the report did not show, or showed otherwise, is
+	// left as it is and named in Notes. nil holds the Apply to nothing.
+	Admitted map[string]MigrateChange
 }
 
 // MigrateChange is one record the migration rewrites (or would rewrite).
@@ -102,11 +108,24 @@ func Migrate(req MigrateRequest) (MigrateResult, error) {
 		if !req.Apply {
 			return nil
 		}
+		held := map[string]bool{}
+		if req.Admitted != nil {
+			kept := res.Changes[:0]
+			for _, c := range res.Changes {
+				if a, ok := req.Admitted[c.Path]; ok && slices.Equal(a.List, c.List) && a.ID == c.ID && a.Key == c.Key && a.Retired == c.Retired {
+					kept = append(kept, c)
+					continue
+				}
+				held[c.Path] = true
+				res.Notes = append(res.Notes, fmt.Sprintf("%s (%s) is left as it is: the report this --apply stands on did not show this rewrite; run the report again to see it", c.ID, c.Path))
+			}
+			res.Changes = kept
+		}
 		if afterMigrateScan != nil {
 			afterMigrateScan()
 		}
 		for _, r := range records {
-			if r.retired == "" && len(r.additions) == 0 {
+			if (r.retired == "" && len(r.additions) == 0) || held[r.rel] {
 				continue
 			}
 			updated, err := migrateRewrite(r)
