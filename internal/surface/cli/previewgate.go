@@ -241,12 +241,12 @@ func (g previewGate) admit() error {
 	var r *receipt.Refusal
 	if errors.As(err, &r) && g.byApply {
 		return refused(2, refusal.DryRunRequired, fmt.Sprintf(
-			"%s: refused — %s; a run that moves, rewrites or deletes records, worktrees or branches follows a dry run of the same call over the same state. Run its dry run, the same call without --apply (`%s`), read what it would do, then run this command again (nothing was changed)",
+			"%s: refused — %s; a run that moves, rewrites or deletes records, transcripts, worktrees or branches follows a dry run of the same call over the same state. Run its dry run, the same call without --apply (`%s`), read what it would do, then run this command again (nothing was changed)",
 			g.verb, r.Error(), termsafe.Sanitize(g.dry)))
 	}
 	if errors.As(err, &r) {
 		return refused(2, refusal.DryRunRequired, fmt.Sprintf(
-			"%s: refused — %s; a run that moves, rewrites or deletes records follows a dry run of the same call over the same state. Run it with --dry-run added (`%s <the same arguments> --dry-run`), read what it would do, then run this command again (nothing was changed)",
+			"%s: refused — %s; a run that moves, rewrites or deletes records, transcripts, worktrees or branches follows a dry run of the same call over the same state. Run it with --dry-run added (`%s <the same arguments> --dry-run`), read what it would do, then run this command again (nothing was changed)",
 			g.verb, r.Error(), g.verb))
 	}
 	if err != nil {

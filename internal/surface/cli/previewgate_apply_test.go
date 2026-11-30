@@ -128,3 +128,45 @@ func TestAReportOnlyRunKeysAsTheApplyItAdmits(t *testing.T) {
 		t.Errorf("the prune admitted reads %q, want %q", got, want)
 	}
 }
+
+// TestAhoyWorktreePruneStandsOnItsDryRun: prune with no dry run before it
+// refuses and removes nothing; its dry run, which writes only its receipt,
+// admits one prune; a worktree the prune would reclaim that the dry run did
+// not name refuses the prune as mismatched, naming it.
+func TestAhoyWorktreePruneStandsOnItsDryRun(t *testing.T) {
+	repo := worktreeFixture(t)
+	done := mergedLaneWorktree(t, repo, "done")
+	standing := func(when, p string) {
+		t.Helper()
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s: the refused prune removed %s: %v", when, p, err)
+		}
+	}
+
+	wantPreviewRefusal(t, "no dry run", "abcd ahoy worktree prune <the same arguments> --dry-run", "ahoy", "worktree", "prune")
+	standing("with no dry run", done)
+
+	before := previewSnapshot(t, repo.Root())
+	if code, out := previewRealRun(t, "ahoy", "worktree", "prune", "--dry-run"); code != 0 || !strings.Contains(out, "abcd ahoy worktree prune\n") {
+		t.Fatalf("the dry run: exit %d, or it does not name the prune it admits:\n%s", code, out)
+	}
+	previewSameTree(t, "ahoy worktree prune --dry-run", before, previewSnapshot(t, repo.Root()))
+	standing("after the dry run", done)
+
+	more := mergedLaneWorktree(t, repo, "more")
+	wantPreviewRefusal(t, "worktree more", "abcd ahoy worktree prune <the same arguments> --dry-run", "ahoy", "worktree", "prune")
+	standing("with a mismatched dry run", done)
+	standing("with a mismatched dry run", more)
+
+	if code, out := previewRealRun(t, "ahoy", "worktree", "prune", "--dry-run", "--json"); code != 0 {
+		t.Fatalf("the dry run in JSON: exit %d\n%s", code, out)
+	}
+	if code, out := previewRealRun(t, "ahoy", "worktree", "prune"); code != 0 || !strings.Contains(out, "reclaimed") {
+		t.Fatalf("the prune after its dry run: exit %d\n%s", code, out)
+	}
+	for _, p := range []string{done, more} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("the prune after its dry run left %s", p)
+		}
+	}
+}

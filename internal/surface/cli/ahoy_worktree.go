@@ -20,6 +20,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -247,7 +248,7 @@ func newAhoyWorktreePruneCommand(asJSON *bool) *cobra.Command {
 		Use:   "prune",
 		Short: "Reclaim the merged, clean worktrees of this repository's lane, archiving their notes first",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()
 			if err != nil {
 				return worktreeFault("prune", err)
@@ -264,14 +265,45 @@ func newAhoyWorktreePruneCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return worktreeFault("prune", err)
 			}
-			got, err := worktree.Prune(root, worktree.PruneOptions{
-				DryRun: dryRun, Forge: worktreeForge, Held: loop.HeldWorktrees, Cwd: cwd, Now: worktreeNow,
-				QuietDays: days, Yes: yes, TrimCache: worktreeTrimCache,
-			})
+			// The dry run first, whichever the call (iss-2611281623098395): a
+			// real prune plans through it, without walking the Go cache, and
+			// stands on the receipt its own --dry-run left over the same
+			// worktrees, judged the same way.
+			opts := worktree.PruneOptions{
+				DryRun: true, Forge: worktreeForge, Held: loop.HeldWorktrees, Cwd: cwd, Now: worktreeNow,
+				QuietDays: days, Yes: yes,
+			}
+			if dryRun {
+				opts.TrimCache = worktreeTrimCache
+			}
+			got, err := worktree.Prune(root, opts)
 			if err != nil {
 				return worktreeFault("prune", err)
 			}
-			if err := render(cmd.OutOrStdout(), *asJSON, got, func(w io.Writer) { renderPruned(w, got) }); err != nil {
+			gate, err := newItemsPreviewGate(cmd, args, root, pruneItems(got))
+			if err != nil {
+				return worktreeFault("prune", err)
+			}
+			var doc any = got
+			text := func(w io.Writer) { renderPruned(w, got) }
+			if dryRun {
+				r, err := gate.record()
+				if err != nil {
+					return err
+				}
+				doc = withMember{v: got, key: "real_run", val: gate.realRun(r)}
+				text = func(w io.Writer) { renderPruned(w, got); previewAdmits(w, gate, r) }
+			} else {
+				if err := gate.admit(); err != nil {
+					return err
+				}
+				opts.DryRun, opts.TrimCache = false, worktreeTrimCache
+				if got, err = worktree.Prune(root, opts); err != nil {
+					return worktreeFault("prune", err)
+				}
+				doc = got
+			}
+			if err := render(cmd.OutOrStdout(), *asJSON, doc, text); err != nil {
 				return err
 			}
 			if got.Reclaimed() == 0 {
@@ -280,9 +312,28 @@ func newAhoyWorktreePruneCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "archive, remove and trim nothing; report what a real run would")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "archive, remove and trim nothing; report what a real run would, which the real run needs from within the last "+receipt.BoundText)
 	cmd.Flags().StringArrayVar(&yes, "yes", nil, "reclaim this quiet candidate too (repeatable); a name not in the lane refuses the run")
 	return cmd
+}
+
+// pruneItems is what a prune's dry run keys its receipt on: each worktree it
+// would reclaim, by name, with its branch, place, notes and the ignored paths
+// that go with it, so a worktree that joins or leaves the reclaimed set, or
+// changes branch or notes, between the dry run and the prune refuses the
+// prune as mismatched. The kept rows are not keyed: the prune keeps them
+// whatever they hold.
+func pruneItems(p worktree.Pruned) map[string]string {
+	items := map[string]string{}
+	for _, r := range p.Rows {
+		if r.Outcome == worktree.OutcomeWouldReclaim {
+			items["worktree "+r.Name] = previewItemDigest(struct {
+				Branch, Path, Where, Notes string
+				Ignored                    *worktree.IgnoredState
+			}{r.Branch, r.Path, r.Where, r.Notes, r.Ignored})
+		}
+	}
+	return items
 }
 
 // renderPruned lays out one line a worktree: its outcome, then why it was

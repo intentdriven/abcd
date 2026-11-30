@@ -22,7 +22,7 @@ func init() {
 			"changed since. Run the dry run, read it, then run the command again. Nothing was\n" +
 			"changed.",
 		Next: "abcd {command} <same-arguments-with-dry-run-or-without-apply>",
-		RaisedBy: []string{"abcd capture migrate", "abcd capture resolve", "abcd capture wontfix", "abcd embargo triage",
+		RaisedBy: []string{"abcd ahoy worktree prune", "abcd capture migrate", "abcd capture resolve", "abcd capture wontfix", "abcd embargo triage",
 			"abcd history discard", "abcd spec close"},
 	})
 }
