@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/hook_permission_request.go"
 remedy: "Count the away mode as unattended in the PermissionRequest hook, so a prompt while the person is away is refused at once with the rewrite advice and the agent goes on; record each refused or waiting prompt (the refusal, and the host's permission_prompt Notification for one no hook can answer) where the person's waiting list reads it, so the dashboard and the status line show it; the grounds are the host's documented behaviour in its permission-modes and hooks pages."
-resolution: "fixed in three changes: the approval-prompt hook refuses a prompt at once while the person is away (#1885), the hooks record every refused or waiting prompt and bare abcd mode lists them (#1891), and the dashboard's reading of the list is designed into spc-2610040741034208, where it is built with the dashboard"
+resolution: "fixed in two changes: the approval-prompt hook refuses a prompt at once while the person is away (#1885), and the hooks record every refused or waiting prompt and bare abcd mode lists them (#1891). The dashboard's reading of the list is designed into spc-2610040741034208 and is built with the dashboard; the status line does not show the list yet, which iss-2611300053442453 carries"
 impact: fix
 resolved_by:
   commit: "bd593fde413d01eb5fdb422976a526da1a3d49f5"
