@@ -34,18 +34,18 @@ func promptsAnswer(c PromptCounts, note string, asked *[]string) func(context.Co
 	}
 }
 
-func TestThePromptsElementSaysWhatWaits(t *testing.T) {
+func TestThePromptsElementSaysWhatWasRecorded(t *testing.T) {
 	for _, c := range []struct {
 		counts PromptCounts
 		want   string
 	}{
 		{PromptCounts{}, ""},
-		{PromptCounts{Waiting: 1}, "1 prompt waits"},
-		{PromptCounts{Waiting: 2}, "2 prompts wait"},
+		{PromptCounts{Waiting: 1}, "1 prompt waited"},
+		{PromptCounts{Waiting: 2}, "2 prompts waited"},
 		{PromptCounts{Refused: 1}, "1 prompt refused"},
 		{PromptCounts{Refused: 3}, "3 prompts refused"},
-		{PromptCounts{Waiting: 2, Refused: 1}, "2 prompts wait, 1 refused"},
-		{PromptCounts{Waiting: 1, Refused: 4}, "1 prompt waits, 4 refused"},
+		{PromptCounts{Waiting: 2, Refused: 1}, "2 prompts waited, 1 refused"},
+		{PromptCounts{Waiting: 1, Refused: 4}, "1 prompt waited, 4 refused"},
 	} {
 		in := approvedInput(t)
 		in.Prompts = c.counts
@@ -123,7 +123,7 @@ func TestComposeCountsThePromptsTheReaderGives(t *testing.T) {
 	if len(asked) != 1 || asked[0] != root {
 		t.Errorf("the reader was asked about %q, want once about %q", asked, root)
 	}
-	if got := plainOf(t, res.Row, KeyPrompts); got != "2 prompts wait, 1 refused" {
+	if got := plainOf(t, res.Row, KeyPrompts); got != "2 prompts waited, 1 refused" {
 		t.Errorf("prompts = %q", got)
 	}
 	if len(res.Notes) != 0 {

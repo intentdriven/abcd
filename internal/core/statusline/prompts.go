@@ -32,27 +32,28 @@ type PromptCounts struct {
 // as it would for MergingMode. While it is nil the element drops silently.
 var PromptsRecorded func(ctx context.Context, root string) (PromptCounts, string)
 
-// promptsText is the prompts element: `2 prompts wait`, `1 prompt refused`,
-// or both as `2 prompts wait, 1 refused`; "" with neither, which drops it.
+// promptsText is the prompts element: `2 prompts waited`, `1 prompt refused`,
+// or both as `2 prompts waited, 1 refused`; "" with neither, which drops it.
+// Both halves say what was recorded, never that a prompt waits now: abcd does
+// not see a prompt being answered, and nothing clears a waiting entry, so a
+// present tense would go on claiming one waits for the whole window after it
+// was answered.
 func promptsText(c PromptCounts) string {
 	waiting, refused := max(c.Waiting, 0), max(c.Refused, 0)
 	switch {
 	case waiting > 0 && refused > 0:
-		return promptsWait(waiting) + ", " + strconv.Itoa(refused) + " refused"
+		return promptsWaited(waiting) + ", " + strconv.Itoa(refused) + " refused"
 	case waiting > 0:
-		return promptsWait(waiting)
+		return promptsWaited(waiting)
 	case refused > 0:
 		return strconv.Itoa(refused) + " " + promptNoun(refused) + " refused"
 	}
 	return ""
 }
 
-// promptsWait is `1 prompt waits` or `n prompts wait`.
-func promptsWait(n int) string {
-	if n == 1 {
-		return "1 prompt waits"
-	}
-	return strconv.Itoa(n) + " prompts wait"
+// promptsWaited is `1 prompt waited` or `n prompts waited`.
+func promptsWaited(n int) string {
+	return strconv.Itoa(n) + " " + promptNoun(n) + " waited"
 }
 
 func promptNoun(n int) string {

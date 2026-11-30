@@ -60,7 +60,7 @@ func TestStatuslineCountsTheWaitingPrompts(t *testing.T) {
 	// One past the window bare `abcd mode` lists is not counted.
 	recordPrompts(t, root, autonomy.PromptWaiting, 1, 2*promptsShownFor)
 	stdout, stderr := statuslineRow(t, root)
-	if !strings.Contains(stdout, " 2 prompts wait ") {
+	if !strings.Contains(stdout, " 2 prompts waited ") {
 		t.Errorf("stdout = %q, want the two waiting prompts counted", stdout)
 	}
 	if stderr != "" {
@@ -79,7 +79,7 @@ func TestStatuslineCountsTheRefusedPrompts(t *testing.T) {
 
 	recordPrompts(t, root, autonomy.PromptWaiting, 1, time.Minute)
 	stdout, _ = statuslineRow(t, root)
-	if !strings.Contains(stdout, " 1 prompt waits, 1 refused ") {
+	if !strings.Contains(stdout, " 1 prompt waited, 1 refused ") {
 		t.Errorf("stdout = %q, want both counted", stdout)
 	}
 }
