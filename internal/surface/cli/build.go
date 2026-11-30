@@ -295,23 +295,7 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			}
 			warnOffProfileWhileAway(cmd, prefix, root)
 			if err := renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
-				renderStartHead(w, args[0], res)
-				renderPace(w, res.Pace)
-				renderReview(w, res.Review)
-				renderBudget(w, res.Checks)
-				renderLaneLine(w, res.Lane)
-				renderPending(w, res.Pending)
-				switch {
-				case res.Claim != nil:
-					fmt.Fprintf(w, "  claim:   %s for session %s until %s\n", res.Claim.Claim.Record,
-						termsafe.Sanitize(res.Claim.Claim.Session), res.Claim.Claim.ExpiresAt.Format(time.RFC3339))
-				case !res.Resumed:
-					fmt.Fprintln(w, "  claim:   none (no --session): a build in another checkout cannot see this run until its lane shows")
-				}
-				if res.Reservation != "" {
-					fmt.Fprintf(w, "  reservation: %s\n", termsafe.Sanitize(res.Reservation))
-				}
-				fmt.Fprintf(w, "next: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Next)))
+				renderStartText(w, args[0], res)
 			}); err != nil {
 				return err
 			}
@@ -600,6 +584,30 @@ func renderReview(w io.Writer, rs *loop.ReviewSet) {
 	if m := rs.ClassMapPhrase(); m != "" {
 		fmt.Fprintf(w, "  classes: %s\n", termsafe.Sanitize(m))
 	}
+}
+
+// renderStartText renders a build start's text: the run's head, its pace,
+// review set and budget, the lane, its pending steps, the claim, the
+// reservation and the next move.
+func renderStartText(w io.Writer, key string, res loop.StartResult) {
+	renderStartHead(w, key, res)
+	renderEligibleLedger(w, res.Checks)
+	renderPace(w, res.Pace)
+	renderReview(w, res.Review)
+	renderBudget(w, res.Checks)
+	renderLaneLine(w, res.Lane)
+	renderPending(w, res.Pending)
+	switch {
+	case res.Claim != nil:
+		fmt.Fprintf(w, "  claim:   %s for session %s until %s\n", res.Claim.Claim.Record,
+			termsafe.Sanitize(res.Claim.Claim.Session), res.Claim.Claim.ExpiresAt.Format(time.RFC3339))
+	case !res.Resumed:
+		fmt.Fprintln(w, "  claim:   none (no --session): a build in another checkout cannot see this run until its lane shows")
+	}
+	if res.Reservation != "" {
+		fmt.Fprintf(w, "  reservation: %s\n", termsafe.Sanitize(res.Reservation))
+	}
+	fmt.Fprintf(w, "next: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Next)))
 }
 
 // renderStartHead renders a build's first lines: what it did with the run
@@ -937,6 +945,20 @@ func renderBudget(w io.Writer, checks []loop.CheckRow) {
 	for _, c := range checks {
 		if c.Name == loop.CheckBudget {
 			fmt.Fprintf(w, "  budget:  %s\n", termsafe.Sanitize(c.Detail))
+		}
+	}
+}
+
+// renderEligibleLedger renders an issue start's eligible row as one line, so
+// a start that succeeds says what the row adds about the ledger it was judged
+// from: the commit it read, how far this checkout is behind origin, or that
+// origin could not be read (iss-2611211905250368). The row carries that
+// clause as text alone, so the whole Detail is printed rather than matched
+// on. Only an issue key has the row, so an intent's start prints nothing.
+func renderEligibleLedger(w io.Writer, checks []loop.CheckRow) {
+	for _, c := range checks {
+		if c.Name == loop.CheckEligible {
+			fmt.Fprintf(w, "  ledger:  %s\n", termsafe.Sanitize(c.Detail))
 		}
 	}
 }
