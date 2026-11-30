@@ -837,23 +837,36 @@ remote or forge is asked. A tree is safe when:
   committed**: no edit, no staged change, no untracked file and no ignored file.
   So `rm -rf .abcd` is refused while the local tier stands under it, and a
   tracked directory holding ignored output is refused until that output goes by
-  its own path.
+  its own path. A tree is also refused while it holds a tracked file git is
+  told not to look at (skip-worktree or assume-unchanged), whose edits git does
+  not list. Where the filesystem folds case, the tree is read whatever case the
+  operand spells it in.
 
 A tree in git's own store (`.git`, or anything under it) is never safe, nor is
 one that holds a working tree: the checkout the command runs in or the one the
-tree is in (`rm -rf ..` from the repository root), or a linked worktree, which
-`git worktree remove` removes under the proof above.
+tree is in (`rm -rf ..` from the repository root), a linked worktree, which
+`git worktree remove` removes under the proof above, or a working tree of
+another repository git records in it (a submodule or an added embedded
+repository) that is checked out, whose own changes git does not read from the
+outer checkout.
 
 Each operand is proven as the absolute path it names, `~/` read as the home
-folder. A glob, or a word whose end a variable prints (`build/$name`), is
-proven as every entry where it stands that it can match, the unfixed part
-matching anything; that is the shell's expansion or more. An operand a
+folder, and a `..` is taken from where a symbolic link before it leads, as the
+kernel walks the path. A glob, or a word whose end a variable prints
+(`build/$name`), is proven as every entry where it stands that it can match,
+the unfixed part matching anything and each bracket expression (`[!.]`,
+`[[:alpha:]]`) any one character; that is the shell's expansion or more. An operand a
 variable or substitution opens (`"$tmp"`, `"$HOME/x"`) is not read, since
 nothing on the line says where it points; the `rm-unguarded-variable-path`
 entry below already refuses its empty-value shape. A line whose trees the
 reading cannot fix is refused: operands `xargs` supplies, an option rm's
-reading does not know beside the recursion, another account's `~user`, and a
-relative operand after a `cd`, `pushd` or `popd`. A script the line runs is not
+reading does not know beside the recursion, another account's `~user`, a
+character the shell may read as a pattern this reading does not match (zsh's
+`^`, `#` and `~`, a qualifier's or extglob's parentheses, `|`), and a relative
+operand where the directory may have moved: a `cd`, `pushd` or `popd` anywhere
+on the line, before or after the rm, or a wrapper before it that changes
+directory (`env -C`, `sudo -D` or `-i`, `unshare -w`) or that the reading
+cannot follow. A script the line runs is not
 read for a recursive `rm`; the registry's own rm entries still read it.
 
 ### `allow` — the person's one-shot way past

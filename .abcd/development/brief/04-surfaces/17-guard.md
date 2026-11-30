@@ -1109,11 +1109,21 @@ same proof under its own refusal (iss-2611281623098395), and asks nothing of a
 remote: each tree it removes is safe when nothing stands there, when it is in no
 checkout, or when it holds nothing git tracks (build output, the scratch and
 local tiers), and otherwise only when git lists nothing under it that is not
-committed, ignored files included; a tree in git's own store, or one holding a
-working tree, is never safe. An operand is proven as the path it names, and a
-glob or a word a variable ends as every entry it can match there. Two readings
-are narrower than the git deletes', for the false positives a recursive delete
-meets far more often: an operand a variable opens is not read (the registry's
+committed, ignored files included, and nothing under it is a tracked file git
+is told not to look at (skip-worktree or assume-unchanged). A tree in git's own
+store is never safe, nor is one holding a working tree of the repository the
+command runs in or of the one the tree is in, or a checked-out working tree of
+another repository git records in it (a submodule or an embedded repository).
+An operand is proven as the path it names, a `..` taken from where a symbolic
+link before it leads and its case as the filesystem folds it, and a glob or a
+word a variable ends as every entry it can match there, each bracket expression
+any one character. A line whose trees the reading cannot fix is refused: xargs
+supplying the operands, an option rm's reading does not know, another account's
+home, a pattern character beyond `*`, `?` and brackets, and a relative operand
+where a `cd`, `pushd` or `popd` anywhere on the line, or a wrapper that changes
+or may change directory, leaves it unfixed. Two readings are narrower than the
+git deletes', for the false positives a recursive delete meets far more often:
+an operand a variable or substitution opens is not read (the registry's
 unguarded-variable entry already refuses its empty-value shape), and a script
 the line runs is not read for one; a `-c` string is.
 
