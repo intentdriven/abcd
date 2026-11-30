@@ -235,6 +235,9 @@ func TestGuardRefusesARecursiveDeleteAWrapperMoves(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink(filepath.Join(dir, "internal", "a"), filepath.Join(dir, "linked")); err != nil {
+		t.Fatal(err)
+	}
 	for _, line := range []string{
 		"env -C /elsewhere rm -rf internal",
 		"env --chdir=/elsewhere rm -rf internal",
@@ -244,6 +247,15 @@ func TestGuardRefusesARecursiveDeleteAWrapperMoves(t *testing.T) {
 		"env -C /elsewhere find . -exec rm -rf {} +",
 		"rm -rf internal/^a",
 		"rm -rf internal/a*~b",
+		"env -C /elsewhere sh -c 'rm -rf internal'",
+		"sudo -D /x bash -c \"rm -rf internal\"",
+		"unshare -w /x sh -c 'rm -rf internal'",
+		"cd /x && sh -c 'rm -rf internal'",
+		"env -C /x sh -c \"sh -c 'rm -rf internal'\"",
+		"find . -execdir sh -c 'rm -rf internal' \\;",
+		"rm -rf */../internal",
+		"rm -rf linked*/../internal",
+		`find . -name x -exec sh -c 'rm -rf "$1"' _ {} \;`,
 	} {
 		p := &recordingProver{proof: DeleteProof{Safe: true}}
 		d, err := deleteRegistry(t, dir, p).Check(line)
@@ -254,6 +266,16 @@ func TestGuardRefusesARecursiveDeleteAWrapperMoves(t *testing.T) {
 			t.Errorf("%q: verdict %q under %q, want a block under %q", line, d.Verdict, d.EntryID, treeDeleteEntryID)
 		}
 	}
+	for _, line := range []string{"sh -c 'rm -rf internal'", "bash -c \"rm -rf internal\""} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: a shell string nothing moves is refused: %s", line, d.Message)
+		}
+	}
 	p := &recordingProver{proof: DeleteProof{Safe: true}}
 	d, err := deleteRegistry(t, dir, p).Check("env -C /elsewhere rm -rf " + filepath.Join(dir, "internal"))
 	if err != nil {
@@ -261,5 +283,108 @@ func TestGuardRefusesARecursiveDeleteAWrapperMoves(t *testing.T) {
 	}
 	if d.EntryID == treeDeleteEntryID {
 		t.Errorf("an absolute operand under a wrapper's directory change is refused: %s", d.Message)
+	}
+}
+
+// TestGuardReadsWhatARecursiveDeleteRunsUnder pins the readings of what runs
+// the rm: find's leading options, BSD's and GNU's, before its starting points
+// (-f naming one), a wrapper an -exec runs the rm under, an rm behind a
+// program the reading does not follow, and options a variable or substitution
+// prints, which may recurse.
+func TestGuardReadsWhatARecursiveDeleteRunsUnder(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"internal/a", "internal/b", "build (old)", "x~", "b1"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	abs := filepath.Join(dir, "internal")
+	in := func(p string) DeleteTarget { return treeAt(dir, filepath.Join(dir, p)) }
+	cases := map[string][]DeleteTarget{
+		"find -E " + abs + " -name x -exec rm -rf {} +": {in("internal")},
+		"find -s -x internal -exec rm -rf {} +":         {in("internal")},
+		"find -H -O2 internal -exec rm -rf {} +":        {in("internal")},
+		"find -D tree internal -exec rm -rf {} +":       {in("internal")},
+		"find -f internal -name x -exec rm -rf {} +":    {in("internal")},
+		"find internal -exec sudo rm -rf {} +":          {in("internal")},
+		"find internal -okdir env rm -r {} \\;":         {in("internal")},
+		"caffeinate rm -rf " + abs:                      {in("internal")},
+		"rm -r$(echo f) internal":                       {in("internal")},
+		"rm $FLAGS internal":                            {in("internal")},
+		"rm -rf \"build (old)\"":                        {in("build (old)")},
+		"rm -rf x~":                                     {in("x~")},
+		"git rm -r --cached internal":                   nil,
+		"echo rm -rf internal":                          nil,
+	}
+	for line, want := range cases {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		var asked []DeleteTarget
+		for _, a := range p.asked {
+			if a.Kind == DeleteTree {
+				asked = append(asked, a)
+			}
+		}
+		if !reflect.DeepEqual(asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, asked, want)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+		}
+	}
+	for line, says := range map[string]string{
+		"find -Q internal -exec rm -rf {} +":        "-Q",
+		"find internal -exec env -C /x rm -rf {} +": "-exec",
+		"find internal -exec busybox rm -rf {} +":   "-exec",
+		"caffeinate rm -rf internal":                "caffeinate",
+		"gtimeout 5 rm -rf internal":                "gtimeout",
+		"arch -x86_64 rm -rf internal":              "arch",
+		"doas rm -rf internal":                      "doas",
+		"env -C /x sh -c 'rm -rf internal'":         "-C",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q", line, d.Verdict, d.EntryID, treeDeleteEntryID)
+			continue
+		}
+		if !strings.Contains(d.Message, says) || strings.Contains(d.Message, "the line changes directory") {
+			t.Errorf("%q: the refusal does not name %q as its reason: %s", line, says, d.Message)
+		}
+	}
+}
+
+// TestGuardCapsARecursiveDeletesPatternByItsMatches: a pattern in a folder
+// holding more entries than the cap is read while its matches stay under it,
+// and refused once they do not.
+func TestGuardCapsARecursiveDeletesPatternByItsMatches(t *testing.T) {
+	was := maxTreeEntries
+	t.Cleanup(func() { maxTreeEntries = was })
+	maxTreeEntries = 3
+	dir := t.TempDir()
+	for _, p := range []string{"a1", "a2", "a3", "a4", "a5", "b1"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	if _, err := deleteRegistry(t, dir, p).Check("rm -rf b*"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "b1"))}; !reflect.DeepEqual(p.asked, want) {
+		t.Errorf("asked %+v, want %+v", p.asked, want)
+	}
+	d, err := deleteRegistry(t, dir, &recordingProver{proof: DeleteProof{Safe: true}}).Check("rm -rf a*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.EntryID != treeDeleteEntryID {
+		t.Errorf("a pattern matching more entries than the cap is not refused: %q", d.Verdict)
 	}
 }

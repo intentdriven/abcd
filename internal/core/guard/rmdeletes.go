@@ -53,9 +53,10 @@ const treeDeleteEntryID = "rm-tracked-unproven"
 // starting point of a find that runs one.
 const DeleteTree DeleteKind = "tree"
 
-// maxTreeEntries bounds the entries of one directory a glob is matched
-// against; past it the line is refused, not read.
-const maxTreeEntries = 4096
+// maxTreeEntries bounds the entries one pattern of a recursive delete may
+// match; past it the line is refused, not read. A variable only so a test can
+// lower it.
+var maxTreeEntries = 4096
 
 // rmLongOptions are GNU and BSD rm's long options.
 var rmLongOptions = []string{
@@ -79,14 +80,15 @@ func (r Registry) treeDeleteSignal(v verdicts) (payloadSignal, bool) {
 	if r.files != nil {
 		dir, home = r.files.dir, r.files.shellHome()
 	}
-	targets, found, why := treeTargets(v.segs, dir, home)
+	targets, found, why, unfixed := treeTargets(v.segs, dir, home)
 	if !found {
 		return payloadSignal{}, false
 	}
 	if why != "" {
-		return treeDeleteRefusal([]string{why}, []string{
-			"Write the recursive delete with each path spelled out, with no directory change before it and no xargs feeding it, so its trees can be proven.",
-		}), true
+		if unfixed == "" {
+			unfixed = "Write the recursive delete with each path spelled out, with no directory change before it and no xargs feeding it, so its trees can be proven."
+		}
+		return treeDeleteRefusal([]string{why}, []string{unfixed}), true
 	}
 	if len(targets) == 0 {
 		return payloadSignal{}, false
@@ -154,98 +156,308 @@ func (r Registry) TreeDeleteLesson() string {
 // treeTargets reads every tree the line's segments remove recursively.
 // found reports whether any segment holds a recursive rm; why is non-empty
 // when one removes a tree the reading cannot name, and the line is then
-// refused whole. A relative operand is read against dir only while nothing
-// moves the command elsewhere: a cd, pushd or popd anywhere on the line, or a
-// wrapper before the rm or find that changes directory (env -C, sudo -D,
-// unshare -w) or that the reading cannot follow (wrapperChdirs).
-func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, found bool, why string) {
-	moved := false
+// refused whole, settle saying what settles it when the default does not. A
+// relative operand is read against dir only while nothing moves the command
+// elsewhere (movedBy).
+func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, found bool, why, settle string) {
+	cdOnLine := false
 	for _, s := range segs {
 		for _, w := range s.tokens {
 			if w == "cd" || w == "pushd" || w == "popd" {
-				moved = true
+				cdOnLine = true
 			}
 		}
 	}
-	movedAt := func(s segment, at int) bool {
-		changes, unread := wrapperChdirs(s, at)
-		return moved || len(changes) > 0 || unread != ""
+	movedAt := func(s segment, at int) string {
+		if cdOnLine {
+			return "the line changes directory with cd, pushd or popd"
+		}
+		return movedBy(segs, s, at)
 	}
-	add := func(s segment, i int, moved bool) string {
+	add := func(s segment, i int, moved string) string {
 		paths, why := treeOperand(s, i, dir, home, moved)
+		if why != "" && moved != "" && strings.HasPrefix(why, moved) {
+			settle = movedSettle
+		}
 		for _, p := range paths {
 			targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: p})
 		}
 		return why
 	}
+	rmAt := func(s segment, idx int) string {
+		rec, ops, w := rmReading(s.tokens, idx+1, len(s.tokens))
+		if !rec {
+			return ""
+		}
+		found = true
+		if w != "" {
+			return w
+		}
+		if _, under := xargsBefore(s, idx); under {
+			return "xargs hands the recursive delete operands its input supplies, which the line does not fix"
+		}
+		m := movedAt(s, idx)
+		for _, i := range ops {
+			if w := add(s, i, m); w != "" {
+				return w
+			}
+		}
+		return ""
+	}
 	for _, s := range segs {
+		sites := map[int]bool{}
 		for _, site := range sitesNamed(s, "rm") {
+			sites[site.idx] = true
 			if isUnknown(s.tokens[site.idx]) {
 				continue
 			}
-			rec, ops, w := rmReading(s.tokens, site.idx+1, len(s.tokens))
+			if w := rmAt(s, site.idx); w != "" {
+				return nil, true, w, settle
+			}
+		}
+		finds := sitesNamed(s, "find")
+		for _, site := range finds {
+			rec, w := findRemovesTrees(s, site.idx+1)
 			if !rec {
 				continue
 			}
 			found = true
 			if w != "" {
-				return nil, true, w
-			}
-			if _, under := xargsBefore(s, site.idx); under {
-				return nil, true, "xargs hands the recursive delete operands its input supplies, which the line does not fix"
+				return nil, true, w, ""
 			}
 			m := movedAt(s, site.idx)
-			for _, i := range ops {
-				if w := add(s, i, m); w != "" {
-					return nil, true, w
-				}
+			starts, w := treeFindStarts(s, site.idx+1)
+			if w != "" {
+				return nil, true, w, ""
 			}
-		}
-		for _, site := range sitesNamed(s, "find") {
-			if !findRemovesTrees(s, site.idx+1) {
-				continue
-			}
-			found = true
-			m := movedAt(s, site.idx)
-			starts := findStarts(s, site.idx+1)
 			if len(starts) == 0 {
-				if dir == "" || m {
-					return nil, true, "the directory the find starts in is not fixed"
+				if dir == "" || m != "" {
+					if m != "" {
+						return nil, true, "the directory the find starts in is not fixed: " + m, movedSettle
+					}
+					return nil, true, "the directory the find starts in is not fixed", ""
 				}
 				targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: dir})
 			}
 			for _, i := range starts {
 				if w := add(s, i, m); w != "" {
-					return nil, true, w
+					return nil, true, w, settle
+				}
+			}
+		}
+		// An rm the walk to command position does not reach, behind a
+		// program it does not read as a wrapper (caffeinate, gtimeout, arch),
+		// is read as an rm all the same, moved by that program; only a
+		// program that takes rm as a word of its own (git rm, echo, grep) is
+		// passed over.
+		if prog := commandWord(s); prog != "" && !rmAsWord[prog] {
+			for j := 1; j < len(s.tokens); j++ {
+				if sites[j] || isUnknown(s.tokens[j]) || path.Base(s.tokens[j]) != "rm" || insideFind(finds, j) {
+					continue
+				}
+				if w := rmAt(s, j); w != "" {
+					return nil, true, w, settle
 				}
 			}
 		}
 	}
-	return targets, found, ""
+	return targets, found, "", ""
+}
+
+// movedSettle is what settles a relative operand a directory change leaves
+// unfixed.
+const movedSettle = "Write the recursive delete with absolute paths, or run it without what changes its directory, so its trees can be proven."
+
+// movedBy says what moves the command at s.tokens[at] out of the directory the
+// line runs in, or "" when nothing does: a wrapper before it that changes
+// directory or that the reading cannot follow (wrapperChdirs), and, for a
+// string a shell runs (its own segment, whose words start at the string's
+// own command), the same of each command that ran it, out to the line's own,
+// with a find's -execdir or -okdir, which runs it in each entry's directory.
+func movedBy(segs []segment, s segment, at int) string {
+	if r := wrapperMoves(s, at); r != "" {
+		return r
+	}
+	for hops, c := 0, s.carrier; c > 0; hops, c = hops+1, segs[c-1].carrier {
+		if c-1 >= len(segs) || hops > len(segs) {
+			return "the command that runs the recursive delete's string cannot be read"
+		}
+		outer := segs[c-1]
+		for _, w := range outer.tokens {
+			if w == "-execdir" || w == "-okdir" {
+				return "find's " + w + " runs the string in the directory of each entry it finds"
+			}
+		}
+		idx := -1
+		for _, a := range arrivalsOf(outer) {
+			if !a.wrapper {
+				idx = a.idx
+				break
+			}
+		}
+		if idx < 0 {
+			return "the command that runs the recursive delete's string cannot be read"
+		}
+		if r := wrapperMoves(outer, idx); r != "" {
+			return r
+		}
+	}
+	return ""
+}
+
+// wrapperMoves says how the wrappers before s.tokens[at] move it, or "".
+func wrapperMoves(s segment, at int) string {
+	changes, unread := wrapperChdirs(s, at)
+	if len(changes) > 0 {
+		return "its wrapper's " + changes[0].flag + " changes the directory it runs in"
+	}
+	if unread != "" {
+		return strings.ReplaceAll(unread, "the approver", "this reading")
+	}
+	return ""
+}
+
+// commandWord is the name of the program s runs, past its wrappers, or "".
+func commandWord(s segment) string {
+	for _, a := range arrivalsOf(s) {
+		if !a.wrapper && a.idx < len(s.tokens) && !isUnknown(s.tokens[a.idx]) {
+			return path.Base(s.tokens[a.idx])
+		}
+	}
+	return ""
+}
+
+// rmAsWord names the programs that take rm as a word of their own, a
+// subcommand or an argument they print or search for, not a program they run.
+var rmAsWord = map[string]bool{
+	"git": true, "echo": true, "printf": true, "grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true,
+	"man": true, "which": true, "whatis": true, "apropos": true, "type": true, "hash": true, "alias": true,
+	"history": true, "help": true, "info": true, "tldr": true, "rm": true, "find": true,
+}
+
+// insideFind reports whether word j of a segment lies after one of its finds,
+// whose -exec reading (findRemovesTrees) is the one that reads it.
+func insideFind(finds []arrival, j int) bool {
+	for _, f := range finds {
+		if f.idx < j {
+			return true
+		}
+	}
+	return false
 }
 
 // findRemovesTrees reports whether a find, its arguments from s.tokens[from],
 // runs a recursive rm on what it finds: -exec, -execdir, -ok or -okdir
-// naming rm, with the recursion among rm's words before the `;` or `+`.
-func findRemovesTrees(s segment, from int) bool {
+// naming rm, directly or under wrappers, with the recursion among rm's words
+// before the `;` or `+`. why is non-empty when a wrapper it runs rm under
+// changes directory or cannot be followed, which leaves what {} names
+// unfixed.
+func findRemovesTrees(s segment, from int) (bool, string) {
 	for i := from; i < len(s.tokens); i++ {
 		switch s.tokens[i] {
 		case "-exec", "-execdir", "-ok", "-okdir":
 		default:
 			continue
 		}
-		if i+1 >= len(s.tokens) || isUnknown(s.tokens[i+1]) || path.Base(s.tokens[i+1]) != "rm" {
-			continue
-		}
-		end := i + 2
+		end := i + 1
 		for end < len(s.tokens) && s.tokens[end] != ";" && s.tokens[end] != "+" {
 			end++
 		}
-		if rec, _, _ := rmReading(s.tokens, i+2, end); rec {
+		if shellStringRemovesTrees(s.tokens[i+1 : end]) {
+			return true, "find's " + s.tokens[i] + " runs a shell string holding a recursive rm, whose operands this reading does not read"
+		}
+		j := i + 1
+		for j < end && (isUnknown(s.tokens[j]) || path.Base(s.tokens[j]) != "rm") {
+			j++
+		}
+		if j >= end {
+			continue
+		}
+		if rec, _, _ := rmReading(s.tokens, j+1, end); !rec {
+			continue
+		}
+		if j > i+1 {
+			if r := wrapperMoves(segment{tokens: s.tokens[i+1 : end]}, j-i-1); r != "" {
+				return true, "find's " + s.tokens[i] + " runs its recursive rm under a wrapper this reading cannot place: " + r
+			}
+		}
+		return true, ""
+	}
+	return false, ""
+}
+
+// shellStringRemovesTrees reports whether words, a command a find's -exec
+// runs, are a shell given a string (-c) that holds a recursive rm: the
+// guard does not read such a string as its own command there.
+func shellStringRemovesTrees(words []string) bool {
+	if len(words) < 3 || isUnknown(words[0]) || !execShells[path.Base(words[0])] {
+		return false
+	}
+	for _, w := range words[1:] {
+		if isUnknown(w) || !strings.Contains(w, "rm") {
+			continue
+		}
+		segs, err := tokenize(w)
+		if err != nil {
 			return true
+		}
+		for _, s := range segs {
+			for k, t := range s.tokens {
+				if !isUnknown(t) && path.Base(t) == "rm" {
+					if rec, _, _ := rmReading(s.tokens, k+1, len(s.tokens)); rec {
+						return true
+					}
+				}
+			}
 		}
 	}
 	return false
+}
+
+// execShells are the shells a find's -exec may hand a string with -c.
+var execShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "mksh": true, "ash": true, "fish": true, "busybox": true}
+
+// treeFindStarts is the starting points of a find whose arguments open at
+// s.tokens[from]: its leading options read first, GNU's (-H, -L, -P, -O<n>,
+// -D <opts>) and BSD's (-E, -X, -d, -s, -x, alone or together, and -f naming
+// a starting point), then each word up to the expression. A leading option
+// the reading does not know refuses the find, since what follows it may be
+// its value or a starting point.
+func treeFindStarts(s segment, from int) ([]int, string) {
+	toks := s.tokens
+	var starts []int
+	i := from
+lead:
+	for i < len(toks) {
+		t := toks[i]
+		switch {
+		case isUnknown(t):
+			break lead
+		case t == "-D":
+			i += 2
+		case t == "-f":
+			if i+1 < len(toks) {
+				starts = append(starts, i+1)
+			}
+			i += 2
+		case strings.HasPrefix(t, "-O") && len(t) > 2:
+			i++
+		case len(t) >= 2 && t[0] == '-' && strings.Trim(t[1:], "HLPEXdsx") == "":
+			i++
+		case len(t) == 2 && t[0] == '-' && t[1] != '-':
+			return nil, "find's option " + t + " is one this reading does not know"
+		default:
+			break lead
+		}
+	}
+	for ; i < len(toks); i++ {
+		t := toks[i]
+		if !isUnknown(t) && (strings.HasPrefix(t, "-") || t == "(" || t == "!" || t == ")") {
+			break
+		}
+		starts = append(starts, i)
+	}
+	return starts, ""
 }
 
 // rmReading reads an rm's arguments, tokens[from:to]: whether it recurses,
@@ -255,10 +467,20 @@ func findRemovesTrees(s segment, from int) bool {
 // what it is unsure of.
 func rmReading(tokens []string, from, to int) (rec bool, ops []int, why string) {
 	unknownOpt := ""
-	ended := false
+	ended, maybe := false, false
 	for i := from; i < to; i++ {
 		a := tokens[i]
 		switch {
+		case !ended && strings.HasPrefix(a, "-") && strings.Contains(a, unknownText):
+			// Options a variable or substitution prints (-r$(...)) may
+			// recurse.
+			maybe = true
+		case !ended && strings.HasPrefix(a, unknownText):
+			// A word a variable or substitution opens ($FLAGS) may be
+			// options, the recursion among them; as an operand it is not
+			// read (treeOperand).
+			maybe = true
+			ops = append(ops, i)
 		case ended || isUnknown(a) || a == "-" || !strings.HasPrefix(a, "-"):
 			ops = append(ops, i)
 		case a == "--":
@@ -285,6 +507,7 @@ func rmReading(tokens []string, from, to int) (rec bool, ops []int, why string) 
 			}
 		}
 	}
+	rec = rec || maybe
 	if rec && unknownOpt != "" {
 		return true, nil, "rm's option " + unknownOpt + " is one this reading does not know"
 	}
@@ -317,7 +540,7 @@ func rmLongOption(name string) string {
 // it cannot be read. An operand a variable or substitution opens is not read
 // (none, no refusal); one fixed up to a glob or a variable is every entry
 // where it stands that it can match.
-func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, string) {
+func treeOperand(s segment, i int, dir, home string, moved string) ([]string, string) {
 	tok := s.tokens[i]
 	if strings.HasPrefix(tok, "~") {
 		rest := tok[1:]
@@ -333,9 +556,7 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 		return nil, ""
 	}
 	glob := s.globAt(i)
-	if extendedPattern(tok, glob) {
-		return nil, "the recursive delete's " + tok + " holds a character the shell may read as a pattern this reading does not match"
-	}
+	patternWhy := "the recursive delete's " + tok + " holds a character the shell may read as a pattern this reading does not match"
 	wild := strings.Index(tok, unknownText)
 	if glob {
 		if g := strings.IndexAny(tok, "*?["); g >= 0 && (wild < 0 || g < wild) {
@@ -345,8 +566,8 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 	resolve := func(p string) (string, string) {
 		abs := p
 		if !filepath.IsAbs(p) {
-			if moved {
-				return "", "the line changes directory, so which directory the recursive delete's " + p + " names is not fixed"
+			if moved != "" {
+				return "", moved + ", so which directory the recursive delete's " + p + " names is not fixed"
 			}
 			if dir == "" || !filepath.IsAbs(dir) {
 				return "", "the directory the command runs in is not known"
@@ -368,7 +589,18 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 		if why != "" {
 			return nil, why
 		}
+		// A word with no glob the shell matches as written, unless zsh or
+		// extglob reads it as a pattern; a path standing there is the one
+		// it names either way.
+		if extendedPattern(tok, false) {
+			if _, err := os.Lstat(p); err != nil {
+				return nil, patternWhy
+			}
+		}
 		return []string{p}, ""
+	}
+	if extendedPattern(tok, glob) {
+		return nil, patternWhy
 	}
 	base, rest := ".", tok
 	if slash := strings.LastIndexByte(tok[:wild], '/'); slash >= 0 {
@@ -376,6 +608,11 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 		if base == "" {
 			base = "/"
 		}
+	}
+	if strings.Contains("/"+rest+"/", "/../") {
+		// A match may be a symbolic link, and the .. after it steps out of
+		// where the link leads, which no entry here names.
+		return nil, "the recursive delete's " + tok + " steps out of a pattern's match with .., which a symbolic link among the matches leads elsewhere"
 	}
 	comp, _, _ := strings.Cut(rest, "/")
 	pattern := treePattern(comp, glob)
@@ -389,8 +626,6 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 		return nil, ""
 	case err != nil:
 		return nil, "the directory " + base + " the recursive delete's pattern lists could not be read"
-	case len(entries) > maxTreeEntries:
-		return nil, "the directory " + base + " the recursive delete's pattern lists holds too many entries to prove each"
 	}
 	var out []string
 	for _, e := range entries {
@@ -399,6 +634,9 @@ func treeOperand(s segment, i int, dir, home string, moved bool) ([]string, stri
 			return nil, "the recursive delete's pattern " + comp + " is not one this reading can match"
 		}
 		if ok {
+			if len(out) == maxTreeEntries {
+				return nil, "the recursive delete's pattern " + comp + " matches more entries than this reading proves one by one"
+			}
 			out = append(out, filepath.Join(at, e.Name()))
 		}
 	}
@@ -458,7 +696,12 @@ func extendedPattern(tok string, glob bool) bool {
 			if end := treeBracketEnd(tok, j); glob && end > j {
 				j = end
 			}
-		case '^', '#', '~', '(', ')', '|':
+		case '~':
+			// zsh's a~b excludes; a trailing ~ excludes nothing.
+			if j < len(tok)-1 {
+				return true
+			}
+		case '^', '#', '(', ')', '|':
 			return true
 		}
 	}
