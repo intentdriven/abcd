@@ -308,24 +308,57 @@ func TestAPruneReclaimsOnlyWhatItsDryRunListed(t *testing.T) {
 }
 
 // TestAMigrateRewritesOnlyWhatItsReportListed: a record that comes to carry a
-// retired key after the gate admitted --apply is left as it is, while the
-// records the report listed are rewritten.
+// retired key after the gate admitted --apply is a rewrite the report never
+// showed, so the run refuses and writes nothing, the listed records included.
 func TestAMigrateRewritesOnlyWhatItsReportListed(t *testing.T) {
 	repo, issRel, _ := migrateRepo(t)
 	const lateRel = ".abcd/work/issues/open/iss-5-five.md"
 	if code, out := previewRealRun(t, "capture", "migrate"); code != 0 {
 		t.Fatalf("the report: exit %d\n%s", code, out)
 	}
+	issBefore, _ := os.ReadFile(filepath.Join(repo, issRel))
 	previewChangeOnAdmit(t, func() {
 		writeRepoFile(t, repo, lateRel, driftIssueText("iss-5", "five", "promoted_to: itd-3\n"))
 	})
-	if code, out := previewRealRun(t, "capture", "migrate", "--apply"); code != 0 {
-		t.Fatalf("--apply after its report: exit %d\n%s", code, out)
+	code, out := previewRealRun(t, "capture", "migrate", "--apply")
+	if code != 2 || !strings.Contains(out, "dry-run/required") || !strings.Contains(out, "iss-5") {
+		t.Fatalf("--apply over a record its report never listed: exit %d, want 2 naming iss-5\n%s", code, out)
 	}
-	if b, _ := os.ReadFile(filepath.Join(repo, issRel)); !strings.Contains(string(b), "\nrelated_intents: [itd-3]\n") {
-		t.Errorf("the record the report listed was not rewritten:\n%s", b)
+	if b, _ := os.ReadFile(filepath.Join(repo, issRel)); string(b) != string(issBefore) {
+		t.Errorf("--apply rewrote a listed record although the report no longer held:\n%s", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(repo, lateRel)); !strings.Contains(string(b), "promoted_to: itd-3") {
 		t.Errorf("--apply rewrote a record its report never listed:\n%s", b)
+	}
+}
+
+// TestAMigrateHeldAnywhereRewritesNothing: a promote join written from one
+// end only is completed as a pair, so when one end's rewrite changes after the
+// gate admitted --apply, the whole rewrite is held: nothing is written, the
+// run refuses, and each held record is named, so the join is never split.
+func TestAMigrateHeldAnywhereRewritesNothing(t *testing.T) {
+	repo := captureLedgerRepo(t)
+	const issRel = ".abcd/work/issues/open/iss-3-three.md"
+	const itdRel = ".abcd/development/intents/drafts/itd-3-three.md"
+	writeRepoFile(t, repo, issRel, driftIssueText("iss-3", "three", "promoted_to: itd-3\n"))
+	writeRepoFile(t, repo, itdRel, "---\nid: itd-3\nslug: three\nspec_id: null\nkind: null\n---\n\n# Three\n")
+	if code, out := previewRealRun(t, "capture", "migrate"); code != 0 || !strings.Contains(out, "2 record(s) to rewrite") {
+		t.Fatalf("the report: exit %d, want both ends of the join listed:\n%s", code, out)
+	}
+	issBefore, _ := os.ReadFile(filepath.Join(repo, issRel))
+	previewChangeOnAdmit(t, func() {
+		writeRepoFile(t, repo, itdRel, "---\nid: itd-3\nslug: three\nspec_id: null\nkind: null\nrelated_issues: [iss-9]\n---\n\n# Three\n")
+	})
+	code, out := previewRealRun(t, "capture", "migrate", "--apply")
+	if code != 2 {
+		t.Fatalf("--apply whose report no longer holds: exit %d, want 2\n%s", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, issRel)); string(b) != string(issBefore) {
+		t.Errorf("--apply rewrote one end of a join whose other end it held:\n%s", b)
+	}
+	for _, id := range []string{"iss-3", "itd-3"} {
+		if !strings.Contains(out, id) {
+			t.Errorf("the refusal does not name %s:\n%s", id, out)
+		}
 	}
 }

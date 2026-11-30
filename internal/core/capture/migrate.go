@@ -30,9 +30,11 @@ type MigrateRequest struct {
 	IssuesRoot string
 	Apply      bool
 	// Admitted, when set, holds an Apply to the report it stands on
-	// (iss-2611281623098395): each change that report showed, by path. A
-	// record whose rewrite the report did not show, or showed otherwise, is
-	// left as it is and named in Notes. nil holds the Apply to nothing.
+	// (iss-2611281623098395): each change that report showed, by path. When
+	// any rewrite differs from it — shown otherwise, not shown, or shown and
+	// no longer needed — the Apply writes nothing at all and names every
+	// change in Held, since a promote join is rewritten as a pair and holding
+	// one end alone would lose it. nil is no filter: every change is applied.
 	Admitted map[string]MigrateChange
 }
 
@@ -60,6 +62,17 @@ type MigrateResult struct {
 	// other end names a record this tree does not hold. The drift check reports
 	// the same joins as dangling; the migration writes what it can.
 	Notes []string `json:"notes,omitempty"`
+	// Held is set when an Apply's admitted report no longer holds: every
+	// record it would have rewritten, each with why, and nothing was written.
+	Held []MigrateHold `json:"held,omitempty"`
+}
+
+// MigrateHold is one record an Apply left as it is because the report it
+// stands on no longer holds.
+type MigrateHold struct {
+	ID     string `json:"id"`
+	Path   string `json:"path"` // repo-relative
+	Reason string `json:"reason"`
 }
 
 // migrateRecord is one record the migration read: where it is, which list key
@@ -108,24 +121,16 @@ func Migrate(req MigrateRequest) (MigrateResult, error) {
 		if !req.Apply {
 			return nil
 		}
-		held := map[string]bool{}
 		if req.Admitted != nil {
-			kept := res.Changes[:0]
-			for _, c := range res.Changes {
-				if a, ok := req.Admitted[c.Path]; ok && slices.Equal(a.List, c.List) && a.ID == c.ID && a.Key == c.Key && a.Retired == c.Retired {
-					kept = append(kept, c)
-					continue
-				}
-				held[c.Path] = true
-				res.Notes = append(res.Notes, fmt.Sprintf("%s (%s) is left as it is: the report this --apply stands on did not show this rewrite; run the report again to see it", c.ID, c.Path))
+			if res.Held = migrateHolds(res.Changes, req.Admitted); len(res.Held) > 0 {
+				return nil
 			}
-			res.Changes = kept
 		}
 		if afterMigrateScan != nil {
 			afterMigrateScan()
 		}
 		for _, r := range records {
-			if (r.retired == "" && len(r.additions) == 0) || held[r.rel] {
+			if r.retired == "" && len(r.additions) == 0 {
 				continue
 			}
 			updated, err := migrateRewrite(r)
@@ -169,6 +174,43 @@ func Migrate(req MigrateRequest) (MigrateResult, error) {
 		res.Changes = []MigrateChange{}
 	}
 	return res, nil
+}
+
+// migrateHolds compares an Apply's plan with the report admitted for it. It
+// returns nothing when they agree, and otherwise every change either names,
+// each with why: the rewrite is held whole, never in part, because a promote
+// join written from one end is completed as a pair, and rewriting the end that
+// still matches while holding its partner would drop the join for good.
+func migrateHolds(changes []MigrateChange, admitted map[string]MigrateChange) []MigrateHold {
+	var differ []MigrateHold
+	same := map[string]bool{}
+	for _, c := range changes {
+		a, ok := admitted[c.Path]
+		switch {
+		case !ok:
+			differ = append(differ, MigrateHold{ID: c.ID, Path: c.Path, Reason: "the report this --apply stands on did not show this rewrite"})
+		case a.ID != c.ID || a.Key != c.Key || a.Retired != c.Retired || !slices.Equal(a.List, c.List):
+			differ = append(differ, MigrateHold{ID: c.ID, Path: c.Path, Reason: "the report this --apply stands on showed this rewrite otherwise"})
+		default:
+			same[c.Path] = true
+		}
+	}
+	for _, a := range admitted {
+		if !slices.ContainsFunc(changes, func(c MigrateChange) bool { return c.Path == a.Path }) {
+			differ = append(differ, MigrateHold{ID: a.ID, Path: a.Path, Reason: "the report this --apply stands on showed a rewrite this record no longer needs"})
+		}
+	}
+	if len(differ) == 0 {
+		return nil
+	}
+	held := differ
+	for _, c := range changes {
+		if same[c.Path] {
+			held = append(held, MigrateHold{ID: c.ID, Path: c.Path, Reason: "held with the rest, since the migration writes the whole report or nothing"})
+		}
+	}
+	slices.SortFunc(held, func(x, y MigrateHold) int { return strings.Compare(x.Path, y.Path) })
+	return held
 }
 
 // afterMigrateScan is a test seam, nil outside tests: called on an apply

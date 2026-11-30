@@ -6568,14 +6568,24 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if err := gate.admit(); err != nil {
 					return err
 				}
-				// The rewrite is held to the report the gate admitted: a record
-				// whose rewrite it did not show is left and named.
+				// The rewrite is held to the report the gate admitted: when any
+				// rewrite differs from it, nothing is written and every record is
+				// named, since a promote join is rewritten as a pair.
 				admitted := map[string]capture.MigrateChange{}
 				for _, c := range res.Changes {
 					admitted[c.Path] = c
 				}
 				if res, err = capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: true, Admitted: admitted}); err != nil {
 					return fmt.Errorf("abcd capture migrate: %w", err)
+				}
+				if len(res.Held) > 0 {
+					names := make([]string, 0, len(res.Held))
+					for _, h := range res.Held {
+						names = append(names, fmt.Sprintf("%s (%s): %s", h.ID, h.Path, h.Reason))
+					}
+					return refused(2, refusal.DryRunRequired, termsafe.Sanitize(fmt.Sprintf(
+						"abcd capture migrate: refused — the report this --apply stands on no longer holds, so nothing was written: %s. Run `abcd capture migrate` again, read what it would rewrite, then run `abcd capture migrate --apply`",
+						strings.Join(names, "; "))))
 				}
 				doc = res
 			} else {
