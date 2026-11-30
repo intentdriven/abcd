@@ -140,8 +140,9 @@ release's CHANGELOG roll commit and record its verdict as a receipt:
 
 A receipt names the commit its reviewer **read**, and lives in a **later**
 commit — it can never sit in the tree of the commit it names (adding it would
-change that commit's sha). So the release branch is two commits: the CHANGELOG
-roll (the reviewed content commit), then the receipts naming it. On merge,
+change that commit's sha). So the release branch is the CHANGELOG roll (the
+reviewed content commit), then the receipts naming it, then the captures of
+each finding a review deferred, committed after the receipts. On merge,
 `<% .ReleaseWorkflow %>` arms the gate with the **content** commit, derived from the
 receipts directory of the released tree — the nearest commit a
 `.abcd/work/reviews/<full-sha>/` entry names among those carrying this
