@@ -493,6 +493,12 @@ func TestBinaryHooksRunAnOwnedPathBinary(t *testing.T) {
 			if strings.Contains(stderr, "ignoring the abcd found on PATH") {
 				t.Fatalf("%s refused the abcd its own path-entry vouches for; stderr: %s", h.event, stderr)
 			}
+			// The guard's exit 0 carries the line on stdout, since the host
+			// discards stderr there (TestGuardShimSaysWhenAnOwnedPathBinaryJudges);
+			// every other hook says it on stderr.
+			if h.event != "PreToolUse" && !strings.Contains(stderr, pathRungNotice+filepath.Join(pathDir, "abcd")) {
+				t.Fatalf("%s ran the PATH copy without saying so; stderr: %s", h.event, stderr)
+			}
 		})
 	}
 }
