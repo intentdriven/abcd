@@ -141,7 +141,8 @@ type drawnPrompter struct {
 	setupQuestions
 	term ask.Terminal
 	// recordsNothing marks a verb that keeps none of the answers it was
-	// given (the live brief session verbs): a stop then says nothing is
+	// given (every verb that ends on endOnStop: ahoy remote apply, site
+	// setup and the live brief session verbs): a stop then says nothing is
 	// recorded and claims no earlier answer kept.
 	recordsNothing bool
 }

@@ -5235,7 +5235,7 @@ func newAhoyRemoteCommand(asJSON *bool) *cobra.Command {
 			// terminal: --yes answers the settings change, never the install
 			// of a program (the DQ3 ruling), so the offer's confirmation is
 			// built from the prompter before --yes replaces it.
-			p := newPrompter(cmd)
+			p := recordingNothing(newPrompter(cmd))
 			confirmTool := terminalToolConfirm(p, remoteYes, cmd.ErrOrStderr())
 			if remoteYes {
 				p = alwaysConfirm{}

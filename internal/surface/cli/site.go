@@ -324,7 +324,7 @@ func newSiteSetupCommand(asJSON *bool) *cobra.Command {
 			// A missing gh is offered for install only to a person at a
 			// terminal, never on --yes (the DQ3 ruling), so its confirmation is
 			// built from the prompter before --yes replaces it.
-			p := newPrompter(cmd)
+			p := recordingNothing(newPrompter(cmd))
 			confirmTool := terminalToolConfirm(p, yes, cmd.ErrOrStderr())
 			var asker site.Asker = p
 			if yes {
