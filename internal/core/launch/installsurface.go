@@ -643,7 +643,9 @@ func pluginRootRefSpans(command string) []refSpan {
 // Only an executed file needs its executable bit. `sh "$CLAUDE_PLUGIN_ROOT/x.sh"`
 // has the interpreter open x.sh and read it, so x.sh runs at any mode; abcd's own
 // hooks/hooks.json runs every hook script that way (iss-2610160608456302). A
-// path one hook text executes is executed, whatever another text does with it.
+// file a hook text sources or only reads runs at any mode as well
+// (iss-2610160858232720). A path one hook text executes is executed, whatever
+// another text does with it.
 func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 	out := map[string]struct{}{}
 	texts := []string{command}
@@ -657,7 +659,7 @@ func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 	}
 	for _, text := range texts {
 		for _, s := range pluginRootRefSpans(text) {
-			if !interpreterRuns(text, s.start) {
+			if !notExecuted(text, s.start) {
 				out[s.path] = struct{}{}
 			}
 		}
@@ -665,21 +667,30 @@ func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 	return out
 }
 
-// interpreterRuns reports whether the reference opening at start is the script
-// operand of an sh or bash invocation: the simple command it ends begins with
-// sh or bash (by name or by an absolute path to one), perhaps after exec,
-// command or variable assignments, and every word between the interpreter and
-// the reference is an option. `sh -c` is excluded, because its operand is a
-// command string the shell then executes.
+// notExecuted reports whether the reference opening at start is a file the
+// text reads rather than runs as a program, so its mode is no concern:
+//
+//   - the script operand of an sh or bash invocation: the simple command it
+//     ends begins with sh or bash (by name or by an absolute path to one),
+//     perhaps after exec, command or variable assignments, and every word
+//     between the interpreter and the reference is an option. `sh -c` is
+//     excluded, because its operand is a command string the shell then
+//     executes;
+//   - the file a `.` or `source` command sources, its first operand;
+//   - an operand of cat, which reads every file it is given;
+//   - the target of an input redirection (`< file`, `<file`).
 //
 // Like pluginRootRefs it does not emulate a shell. A form it does not
 // recognise reads as an execution, so the mode stays judged: an unfamiliar
 // invocation can cost a spurious warning, never a missed one.
-func interpreterRuns(text string, start int) bool {
+func notExecuted(text string, start int) bool {
 	head := text[:start]
 	head = strings.TrimRight(head, "\"'")
 	if k := strings.LastIndexAny(head, ";|&(`\n"); k >= 0 {
 		head = head[k+1:]
+	}
+	if strings.HasSuffix(strings.TrimRight(head, " \t"), "<") {
+		return true
 	}
 	words := strings.Fields(head)
 	for len(words) > 0 && commandPrefixWord(words[0]) {
@@ -690,6 +701,10 @@ func interpreterRuns(text string, start int) bool {
 	}
 	switch path.Base(strings.Trim(words[0], "\"'")) {
 	case "sh", "bash":
+	case ".", "source":
+		return len(words) == 1
+	case "cat":
+		return true
 	default:
 		return false
 	}

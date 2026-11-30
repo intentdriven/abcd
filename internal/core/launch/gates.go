@@ -1083,7 +1083,9 @@ var hookHandlerTypes = map[string]struct{}{"prompt": {}, "agent": {}, "http": {}
 // directly — session-start.sh runs hooks/bootstrap.sh that way — still needs
 // its executable bit, and a missing one is still a finding. The executed set
 // is the union over every hook command, so a file one command hands to sh and
-// another runs directly is judged.
+// another runs directly is judged. Any payload entry in that set is judged,
+// whatever declared it: a script the manifest sweeps in with its directory
+// keeps the manifest's entry after deduplication (iss-2610160924043423).
 func hookComplianceGate(bundle Bundle) GateSummary {
 	row := GateSummary{Name: gateHookCompliant, Status: "ran"}
 	tree := NewBundleTree(bundle)
@@ -1099,7 +1101,7 @@ func hookComplianceGate(bundle Bundle) GateSummary {
 	}
 	seen := map[string]struct{}{}
 	for _, e := range surface.Entries {
-		if e.Origin != OriginHookCommand || e.Requirement != RequirePayload {
+		if e.Requirement != RequirePayload {
 			continue
 		}
 		mode, carried := modes[e.Path]

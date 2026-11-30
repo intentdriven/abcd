@@ -644,13 +644,17 @@ func TestProseLinesReadsARuledDocumentWhole(t *testing.T) {
 // finding. A file one hook text executes is judged whatever another hook text
 // does with it, in either order, and whichever hook document carries each text:
 // the manifest's inline hooks and hooks/hooks.json feed one executed set
-// (iss-2610160924048542).
+// (iss-2610160924048542). A file a hook text sources (`.`, `source`) or reads
+// (`cat`, `<`) is not executed, so its mode is no concern
+// (iss-2610160858232720). A script the manifest sweeps in with its directory is
+// judged like any other file a hook executes (iss-2610160924043423).
 func TestHookRowJudgesModeOnlyWhereAFileIsExecuted(t *testing.T) {
 	cases := []struct {
 		name     string
 		command  string
 		more     []string          // further hook commands, each under its own later event
 		manifest string            // a hook command declared inline in plugin.json's hooks
+		sweep    bool              // plugin.json declares the hooks directory as a whole
 		script   string            // hooks/go.sh contents
 		extra    map[string]string // further 0644 payload files
 		findings []string          // files the row must name as not executable
@@ -740,6 +744,58 @@ func TestHookRowJudgesModeOnlyWhereAFileIsExecuted(t *testing.T) {
 			script:   "#!/bin/sh\nexit 0\n",
 			findings: []string{"hooks/go.sh"},
 		},
+		{
+			name:    "the script sh runs sources a library with a dot",
+			command: `sh \"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			script:  "#!/bin/sh\n. \"$CLAUDE_PLUGIN_ROOT/hooks/lib.sh\"\n",
+			extra:   map[string]string{"hooks/lib.sh": "x=1\n"},
+		},
+		{
+			name:    "the script sh runs sources a library with source",
+			command: `sh \"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			script:  "#!/bin/sh\nif true; then source ${CLAUDE_PLUGIN_ROOT}/hooks/lib.sh; fi\n",
+			extra:   map[string]string{"hooks/lib.sh": "x=1\n"},
+		},
+		{
+			name:    "the command reads a file with cat",
+			command: `cat -- \"${CLAUDE_PLUGIN_ROOT}/hooks/msg.txt\"`,
+			script:  "#!/bin/sh\nexit 0\n",
+			extra:   map[string]string{"hooks/msg.txt": "hello\n"},
+		},
+		{
+			name:    "the script sh runs reads a file through a redirection",
+			command: `sh \"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			script:  "#!/bin/sh\nread -r x <\"$CLAUDE_PLUGIN_ROOT/hooks/msg.txt\"\nwc -l < $CLAUDE_PLUGIN_ROOT/hooks/two.txt\n",
+			extra:   map[string]string{"hooks/msg.txt": "hello\n", "hooks/two.txt": "hello\n"},
+		},
+		{
+			name:     "cat reads one file and the pipe executes another",
+			command:  `cat \"${CLAUDE_PLUGIN_ROOT}/hooks/msg.txt\" | \"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			script:   "#!/bin/sh\nexit 0\n",
+			extra:    map[string]string{"hooks/msg.txt": "hello\n"},
+			findings: []string{"hooks/go.sh"},
+		},
+		{
+			name:     "a dot sources one script and a later hook executes it",
+			command:  `sh \"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			more:     []string{`\"${CLAUDE_PLUGIN_ROOT}/hooks/lib.sh\"`},
+			script:   "#!/bin/sh\n. \"$CLAUDE_PLUGIN_ROOT/hooks/lib.sh\"\n",
+			extra:    map[string]string{"hooks/lib.sh": "x=1\n"},
+			findings: []string{"hooks/lib.sh"},
+		},
+		{
+			name:     "the manifest sweeps the hooks directory and hooks.json executes a script in it",
+			sweep:    true,
+			command:  `\"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			script:   "#!/bin/sh\nexit 0\n",
+			findings: []string{"hooks/go.sh"},
+		},
+		{
+			name:    "the manifest sweeps the hooks directory and hooks.json hands a script in it to sh",
+			sweep:   true,
+			command: `sh \"${CLAUDE_PLUGIN_ROOT}/hooks/go.sh\"`,
+			script:  "#!/bin/sh\nexit 0\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -753,6 +809,9 @@ func TestHookRowJudgesModeOnlyWhereAFileIsExecuted(t *testing.T) {
 				decl = append(decl, `"`+events[i]+`": [{"hooks": [{"type": "command", "command": "`+command+`"}]}]`)
 			}
 			writeFile(t, root, "hooks/hooks.json", `{"hooks": {`+strings.Join(decl, ", ")+`}}`)
+			if tc.sweep {
+				writeFile(t, root, ".claude-plugin/plugin.json", `{"name": "abcd", "hooks": "./hooks/"}`)
+			}
 			if tc.manifest != "" {
 				// The resolver reads the manifest's inline hooks before hooks.json.
 				writeFile(t, root, ".claude-plugin/plugin.json",
