@@ -248,10 +248,12 @@ it. Recording is append-only, so a caller who retries after missing the receipt
 adds a second entry rather than replacing the first.
 
 **The gate reports a planned record that carries no entry, and does not refuse
-it.** The `grounds` check is the eighth and last row of the report and is
+it.** The `grounds` check is the eighth row of the report and is
 advisory: its remedy names this exact command, and the verdict ignores the row
 until the rethink of the reading work settles what a human is asked for here
-(iss-2609091009111294). Relay the row; do not treat it as a refusal. Terminal buckets are exempt on the same rule the claim checks follow:
+(iss-2609091009111294). Relay the row; do not treat it as a refusal. The ninth
+and last row, `open_questions`, is the build's own open-questions check, and it
+gates. Terminal buckets are exempt on the same rule the claim checks follow:
 `shipped/` and `superseded/` records are never backfilled, and a discipline
 record carries no conjecture of its own. The write enforces that rule too: this
 verb REFUSES a `shipped/` or `superseded/` record, so no grounds this tool
