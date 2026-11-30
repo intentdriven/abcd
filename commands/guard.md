@@ -1103,7 +1103,9 @@ string, a wrapper's options or an alias, because the name can be the shell, the
 wrapper or git. Where the only entries that fire are ones the unknown name can
 be, the block is reported as `program-name-unknown`, with the entries the line
 reads as among its matches, and its way past is to spell the program's name where
-the command runs. A
+the command runs. A program name with a leading `=` names the program after it,
+as zsh expands `=name` to that program's path (a `zsh -c` string runs with that
+expansion on), so `zsh -c '=pkill -f make'` is read as `pkill -f make`. A
 program name nothing fixes can be `pkill` or `killall`, so an unknown name
 followed by any operand (`"$(which python3)" script.py`, `$(date) x`) blocks —
 an accepted over-block, answered the same way. So is a here-document whose

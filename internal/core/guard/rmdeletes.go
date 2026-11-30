@@ -216,24 +216,9 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 				return nil, true, w, settle
 			}
 		}
-		// zsh expands =rm to rm's path where it runs.
-		for _, a := range arrivalsOf(s) {
-			if a.idx < len(s.tokens) && !sites[a.idx] && strings.HasPrefix(s.tokens[a.idx], "=") && rmWord(s.tokens[a.idx]) {
-				sites[a.idx] = true
-				if w := rmAt(s, a.idx); w != "" {
-					return nil, true, w, settle
-				}
-			}
-		}
 		finds := findSites(s)
-		// A find the walk to command position does not reach, zsh's =find or
-		// one behind a program the walk does not step through, is read as a
-		// find all the same, as an rm there is below.
-		for _, a := range arrivalsOf(s) {
-			if a.idx < len(s.tokens) && strings.HasPrefix(s.tokens[a.idx], "=") && findWord(s.tokens[a.idx]) && !insideFind(finds, a.idx+1) {
-				finds = append(finds, a)
-			}
-		}
+		// A find behind a program the walk does not step through is read as
+		// a find all the same, as an rm there is below.
 		if prog := commandWord(s); prog != "" && !rmAsWord[prog] {
 			for j := 1; j < len(s.tokens); j++ {
 				if !sites[j] && findWord(s.tokens[j]) && !insideFind(finds, j) {

@@ -1203,7 +1203,9 @@ holding a case command, or more of them where the program name could be than
 the guard follows, is refused rather than left unread. A parameter expansion
 (`$VAR`, `$1`, `$@`, `${VAR:-git}`) prints a value the line does not hold, so it
 is an unknown word by the same rule: `--$VAR` is every flag it could become, and
-`$GIT` as the program is any program its known text allows. A `${…}` ends at its
+`$GIT` as the program is any program its known text allows. A program name
+with a leading `=` names the program after it, as zsh expands `=name` to that
+program's path. A `${…}` ends at its
 own `}`, where a nested `"` opens a string of its own, and a substitution in its
 text runs and is read. A variable that is the whole word is read as an operand,
 as a wholly-substituted word is (`git push origin "$branch"`), and a string

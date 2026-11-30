@@ -158,3 +158,19 @@ func TestPlainAssignmentReachesAChildShell(t *testing.T) {
 		{`FPATH={d}/fp; unset FPATH; zsh -c 'autoload p; p'`, VerdictAllow, ""},
 	})
 }
+
+// TestZshEqualsNamesTheProgramAfterIt pins zsh's =name, which zsh expands to
+// the path of the program called name, and which a `zsh -c` string runs with
+// that expansion on: a leading = names the program after it wherever a
+// command's name is read.
+func TestZshEqualsNamesTheProgramAfterIt(t *testing.T) {
+	runVerdictCases(t, []verdictCase{
+		{`zsh -c '=pkill -f make'`, VerdictBlock, "pkill-by-pattern"},
+		{`zsh -c '=killall node'`, VerdictBlock, "killall-by-name"},
+		{`zsh -c 'command =gh repo delete o/r'`, VerdictBlock, "gh-repo-delete"},
+		{`=pkill -f make`, VerdictBlock, "pkill-by-pattern"},
+		// Each reads as its spelling without the = does.
+		{`echo =pkill -f make`, VerdictWarn, "unrecognised-launcher"},
+		{`echo =ls`, VerdictAllow, ""},
+	})
+}
