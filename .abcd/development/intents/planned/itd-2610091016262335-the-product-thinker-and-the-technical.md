@@ -161,6 +161,12 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
   - **The comments panel has three parts:** the suggestions for the page in view, all suggestions, and the history, which may sit behind an icon. Each change in the history takes the person to that change and its section when clicked.
   - **Who approved or declined each suggestion is recorded,** and goes into the record the session sends, declines as well as approvals.
   - **Bookmarks replace keeping the contents open.** The contents panel closes once a section is chosen, which the product thinker found awkward and saw no way round. So on a desktop or a tablet, never on a phone, a person drags a section's title into the top bar as a bookmark. Clicking a bookmark goes to its section; hovering shows a small remove button, and removing one moves the bookmarks to its right along to close the gap; when the window narrows, the bookmarks that no longer fit are hidden.
+- 2026-11-30: the product thinker sent an eighth round of notes, on editing the brief in the session page, restated here. Where a note differs from an earlier round, the note replaces it.
+  - **The comments panel slides in and out as slowly as the Live pull-out.**
+  - **Every section of the brief is editable,** including those the brief already holds, and the whole brief can be edited in one session.
+  - **A section the person added in the session, or an optional one, can be removed.** A section the brief requires cannot; which sections are required is to be confirmed.
+  - **Editing a new section's title leaves its body where it is.** Earlier, editing the title pulled the body text up beside it.
+  - **Each kind of passage keeps its form while it is edited:** the press release stays a quotation, a Given/When/Then keeps its three parts, a list keeps its bullets, and so on for every kind the brief holds. The text being edited shows that form rather than plain text.
 
 ## Grounds
 
