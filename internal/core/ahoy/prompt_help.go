@@ -233,7 +233,7 @@ var promptHelp = map[string]PromptHelp{
 var statusLineElementAbout = map[statusline.ElementKey]string{
 	statusline.KeyReviews:   "how many reviews wait on the role the status line names, once abcd keeps that count",
 	statusline.KeyWaiting:   "that an answer you owe is blocking the work, and for how long",
-	statusline.KeyPrompts:   "how many of the assistant's approval prompts are waiting, or were refused, while nobody was at the terminal",
+	statusline.KeyPrompts:   "how many of the assistant's approval prompts were recorded as waiting, or were refused, while nobody was at the terminal",
 	statusline.KeyBuilds:    "which builds abcd is running, by intent and lane",
 	statusline.KeyDecisions: "how many decisions abcd recorded on its own today, while it merges without asking",
 	statusline.KeyCheckout:  "the repository and the git branch you are on, as repository:branch",

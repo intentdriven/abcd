@@ -187,12 +187,12 @@ func newStatuslineCommand(asJSON *bool) *cobra.Command {
 			"payload on stdin, and shows what it prints. In a checkout abcd manages the\n" +
 			"row is abcd's own: the presence badge first — `abcd-managed`, `waiting on\n" +
 			"the technical facilitator` or `waiting on the product thinker`, from the state\n" +
-			"`abcd mode` stores, its colour ending at the badge — then, while approval\n" +
-			"prompts met nobody at the terminal in the last 24 hours (the ones bare\n" +
-			"`abcd mode` lists), the count recorded as waiting and as refused\n" +
-			"(`2 prompts waited, 1 refused`; abcd does not see a prompt answered), and\n" +
-			"nothing at zero; then the session's\n" +
-			"name when the harness supplies one, the repository name, the branch,\n" +
+			"`abcd mode` stores, its colour ending at the badge — then the session's\n" +
+			"name when the harness supplies one; then, while approval prompts met\n" +
+			"nobody at the terminal in the last 24 hours (the ones bare `abcd mode`\n" +
+			"lists), the count recorded as waiting and as refused (`2 prompts\n" +
+			"waited, 1 refused`; abcd does not see a prompt answered), and nothing at\n" +
+			"zero; then the repository name, the branch,\n" +
 			"`facilitator:` naming the repository's facilitator.mode, human or auto, and\n" +
 			"whose setting decides it (`facilitator: auto (project)`, `facilitator: human\n" +
 			"(computer)`, `facilitator: human (not set)`), as last read: the default\n" +
