@@ -194,3 +194,27 @@ func TestAWholeDryRunChangesNothing(t *testing.T) {
 		t.Fatalf("dispatches %d, exit %d, rows %d", len(wf.dispatches()), res.ExitCode(), len(res.Rows))
 	}
 }
+
+// TestRunAdmittedActsOnlyWhenItsDryRunIsAdmitted: the applied run stands on
+// its own dry run's judgement (iss-2611281623098395): admit is handed the
+// dry run's rows, a refusal is the answer with nothing acted on, and an
+// admit that answers nil lets the applied run act.
+func TestRunAdmittedActsOnlyWhenItsDryRunIsAdmitted(t *testing.T) {
+	repo, o, wf := everyKind(t)
+	no := errors.New("no dry run of this call")
+	var seen Result
+	res, err := RunAdmitted(context.Background(), repo.Root(), o, func(dry Result) error { seen = dry; return no })
+	if !errors.Is(err, no) || res.Applied || len(seen.Rows) == 0 || seen.Applied {
+		t.Fatalf("a refused admit: err %v, applied %v, the dry run handed over %+v", err, res.Applied, seen.Rows)
+	}
+	if len(wf.dispatches()) != 0 {
+		t.Fatalf("a refused admit dispatched %d times", len(wf.dispatches()))
+	}
+	if out := repo.Git("branch", "--list", "loc"); !strings.Contains(out, "loc") {
+		t.Fatalf("a refused admit deleted the branch: %q", out)
+	}
+	res, err = RunAdmitted(context.Background(), repo.Root(), o, func(Result) error { return nil })
+	if err != nil || !res.Applied || res.ExitCode() != ExitActed {
+		t.Fatalf("an admitted run: err %v, applied %v, exit %d", err, res.Applied, res.ExitCode())
+	}
+}

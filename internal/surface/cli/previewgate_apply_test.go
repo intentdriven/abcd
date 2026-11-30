@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // previewgate_apply_test.go — iss-2611281623098395, step 2: the verbs whose
@@ -168,5 +171,53 @@ func TestAhoyWorktreePruneStandsOnItsDryRun(t *testing.T) {
 		if _, err := os.Stat(p); err == nil {
 			t.Errorf("the prune after its dry run left %s", p)
 		}
+	}
+}
+
+// TestSweepApplyStandsOnItsDryRun: sweep --apply with no bare sweep before it
+// refuses and clears nothing; the bare sweep, which writes only the fetch and
+// its receipt, admits one --apply; an item the --apply would act on that the
+// dry run did not list refuses it as mismatched, naming the item.
+func TestSweepApplyStandsOnItsDryRun(t *testing.T) {
+	repo, done := sweepFixture(t)
+	standing := func(when string) {
+		t.Helper()
+		if _, err := os.Stat(done); err != nil {
+			t.Fatalf("%s: the refused sweep removed the worktree: %v", when, err)
+		}
+		if _, err := gitutil.Run(repo.Root(), "rev-parse", "--verify", "refs/heads/loc"); err != nil {
+			t.Fatalf("%s: the refused sweep deleted the branch: %v", when, err)
+		}
+	}
+
+	wantPreviewRefusal(t, "no dry run", "abcd sweep", "sweep", "--apply")
+	standing("with no dry run")
+
+	if code, out := previewRealRun(t, "sweep"); code != 0 || !strings.Contains(out, "abcd sweep --apply\n") {
+		t.Fatalf("the dry run: exit %d, or it does not name the --apply it admits:\n%s", code, out)
+	}
+	standing("after the dry run")
+
+	// A second merged branch, as the fixture's loc is: one more the --apply
+	// would delete, which the dry run did not list.
+	repo.Git("switch", "-q", "-c", "loc2")
+	repo.Git("commit", "-q", "--allow-empty", "-m", "work on loc2")
+	repo.Git("switch", "-q", "main")
+	repo.Git("merge", "-q", "--ff-only", "loc2")
+	repo.Git("push", "-q", "origin", "main")
+	wantPreviewRefusal(t, "branch loc2", "abcd sweep", "sweep", "--apply")
+	standing("with a mismatched dry run")
+
+	if code, out := previewRealRun(t, "sweep", "--json"); code != 0 {
+		t.Fatalf("the dry run in JSON: exit %d\n%s", code, out)
+	}
+	if code, out := previewRealRun(t, "sweep", "--apply"); code != 0 {
+		t.Fatalf("--apply after its dry run: exit %d\n%s", code, out)
+	}
+	if _, err := os.Stat(done); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("--apply after its dry run left the worktree: %v", err)
+	}
+	if _, err := gitutil.Run(repo.Root(), "rev-parse", "--verify", "refs/heads/loc"); err == nil {
+		t.Error("--apply after its dry run left the branch")
 	}
 }

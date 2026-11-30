@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,6 +57,17 @@ func sweepFixture(t *testing.T) (*gittest.Repo, string) {
 // exit code it asked for.
 func runSweepCLI(t *testing.T, asJSON bool, args ...string) (string, int) {
 	t.Helper()
+	// --apply stands on the bare sweep (iss-2611281623098395): run it first,
+	// as a person does, so the test reaches the --apply it tests. A test of
+	// the gate runs the front door without this harness
+	// (previewgate_apply_test.go).
+	if dry := previewOf(append([]string{"sweep"}, args...)); dry != nil {
+		pre := newSweepCommand(&asJSON)
+		pre.SetOut(io.Discard)
+		pre.SetErr(io.Discard)
+		pre.SetArgs(dry[1:])
+		_ = pre.Execute()
+	}
 	cmd := newSweepCommand(&asJSON)
 	var out bytes.Buffer
 	cmd.SetOut(&out)

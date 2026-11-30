@@ -30,5 +30,6 @@ func dryRunRaiserProbes(t *testing.T) []raiserProbe {
 		probe("dry-run/required", "history", "discard", filepath.Base(staged), "--yes"),
 		probe("dry-run/required", "capture", "migrate", "--apply"),
 		probe("dry-run/required", "ahoy", "worktree", "prune"),
+		probe("dry-run/required", "sweep", "--apply"),
 	}
 }

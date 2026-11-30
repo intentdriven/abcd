@@ -327,6 +327,28 @@ func Run(ctx context.Context, repoRoot string, o Options, apply bool) (Result, e
 	return runSweep(ctx, repoRoot, o, apply)
 }
 
+// RunAdmitted is the applied Run that stands on its own dry run
+// (iss-2611281623098395): one fetch, then the dry run's judgement of every
+// half, handed to admit, and the applied run only when admit answers nil. A
+// dry run that refused or faulted is the answer, and admit is not asked; an
+// admit that refuses is the answer, its result the dry run's, nothing acted
+// on. The applied run judges again as it acts, as Run's does, from the same
+// fetch.
+func RunAdmitted(ctx context.Context, repoRoot string, o Options, admit func(dry Result) error) (Result, error) {
+	o, err := prepare(ctx, repoRoot, o)
+	if err != nil {
+		return refused(err)
+	}
+	dry, err := runSweep(ctx, repoRoot, o, false)
+	if err != nil {
+		return dry, err
+	}
+	if err := admit(dry); err != nil {
+		return dry, err
+	}
+	return runSweep(ctx, repoRoot, o, true)
+}
+
 // prepare is what Run does before any half judges: the options checked, the
 // fetch, and the probe given the reservations as fetched and the build loop's
 // runs, unless the options already carry them. An error refuses the run before
