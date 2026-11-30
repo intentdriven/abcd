@@ -351,6 +351,16 @@ func TestGroupMembersAreUnreadWhenTheNameServiceSwitchNamesAnotherSource(t *test
 // names `chmod g-w`; under a switch naming the files alone it is read.
 func TestAGroupWritableHomeIsRefusedUnderADirectoryService(t *testing.T) {
 	home := abcdHomeAt(t, ".abcd/trusted-roots", 0o775, "/example\n")
+	// A folder takes its parent's group, and the shared temporary directory's
+	// is wheel, whose gid 0 is root's primary group in the account files
+	// below, so the case with no directory service would read a group holding
+	// another account (iss-2611060835391036). The account's own group holds
+	// only alice there.
+	for _, p := range []string{home, filepath.Join(home, ".abcd"), filepath.Join(home, ".abcd", "trusted-roots")} {
+		if err := os.Lchown(p, -1, os.Getgid()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	st, err := os.Stat(filepath.Join(home, ".abcd"))
 	if err != nil {
 		t.Fatal(err)
