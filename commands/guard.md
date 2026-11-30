@@ -855,18 +855,31 @@ folder, and a `..` is taken from where a symbolic link before it leads, as the
 kernel walks the path. A glob, or a word whose end a variable prints
 (`build/$name`), is proven as every entry where it stands that it can match,
 the unfixed part matching anything and each bracket expression (`[!.]`,
-`[[:alpha:]]`) any one character; that is the shell's expansion or more. An operand a
+`[[:alpha:]]`) any one character; that is the shell's expansion or more, up to
+4096 matches for one pattern. An operand a
 variable or substitution opens (`"$tmp"`, `"$HOME/x"`) is not read, since
 nothing on the line says where it points; the `rm-unguarded-variable-path`
-entry below already refuses its empty-value shape. A line whose trees the
-reading cannot fix is refused: operands `xargs` supplies, an option rm's
-reading does not know beside the recursion, another account's `~user`, a
-character the shell may read as a pattern this reading does not match (zsh's
-`^`, `#` and `~`, a qualifier's or extglob's parentheses, `|`), and a relative
-operand where the directory may have moved: a `cd`, `pushd` or `popd` anywhere
-on the line, before or after the rm, or a wrapper before it that changes
-directory (`env -C`, `sudo -D` or `-i`, `unshare -w`) or that the reading
-cannot follow. A script the line runs is not
+entry below already refuses its empty-value shape. Options a variable or
+substitution prints (`rm $FLAGS x`, `rm -r$(…) x`) may recurse, so the rm's
+other operands are proven. An rm behind a program the reading does not take
+for a wrapper (`caffeinate`, `gtimeout`, `arch`) is read all the same; only a
+program that takes `rm` as a word of its own (`git rm`, `echo`, `grep`) is
+passed over. A find's leading options are read (GNU's `-H`, `-L`, `-P`,
+`-O<n>`, `-D`; BSD's `-E`, `-X`, `-d`, `-s`, `-x`, and `-f`, which names a
+starting point), and its `-exec` rm is read under the wrappers it runs under.
+A line whose trees the reading cannot fix is refused: operands `xargs`
+supplies, an option rm's or find's reading does not know, another account's
+`~user`, a pattern that steps out of a match with `..` (`*/../src`), a word
+that may be a pattern this reading does not match (zsh's `^`, `#` and `a~b`, a
+qualifier's or extglob's parentheses, `|`) where it is globbed or nothing
+stands at it as written, a find whose `-exec` runs a shell string holding a
+recursive rm or runs rm under a wrapper that changes directory or that the
+reading cannot follow, and a relative operand where the directory may have
+moved: a `cd`, `pushd` or `popd` anywhere on the line, before or after the rm,
+a wrapper before it that changes directory (`env -C`, `sudo -D` or `-i`,
+`unshare -w`) or that the reading cannot follow, and, for a shell string
+(`sh -c '…'`), the same of each command that runs the string, or a find's
+`-execdir`. The refusal names what moved it. A script the line runs is not
 read for a recursive `rm`; the registry's own rm entries still read it.
 
 ### `allow` — the person's one-shot way past

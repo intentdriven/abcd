@@ -1117,11 +1117,17 @@ another repository git records in it (a submodule or an embedded repository).
 An operand is proven as the path it names, a `..` taken from where a symbolic
 link before it leads and its case as the filesystem folds it, and a glob or a
 word a variable ends as every entry it can match there, each bracket expression
-any one character. A line whose trees the reading cannot fix is refused: xargs
-supplying the operands, an option rm's reading does not know, another account's
-home, a pattern character beyond `*`, `?` and brackets, and a relative operand
-where a `cd`, `pushd` or `popd` anywhere on the line, or a wrapper that changes
-or may change directory, leaves it unfixed. Two readings are narrower than the
+any one character. Options a variable prints may recurse; an rm behind a
+program the reading does not take for a wrapper is read all the same; a find's
+leading options and the wrappers its `-exec` runs rm under are read. A line
+whose trees the reading cannot fix is refused: xargs supplying the operands, an
+option rm's or find's reading does not know, another account's home, a pattern
+that steps out of a match with `..`, a word that may be a pattern beyond `*`,
+`?` and brackets, a find whose `-exec` runs a shell string holding a recursive
+rm, and a relative operand where a `cd`, `pushd` or `popd` anywhere on the
+line, a wrapper that changes or may change directory, or, for a shell string,
+the same of each command that runs it, leaves it unfixed. A tracked listing
+git writes that the proof cannot read refuses the tree. Two readings are narrower than the
 git deletes', for the false positives a recursive delete meets far more often:
 an operand a variable or substitution opens is not read (the registry's
 unguarded-variable entry already refuses its empty-value shape), and a script
