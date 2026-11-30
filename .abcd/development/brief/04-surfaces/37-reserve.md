@@ -81,7 +81,14 @@ classify, keeps the branch whatever its record; on a record still open, so do
 a hand-back, any other commit the sweep cannot classify, and a history it
 cannot read to its root. Only the reservations ruleset's bypass actor
 may delete these branches, so the scheduled reservation-sweep workflow
-applies it, and `origin` refuses anyone else's applied sweep.
+applies it, and `origin` refuses anyone else's applied sweep. The applied sweep
+follows its dry run, the sweep without the apply switch, every time
+(iss-2611281623098395): the dry run leaves a receipt in the checkout's local
+tier keyed on the call and on each spent branch it would delete with the tip it
+judged as fetched, and the applied sweep, judging after its own fetch, refuses
+under `dry-run/required` before any deletion when no receipt of that call is
+on record from within the last 30 minutes or the spent branches or their tips
+differ. The workflow runs the dry run, then the applied sweep.
 Bare `abcd reserve` refuses as a usage error and points at `abcd peers`, which
 lists the reservations. The flags are in the appendix below.
 

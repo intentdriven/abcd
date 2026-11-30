@@ -1,6 +1,6 @@
 ---
 name: sweep
-description: "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses a failed fetch."
+description: "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run."
 argument-hint: "[--apply]"
 block: people
 ---
@@ -23,6 +23,27 @@ lists every item with what `--apply` would do, or why it would leave it.
 Show the person the rows, the `keep` ones with their reasons, before running
 `--apply`, and run it only when they ask for the cleanup. It never forces a
 removal and never stops a process.
+
+**The bare sweep comes first, every time.** It is the dry run `--apply` stands
+on: it leaves one receipt in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`), keyed on the call and on each item it would act
+on (its kind, name, action, state, path and the ignored files a removal takes,
+a branch's tip among the state), and its JSON carries `real_run` (the `command`
+it admits and the instant `before` which it must run). `--apply` fetches again,
+judges every item again, and refuses with `dry-run/required` (exit 2, nothing
+acted on) when no bare sweep of that call is on record, when it is older than
+30 minutes, or when what it would act on differs from what the bare sweep
+listed (an item joined or left the set, a branch's tip moved on origin, HEAD
+moved), naming which. It consumes the receipt, so the next `--apply` needs a
+bare sweep of its own. `--json` is not part of the call. Admitted, it acts only
+on what the bare sweep showed: an item that becomes one to act on while it
+runs, a worktree's branch freed by that worktree's removal among them, is kept
+with a reason saying the dry run did not show it, for the next bare sweep to
+list. The reservations half only starts the reservation sweep's workflow when
+the bare sweep showed a spent reservation; that workflow judges and deletes
+every spent reservation under its own gate, those the bare sweep did not show
+included. If any half of the sweep cannot be judged, `--apply` acts on nothing
+and says why.
 
 ## What it lists
 
@@ -154,5 +175,5 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd sweep [flags]`
   - An example call is `abcd sweep`.
   - What usually follows:
-    - `abcd sweep --apply`, to clear what it listed as spent.
+    - `abcd sweep --apply`, after the bare sweep, to clear what it listed as spent.
 <!-- /generated -->

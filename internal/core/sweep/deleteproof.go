@@ -231,7 +231,7 @@ func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch 
 		return unproven("it is the default branch", "Leave the default branch in place."), true
 	case strings.HasPrefix("refs/heads/"+branch, claim.RefPrefix):
 		return unproven("it is a reservation branch, which says a record is being worked on",
-			"Clear spent reservations with `abcd reserve --sweep --apply`, which deletes only the spent ones."), true
+			"Clear spent reservations with `abcd reserve --sweep`, then `abcd reserve --sweep --apply`, which deletes only the spent ones its dry run listed."), true
 	case strings.HasPrefix("refs/heads/"+branch, claim.StatusRefPrefix):
 		return unproven("it is a status branch, which holds a person's announcements",
 			"Leave status branches to abcd."), true

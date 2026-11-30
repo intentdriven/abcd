@@ -67,6 +67,7 @@ func coordinationRaiserProbes(t *testing.T) []raiserProbe {
 		probe("usage/extra-argument", "reserve", "iss-5", "iss-6", "--footprint", "a.go").from(inClone(p)),
 		probe("usage/flag-conflict", "reserve", "iss-5", "--release", "--footprint", "a.go").from(inClone(p)),
 		probe("usage/invalid-flag-value", "reserve", "--sweep", "--older-than", "0").from(inClone(p)),
+		probe("dry-run/required", "reserve", "--sweep", "--apply").from(inClone(p)),
 		probe("usage/missing-argument", "announce", "merging").from(inClone(p)),
 		probe("usage/extra-argument", "status", "everyone").from(inClone(p)),
 

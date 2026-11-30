@@ -467,7 +467,7 @@
     {
       "path": "abcd ahoy worktree prune",
       "hidden": false,
-      "sentence": "Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: Writes the notes archive and removes both; refuses a store it cannot trust.",
+      "sentence": "Reclaim this lane's merged, clean worktrees and trim the Go cache: Writes the notes archive and removes both; refuses with no dry run or an untrusted store.",
       "flags": [
         {
           "name": "dry-run",
@@ -970,7 +970,7 @@
     {
       "path": "abcd capture migrate",
       "hidden": false,
-      "sentence": "Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply; refuses outside a git checkout.",
+      "sentence": "Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply, after its report; refuses outside a checkout.",
       "flags": [
         {
           "name": "apply",
@@ -5157,7 +5157,7 @@
       "hidden": false,
       "group": "set-up",
       "block": "people",
-      "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses a failed fetch.",
+      "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.",
       "flags": [
         {
           "name": "apply",

@@ -298,7 +298,7 @@
     },
     {
       "path": "abcd capture migrate",
-      "sentence": "Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply; refuses outside a git checkout.",
+      "sentence": "Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply, after its report; refuses outside a checkout.",
       "usage": "abcd capture migrate [--apply] [flags]",
       "flags": [
         {
@@ -311,7 +311,7 @@
       "next": [
         {
           "command": "abcd capture migrate --apply",
-          "when": "after a practice run, to rewrite what it listed"
+          "when": "after its report, the bare run, to rewrite what it listed"
         }
       ]
     },

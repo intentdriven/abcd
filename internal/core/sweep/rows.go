@@ -124,6 +124,9 @@ const (
 	// inbox's promote of it.
 	KindReport  EvidenceKind = "report"
 	KindPromote EvidenceKind = "promote"
+	// KindDryRun is an applied run standing on a dry run (RunAdmitted)
+	// keeping an item that dry run did not show as one to act on.
+	KindDryRun EvidenceKind = "dry-run"
 )
 
 // Row is one item a sweep judged. Every string in it is display-ready: a path

@@ -79,7 +79,7 @@ func sweepInbox(ctx context.Context, repoRoot string, o Options, apply bool) (Re
 	here := promotableHere(ctx, repoRoot)
 	res := Result{Rows: make([]Row, 0, len(entries))}
 	for _, e := range entries {
-		res.Rows = append(res.Rows, inboxRow(e, here))
+		res.Rows = append(res.Rows, heldToShown(inboxRow(e, here), o.shown))
 	}
 	if !apply {
 		return res, nil

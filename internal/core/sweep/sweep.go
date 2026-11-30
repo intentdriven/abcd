@@ -105,6 +105,10 @@ type Options struct {
 	// last check before its removal reads them once more. Unset, as in the
 	// sweep a person runs, the row names them and the worktree is removed.
 	keepIgnored bool
+	// shown is, on the applied run RunAdmitted makes, the items its admitted
+	// dry run showed (Items): each half keeps a row not among them. nil holds
+	// no row to a dry run.
+	shown map[string]string
 
 	// forgeChecked says Forge was pinned to origin's repository already
 	// (pinnedForge), forgeKey is that repository's key, and forgeUnmatched
@@ -327,6 +331,30 @@ func Run(ctx context.Context, repoRoot string, o Options, apply bool) (Result, e
 	return runSweep(ctx, repoRoot, o, apply)
 }
 
+// RunAdmitted is the applied Run that stands on its own dry run
+// (iss-2611281623098395): one fetch, then the dry run's judgement of every
+// half, handed to admit, and the applied run only when admit answers nil. A
+// dry run that refused or faulted is the answer, and admit is not asked; an
+// admit that refuses is the answer, its result the dry run's, nothing acted
+// on. The applied run judges again as it acts, from the same fetch, and acts
+// only on what the dry run showed, judged the same way: each half keeps any
+// other row, naming it (heldToShown).
+func RunAdmitted(ctx context.Context, repoRoot string, o Options, admit func(dry Result) error) (Result, error) {
+	o, err := prepare(ctx, repoRoot, o)
+	if err != nil {
+		return refused(err)
+	}
+	dry, err := runSweep(ctx, repoRoot, o, false)
+	if err != nil {
+		return dry, err
+	}
+	if err := admit(dry); err != nil {
+		return dry, err
+	}
+	o.shown = Items(dry)
+	return runSweep(ctx, repoRoot, o, true)
+}
+
 // prepare is what Run does before any half judges: the options checked, the
 // fetch, and the probe given the reservations as fetched and the build loop's
 // runs, unless the options already carry them. An error refuses the run before
@@ -430,7 +458,7 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 			}
 			return runDry(ctx, repoRoot, o)
 		}},
-		{"local branches", func() (Result, error) { return sweepBranches(ctx, repoRoot, apply, o.ours) }},
+		{"local branches", func() (Result, error) { return sweepBranches(ctx, repoRoot, apply, o.ours, o.shown) }},
 		{"origin's branches", func() (Result, error) { return sweepRemote(ctx, repoRoot, o, apply) }},
 		{"reservations", func() (Result, error) { return sweepReservations(ctx, repoRoot, o, apply) }},
 		{"inbox", func() (Result, error) { return sweepInbox(ctx, repoRoot, o, apply) }},

@@ -343,14 +343,14 @@ abcd ahoy worktree list
 
 ##### `abcd ahoy worktree prune`
 
-Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: Writes the notes archive and removes both; refuses a store it cannot trust.
+Reclaim this lane's merged, clean worktrees and trim the Go cache: Writes the notes archive and removes both; refuses with no dry run or an untrusted store.
 
 **Usage:** `abcd ahoy worktree prune [flags]`
 
 **Flags:**
 
 ```
-      --dry-run[=true|false]   archive, remove and trim nothing; report what a real run would
+      --dry-run[=true|false]   archive, remove and trim nothing; report what a real run would, which the real run needs from within the last 30 minutes
       --yes stringArray        reclaim this quiet candidate too (repeatable); a name not in the lane refuses the run
 ```
 
@@ -951,14 +951,14 @@ abcd capture mentions
 
 #### `abcd capture migrate`
 
-Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply; refuses outside a git checkout.
+Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply, after its report; refuses outside a checkout.
 
 **Usage:** `abcd capture migrate [--apply] [flags]`
 
 **Flags:**
 
 ```
-      --apply[=true|false]   write the rewritten records (default: report only)
+      --apply[=true|false]   write the rewritten records (default: report only, the dry run --apply needs from within the last 30 minutes)
 ```
 
 **Example:**
@@ -7090,6 +7090,10 @@ release, whether or not any is a release, since a lapsed lease already lets any
 session take the record over. A hand-back on a record still open, a commit of
 a kind the sweep cannot classify, a history it cannot read to its root, and an
 unreadable tip keep the branch.
+--sweep without --apply is the dry run --apply needs: --apply refuses with
+dry-run/required, deleting nothing, unless that dry run of the same call ran in
+this checkout within the last 30 minutes and judged the same branches spent at
+the same tips as --apply's own fetch does; one dry run admits one --apply.
 The reservations ruleset lets only its bypass actor delete these branches, so
 the scheduled reservation-sweep workflow is what applies it; anyone else's
 --apply is refused by origin. It takes no record id and no other flag; exit 0
@@ -7100,7 +7104,7 @@ exit 2 when it could not run or origin refused a deletion.
 
 ```
       --admit int                on a release reservation, from the copy cutting it: re-arm this withdrawn pull request and record it admitted
-      --apply[=true|false]       with --sweep, delete the spent branches, each only while its tip is the one judged
+      --apply[=true|false]       with --sweep, delete the spent branches, each only while its tip is the one judged, after the same call without --apply (its dry run) from within the last 30 minutes
       --footprint stringArray    a repository-relative path the work will change; repeat once per path (never split on commas)
       --holder[=true|false]      say which GitHub account an act would reserve as, and from where, and your holder id; reserves nothing
       --lease duration           how long the reservation holds, from 1m to 24h (default 2h, or 24h for a release)
@@ -7907,7 +7911,7 @@ abcd statusline < payload.json
 
 ### `abcd sweep`
 
-List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses a failed fetch.
+List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.
 
 **Usage:** `abcd sweep [flags]`
 
@@ -7930,6 +7934,12 @@ unmerged, locked, held by a live session, recently written, or that the sweep
 cannot classify stays, named with the reason; a check that could not be made
 holds every item it could have cleared, and is said once at the top.
 
+The bare sweep is the dry run --apply needs: --apply refuses with
+dry-run/required unless a bare sweep with the same flags ran in this checkout
+within the last 30 minutes and judged the same items the same way after
+--apply's own fetch (the same worktrees, branches and tips, reservations and
+reports); one bare sweep admits one --apply.
+
 Exit 0 when the run acted on something (a dry run: when --apply would), 1 when
 it completed and acted on nothing, and 2 on a refusal or a fault, outside a
 git checkout or when the fetch fails among them.
@@ -7937,7 +7947,7 @@ git checkout or when the fetch fails among them.
 **Flags:**
 
 ```
-      --apply[=true|false]   act on what is provably spent; without it the sweep changes nothing but the fetch
+      --apply[=true|false]   act on what is provably spent, after the bare sweep (its dry run) from within the last 30 minutes; without it the sweep changes nothing but the fetch and its receipt
 ```
 
 **Example:**

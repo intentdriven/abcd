@@ -1,6 +1,7 @@
 package reservesweep
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -242,6 +243,35 @@ func TestApplyDeletesOnlyTheSpentBranches(t *testing.T) {
 	}
 	if _, _, deleted := rep.Counts(); deleted != 1 || rep.Failed() {
 		t.Fatalf("counts: %d deleted, failed %v; want one and none", deleted, rep.Failed())
+	}
+}
+
+// TestAnAdmitThatRefusesDeletesNothing: under Apply, Admit is handed the
+// report as judged, before any deletion (iss-2611281623098395); its refusal
+// is the sweep's answer and every branch stands.
+func TestAnAdmitThatRefusesDeletesNothing(t *testing.T) {
+	w := newWorld(t)
+	dir := w.clone()
+	put(t, dir, "iss-7", released(t, dir, "iss-7", t0))
+	w.clock = t0.Add(week + 2*time.Hour)
+	tip := w.tip("iss-7")
+	no := errors.New("no dry run of this call")
+	var judged Report
+	o := w.opts(true)
+	o.Admit = func(r Report) error { judged = r; return no }
+	rep, err := Sweep(dir, o)
+	if !errors.Is(err, no) || rep.Applied || judged.Applied {
+		t.Fatalf("a refused admit: err %v, applied %v / %v", err, rep.Applied, judged.Applied)
+	}
+	if b := find(t, judged, "iss-7"); !b.Spent || b.Outcome != "" || b.Commit != tip {
+		t.Fatalf("the admit was handed iss-7 as %+v; want spent at %s, not yet deleted", b, tip)
+	}
+	if w.tip("iss-7") != tip {
+		t.Fatal("a refused admit deleted the spent branch")
+	}
+	o.Admit = func(Report) error { return nil }
+	if rep, err = Sweep(dir, o); err != nil || find(t, rep, "iss-7").Outcome != Deleted {
+		t.Fatalf("an admitted sweep: err %v, %+v", err, rep)
 	}
 }
 
