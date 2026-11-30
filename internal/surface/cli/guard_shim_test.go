@@ -471,6 +471,52 @@ func TestGuardShimKeepsANonASCIIPathInItsLine(t *testing.T) {
 	}
 }
 
+// TestGuardShimCutsNonASCIIWithoutIconv: a host with no iconv cannot prove a
+// path is valid UTF-8, so the guard's line falls back to the path's printable
+// ASCII and still reaches the host as one JSON object. PATH here holds only
+// the utilities the hook script runs, linked one by one, so iconv is absent.
+func TestGuardShimCutsNonASCIIWithoutIconv(t *testing.T) {
+	_, command := preToolUseGuardCommand(t)
+	tools := t.TempDir()
+	for _, name := range []string{"cat", "find", "id", "tr", "sed"} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			t.Skipf("%s unavailable: %v", name, err)
+		}
+		if err := os.Symlink(p, filepath.Join(tools, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := t.TempDir()
+	pathDir := filepath.Join(base, "josé", "bin")
+	if err := os.MkdirAll(pathDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	stub := filepath.Join(pathDir, "abcd")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\ncat >/dev/null\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeHookPathEntry(t, home, stub)
+	cmd := exec.Command("/bin/sh", "-c", command)
+	cmd.Env = []string{"PATH=" + pathDir + ":" + tools, "HOME=" + home, "CLAUDE_PLUGIN_ROOT=" + t.TempDir()}
+	cmd.Stdin = strings.NewReader(shellPayload)
+	var so, se strings.Builder
+	cmd.Stdout, cmd.Stderr = &so, &se
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("the hook failed without iconv: %v (stdout %q stderr %q)", err, so.String(), se.String())
+	}
+	var doc struct {
+		SystemMessage string `json:"systemMessage"`
+	}
+	if err := json.Unmarshal([]byte(so.String()), &doc); err != nil {
+		t.Fatalf("stdout is not one JSON object (%v): %q", err, so.String())
+	}
+	if want := pathRungNotice + filepath.Join(base, "jos", "bin", "abcd"); !strings.Contains(doc.SystemMessage, want) {
+		t.Fatalf("without iconv the line must carry the path's ASCII; want %q in %q", want, doc.SystemMessage)
+	}
+}
+
 // TestGuardShimRefusesAnUnrecordedPathBinary is GHSA-gx3m-3224-qqcv at the
 // guard's own surface: an `abcd` nothing recorded, planted first on PATH and
 // exiting 0, must not become the session's guard. The exit 0 it offers is the

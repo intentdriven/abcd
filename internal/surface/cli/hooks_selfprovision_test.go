@@ -536,6 +536,33 @@ func TestBinaryHooksShowAPathCopyUnderHomeWithATilde(t *testing.T) {
 	}
 }
 
+// TestBinaryHooksShowAnIgnoredPathCopyUnderHomeWithATilde is the same rule for
+// the line naming a copy the hooks would not run: an unrecorded abcd under the
+// home is named as ~/..., and the home folder is never spelled out.
+func TestBinaryHooksShowAnIgnoredPathCopyUnderHomeWithATilde(t *testing.T) {
+	for _, h := range binaryHooks {
+		t.Run(h.event, func(t *testing.T) {
+			root := hookRoot(t, failingBootstrap, false)
+			home := t.TempDir()
+			pathDir := filepath.Join(home, ".local", "bin")
+			if err := os.MkdirAll(pathDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			pathStub(t, pathDir)
+			stdout, stderr, _ := hookRunHome(t, h.event, root, pathDir, t.TempDir(), home)
+			if log := callLog(t, filepath.Join(root, "calls.log")); log != "" {
+				t.Fatalf("%s ran the unrecorded PATH copy: %q", h.event, log)
+			}
+			if !strings.Contains(stderr, "ignoring the abcd found on PATH at ~/.local/bin/abcd because") {
+				t.Fatalf("%s did not show the ignored copy under ~; stderr %q", h.event, stderr)
+			}
+			if strings.Contains(stdout+stderr, home) {
+				t.Fatalf("%s spelled the home folder out; stdout %q stderr %q", h.event, stdout, stderr)
+			}
+		})
+	}
+}
+
 // TestBinaryHooksRefuseAnUnrecordedPathBinary is the advisory itself: a hijack
 // directory first on PATH, a plausible `abcd` inside it, no plugin-root binary,
 // and no ownership record. The planted binary must never run — and PreToolUse
