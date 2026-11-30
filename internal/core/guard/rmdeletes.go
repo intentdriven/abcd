@@ -169,6 +169,15 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 			}
 		}
 	}
+	// A link ln makes on the line is not there when the line is judged, so
+	// a walk through a link where it stands (-H, a path ending in a slash)
+	// cannot be read to where it leads.
+	lnOnLine := false
+	for _, s := range segs {
+		if commandWord(s) == "ln" {
+			lnOnLine = true
+		}
+	}
 	movedAt := func(s segment, at int) string {
 		if cdOnLine {
 			return "the line changes directory with cd, pushd or popd"
@@ -176,6 +185,9 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 		return movedBy(segs, s, at)
 	}
 	add := func(s segment, i int, moved string) string {
+		if t := s.tokens[i]; lnOnLine && (strings.HasSuffix(t, "/") || strings.HasSuffix(t, "/.")) {
+			return "the line makes a link with ln before the recursive delete's " + t + ", which walks through a link at its end, so where it leads is not read"
+		}
 		paths, why := treeOperand(s, i, dir, home, moved)
 		if why != "" && moved != "" && strings.HasPrefix(why, moved) {
 			settle = movedSettle
@@ -257,6 +269,9 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 				if w := add(s, i, m); w != "" {
 					return nil, true, w, settle
 				}
+			}
+			if f.followsStarts && lnOnLine {
+				return nil, true, "find's -H follows a starting point that is a link, and the line makes a link with ln before it, so where it leads is not read", ""
 			}
 			if f.followsStarts {
 				for _, t := range targets[before:] {

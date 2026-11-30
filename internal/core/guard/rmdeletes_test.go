@@ -1070,3 +1070,39 @@ func TestGuardProvesWhereATrailingSlashLeads(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardRefusesAWalkThroughALinkTheLineMakes pins a line that makes a link
+// with ln before a delete that would walk through a link where it stands
+// (-H, or a path ending in a slash): the link is not there when the line is
+// judged, so where it leads is not read, and the line is refused. A delete
+// that walks through no link is proven as before.
+func TestGuardRefusesAWalkThroughALinkTheLineMakes(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"build", "other/a"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, line := range []string{
+		`ln -s ../other lnk && find -H lnk -delete`,
+		`ln -s ../other lnk && rm -rf lnk/`,
+		`ln -sf other lnk; find lnk/. -exec rm -rf {} +`,
+		`command ln -s other lnk && rm -rf lnk/`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID || !strings.Contains(d.Message, "ln") {
+			t.Errorf("%q: verdict %q under %q, want a block under %q naming ln (asked %+v): %s", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked, d.Message)
+		}
+	}
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	if _, err := deleteRegistry(t, dir, p).Check(`ln -s other lnk && rm -rf build`); err != nil {
+		t.Fatal(err)
+	}
+	if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "build"))}; !reflect.DeepEqual(p.asked, want) {
+		t.Errorf("asked %+v, want %+v", p.asked, want)
+	}
+}
