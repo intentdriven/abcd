@@ -185,18 +185,27 @@
 // mirror under .abcd/work/rulesets/), and where they declare a merge queue a
 // pull request armed, or already queued (claim.ArmedPullRequestsQuery, read
 // once and only for one the listing shows unarmed), is not owed; one nobody
-// armed is owed with "arm it" as its next move, unless its branch carries
-// commits of another armed or queued pull request that are not on the
-// last-fetched default branch (iss-2611262226253325): land refuses to arm that
-// one until its base merges (landing.SharesCommitsContext, the check land
-// asks), so it is owed nothing and a note names it as waiting on its base.
-// The check fetches nothing: a base head this checkout does not hold, or a
-// share git cannot read, is a note, and the arming stays owed. Each read runs under
+// armed is owed with "arm it" as its next move. Each forge read runs under
 // RulesetDeadline (three seconds, o.RulesetDeadline in a test); one that
 // fails, is late or cannot be read whole is a note, and the pull request is
 // owed its merge as before, unless the check's own deadline ended it: then
 // it owes nothing on that account and the reading is marked cut short. A
 // conflict (DIRTY), failing checks and a stacked base are owed as they were.
+//
+// One nobody armed is owed nothing, and a note names it as waiting on its
+// base, when its branch carries commits of another armed or queued pull
+// request that are not on the default branch (iss-2611262226253325): land
+// refuses to arm it until that base merges (landing.SharesCommitsContext, the
+// check land asks). land judges the share after fetching the default branch,
+// and the check fetches nothing, so a share found against the default branch
+// as last fetched is checked against its head as the forge answers it
+// (`gh api repos/{owner}/{repo}/git/ref/heads/<branch>`, one more read under
+// RulesetDeadline): the same head stands, and a later one this checkout holds
+// is judged again. The git reads of the share (cat-file, merge-base) run under
+// the check's own context alone, never RulesetDeadline. A forge head not read
+// or not held here, a base head the forge did not name as a commit or this
+// checkout does not hold, and a share git cannot read are each a note, and
+// the arming stays owed.
 //
 // A branch is the session's own when this copy's HEAD reflog has checked it
 // out or the copy's created-branch list holds it, either only while it holds

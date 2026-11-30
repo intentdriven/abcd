@@ -1,6 +1,7 @@
 package autonomy
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,38 @@ func TestStackedPullRequestWaitsOnItsBaseInAQueue(t *testing.T) {
 		f.forge.prs = []fakePR{base, top}
 		f.forge.queued = []int{1}
 		f.forge.queuedHeads = map[int]string{1: f.head("feat/base")}
+		f.forge.defHead = f.head("main")
+		return f
+	}
+	// siblingsOffMerged is feat/x and feat/y each cut from feat/z, whose
+	// commits origin's main now holds while this checkout's origin/main
+	// still stands where it was last fetched: #11 (feat/x) queued, #12
+	// (feat/y) behind and not armed. land fetches, finds the shared commits
+	// on main, and arms #12.
+	siblingsOffMerged := func(t *testing.T) *fx {
+		f := newFx(t)
+		f.forge.rules = queueRules
+		stale := f.head("main")
+		f.git("branch", "feat/z")
+		f.commitOn("feat/z", "z work", "")
+		f.push("feat/z")
+		for _, b := range []string{"feat/x", "feat/y"} {
+			f.git("branch", b, "feat/z")
+			f.commitOn(b, b+" work", "")
+			f.push(b)
+			f.own(b)
+		}
+		f.git("push", "-q", "origin", "feat/z:main")
+		f.git("update-ref", "refs/remotes/origin/main", stale)
+		x := pr(11, "feat/x", "main", "alice")
+		x.HeadRefOid = f.head("feat/x")
+		y := pr(12, "feat/y", "main", "alice")
+		y.HeadRefOid = f.head("feat/y")
+		y.MergeStateStatus = "BEHIND"
+		f.forge.prs = []fakePR{x, y}
+		f.forge.queued = []int{11}
+		f.forge.queuedHeads = map[int]string{11: f.head("feat/x")}
+		f.forge.defHead = f.head("feat/z")
 		return f
 	}
 
@@ -76,6 +109,42 @@ func TestStackedPullRequestWaitsOnItsBaseInAQueue(t *testing.T) {
 		owed := f.read(true)
 		if it, ok := find(owed, OwedBehind, "feat/top"); !ok || !strings.HasSuffix(it.Reason, armIt) {
 			t.Fatalf("once its base's commits are on the default branch it is owed its arming: %+v (%s)", it, describe(owed))
+		}
+	})
+
+	t.Run("default branch stale here, the forge's head held: arm it", func(t *testing.T) {
+		f := siblingsOffMerged(t)
+		owed := f.read(true)
+		if it, ok := find(owed, OwedBehind, "feat/y"); !ok || !strings.HasSuffix(it.Reason, armIt) {
+			t.Fatalf("commits on the forge's default branch are not a base to wait on, however stale the fetch: %+v (%s)", it, describe(owed))
+		}
+		if n := f.forge.apiCount("repos/{owner}/{repo}/git/ref/heads/main"); n != 1 {
+			t.Fatalf("the default branch's head is read from the forge once, read %d times: %v", n, f.forge.api)
+		}
+	})
+
+	t.Run("default branch stale here, the forge's head not held: arm it, and said", func(t *testing.T) {
+		f := siblingsOffMerged(t)
+		f.forge.defHead = strings.Repeat("b", 40)
+		owed := f.read(true)
+		if it, ok := find(owed, OwedBehind, "feat/y"); !ok || !strings.HasSuffix(it.Reason, armIt) {
+			t.Fatalf("a share judged against a default branch the forge has moved past proves nothing: %+v (%s)", it, describe(owed))
+		}
+		if !strings.Contains(strings.Join(owed.Notes, " | "), "does not hold") {
+			t.Fatalf("a forge head the checkout does not hold is said: %s", describe(owed))
+		}
+	})
+
+	t.Run("default branch's head not read from the forge: arm it, and said", func(t *testing.T) {
+		f := stackedInto(t)
+		f.forge.defHead = ""
+		f.forge.defHeadErr = errors.New("gh: HTTP 502")
+		owed := f.read(true)
+		if it, ok := find(owed, OwedBehind, "feat/top"); !ok || !strings.HasSuffix(it.Reason, armIt) {
+			t.Fatalf("a share not checked against the forge's default branch proves nothing: %+v (%s)", it, describe(owed))
+		}
+		if !strings.Contains(strings.Join(owed.Notes, " | "), "HTTP 502") {
+			t.Fatalf("the failed read of the default branch's head is said: %s", describe(owed))
 		}
 	})
 

@@ -427,6 +427,36 @@ func readArmedInto(ctx context.Context, forge Forge, dir, base string, deadline 
 	return s
 }
 
+// readDefaultHead reads the default branch's head commit from the forge
+// under deadline (`GET /repos/{owner}/{repo}/git/ref/heads/{branch}`), for
+// the stacked check to judge a share against the default branch as it stands
+// rather than as last fetched. Anything short of one commit is why it was not
+// read.
+func readDefaultHead(ctx context.Context, forge Forge, dir, branch string, deadline time.Duration) (string, string) {
+	if forge == nil {
+		return "", "no forge client"
+	}
+	if !rulesBranchRe.MatchString(branch) || strings.Contains(branch, "..") {
+		return "", "the default branch's name cannot stand in a forge request"
+	}
+	ctx, cancel := context.WithTimeout(ctx, deadline)
+	defer cancel()
+	out, err := forge(ctx, dir, "api", "repos/{owner}/{repo}/git/ref/heads/"+branch)
+	if why := forgeFailure(ctx, err, deadline); why != "" {
+		return "", why
+	}
+	var ref struct {
+		Object struct {
+			Type string `json:"type"`
+			SHA  string `json:"sha"`
+		} `json:"object"`
+	}
+	if json.Unmarshal([]byte(out), &ref) != nil || ref.Object.Type != "commit" || !gitutil.IsFullSHA(ref.Object.SHA) {
+		return "", "the forge's answer does not read as one commit"
+	}
+	return ref.Object.SHA, ""
+}
+
 // forgeFailure is why a forge read under deadline failed, "" when it did not.
 func forgeFailure(ctx context.Context, err error, deadline time.Duration) string {
 	switch {

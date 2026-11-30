@@ -213,7 +213,8 @@ func TestTheLandingReceiptIsReadUnderTheDeadline(t *testing.T) {
 // not listed, the fetch stamp not judged, the stack index cut short before it
 // asks for a reflog, the reservations as last fetched not read, the live
 // sessions not read, the merge queue's rules and its armed pull requests not
-// read, what a behind one shares with those not read, and the whole test runs not looked for (at their first look at the
+// read, what a behind one shares with those and the default branch's head
+// on the forge not read, and the whole test runs not looked for (at their first look at the
 // deadline; their table read and worktree listing are held by
 // TestLiveWorkDeadlineInTheTableRead and
 // TestLiveWorkDeadlineBeforeTheWorktreeListing). These are the reads named
@@ -257,6 +258,10 @@ func TestEachOwedReadMarksASpentDeadline(t *testing.T) {
 		"the armed pull requests": func(r *owedReader) {
 			r.queueRead, r.queue = true, queueRule{queue: true}
 			r.queueKeepsCurrent(behind, f.head("main"))
+		},
+		"the default branch's head": func(r *owedReader) {
+			r.defTip = f.head("main")
+			r.defaultHeadNow()
 		},
 		"the armed pull requests' shared commits": func(r *owedReader) {
 			r.defTip = f.head("main")

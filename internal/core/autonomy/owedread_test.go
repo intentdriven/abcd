@@ -78,6 +78,11 @@ type fakeForge struct {
 	// queuedHeads are the head commits of the queued pull requests, by
 	// number; one not named lists a commit no checkout holds.
 	queuedHeads map[int]string
+	// defHead is the default branch's head as the forge answers it
+	// (`gh api repos/{owner}/{repo}/git/ref/heads/<branch>`); "" answers
+	// that read with defHeadErr, or a not-found when that is nil too.
+	defHead    string
+	defHeadErr error
 	// api is every `gh api` call, with the context it ran under.
 	api     [][]string
 	apiCtxs []context.Context
@@ -129,8 +134,18 @@ func (f *fakeForge) runAPI(ctx context.Context, args []string) (string, error) {
 		raw, err := json.Marshal(page)
 		return string(raw), err
 	}
+	if strings.HasPrefix(args[1], "repos/{owner}/{repo}/git/ref/heads/") {
+		switch {
+		case f.defHead != "":
+			raw, err := json.Marshal(map[string]any{"ref": "refs/heads/main", "object": map[string]any{"type": "commit", "sha": f.defHead}})
+			return string(raw), err
+		case f.defHeadErr != nil:
+			return "", f.defHeadErr
+		}
+		return "", errors.New("gh: Not Found (HTTP 404)")
+	}
 	if !strings.HasPrefix(args[1], "repos/{owner}/{repo}/rules/branches/") {
-		f.t.Errorf("the stop check's forge reads are a listing, the default branch's rules and its armed pull requests; got %v", args)
+		f.t.Errorf("the stop check's forge reads are a listing, the default branch's rules and head, and its armed pull requests; got %v", args)
 	}
 	if f.rulesHang {
 		<-ctx.Done()
