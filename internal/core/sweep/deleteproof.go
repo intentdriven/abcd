@@ -455,8 +455,21 @@ const settleTree = "Commit or stash what is worth keeping, and delete untracked 
 // .abcd/). A path in git's own store, or one holding a working tree of the
 // repository the command runs in or of the one the path is in, is never
 // safe: its removal takes history, or a worktree git still lists. Nothing
-// here asks a remote.
+// here asks a remote, and every git read is bound to the prover's deadline,
+// since the guard's hook runs on the host's clock; a read cut off by it
+// leaves the tree unproven.
 func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	pr := treeProof(ctx, t)
+	if ctx.Err() != nil && !pr.Safe {
+		return unproven(errOutOfTime.Error(), "Run the delete again, or one target at a time.")
+	}
+	return pr
+}
+
+// treeProof is tree's proof, its git reads bound to ctx.
+func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 	path := filepath.Clean(t.Path)
 	fi, err := os.Lstat(path)
 	switch {
@@ -476,8 +489,8 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 		}
 	}
 	fold := fsutil.CaseFoldingFS()
-	if root, err := gitutil.Toplevel(t.Dir); err == nil && root != "" {
-		if pr, bad := holdsWorktree(root, real, fold); bad {
+	if root, err := gitutil.ToplevelContext(ctx, t.Dir); err == nil && root != "" {
+		if pr, bad := holdsWorktree(ctx, root, real, fold); bad {
 			return pr
 		}
 	}
@@ -485,15 +498,15 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 	if !fi.IsDir() {
 		at = filepath.Dir(real)
 	}
-	root, err := gitutil.Toplevel(at)
+	root, err := gitutil.ToplevelContext(ctx, at)
 	if err != nil || root == "" {
-		if gitAbove(at) {
+		if ctx.Err() != nil || gitAbove(at) {
 			return unproven("it is in a checkout git could not read", "")
 		}
 		// In no checkout: nothing git tracks goes with it.
 		return guard.DeleteProof{Safe: true}
 	}
-	if pr, bad := holdsWorktree(root, real, fold); bad {
+	if pr, bad := holdsWorktree(ctx, root, real, fold); bad {
 		return pr
 	}
 	rel, err := filepath.Rel(fsutil.RealExistingPath(root), real)
@@ -501,7 +514,7 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 		return unproven("where it stands in the checkout "+fsutil.RedactHome(root)+" could not be told", "")
 	}
 	spec := ":(literal)" + filepath.ToSlash(rel)
-	listed, err := gitutil.RunLimited(root, 4096, "ls-files", "-z", "--cached", "--", spec)
+	listed, err := gitutil.RunLimitedContext(ctx, root, 4096, "ls-files", "-z", "--cached", "--", spec)
 	if err != nil {
 		return unproven("git could not list what it tracks there ("+firstLine(fsutil.RedactHome(err.Error()))+")", "")
 	}
@@ -510,7 +523,7 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 		// untracked or ignored directory.
 		return guard.DeleteProof{Safe: true}
 	}
-	st, err := gitutil.Status(root, changesCap, gitutil.StatusOptions{Ignored: true, Pathspecs: []string{spec}})
+	st, err := gitutil.StatusContext(ctx, root, changesCap, gitutil.StatusOptions{Ignored: true, Pathspecs: []string{spec}})
 	if err != nil {
 		return unproven("its files could not be read ("+firstLine(fsutil.RedactHome(err.Error()))+")", "")
 	}
@@ -525,8 +538,8 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 // repository root is a checkout of: its main working tree, whose removal
 // takes git's store of its history, or a linked worktree, which git removes
 // itself once the guard proves it.
-func holdsWorktree(root, real string, fold bool) (guard.DeleteProof, bool) {
-	wts, err := gitutil.ListWorktrees(root, proofListCap)
+func holdsWorktree(ctx context.Context, root, real string, fold bool) (guard.DeleteProof, bool) {
+	wts, err := gitutil.ListWorktreesContext(ctx, root, proofListCap)
 	if err != nil {
 		return unproven("the repository's worktrees could not be listed ("+firstLine(fsutil.RedactHome(err.Error()))+")", ""), true
 	}
