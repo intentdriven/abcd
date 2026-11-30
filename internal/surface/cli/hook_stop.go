@@ -60,8 +60,13 @@ var stopReadBudget = 14 * time.Second
 
 // stopStateBudget bounds the session's state read, the one git call it makes
 // (the tracked check) included, which comes before the findings part and the
-// owed read; the owed read's deadline is moved out by the time it took.
+// owed read; the owed read's deadline is moved out by the time it took, and
+// by this budget at most.
 var stopStateBudget = 2 * time.Second
+
+// stopStateLoader is the session's state read as the stop runs it before the
+// findings part. A var only so a test can make it slow.
+var stopStateLoader = autonomy.LoadSession
 
 // stopBlockCapEnv names the host's setting that raises its continuation cap.
 const stopBlockCapEnv = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"
@@ -270,7 +275,7 @@ nothing.`,
 			stateRead := false
 			if autonomy.ValidSessionID(p.SessionID) {
 				sctx, scancel := context.WithTimeout(context.Background(), stopStateBudget)
-				prev, stateErr = autonomy.LoadSession(sctx, copyRoot, p.SessionID)
+				prev, stateErr = stopStateLoader(sctx, copyRoot, p.SessionID)
 				scancel()
 				stateRead = stateErr == nil
 				if !stateRead {
