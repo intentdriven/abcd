@@ -4,7 +4,7 @@ id: "iss-2611300053442453"
 slug: "the-status-line-does-not-show-an"
 severity: "minor"
 category: "bug"
-source: "user-observation"
+source: "review-followup"
 found_during: "review of the resolution of iss-2611290852012305"
 origin: researcher-authored
 production_mode: hand-written
