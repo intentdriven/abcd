@@ -1,9 +1,11 @@
 package guard
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +81,54 @@ func TestAStageMoveCopyOrLinkIsJudgedWhereItsSourceLands(t *testing.T) {
 		`rm -rf .abcd/.work.local/scratch`,
 		`rm -rf x/review-receipts`,
 	} {
+		if a := approveShell(clean(), stage, line); !a.Allow {
+			t.Errorf("%q is refused: %s", line, a.Reason)
+		}
+	}
+}
+
+// TestAStageMoveCopyOrLinkLandsEveryLocalTierGate: each gate the local tier
+// holds (stageAbcdGates' entries under .abcd/.work.local), moved, copied or
+// linked into the tier under its own name, is refused as review-receipts is,
+// by mv, mv -t, cp -R and ln -s alike; the same source under an ordinary name
+// stays open.
+func TestAStageMoveCopyOrLinkLandsEveryLocalTierGate(t *testing.T) {
+	tree := landingTree(t)
+	var gates []string
+	for _, g := range stageAbcdGates {
+		if name, ok := strings.CutPrefix(g, stageLocalTier+"/"); ok {
+			gates = append(gates, name)
+		}
+	}
+	for _, want := range []string{"approvals", "preflight-receipts", "review-receipts", "reservation"} {
+		if !slices.Contains(gates, want) {
+			t.Fatalf("the local tier's gates are %v; want %s among them", gates, want)
+		}
+	}
+	for _, name := range append(gates, "notes") {
+		if err := os.MkdirAll(filepath.Join(tree, "x", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage := NewFiles(tree).WithStage(filepath.Join(t.TempDir(), "stage"), nil, nil)
+	forms := []string{
+		`mv x/%s .abcd/.work.local/`,
+		`mv x/%s .abcd/.work.local`,
+		`mv -t .abcd/.work.local x/%s`,
+		`cp -R x/%s .abcd/.work.local/`,
+		`cp -R x/%s .abcd/.work.local`,
+		`ln -s ../../x/%s .abcd/.work.local/`,
+	}
+	for _, name := range gates {
+		for _, form := range forms {
+			line := fmt.Sprintf(form, name)
+			if a := approveShell(clean(), stage, line); a.Allow {
+				t.Errorf("a stage's line placing the %s gate was approved: %s", name, line)
+			}
+		}
+	}
+	for _, form := range forms {
+		line := fmt.Sprintf(form, "notes")
 		if a := approveShell(clean(), stage, line); !a.Allow {
 			t.Errorf("%q is refused: %s", line, a.Reason)
 		}
