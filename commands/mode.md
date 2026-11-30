@@ -46,7 +46,9 @@ waiting prompt, the host's message only in its known shape, empty otherwise),
 and it waited for an answer abcd does not see). The plain form prints a heading
 and one line per prompt after the state. Tell the user each one: which session,
 what it wanted, since when, and whether it was refused or is waiting. With none,
-`prompts` is absent.
+`prompts` is absent. The status line counts the same prompts as its `prompts`
+element (`2 prompts waited, 1 refused`: what was recorded, not that a prompt
+still waits), and shows nothing while there are none.
 
 ## Set the state — two writers, one verb
 

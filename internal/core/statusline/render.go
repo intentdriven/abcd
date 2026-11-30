@@ -48,9 +48,13 @@ const (
 	KeyPresence ElementKey = "presence"
 	// KeySession is the session's name (itd-2610111707085098); the bundled
 	// table hides it (decision 40).
-	KeySession   ElementKey = "session"
-	KeyReviews   ElementKey = "reviews"
-	KeyWaiting   ElementKey = "waiting"
+	KeySession ElementKey = "session"
+	KeyReviews ElementKey = "reviews"
+	KeyWaiting ElementKey = "waiting"
+	// KeyPrompts counts the host's approval prompts the hooks recorded as
+	// waiting or refused while nobody was at the terminal
+	// (iss-2611300053442453); absent at zero.
+	KeyPrompts   ElementKey = "prompts"
 	KeyBuilds    ElementKey = "builds"
 	KeyDecisions ElementKey = "decisions"
 	// KeyCheckout is the approved row's `repo:branch`, which honours the
@@ -80,8 +84,8 @@ const (
 // allKeys is every element key this binary knows. The bundled table's order
 // names each exactly once.
 var allKeys = []ElementKey{
-	KeyPresence, KeySession, KeyReviews, KeyWaiting, KeyBuilds, KeyDecisions,
-	KeyCheckout, KeyRepo, KeyBranch, KeyMerging, KeyPR, KeyPRs, KeyModel,
+	KeyPresence, KeySession, KeyReviews, KeyWaiting, KeyPrompts, KeyBuilds,
+	KeyDecisions, KeyCheckout, KeyRepo, KeyBranch, KeyMerging, KeyPR, KeyPRs, KeyModel,
 	KeyAgents, KeyContext, KeyUsage, KeyFiveHour, KeySevenDay, KeyIntents,
 	KeyIssues, KeySpend,
 }
@@ -173,6 +177,9 @@ type Input struct {
 	// Merging is the repository's facilitator.mode as the composition knows
 	// it; MergingUnasked renders no merging element.
 	Merging Merging `json:"merging"`
+	// Prompts are the approval prompts recorded for the checkout; zero
+	// renders no prompts element.
+	Prompts PromptCounts `json:"prompts"`
 	// Table is the resolved table the row is drawn from; nil draws the
 	// bundled table.
 	Table *Table `json:"-"`
@@ -435,6 +442,8 @@ func elementText(k ElementKey, in Input, c Cell) string {
 		return c.Words["label"] + " " + strconv.Itoa(in.Counts.Intents)
 	case KeyIssues:
 		return c.Words["label"] + " " + strconv.Itoa(in.Counts.Issues)
+	case KeyPrompts:
+		return promptsText(in.Prompts)
 	}
 	return ""
 }

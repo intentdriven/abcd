@@ -6,6 +6,7 @@
     "session",
     "reviews",
     "waiting",
+    "prompts",
     "builds",
     "decisions",
     "checkout",
@@ -29,6 +30,7 @@
     "session": {"visible": false, "words": {}, "stages": ["lines_changed", "token_total"], "drop": 10},
     "reviews": {"visible": true, "words": {"figure": "👤"}, "stages": []},
     "waiting": {"visible": true, "words": {"label": "waiting"}, "stages": []},
+    "prompts": {"visible": true, "words": {}, "stages": []},
     "builds": {
       "visible": true, "words": {"figure": "🛠️"}, "stages": ["lane_list"], "drop": 20,
       "tf_auto": {"drop": 27}

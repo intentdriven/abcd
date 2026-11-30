@@ -7856,7 +7856,11 @@ payload on stdin, and shows what it prints. In a checkout abcd manages the
 row is abcd's own: the presence badge first — `abcd-managed`, `waiting on
 the technical facilitator` or `waiting on the product thinker`, from the state
 `abcd mode` stores, its colour ending at the badge — then the session's
-name when the harness supplies one, the repository name, the branch,
+name when the harness supplies one; then, while approval prompts met
+nobody at the terminal in the last 24 hours (the ones bare `abcd mode`
+lists), the count recorded as waiting and as refused (`2 prompts
+waited, 1 refused`; abcd does not see a prompt answered), and nothing at
+zero; then the repository name, the branch,
 `facilitator:` naming the repository's facilitator.mode, human or auto, and
 whose setting decides it (`facilitator: auto (project)`, `facilitator: human
 (computer)`, `facilitator: human (not set)`), as last read: the default
