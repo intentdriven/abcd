@@ -179,7 +179,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"Without --dry-run, each invocation performs one move of the drain and exits. Before\n" +
 			"the next eligible issue's lane opens, the host judges its remedy: on origin, the\n" +
 			"drain first reserves the issue (passing over, with no push, any issue or footprint\n" +
-			"another copy holds), then writes\n" +
+			"another copy holds, and handing back as no-found-at, before any judgement, one whose\n" +
+			"found_at names no path, to be given one naming the file the fix changes), then writes\n" +
 			"a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the\n" +
 			"remedy changes what a user sees or a trust boundary, and opens nothing. The host\n" +
 			"writes its answer where the request says and hands it back with --judgement <file>,\n" +
@@ -267,7 +268,11 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"reserves its whole found_at again before it goes on, or is refused for you;\n" +
 			"and the landing checks it before its push,\n" +
 			"so a lane whose reservation became another person's pushes nothing and is handed\n" +
-			"back as stuck. A move that finds a lane parked at land reads it from its pull\n" +
+			"back as stuck. A move that neither waits on origin nor stops at a given-up outage\n" +
+			"also finishes, before its window clock is read, each lane parked at land whose pushed\n" +
+			"head is on the default branch, removing its worktree and branch, and names one whose\n" +
+			"pull request a squash or rebase merged, its head not on the default branch, for you\n" +
+			"to confirm and clean up. A move that finds a lane parked at land reads it from its pull\n" +
 			"request, in one listing of your latest pull requests (gh pr list): a closed one\n" +
 			"hands the lane back as closed, releasing its reservation with a tombstone marking\n" +
 			"it closed; a conflicting one is not renewed and is named; an open one is\n" +

@@ -742,6 +742,26 @@ func TestDrainHelpNamesItsWaitAndRefusalFields(t *testing.T) {
 	}
 }
 
+// TestDrainHelpNamesTheNoFoundAtHandBackAndTheMergedFinish: the drain's help
+// says what every move does beyond its lane (iss-2610251559309480): an issue
+// whose found_at names no path is handed back before any judgement, and a
+// lane parked at land whose head is on the default branch is finished, one a
+// squash or rebase merged named for the person instead. The generated
+// reference renders this text, so it is held too.
+func TestDrainHelpNamesTheNoFoundAtHandBackAndTheMergedFinish(t *testing.T) {
+	var asJSON bool
+	long := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
+	for _, want := range []string{
+		"handing back as no-found-at, before any judgement, one whose found_at names no path",
+		"also finishes, before its window clock is read, each lane parked at land whose pushed head is on the default branch",
+		"a squash or rebase merged",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the drain help does not say %q:\n%s", want, long)
+		}
+	}
+}
+
 // TestDrainListsTakeOverInItsHelpAndTheReference: `--take-over` is a drain
 // flag (spc-2610161044461448 step 15), listed in its help and in the
 // generated CLI reference, and the dry run refuses it.

@@ -1893,7 +1893,8 @@ over again.
 Without --dry-run, each invocation performs one move of the drain and exits. Before
 the next eligible issue's lane opens, the host judges its remedy: on origin, the
 drain first reserves the issue (passing over, with no push, any issue or footprint
-another copy holds), then writes
+another copy holds, and handing back as no-found-at, before any judgement, one whose
+found_at names no path, to be given one naming the file the fix changes), then writes
 a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the
 remedy changes what a user sees or a trust boundary, and opens nothing. The host
 writes its answer where the request says and hands it back with --judgement <file>,
@@ -1981,7 +1982,11 @@ within it, never widening it, and a lane its sync sends back to a fresh round
 reserves its whole found_at again before it goes on, or is refused for you;
 and the landing checks it before its push,
 so a lane whose reservation became another person's pushes nothing and is handed
-back as stuck. A move that finds a lane parked at land reads it from its pull
+back as stuck. A move that neither waits on origin nor stops at a given-up outage
+also finishes, before its window clock is read, each lane parked at land whose pushed
+head is on the default branch, removing its worktree and branch, and names one whose
+pull request a squash or rebase merged, its head not on the default branch, for you
+to confirm and clean up. A move that finds a lane parked at land reads it from its pull
 request, in one listing of your latest pull requests (gh pr list): a closed one
 hands the lane back as closed, releasing its reservation with a tombstone marking
 it closed; a conflicting one is not renewed and is named; an open one is
