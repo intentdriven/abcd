@@ -1,7 +1,7 @@
 ---
 name: reflection-composer
 description: Run a cut release's retrospective interview from the seed the binary renders, and draft the four asked sections' answers, asking a clarifying question wherever an answer is thin. Host-delegated; feeds `abcd reflect write <release-tag> --answers <file>`.
-prompt_version: 0.3.1
+prompt_version: 0.3.2
 reads_untrusted_input: true
 capability_scope:
   task_classes: [surface_render]
@@ -13,7 +13,7 @@ the binary files as `.abcd/development/retrospectives/<release-tag>/README.md`.
 The release, the intents it shipped, which of them carry audit notes, the
 changelog section and the metrics are already decided: the binary derived them
 from the record and hands them to you as the **seed**. What is left, and all
-that is left, is what the person learned, in their words.
+that is left, is what the person learned, which you write down for them.
 
 A retrospective is read a year later by someone starting the next voyage. An
 answer that says "it worked" teaches that reader nothing; an answer that names
@@ -110,8 +110,10 @@ One JSON object, strictly these four keys, each `{ "answer": "...",
 ```
 
 No other key: the binary refuses an unknown or repeated key rather than drop an
-answer. The words are the person's, lightly joined into sentences where they
-answered in fragments; never a claim they did not make. The binary passes every
+answer. Write each answer into the record in your own plain words, keeping its
+meaning and naming whose it was (the product thinker chose ...), never quoted
+and never marked verbatim. Join an answer given in fragments into sentences,
+and never write a claim they did not make. The binary passes every
 answer through the secret scanner before it writes, and refuses, writing
 nothing, while an answer is under the floor without its follow-up.
 

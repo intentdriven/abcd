@@ -319,6 +319,59 @@ func TestOutboundShimRefreshesOnlyItsOwnStaleCopy(t *testing.T) {
 	}
 }
 
+// releasedShimSHA256 is the hash of the template v0.16.0 to v0.17.1 wrote, the
+// one the record and outbound wording change replaced (iss-2611291032489366).
+const releasedShimSHA256 = "f49a8c4746a29b66f0689c25dd6026be26789b46010ea6c532ab46ec5e1f5a77"
+
+// releasedShimTemplate rebuilds that template from the current one by putting
+// back the refusal line it carried, and proves the rebuild by its hash.
+func releasedShimTemplate(t *testing.T) []byte {
+	t.Helper()
+	const was = `echo "            delete the line named above and commit again." >&2`
+	const now = `echo "            restate the line named above in your own words, without the session URL, tool footer or quotation, and commit again." >&2`
+	if !bytes.Contains(outboundHookTemplate, []byte(now)) {
+		t.Fatal("the current template no longer carries the refusal line this test puts back; rebuild the released template another way")
+	}
+	old := bytes.Replace(outboundHookTemplate, []byte(now), []byte(was), 1)
+	if sum := sha256.Sum256(old); hex.EncodeToString(sum[:]) != releasedShimSHA256 {
+		t.Fatalf("the rebuilt released template hashes to %x, not %s", sum, releasedShimSHA256)
+	}
+	return old
+}
+
+// TestOutboundShimRefreshesTheReleasedTemplate — a shim a released abcd wrote
+// byte for byte is abcd's own, so install refreshes it to the current template
+// and never tells the person they edited it.
+func TestOutboundShimRefreshesTheReleasedTemplate(t *testing.T) {
+	setupHermetic(t)
+	repo := gittest.NewRepo(t)
+	if err := os.MkdirAll(filepath.Dir(shimPath(repo)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shimPath(repo), releasedShimTemplate(t), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Install(repo.Root(), outboundOpts(), RefusingPrompter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range res.Notes {
+		if strings.Contains(n, "was edited since abcd wrote it") {
+			t.Errorf("the released template is reported as the person's edit: %s", n)
+		}
+	}
+	data, err := os.ReadFile(shimPath(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(data, outboundHookTemplate) {
+		t.Fatalf("the released template was not refreshed (notes %v)", res.Notes)
+	}
+	if !hasWriteKind(res, writeOutboundShim) {
+		t.Errorf("the refresh is not on the receipt: writes %v", res.Writes)
+	}
+}
+
 // TestOutboundShimIsSharedByEveryWorktree — the shim lives in the common git
 // directory, so an install run in a linked worktree wires the one hook git
 // runs for every worktree of the clone: a commit in a second worktree runs

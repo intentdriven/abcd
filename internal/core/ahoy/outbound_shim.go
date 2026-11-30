@@ -65,11 +65,15 @@ const outboundShimChainLine = `h="$(git rev-parse --git-common-dir 2>/dev/null |
 // earlierShimSHA256 is the SHA-256, hex, of every template an earlier abcd
 // wrote as the shim or its chained copy. A file byte for byte one of them, or
 // the current template, is abcd's to refresh; any other file carrying the
-// marker is the person's edit and is left alone. None yet: the shim first
-// shipped with the current template. A change to defaults/commit-msg adds the
-// hash of the template it replaces. A var so a test can stand in an earlier
-// template.
-var earlierShimSHA256 = []string{}
+// marker is the person's edit and is left alone. A change to defaults/commit-msg
+// adds the hash of the template it replaces. A var so a test can stand in an
+// earlier template.
+var earlierShimSHA256 = []string{
+	// v0.16.0 to v0.17.1, whose refusal asked for the named line to be deleted
+	// (replaced when the check began refusing a quoted person,
+	// iss-2611291032489366).
+	"f49a8c4746a29b66f0689c25dd6026be26789b46010ea6c532ab46ec5e1f5a77",
+}
 
 // shimKind is what a file carrying abcd's marker is.
 type shimKind int

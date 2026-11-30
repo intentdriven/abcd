@@ -94,8 +94,9 @@ Append a structured issue from free-form text:
 written as the record's `remedy:` field, and `abcd drain` reads it to decide
 whether the issue needs no decision. A capture without it, or with a blank one,
 is refused (exit 2, nothing written) with a message naming the flag. When no
-fix was given, ask the product thinker for it, under a `Product` chip; when they have none yet, let them choose the words rather than
-inventing a fix for them. A remedy chosen in an autonomous run cites its
+fix was given, ask the product thinker for it, under a `Product` chip; when they have none yet, let them choose the fix rather than
+inventing one for them. Write the fix they give in your own plain words, keeping
+its meaning, never quoted. A remedy chosen in an autonomous run cites its
 grounds in the record's text: where the fix depends on outside practice, a
 prior-art or state-of-the-art check (principle `prefer-sota`) names what it
 rests on, so the choice is not a guess repeated from memory. `none (filed automatically)` is the one value abcd's own
@@ -485,8 +486,9 @@ restates the decision and records nothing; "promoted it because we expect a
 stamped identity to survive rewording, which nothing else does" is a conjecture
 somebody can later find wrong. abcd refuses only the degenerate texts — empty,
 too short, or the vocabulary word repeated back — and cannot tell a conjecture
-from a restatement. That part is yours: put the question to the product thinker and write
-down their answer.
+from a restatement. That part is yours: put the question to the product thinker and
+record their answer in your own plain words, keeping its meaning and naming it
+as theirs (the product thinker expects ...), never quoted.
 
 The value is APPENDED as a `- <token>: <text>` bullet under the record's
 `## Grounds` heading, never set in frontmatter, so a record promoted and then
