@@ -1130,7 +1130,8 @@ and every clause, the wrappers each runs rm under and the strings each hands on
 are read, for a recursive rm or a find that deletes. A line
 whose trees the reading cannot fix is refused: xargs supplying the operands or
 feeding a find, a find reading its starting points from a file or given a value
-glued after its leading `f`, a word a find's table does not place, a globbed
+glued after its leading `f`, a find that follows symbolic links (`-L`,
+`-follow`, or `-H` over a starting point that is a link), a word a find's table does not place, a globbed
 value of a primary, a clause word the finds end the clause at differently, a
 clause word no line fixes or a clause pattern (an
 unquoted `*`, `?` or closed bracket expression, or zsh's or extglob's pattern

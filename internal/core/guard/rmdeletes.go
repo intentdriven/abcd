@@ -267,9 +267,17 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 				}
 				targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: dir})
 			}
+			before := len(targets)
 			for _, i := range f.starts {
 				if w := add(s, i, m); w != "" {
 					return nil, true, w, settle
+				}
+			}
+			if f.followsStarts {
+				for _, t := range targets[before:] {
+					if fi, err := os.Lstat(t.Path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+						return nil, true, "find's -H follows the starting point " + t.Path + ", a symbolic link, out of the tree the proof reads", ""
+					}
 				}
 			}
 		}
@@ -419,6 +427,9 @@ type findReading struct {
 	// deletes is whether the table placed -delete or -rm, which delete
 	// what the find finds under its starting points.
 	deletes bool
+	// followsStarts is whether the find follows a starting point that is a
+	// symbolic link (-H).
+	followsStarts bool
 	// sure is whether why was given only because a clause beside it runs a
 	// recursive rm, so it refuses on its own.
 	sure bool
@@ -580,6 +591,19 @@ func readFind(s segment, from int) findReading {
 			leading = false
 			i++
 			continue
+		}
+		leadingCluster := len(t) > 1 && t[1] != '-' && strings.Trim(t[1:], "HLPEXdsxf") == ""
+		if t == "-follow" || leadingCluster && strings.ContainsRune(t[1:], 'L') {
+			// -L (alone or in a cluster of leading options) and -follow
+			// walk through every symbolic link, out of the trees the find
+			// starts in, which are what the proof reads.
+			f.why = "find's " + t + " follows symbolic links, so its walk may leave the trees the proof reads"
+			continue
+		}
+		if leadingCluster && strings.ContainsRune(t[1:], 'H') {
+			// -H follows a starting point that is a symbolic link, and no
+			// link below it.
+			f.followsStarts = true
 		}
 		switch t {
 		case ")":

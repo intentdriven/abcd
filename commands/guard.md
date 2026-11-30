@@ -886,7 +886,8 @@ as a word of their own is handed (a shell's `-c`, whichever shell, or `env -S`
 in any spelling) is read for a recursive rm or a find that deletes.
 A line whose trees the reading cannot fix is refused: operands `xargs`
 supplies or that feed a find, a find reading its starting points from a file
-(`-files0-from`), a value glued after the `f` of a find's leading options
+(`-files0-from`), a find that follows symbolic links out of the trees it
+starts in (`-L` or `-follow`, or `-H` where a starting point is a link), a value glued after the `f` of a find's leading options
 (`-f<path>`, `-xf<path>`), a word a find's table does not place, a word in a
 clause opening with `;`, or with `+` straight after `{}`, that is not the one
 ending it, a globbed value of a primary, which the shell may expand into more

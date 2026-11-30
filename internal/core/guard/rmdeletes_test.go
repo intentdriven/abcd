@@ -303,7 +303,7 @@ func TestGuardReadsWhatARecursiveDeleteRunsUnder(t *testing.T) {
 	cases := map[string][]DeleteTarget{
 		"find -E " + abs + " -name x -exec rm -rf {} +": {in("internal")},
 		"find -s -x internal -exec rm -rf {} +":         {in("internal")},
-		"find -H -O2 internal -exec rm -rf {} +":        {in("internal")},
+		"find -P -O2 internal -exec rm -rf {} +":        {in("internal")},
 		"find -D tree internal -exec rm -rf {} +":       {in("internal")},
 		"find -f internal -name x -exec rm -rf {} +":    {in("internal")},
 		"find internal -exec sudo rm -rf {} +":          {in("internal")},
@@ -531,7 +531,7 @@ func TestGuardPlacesEveryWordOfAFind(t *testing.T) {
 		"find -Sdfs " + other + " -exec rm -rf {} +":                                  ot,
 		"find -S dfs " + other + " -exec rm -rf {} +":                                 ot,
 		`find . \( -name a -o -name b \) -exec rm -rf {} +`:                           treeAt(dir, dir),
-		"find -L internal -name x -exec rm -rf {} +":                                  in,
+		"find -P internal -name x -exec rm -rf {} +":                                  in,
 		"find internal -type d -name node_modules -prune -exec rm -rf {} +":           in,
 		"find internal -mindepth 1 -maxdepth 1 -newermt 2020-01-01 -exec rm -rf {} +": in,
 		"find internal ! -path '*/.git/*' -size +1M -perm -644 -exec rm -rf {} +":     in,
@@ -951,6 +951,56 @@ func TestGuardReadsAFindAClauseOrStringRuns(t *testing.T) {
 		}
 		if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "internal"))}; !reflect.DeepEqual(p.asked, want) {
 			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+	}
+}
+
+// TestGuardRefusesADeletingFindThatFollowsLinks pins a find that follows
+// symbolic links (-L or -follow, alone or in a cluster, or -H where a
+// starting point is a link): its walk may leave the trees it starts in, so
+// one that runs a recursive rm or deletes what it finds is refused; -P, the
+// default, and -H over a starting point that is no link are proven as
+// before, and a find that deletes nothing is not judged.
+func TestGuardRefusesADeletingFindThatFollowsLinks(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("internal", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`find -H link -delete`,
+		`find -sH internal link -exec rm -rf {} +`,
+		`find -L internal -exec rm -rf {} +`,
+		`find internal -follow -exec rm -rf {} +`,
+		`find -L internal -delete`,
+		`find -xL internal -delete`,
+		`find -L -P internal -delete`,
+		`bfs -L internal -rm`,
+		`find internal -exec sh -c 'find -L "$1" -delete' _ {} \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+		}
+	}
+	for line, want := range map[string][]DeleteTarget{
+		`find -P internal -delete`:        {treeAt(dir, filepath.Join(dir, "internal"))},
+		`find -H internal -delete`:        {treeAt(dir, filepath.Join(dir, "internal"))},
+		`find -L internal -name x -print`: nil,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v: %s", line, p.asked, want, d.Message)
 		}
 	}
 }
