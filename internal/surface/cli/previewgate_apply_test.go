@@ -307,6 +307,37 @@ func TestAPruneReclaimsOnlyWhatItsDryRunListed(t *testing.T) {
 	}
 }
 
+// TestAPruneKeepsAListedWorktreeJudgedOtherwise: the prune is bound to what
+// its dry run judged, not to the name alone. A listed worktree that gains an
+// ignored file after the gate admitted the prune — a file its removal would
+// take unarchived, which the dry run never showed — is kept, naming the dry run.
+func TestAPruneKeepsAListedWorktreeJudgedOtherwise(t *testing.T) {
+	repo := worktreeFixture(t)
+	done := mergedLaneWorktree(t, repo, "done")
+	exclude := filepath.Join(repo.Root(), ".git", "info", "exclude")
+	if err := os.MkdirAll(filepath.Dir(exclude), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exclude, []byte("build.out\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := previewRealRun(t, "ahoy", "worktree", "prune", "--dry-run"); code != 0 || !strings.Contains(out, "would reclaim") {
+		t.Fatalf("the dry run: exit %d, or it does not list done:\n%s", code, out)
+	}
+	previewChangeOnAdmit(t, func() {
+		if err := os.WriteFile(filepath.Join(done, "build.out"), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	_, out := previewRealRun(t, "ahoy", "worktree", "prune")
+	if _, err := os.Stat(filepath.Join(done, "build.out")); err != nil {
+		t.Fatalf("the prune reclaimed a listed worktree its dry run judged otherwise: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "dry run this prune stands on") {
+		t.Errorf("the prune does not say the dry run did not show done so:\n%s", out)
+	}
+}
+
 // TestAMigrateRewritesOnlyWhatItsReportListed: a record that comes to carry a
 // retired key after the gate admitted --apply is a rewrite the report never
 // showed, so the run refuses and writes nothing, the listed records included.
