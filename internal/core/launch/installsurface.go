@@ -677,20 +677,30 @@ func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 //     excluded, because its operand is a command string the shell then
 //     executes;
 //   - the file a `.` or `source` command sources, its first operand;
-//   - an operand of cat, which reads every file it is given;
-//   - the target of an input redirection (`< file`, `<file`).
+//   - an operand of cat (by name, /bin/cat or /usr/bin/cat), which reads
+//     every file it is given;
+//   - the target of a single input redirection (`< file`, `<file`); a
+//     here-document or here-string (`<<`, `<<<`) is not one.
 //
-// Like pluginRootRefs it does not emulate a shell. A form it does not
-// recognise reads as an execution, so the mode stays judged: an unfamiliar
-// invocation can cost a spurious warning, never a missed one.
+// Like pluginRootRefs it does not emulate a shell, so it answers only where
+// the words before the reference are plain: no quote or backslash among them,
+// no command substitution closing before the reference, and no escaped
+// command boundary. Anything else reads as an execution, so the mode stays
+// judged: an unfamiliar invocation can cost a spurious warning, never a
+// missed one.
 func notExecuted(text string, start int) bool {
-	head := text[:start]
-	head = strings.TrimRight(head, "\"'")
+	head := strings.TrimRight(text[:start], "\"'")
 	if k := strings.LastIndexAny(head, ";|&(`\n"); k >= 0 {
+		if k > 0 && head[k-1] == '\\' {
+			return false
+		}
 		head = head[k+1:]
 	}
-	if strings.HasSuffix(strings.TrimRight(head, " \t"), "<") {
-		return true
+	if strings.ContainsAny(head, "\"'\\)") {
+		return false
+	}
+	if rest := strings.TrimRight(head, " \t"); strings.HasSuffix(rest, "<") {
+		return !strings.HasSuffix(rest, "<<")
 	}
 	words := strings.Fields(head)
 	for len(words) > 0 && commandPrefixWord(words[0]) {
@@ -699,13 +709,13 @@ func notExecuted(text string, start int) bool {
 	if len(words) == 0 {
 		return false
 	}
-	switch path.Base(strings.Trim(words[0], "\"'")) {
-	case "sh", "bash":
+	switch words[0] {
 	case ".", "source":
 		return len(words) == 1
-	case "cat":
+	case "cat", "/bin/cat", "/usr/bin/cat":
 		return true
-	default:
+	}
+	if base := path.Base(words[0]); (base != "sh" && base != "bash") || (base != words[0] && !strings.HasPrefix(words[0], "/")) {
 		return false
 	}
 	for _, opt := range words[1:] {

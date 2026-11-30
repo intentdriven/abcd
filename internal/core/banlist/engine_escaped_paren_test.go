@@ -18,6 +18,7 @@ func TestAnEscapedParenthesisBeforeAQuestionMarkIsNoPerlGroup(t *testing.T) {
 		{`(?i)x`, true},         // none: a group
 		{`\\(?i)x`, true},       // two: an escaped backslash, then a group
 		{`\\\\(?i)x`, true},     // four
+		{`\.(?i)x`, true},       // an escaped dot does not carry over to the parenthesis
 		{`\(?ar\)?(?:x)`, true}, // an escaped one, then a real group further on
 		{`x\(`, false},          // an escaped parenthesis at the end
 		{`(`, false},            // a parenthesis at the end, no question mark
