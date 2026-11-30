@@ -225,6 +225,14 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 			if w != "" {
 				return nil, true, w, ""
 			}
+			if _, under := xargsBefore(s, site.idx); under {
+				return nil, true, "xargs hands the find its arguments from its input, which the line does not fix", ""
+			}
+			for _, t := range s.tokens[site.idx+1:] {
+				if t == "-files0-from" {
+					return nil, true, "find's -files0-from reads its starting points from a file, which the line does not fix", ""
+				}
+			}
 			m := movedAt(s, site.idx)
 			starts, w := treeFindStarts(s, site.idx+1)
 			if w != "" {
@@ -373,8 +381,16 @@ func findRemovesTrees(s segment, from int) (bool, string) {
 		if j >= end {
 			continue
 		}
-		if rec, _, _ := rmReading(s.tokens, j+1, end); !rec {
+		rec, ops, _ := rmReading(s.tokens, j+1, end)
+		if !rec {
 			continue
+		}
+		for _, o := range ops {
+			if s.tokens[o] != "{}" {
+				// Only {} is what the find finds, inside the starts the
+				// proof reads; any other operand names a path of its own.
+				return true, "find's " + s.tokens[i] + " rm names " + s.tokens[o] + ", an operand other than {}, which this reading does not prove"
+			}
 		}
 		if j > i+1 {
 			if r := wrapperMoves(segment{tokens: s.tokens[i+1 : end]}, j-i-1); r != "" {
@@ -387,13 +403,21 @@ func findRemovesTrees(s segment, from int) (bool, string) {
 }
 
 // shellStringRemovesTrees reports whether words, a command a find's -exec
-// runs, are a shell given a string (-c) that holds a recursive rm: the
+// runs, run a shell, directly or behind any wrapper (env, sudo, or one the
+// reading does not know), given a string that holds a recursive rm: the
 // guard does not read such a string as its own command there.
 func shellStringRemovesTrees(words []string) bool {
-	if len(words) < 3 || isUnknown(words[0]) || !execShells[path.Base(words[0])] {
+	shell := -1
+	for k, w := range words {
+		if !isUnknown(w) && execShells[path.Base(w)] {
+			shell = k
+			break
+		}
+	}
+	if shell < 0 {
 		return false
 	}
-	for _, w := range words[1:] {
+	for _, w := range words[shell+1:] {
 		if isUnknown(w) || !strings.Contains(w, "rm") {
 			continue
 		}
@@ -433,19 +457,30 @@ lead:
 		switch {
 		case isUnknown(t):
 			break lead
+		case t == "--":
+			i++
+			break lead
 		case t == "-D":
-			i += 2
-		case t == "-f":
-			if i+1 < len(toks) {
-				starts = append(starts, i+1)
-			}
 			i += 2
 		case strings.HasPrefix(t, "-O") && len(t) > 2:
 			i++
 		case len(t) >= 2 && t[0] == '-' && strings.Trim(t[1:], "HLPEXdsx") == "":
 			i++
+		case len(t) >= 2 && t[0] == '-' && strings.HasSuffix(t, "f") && strings.Trim(t[1:len(t)-1], "HLPEXdsx") == "":
+			// BSD's -f, alone or ending a cluster (-xf), names the next
+			// word a starting point.
+			if i+1 < len(toks) {
+				starts = append(starts, i+1)
+			}
+			i += 2
+		case strings.HasPrefix(t, "-f"):
+			// A glued -f<value>, or an f inside a cluster, reads as BSD's
+			// starting point or as a GNU primary (-follow, -fstype) alike.
+			return nil, "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
 		case len(t) == 2 && t[0] == '-' && t[1] != '-':
 			return nil, "find's option " + t + " is one this reading does not know"
+		case t[0] == '-' && len(t) > 2 && t[1] != '-' && strings.Trim(t[1:], "HLPEXdsxf") == "":
+			return nil, "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
 		default:
 			break lead
 		}

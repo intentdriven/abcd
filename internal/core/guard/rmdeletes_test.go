@@ -388,3 +388,60 @@ func TestGuardCapsARecursiveDeletesPatternByItsMatches(t *testing.T) {
 		t.Errorf("a pattern matching more entries than the cap is not refused: %q", d.Verdict)
 	}
 }
+
+// TestGuardReadsAFindsStartsAndExecAsFindDoes pins the rest of a find's
+// reading: `--` ends its leading options, a BSD cluster ending in f names the
+// next word a starting point, and a glued -f<value> is refused; an -exec
+// shell string behind a wrapper holding a recursive rm, an -exec rm operand
+// other than {}, a find xargs feeds and a find reading its starting points
+// from a file are refused.
+func TestGuardReadsAFindsStartsAndExecAsFindDoes(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.Join(dir, "internal")
+	in := treeAt(dir, abs)
+	for line, want := range map[string][]DeleteTarget{
+		"find -- " + abs + " -exec rm -rf {} +":    {in},
+		"find -xf " + abs + " -exec rm -rf {} +":   {in},
+		"find -s -f " + abs + " -exec rm -rf {} +": {in},
+		"find internal -exec rm -rf -- {} +":       {in},
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+		}
+	}
+	for line, says := range map[string]string{
+		"find -fx " + abs + " -exec rm -rf {} +":                         "-fx",
+		"find -f" + abs + " -exec rm -rf {} +":                           "-f",
+		`find internal -exec env sh -c 'rm -rf "$1"' _ {} \;`:            "shell string",
+		`find internal -exec sudo sh -c 'rm -rf "$1"' _ {} \;`:           "shell string",
+		`find internal -exec /usr/bin/env bash -c 'rm -rf "$1"' _ {} \;`: "shell string",
+		`find . -maxdepth 0 -exec rm -rf ../internal \;`:                 "../internal",
+		`find . -exec rm -rf {}/../internal \;`:                          "{}/../internal",
+		`printf 'a\n' | xargs -I@ find ` + abs + `/@ -exec rm -rf {} +`:  "xargs",
+		"find -files0-from list -exec rm -rf {} +":                       "-files0-from",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q", line, d.Verdict, d.EntryID, treeDeleteEntryID)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+}
