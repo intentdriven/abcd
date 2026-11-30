@@ -374,6 +374,11 @@ func findRemovesTrees(s segment, from int) (bool, string) {
 		if shellStringRemovesTrees(s.tokens[i+1 : end]) {
 			return true, "find's " + s.tokens[i] + " runs a shell string holding a recursive rm, whose operands this reading does not read"
 		}
+		// A program that takes rm as a word of its own (git rm, echo rm)
+		// runs no rm, here as at command position (rmAsWord).
+		if prog := commandWord(segment{tokens: s.tokens[i+1 : end]}); prog != "rm" && rmAsWord[prog] {
+			continue
+		}
 		j := i + 1
 		for j < end && (isUnknown(s.tokens[j]) || path.Base(s.tokens[j]) != "rm") {
 			j++

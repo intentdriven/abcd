@@ -403,10 +403,13 @@ func TestGuardReadsAFindsStartsAndExecAsFindDoes(t *testing.T) {
 	abs := filepath.Join(dir, "internal")
 	in := treeAt(dir, abs)
 	for line, want := range map[string][]DeleteTarget{
-		"find -- " + abs + " -exec rm -rf {} +":    {in},
-		"find -xf " + abs + " -exec rm -rf {} +":   {in},
-		"find -s -f " + abs + " -exec rm -rf {} +": {in},
-		"find internal -exec rm -rf -- {} +":       {in},
+		"find -- " + abs + " -exec rm -rf {} +":       {in},
+		"find -xf " + abs + " -exec rm -rf {} +":      {in},
+		"find -s -f " + abs + " -exec rm -rf {} +":    {in},
+		"find internal -exec rm -rf -- {} +":          {in},
+		"find internal -exec git rm -r --cached {} +": nil,
+		`find internal -exec echo rm -rf {} \;`:       nil,
+		`find internal -exec env git rm -r {} +`:      nil,
 	} {
 		p := &recordingProver{proof: DeleteProof{Safe: true}}
 		d, err := deleteRegistry(t, dir, p).Check(line)
