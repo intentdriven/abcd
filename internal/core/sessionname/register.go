@@ -984,7 +984,11 @@ func (reg *register) assert(personas []string, sessionID, title string, tab *Tab
 			e.Replaces = ""
 			reg.Given.give(sessionID, "")
 		default:
+			// The title is already the reserved name, the person having
+			// renamed the session to exactly it: it is abcd's name either
+			// way, so it is recorded as given and a later resume holds it.
 			e.Replaces = ""
+			reg.Given.give(sessionID, e.Name)
 		}
 	case e.Replaces != "" && title == e.Replaces:
 		// The rename was sent and the prompt still carries the old title:

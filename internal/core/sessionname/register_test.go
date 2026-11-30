@@ -362,6 +362,28 @@ func TestResendTakesAMatchingTitleAsSent(t *testing.T) {
 	}
 }
 
+// TestAResumeAfterARenameToTheReservedNameHoldsIt is iss-2610152324341567: a
+// session the person renamed, before its first prompt, to exactly the name
+// abcd reserved for it carries that name either way, so the first prompt
+// records it as given. A later resume then reads the title as abcd's and holds
+// it for the process now running it: no new session is handed the name while
+// the resumed one runs.
+func TestAResumeAfterARenameToTheReservedNameHoldsIt(t *testing.T) {
+	m := newMachine(t)
+	root := t.TempDir()
+	mustName(t, m.start(100, root, "s1"), "Alice")
+	resends(t, m, []struct{ sid, title, want string }{{"s1", "Alice", ""}})
+	if !bytes.Contains(m.register(), []byte(`"s1": "Alice"`)) {
+		t.Fatalf("the reserved name the person set is not recorded as given:\n%s", m.register())
+	}
+	m.end(100)
+	out := Start(m.at(m.launch(300)), Request{Root: root, SessionID: "s1", Source: "resume", Title: "Alice"})
+	if out.Name != "" || len(out.Notes) != 0 {
+		t.Fatalf("resume set a title or noted: %+v", out)
+	}
+	mustName(t, m.start(400, root, "c"), "Bob")
+}
+
 // TestResendNeverReplacesAPersonsName is C4 at the prompt: a session the
 // person renamed before its first prompt keeps their name, on that prompt and
 // every later one.
