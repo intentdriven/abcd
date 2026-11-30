@@ -12,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdrepo"
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
@@ -293,9 +294,13 @@ func subcommandNamed(cur *cobra.Command, tok string) *cobra.Command {
 // top-level page hands it over as an invocation in any of the ladder's
 // spellings (`"${CLAUDE_PLUGIN_ROOT}/abcd" capture resolve`, `abcd capture
 // resolve`, `/abcd:capture resolve`); a flag when the typed command's own
-// synopsis carries it (synopsisCarriesFlag). Prose that merely contains the
-// word is not evidence: "status" appears in most pages without `<verb> status`
-// being a command.
+// synopsis carries it (synopsisCarriesFlag) or, when no fenced synopsis does,
+// when the page's argument-hint front matter names it in the typed command's
+// own alternative (hintCarriesFlag, iss-2610121431244546): capture.md gives
+// `resolve`'s --commit there and in prose alone. Prose that merely contains
+// the word is not evidence: "status" appears in most pages without `<verb>
+// status` being a command, and an inline-backtick flag in prose is none either
+// (iss-2610120921497084).
 func surfaceDocuments(pluginRoot string, s usageSkew) (what string, ok bool) {
 	for _, k := range s.known {
 		if !verbShape.MatchString(k) {
@@ -330,7 +335,7 @@ func surfaceDocuments(pluginRoot string, s usageSkew) (what string, ok bool) {
 		return "", false
 	}
 	what = "the `" + s.flag + "` flag of `" + strings.Join(append([]string{"abcd"}, s.known...), " ") + "`"
-	return what, synopsisCarriesFlag(body, s)
+	return what, synopsisCarriesFlag(body, s) || hintCarriesFlag(body, s)
 }
 
 // abcdWord is abcd as a word of its own: at the start of the text or after a
@@ -359,7 +364,7 @@ func synopsisCarriesFlag(body string, s usageSkew) bool {
 		head = invocationHead + regexp.QuoteMeta(strings.Join(s.known, " "))
 	}
 	invocation := regexp.MustCompile(head + `(?:\s|$)`)
-	flag := regexp.MustCompile(`(?:^|[^A-Za-z0-9-])(` + regexp.QuoteMeta(s.flag) + `)(?:[^A-Za-z0-9-]|$)`)
+	flag := flagWord(s.flag)
 	// Which lines are fenced is mdrecord's to say, under the rule the site
 	// renders command pages by: a page nests fences in list items (ahoy.md's
 	// install steps), and ListNested reads those as TopLevel cannot.
@@ -374,6 +379,124 @@ func synopsisCarriesFlag(body string, s usageSkew) bool {
 		}
 	}
 	return false
+}
+
+// flagWord matches flag as a word of its own, its text the first submatch: a
+// longer flag it begins (`--commits` for `--commit`) is another flag.
+func flagWord(flag string) *regexp.Regexp {
+	return regexp.MustCompile(`(?:^|[^A-Za-z0-9-])(` + regexp.QuoteMeta(flag) + `)(?:[^A-Za-z0-9-]|$)`)
+}
+
+// hintCarriesFlag reports whether the page's argument-hint front matter names
+// s.flag in the typed command's own alternative (iss-2610121431244546). The
+// hint is split on its top-level ` | ` (hintAlternatives); the alternative
+// that opens with the typed sub-verb path below the page's verb is the typed
+// command's, and on a page's own verb (no sub-verb typed) every alternative
+// is, except one that opens with a verb-shaped word where the command has
+// sub-verbs, which is a sub-verb's, as synopsisInBlock reads a synopsis. A
+// page with no hint, or one that is not a single-line string, is no evidence.
+func hintCarriesFlag(body string, s usageSkew) bool {
+	hint, ok := argumentHint(body)
+	if !ok {
+		return false
+	}
+	sub := ""
+	if len(s.known) > 1 {
+		sub = strings.Join(s.known[1:], " ")
+	}
+	flag := flagWord(s.flag)
+	for _, alt := range hintAlternatives(hint) {
+		rest := alt
+		if sub != "" {
+			r, opens := strings.CutPrefix(alt, sub)
+			if !opens || r != "" && r[0] != ' ' {
+				continue
+			}
+			rest = r
+		}
+		if s.subVerbs && verbShape.MatchString(leadingField(rest)) {
+			continue
+		}
+		if flag.MatchString(rest) {
+			return true
+		}
+	}
+	return false
+}
+
+// argumentHint is the value of the page's top-level argument-hint key, read
+// from its leading front matter block as a single-line string
+// (frontmatter.ScalarString); ok is false for a page with no block, no key, or
+// a value of another shape.
+func argumentHint(body string) (string, bool) {
+	lines := strings.Split(body, "\n")
+	end := frontmatter.Close(lines)
+	for i := 1; i < end; i++ {
+		if v, ok := strings.CutPrefix(strings.TrimRight(lines[i], "\r"), "argument-hint:"); ok {
+			return frontmatter.ScalarString(v)
+		}
+	}
+	return "", false
+}
+
+// hintAlternatives splits an argument hint into its alternatives at each ` | `
+// outside brackets, braces, parentheses, an angle-bracketed placeholder and
+// double quotes: `--impact <additive|breaking|fix>` and `[--date <d> | --log
+// <file>]` each spell a choice within one alternative. A hint wrapped whole in
+// one bracket pair (`[install | doctor | --dry-run]`) is split inside it. A
+// hint whose brackets or quotes do not balance has no alternatives: an
+// unclosed one would run every alternative after it into the first, and
+// lend that one a flag another sub-verb takes.
+func hintAlternatives(hint string) []string {
+	hint = strings.TrimSpace(hint)
+	if close := closingBracket(hint); close == len(hint)-1 && close > 0 {
+		hint = strings.TrimSpace(hint[1:close])
+	}
+	var alts []string
+	depth, start := 0, 0
+	quoted := false
+	for i := 0; i < len(hint); i++ {
+		switch c := hint[i]; {
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '[' || c == '{' || c == '(' || c == '<':
+			depth++
+		case c == ']' || c == '}' || c == ')' || c == '>':
+			if depth == 0 {
+				return nil
+			}
+			depth--
+		case c == '|' && depth == 0 && i > 0 && hint[i-1] == ' ' && i+1 < len(hint) && hint[i+1] == ' ':
+			alts = append(alts, strings.TrimSpace(hint[start:i]))
+			start = i + 1
+		}
+	}
+	if depth != 0 || quoted {
+		return nil
+	}
+	return append(alts, strings.TrimSpace(hint[start:]))
+}
+
+// closingBracket is the index of the `]` that closes the `[` hint opens with,
+// or -1 when it opens with none or nothing closes it.
+func closingBracket(hint string) int {
+	if !strings.HasPrefix(hint, "[") {
+		return -1
+	}
+	depth := 0
+	for i := 0; i < len(hint); i++ {
+		switch hint[i] {
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // synopsisInBlock is synopsisCarriesFlag over the content lines of one fenced
