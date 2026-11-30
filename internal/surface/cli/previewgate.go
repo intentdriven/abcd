@@ -8,6 +8,12 @@ package cli
 // refusing as the dry run refused, then refuses unless a dry run of the same
 // call over the same state ran within receipt.Bound. The core plans; this file
 // keys the call, reads the state the plan touches, and renders.
+//
+// Step 2 holds to the same gate the verbs whose preview came before it: ahoy
+// worktree prune, whose --dry-run is its dry run, and capture migrate, sweep
+// and reserve --sweep, whose report-only run without --apply is theirs
+// (previewByApply). Prune and the two sweeps key their state on the things they act on
+// rather than on files (newItemsPreviewGate).
 
 import (
 	"crypto/sha256"

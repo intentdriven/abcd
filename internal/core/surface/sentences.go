@@ -53,8 +53,8 @@ var sentences = map[string]string{
 		"Writes the worktree, its start record and its local tier; refuses a taken or reserved name.",
 	"abcd ahoy worktree list": "List this repository's worktrees and its lane, or every lane with --all: " +
 		"Writes nothing; refuses a store it cannot trust, or outside a checkout without --all.",
-	"abcd ahoy worktree prune": "Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: " +
-		"Writes the notes archive and removes both; refuses a store it cannot trust.",
+	"abcd ahoy worktree prune": "Reclaim this lane's merged, clean worktrees and trim the Go cache: " +
+		"Writes the notes archive and removes both; refuses with no dry run or an untrusted store.",
 	"abcd ahoy worktree trim-cache": "Delete the Go build cache's oldest entries down to its size limit: " +
 		"Writes its answer for the next lane; refuses a cache it cannot prove is Go's.",
 
@@ -91,7 +91,7 @@ var sentences = map[string]string{
 	"abcd capture owed": "List, put or settle the findings owed a capture: " +
 		"Writes only the findings list under " + abcdhome.Display() + "/; refuses an act the entry's kind does not take.",
 	"abcd capture migrate": "Rewrite retired promote back-links as related_intents and related_issues: " +
-		"Writes the records only with --apply; refuses outside a git checkout.",
+		"Writes the records only with --apply, after its report; refuses outside a checkout.",
 	"abcd capture remedy": "Write or replace the fix an open issue proposes: " +
 		"Writes the issue's remedy; refuses an empty text, the automatic filers' value or an issue that is not open.",
 	"abcd capture promote": "Graduate an issue or an accepted reading item into an intent draft: " +
@@ -444,7 +444,7 @@ var sentences = map[string]string{
 		"Writes that profile once, a copy of abcd, a ledger entry; refuses off a terminal.",
 
 	"abcd sweep": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: " +
-		"Writes only the fetch bare; refuses a failed fetch.",
+		"Writes only the fetch bare; refuses --apply with no dry run.",
 
 	"abcd landings": "List how each change landed on the default branch and what admitted it: " +
 		"Writes only its forge cache in the local tier; refuses no default branch or no range.",

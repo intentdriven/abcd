@@ -756,7 +756,18 @@ so a branch re-reserved meanwhile survives as `moved`. The reservations
 ruleset lets only its bypass actor delete these branches, so the scheduled
 `reservation-sweep` workflow applies it; a person's `--apply` is refused by
 origin, and the committed pre-push hook refuses the deletion before that. Do
-not run `--apply` by hand; relay the dry run instead. Exit 0 when the sweep
+not run `--apply` by hand; relay the dry run instead.
+
+`--apply` stands on the dry run, `reserve --sweep` with the same flags: the dry
+run leaves one receipt in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`), keyed on the checkout's HEAD and on each spent
+branch it would delete with the tip it judged as fetched, and carries
+`real_run` (the `command` it admits and the instant `before` which it must
+run). `--apply` fetches again, judges again, and refuses with
+`dry-run/required` (exit 2, nothing deleted) before any deletion when no dry
+run of that call is on record, when it is older than 30 minutes, or when the
+spent branches or their tips differ from what the dry run listed, naming
+which. The workflow runs the dry run, then `--apply`. Exit 0 when the sweep
 ran; exit 2 when it could not, or origin refused a deletion.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install

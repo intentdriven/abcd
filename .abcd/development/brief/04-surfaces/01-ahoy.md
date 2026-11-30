@@ -390,7 +390,14 @@ The appendix lists the sub-verbs and their options.
   After a removal it trims the Go build cache. It exits 0 when it reclaimed a
   worktree, 1 when it reclaimed none, and 2 on a refusal or fault. Its dry run
   removes, archives and trims nothing, reports `would reclaim` where a real run
-  reports `reclaimed`, and exits as the real run would.
+  reports `reclaimed`, and exits as the real run would. The real run follows
+  that dry run, every time (iss-2611281623098395): the dry run leaves a receipt
+  in the checkout's local tier keyed on the call, the worktrees it names included, and on
+  the checkout's HEAD and each worktree it would reclaim (name, branch, place,
+  notes and the ignored files that go with it); the real run judges again and
+  refuses under `dry-run/required`, removing nothing, when no receipt of that
+  call is on record from within the last 30 minutes or what it would reclaim
+  differs from what the dry run listed. A real run consumes its receipt.
 
 A quiet worktree is an unmerged one whose last activity (the tip's commit time,
 the worktree's `.git` file and its changed files, whichever is latest) is older

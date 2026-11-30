@@ -444,7 +444,7 @@
     },
     {
       "path": "abcd ahoy worktree prune",
-      "sentence": "Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: Writes the notes archive and removes both; refuses a store it cannot trust.",
+      "sentence": "Reclaim this lane's merged, clean worktrees and trim the Go cache: Writes the notes archive and removes both; refuses with no dry run or an untrusted store.",
       "usage": "abcd ahoy worktree prune [flags]",
       "flags": [
         {
@@ -461,7 +461,7 @@
       "next": [
         {
           "command": "abcd ahoy worktree prune",
-          "when": "after a --dry-run, to reclaim what it listed"
+          "when": "after a --dry-run of the same call, to reclaim what it listed"
         },
         {
           "command": "abcd ahoy worktree list",

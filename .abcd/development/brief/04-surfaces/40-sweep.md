@@ -9,6 +9,17 @@ but its fetch: it lists every item with what the applying form would do, or
 why it would leave the item. The applying form acts only on what is provably
 spent, forces nothing and stops no process.
 
+The applying form follows the bare form, every time (iss-2611281623098395).
+The bare form leaves a receipt in the checkout's local tier, keyed on the call
+and on each item it would act on (its kind, name, action, state, path and what
+a removal takes unarchived; a branch's tip is in its state), with the
+checkout's HEAD. The applying form fetches, judges every half as the bare form
+does, and hands that judgement to the gate before it acts: with no receipt of
+that call from within the last 30 minutes, or one whose items differ, it
+refuses under `dry-run/required` and acts on nothing. It consumes the receipt.
+The sweep abcd runs on its own after a landing or a drain is not held to it,
+since no person reads a dry run there.
+
 ## Sub-verbs
 
 > _Machine-checked (`surface_coverage`, spc-27): each row records the verb's

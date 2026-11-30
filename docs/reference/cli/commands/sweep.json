@@ -3,7 +3,7 @@
   "commands": [
     {
       "path": "abcd sweep",
-      "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses a failed fetch.",
+      "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses --apply with no dry run.",
       "usage": "abcd sweep [flags]",
       "flags": [
         {
@@ -16,7 +16,7 @@
       "next": [
         {
           "command": "abcd sweep --apply",
-          "when": "to clear what it listed as spent"
+          "when": "after the bare sweep, to clear what it listed as spent"
         }
       ]
     }

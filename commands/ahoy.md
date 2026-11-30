@@ -1889,7 +1889,20 @@ and reclaimed nothing (an empty lane included), and 2 on a refusal or fault: a
 store level it cannot trust, a quiet window the configuration refuses, or a
 `--yes` name the lane does not hold. `--dry-run` archives, removes and trims
 nothing, shows `would reclaim` in place of `reclaimed`, and exits as the real
-run would. `--json` gives `lane`, `dry_run`, `rows` (each with `name`,
+run would.
+
+**The dry run comes first, every time.** A real `prune` stands on a
+`--dry-run` of the same call (the same `--yes` names): the dry run leaves one
+receipt in the checkout's local tier (`.abcd/.work.local/dry-runs/`), keyed on
+the checkout's HEAD and on each worktree it would reclaim (its name, branch,
+place, notes and the ignored files that go with it), and its JSON carries
+`real_run` (the `command` it admits and the instant `before` which it must
+run). Show the user the rows before running the prune. The prune judges every
+worktree again and refuses with `dry-run/required` (exit 2, nothing archived
+or removed) when no dry run of that call is on record, when it is older than
+30 minutes, or when what it would reclaim differs from what the dry run
+listed, naming which; it consumes the receipt, so the next prune needs a dry
+run of its own. `--json` is not part of the call. `--json` gives `lane`, `dry_run`, `rows` (each with `name`,
 `branch`, `path`, `where`, `outcome`, `reason`, `notes`, `archive` and
 `dossier`), `forge_note` and `cache_trim`.
 
@@ -2085,7 +2098,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd ahoy worktree prune [flags]`
   - An example call is `abcd ahoy worktree prune --dry-run`.
   - What usually follows:
-    - `abcd ahoy worktree prune`, after a --dry-run, to reclaim what it listed.
+    - `abcd ahoy worktree prune`, after a --dry-run of the same call, to reclaim what it listed.
     - `abcd ahoy worktree list`, to see the worktrees left.
 - `abcd ahoy worktree trim-cache [flags]`
   - An example call is `abcd ahoy worktree trim-cache --dry-run`.

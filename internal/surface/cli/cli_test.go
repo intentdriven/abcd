@@ -775,8 +775,8 @@ func runCLIErr(t *testing.T, args ...string) ([]byte, error) {
 	return runCLIStdinErr(t, "", args...)
 }
 
-// previewGatedVerbs are the verbs whose real run stands on a dry run of the
-// same call (iss-2611281623098395).
+// previewGatedVerbs are the verbs whose real run stands on a --dry-run of the
+// same call (iss-2611281623098395); previewOf names the rest.
 var previewGatedVerbs = map[[2]string]bool{
 	{"capture", "resolve"}: true, {"capture", "wontfix"}: true,
 	{"spec", "close"}: true, {"history", "discard"}: true, {"embargo", "triage"}: true,

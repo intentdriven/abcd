@@ -115,7 +115,7 @@ var nextSteps = map[string]Next{
 		step("abcd ahoy worktree prune --dry-run", "to see which merged, clean worktrees can be reclaimed"),
 	),
 	"abcd ahoy worktree prune": steps(
-		step("abcd ahoy worktree prune", "after a --dry-run, to reclaim what it listed"),
+		step("abcd ahoy worktree prune", "after a --dry-run of the same call, to reclaim what it listed"),
 		step("abcd ahoy worktree list", "to see the worktrees left"),
 	),
 	"abcd ahoy worktree trim-cache": steps(
@@ -175,7 +175,7 @@ var nextSteps = map[string]Next{
 		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run", "for an issue a landed change already fixed; then the same call without --dry-run"),
 	),
 	"abcd capture migrate": steps(
-		step("abcd capture migrate --apply", "after a practice run, to rewrite what it listed"),
+		step("abcd capture migrate --apply", "after its report, the bare run, to rewrite what it listed"),
 	),
 	"abcd capture owed": steps(
 		step("abcd capture \"<text>\" --remedy \"<fix>\"", "for an owed finding not yet on the ledger and not a private one, which stays off the public ledger"),
@@ -748,7 +748,7 @@ var nextSteps = map[string]Next{
 	"abcd statusline": none("the host draws the row and calls it again; nothing follows it"),
 
 	"abcd sweep": steps(
-		step("abcd sweep --apply", "to clear what it listed as spent"),
+		step("abcd sweep --apply", "after the bare sweep, to clear what it listed as spent"),
 	),
 
 	"abcd update": steps(
