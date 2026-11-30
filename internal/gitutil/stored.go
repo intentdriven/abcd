@@ -2,8 +2,10 @@ package gitutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -73,6 +75,43 @@ func RunCappedAsStored(root string, maxBytes int, args ...string) (string, error
 			strings.Join(args, " "), maxBytes)
 	}
 	return strings.TrimRight(string(out), " \t\r\n"), nil
+}
+
+// RootCommitAsStored is RootCommit reading history as stored (asStored): the
+// repository's first root commit as its stored commits record it, which no
+// refs/replace entry, .git/info/grafts line or commit-graph file can move. It
+// is for a check that grants something on the root commit (that a checkout is
+// abcd's own), which a repository could otherwise pass by naming that root
+// for its own history. RootCommit stays the read for an identity or a store
+// key, which must not move with it. The answers are RootCommit's.
+func RootCommitAsStored(root string) (string, error) {
+	return RootCommitAsStoredContext(context.Background(), root)
+}
+
+// RootCommitAsStoredContext is RootCommitAsStored bound to ctx, as
+// RootCommitContext is RootCommit.
+func RootCommitAsStoredContext(ctx context.Context, root string) (string, error) {
+	if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	out, _, err := runBoundedCmd(ctx, asStored(isolatedGitContext(ctx, root, "rev-list", "-n", "1", "--max-parents=0", "HEAD")), 4096)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", ctxErr
+	}
+	if err != nil {
+		if notARepository(root, err) || emptyHistory(ctx, root, err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("%w: %s: %w", ErrNoRootAnswer, root, err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) == 0 {
+		return "", nil
+	}
+	return fields[0], nil
 }
 
 // IsAncestorAsStored is IsAncestor reading history as stored (asStored): for
