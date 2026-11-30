@@ -39,8 +39,11 @@ bare sweep of its own. `--json` is not part of the call. Admitted, it acts only
 on what the bare sweep showed: an item that becomes one to act on while it
 runs, a worktree's branch freed by that worktree's removal among them, is kept
 with a reason saying the dry run did not show it, for the next bare sweep to
-list. If any half of the sweep cannot be judged, `--apply` acts on nothing and
-says why.
+list. The reservations half only starts the reservation sweep's workflow when
+the bare sweep showed a spent reservation; that workflow judges and deletes
+every spent reservation under its own gate, those the bare sweep did not show
+included. If any half of the sweep cannot be judged, `--apply` acts on nothing
+and says why.
 
 ## What it lists
 

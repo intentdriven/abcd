@@ -398,8 +398,9 @@ The appendix lists the sub-verbs and their options.
   refuses under `dry-run/required`, removing nothing, when no receipt of that
   call is on record from within the last 30 minutes or what it would reclaim
   differs from what the dry run listed. A real run consumes its receipt, and
-  reclaims only what the dry run listed, keeping any worktree a judgement made
-  since would reclaim.
+  reclaims only what the dry run listed, as it listed it: a worktree a
+  judgement made since would reclaim, or a listed one judged otherwise just
+  before its removal, is kept.
 
 A quiet worktree is an unmerged one whose last activity (the tip's commit time,
 the worktree's `.git` file and its changed files, whichever is latest) is older
