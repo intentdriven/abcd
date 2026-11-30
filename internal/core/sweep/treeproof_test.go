@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/guard"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // TestDeleteProofJudgesARecursiveDelete pins the recursive rm's proof
@@ -71,4 +73,83 @@ func TestDeleteProofJudgesARecursiveDelete(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "wt")
 	clean.Git("worktree", "add", "-q", "-b", "side", wt, "main")
 	proofRefused(t, prove(t, o, guard.DeleteTarget{Kind: guard.DeleteTree, Dir: clean.Root(), Path: wt}), "worktree")
+}
+
+// TestDeleteProofRefusesATreeHoldingWhatStatusDoesNotList pins what a status
+// read alone does not show: a tree holding a working tree of another
+// repository (a submodule or an added embedded repository, whose own changes
+// the status leaves unread) is refused, its changes or none.
+func TestDeleteProofRefusesATreeHoldingWhatStatusDoesNotList(t *testing.T) {
+	repo, _ := sweepRepo(t)
+	root := repo.Root()
+	in := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
+	tree := func(rel string) guard.DeleteTarget {
+		return guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: in(rel)}
+	}
+	o := DeleteProofOptions{}
+
+	repo.Write("vendor/x.go", "package x\n")
+	if err := os.MkdirAll(in("vendor/lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo.Git("-C", "vendor/lib", "init", "-q")
+	write(t, in("vendor/lib/l.go"), "package lib\n")
+	repo.Git("-C", "vendor/lib", "add", "l.go")
+	repo.Git("-C", "vendor/lib", "commit", "-q", "-m", "lib")
+	repo.Git("add", "vendor")
+	repo.Commit("vendor a repository")
+	proofRefused(t, prove(t, o, tree("vendor")), "a working tree of another repository")
+	write(t, in("vendor/lib/l.go"), "package lib // edited\n")
+	proofRefused(t, prove(t, o, tree("vendor")), "a working tree of another repository")
+	proofRefused(t, prove(t, o, tree("vendor/lib")), "working tree")
+}
+
+// TestDeleteProofRefusesATreeHoldingAFileGitIsToldNotToLookAt: a tracked
+// file marked skip-worktree or assume-unchanged, which a status does not
+// list whatever its content, refuses the tree holding it.
+func TestDeleteProofRefusesATreeHoldingAFileGitIsToldNotToLookAt(t *testing.T) {
+	repo, _ := sweepRepo(t)
+	root := repo.Root()
+	in := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
+	tree := func(rel string) guard.DeleteTarget {
+		return guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: in(rel)}
+	}
+	o := DeleteProofOptions{}
+	repo.Write("docs/x.md", "x\n")
+	repo.Write("conf/y.md", "y\n")
+	repo.Commit("docs and conf")
+	repo.Git("update-index", "--skip-worktree", "docs/x.md")
+	write(t, in("docs/x.md"), "x, edited\n")
+	proofRefused(t, prove(t, o, tree("docs")), "not to look at")
+	repo.Git("update-index", "--assume-unchanged", "conf/y.md")
+	write(t, in("conf/y.md"), "y, edited\n")
+	proofRefused(t, prove(t, o, tree("conf")), "not to look at")
+}
+
+// TestDeleteProofReadsATreeInTheCaseTheFilesystemFolds: where the filesystem
+// folds case, a tree named in another case than git records it is the same
+// tree, and its uncommitted edit refuses it.
+func TestDeleteProofReadsATreeInTheCaseTheFilesystemFolds(t *testing.T) {
+	repo, _ := sweepRepo(t)
+	root := repo.Root()
+	if !fsutil.CaseFoldingFS() {
+		t.Skip("this filesystem does not fold case")
+	}
+	repo.Write("internal/a/a.go", "package a\n")
+	repo.Commit("internal")
+	write(t, filepath.Join(root, "internal", "a", "a.go"), "package a // edited\n")
+	pr := prove(t, DeleteProofOptions{}, guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: filepath.Join(root, "INTERNAL")})
+	proofRefused(t, pr, "git has not committed")
+}
+
+// TestDeleteProofOfATreeRefusesOnceItsTimeIsSpent pins the deadline: a tree
+// proof whose time is gone is refused as out of time, not proven.
+func TestDeleteProofOfATreeRefusesOnceItsTimeIsSpent(t *testing.T) {
+	repo, _ := sweepRepo(t)
+	root := repo.Root()
+	repo.Write("internal/a/a.go", "package a\n")
+	repo.Commit("internal")
+	p := deleteProver{deadline: time.Now().Add(-time.Second), proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
+	pr := p.tree(guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: filepath.Join(root, "internal")})
+	proofRefused(t, pr, errOutOfTime.Error())
 }
