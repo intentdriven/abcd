@@ -10,6 +10,9 @@ package cli
 // keys the call, reads the state the plan touches, and renders.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,14 +39,42 @@ import (
 const previewFlagUsage = "say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last " + receipt.BoundText
 
 // previewUnkeyed are the flags a call is keyed without: the dry run itself,
-// the output form, and a confirmation the dry run does not need.
-var previewUnkeyed = map[string]bool{"dry-run": true, "json": true, "yes": true}
+// the output form, and, as booleans only (previewKeyless), a confirmation the
+// dry run does not need and the switch from a verb's report-only run to its
+// real one.
+var previewUnkeyed = map[string]bool{"dry-run": true, "json": true, "yes": true, "apply": true}
+
+// previewKeyless reports whether f, set on cmd, is left out of the call's
+// key. --yes is left out only as a boolean confirmation: ahoy worktree
+// prune's --yes names the worktrees it reclaims, which is the call itself.
+// --apply is left out only on a verb whose dry run is its run without it
+// (previewByApply), so that dry run and the --apply run it admits are one
+// call.
+func previewKeyless(cmd *cobra.Command, f *pflag.Flag) bool {
+	switch {
+	case !previewUnkeyed[f.Name]:
+		return false
+	case f.Name == "yes":
+		return f.Value.Type() == "bool"
+	case f.Name == "apply":
+		return previewByApply(cmd)
+	}
+	return true
+}
+
+// previewByApply reports whether cmd's dry run is its run without --apply, as
+// capture migrate's, sweep's and reserve --sweep's are, rather than its run
+// with --dry-run: the verb takes a boolean --apply and no --dry-run.
+func previewByApply(cmd *cobra.Command) bool {
+	f := cmd.Flags().Lookup("apply")
+	return f != nil && f.Value.Type() == "bool" && cmd.Flags().Lookup("dry-run") == nil
+}
 
 // previewCall is the call cmd is running, as the gate keys it.
 func previewCall(cmd *cobra.Command, args []string) receipt.Call {
 	var flags []string
 	cmd.Flags().Visit(func(f *pflag.Flag) {
-		if !previewUnkeyed[f.Name] {
+		if !previewKeyless(cmd, f) {
 			flags = append(flags, "--"+f.Name+"="+f.Value.String())
 		}
 	})
@@ -53,16 +84,48 @@ func previewCall(cmd *cobra.Command, args []string) receipt.Call {
 }
 
 // previewAgain is the real run a dry run admits, as the person would type it:
-// the same arguments and flags without --dry-run and --json, with --yes added
-// where the verb takes it, each word quoted for a POSIX shell when it needs it.
+// the same arguments and flags without --dry-run and --json, with a boolean
+// --yes added where the verb takes one and --apply where it is the switch to
+// the real run (previewByApply), each word quoted for a POSIX shell when it
+// needs it.
 func previewAgain(cmd *cobra.Command, args []string) string {
+	words := previewWords(cmd, args)
+	if f := cmd.Flags().Lookup("yes"); f != nil && f.Value.Type() == "bool" {
+		words = append(words, "--yes")
+	}
+	if previewByApply(cmd) {
+		words = append(words, "--apply")
+	}
+	return strings.Join(words, " ")
+}
+
+// previewDryRun is the dry run that admits cmd's call, as the person would
+// type it: the call without --apply on a verb whose dry run is its run without
+// it, or with --dry-run added.
+func previewDryRun(cmd *cobra.Command, args []string) string {
+	words := previewWords(cmd, args)
+	if !previewByApply(cmd) {
+		words = append(words, "--dry-run")
+	}
+	return strings.Join(words, " ")
+}
+
+// previewWords is cmd's call as typed, less the flags the key leaves out:
+// each repeated flag once a value, a boolean as --name, or --name=false in one
+// word.
+func previewWords(cmd *cobra.Command, args []string) []string {
 	words := []string{"abcd", strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")}
 	for _, a := range args {
 		words = append(words, previewQuote(a))
 	}
 	cmd.Flags().Visit(func(f *pflag.Flag) {
+		slice, isSlice := f.Value.(pflag.SliceValue)
 		switch {
-		case f.Name == "dry-run" || f.Name == "json" || f.Name == "yes":
+		case previewKeyless(cmd, f):
+		case isSlice:
+			for _, v := range slice.GetSlice() {
+				words = append(words, "--"+f.Name, previewQuote(v))
+			}
 		case f.Value.Type() == "bool" && f.Value.String() == "true":
 			words = append(words, "--"+f.Name)
 		case f.Value.Type() == "bool":
@@ -73,10 +136,7 @@ func previewAgain(cmd *cobra.Command, args []string) string {
 			words = append(words, "--"+f.Name, previewQuote(f.Value.String()))
 		}
 	})
-	if cmd.Flags().Lookup("yes") != nil {
-		words = append(words, "--yes")
-	}
-	return strings.Join(words, " ")
+	return words
 }
 
 // previewQuote quotes s for a POSIX shell unless it is made only of
@@ -96,20 +156,49 @@ type previewRun struct {
 }
 
 // previewGate is the gate for one call: where its receipt is kept, the state
-// its plan reads, and the real run its dry run admits.
+// its plan reads, the real run its dry run admits, and the dry run that
+// admits it.
 type previewGate struct {
-	verb  string
-	store receipt.Store
-	call  receipt.Call
-	state receipt.State
-	again string
+	verb    string
+	store   receipt.Store
+	call    receipt.Call
+	state   receipt.State
+	again   string
+	dry     string
+	byApply bool
 }
 
 // newPreviewGate keys cmd's call over the state p touches. A verb acting on a
 // checkout (repoRoot set) keeps its receipt in the checkout's local tier and
 // keys on its HEAD; one acting on none keeps it in abcd's home.
 func newPreviewGate(cmd *cobra.Command, args []string, repoRoot string, p dryrun.Plan) (previewGate, error) {
-	g := previewGate{verb: cmd.CommandPath(), call: previewCall(cmd, args), again: previewAgain(cmd, args)}
+	g, head, err := previewGateFor(cmd, args, repoRoot)
+	if err != nil {
+		return previewGate{}, err
+	}
+	home, _ := os.UserHomeDir()
+	g.state = receipt.Observe(head, receipt.Targets(repoRoot, home, p.Paths()))
+	return g, nil
+}
+
+// newItemsPreviewGate keys cmd's call, acting on the checkout at repoRoot,
+// over the things other than files its plan acts on: items maps each, by the
+// name a refusal shows (a worktree, a branch on origin), to what the dry run
+// judged of it (previewItemDigest).
+func newItemsPreviewGate(cmd *cobra.Command, args []string, repoRoot string, items map[string]string) (previewGate, error) {
+	g, head, err := previewGateFor(cmd, args, repoRoot)
+	if err != nil {
+		return previewGate{}, err
+	}
+	g.state = receipt.Items(head, items)
+	return g, nil
+}
+
+// previewGateFor is cmd's gate before its state is read, and the HEAD of the
+// checkout at repoRoot that state keys on.
+func previewGateFor(cmd *cobra.Command, args []string, repoRoot string) (previewGate, string, error) {
+	g := previewGate{verb: cmd.CommandPath(), call: previewCall(cmd, args), again: previewAgain(cmd, args),
+		dry: previewDryRun(cmd, args), byApply: previewByApply(cmd)}
 	head := ""
 	if repoRoot != "" {
 		g.store = receipt.Checkout(repoRoot)
@@ -119,13 +208,20 @@ func newPreviewGate(cmd *cobra.Command, args []string, repoRoot string, p dryrun
 	} else {
 		s, err := receipt.Home()
 		if err != nil {
-			return previewGate{}, err
+			return previewGate{}, "", err
 		}
 		g.store = s
 	}
-	home, _ := os.UserHomeDir()
-	g.state = receipt.Observe(head, receipt.Targets(repoRoot, home, p.Paths()))
-	return g, nil
+	return g, head, nil
+}
+
+// previewItemDigest is what a dry run judged of one item its plan acts on, as
+// a receipt holds it: the SHA-256 of v's JSON, so a field that moves between
+// the dry run and the real run refuses the run as mismatched.
+func previewItemDigest(v any) string {
+	b, _ := json.Marshal(v)
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // record writes the receipt the dry run leaves.
@@ -143,6 +239,11 @@ func (g previewGate) record() (receipt.Receipt, error) {
 func (g previewGate) admit() error {
 	err := receipt.Consume(g.store, g.call, g.state)
 	var r *receipt.Refusal
+	if errors.As(err, &r) && g.byApply {
+		return refused(2, refusal.DryRunRequired, fmt.Sprintf(
+			"%s: refused — %s; a run that moves, rewrites or deletes records, worktrees or branches follows a dry run of the same call over the same state. Run its dry run, the same call without --apply (`%s`), read what it would do, then run this command again (nothing was changed)",
+			g.verb, r.Error(), termsafe.Sanitize(g.dry)))
+	}
 	if errors.As(err, &r) {
 		return refused(2, refusal.DryRunRequired, fmt.Sprintf(
 			"%s: refused — %s; a run that moves, rewrites or deletes records follows a dry run of the same call over the same state. Run it with --dry-run added (`%s <the same arguments> --dry-run`), read what it would do, then run this command again (nothing was changed)",
@@ -171,9 +272,25 @@ func previewText(g previewGate, p dryrun.Plan, r receipt.Receipt, detail func(io
 		if detail != nil {
 			detail(w)
 		}
-		fmt.Fprintf(w, "  the same command without --dry-run does this until %s, while what it read stands unchanged:\n    %s\n",
-			r.At.Add(receipt.Bound).Local().Format("15:04"), termsafe.Sanitize(g.again))
+		previewAdmits(w, g, r)
 	}
+}
+
+// previewAdmits is a dry run's last text line: the real run it admits, as it
+// would be typed, and until when.
+func previewAdmits(w io.Writer, g previewGate, r receipt.Receipt) {
+	how := "without --dry-run"
+	if g.byApply {
+		how = "with --apply"
+	}
+	fmt.Fprintf(w, "  the same command %s does this until %s, while what it read stands unchanged:\n    %s\n",
+		how, r.At.Add(receipt.Bound).Local().Format("15:04"), termsafe.Sanitize(g.again))
+}
+
+// realRun is a dry run's real_run member: the run it admits and the instant
+// its receipt lapses.
+func (g previewGate) realRun(r receipt.Receipt) previewRun {
+	return previewRun{Command: g.again, Before: r.At.Add(receipt.Bound).UTC()}
 }
 
 // renderTransitionPreview records the dry run of a capture transition and
@@ -247,9 +364,7 @@ func renderClosePreview(cmd *cobra.Command, asJSON bool, g previewGate, res inte
 // It also carries real_run: the run this dry run admits, as it would be
 // typed, and the instant its receipt lapses.
 func renderPreview(w io.Writer, asJSON bool, ledgerRoot string, g previewGate, v any, p dryrun.Plan, r receipt.Receipt, detail func(io.Writer)) error {
-	doc := withMember{v: dryRunResult(v, p), key: "real_run", val: previewRun{
-		Command: g.again, Before: r.At.Add(receipt.Bound).UTC(),
-	}}
+	doc := withMember{v: dryRunResult(v, p), key: "real_run", val: g.realRun(r)}
 	text := previewText(g, p, r, detail)
 	if ledgerRoot != "" {
 		return renderLedger(w, asJSON, ledgerRoot, doc, text)

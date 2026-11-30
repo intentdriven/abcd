@@ -790,21 +790,39 @@ var previewGatedVerbs = map[[2]string]bool{
 // harness (previewgate_test.go).
 func previewFirst(t *testing.T, args []string) {
 	t.Helper()
-	if len(args) < 2 || !previewGatedVerbs[[2]string{args[0], args[1]}] {
-		return
-	}
 	for _, a := range args {
 		if a == "--dry-run" || a == "--help" || a == "-h" {
 			return
 		}
+	}
+	dry := previewOf(args)
+	if dry == nil {
+		return
 	}
 	cmd := NewRootCommand()
 	var sink bytes.Buffer
 	cmd.SetOut(&sink)
 	cmd.SetErr(&sink)
 	cmd.SetIn(strings.NewReader(""))
-	cmd.SetArgs(append(slices.Clone(args), "--dry-run"))
+	cmd.SetArgs(dry)
 	_ = cmd.Execute()
+}
+
+// previewOf is the dry run of args when args is the real run of a gated verb,
+// nil otherwise: args with --dry-run added, or, for a verb whose dry run is
+// its run without --apply (capture migrate, sweep, reserve --sweep), args less
+// --apply.
+func previewOf(args []string) []string {
+	switch {
+	case len(args) >= 2 && previewGatedVerbs[[2]string{args[0], args[1]}],
+		len(args) >= 3 && args[0] == "ahoy" && args[1] == "worktree" && args[2] == "prune":
+		return append(slices.Clone(args), "--dry-run")
+	case len(args) >= 1 && slices.Contains(args, "--apply") &&
+		((len(args) >= 2 && args[0] == "capture" && args[1] == "migrate") || args[0] == "sweep" ||
+			(args[0] == "reserve" && slices.Contains(args, "--sweep"))):
+		return slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--apply" })
+	}
+	return nil
 }
 
 // cliTestRemedy is the remedy a test files with when the remedy is not what it
