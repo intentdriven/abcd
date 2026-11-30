@@ -216,6 +216,15 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 				return nil, true, w, settle
 			}
 		}
+		// zsh expands =rm to rm's path where it runs.
+		for _, a := range arrivalsOf(s) {
+			if a.idx < len(s.tokens) && !sites[a.idx] && strings.HasPrefix(s.tokens[a.idx], "=") && rmWord(s.tokens[a.idx]) {
+				sites[a.idx] = true
+				if w := rmAt(s, a.idx); w != "" {
+					return nil, true, w, settle
+				}
+			}
+		}
 		finds := sitesNamed(s, "find")
 		for _, site := range finds {
 			f := readFind(s, site.idx+1)
@@ -256,7 +265,7 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 		// passed over.
 		if prog := commandWord(s); prog != "" && !rmAsWord[prog] {
 			for j := 1; j < len(s.tokens); j++ {
-				if sites[j] || isUnknown(s.tokens[j]) || path.Base(s.tokens[j]) != "rm" || insideFind(finds, j) {
+				if sites[j] || !rmWord(s.tokens[j]) || insideFind(finds, j) {
 					continue
 				}
 				if w := rmAt(s, j); w != "" {
@@ -325,10 +334,25 @@ func wrapperMoves(s segment, at int) string {
 func commandWord(s segment) string {
 	for _, a := range arrivalsOf(s) {
 		if !a.wrapper && a.idx < len(s.tokens) && !isUnknown(s.tokens[a.idx]) {
-			return path.Base(s.tokens[a.idx])
+			return commandBase(s.tokens[a.idx])
 		}
 	}
 	return ""
+}
+
+// commandBase is the name of the program a command word runs: its last path
+// element, and for zsh's =name, which expands to the path of name, name's.
+func commandBase(t string) string {
+	if len(t) > 1 && t[0] == '=' {
+		t = t[1:]
+	}
+	return path.Base(t)
+}
+
+// rmWord reports whether t, a word the line fixes, runs rm: rm by any path,
+// or zsh's =rm.
+func rmWord(t string) bool {
+	return !isUnknown(t) && commandBase(t) == "rm"
 }
 
 // rmAsWord names the programs that take rm as a word of their own, a
@@ -361,6 +385,12 @@ type findReading struct {
 	clauses   []findClause
 	why       string
 	mayRemove bool
+	// deletes is whether the table placed -delete or -rm, which delete
+	// what the find finds under its starting points.
+	deletes bool
+	// sure is whether why was given only on finding a recursive rm, so it
+	// refuses on its own.
+	sure bool
 }
 
 // clausePattern reports whether s.tokens[e] is a pattern the shell may
@@ -386,18 +416,23 @@ func clausePattern(s segment, e int) bool {
 	return false
 }
 
-// findRunsRecursiveRm reports whether any clause of the find whose words
-// open at toks[from] runs a recursive rm, as findClauseRemovesTrees judges a
-// clause. Each clause is read from its primary to the first `;`, `+` straight
-// after {}, or next clause primary, so a clause an earlier one may swallow is
+// findRunsRecursiveRm reports whether the find whose words open at toks[from]
+// deletes (-delete, -rm) or has a clause that runs a recursive rm, as
+// findClauseRemovesTrees judges a clause. Each clause is read from its
+// primary to the first `;`, a `+` straight after {} for -exec and -execdir,
+// or the next clause primary, so a clause an earlier one may swallow is
 // judged on its own.
 func findRunsRecursiveRm(toks []string, from int) bool {
 	for i := from; i < len(toks); i++ {
+		if findDeletePrimary[toks[i]] {
+			return true
+		}
 		if !findClausePrimary[toks[i]] {
 			continue
 		}
+		batch := toks[i] == "-exec" || toks[i] == "-execdir"
 		end := i + 1
-		for end < len(toks) && toks[end] != ";" && !(toks[end] == "+" && toks[end-1] == "{}") && !findClausePrimary[toks[end]] {
+		for end < len(toks) && toks[end] != ";" && !(batch && toks[end] == "+" && toks[end-1] == "{}") && !findClausePrimary[toks[end]] {
 			end++
 		}
 		if rec, _ := findClauseRemovesTrees(toks, findClause{at: i, end: end}); rec {
@@ -406,6 +441,30 @@ func findRunsRecursiveRm(toks []string, from int) bool {
 	}
 	return false
 }
+
+// recursiveRmAfter reports whether any of words is an rm reading as recursive
+// over the words after it, or a string holding a recursive rm: what a word
+// that ends a clause early may leave to run as a clause of its own.
+func recursiveRmAfter(words []string) bool {
+	for k, t := range words {
+		if isUnknown(t) {
+			continue
+		}
+		if rmWord(t) {
+			if rec, _, _ := rmReading(words, k+1, len(words)); rec {
+				return true
+			}
+		}
+		if stringHoldsRecursiveRm(t, 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// findDeletePrimary is the primaries that delete what the find finds: -delete, and
+// bfs's -rm.
+var findDeletePrimary = map[string]bool{"-delete": true, "-rm": true}
 
 // findClausePrimary is the primaries that open a clause running a command.
 var findClausePrimary = map[string]bool{"-exec": true, "-execdir": true, "-ok": true, "-okdir": true}
@@ -515,10 +574,10 @@ func readFind(s segment, from int) findReading {
 			f.why = "find's -files0-from reads its starting points from a file, which the line does not fix"
 			continue
 		case "-exec", "-execdir", "-ok", "-okdir":
-			c, why := readFindClause(s, from, i)
+			c, why, sure := readFindClause(s, from, i)
 			f.clauses = append(f.clauses, c)
 			if why != "" {
-				f.why = why
+				f.why, f.sure = why, sure
 			}
 			leading, expr = false, true
 			i = c.end + 1
@@ -544,6 +603,19 @@ func readFind(s segment, from int) findReading {
 			}
 			if i+n >= len(toks) && n > 0 {
 				f.why = "find's " + t + " has not the values it takes after it"
+				continue
+			}
+			if findDeletePrimary[t] {
+				f.deletes = true
+			}
+			for v := i + 1; v <= i+n; v++ {
+				if s.globAt(v) {
+					// The shell may expand it into more words, which
+					// find may read as starting points.
+					f.why = "find's " + t + " value " + toks[v] + " is a pattern the shell may expand into more words, which find may read as starting points"
+				}
+			}
+			if f.why != "" {
 				continue
 			}
 			if leading && n == 0 && len(t) == 2 && strings.ContainsRune("HLPEXdsx", rune(t[1])) {
@@ -602,7 +674,7 @@ func readFind(s segment, from int) findReading {
 // read differently there refuses: one opening with `;` that is not `;`
 // (BSD ends the clause at it), one opening with `+` straight after {} that is
 // not the `+` ending an -exec, and any `+` straight after {} in an -ok.
-func readFindClause(s segment, from, at int) (findClause, string) {
+func readFindClause(s segment, from, at int) (findClause, string, bool) {
 	toks := s.tokens
 	verb := toks[at]
 	batch := verb == "-exec" || verb == "-execdir"
@@ -612,30 +684,30 @@ func readFindClause(s segment, from, at int) (findClause, string) {
 			// A word no line fixes may print `;` or `+` and end the
 			// clause there, which matters when the find runs a
 			// recursive rm.
-			if findRunsRecursiveRm(toks, from) {
-				return findClause{at: at, end: e}, "find's " + verb + " holds a word no line fixes, which may end the clause, in a find that runs a recursive rm"
+			if findRunsRecursiveRm(toks, from) || recursiveRmAfter(toks[e+1:]) {
+				return findClause{at: at, end: e}, "find's " + verb + " holds a word no line fixes, which may end the clause, in a find that runs a recursive rm", true
 			}
 			continue
 		}
-		if clausePattern(s, e) && findRunsRecursiveRm(toks, from) {
+		if clausePattern(s, e) && (findRunsRecursiveRm(toks, from) || recursiveRmAfter(toks[e+1:])) {
 			// A pattern may match a file named `;` and end the clause
 			// there, which matters wherever the find's recursive rm
 			// stands.
-			return findClause{at: at, end: e}, "find's " + verb + " holds the pattern " + w + ", which may match a file that ends the clause, in a find that runs a recursive rm"
+			return findClause{at: at, end: e}, "find's " + verb + " holds the pattern " + w + ", which may match a file that ends the clause, in a find that runs a recursive rm", true
 		}
 		afterBraces := e > at+1 && toks[e-1] == "{}"
 		switch {
 		case w == ";":
-			return findClause{at: at, end: e}, ""
+			return findClause{at: at, end: e}, "", false
 		case batch && afterBraces && w == "+":
-			return findClause{at: at, end: e}, ""
+			return findClause{at: at, end: e}, "", false
 		case strings.HasPrefix(w, ";"):
-			return findClause{at: at, end: e}, "find's " + verb + " holds " + w + ", which one find ends the clause at and another does not"
+			return findClause{at: at, end: e}, "find's " + verb + " holds " + w + ", which one find ends the clause at and another does not", false
 		case afterBraces && strings.HasPrefix(w, "+"):
-			return findClause{at: at, end: e}, "find's " + verb + " holds " + w + " straight after {}, which one find ends the clause at and another does not"
+			return findClause{at: at, end: e}, "find's " + verb + " holds " + w + " straight after {}, which one find ends the clause at and another does not", false
 		}
 	}
-	return findClause{at: at, end: len(toks), open: true}, ""
+	return findClause{at: at, end: len(toks), open: true}, "", false
 }
 
 // findRemovesTrees reports whether a find may run a recursive rm, and why it
@@ -653,13 +725,14 @@ func findRemovesTrees(s segment, f findReading) (rec bool, why string) {
 			why = w
 		}
 	}
+	rec = rec || f.deletes
 	if rec && why == "" && open >= 0 {
 		// A clause nothing ends, where the shell may have ended the find
 		// at a word it reads as a pattern (zsh's (a|b)) or an operator,
 		// leaves the clause's words and what follows them unread.
 		why = "find's " + s.tokens[open] + " has no `;` or `{} +` to end it, so this reading cannot tell its words, in a find that runs a recursive rm"
 	}
-	if f.why != "" && (rec || f.mayRemove) {
+	if f.why != "" && (rec || f.mayRemove || f.sure) {
 		return true, f.why
 	}
 	return rec, why
@@ -691,7 +764,7 @@ func findClauseRemovesTrees(toks []string, c findClause) (bool, string) {
 		return false, ""
 	}
 	j := 0
-	for j < len(words) && (isUnknown(words[j]) || path.Base(words[j]) != "rm") {
+	for j < len(words) && !rmWord(words[j]) {
 		j++
 	}
 	if j >= len(words) {
@@ -773,7 +846,7 @@ func stringHoldsRecursiveRm(w string, depth int) bool {
 	}
 	for _, s := range segs {
 		for k, t := range s.tokens {
-			if !isUnknown(t) && path.Base(t) == "rm" {
+			if rmWord(t) {
 				if rec, _, _ := rmReading(s.tokens, k+1, len(s.tokens)); rec {
 					return true
 				}

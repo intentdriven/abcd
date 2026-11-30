@@ -823,9 +823,11 @@ worktree first.
 
 A recursive `rm` of paths git tracks gets the same proof (iss-2611281623098395):
 `rm` with `-r`, `-R` or `--recursive` (or a prefix of it), alone or among other
-letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run directly,
-behind a launcher or in a `-c` string, and a `find` whose `-exec`, `-execdir`,
-`-ok` or `-okdir` runs one. In a repository, `check` and `hook` refuse each
+letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run by any path
+or as zsh's `=rm`, directly, behind a launcher or in a `-c` string, a `find`
+whose `-exec`, `-execdir`, `-ok` or `-okdir` runs one, and a `find` that deletes
+what it finds (`-delete`, or bfs's `-rm`), whose starting points are proven as
+an `-exec rm -rf {} +` in their place would have them proven. In a repository, `check` and `hook` refuse each
 tree it removes that they cannot prove safe (`rm-tracked-unproven`), and the
 person's `allow` below lets one such line through as it does a branch delete. No
 remote or forge is asked. A tree is safe when:
@@ -886,8 +888,11 @@ supplies or that feed a find, a find reading its starting points from a file
 (`-files0-from`), a value glued after the `f` of a find's leading options
 (`-f<path>`, `-xf<path>`), a word a find's table does not place, a word in a
 clause opening with `;`, or with `+` straight after `{}`, that is not the one
-ending it, and a word no line fixes or a pattern in a clause, each in a find any
-of whose clauses runs a recursive rm (a pattern being an unquoted `*`, `?` or bracket expression something closes, a lone
+ending it, a globbed value of a primary, which the shell may expand into more
+starting points, and a word no line fixes or a pattern in a clause, each in a
+find that runs a recursive rm in any clause or deletes what it finds, or with an
+rm reading as recursive (or a string holding one) after it in the clause (a
+pattern being an unquoted `*`, `?` or bracket expression something closes, a lone
 `[` or `]` being itself, or zsh's or extglob's `^`, `#`, `a~b`, parentheses or
 `|`), since either may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
 rm a clause runs under xargs, a program no line fixes given a recursive option

@@ -1104,7 +1104,9 @@ whose targets the guard cannot read. The refusal names the check that failed
 and what settles it, and the `SHELL` listing carries the same words as one rule
 beside the entries'.
 
-A recursive `rm` of tracked paths, or a `find` whose `-exec` runs one, gets the
+A recursive `rm` of tracked paths (by any path, or as zsh's `=rm`), a `find` whose
+`-exec` runs one, or a `find` that deletes what it finds (`-delete`, bfs's `-rm`,
+its starting points proven as an `-exec rm -rf {} +` would have them), gets the
 same proof under its own refusal (iss-2611281623098395), and asks nothing of a
 remote: each tree it removes is safe when nothing stands there, when it is in no
 checkout, or when it holds nothing git tracks (build output, the scratch and
@@ -1127,11 +1129,12 @@ and every clause, the wrappers each runs rm under and the strings each hands on
 are read. A line
 whose trees the reading cannot fix is refused: xargs supplying the operands or
 feeding a find, a find reading its starting points from a file or given a value
-glued after its leading `f`, a word a find's table does not place, a clause
-word the finds end the clause at differently, a clause word no line fixes or a
-clause pattern (an
+glued after its leading `f`, a word a find's table does not place, a globbed
+value of a primary, a clause word the finds end the clause at differently, a
+clause word no line fixes or a clause pattern (an
 unquoted `*`, `?` or closed bracket expression, or zsh's or extglob's pattern
-characters) in a find any of whose clauses runs a recursive rm, an empty word as a path, an
+characters) in a find that runs a recursive rm in any clause or deletes what it
+finds, or with a recursive rm after it in the clause, an empty word as a path, an
 `-exec` rm operand other than `{}` or an rm a clause runs under xargs, a clause
 program no line fixes given a recursive option, a clause nothing ends in a find
 that runs a recursive rm, a clause running another find's `-exec`, an option rm's or find's
