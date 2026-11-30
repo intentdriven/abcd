@@ -1004,3 +1004,29 @@ func TestGuardRefusesADeletingFindThatFollowsLinks(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardEndsAFindsClauseWhereAnyFindEndsIt pins the clause end the reading
+// counts a find's own words from: the earliest word any of the finds ends the
+// clause at, BSD's `;x` and a `+x` straight after {} among them, so a
+// -delete after one is the find's own.
+func TestGuardEndsAFindsClauseWhereAnyFindEndsIt(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`command find internal -exec echo {} \;x -delete`,
+		`command find internal -exec echo {} +x -delete`,
+		`find internal -exec echo {} \;x -delete`,
+		`find internal -execdir echo {} +x -rm`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+		}
+	}
+}

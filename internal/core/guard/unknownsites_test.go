@@ -96,7 +96,7 @@ var wordReaders = map[string]string{
 	"rmReading":              "isUnknown on every word before it is read as an option",
 	"rmLongOption":           "exempt: reads a word rmReading has already found fixed",
 	"commandBase":            "exempt: its callers (commandWord, rmWord) refuse a word no line fixes before its name is read",
-	"findRunsRecursiveRm":    "exempt: matches whole primaries, which a word no line fixes never is; each clause's words are read by findClauseRemovesTrees",
+	"findScan":               "exempt: matches whole primaries, which a word no line fixes never is; each clause's words are read by findClauseRemovesTrees",
 	"readFindClause":         "isUnknown on each word before it is read as a clause's end",
 	"findSites":              "exempt: names the find programs to sitesNamed, which reads each word through unknown.go",
 	"readFind":               "isUnknown on each word before its dash is read",
@@ -322,8 +322,6 @@ var wordReaders = map[string]string{
 	"inlineCode":      "isUnknown: a word holding an unknown mark may be any flag, so it is refused before any word is read as the script",
 	"scriptAfter":     "exempt: reads the known word before an operand; inlineCode refuses a word holding an unknown mark before it reaches one",
 	"clusterHas":      "isUnknown: a word the line does not fix may hold the flag",
-	"findDeleting":    "isUnknown: an unknown word after -exec may be rm",
-	"findStarts":      "isUnknown: an unknown word among the starting points is a start",
 
 	// approvegroup.go: the text an approval hands back.
 	"wrapIntact":   "exempt: compares the words of the text runFrom wrote itself with the change of directory and the bash call it wrote, word for word; a word holding an unknown mark never equals one",

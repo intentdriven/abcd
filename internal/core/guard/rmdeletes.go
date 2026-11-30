@@ -412,6 +412,12 @@ type findReading struct {
 	// deletes is whether the table placed -delete or -rm, which delete
 	// what the find finds under its starting points.
 	deletes bool
+	// follows says why the find walks through every symbolic link (-L,
+	// -follow), or is "" for one that does not.
+	follows string
+	// stopped is whether the reading stopped at a word before placing every
+	// word, so a starting point may stand past it.
+	stopped bool
 	// followsStarts is whether the find follows a starting point that is a
 	// symbolic link (-H).
 	followsStarts bool
@@ -445,12 +451,56 @@ func clausePattern(s segment, e int) bool {
 
 // findRunsRecursiveRm reports whether the find whose words open at toks[from]
 // deletes with a primary of its own (-delete, -rm, outside every clause) or
-// has a clause that runs a recursive rm, as
-// findClauseRemovesTrees judges a clause. Each clause is read from its
-// primary to the first `;`, a `+` straight after {} for -exec and -execdir,
-// or the next clause primary, so a clause an earlier one may swallow is
-// judged on its own.
+// has a clause that runs a recursive rm, as findClauseRemovesTrees judges a
+// clause, each clause read as findScan reads it.
 func findRunsRecursiveRm(toks []string, from int) bool {
+	return findScan(toks, from, func(c findClause) bool {
+		rec, _ := findClauseRemovesTrees(toks, c)
+		return rec
+	})
+}
+
+// findDeletesWhatItFinds reports whether the find whose words open at
+// toks[from] deletes what it finds: as findRunsRecursiveRm reads it, or with
+// a clause that runs rm, rmdir or unlink (behind a wrapper, or behind a
+// program that does not take them as words of its own), or a program no line
+// fixes.
+func findDeletesWhatItFinds(toks []string, from int) bool {
+	return findScan(toks, from, func(c findClause) bool {
+		if rec, _ := findClauseRemovesTrees(toks, c); rec {
+			return true
+		}
+		words := toks[c.at+1 : c.end]
+		if len(words) > 0 && isUnknown(words[0]) {
+			return true
+		}
+		prog := commandWord(segment{tokens: words})
+		if findRemover[prog] {
+			return true
+		}
+		if rmAsWord[prog] {
+			return false
+		}
+		for _, w := range words {
+			if !isUnknown(w) && findRemover[commandBase(w)] {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// findRemover names the programs a find's clause deletes what it finds with.
+var findRemover = map[string]bool{"rm": true, "rmdir": true, "unlink": true}
+
+// findScan reports whether the find whose words open at toks[from] deletes
+// with a primary of its own (-delete, -rm, outside every clause) or has a
+// clause that removes, as removes judges each clause. Each clause is read
+// from its primary to the earliest word any of the finds ends it at (a word
+// opening with `;`, or for -exec and -execdir with `+` straight after {}), or
+// to the next clause
+// primary, so a clause an earlier one may swallow is judged on its own.
+func findScan(toks []string, from int, removes func(findClause) bool) bool {
 	for i := from; i < len(toks); i++ {
 		if findDeletePrimary[toks[i]] {
 			return true
@@ -460,10 +510,10 @@ func findRunsRecursiveRm(toks []string, from int) bool {
 		}
 		batch := toks[i] == "-exec" || toks[i] == "-execdir"
 		end := i + 1
-		for end < len(toks) && toks[end] != ";" && !(batch && toks[end] == "+" && toks[end-1] == "{}") && !findClausePrimary[toks[end]] {
+		for end < len(toks) && !strings.HasPrefix(toks[end], ";") && !(batch && strings.HasPrefix(toks[end], "+") && toks[end-1] == "{}") && !findClausePrimary[toks[end]] {
 			end++
 		}
-		if rec, _ := findClauseRemovesTrees(toks, findClause{at: i, end: end}); rec {
+		if removes(findClause{at: i, end: end}) {
 			return true
 		}
 		// A clause's words are its own: a -delete among them is an argument
@@ -578,12 +628,12 @@ func readFind(s segment, from int) findReading {
 			continue
 		}
 		leadingCluster := len(t) > 1 && t[1] != '-' && strings.Trim(t[1:], "HLPEXdsxf") == ""
-		if t == "-follow" || leadingCluster && strings.ContainsRune(t[1:], 'L') {
+		if (t == "-follow" || leadingCluster && strings.ContainsRune(t[1:], 'L')) && f.follows == "" {
 			// -L (alone or in a cluster of leading options) and -follow
 			// walk through every symbolic link, out of the trees the find
-			// starts in, which are what the proof reads.
-			f.why = "find's " + t + " follows symbolic links, so its walk may leave the trees the proof reads"
-			continue
+			// starts in, which are what the proof reads. The words after
+			// it are still placed, so every starting point is known.
+			f.follows = "find's " + t + " follows symbolic links, so its walk may leave the trees the proof reads"
 		}
 		if leadingCluster && strings.ContainsRune(t[1:], 'H') {
 			// -H follows a starting point that is a symbolic link, and no
@@ -712,6 +762,10 @@ func readFind(s segment, from int) findReading {
 			}
 		}
 		f.why = "find's " + t + " is a word this reading does not place as a primary, an option or a starting point"
+	}
+	f.stopped = f.why != ""
+	if f.why == "" {
+		f.why = f.follows
 	}
 	if f.why != "" {
 		f.mayRemove = findRunsRecursiveRm(toks, from)

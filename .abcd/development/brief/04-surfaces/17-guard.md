@@ -954,7 +954,8 @@ its text:
 - removing, moving or recursively changing a path that is, or may be, the root,
   a top-level directory, the home directory or one of its direct children, the
   working tree or a directory above it, or another checkout of the repository;
-  a find that deletes from home or above; an rsync that deletes into such a
+  a find or bfs that deletes from home or above, read as the guard reads a
+  deleting find; an rsync that deletes into such a
   directory;
 - a call that asks to run outside the host's sandbox.
 
@@ -1106,7 +1107,8 @@ beside the entries'.
 
 A recursive `rm` of tracked paths (by any path, or as zsh's `=rm`), a `find` whose
 `-exec` runs one, or a `find` that deletes what it finds (`-delete`, bfs's `-rm`, each only as
-the find's own primary outside every clause, the find or bfs by any path or as
+the find's own primary outside every clause, a clause ending at the earliest
+word any of the finds ends it at, the find or bfs by any path or as
 zsh's `=find`, its starting points proven as an `-exec rm -rf {} +` would have them), gets the
 same proof under its own refusal (iss-2611281623098395), and asks nothing of a
 remote: each tree it removes is safe when nothing stands there, when it is in no
