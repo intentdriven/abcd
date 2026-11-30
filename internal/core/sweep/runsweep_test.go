@@ -233,8 +233,8 @@ func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
 		publish(repo)
 		return nil
 	})
-	if err != nil && !strings.Contains(err.Error(), "dispatch") {
-		t.Logf("the applied run's refusal: %v", err)
+	if err != nil || !res.Applied {
+		t.Fatalf("the admitted run did not act: err %v, applied %v", err, res.Applied)
 	}
 	if out := repo.Git("branch", "--list", "late"); !strings.Contains(out, "late") {
 		t.Fatalf("the applied run deleted a branch its dry run never showed")
@@ -242,7 +242,9 @@ func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
 	if _, err := os.Stat(late); err != nil {
 		t.Fatalf("the applied run removed a worktree its dry run never showed: %v", err)
 	}
+	loc := false
 	for _, r := range res.Rows {
+		loc = loc || (r.Kind == RowBranch && r.Name == "loc")
 		if (r.Kind == RowBranch && r.Name == "late") || (r.Kind == RowWorktree && r.Name == "latewt") {
 			if r.Outcome != OutcomeKept || !strings.Contains(r.Reason, "not in the dry run") {
 				t.Errorf("%s %s: outcome %q reason %q, want kept as not in the dry run", r.Kind, r.Name, r.Outcome, r.Reason)
@@ -251,5 +253,8 @@ func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
 		if r.Kind == RowBranch && r.Name == "loc" && r.Outcome != OutcomeDeleted {
 			t.Errorf("the branch the dry run showed was not deleted: %+v", r)
 		}
+	}
+	if !loc {
+		t.Errorf("the applied run has no row for the branch its dry run showed: %+v", res.Rows)
 	}
 }
