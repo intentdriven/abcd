@@ -122,6 +122,123 @@ func TestApplyTwiceAppliesOnce(t *testing.T) {
 	}
 }
 
+// TestApplyFlagsEveryEditItWrites: a flag names the edit's replacement as well
+// as its sentence and commit, so a second, different edit to the same sentence
+// at the same commit is flagged too, whether it comes in the same apply or in a
+// later one.
+func TestApplyFlagsEveryEditItWrites(t *testing.T) {
+	body := "### `abcd capture`\n\n" + falseLine + " It lists.\n"
+	before := Edit{Chapter: "06-capture.md", Sentence: falseLine, Replacement: "Before. " + falseLine, Evidence: "cli.go:1"}
+	after := Edit{Chapter: "06-capture.md", Sentence: falseLine, Replacement: falseLine + " After.", Evidence: "cli.go:2"}
+	check := func(t *testing.T, root string, want int) {
+		t.Helper()
+		in, err := ReadInputs(root, tree, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(in.Flags) != want {
+			t.Fatalf("the flags file holds %d flags, want %d: %+v", len(in.Flags), want, in.Flags)
+		}
+		for _, e := range []Edit{before, after} {
+			named := false
+			for _, f := range in.Flags {
+				named = named || (f.Sentence == e.Sentence && f.Replacement == e.Replacement && f.Commit == "c1")
+			}
+			if !named {
+				t.Fatalf("no flag names the written edit %q: %+v", e.Replacement, in.Flags)
+			}
+		}
+	}
+	t.Run("one apply", func(t *testing.T) {
+		root := armedRepo(t)
+		write(t, root, ChaptersDir+"/06-capture.md", body)
+		flags, err := Apply(root, []Edit{before, after}, "c1", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(flags) != 2 {
+			t.Fatalf("Apply reported %d flags for two written edits: %+v", len(flags), flags)
+		}
+		check(t, root, 2)
+	})
+	t.Run("two applies at one commit", func(t *testing.T) {
+		root := armedRepo(t)
+		write(t, root, ChaptersDir+"/06-capture.md", body)
+		if _, err := Apply(root, []Edit{before}, "c1", at); err != nil {
+			t.Fatal(err)
+		}
+		flags, err := Apply(root, []Edit{after}, "c1", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(flags) != 1 {
+			t.Fatalf("the second apply wrote a new edit and reported %d flags: %+v", len(flags), flags)
+		}
+		check(t, root, 2)
+	})
+}
+
+// TestTheGateReadsAnAppliedPrefixReplacementAsApplied: once Apply has written
+// a replacement that begins with its sentence, the gate reads the finding as
+// applied and lets the change proceed, by the same rule Apply skips it by, so
+// the gate never points at an --apply that has nothing left to do.
+func TestTheGateReadsAnAppliedPrefixReplacementAsApplied(t *testing.T) {
+	root := armedRepo(t)
+	write(t, root, ChaptersDir+"/06-capture.md", "### `abcd capture`\n\n"+falseLine+" It lists.\n")
+	replacement := falseLine + " It also prints JSON."
+	review := fixedReviewer{Status: ReviewHold, Commit: "c1", Findings: []Sentence{{
+		Doc: DocBrief, Chapter: "06-capture.md", Sentence: falseLine, Replacement: replacement, Evidence: "cli.go:1",
+	}}}
+	in, err := ReadInputs(root, tree, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := judge(in, review, false)
+	if !v.Refuse || len(v.Proposed) != 1 {
+		t.Fatalf("before the apply the gate did not refuse and propose the edit: %+v", v)
+	}
+	if _, err := Apply(root, v.Proposed, "c1", at); err != nil {
+		t.Fatal(err)
+	}
+	if in, err = ReadInputs(root, tree, nil); err != nil {
+		t.Fatal(err)
+	}
+	v = judge(in, review, false)
+	if v.Refuse || len(v.Applied) != 1 || len(v.Proposed) != 0 {
+		t.Fatalf("after the apply the gate still reads the edit as unapplied: refuse=%v applied=%d proposed=%d %v",
+			v.Refuse, len(v.Applied), len(v.Proposed), v.Reasons)
+	}
+	// The sentence standing again outside the replacement is a lagging brief.
+	write(t, root, ChaptersDir+"/06-capture.md", "### `abcd capture`\n\n"+replacement+" It lists.\n\n"+falseLine+"\n")
+	if in, err = ReadInputs(root, tree, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v = judge(in, review, false); !v.Refuse || len(v.Applied) != 0 {
+		t.Fatalf("the sentence standing outside the replacement read as applied: %+v", v)
+	}
+}
+
+// TestApplyRefusesASentenceStandingOutsideItsReplacement: a chapter that
+// carries the replacement and, on another line, the sentence on its own is not
+// read as applied; the apply refuses (the sentence stands twice) and writes
+// nothing.
+func TestApplyRefusesASentenceStandingOutsideItsReplacement(t *testing.T) {
+	root := armedRepo(t)
+	replacement := falseLine + " It also prints JSON."
+	body := "### `abcd capture`\n\n" + replacement + "\n\n" + falseLine + "\n"
+	write(t, root, ChaptersDir+"/06-capture.md", body)
+	edits := []Edit{{Chapter: "06-capture.md", Sentence: falseLine, Replacement: replacement, Evidence: "cli.go:1"}}
+	if flags, err := Apply(root, edits, "c1", at); err == nil {
+		t.Fatalf("applied over a sentence standing outside its replacement: flags %+v", flags)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, ChaptersDir, "06-capture.md")); string(got) != body {
+		t.Fatalf("the chapter changed: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(root, FlagsPath)); !os.IsNotExist(err) {
+		t.Fatal("a refused apply recorded a flag")
+	}
+}
+
 func TestApplyRefusesAnAmbiguousOrAbsentSentenceAndWritesNothing(t *testing.T) {
 	for name, body := range map[string]string{
 		"absent":    "### `abcd capture`\n",

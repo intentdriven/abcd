@@ -329,16 +329,18 @@ func short(sha string) string {
 }
 
 // applied reports that a confirmed false sentence has been corrected by a
-// drafted edit and flagged for review: its chapter no longer carries the
-// sentence, carries the drafted replacement, and a flag names the edit. All
-// three, so neither a silent hand edit nor a flag over an unedited chapter
-// completes the change with the brief lagging and no flag recorded.
+// drafted edit and flagged for review: its chapter carries the drafted
+// replacement with no instance of the sentence standing outside it
+// (carriesEdit, the rule Apply skips an applied edit by, so a replacement that
+// begins with its sentence reads as applied), and a flag names the edit. Both,
+// so neither a silent hand edit nor a flag over an unedited chapter completes
+// the change with the brief lagging and no flag recorded.
 func applied(in Inputs, f Sentence) bool {
 	if f.Replacement == "" {
 		return false
 	}
 	text, ok := in.Chapters[f.Chapter]
-	if !ok || strings.Contains(text, f.Sentence) || !strings.Contains(text, f.Replacement) {
+	if !ok || !carriesEdit(text, f.Sentence, f.Replacement) {
 		return false
 	}
 	for _, fl := range in.Flags {

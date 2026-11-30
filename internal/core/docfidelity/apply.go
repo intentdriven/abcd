@@ -92,14 +92,15 @@ func readFlags(root string) ([]Flag, error) {
 // directory on the way that links out of the repository is an error, not a
 // file read or written elsewhere.
 //
-// Apply is idempotent (iss-2611040337050157): an edit whose replacement the
-// chapter already carries, with no instance of the sentence standing outside
-// it, reads as applied and is not written again, and a flag the ledger already
-// holds for the same chapter, sentence and commit is not recorded twice. A
-// replacement that begins with its sentence still carries that sentence once
-// applied, so without the first rule a second run doubles the clause. An apply
-// with nothing left writes nothing, and the flags it returns are the ones it
-// added.
+// Apply is idempotent (iss-2611040337050157): an edit the chapter already
+// carries (carriesEdit, the rule the gate's applied reads by too) is not
+// written again, and a flag the ledger already holds for the same chapter,
+// sentence, replacement and commit is not recorded twice. A replacement that
+// begins with its sentence still carries that sentence once applied, so
+// without the first rule a second run doubles the clause. The replacement is
+// part of a flag's identity, so every edit Apply writes has a flag naming it,
+// a second, different edit to the same sentence included. An apply with
+// nothing left writes nothing, and the flags it returns are the ones it added.
 func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
@@ -134,7 +135,7 @@ func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, erro
 			text = string(data)
 			next[e.Chapter] = text
 		}
-		if alreadyApplied(text, e.Sentence, e.Replacement) {
+		if carriesEdit(text, e.Sentence, e.Replacement) {
 			continue
 		}
 		switch n := strings.Count(text, e.Sentence); n {
@@ -151,14 +152,14 @@ func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, erro
 	if err != nil {
 		return nil, err
 	}
-	type flagKey struct{ chapter, sentence, commit string }
+	type flagKey struct{ chapter, sentence, replacement, commit string }
 	held := map[flagKey]bool{}
 	for _, f := range existing {
-		held[flagKey{f.Chapter, f.Sentence, f.Commit}] = true
+		held[flagKey{f.Chapter, f.Sentence, f.Replacement, f.Commit}] = true
 	}
 	var added []Flag
 	for _, e := range edits {
-		k := flagKey{e.Chapter, e.Sentence, commit}
+		k := flagKey{e.Chapter, e.Sentence, e.Replacement, commit}
 		if held[k] {
 			continue
 		}
@@ -186,11 +187,13 @@ func Apply(root string, edits []Edit, commit string, at time.Time) ([]Flag, erro
 	return added, nil
 }
 
-// alreadyApplied reports whether text reads as carrying an edit already: the
+// carriesEdit reports whether a chapter's text carries an edit already: the
 // replacement stands in it, and every instance of the sentence lies inside an
 // instance of the replacement. A sentence standing outside every replacement
-// is still to be replaced (or is ambiguous, which the count refuses).
-func alreadyApplied(text, sentence, replacement string) bool {
+// is still to be replaced (or is ambiguous, which Apply's count refuses). It
+// is the one rule both Apply's skip and the gate's applied read, so the gate
+// never points at an apply that has nothing left to do.
+func carriesEdit(text, sentence, replacement string) bool {
 	spans := occurrences(text, replacement)
 	if len(spans) == 0 {
 		return false
