@@ -441,6 +441,36 @@ func TestGuardShimSaysWhenAnOwnedPathBinaryJudges(t *testing.T) {
 	}
 }
 
+// TestGuardShimKeepsANonASCIIPathInItsLine: a recorded copy whose path holds a
+// character outside ASCII is named as it is, so the line points at a place
+// that exists, and the output stays one JSON object the host can read.
+func TestGuardShimKeepsANonASCIIPathInItsLine(t *testing.T) {
+	_, command := preToolUseGuardCommand(t)
+	pathDir := filepath.Join(t.TempDir(), "josé", "bin")
+	if err := os.MkdirAll(pathDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	stub := filepath.Join(pathDir, "abcd")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\ncat >/dev/null\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeHookPathEntry(t, home, stub)
+	stdout, stderr, code := runShimOutput(t, command, t.TempDir(), pathDir, home, shellPayload)
+	if code != 0 {
+		t.Fatalf("exit = %d (stdout %q stderr %q)", code, stdout, stderr)
+	}
+	var doc struct {
+		SystemMessage string `json:"systemMessage"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("stdout is not one JSON object (%v): %q", err, stdout)
+	}
+	if !strings.Contains(doc.SystemMessage, pathRungNotice+stub) {
+		t.Fatalf("the line must name the copy's path as it is; got %q", doc.SystemMessage)
+	}
+}
+
 // TestGuardShimRefusesAnUnrecordedPathBinary is GHSA-gx3m-3224-qqcv at the
 // guard's own surface: an `abcd` nothing recorded, planted first on PATH and
 // exiting 0, must not become the session's guard. The exit 0 it offers is the

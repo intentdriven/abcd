@@ -503,6 +503,39 @@ func TestBinaryHooksRunAnOwnedPathBinary(t *testing.T) {
 	}
 }
 
+// TestBinaryHooksShowAPathCopyUnderHomeWithATilde: the recorded copy usually
+// lives under the home (~/.local/bin), and the line naming it reaches the
+// session transcript, so the hooks show the home as ~ and never spell the
+// home folder, the account name with it, out in full.
+func TestBinaryHooksShowAPathCopyUnderHomeWithATilde(t *testing.T) {
+	for _, h := range binaryHooks {
+		t.Run(h.event, func(t *testing.T) {
+			root := hookRoot(t, failingBootstrap, false)
+			home := t.TempDir()
+			pathDir := filepath.Join(home, ".local", "bin")
+			if err := os.MkdirAll(pathDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			pathStub(t, pathDir)
+			writeHookPathEntry(t, home, filepath.Join(pathDir, "abcd"))
+			stdout, stderr, code := hookRunHome(t, h.event, root, pathDir, t.TempDir(), home)
+			if code != 0 {
+				t.Fatalf("%s exit = %d with an owned abcd on PATH; stderr: %s", h.event, code, stderr)
+			}
+			out := stderr
+			if h.event == "PreToolUse" {
+				out = stdout
+			}
+			if !strings.Contains(out, pathRungNotice+"~/.local/bin/abcd") {
+				t.Fatalf("%s did not show the PATH copy under ~; stdout %q stderr %q", h.event, stdout, stderr)
+			}
+			if strings.Contains(stdout+stderr, home) {
+				t.Fatalf("%s spelled the home folder out; stdout %q stderr %q", h.event, stdout, stderr)
+			}
+		})
+	}
+}
+
 // TestBinaryHooksRefuseAnUnrecordedPathBinary is the advisory itself: a hijack
 // directory first on PATH, a plausible `abcd` inside it, no plugin-root binary,
 // and no ownership record. The planted binary must never run — and PreToolUse
