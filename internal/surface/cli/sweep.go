@@ -187,22 +187,12 @@ func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
 
 // sweepItems is what a sweep's dry run keys its receipt on: each item it
 // would act on, by its kind and name, with the action, the state it read
-// (a branch's tip among it), its path and what a removal takes unarchived.
-// So an item that joins or leaves the acted-on set, or a branch whose tip
-// moved on origin after the dry run's fetch, refuses the --apply as
-// mismatched; the kept rows are not keyed, since --apply leaves them.
-func sweepItems(res sweep.Result) map[string]string {
-	items := map[string]string{}
-	for _, r := range res.Rows {
-		if r.Action != sweep.ActionKeep {
-			items[string(r.Kind)+" "+r.Name] = previewItemDigest(struct {
-				Action, State, Path string
-				Ignored             any
-			}{string(r.Action), r.State, r.Path, r.Ignored})
-		}
-	}
-	return items
-}
+// (a branch's tip among it), its path and what a removal takes unarchived
+// (sweep.Items). So an item that joins or leaves the acted-on set, or a
+// branch whose tip moved on origin after the dry run's fetch, refuses the
+// --apply as mismatched; the kept rows are not keyed, since --apply leaves
+// them, and the applied run keeps any row its admitted dry run did not show.
+func sweepItems(res sweep.Result) map[string]string { return sweep.Items(res) }
 
 // sweepMatch is the filing-time match each promoted inbox report runs,
 // configured as `inbox promote` configures it; nil when the checkout has no

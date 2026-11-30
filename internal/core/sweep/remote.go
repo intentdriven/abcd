@@ -182,7 +182,7 @@ func sweepRemote(ctx context.Context, repoRoot string, o Options, apply bool) (R
 		if err := ctx.Err(); err != nil {
 			return refused(fmt.Errorf("the run was stopped while judging origin's branches: %w", err))
 		}
-		res.Rows = append(res.Rows, leftForAPerson(rj.row(b), o.ours))
+		res.Rows = append(res.Rows, heldToShown(leftForAPerson(rj.row(b), o.ours), o.shown))
 	}
 	if !apply {
 		return res, nil

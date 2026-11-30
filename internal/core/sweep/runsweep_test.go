@@ -218,3 +218,38 @@ func TestRunAdmittedActsOnlyWhenItsDryRunIsAdmitted(t *testing.T) {
 		t.Fatalf("an admitted run: err %v, applied %v, exit %d", err, res.Applied, res.ExitCode())
 	}
 }
+
+// TestRunAdmittedActsOnlyOnWhatItsDryRunShowed: an item that becomes one to
+// act on after the dry judgement admit was handed — here a local branch and a
+// lane worktree merged while admit runs — is kept by the applied run, named
+// as not in the dry run, while what the dry run showed is acted on.
+func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
+	repo, o, _ := everyKind(t)
+	var late string
+	res, err := RunAdmitted(context.Background(), repo.Root(), o, func(Result) error {
+		branchWith(repo, "late", "late.txt")
+		repo.Git("merge", "-q", "--ff-only", "late")
+		late = mergedAdd(t, repo, "latewt")
+		publish(repo)
+		return nil
+	})
+	if err != nil && !strings.Contains(err.Error(), "dispatch") {
+		t.Logf("the applied run's refusal: %v", err)
+	}
+	if out := repo.Git("branch", "--list", "late"); !strings.Contains(out, "late") {
+		t.Fatalf("the applied run deleted a branch its dry run never showed")
+	}
+	if _, err := os.Stat(late); err != nil {
+		t.Fatalf("the applied run removed a worktree its dry run never showed: %v", err)
+	}
+	for _, r := range res.Rows {
+		if (r.Kind == RowBranch && r.Name == "late") || (r.Kind == RowWorktree && r.Name == "latewt") {
+			if r.Outcome != OutcomeKept || !strings.Contains(r.Reason, "not in the dry run") {
+				t.Errorf("%s %s: outcome %q reason %q, want kept as not in the dry run", r.Kind, r.Name, r.Outcome, r.Reason)
+			}
+		}
+		if r.Kind == RowBranch && r.Name == "loc" && r.Outcome != OutcomeDeleted {
+			t.Errorf("the branch the dry run showed was not deleted: %+v", r)
+		}
+	}
+}
