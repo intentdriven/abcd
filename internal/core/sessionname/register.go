@@ -404,16 +404,21 @@ func acts(req Request) bool {
 // register records that abcd gave this session no name (an empty given
 // record), so that a later resume never reads the title as one inherited from
 // another session that abcd did give it. No process table is read. A failure
-// writes no note: the session is not named either way, and the next session
-// start that names one names the refusal.
+// (the lock not free in time, or the register not read or written) writes one
+// note, as every other naming failure does: the session is not named either
+// way, but without the record a later fork or resume could read the title as
+// an inherited abcd name, so the person is told the record was not made.
 func keep(m Machine, req Request) Outcome {
-	_ = m.locked(func(reg *register) (bool, error) {
+	err := m.locked(func(reg *register) (bool, error) {
 		if _, own := reg.Given.of(req.SessionID); own {
 			return false, nil
 		}
 		reg.Given.give(req.SessionID, "")
 		return true, nil
 	})
+	if err != nil {
+		return Outcome{Notes: []string{failed(err)}}
+	}
 	return Outcome{}
 }
 
@@ -656,7 +661,7 @@ func hold(m Machine, req Request) Outcome {
 		// new id: record it as theirs, as a titled startup does, so a later
 		// resume of the new id never reads it as inherited (C4).
 		if req.Source == "clear" {
-			keep(m, req)
+			out.Notes = append(out.Notes, keep(m, req).Notes...)
 		}
 		return out
 	}
@@ -984,7 +989,11 @@ func (reg *register) assert(personas []string, sessionID, title string, tab *Tab
 			e.Replaces = ""
 			reg.Given.give(sessionID, "")
 		default:
+			// The title is already the reserved name, the person having
+			// renamed the session to exactly it: it is abcd's name either
+			// way, so it is recorded as given and a later resume holds it.
 			e.Replaces = ""
+			reg.Given.give(sessionID, e.Name)
 		}
 	case e.Replaces != "" && title == e.Replaces:
 		// The rename was sent and the prompt still carries the old title:
