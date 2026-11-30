@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -219,5 +220,53 @@ func TestSweepApplyStandsOnItsDryRun(t *testing.T) {
 	}
 	if _, err := gitutil.Run(repo.Root(), "rev-parse", "--verify", "refs/heads/loc"); err == nil {
 		t.Error("--apply after its dry run left the branch")
+	}
+}
+
+// TestReserveSweepApplyStandsOnItsDryRun: reserve --sweep --apply with no
+// dry run before it refuses and deletes nothing on origin; reserve --sweep,
+// which deletes nothing, admits one --apply; a spent branch the --apply would
+// delete that the dry run did not list refuses it as mismatched, naming it.
+func TestReserveSweepApplyStandsOnItsDryRun(t *testing.T) {
+	w := newReserveWorld(t)
+	dir := w.clone(t, "copy", "1234+octo@users.noreply.github.com")
+	for _, args := range [][]string{
+		{"reserve", "iss-7", "--footprint", "x.go"}, {"reserve", "iss-7", "--release"},
+	} {
+		if code, _, stderr := reserveRun(t, dir, args...); code != 0 {
+			t.Fatalf("%v: %d %s", args, code, stderr)
+		}
+	}
+	tip := w.remoteTip(t, "iss-7")
+	sweepAt(t, time.Now().Add(8*24*time.Hour))
+
+	wantPreviewRefusal(t, "no dry run", "abcd reserve --sweep", "reserve", "--sweep", "--apply")
+	if w.remoteTip(t, "iss-7") != tip {
+		t.Fatal("the refused --apply moved or deleted the branch")
+	}
+
+	if code, out := previewRealRun(t, "reserve", "--sweep"); code != 0 || !strings.Contains(out, "abcd reserve --sweep --apply\n") {
+		t.Fatalf("the dry run: exit %d, or it does not name the --apply it admits:\n%s", code, out)
+	}
+	for _, args := range [][]string{
+		{"reserve", "iss-8", "--footprint", "y.go"}, {"reserve", "iss-8", "--release"},
+	} {
+		if code, _, stderr := reserveRun(t, dir, args...); code != 0 {
+			t.Fatalf("%v: %d %s", args, code, stderr)
+		}
+	}
+	wantPreviewRefusal(t, "abcd-reserved/iss-8", "abcd reserve --sweep", "reserve", "--sweep", "--apply")
+	if w.remoteTip(t, "iss-7") != tip || w.remoteTip(t, "iss-8") == "" {
+		t.Fatal("the mismatched --apply deleted a branch")
+	}
+
+	if code, out := previewRealRun(t, "reserve", "--sweep", "--json"); code != 0 {
+		t.Fatalf("the dry run in JSON: exit %d\n%s", code, out)
+	}
+	if code, out := previewRealRun(t, "reserve", "--sweep", "--apply"); code != 0 || !strings.Contains(out, "deleted") {
+		t.Fatalf("--apply after its dry run: exit %d\n%s", code, out)
+	}
+	if w.remoteTip(t, "iss-7") != "" || w.remoteTip(t, "iss-8") != "" {
+		t.Fatal("--apply after its dry run left a spent branch on origin")
 	}
 }

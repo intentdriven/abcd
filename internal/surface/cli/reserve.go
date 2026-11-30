@@ -386,6 +386,10 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 			"session take the record over. A hand-back on a record still open, a commit of\n" +
 			"a kind the sweep cannot classify, a history it cannot read to its root, and an\n" +
 			"unreadable tip keep the branch.\n" +
+			"--sweep without --apply is the dry run --apply needs: --apply refuses with\n" +
+			"dry-run/required, deleting nothing, unless that dry run of the same call ran in\n" +
+			"this checkout within the last 30 minutes and judged the same branches spent at\n" +
+			"the same tips as --apply's own fetch does; one dry run admits one --apply.\n" +
 			"The reservations ruleset lets only its bypass actor delete these branches, so\n" +
 			"the scheduled reservation-sweep workflow is what applies it; anyone else's\n" +
 			"--apply is refused by origin. It takes no record id and no other flag; exit 0\n" +
@@ -420,7 +424,7 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if sweep.on {
-				return runReserveSweep(cmd.OutOrStdout(), *asJSON, sweep)
+				return runReserveSweep(cmd, args, *asJSON, sweep)
 			}
 			if holder {
 				return runReserveHolder(cmd.OutOrStdout(), cmd.ErrOrStderr(), *asJSON)
