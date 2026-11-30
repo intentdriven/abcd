@@ -508,7 +508,8 @@ console.log(JSON.stringify(out));
 
 // A guided phone's sheet takes focus as it opens, on its Done, and gives it
 // back to the tab or toggle that opened it when Done or Escape closes it.
-// Closed from outside it (its toggle again), focus stays on that control.
+// Closed from outside it (its toggle, even when a tab opened it), focus
+// stays on that control.
 func TestAPhoneSheetTakesFocusAndGivesItBack(t *testing.T) {
 	script := livePage(t, false) + `
 const out = {};
@@ -541,6 +542,11 @@ ui.gRight.click();
 ui.gRight.focus();
 ui.gRight.click();
 out.toggleClosed = focused();
+people.focus();
+people.click();
+ui.gRight.focus();
+ui.gRight.click();
+out.otherClosed = focused();
 console.log(JSON.stringify(out));
 `
 	var out map[string]any
@@ -548,7 +554,7 @@ console.log(JSON.stringify(out));
 	want := map[string]any{
 		"tabOpen": true, "escClosed": true, "doneClosed": true,
 		"switched": true, "switchClosed": true,
-		"toggleOpen": true, "keyClosed": "gRight", "toggleClosed": "gRight",
+		"toggleOpen": true, "keyClosed": "gRight", "toggleClosed": "gRight", "otherClosed": "gRight",
 	}
 	for k, w := range want {
 		if out[k] != w {
