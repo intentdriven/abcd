@@ -134,14 +134,20 @@ a type on is the user's decision, never yours.
 It shows the plan and writes nothing: `cells` (each cell's role, model and
 `source`: host, openrouter, local or provider), `copies` (the pilot and the most
 the run may make), `cost` (the expected cost by source at the most copies,
-reckoned only from each cell's declared `cost_per_copy`; a metered source with a
+reckoned only from each cell's declared `cost_per_copy`, a judge's being its
+cost per answer, a reviewer's counted at an answer for each builder copy and a
+seeded copy of each; a metered source with a
 cell that declared none says `not estimated; bounded by your cap`), `spend_cap`
 and where it came from, `load_cap` and `cores`, `time` (a bound when every cell
-declares `minutes_per_copy`, otherwise known after the pilot), `judges`, and the
-`digest` naming exactly this plan, with `approve_with`, the command that starts
-it. Building it makes no network call and fetches no price. Show the person the
+declares `minutes_per_copy`, otherwise known after the pilot), `judges` (each
+with its `note`), `hidden_tests` (each code task's `folder`, its test `command`
+word by word, and the `consent` line the person agrees to), and the `digest`
+naming exactly this plan, with `approve_with`, the command that starts it.
+Building it makes no network call and fetches no price. Show the person the
 whole plan in plain words: the copies, what it may spend against the cap, the
-load, the time and the judges.
+load, the time and the judges, and each code task's hidden-tests folder and
+command with its consent line, word for word. The digest covers them, so never
+pass `--approve` for a plan whose hidden tests the person has not seen.
 
 **Only after the person has seen that plan and said yes to it**, record the run
 with the digest it carried:
@@ -160,9 +166,18 @@ on this machine). A
 clone bound for a provider passes the launch bundle's secret scan first, over
 its checked-out tree and the frozen commit's own message, author and committer,
 and a hit leaves the cell `refused`. A host cell's copy is `handed_off`: it is yours to
-make, below. A runner cell's copy is `awaiting_runner`: abcd does not launch a
-runner in a clone yet, and nothing stands in for it, so never make it yourself
-and tell the person plainly that those cells wait. Refused, exit 2, with nothing
+make, below. A runner cell's copy is `awaiting_runner`: it is launched with
+`lab matrix launch`, below, and nothing stands in for its runner, so never make
+it yourself. A code task whose declaration names `hidden_tests` (a folder
+outside the checkout) and `test_command` (the command that runs them, word by
+word, with no shell between) has its tests read from that folder and placed
+outside every clone before any copy is handed off, kept by content in the
+run's state. The folder is refused, with the run's record written and no copy
+handed off, when it lies inside the checkout, any worktree of it or the clone
+store, or holds one of them (compared in any letter case), when any part of
+its path is a link, and when it holds a link, a git directory or anything but
+regular files; a frozen commit that already holds a hidden test leaves every
+copy of its task `refused`. Refused, exit 2, with nothing
 written: a metered cell with no spending
 cap (set one in the declaration's `spend_cap` or `matrix.spend_cap` in the
 person's own machine configuration, never the repository's), a local cell with
@@ -177,12 +192,18 @@ an OpenRouter or local cell with no pin, and a stale approval.
 
 Hand its `brief` to a fresh sub-agent started in its `clone`, which the brief
 calls the current directory, and working nowhere else,
-telling it nothing more of the run. For a code copy, then run the task's hidden
-tests against the clone yourself, through the load gate, outside the clone.
-Hand the copy back with a receipt file, `{"schema_version": 1, "outcome":
-"made"}` or `"failed"` with a `reason`, with `started_at`, `finished_at`,
-`model_time_ms` and `gate_wait_ms` where known, and for a made code copy
-`"score": {"passed": <n>, "total": <n>}` from those hidden tests:
+telling it nothing more of the run. Hand the copy back with a receipt file,
+`{"schema_version": 1, "outcome": "made"}` or `"failed"` with a `reason`, with
+`started_at`, `finished_at`, `model_time_ms` and `gate_wait_ms` where known.
+A made code copy whose task names its hidden tests carries no score: abcd runs
+them itself as it takes the copy back, and a score in its receipt is refused.
+That hand-back runs the whole hidden suite before it returns, for up to its
+deadline of 30 minutes: give the command that long, or run it detached where
+your harness ends a command sooner. A hand-back stopped before the run ends
+writes nothing and is made again the same way.
+Only for a code task that names none, run its hidden tests against the clone
+yourself, through the load gate, outside the clone, and add
+`"score": {"passed": <n>, "total": <n>}` from them:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix copy --json <lab-id> <run-id> <key> --receipt <file> --transcript <file> [--answer <file>] [--form doc-fidelity|consistency]
@@ -193,9 +214,25 @@ for reads outside the clone (without it that rule is unexamined and the copy is
 reported apart). A writing copy names its document with `--answer`; a check
 copy its answer with `--answer` and `--form`. The copy is checked for
 compliance first, and the trial (`status`, `reason`, `score`, `compliance`) is
-written once; the trial says the host, not abcd, ran the hidden tests, and its
-`unpinned` marks the score, the model served, the harness version and the times
-as `self_reported` where the receipt gives them and `trial.calls` as
+written once. Where abcd runs a code copy's hidden tests, it reads the copy's
+tree before the compliance check (the trial's `tree_digest`), then runs the
+task's `test_command` in an export of that tree with the hidden tests added,
+never in the clone, as one process group with an allowlisted environment
+carrying no credential, killed whole at its deadline of 30 minutes, or when
+abcd receives an interrupt, a termination or a hangup during the run. Should
+abcd be stopped in a way it cannot catch, the group ends itself: a shell that
+leads it kills it whole 30 seconds past the deadline, or as soon as abcd is
+gone. A process that leaves the group by its own act is beyond it. The score
+is abcd's, not the host's word: the command's exit status gives passed or
+failed (a score of one test), a run abcd did not see end leaves the copy
+`unexamined` (a group ended before its command's end was seen among them),
+and the trial's `hidden_tests` says `placed_and_run_by_abcd`.
+What the tests printed is kept beside the trial with every place and
+credential withheld. The run is not sandboxed: the copy's code runs as this
+account, so say so to the person before they consent. Otherwise the trial says
+the host, not abcd, ran the hidden tests, and its `unpinned` marks the score as
+`self_reported`. Either way it marks the model served, the harness version and
+the times as `self_reported` where the receipt gives them and `trial.calls` as
 `not_reported`, since a host copy carries no call receipts. A writing copy's
 document is kept only once its trial passes the secret screen. A check
 copy's clone is deleted only once its trial is written. Refused, exit 2, with
@@ -205,6 +242,99 @@ A refusal raised once a check copy's findings are recorded, or a writing copy's
 document is kept, says so instead.
 Hand back every host copy you were handed, a failed one with its reason: a copy
 never handed back is in no rate, and the report names it.
+
+The hand-back of a code copy, and a launch, also answer `sized`: where each
+code task's repeats past the pilot stand. Until every copy of the task handed
+off holds its trial it is `awaiting_pilot`. The hand-back or launch that ends
+the pilot sizes it once: each builder cell is handed off the copies the power
+estimate asks of it, from the pilot's pass rates, to detect the declaration's
+`repeats.min_difference`, never past `repeats.max`, and a metered cell only the
+copies the spending cap's remainder covers at its `cost_per_copy`. Each cell
+names its `needed` and the `repeats` it is sized to, and `held_by` says what
+held it short; `handed` lists the new copies, which you make and hand back as
+you did the pilot's, and a runner cell's wait for the next launch. A task with
+no `min_difference`, or whose review is drawn already, is `not_sized` and stays
+at the pilot. One `held` found another sizing or a review draw at work past the
+wait and sized nothing; a sizing sizes, before it lets go, any pilot that ended
+while it worked. A sizing that fails once the copy's trial is written exits 2,
+saying so. `abcd lab matrix launch` sizes the run again whatever it launches,
+even on a run with no runner cell, and a sizing cut short resumes there.
+
+**Launch the runner cells' copies** once the product thinker has said yes to
+the run, under a `Product` chip, telling them it may spend against the cap. Tell them too, before they say yes,
+what the plan's `not_sandboxed` says: the runner and each copy's code run as
+this account on this machine and are not sandboxed. The launch runs in the foreground
+for as long as its copies take, which can be hours: when a host's command time
+limit would cut it short, ask the technical facilitator, under a `Tech` chip,
+to run it in a plain terminal.
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix launch --json <lab-id> <run-id> [<task>/<cell>/<repeat>]
+```
+
+It launches every `awaiting_runner` copy, at most as many at once as the run
+declares, or with a key that copy alone. Each copy's runner is started in its
+clone, in the runners' cell mode, on the copy's blind brief, which sits with
+its answer in the hand-off store outside the clone; nothing stands in for the
+runner, and a provider down before the copy began is tried again on the same
+pin. `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
+`refused` when the secret scan, run again first, refuses its clone; a copy left
+`awaiting_runner` names why, as when the spending cap's remainder does not cover
+it), `status` (its trial's, where one is written) and `reason`. A made code copy
+whose task names its hidden tests is scored as its launch ends by abcd's own
+run of them, as a host copy is; while that run is at work, or where it
+reaches no outcome (it was stopped, or the command could not start), the copy
+stays `launched` with no status, and once no launch is at work, handing it back with `lab matrix copy --receipt` and a receipt of
+`{"schema_version": 1, "outcome": "made"}` runs them again. For a code task
+that names none, a made copy is `launched` with no status: run its hidden
+tests against its clone yourself, through the load gate, outside the clone,
+and hand back its result alone with a receipt of `{"schema_version": 1,
+"outcome": "made", "score": {"passed": <n>, "total": <n>}}`. An interrupt, a
+termination or a hangup kills every runner at work with its process group and
+leaves its copy `interrupted`: the run's error, never the copy's score, and it
+is not launched again; a launch killed outright leaves its copies read as
+`interrupted` once nothing holds the run. What the copies earlier launches
+made may spend counts against the cap until their scores are handed back.
+Refused, exit 2, with nothing launched: a host cell's copy, a refused cell's,
+one already launched, a key the run did not hand off, and a cell whose route,
+source or pin on this machine is not the one the run recorded. One launch per
+run runs at a time: a second is refused at exit 3, naming who holds the run,
+so wait for that one to end. A launch stopped part-way exits 2 and says what it
+wrote.
+
+A launch of the whole run (no key) then asks each runner judge cell the run
+waits for, one at a time, in the runners' cell mode: a runner reviewer on each
+request of a drawn review, a runner matcher on a check's matcher request, and a
+runner proposer on a check's packet once the verdicts are locked. Each is handed
+its request alone, in a folder of its own in the hand-off store it may read,
+with only its answer to write, and is refused the checkout, the clone store,
+the lab's state, every copy's hand-off folder and every other run's folder of
+the hand-off store. A judge cell runs only on a runner whose tool grants abcd can
+rely on (claude today): a reviewer, matcher or proposer declared on another
+runner, opencode among them, is refused when the matrix is read, before
+anything is planned or spent; builder cells run on any runner. Claude holds
+no provider or local pin, and a matrix cell on OpenRouter or a local model must
+hold one, so a runner judge names another provider your configuration lists,
+its model unpinned; one on OpenRouter, a local model or a pinned one is refused
+when the matrix is read, naming the cell. That provider is only the label the
+plan files the judge's source and cost under: the claude runner hands its CLI
+the model's name alone, so the judge is served by whatever the claude CLI's own
+login serves under that name. Its answer is validated as a host judge's is before anything is
+recorded, and moves the judging on as a host answer does. `judges` lists each
+one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
+`answered`; `failed`, when its runner failed, refused or answered something
+that does not validate, which is recorded (under a fixed reason where the
+secret screen refuses its own), never asked again and never handed to you; `not_started`, when its provider was down on every try, asked again by
+the next launch; or `held`, when the spending cap's remainder does not cover its
+declared `cost_per_copy`. Last, `bundled` lists each scored copy whose clone is
+done with: `bundled` (its tree kept as a gzipped tar beside the run's clones,
+then the clone deleted), `kept` with why, or `removed` where a link or file
+sat at the clone's path and was removed as it is, never followed. A writing
+copy's clone is bundled once it is scored, a code copy's once its task's review
+is drawn (or once scored where the run pins no reviewer cell), and a copy not
+scored keeps its clone. `lab matrix copy --receipt` and `lab matrix review`
+bundle too, after their own step; a bundling that fails exits 2 saying what
+was written, and the next launch bundles again.
 
 **Review a code task's copies**, once every copy of it handed to you is back:
 the review is drawn once, so it is refused while one is out.
@@ -216,9 +346,19 @@ the review is drawn once, so it is refused while one is out.
 `requests` gives each reviewer cell's blinded `request` about each copy under
 an opaque `label`. Hand each `handed_off` request, and nothing else, to a fresh
 sub-agent, and save its one JSON answer at `<dir>/<reviewer-cell>/<label>.json`;
-a request `awaiting_runner` waits, as a runner cell's copy does. Every request
-passes the secret screen before it is stored or handed out, and a refusal
-draws nothing. Then record
+a request `awaiting_runner` is answered by its own runner at the next `lab
+matrix launch`, and never by you; asked again, the verb shows it `launched`
+with a `reason` saying how it came out. Where abcd placed the task's hidden
+tests, the draw also seeds a defect into each passing copy that changed two
+files or more a review reads: one file's change is cut back in a fresh export
+and abcd's run of the hidden tests must then fail it. That tree goes to the
+reviewers under a label of its own, keeping its source copy's key, so the
+report measures each reviewer's `recall_seeded`; a copy that cannot be seeded
+is reviewed as it is, and a report with no seeded copy says so in its
+`limitations`. Seeding runs the hidden tests once more for each try, so the
+draw can take as long as scoring did. Every request passes the secret screen
+before it is stored or handed out, and a refusal draws nothing. A run that pins
+no reviewer cell draws no review. Then record
 them, read as untrusted input and scored before anything is written:
 
 ```bash
@@ -243,6 +383,67 @@ refusal draws nothing. It is what the person's judging session shows; hand the s
 back with `--verdicts <file>` (and `--host <login>` when the host judged too,
 whose rankings are reported apart).
 
+**Judge a check task** in two phases, once every copy of it handed to you is
+back:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix judge --json <lab-id> <run-id> <check-task>
+```
+
+It joins the copies' findings by their exact keys and shows the judging's
+`stage`, its `copies` (a copy the compliance check set apart is in none),
+`leftovers` (the findings no exact key joins) and the declaration's `matcher`
+and `proposer` cells. With no matcher declared, the leftovers stay rows of their
+own and the `packet` is drawn at once. With one, the verb first draws the
+`matcher_request` about the leftovers alone (`awaiting_matcher`): hand it, and
+nothing else, to a fresh sub-agent for a host matcher cell, save its one JSON
+answer, `{"schema_version": 1, "same": [["<id>", "<id>"]]}`, and record it:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix judge --json <lab-id> <run-id> <check-task> --matcher <file>
+```
+
+The answer is refused whole, with nothing recorded, when it names a finding it
+was not shown; once taken, its pairs are joined, a `sample` of pairs is drawn
+for the person to label, in an order that says nothing of which pairs the
+matcher joined, and the `packet` is drawn. A matcher or proposer cell marked
+`awaiting_runner` is answered by its own runner at the next `lab matrix
+launch`: until then the judging stops at `awaiting_matcher` or
+`awaiting_proposer` with `waiting` saying so, and once it answers the judging
+moves on as a host answer does (a runner proposer's verdicts are then taken by
+`--table`, with no `--proposals`). One that failed stays failed, and `waiting`
+says why. Never answer for it yourself, and tell the person it waits. Where `waiting` says
+the draw of the packet was interrupted, run the verb with no flag: it draws the
+packet from what the draw recorded. The packet shows each distinct finding under a `code`,
+shuffled, with no model, cell, run or path named and no verdict proposed. Show
+it to the person and record their verdict on every code, locked, with
+`--verdicts <file>`: `{"schema_version": 1, "packet": "<packet_digest>",
+"locked": true, "verdicts": [{"code": "<code>", "valid": true}]}`. The verdicts
+lock once. Then build the second phase:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix judge --json <lab-id> <run-id> <check-task> --table [--proposals <file>] [--labels <file>]
+```
+
+`--proposals` is the proposer cell's verdicts on the same packet, from a fresh
+sub-agent shown the packet alone: `{"schema_version": 1, "packet":
+"<packet_digest>", "proposed": [{"code": "<code>", "valid": true, "reason":
+"<one line>"}]}`. It is required when the declaration names a host proposer and
+refused when it names none, and its reasons pass the secret screen before the
+table is written. `--labels` is the person's labels on the sample,
+`{"schema_version": 1, "labels": [{"a": "<id>", "b": "<id>", "same": true}]}`.
+The table gives each finding's row, each model's `scores` (precision, unique
+valid findings, recall) and the `overlap`; `matcher` gives its agreement, or
+`not_estimable` saying why: no matcher declared, none asked, or fewer than ten
+pairs labelled. Asked again with no flag, the verb shows the judging as it
+stands. Refused, exit 2, with no record written: a task with a copy handed to you
+and not back, a matcher, verdict, proposal or label file that does not
+validate, a second matcher answer, verdict file or table, a table before the
+verdicts are locked, an answer for a runner cell, and a matcher or proposer
+the run's record does not pin. A run that cannot be read is refused as it is,
+whatever the task. Nothing of a check is
+filed or written where the release gates read.
+
 **Read a recorded run's report**, which writes nothing:
 
 ```bash
@@ -251,7 +452,8 @@ whose rankings are reported apart).
 
 `code` gives, per task, each builder cell's `pass_at_1` (passes of the attempts
 that count, the rate and its 95% `interval`), `host_reported` (how many of
-those rest on the host's own report of its hidden tests), `pass_hat_k`, the copies set
+those rest on the host's own report of its hidden tests), `abcd_ran` (how many
+abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copies set
 apart (`not_started`, `unexamined`, `excluded`, in no rate), `reviews`
 (`confirmed` findings on failing copies, `unconfirmed` flags on passing ones),
 `costs` by unit with `per_pass` and what the figure is `comparable` with, and
@@ -268,9 +470,11 @@ why), `good_enough` and each copy's length; with fewer than three judges,
 the table the person's locked verdicts unlocked, null until then. `drift`, on a
 re-run, lists every field that drifted from the first run with both values.
 `unreturned` lists every copy handed off that holds no trial, by task, cell
-and `state` (`not_handed_back`, `awaiting_runner`, `refused`, or
-`never_handed_off` when the run's start stopped before it), with its
-`repeats`; each code cell counts them too, and none is in any rate. Show the person the rows and read them `limitations` and `improvements` in
+and `state` (`not_handed_back`, `awaiting_runner`, `launching`,
+`awaiting_score` for a launched code copy waiting for its hidden tests' result,
+`interrupted`, `refused`, or `never_handed_off` when the run's start stopped
+before it), with its `repeats`; each code cell counts them too (`launched` for
+the three launch states), and none is in any rate. Show the person the rows and read them `limitations` and `improvements` in
 plain words: a comparison that is not ranked is not a result either way.
 
 **Re-run a recorded run** from its own declaration, by its id in the lab or a
@@ -308,34 +512,63 @@ declares last reported it, once it is ready: run that path in place of the
 plugin-root binary, and the plugin-root binary while it prints nothing.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain lab` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain lab` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
 - `abcd lab [flags]`
   - An example call is `abcd lab`.
+  - What usually follows:
+    - `abcd lab mint "<question>"`, to open a lab for a new question.
 - `abcd lab harvest <lab-id> [flags]`
   - An example call is `abcd lab harvest lab-260901000000-0123abc`.
+  - What usually follows:
+    - `abcd capture "<text>" --remedy "<fix>"`, to file a capture candidate the harvest names.
 - `abcd lab matrix <lab-id> <declaration.json> [flags]`
   - An example call is `abcd lab matrix lab-260901000000-0123abc matrix.json`.
+  - What usually follows:
+    - `abcd lab matrix report <lab-id> <run-id>`, once the matrix run is recorded.
 - `abcd lab matrix copy <lab-id> <run-id> <task>/<cell>/<repeat> [flags]`
   - An example call is `abcd lab matrix copy lab-260901000000-0123abc mx-260901000000-0a1b feature-a/host-big/1`.
+  - What usually follows:
+    - `abcd lab matrix review <lab-id> <run-id> <task>`, once every copy of a code task is handed back.
 - `abcd lab matrix judge <lab-id> <run-id> <task> [flags]`
   - An example call is `abcd lab matrix judge lab-260901000000-0123abc mx-260901000000-0a1b doc-a --good good.md --bad bad.md --judges 3`.
+  - What usually follows:
+    - `abcd lab matrix report <lab-id> <run-id>`, once the verdicts are recorded.
+- `abcd lab matrix launch <lab-id> <run-id> [<task>/<cell>/<repeat>] [flags]`
+  - An example call is `abcd lab matrix launch lab-260901000000-0123abc mx-260901000000-0a1b`.
+  - What usually follows:
+    - `abcd lab matrix copy <lab-id> <run-id> <task>/<cell>/<repeat> --receipt <file>`, once a made code copy's hidden tests have run.
+    - `abcd lab matrix report <lab-id> <run-id>`, once every launched copy is handed back.
 - `abcd lab matrix report <lab-id> <run-id> [flags]`
   - An example call is `abcd lab matrix report lab-260901000000-0123abc mx-260901000000-0a1b`.
+  - What usually follows:
+    - `abcd lab matrix rerun <lab-id> <run-id>`, to plan a re-run of the recorded run.
 - `abcd lab matrix rerun <lab-id> <run-id|run-folder> [flags]`
   - An example call is `abcd lab matrix rerun lab-260901000000-0123abc mx-260901000000-0a1b`.
+  - What usually follows:
+    - `abcd lab matrix report <lab-id> <run-id>`, once the re-run is recorded.
 - `abcd lab matrix review <lab-id> <run-id> <task> [flags]`
   - Reads `--answers`, the interview answers.
   - An example call is `abcd lab matrix review lab-260901000000-0123abc mx-260901000000-0a1b feature-a`.
+  - What usually follows:
+    - `abcd lab matrix report <lab-id> <run-id>`, once the reviewers' answers are recorded.
 - `abcd lab mint <question> [flags]`
   - An example call is `abcd lab mint "does the snapshot keep the checkout's hooks from firing?"`.
+  - What usually follows:
+    - `abcd lab preflight <lab-id>`, to run the lab's isolation checks before its first probe.
 - `abcd lab preflight <lab-id> [flags]`
   - An example call is `abcd lab preflight lab-260901000000-0123abc`.
+  - What usually follows:
+    - `abcd lab record <lab-id> <probe>`, to scaffold the lab's first probe record.
 - `abcd lab record <lab-id> <probe> [flags]`
   - An example call is `abcd lab record lab-260901000000-0123abc bare-status`.
+  - What usually follows:
+    - `abcd lab harvest <lab-id>`, once the probes are recorded.
 - `abcd lab sweep <lab-id> [flags]`
   - An example call is `abcd lab sweep lab-260901000000-0123abc`.
+  - What usually follows:
+    - `abcd lab harvest <lab-id>`, once the sweep finds nothing retracted.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

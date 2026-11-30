@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -262,6 +263,14 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 					"abcd history: the stage-miss marker is unreadable (%s)\n",
 					termsafe.Sanitize(missErr.Error()))
 			}
+			// The lines a sub-agent's stop kept, and its start hook's failures:
+			// both hooks' stderr is seen by nobody (spc-2611251757228271).
+			lines, hasLines, linesErr := history.ReadSubagentLines(repoRoot, rootSHA)
+			if linesErr != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(),
+					"abcd history: the record of sub-agents' readings is unreadable (%s)\n",
+					termsafe.Sanitize(fsutil.RedactHome(linesErr.Error())))
+			}
 			if staged == nil {
 				staged = []history.Staged{}
 			}
@@ -300,6 +309,17 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 					if !miss.EarlierLostAt.IsZero() {
 						fmt.Fprintf(w, "NOTE: the count starts at %s, when an unreadable record of earlier misses was replaced; misses before then are not counted.\n",
 							miss.EarlierLostAt.Format("2006-01-02T15:04:05Z"))
+					}
+				}
+				if hasLines {
+					fmt.Fprintf(w, "\nNOTE: %d sub-agent line(s) kept (first %s, last %s); the newest %d:\n",
+						lines.Count, lines.FirstSeen.Format("2006-01-02T15:04:05Z"), lines.LastSeen.Format("2006-01-02T15:04:05Z"), len(lines.Lines))
+					for _, l := range slices.Backward(lines.Lines) {
+						fmt.Fprintf(w, "%s  %s\n", l.At.Format("2006-01-02T15:04:05Z"), subagentLineText(l))
+					}
+					if !lines.EarlierLostAt.IsZero() {
+						fmt.Fprintf(w, "NOTE: the count starts at %s, when an unreadable record of earlier lines was replaced; lines before then are not counted.\n",
+							lines.EarlierLostAt.Format("2006-01-02T15:04:05Z"))
 					}
 				}
 			}
@@ -407,7 +427,15 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 				res.Failed[k].Path = fsutil.RedactHome(res.Failed[k].Path)
 			}
 			res.KeepFault = fsutil.RedactHome(res.KeepFault)
-			renderErr := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+			// The drain streams (internal/core/surface/next.go): its report is
+			// its closing summary only when everything staged was stored, and
+			// otherwise the refusal below follows it, so it carries the next
+			// steps only then (spc-2610301431108175 step 6).
+			emit := renderFinal
+			if len(res.Failed) > 0 {
+				emit = render
+			}
+			renderErr := emit(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				if len(res.Captured) == 0 && len(res.Failed) == 0 {
 					fmt.Fprintln(w, "abcd history — nothing staged; nothing to drain")
 					// A fault keeping a part is said even then: the
@@ -578,6 +606,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 	historyCmd.AddCommand(discardCmd)
 
 	historyCmd.AddCommand(newHistoryMigrateCommand(asJSON))
+	historyCmd.AddCommand(newHistoryResweepCommand(asJSON))
 	historyCmd.AddCommand(newHistoryIngestCommand(asJSON))
 	historyCmd.AddCommand(newHistoryReconstructCommand(asJSON))
 

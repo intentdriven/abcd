@@ -100,7 +100,7 @@ func TestAhoyInstallPipedAnswersWireTheStatusLine(t *testing.T) {
 		t.Errorf("harness not pointed at abcd:\n%s", raw)
 	}
 	// The element prompts were asked, each keyed by its element, on stderr.
-	if !strings.Contains(string(errOut), "statusline.branch (on/off) [on]:") {
+	if !strings.Contains(string(errOut), "statusline.checkout (on/off) [on]:") {
 		t.Errorf("element prompt missing from the transcript:\n%s", errOut)
 	}
 
@@ -172,5 +172,10 @@ func TestAhoyBareNamesAbcdEntriesInTheHarnessSettings(t *testing.T) {
 	}
 	if strings.Contains(out, "\x1b") {
 		t.Errorf("bare render printed a raw terminal escape:\n%q", out)
+	}
+	// The harness line carries the stray entry's remedy, so the step is not
+	// printed under the gap's title as well (iss-2611252138558553).
+	if n := strings.Count(out, "remove this entry from "); n != 1 {
+		t.Errorf("bare render prints the stray entry's remedy %d times, want once:\n%s", n, out)
 	}
 }

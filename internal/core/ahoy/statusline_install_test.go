@@ -316,7 +316,7 @@ func TestStatusLineConsentWiresBothFiles(t *testing.T) {
 	repo := installedRepo(t)
 	entry := os.Getenv("ABCD_BIN_TARGET")
 
-	p := offerPrompter(true, map[string]string{"statusline.branch": "off"})
+	p := offerPrompter(true, map[string]string{"statusline.checkout": "off"})
 	res, err := Install(repo, InstallOptions{}, p)
 	if err != nil {
 		t.Fatal(err)
@@ -334,21 +334,28 @@ func TestStatusLineConsentWiresBothFiles(t *testing.T) {
 		t.Errorf("writes do not name the harness settings safely: %v", res.Writes)
 	}
 
-	// Every element after the badge was asked, in order, on/off, default on.
+	// Every part the bundled table shows in a view was asked, in the row's
+	// order, on/off, default on: each new part, and no key the table hides in
+	// every view, whose answer would change nothing (spc-2611281205023617).
 	var keys []string
 	for _, q := range p.asked {
 		if strings.HasPrefix(q, "statusline.") {
 			keys = append(keys, strings.TrimPrefix(q, "statusline."))
 		}
 	}
-	var want []string
-	for _, k := range statusline.Order() {
-		if k != statusline.KeyPresence {
-			want = append(want, string(k))
-		}
-	}
+	want := []string{"reviews", "waiting", "builds", "decisions", "checkout", "pr", "prs", "model", "agents", "context", "usage", "spend"}
 	if strings.Join(keys, ",") != strings.Join(want, ",") {
 		t.Errorf("element prompts = %v, want %v", keys, want)
+	}
+	for _, hidden := range []string{"session", "repo", "branch", "merging", "five_hour", "seven_day", "intents", "issues"} {
+		if containsString(keys, hidden) {
+			t.Errorf("the install asked about %s, which the bundled table hides in every view", hidden)
+		}
+	}
+	for _, k := range want {
+		if _, ok := helpFor(elementPromptPrefix + k); !ok {
+			t.Errorf("the element prompt %s has no help", k)
+		}
 	}
 
 	// The user-level setting.
@@ -367,12 +374,12 @@ func TestStatusLineConsentWiresBothFiles(t *testing.T) {
 	if set.PreviousCommand != previousStatusCommand {
 		t.Errorf("previous_command = %q, want %q", set.PreviousCommand, previousStatusCommand)
 	}
-	if set.Enabled(statusline.KeyBranch) {
-		t.Error("branch was switched off at the prompt but is enabled")
+	if set.Enabled(statusline.KeyCheckout) {
+		t.Error("checkout was switched off at the prompt but is enabled")
 	}
-	for _, k := range statusline.Order() {
-		if k != statusline.KeyBranch && !set.Enabled(k) {
-			t.Errorf("%s is off; only branch was switched off", k)
+	for _, k := range statusline.AskedKeys() {
+		if k != statusline.KeyCheckout && !set.Enabled(k) {
+			t.Errorf("%s is off; only checkout was switched off", k)
 		}
 	}
 	if set.Disabled {
@@ -584,7 +591,7 @@ func TestStatusLineExistingSettingIsLeftAlone(t *testing.T) {
 	// the gap it would carry.
 	a := &applyCtx{cwd: repo, det: det, approved: map[GapCategory]bool{StatusLine: true},
 		gapPresent: map[string]bool{StatusLineOfferGapID: true},
-		prompter:   offerPrompter(true, map[string]string{"statusline.branch": "off"}),
+		prompter:   offerPrompter(true, map[string]string{"statusline.checkout": "off"}),
 		binTarget:  os.Getenv("ABCD_BIN_TARGET")}
 	a.stepStatusLine()
 	if len(a.notes) != 0 {

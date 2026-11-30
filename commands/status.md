@@ -107,9 +107,9 @@ The payload carries:
   not be read here, or was not kept at the status branches' last fetch.
   The names themselves are never listed: whoever pushed the branch chose the
   name;
-- `branches_not_read`: how many status branches lie past the 500 one read
-  takes, and `announcements_not_read` how many kept announcements lie past
-  the 2,000 one read takes; neither is read;
+- `branches_not_read` and `announcements_not_read`: How many status
+  branches lie past the 500 one read takes, and how many kept announcements
+  lie past the 2,000 one read takes; neither is read;
 - `branches_left_to_read`: how many status branches hold more new commits
   than one read takes in (at most 100 in all): none of them is marked read
   past what was taken in, so the next prompt or `abcd status` takes in the
@@ -134,11 +134,41 @@ The payload carries:
 - `scheduled_unread`, present only when this fetch's ask could not be read: why,
   on one line. It says nothing of how the runs ended;
 - `reservations`, `live_by_holder`, `hand_backs_by_holder`, `release_holds`,
-  `lapsed_releases`,
+  `lapsed_releases`, `release_withdrawals`, `lost_withdrawals`, `ceiling`,
+  `drain_in_work`,
   `view`, `fetch_error`, `derived_unchecked`, `holder_ids_refused` and
   `holder_id_refused`, the same fields `/abcd:peers` lists, with the same one
   line on stderr when `~/.abcd.noindex/holder-ids`, or the holder id itself,
-  is refused;
+  is refused. `/abcd:peers` lists one field more, `settled`, the ended
+  releases whose withdrawn pull requests its listing re-armed or skipped:
+  This verb re-arms nothing, so it never carries it. Of these fields:
+  - `release_withdrawals`: Each release whose reservation records withdrawn
+    pull requests worth naming (those it holds, those still to re-arm, and
+    those skipped for their owners); absent, not an empty list, when there
+    is none;
+  - `lost_withdrawals`: Each recent release whose branch history records
+    withdrawals a later commit dropped, which nothing re-arms; absent, not
+    an empty list, when there is none;
+  - `ceiling`: Your own live reservations against your ceiling, with the
+    layer that set it, where they were made from, and its warning; absent
+    when nothing here names you (no holder id, no declared id, and no login
+    that can be read without the network), when the repository's settings
+    at origin's default branch cannot be read (that branch names no commit
+    here, or its `.abcd/config.json` cannot be read or does not parse), or
+    when the repository's or this machine's settings hold a `reservation`
+    entry the file does not take (one that is not an object, is spelt in
+    another case, as `Reservation`, or as one dotted key, as
+    `reservation.max_live`, or holds a key the file does not take;
+    `reservation.github_username` is not taken in the repository's) or a
+    `reservation.max_live` an act would refuse. The cap reads no other
+    value: a malformed `reservation.fork_origin` in either file withholds
+    nothing, and a malformed `reservation.github_username` in this
+    machine's only goes unread as a login. A machine file that cannot be
+    read withholds nothing either, and the figure so far is shown with a
+    `note`;
+  - `drain_in_work`: This checkout's drain in progress, its lanes in work
+    against the limit it began with and the layer that set it; absent with
+    no drain in progress, or when the drain's state cannot be read;
 - `grants`, the line that an announcement informs and grants nothing.
 
 Tell the user, in plain words, who is doing what, which release is being cut,
@@ -351,7 +381,14 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 `go run ./cmd/abcd ahoy install` in a source checkout.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain status` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain status` from the running binary disagree, follow the binary.
+<!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
+
+- `abcd status [flags]`
+  - An example call is `abcd status`.
+  - What usually follows:
+    - `abcd announce <kind> <item>`, to post an announcement of your own.
+    - `abcd peers`, to see what peers hold that this checkout lacks.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

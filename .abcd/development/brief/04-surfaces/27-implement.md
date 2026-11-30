@@ -462,7 +462,8 @@ own command is not a race run, judges it as the settle hold
 (dcn-2610300618371321), so a raised count reaches a run already queued behind
 it, and the running preflights are still counted against the slots. How many preflights
 the first gate admits at once, each a whole run, is the person's own machine
-setting (iss-2610161639025702): `load.preflights` in <!-- record-lint: forward-looking -->
+setting (the open issue iss-2610161639025702 holds the throughput it answers):
+`load.preflights` in
 `~/.abcd.noindex/config.json`, read through the layered configuration with the
 machine layer alone, or `ABCD_LOAD_PREFLIGHTS` in the environment for a trial;
 one by default, from 1 to 4 (dcn-2610161814279204 trialled two; the product
@@ -491,8 +492,8 @@ so a second one waits for the first rather than open beside it at its full
 `-p`; each
 stage's `go test -p` is at most the cores divided by the setting, since the
 one-minute load a second stage starts under lags the first stage's demand.
-Deriving the count from the machine's resources is a later step
-(iss-2610161756384596). <!-- record-lint: forward-looking -->
+The count is not derived from the machine's resources; the open issue
+iss-2610161756384596 holds that work.
 
 A narrow run waits at a gate of its own (`internal/core/implement/load_narrow.go`,
 `internal/core/machineload/narrow.go`), because on 2026-11-04 about thirty builders
@@ -577,7 +578,12 @@ Five sub-verbs drive the loop a build starts, the status, step, receipt, widen
 and record verbs, each over the run's state file in the checkout's local tier ([`34-build.md`](34-build.md) states the file, the
 checks and the step interface). The status render reads every run, or the one
 named, and writes only the renewal of a due reservation of each run it shows,
-logged in the run record as a step logs it: it names the slots in use out of the run's ceiling,
+logged in the run record as a step logs it. Above the runs, for one run as for all, it prints
+the drive's state as `drive: <line>`, the line the drive's terminal and the board's facilitator view show, composed
+from the value a drive stores in the checkout and read through the loop, which reads a drive
+whose process is gone as `stopped`, and its machine-readable form carries the value and the
+line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). With no state file it
+says nothing; where a file is there and shows no line it says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags
 that decide it. The step verb performs the run's next move and exits (a lane's
@@ -771,6 +777,11 @@ started, whose reservation lapses with its lease),
 whether a drain or `abcd build <iss-N>` started it (iss-2610142247197128); an
 intent's run keeps its reservation through a hand-back. A run holding no reservation
 is neither renewed nor tombstoned, and its own reservation is not fenced.
+Once a lane's landing is proved, the step observes it for the spot-check
+(itd-2610301750162657), as `abcd land` does at a landed re-run
+([`38-land.md`](38-land.md)), and the landing's note carries the
+observation's line; a draw that cannot be made writes nothing and never undoes
+the landing.
 
 The land fence also reads the release hold (itd-2609151838312703 C7,
 spc-2610150728396006 step 4). Every run's fence, one holding a reservation or
@@ -792,7 +803,7 @@ nothing, since a hold it cannot see may be there; a checkout with no remote
 named origin has no reservations and is not held.
 
 A run keyed by an issue (decision 10 on itd-2609201916151817, the lane the
-drain opens for each eligible issue) has one lane. Its brief is the issue's
+drain opens for each eligible issue it takes alone) has one lane. Its brief is the issue's
 record with its remedy as the work; its receipt must declare the issue fixed,
 and the landing resolves it with the commit the receipt names. A receipt may
 also declare fixed another capture the lane fixed on the way, which the
@@ -804,6 +815,20 @@ reason and, for a design finding or a second package, the home: the receipt
 verb then discards the lane's worktree and branch, records the discarded head,
 and ends the lane before its validators, and the drain routes the hand-back by
 kind ([`35-drain.md`](35-drain.md)).
+
+A run the drain opens for a bundle is keyed by its lead and carries its
+members beside it, in the run state's `bundle`, each with its footprint and the
+hold the drain reserved it on (spc-2611201455051897). It still has one lane,
+one branch and one pull request. Its brief renders each member's record and
+remedy, its receipt must declare each issue fixed or hand it back alone in
+`handbacks`, and the landing resolves each with the commit the receipt names
+for it; a lane handed back whole hands back every issue it still carries.
+Every reservation act of the run, its renewal, fences, stop and release, reads
+each issue it carries. `abcd build <member-id>` in the copy that holds the
+bundle resumes the run that carries the member and names its lead, rather than
+opening a second run on it; in another copy the member's reservation is
+another's and the start is refused. A member handed back alone is no longer
+carried, so a build of it opens its own run.
 
 ## The stop and the take-over
 

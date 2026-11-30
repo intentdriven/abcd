@@ -15,6 +15,7 @@
 //   - /auth/device, /auth/device/token and /auth/device/cancel, the device
 //     sign-in of a local session (device.go);
 //   - /config, the sign-in app's public client id: always a GitHub App's;
+//     and the relay's own address, when it was started with one;
 //   - /healthz, for the host's health check.
 //
 // It is abcd's second listener, admitted by adr-2610032150581128's amendment
@@ -24,6 +25,7 @@
 package session
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -152,6 +154,13 @@ type Config struct {
 	// host or host:port; any other is refused with 421 before anything is
 	// read. A local session names its tailnet name and its loopback address.
 	Hosts []string
+	// OwnOrigin, when given, is the relay's own public address, the https
+	// origin repository setup assigned it and recorded in the repository's
+	// relays.json (spc-2610230609005313). /config names it, so a later setup
+	// run can tell the relay answering there is the one it assigned. It is
+	// not a Host allowlist: the host's health check may reach the relay by
+	// another name.
+	OwnOrigin string
 }
 
 // maxDeviceLogins bounds the device sign-ins one relay holds at once, and
@@ -204,6 +213,13 @@ func New(cfg Config) (*Server, error) {
 	}
 	if !cfg.LoopbackOnly && len(cfg.Repos) == 0 && len(cfg.Owners) == 0 {
 		return nil, ErrNoRepositories
+	}
+	if cfg.OwnOrigin != "" {
+		own, err := core.NormalizeRelayOrigin(cfg.OwnOrigin)
+		if err != nil {
+			return nil, err
+		}
+		cfg.OwnOrigin = own
 	}
 	var origins map[string]bool
 	var bases map[string][]string
@@ -514,15 +530,12 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request) {
 	}()
 	// The origin was judged above against the relay's own allowlist, which
 	// the library's same-host rule would widen.
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	ws, err := p.accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		conn.Leave()
 		return
 	}
 	ws.SetReadLimit(int64(s.relay.Limits().MaxMessageBytes))
-	p.mu.Lock()
-	p.ws = ws
-	p.mu.Unlock()
 	expire := time.AfterFunc(s.relay.Limits().AdmitWithin, conn.Expire)
 	defer expire.Stop()
 	done := make(chan struct{})
@@ -566,7 +579,11 @@ type outFrame struct {
 // connection takes them, and is charged no bytes: its entries are the
 // session's own, held whether or not they wait here.
 type peer struct {
-	ws       *websocket.Conn
+	ws *websocket.Conn
+	// raw is the connection under ws, which abort closes: the WebSocket's
+	// own close waits up to five seconds for a page to answer it, and
+	// nothing the relay can cancel ends that wait.
+	raw      net.Conn
 	cancel   context.CancelFunc
 	wake     chan struct{} // holds one token while items wait
 	mu       sync.Mutex
@@ -673,16 +690,52 @@ func (p *peer) Close(policy bool, reason string) {
 }
 
 // abort tears the connection down at once: the context its reads and writes
-// run under ends, and so does the socket.
+// run under ends, and so does the socket under it, even while the WebSocket's
+// close handshake waits for an answer the page never sends.
 func (p *peer) abort() {
 	p.cancel()
 	p.mu.Lock()
-	ws := p.ws
+	ws, raw := p.ws, p.raw
 	p.mu.Unlock()
+	if raw != nil {
+		_ = raw.Close()
+	}
 	if ws != nil {
 		_ = ws.CloseNow()
 	}
 }
+
+// accept upgrades the request to the peer's WebSocket, keeping the
+// connection it is hijacked from for abort.
+func (p *peer) accept(w http.ResponseWriter, r *http.Request, opts *websocket.AcceptOptions) (*websocket.Conn, error) {
+	ws, err := websocket.Accept(&hijackKeeper{ResponseWriter: w, p: p}, r, opts)
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	p.ws = ws
+	p.mu.Unlock()
+	return ws, nil
+}
+
+// hijackKeeper hands the WebSocket library the hijacked connection and
+// files it on the peer as it does.
+type hijackKeeper struct {
+	http.ResponseWriter
+	p *peer
+}
+
+func (h *hijackKeeper) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	raw, brw, err := http.NewResponseController(h.ResponseWriter).Hijack()
+	if err == nil {
+		h.p.mu.Lock()
+		h.p.raw = raw
+		h.p.mu.Unlock()
+	}
+	return raw, brw, err
+}
+
+func (h *hijackKeeper) Unwrap() http.ResponseWriter { return h.ResponseWriter }
 
 // stopGrace stops the close grace's timer once the connection has ended.
 func (p *peer) stopGrace() {
@@ -831,7 +884,8 @@ func (s *Server) cors(w http.ResponseWriter, r *http.Request) bool {
 
 // serveConfig names the sign-in app's public client id, whether sign-in is
 // set up at all, and which flow it takes; with a client id, its kind is always
-// a GitHub App's, since the relay takes no other. It never names the secret. The authorize
+// a GitHub App's, since the relay takes no other; and, when it was started
+// with one, the relay's own origin. It never names the secret. The authorize
 // URL is bare: it carries no scope, which a GitHub App does not use, and the
 // page adds the request's own parameters.
 func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
@@ -852,6 +906,9 @@ func (s *Server) serveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.cfg.ClientID != "" {
 		cfg["app_type"] = AppTypeGitHubApp
+	}
+	if s.cfg.OwnOrigin != "" {
+		cfg["own_origin"] = s.cfg.OwnOrigin
 	}
 	if signIn {
 		cfg["flow"] = "web"

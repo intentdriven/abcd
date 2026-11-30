@@ -200,6 +200,10 @@ type reviewInputs struct {
 	RepoRoot, Frozen, Dir, Store string
 	// Run is the run's id, and Label the opaque label the request goes under.
 	Run, Label string
+	// Also are further places the copy's words may name where it ran, each
+	// withheld as Dir is: a seeded copy's own clone, read from a tree cut
+	// back from it (seed.go).
+	Also []string
 }
 
 // mintLabels mints n distinct opaque labels.
@@ -648,7 +652,7 @@ type redactor struct{ tokens []string }
 
 func newRedactor(in reviewInputs) redactor {
 	var raw []string
-	for _, p := range []string{in.Dir, in.Store, in.RepoRoot} {
+	for _, p := range append([]string{in.Dir, in.Store, in.RepoRoot}, in.Also...) {
 		raw = append(raw, p)
 		if r, err := filepath.EvalSymlinks(p); err == nil {
 			raw = append(raw, r)

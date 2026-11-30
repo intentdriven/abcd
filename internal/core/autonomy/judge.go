@@ -14,7 +14,9 @@ import (
 
 // DefaultBlockCap is the host's cap on consecutive stop-hook continuations:
 // after eight in a row it overrides the next block and ends the turn
-// (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP raises it).
+// (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP raises it). abcd does not rely on that: the
+// stop whose block would pass the cap is let go by the check itself
+// (iss-2611291415429473).
 const DefaultBlockCap = 8
 
 // MaxWakesUnchanged is how many wakes in a row may release an unchanged set
@@ -33,8 +35,8 @@ const MaxWakesUnchanged = 2
 const LiveWorkBound = landing.PreflightBound
 
 // The session states while away (dcn-2610180936577720): working (the stop is
-// blocked), waiting (allowed with a qualifying wake), and stopped (the host's
-// cap overrode a block, recorded).
+// blocked), waiting (allowed with a qualifying wake), and stopped (the stop
+// was let go past the cap, recorded).
 const (
 	StateWorking = "working"
 	StateWaiting = "waiting"
@@ -63,15 +65,16 @@ type Verdict struct {
 	Block  bool
 	Reason string
 	// SystemMessage is the line shown to the person on an allow while
-	// present with work owed (stopped, flagged).
+	// present with work owed (stopped, flagged), or on a stop let go past
+	// the cap while away.
 	SystemMessage string
 	// Row is the away row that decided (1 to 7), or 0 while present.
 	Row int
 	// State is the session's state to save, when Save is set (while away).
 	State SessionState
 	Save  bool
-	// Stop is a stop to record in the away record: the block passing the
-	// host's cap, possibly forced by it.
+	// Stop is a stop to record in the away record: the stop let go in place
+	// of the block that would pass the host's cap, possibly forced by it.
 	Stop *Stop
 	// HandBacks are the hand-backs the verdict accepted, to record in the
 	// away record under its lock, once per branch and head.
@@ -101,30 +104,74 @@ type Verdict struct {
 //  6. none owed, a qualifying wake: allow (waiting);
 //  7. none owed, no qualifying wake: block, taking the next ready item first.
 //
-// stop_hook_active decides no row; it alone drives the count of consecutive
-// blocks (false sets it to one, true adds one), and the block whose count
-// passes the cap is recorded as a stop possibly forced by the cap.
+// Inside the session's conversation window (SessionState.Conversing) the
+// rows are not read: the stop is allowed with the present line when nothing is
+// owed or the session holds a qualifying wake, and otherwise blocked as row 5,
+// naming the window, so a session the person spoke to is still read again once
+// the window ends (dcn-2611262057069959).
+//
+// stop_hook_active decides no row; it drives the count of consecutive blocks
+// (false sets it to one, true adds one, but sets it to one when the owed set
+// moved since a stop the cap let go). A block whose count would pass the cap
+// is not made: the stop is allowed, recorded as a stop possibly forced by the
+// cap, with the owed reason as the person's line (iss-2611291415429473).
 func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time) Verdict {
 	away := rec.Holds(now)
+	// Every check that reads the payload keeps the session's wakes, present or
+	// away, cut short or not, so the prompt hook knows a wake set before the
+	// mode was (iss-2611260602137306).
+	kept, keptChanged := KeepWakes(st, in.SessionCrons, now)
 	if owed.Incomplete {
 		// The check ran out of its time budget: it fails open, allowing the
 		// stop with a line naming what was not read, and, while away,
-		// recording the stop. The session's state is left as it was.
+		// recording the stop. The session's state is left as it was but for
+		// the wakes.
 		v := Verdict{SystemMessage: incompleteLine(owed)}
 		if away {
 			v.Stop = &Stop{Kind: StopCheckIncomplete, Detail: incompleteDetail(owed)}
 		}
+		if keptChanged {
+			v.Save, v.State = true, kept
+		}
 		return v
+	}
+	if st.Conversing(rec, now) {
+		// The person typed a prompt in this session within the window, under
+		// the record holding now (iss-2611260602137306): the session may wait
+		// for them, so the stop is the present one, but while work is owed
+		// only holding a wake, since nothing else would have the checks read
+		// it again once the window ends (dcn-2611262057069959). The state is
+		// kept as it was but for the wakes, so the away counts resume where
+		// they stood once the window ends.
+		next := kept
+		next.SchemaVersion = SchemaVersion
+		owed, _ = settleHandBacks(rec, owed, false)
+		v := Verdict{Save: true, State: next}
+		if owed.Empty() {
+			return v
+		}
+		deadline := wakeDeadline(owed, now)
+		if _, _, wake := qualifyingWake(in.SessionCrons, now, deadline, in.Location); wake {
+			v.SystemMessage = presentLine(owed)
+			return v
+		}
+		v.Row, v.Reason = 5, owedReason(rec, owed,
+			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)))
+		return holdStop(v, next, in, owed, false, false, time.Time{})
 	}
 	owed, handBacks := settleHandBacks(rec, owed, away)
 	if !away {
-		if owed.Empty() {
-			return Verdict{}
+		v := Verdict{}
+		if !owed.Empty() {
+			v.SystemMessage = presentLine(owed)
 		}
-		return Verdict{SystemMessage: presentLine(owed)}
+		if keptChanged {
+			v.Save, v.State = true, kept
+		}
+		return v
 	}
 
-	next := st
+	next := kept
 	next.SchemaVersion = SchemaVersion
 	if cfp := owed.CappedFingerprint(); cfp != next.WakeFingerprint {
 		next.Wakes, next.WakeFingerprint, next.WaitingSince = 0, cfp, time.Time{}
@@ -195,9 +242,26 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		v.State = next
 		return v
 	}
+	// A stop the cap let go is followed by a fresh count once the owed set
+	// moves, though the host still says it continues; a question's block
+	// keeps the set as last seen, so it restarts nothing.
+	return holdStop(v, next, in, owed, st.State == StateStopped && next.Fingerprint != st.Fingerprint, wake, look)
+}
+
+// holdStop is the verdict v blocking the stop, with next the session's state:
+// the session is working, and the count of consecutive blocks moves as
+// stop_hook_active says, restarting at one when restart is set (the owed set
+// changed since a stop the cap let go). The block that would pass the cap is
+// not made: abcd lets the stop go itself, recording it as a stop possibly
+// forced by the cap and giving the person the owed reason as their line
+// (iss-2611291415429473), since a host that does not end the chain at its own
+// cap resumes the session on every block. wake and look are the qualifying
+// wake and its next fire time: a question let go past the cap with nothing
+// owed and a wake waits on it, as row 6 does, recording nothing.
+func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wake bool, look time.Time) Verdict {
 	v.Block = true
 	next.State, next.NextLook = StateWorking, time.Time{}
-	if in.StopHookActive {
+	if in.StopHookActive && !restart {
 		next.Blocks++
 	} else {
 		next.Blocks = 1
@@ -207,28 +271,45 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		limit = DefaultBlockCap
 	}
 	if next.Blocks > limit {
-		row := v.Row
+		row, body := v.Row, strings.TrimPrefix(v.Reason, "abcd: ")
+		if row == 1 && owed.Empty() && wake {
+			// Nothing owed and a qualifying wake: the question is let go
+			// as row 6 lets a stop go, waiting on that look, with nothing
+			// recorded.
+			v.Block = false
+			next.State, next.NextLook, next.Blocks = StateWaiting, look, 0
+			v.State = next
+			return v
+		}
 		if row == 1 {
 			// A question blocked past the cap is a stop like any other:
-			// with work owed, or with none and no look scheduled.
-			row = 7
+			// with work owed, or with none and no look scheduled. Its
+			// reason speaks to the agent of the question, so the person's
+			// line names what the stop leaves instead.
+			row, body = 7, "the person is away, nothing is owed and no look is scheduled."
 			if !owed.Empty() {
-				row = 2
+				item, _ := owed.Next()
+				row, body = 2, fmt.Sprintf("the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
 			}
 		}
 		switch row {
 		case 2, 4, 5:
 			item, _ := owed.Next()
 			v.Stop = &Stop{Kind: StopWorkOwed, Detail: describeItem(item), PossiblyForcedByCap: true}
-			next.State = StateStopped
 		case 7:
 			v.Stop = &Stop{Kind: StopNoNextLook, PossiblyForcedByCap: true}
-			next.State = StateStopped
 		}
+		next.State = StateStopped
+		v.Block = false
+		v.SystemMessage = termsafe.CleanProseLine(fmt.Sprintf("abcd: the stop was let go, the cap of %d holds in a row being reached: %s", limit, body), maxStopLine)
 	}
 	v.State = next
 	return v
 }
+
+// maxStopLine bounds the person's line on a stop the cap let go, as the stop
+// hook bounds every systemMessage it writes.
+const maxStopLine = 1024
 
 // settleHandBacks applies the hand-back rule at the verdict (F1,
 // dcn-2610181035355741): only while away and only under --hold-pushes is an

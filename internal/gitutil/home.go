@@ -285,6 +285,26 @@ func passwdHome(path string, uid int) (string, error) {
 	return "", fmt.Errorf("%s: no entry for uid %d", path, uid)
 }
 
+// ShownTree is tree as a message names it: relative to the account's own home
+// (AccountHome) in tilde form, since the tree a declined HOME lies in is not
+// HOME's own, so "~" in it always means the account's home. HOME is the
+// declined one and is not used. Only when the account database names no home
+// are HOME's spellings redacted instead (fsutil.RedactHome). A tree under
+// neither is shown as it is.
+func ShownTree(tree string) string {
+	if acct, err := accountHome(); err == nil && acct != "" {
+		return fsutil.RedactHomeAt(tree, acct)
+	}
+	return fsutil.RedactHome(tree)
+}
+
+// AccountHome is the home the account database names for this process's
+// uid, never $HOME (lookupAccountHome says how it is read, and why off
+// darwin it reads the passwd file itself). An account the database does not
+// list is an error, which a caller judging a person's own setting reads as no
+// setting.
+func AccountHome() (string, error) { return accountHome() }
+
 // SwapAccountHomeForTest substitutes the account-database home lookup
 // HomeInsideWorkingTree exempts and returns the restore. It is exported
 // because the tests of the rule's callers live in other packages. Tests only;

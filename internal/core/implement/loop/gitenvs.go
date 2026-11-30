@@ -52,10 +52,11 @@ var (
 	// personEnv is the person's own: their home, their global and system
 	// settings and their credentials (gitutil.ScrubbedEnv). The landing
 	// push and the reservation's pushes and fetches run in it with the
-	// repository's hooks on; the ask of origin and the other reads in it
-	// run with the hooks pinned off.
+	// repository's hooks on; the ask of origin, the other reads in it and
+	// the start's fast-forward of the person's checkout run with the hooks
+	// pinned off.
 	personEnv = &gitEnv{
-		name: "the person's own environment (their home and global settings: the landing push, the reservation's pushes and fetches, the ask of origin)",
+		name: "the person's own environment (their home and global settings: the landing push, the reservation's pushes and fetches, the ask of origin, the start's fast-forward)",
 		ask:  personAsk,
 		environ: func() []string {
 			return gitutil.NetEnviron()
@@ -104,11 +105,19 @@ var driveGitCommands = []driveGitCommand{
 	// The ask of origin and other commands in the person's own environment,
 	// the hooks pinned off (core.hooksPath=/dev/null or every exec pin).
 	{"gitutil.NetContext", personEnv, false},
+	// NetContext's listing form, line by line: the spot-check's fetch
+	// confirms a branch origin lacks with it.
+	{"gitutil.NetEachContext", personEnv, false},
 	{"gitutil.NetAskContext", personEnv, false},
+	// The start's fast-forward of the person's own checkout: its reads of the
+	// default branch's settings and its merge, as the person's own pull runs
+	// them (the hooks pinned off on its command line).
+	{"gitutil.PersonLocalGit", personEnv, true},
 	{"gitutil.RemoteHeadTip", personEnv, false},
 	{"gitutil.WorkingTreeCommand", personEnv, false},
 	{"gitutil.WorkingTreeCommandContext", personEnv, false},
 	{"gitutil.GitAtLeast", personEnv, false},
+	{"gitutil.GitAtLeastContext", personEnv, false},
 	{"claim.personalGitContext", personEnv, false},
 	{"scanner.configListing", personEnv, false},
 	// The lane's add, commit, merge and reset, and the other commands that
@@ -118,6 +127,7 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.RunCommitCommandBounded", stageEnv, true},
 	{"gitutil.RunCommitCommandBoundedAsStored", stageEnv, true},
 	{"gitutil.BuiltinMergeDriver", stageEnv, false},
+	{"gitutil.BuiltinMergeDriverContext", stageEnv, false},
 	// The comparison of the drive's own preflight checkout with the head,
 	// in the environment that checkout was made in, the hooks pinned off.
 	{"gitutil.RunWithIndexAsCheckedOut", stageEnv, false},
@@ -151,6 +161,7 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.ListWorktrees", isolatedEnv, false},
 	{"gitutil.ListWorktreesContext", isolatedEnv, false},
 	{"gitutil.MergeDriverOverrides", isolatedEnv, false},
+	{"gitutil.MergeDriverOverridesContext", isolatedEnv, false},
 	{"gitutil.RepoConfig", isolatedEnv, false},
 	{"gitutil.ResolveCommit", isolatedEnv, false},
 	{"gitutil.RevParseAbsPath", isolatedEnv, false},

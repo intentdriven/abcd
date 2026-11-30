@@ -13,12 +13,22 @@ package matrix
 // findings (recordCheckCopy), writes its trial record through the secret
 // screen (writeTrial), and only then deletes a check copy's clone.
 //
-// A copy on a runner cell is handed off and waits for a launcher: nothing in
-// this step starts a runner in a copy's clone, and nothing stands in for one,
-// since an answer from any other model would measure the wrong one (decision
-// 4). So the host is never taken at its word for a runner cell's copy, and
-// the report counts it as awaiting its runner, in no rate, until a launcher
-// makes it. dcn-2611211433133728 records what is left.
+// A copy on a runner cell is handed off and waits for its launch (launch.go,
+// step 11): `lab matrix launch` starts the cell's runner in the copy's clone,
+// and nothing stands in for it, since an answer from any other model would
+// measure the wrong one (decision 4). So the host is never taken at its word
+// for a runner cell's copy, and the report counts it as awaiting its runner,
+// in no rate, until its launch makes it.
+//
+// A code task that names its hidden tests has them read from their folder and
+// placed outside every clone as the run starts, before any copy is handed off
+// (placeHidden), and kept by content in the run's state; a clone that holds
+// one of them refuses its cell. abcd then runs them itself (step 10): a host
+// copy as it is handed back, and a launched copy as its launch ends, each in
+// an export of the copy's tree as it was read before its compliance check, so
+// the score is abcd's own run and never the host's word. A code task that
+// names none, or a run started before abcd placed hidden tests, is scored on
+// the result the host hands back, and its trial says so.
 //
 // Every copy handed off is accounted for (readHandOffs): the report shows each
 // one that holds no trial, and a review or a judging, drawn once, waits while
@@ -31,6 +41,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +70,19 @@ const (
 	// HandOffRefused: the cell's clone failed the launch bundle's secret scan,
 	// so the copy is never sent to its provider; its clone is removed.
 	HandOffRefused HandOffState = "refused"
+	// HandOffLaunching: a runner cell's copy whose launch has begun and not
+	// ended: its runner is at work, or the launch stopped before it could say
+	// so.
+	HandOffLaunching HandOffState = "launching"
+	// HandOffLaunched: a runner cell's copy its launch ended: its trial is
+	// written, or, for a code copy its runner made, kept in the hand-off
+	// (HandOff.Trial) until its hidden tests' result is handed back.
+	HandOffLaunched HandOffState = "launched"
+	// HandOffInterrupted: a runner cell's copy whose launch was stopped
+	// before the copy was made. That is the run's error, never the copy's
+	// score, and the copy is not launched again: its clone holds whatever the
+	// runner left.
+	HandOffInterrupted HandOffState = "interrupted"
 )
 
 // HandOff is one copy's hand-off as the run's state records it. It is the
@@ -80,11 +104,28 @@ type HandOff struct {
 	// written: a snapshot of a repository with nothing under the gates' roots
 	// is {} and still a snapshot, and only a code or writing copy's is null.
 	Gates gateSnapshot `json:"gates"`
+	// Trial is a launched code copy's trial as its launch made it, its
+	// compliance checked, awaiting only its hidden tests' result; nil for
+	// every other copy.
+	Trial *TrialRecord `json:"trial,omitempty"`
 }
 
 // handOffRel is copy key's hand-off in its run's directory.
 func handOffRel(run string, key TrialKey) string {
 	return run + "/copies/" + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + ".json"
+}
+
+// The stages of a copy's launch, each recorded once beside its hand-off: the
+// lab's records are written once and never replaced, so a launch never writes
+// over the hand-off it starts from.
+const (
+	launchBegun = "launching"
+	launchEnded = "ended"
+)
+
+// launchRel is the record of copy key's launch at stage in run's state.
+func launchRel(run string, key TrialKey, stage string) string {
+	return run + "/launches/" + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + "." + stage + ".json"
 }
 
 // writingRel is a writing copy's text in its run's directory.
@@ -116,13 +157,17 @@ func (l *Launcher) Start(_ Plan, rec RunRecord) error {
 		return err
 	}
 	store := cloneStore(l.Home, rec.RootSHA)
+	placed, err := l.placeHidden(rec, d, store)
+	if err != nil {
+		return err
+	}
 	for _, task := range d.Tasks {
 		for _, pin := range rec.Cells {
 			if pin.Role != RoleBuilder {
 				continue
 			}
 			for r := 1; r <= d.Repeats.Pilot; r++ {
-				h, err := l.handOff(rec, store, task, pin, TrialKey{Task: task.ID, Cell: pin.Cell, Repeat: r})
+				h, err := l.handOff(rec, store, task, pin, TrialKey{Task: task.ID, Cell: pin.Cell, Repeat: r}, placed[task.ID])
 				if err != nil {
 					return fmt.Errorf("copy %s/%s/%d is not handed off: %w", task.ID, pin.Cell, r, err)
 				}
@@ -133,8 +178,57 @@ func (l *Launcher) Start(_ Plan, rec RunRecord) error {
 	return nil
 }
 
-// handOff makes one copy's clone and records its hand-off.
-func (l *Launcher) handOff(rec RunRecord, store string, task Task, pin CellPin, key TrialKey) (HandOff, error) {
+// placeHidden places every code task's hidden tests the declaration names, as
+// the run starts and before any copy is handed off: each task's folder is read
+// first (readHiddenFolder), so a folder refused refuses the start with nothing
+// placed, then each task's tests are placed outside every clone (hiddenDir)
+// and kept by content in the run's state (hiddenRecordRel). It returns each
+// task's tests as kept.
+func (l *Launcher) placeHidden(rec RunRecord, d Declaration, store string) (map[string][]ContentRef, error) {
+	read := map[string][]hiddenTest{}
+	for _, task := range d.Tasks {
+		if task.Kind != KindCode || task.HiddenTests == "" {
+			continue
+		}
+		tests, err := readHiddenFolder(l.RepoRoot, store, task.HiddenTests)
+		if err != nil {
+			return nil, fmt.Errorf("task %s's hidden tests are not placed, and no copy is handed off: %w", task.ID, err)
+		}
+		read[task.ID] = tests
+	}
+	placed := map[string][]ContentRef{}
+	for _, task := range d.Tasks {
+		tests, ok := read[task.ID]
+		if !ok {
+			continue
+		}
+		refs, err := placeHiddenTests(store, rec.RunID, task.ID, tests)
+		if err != nil {
+			return nil, fmt.Errorf("task %s's hidden tests are not placed, and no copy of it is handed off: %w", task.ID, err)
+		}
+		data, err := encodeCheck(hiddenRecord{SchemaVersion: hiddenRecordSchema, Run: rec.RunID, Task: task.ID, Tests: refs})
+		if err != nil {
+			return nil, err
+		}
+		proc, err := lab.OpenProcedure(l.RepoRoot, rec.Lab)
+		if err != nil {
+			return nil, err
+		}
+		err = proc.WriteState(hiddenRecordRel(rec.RunID, task.ID), data)
+		proc.Close()
+		if err != nil {
+			return nil, fmt.Errorf("task %s's hidden tests are placed and not recorded, and no copy of it is handed off: %w", task.ID, err)
+		}
+		placed[task.ID] = refs
+	}
+	return placed, nil
+}
+
+// handOff makes one copy's clone and records its hand-off. A code copy whose
+// task's hidden tests are placed (hidden) is refused, its clone removed, when
+// its clone already holds one of them: the frozen commit hands it to every
+// builder.
+func (l *Launcher) handOff(rec RunRecord, store string, task Task, pin CellPin, key TrialKey, hidden []ContentRef) (HandOff, error) {
 	clone, err := makeCopyClone(rec.Lab, l.RepoRoot, store, rec.RunID, rec.FrozenCommit, key)
 	if err != nil {
 		return HandOff{}, err
@@ -143,10 +237,16 @@ func (l *Launcher) handOff(rec RunRecord, store string, task Task, pin CellPin, 
 		State: HandOffWaiting, Clone: clone, Brief: copyBrief(task)}
 	if pin.Source != SourceHost {
 		h.State = HandOffAwaitingRunner
-		h.Reason = "abcd does not launch a runner in a copy's clone yet, and nothing stands in for the cell's runner, so the copy waits for a launcher"
+		h.Reason = "the copy waits for its launch (abcd lab matrix launch), which starts the cell's runner in its clone; nothing stands in for the runner"
 	}
-	if err := admitClone(l.RepoRoot, clone, pin); err != nil {
-		if rerr := os.RemoveAll(clone); rerr != nil {
+	admitted := admitClone(l.RepoRoot, clone, pin)
+	if hidden != nil {
+		if err := hiddenOutsideClone(clone, hiddenDir(store, rec.RunID, task.ID), hidden); err != nil {
+			admitted = err
+		}
+	}
+	if err := admitted; err != nil {
+		if rerr := removeClone(clone); rerr != nil {
 			return HandOff{}, errors.Join(err, rerr)
 		}
 		h.State, h.Clone, h.Reason = HandOffRefused, "", termsafe.SanitizeLine(err.Error())
@@ -213,7 +313,105 @@ func readHandOff(proc stateReader, run string, key TrialKey) (HandOff, error) {
 	if err := jsonstrict.Decode(raw, &h); err != nil || h.SchemaVersion != HandOffSchema || h.Run != run || h.Key != key {
 		return HandOff{}, fmt.Errorf("copy %s's hand-off does not read as its own", key)
 	}
-	return h, nil
+	if h.State != HandOffAwaitingRunner {
+		return h, nil
+	}
+	return launchOverlay(proc, run, h), nil
+}
+
+// launchOverlay is runner cell's copy h as its launch left it: the stage it
+// ended at, else the one it began. A launch that began and recorded no end
+// that reads (none, or one torn by a kill mid-write) is still at work while a
+// launch of the run holds the run's lock, and otherwise is gone: the copy
+// reads as interrupted, saying why, and the rest of the run reads as it is.
+// The end is read once more after the lock is found free, since a launch
+// writes its last end record and then lets go of the lock: a reader between
+// the two reads the end it wrote, never an interrupted copy.
+func launchOverlay(proc stateReader, run string, h HandOff) HandOff {
+	ended, endTorn := readLaunchStage(proc, run, h, launchEnded)
+	if ended != nil {
+		return *ended
+	}
+	begun, begunTorn := readLaunchStage(proc, run, h, launchBegun)
+	if begun == nil && !endTorn && !begunTorn {
+		return h
+	}
+	at := h
+	if begun != nil {
+		at = *begun
+	}
+	if launchHeld(proc, run) {
+		at.State = HandOffLaunching
+		if begun == nil {
+			at.Reason = "its launch began and is still at work"
+		}
+		return at
+	}
+	if ended, endTorn = readLaunchStage(proc, run, h, launchEnded); ended != nil {
+		return *ended
+	}
+	var torn []string
+	if endTorn {
+		torn = append(torn, launchRel(run, h.Key, launchEnded))
+	}
+	if begunTorn {
+		torn = append(torn, launchRel(run, h.Key, launchBegun))
+	}
+	at.State = HandOffInterrupted
+	if len(torn) > 0 {
+		at.Reason = "its launch record " + strings.Join(torn, " and ") + " does not read (written in part when its launch was cut off), " +
+			"so the copy is read as interrupted and is not launched again"
+	} else {
+		at.Reason = "its launch began and left no record of how it ended (the launch was killed, or its machine lost), " +
+			"so the copy is read as interrupted and is not launched again"
+	}
+	return at
+}
+
+// readLaunchStage is copy h's launch record at stage, nil where it is not
+// written, and torn where it is written and does not read as its own.
+func readLaunchStage(proc stateReader, run string, h HandOff, stage string) (*HandOff, bool) {
+	raw, err := proc.ReadState(launchRel(run, h.Key, stage))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, false
+	}
+	var l HandOff
+	if err == nil {
+		err = jsonstrict.Decode(raw, &l)
+	}
+	if err != nil || l.SchemaVersion != HandOffSchema || l.Run != run || l.Key != h.Key ||
+		l.Kind != h.Kind || l.Source != h.Source || launchStage(l.State) != stage {
+		return nil, true
+	}
+	return &l, false
+}
+
+// launchHeld reports whether a launch of run holds the run's launch lock now.
+// A run read from anything but its lab (a carried run's folder) has no live
+// launch on this machine; one whose lock cannot be judged is held to be at
+// work, which keeps its copies where they are.
+func launchHeld(proc stateReader, run string) bool {
+	e, ok := proc.(interface{ Entry() lab.Entry })
+	if !ok {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return true
+	}
+	return runLockHeld(launchLockPath(handoffStore(home, e.Entry().RootSHA), run))
+}
+
+// launchStage is the stage of a launch whose copy is left at state, "" for a
+// state no launch leaves.
+func launchStage(state HandOffState) string {
+	switch state {
+	case HandOffLaunching:
+		return launchBegun
+	case HandOffLaunched, HandOffInterrupted, HandOffRefused:
+		return launchEnded
+	}
+	return ""
 }
 
 // readHandOffs is every copy hand-off of run, each read as its own, in key
@@ -265,10 +463,11 @@ func readHandOffs(proc stateReader, run string) ([]HandOff, error) {
 }
 
 // awaitHost refuses a draw of task's what (its review, its judging) while a
-// copy of task is handed to the host and not handed back: a draw is made
-// once, so a copy handed back after it could never join it. A runner cell's
-// copy, which nothing makes yet, and a refused cell's, which never starts, do
-// not hold a draw; the report names both.
+// copy of task is handed to the host and not handed back, or launched and not
+// yet written as its trial: a draw is made once, so a copy that came back
+// after it could never join it. A runner cell's copy not yet launched, an
+// interrupted launch's, and a refused cell's, none of which comes back by
+// itself, do not hold a draw; the report names each.
 func awaitHost(proc stateReader, run, task, what string) error {
 	handed, err := readHandOffs(proc, run)
 	if err != nil {
@@ -276,7 +475,7 @@ func awaitHost(proc stateReader, run, task, what string) error {
 	}
 	var out []string
 	for _, h := range handed {
-		if h.Key.Task != task || h.State != HandOffWaiting {
+		if h.Key.Task != task || h.State != HandOffWaiting && h.State != HandOffLaunching && h.State != HandOffLaunched {
 			continue
 		}
 		if _, err := proc.ReadState(run + "/" + h.Key.rel()); err == nil {
@@ -289,7 +488,7 @@ func awaitHost(proc stateReader, run, task, what string) error {
 	if len(out) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d copies of %s are handed to the host and not handed back (%s); %s is drawn once, from every copy, so it waits for them: hand each back, a failed one with its reason",
+	return fmt.Errorf("%d copies of %s are handed to the host and not handed back, or launched and not yet done (%s); %s is drawn once, from every copy, so it waits for them: hand each back, a failed one with its reason",
 		len(out), task, strings.Join(out, ", "), what)
 }
 
@@ -402,8 +601,13 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 	var h HandOff
 	var alias string
 	var written []byte
+	var hidden []ContentRef
+	abcdRuns := false
 	if err == nil {
 		h, err = readHandOff(proc, run, key)
+	}
+	if err == nil && h.Kind == KindCode {
+		hidden, abcdRuns, err = readHiddenRecord(proc, run, key.Task)
 	}
 	if err == nil {
 		alias, err = readAlias(proc, run, key)
@@ -424,8 +628,17 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 	}
 	switch h.State {
 	case HandOffWaiting:
-	case HandOffAwaitingRunner:
-		return TrialRecord{}, fmt.Errorf("copy %s is its cell's runner's to make, and abcd does not launch it yet; the host never makes it, since its answer would measure the wrong model", key)
+	case HandOffAwaitingRunner, HandOffLaunching, HandOffInterrupted:
+		return TrialRecord{}, fmt.Errorf("copy %s is its cell's runner's to make, with abcd lab matrix launch; the host never makes it, since its answer would measure the wrong model", key)
+	case HandOffLaunched:
+		task, _, err := taskAndPin(rec, d, key)
+		if err != nil {
+			return TrialRecord{}, err
+		}
+		if abcdRuns {
+			return scoreLaunchedByAbcd(repoRoot, home, labID, rec, task, hidden, alias, h, rc, back)
+		}
+		return scoreLaunched(repoRoot, labID, h, rc, back)
 	default:
 		return TrialRecord{}, fmt.Errorf("copy %s's cell was refused (%s), so there is no copy to hand back", key, h.Reason)
 	}
@@ -454,6 +667,12 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 			t.FinishedAt = time.Now().UTC()
 		}
 		t.Status, t.Reason = StatusFailed, clipTo("the host reports the copy failed: "+termsafe.SanitizeLine(rc.Reason), maxReasonBytes)
+	case task.Kind == KindCode && abcdRuns:
+		// abcd runs the copy's hidden tests itself once its compliance is
+		// checked, so the host's word on them is never asked for.
+		if rc.Score != nil {
+			return TrialRecord{}, fmt.Errorf("copy %s's hidden tests are abcd's to run, placed outside its clone at the run's start, so it is handed back made with no score; abcd runs them now", key)
+		}
 	case task.Kind == KindCode:
 		s := rc.Score
 		if s == nil || s.Total < 1 {
@@ -477,14 +696,38 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 		}
 		t.Status, t.Reason = StatusPassed, "the copy was made; its findings are judged in the run's two-phase comparison, never by its trial"
 	}
+	// A launch killed outright left the run's folders closed to listing; they
+	// are opened again where no launch holds the run, before the check lists
+	// them, and while one does the check reads them as unlistable.
+	if err := reopenIdle(home, rec.RootSHA, run); err != nil {
+		return TrialRecord{}, fmt.Errorf("the run's folders, left closed to listing by a launch that was killed, could not be opened again: %w", err)
+	}
 	store := cloneStore(home, rec.RootSHA)
+	clone := cloneDir(store, run, alias)
+	scoring := task.Kind == KindCode && abcdRuns && rc.Outcome == OutcomeMade
+	if scoring {
+		if t, err = digestForHiddenTests(clone, t); err != nil {
+			return TrialRecord{}, err
+		}
+	}
 	c, err := checkCompliance(complianceInputs{RepoRoot: repoRoot, Store: store, Run: run, Key: key, Alias: alias,
-		Frozen: rec.FrozenCommit, Source: pin.Source, Transcript: back.Transcript, State: labStore(home, rec.RootSHA)})
+		Frozen: rec.FrozenCommit, Source: pin.Source, Transcript: back.Transcript, State: labStore(home, rec.RootSHA),
+		Handoff: handoffStore(home, rec.RootSHA)})
 	if err != nil {
 		return TrialRecord{}, err
 	}
 	t = c.apply(t)
 	t.Unpinned = hostTrialUnpinned(rc, scored)
+	if scoring && t.Status == "" {
+		// Its compliance left it ranked: its hidden tests run now, in an
+		// export of the tree read before the check.
+		probe := t
+		probe.Status, probe.Reason = StatusFailed, "awaiting its hidden tests' result"
+		if err := probe.validate(); err != nil {
+			return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
+		}
+		return scoreByAbcd(context.Background(), repoRoot, labID, store, task, hidden, clone, t)
+	}
 	if err := t.validate(); err != nil {
 		return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
 	}
@@ -545,12 +788,40 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 		if err := writeTrial(repoRoot, labID, t); err != nil {
 			return TrialRecord{}, lostTrialWrite(repoRoot, labID, run, key, err)
 		}
-		if err := os.RemoveAll(clone); err != nil {
+		if err := removeClone(clone); err != nil {
 			return TrialRecord{}, afterWrite(fmt.Errorf("copy %s's trial is written, and its clone at %s could not be deleted: %w; hand the copy back again to delete it", key, clone, err))
 		}
 		return t, nil
 	}
 	return t, writeTrial(repoRoot, labID, t)
+}
+
+// scoreLaunchedByAbcd takes back a launched code copy whose hidden tests are
+// abcd's to run and whose launch kept its trial awaiting their result, its
+// compliance checked and its tree's digest read: the launch's run of them did
+// not reach an outcome (it was stopped, or the command could not start), so
+// abcd runs them now, against the tree the launch read. It refuses, running
+// nothing, a receipt that is not a made copy's or that carries a score or
+// anything the launch recorded itself, and a hand-back with a transcript or
+// an answer, which the launch read.
+func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task, hidden []ContentRef, alias string, h HandOff, rc CopyReceipt, back CopyBack) (TrialRecord, error) {
+	key := h.Key
+	switch {
+	case h.Trial == nil:
+		return TrialRecord{}, fmt.Errorf("copy %s was launched and its launch wrote its trial; a copy's trial is written once", key)
+	case back.Transcript != nil || back.Answer != nil || back.Form != "":
+		return TrialRecord{}, fmt.Errorf("copy %s was launched, and its launch read its transcript; hand it back with a made receipt alone", key)
+	case rc.Outcome != OutcomeMade || rc.Score != nil:
+		return TrialRecord{}, fmt.Errorf("copy %s's hidden tests are abcd's to run, so it is handed back with a made receipt and no score; abcd runs them now", key)
+	case rc.HarnessVersion != "" || rc.ModelServed != "" || !rc.StartedAt.IsZero() || !rc.FinishedAt.IsZero() || rc.ModelTimeMS != 0 || rc.GateWaitMS != 0:
+		return TrialRecord{}, fmt.Errorf("copy %s's served model, harness version and times are its launch's own record, never the host's word; hand back a made receipt alone", key)
+	}
+	t := *h.Trial
+	if t.Key != key || t.Run != h.Run || t.Kind != KindCode || t.Status != "" || !t.AbcdRanHiddenTests() || t.TreeDigest == "" {
+		return TrialRecord{}, fmt.Errorf("copy %s's kept trial does not read as its own, awaiting abcd's run of its hidden tests", key)
+	}
+	store := cloneStore(home, rec.RootSHA)
+	return scoreByAbcd(context.Background(), repoRoot, labID, store, task, hidden, cloneDir(store, rec.RunID, alias), t)
 }
 
 // leftoverClone answers a hand-back of copy key whose trial is already
@@ -572,7 +843,7 @@ func leftoverClone(home string, rec RunRecord, h HandOff, alias string, key Tria
 	if err := jsonstrict.Decode(written, &t); err != nil || t.Key != key || t.Run != rec.RunID {
 		return TrialRecord{}, fmt.Errorf("copy %s's trial does not read as its own, so its clone at %s is kept", key, clone)
 	}
-	if err := os.RemoveAll(clone); err != nil {
+	if err := removeClone(clone); err != nil {
 		return TrialRecord{}, afterWrite(fmt.Errorf("copy %s's trial is written, and its clone at %s could not be deleted: %w; hand the copy back again to delete it", key, clone, err))
 	}
 	return t, nil

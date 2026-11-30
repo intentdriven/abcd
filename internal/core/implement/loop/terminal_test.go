@@ -256,12 +256,13 @@ func (w *terminalWorld) options(t *testing.T) TerminalOptions {
 	cfg := runnerConfig(t, terminalRoutes, "")
 	tr := &memTranscripts{}
 	return TerminalOptions{
-		Options: Options{Now: w.clock.now, Runners: cfg},
-		Drain:   DrainOptions{Max: 3, Transcripts: tr, JudgeTimeout: 20 * time.Second},
-		Runners: Runners{Config: cfg, Transcripts: tr, Timeout: 20 * time.Second},
-		Stages:  w.stages,
-		Stop:    w.stop,
-		Say:     func(s string) { w.lines = append(w.lines, s) },
+		Options:  Options{Now: w.clock.now, Runners: cfg},
+		Drain:    DrainOptions{Transcripts: tr, JudgeTimeout: 20 * time.Second},
+		MaxLanes: 3,
+		Runners:  Runners{Config: cfg, Transcripts: tr, Timeout: 20 * time.Second},
+		Stages:   w.stages,
+		Stop:     w.stop,
+		Say:      func(s string) { w.lines = append(w.lines, s) },
 		Preflight: func(_ context.Context, checkout, _ string) error {
 			w.preflights = append(w.preflights, checkout)
 			if w.onPreflight != nil {
@@ -318,7 +319,7 @@ func TestTheTerminalDrivesThreeIssuesToTheirLandings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap {
+	if res.Ended != TerminalCap {
 		t.Fatalf("the run ends at its cap: %+v", res)
 	}
 	want := []string{eligibleIssue, secondIssue, thirdIssue}
@@ -372,7 +373,7 @@ func TestARoleAnsweredBadlyPausesAndALaterStepRetriesIt(t *testing.T) {
 		t.Run(bad, func(t *testing.T) {
 			w := newTerminalWorld(t, "shape", bad)
 			o := w.options(t)
-			o.Drain.Max = 1
+			o.MaxLanes = 1
 			if bad == "late" {
 				o.Runners.Timeout = 5 * time.Second
 			}
@@ -380,7 +381,7 @@ func TestARoleAnsweredBadlyPausesAndALaterStepRetriesIt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.Ended != DrainStoppedCap {
+			if res.Ended != TerminalCap {
 				t.Fatalf("the lane lands on the retry: %+v\n%s", res, strings.Join(w.lines, "\n"))
 			}
 			if got := lanesDone(t, w.repo); len(got) != 1 {
@@ -404,12 +405,12 @@ func TestALandingWaitingForItsReceiptRunsThePreflightOnce(t *testing.T) {
 	w := newTerminalWorld(t)
 	w.needsPreflight = true
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Ended != DrainStoppedCap || len(w.preflights) != 1 || w.preflights[0] == "" || w.preflights[0] == w.worktree {
+	if res.Ended != TerminalCap || len(w.preflights) != 1 || w.preflights[0] == "" || w.preflights[0] == w.worktree {
 		t.Fatalf("the preflight ran once, in the drive's own checkout: %+v %q", res, w.preflights)
 	}
 	if len(lanesDone(t, w.repo)) != 1 {
@@ -518,7 +519,7 @@ func TestALaneThatDoesNotMoveHasADeadline(t *testing.T) {
 		}
 	}
 	o := w.options(t)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	sleep := o.Sleep
 	o.Sleep = func(ctx context.Context, d time.Duration) {
 		if len(w.sleeps) > 100 {

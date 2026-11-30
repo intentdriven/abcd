@@ -28,13 +28,14 @@ type SessionState struct {
 	// State is working, waiting or stopped, as the last verdict left it.
 	State string `json:"state,omitempty"`
 	// NextLook is the qualifying wake's next fire time while waiting.
-	NextLook time.Time `json:"next_look,omitempty"`
+	NextLook time.Time `json:"next_look,omitzero"`
 	// Fingerprint is the owed set's at the last check (Owed.Fingerprint).
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// QuestionHash is the last prose question blocked, hashed.
 	QuestionHash string `json:"question_hash,omitempty"`
-	// Blocks is the count of consecutive blocks, which stop_hook_active alone
-	// drives (dcn-2610181003484631).
+	// Blocks is the count of consecutive blocks, which stop_hook_active
+	// drives (dcn-2610181003484631), but for a restart at one once the owed
+	// set moves after a stop the cap let go (iss-2611291415429473).
 	Blocks int `json:"blocks"`
 	// Wakes is how many times in a row a wake released an unchanged set of
 	// capped items, and WakeFingerprint those items' fingerprint
@@ -54,7 +55,7 @@ type SessionState struct {
 	// keep a hung run counted. A value later than now, the clock having
 	// stepped back, is moved to now, the earlier of the two
 	// (TestLiveWorkClockSteppedBack).
-	WaitingSince time.Time `json:"waiting_since,omitempty"`
+	WaitingSince time.Time `json:"waiting_since,omitzero"`
 	// ChecklistBlocked is the behind set (Behind.Fingerprint) a stop was
 	// last blocked on while away, so a set blocks once per consecutive run of
 	// stops on it; "" once the
@@ -65,6 +66,20 @@ type SessionState struct {
 	// takes it into the session's context.
 	ChecklistNoted string `json:"checklist_noted,omitempty"`
 	ChecklistNote  string `json:"checklist_note,omitempty"`
+	// PersonPromptAt is when the person last typed a prompt in this session
+	// while the away record held (NotePrompt), zero before one; for
+	// ConversationWindow after it, under the record it was typed under, the
+	// session reads as present (iss-2611260602137306, Conversing).
+	PersonPromptAt time.Time `json:"person_prompt_at,omitzero"`
+	// CronPrompts are the hashed prompts of the session's wakes the stop
+	// checks have seen, present or away (KeepWakes), newest last and at most
+	// maxCronPrompts, so the prompt hook can tell a wake firing from the
+	// person typing.
+	CronPrompts []string `json:"cron_prompts,omitempty"`
+	// CronPromptsUnmatched marks a session whose last stop listed wakes
+	// that cannot all be told from the person typing (more than CronPrompts
+	// keeps, or a slash command): no prompt opens its window while it holds.
+	CronPromptsUnmatched bool `json:"cron_prompts_unmatched,omitempty"`
 }
 
 // sessionStatePath is the session's state file below the working copy at

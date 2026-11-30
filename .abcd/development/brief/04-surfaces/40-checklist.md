@@ -1,14 +1,18 @@
 # `/abcd:checklist` — Keep the Working Copy's Checklist on Disk
 
 `/abcd:checklist` keeps what a session in this working copy is doing on disk
-(itd-2610170638184486, spc-2610230805429429 steps 1 to 6): what it works on,
-what it waits on and what it has promised. A resumed or a fresh session in the
-same copy reads the same list, and every session start, a compaction's
-included, adds it back to the session's context. Two of the spec's steps have
-not run: the crash lab (step 7), so nothing here yet shows the list surviving a
-crash or a power cut, and the live capture in a real session (step 8), so the
-re-injection after a compaction is shown by the hook's tests, not yet in a live
-session.
+(itd-2610170638184486, spc-2610230805429429 steps 1 to 7 and 9): what it works
+on, what it waits on and what it has promised. A resumed or a fresh session in
+the same copy reads the same list, and every session start, a compaction's
+included, adds it back to the session's context. The list survives a killed
+writer: the crash lab's kill loop killed one at random points of its write
+1,000 times, 280 of them inside a write the secret scanner refused, and each
+time the reader got the list whole, no older than the last write the writer
+had finished, with no byte of the refused write anywhere in the tier ([the crash lab's study](../../research/notes/2026-11-25-checklist-crash-lab-study.md)).
+Two steps have not run and are owed in the remainder spec, spc-2611251849050328:
+the two hard power cuts, so nothing here shows the list surviving a power cut,
+and the live capture in a real session, so the re-injection after a compaction
+is shown by the hook's tests, not yet in a live session.
 It is an agent's verb, listed in the agents group, and every sub-verb runs in
 the process, touching no network.
 
@@ -30,9 +34,9 @@ the process, touching no network.
 | `render` | — | shipped |
 
 The bare verb lists every item and field and writes nothing. Adding an item
-mints a stable short id made from its title; setting changes an item's state;
-showing shows one item; rendering prints the list as one block of text,
-open items first.
+mints a stable short id made from its title; setting changes an item's state,
+its references or both; showing shows one item; rendering prints the list as
+one block of text, open items first.
 
 ## The file
 
@@ -42,6 +46,17 @@ most 200 characters, a state (working, waiting, done or dropped), what it waits
 on, when to look again, a promise, the references it is about, and an optional
 credential named by kind, scope and expiry only (brief invariant 24,
 [adr-2610222026265719](../../decisions/adrs/2610222026265719-a-session-s-checklist-names-a-credential.md)).
+
+The references are written by the verbs that add and change an item, once
+per reference: a branch as `branch:<name>`, a pull request as `pr:<number>`,
+a reservation by its record id, each checked by the schema's rule as the
+write validates the item, and a repeat kept once. Changing an item adds a
+reference after the ones it holds, or empties the list first so the new ones
+replace it; a change may name the state, the references or both, and one
+that names nothing to change is refused. The credential is schema-only: the
+reader validates it and the list shows it, but no verb writes it until the
+remainder spec's item kinds and blocker sweep give it a writer
+(spc-2611251849050328, dcn-2611281556487425).
 
 ## The write and the read
 
@@ -138,8 +153,8 @@ work as it reads owed work: each branch of the session's own, each live
 reservation under this working copy's key that no other live session's run
 holds, and, while the person is away and the forge is read, each own
 branch's open pull request, which an item may name in place of its branch.
-An item names work in its owner_refs; a branch whose head was committed after
-the list's updated_at has moved.
+An item names work in its owner_refs, which the verbs write; a branch whose
+head was committed after the list's updated_at has moved.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already
@@ -192,6 +207,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--next-look` | string |
+| `--owner-ref` | stringArray |
 | `--promise` | string |
 | `--waits-on` | string |
 
@@ -207,6 +223,8 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--clear-owner-refs` | bool |
+| `--owner-ref` | stringArray |
 | `--state` | string |
 
 ### `abcd checklist show`

@@ -1,7 +1,7 @@
 ---
 name: history
 description: "Keep session transcripts in the user-level store and read them back: Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb."
-argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | reconstruct <session-id>"
+argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | resweep [--dry-run | --apply] | reconstruct <session-id>"
 block: agents
 user-invocable: false
 ---
@@ -223,7 +223,12 @@ at all, so an empty sub-agent corpus is the host and not the sessions. It
 carries a second note when transcripts, a session's or a sub-agent's, were
 read but could not be staged, with how many, when, and the last one's reason:
 those transcripts are not in the store, and the hook that lost them exited 0,
-so this note is the only place the loss shows. Under `--json` both notes go to
+so this note is the only place the loss shows. It carries a third note when a
+sub-agent's stop kept a line: how many were ever kept, and the newest fifty,
+newest first, each with its time, the sub-agent's type and id, and what it
+skipped (the conventions file, the rules command, or both), that it could not be
+judged and why, or that its start hook failed, with what the guard did about its
+writes. Under `--json` the notes go to
 stderr, beside the array, so read stderr as well. Tell the user how many were lost and why. An entry
 past the seven-day limit renders as OVERDUE; a quarantined transcript is listed
 in its own block, and is not awaiting anything — nothing will retry it.
@@ -393,6 +398,42 @@ answers, the record gains its agent type, spawn depth, spawning tool call and
 parent agent, and where it does not, the record says its lineage is unknown
 rather than looking like a main-thread record.
 
+## Resweep
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" history resweep --dry-run --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" history resweep --apply
+```
+
+Re-mask the home path in local records written before the current masking,
+the way the redacting writers mask it today: the home in every spelling they
+read (as the environment writes it, cleaned, through a symlink, in either
+Unicode normal form, and JSON-escaped) becomes `~`, and a `/Users/<name>` or
+`/home/<name>` folder for the account becomes `/Users/[redacted-user]`. It
+reads the stores whose writers mask the home at write time and that hold no
+digest of their own bytes: the transcript records in
+`~/.abcd.noindex/transcripts/`, any left at the earlier
+`~/.abcd.noindex/history/<root-sha>/transcripts/`, and this checkout's
+`.abcd/.work.local/transcripts/` when the checkout is declared in
+`~/.abcd.noindex/local-transcript-roots`, the declaration the store itself
+reads; the findings list in
+`~/.abcd.noindex/findings/`; the private idea verdicts in
+`~/.abcd.noindex/ideas/`; and the memory notes in
+`~/.abcd.noindex/memory.json`. Raw staging, the worktree notes archive (each
+file's digest is in its manifest), the launch ledger (its writer keeps the
+repository's path whole) and every committed record are left alone.
+
+**It is a practice run by default and with `--dry-run`**: it lists each file it
+would rewrite with how many spans it would mask, and changes nothing. Run that
+first and show the person the list; `--apply` rewrites those files, each
+atomically and keeping its permissions, under the lock that store's own
+writer takes, and skips one that changed since it was read. A second `--apply` finds nothing. A file git tracks is listed and never
+rewritten. A symlink, a store
+reached through one included, is listed and never followed; a file that is not
+text (not UTF-8, or holding a NUL byte) is listed and left as it is. Files are
+named by their path inside the store and the home as `~`, so the output can be
+pasted anywhere.
+
 ## Reconstruct
 
 ```bash
@@ -460,31 +501,57 @@ declares last reported it, once it is ready: run that path in place of the
 plugin-root binary, and the plugin-root binary while it prints nothing.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain history` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain history` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
 - `abcd history [flags]`
   - An example call is `abcd history`.
+  - What usually follows:
+    - `abcd history drain`, to redact and store every transcript staged for this repository.
+    - `abcd history list`, to list the stored transcripts.
 - `abcd history capture [<transcript-file> | - | --session <id> --all <path>...] [flags]`
   - An example call is `abcd history capture 0123abcd-session.jsonl`.
+  - What usually follows:
+    - `abcd history list`, to see the stored transcript among the others.
 - `abcd history discard <staged-filename> --yes [flags]`
   - An example call is `abcd history discard 0123abcd-session.raw --yes`.
+  - What usually follows:
+    - `abcd history staged`, to see the transcripts still staged.
 - `abcd history drain [flags]`
   - An example call is `abcd history drain`.
+  - What usually follows:
+    - `abcd history list`, to see the transcripts it stored.
 - `abcd history ingest [<path>...] [flags]`
   - An example call is `abcd history ingest --into .`.
+  - What usually follows:
+    - `abcd history list`, to see the transcripts it stored.
 - `abcd history list [flags]`
   - An example call is `abcd history list`.
+  - What usually follows:
+    - `abcd history show <session-id>`, to read one stored transcript.
 - `abcd history migrate [flags]`
   - An example call is `abcd history migrate`.
+  - What usually follows:
+    - `abcd history list`, to see the repaired records.
 - `abcd history reconstruct <session-id> [flags]`
   - An example call is `abcd history reconstruct 0123abcd-session`.
+  - Nothing usually follows: the artefact and its telemetry are written for reading; nothing usually follows.
+- `abcd history resweep [--dry-run | --apply] [flags]`
+  - An example call is `abcd history resweep --dry-run`.
+  - What usually follows:
+    - `abcd history resweep --apply`, after a practice run the person has seen, to rewrite what it listed.
 - `abcd history separation [flags]`
   - An example call is `abcd history separation`.
+  - Nothing usually follows: the report answers the question asked; nothing usually follows.
 - `abcd history show <session-id-or-filename> [flags]`
   - An example call is `abcd history show 0123abcd-session`.
+  - What usually follows:
+    - `abcd history reconstruct <session-id>`, to render the session with its sub-agents as one artefact.
 - `abcd history staged [flags]`
   - An example call is `abcd history staged`.
+  - What usually follows:
+    - `abcd history drain`, to redact and store what is staged.
+    - `abcd history discard <staged-filename> --yes`, only when the person says yes, to delete a staged transcript for good.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

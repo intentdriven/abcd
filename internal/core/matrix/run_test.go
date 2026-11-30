@@ -51,7 +51,7 @@ var (
 
 // fixtureRoutes are goodDeclaration's runner routes, by their cell's index in
 // inputs.
-var fixtureRoutes = map[int]string{1: "builder=runner:opencode@openrouter/vendor/model", 2: "reviewer=runner:opencode@local/qwen"}
+var fixtureRoutes = map[int]string{1: "builder=runner:opencode@openrouter/vendor/model", 2: "reviewer=runner:claude@local/qwen"}
 
 // remodel points cell i's declared route and its pin at model together, on the
 // route's provider, so the pin still agrees with its route.
@@ -78,7 +78,7 @@ func TestACellPinThatDisagreesWithItsRouteIsRefused(t *testing.T) {
 			in.Cells[0].Source, in.Cells[0].Model = SourceOpenRouter, "openrouter/vendor/model"
 			in.Cells[0].ProviderPin = &ProviderPin{Order: []string{"provider-a"}}
 		}, "the route is the host's"},
-		"another runner": {func(in *runInputs) { in.Cells[2].Runner = "claude" }, "names runner opencode"},
+		"another runner": {func(in *runInputs) { in.Cells[2].Runner = "opencode" }, "names runner claude"},
 		"a route naming no model": {func(in *runInputs) {
 			in.Declaration = []byte(strings.Replace(string(in.Declaration), fixtureRoutes[1], "builder=runner:claude", 1))
 			in.Cells[1].Runner, in.Cells[1].Source, in.Cells[1].Model, in.Cells[1].ProviderPin = "claude", SourceHost, "", nil
@@ -116,7 +116,7 @@ func inputs(t *testing.T) runInputs {
 			{Cell: "or-cheap", Role: RoleBuilder, Source: SourceOpenRouter, Runner: "opencode", Model: "openrouter/vendor/model",
 				HarnessVersion: "1.2.3", HarnessDefault: []string{"top_p"},
 				ProviderPin: &ProviderPin{Order: []string{"provider-a"}, AllowFallbacks: false}},
-			{Cell: "local-rev", Role: RoleReviewer, Source: SourceLocal, Runner: "opencode", Model: "local/qwen", HarnessVersion: "1.2.3",
+			{Cell: "local-rev", Role: RoleReviewer, Source: SourceLocal, Runner: "claude", Model: "local/qwen", HarnessVersion: "1.2.3",
 				LocalPin: &LocalPin{Runtime: "llama-server", RuntimeVersion: "b6000", WeightsSHA256: hex64("7"), Quantisation: "Q4_K_M"}},
 		},
 	}
@@ -326,7 +326,7 @@ func TestARunWithNoLocalCellNeedsNoLoadCap(t *testing.T) {
 	in := inputs(t)
 	in.Declaration = []byte(strings.Replace(string(noLoadCap()), `,
   "reviewers": [
-    {"id": "local-rev", "route": "reviewer=runner:opencode@local/qwen"}
+    {"id": "local-rev", "route": "reviewer=runner:claude@local/qwen"}
   ]`, "", 1))
 	in.Cells = in.Cells[:2]
 	rec, err := newRunRecord(in)
@@ -377,7 +377,7 @@ func TestTheLargestRunRecordFitsTheLabsReadBound(t *testing.T) {
     {"id": "or-cheap", "route": "builder=runner:opencode@openrouter/vendor/model", "settings": {"temperature": 0.6}}`, strings.Join(cells, ",\n"), 1)
 		doc = strings.Replace(doc, `,
   "reviewers": [
-    {"id": "local-rev", "route": "reviewer=runner:opencode@local/qwen"}
+    {"id": "local-rev", "route": "reviewer=runner:claude@local/qwen"}
   ]`, "", 1)
 		return doc, pins
 	}
@@ -898,5 +898,57 @@ func TestTheScreenPassesTheNumberAHomeIsNamedBy(t *testing.T) {
 	data := []byte("# item-1000\n\nThe review drew 1000 copies.\n")
 	if err := screen(r.Root(), []screened{{lab.StateFile{Rel: "run/review/item-1000.md", Data: data}, data}}); err != nil {
 		t.Errorf("the screen under HOME=%s refused the number it is named by: %v", home, err)
+	}
+}
+
+// A run pins its matcher and its proposer as it pins every cell, each in the
+// role it was declared in (spec step 9), and a run recorded before either
+// field existed still reads and reports.
+func TestARunPinsItsMatcherAndProposerInTheirRoles(t *testing.T) {
+	in := inputs(t)
+	in.Declaration = []byte(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/judge"},
+  "proposer": {"id": "propose-local", "route": "proposer=runner:claude@local/judge"}`))
+	if _, err := newRunRecord(in); err == nil || !strings.Contains(err.Error(), "names 5") {
+		t.Fatalf("a run pinning neither judge = %v; want it refused for a cell with no pin", err)
+	}
+	in.Cells = append(in.Cells,
+		CellPin{Cell: "match-or", Role: RoleMatcher, Source: SourceOpenRouter, Runner: "claude", Model: "openrouter/vendor/judge",
+			HarnessVersion: "1.2.3", ProviderPin: &ProviderPin{Order: []string{"provider-a"}}},
+		CellPin{Cell: "propose-local", Role: RoleProposer, Source: SourceLocal, Runner: "claude", Model: "local/judge", HarnessVersion: "1.2.3",
+			LocalPin: &LocalPin{Runtime: "llama-server", RuntimeVersion: "b6000", WeightsSHA256: hex64("8"), Quantisation: "Q4_K_M"}})
+	rec, err := newRunRecord(in)
+	if err != nil {
+		t.Fatalf("newRunRecord: %v", err)
+	}
+	roles := map[string]Role{}
+	for _, p := range rec.Cells {
+		roles[p.Cell] = p.Role
+	}
+	if roles["match-or"] != RoleMatcher || roles["propose-local"] != RoleProposer {
+		t.Fatalf("pins = %+v; want the matcher and the proposer in their roles", rec.Cells)
+	}
+	swapped := in
+	swapped.Cells = append([]CellPin(nil), in.Cells...)
+	swapped.Cells[3].Role = RoleReviewer
+	if _, err := newRunRecord(swapped); err == nil || !strings.Contains(err.Error(), "declared a matcher") {
+		t.Fatalf("a matcher pinned a reviewer = %v; want it refused", err)
+	}
+
+	// A run of the declaration as it was written before reads back and
+	// reports, its check waiting for its verdicts.
+	r, _, m, old, _ := checkLab(t)
+	js, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(js), "matcher") || strings.Contains(string(js), "proposer") {
+		t.Fatalf("a run with no judge declared records one: %s", js)
+	}
+	rep, err := BuildReport(r.Root(), m.ID, old.RunID)
+	if err != nil {
+		t.Fatalf("BuildReport: %v", err)
+	}
+	if len(rep.Check) != 1 || rep.Check[0].Table != nil {
+		t.Fatalf("check = %+v; want the check's row, its table not yet built", rep.Check)
 	}
 }

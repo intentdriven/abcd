@@ -12,4 +12,4 @@ found_at: "internal/core/guard"
 remedy: "Bound the writes of a script an approved line runs with the OS sandbox for launched agents, and keep the approver's help saying it reads the line, not the script's writes."
 ---
 
-The headless approver reads the command line it is asked about, not the writes of a script that line runs: a script the approver lets run is read for the registry's hazards only, so a file the script writes, a protected one included, is not checked by the approver. The OS sandbox for launched agents, spc-2610161751056096, is the change that bounds those writes. <!-- record-lint: forward-looking -->
+The headless approver reads the command line it is asked about, not the writes of a script that line runs: a script the approver lets run is read for the registry's hazards only, so a file the script writes, a protected one included, is not checked by the approver. The OS sandbox for launched agents, specified in the open spec spc-2610161751056096, is the change that bounds those writes.

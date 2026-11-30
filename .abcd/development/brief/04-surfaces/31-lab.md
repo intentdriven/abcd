@@ -30,6 +30,7 @@ the verb encodes is the discipline record
 | `matrix judge` | — | shipped |
 | `matrix report` | — | shipped |
 | `matrix rerun` | — | shipped |
+| `matrix launch` | — | shipped |
 
 ## A model matrix run
 
@@ -53,21 +54,27 @@ launch bundle's secret scan first, over its checked-out tree and the frozen
 commit's own message, author and committer, a hit refusing the cell. Each hand-off
 carries the brief the copy is made from, which names no task id, cell, route,
 model or path on this machine. A host cell's copy is the host's to make in its clone and hand back
-with a receipt and its transcript; a made code copy carries its hidden tests'
-result as the host ran them, and its trial says abcd neither placed nor ran
-them: it marks that result, the model served, the harness version and the
-times as the host's own word, and says it carries no call receipts. A writing
+with a receipt and its transcript. Where its task names hidden tests, the
+score is abcd's, not the host's word: abcd placed the tests outside every
+clone as the run started and runs them itself as it takes the copy back,
+refusing a score the host hands it. Otherwise a made code copy carries its
+hidden tests' result as the host ran them, and its trial says abcd neither
+placed nor ran them. Either way the trial marks the model served, the harness
+version and the times as the host's own word, and says it carries no call
+receipts. A writing
 copy's document is kept only once its trial passes the secret screen, so a
-hand-back the screen refuses can be made again. A runner cell's copy waits: abcd does not launch a runner in a clone yet,
-and the host never stands in for one, since its answer would measure the wrong
-model. A copy handed back is checked for compliance under one overall deadline
+hand-back the screen refuses can be made again. A runner cell's copy waits for
+its launch, and the cell's runner makes the copy in its clone from the same
+blind brief (dcn-2611251746554510); the host never stands in for its runner,
+since its answer would measure the wrong model. A copy handed back is checked for compliance under one overall deadline
 before its trial is written, a check copy's findings are recorded and its trial
 written before its clone is deleted, and every trial, review request and
 judging packet passes the secret screen. The report accounts for every copy
 handed off that holds no trial: one the host never handed back, one waiting for
-its runner, a refused cell's, and one the run's start never reached are each
-shown and kept out of every rate. A review or a judging is drawn once, so it
-waits until every copy of its task handed to the host is back. A code task's
+its runner, one launched and not yet written, a refused cell's, and one the
+run's start never reached are each shown and kept out of every rate. A review
+or a judging is drawn once, so it waits until every copy of its task handed to
+the host is back and every one launched is written. A code task's
 copies are then reviewed through blinded requests, each assembled from the
 frozen tree and the copy's clone read as data under an opaque label, whose
 answers are scored before they are recorded. A writing task's judging packet is
@@ -82,6 +89,167 @@ that differ only in the model they name are never matched as one finding. A
 check copy's own words are scrubbed before they are made one line, so a name
 broken across lines is withheld from them too.
 
+A runner cell's copies are launched in the foreground, at most as many at once
+as the run declares (spc-2610161949559050 step 11). Each
+copy's runner is started directly in its clone in the runners' cell mode, on
+the same blind brief a host cell's copy is made from, so within a task the
+cells differ only by model and harness. Nothing stands in for the runner: one
+that fails, refuses or answers unparsably is the cell's failure, never handed
+to the host, and a provider down before the copy began is tried again on the
+same pin and recorded as not started, never scored. Before its runner starts, a
+cell's route and pin are read again and held to the ones the person consented
+to, a provider-bound clone passes the secret scan again, and a metered copy
+waits while the spending cap's remainder, less what the copies in flight may
+spend, does not cover its declared cost. The remainder is reckoned from the
+run's records, so a copy an earlier launch made and left without a trial still
+counts, at its reported cost or else its declared one; a copy whose cost is
+neither stops every further metered launch. The brief and the copy's answer sit in
+a third store, outside the clone, the clone store and the lab's state, one
+folder per copy under its alias, and a copy whose transcript names another
+copy's folder there read outside its copy, by its absolute path or by a climb
+from the copy's own folder. A climb is read as the shell reads it, quoted
+parts and escaped characters literal, and a backtick that closes a code span
+ends the path it follows. A path pattern, as the shell expands it,
+that matches outside the copy is a read outside where no folder of the clone is
+deep enough for its climb to stay inside it, or where it names another copy's
+folder as written; otherwise it leaves the copy unexamined, since the scan
+cannot tell the folder the pattern ran in, so an honest copy that listed a
+parent folder of its clone is set apart from the rates, never counted as
+blinded, with one that read its sibling. A folder the check cannot list is not
+one that holds nothing: a pattern that meets one leaves the copy unexamined,
+short of the run's own folders for a copy its launch ran while it held them
+closed. A substitution or an extended pattern is judged by its literal prefix,
+kept where that matches nothing outside the copy and never kept where it does,
+and a chmod or chflags of a climb is judged by what the climb reaches, as any
+climb is, a climb that reaches outside the copy leaving it unexamined where
+the copy may have run in a folder of its clone. No transcript scan sees every
+read, and a bare climb that recurses (grep -r . ..) is kept by it: while a
+launch's copies run, the run's folders in the hand-off store and the clone
+store are closed to listing, their owner keeping only the right to pass
+through and make entries, so a copy that keeps their modes cannot find its
+siblings' folders by listing, though the same account can change them, and
+one that names a sibling's folder as written reads broken. Their modes are
+given back however the launch ends; a launch killed outright gives none back,
+and the next launch of the run, or a hand-back that finds no launch at work,
+gives them back before it reads anything. A host's copy runs whenever the host
+makes it, with the run's folders open unless a launch is at work.
+A pattern is matched when the copy is judged, so a sibling check copy's deleted
+clone is not seen; answers in the hand-off store are. A copy is launched once, and a run by one launch at
+a time, which holds the run's lock; a second is refused while it runs. Each
+runner is one process group, killed whole when the launch is stopped,
+terminated or hung up; a stop is the run's error, never the copy's score, and a
+copy it cut short is not launched again. A launch killed outright leaves no end
+to its copies' launches, and once its lock is free they read as interrupted, so
+no review or judging waits for them. A made copy passes the same compliance check and secret screen as a host
+copy's hand-back, its served side the runner's own receipt rather than the
+host's word. A made code copy whose task names hidden tests is scored by
+abcd's own run of them as its launch ends, and one whose run reaches no
+outcome waits to be handed back and run again; a made code copy of a task
+naming none waits for its hidden tests' result from the host. Runner
+launches are proven against a fake runner only so far, and the report says so
+among its limitations.
+
+A code task's repeats past the pilot are sized from the pilot
+(spc-2610161949559050 step 13, decision 8). Once every copy of the task handed
+off holds its trial, the hand-back or the launch that wrote the last of them
+sizes it: each builder cell is handed off the copies the power estimate asks of
+it, the most any pair it is in needs at that pair's pooled pass rate to detect
+the declared smallest difference, so the report's comparisons can be ranked.
+No cell is sized past the most the person consented to, and a metered cell is
+handed off only the copies the spending cap's remainder covers at its declared
+cost per copy, after what the run has spent and holds for copies in flight,
+the metered cells taking a copy each in turn so they stay level. Each cell
+held short says what held it. A sizing is recorded once, before its copies are
+handed off, so one cut short hands off the rest when asked again and never
+sizes twice; every launch asks again, with nothing to launch too, and a sizing
+recorded before is resumed ahead of any fresh one, so the remainder it holds
+is not handed out twice. A sizing reads the trials again before it lets go and
+sizes a pilot that ended meanwhile. A task that declares no smallest
+difference, or whose review was drawn from the pilot already, stays at the
+pilot, and a review is not drawn while a sizing hands copies off.
+
+Reviewer recall is measured on seeded-defect copies too (spc-2610161949559050
+step 13, acceptance criterion 14). Where abcd placed a code task's hidden
+tests, its review draw cuts back one file of each passing copy's change, in a
+fresh export of the copy and never in its clone, and runs the hidden tests on
+that tree: a cut they fail is a defect proved by construction, and the tree
+goes to the reviewers under a label of its own, keeping its source copy's key,
+so the report's `recall_seeded` has a denominator whose truth is known. A copy
+whose score is the host's report, or that changed fewer than two files a
+review reads, is not seeded, and says why; each seed is recorded as it is
+proved, so a draw cut short resumes from them, and a report with no seeded
+copy says recall on seeded defects was not measured.
+
+A run's runner judge cells are answered by a launch of the whole run, once its
+copies are launched (dcn-2611282336456355).
+A runner reviewer answers each request of a drawn review, a runner matcher a
+check's matcher request, and a runner proposer a check's packet once the
+person's verdicts are locked, each in the runners' cell mode, one at a time.
+Each is handed its request alone, in a folder of its own in the hand-off store
+it may read, with only its answer to write, refused the checkout, the clone
+store, the lab's state, every copy's hand-off folder and every other run's
+folder of the hand-off store, so the record mapping a label to its builder is
+out of its reach; a judge's folder a killed launch left behind is deleted by
+the run's next launch. So a judge cell runs only on a runner whose tool grants abcd can
+rely on, the claude runner today: a reviewer, matcher or proposer declared on
+any other runner is refused when the declaration is read, naming the cell and
+its runner, before anything is planned, spent or launched, while a builder cell
+runs on any runner. Claude holds no provider or local pin, and a matrix cell on
+OpenRouter or a local model must hold one, so a runner judge names another
+provider the person's configuration lists, its model unpinned, and one on
+OpenRouter, a local model or a pinned one is refused as the declaration's
+routes are read, naming the cell (dcn-2611290148091216). That provider is only
+the label the plan files the judge's source and cost under: the claude runner
+hands its CLI the model's name alone, so the judge is served by whatever the
+claude CLI's own login serves under that name. Its answer is untrusted: it is held to the shape the request
+asks for by the parser a host judge's answer passes, as the runner's validator,
+and again before it is recorded, and it then moves the judging on from
+`awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands
+in for it: one whose runner fails, refuses or answers what does not validate
+is recorded failed with why, as is one whose answer the secret screen refuses,
+never asked again and never handed to the host (where the screen refuses the
+reason its runner's words make, the failure is recorded under a reason that
+carries none of them, its spend kept),
+and the judging says why it stops there. A metered judge is held to the
+spending cap's remainder at its declared cost per answer, and every judge
+answer recorded counts in the remainder a launch and a sizing reckon; one whose
+brief the screen refused was never sent, and counts as spending nothing. The
+plan counts a reviewer at an answer for each copy a code task's review can ask
+about: every builder's copies at the most, and a seeded copy of each.
+
+A scored copy's clone is bundled and then deleted once nothing reads it again,
+as a check copy's clone is deleted once its findings are recorded: a writing
+copy's once it is scored, a code copy's once its task's review is drawn, the
+draw being the last read of it (or once scored where the run pins no reviewer
+cell). The bundle is the copy's tree read as an export reads it, through a
+contained root with no link followed and no `.git`, as a gzipped tar in the
+run's own folder of the clone store, recorded in the run's state by its digest;
+a code copy is bundled only while its clone is still the tree its trial
+scored. The deletion is bounded as a leftover clone's is: only the clone at the
+alias the run records, under the run's own folder of the clone store, which
+must be a real directory, for a run keyed on its lab's root commit, a link
+there removed as the link it is and never followed. A copy not yet scored keeps
+its clone, and one that cannot be bundled whole is kept and says why. The
+hand-back, the review draw and every launch sweep the run after their own step.
+
+A launch serves its local cells from one local inference server at a time
+(spc-2610161949559050 step 12). A local cell's copies are made together, after
+every other cell's, beside its one server; another local cell's copies wait
+until those have ended and the server has stopped, and only then is the next
+cell's started. The command that serves a model is named by the person alone,
+in their own machine's configuration, by the model's route; a run's
+declaration or a repository that names one is refused. A model the person
+names no command for is served by whatever they run, and its cell still holds
+the turn, so the cells load one local model at a time either way. No server
+starts in a run that recorded no load cap the person consented to, or whose
+cap is not below the cores of the machine it launches on, and the server finds
+that cap in its environment to hold its threads to. A server is not started
+where something already answers at its address, and its cell's copies start
+only once it answers there; one that ends first, or never answers, is the
+run's error and never a copy's failure. The server runs as one process group
+of its own, stopped whole when its cell's last copy ends and however the launch
+ends, a launch killed outright included, and never by a pattern.
+
 A recorded run's report is read from its records in the lab and writes nothing
 (spc-2610161949559050 step 8). A code task gives each builder's pass rate on
 its hidden tests with a 95% interval and its pass^k, what the reviewers caught
@@ -91,7 +259,8 @@ gates; a copy that never started, or one the compliance check set apart, is
 counted apart and in no rate. A pass rate resting on hidden tests' results the
 host reported counts them, a limitation names their copies, and every
 comparison on them says so, so no ranking on the host's word is shown
-unqualified. Each pair of builders is ranked only at the
+unqualified; a result abcd placed and ran is counted as abcd's and takes no
+such qualifier. Each pair of builders is ranked only at the
 repeats its power estimate asks for, from the smallest difference in pass rate
 the declaration names; otherwise the comparison states the smallest difference
 it could have detected and is not ranked. A written doc gives each model's
@@ -103,6 +272,64 @@ copy's length; below three judges it gives each judge's ranking and the
 good-enough counts only. Guests and the host's own self-blinded rankings are
 reported apart. Every report lists the run's limitations and the improvements
 it suggests for the next run.
+
+A check task is judged in two phases (spc-2610161949559050 step 9). The run
+first joins its copies' findings by their exact keys; a copy the compliance
+check set apart, or one never started, is in no comparison. Where the
+declaration names a matcher cell, the findings no key joins go to it alone, each
+under an opaque id with nothing of the copy, cell or model that raised it, and
+its answer is read as untrusted input, refused whole when any part of it fails;
+with no matcher those findings stay rows of their own and its agreement is not
+estimable. The person then judges each distinct finding alone, shuffled, under
+a code, with no model named and no verdict proposed, and their verdicts lock
+once. Only then is the second phase shown: each finding a row and each model a
+column, the verdict the proposer cell proposes where one is declared, each
+model's precision, unique valid findings, recall and overlap, and the matcher's
+agreement on a sample of its pairs the person labels, reported from ten
+labelled pairs up. The matcher and the proposer are cells the person declares,
+on their own routes and never on a builder's route or model, and each is
+optional: nothing is chosen for the person. The model is compared by its name
+with what carriers add to one model set aside: the provider prefix, a known
+carrier's dotted region and vendor (`us.anthropic.`) and, behind it, the
+carrier's revision tail (`-v1:0`), a routing variant such as `:free` or
+`:latest`, a context suffix such as `[1m]`, a date or `@` stamp, a trailing
+`-latest`, case, spaces, and a dot or a dash between version digits.
+A size or quantisation tag (`:7b`), a model's own dotted name (`aya.expanse`)
+and the version number itself still tell two models apart, a host builder is
+compared by the model its copies were served, and the plan's judges note asks the person to check the
+routes shown, since a name read this way can still miss one model sold under
+two names.
+One on a runner route is answered by its own runner when the run's launch
+asks it, and the host never answers for it: the plan's judges line says
+so, and until it answers the judging stops at that cell's stage saying so. Nothing of a check is filed or
+written where the release gates read. A code task may name its hidden tests, a
+folder outside the checkout, and the command that runs them; the printed plan
+shows both, the folder quoted and each word of the command quoted where it
+holds anything but plain printable text, with the line the person consents to:
+that abcd will run each copy's code with that command.
+
+The score of such a task is abcd's, not the host's word (spc-2610161949559050
+step 10). As the run starts, before any copy is handed off, the tests are read
+from their folder and placed outside every clone, under a name made from a
+digest, kept by content in the run's state. The folder is read only where it
+lies apart: one inside the checkout, any worktree of it or the clone store, or
+holding one of them, in any letter case, one reached through a link, and one
+holding anything but regular files are refused with nothing placed, and it is
+opened once and read through that opening, so it cannot be swapped between the
+check and the copy. A frozen commit that already holds a hidden test refuses
+its task's copies before they start. When a copy is handed back or its launch
+ends, abcd reads its tree before the compliance check and records that tree's
+digest in the trial; the tests then run in an export of that tree with the
+tests added, never in the clone, as one owned process group with an
+environment that carries no credential, ended whole at its deadline or at a
+stop abcd receives, and by its own leader once abcd is gone or the deadline
+is well past, so it never outlives abcd's stop (dcn-2611280309537858). The
+command's exit status gives passed or failed, a run abcd did not see end
+leaves the copy unexamined, never failed, and what the tests printed is kept
+with every place and credential withheld. The run is bounded in its
+environment, its working folder and its lifetime only, and is no sandbox: the
+copy's code runs as the person's account, which the plan tells them before
+they consent (dcn-2611251934117439).
 
 A model run is re-runnable, not reproducible. A re-run starts from a recorded
 run, named by its id in the lab or by a run's folder carried from elsewhere,
@@ -276,7 +503,7 @@ Flags: none.
 
 ### `abcd lab matrix`
 
-Sub-verbs: `abcd lab matrix copy`, `abcd lab matrix judge`, `abcd lab matrix report`, `abcd lab matrix rerun`, `abcd lab matrix review`.
+Sub-verbs: `abcd lab matrix copy`, `abcd lab matrix judge`, `abcd lab matrix launch`, `abcd lab matrix report`, `abcd lab matrix rerun`, `abcd lab matrix review`.
 
 | Flag | Type |
 |---|---|
@@ -303,7 +530,17 @@ Sub-verbs: none.
 | `--good` | string |
 | `--host` | string |
 | `--judges` | string |
+| `--labels` | string |
+| `--matcher` | string |
+| `--proposals` | string |
+| `--table` | bool |
 | `--verdicts` | string |
+
+### `abcd lab matrix launch`
+
+Sub-verbs: none.
+
+Flags: none.
 
 ### `abcd lab matrix report`
 

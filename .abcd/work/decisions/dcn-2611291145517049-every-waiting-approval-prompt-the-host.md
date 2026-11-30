@@ -1,0 +1,6 @@
+---
+id: dcn-2611291145517049
+slug: every-waiting-approval-prompt-the-host
+date: 2026-11-29
+---
+2026-11-29 — Every waiting approval prompt the host announces is recorded, even one from a session whose prompt abcd refused a moment before; this reverses dcn-2611291107520618, and the 10-second skip (PromptEchoWindow and echoesRefusal in internal/core/autonomy/prompts.go) is gone. Grounds: it was never shown that the host announces a prompt its PermissionRequest hook already answered, while the skip could hide a real one: a refused shell command, then a few seconds later the same session's next tool call meets an approval the hook does not answer (an Edit, or the host's own check on a removal), and that prompt would wait unlisted all night, the very case the list exists to show. An unproven duplicate does not justify losing a real prompt; a duplicate line is the safer error. To bring a narrower skip back once a duplicate is shown: capture a real payload pair showing the host's notice of a refused prompt, then skip only a waiting entry that matches that pair exactly (same session, the refused entry's tool named in the message, and a window measured from the captured pair), with a test that a different tool's prompt in the same window is still recorded.

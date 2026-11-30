@@ -90,16 +90,35 @@ type Input struct {
 	Version core.VersionInfo
 	// Merges is facilitator.mode as the merge gate resolves it
 	// (spc-2610161609350616): the default branch's committed configuration
-	// beside the machine layer. It is drawn just above the version line in both
-	// views and both forms; nil draws no line.
+	// beside the machine layer. It is drawn as the facilitator: line just above
+	// the version line in both views and both forms; nil draws no line.
 	Merges *Merges
+	// Drive is the drive's state as the front door read it from the stored value
+	// (spc-2611141617199772 step 5), nil where there is none to show.
+	Drive *Drive
 }
 
-// Merges is how a ready pull request merges: facilitator.mode and the layer
-// and origin that set it, or, when the mode could not be read, the refusal. It
-// is worded by outcome ("merges: once the technical facilitator approves"),
-// never as a bare mode, so it does not read as abcd mode's facilitator state,
-// which is whose answer the loop waits on.
+// Drive is a drive's state as the board draws it. The product thinker's view
+// draws its word and its until alone, as its first building line, in place of
+// "nothing right now" where nothing else is building, since that view carries
+// no record id and no command (spc-2610031844142274; dcn-2611280725169564). The
+// facilitator's view draws the whole line as its drive: row, the line the
+// drive's own terminal and `abcd implement status` print.
+type Drive struct {
+	// State is the word: working, waiting, stalled or stopped.
+	State string
+	// Until is the wait's named end as the front door words it ("14:00"), ""
+	// where the wait names none.
+	Until string
+	// Line is the whole line (loop.DriveLine).
+	Line string
+}
+
+// Merges is facilitator.mode and the layer and origin that set it, or, when the
+// mode could not be read, the refusal. It is drawn under its own label,
+// `facilitator:` (iss-2610262034286775), naming the mode, whose setting it is
+// and what becomes of a ready pull request, and never as a bare `mode`, which
+// is abcd mode's word for whose answer the loop waits on.
 type Merges struct {
 	Mode    string // human or auto
 	Layer   string // bundled, machine, repo, …
@@ -144,7 +163,7 @@ func Render(in Input, f Frame) []string {
 	}
 	if f.View != Facilitator {
 		if t := mergesText(in.Merges, f.View); t != "" {
-			l := "merges: " + t
+			l := facilitatorLabel + t
 			switch f.Form {
 			case Markdown:
 				out = append(out, "- "+l)
@@ -166,37 +185,49 @@ func Render(in Input, f Frame) []string {
 	return out
 }
 
-// mergesText says what the merge gate does in the mode it reads, and where
-// that was set, without its label: under human it merges once the technical
-// facilitator approves the head, under auto autonomously once a review pair has
-// passed the head (landing's mergeGate). The product view says the outcome and
-// the place, a line of its own above the version; the facilitator view adds
-// the key and the mode as configured, a labelled row after the status block. A
-// refused read says the mode is unreadable and carries the refusal; a refused
-// home names itself, not a file. The text is masked: an origin or a refusal
-// can carry what a configuration file wrote.
+// facilitatorLabel opens the line, with its own space: it is a column longer
+// than the other rows' labels.
+const facilitatorLabel = "facilitator: "
+
+// mergesText is the facilitator: line without its label: the mode, whose
+// setting it is in the ruling's words (the project enforces auto, prevents it,
+// or leaves it to each contributor, dcn-2611252132144530) and where it was
+// set, and what the merge gate does with a ready pull request in it
+// (landing's mergeGate): under human it merges once
+// the technical facilitator approves, under auto autonomously once a review
+// pair passes. The facilitator view says it of the head. A refused read says
+// the mode was not read and carries the refusal; a refused home names itself,
+// not a file. The text is masked: an origin or a refusal can carry what a
+// configuration file wrote.
 func mergesText(m *Merges, v View) string {
 	if m == nil {
 		return ""
 	}
 	if m.Refused != "" {
-		return termsafe.Sanitize("unreadable (" + m.Refused + ")")
+		return termsafe.Sanitize("not read (" + m.Refused + ")")
 	}
-	from, set := m.Origin, "set in "+m.Origin
+	whose := "the project prevents auto, set in " + m.Origin
 	switch {
-	case m.Layer == "bundled":
-		from, set = "the bundled default", "the bundled default"
+	case m.Layer == "repo" && m.Mode == "auto":
+		whose = "the project enforces it, set in " + m.Origin
+	case m.Layer == "repo":
+	case m.Layer == "home":
+		whose = "left to each contributor: HOME is not your account's own, so no setting of yours is read here"
 	case m.HomeRefused:
-		from, set = "a refused home", "the home directory was refused, so a machine-wide setting cannot be read"
+		whose = "left to each contributor: abcd could not read your own settings file safely"
+	case m.Layer == "machine":
+		whose = "left to each contributor: this computer's, set in " + m.Origin
+	default:
+		whose = "left to each contributor: not set, the bundled default"
 	}
-	outcome := "once the technical facilitator approves"
+	outcome := "merges once the technical facilitator approves"
 	if m.Mode == "auto" {
-		outcome = "autonomously, once a review pair passes"
+		outcome = "merges autonomously, once a review pair passes"
 	}
 	if v == Facilitator {
-		return termsafe.Sanitize(outcome + " the head (facilitator.mode " + m.Mode + ", from " + from + ")")
+		outcome += " the head"
 	}
-	return termsafe.Sanitize(outcome + " (" + set + ")")
+	return termsafe.Sanitize(m.Mode + " (" + whose + "): " + outcome)
 }
 
 // versionLine is the board's last line, the installed version as `abcd
@@ -304,7 +335,9 @@ func product(in Input, f Frame) []string {
 	}
 
 	var out []string
-	if len(building) == 0 {
+	if in.Drive != nil {
+		out = append(out, driveLine(in.Drive, f, sym))
+	} else if len(building) == 0 {
 		out = append(out, item(sgr(f, 32, sym.building+" building:")+" nothing right now"))
 	}
 	for _, t := range building {
@@ -335,8 +368,24 @@ type entry struct {
 }
 
 // labelWidth is the column a labelled row's value starts at, the full board's
-// own alignment ("work tiers: " is the longest label).
+// own alignment ("work tiers: " is the longest label it pads; the facilitator:
+// line, a column longer, carries its own space).
 const labelWidth = 12
+
+// driveLine is the product thinker's building line for the drive's state: the
+// word, and the until where the wait names one, masked, and nothing else of the
+// line, so no record id or command reaches this view.
+func driveLine(d *Drive, f Frame, sym symbols) string {
+	text := "drive " + termsafe.Sanitize(d.State)
+	if d.Until != "" {
+		text += " until " + termsafe.Sanitize(d.Until)
+	}
+	label := sym.building + " building:"
+	if f.Form == Markdown {
+		return "- " + label + " " + text
+	}
+	return sgr(f, 32, label) + " " + text
+}
 
 // facilitator is the full board below its label, in its own order: the
 // directory, each labelled row with its nested lines, then the status block,
@@ -354,6 +403,9 @@ func facilitator(in Input, f Frame) []string {
 		for _, it := range r.Items {
 			es = append(es, entry{2, termsafe.Sanitize(it)})
 		}
+	}
+	if in.Drive != nil {
+		es = append(es, entry{1, fmt.Sprintf("%-*s%s", labelWidth, "drive:", termsafe.Sanitize(in.Drive.Line))})
 	}
 	if b := in.Status; b != nil {
 		es = append(es, entry{1, fmt.Sprintf("%-*sNow %d · Next %d · Later %d", labelWidth, "status:", len(b.Now), len(b.Next), len(b.Later))})
@@ -376,7 +428,7 @@ func facilitator(in Input, f Frame) []string {
 		es = append(es, entry{2, fmt.Sprintf("Later: %d %s", len(b.Later), noun)})
 	}
 	if t := mergesText(in.Merges, f.View); t != "" {
-		es = append(es, entry{1, fmt.Sprintf("%-*s%s", labelWidth, "merges:", t)})
+		es = append(es, entry{1, facilitatorLabel + t})
 	}
 
 	var out []string

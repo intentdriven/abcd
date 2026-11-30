@@ -1,16 +1,80 @@
 package statusline
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/mode"
+	"github.com/intentdriven/abcd/internal/termsafe"
+	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
+var (
+	textwidthColumns = textwidth.Columns
+	termsafeHidden   = termsafe.IsHidden
+)
+
+// legacyTableJSON is a table that restores today's row: its order, its
+// separator, its keys, and a model with no detail stage. The tests of today's
+// elements run over it, so they hold the engine, not the bundled table, to
+// today's row (spc-2611281205023617 step 1: the engine and not the fixture
+// changed the row).
+const legacyTableJSON = `{
+  "schema_version": 1,
+  "separator": " · ",
+  "order": ["presence", "session", "repo", "branch", "merging", "model", "context", "five_hour", "seven_day", "intents", "issues"],
+  "elements": {
+    "presence": {"visible": true, "words": {}, "stages": []},
+    "session": {"visible": true, "words": {}, "stages": [], "drop": 1},
+    "repo": {"visible": true, "words": {}, "stages": [], "drop": 1},
+    "branch": {"visible": true, "words": {}, "stages": [], "drop": 1},
+    "merging": {"visible": true, "words": {}, "stages": [], "drop": 1},
+    "model": {"visible": true, "words": {"fast": "fast"}, "stages": [], "drop": 1},
+    "context": {"visible": true, "words": {"label": "ctx"}, "stages": [], "drop": 1},
+    "five_hour": {"visible": true, "words": {"label": "5h"}, "stages": [], "drop": 1},
+    "seven_day": {"visible": true, "words": {"label": "7d"}, "stages": [], "drop": 1},
+    "intents": {"visible": true, "words": {"label": "itd"}, "stages": [], "drop": 1},
+    "issues": {"visible": true, "words": {"label": "iss"}, "stages": [], "drop": 1}
+  },
+  "detail_order": ["lines_changed", "fast", "seven_day_reset", "lane_list", "pace", "effort", "five_hour_reset", "projection", "token_total"],
+  "thresholds": {"reviews_count": 5, "reviews_age_hours": 24, "key_budget_pct": 80, "context_pct": 80, "usage_pct": 90, "margin": 6, "label_cut": 24}
+}`
+
+// legacySeparator is today's separator, which the legacy table restores.
+const legacySeparator = " · "
+
+// legacyTable is today's row as a table.
+func legacyTable(t *testing.T) *Table {
+	t.Helper()
+	spec, err := parseTableSpec([]byte(legacyTableJSON), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := resolveBundled(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tab
+}
+
+// legacyOrder is today's element order.
+func legacyOrder(t *testing.T) []ElementKey { return legacyTable(t).Order }
+
+// approvedInput is fullInput over the bundled table: the row the person
+// approved, in the parts step 1 renders.
+func approvedInput(t *testing.T) Input {
+	t.Helper()
+	in := fullInput(t)
+	in.Table = nil
+	return in
+}
+
 // fullInput is the reference render input: the fixture payload, a repository,
-// the record's counts and the quiet badge state. Every render test starts from
-// it and removes exactly one thing, so a failure names what was removed.
+// the record's counts and the quiet badge state, over today's table. Every
+// render test of today's elements starts from it and removes exactly one
+// thing, so a failure names what was removed.
 func fullInput(t *testing.T) Input {
 	t.Helper()
 	p, err := ParsePayload([]byte(fullPayloadJSON))
@@ -23,18 +87,18 @@ func fullInput(t *testing.T) Input {
 		Payload: p,
 		Counts:  Counts{Intents: 12, Issues: 34},
 
-		AutonomousMerging: true,
+		Merging: Merging{State: MergingAuto, Whose: WhoseProject},
+		Table:   legacyTable(t),
 	}
 }
 
 // wantFullRow is ac-11: the nine elements in the order itd-200 fixes, with
-// the merging element after the branch (itd-2610150602547271), each separated
+// the merging element after the branch (itd-2611252117557299), each separated
 // the same way.
-const wantFullRow = "abcd-managed · abcd · main · autonomous merging · Opus · ctx 8% · 5h 24% · 7d 41% · itd 12 · iss 34"
+const wantFullRow = "abcd-managed · abcd · main · facilitator: auto (project) · Opus · ctx 8% · 5h 24% · 7d 41% · itd 12 · iss 34"
 
-// TestRenderFullRow is ac-11. Nine elements (the spec's "twelve" is a
-// miscount of its own list), in the order the intent's commitments fix, with
-// one separator between each pair.
+// TestRenderFullRow is ac-11 over today's table: a table that restores today's
+// order, separator and keys renders today's row (spc-2611281205023617 step 1).
 func TestRenderFullRow(t *testing.T) {
 	row := renderRow(fullInput(t), Defaults())
 
@@ -53,34 +117,33 @@ func TestRenderFullRow(t *testing.T) {
 			t.Fatalf("element %d is %q, want %q", i, row.Elements[i].Key, k)
 		}
 	}
-	if n := strings.Count(row.Plain(), Separator); n != len(wantKeys)-1 {
+	if n := strings.Count(row.Plain(), legacySeparator); n != len(wantKeys)-1 {
 		t.Fatalf("row carries %d separators, want %d", n, len(wantKeys)-1)
 	}
 }
 
-// TestRenderOrderIsFixed pins the order as a value, not as a property of one
-// fixture, so a reordering shows up here as well as in the row test.
+// TestRenderOrderIsFixed pins the bundled order as a value, not as a property
+// of one fixture: the approved parts chip, reviews, waiting, builds,
+// decisions, checkout, pr, prs, model, agents, context, usage, spend, with
+// each hidden element of decision 40 beside the part that replaces it.
 func TestRenderOrderIsFixed(t *testing.T) {
-	want := []ElementKey{
-		KeyPresence, KeyRepo, KeyBranch, KeyMerging, KeyModel,
-		KeyContext, KeyFiveHour, KeySevenDay, KeyIntents, KeyIssues,
-	}
-	got := Order()
+	want := approvedOrder
+	got := bundledOrder()
 	if len(got) != len(want) {
-		t.Fatalf("Order() has %d keys, want %d: %v", len(got), len(want), got)
+		t.Fatalf("bundledOrder() has %d keys, want %d: %v", len(got), len(want), got)
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Fatalf("Order()[%d] = %q, want %q", i, got[i], want[i])
+			t.Fatalf("bundledOrder()[%d] = %q, want %q", i, got[i], want[i])
 		}
 	}
 	if got[0] != KeyPresence {
 		t.Fatal("the badge is not element one")
 	}
-	// Order() hands back a copy; mutating it must not move the badge.
+	// bundledOrder() hands back a copy; mutating it must not move the badge.
 	got[0] = KeyIssues
-	if Order()[0] != KeyPresence {
-		t.Fatal("Order() returned the package's own slice")
+	if bundledOrder()[0] != KeyPresence {
+		t.Fatal("bundledOrder() returned the package's own slice")
 	}
 }
 
@@ -124,9 +187,9 @@ func TestRenderDropsAnAbsentPayloadField(t *testing.T) {
 // time. The badge is the exception and has its own test below.
 func TestRenderSwitchesEachElementOff(t *testing.T) {
 	full := renderRow(fullInput(t), Defaults())
-	for _, k := range Order() {
-		if k == KeyPresence {
-			continue
+	for _, k := range legacyOrder(t) {
+		if k == KeyPresence || k == KeySession {
+			continue // the badge has its own test; the fixture names no session
 		}
 		t.Run(string(k), func(t *testing.T) {
 			set := Defaults()
@@ -164,14 +227,14 @@ func TestRenderNeverSwitchesTheBadgeOff(t *testing.T) {
 // element off the row is the badge alone, and nothing else.
 func TestRenderEverySwitchOffStillLeadsWithTheBadge(t *testing.T) {
 	set := Defaults()
-	for _, k := range Order() {
+	for _, k := range bundledOrder() {
 		set.Elements[k] = false
 	}
 	row := renderRow(fullInput(t), set)
 	if len(row.Elements) != 1 || row.Elements[0].Key != KeyPresence {
 		t.Fatalf("row = %+v, want the badge alone", row.Elements)
 	}
-	if strings.Contains(row.Plain(), Separator) {
+	if strings.Contains(row.Plain(), legacySeparator) {
 		t.Fatalf("a one-element row carries a separator: %q", row.Plain())
 	}
 }
@@ -350,7 +413,7 @@ func TestRenderedBadgeCarriesItsColourPair(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"38;2;240;192;82",
+		"38;2;232;232;232",
 		"48;2;68;68;68",
 		reset,
 	} {
@@ -358,7 +421,7 @@ func TestRenderedBadgeCarriesItsColourPair(t *testing.T) {
 			t.Fatalf("badge.Rendered = %q, missing %q", badge.Rendered, want)
 		}
 	}
-	if fg != (RGB{0xf0, 0xc0, 0x52}) || bg != (RGB{0x44, 0x44, 0x44}) {
+	if fg != (RGB{0xe8, 0xe8, 0xe8}) || bg != (RGB{0x44, 0x44, 0x44}) {
 		t.Fatalf("the shipped default pair moved: %v on %v", fg, bg)
 	}
 	// A configured pair reaches the render.
@@ -407,39 +470,43 @@ func TestEveryPrefixOfTheRowBeginsWithTheBadge(t *testing.T) {
 		{name: "defaults", set: Defaults()},
 		{name: "counts off", set: withOff(KeyIntents, KeyIssues)},
 		{name: "repo and branch off", set: withOff(KeyRepo, KeyBranch)},
-		{name: "everything switchable off", set: withOff(Order()...)},
+		{name: "everything switchable off", set: withOff(bundledOrder()...)},
+		{name: "checkout and usage off", set: withOff(KeyCheckout, KeyUsage)},
 	}
+	inputs := map[string]func(*testing.T) Input{"today's table": fullInput, "the bundled table": approvedInput}
 	for _, st := range mode.States() {
 		for _, sc := range settings {
-			t.Run(string(st)+"/"+sc.name, func(t *testing.T) {
-				in := fullInput(t)
-				in.State = st
-				row := renderRow(in, sc.set)
+			for tn, input := range inputs {
+				t.Run(string(st)+"/"+sc.name+"/"+tn, func(t *testing.T) {
+					in := input(t)
+					in.State = st
+					row := renderRow(in, sc.set)
 
-				badge, ok := row.Element(KeyPresence)
-				if !ok {
-					t.Fatal("no badge element")
-				}
-				plain := row.Plain()
-				r := []rune(plain)
-				word := []rune(badge.Plain)
-				for n := 0; n <= len(r); n++ {
-					prefix := string(r[:n])
-					if n <= len(word) {
-						if !strings.HasPrefix(badge.Plain, prefix) {
-							t.Fatalf("the %d-rune prefix %q is not a prefix of the badge %q", n, prefix, badge.Plain)
+					badge, ok := row.Element(KeyPresence)
+					if !ok {
+						t.Fatal("no badge element")
+					}
+					plain := row.Plain()
+					r := []rune(plain)
+					word := []rune(badge.Plain)
+					for n := 0; n <= len(r); n++ {
+						prefix := string(r[:n])
+						if n <= len(word) {
+							if !strings.HasPrefix(badge.Plain, prefix) {
+								t.Fatalf("the %d-rune prefix %q is not a prefix of the badge %q", n, prefix, badge.Plain)
+							}
+							continue
 						}
-						continue
+						if !strings.HasPrefix(prefix, badge.Plain) {
+							t.Fatalf("the %d-rune prefix %q does not begin with the badge %q", n, prefix, badge.Plain)
+						}
 					}
-					if !strings.HasPrefix(prefix, badge.Plain) {
-						t.Fatalf("the %d-rune prefix %q does not begin with the badge %q", n, prefix, badge.Plain)
+					// The rendered form leads with the badge too, escapes included.
+					if !strings.HasPrefix(row.String(), badge.Rendered) {
+						t.Fatalf("the rendered row does not open with the badge: %q", row.String())
 					}
-				}
-				// The rendered form leads with the badge too, escapes included.
-				if !strings.HasPrefix(row.String(), badge.Rendered) {
-					t.Fatalf("the rendered row does not open with the badge: %q", row.String())
-				}
-			})
+				})
+			}
 		}
 	}
 }
@@ -577,7 +644,7 @@ func indexOf(row Row, k ElementKey) int {
 func assertOrdered(t *testing.T, row Row) {
 	t.Helper()
 	pos := map[ElementKey]int{}
-	for i, k := range Order() {
+	for i, k := range bundledOrder() {
 		pos[k] = i
 	}
 	last := -1
@@ -603,10 +670,14 @@ func assertNoPlaceholder(t *testing.T, row Row) {
 		}
 	}
 	plain := row.Plain()
-	if strings.Contains(plain, Separator+Separator) {
+	sep := row.sep
+	if sep == "" {
+		sep = Separator
+	}
+	if strings.Contains(plain, sep+sep) {
 		t.Fatalf("row carries a doubled separator: %q", plain)
 	}
-	if strings.HasPrefix(plain, Separator) || strings.HasSuffix(plain, Separator) {
+	if strings.HasPrefix(plain, sep) || strings.HasSuffix(plain, sep) {
 		t.Fatalf("row carries a dangling separator: %q", plain)
 	}
 	for _, bad := range []string{"-", "n/a", "?%", "%%"} {
@@ -667,17 +738,27 @@ func TestRenderShowsTheSessionNameAfterTheBadge(t *testing.T) {
 	in := fullInput(t)
 	in.Payload.SessionName = "Alice"
 	row := renderRow(in, Defaults())
-	want := "abcd-managed · Alice · abcd · main · autonomous merging · Opus · ctx 8% · 5h 24% · 7d 41% · itd 12 · iss 34"
+	want := "abcd-managed · Alice · abcd · main · facilitator: auto (project) · Opus · ctx 8% · 5h 24% · 7d 41% · itd 12 · iss 34"
 	if got := row.Plain(); got != want {
 		t.Fatalf("row.Plain() =\n  %q\nwant\n  %q", got, want)
 	}
 	if row.Elements[0].Key != KeyPresence || row.Elements[1].Key != KeySession {
 		t.Fatalf("elements begin %q, %q; want the badge, then the session name", row.Elements[0].Key, row.Elements[1].Key)
 	}
-	// Every switchable element off still shows the name: it is the
-	// session's, not one of the row's switches.
-	if got := renderRow(in, withOff(Order()...)).Plain(); got != "abcd-managed · Alice" {
-		t.Fatalf("everything switched off renders %q, want the badge and the name", got)
+	// Every other element off still shows the name. The name has a switch of
+	// its own since the bundled table hides it (decision 40), so a person's
+	// switch for it parses and is honoured.
+	var others []ElementKey
+	for _, k := range bundledOrder() {
+		if k != KeySession {
+			others = append(others, k)
+		}
+	}
+	if got := renderRow(in, withOff(others...)).Plain(); got != "abcd-managed · Alice" {
+		t.Fatalf("everything else switched off renders %q, want the badge and the name", got)
+	}
+	if got := renderRow(in, withOff(KeySession)); got.Plain() != wantFullRow {
+		t.Fatalf("the session switched off renders %q, want %q", got.Plain(), wantFullRow)
 	}
 	if got := renderRow(in, Settings{Disabled: true}); !got.Empty() {
 		t.Fatalf("a disabled row renders %+v", got)
@@ -686,4 +767,286 @@ func TestRenderShowsTheSessionNameAfterTheBadge(t *testing.T) {
 	if got := renderRow(in, Defaults()).Plain(); got != wantFullRow {
 		t.Fatalf("an absent name renders %q, want %q", got, wantFullRow)
 	}
+}
+
+// TestTheMergingElementNamesTheModeInEveryState pins the element's words: the
+// mode in both values and whose setting it is, the time a reading was made
+// where the default branch may have moved since, and `not read` with no mode
+// beside it, saying so where the computer's file could not be read. Unasked
+// draws nothing.
+func TestTheMergingElementNamesTheModeInEveryState(t *testing.T) {
+	for _, c := range []struct {
+		m    Merging
+		want string
+	}{
+		{Merging{State: MergingAuto, Whose: WhoseProject}, "facilitator: auto (project)"},
+		{Merging{State: MergingHuman, Whose: WhoseProject}, "facilitator: human (project)"},
+		{Merging{State: MergingHuman, Whose: WhoseComputer}, "facilitator: human (computer)"},
+		{Merging{State: MergingAuto, Whose: WhoseComputer}, "facilitator: auto (computer)"},
+		{Merging{State: MergingHuman, Whose: WhoseUnset}, "facilitator: human (not set)"},
+		{Merging{State: MergingHuman, Whose: WhoseNotYourHome}, "facilitator: human (not your home)"},
+		{Merging{State: MergingHuman, Whose: WhoseComputerUnread}, "facilitator: human (computer's file not read)"},
+		{Merging{State: MergingAuto, Whose: WhoseProject, Read: "14:02"}, "facilitator: auto (project, read 14:02)"},
+		{Merging{State: MergingHuman, Whose: WhoseComputer, Read: "2026-11-24 14:02"}, "facilitator: human (computer, read 2026-11-24 14:02)"},
+		{Merging{State: MergingUnknown}, "facilitator: not read"},
+		{Merging{State: MergingUnknown, Read: "14:02"}, "facilitator: not read"},
+		{Merging{State: MergingUnknown, Whose: WhoseComputerUnread}, "facilitator: not read (computer's file not read)"},
+		{Merging{State: MergingUnknown, Whose: WhoseComputerUnread, Read: "14:02"}, "facilitator: not read (computer's file not read)"},
+		{Merging{State: MergingUnknown, Whose: WhoseProject}, "facilitator: not read"},
+		{Merging{State: "\x1b[31mauto"}, "facilitator: not read"},
+		{Merging{}, ""},
+	} {
+		in := fullInput(t)
+		in.Merging = c.m
+		el, ok := renderRow(in, Defaults()).Element(KeyMerging)
+		if got := el.Plain; got != c.want || ok != (c.want != "") {
+			t.Errorf("%+v renders %q (drawn %t), want %q", c.m, got, ok, c.want)
+		}
+	}
+}
+
+// --- the approved row (spc-2611281205023617 step 1; criteria 10, 20, 24) ---
+
+// sgrDim opens the de-emphasised colour, #737880.
+const sgrDim = "\x1b[38;2;115;120;128m"
+
+// wantApprovedPlain is the bundled row over the reference fixtures: the chip
+// in today's badge word (until step 2), the checkout, the model with its
+// effort, and the context and the two windows as today's percentages under
+// `ctx` and `use` (until step 5), one space between parts; no session name,
+// `facilitator:` element or record count.
+const wantApprovedPlain = "abcd-managed abcd:main Opus[high] ctx 8% use 24%/41%"
+
+// TestTheApprovedGoldenRow is the full-width golden row: the row the person
+// approved, in the parts this step renders.
+func TestTheApprovedGoldenRow(t *testing.T) {
+	in := approvedInput(t)
+	in.Payload.SessionName = "Alice"
+	for _, theme := range []string{ThemeDark, ThemeLight} {
+		set := Defaults()
+		set.Theme = theme
+		row := renderRow(in, set)
+		if got := row.Plain(); got != wantApprovedPlain {
+			t.Fatalf("%s: Plain =\n  %q\nwant\n  %q", theme, got, wantApprovedPlain)
+		}
+		want := "\x1b[38;2;232;232;232;48;2;68;68;68m abcd-managed \x1b[39;49m" +
+			" " + sgrDim + "abcd:main\x1b[39m" +
+			" Opus" + sgrDim + "[high]\x1b[39m" +
+			" ctx 8% use 24%/41%"
+		if got := row.String(); got != want {
+			t.Fatalf("%s: String =\n  %q\nwant\n  %q", theme, got, want)
+		}
+		// The chip's word stands two cells from the next part: its own fill
+		// cell and the separator.
+		if !strings.HasPrefix(stripANSI(row.String()), " abcd-managed  abcd:main ") {
+			t.Fatalf("%s: the chip is not two cells from the checkout: %q", theme, stripANSI(row.String()))
+		}
+		var keys []ElementKey
+		for _, el := range row.Elements {
+			keys = append(keys, el.Key)
+		}
+		if want := []ElementKey{KeyPresence, KeyCheckout, KeyModel, KeyContext, KeyUsage}; !equalKeys(keys, want) {
+			t.Fatalf("%s: keys = %v, want %v", theme, keys, want)
+		}
+	}
+	// Fast mode adds its word before the effort's bracket.
+	in.Payload.Fast = true
+	if got := renderRow(in, Defaults()).Plain(); !strings.Contains(got, " Opus fast[high] ") {
+		t.Fatalf("fast mode: Plain = %q, want Opus fast[high]", got)
+	}
+	// An absent effort drops its bracket alone.
+	in.Payload.Fast, in.Payload.Effort = false, ""
+	if got := renderRow(in, Defaults()).Plain(); !strings.Contains(got, " Opus ctx ") {
+		t.Fatalf("no effort: Plain = %q, want the model alone", got)
+	}
+}
+
+// TestTodaysTableRendersTodaysRowByteForByte: a table that restores today's
+// order, separator and keys renders today's row, colours and all, so the
+// engine and not the fixture changed the row.
+func TestTodaysTableRendersTodaysRowByteForByte(t *testing.T) {
+	set := Defaults()
+	set.Presence = Pair{Foreground: "#f0c052", Background: "#444444"} // today's default
+	row := renderRow(fullInput(t), set)
+	want := "\x1b[38;2;240;192;82;48;2;68;68;68m abcd-managed \x1b[39;49m · abcd · main · facilitator: auto (project) · Opus · ctx 8% · 5h 24% · 7d 41% · itd 12 · iss 34"
+	if got := row.String(); got != want {
+		t.Fatalf("String =\n  %q\nwant\n  %q", got, want)
+	}
+	if got := row.Plain(); got != wantFullRow {
+		t.Fatalf("Plain = %q, want %q", got, wantFullRow)
+	}
+}
+
+// TestEachHiddenElementShowsFromALayer: with visible: true in the machine's or
+// the repository's config.json, each element decision 40 hides renders again,
+// in its place in the order.
+func TestEachHiddenElementShowsFromALayer(t *testing.T) {
+	wants := map[ElementKey]string{
+		KeySession: "Alice", KeyRepo: "abcd", KeyBranch: "main", KeyMerging: "facilitator: auto (project)",
+		KeyFiveHour: "5h 24%", KeySevenDay: "7d 41%", KeyIntents: "itd 12", KeyIssues: "iss 34",
+	}
+	for _, k := range hiddenByDecision40 {
+		for _, layer := range []string{"machine", "repo"} {
+			doc := elementsDoc(t, k, map[string]any{"visible": true})
+			m, r := doc, ""
+			if layer == "repo" {
+				m, r = "", doc
+			}
+			root, home := tableLayers(t, m, r)
+			tab, notes := loadTable(context.Background(), root, home)
+			if len(notes) != 0 {
+				t.Fatalf("notes = %v", notes)
+			}
+			in := approvedInput(t)
+			in.Payload.SessionName = "Alice"
+			in.Table = tab
+			row := renderRow(in, Defaults())
+			if got := plainOf(t, row, k); got != wants[k] {
+				t.Errorf("%s from the %s layer = %q, want %q", k, layer, got, wants[k])
+			}
+			assertOrdered(t, row)
+		}
+	}
+}
+
+// TestHostileLayersLeaveTheRowClean: with each hostile string set in both
+// config.json files, the coloured row carries no escape but abcd's own SGR, no
+// OSC at all, no other C0 or C1 byte and no hidden rune, and its plain form
+// none of them. The strings sit in words alone, the text the row draws: a
+// hostile stage is also an unknown one, which the structural check refuses
+// with the whole layer, so a stage here would keep the words from ever
+// reaching the row and the test could not fail (TestHostileTableTextIsRefused
+// covers stages).
+func TestHostileLayersLeaveTheRowClean(t *testing.T) {
+	for name, s := range hostileText {
+		doc := statuslineDoc(t, map[string]any{"elements": map[string]any{
+			"context": map[string]any{"words": map[string]any{"label": s}},
+			"usage":   map[string]any{"words": map[string]any{"label": s}},
+			"model":   map[string]any{"words": map[string]any{"fast": s}},
+		}})
+		root, home := tableLayers(t, doc, doc)
+		tab, notes := loadTable(context.Background(), root, home)
+		for _, n := range notes {
+			if strings.Contains(n, "IGNORED") {
+				t.Fatalf("%s: the whole layer was left out, so its words never reached the row: %q", name, n)
+			}
+		}
+		in := approvedInput(t)
+		in.Payload.Fast = true
+		in.Table = tab
+		row := renderRow(in, Defaults())
+		assertOnlyOwnSGR(t, name, row.String())
+		assertNoControl(t, name, row.Plain())
+	}
+}
+
+// TestRenderSanitizesCheckoutText is TestRenderSanitizesRepositoryText carried
+// over to the checkout part: a repository and a branch name carrying ESC (an
+// OSC 8 sequence, a cursor move), U+009B, U+202E and a zero-width rune render
+// none of them in either form, the hidden runes removed rather than shown as
+// '?', and a label over 24 columns is cut after sanitising.
+func TestRenderSanitizesCheckoutText(t *testing.T) {
+	in := approvedInput(t)
+	in.Repo = Repo{Name: "re\x1b[2Apo‮​", Branch: "ma\u009bin​"}
+	row := renderRow(in, Defaults())
+	el, ok := row.Element(KeyCheckout)
+	if !ok {
+		t.Fatalf("the checkout dropped: %q", row.Plain())
+	}
+	if el.Plain != "re?[2Apo:ma?in" {
+		t.Errorf("checkout = %q, want the escapes masked and the hidden runes removed", el.Plain)
+	}
+	assertNoControl(t, "checkout", el.Plain)
+	assertOnlyOwnSGR(t, "checkout", el.Rendered)
+
+	in.Repo = Repo{Name: "re\x1b]8;;https://evil.example/\x1b\\po", Branch: "main"}
+	el, _ = renderRow(in, Defaults()).Element(KeyCheckout)
+	assertNoControl(t, "osc 8", el.Plain)
+	assertOnlyOwnSGR(t, "osc 8", el.Rendered)
+
+	// The cut runs after the strip and the mask: the zero-width rune is gone
+	// before the label is measured, and the cut text is whole.
+	in.Repo = Repo{Name: "abcdefghijk​lmnopqrstuvwxyz", Branch: "feature/a-very-long-branch"}
+	el, _ = renderRow(in, Defaults()).Element(KeyCheckout)
+	if el.Plain != "abcdefghijkl…long-branch" {
+		t.Errorf("cut = %q, want the middle of the sanitised label cut to 24 columns", el.Plain)
+	}
+	if n := textwidthColumns(el.Plain); n != 24 {
+		t.Errorf("the cut label is %d columns, want 24", n)
+	}
+	// An escape at the cut is masked first, so the cut splits no sequence.
+	in.Repo = Repo{Name: "abcdefghij\x1b[31mklmnop", Branch: "qrstuvwxyz0123"}
+	el, _ = renderRow(in, Defaults()).Element(KeyCheckout)
+	assertNoControl(t, "cut", el.Plain)
+	if !strings.HasPrefix(el.Plain, "abcdefghij?[") {
+		t.Errorf("cut = %q, want the masked escape kept whole before the cut", el.Plain)
+	}
+}
+
+// TestCheckoutRendersDeEmphasised: the checkout's text is #737880 in both
+// themes, and a bracket is the de-emphasised colour too.
+func TestCheckoutRendersDeEmphasised(t *testing.T) {
+	for _, theme := range []string{ThemeDark, ThemeLight} {
+		set := Defaults()
+		set.Theme = theme
+		row := renderRow(approvedInput(t), set)
+		co, _ := row.Element(KeyCheckout)
+		if co.Rendered != sgrDim+"abcd:main\x1b[39m" {
+			t.Errorf("%s: checkout = %q", theme, co.Rendered)
+		}
+		model, _ := row.Element(KeyModel)
+		if model.Rendered != "Opus"+sgrDim+"[high]\x1b[39m" {
+			t.Errorf("%s: model = %q", theme, model.Rendered)
+		}
+	}
+}
+
+// assertOnlyOwnSGR fails where s carries an ESC that does not open an SGR
+// sequence (ESC [ digits and semicolons m), an OSC, or any other C0 or C1
+// byte, DEL or hidden rune.
+func assertOnlyOwnSGR(t *testing.T, name, s string) {
+	t.Helper()
+	for i := 0; i < len(s); i++ {
+		if s[i] != 0x1b {
+			continue
+		}
+		j := i + 1
+		if j >= len(s) || s[j] != '[' {
+			t.Errorf("%s: an escape that is not an SGR at byte %d: %q", name, i, s)
+			return
+		}
+		j++
+		for j < len(s) && (s[j] == ';' || (s[j] >= '0' && s[j] <= '9')) {
+			j++
+		}
+		if j >= len(s) || s[j] != 'm' {
+			t.Errorf("%s: an escape that is not an SGR at byte %d: %q", name, i, s)
+			return
+		}
+	}
+	assertNoControl(t, name, stripANSI(s))
+}
+
+// assertNoControl fails where s carries a C0 or C1 control, DEL, an OSC
+// introducer or a hidden rune.
+func assertNoControl(t *testing.T, name, s string) {
+	t.Helper()
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == 0x2028 || r == 0x2029 || termsafeHidden(r) {
+			t.Errorf("%s: %q carries U+%04X", name, s, r)
+			return
+		}
+	}
+}
+
+func equalKeys(a, b []ElementKey) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

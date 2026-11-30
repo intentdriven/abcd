@@ -47,7 +47,11 @@ Run, naming every repository-relative path the work will change, once per path:
 ```
 
 The record is an issue (`iss-N`) or an intent (`itd-N`). The footprint is
-required. Name files, not directories: a directory holds off every other
+required, one path per `--footprint`: a value holding a comma that names no
+path in the checkout, whether it joins two paths or ends one with a stray
+comma, is refused (exit 2, nothing pushed) with the repeated-flag form spelled
+out, each path quoted, because it would otherwise be stored as one path that no
+overlap check matches. Name files, not directories: a directory holds off every other
 reservation of any file inside it, so a lane holding a whole package keeps
 every unrelated lane that touches one file of it waiting. A footprint path
 naming a directory git tracks is still reserved, exit 0, and warns on stderr,
@@ -219,8 +223,9 @@ pushed). Switch `gh` to the holder's account and run it again. When `gh`
 cannot say which account it acts as at all (not logged in, no network), a
 reservation withdraws nothing and says so in `forge_unchecked`, `--admit` is
 refused (exit 2, nothing pushed), and `--release` still pushes the tombstone
-but re-arms nothing, naming why in its settle's `failed`; the next act of a
-copy of yours that fetches the reservations re-arms them once `gh` answers.
+but re-arms nothing, naming why in its settle's `failed`; the next
+reservation act of a copy of yours, or its next `/abcd:peers`, re-arms them
+once `gh` answers.
 
 To let a withdrawn pull request into the cut, from the copy that holds the
 release:
@@ -262,9 +267,9 @@ push ends nothing: it is named once for its tip (a settle's `not_ended`, and
 `/abcd:peers`), and nothing is re-armed until the holder's `--release` or the
 tag. `--release` pushes the tombstone
 first, with every withdrawal as it stands, then re-arms; once the tag is on
-`origin`, the next act of any copy of the same person that fetches the
-reservations (any reserve, a build or drain start, `/abcd:peers`) does the
-same, pushing a tombstone before it touches the forge when the tip is not one
+`origin`, the next reservation act of any copy of the same person (any
+reserve, a build or drain start), or its next `/abcd:peers`, does the
+same (`/abcd:status` fetches the reservations and re-arms nothing), pushing a tombstone before it touches the forge when the tip is not one
 yet. Two copies of the same person that settle the same release at once may
 both re-arm; that is harmless, because a re-arm reads the forge first, is
 pinned to the withdrawn head, and finds the pull request already armed. A
@@ -515,11 +520,23 @@ renewing one that has lapsed counts as a new one. The refusal advises waiting
 for one of the user's pull requests to merge, which ends its reservation: most
 of them are usually lanes whose pull requests wait on a merge, and releasing
 one would free an issue whose work is done. Release one only when its work is
-abandoned, if the user agrees. A person who runs many sessions at once raises
-the cap with `reservation.max_live` in their own `~/.abcd.noindex/config.json`
-(a whole number from 1 to 100), never in a repository's `.abcd/config.json`,
-which is not read for it; a value outside that range, or a misspelt key beside
-it, is refused naming the file.
+abandoned, if the user agrees. The repository sets the cap with
+`reservation.max_live` in its `.abcd/config.json` (a whole number from 1 to
+100), read at the commit origin itself names as its default branch's tip,
+asked of origin when the reservation is made, and never from a working tree,
+another branch or a name this checkout tracks, so every computer of one person
+reads the same number (where origin cannot be asked, or that commit cannot be
+fetched, the reservation is refused as an unreachable origin is, and is to be
+run again: no figure is assumed); changing it is a reviewed
+change to that file. The user's own `~/.abcd.noindex/config.json` may lower it
+on their computer and never raise it: a higher figure there is ignored and
+named. The refusal names which of the two set the cap. A value outside that
+range in either file, a misspelt key beside it, or
+`reservation.github_username` in the repository's file (a person's username is
+never the repository's to say) refuses a new reservation naming the file, and
+the repository's at its branch; the cap is read for no release or renewal, but
+an unknown key under `reservation` in the user's own file still stops every act
+of a person whose username is read from that file, a release included.
 
 **Exit 2 on a fork origin.** A new reservation or a take-over asks GitHub
 whether each URL origin pushes to is a fork; a renewal and a release never ask,
@@ -752,11 +769,14 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 `go run ./cmd/abcd ahoy install` in a source checkout.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain reserve` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain reserve` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
 - `abcd reserve <record-id> [flags]`
   - An example call is `abcd reserve iss-2609010000000001 --footprint internal/core/example/example.go`.
+  - What usually follows:
+    - `abcd reserve <record-id> --release`, once the work on the record is done.
+    - `abcd peers`, to see the reservation beside the others.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

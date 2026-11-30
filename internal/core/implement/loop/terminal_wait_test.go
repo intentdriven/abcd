@@ -72,7 +72,7 @@ func TestTheLoopSleepsOutAMovesWaitWithTheLockFree(t *testing.T) {
 	if len(w.sleeps) == 0 || w.sleeps[0] != drainWaitMinutes*time.Minute {
 		t.Fatalf("the loop sleeps until the time the move named: %v", w.sleeps)
 	}
-	if res.Ended != DrainStoppedCap || len(lanesDone(t, w.repo)) != 3 {
+	if res.Ended != TerminalCap || len(lanesDone(t, w.repo)) != 3 {
 		t.Fatalf("the run goes on once the hold is gone: %+v", res)
 	}
 }

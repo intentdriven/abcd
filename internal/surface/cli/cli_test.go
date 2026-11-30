@@ -210,7 +210,8 @@ const validHooksJSON = `{
   "hooks": {
     "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "\"$CLAUDE_PLUGIN_ROOT/abcd\" hook prompt-router"}]}],
     "SessionStart":     [{"hooks": [{"type": "command", "command": "\"$CLAUDE_PLUGIN_ROOT/abcd\" hook prompt-router-reset"}]}],
-    "PreCompact":       [{"hooks": [{"type": "command", "command": "\"$CLAUDE_PLUGIN_ROOT/abcd\" hook prompt-router-reset"}]}]
+    "PreCompact":       [{"hooks": [{"type": "command", "command": "\"$CLAUDE_PLUGIN_ROOT/abcd\" hook prompt-router-reset"}]}],
+    "SubagentStart":    [{"hooks": [{"type": "command", "command": "\"$CLAUDE_PLUGIN_ROOT/abcd\" hook subagent-start"}]}]
   }
 }`
 
@@ -245,6 +246,43 @@ func hermeticRepo(t *testing.T) string {
 	}
 	t.Chdir(repo)
 	return repo
+}
+
+// TestAhoyNamesTheUnwiredSubagentStartHook: a plugin whose manifest is from
+// before a sub-agent's start was wired is named on the bare verb's envelope.
+func TestAhoyNamesTheUnwiredSubagentStartHook(t *testing.T) {
+	hermeticRepo(t)
+	runCLI(t, "ahoy", "install", "--yes", "--adopt",
+		"--visibility", "private", "--docs-target", "agents_md",
+		"--oracle-backend", "host-delegated", "--scan-deep", "false", "--json")
+	named := func() (steps []string) {
+		t.Helper()
+		var det struct {
+			Gaps []struct {
+				ID      string `json:"id"`
+				FixHint string `json:"fix_hint"`
+			} `json:"gaps"`
+		}
+		if err := json.Unmarshal(runCLI(t, "ahoy", "--json"), &det); err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range det.Gaps {
+			if g.ID == "hooks.subagent_start_unwired" {
+				steps = append(steps, g.FixHint)
+			}
+		}
+		return steps
+	}
+	if got := named(); len(got) != 0 {
+		t.Errorf("a wired manifest is named: %q", got)
+	}
+	manifest := filepath.Join(os.Getenv("ABCD_PLUGIN_ROOT"), "hooks", "hooks.json")
+	if err := os.WriteFile(manifest, []byte(strings.ReplaceAll(validHooksJSON, "SubagentStart", "SubagentStop")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := named(); len(got) != 1 || got[0] != "Update the plugin." {
+		t.Errorf("an unwired manifest is named %q; want the one step", got)
+	}
 }
 
 // TestAhoyInstallWiredAndIdempotent proves `abcd ahoy install` reaches the core
@@ -905,6 +943,9 @@ func hermeticEnv(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("ABCD_PLUGIN_ROOT", pluginRoot)
 	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+	// As in hermeticRepo: the harness's settings resolve under HOME once this
+	// is empty, so a test never reads the developer's host configuration.
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("ABCD_BIN_TARGET", filepath.Join(t.TempDir(), "bin", "abcd"))
 	provisionHermeticCache(t, home)
 	// Scrub any real abcd off PATH (iss-249, and the same guard setupHermetic in the
@@ -922,6 +963,18 @@ func hermeticEnv(t *testing.T) {
 		kept = append(kept, dir)
 	}
 	t.Setenv("PATH", strings.Join(kept, string(os.PathListSeparator)))
+}
+
+// TestHermeticEnvEmptiesTheHarnessConfigDir: a machine that names its own
+// harness configuration directory does not hand it to a test that uses
+// hermeticEnv, the way hermeticRepo already withholds it, so such a test never
+// reads the developer's host configuration.
+func TestHermeticEnvEmptiesTheHarnessConfigDir(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	hermeticEnv(t)
+	if got := os.Getenv("CLAUDE_CONFIG_DIR"); got != "" {
+		t.Errorf("hermeticEnv left CLAUDE_CONFIG_DIR set to %q", got)
+	}
 }
 
 // TestAhoyBareUnmanagedRepoNamesAdoptPath proves itd-40 AC2: bare `abcd ahoy`
@@ -1171,5 +1224,16 @@ func TestAhoyDoctorNamesTheDiagnosticsNoInstallCanFix(t *testing.T) {
 	}
 	if !strings.Contains(out, "could not be parsed") {
 		t.Fatalf("doctor named the gap but not what is wrong with it:\n%s", out)
+	}
+	// The step the person takes sits on the line under the diagnostic
+	// (iss-2611252138558553): the detail says what is wrong, not what to do.
+	const step = "Repair the file by hand — a merge-conflict marker is the usual cause — and re-run ahoy install."
+	lines := strings.Split(out, "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, "  diagnostic:     config.malformed") {
+			if i+1 >= len(lines) || lines[i+1] != "                  "+step {
+				t.Errorf("doctor prints no step under the config.malformed diagnostic:\n%s", out)
+			}
+		}
 	}
 }

@@ -130,6 +130,15 @@ type Landing struct {
 	// Toggles counts how many times the watch toggled the arming at the pushed
 	// head, which maxToggles bounds.
 	Toggles int `json:"toggles,omitempty"`
+	// Rearms counts how many times the watch armed the pull request again at
+	// the pushed head after the merge queue removed it, which maxRearms bounds;
+	// RearmedRemoval is the forge's time of the removal it last armed again
+	// for, and ArmedAt the run's time of the loop's own last arming of the
+	// pushed head (the landing's, a toggle's or a re-arm's). A removal is armed
+	// again only when it is later than both (rearmDropped).
+	Rearms         int        `json:"rearms,omitempty"`
+	RearmedRemoval *time.Time `json:"rearmed_removal,omitempty"`
+	ArmedAt        *time.Time `json:"armed_at,omitempty"`
 	// Merged is the default branch's tip, as the remote held it, that carried
 	// the pushed head when the landing cleaned the lane up.
 	Merged string `json:"merged,omitempty"`
@@ -2775,12 +2784,17 @@ func recheckBody(c Context, lane *Lane) (bool, error) {
 // is the default branch the lane was cut from, so the lane's own commits
 // cannot change the rule it lands by.
 func readMergeRule(c Context, lane Lane, def string) (landing.MergeRule, error) {
-	r, err := landing.ReadMergeRule(c.RepoRoot, lane.BaseSHA, def, "the lane's base")
+	return readMergeRuleAt(c, lane, def, lane.BaseSHA, "the lane's base")
+}
+
+// readMergeRuleAt is readMergeRule at commit, named at in its refusals.
+func readMergeRuleAt(c Context, lane Lane, def, commit, at string) (landing.MergeRule, error) {
+	r, err := landing.ReadMergeRule(c.RepoRoot, commit, def, at)
 	var le *landing.ListError
 	var me *landing.MirrorError
 	switch {
 	case errors.As(err, &le):
-		return landing.MergeRule{}, fmt.Errorf("listing the ruleset mirror at the lane's base: %v", le.Err)
+		return landing.MergeRule{}, fmt.Errorf("listing the ruleset mirror at %s: %v", at, le.Err)
 	case errors.As(err, &me):
 		return landing.MergeRule{}, refuse(string(StageLand), "", lane.ID, me.Reason, me.Fix+", then run `abcd implement step` again")
 	case err != nil:
@@ -2854,7 +2868,7 @@ func landArm(c Context, lane *Lane) (Outcome, error) {
 		}
 		return Outcome{}, conflictRefusal(c, *lane, def, tracking, m)
 	}
-	d, err := askMergeGate(c, *lane, def, rule)
+	d, err := askMergeGate(c, *lane, def)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -2883,17 +2897,24 @@ var recordLaneGate = landing.RecordMergeGate
 // askMergeGate asks the merge gate about the lane's pull request: the mode as
 // the default branch's tip just fetched and the machine layer declare it,
 // never the lane's checkout (dcn-2610230058333177), with the ruleset mirror's
-// rule at the lane's base. A mode that cannot be read is refused, masked,
+// rule at that same tip. A mode that cannot be read is refused, masked,
 // and nothing is armed.
-func askMergeGate(c Context, lane Lane, def string, rule landing.MergeRule) (landing.MergeDecision, error) {
+func askMergeGate(c Context, lane Lane, def string) (landing.MergeDecision, error) {
 	tip, err := defaultTip(c, lane, def)
+	if err != nil {
+		return landing.MergeDecision{}, err
+	}
+	// The merge rule is read at the tip the mode is read at, as abcd land
+	// reads it, so the method the gate arms by and whether it reads the
+	// commits a rebase would replay are the default branch's now.
+	rule, err := readMergeRuleAt(c, lane, def, tip, Remote+"/"+def)
 	if err != nil {
 		return landing.MergeDecision{}, err
 	}
 	roots, _ := layered.RootsFor(c.RepoRoot)
 	unrecorded := recordOwnReview(c, lane, roots, tip, Remote+"/"+def)
 	d, err := landing.DecideMerge(landing.MergeQuery{RepoRoot: c.RepoRoot, Roots: roots, Tip: tip, TipName: Remote + "/" + def, Default: def,
-		Rule: rule, Repo: "{owner}/{repo}", PR: strconv.Itoa(lane.PR), Head: lane.Landing.Pushed, Forge: gateForge(c, lane)})
+		Rule: rule, RuleRead: true, Repo: "{owner}/{repo}", PR: strconv.Itoa(lane.PR), Head: lane.Landing.Pushed, Forge: gateForge(c, lane)})
 	if err == nil {
 		// The spot-check's record of the decision, made from the decision
 		// alone: a record that cannot be written changes nothing but the
@@ -3045,7 +3066,8 @@ func armLane(c Context, lane *Lane, def string, rule landing.MergeRule, d landin
 		}
 		return Outcome{}, forgeRefusal(*lane, args, err)
 	}
-	ld.Armed = true
+	now := c.Now
+	ld.Armed, ld.ArmedAt = true, &now
 	ld.Merge = d.Why
 	return Outcome{Stay: true, Note: "pull request #" + n + ": " + ld.Merge + "; nothing is pushed to the lane after this" + held}, nil
 }
@@ -3116,7 +3138,7 @@ func landMerged(c Context, lane *Lane) (Outcome, error) {
 			if err != nil {
 				return Outcome{}, err
 			}
-			d, err := askMergeGate(c, *lane, def, rule)
+			d, err := askMergeGate(c, *lane, def)
 			if err != nil {
 				return Outcome{}, err
 			}
@@ -3170,8 +3192,17 @@ func landMerged(c Context, lane *Lane) (Outcome, error) {
 	if tidy := tidyReservation(c, *lane); tidy != "" {
 		note += "; " + tidy
 	}
+	// The spot-check observes the landing just proved; its note is the
+	// run's to read, and nothing of the landing waits on it.
+	if sc := observeLanding(context.Background(), spotcheck.Observed{Root: c.RepoRoot, Default: def, Site: spotcheck.SiteLane}); sc != "" {
+		note += "; " + sc
+	}
 	return Outcome{Note: note}, nil
 }
+
+// observeLanding is spotcheck.AfterLanding, the seam a test counts the
+// observations through.
+var observeLanding = spotcheck.AfterLanding
 
 // retireLanded removes a landed lane's worktree and branch once merged, the
 // default branch's commit the landing was proved on, holds what the lane

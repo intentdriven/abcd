@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
@@ -223,6 +224,10 @@ func TestAConsentedMatrixRunGoesFromItsClonesToItsReportThroughTheCLI(t *testing
 	if code != 0 || json.Unmarshal([]byte(out), &asked) != nil || len(asked.Requests) != 3 {
 		t.Fatalf("review requests (exit %d): %s%s", code, out, errOut)
 	}
+	// The draw read the scored code copies' clones for the last time.
+	for r := 1; r <= 3; r++ {
+		bundledBy(t, home, out, "feature-a/host-big/"+itoa(r))
+	}
 	answers := t.TempDir()
 	for i, rq := range asked.Requests {
 		if rq.Reviewer != "host-rev" || rq.State != "handed_off" || !strings.Contains(rq.Request, "feature.go") {
@@ -264,9 +269,12 @@ func TestAConsentedMatrixRunGoesFromItsClonesToItsReportThroughTheCLI(t *testing
 		if err := os.WriteFile(transcript, []byte("read README.md\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if code, out, errOut := runLab(t, "lab", "matrix", "copy", id, run, h.key(), "--receipt", receipt, "--transcript", transcript, "--answer", answer); code != 0 {
+		code, out, errOut := runLab(t, "lab", "--json", "matrix", "copy", id, run, h.key(), "--receipt", receipt, "--transcript", transcript, "--answer", answer)
+		if code != 0 {
 			t.Fatalf("handing back %s (exit %d): %s%s", h.key(), code, out, errOut)
 		}
+		// A scored writing copy's clone is read no more.
+		bundledBy(t, home, out, h.key())
 	}
 	good := filepath.Join(t.TempDir(), "good.md")
 	bad := filepath.Join(t.TempDir(), "bad.md")
@@ -432,5 +440,173 @@ func TestAConsentedMatrixRunGoesFromItsClonesToItsReportThroughTheCLI(t *testing
 		if c.Cell == "host-big" && (c.PassAt1.Passed != 2 || c.PassAt1.Attempts != 3) {
 			t.Errorf("host-big passed %d of %d; want 2 of 3", c.PassAt1.Passed, c.PassAt1.Attempts)
 		}
+	}
+}
+
+// The hand-back that ends a code task's pilot sizes its repeats (spec step
+// 13): earlier hand-backs say the task awaits its pilot, and the last one
+// hands off the copies the power estimate asks for, capped at repeats.max,
+// each in its own clone and shown with the home directory as ~.
+func TestTheHandBackThatEndsThePilotSizesTheRepeatsThroughTheCLI(t *testing.T) {
+	home, id, runID, copies := startHostSizingRun(t)
+	started := struct {
+		RunID  string
+		Copies []matrixHandOff
+	}{runID, copies}
+	now := time.Now().UTC().Truncate(time.Second)
+	var last []sizing
+	var lastOut string
+	for i, h := range started.Copies {
+		passed := 4
+		if h.Key.Cell == "host-small" {
+			passed = 0
+		}
+		receipt := writeJSONFile(t, "receipt.json", map[string]any{"schema_version": 1, "outcome": "made",
+			"started_at": now, "finished_at": now.Add(time.Minute), "score": map[string]int{"passed": passed, "total": 4}})
+		code, out, errOut := runLab(t, "lab", "--json", "matrix", "copy", id, started.RunID, h.key(), "--receipt", receipt)
+		var back struct {
+			Status string   `json:"status"`
+			Sized  []sizing `json:"sized"`
+		}
+		if code != 0 || json.Unmarshal([]byte(out), &back) != nil || back.Status == "" || len(back.Sized) != 1 {
+			t.Fatalf("handing back %s (exit %d): %s%s", h.key(), code, out, errOut)
+		}
+		if i < len(started.Copies)-1 && (back.Sized[0].State != "awaiting_pilot" || len(back.Sized[0].Handed) != 0) {
+			t.Fatalf("hand-back %d of the pilot sized it: %+v", i+1, back.Sized[0])
+		}
+		last, lastOut = back.Sized, out
+	}
+	s := last[0]
+	if s.State != "sized" || len(s.Cells) != 2 || len(s.Handed) != 10 {
+		t.Fatalf("the pilot's last hand-back sized %+v; want both cells to repeats.max, ten copies handed off", s)
+	}
+	for _, c := range s.Cells {
+		if c.Repeats != 8 || c.HeldBy != "repeats.max" || c.Needed <= 8 {
+			t.Errorf("cell %s is sized %+v; want 8 repeats, held by repeats.max", c.Cell, c)
+		}
+	}
+	for _, h := range s.Handed {
+		clone := strings.Replace(h.Clone, "~", home, 1)
+		if h.State != "handed_off" || h.Key.Repeat < 4 || h.Key.Repeat > 8 || !strings.HasPrefix(h.Clone, "~") {
+			t.Errorf("copy %s is handed off %s at %s; want a host copy past the pilot, its clone spelled from ~", h.key(), h.State, h.Clone)
+		}
+		if _, err := os.Stat(filepath.Join(clone, "README.md")); err != nil {
+			t.Errorf("copy %s has no clone: %v", h.key(), err)
+		}
+	}
+	if strings.Contains(lastOut, home) {
+		t.Errorf("the hand-back's output carries the home path")
+	}
+	// A sized copy is handed back like a pilot copy, and sizes nothing more.
+	receipt := writeJSONFile(t, "receipt.json", map[string]any{"schema_version": 1, "outcome": "made",
+		"started_at": now, "finished_at": now.Add(time.Minute), "score": map[string]int{"passed": 4, "total": 4}})
+	code, out, errOut := runLab(t, "lab", "matrix", "copy", id, started.RunID, s.Handed[0].key(), "--receipt", receipt)
+	if code != 0 || !strings.Contains(out, "repeats of feature-a: sized") || strings.Contains(out, "more copies handed off") {
+		t.Fatalf("handing back a sized copy (exit %d): %s%s", code, out, errOut)
+	}
+}
+
+// sizing is one task's sizing as the matrix verbs show it.
+type sizing struct {
+	State string `json:"state"`
+	Note  string `json:"note"`
+	Cells []struct {
+		Cell    string `json:"cell"`
+		Needed  int    `json:"needed"`
+		Repeats int    `json:"repeats"`
+		HeldBy  string `json:"held_by"`
+	} `json:"cells"`
+	Handed []matrixHandOff `json:"handed"`
+}
+
+// startHostSizingRun consents to a run of two host builders on one code task,
+// a pilot of three and a repeats.max of eight, and returns its six pilot
+// copies.
+func startHostSizingRun(t *testing.T) (home, id, runID string, copies []matrixHandOff) {
+	t.Helper()
+	home, id, _ = matrixLabCLI(t, "builder=runner:opencode@openrouter/vendor/model", true)
+	decl := filepath.Join(t.TempDir(), "matrix.json")
+	body := `{"schema_version":1,"name":"routing check","tasks":[{"id":"feature-a","kind":"code","intent":"itd-2610161733316518"}],` +
+		`"builders":[{"id":"host-big","route":"host"},{"id":"host-small","route":"host"}],` +
+		`"repeats":{"pilot":3,"max":8,"min_difference":0.7},"concurrency":2,"judging":{"guests_may_judge":false}}`
+	if err := os.WriteFile(decl, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ := runLab(t, "lab", "--json", "matrix", id, decl)
+	var plan struct {
+		Digest string `json:"digest"`
+	}
+	if err := json.Unmarshal([]byte(out), &plan); err != nil {
+		t.Fatalf("the plan: %s (%v)", out, err)
+	}
+	code, out, errOut := runLab(t, "lab", "--json", "matrix", id, decl, "--approve", plan.Digest)
+	var started struct {
+		RunID  string          `json:"run_id"`
+		Copies []matrixHandOff `json:"copies"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &started) != nil || len(started.Copies) != 6 {
+		t.Fatalf("approve (exit %d): %s%s", code, out, errOut)
+	}
+	return home, id, started.RunID, started.Copies
+}
+
+// hostReceipt is a made host copy's receipt scoring passed of four tests.
+func hostReceipt(t *testing.T, passed int) string {
+	now := time.Now().UTC().Truncate(time.Second)
+	return writeJSONFile(t, "receipt.json", map[string]any{"schema_version": 1, "outcome": "made",
+		"started_at": now, "finished_at": now.Add(time.Minute), "score": map[string]int{"passed": passed, "total": 4}})
+}
+
+// A sizing that fails once the pilot's last trial is written is asked again by
+// a launch, even of a run with no runner cell and so nothing to launch: the
+// launch is the one door that sizes a run whatever its hand-backs did.
+func TestALaunchSizesARunWhoseLastHandBackFailedToSizeIt(t *testing.T) {
+	home, id, runID, copies := startHostSizingRun(t)
+	for _, h := range copies[:5] {
+		if code, out, errOut := runLab(t, "lab", "matrix", "copy", id, runID, h.key(), "--receipt", hostReceipt(t, 4)); code != 0 {
+			t.Fatalf("handing back %s (exit %d): %s%s", h.key(), code, out, errOut)
+		}
+	}
+	// The clone store's run folder refuses a new clone, so the sizing the
+	// last hand-back makes fails once its record is written.
+	folder := filepath.Dir(strings.Replace(copies[0].Clone, "~", home, 1))
+	if err := os.Chmod(folder, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runLab(t, "lab", "matrix", "copy", id, runID, copies[5].key(), "--receipt", hostReceipt(t, 0))
+	if err := os.Chmod(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code != 2 || !strings.Contains(errOut, "not sized") || !strings.Contains(errOut, "abcd lab matrix launch") {
+		t.Fatalf("the hand-back whose sizing failed (exit %d): %s%s; want exit 2 naming the launch that sizes it again", code, out, errOut)
+	}
+	code, out, errOut = runLab(t, "lab", "--json", "matrix", "launch", id, runID)
+	var res struct {
+		Sized []sizing `json:"sized"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &res) != nil || len(res.Sized) != 1 || res.Sized[0].State != "sized" || len(res.Sized[0].Handed) == 0 {
+		t.Fatalf("the launch (exit %d): %s%s; want the sizing resumed and its copies handed off", code, out, errOut)
+	}
+	code, out, errOut = runLab(t, "lab", "matrix", "launch", id, runID)
+	if code != 0 || !strings.Contains(out, "repeats of feature-a: sized") {
+		t.Fatalf("the launch's text (exit %d): %s%s; want the sizing shown", code, out, errOut)
+	}
+}
+
+// A sizing as the verbs show it escapes what it reads back from the lab's
+// state, held_by among it, and spells a refused copy's reason from ~.
+func TestASizingIsShownEscapedAndSpelledFromHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s := redactSizing(matrix.TaskSizing{Task: "feature-a", State: matrix.SizingSized,
+		Cells:  []matrix.CellSizing{{Cell: "host-big", Repeats: 4, HeldBy: "repeats.max\x1b[31m"}},
+		Handed: []matrix.HandOff{{State: matrix.HandOffRefused, Reason: "the clone at " + home + "/x holds a secret"}}})
+	if strings.Contains(s.Handed[0].Reason, home) {
+		t.Errorf("the refused copy's reason carries the home path: %q", s.Handed[0].Reason)
+	}
+	var b strings.Builder
+	renderSizing(&b, []matrix.TaskSizing{s})
+	if strings.Contains(b.String(), "\x1b") {
+		t.Errorf("held_by is printed unescaped: %q", b.String())
 	}
 }

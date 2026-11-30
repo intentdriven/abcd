@@ -1127,20 +1127,49 @@ over each of the run's lanes' own diff.
    the forge refuses leaves the pull request disarmed, which is refused at
    exit 2 saying so and naming the `gh pr merge` command that arms it again,
    and a drain reads its lane as `dropped`. One that left
-   the queue and its arming with it, as a failed merge-group check leaves it,
-   is refused at exit 2 naming the forge's reason and the check that failed on
-   its last merge group (from the queue's workflow runs and that commit's
-   check runs), and is never queued or armed again into the same failure:
-   fix or re-run the check, re-arm it pinned to the pushed head, then `step`
-   again. While another session's release cut holds every merge, which
-   withdraws armed merges and re-arms them after, that is a wait (exit 3)
-   instead. Once the lane that completes the run (no step
+   the queue and its arming with it, as a failed merge-group check or a
+   conflict leaves it, is armed again by the queue's method, pinned to the
+   pushed head, when the merge queue itself removed it: the forge names the
+   queue's own application as the removal's actor and a reason other than
+   `manual`, and the removal is later than the loop's own last arming of the
+   head, than the removal it last armed again for, and than any arming or
+   withdrawal the forge records on the pull request. The land fence and the
+   merge gate are asked again first, as before a queue entry. It is armed
+   again at most three times at one pushed head; a new head starts the count
+   again. The step exits 0, staying at land, and its note is one sentence
+   naming the pull request, the queue's removal and its reason, and the count
+   (`armed again, 1 of 3 at this head`). It is never armed again over a
+   person's act: a removal a person made (or one the forge gives the reason
+   `manual`), an arming a person withdrew with no later removal by the
+   queue, and a person's arming or withdrawal after the queue's removal all
+   stand. A merge gate that would not arm the head now leaves the pull
+   request open with the gate's reason and asks again on each step; a gate,
+   a `facilitator.mode` or release holds that cannot be read arm nothing,
+   and a reservation no longer this person's is refused. A person's act,
+   and the fourth removal at one head, are refused at exit 2
+   naming the forge's reason, the check that failed on its last merge group
+   (from the queue's workflow runs and that commit's check runs, quoted as
+   the forge names it), why the loop does not arm it again and how many
+   times it already did: re-run the check with the `gh run rerun <id>
+   --failed` the refusal names, arm it again with the `gh pr merge` command
+   it names, then `step` again. While another session's release cut holds
+   every merge, which withdraws armed merges and re-arms them after, that is
+   a wait (exit 3) instead. Once the lane that completes the run (no step
    pending, every other lane done) has landed, a run holding a reservation
    pushes a tombstone over it while it is still this person's from this copy;
    another person's or another copy's is left as it stands and named in the
    landing's note, and a tombstone origin refuses is named there and never
    undoes the landing. The branch removal touches only the lane's
    `build/<run>-<lane>`, never the reservation branch.
+   Once the landing is proved, the step observes it for the spot-check, as
+   `abcd land` does at a landed re-run (`commands/land.md`, "The spot-check at
+   a landing"), and the landing's note carries what the observation did; a
+   draw that cannot be made writes nothing and never undoes the landing. In
+   `auto` mode the merge gate's decision abcd takes alone at the arming is kept
+   for the spot-check on this checkout's local copy of its record, made from the
+   decision as given; a record that cannot be written leaves the decision
+   standing, its reason saying so, and a parked lane asking the gate again over
+   the same head keeps one record.
 
 A conflicting pull request that is refused names what this checkout can say about
 it: the files a merge of `origin/<default>` and the pushed head conflicts in
@@ -1261,8 +1290,8 @@ releases it or its lease runs out. No step and no run renewal renews it, but a
 load-gate waiter in this copy (`abcd implement load --wait`, and `--race-gate`,
 which preflight's race stage uses) renews, while it waits and while its command
 runs, each live reservation that is not a release, is half through its lease,
-and whose tip is the commit this copy last pushed; that renewal, which reads no
-run, never revives one that has lapsed or been released, so the lease can run past the time the answer
+and whose tip is the commit this copy last pushed and no drive left to lapse; that
+renewal, which reads no run, never revives one that has lapsed or been released, so the lease can run past the time the answer
 gives; an answer whose lease has already lapsed says so, and that nothing
 revives it. A fetch or push that
 fails, and a release the reservation's tip refuses for a reason of its own (a
@@ -1738,9 +1767,11 @@ setting while a drive runs (a new credential helper, an editor, an include)
 ends it too. Look at the change and start it again. When a drive ends that way
 it releases nothing, since releasing is a push: it names each reservation it
 leaves and when its lease lapses, unless a step or `abcd drain` run in this
-copy, or a load-gate waiter in this copy, renews it for a lane's run still in
-progress (`abcd implement status` passes over a lane parked at its pull
-request), and a load-gate waiter alone for the hold a judgement took; once the setting is as it should be you release one
+copy, an `abcd implement status` call in this copy for a lane short of its pull
+request, or a load-gate waiter in this copy, renews it for a lane's run still in
+progress, a drive's start or a step that takes the run up alone for a lane whose
+hold a drive left to lapse, and a load-gate waiter alone for the hold a judgement
+took; once the setting is as it should be you release one
 with `abcd reserve <id> --release`, or start the drive again, which takes the
 run up. What changes
 between a comparison and git's own run of the command is not seen.
@@ -2609,55 +2640,102 @@ declares last reported it, once it is ready: run that path in place of the
 plugin-root binary, and the plugin-root binary while it prints nothing.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain implement` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain implement` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
 - `abcd implement [flags]`
   - An example call is `abcd implement`.
+  - What usually follows:
+    - `abcd implement status`, to see the loop's runs lane by lane.
+    - `abcd implement join --session <id> --role <role>`, to join the shared run.
 - `abcd implement check <lane|release|review|audit|land> --session <id> [flags]`
   - An example call is `abcd implement check lane --session s-example`.
+  - What usually follows:
+    - `abcd implement claim <record> --session <id> --lane <lane>`, when the stage is allowed, to claim its record.
 - `abcd implement claim <record> --session <id> --lane <lane> [flags]`
   - An example call is `abcd implement claim iss-2609010000000001 --session s-example --lane cli`.
+  - What usually follows:
+    - `abcd implement release <record> --session <id>`, once the lane's work is done.
 - `abcd implement heartbeat [<branch>|<pr>...] [flags]`
   - An example call is `abcd implement heartbeat --json`.
+  - What usually follows:
+    - `abcd implement status`, to see the run lane by lane.
 - `abcd implement join --session <id> --role first|second [flags]`
   - An example call is `abcd implement join --session s-example --role first`.
+  - What usually follows:
+    - `abcd implement mode <mode> --session <id>`, to open a window by logging its division mode.
+    - `abcd implement check lane --session <id>`, before taking a lane.
 - `abcd implement leave --session <id> [flags]`
   - An example call is `abcd implement leave --session s-example`.
+  - Nothing usually follows: the session has left the run and holds no claim; nothing usually follows.
 - `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
   - An example call is `abcd implement load --site preflight`.
+  - What usually follows:
+    - `abcd implement load --wait --narrow --timeout <duration> -- <command>`, to run a test command once there is capacity.
 - `abcd implement log <event> --session <id> [--field key=value ...] [flags]`
   - An example call is `abcd implement log lane_open --session s-example`.
+  - Nothing usually follows: the event is on today's run log; nothing usually follows.
 - `abcd implement mode <single|claim|batch|split-roles> --session <id> [flags]`
   - An example call is `abcd implement mode single --session s-example`.
+  - What usually follows:
+    - `abcd implement check lane --session <id>`, before taking a lane in the window.
 - `abcd implement outage [flags]`
   - An example call is `abcd implement outage`.
+  - What usually follows:
+    - `abcd implement outage probe --session <id>`, when the next probe is due.
 - `abcd implement outage ack --session <id> [flags]`
   - An example call is `abcd implement outage ack --session s-example`.
+  - What usually follows:
+    - `abcd implement outage clear --session <id> --reason "<why>"`, once the connection is back.
 - `abcd implement outage clear --session <id> --reason <why> [flags]`
   - An example call is `abcd implement outage clear --session s-example --reason "the network is back"`.
+  - What usually follows:
+    - `abcd implement status`, to see the run carry on.
 - `abcd implement outage probe --session <id> [--model ok|fail] [flags]`
   - An example call is `abcd implement outage probe --session s-example`.
+  - What usually follows:
+    - `abcd implement outage`, to see whether the outage is still open.
 - `abcd implement outage record --session <id> --service network|model --kind host|agent|tool --lane <lane> --what <text> [flags]`
   - An example call is `abcd implement outage record --session s-example --service network --kind tool --lane cli --what "git push"`.
+  - What usually follows:
+    - `abcd implement outage`, to see the shared outage and when its next probe is due.
 - `abcd implement receipt <path> [--run <run-id>] [flags]`
   - An example call is `abcd implement receipt review-receipt.json --run run-2609010000000001`.
+  - What usually follows:
+    - `abcd implement step`, to perform the run's next stage.
 - `abcd implement record [--run <run-id>] [--transcript <path>]... [flags]`
   - An example call is `abcd implement record`.
+  - What usually follows:
+    - `abcd implement report`, to compare the division modes from the run log.
 - `abcd implement release <record> --session <id> [flags]`
   - An example call is `abcd implement release iss-2609010000000001 --session s-example`.
+  - What usually follows:
+    - `abcd implement leave --session <id>`, when the session holds nothing else in the run.
 - `abcd implement report [--date YYYY-MM-DD | --log <file>] [flags]`
   - An example call is `abcd implement report`.
+  - Nothing usually follows: the comparison is the run's final reading; nothing usually follows.
 - `abcd implement resume [--run <run-id>] [--take <run-id>] [flags]`
   - An example call is `abcd implement resume --run run-2609010000000001`.
+  - What usually follows:
+    - `abcd implement resume --take <run-id>`, only when the person says yes, to take over a run it listed.
+    - `abcd implement step`, to perform a taken run's next stage.
 - `abcd implement status [--run <run-id>] [flags]`
   - An example call is `abcd implement status`.
+  - What usually follows:
+    - `abcd implement step`, to perform a run's next stage.
 - `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
   - An example call is `abcd implement step`.
+  - What usually follows:
+    - `abcd implement step`, to perform the stage after it.
+    - `abcd implement status`, to see the run lane by lane.
 - `abcd implement stop [--lift] [flags]`
   - An example call is `abcd implement stop`.
+  - What usually follows:
+    - `abcd implement stop --lift`, only when the person says yes, and run by them from their own account, once the runs may start again.
 - `abcd implement widen <path>... --lane <lane-id> [--run <run-id>] [flags]`
   - An example call is `abcd implement widen internal/widget/b.go --lane lane-1 --run run-2609010000000001`.
+  - What usually follows:
+    - `abcd implement step`, to carry on the lane with the wider hold.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

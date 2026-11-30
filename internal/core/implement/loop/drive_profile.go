@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -74,12 +75,16 @@ func (t *terminal) onAnotherProfile(run State) bool {
 	return t.o.Options.Profile != "" && run.Profile != "" && run.Profile != t.o.Options.Profile
 }
 
-// resumeCommand is what a person types to go on with this drive's work later.
+// resumeCommand is what a person types to go on with this drive's work later,
+// to the same end: the one command DriveResumeCommand composes. Past that end
+// it names none, since a start refuses an end already past and a new one
+// fixes its own.
 func (t *terminal) resumeCommand() string {
-	if p := t.o.Options.Profile; p != "" {
-		return TerminalResumeCommand + " --profile " + p
+	end := t.o.Until
+	if !t.now().Before(end) {
+		end = time.Time{}
 	}
-	return TerminalResumeCommand
+	return DriveResumeCommand(end, t.o.Options.Profile, t.o.MaxLanes)
 }
 
 // holdToProfile is the check before a drive drives run runID: another profile ends the

@@ -98,6 +98,33 @@ wait for their return; that word is kept in the record, narrows what sessions
 do, and grants nothing. A prompt never ends the mode; its time does, or the
 person's word that they are back.
 
+**The person talking while away.** A prompt the person types in a session
+while the record holds does not end the mode, but opens a window of 15 minutes
+in which that session reads them as present (iss-2611260602137306): its
+questions go to the person and are checked as when they are present, and its
+turn ends are allowed as a present session's when nothing is owed or the
+session holds a scheduled wake that fires soon enough. With work owed and no
+wake, the turn's end is held, naming the window, so a session the person spoke
+to is still read again once the window ends (dcn-2611262057069959). The prompt
+hook tells the session so in one line. A prompt is the person's unless it is
+one of the session's wakes, as every stop the check reads, present or away,
+has kept them, or opens as one of the host's own prompts does (a background
+task's report, another session's message, a usage-limit resumption, a
+continued session's summary); in a session holding more wakes than its state
+keeps, or a wake whose prompt the host turns into other text when it fires (a
+slash command, expanded, or a loop's sentinel opening `<<`, resolved to the
+loop's instructions; dcn-2611262236204687), no prompt is, until a stop lists
+the session's wakes without one. A stop the check allows before
+reading its wakes keeps none, so a wake made in that turn reads as the
+person's once, at its first firing. The window is read only under the record it was opened under, so a
+prompt typed under one record opens nothing under the next. Every other
+session stays away, and the window closes on its own, so the person can add to
+a conversation without ending the mode and setting it again. Anything running
+as the same account can write the session's state or run the prompt hook by
+hand, so the window holds against other accounts and stale state, not against
+this account's own agent; nothing enforces more: it is a convenience for the
+person, not a boundary against the agent.
+
 **The queue and the return.** While the record holds, a session keeps a step
 for the person's return instead of asking them: an act only the person may
 approve. On their return the record is ended by word, which prints one plain
@@ -126,6 +153,43 @@ not yet ended, one per line, oldest first, and writes nothing: it takes no
 lock and the away mode holds as before. With no record, or one already ended, it prints nothing. So
 the person, or a session, can read what waits without ending the mode to see
 it (iss-2611220942578412).
+
+**The approval prompts that met nobody.** While the person is away, or a build
+or drain runs, the host's approval prompts have nobody to answer them
+(iss-2611290852012305). Each one abcd's `PermissionRequest` hook refuses, and
+each one the host still shows (its `permission_prompt` notification, which the
+`Notification` hook reads), is appended to a list beside the record, under the
+same lock and checks: when, the session, the tool, a summary, why nobody was
+there, and whether it was refused or left waiting. Of a refused command, the
+program and up to two plain words after it are kept, nothing else. Leading
+`NAME=value` assignments are skipped, and so is an `env`, `sudo` or `command`
+prefix, but only when no flag follows it (`sudo -u x psql` keeps `sudo`). The
+program is kept as its base name. The words after it are kept while each is a
+plain word (a letter, then letters, digits, `.`, `_` or `-`; never a flag), the
+first that is not ending them. No word is kept after `echo`, `printf`, `print`
+or `yes`, whose words are data, wherever it stands among the kept words
+(`xargs echo hunter2` keeps `xargs echo`), nor after a word with a part, split
+on `-`, `_` and `.`, that names a credential (`auth`, `pass`, `passwd`,
+`password`, `token`, `secret`, `key`, `login`, `apikey`, `credential`,
+`credentials`, `authtoken`, `privatekey`, `accesskey` or `passphrase`, in any
+case), so `redis-cli AUTH pass` keeps `redis-cli AUTH` and
+`mytool set-password x` keeps `mytool set-password`. `…` marks anything
+left out. The command ends at the first `&&`, `;` or `|` on its first line,
+and `(and more)` marks a line holding one; the split does not read quotes, so a
+separator inside quotes, such as `grep -E 'foo|bar'`, also ends the command and
+shows `(and more)`. The words kept still pass the repository's redactor. Of a
+waiting prompt, the host's message is kept only in its known shape, `<name>
+needs your permission to use <tool>` with the tool one plain word, and the
+tool is recorded from it; a message of any other shape is not kept, leaving
+the summary empty and only a tool name the hook was given. The
+newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
+24 hours under the badge's state, newest first, one plain line each, and its
+JSON carries them under `prompts`. abcd does not see a waiting prompt being
+answered, so the line says it is still waiting unless someone answered it.
+Every waiting notification is recorded, so a prompt the hook refused may also
+be listed as waiting when the host announces it. The
+dashboard's list of what waits on the person reads the same file
+(spc-2610040741034208, P9).
 
 **It grants no rights.** The person's own standing instruction stays what
 decides whether a session commits, pushes, or opens or merges a pull request.
@@ -196,7 +260,8 @@ hold other tools, and abcd has no way to see them. A host's report of a session'
 tools would show the tools and still not bound its shell; what the account cannot
 reach is a later step (itd-2610161621364075). A profile is a separate login and
 settings on one operating-system account, and a stage's shell reads what the account
-can. No abcd command starts a session on a profile yet. The drain's drive
+can. `abcd start` ([`43-start.md`](43-start.md)), typed by the person in a plain
+terminal, starts a session on a profile. The drain's drive
 ([`35-drain.md`](35-drain.md)) is the unattended start: it runs agents of its own on a
 separate login, with named tools, checked at its start.
 

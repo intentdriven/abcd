@@ -200,9 +200,9 @@ func TestADriveLeftWithOnlyLanesItPassedOverEndsInBoundedMoves(t *testing.T) {
 		name string
 		set  func(*TerminalOptions)
 	}{
-		{"at its cap", func(o *TerminalOptions) { o.Drain.Max = 1 }},
+		{"at its cap", func(o *TerminalOptions) { o.MaxLanes = 1 }},
 		{"nothing else eligible", func(o *TerminalOptions) {
-			o.Drain.Max = 0
+			o.MaxLanes = 0
 			o.Drain.Skip, o.Drain.SkipReason = []string{secondIssue, thirdIssue}, "not this run"
 		}},
 	} {
@@ -223,7 +223,7 @@ func TestADriveLeftWithOnlyLanesItPassedOverEndsInBoundedMoves(t *testing.T) {
 			}
 			w.wantUntouched(t)
 			w.wantNamed(t, res)
-			if res.Resume != TerminalResumeCommand {
+			if !bareWayOn(res.Resume) {
 				t.Fatalf("the ending does not name the command a later drive starts with: %q", res.Resume)
 			}
 			if got := w.launches(t); got != 1 {
@@ -241,7 +241,7 @@ func TestADriveLeftWithOnlyLanesItPassedOverEndsInBoundedMoves(t *testing.T) {
 // boundary due after that move is taken at once rather than held for the lane.
 func TestANewReleaseDoesNotWaitOnALaneTheDrivePassedOver(t *testing.T) {
 	w, o := newPassedOverWorld(t, 0)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	o.BoundaryCeiling = time.Hour
 	asked := 0
 	o.AtBoundary = func(context.Context) bool {
@@ -268,7 +268,7 @@ func TestANewReleaseDoesNotWaitOnALaneTheDrivePassedOver(t *testing.T) {
 // picks the lane, to take up through its own claim and judge.
 func TestAMoveLeavesALanePassedOverAndALaterDrivesMoveTakesItUp(t *testing.T) {
 	w, o := newPassedOverWorld(t, 0)
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,8 @@ func TestAMoveLeavesALanePassedOverAndALaterDrivesMoveTakesItUp(t *testing.T) {
 	at := w.clock.now().Add(time.Minute)
 	opts := Options{Now: func() time.Time { return at }, Runners: o.Options.Runners}
 
-	res, err := Drain(w.repo.Root(), opts, DrainOptions{PassedLanes: []string{w.runID}})
+	// The drive that passed it over is at its cap, so its move opens no lane.
+	res, err := Drain(w.repo.Root(), opts, DrainOptions{PassedLanes: []string{w.runID}, driveCapped: true})
 
 	if err != nil {
 		t.Fatal(err)

@@ -118,7 +118,7 @@ spec's `- packages:` lines to the files the work changes.
   hosted session that restarted with a fresh home and no `ABCD_HOLDER_ID`
   minted a new one, so the reservations its earlier sessions made read as
   another person's, not as your other copy's, until they lapse, and the cap
-  on your live reservations (ten, or `reservation.max_live`) counts them apart (`/abcd:reserve` says how to keep one id).
+  on your live reservations (ten, or the repository's `reservation.max_live`) counts them apart (`/abcd:reserve` says how to keep one id).
 - Any other refusal of the reservation (no username, no local tier, `origin`
   not answering) is exit 2, naming it, and starts nothing.
 
@@ -1016,7 +1016,16 @@ A lane's stages run in order:
    the agent on a model of that tier (`/abcd:implement` says which routes
    move). The audit
    passes only when every criterion is met: an undecided (`INCONCLUSIVE`)
-   criterion fails the round as a not-met one does. Once the lane has taken the
+   criterion fails the round as a not-met one does. An auditor's return the
+   loop reads but cannot take as a verdict its request issued is refused: it
+   starts no fix round and counts against nothing, and the run's record
+   (`implement record`) names the round's first such return handed in, once,
+   at the `audit-inconclusive` stage, by its path and sha256 with the start of
+   the reason; start a fresh `intent-auditor` with the same brief. A return
+   the loop collects itself, at a step, a stop or a take-over, writes no line,
+   since its agent may still be writing it, and neither does one the loop will
+   not read at all (past its size cap, or not a regular file), which is refused
+   at the read, naming the file. Once the lane has taken the
    run's fix rounds, a round that still does not pass hands the lane back: the
    result carries `hand_back` (`verdict` `unachievable`, the last `round`, the
    `fix_rounds` cap, the `findings` returns and the criteria `not_met` or
@@ -1124,7 +1133,9 @@ A lane's stages run in order:
    the run and come back later. Once it is, the loop removes the lane's
    worktree and branch, deleting the branch only at a tip that commit stores,
    the lane is done, and the next pending step opens the
-   next lane. In a repository abcd manages, that step then sweeps on its own
+   next lane. The proved landing is observed for the spot-check, as `abcd
+   land` observes one (`commands/land.md`, "The spot-check at a landing"),
+   and its note says what the observation did. In a repository abcd manages, that step then sweeps on its own
    once its save is written: the provably spent part of `abcd sweep --apply`,
    with the same proofs against a fresh fetch (other merged, clean worktrees
    removed, a dirty one's work saved and kept, the merged lane branches
@@ -1266,13 +1277,19 @@ declares last reported it, once it is ready: run that path in place of the
 plugin-root binary, and the plugin-root binary while it prints nothing.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain build` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain build` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
 - `abcd build <itd-N|iss-N> [--auto-plan] [--session <id>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--take-over] [--release] [flags]`
   - An example call is `abcd build itd-2609010000000001`.
+  - What usually follows:
+    - `abcd implement step`, to perform the run's next stage.
+    - `abcd implement status`, to see the run lane by lane.
 - `abcd build next [--session <id>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--max <n>] [--until-empty] [flags]`
   - An example call is `abcd build next`.
+  - What usually follows:
+    - `abcd implement step`, to perform the started run's next stage.
+    - `abcd implement status`, to see the run lane by lane.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
@@ -303,5 +304,93 @@ func TestBoardShowsTheVersion(t *testing.T) {
 	}
 	if err := json.Unmarshal(runCLI(t, "--json"), &got); err != nil || got.Version != "v9.9.9" {
 		t.Errorf("--json version = %q (%v), want the version --version reports, v9.9.9", got.Version, err)
+	}
+}
+
+// TestBoardCountsWhatIsOwed is criterion 10 at the board: a list holding
+// entries gives the facilitator's view one line with the count and the
+// command that lists them, and --json the count; an empty list gives none.
+func TestBoardCountsWhatIsOwed(t *testing.T) {
+	findingsRepo(t)
+	statusRecord(t, mustGetwd(t))
+	setBoardWidth(t, wideBoard)
+	if text := string(runCLI(t, "--view", "facilitator")); strings.Contains(text, "findings:") {
+		t.Errorf("an empty list gives a board line:\n%s", text)
+	}
+	if raw := runCLI(t, "--json"); strings.Contains(string(raw), `"findings"`) {
+		t.Errorf("an empty list gives a --json member:\n%s", raw)
+	}
+	owedPut(t, "--untested", "the parser drops the last line of a file")
+	owedPut(t, "--private", "a text the board never shows")
+	text := string(runCLI(t, "--view", "facilitator"))
+	if !strings.Contains(text, "findings:") || !strings.Contains(text, "1 owed") || !strings.Contains(text, "1 private") || !strings.Contains(text, "abcd capture owed") {
+		t.Errorf("the board does not count what is owed:\n%s", text)
+	}
+	if strings.Contains(text, "a text the board never shows") || strings.Contains(text, "the parser drops") {
+		t.Errorf("the board carries an entry's text:\n%s", text)
+	}
+	var got struct {
+		Findings *struct {
+			Open    int `json:"open"`
+			Private int `json:"private"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(runCLI(t, "--json"), &got); err != nil || got.Findings == nil || got.Findings.Open != 1 || got.Findings.Private != 1 {
+		t.Errorf("--json findings = %+v (%v), want 1 open and 1 private", got.Findings, err)
+	}
+}
+
+func mustGetwd(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wd
+}
+
+// TestBoardSaysWhenTheFindingsListCannotBeRead: a list the board cannot read
+// draws no row, and one line on stderr says why.
+func TestBoardSaysWhenTheFindingsListCannotBeRead(t *testing.T) {
+	root := findingsRepo(t)
+	statusRecord(t, root)
+	setBoardWidth(t, wideBoard)
+	home := unsafeFindingsStore(t, root)
+	text := string(runCLI(t, "--view", "facilitator"))
+	if strings.Contains(text, "findings:") {
+		t.Errorf("an unreadable list gives a board row:\n%s", text)
+	}
+	if !strings.Contains(text, "the findings list is not counted") || strings.Contains(text, home) {
+		t.Errorf("the board does not say, with the home as ~, why the list is not counted:\n%s", text)
+	}
+}
+
+// The board's --json carries the drive's state as read and the line the board draws
+// from it (spc-2611141617199772 step 5), and leaves the key out where there is none.
+func TestTheBoardJSONCarriesTheDriveState(t *testing.T) {
+	at := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWaiting, Since: at.Add(-40 * time.Minute), On: "the pace window", Written: at, Next: at.Add(time.Hour)}
+	var b strings.Builder
+	if err := render(&b, true, boardOutput{Drive: &driveShown{State: s, Line: loop.DriveLine(s, at)}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Drive *struct {
+			State loop.DriveState `json:"state"`
+			Line  string          `json:"line"`
+		} `json:"drive"`
+	}
+	if err := json.Unmarshal([]byte(b.String()), &got); err != nil {
+		t.Fatalf("%v:\n%s", err, b.String())
+	}
+	if got.Drive == nil || got.Drive.State.State != loop.DriveWaiting || got.Drive.State.On != "the pace window" || got.Drive.Line != "waiting 40m · on the pace window · you: nothing to do" {
+		t.Fatalf("the board's --json carries %+v:\n%s", got.Drive, b.String())
+	}
+	b.Reset()
+	if err := render(&b, true, boardOutput{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), `"drive"`) {
+		t.Fatalf("the board's --json carries a drive where there is none:\n%s", b.String())
 	}
 }

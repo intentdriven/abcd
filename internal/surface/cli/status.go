@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/github"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -215,7 +216,7 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			"tier; exit 2 outside a git checkout or with an operand.",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
-				return &exitError{Code: 2, Msg: "abcd status: takes no operand; it lists everyone's status (nothing read)"}
+				return refused(2, refusal.UsageExtraArgument, "abcd status: takes no operand; it lists everyone's status (nothing read)")
 			}
 			return nil
 		},
@@ -226,7 +227,7 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			}
 			root, err := gitutil.CheckoutRoot(cwd, statusStore)
 			if err != nil {
-				return &exitError{Code: 2, Msg: "abcd status: " + err.Error() + " (nothing read)"}
+				return refused(2, refusal.StatusOutsideCheckout, "abcd status: "+err.Error()+" (nothing read)")
 			}
 			now := time.Now().UTC().Truncate(time.Second)
 			o := claim.Options{Now: func() time.Time { return now }}
@@ -266,7 +267,7 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			noteHolderIDRefused(cmd.ErrOrStderr(), "abcd status", out.HolderIDRefused)
 			if failed != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), "abcd status: "+failed)
-				return &exitError{Code: 1}
+				return exitWith(1, refusal.None, "")
 			}
 			return nil
 		},
@@ -414,7 +415,8 @@ var hookBudget = time.Second
 // (claim.PromptNotes). A read that could not be made is named on stderr, and
 // its block says the status is unavailable. The caller marks the block shown
 // once it has written it. A refresh the block says is due is started here, in
-// the background, and never waited for.
+// the background, and never waited for; one whose stamp cannot be kept is said in
+// the block (startDueRefresh).
 func routerStatus(cmd *cobra.Command, root, session string, rootCommit func() (string, error), deadline time.Time) claim.Notes {
 	if root == "" {
 		return claim.Notes{}
@@ -428,7 +430,7 @@ func routerStatus(cmd *cobra.Command, root, session string, rootCommit func() (s
 		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	if n.RefreshDue {
-		startDueRefresh(cmd, n, root, now, deadline)
+		n = startDueRefresh(cmd, n, root, now, deadline)
 	}
 	return n
 }

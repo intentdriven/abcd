@@ -1,6 +1,8 @@
 package matrix
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -22,7 +24,7 @@ func planAPI(t *testing.T, paidURL string) *oracle.APIConfig {
 		`"pins":{"vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"}}},` +
 		`"local":{"base_url":"http://127.0.0.1:11535/v1","models":["qwen","bare"],"pins":{"qwen":{"runtime":"ollama","runtime_version":"0.14.2",` +
 		`"weights_sha256":"sha256:06C1097EFCE0431C2045FE7B2E5108366E43BEE1B4603A7ADED8F21689E90BCA","quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}}},` +
-		`"paid":{"base_url":"` + paidURL + `","key":"paid","models":["big"]}}}}`
+		`"paid":{"base_url":"` + paidURL + `","key":"paid","models":["big","judge"]}}}}`
 	api, err := oracle.LoadAPI(capRoots(t, "", machine))
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +63,7 @@ var usd25 = ResolvedCap{Cap: &Money{Amount: 25, Unit: "usd"}, Origin: CapFromRun
 
 func TestThePlanCountsPilotAndMaximumCopiesPerCell(t *testing.T) {
 	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"}`,
-		`{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, `"load_cap": 4,`), usd25)
+		`{"id":"paid-rev","route":"reviewer=runner:claude@paid/judge"}`, ``), usd25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,8 +104,8 @@ func TestAPlanThatCannotBeEncodedHasNoDigest(t *testing.T) {
 }
 
 func TestThePlanNamesEachCellsSource(t *testing.T) {
-	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"},{"id":"paid-big","route":"builder=runner:opencode@paid/big"}`,
-		`{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, `"load_cap": 4,`), usd25)
+	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"},{"id":"paid-big","route":"builder=runner:opencode@paid/big"},{"id":"local-rev","route":"builder=runner:opencode@local/qwen"}`,
+		``, `"load_cap": 4,`), usd25)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,30 +172,30 @@ func TestAMeteredRunWithoutANamedCapIsRefused(t *testing.T) {
 }
 
 func TestALocalOrHostOnlyRunNeedsNoCap(t *testing.T) {
-	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, `{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, `"load_cap": 4,`), ResolvedCap{})
+	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"local-b","route":"builder=runner:opencode@local/qwen"}`, ``, `"load_cap": 4,`), ResolvedCap{})
 	if err != nil || p.SpendCap != nil {
 		t.Fatalf("plan = %+v, %v; want a plan with no cap", p.SpendCap, err)
 	}
 }
 
 func TestThePlanShowsTheLoadCapTheCoresTimeAndJudges(t *testing.T) {
-	p, err := plan(t, planDecl(`{"id":"host-big","route":"host","minutes_per_copy":6}`,
-		`{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen","minutes_per_copy":2}`, `"load_cap": 4,`), ResolvedCap{})
+	p, err := plan(t, planDecl(`{"id":"host-big","route":"host","minutes_per_copy":6},{"id":"local-b","route":"builder=runner:opencode@local/qwen","minutes_per_copy":2}`,
+		`{"id":"paid-rev","route":"reviewer=runner:claude@paid/judge","minutes_per_copy":2}`, `"load_cap": 4,`), usd25)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.LoadCap == nil || *p.LoadCap != 4 || p.Cores != 16 || p.Concurrency != 2 {
 		t.Fatalf("load cap %v of %d cores at concurrency %d", p.LoadCap, p.Cores, p.Concurrency)
 	}
-	// (6 + 2) minutes x 30 copies each, over a concurrency of 2.
-	if p.Time.BoundMinutes == nil || *p.Time.BoundMinutes != 120 {
-		t.Fatalf("time = %+v; want a 120-minute bound", p.Time)
+	// (6 + 2 + 2) minutes x 30 copies each, over a concurrency of 2.
+	if p.Time.BoundMinutes == nil || *p.Time.BoundMinutes != 150 {
+		t.Fatalf("time = %+v; want a 150-minute bound", p.Time)
 	}
 	kinds := map[TaskKind]JudgeNeed{}
 	for _, j := range p.Judges {
 		kinds[j.Kind] = j
 	}
-	if kinds[KindCode].Count != 1 || kinds[KindWriting].Count < 3 || kinds[KindCheck].Count != 2 {
+	if kinds[KindCode].Count != 1 || kinds[KindWriting].Count < 3 || kinds[KindCheck].Count != 1 {
 		t.Fatalf("judges = %+v", p.Judges)
 	}
 	// Without a declared time on every cell, the time waits for the pilot.
@@ -221,7 +223,7 @@ func TestAWritingTaskNeedsEnoughJudgesThatEveryPairOfModelsMeets(t *testing.T) {
 
 func TestALoadCapAtOrAboveTheCoreCountIsRefused(t *testing.T) {
 	for _, extra := range []string{`"load_cap": 16,`, `"load_cap": 20,`, ``} {
-		_, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, `{"id":"local-rev","route":"reviewer=runner:opencode@local/qwen"}`, extra), ResolvedCap{})
+		_, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"local-b","route":"builder=runner:opencode@local/qwen"}`, ``, extra), ResolvedCap{})
 		if err == nil || !strings.Contains(err.Error(), "load_cap") {
 			t.Fatalf("%q: err = %v; want the load cap refused", extra, err)
 		}
@@ -239,7 +241,7 @@ func TestACellRouteTheRunnerConfigRefusesIsRefused(t *testing.T) {
 	for _, c := range []struct{ route, want string }{
 		{"builder=runner:opencode", "names its model"},
 		{"builder=runner:opencode@openrouter/unlisted", "not on openrouter's list"},
-		{"reviewer=runner:opencode@local/qwen", "reviewer"},
+		{"reviewer=runner:claude@local/qwen", "reviewer"},
 		{"builder=strong", "runner"},
 		{"builder=runner:opencode@openrouter/vendor/unpinned", "no provider pin"},
 		{"builder=runner:opencode@local/bare", "no pin"},
@@ -306,5 +308,220 @@ func TestThePlanDigestChangesWithWhatTheRunSpends(t *testing.T) {
 	}
 	if again, _ := plan(t, decl, usd25); again.Digest != a.Digest {
 		t.Fatal("the same plan built twice has two digests")
+	}
+}
+
+// A matcher and a proposer are planned as cells of their own, outside the
+// copies: each answers once a check task, so its cost is reckoned on that, and
+// the check's judges say who proposes a verdict and what joins the findings no
+// exact key joins. Adding either changes the plan's digest (spec step 9).
+func TestAMatcherAndAProposerArePlannedAsTheChecksJudges(t *testing.T) {
+	builders := `{"id":"host-big","route":"host"}`
+	bare, err := plan(t, planDecl(builders, ``, ``), ResolvedCap{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(p Plan) JudgeNeed {
+		for _, j := range p.Judges {
+			if j.Kind == KindCheck {
+				return j
+			}
+		}
+		t.Fatalf("judges = %+v; want the check's", p.Judges)
+		return JudgeNeed{}
+	}
+	// With no matcher, the leftovers are stated as unmatched rows, and with
+	// no proposer no verdict is proposed.
+	if j := check(bare); j.Count != 1 || !strings.Contains(j.Who, "no verdict proposed") || !strings.Contains(j.Who, "stay unmatched") ||
+		!strings.Contains(j.Note, "not estimable") {
+		t.Fatalf("the check's judges with none declared = %+v", j)
+	}
+	matched, err := plan(t, planDecl(builders, ``, `
+  "matcher": {"id": "match-or", "route": "matcher=runner:claude@paid/big", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},`), usd25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A proposer on the host builder's own route would judge its own copies.
+	if _, err := plan(t, planDecl(builders, ``, `
+  "proposer": {"id": "propose-host", "route": "host"},`), ResolvedCap{}); err == nil || !strings.Contains(err.Error(), "builder cell host-big") {
+		t.Fatalf("a proposer on the builder's route = %v; want it refused", err)
+	}
+	proposed, err := plan(t, planDecl(builders, ``, `
+  "matcher": {"id": "match-or", "route": "matcher=runner:claude@paid/big", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},
+  "proposer": {"id": "propose-local", "route": "proposer=runner:claude@paid/judge"},
+  "load_cap": 4,`), usd25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j := check(matched); j.Count != 1 || !strings.Contains(j.Who, "the matcher cell match-or") || strings.Contains(j.Note, "not estimable") {
+		t.Fatalf("the check's judges with a matcher = %+v", j)
+	}
+	if j := check(proposed); j.Count != 2 || !strings.Contains(j.Who, "the proposer cell propose-local") {
+		t.Fatalf("the check's judges with a proposer = %+v", j)
+	}
+	// A judge on a runner route is answered by the run's launch, and the plan
+	// says so before consent, naming each such judge, and never that it waits
+	// for a launcher this build does not have.
+	for _, c := range []struct {
+		j    JudgeNeed
+		want []string
+	}{{check(matched), []string{"match-or is a runner cell"}}, {check(proposed), []string{"match-or is a runner cell", "propose-local is a runner cell"}}} {
+		for _, w := range c.want {
+			if !strings.Contains(c.j.Note, w) || !strings.Contains(c.j.Note, "abcd lab matrix launch asks it") || strings.Contains(c.j.Note, "launcher") {
+				t.Errorf("the judges note = %q; want it to say %s, answered when abcd lab matrix launch asks it", c.j.Note, w)
+			}
+		}
+	}
+	if j := check(bare); strings.Contains(j.Note, "runner cell") {
+		t.Errorf("the judges note with no judge declared = %q; want no wait named", j.Note)
+	}
+	roles := map[string]Role{}
+	for _, c := range proposed.Cells {
+		roles[c.Cell] = c.Role
+	}
+	if roles["match-or"] != RoleMatcher || roles["propose-local"] != RoleProposer {
+		t.Fatalf("cells = %+v; want the matcher and the proposer planned", proposed.Cells)
+	}
+	// The judges make no copy: the copies are the host builder's alone, and
+	// the matcher's cost is its one answer on the one check task.
+	if proposed.Copies.MaxTotal != 30 || len(proposed.Copies.MaxByCell) != 1 {
+		t.Fatalf("copies = %+v; want the builder's 30 alone", proposed.Copies)
+	}
+	for _, c := range matched.Cost {
+		if c.Source == SourceProvider && (c.Expected == nil || c.Expected.Amount != 0.25) {
+			t.Fatalf("the matcher's cost = %+v; want 0.25 usd, one answer on one check", c)
+		}
+	}
+	if bare.Digest == matched.Digest || matched.Digest == proposed.Digest {
+		t.Fatalf("digests %s, %s, %s: want each judge added to change the plan's", bare.Digest, matched.Digest, proposed.Digest)
+	}
+}
+
+// The judges note asks the person to check the judges' routes wherever a
+// judge is declared, on the check task's judges and once, and says nothing of
+// it where no judge is: a plan with neither cell carries the sentence nowhere
+// (spec step 9).
+func TestThePlanAsksToCheckTheJudgesRoutesOnlyWhereAJudgeIsDeclared(t *testing.T) {
+	const sentence = "a judge is held apart from the builders by its model's name read with its provider, carrier, variant tag and date set aside, so check that the judges' routes above name other models than the builders'"
+	builders := `{"id":"host-big","route":"host"}`
+	matcher := `
+  "matcher": {"id": "match-or", "route": "matcher=runner:claude@paid/big", "cost_per_copy": {"amount": 0.25, "unit": "usd"}},`
+	proposer := `
+  "proposer": {"id": "propose-local", "route": "proposer=runner:claude@paid/judge"},
+  "load_cap": 4,`
+	for _, c := range []struct {
+		name, extra string
+		cap         ResolvedCap
+		want        int
+	}{
+		{"no judge", ``, ResolvedCap{}, 0},
+		{"a matcher", matcher, usd25, 1},
+		{"a proposer", proposer, usd25, 1},
+		{"a matcher and a proposer", matcher + proposer, usd25, 1},
+	} {
+		p, err := plan(t, planDecl(builders, ``, c.extra), c.cap)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		var all bytes.Buffer
+		enc := json.NewEncoder(&all)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(p); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(all.String(), sentence); n != c.want {
+			t.Errorf("%s: the plan carries the judges sentence %d times; want %d", c.name, n, c.want)
+		}
+		for _, j := range p.Judges {
+			if n, want := strings.Count(j.Note, sentence), map[bool]int{true: c.want, false: 0}[j.Kind == KindCheck]; n != want {
+				t.Errorf("%s: the %s task's judges note carries the sentence %d times; want %d: %q", c.name, j.Kind, n, want, j.Note)
+			}
+		}
+	}
+}
+
+// A code task's hidden tests are shown on the plan with the line the person
+// consents to: abcd will run each copy's code with that command, in an export
+// of the copy, never in its clone (spec step 9; decision 9).
+func TestAPlanCarryingHiddenTestsShowsTheConsentLine(t *testing.T) {
+	builders := `{"id":"host-big","route":"host"}`
+	bare, err := plan(t, planDecl(builders, ``, ``), ResolvedCap{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bare.HiddenTests != nil {
+		t.Fatalf("hidden tests = %+v; want none where no task names any", bare.HiddenTests)
+	}
+	decl := strings.Replace(string(planDecl(builders, ``, ``)), `"intent": "itd-2610161733316518"}`,
+		`"intent": "itd-2610161733316518", "hidden_tests": "/work/hidden/feature-a", "test_command": ["go", "test", "-run", "Test Hidden", "One\u00a0Two", "g\u043e", "a`+"`"+`b", "./..."]}`, 1)
+	p, err := plan(t, []byte(decl), ResolvedCap{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.HiddenTests) != 1 {
+		t.Fatalf("hidden tests = %+v; want the code task's", p.HiddenTests)
+	}
+	h := p.HiddenTests[0]
+	// Every word holding a space, a Unicode one among them, is quoted, and so
+	// is the folder; the line says abcd runs them, unsandboxed, and that the
+	// result is that run's, never the host's report.
+	// A letter outside ASCII is shown as its escape, and a backtick never
+	// ends the command's fence.
+	want := "abcd will run each copy's code of feature-a with `go test -run \"Test Hidden\" \"One\\u00a0Two\" \"g\\u043e\" \"a\\x60b\" ./...`, in an export of the copy with the hidden tests from \"/work/hidden/feature-a\" added, never in its clone, " +
+		"as this account and not sandboxed; a code copy's result is that run's exit status, never the host's report"
+	if h.Task != "feature-a" || h.Folder != "/work/hidden/feature-a" || len(h.Command) != 8 || h.Consent != want {
+		t.Fatalf("hidden tests = %+v\nwant consent %q", h, want)
+	}
+	if p.Digest == bare.Digest {
+		t.Fatal("naming hidden tests did not change the plan's digest")
+	}
+}
+
+// A reviewer cell's cost is counted at an answer for each copy a code task's
+// review can ask about: every builder's copies at the most, and a seeded copy
+// made from each.
+func TestThePlanCountsAReviewerAtAnAnswerForEachCopyItCanBeAsked(t *testing.T) {
+	p, err := plan(t, planDecl(`{"id":"host-big","route":"host"},{"id":"host-small","route":"host"}`,
+		`{"id":"paid-rev","route":"reviewer=runner:claude@paid/big","cost_per_copy":{"amount":0.01,"unit":"usd"}}`, ``), usd25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two builders, one code task, at the most 10 copies each, and a seed
+	// of each: 40 answers at 0.01 usd.
+	var got *SourceCost
+	for i := range p.Cost {
+		if p.Cost[i].Source == SourceProvider {
+			got = &p.Cost[i]
+		}
+	}
+	if got == nil || got.Expected == nil || got.Expected.Amount != 0.4 {
+		t.Fatalf("the reviewer's cost = %+v; want 0.40 usd, forty answers", got)
+	}
+}
+
+// A judge cell on the claude runner whose model is on OpenRouter, on a local
+// provider or pinned is refused as the declaration's routes are read, naming
+// the cell and the model a claude judge takes, before the runner's route
+// check is asked; one on another provider's unpinned model is planned.
+func TestAClaudeJudgeOnAPinnedModelIsRefusedNamingTheCell(t *testing.T) {
+	for _, c := range []struct{ name, reviewers, extra, cell string }{
+		{"a pinned OpenRouter matcher", ``, `"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/model"},`, "match-or"},
+		{"an unpinned OpenRouter proposer", ``, `"proposer": {"id": "propose-or", "route": "proposer=runner:claude@openrouter/vendor/unpinned"},`, "propose-or"},
+		{"a local reviewer", `{"id":"local-rev","route":"reviewer=runner:claude@local/qwen"}`, `"load_cap": 4,`, "local-rev"},
+		{"an unpinned local reviewer", `{"id":"bare-rev","route":"reviewer=runner:claude@local/bare"}`, `"load_cap": 4,`, "bare-rev"},
+	} {
+		asked := false
+		_, err := buildPlan(PlanInputs{Lab: "lab-1", FrozenCommit: strings.Repeat("a", 40),
+			Declaration: planDecl(`{"id":"host-big","route":"host"}`, c.reviewers, c.extra), API: planAPI(t, "https://api.example.com/v1"),
+			Cap: usd25, Cores: 16, CheckRoute: func(oracle.FlagRoute) error { asked = true; return nil }})
+		if err == nil || !strings.Contains(err.Error(), "cell "+c.cell) || !strings.Contains(err.Error(), "takes a model with no provider or local pin") {
+			t.Errorf("%s: err = %v; want it refused, naming the cell and the model a claude judge takes", c.name, err)
+		}
+		if asked {
+			t.Errorf("%s: the runner's route check was asked before the refusal", c.name)
+		}
+	}
+	if _, err := plan(t, planDecl(`{"id":"host-big","route":"host"}`, ``, `"matcher": {"id": "match-paid", "route": "matcher=runner:claude@paid/judge"},`), usd25); err != nil {
+		t.Fatalf("a claude matcher on another provider's unpinned model = %v; want it planned", err)
 	}
 }

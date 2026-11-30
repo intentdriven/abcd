@@ -21,7 +21,7 @@ func TestAReservationRenewsDuringACall(t *testing.T) {
 	at.Store(time.Now().UTC().UnixNano())
 	o := w.options(t)
 	o.Options.Now = func() time.Time { return time.Unix(0, at.Load()).UTC() }
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	for i := range w.stages {
 		if w.stages[i].Name == StageImplement {
 			run := w.stages[i].Run
@@ -73,7 +73,7 @@ func TestAReservationRenewsDuringAPreflight(t *testing.T) {
 	at.Store(time.Now().UTC().UnixNano())
 	o := w.options(t)
 	o.Options.Now = func() time.Time { return time.Unix(0, at.Load()).UTC() }
-	o.Drain.Max = 1
+	o.MaxLanes = 1
 	renewed := false
 	inner := o.Preflight
 	o.Preflight = func(ctx context.Context, wt, head string) error {

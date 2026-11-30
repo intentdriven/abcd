@@ -81,10 +81,11 @@ flags.
 - **The dry run** renders the detection envelope as JSON and mutates nothing.
 - **The doctor** runs the full detection pass plus a read-only audit pass. Its
   distinct contribution is the audit, and its distinct value in the text render
-  is that it names, one line each, every required gap that is **not** resolvable
-  — the ones no later install will clear, such as a config file abcd refuses
-  to touch until a human repairs it. A bare count of those would be a number the
-  reader cannot act on. It is the check to reach for after a repo rename, a
+  is that it names, one line each, every gap that is **not** resolvable — the
+  ones no later install will clear, such as a config file abcd refuses to touch
+  until a human repairs it: a required one as a diagnostic with its detail, an
+  advisory one by its title, and either with its step on the line under it. A
+  bare count of those would be a number the reader cannot act on. It is the check to reach for after a repo rename, a
   machine migration, or "why aren't my transcripts showing up".
 - **The remote report** audits, read-only, the repository this checkout's own
   origin names against abcd's settings baseline (itd-2610290746077716), and
@@ -624,9 +625,15 @@ earlier version wrote wider is narrowed when abcd next writes it
   scheduled-runs/<root-sha>/     the scheduled-verdict store a status read reports
   stop.json                      the run stop, where the person chose no shared
                                  folder for it
-  profiles/                      the drive's separate logins, each directory made
-                                 and logged in by the person; abcd never reads,
-                                 stores or forwards the login
+  profiles/                      the separate logins a drive and a session run on:
+                                 abcd start makes the first directory, and the
+                                 person logs in; abcd never reads, stores or
+                                 forwards the login
+  session-bin/                   the copies of abcd an open session's hooks run,
+                                 each under its content's digest
+  session-conventions/           the copies of the conventions text an open session
+                                 reads, owner-only, named so no other account can
+                                 tell their content
   dogfood/<root-sha>/            builds of the reviewed default branch for the
                                  checkouts dogfood-roots lists, one per commit, with
                                  the record of the last check (iss-2610070547057816)
@@ -646,7 +653,11 @@ earlier version wrote wider is narrowed when abcd next writes it
   sessions/                      names.json, the machine's session-name register,
                                  with names.json.lock beside it (itd-2610111707085098)
   rules-state/                   the rules loader's per-session ledgers of the
-                                 domains already injected
+                                 domains already injected, and what is known of
+                                 each sub-agent: that it was told, that it read
+                                 the conventions, that its writes were held or
+                                 could not be judged, and that its stop's line
+                                 is kept (spc-2611251757228271)
   fill/                          the status line's context-fill files, one per
                                  session, from which the prompt router reads how
                                  full the session is
@@ -830,8 +841,8 @@ distinct tokens precisely because the offer differs.
 
 The install, the dry run, the doctor and bare `/abcd:ahoy` all run the **same**
 detection pass and differ only in what they do with its output: the bare form
-renders a status board, the doctor adds an audit pass and renders gap counts,
-the dry run renders the envelope, and the install runs the apply pass over the gaps.
+renders a status board, the doctor adds an audit pass and renders gap counts
+(both name the step under each gap no install closes, as the JSON does), the dry run renders the envelope, and the install runs the apply pass over the gaps.
 Detection logic lives in exactly one place, so those four cannot drift apart.
 
 The detection pass produces an in-memory state contract, and it is a **value
@@ -938,9 +949,13 @@ patch application, a revert, a cherry-pick, or a commit that skips hooks. See
 Install verifies that the hook manifest is present in the plugin install and
 carries the prompt-router entries it expects. Neither install nor uninstall ever
 mutates it: the manifest is plugin-static. A missing or malformed manifest
-surfaces as a non-resolvable diagnostic.
+surfaces as a non-resolvable diagnostic. A sound manifest in which no
+`SubagentStart` entry reaches the subagent-start entrypoint, the one an
+installed release from before that hook carries, is a gap of its own,
+`hooks.subagent_start_unwired`: plugin-owned, machine-scoped, not required and
+not resolvable, with the step `Update the plugin.` (spc-2611251757228271).
 
-The shipped manifest wires ten event types, and every event command is a
+The shipped manifest wires twelve event types, and every event command is a
 resolving shim rather than a plain binary call. Six of them self-provision.
 `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest` and
 `PreCompact` each attempt
@@ -951,8 +966,10 @@ window. `UserPromptSubmit`, the hook that runs on every message, declares a
 cancels it; `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`
 declare none and take the host's ten-minute default, so a slow first download finishes there. `SessionStart`
 declares 240 seconds, the script's worst case with room to spare,
-`SessionEnd`, `SubagentStop` and `StopFailure` declare none, and `Stop` declares
-30 seconds, room for the away mode's stop check to make its one forge listing
+`SessionEnd`, `SubagentStop` and `StopFailure` declare none, `SubagentStart`
+declares 10 seconds, above the bound of 5 seconds its hook holds itself to,
+`Notification` declares 10 seconds, room for its one write under the away
+store's lock, and `Stop` declares 30 seconds, room for the away mode's stop check to make its one forge listing
 under its own ten-second deadline and its git reads. Every event that runs the script,
 `SessionStart` included, names a `statusMessage` the host shows as its spinner
 text while the hook runs, so the wait is never a silent stall: the salvage
@@ -973,6 +990,15 @@ capture (iss-2608210934566223). Each resolves the plugin root, then `PATH`, then
 says in one line that the transcript was not captured. `SubagentStop` never
 returns a non-zero code of its own beyond that refusal, because exit 2 is the
 host's BLOCKING status on that event and would stop the sub-agent finishing.
+`SubagentStart` downloads nothing either, since a sub-agent's start does not
+wait on a fetch: it resolves the plugin root, then `PATH`, then says in one line,
+with exit 1, that the sub-agent was not told where the conventions and the rules
+are.
+`Notification`, matched on the host's `permission_prompt` alone, records an
+approval prompt left waiting while nobody is at the terminal
+(iss-2611290852012305) and downloads nothing either, since a notification does
+not wait on a fetch: it resolves the plugin root, then `PATH`, then says in one
+line, with exit 1, that the prompt was not recorded.
 `Stop` and `StopFailure`, which carry the away mode's stop check
 (spc-2610180914469489), download nothing either: both fire at a turn's end, where
 a fetch would hold the session, and each resolves the plugin root, then `PATH`,

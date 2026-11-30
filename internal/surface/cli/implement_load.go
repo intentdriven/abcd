@@ -463,6 +463,12 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			if cmd.Flags().Changed("timeout") {
 				return &exitError{Code: 2, Msg: "abcd implement load: --timeout is for --wait or --race-gate (nothing checked)"}
 			}
+			if !cmd.Flags().Changed("site") {
+				// No value was given, so the refusal asks for one rather than
+				// withholding one (iss-2611040712378570).
+				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd implement load: the load check needs --site, one of: %s; or wait with --wait or --race-gate (nothing checked)",
+					strings.Join(implement.LoadSites(), ", "))}
+			}
 			if !slices.Contains(implement.LoadSites(), site) {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd implement load: --site is not one of: %s (the value given is not repeated here; nothing checked)",
 					strings.Join(implement.LoadSites(), ", "))}
@@ -647,7 +653,10 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 // its go test and make preflight queued and running here, keeps its
 // reservation with no step to renew it. Each run's renewal is said on w, and
 // one that fails, or finds the reservation another's, is said once until
-// what is said of it changes.
+// what is said of it changes. Neither renews a hold a drive left to lapse
+// (claim.LeaveToLapse): the kept hold of a run whose stop could not be applied,
+// or of a lane a drive set aside, lapses at the lease that stood when it was
+// left, whatever this waiter runs.
 //
 // It runs beside the gate, never in it: the gate's looks, its order and its
 // open neither wait on a renewal nor read one. Stop starts no further round
@@ -893,7 +902,10 @@ func runGated(cmd *cobra.Command, command, env []string, stderr io.Writer, start
 	}
 	c := exec.Command(bin, command[1:]...)
 	c.Env = env
-	c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), stderr
+	// The command writes to the stream beneath a --json stdout's next-steps
+	// wrapper (next_steps.go), so a terminal or a file reaches it directly, as
+	// it did before the wrapper existed.
+	c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), plainStdout(cmd.OutOrStdout()), stderr
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigs)

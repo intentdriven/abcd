@@ -1,7 +1,7 @@
 ---
 name: drain
 description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record."
-argument-hint: "[--dry-run] [--max <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
+argument-hint: "[--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
 block: agents
 user-invocable: false
 ---
@@ -37,7 +37,8 @@ it any other way. `abcd drain --drive` is the person's own form of the verb, typ
 in a plain terminal with no host session; it refuses inside an agent's own session.
 
 It runs on a subscription alone, on one separate login: a directory under
-`~/.abcd.noindex/profiles/` that the person makes and logs the harness into once, in
+`~/.abcd.noindex/profiles/` that `abcd start` makes (`/abcd:start`), or the person by
+hand, and that the person logs the harness into once, in
 their own shell. abcd never reads, stores or forwards that login. The directory's
 `settings.json` is abcd's, rewritten at each start, and holds abcd's hooks and the
 harness's own attribution, off, and nothing else. A harness update during the run
@@ -99,12 +100,50 @@ issue, and their preflights queue at the one load gate. One that moves to a new 
 ends the other, as the drive's release section says.
 
 A session started by hand with `CLAUDE_CONFIG_DIR` set to either directory reads as on a
-profile. No abcd command starts one, and a drive that starts later on that directory
+profile. `abcd start`, the person's to type (`/abcd:start`), starts one; its settings are
+handed over at the start, so the directory's files are not written. A drive that starts
+later on that directory
 rewrites its `settings.json` and stops at anything a session left there that a launch
 would load.
 
-Before its first move it shows the cap (eight unless `--max` says otherwise), an
-estimate of the agent runs, the runner and the route, and asks once; `--yes` is
+After your yes, and before its first move, the drive asks `origin` once for
+its default branch's tip, fetches it where this repository does not hold it,
+and fast-forwards this checkout to that commit where that is safe, saying
+"fast-forwarded this checkout to `<sha>` (`<n>` commits)". The tip is what
+`origin` itself reports, never `origin/<default>` in the repository. It never
+discards work and never moves a branch you took elsewhere: HEAD on another
+branch or detached, commits of yours `origin` lacks, an operation in progress,
+staged changes, a dirty file the incoming commits change, anything standing
+where they add a file (an ignored file included), a file marked
+assume-unchanged or skip-worktree among them, a checked-out submodule they
+move, replace refs or a graft file in the repository, more paths than the
+drive can judge, and a lane in progress in any run
+of this checkout (one parked on its pull request, handed back, held or
+discarded aside) each decline it, with
+nothing in the checkout changed and one line, said once while the reason
+stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
+fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
+except where the checkout's in-tree hooks then differ from the tip's: the
+start refuses as before, its remedy naming what blocked the fast-forward
+before `git pull --ff-only`. The fast-forward reads and runs with your own
+git configuration, as your own pull does: your home, your global and system
+files and the repository's, not the narrowed set the drive gives its lanes.
+The merge runs with the repository's hooks off, so no `post-merge` hook runs,
+and with your default branch's `mergeOptions` set aside: any value of that
+setting, in any of those files, declines the fast-forward, since the drive
+cannot read it as git does, and your own `git pull --ff-only` still runs. A
+`merge.verifySignatures` you set is left to git, which applies it, and your
+other settings, such as `core.autocrlf`, shape what the move writes. git refuses the merge on a file made dirty
+or in the way, or a commit made, since the drive looked; an assume-unchanged or
+skip-worktree mark set in that gap is not caught, since git does not look at
+such a file. The hooks the start then proves are the tip's, so a
+fast-forward can change a hook or a setting after your yes; the drive holds
+them from that point on. A checkout with no hooks in its tree that cannot
+reach `origin` is not fast-forwarded and starts as it stands.
+
+Before its first move it shows its cap (none unless `--max` names one), an
+estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
+`drain:` line, the runner and the route, and asks once; `--yes` is
 the scripted answer, and with no terminal nothing else answers. One short live
 launch then checks the tools, the guard and the shell, naming any wall that does not
 hold. A profile is a separate login and settings on this one account, not a boundary: a
@@ -135,7 +174,29 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 --discard <lane>`) or restore its state and remove the stop the message names.
 
 It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
-at the cap, when nothing is eligible, at the bound below, or on a stop.
+at its own cap, when nothing is eligible, at the bound below, or on a stop.
+
+**One drive, many drains.** `--max <n>` is the drive's own cap: the lanes it opens
+across every drain it works, counted each time a move opens one, with none by default,
+so only its end time ends it. A drain the drive begins has no cap of its own. A drain
+in progress that carries one, begun by a session or by an earlier release, is driven
+to it, and a `--max` that differs from it is not refused; one below zero is refused
+before the question. When a drain ends at a cap of its own, the drive says
+`began drain <n> of this drive: the last opened <k> lanes and ended at its cap`, and its
+next move begins the next drain. An outage or origin does not end a drain the drive
+works: under the bound the move waits them out inside it (dcn-2611282046227426). That drain resolves its pace, its in-work limit and its
+bundle cap again from the layers, takes the `--pace`, `--sub-agents` and `--fix-rounds`
+the start was given (never applied to a drain already in progress), keeps the pending
+hand-backs, and takes the ended drain's skip list as that drain's state left it, so a
+`--skip` or `--unskip` made from another terminal mid-drive carries on, and the list
+clears when the drive ends. Before the new drain's state is written over the old,
+the ended one is copied to `.abcd/.work.local/run/drains/drain-<UTC time>.json`,
+named by the move's own clock and never by a time the state carries, the newest twenty
+kept; a folder holding more than 4096 entries takes no copy, a name stamped ahead of
+the clock is the first to go, and nothing reads a copy back. No release is taken
+between two drains. The start's `drain:` line, and one line after the yes, name the
+drain it finds: one in progress with when it began and last moved, the lanes it has
+opened, its pace and its cap, or an ended one as ended, after which a new drain begins.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
@@ -155,6 +216,33 @@ until a later drive routes it. A later drive comes to the lane again, where its 
 the same judge decide whether it may take it up. The drive keeps the lanes it passed over in
 its own memory, not in the run or the drain's state.
 
+**A lane it sets aside.** A lane that waits as long as `pace.stuck_minutes` on what the drive
+cannot end (a live driver it may not take, a take-up refused, the landing's issue record gone)
+is set aside and the drive goes on with its other lanes. It is tried again once no other lane is
+in progress, then once an hour; with only such lanes left the drive waits, ending at its bound
+or after eight hours with nothing moving. Its reservation is left to lapse at its lease, with no
+waiter or `abcd implement status` renewing it, except where a live driver holds the run, whose
+renewals keep it. The end names each lane set aside with its wait and reason, and `--json`
+carries `set_aside` and `left_to_lapse`.
+
+**The drive's state, in one line.** One line says how the drive stands:
+`<state> <elapsed> · on <what> · you: <act>`. The state is `working`, `waiting`, `stalled`
+or `stopped`; the time is since anything last moved; on what is the issue and its stage, or
+the thing outside the drive it waits on; and the act is the one thing a person at a terminal
+can do, or `nothing to do` while it works or waits and `needs a look` once it is stalled or
+stopped. A wait with no named end turns `stalled` after `pace.stuck_minutes` with nothing
+moving, and so does a run of `pace.stuck_refusals` lanes handed back in a row the same way;
+the drive goes on opening lanes either way. The drive prints `state: <line>` when the state,
+what it is on or the act changes, and keeps the value in
+`.abcd/.work.local/logs/drive-state.json`. The board (`/abcd:abcd`) shows the same line in
+its facilitator view and its `--json`, and `abcd implement status` above the runs, with
+`--run` too; the product thinker's view shows only the state and when its wait ends, as
+`building: drive waiting until 14:00`, with no record id or command. Each reads that file,
+and a drive whose process is gone reads `stopped`, not heard from since its last write,
+never `working`. With no file there, as in a checkout no drive has run in, they show no
+line and say nothing; a file that cannot be read, comes from a newer abcd or holds a
+control code shows no line either, and they say why on stderr.
+
 **A new release during the run.** The yes covers one more thing, and the question says so
 on a line of its own: about once an hour, at a lane boundary and never during a stage, the
 drive asks the release origin for its latest release. A lane still in progress after a refused
@@ -168,8 +256,14 @@ two minutes, and serve as the approver and the hooks of the live launch that pro
 drive. Only then does it replace the installed binary, the previous one kept beside it as
 `.<name>.previous`. The drive re-executes itself and goes on from the drain's own state,
 with the same cap, bound, skips and profile, asking nothing and printing
-`abcd updated from <old> to <new>`. What the state holds is not given again, so a change <!-- facts-lint: historical -->
-made to the pace or the skips since the start stands. A release that fails the checks or the live launch is
+`abcd updated from <old> to <new>`. The skips the state holds are not given again, so a <!-- facts-lint: historical -->
+change made to them since the start stands; the drive's cap, written as `--max`, and the
+pace flags are, and the hidden `--opened <n>` and `--drain-number <n>` carry its count of
+lanes and its drain's number on, so neither begins again. A re-execution that names no
+count, as an earlier release composes it, takes the cap of the drain in progress as the
+drive's and that drain's lanes as its count, and is refused over a drain with no cap.
+The pace flags reach only a drain the drive begins, so a change made to the pace of the
+drain in progress stands too. A release that fails the checks or the live launch is
 said once and is not taken again in that run, and the drive goes on with the version it has.
 A read-only run that fails is said once per reason and tried again at later checks. A fault that
 says nothing of the release is no verdict on it: a network fault, a server error, a rate
@@ -211,22 +305,45 @@ comparison, whatever flags that other drive has, and a next start runs the new r
 drive to an account is the supported shape while a drive may take a release
 (dcn-2611070019463013), and a start that may take one says so in a line. A second drive on another checkout is not
 refused. `--after-update` and
-`--update-refused` are the drive's own, passed when it re-executes itself; they appear in no
-help text. They are refused outside a drive, with no drain in progress, in an agent's own
+`--update-refused` are the drive's own, passed when it re-executes itself, as are
+`--opened` and `--drain-number`; they appear in no help text. `--opened` and
+`--drain-number` are refused on a start a person typed, so nothing but the drive's own
+re-execution sets its count. `--after-update` and `--update-refused` are refused outside a drive, with no drain in progress, in an agent's own
 session and on a build that never self-updates. `--after-update` is honoured only for the
 release the running build claims. An attempt after a failed one proves itself, and the kept
 copy is verified before it is restored and proves itself in one live launch.
 
-**The bound.** With no flag each wait has an eight-hour limit: eight hours of runner
-failures, eight hours with nothing moving, a rate limit that outlasts eight hours, or
-origin unreadable through its schedule each end the run. `--until <date>` replaces
-those with one bound of the person's own, either a date, read as the end of that day
-on this machine's clock, or an RFC 3339 instant: the yes names it, and at that time
-the run ends with the lane on its branch and its reservation released, and exits 0,
+**The bound.** Every drive a person starts has one end time, fixed before the yes.
+With no flag it is seven days on, or the whole number of days from 1 to 31 that
+`drive.until_days` sets in the repository's `.abcd/config.json`, read at the commit
+origin names as its default branch's tip, never from the working tree; the machine's
+`config.json` does not hold it, and a value outside 1 to 31, or one in the machine's
+file, refuses the start naming the file. Where no repository figure can be read (no
+remote named `origin`, origin cannot be asked, or it names no default branch) the
+seven days apply, and a `default:` line before the question, and the log, say why.
+`--until <date>` sets an end of the person's own instead, held to no default and not
+to 31 days: either a date, read as the end of that day on this machine's clock, or an
+RFC 3339 instant. The yes names the end on its `bound:` line with its source, at that
+time the run ends with the lane on its branch and its reservation released, and exits 0,
 since that is what was asked. An agent in a call finishes that call first, and
-`abcd drain --drive`, on the same profile, takes the lane up later. A
-long unattended run needs `--until`, and `--max` too, since the cap stays eight
-lanes unless it says otherwise.
+`abcd drain --drive`, on the same profile, takes the lane up later.
+
+**Carrying on.** Nothing starts a drive again after a reboot, a logout or a crash. The
+start's `restart:` line says so and names the one command that carries the drive on
+to the same end, `abcd drain --drive --until <the end as an RFC 3339 instant>`, with
+`--max <n>` when the drive has a cap and `--profile <name>` when one was typed, and after the yes the drive prints that command
+once more. Its `holds:` line names the one lane a drive holds in work and one person's
+ceiling on reservations, with the layer that set it, as this checkout last fetched it from
+origin: each act that adds a reservation asks origin itself. A first interrupt while
+the start reads origin for the default, or anywhere before its question, ends the start
+with nothing started, exit 130, whatever `--yes` says. The command is an ordinary start:
+it asks its one question and ends at the time it names; an end already past is refused
+as any `--until` is. It is also the end's `to resume:` line, while the end is still
+ahead. The whole plan the start showed heads the drive's log, `--yes` included. A
+drive's own re-execution onto a new release, and the way back to the kept copy, pass
+the end as an explicit `--until`, so a resuming start reads no default and nothing read
+later moves its end; one given no `--until`, from a release before this, runs with no
+bound and keeps the eight-hour endings below.
 
 The bound is a time, not a limit on what the run spends: the yes's estimate is what
 the work costs if nothing fails, and retries and probes add to it. Under a bound
@@ -236,8 +353,7 @@ nothing but the bound, the cap, an empty ledger or a stop ends the run:
   first move is no failed check, nor is a launch that came to no verdict on any check.
   Each waits, on the schedule a limit or an outage does, with the settings checked
   before each probe, and the check runs again, so a restart during either picks the
-  run up. Only a verdict, or no harness to run, is refused then. With no `--until` the
-  drive refuses either way, naming which, a limit with exit 3.
+  run up. Only a verdict, or no harness to run, is refused then.
 - **A limit with a reset.** No agent starts, the judge included, until the time the
   harness named, however far off. A wait counts both the time slept and the wall
   clock, so a machine that sleeps through part of it wakes at the right time and a
@@ -347,7 +463,7 @@ lane goes back as stuck, as it does when its reservation was released during the
 A judge's hold is the one thing left to lapse in a wait that long, unless a load-gate waiter in this copy renews it: the next move drops the
 request and asks again, after the drain's other eligible work.
 
-With no `--until` no probe runs: the lane's own launch finds out, as the yes said.
+Every drive a person starts hands the loop its probe, since every one has an end.
 
 The first limit a run meets leaves `drive-limit-<time>.jsonl` under
 `.abcd/.work.local/logs/`, and the first of each other kind of failure that may be one
@@ -456,6 +572,45 @@ chance allows. When git's
 identity names no holder, the copy's key alone tells copies apart. The
 payload's `order` states the rule. Every other open issue follows, by id.
 
+## Lanes in work
+
+A lane is in work from the move that opens it until its pull request is armed
+or left open, or it is handed back. A lane whose pull request is queued keeps
+its reservation until the merge, counting against `reservation.max_live`, and
+leaves the lanes in work. A lane that owes only the withdrawal of its pull
+request's arming is not counted either, and is still settled before another
+lane opens. A bundle's lane counts once, whatever its members.
+
+`drain.in_work_max` is the most lanes one drain holds in work: a whole number
+from 1 to 10, and 1 by default, so a drain works one lane at a time unless the
+repository or the run says otherwise. A drain reads it once, when it begins:
+`--in-work <n>` first, then the repository's `.abcd/config.json` at the commit
+`origin` itself names as its default branch's tip, as the object store holds
+it and never from a working tree or another branch, then the default. The
+machine's `~/.abcd.noindex/config.json` does not hold it, and one there is
+refused naming the file: a computer that wants fewer lanes starts fewer
+drains. A repository value of 0, 11 or anything not a whole number refuses
+the drain's start, naming the file at the branch. An `origin` that cannot be
+asked which branch is its default, or names none, leaves the default of 1,
+and `next` says why. The drain keeps the limit with its layer and origin
+(`in_work_max` in its state) for its whole life, whatever the files say
+later; `--in-work` naming another while it runs is refused, and `--drive`
+refuses it. A drive holds one lane in work whatever the limit, since it
+drives one lane until its pull request is queued or it is handed back: a
+drain a drive begins reads no figure and keeps `drive` as its limit's layer,
+and a drain begun with more that a drive takes up holds one from the drive's
+first move on, for the rest of its life, `next` saying the limit it narrowed.
+
+Below the limit, a move goes on past the lanes in work to ask or open the
+next one, and `next` names each lane in work beside it. At the limit, or with
+nothing more it may open, the move names the lanes to drive and neither stops
+nor waits. That sentence, and the wait at the cap, name both counts, for
+example "1 of 1 lane in work; you hold 7 of the 10 reservations the
+repository allows": the person's holds are named only when the move's view of
+the reservations can tell them. The summary's `lanes:` line names the lanes
+in work, the limit's layer and the holds; `--json` carries `in_work`
+(`count`, `limit`, `layer`, `origin`) and `held` (`live`, `limit`, `layer`).
+
 ## Bundles
 
 `drain.bundle_max` is the most issues one lane may take: a whole number from 1
@@ -479,9 +634,28 @@ root or with no `found_at` path takes no members, and its lane opens alone.
 
 Under a cap above 1, the dry run prints, under each eligible issue that would
 lead, the members its next lane would take, and says that the judgements, the
-reservations and `reservation.max_live` may make a bundle smaller. The drain
-does not yet open a lane with members: it opens one issue's lane at a time,
-whatever the cap.
+reservations and `reservation.max_live` may make a bundle smaller.
+
+Under a cap above 1, a move whose judgement answers no on an issue that may
+lead does not open its lane at once. That move and the ones after it take each
+member in turn as the drain takes an issue: passing over one that is held,
+skipped, lapsed or already run, reserving it and asking its judgement. A no
+adds it to the bundle, and a yes hands it back alone. Every hold is kept and
+renewed across the moves. The lane opens with the lead and its members once
+no member is left, the cap is reached, or the next reservation would reach
+`reservation.max_live`. A bundle whose start is refused for a reason that is
+not its reservation's releases its holds, passes its lead over for the rest of
+the move and of a drive, and returns its members to the eligible issues, which
+the move goes on to; a lead another holds counts as held work the drain waits
+on. A lead whose found_at moved ends the move, and the next one forms the
+bundle again on its new path. A stop, an elapsed pace window and an origin that
+does not answer keep the bundle forming; a drain that ends, or a drive that
+lets go, releases every forming hold with no tombstone. A member the lane's
+receipt hands back alone is routed as a lane's hand-back of its kind, a pull
+request closed unmerged hands back every issue the lane still holds as
+`closed`, and a merged one finishes every member. `abcd build <member-id>` in
+the copy that holds the bundle resumes the bundle's run and names its lead.
+With the default of 1, every lane takes one issue.
 
 ## Loosened floors
 
@@ -935,9 +1109,15 @@ what it did in `next`:
   own landing step, as `abcd implement step` watches it
   (`commands/implement.md`): one left outside the queue at `CLEAN` is queued,
   and one that left the queue disarmed, as a failed merge-group check leaves
-  it, is read as `dropped`, `next` naming the forge's reason and the failed
-  check; it is still renewed, never queued or armed again by the drain, and
-  waits for a person to re-arm it. One the forge refused to queue whose
+  it, is armed again by that step when the merge queue itself removed it
+  after the loop's own arming, at most three times at one pushed head, past
+  the fence and the merge gate, and the lane reads as waiting, its note
+  saying `armed again, 1 of 3 at this head`. A removal a person made, one
+  the forge gives the reason `manual`, an arming a person withdrew or made
+  after the removal, and a fourth removal at one head are never armed again:
+  the lane is read as `dropped`, `next` naming the forge's reason, the failed check, the `gh run rerun` and `gh pr merge`
+  commands and why it was not armed again; it is still renewed and waits for
+  a person to re-arm it. One the forge refused to queue whose
   auto-merge the step toggled, and whose new arming the forge then refused,
   is read as `dropped` too, `next` saying the loop left it disarmed and
   naming the `gh pr merge` command that arms it again. One that merged
@@ -950,9 +1130,11 @@ what it did in `next`:
   `next_eligible_at` into `.abcd/.work.local/run/drain.json` and opens nothing;
   before that time a drain opens nothing. Run it again at or after that time.
 - **It waits at the cap and on held work.** When the user holds their cap of
-  live reservations (ten unless `reservation.max_live` in their machine's
-  `~/.abcd.noindex/config.json` sets another, from 1 to 100), counted in the move's view
-  before any reservation or judgement, or when every eligible issue left is
+  live reservations (ten unless the repository's `reservation.max_live` in
+  `.abcd/config.json` at origin's default branch sets another, from 1 to 100,
+  or their computer's `~/.abcd.noindex/config.json` lowers it, read at the
+  branch origin last named as its default to a reservation made here),
+  counted in the move's view before any reservation or judgement, or when every eligible issue left is
   held by another, the move neither refuses nor ends: it reserves and asks
   nothing, writes `waiting_until` fifteen minutes on (`waiting` says `cap` or
   `held`), and names what it waits on: at the cap, the reservations and the
@@ -981,8 +1163,9 @@ configuration resolves when it opens. Given while the drain runs, they are
 taken: each number named replaces the one the drain runs on, `pace` shows the
 new pace, `next` says the drain took it, the next lane opens on it, and the
 lane in progress takes it from its next stage. A move that is refused takes
-none of it, in the drain or in a lane, and says so; give it again. `--max` is set when a drain
-begins; naming another while it runs is refused.
+none of it, in the drain or in a lane, and says so; give it again. `--max` and
+`--in-work` are set when a drain begins; naming another while it runs is
+refused.
 
 An issue the drain handed back is passed over only while its record stands on
 `origin`'s default branch: once a person changes that record there, the drain
@@ -1079,6 +1262,39 @@ drain, and the dry run, once the ledger they read carries it, flag it by the rul
 question as its reason. Once the decision record is written, take the
 `decision_needed:` line out of the issue; the next drain judges it afresh.
 
+A drive (`--drive`) in a checkout with a remote named `origin` writes neither
+the promotion nor the marker in the checkout (with no such remote it routes
+them as above, since no later move could judge a note). It keeps each such hand-back as a note in the account's own abcd
+folder, `~/.abcd.noindex/handbacks/<root-sha>/<iss-N>.json`, keyed on the
+repository's root commit (mode 0600 in folders of mode 0700, written whole by
+rename), and routes it `home`, its `wrote` saying the note was kept and nothing
+in this checkout was written; the tombstone still publishes it on origin. The
+next `abcd drain` you run without `--drive` takes each note in before it judges
+or opens anything: where this checkout holds the issue's record as origin's
+default branch does, at the blob the judgement read, it makes the promotion or
+writes the marker with the note's question, names it under "taken in from the
+notes a drive kept outside this checkout" (and among `routed` in `--json`),
+and removes the note; any other note is kept. `abcd capture promote <iss-N>`
+promotes one by hand. Every move that plans, a drive's included, removes a note
+whose issue is no longer open on origin's default branch, whose record there
+changed, or which origin shows promoted or marked, in one line of `next`. A
+note that is not a regular file of this account within 64 KiB, that is not
+named for its issue's id, that does not parse, or that is of a newer version
+or another kind is left where it is and named on stderr by `abcd drain`
+without `--drive`, a refused move's included, and nothing is written for it. A
+take-in that fails is said in `next` and never refuses the move, and a move
+refused after its take-in names what it took in. The store is shared by every
+checkout and worktree of the repository, so a note is removed by first renaming
+it to a claim of its own in the same folder, and only a claim holding the bytes
+that were read is removed: a drive in one worktree that hands the same issue
+back again just as a drain in another takes its earlier note in, or clears it,
+keeps its later note. A claim left by a removal that never finished is never
+read as a note; after an hour (or at once, when its name dates it more than a
+day ahead) the next listing puts it back under its note's name, to be judged
+again, unless a newer note holds that name, which stands. An abcd folder that
+is a symbolic link and holds no store reads as no notes, with no line; a store
+there behind a link is refused and named.
+
 ### The run's payload
 
 `state` is the drain's state file; `started` is `true` when this move began a
@@ -1087,7 +1303,11 @@ all); `pace` is the drain's pace; `lanes` lists every lane the drain opened
 (`issue`, `run_id`, `opened_at`, `outcome`: `in-progress`, `pull-request`,
 `handed-back`, `done`, `halted`, a lane a person's stop halted that waits for its
 take-over, or `taken-over`, the same lane once that happened and its run is the
-person's to drive, and `pr`); `lane` is the one in progress; `start` is
+person's to drive, `pr`, and `bundle`, the members a lane took beside its
+issue, its lead, absent for a lane of one issue, which the text form names on
+the lane's line); `forming` is the bundle the drain is forming (`lead` and the
+`members` judged so far), absent when none forms, which the text form names on
+a `forming:` line; `lane` is the one in progress; `start` is
 the run this move started; `routed` are the hand-backs this move routed and
 `hand_backs` every one the drain has (`issue`, `from`: `lane`, `judgement`,
 `reservation` or `field`, `kind`, `route`, `draft`, `question`, `rule`, `home`, `reason`,
@@ -1130,6 +1350,11 @@ the lane's `issue`, `hand_backs` its lane routed and their `kinds`) and
 hand-back's, and a lane's that opened none); `next` is the one move to make. A drain
 that ends with every lane ended and none in a pull request says so in `next` as
 a normal ending; one that stops with a lane still in progress does not.
+
+A move that read origin's default branch then observes it for the spot-check,
+as `abcd land` observes a landing (`commands/land.md`, "The spot-check at a
+landing"): the observation's line joins `next`, and nothing of the move waits on
+it or changes with it. A move that could not read origin observes nothing.
 
 Each move also keeps the spot-check's record of what the drain decided with no
 person involved: every hand-back it routed and every judgement a routed model
@@ -1187,10 +1412,12 @@ a flagged decision: those are a person's.
   past the size cap) refuses. Every one of these
   exits 2 with nothing written, on the dry run and the bare verb alike.
 - The run refuses (exit 2, nothing written) a checkout without the local tier,
-  a negative `--max`, and a `--max` other than the one a drain in progress
-  began with; a drain state it cannot read as its own is refused,
+  a negative `--max`, a `--max` or `--in-work` other than the one a drain in
+  progress began with, an `--in-work` outside 1 to 10 (with `--drive` too),
+  a repository `drain.in_work_max` outside 1 to 10 and a machine one at all;
+  a drain state it cannot read as its own is refused,
   naming the file. Another drain moving in the checkout exits 3: back off and
-  retry. `--dry-run` refuses `--max`, `--pace`, `--sub-agents`,
+  retry. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
   `--unskip`.
 - The run refuses (exit 2, nothing written) a `--skip` or `--unskip` target
@@ -1225,10 +1452,10 @@ declares last reported it, once it is ready: run that path in place of the
 plugin-root binary, and the plugin-root binary while it prints nothing.
 
 <!-- generated: command-facts -->
-**Command facts, format version 2.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain drain` from the running binary disagree, follow the binary.
+**Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain drain` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
   - The example calls are these:
     - `abcd drain --drive`
     - `abcd drain --drive --yes --max 3`
@@ -1237,6 +1464,9 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
     - `abcd drain --max 3`
     - `abcd drain --json`
     - `abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json`
+  - What usually follows:
+    - `abcd implement status`, to see the drain's lanes.
+    - `abcd capture list --open`, to see the issues handed back.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

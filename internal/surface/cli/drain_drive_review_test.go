@@ -20,26 +20,10 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// TestAReexecutionCarriesOnlyWhatTheStateDoesNotHold: the boundary runs only after a
-// successful move, so the state already holds the cap, the pace and the skips. Each is
-// given once: re-applied, it would undo what a person changed since the start.
-func TestAReexecutionCarriesOnlyWhatTheStateDoesNotHold(t *testing.T) {
-	w := newUpdateWorld(t)
-	driveArgs = func() []string {
-		return []string{"abcd", "drain", "--drive", "--yes", "--max", "5", "--pace=30/10", "--sub-agents", "2", "--fix-rounds=3",
-			"--skip", "iss-1", "--skip=iss-2", "--reason", "held", "--unskip", "iss-3", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled"}
-	}
-	w.step(t).atBoundary(context.Background())
-	want := []string{"abcd", "drain", "--drive", "--yes", "--until", "2026-12-01", "--take-over", "--json", "--profile", "walled", "--after-update", updFrom + "=" + updTo}
-	if len(w.reexecs) != 1 || !slices.Equal(w.reexecs[0].args, want) {
-		t.Fatalf("got %v, want %q", w.reexecs, want)
-	}
-}
-
-// TestAResumeOverADrainTheDriveCappedDoesNotRefuseItself: --max 5 over a live drain of two
-// lanes with no cap makes the state's cap seven; a re-execution that carried the 5 would
-// refuse itself, and the kept copy would refuse again.
-func TestAResumeOverADrainTheDriveCappedDoesNotRefuseItself(t *testing.T) {
+// TestAResumeOverADrainInProgressKeepsTheDrivesCap: --max 5 over a live drain of two
+// lanes with no cap is the drive's cap and leaves the drain's alone; the re-execution
+// carries the 5 and does not refuse itself, and the loop has the same cap both times.
+func TestAResumeOverADrainInProgressKeepsTheDrivesCap(t *testing.T) {
 	w := newUpdateWorld(t)
 	w.passWalls(t)
 	state := filepath.Join(w.repo, filepath.FromSlash(loop.DrainStateRel))
@@ -62,16 +46,16 @@ func TestAResumeOverADrainTheDriveCappedDoesNotRefuseItself(t *testing.T) {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
 	progress, err := loop.ReadDrainProgress(w.repo)
-	if err != nil || progress.Max != 7 {
-		t.Fatalf("the cap over two lanes: %+v, %v", progress, err)
+	if err != nil || progress.Max != 0 || w.terminal.MaxLanes != 5 {
+		t.Fatalf("the drain's cap %+v, %v; the drive's %d", progress, err, w.terminal.MaxLanes)
 	}
 	w.useRelease(updTo)
-	args := driveReexecArgs(typed, runner.Profile{Dir: w.profile}, updFrom, updTo)
+	args := driveReexecArgs(typed, runner.Profile{Dir: w.profile}, time.Time{}, 5, 1, 1, updFrom, updTo)
 	if code := Run(args[1:], &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	if progress, err := loop.ReadDrainProgress(w.repo); err != nil || progress.Max != 7 {
-		t.Fatalf("the cap stands: %+v, %v", progress, err)
+	if progress, err := loop.ReadDrainProgress(w.repo); err != nil || progress.Max != 0 || w.terminal.MaxLanes != 5 || w.terminal.Opened != 1 {
+		t.Fatalf("the drain's cap %+v, %v; the drive's %d, opened %d", progress, err, w.terminal.MaxLanes, w.terminal.Opened)
 	}
 	if w.terminalCalls != 2 {
 		t.Fatalf("the loop ran %d times", w.terminalCalls)

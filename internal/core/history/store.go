@@ -261,6 +261,14 @@ func withRepoLock(tdir string, fn func() error) error {
 	return withRepoLockFor(tdir, repoLockTimeout, fn)
 }
 
+// WithRecordsLock runs fn holding the lock every writer of the records in
+// dir holds (a capture, a drain, a migration): the lock file beside them. It
+// is for a caller outside this package that rewrites a record in place
+// (abcd history resweep), so that rewrite and a capture never interleave.
+func WithRecordsLock(dir string, fn func() error) error {
+	return withRepoLock(dir, fn)
+}
+
 // withRepoLockFor is withRepoLock with the wait bounded by timeout instead:
 // a drain under a hook's deadline waits no longer than the deadline leaves.
 func withRepoLockFor(tdir string, timeout time.Duration, fn func() error) error {
