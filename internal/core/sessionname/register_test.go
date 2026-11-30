@@ -183,6 +183,25 @@ func TestStartLeavesAPersonsOwnNameAlone(t *testing.T) {
 	}
 }
 
+// TestAKeepUnderAHeldLockWritesOneNote is iss-2610152329329271: recording a
+// person's own title as theirs (keep) can fail, and a lost record lets a later
+// fork or resume read that title as an inherited abcd name, so the failure is
+// named once, as every other naming failure is. Both ways in are proved: a
+// titled startup, and a clear of a title abcd never gave.
+func TestAKeepUnderAHeldLockWritesOneNote(t *testing.T) {
+	for _, source := range []string{"startup", "clear"} {
+		t.Run(source, func(t *testing.T) {
+			m := newMachine(t)
+			m.timeout = 50 * time.Millisecond
+			holdLock(t, m.home)
+			out := Start(m.at(m.launch(100)), Request{Root: t.TempDir(), SessionID: "z", Source: source, Title: "Zed"})
+			if out.Name != "" || len(out.Notes) != 1 || !strings.Contains(out.Notes[0], "lock") {
+				t.Fatalf("keep under a held lock: %+v, want no name and one note on the lock", out)
+			}
+		})
+	}
+}
+
 // TestActsGatesExactlyThePersonaRead is iss-2610152324354563: the front door
 // resolves the repository root, a git call, only when Acts says so, so Acts
 // must answer yes for every payload whose start reads the persona list and no
