@@ -6528,12 +6528,14 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// a ledger record, `promoted_from` on an intent) into the names itd-4 AC3
 	// gives them, completing a join an older abcd wrote from one end only. It
 	// reports by default: the records are the only copy, so writing is the
-	// explicit ask and never the default.
+	// explicit ask and never the default. The report is the dry run --apply
+	// stands on (iss-2611281623098395): it leaves a receipt keyed on the
+	// checkout's HEAD and the bytes of every record it would rewrite.
 	var migrateApply bool
 	migrateCmd := &cobra.Command{
 		Use:  "migrate [--apply]",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
@@ -6543,13 +6545,41 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					return err
 				}
 			}
-			res, err := capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: migrateApply})
+			// The report first, whichever the call: it is the dry run, and the
+			// --apply plans through it so a record that changed since the
+			// dry run refuses the rewrite before anything is written.
+			res, err := capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot})
 			// Migrate takes no input it could refuse, so what fails here is a
 			// fault and exits 1, as every ledger verb's fault does.
 			if err != nil {
 				return fmt.Errorf("abcd capture migrate: %w", err)
 			}
-			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
+			var plan dryrun.Plan
+			for _, c := range res.Changes {
+				plan.Writes = append(plan.Writes, dryrun.Write{Path: c.Path, Action: dryrun.Replace})
+			}
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			var doc any = res
+			var rec *receipt.Receipt
+			if migrateApply {
+				if err := gate.admit(); err != nil {
+					return err
+				}
+				if res, err = capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: true}); err != nil {
+					return fmt.Errorf("abcd capture migrate: %w", err)
+				}
+				doc = res
+			} else {
+				r, err := gate.record()
+				if err != nil {
+					return err
+				}
+				rec, doc = &r, withMember{v: res, key: "real_run", val: gate.realRun(r)}
+			}
+			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, doc, func(w io.Writer) {
 				mode := "report only — nothing was written; re-run with --apply to write"
 				if res.Applied {
 					mode = "applied"
@@ -6570,10 +6600,13 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				for _, n := range res.Notes {
 					fmt.Fprintf(w, "  NOTE: %s\n", termsafe.Sanitize(n))
 				}
+				if rec != nil {
+					previewAdmits(w, gate, *rec)
+				}
 			})
 		},
 	}
-	migrateCmd.Flags().BoolVar(&migrateApply, "apply", false, "write the rewritten records (default: report only)")
+	migrateCmd.Flags().BoolVar(&migrateApply, "apply", false, "write the rewritten records (default: report only, the dry run --apply needs from within the last "+receipt.BoundText+")")
 	captureCmd.AddCommand(migrateCmd)
 
 	// disposition — the researcher's answer to ONE reading item, written as a

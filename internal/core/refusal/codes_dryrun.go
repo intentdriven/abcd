@@ -11,14 +11,18 @@ func init() {
 	register(Entry{
 		Code:    DryRunRequired,
 		Summary: "a destructive run follows a dry run of the same call over the same state, from within the last 30 minutes",
-		Explanation: "The verb moves, rewrites or deletes records or transcripts, so its real run needs a\n" +
-			"dry run first: the same command with the same arguments and --dry-run, which says\n" +
-			"what the run would do and changes nothing. The refusal says whether there was no\n" +
-			"dry run, it is older than 30 minutes, it is dated ahead of this machine's clock (so\n" +
-			"how long ago it ran cannot be told), or what it read has changed since. Run the\n" +
-			"dry run, read it, then run the command again. Nothing was changed.",
-		Next: "abcd {command} <same-arguments> --dry-run",
-		RaisedBy: []string{"abcd capture resolve", "abcd capture wontfix", "abcd embargo triage", "abcd history discard",
-			"abcd spec close"},
+		Explanation: "The verb moves, rewrites or deletes records, transcripts, worktrees or branches,\n" +
+			"so its real run needs a dry run first, which says what the run would do and changes\n" +
+			"nothing: the same command with the same arguments and --dry-run (capture resolve,\n" +
+			"capture wontfix, spec close, history discard, embargo triage, ahoy worktree\n" +
+			"prune), or, for a verb whose report-only run is its dry run (capture migrate,\n" +
+			"sweep, reserve --sweep), the same command without --apply. The refusal says\n" +
+			"whether there was no dry run, it is older than 30 minutes, it is dated ahead of\n" +
+			"this machine's clock (so how long ago it ran cannot be told), or what it read has\n" +
+			"changed since. Run the dry run, read it, then run the command again. Nothing was\n" +
+			"changed.",
+		Next: "abcd {command} <same-arguments-with-dry-run-or-without-apply>",
+		RaisedBy: []string{"abcd capture migrate", "abcd capture resolve", "abcd capture wontfix", "abcd embargo triage",
+			"abcd history discard", "abcd spec close"},
 	})
 }

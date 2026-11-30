@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,78 @@ import (
 // preview existed before the gate (capture migrate, sweep and reserve --sweep
 // without --apply, ahoy worktree prune --dry-run) stand their real run on that
 // preview's receipt, as the step-1 verbs stand theirs on --dry-run's.
+
+// wantPreviewRefusal fails t unless args, run for real, refuse with the gate's
+// code at exit 2, naming the preview to run as preview, and saying why in
+// words containing why.
+func wantPreviewRefusal(t *testing.T, why, preview string, args ...string) {
+	t.Helper()
+	code, env, out := codedRefusal(t, args...)
+	if code != 2 || env.Code != "dry-run/required" {
+		t.Fatalf("%v without a matching dry run: exit %d code %q, want exit 2 dry-run/required\n%s", args, code, env.Code, out)
+	}
+	if !strings.Contains(env.Error, "`"+preview+"`") {
+		t.Errorf("the refusal does not name the dry run to run, `%s`:\n%s", preview, env.Error)
+	}
+	if !strings.Contains(env.Error, why) {
+		t.Errorf("the refusal does not say %q:\n%s", why, env.Error)
+	}
+}
+
+// migrateRepo is a checkout whose issue and intent carry the promote join's
+// retired spellings, so capture migrate --apply rewrites both.
+func migrateRepo(t *testing.T) (repo, issRel, itdRel string) {
+	t.Helper()
+	repo = captureLedgerRepo(t)
+	issRel = ".abcd/work/issues/open/iss-3-three.md"
+	itdRel = ".abcd/development/intents/drafts/itd-3-three.md"
+	writeRepoFile(t, repo, issRel, driftIssueText("iss-3", "three", "promoted_to: itd-3\n"))
+	writeRepoFile(t, repo, itdRel,
+		"---\nid: itd-3\nslug: three\nspec_id: null\nkind: null\npromoted_from: iss-3\n---\n\n# Three\n")
+	return repo, issRel, itdRel
+}
+
+// TestCaptureMigrateApplyStandsOnItsReport: --apply with no report before it
+// refuses and rewrites nothing; the report, which writes only its receipt,
+// admits one --apply; a record the report read that changed since refuses
+// the --apply as mismatched, naming it.
+func TestCaptureMigrateApplyStandsOnItsReport(t *testing.T) {
+	repo, issRel, itdRel := migrateRepo(t)
+	unmigrated := func(when string) {
+		t.Helper()
+		if b, _ := os.ReadFile(filepath.Join(repo, issRel)); !strings.Contains(string(b), "promoted_to") {
+			t.Fatalf("%s: the refused --apply rewrote the issue:\n%s", when, b)
+		}
+	}
+
+	wantPreviewRefusal(t, "no dry run", "abcd capture migrate", "capture", "migrate", "--apply")
+	unmigrated("with no report")
+
+	before := previewSnapshot(t, repo)
+	if code, out := previewRealRun(t, "capture", "migrate"); code != 0 || !strings.Contains(out, "capture migrate --apply") {
+		t.Fatalf("the report: exit %d, or it does not name the run it admits:\n%s", code, out)
+	}
+	previewSameTree(t, "capture migrate", before, previewSnapshot(t, repo))
+	if n := len(previewReceipts(t, filepath.Join(repo, ".abcd", ".work.local", "dry-runs"))); n != 1 {
+		t.Fatalf("the report left %d receipts, want 1", n)
+	}
+
+	writeRepoFile(t, repo, itdRel,
+		"---\nid: itd-3\nslug: three\nspec_id: null\nkind: null\npromoted_from: iss-3\n---\n\n# Three, edited since the report\n")
+	wantPreviewRefusal(t, itdRel, "abcd capture migrate", "capture", "migrate", "--apply")
+	unmigrated("with a mismatched report")
+
+	if code, out := previewRealRun(t, "capture", "migrate", "--json"); code != 0 {
+		t.Fatalf("the report in JSON: exit %d\n%s", code, out)
+	}
+	if code, out := previewRealRun(t, "capture", "migrate", "--apply"); code != 0 || !strings.Contains(out, "applied") {
+		t.Fatalf("--apply after its report: exit %d\n%s", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(repo, issRel)); !strings.Contains(string(b), "\nrelated_intents: [itd-3]\n") {
+		t.Fatalf("the issue was not migrated:\n%s", b)
+	}
+	wantPreviewRefusal(t, "no dry run", "abcd capture migrate", "capture", "migrate", "--apply")
+}
 
 // TestAReportOnlyRunKeysAsTheApplyItAdmits: on a verb whose dry run is its
 // run without --apply, the two calls key alike and the real run named is the

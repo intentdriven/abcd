@@ -28,5 +28,6 @@ func dryRunRaiserProbes(t *testing.T) []raiserProbe {
 		probe("dry-run/required", "capture", "wontfix", open, "the parser is being replaced"),
 		probe("dry-run/required", "spec", "close", "spc-1"),
 		probe("dry-run/required", "history", "discard", filepath.Base(staged), "--yes"),
+		probe("dry-run/required", "capture", "migrate", "--apply"),
 	}
 }
