@@ -87,6 +87,70 @@ func TestClosingWaitsForWhatASignalSays(t *testing.T) {
 	}
 }
 
+const driveClosingSigpipeChildEnv = "ABCD_DRIVE_CLOSING_SIGPIPE_CHILD"
+
+// TestClosingKeepsSIGPIPECaughtWhileALineIsSaid: the line close() waits on is
+// written to a terminal that may have closed, so SIGPIPE stays caught until
+// the wait is over; stopped first, the write to the broken pipe ends the
+// process before that line or the drive's last words are out
+// (iss-2611070737186731). The child's standard output is a pipe whose reader
+// is closed before it starts, and a signal's line is written there only once
+// close() has begun its wait. A SIGPIPE sent by kill cannot stand in for the
+// write: on macOS the runtime drops it whether or not it is caught
+// (golang.org/issue/33384), and a write to fd 1 or 2 that fails with EPIPE is
+// what raises it.
+func TestClosingKeepsSIGPIPECaughtWhileALineIsSaid(t *testing.T) {
+	if os.Getenv(driveClosingSigpipeChildEnv) != "" {
+		closing := make(chan struct{})
+		wrote := make(chan error, 1)
+		s := watchDriveSignals(func() {
+			<-closing
+			_, err := fmt.Fprintln(os.Stdout, "a signal's line, said to a terminal that closed")
+			wrote <- err
+		}, func() {})
+		s.ch <- syscall.SIGTERM
+		go func() {
+			// close() cancels the context after it stops the signals and
+			// before it waits, so the wait has begun once the context ends.
+			<-s.ctx.Done()
+			close(closing)
+		}()
+		s.close()
+		select {
+		case err := <-wrote:
+			if !errors.Is(err, syscall.EPIPE) {
+				fmt.Fprintf(os.Stderr, "the line's write did not meet a broken pipe: %v\n", err)
+				os.Exit(7)
+			}
+		default:
+			fmt.Fprintln(os.Stderr, "close() returned before the line was written")
+			os.Exit(8)
+		}
+		os.Exit(0)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestClosingKeepsSIGPIPECaughtWhileALineIsSaid$", "-test.count=1")
+	cmd.Env = append(os.Environ(), driveClosingSigpipeChildEnv+"=1")
+	var errb strings.Builder
+	cmd.Stdout, cmd.Stderr = w, &errb
+	err = cmd.Run()
+	_ = w.Close()
+	if err == nil {
+		return
+	}
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() && ws.Signal() == syscall.SIGPIPE {
+			t.Fatalf("a signal's line written while close() waits ended the process with SIGPIPE\n%s", errb.String())
+		}
+	}
+	t.Fatalf("the child: %v\n%s", err, errb.String())
+}
+
 // TestClosingDoesNotWaitOnALineThatCannotBeWritten: a terminal that stopped reading must not
 // hold the drive's exit.
 func TestClosingDoesNotWaitOnALineThatCannotBeWritten(t *testing.T) {
