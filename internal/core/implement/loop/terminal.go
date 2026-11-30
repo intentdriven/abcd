@@ -1871,7 +1871,7 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			t.stoppedOnChange(runID, errRunStateChanged)
 			return TerminalWall, nil
 		}
-		if errors.Is(err, errRunStateUnread) {
+		if errors.Is(err, errRunStateUnread) || errors.Is(err, errOutputHeldUnsaved) {
 			t.stoppedOnChange(runID, err)
 			return TerminalWall, nil
 		}

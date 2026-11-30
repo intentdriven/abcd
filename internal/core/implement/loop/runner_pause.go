@@ -574,7 +574,8 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	}
 	if held.Load() {
 		// Recorded whatever the launch answered: the process it left goes on
-		// whether or not the role is retried.
+		// whether or not the role is retried. A mark that cannot be saved stops
+		// the run (errOutputHeldUnsaved), never a retry that would go on unmarked.
 		if herr := markOutputHeld(repoRoot, runID, laneID, aw.Role, o); herr != nil {
 			if rerr := release(); rerr != nil {
 				return on, errors.Join(herr, rerr)
@@ -658,8 +659,27 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 // holding its output open once the launch's process group was killed
 // (Lane.OutputHeld), with the record's line. The first role to do so is the
 // one named.
+//
+// A busy lock is waited on (retryContended). A save that still fails is
+// errOutputHeldUnsaved, naming the lane and the role, and carries no refusal:
+// a refusal would be waited out and the role started again, and the lane would
+// go on with nothing to say a process it started may still be running.
 func markOutputHeld(repoRoot, runID, laneID, role string, o Options) error {
-	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
+	err := retryContended(func() error { return saveMark(repoRoot, runID, laneID, role, o) })
+	if err != nil {
+		return fmt.Errorf("%w: %s: a process the %s started held its output open after its process group was killed, "+
+			"and the mark that stops its preflight could not be saved (%s)", errOutputHeldUnsaved, laneID, role, fsutil.RedactHome(err.Error()))
+	}
+	return nil
+}
+
+// errOutputHeldUnsaved is a lane's mark (Lane.OutputHeld) that could not be
+// saved: the drive stops on it.
+var errOutputHeldUnsaved = errors.New("a lane's stage left a process holding its output, and that could not be recorded")
+
+// saveMark saves the mark markOutputHeld makes.
+func saveMark(repoRoot, runID, laneID, role string, o Options) error {
+	return saveOutputHeld(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
 		for i := range st.Lanes {
 			if st.Lanes[i].ID != laneID || st.Lanes[i].OutputHeld != "" {
 				continue
@@ -674,6 +694,10 @@ func markOutputHeld(repoRoot, runID, laneID, role string, o Options) error {
 		return false, nil
 	})
 }
+
+// saveOutputHeld is the save markOutputHeld makes; a variable so a test can
+// refuse it.
+var saveOutputHeld = saveRun
 
 // outputHeldWhy is why a lane whose stage left its output held open
 // (Lane.OutputHeld) is not preflighted, and outputHeldFinal why that cannot
