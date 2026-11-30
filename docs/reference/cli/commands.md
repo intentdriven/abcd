@@ -3826,13 +3826,15 @@ in a single append, so two sessions writing at once each land whole lines. The l
 carries ts, session and event, then each --field. A value that reads as a number or
 a boolean is written as one when it reads back as the same text, so `sha=0123456`
 stays a string. The events: backoff, lane_open, lane_close, agent_start, agent_end, ceiling_wait, gate_run, review, fallback, stop, refusal, pr, capture, context, ceiling_overrun, intervention, decision.
-The claim, window and session events are written by their own sub-verbs and are
+The claim, window, session, load and outage events are written by their own verbs and are
 refused here, so the log cannot record a claim the run state does not hold.
 
 An event missing a field the report reads is refused, naming it: lane_close (lane, outcome); agent_start (agent); agent_end (agent, role, model, minutes|wall_minutes|wall_min); stop (cause); ceiling_overrun (alive, ceiling, lane, minutes); intervention (kind, by, what, why, autonomy_gap); decision (what, alternative, why).
 A backoff names its reason and the minutes it spent (reason=<why>, minutes=<n>),
-or it is refused. An intervention's kind is one of session_open, account, ruling, restart, close_session, file_restore, permission, other; an at or
-last_productive is an RFC 3339 time, and a *_min or minutes field a number. An agent_start
+or it is refused. An intervention's kind is one of session_open, account, ruling, restart, close_session, file_restore, permission, other. Only the events whose
+rules name them check these: an at or last_productive (intervention, decision, stop) is an
+RFC 3339 time, and a *_min or minutes field (intervention, stop, agent_end, ceiling_overrun,
+backoff) a number; on any other event a field is written as given. An agent_start
 that would take a session past the ceiling it joined with is refused, and the refusal logged.
 
 **Flags:**
