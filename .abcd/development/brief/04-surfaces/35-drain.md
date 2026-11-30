@@ -855,7 +855,13 @@ the `go.work` with 1.22 or later, and no `-mod` in the preflight's `GOFLAGS`, or
 the load gate the preflight program waits at. What it does not cover stays open until
 stages are confined: the Go toolchain a `go.mod` or `GOTOOLCHAIN` selects, a tool `go
 install` or `go run` takes by version, and any other program this account can write that
-the preflight runs, as does whatever a process that outlives its stage does. It runs with Go's own settings file off (`GOENV=off`) and
+the preflight runs, as does whatever a process that outlives its stage does. A lane whose
+stage left a process holding the stage's output open, once what was left of the stage's
+process group was killed and a five-second grace had passed, is not preflighted: the drive
+hands it back at its landing, naming the role, since that process left the group and may
+still be running. This sees such a process and fences nothing: one that closes its output
+is not seen, and a stage that leaves a daemon holding its output on purpose has its lane
+handed back. It runs with Go's own settings file off (`GOENV=off`) and
 `GOWORK` left unset when the head tracks a `go.work` at its root, so Go finds the
 nearest one the head tracks, never above the checkout for a Go command started in it, and off (`GOWORK=off`)
 otherwise, and never in the lane's worktree: just before it the drive

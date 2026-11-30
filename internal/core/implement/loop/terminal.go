@@ -1841,6 +1841,11 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 					return TerminalWall, nil
 				}
 			}
+			// A lane armed on its pull request had its preflight before the mark.
+			if lane.Stage == StageLand && lane.OutputHeld != "" && (lane.Landing == nil || lane.Landing.Merge == "") {
+				_, ended, err := t.laneRefused(ctx, runID, lane.ID, outputHeldWhy(lane.OutputHeld), outputHeldFinal)
+				return ended, err
+			}
 			if lane.Stage == StageLand && t.o.PreflightAllowed != nil {
 				var refused *PreflightRefused
 				if perr := t.o.PreflightAllowed(lane.Worktree, diffBase(lane), lane.HeadSHA); errors.As(perr, &refused) {

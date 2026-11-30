@@ -55,6 +55,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -562,13 +563,24 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 		Now:    o.Now,
 	}
 	o.startingLaunch(aw.Role)
-	out, err := d.Dispatch(ctx, req)
+	var held atomic.Bool
+	out, err := d.Dispatch(runner.OnOutputHeld(ctx, func() { held.Store(true) }), req)
 	o.failedLaunch(aw.Role, err, out.Failure)
 	if cerr := changed(); cerr != nil {
 		if rerr := release(); rerr != nil {
 			return on, errors.Join(cerr, rerr)
 		}
 		return on, cerr
+	}
+	if held.Load() {
+		// Recorded whatever the launch answered: the process it left goes on
+		// whether or not the role is retried.
+		if herr := markOutputHeld(repoRoot, runID, laneID, aw.Role, o); herr != nil {
+			if rerr := release(); rerr != nil {
+				return on, errors.Join(herr, rerr)
+			}
+			return on, herr
+		}
 	}
 	retry := func(r StepResult, p *RunnerPause) StepResult {
 		if why != "" {
@@ -641,6 +653,36 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	r.Route = &out.Receipt.Route
 	return retry(r, nil), nil
 }
+
+// markOutputHeld records on the lane that a launch of role left a process
+// holding its output open once the launch's process group was killed
+// (Lane.OutputHeld), with the record's line. The first role to do so is the
+// one named.
+func markOutputHeld(repoRoot, runID, laneID, role string, o Options) error {
+	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
+		for i := range st.Lanes {
+			if st.Lanes[i].ID != laneID || st.Lanes[i].OutputHeld != "" {
+				continue
+			}
+			now := o.now()
+			st.Lanes[i].OutputHeld = role
+			st.Record = append(st.Record, Entry{At: now, Lane: laneID, Stage: StageRunner,
+				Note: fmt.Sprintf("%s: a process the %s started held its output open after its process group was killed; the lane is not preflighted", laneID, role)})
+			st.UpdatedAt = now
+			return true, nil
+		}
+		return false, nil
+	})
+}
+
+// outputHeldWhy is why a lane whose stage left its output held open
+// (Lane.OutputHeld) is not preflighted, and outputHeldFinal why that cannot
+// change: the lane goes back at its landing.
+func outputHeldWhy(role string) string {
+	return "a process the lane's " + role + " started held its output open after its process group was killed, so the lane's preflight is not run"
+}
+
+const outputHeldFinal = "that process left the group and may still be running, so the lane goes back to a person"
 
 // pauseAwait records that the runner did not bring the role back: the await
 // stays out, paused with the reason and the runner's first stderr line, its
