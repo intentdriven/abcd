@@ -177,13 +177,18 @@ func showRemoval(ctx context.Context, repoRoot, worktree string) removalRow {
 	paths = append(paths, ignored...)
 	sort.Strings(paths)
 	budget := maxRemovalEntries
+	largest, most := "", -1
 	for i, p := range paths {
 		if i > 0 && paths[i-1] == p {
 			continue
 		}
+		before := budget
 		d, err := treeDigest(filepath.Join(wt.Path, filepath.FromSlash(strings.TrimSuffix(p, "/"))), &budget)
+		if n := before - budget; n > most {
+			largest, most = p, n
+		}
 		if errors.Is(err, errTooMany) {
-			row.Unread, row.TooLarge = tooLarge(p), true
+			row.Unread, row.TooLarge = tooLarge(largest, most), true
 			return row
 		}
 		if err != nil {
@@ -198,16 +203,18 @@ func showRemoval(ctx context.Context, repoRoot, worktree string) removalRow {
 // errTooMany is a row past maxRemovalEntries.
 var errTooMany = errors.New("it holds more files and directories than the removal's dry run reads")
 
-// tooLarge is why a row past maxRemovalEntries at p, a path its worktree
-// holds that no commit does, cannot be drawn, and what the person can do.
-func tooLarge(p string) string {
-	return termsafe.Sanitize(p) + " holds more than " + strconv.Itoa(maxRemovalEntries) +
-		" files and directories, more than the removal's dry run reads (a dependency or build folder, say); " +
-		tooLargeRemedy
+// tooLarge is why a row past maxRemovalEntries cannot be drawn: the cap is
+// the whole worktree's, shared by every path it holds that no commit does,
+// so it names the largest of those as far as the count went (largest, with
+// at least most entries), not the path the count ran out at.
+func tooLarge(largest string, most int) string {
+	return "the worktree's untracked and ignored paths together hold more than " + strconv.Itoa(maxRemovalEntries) +
+		" files and directories, more than the removal's dry run reads; the largest is " + termsafe.Sanitize(largest) +
+		", with at least " + strconv.Itoa(most) + " (a dependency or build folder, say)"
 }
 
 // tooLargeRemedy is what settles a row past maxRemovalEntries.
-const tooLargeRemedy = "remove that folder by its own path in the lane's worktree, then run the step again; or, " +
+const tooLargeRemedy = "remove the largest of those paths by its own path in the lane's worktree, then run the step again; or, " +
 	"having looked at what the worktree holds, remove it yourself with `git worktree remove --force <worktree>` and delete its branch"
 
 // treeDigest is the digest of what stands at abs: its kind, size and
@@ -261,6 +268,9 @@ type laneRetired struct {
 // with the worktree, or why both were kept.
 func (r laneRetired) note() string {
 	if r.Kept != "" {
+		if r.Shown.TooLarge {
+			return "kept its worktree and branch: " + r.Kept + "; nothing of the lane was removed: " + tooLargeRemedy
+		}
 		return "kept its worktree and branch: " + r.Kept + "; nothing of the lane was removed, and `abcd sweep` lists the worktree once it can be cleared"
 	}
 	if len(r.Shown.Taken) == 0 {

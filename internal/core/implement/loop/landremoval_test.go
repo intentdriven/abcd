@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -227,5 +228,47 @@ func TestADiscardOfALaneTooLargeForItsRemovalsDryRunSaysWhatToDo(t *testing.T) {
 	}
 	if _, err := os.Stat(big); err != nil {
 		t.Fatalf("nothing of the lane is removed: %v", err)
+	}
+}
+
+// TestARemovalRowPastItsCapNamesTheWholeAndTheLargest: the cap is the whole
+// worktree's, so the row says its untracked and ignored paths together pass
+// it and names the largest of them, not the path the count ran out at; the
+// held discard says what to do once, in its remedy.
+func TestARemovalRowPastItsCapNamesTheWholeAndTheLargest(t *testing.T) {
+	repo, runID, l, _ := issueAwaiting(t)
+	laneCommit(t, repo, l, "one.txt")
+	big := filepath.Join(l.Worktree, ".abcd", ".work.local", "big")
+	if err := os.MkdirAll(big, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a", "b", "c", "d"} {
+		if err := os.WriteFile(filepath.Join(big, n), []byte(n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tier := 0
+	if err := filepath.WalkDir(filepath.Join(l.Worktree, ".abcd", ".work.local"), func(string, fs.DirEntry, error) error {
+		tier++
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"u1.txt", "u2.txt"} {
+		if err := os.WriteFile(filepath.Join(l.Worktree, n), []byte(n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removalCap(t, tier+1)
+	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+	r, ok := AsRefusal(err)
+	if !ok {
+		t.Fatalf("the discard is refused: %v", err)
+	}
+	if !strings.Contains(r.Reason, "together") || !strings.Contains(r.Reason, "the largest is .abcd/.work.local/") || strings.Contains(r.Reason, "u2.txt holds") {
+		t.Errorf("the reason names the whole and its largest path: %s", r.Reason)
+	}
+	if strings.Contains(r.Reason, "git worktree remove") || !strings.Contains(r.Remedy, "git worktree remove") {
+		t.Errorf("what to do is said once, in the remedy: reason %q, remedy %q", r.Reason, r.Remedy)
 	}
 }
