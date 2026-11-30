@@ -534,21 +534,20 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 		// untracked or ignored directory.
 		return guard.DeleteProof{Safe: true}
 	}
+	tracked, err := parseTrackedListing(listed)
+	if err != nil {
+		return unproven("git's listing of what it tracks there could not be read ("+err.Error()+")", "")
+	}
 	var unlooked []string
-	for _, rec := range strings.Split(string(listed), "\x00") {
-		meta, name, ok := strings.Cut(rec, "\t")
-		f := strings.Fields(meta)
-		if !ok || len(f) != 4 || len(f[0]) != 1 {
-			continue
-		}
-		abs := filepath.Join(root, filepath.FromSlash(name))
-		if f[1] == "160000" && holdsRepository(abs) {
-			return unproven("it holds a working tree of another repository at "+name+
+	for _, tp := range tracked {
+		abs := filepath.Join(root, filepath.FromSlash(tp.Name))
+		if tp.Mode == "160000" && holdsRepository(abs) {
+			return unproven("it holds a working tree of another repository at "+tp.Name+
 				", whose own changes git does not read from here", "Commit and push what that repository holds, or remove it by its own path once it is clean, first; or delete only the paths you mean.")
 		}
-		if tag := f[0][0]; tag == 'S' || tag >= 'a' && tag <= 'z' {
+		if tp.Tag == 'S' || tp.Tag >= 'a' && tp.Tag <= 'z' {
 			if _, err := os.Lstat(abs); err == nil {
-				unlooked = append(unlooked, name)
+				unlooked = append(unlooked, tp.Name)
 			}
 		}
 	}
@@ -588,6 +587,34 @@ func holdsWorktree(ctx context.Context, root, real string, fold bool) (guard.Del
 			"Remove a worktree with `git worktree remove`, which the guard proves, or `abcd ahoy worktree prune` after its dry run, not by deleting its folder."), true
 	}
 	return guard.DeleteProof{}, false
+}
+
+// trackedPath is one record of `git ls-files -z --stage -v`: its tag (H, S,
+// or a lower-case letter for assume-unchanged), its mode and its path.
+type trackedPath struct {
+	Tag  byte
+	Mode string
+	Name string
+}
+
+// parseTrackedListing reads `git ls-files -z --stage -v` output, each record
+// "<tag> <mode> <object> <stage>\t<path>" ended by a NUL. A record that does
+// not read so is an error, never passed over: the proof reads every tracked
+// path or none.
+func parseTrackedListing(out []byte) ([]trackedPath, error) {
+	var got []trackedPath
+	for _, rec := range strings.Split(string(out), "\x00") {
+		if rec == "" {
+			continue
+		}
+		meta, name, ok := strings.Cut(rec, "\t")
+		f := strings.Fields(meta)
+		if !ok || name == "" || len(f) != 4 || len(f[0]) != 1 || len(f[1]) != 6 {
+			return nil, fmt.Errorf("a record git wrote does not read as a tracked path: %q", firstLine(fsutil.RedactHome(rec)))
+		}
+		got = append(got, trackedPath{Tag: f[0][0], Mode: f[1], Name: name})
+	}
+	return got, nil
 }
 
 // holdsRepository reports whether a gitlink's path holds a working tree: a

@@ -153,3 +153,23 @@ func TestDeleteProofOfATreeRefusesOnceItsTimeIsSpent(t *testing.T) {
 	pr := p.tree(guard.DeleteTarget{Kind: guard.DeleteTree, Dir: root, Path: filepath.Join(root, "internal")})
 	proofRefused(t, pr, errOutOfTime.Error())
 }
+
+// TestATrackedListingThatDoesNotParseIsRefused: a record of git's tracked
+// listing the proof cannot read is no proof: it is refused, not passed over.
+func TestATrackedListingThatDoesNotParseIsRefused(t *testing.T) {
+	good := "H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\ta\x00S 160000 61780798228d17af2d34fce4cfbdf35556832472 0\tsub\x00"
+	got, err := parseTrackedListing([]byte(good))
+	if err != nil || len(got) != 2 || got[0] != (trackedPath{Tag: 'H', Mode: "100644", Name: "a"}) || got[1] != (trackedPath{Tag: 'S', Mode: "160000", Name: "sub"}) {
+		t.Fatalf("a listing that parses is read: %+v, %v", got, err)
+	}
+	for _, bad := range []string{
+		"H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0 a\x00",
+		"H 100644 0\ta\x00",
+		"HH 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\ta\x00",
+		"H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\t\x00",
+	} {
+		if _, err := parseTrackedListing([]byte(bad)); err == nil {
+			t.Errorf("%q: a record that does not parse is read", bad)
+		}
+	}
+}
