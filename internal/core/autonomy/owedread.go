@@ -1272,9 +1272,9 @@ func (r *owedReader) queueKeepsCurrent(p pullRequest, head string) queueStanding
 // here, so a share found against the default branch as last fetched is
 // checked against the forge's head of it (defaultHeadNow): the same head, it
 // stands; a later one this checkout holds, it is judged again against that.
-// A forge head this checkout does not hold, or not read, a base head this
-// checkout does not hold, a share git cannot read, or no default branch read
-// proves nothing, so the pull request
+// A forge head this checkout does not hold, or not read, a base head the
+// forge did not name as a commit or this checkout does not hold, a share git
+// cannot read, or no default branch read proves nothing, so the pull request
 // stays owed its arming as before (queueUnarmed), said in a note; a read the
 // check's deadline ended owes nothing and marks the reading cut short
 // (queueCutShort), as the other queue reads do.
@@ -1345,6 +1345,7 @@ func (r *owedReader) sharedWith(nums []int, head, tracking string) (on []int, un
 	for _, n := range nums {
 		other := r.armedInto.heads[n]
 		if other == "" {
+			unread = append(unread, fmt.Sprintf("#%d's head, which the forge did not name as a commit", n))
 			continue
 		}
 		if !r.holds(other) {

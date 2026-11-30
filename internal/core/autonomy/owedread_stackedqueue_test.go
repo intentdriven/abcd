@@ -148,6 +148,18 @@ func TestStackedPullRequestWaitsOnItsBaseInAQueue(t *testing.T) {
 		}
 	})
 
+	t.Run("base head the forge names as no commit: arm it, and said", func(t *testing.T) {
+		f := stackedInto(t)
+		f.forge.queuedHeads[1] = "not-a-commit"
+		owed := f.read(true)
+		if it, ok := find(owed, OwedBehind, "feat/top"); !ok || !strings.HasSuffix(it.Reason, armIt) {
+			t.Fatalf("a base head the forge did not name as a commit proves nothing: %+v (%s)", it, describe(owed))
+		}
+		if !strings.Contains(strings.Join(owed.Notes, " | "), "#1's head") {
+			t.Fatalf("a base head the forge did not name as a commit is said: %s", describe(owed))
+		}
+	})
+
 	t.Run("base head not held here: arm it, as before, and said", func(t *testing.T) {
 		f := stackedInto(t)
 		delete(f.forge.queuedHeads, 1)
