@@ -85,6 +85,43 @@ func TestApplyWritesTheChapterAndTheFlag(t *testing.T) {
 	}
 }
 
+// TestApplyTwiceAppliesOnce: a replacement that begins with the sentence it
+// replaces still carries that sentence once applied, so a second apply of the
+// same edits must read the edit as applied and write nothing, rather than
+// doubling the clause and the flag (iss-2611040337050157).
+func TestApplyTwiceAppliesOnce(t *testing.T) {
+	root := armedRepo(t)
+	write(t, root, ChaptersDir+"/06-capture.md", "### `abcd capture`\n\n"+falseLine+" It lists.\n")
+	replacement := falseLine + " It also prints JSON."
+	edits := []Edit{{Chapter: "06-capture.md", Sentence: falseLine, Replacement: replacement, Evidence: "cli.go:1"}}
+	if flags, err := Apply(root, edits, "c1", at); err != nil || len(flags) != 1 {
+		t.Fatalf("first apply: flags %+v, err %v", flags, err)
+	}
+	first, _ := os.ReadFile(filepath.Join(root, ChaptersDir, "06-capture.md"))
+	firstFlags, _ := os.ReadFile(filepath.Join(root, FlagsPath))
+	flags, err := Apply(root, edits, "c1", at)
+	if err != nil {
+		t.Fatalf("second apply: %v", err)
+	}
+	if len(flags) != 0 {
+		t.Fatalf("the second apply reported new flags: %+v", flags)
+	}
+	data, _ := os.ReadFile(filepath.Join(root, ChaptersDir, "06-capture.md"))
+	if n := strings.Count(string(data), replacement); n != 1 || string(data) != string(first) {
+		t.Fatalf("the chapter carries the replacement %d times after a second apply:\n%s", n, data)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, FlagsPath)); string(got) != string(firstFlags) {
+		t.Fatalf("the second apply rewrote the flags file:\n%s", got)
+	}
+	in, err := ReadInputs(root, tree, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Flags) != 1 {
+		t.Fatalf("the flags file holds %d flags after two applies, want 1: %+v", len(in.Flags), in.Flags)
+	}
+}
+
 func TestApplyRefusesAnAmbiguousOrAbsentSentenceAndWritesNothing(t *testing.T) {
 	for name, body := range map[string]string{
 		"absent":    "### `abcd capture`\n",
