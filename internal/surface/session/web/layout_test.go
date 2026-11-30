@@ -209,7 +209,7 @@ var pageFunctions = []string{
 	"el", "clear", "recall", "remember", "say", "icon", "avatar", "badge", "prettyName", "fileIcon",
 	"closeButton", "areaHead", "nextSteps", "ownerNotice",
 	"storedDesign", "switchDesign", "shortcut", "onKey", "viewWidth", "inWorkspace", "tier",
-	"closeTop", "defaultSheet", "toggleSide", "openSheet", "sideShown", "applyLayout", "placeParts", "fitTiles",
+	"closeTop", "defaultSheet", "toggleSide", "openSheet", "sheetClose", "sideShown", "applyLayout", "placeParts", "fitTiles",
 	"hiddenNow", "focusFallback", "focusOn", "settleFocus", "noteOpener", "returnFocus",
 	"toggleInvite", "closeInvite", "submitSession", "closeSend", "askTrust", "trustAnswered",
 	"setStatus", "paintStatus", "build", "renderTop", "renderStart", "renderFiles", "renderGuestBar", "renderSide",
@@ -498,6 +498,63 @@ console.log(JSON.stringify(out));
 		"sendOpen": true, "sendClosed": "submitG", "sendOpenShared": true, "sendClosedShared": "submit",
 		"inviteOpen": true, "inviteClosed": "inviteToggle", "inviteClosedByX": "inviteToggle",
 		"toggleAcross": "gLeft", "rightAcross": "sRight", "inSidebar": true, "sidebarHidden": "sLeft",
+	}
+	for k, w := range want {
+		if out[k] != w {
+			t.Errorf("%s: %v, want %v", k, out[k], w)
+		}
+	}
+}
+
+// A guided phone's sheet takes focus as it opens, on its Done, and gives it
+// back to the tab or toggle that opened it when Done or Escape closes it.
+// Closed from outside it (its toggle, even when a tab opened it), focus
+// stays on that control.
+func TestAPhoneSheetTakesFocusAndGivesItBack(t *testing.T) {
+	script := livePage(t, false) + `
+const out = {};
+const esc = () => keydown({ key: "Escape", code: "Escape", target: document.activeElement });
+const onDone = (box) => document.activeElement.classList.contains("sheet-close") && box.contains(document.activeElement);
+live("member");
+setWidth(390);
+const people = ui.tabs.find((b) => b.dataset.sheet === "people");
+const invite = ui.tabs.find((b) => b.dataset.sheet === "invite");
+people.focus();
+people.click();
+out.tabOpen = onDone(ui.rosterBox);
+esc();
+out.escClosed = document.activeElement === people;
+people.click();
+document.activeElement.click();
+out.doneClosed = document.activeElement === people;
+people.click();
+invite.focus();
+invite.click();
+out.switched = onDone(ui.inviteBox);
+esc();
+out.switchClosed = document.activeElement === invite;
+ui.gRight.focus();
+ui.gRight.click();
+out.toggleOpen = ui.app.dataset.sheet !== "" && document.activeElement.classList.contains("sheet-close");
+keydown({ altKey: true, shiftKey: true, code: "KeyS", key: "S", target: document.activeElement });
+out.keyClosed = focused();
+ui.gRight.click();
+ui.gRight.focus();
+ui.gRight.click();
+out.toggleClosed = focused();
+people.focus();
+people.click();
+ui.gRight.focus();
+ui.gRight.click();
+out.otherClosed = focused();
+console.log(JSON.stringify(out));
+`
+	var out map[string]any
+	runPage(t, script, &out)
+	want := map[string]any{
+		"tabOpen": true, "escClosed": true, "doneClosed": true,
+		"switched": true, "switchClosed": true,
+		"toggleOpen": true, "keyClosed": "gRight", "toggleClosed": "gRight", "otherClosed": "gRight",
 	}
 	for k, w := range want {
 		if out[k] != w {

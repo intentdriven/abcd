@@ -3048,7 +3048,7 @@ function toggleSide(side) {
     else { layout.pright = !layout.pright; if (layout.pright) layout.pleft = false; }
   } else if (t === "phone") {
     if (side === "left") layout.pdocs = !layout.pdocs;
-    else layout.sheet = layout.sheet ? "" : defaultSheet();
+    else { openSheet(layout.sheet ? "" : defaultSheet()); return; }
   } else if (t === "slide" && side === "right") {
     layout.slide = !layout.slide;
   } else {
@@ -3056,9 +3056,34 @@ function toggleSide(side) {
   }
   applyLayout();
 }
+// openSheet opens a guided phone's sheet, or closes it with "". Like the
+// dialogs, an opening sheet takes focus, on its Done, and gives it back to
+// the tab or toggle that opened it when it closes from inside (its Done, or
+// Escape); one closed from outside, by a tab or its toggle, leaves focus on
+// that control.
 function openSheet(name) {
+  const was = layout.sheet;
+  const had = document.activeElement;
+  const inSheet = !!had && ui.sheets.some((b) => b.contains(had));
+  if (name && !inSheet) noteOpener("sheet");
   layout.sheet = name;
   applyLayout();
+  if (name && name !== was && ui.app.dataset.sheet) {
+    const box = ui.sheets.find((b) => b.classList.contains("is-open"));
+    focusOn(box && sheetClose(box));
+  } else if (!name && was) {
+    if (!had || had === document.body || inSheet) returnFocus("sheet");
+    else openers.sheet = null;
+  }
+}
+// sheetClose is a sheet's Done, the first control in it.
+function sheetClose(node) {
+  for (const c of node.children) {
+    if (c.classList.contains("sheet-close")) return c;
+    const d = sheetClose(c);
+    if (d) return d;
+  }
+  return null;
 }
 
 // sideShown says whether a sidebar shows, at this width and in this design.
@@ -3091,7 +3116,7 @@ function closeInvite() {
 // that opened it when it closes; a focused control a change of layout hides
 // hands focus to the one that does its job now, so the keyboard is never
 // left on something nobody can see.
-const openers = { send: null, invite: null, trust: null };
+const openers = { send: null, invite: null, trust: null, sheet: null };
 function noteOpener(name) {
   const a = document.activeElement;
   openers[name] = a && a !== document.body ? a : null;
