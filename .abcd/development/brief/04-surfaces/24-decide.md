@@ -165,7 +165,10 @@ The accept sub-verb, given an adr id, moves a record from `proposed` to `accepte
 stamps who accepted it and when (iss-2610040758569116). It rewrites exactly
 three frontmatter lines — `status: accepted`, then `accepted_by: "<name>"` and
 `accepted_at: <RFC 3339 instant, UTC>` directly beneath it — and leaves every
-other byte of the record as it read it. The acceptor is the checkout's git
+other byte of the record as it read it. The status and the id are read as the
+scalars they spell, so a quoted `"proposed"` or `'proposed'` is proposed; on
+the status line only the value changes, keeping the author's quote style, a
+trailing comment and the record's line ends. The acceptor is the checkout's git
 author name, resolved the way git resolves the author of a commit, so the stamp
 and the commit that lands it name one person; with no author name configured
 the verb refuses rather than stamp a blank. Either id vintage is accepted, as

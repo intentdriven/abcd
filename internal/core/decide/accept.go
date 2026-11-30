@@ -137,15 +137,16 @@ func acceptText(text, canonical, who, at string) (string, error) {
 	}
 	fields := frontmatter.Fields(lines)
 	// The filename routed here; the frontmatter id confirms, as every reader of
-	// the store does.
-	if got := frontmatter.Unquote(fields["id"].Value); recordid.CanonADRID(got) != canonical {
-		return "", fmt.Errorf("%w: frontmatter id %q does not name %s", ErrMalformedRecord, got, canonical)
+	// the store does. Both values are read as the scalar they spell, so a quoted
+	// `id: "adr-7"` or `status: 'proposed'` reads as YAML reads it.
+	if got, _ := frontmatter.ScalarString(fields["id"].Value); recordid.CanonADRID(got) != canonical {
+		return "", fmt.Errorf("%w: frontmatter id %q does not name %s", ErrMalformedRecord, fields["id"].Value, canonical)
 	}
 	status, ok := fields["status"]
 	if !ok {
 		return "", fmt.Errorf("%w: no status key", ErrMalformedRecord)
 	}
-	if got := frontmatter.Unquote(status.Value); got != "proposed" {
+	if got, _ := frontmatter.ScalarString(status.Value); got != "proposed" {
 		if got == "" {
 			got = "empty"
 		}
@@ -162,10 +163,27 @@ func acceptText(text, canonical, who, at string) (string, error) {
 		eol = "\r"
 	}
 	stamped := []string{
-		"status: accepted" + eol,
+		statusLine(strings.TrimSuffix(lines[i], "\r"), status.Value) + eol,
 		acceptedByKey + ": " + frontmatter.QuoteScalar(who) + eol,
 		acceptedAtKey + ": " + at + eol,
 	}
 	out := append(append(append([]string{}, lines[:i]...), stamped...), lines[i+1:]...)
 	return strings.Join(out, "\n"), nil
+}
+
+// statusLine rewrites one proposed status line to accepted, changing the value
+// alone. The key and its spacing, the quote style the author wrote the value
+// in, and a trailing comment are kept: `status: "proposed"  # note` becomes
+// `status: "accepted"  # note`. value is the line's value as Fields read it,
+// comment stripped and trimmed, which the caller has already read as proposed.
+func statusLine(line, value string) string {
+	colon := strings.IndexByte(line, ':')
+	rest := line[colon+1:]
+	start := strings.Index(rest, value)
+	accepted := "accepted"
+	switch value[0] {
+	case '"', '\'':
+		accepted = value[:1] + accepted + value[:1]
+	}
+	return line[:colon+1] + rest[:start] + accepted + rest[start+len(value):]
 }
