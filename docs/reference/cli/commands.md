@@ -6021,8 +6021,8 @@ as original.<ext> and its extracted text as text.md under confidential/<key>/ or
 public/<key>/, and commit the corpus. The class is declared here, once, and never
 guessed: --private (filed under confidential/) or --public. Given neither, abcd asks
 at a terminal and refuses off one, writing nothing. abcd converts nothing and fetches nothing:
-a Markdown or text document is its own text, any other needs --text, and a URL
-alone registers a metadata stub.
+a Markdown or text document is its own text, any other needs --text naming a file
+that holds its extracted text, and a URL alone registers a metadata stub.
 
 A confidential entry's title, aliases and (under --ban-authors) authors become banned
 phrases, so each must hold at least three letters or digits, and its key must not
@@ -6042,7 +6042,7 @@ history.
       --permission string          permission_status: citable | no-public-citation | internal-never-cite | ai-generated-never-cite | ask-author (default by class)
       --private[=true|false]       the source is private: file it under confidential/ (exclusive with --public)
       --public[=true|false]        the source is public: file it under public/ (exclusive with --private)
-      --text string                the extracted text of a non-text document
+      --text string                a file holding the extracted text of a non-text document
       --title string               the exact title (for a confidential source prefer --meta)
       --type string                the CSL item type (default document)
       --url string                 the canonical URL (recorded, never fetched)

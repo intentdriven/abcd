@@ -171,8 +171,8 @@ names:
   every spelling, and a name in another script is not compared, so choose an opaque key whatever
   the check says.
 - abcd fetches and converts nothing. A `.md` or `.txt` document is its own text;
-  anything else needs `--text` with the extracted text; a URL alone registers a
-  metadata stub. For a public source `--title`, `--author "Family, Given"`,
+  anything else needs `--text` naming a file that holds its extracted text; a URL
+  alone registers a metadata stub. For a public source `--title`, `--author "Family, Given"`,
   `--alias` and `--keywords` work as flags too.
 - There is no one-argument quick path: `library add` with explicit flags is the
   registrar, and the better one anyway, since you have read the source and hold
