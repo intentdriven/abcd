@@ -2,7 +2,7 @@ package ideate
 
 // visibility_test.go pins iss-2610090740139804: every verdict is private or
 // public, and the store named decides where it is written (the record verb
-// names private unless --public is given, iss-2610300838089246). A public verdict is committed under the research store keyed on
+// names private unless --public is given, iss-2610300838089246). A public verdict is written, for the person to commit, under the research store keyed on
 // the repository's root commit, with a decision pointing at it; a private one
 // lands owner-only in ~/.abcd.noindex/ideas/<root-sha>/ and the repository is
 // left exactly as it was.
@@ -26,7 +26,8 @@ import (
 const testRootSHA = "0123456789abcdef0123456789abcdef01234567"
 
 // publicStore is the store every pre-existing record test writes to: the
-// verdict is committed, as it always was, now under the root-sha folder.
+// verdict is written into the repository, as it always was, now under the
+// root-sha folder.
 var publicStore = Store{Visibility: VisibilityPublic, RootSHA: testRootSHA}
 
 // TestRecordPublicLandsUnderTheRootSHA proves a public verdict lands at

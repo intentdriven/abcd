@@ -38,8 +38,8 @@ the repository. The choice decides who can ever read the verdict.
   public while it is private.
 - **Public** (only once the person has said so) — the verdict is written into the repository, under
   `.abcd/development/research/ideas/<root-sha>/`, with a decision record in
-  `.abcd/work/decisions/` pointing at it, and is public once pushed, sources
-  included.
+  `.abcd/work/decisions/` pointing at it. The verb commits neither; both are
+  the person's to commit, and are public once pushed, sources included.
 
 `<root-sha>` is the repository's root commit, which the binary resolves itself.
 
@@ -276,7 +276,8 @@ nobody can find is an idea that gets proposed again. If a research store also
 exists between the working directory and the repository root, the verb names it on stderr and leaves it
 alone; relay that line.
 
-A public verdict is committed, and a private one is a file on disk, so in both
+A public verdict is written into the repository for the person to commit, and a
+private one is a file on disk, so in both
 stores every free-text field of the verdict is scanned and redacted before
 anything is written: a token, an email, or an absolute home path in
 the idea, a source, a claim, a note, a search, a kill attempt, the ruling, a
@@ -291,7 +292,8 @@ Exit codes:
 - **0** — recorded. Report the `visibility`, the `verdict`, the `path`, and the `cited_records`
   (the ids the grill cited, every one proved to resolve, as is every id cited
   elsewhere in the verdict, apart from the idea text and the grill's searches). Show the user the
-  written record. If `redactions` is non-zero, say so — the record no longer
+  written record. A public verdict's record and decision are left uncommitted in
+  the working tree: tell the user they are theirs to commit. If `redactions` is non-zero, say so — the record no longer
   matches what was composed, and whoever composed it needs to know a credential
   or an identity was in the text.
 - **2** — refused, and **nothing was written**. Relay the diagnostic: a run

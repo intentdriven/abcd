@@ -3242,7 +3242,7 @@ Validate a host-composed gauntlet verdict: Writes the dated record, private unle
 ```
       --dry-run[=true|false]   check the input and report what would be written; write nothing
       --private[=true|false]   the idea is private, the default: record the verdict in ~/.abcd.noindex/ideas/<root-sha>/, owner-only, with no decision pointing at it (exclusive with --public)
-      --public[=true|false]    the idea is public, on the person's word only: commit the verdict under .abcd/development/research/ideas/<root-sha>/ and record a decision pointing at it (exclusive with --private)
+      --public[=true|false]    the idea is public, on the person's word only: write the verdict into the repository under .abcd/development/research/ideas/<root-sha>/ and a decision record pointing at it, both for the person to commit; nothing is committed (exclusive with --private)
       --verdict-json string    path to the host-composed verdict JSON (or - for stdin)
 ```
 
