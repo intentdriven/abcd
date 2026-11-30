@@ -24,6 +24,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -184,6 +186,11 @@ func (p deleteProver) ProveDelete(t guard.DeleteTarget) guard.DeleteProof {
 func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
 	if !time.Now().Before(p.deadline) {
 		return unproven(errOutOfTime.Error(), "Run the delete again, or one target at a time.")
+	}
+	if t.Kind == guard.DeleteTree {
+		// A recursive rm needs no remote: what it loses is in the working
+		// tree, not on a branch.
+		return p.tree(t)
 	}
 	root, err := gitutil.Toplevel(t.Dir)
 	if err != nil || root == "" {
@@ -436,6 +443,118 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 			" does not, as last fetched", "Merge its branch first, or keep it.")
 	}
 	return guard.DeleteProof{Safe: true}
+}
+
+// settleTree is what settles a tree holding what no commit holds.
+const settleTree = "Commit or stash what is worth keeping, and delete untracked and ignored files by their own paths, first; or delete only the paths you mean."
+
+// tree proves a recursive rm's target (iss-2611281623098395): a path that
+// holds nothing git tracks, or is in no checkout, is no concern of the proof;
+// one that holds a tracked path is safe when git lists nothing under it that
+// is not committed, ignored files included (the local tier lives under
+// .abcd/). A path in git's own store, or one holding a working tree of the
+// repository the command runs in or of the one the path is in, is never
+// safe: its removal takes history, or a worktree git still lists. Nothing
+// here asks a remote.
+func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
+	path := filepath.Clean(t.Path)
+	fi, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		// Nothing stands there: the delete removes nothing.
+		return guard.DeleteProof{Safe: true}
+	case err != nil:
+		return unproven("it could not be read ("+firstLine(fsutil.RedactHome(err.Error()))+")", "")
+	}
+	real := fsutil.RealExistingPath(path)
+	for _, p := range []string{path, real} {
+		for _, el := range strings.Split(filepath.ToSlash(p), "/") {
+			if el == ".git" {
+				return unproven("it is in git's own store, which holds the repository's history",
+					"Leave git's store to git.")
+			}
+		}
+	}
+	fold := fsutil.CaseFoldingFS()
+	if root, err := gitutil.Toplevel(t.Dir); err == nil && root != "" {
+		if pr, bad := holdsWorktree(root, real, fold); bad {
+			return pr
+		}
+	}
+	at := real
+	if !fi.IsDir() {
+		at = filepath.Dir(real)
+	}
+	root, err := gitutil.Toplevel(at)
+	if err != nil || root == "" {
+		if gitAbove(at) {
+			return unproven("it is in a checkout git could not read", "")
+		}
+		// In no checkout: nothing git tracks goes with it.
+		return guard.DeleteProof{Safe: true}
+	}
+	if pr, bad := holdsWorktree(root, real, fold); bad {
+		return pr
+	}
+	rel, err := filepath.Rel(fsutil.RealExistingPath(root), real)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return unproven("where it stands in the checkout "+fsutil.RedactHome(root)+" could not be told", "")
+	}
+	spec := ":(literal)" + filepath.ToSlash(rel)
+	listed, err := gitutil.RunLimited(root, 4096, "ls-files", "-z", "--cached", "--", spec)
+	if err != nil {
+		return unproven("git could not list what it tracks there ("+firstLine(fsutil.RedactHome(err.Error()))+")", "")
+	}
+	if listed == "" {
+		// Nothing git tracks: build output, the scratch or local tier, an
+		// untracked or ignored directory.
+		return guard.DeleteProof{Safe: true}
+	}
+	st, err := gitutil.Status(root, changesCap, gitutil.StatusOptions{Ignored: true, Pathspecs: []string{spec}})
+	if err != nil {
+		return unproven("its files could not be read ("+firstLine(fsutil.RedactHome(err.Error()))+")", "")
+	}
+	if len(st) > 0 {
+		return unproven("it holds "+strconv.Itoa(len(st))+" path(s) git has not committed, among them "+st[0].Path+
+			" (changed, staged, untracked or ignored)", settleTree)
+	}
+	return guard.DeleteProof{Safe: true}
+}
+
+// holdsWorktree refuses a tree at real that holds a working tree of the
+// repository root is a checkout of: its main working tree, whose removal
+// takes git's store of its history, or a linked worktree, which git removes
+// itself once the guard proves it.
+func holdsWorktree(root, real string, fold bool) (guard.DeleteProof, bool) {
+	wts, err := gitutil.ListWorktrees(root, proofListCap)
+	if err != nil {
+		return unproven("the repository's worktrees could not be listed ("+firstLine(fsutil.RedactHome(err.Error()))+")", ""), true
+	}
+	for i, wt := range wts {
+		if wt.Bare || !fsutil.PathWithin(fsutil.RealExistingPath(wt.Path), real, fold) {
+			continue
+		}
+		if i == 0 {
+			return unproven("it holds the repository's main working tree at "+fsutil.RedactHome(wt.Path)+", and git's store of its history with it",
+				"Delete only the paths you mean inside it."), true
+		}
+		return unproven("it holds the worktree "+fsutil.RedactHome(wt.Path)+", which git still lists",
+			"Remove a worktree with `git worktree remove`, which the guard proves, or `abcd ahoy worktree prune` after its dry run, not by deleting its folder."), true
+	}
+	return guard.DeleteProof{}, false
+}
+
+// gitAbove reports whether dir or a directory above it holds a .git entry:
+// a checkout, whether or not git could read it.
+func gitAbove(dir string) bool {
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return true
+		}
+		if filepath.Dir(d) == d {
+			return false
+		}
+	}
 }
 
 // reservationsRead reports whether the liveness probe has reservations to

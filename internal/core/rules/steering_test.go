@@ -13,9 +13,9 @@ import (
 )
 
 // everyLesson is every lesson the registry renders, in the words the guard
-// would use, the three with no entry of their own included.
+// would use, the four with no entry of their own included.
 func everyLesson(reg guard.Registry) []string {
-	return append(reg.Lessons(), reg.ScriptLesson(), reg.ShellCLesson(), reg.DeleteLesson())
+	return append(reg.Lessons(), reg.ScriptLesson(), reg.ShellCLesson(), reg.DeleteLesson(), reg.TreeDeleteLesson())
 }
 
 // TestShellDomainSendsOnlyWhatTheGuardCannotCorrectFirst: with the guard on,
@@ -118,7 +118,7 @@ func TestGuardOffKeepsEveryShellRuleSteeringAndClaimsNoGuard(t *testing.T) {
 	if len(d.Rules) != len(everyLesson(off))+1 {
 		t.Fatalf("%d rules, want %d and the line", len(d.Rules), len(everyLesson(off)))
 	}
-	for _, l := range []string{off.ScriptLesson(), off.ShellCLesson(), off.DeleteLesson()} {
+	for _, l := range []string{off.ScriptLesson(), off.ShellCLesson(), off.DeleteLesson(), off.TreeDeleteLesson()} {
 		for _, claim := range []string{"refuse", "judge", "guard allow", "the guard ", "read before"} {
 			if strings.Contains(strings.ToLower(l), claim) {
 				t.Errorf("with the guard off a rule says %q: %q", claim, l)

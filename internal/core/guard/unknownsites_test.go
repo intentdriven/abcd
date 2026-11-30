@@ -89,6 +89,13 @@ var wordReaders = map[string]string{
 	"branchDeletes":     "isUnknown on every word before it is read",
 	"branchOperand":     "reads a word pushDeletes or branchDeletes has already found fixed",
 	"worktreeRemoves":   "isUnknown on every word before it is read",
+	// rmdeletes.go: the recursive delete's reading. A word nothing fixes is
+	// an operand, never an option, and an operand a variable opens is not
+	// read; one it ends is matched as anything.
+	"treeTargets":       "isUnknown on the program word; an rm or find site comes from sitesNamed",
+	"rmReading":         "isUnknown on every word before it is read as an option",
+	"rmLongOption":      "exempt: reads a word rmReading has already found fixed",
+	"findRemovesTrees":  "isUnknown on the program -exec names; rm's words are read by rmReading",
 	"branchCommandActs": "exempt: reads only words branchActsIn found known",
 	"createFlagActs":    "exempt: reads only words branchActsIn found known",
 	"flagValue":         "exempt: reads only words branchActsIn found known",

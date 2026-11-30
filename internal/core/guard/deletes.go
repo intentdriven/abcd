@@ -87,6 +87,8 @@ func (t DeleteTarget) String() string {
 		return "the branch " + t.Branch + " on " + t.Remote
 	case DeleteLocalBranch:
 		return "the local branch " + t.Branch
+	case DeleteTree:
+		return "the path " + t.Path
 	default:
 		return "the worktree " + t.Path
 	}
@@ -186,8 +188,9 @@ func (r Registry) deleteSignal(v verdicts) (payloadSignal, bool) {
 	return deleteRefusal(failed, settle), true
 }
 
-// onlyDeleteBlocks reports whether the delete refusal is the line's only
-// block: no registry blocker fired, and no other signal blocks.
+// onlyDeleteBlocks reports whether the delete refusals, a branch or worktree
+// delete's and a recursive rm's (rmdeletes.go), are the line's only block: no
+// registry blocker fired, and no other signal blocks.
 func onlyDeleteBlocks(v verdicts) bool {
 	if len(v.blockers) > 0 || len(v.unnamedBlockers) > 0 {
 		return false
@@ -197,7 +200,7 @@ func onlyDeleteBlocks(v verdicts) bool {
 		if s.verdict != VerdictBlock {
 			continue
 		}
-		if s.id != deleteEntryID {
+		if s.id != deleteEntryID && s.id != treeDeleteEntryID {
 			return false
 		}
 		found = true
