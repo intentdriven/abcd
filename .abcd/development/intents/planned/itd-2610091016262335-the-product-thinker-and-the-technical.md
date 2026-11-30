@@ -81,6 +81,10 @@ Questions this pass raised for the fit-challenge before the build. They are kept
 - Whether the Tailscale route is offered as "for a team on one tailnet" with the relay as the default, given that a phone scanning the QR code must already be on the host's tailnet to reach it.
 - Whether `Approved-by:` stays as ruled, with the attribution gate taught to accept it (it has precedent in Mergify's merge trailers and FreeBSD's commit lines), or follows a kernel trailer (`Acked-by:`, `Reviewed-by:`).
 - Whether the certificate-less Tailscale route may carry the session over plain HTTP, given the dashboard's own rule against writes over plain HTTP (adr-2610032150581128) and the browser features a non-secure context loses.
+- Whether guests may download the JSON export of a session's changes, or team members only, given that a local session exists for sensitive repositories and the file leaves the session's control once saved; and whether the export's schema must leave out every session or invite code, relay address, GitHub token and client id (the security review of the 2026-11-30 notes proposes it must).
+- Whether declined suggestions, and the display names of the guests who made them, reach the record the session sends, which on a public repository is public, and whether a guest is told so on joining. This puts back to the product thinker the part of the 2026-11-30 ruling that records declines, and asks how a decline is written beside the `Approved-by:` question above.
+- Whether the Submit to GitHub confirmation names the repository it sends to and whether that repository is public (the same review proposes it does).
+- How strictly the page sanitises the brief's Markdown, and any HTML in it, once a section a guest adds is rendered in team members' browsers, which hold a GitHub sign-in (the same review proposes at least as strictly as GitHub does).
 
 ## Open Questions
 
@@ -147,6 +151,16 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
   - **The top bar is frosted glass,** translucent over the text that scrolls under it, with a near-solid tint where a browser cannot blur.
   - **Each page keeps a table of its sub-headings** on the left, under the Contents button, marking the section in view; where the text would be left narrower than about 700 px it folds into a button in the top bar naming the current section.
   - **The text column is wider,** with larger type, so a line keeps about the same number of characters; a phone keeps the earlier sizes.
+- 2026-11-30: the product thinker sent a seventh round of notes on the session page and on how its mock-ups are shown, restated here. Where a note differs from the design approved on 2026-11-29, the note replaces it.
+  - **The mock-up viewer, for this and every later mock-up,** carries far less text: the labels naming the screens and the window, and the hint naming the current design and its switch keys, go. It opens with three groups of icons, the device, the window size (optional) and light or dark, followed by one drop-down listing the pages, so the controls keep their layout however many pages a mock-up has.
+  - **The whole brief is shown,** every section in full, as GitHub renders it; nothing is cut for the demonstration.
+  - **Every section is editable,** and a person can remove a whole section or add a section or a sub-section. A new section is a heading, or a standard Given/When/Then block that arrives with each part pre-filled for the person to rewrite.
+  - **The Live pull-out still opens too quickly,** and opens more slowly than the 0.6 s approved on 2026-11-29.
+  - **The top and bottom bars take no space of their own:** the text runs the full height of the page, and only a few pixels of frosting surround each button or bar (Live, Submit to GitHub and the like). This replaces the 2026-11-29 top bar frosted across its whole width.
+  - **Submitting is named and guarded:** "Open the proposed changes" becomes "Submit to GitHub", on a red button, and a confirmation overlay says that the submission cannot be undone before anything is sent. A download icon beside it saves every change of the session as one JSON file, in a schema abcd defines for such exports.
+  - **The comments panel has three parts:** the suggestions for the page in view, all suggestions, and the history, which may sit behind an icon. Each change in the history takes the person to that change and its section when clicked.
+  - **Who approved or declined each suggestion is recorded,** and goes into the record the session sends, declines as well as approvals.
+  - **Bookmarks replace keeping the contents open.** The contents panel closes once a section is chosen, which the product thinker found awkward and saw no way round. So on a desktop or a tablet, never on a phone, a person drags a section's title into the top bar as a bookmark. Clicking a bookmark goes to its section; hovering shows a small remove button, and removing one moves the bookmarks to its right along to close the gap; when the window narrows, the bookmarks that no longer fit are hidden.
 
 ## Grounds
 
