@@ -453,3 +453,58 @@ func TestGuardReadsAFindsStartsAndExecAsFindDoes(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardReadsEveryClauseOfAFind pins the find reading as find parses its
+// arguments: a BSD cluster ending in f with its value glued on is refused,
+// every -exec clause is judged and not just the first, a clause ends at `;`
+// or at a `+` straight after {}, and a clause whose command the reading does
+// not follow (env -S, another find's -exec, no end) is refused.
+func TestGuardReadsEveryClauseOfAFind(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	in := treeAt(dir, filepath.Join(dir, "internal"))
+	for _, line := range []string{
+		`find internal -exec echo {} \; -exec rm -rf {} +`,
+		`find internal -depth -exec rm -rf {} +`,
+		`find internal -exec rm -rf {} \; -exec echo + \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if !reflect.DeepEqual(p.asked, []DeleteTarget{in}) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, in)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+		}
+	}
+	for line, says := range map[string]string{
+		"find -xf" + other + " -exec rm -rf {} +":                                          "-xf",
+		"find -sf" + other + " -exec rm -rf {} +":                                          "-sf",
+		`find internal -exec rm -rf {} + -exec rm -rf ` + other + ` \;`:                    other,
+		`find internal -exec rm -rf {} + -exec env sh -c 'rm -rf "$1"' _ ` + other + ` \;`: "string",
+		`find internal -exec rm -rf + ` + other + ` {} +`:                                  "other than {}",
+		`find internal -exec env -S 'rm -rf' {} +`:                                         "string",
+		`find internal -exec env --split-string='rm -rf' {} +`:                             "string",
+		`find internal -exec find {} -exec rm -rf {} + \;`:                                 "another find",
+		`find internal -exec rm -rf {}`:                                                    "to end it",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+}

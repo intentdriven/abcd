@@ -217,7 +217,8 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 		}
 		finds := sitesNamed(s, "find")
 		for _, site := range finds {
-			rec, w := findRemovesTrees(s, site.idx+1)
+			f := readFind(s, site.idx+1)
+			rec, w := findRemovesTrees(s, f)
 			if !rec {
 				continue
 			}
@@ -225,20 +226,14 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 			if w != "" {
 				return nil, true, w, ""
 			}
+			if f.why != "" {
+				return nil, true, f.why, ""
+			}
 			if _, under := xargsBefore(s, site.idx); under {
 				return nil, true, "xargs hands the find its arguments from its input, which the line does not fix", ""
 			}
-			for _, t := range s.tokens[site.idx+1:] {
-				if t == "-files0-from" {
-					return nil, true, "find's -files0-from reads its starting points from a file, which the line does not fix", ""
-				}
-			}
 			m := movedAt(s, site.idx)
-			starts, w := treeFindStarts(s, site.idx+1)
-			if w != "" {
-				return nil, true, w, ""
-			}
-			if len(starts) == 0 {
+			if len(f.starts) == 0 {
 				if dir == "" || m != "" {
 					if m != "" {
 						return nil, true, "the directory the find starts in is not fixed: " + m, movedSettle
@@ -247,7 +242,7 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 				}
 				targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: dir})
 			}
-			for _, i := range starts {
+			for _, i := range f.starts {
 				if w := add(s, i, m); w != "" {
 					return nil, true, w, settle
 				}
@@ -354,88 +349,224 @@ func insideFind(finds []arrival, j int) bool {
 	return false
 }
 
-// findRemovesTrees reports whether a find, its arguments from s.tokens[from],
-// runs a recursive rm on what it finds: -exec, -execdir, -ok or -okdir
-// naming rm, directly or under wrappers, with the recursion among rm's words
-// before the `;` or `+`. why is non-empty when a wrapper it runs rm under
-// changes directory or cannot be followed, which leaves what {} names
-// unfixed.
-func findRemovesTrees(s segment, from int) (bool, string) {
-	for i := from; i < len(s.tokens); i++ {
-		switch s.tokens[i] {
+// findReading is a find's arguments as find itself parses them: its leading
+// options, its starting points (indexes into the segment's words), and the
+// clauses of its expression that run a command (-exec, -execdir, -ok,
+// -okdir). why is non-empty when the reading cannot tell starting points
+// from options, or the find reads its starting points from a file.
+type findReading struct {
+	starts  []int
+	clauses []findClause
+	why     string
+}
+
+// findClause is one command-running clause: its primary at s.tokens[at],
+// the command's words s.tokens[at+1:end], and whether a `;` or a `+` straight
+// after {} ends it (open is true when nothing does).
+type findClause struct {
+	at, end int
+	open    bool
+}
+
+// readFind reads a find whose arguments open at s.tokens[from]. The leading
+// options come first: GNU's -H, -L, -P, -O<n> and -D <opts>; BSD's -E, -X,
+// -d, -s and -x, alone or together, where an f ending the word names the
+// next word a starting point and an f with anything after it (a glued value)
+// is refused; `--` ends them, and an empty word or one no line fixes is a
+// starting point. The starting points run up to the first word with a dash or
+// a `(`, `!` or `)`, and the expression after them is split into clauses.
+func readFind(s segment, from int) findReading {
+	toks := s.tokens
+	var f findReading
+	i := from
+lead:
+	for i < len(toks) {
+		t := toks[i]
+		switch {
+		case isUnknown(t) || t == "" || t[0] != '-' || t == "-":
+			break lead
+		case t == "--":
+			i++
+			break lead
+		case t == "-D":
+			i += 2
+			continue
+		case strings.HasPrefix(t, "-O") && len(t) > 2:
+			i++
+			continue
+		case t[1] == '-':
+			break lead
+		}
+		run := len(t) - len(strings.TrimLeft(t[1:], "HLPEXdsx")) - 1
+		rest := t[1+run:]
+		switch {
+		case rest == "":
+			i++
+		case rest == "f":
+			if i+1 >= len(toks) {
+				f.why = "find's " + t + " names no starting point after it"
+				break lead
+			}
+			f.starts = append(f.starts, i+1)
+			i += 2
+		case rest[0] == 'f':
+			// A value glued to f (-f<path>, -xf<path>), or a primary
+			// opening with f (-follow, -fstype) where BSD reads -f.
+			f.why = "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
+			break lead
+		case len(t) == 2:
+			f.why = "find's option " + t + " is one this reading does not know"
+			break lead
+		default:
+			// A primary (-name, -depth): the expression opens here.
+			break lead
+		}
+	}
+	if f.why == "" {
+		for ; i < len(toks); i++ {
+			t := toks[i]
+			if !isUnknown(t) && (strings.HasPrefix(t, "-") || t == "(" || t == "!" || t == ")") {
+				break
+			}
+			f.starts = append(f.starts, i)
+		}
+	} else {
+		i = from
+	}
+	for ; i < len(toks); i++ {
+		switch toks[i] {
+		case "-files0-from":
+			if f.why == "" {
+				f.why = "find's -files0-from reads its starting points from a file, which the line does not fix"
+			}
+			continue
 		case "-exec", "-execdir", "-ok", "-okdir":
 		default:
 			continue
 		}
-		end := i + 1
-		for end < len(s.tokens) && s.tokens[end] != ";" && s.tokens[end] != "+" {
-			end++
-		}
-		if shellStringRemovesTrees(s.tokens[i+1 : end]) {
-			return true, "find's " + s.tokens[i] + " runs a shell string holding a recursive rm, whose operands this reading does not read"
-		}
-		// A program that takes rm as a word of its own (git rm, echo rm)
-		// runs no rm, here as at command position (rmAsWord).
-		if prog := commandWord(segment{tokens: s.tokens[i+1 : end]}); prog != "rm" && rmAsWord[prog] {
-			continue
-		}
-		j := i + 1
-		for j < end && (isUnknown(s.tokens[j]) || path.Base(s.tokens[j]) != "rm") {
-			j++
-		}
-		if j >= end {
-			continue
-		}
-		rec, ops, _ := rmReading(s.tokens, j+1, end)
-		if !rec {
-			continue
-		}
-		for _, o := range ops {
-			if s.tokens[o] != "{}" {
-				// Only {} is what the find finds, inside the starts the
-				// proof reads; any other operand names a path of its own.
-				return true, "find's " + s.tokens[i] + " rm names " + s.tokens[o] + ", an operand other than {}, which this reading does not prove"
+		c := findClause{at: i, end: i + 1}
+		for ; c.end < len(toks); c.end++ {
+			// find ends a clause at `;`, or at a `+` straight after {}.
+			if toks[c.end] == ";" || toks[c.end] == "+" && c.end > i+1 && toks[c.end-1] == "{}" {
+				break
 			}
 		}
-		if j > i+1 {
-			if r := wrapperMoves(segment{tokens: s.tokens[i+1 : end]}, j-i-1); r != "" {
-				return true, "find's " + s.tokens[i] + " runs its recursive rm under a wrapper this reading cannot place: " + r
-			}
-		}
-		return true, ""
+		c.open = c.end >= len(toks)
+		f.clauses = append(f.clauses, c)
+		i = c.end
 	}
-	return false, ""
+	return f
 }
 
-// shellStringRemovesTrees reports whether words, a command a find's -exec
-// runs, run a shell, directly or behind any wrapper (env, sudo, or one the
-// reading does not know), given a string that holds a recursive rm: the
-// guard does not read such a string as its own command there.
-func shellStringRemovesTrees(words []string) bool {
-	shell := -1
-	for k, w := range words {
-		if !isUnknown(w) && execShells[path.Base(w)] {
-			shell = k
-			break
+// findRemovesTrees reports whether any of a find's clauses runs a recursive
+// rm on what it finds: -exec, -execdir, -ok or -okdir naming rm, directly or
+// under wrappers, with the recursion among rm's words. Every clause is read,
+// and why is the first refusal any of them gives: a string (a shell's -c, env
+// -S) holding a recursive rm, an rm operand other than {}, a wrapper that
+// changes or may change directory, another find's -exec, or a clause nothing
+// ends.
+func findRemovesTrees(s segment, f findReading) (rec bool, why string) {
+	for _, c := range f.clauses {
+		r, w := findClauseRemovesTrees(s.tokens, c)
+		if r && w == "" && c.open {
+			w = "find's " + s.tokens[c.at] + " has no `;` or `{} +` to end it, so this reading cannot tell its rm's words"
+		}
+		rec = rec || r
+		if why == "" {
+			why = w
 		}
 	}
-	if shell < 0 {
-		return false
+	return rec, why
+}
+
+// findClauseRemovesTrees judges one clause of a find (findRemovesTrees).
+func findClauseRemovesTrees(toks []string, c findClause) (bool, string) {
+	verb, words := toks[c.at], toks[c.at+1:c.end]
+	if stringRemovesTrees(words, 0) {
+		return true, "find's " + verb + " runs a shell string or an env -S string holding a recursive rm, whose operands this reading does not read"
 	}
-	for _, w := range words[shell+1:] {
-		if isUnknown(w) || !strings.Contains(w, "rm") {
+	cmd := segment{tokens: words}
+	prog := commandWord(cmd)
+	if prog == "find" {
+		for _, w := range words {
+			switch w {
+			case "-exec", "-execdir", "-ok", "-okdir":
+				return true, "find's " + verb + " runs another find whose " + w + " this reading does not follow"
+			}
+		}
+	}
+	// A program that takes rm as a word of its own (git rm, echo rm) runs
+	// no rm, here as at command position (rmAsWord).
+	if prog != "rm" && rmAsWord[prog] {
+		return false, ""
+	}
+	j := 0
+	for j < len(words) && (isUnknown(words[j]) || path.Base(words[j]) != "rm") {
+		j++
+	}
+	if j >= len(words) {
+		return false, ""
+	}
+	rec, ops, _ := rmReading(words, j+1, len(words))
+	if !rec {
+		return false, ""
+	}
+	for _, o := range ops {
+		if words[o] != "{}" {
+			// Only {} is what the find finds, inside the starts the proof
+			// reads; any other operand names a path of its own.
+			return true, "find's " + verb + " rm names " + words[o] + ", an operand other than {}, which this reading does not prove"
+		}
+	}
+	if j > 0 {
+		if r := wrapperMoves(cmd, j); r != "" {
+			return true, "find's " + verb + " runs its recursive rm under a wrapper this reading cannot place: " + r
+		}
+	}
+	return true, ""
+}
+
+// stringRemovesTrees reports whether words, a command run with no shell in
+// between, hand a string holding a recursive rm to a shell (-c, after the
+// shell word, behind any wrapper) or to env -S (--split-string). The guard
+// does not read such a string as its own command there. A string that does
+// not parse, or an env -S value no line fixes, counts as holding one.
+func stringRemovesTrees(words []string, depth int) bool {
+	if depth > 4 {
+		return true
+	}
+	for k, w := range words {
+		if isUnknown(w) {
 			continue
 		}
-		segs, err := tokenize(w)
-		if err != nil {
-			return true
-		}
-		for _, s := range segs {
-			for k, t := range s.tokens {
-				if !isUnknown(t) && path.Base(t) == "rm" {
-					if rec, _, _ := rmReading(s.tokens, k+1, len(s.tokens)); rec {
-						return true
+		switch path.Base(w) {
+		case "env":
+			for m := k + 1; m < len(words); m++ {
+				o := words[m]
+				val, ok := "", true
+				switch {
+				case o == "-S" || o == "--split-string":
+					if m+1 < len(words) {
+						val = words[m+1]
 					}
+				case strings.HasPrefix(o, "--split-string="):
+					val = strings.TrimPrefix(o, "--split-string=")
+				case strings.HasPrefix(o, "-S"):
+					val = o[2:]
+				default:
+					ok = false
+				}
+				if ok && (isUnknown(val) || stringHoldsRecursiveRm(val, depth)) {
+					return true
+				}
+			}
+		default:
+			if !execShells[path.Base(w)] {
+				continue
+			}
+			for _, v := range words[k+1:] {
+				if !isUnknown(v) && stringHoldsRecursiveRm(v, depth) {
+					return true
 				}
 			}
 		}
@@ -443,63 +574,33 @@ func shellStringRemovesTrees(words []string) bool {
 	return false
 }
 
+// stringHoldsRecursiveRm reports whether w, read as a shell would read it,
+// runs a recursive rm, or hands one on in a string of its own.
+func stringHoldsRecursiveRm(w string, depth int) bool {
+	if !strings.Contains(w, "rm") {
+		return false
+	}
+	segs, err := tokenize(w)
+	if err != nil {
+		return true
+	}
+	for _, s := range segs {
+		for k, t := range s.tokens {
+			if !isUnknown(t) && path.Base(t) == "rm" {
+				if rec, _, _ := rmReading(s.tokens, k+1, len(s.tokens)); rec {
+					return true
+				}
+			}
+		}
+		if stringRemovesTrees(s.tokens, depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
 // execShells are the shells a find's -exec may hand a string with -c.
 var execShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "mksh": true, "ash": true, "fish": true, "busybox": true}
-
-// treeFindStarts is the starting points of a find whose arguments open at
-// s.tokens[from]: its leading options read first, GNU's (-H, -L, -P, -O<n>,
-// -D <opts>) and BSD's (-E, -X, -d, -s, -x, alone or together, and -f naming
-// a starting point), then each word up to the expression. A leading option
-// the reading does not know refuses the find, since what follows it may be
-// its value or a starting point.
-func treeFindStarts(s segment, from int) ([]int, string) {
-	toks := s.tokens
-	var starts []int
-	i := from
-lead:
-	for i < len(toks) {
-		t := toks[i]
-		switch {
-		case isUnknown(t) || t == "":
-			// An empty word is a starting point; treeOperand refuses it.
-			break lead
-		case t == "--":
-			i++
-			break lead
-		case t == "-D":
-			i += 2
-		case strings.HasPrefix(t, "-O") && len(t) > 2:
-			i++
-		case len(t) >= 2 && t[0] == '-' && strings.Trim(t[1:], "HLPEXdsx") == "":
-			i++
-		case len(t) >= 2 && t[0] == '-' && strings.HasSuffix(t, "f") && strings.Trim(t[1:len(t)-1], "HLPEXdsx") == "":
-			// BSD's -f, alone or ending a cluster (-xf), names the next
-			// word a starting point.
-			if i+1 < len(toks) {
-				starts = append(starts, i+1)
-			}
-			i += 2
-		case strings.HasPrefix(t, "-f"):
-			// A glued -f<value>, or an f inside a cluster, reads as BSD's
-			// starting point or as a GNU primary (-follow, -fstype) alike.
-			return nil, "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
-		case len(t) == 2 && t[0] == '-' && t[1] != '-':
-			return nil, "find's option " + t + " is one this reading does not know"
-		case len(t) > 2 && t[0] == '-' && t[1] != '-' && strings.Trim(t[1:], "HLPEXdsxf") == "":
-			return nil, "find's leading " + t + " reads as a starting point glued to -f or as an expression alike"
-		default:
-			break lead
-		}
-	}
-	for ; i < len(toks); i++ {
-		t := toks[i]
-		if !isUnknown(t) && (strings.HasPrefix(t, "-") || t == "(" || t == "!" || t == ")") {
-			break
-		}
-		starts = append(starts, i)
-	}
-	return starts, ""
-}
 
 // rmReading reads an rm's arguments, tokens[from:to]: whether it recurses,
 // the indexes of its operands, and why the reading refuses it. Options are

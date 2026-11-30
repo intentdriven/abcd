@@ -92,19 +92,20 @@ var wordReaders = map[string]string{
 	// rmdeletes.go: the recursive delete's reading. A word nothing fixes is
 	// an operand, never an option, and an operand a variable opens is not
 	// read; one it ends is matched as anything.
-	"treeTargets":             "isUnknown on the program word; an rm or find site comes from sitesNamed",
-	"rmReading":               "isUnknown on every word before it is read as an option",
-	"rmLongOption":            "exempt: reads a word rmReading has already found fixed",
-	"findRemovesTrees":        "isUnknown on the program -exec names; rm's words are read by rmReading",
-	"treeFindStarts":          "isUnknown on each word before its dash is read",
-	"commandWord":             "isUnknown on the word the walk to command position arrives at",
-	"movedBy":                 "reads find's -execdir and -okdir as fixed words; a wrapper's words go through wrapperChdirs",
-	"shellStringRemovesTrees": "isUnknown on each word before it is read as a shell or its string",
-	"branchCommandActs":       "exempt: reads only words branchActsIn found known",
-	"createFlagActs":          "exempt: reads only words branchActsIn found known",
-	"flagValue":               "exempt: reads only words branchActsIn found known",
-	"plausibleBranch":         "exempt: reads only words branchActsIn found known",
-	"worktreeAddActs":         "exempt: reads only words branchActsIn found known",
+	"treeTargets":            "isUnknown on the program word; an rm or find site comes from sitesNamed",
+	"rmReading":              "isUnknown on every word before it is read as an option",
+	"rmLongOption":           "exempt: reads a word rmReading has already found fixed",
+	"readFind":               "isUnknown on each word before its dash is read",
+	"findClauseRemovesTrees": "isUnknown on each word before it is read as rm; rm's words are read by rmReading",
+	"commandWord":            "isUnknown on the word the walk to command position arrives at",
+	"movedBy":                "reads find's -execdir and -okdir as fixed words; a wrapper's words go through wrapperChdirs",
+	"stringRemovesTrees":     "isUnknown on each word before it is read as a shell, env or its string",
+	"stringHoldsRecursiveRm": "isUnknown on each word the string holds before it is read as rm",
+	"branchCommandActs":      "exempt: reads only words branchActsIn found known",
+	"createFlagActs":         "exempt: reads only words branchActsIn found known",
+	"flagValue":              "exempt: reads only words branchActsIn found known",
+	"plausibleBranch":        "exempt: reads only words branchActsIn found known",
+	"worktreeAddActs":        "exempt: reads only words branchActsIn found known",
 
 	// match.go
 	"matchSegmentEnv":      "sitesNamed: every place the entry's command can sit; anyProgram marks a name nothing fixes",
