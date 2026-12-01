@@ -60,6 +60,11 @@ type segment struct {
 	// (hostunreadable.go). A shape the tokenizer read where no command was
 	// emitted rides on the next one, or on a segment of its own at the end.
 	hostShape int
+	// bareIFS and bareIFSAssign count the times the command's words spell
+	// IFS, and assign it, as the text they were read from spells it
+	// (plainIFSCounts): unwordedIFS and unwordedIFSAssign net the text's
+	// count against them.
+	bareIFS, bareIFSAssign int
 	// nest is how many commands a substitution suspends around this one, 0
 	// at its text's own level; braceOdd records a `{` or `}` word that
 	// neither opens a group where a command starts nor closes one as the
@@ -682,6 +687,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// hostShape rides with the next segment emitted
 		// (segment.hostShape); noteHostShape sets it.
 		hostShape int
+		// bareIFS and bareIFSAssign ride with the segment emitted
+		// (segment.bareIFS); flushToken adds each word's.
+		bareIFS, bareIFSAssign int
 		// braceOdd rides with the segment (segment.braceOdd), anonNext
 		// carries an empty `()` that ended no command to the command after
 		// it (segment.anonymousFunction), and closingSub records the flush
@@ -690,8 +698,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// closedGroup records a plain group's `)` since the last flush, and
 		// rides with the next command as segment.afterGroup.
 		closedGroup bool
-		// segBegin is where the command being built began (segment.begin).
-		segBegin int
+		// segBegin is where the command being built began (segment.begin),
+		// and wordBegin where the word being built did (plainIFSCounts).
+		segBegin, wordBegin int
 		// curGlob rides with the WORD being built and globs with the segment:
 		// an unquoted `*`, `?` or `[` marks the word as a pattern bash expands.
 		// Only the default branch sets it — bytes that arrive through a quote,
@@ -1222,6 +1231,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		markFieldSplit(1)
 		curFeeds, curVar, curSub, curSplit, curVarAt = nil, false, false, false, nil
 		bare := !curQuoted && tok == string(cur) && allStruct(curMask)
+		if wordBegin <= pos && pos <= len(line) {
+			names, assigns := plainIFSCounts(tok, line[wordBegin:pos])
+			bareIFS, bareIFSAssign = bareIFS+names, bareIFSAssign+assigns
+		}
 		// The `function` keyword, the word after it and a `{` are recorded
 		// too, for functionQuoted.
 		if bare && (parenKeywords[tok] || tok == "[[" || tok == "function" || tok == "{" || len(toks) > 0 && toks[len(toks)-1] == "function") {
@@ -1308,6 +1321,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				segs[len(segs)-1].arrayAppend = parens[n-1].arrayAppend
 			}
 			segs[len(segs)-1].hostShape, hostShape = hostShape, 0
+			segs[len(segs)-1].bareIFS, segs[len(segs)-1].bareIFSAssign = bareIFS, bareIFSAssign
+			bareIFS, bareIFSAssign = 0, 0
 			curRedirs, andNext = nil, false
 			toks = nil
 			globs = nil
@@ -1344,7 +1359,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// around it and into the command itself — so each of its commands reads
 	// that too (iss-2609270036253187), as openSubstitution hands it to one
 	// read in place.
-	follow := func(text string) {
+	//
+	// verbatim says text is the text this call reads as written; a text
+	// its reader changed first (backtickText) spells no IFS the line's text
+	// spells, so its words count none (plainIFSCounts).
+	follow := func(text string, verbatim bool) {
 		if depth >= maxQuotedSubstitutionDepth {
 			unread()
 			return
@@ -1357,6 +1376,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		for _, is := range isegs {
 			is.chain = chain
 			is.end = pos
+			if !verbatim {
+				is.bareIFS, is.bareIFSAssign = 0, 0
+			}
 			if len(in) > 0 {
 				is.stdinIn = append(append([]feed(nil), is.stdinIn...), in...)
 				is.stdinStream = true
@@ -1382,8 +1404,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					unread()
 					return
 				}
-				text, _ := backtickText(body[j+1:k], false)
-				follow(text)
+				text, changed := backtickText(body[j+1:k], false)
+				follow(text, !changed)
 				j = k + 1
 			case dollarThen(body, j, '(') >= 0:
 				open := dollarThen(body, j, '(')
@@ -1403,7 +1425,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					unread()
 					return
 				}
-				follow(body[open+1 : k])
+				follow(body[open+1:k], true)
 				j = k + 1
 			default:
 				j++
@@ -1458,11 +1480,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				}
 				return
 			}
-			text := body[open:inner]
+			text, changed := body[open:inner], false
 			if body[j] == '`' {
-				text, _ = backtickText(text, false)
+				text, changed = backtickText(text, false)
 			}
-			follow(text)
+			follow(text, !changed)
 			j = inner + 1
 		}
 	}
@@ -1527,7 +1549,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			return 0, false
 		}
 		openSubstitution(parenBacktick, i, false)
-		follow(text)
+		follow(text, false)
 		top := parens[len(parens)-1]
 		parens = parens[:len(parens)-1]
 		closeSubstitution(top.saved)
@@ -1691,11 +1713,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				}
 				return -1
 			}
-			text := line[open:inner]
+			text, changed := line[open:inner], false
 			if line[j] == '`' {
-				text, _ = backtickText(text, quoted)
+				text, changed = backtickText(text, quoted)
 			}
-			follow(text)
+			follow(text, !changed)
 			return inner + 1
 		}
 		subs, braces := true, true
@@ -1808,6 +1830,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		pos = i
 		if len(toks) == 0 && !hasCur {
 			segBegin = i
+		}
+		if !hasCur {
+			wordBegin = i
 		}
 		// Inside an arithmetic expansion only a command substitution is read:
 		// every other byte is expression, stepped over up to the final `)`,
@@ -1995,12 +2020,12 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 						followSubs = false
 						continue
 					}
-					text := line[open:inner]
+					text, changed := line[open:inner], false
 					if line[j] == '`' {
-						text, _ = backtickText(text, true)
+						text, changed = backtickText(text, true)
 					}
 					start := len(segs)
-					follow(text)
+					follow(text, !changed)
 					feedFrom(start)
 					// Quoted, what it prints is one word, however many
 					// lines or spaces it holds.
@@ -2645,14 +2670,15 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		markHeredocUnterminated(&segs, chain)
 	}
 	if depth == 0 {
-		if unwordedIFS(line, segs) || targetsAnExpansion(line) {
-			// The text of every substitution depth is in the line read at
-			// depth 0, so it is read once, there.
-			segs = append(segs, segment{chain: chain, namesIFSInText: true, ifsAssignInText: unwordedIFSAssign(line, segs)})
+		// The text is read for the names it assigns as bash reads it,
+		// without the backslash-newlines it drops (`(( n\⏎um=1 ))` assigns
+		// num). The text of every substitution depth is in the line read at
+		// depth 0, so it is read once, there.
+		joined := lineJoined(line)
+		if unwordedIFS(joined, segs) || targetsAnExpansion(joined) {
+			segs = append(segs, segment{chain: chain, namesIFSInText: true, ifsAssignInText: unwordedIFSAssign(joined, segs)})
 		}
-	}
-	if depth == 0 {
-		if names, numbers := expansionAssigns(line), numberAssigns(line); len(names) > 0 || len(numbers) > 0 {
+		if names, numbers := expansionAssigns(joined), numberAssigns(joined); len(names) > 0 || len(numbers) > 0 {
 			segs = append(segs, segment{chain: chain, assignsInText: names, numbersInText: numbers})
 		}
 	}
@@ -2860,32 +2886,51 @@ func arithmeticAssignsAt(op string) bool {
 }
 
 // unwordedIFS reports whether line holds the name IFS more times than the
-// words segs read from it do: an arithmetic body (`: $((IFS=1))`), a
-// subscript or an offset inside a parameter expansion leave no word to
-// read it in. A name the words hold is read there (namesIFS), where a
-// prefix assignment does not reach its own command's substitution
-// (splitAfterIFS).
+// words segs read from it spell it as their text does: an arithmetic body
+// (`: $((IFS=1))`), a subscript or an offset inside a parameter expansion
+// leave no word to read it in. A name the words hold is read there
+// (namesIFS), where a prefix assignment does not reach its own command's
+// substitution (splitAfterIFS). An IFS a word spells only once its quotes,
+// escapes or `$'…'` escapes are read (`I\FS`, `"I""FS"`) stands for no IFS
+// of the text (plainIFSCounts). line is read without its backslash-newlines
+// (lineJoined).
 func unwordedIFS(line string, segs []segment) bool {
 	n := strings.Count(line, "IFS")
 	for _, s := range segs {
-		for _, tok := range s.tokens {
-			n -= strings.Count(tok, "IFS")
-		}
+		n -= s.bareIFS
 	}
 	return n > 0
 }
 
 // unwordedIFSAssign reports whether line assigns IFS more times than the words
-// segs read from it do: `IFS` followed by `=`, `+=` or `:=`, in an arithmetic
-// body, a subscript or a default (`: $((IFS=1))`, `${IFS:=x}`).
+// segs read from it do as their text does: `IFS` followed by `=`, `+=`
+// or `:=`, in an arithmetic body, a subscript or a default
+// (`: $((IFS=1))`, `${IFS:=x}`).
 func unwordedIFSAssign(line string, segs []segment) bool {
 	n := len(ifsAssign.FindAllStringIndex(line, -1))
 	for _, s := range segs {
-		for _, tok := range s.tokens {
-			n -= len(ifsAssign.FindAllStringIndex(tok, -1))
-		}
+		n -= s.bareIFSAssign
 	}
 	return n > 0
+}
+
+// plainIFSCounts is how many times a word, tok, spells IFS and assigns it
+// (ifsAssign) where raw, the text it was read from, spells them too, both
+// read without their backslash-newlines (lineJoined): `IFS=$'\n'` and
+// `'IFS'` count, and `I\FS`, `"I""FS"` and `$'I\x46S'` spell IFS
+// only once their quotes and escapes are read, so they count for no name,
+// nor `"IFS""=1"` for an assignment. A text holding a substitution, an
+// arithmetic, a `${…}` expansion, a subscript, a brace or a parenthesis
+// counts nothing: what it runs is not the word, and neither does a word
+// of a text its reader changed before reading it (follow).
+func plainIFSCounts(tok, raw string) (names, assigns int) {
+	if strings.ContainsAny(raw, "`()[]{}") {
+		return 0, 0
+	}
+	tok, raw = lineJoined(tok), lineJoined(raw)
+	names = min(strings.Count(tok, "IFS"), strings.Count(raw, "IFS"))
+	assigns = min(len(ifsAssign.FindAllStringIndex(tok, -1)), len(ifsAssign.FindAllStringIndex(raw, -1)))
+	return names, assigns
 }
 
 // ifsAssign is an assignment to IFS in text.
@@ -2984,17 +3029,12 @@ func allStruct(mask []byte) bool {
 	return true
 }
 
-// arithmeticEnd returns the index of the final `)` of the arithmetic expansion
-// whose `$((` begins at line[dollar], closeNone when the bytes do not close as
-// one, or closeUnread when the budget ran out. bash's own test is the one read
-// here: the expansion's two `)` are adjacent and close the two `(` — `$((a) +
-// (b))` closes its first group early and is a command substitution instead.
-func arithmeticEnd(line string, dollar int, budget *int) int {
-	return arithmeticClose(line, dollar+1, budget)
-}
-
-// arithmeticClose is arithmeticEnd for the `((` whose first paren is at
-// line[open]: the bare arithmetic command, or an expansion past its `$`.
+// arithmeticClose returns the index of the final `)` of the `((` whose first
+// paren is at line[open] — the bare arithmetic command, or an expansion past
+// its `$` (dollarArithAt) — closeNone when the bytes do not close as one, or
+// closeUnread when the budget ran out. bash's own test is the one read here:
+// the two `)` are adjacent and close the two `(` — `$((a) + (b))` closes its
+// first group early and is a command substitution instead.
 func arithmeticClose(line string, open int, budget *int) int {
 	outer := closingParenMode(line, open+1, budget, true)
 	if outer < 0 {
@@ -3468,7 +3508,7 @@ const (
 	// close as an expansion.
 	parenArithmetic
 	// parenArithExp is an arithmetic expansion `$(( … ))` whose close the scan
-	// found (arithmeticEnd): the loop steps its expression and reads only the
+	// found (arithmeticClose): the loop steps its expression and reads only the
 	// substitutions inside it.
 	parenArithExp
 )
