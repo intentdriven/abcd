@@ -479,9 +479,9 @@ that call, the lane's uncommitted work is saved aside, its reservation is releas
 lane stays on its branch, and the last lines name the run, the lane and
 `abcd drain --drive`, which takes the run over and resumes it, because that terminal's
 person is the one who stopped it. Where the stop cannot be applied to a run, such as one
-whose file states another version and that the drive could not claim, the drive writes no
-mark and releases nothing: the run keeps its reservation until its lease lapses, and the
-last lines say when.
+whose file states another version and that the drive could not claim, the drive releases
+nothing of it: the run keeps its reservation, left to lapse at its lease unless a live
+driver renews it, and the last lines say when it lapses.
 A second signal kills the running agent's process group and exits at once, naming
 when the reservation lapses.
 

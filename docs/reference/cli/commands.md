@@ -1877,7 +1877,8 @@ The first limit a run meets leaves its evidence under the same logs. One drive
 holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or
 holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
 stop: the agent in a call finishes that call, the lane's reservation is released (or,
-where the stop cannot be applied, kept until its lease lapses), the
+where the stop cannot be applied, kept, and left to lapse unless a live driver renews
+it), the
 lane stays on its branch, and the last lines name the run, the lane and the command
 that resumes it. A second kills the running agent's process group and exits at once
 (exit 130), naming when the reservation lapses. Without --drive a drain is one move,
@@ -4237,9 +4238,9 @@ from origin and pushing the renewal there, and logs the renewal, its failure,
 or a reservation another person or copy now holds (reservation_lost), in the
 run record. It renews no issue run whose lane is parked at land, which the
 drain renews, nor one whose lane was handed back, whose hand-back released
-its reservation, nor a hold a drive left to lapse (a lane it set aside, or the
-kept hold of a stop that could not be applied), even when it is due; it writes
-nothing else and creates nothing.
+its reservation, nor a hold a drive left to lapse, one no live driver works (a
+lane it set aside, or the kept hold of a run its stop could not be applied to),
+even when it is due; it writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
 (drive: <line>), the line the drive's terminal and the board's facilitator view
 show (the default board shows only its state and until), read from
