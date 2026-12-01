@@ -37,6 +37,17 @@ func TestReadAppClientID(t *testing.T) {
 		`{"client_id": "has space"}`,
 		`{"client_id": "` + strings.Repeat("a", 101) + `"}`,
 		`{"client_id": "Iv1.ok", "client_secret": "never here"}`,
+		// GitHub's App creation hands back these beside the client id;
+		// a file pasted from it is refused whichever of them it keeps.
+		`{"client_id": "Iv1.ok", "webhook_secret": "never here"}`,
+		`{"client_id": "Iv1.ok", "pem": "never here"}`,
+		`{"client_id": "Iv1.ok", "Client_Secret": "never here"}`,
+		`{"client_id": "Iv1.ok", "private_key": "never here"}`,
+		`{"client_id": "Iv1.ok", "token": "never here"}`,
+		// A private key under a name that does not say so.
+		`{"client_id": "Iv1.ok", "note": "-----BEGIN ` + `RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----"}`,
+		// The same, escaped in the JSON and nested.
+		`{"client_id": "Iv1.ok", "extra": {"k": ["-----BEGIN ` + `RSA PRIVATE KEY-----"]}}`,
 	} {
 		writeAppFile(t, root, bad)
 		if id, err := ReadAppClientID(root); err == nil {

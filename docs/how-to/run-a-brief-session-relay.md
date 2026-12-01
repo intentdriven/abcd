@@ -154,7 +154,7 @@ already in `render.yaml`, and prints the rest.
    that field: it never passes through abcd. With both, team members sign in
    with one click. Without them the relay offers no sign-in, and where the
    page reads the app the repository records in `.abcd/relay/github-app.json`
-   it does not use the relay at all, guests included: it says the project's
+   it does not use the relay at all, guests included: It says the project's
    live session is not answering as the project's own. Where it reads no such
    file, only guests can join.
 
@@ -225,7 +225,8 @@ client id; the steps below are what it fills in, for registering it by hand.
    ```
 
    as `.abcd/relay/github-app.json`. `abcd session start` refuses a file that
-   holds a `client_secret`. Leave the device flow off if you only use the
+   holds a member named as a secret (`client_secret`, `webhook_secret`, `pem`
+   and the like) or a private key, so keep only `client_id` in it. Leave the device flow off if you only use the
    team's relay: anyone who knows the public client id can start a device
    sign-in and ask someone to confirm its code. Only `abcd session start`
    offers the device flow; the team's relay (`abcd session serve`) signs in
@@ -237,7 +238,7 @@ the person can reach. A relay set up earlier with
 App as above, give the relay its client id and secret, and remove the
 variable. Where sign-in is not set up, the page says so and to ask the
 technical facilitator; guests can still join, unless the page reads the app
-the repository records in `.abcd/relay/github-app.json`: then a relay that
+the repository records in `.abcd/relay/github-app.json`: Then a relay that
 does not offer that app's sign-in is not used at all, guests included.
 
 ## Name your relay in the repository
@@ -262,7 +263,7 @@ no entry: it is its own relay.
   the link does not lead to this project's own session. Where the repository
   also records its app in `.abcd/relay/github-app.json`, a relay the file
   names must answer as that app, offering its sign-in through GitHub's web
-  flow, or it gets nothing either: the page says the project's live session
+  flow, or it gets nothing either: The page says the project's live session
   is not answering as the project's own.
 - For a private repository, or one without the file, GitHub answers that
   there is no file to read, and the page cannot check the link's relay. It

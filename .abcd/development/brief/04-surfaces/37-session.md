@@ -157,7 +157,9 @@ first key since JSON holds no comment, so the rerun rule above covers it too.
 sign-in app, `{"client_id": "…"}`, and nothing else. The setup verb writes
 it, once GitHub has created the app; an app already recorded is kept, and the
 file is not written again. It carries no digest. The client secret is never
-written, and a file that holds a `client_secret` is refused when read. A
+written, and a file is refused when read if a member's name says it carries a
+secret (`client_secret`, `webhook_secret`, `pem` and the like) or any member
+holds a private key. A
 local session reads the client id from it, and `render.yaml` carries it once
 it is recorded.
 

@@ -116,7 +116,9 @@ may run off a terminal, on a `--where` other than local, cloud or both, on a
 alone, on a `--release` that is not `vMAJOR.MINOR.PATCH`, for the cloud on an
 abcd that is not a release when no `--release` names one, on a release whose
 `checksums.txt` cannot be read or is not published, and with a
-`github-app.json` that holds a secret or no usable client id. A blueprint that cannot be
+`github-app.json` that holds a member named as a secret (`client_secret`,
+`webhook_secret`, `pem` and the like), a private key, or no usable client id. A
+blueprint that cannot be
 written once the app is recorded exits 2 with the app and the answer kept.
 Creating someone's GitHub App is
 an act on their account, so it never runs without the user asking for it.
@@ -154,7 +156,8 @@ it; an answer is recorded, and a yes points to `setup`. It refuses (exit 2,
 nothing started) on a `--port` outside 0 to 65535, outside a checkout whose
 origin is on github.com, without a client id ("sign-in is not set up for this
 project", naming `abcd session setup`),
-with a `github-app.json` that holds a secret or no usable client id, on a client
+with a `github-app.json` that holds a member named as a secret, a private key or
+no usable client id, on a client
 id from any source that is not a GitHub App's, when Tailscale is not installed
 or not running, and on a port it cannot listen on.
 

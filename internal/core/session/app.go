@@ -9,18 +9,52 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"sort"
+	"strings"
 )
 
 // AppFile is the file, under BlueprintDir, naming the team's GitHub App's
 // public client id: `{"client_id": "…"}`. Repository setup writes it; a local
 // session (`abcd session start`) reads it, and offers GitHub's device flow,
 // which needs the client id and no secret (adr-2610161400542916). It holds
-// nothing secret, and a file that carries a client_secret is refused, so a
-// secret is never committed beside it.
+// nothing secret: a file with a member whose name says it carries a secret, or
+// with a private key under any name, is refused, so what GitHub hands back
+// when an App is created (client_secret, webhook_secret, pem) is never
+// committed beside the client id.
 const AppFile = "github-app.json"
 
 // maxAppFile bounds the file's size.
 const maxAppFile = 64 << 10
+
+// secretMemberRe matches, case-insensitively, a member name that says it
+// carries a secret.
+var secretMemberRe = regexp.MustCompile(`(?i)secret|pem|private|token|password|credential`)
+
+// privateKeyMarker ends the opening line of a PEM-encoded private key.
+const privateKeyMarker = "PRIVATE KEY-----"
+
+// holdsPrivateKey reports whether any string inside the decoded value v, at
+// any depth, carries a PEM private key. The decoded strings are judged, so an
+// escape in the file's JSON cannot hide the marker.
+func holdsPrivateKey(v any) bool {
+	switch t := v.(type) {
+	case string:
+		return strings.Contains(t, privateKeyMarker)
+	case []any:
+		for _, e := range t {
+			if holdsPrivateKey(e) {
+				return true
+			}
+		}
+	case map[string]any:
+		for _, e := range t {
+			if holdsPrivateKey(e) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // clientIDRe is the shape the page and the relay take for a client id.
 var clientIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -64,8 +98,22 @@ func ReadAppClientID(root string) (string, error) {
 	if err := json.Unmarshal(raw, &app); err != nil {
 		return "", fmt.Errorf("%s is not a JSON object", name)
 	}
-	if _, ok := app["client_secret"]; ok {
-		return "", fmt.Errorf("%s holds a client_secret, which never belongs in the repository; remove it", name)
+	members := make([]string, 0, len(app))
+	for k := range app {
+		members = append(members, k)
+	}
+	sort.Strings(members)
+	for _, k := range members {
+		if secretMemberRe.MatchString(k) {
+			return "", fmt.Errorf("%s holds a member named %q, and a secret never belongs in the repository; keep only client_id", name, k)
+		}
+		var v any
+		if err := json.Unmarshal(app[k], &v); err != nil {
+			return "", fmt.Errorf("%s is not a JSON object", name)
+		}
+		if holdsPrivateKey(v) {
+			return "", fmt.Errorf("%s holds a private key in %q, which never belongs in the repository; keep only client_id", name, k)
+		}
 	}
 	var id string
 	if err := json.Unmarshal(app["client_id"], &id); err != nil || !ValidClientID(id) {
