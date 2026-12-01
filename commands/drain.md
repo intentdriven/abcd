@@ -1206,8 +1206,9 @@ hand-back and moves on to the next issue unattended. No verb ends a drain
 early, so a person who interrupts a drain and carries on by
 hand sees the prompts again two hours after it last moved.
 
-A drive prints the line about approval prompts once, as it starts, and never the
-off-profile warning below, since it starts from a plain terminal. Otherwise:
+A drive prints the line about approval prompts once, as it starts. A drive's
+moves print no such line as the off-profile warning below, since a drive starts
+from a plain terminal. Otherwise:
 
 **A session whose setting reads as off a profile is warned while the away mode
 holds.** While `abcd mode autonomous` holds, or its record cannot be read, every
