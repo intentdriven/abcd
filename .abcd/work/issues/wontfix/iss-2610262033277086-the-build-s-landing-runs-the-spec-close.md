@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/05-intent.md:518"
 remedy: "Ruled 2026-10-27, the recommended answer accepted (dcn-2610271112330536): Who supplies the impact an intent needs in order to ship when the build lands it? (a) the build's start check or the readiness gate refuses an intent with no recorded impact, so the judgement is made at planning; (b) the landing supplies one, for example from the audit, and ships regardless. Recommend (a): impact is the product thinker's judgement (adr-31), a lane has no basis to invent it, and refusing at the start costs less than refusing at the last landing after the lane's work."
 finding_ref: cfk-cc6323a3060cef58
+wontfix_reason: "Duplicate of iss-2610262032353042, which now carries its detail: It adds 05-intent's end (line 518 when filed, now 521: the impact is demanded at the close that ships) and a sighting on 2026-11-03 in run-2611030127507347, where the land stage's close refused for want of an impact and went through only by an uncommitted edit; its ruling also allows the readiness gate as the place to refuse."
+duplicates: [iss-2610262032353042]
 ---
 
 The build's landing runs the spec close as an automatic stage, but the close refuses without an impact judgement that no build check requires and no stage supplies.
@@ -25,3 +27,7 @@ A sequencing impossibility (severity minor) found by the cross-document consiste
 Evidence: `.abcd/work/reviews/2026-10-26-consistency/00-summary.md`, finding 407.
 
 2026-11-03: hit on run-2611030127507347 (the memory floor). The land stage's spec close refused the intent for having no impact, its remedy said to settle it on the lane's branch, and a commit there was refused as moving the branch past the judged head. It went through only by leaving impact: as an uncommitted edit in the lane, which the records commit then folded in.
+
+## Grounds
+
+- declined: Duplicate of iss-2610262032353042, which now carries its detail: It adds 05-intent's end (line 518 when filed, now 521: the impact is demanded at the close that ships) and a sighting on 2026-11-03 in run-2611030127507347, where the land stage's close refused for want of an impact and went through only by an uncommitted edit; its ruling also allows the readiness gate as the place to refuse.

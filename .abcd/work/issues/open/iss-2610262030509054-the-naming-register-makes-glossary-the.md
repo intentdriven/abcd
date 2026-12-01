@@ -23,3 +23,5 @@ A naming conflict (severity nitpick) found by the cross-document consistency pas
 04-naming says the glossary at ../glossary/ is the one canonical glossary and the only place a glossary lives, while 05-intent says the grill step becomes glossary-aware once terminology/ exists. Two names are given for the one glossary location.
 
 Evidence: `.abcd/work/reviews/2026-10-26-consistency/00-summary.md`, finding 51.
+
+Carried over from iss-2610262033559124 when it was closed as a duplicate: the glossary README (glossary/README.md:66) puts the one glossary at .abcd/development/brief/glossary/ per adr-30, and its grill design keys glossary-aware mode on that directory, so a builder following 05-intent.md:319 (now 320) would test for a directory the record does not use. The duplicate's remedy replaced terminology/ with the glossary home rather than dropping the phrase. Its second site, the 'written inline to terminology/' note at 04-universal-patterns.md:123 (now 127), is iss-2610262031105533's. The consistency pass of 2026-10-26 filed it as finding 452 (cfk-c231d8c4e992f9f2).
