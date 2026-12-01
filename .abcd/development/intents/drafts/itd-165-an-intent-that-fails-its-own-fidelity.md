@@ -25,6 +25,8 @@ An inconclusive verdict deliberately does not create a record. It means the audi
 
 What blocks depends on the facilitator's mode ([adr-2609151528057260](../../decisions/adrs/2609151528057260-three-roles-who-each-artefact-addresses.md)): a machine facilitator works the queue, and an activated human facilitator is what the queue waits for. The ratchet that would make a new failure fail a gate is deliberately not part of this: it is sequenced behind a corpus of real verdicts, because there are none yet and a ratchet baselines whatever number it finds.
 
+itd-2612010758290896 builds on this draft: the audit it runs at each release cut files a criterion that regressed (judged met at the previous cut, not met at this one) through this draft's record, keyed by intent and criterion. A criterion of a planned intent that was never met stays in its intent and is not filed.
+
 ## Acceptance Criteria
 
 > _Required (the itd-1 discipline): add at least one Given-When-Then bullet describing the verifiable bar for "shipped" before this draft can be planned._

@@ -3100,3 +3100,17 @@ The proposal: an agent in an autonomous run applies a forge ruleset change that 
 Verdict at filing: SPLIT. Typed links at filing: none. No reversal was flagged.
 
 Grade: the verdict stood; the links and the reversal flag were missed. The capability lets an agent invoke a remote write with no confirmation from the person, which adr-44 decision 1 reserves to a verb the person invokes and confirms: a partial reversal, now flagged in the draft as `reverses` adr-44 for the person to confirm and not classified. The first review's correction went too far: it claimed no confirmed path applies rulesets, but `abcd ahoy remote apply` applies abcd's three named rulesets behind a confirmation gate, and only a ruleset of another name is applied by hand. The security review caught it. Found by the review of the filing change, not by the hand-run, which is the case the pre-pass should catch: a capability that removes a confirmation step is checked against the ADRs that require one.
+
+## 2026-12-01: every unmet acceptance criterion is listed at each release cut (raised by the person; the routing confirmed by the person's choice of shape)
+
+The proposal: each release cut audits the planned intents whose work changed, keeps every criterion's verdict in its intent, lists the unmet ones across the record, and files a criterion that regressed as an issue. Hand-run when the draft itd-2612010758290896 was written.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the cut audits changed planned intents and a listing shows every criterion not yet met | capability | itd-2612010758290896 |
+| a criterion that was met and is now unmet is filed once, keyed by intent and criterion | capability | itd-165, which this draft builds on |
+| unfinished planned work stays in its intent; only a regression is a defect | stance | held in the draft's decisions; one case is not a principle |
+| the cut lists and never refuses on unmet criteria | trust rule | none new: itd-2609150819445595's first decision already holds it |
+| where the verdict blocks sit and how the listing reads them | plumbing | the brief's intent chapter, when planned |
+
+Verdict at filing: FILE-AS-IS, one intent. Typed links at filing: builds on itd-165; the list-never-refuse rule is cited from itd-2609150819445595. No reversal was flagged: the audit at ship is kept, and one at each cut is added.
