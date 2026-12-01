@@ -260,7 +260,14 @@
 //
 // A stacked branch (its pull request's base is not the default branch, or,
 // with none, its nearest own ancestor branch is not in the default branch) is
-// owed by the clearing rule alone: while it is behind its base, failing, has a
+// owed by the clearing rule alone. One ancestor is never that base: the branch
+// a store worktree was added on, once it is checked out in no worktree and the
+// branch checked out in that worktree now was cut from it (its own history
+// holds a commit the older branch's reflog set other than by creating it).
+// The re-cut supersedes it for stacking (iss-2612011425290581), so neither
+// the re-cut nor a branch holding the re-cut's head is read as stacked on it;
+// its own judgement, its unpushed commits among it, is unchanged. The
+// clearing rule owes a stacked branch work while it is behind its base, failing, has a
 // review outstanding (CHANGES_REQUESTED, or a run lane with no passing review
 // of its head) or is not verified (a preflight receipt naming its head where
 // the repository mints receipts, else passing checks); an item whose only

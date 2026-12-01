@@ -567,7 +567,11 @@ is cut inside it (iss-2612011425290581). The store's start record names the
 branch the worktree was added on, so the branch checked out there now is read
 as the copy's whatever its name, with no session recorded for it. A branch
 that merged the newer one is then read as stacked on it, not on the branch it
-was cut from.
+was cut from. The branch the worktree was added on, once it is checked out in
+no worktree and the newer branch was cut from it, is superseded for stacking:
+it is never read as the base of the newer branch, nor of a branch that holds
+the newer branch's head. Its own commits not pushed are still owed until the
+person retires it.
 
 The away mode's reading treats each record as evidence of whose a branch is.
 A branch recorded with the stopping session as its creator stays that

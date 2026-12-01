@@ -359,27 +359,37 @@ func (r *owedReader) storeHome(path string) (string, bool) {
 	return "", false
 }
 
-// madeHere are the branches checked out now in a worktree of the
-// machine-scoped store, other than this copy, that this copy's sessions made:
-// the start record the store's add verb left names the branch the worktree was
-// added on, and this copy's created-branch list holds that branch, while the
-// one checked out there now is not in it (iss-2612011425290581). A branch cut
-// inside such a worktree later is this copy's as the worktree is, so findOwn
-// takes it as a candidate and the stack index holds it beside the branch it
-// was cut from. No session is recorded for it, so scope judges it as a record
-// with no session. Each is a file read, never a git call; sorted, so each
-// check reads them in one order.
-func (r *owedReader) madeHere(isRecorded map[string]bool) []string {
-	var out []string
-	for name, path := range r.elsewhere {
-		if isRecorded[name] {
-			continue
-		}
+// readRecuts keeps in r.recut each branch checked out now in a worktree of
+// the machine-scoped store, this copy's included, whose start record names
+// another branch as the one the store's add verb added it on, with that other
+// branch (iss-2612011425290581): a branch cut inside the worktree later.
+// Each is a file read, never a git call.
+func (r *owedReader) readRecuts() {
+	r.recut = map[string]string{}
+	for name, path := range r.checkedOut {
 		h, ok := r.storeHome(path)
 		if !ok {
 			continue
 		}
-		if made, ok := worktree.AddedOn(h, r.rootSHA, filepath.Base(filepath.Clean(path))); ok && isRecorded[made] {
+		if added, ok := worktree.AddedOn(h, r.rootSHA, filepath.Base(filepath.Clean(path))); ok && added != name {
+			r.recut[name] = added
+		}
+	}
+}
+
+// madeHere are the branches checked out now in a worktree of the
+// machine-scoped store, other than this copy, that this copy's sessions made:
+// the start record names the branch the worktree was added on, this copy's
+// created-branch list holds that branch, and the one checked out there now is
+// not in it (r.recut, iss-2612011425290581). A branch cut inside such a
+// worktree later is this copy's as the worktree is, so findOwn takes it as a
+// candidate and the stack index holds it beside the branch it was cut from.
+// No session is recorded for it, so scope judges it as a record with no
+// session. Sorted, so each check reads them in one order.
+func (r *owedReader) madeHere(isRecorded map[string]bool) []string {
+	var out []string
+	for name, added := range r.recut {
+		if r.elsewhere[name] != "" && !isRecorded[name] && isRecorded[added] {
 			out = append(out, name)
 		}
 	}
