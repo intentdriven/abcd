@@ -22,25 +22,32 @@ func TestBuildNextHelpNamesTheFootprintExclusion(t *testing.T) {
 	if !strings.Contains(long, "In a checkout with a remote named origin, an intent whose spec's `## Footprint` names no packages is excluded too, at the check footprint, since its start would be refused at the reservation.") {
 		t.Errorf("abcd build next's help does not name the footprint exclusion a checkout with origin applies:\n%s", long)
 	}
-	if strings.Contains(long, "A part whose section is absent reads zero, and the reason says the spec carries no footprint.") {
-		t.Errorf("abcd build next's help says unconditionally that a spec with no footprint scores zero, which holds only without origin")
-	}
-	if !strings.Contains(long, "In a checkout without origin, a part whose section is absent reads zero, and the reason says the spec carries no footprint.") {
-		t.Errorf("abcd build next's help does not confine the zero score to a checkout without origin:\n%s", long)
+	// Every statement of the zero score, whatever its letter case, follows the
+	// condition that confines it, so an unconditional one fails however it is
+	// capitalised.
+	lower := strings.ToLower(long)
+	const zero = "a part whose section is absent reads zero, and the reason says the spec carries no footprint."
+	const confined = "in a checkout without origin, " + zero
+	if n := strings.Count(lower, zero); n == 0 || n != strings.Count(lower, confined) {
+		t.Errorf("abcd build next's help does not confine every statement of the zero score to a checkout without origin (%d stated, %d confined):\n%s",
+			n, strings.Count(lower, confined), long)
 	}
 }
 
-// TestImplementReceiptHelpNamesTheIssueRunRules: on an issue run the
-// implementer's receipt is refused unless resolves names the lane's issue,
-// and a receipt carrying handback instead ends the lane (verifyLaneReceipt), so
-// the help does not call resolves optional without saying so
-// (iss-2610252211466719).
+// TestImplementReceiptHelpNamesTheIssueRunRules: on an issue run without
+// members the implementer's receipt is refused unless resolves, its own or an
+// earlier verified receipt's of the lane, names the lane's issue
+// (resolvesIssue), and a receipt carrying handback instead ends the lane; in a
+// run with members a top-level handback is refused and the lane ends when every
+// issue is in handbacks (bundleReceiptGaps, takeBundleHandBack). So the help
+// does not call resolves optional without saying so (iss-2610252211466719).
 func TestImplementReceiptHelpNamesTheIssueRunRules(t *testing.T) {
 	var asJSON bool
 	long := helpProse(newImplementReceiptCommand(&asJSON).Long)
 	for _, want := range []string{
-		"On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) the receipt is refused unless resolves names the lane's issue;",
-		"A receipt carrying handback (its kind, its reason and, for design-finding and second-package, its home) in place of resolves ends the lane:",
+		"On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) without members, the receipt is refused unless resolves names the lane's issue, or an earlier verified receipt of the lane did;",
+		"In a run without members, a receipt carrying handback (its kind, its reason and, for design-finding and second-package, its home) in place of resolves ends the lane:",
+		"in a run with members a top-level handback is refused, and the lane ends when every issue it still holds is in handbacks.",
 	} {
 		if !strings.Contains(long, want) {
 			t.Errorf("abcd implement receipt's help does not say %q:\n%s", want, long)

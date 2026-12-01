@@ -174,7 +174,8 @@ after-merge audit's owed check reaches a lane. The rule is asked again with
 `promoted` set aside, so a linked issue that security, category, severity,
 "Waits on", a deferral or a missing remedy still holds is refused with that
 reason, and every other hand-back is refused. The receipt must
-name the issue in `resolves`, and the landing resolves it. `/abcd:drain` starts
+name the issue in `resolves` unless an earlier verified receipt of the lane did,
+and the landing resolves it. `/abcd:drain` starts
 these runs one at a time; see `/abcd:implement` for the lane's receipt and its
 hand-back.
 

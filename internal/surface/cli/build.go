@@ -1551,12 +1551,14 @@ func newImplementReceiptCommand(asJSON *bool) *cobra.Command {
 			"that verifies moves the lane's head to its branch's tip. Its resolves list names each\n" +
 			"capture the lane fixed, with the commit that fixed it (one the receipt names), the note,\n" +
 			"the impact and the grounds; the landing resolves each. On an intent run the list is\n" +
-			"optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) the receipt is\n" +
-			"refused unless resolves names the lane's issue; a run with members names each issue it\n" +
-			"still holds once, in resolves or in handbacks. A receipt carrying handback (its kind, its\n" +
-			"reason and, for design-finding and second-package, its home) in place of resolves ends the\n" +
-			"lane: it needs the report and no definition of done, and the lane's worktree and branch\n" +
-			"are discarded.\n\n" +
+			"optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) without\n" +
+			"members, the receipt is refused unless resolves names the lane's issue, or an earlier\n" +
+			"verified receipt of the lane did; a run with members names each issue it still holds once,\n" +
+			"in resolves or in handbacks. In a run without members, a receipt carrying handback (its\n" +
+			"kind, its reason and, for design-finding and second-package, its home) in place of\n" +
+			"resolves ends the lane: it needs the report and no definition of done, and the lane's\n" +
+			"worktree and branch are discarded; in a run with members a top-level handback is refused,\n" +
+			"and the lane ends when every issue it still holds is in handbacks.\n\n" +
 			"At the validate stage the receipt is the validator's return: a reviewer's is refused\n" +
 			"unless it has one Verdict section stating one verdict of its role (SHIP or FIX FIRST;\n" +
 			"APPROVE, BLOCK or NEEDS-INPUT) and naming the head it judges by its full object name, and\n" +
