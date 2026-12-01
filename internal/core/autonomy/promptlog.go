@@ -92,11 +92,13 @@ type PermissionPrompt struct {
 // then cut to MaxPermissionPromptCommand characters; a session id abcd would
 // not key on is dropped, and the agent type made plain text.
 //
-// ctx bounds the redaction, the repository's augmenter run included: when it
-// ends first, the run is told to stop, the command is recorded by its length
-// alone, and the line is still written, with ErrRedactionBudget returned. A
-// record past MaxPermissionPromptsBytes is cut back to its newest lines while
-// ctx lasts, and left for the next line when it does not.
+// ctx bounds the redaction, the repository's augmenter run included: a run
+// still going redactionReapMargin before ctx ends is told to stop and waited
+// for while ctx lasts (redactWithin), the command is recorded by its length
+// alone, and the line is still written, with ErrRedactionBudget returned.
+// After the line, a record past MaxPermissionPromptsBytes is cut back to its
+// newest lines whatever the redaction did, a cut bounded by the
+// keepPermissionPromptsBytes it reads and rewrites (cutPermissionPrompts).
 //
 // It writes only into a local tier that is a plain directory, never creating
 // the tier (ErrNoLocalTier): a checkout abcd does not manage gets no record. It
@@ -141,10 +143,8 @@ func RecordPermissionPrompt(ctx context.Context, repoRoot string, p PermissionPr
 		return fmt.Errorf("appending to %s: %w", PermissionPromptsRelPath, err)
 	}
 	var cutErr error
-	if ctx.Err() == nil {
-		if err := cutPermissionPrompts(root); err != nil {
-			cutErr = fmt.Errorf("%w: %w", ErrPromptsNotCut, err)
-		}
+	if err := cutPermissionPrompts(root); err != nil {
+		cutErr = fmt.Errorf("%w: %w", ErrPromptsNotCut, err)
 	}
 	if late {
 		return errors.Join(ErrRedactionBudget, cutErr)
@@ -152,17 +152,43 @@ func RecordPermissionPrompt(ctx context.Context, repoRoot string, p PermissionPr
 	return cutErr
 }
 
-// redactWithin is redactCommand bounded by ctx: the redaction runs on its own
-// goroutine, its scanner's augmenter bound to ctx, and when ctx ends first the
-// command is described by its length and late is true. A run told to stop
-// returns soon after; one that does not is left to finish unread, and never
-// delays the caller.
+// redactionReapMargin is how long before the record's deadline the
+// redaction's scan is told to stop: the time a stopped scan has to finish
+// stopping, its process reaped and its scratch files removed, before the line
+// is written and the hook exits.
+const redactionReapMargin = 500 * time.Millisecond
+
+// scanContext is the context the redaction's scan runs under: ctx's deadline
+// brought forward by redactionReapMargin, or by half the time left when less
+// than twice the margin is left, and ctx itself, cancellable, when it has no
+// deadline.
+func scanContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	d, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	margin := redactionReapMargin
+	if left := time.Until(d); left < 2*margin {
+		margin = left / 2
+	}
+	return context.WithDeadline(ctx, d.Add(-margin))
+}
+
+// redactWithin is redactCommand bounded by ctx. The redaction runs on its own
+// goroutine, its scanner and augmenter bound to a context that ends before ctx
+// does (scanContext), and the caller waits for it until ctx itself ends, so a
+// scan told to stop has finished stopping before the line is written. late
+// reports that the command is described by its length because the scan ran
+// out of time: it was stopped, or it had not returned when ctx ended. A run
+// that outlives ctx is left to finish unread and never delays the caller.
 func redactWithin(ctx context.Context, repoRoot, text string) (out string, late bool) {
+	scanCtx, cancel := scanContext(ctx)
+	defer cancel()
 	done := make(chan string, 1)
-	go func() { done <- redactCommand(ctx, repoRoot, text) }()
+	go func() { done <- redactCommand(scanCtx, repoRoot, text) }()
 	select {
 	case out = <-done:
-		return out, false
+		return out, scanCtx.Err() != nil && out == termsafe.DescribeRefused(text)
 	case <-ctx.Done():
 		return termsafe.DescribeRefused(text), true
 	}

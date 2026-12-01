@@ -62,6 +62,7 @@ func (execRunner) Run(ctx context.Context, binPath, text string) ([]byte, error)
 	// takes (gitutil.IsolatedEnv): the parent's with the repository-selection
 	// and config-injection variables scrubbed, never the raw os.Environ.
 	cmd.Env = gitutil.IsolatedEnv()
+	cmd.WaitDelay = runWaitDelay
 	// The binary's own output is discarded, never captured: it is untrusted,
 	// unbounded, and may quote what it found, so a failed run's error names
 	// the exit and nothing the binary printed. The report file is the one

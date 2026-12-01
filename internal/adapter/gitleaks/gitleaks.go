@@ -74,6 +74,12 @@ const binaryName = "gitleaks"
 // across the capture — the same concern that guards the native config read).
 const runTimeout = 30 * time.Second
 
+// runWaitDelay bounds how long a run's Wait goes on once its context has
+// ended (exec.Cmd.WaitDelay), so a child process that keeps the run's
+// descriptors open cannot hold it, and the run returns and removes its
+// scratch directory soon after it is told to stop.
+const runWaitDelay = 250 * time.Millisecond
+
 // ErrConfiguredNotFound is returned when the repo opted in but no gitleaks
 // binary could be located. It is deliberately loud: the message names the
 // opt-in so an operator sees "gitleaks configured but not found" rather than a

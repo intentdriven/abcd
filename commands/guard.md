@@ -1891,12 +1891,14 @@ names one, the decision (`deny`, or `none` when the host's own prompt showed)
 with the reason for a refusal, and the command, through the repository's
 redactor and cut to its first 2,000 characters (`truncated: true` when cut).
 The file is created 0600, only in a local tier that is already there, and one
-line is appended per prompt in one write. Past 1 MiB it is cut back to its
-newest lines, rewritten whole in one rename. The redaction and the write have
-two seconds between them: a redactor that has not finished by then is stopped,
-the command is recorded by its length alone, and one line on stderr says so,
-so the person's prompt never waits on the record. A record that cannot be
-written is named on stderr and changes nothing the hook answers.
+line is appended per prompt in one write. The redaction has two seconds, so
+the person's prompt never waits on the record: a secret scan still running half
+a second before they end is told to stop, the record waits, within the two
+seconds, for it to finish stopping, the command is recorded by its length
+alone, and one line on stderr says so. Past 1 MiB the record is then cut back
+to its newest lines, whatever the redaction did: the cut reads at most half a
+mebibyte from the end and replaces the file whole in one rename. A record that
+cannot be written is named on stderr and changes nothing the hook answers.
 
 In a repository that opted in with `ahoy install --outbound`
 (`outbound.forge: true` in `.abcd/config.json`), the text a posting forge
