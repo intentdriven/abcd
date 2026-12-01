@@ -1046,10 +1046,10 @@ to and from the entry it supersedes.
 
 Re-founding a repository (a clean-history rebuild) produces a *new* root SHA. ahoy
 registers the new entry, marks the old one superseded, and leaves the old corpus
-in place under its own key for lifeboat review. Each repo also has a `meta.json`
-under its key, written once by ahoy, naming its root commit, name and remote and
-pointing at its transcript corpus (`corpus.transcripts`); the lineage lives in
-the registry entry's `supersedes` and `superseded_by`.
+in place under its own key for lifeboat review. Each repo also has a per-root
+`meta.json` in the history store, written once by ahoy, naming its root commit,
+name and remote and pointing at its transcript corpus (`corpus.transcripts`); the
+lineage lives in the registry entry's `supersedes` and `superseded_by`.
 
 This registry is the **sole user-scope registry**. abcd manages one repository per
 tree, so there is no workspace-to-repo grouping to register and no second registry
