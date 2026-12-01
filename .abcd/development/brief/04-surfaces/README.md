@@ -61,7 +61,7 @@ it does not order the table.
 | 39 | `/abcd:status` | shipped | Read everyone's status on the shared remote: the announcements every session posted, who holds which reservation and each release being cut | [`39-status.md`](39-status.md) |
 | 40 | `/abcd:sweep` | shipped | See every worktree, branch, reservation and inbox report a repository has left lying around, and clear only what is provably finished | [`40-sweep.md`](40-sweep.md) |
 | 21 | `/abcd:update` | shipped | Complete a chosen update of the installed binary, verified and atomic | [`21-update.md`](21-update.md) |
-| 25 | `/abcd:worktree` | staged | Keep session and agent worktrees in a machine-scoped store rather than beside the checkout; no `/abcd:worktree` page exists, and the store's verbs ship as `ahoy worktree add`, `list`, `prune`, which reclaims merged, clean worktrees and a quiet one the person names, and `trim-cache`, which keeps the Go build cache under its limit ([itd-2609091014076309](../../intents/shipped/itd-2609091014076309-session-and-agent-worktrees-live-in-a.md)); its layout is in [`../05-internals/03-configuration.md` § The worktree store](../05-internals/03-configuration.md#the-worktree-store) | [`01-ahoy.md` § The worktree store](01-ahoy.md#the-worktree-store) |
+| 1 | `/abcd:worktree` | staged | Keep session and agent worktrees in a machine-scoped store rather than beside the checkout; no `/abcd:worktree` page exists, and the store's verbs ship as `ahoy worktree add`, `list`, `prune`, which reclaims merged, clean worktrees and a quiet one the person names, and `trim-cache`, which keeps the Go build cache under its limit ([itd-2609091014076309](../../intents/shipped/itd-2609091014076309-session-and-agent-worktrees-live-in-a.md)); its layout is in [`../05-internals/03-configuration.md` § The worktree store](../05-internals/03-configuration.md#the-worktree-store) | [`01-ahoy.md` § The worktree store](01-ahoy.md#the-worktree-store) |
 
 ## How much of this table a machine keeps honest
 
@@ -419,7 +419,13 @@ tree, and outside a checkout they exit 2 with nothing read and nothing written.
   same operation, carrying the steps not marked landed, so the intent stays
   planned; `--production-mode` stamps that minted remainder and is refused
   (exit 2, nothing written) without `--remainder`. A close the store refuses
-  exits 2.
+  exits 2. A close runs only after `abcd spec close <spc-N> --dry-run` of the
+  same call, which makes every check the close makes and names each move,
+  rewrite and write it would make, changing nothing; the close then refuses
+  (exit 2, `dry-run/required`) unless that dry run ran within the last 30
+  minutes over the same HEAD and the same files. In a main checkout two or more
+  live sessions started in, the close refuses (exit 3) and names the worktree
+  store.
 - **The close is gated first.** The close asks issue-drift's question of every
   intent it would ship, before anything moves: an issue its `related_issues`
   names that is not in `resolved/` exits 1, naming each one and the ways out
@@ -498,10 +504,11 @@ install section of `ahoy.md` (itd-2610090831227812). The
 skill/command boundary is documented in
 [`05-internals/08-skills.md`](../05-internals/08-skills.md).
 
-`/abcd:grill` was likewise proposed as a skill. Its design target is promotion to
-a sub-verb of `/abcd:intent`, since its mid-session glossary writes and
-per-session output are command-shaped, and the `intent` parent ships no `grill`
-sub-verb.
+`/abcd:grill` was likewise proposed as a skill, then as a sub-verb of
+`/abcd:intent` (itd-27), since its mid-session glossary writes and per-session
+output are command-shaped. itd-94 supersedes itd-27: The grilling ships as the
+planning interview, `abcd intent interview`, and the `intent` parent ships no
+`grill` sub-verb.
 
 ## The agent pages
 

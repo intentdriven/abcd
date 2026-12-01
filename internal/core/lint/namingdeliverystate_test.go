@@ -11,8 +11,9 @@ import (
 // register's note on the reserved-vocabulary table sent readers to "the
 // roadmap dashboard" for current delivery state, while the glossary's roadmap
 // entry is superseded: the Now / Next / Later status block on the bare `abcd`
-// board and the site's Status page replaces the roadmap document and the
-// word. The note, and the brief README's delivery-state paragraph, must point
+// board and at the head of the site's record health page replaces the
+// roadmap document and the word; the page is never called the status page
+// (dcn-2610271112330536). The note, and the brief README's delivery-state paragraph, must point
 // at the status block and never at the retired name.
 func TestNamingDeliveryStatePointsAtTheStatusBlock(t *testing.T) {
 	brief := filepath.Join(repoRootFromPackage, ".abcd", "development", "brief")
@@ -41,7 +42,7 @@ func TestNamingDeliveryStatePointsAtTheStatusBlock(t *testing.T) {
 		if strings.Contains(note, "roadmap dashboard") {
 			t.Errorf("%s still sends readers to the retired roadmap dashboard for delivery state", rel)
 		}
-		for _, want := range []string{"Now / Next / Later", "bare `abcd` board", "Status page"} {
+		for _, want := range []string{"Now / Next / Later", "bare `abcd` board", "record health page"} {
 			if !strings.Contains(note, want) {
 				t.Errorf("%s's delivery-state note does not name %q", rel, want)
 			}

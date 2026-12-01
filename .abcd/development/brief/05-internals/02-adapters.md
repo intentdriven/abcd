@@ -19,17 +19,23 @@ Each dropped hard dependency maps to exactly one seam under `internal/adapter/`:
 
 | Seam (`internal/adapter/<seam>`) | Interface (what the core consumes) | Native default | Optional external plug-in(s) |
 |---|---|---|---|
-| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `native` (abcd calls a local model), `cli` (e.g. `codex exec`), `api` (direct provider API), `mcp` (RepoPrompt / codex over MCP) |
+| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`), a runner (`claude` or `opencode`: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
 | **history** | capture and read session transcripts | native local redacted transcript store — root-SHA-keyed, gitignored, redacted on capture (adr-29) | specstory capture source (imported over the same store) |
 | **spec** | store and query specs/tasks + their dependency graph | native minimal store — directory-as-truth (adr-3) + dependency graph (adr-26) | the companion harness `ccpm`, read/written at the convention level (adr-24) |
 | **run** | iterate ready work, gate each step on a receipt, enforce a safety guard | thin native Go loop (adr-27) | Claude Workflows, the companion harness's agent loop |
 | **scanner** | scan content for secrets/PII, return findings | native secret/PII scan (built-in patterns) | gitleaks, Presidio, TruffleHog |
 
-**Backend resolution.** `.abcd/config.json` → `<seam>.backend` selects the backend;
-its default is the seam's native path (host-delegated for `oracle`, the native
-store/loop/scan for the rest). A missing or misbehaving external backend degrades
-to the native default rather than breaking abcd — each seam carries its own thin
-capability contract. Adding a backend = implement the interface and register it in a
+**Backend resolution.** No `<seam>.backend` key selects a backend: Install
+records `oracle.backend` (host-delegated) and nothing reads it
+([`01-agents.md`](01-agents.md)). Each seam runs its native path
+(host-delegated for `oracle`, the native store/loop/scan for the rest), and a
+route is opted into where it is used: `oracle.roles.<agent>` sends an agent to
+a provider, `roles.<role>.runner` a role to a runner, `oracle.review = rp` a
+build lane's reviews to RepoPrompt, and `.abcd/config/gitleaks.json` adds
+gitleaks to the native scan. A review RepoPrompt does not return goes back to
+the host with a fallback receipt, but a configured gitleaks that is not
+installed fails launch closed, while capture, history and memory record the gap
+and go on. Adding a backend = implement the interface and register it in a
 registry (the design target `internal/registry`, which does not exist yet);
 consumers are untouched. Of the five, only `scanner` is a directory under `internal/adapter/` in the tree; `oracle`, `history`, `spec` and `run` are design targets, each introduced by the first intent that consumes it, and today their native paths live in `internal/core` (`oracle`, `history`, `spec`, `implement`). `internal/adapter/` also holds adapters that are not capability seams: `gitleaks`, `hosting`, `openaiapi`, `repoprompt` and `tailscale`. [`internal/README.md`](../../../../internal/README.md) § Planned seams is the gated list. See
 [`03-configuration.md`](03-configuration.md) for the config schema.
@@ -526,8 +532,12 @@ production tree for one.
 
 ## Lifeboat source readers
 
-Disembark reads a repo's **own settled artefacts** into the lifeboat through a set
-of source readers, each implementing the `probe() → extract() → copy()` contract.
+Disembark grounds the lifeboat's brief sections in a repo's **own settled
+artefacts** through tiered source adapters (`internal/core/lifeboat`): each reads
+one section at one tier (git, conventions or native) through a side-effect-free
+`Probe` that reports its evidence, and none has an extract or copy step. The
+reader table below is a design target; the shipped adapters are the ones
+`sources_git.go`, `sources_conventions.go` and `sources_native.go` register.
 These are read adapters over the repo's files — distinct from the capability seams
 above, and feeding the native stores rather than any external tool. Interactive
 source confirmation (a transparent prompt) fires when assets are found or the docs
@@ -540,7 +550,7 @@ structure is ambiguous.
 | memory reader | `.abcd/memory/` | Reads the curated memory substrate (repo by default; see [`07-memory.md § 0`](07-memory.md#0-memory-scopes-and-routing)). **Read-only on any vendor harvest source** — see invariant below |
 | reviews reader | `.abcd/work/reviews/<YYYY-MM-DD>-<scope>/*.md` (charter grammar) + spec-tied reviews | Reads oracle/review artefacts written by the `oracle` seam's capture side; powers review-collator |
 | `claude_md` reader | `AGENTS.md` and `CLAUDE.md` | Snapshot: either file grounds the invariants section; its `git log -p` history is a design target, not read yet |
-| `adr` reader | ADR location varies per project | Probes common paths: `docs/development/decisions/adrs/`, `docs/adr/`, `docs/architecture/decisions/`, `adrs/`. Newest-first; respects `Superseded-By`. Configurable via `.abcd/config.json` → `adr.path` if non-standard |
+| `adr` reader | ADR location varies per project | Probes `adr/`, `architecture/decisions/`, `docs/adr/`, `docs/adrs/` and `docs/decisions/` (conventions tier) and abcd's own `.abcd/development/decisions/adrs/` (native tier). Newest-first; respects `Superseded-By`. No config key overrides the paths |
 | `git_log` reader | `git log` | Powers spec-window indexing for chat-distiller |
 | `assets` reader | `docs/**/*.{png,jpg,svg,pdf}`, `Resources/Assets.xcassets/` | Walks; emits `_manifest.json` |
 | `user_docs` reader | `docs/{tutorials,guides,reference,explanation}/` | Mirror verbatim |

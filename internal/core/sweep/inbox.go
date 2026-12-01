@@ -139,11 +139,13 @@ func sweepInbox(ctx context.Context, repoRoot string, o Options, apply bool) (Re
 
 // promotableHere is why no report can be promoted in the checkout at root,
 // "" when one can: a report is about abcd and is promoted only in abcd's own
-// checkout, the one whose root commit is promoteRootCommit.
+// checkout, the one whose root commit is promoteRootCommit. The root is read
+// as the repository stores it (gitutil.RootCommitAsStored), past replace refs,
+// grafts and a commit-graph.
 func promotableHere(ctx context.Context, root string) string {
 	c, cancel := context.WithTimeout(ctx, gitReadTimeout)
 	defer cancel()
-	got, err := gitutil.RootCommitContext(c, root)
+	got, err := gitutil.RootCommitAsStoredContext(c, root)
 	switch {
 	case err != nil:
 		return "this checkout's root commit could not be read (" + answerText(err) + "), so no report can be shown to be promotable here"

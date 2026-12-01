@@ -4,4 +4,4 @@ Customer quotes use placeholder personas from `.abcd/development/personas.json` 
 
 **Codified abcd principle:** never use real names in press releases (PII), never use generic "a hypothetical user" phrasing (loses voice). A named placeholder or a specific role keeps a quote grounded without leaking identifiers: a quote attributed to one of abcd's own roles, such as "said a technical facilitator who ran one intent through a coordinator", is not generic phrasing, because the role gives the quote its voice ([dcn-2610271112330536](../../../work/decisions/dcn-2610271112330536-the-product-thinker-accepted-on.md)).
 
-See [`04-surfaces/05-intent.md` § 4](../04-surfaces/05-intent.md#4-persona-registry) for the surface-level integration: `/abcd:intent "<text>"` picks a persona for the customer quote in each press release.
+See [`04-surfaces/05-intent.md` § 4](../04-surfaces/05-intent.md#4-persona-registry) for the surface-level integration: the author picks a persona by role for a press release's quote, and the `persona_registry` lint resolves every quote attribution against `.abcd/development/personas.json`.

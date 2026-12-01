@@ -6,8 +6,8 @@ with parallelism where dependencies allow. The canonical intent set lives on the
 lifecycle shelves and in the intent index
 ([`intents/README.md`](../../intents/README.md)); the product phases that once
 bundled it are retired
-([adr-2609212115255771](../../decisions/adrs/2609212115255771-phases-and-milestones-are-retired.md)),
-and their documents under
+([adr-2609292012006845](../../decisions/adrs/2609292012006845-now-next-and-later-list-an-intent-in-a.md),
+superseding adr-2609212115255771), and their documents under
 [`roadmap/phases/`](../../roadmap/phases/README.md) are history. This file is the
 **build-milestone** detail: what each milestone stands up in the Go core, the
 adapters, and the front doors.
@@ -52,11 +52,14 @@ The first user-visible milestone. After it, a person can adopt abcd in a project
 and see what a release would ship — and it proves the CLI front door reaches the
 core and the packaging boundary holds.
 
-- **Install**: `abcd ahoy install` end to end. It is idempotent, carrying its
-  configuration as flags rather than a wizard, writing the config file and the
-  per-surface records, applying the visibility-driven gitignore policy, injecting
-  the conventions marker block and the rules loader (itd-3), and bootstrapping the
-  user-scope history store. There is no `abcd init` and no config get/set pair:
+- **Install**: `abcd ahoy install` end to end. It is idempotent; at a terminal
+  it asks its setup questions, and each answer can instead be carried as a flag
+  or in an `--answers` file. It writes the config file and the per-surface
+  records, applies the visibility-driven gitignore policy, writes the rules
+  loader's `.abcd/rules.json` override skeleton (itd-3), injects the conventions
+  marker block into AGENTS.md only when the docs target is `agents_md` (the
+  default, `skip`, writes it nowhere), and bootstraps the user-scope history
+  store. There is no `abcd init` and no config get/set pair:
   install is the write path a person reaches for, and the bare invocation,
   its `--dry-run`, `--identity`, `--remote` and `--providers` modes, `doctor`,
   and the listing forms of the sub-verbs are the read-only halves.
@@ -74,7 +77,8 @@ core and the packaging boundary holds.
   install has to do, not the whole verb.
 - **Launch**: `/abcd:launch` prepares a **curated release** from the single repo
   ([adr-28](../../decisions/adrs/0028-single-repo-curated-release.md)) and never
-  publishes one. `abcd launch --dry-run` previews the bundle read-only, `abcd
+  publishes one. `abcd launch --dry-run` previews the bundle, writing nothing
+  but its pre-flight report to the gitignored local tier, `abcd
   launch ship` derives the version and writes the dated changelog heading, and a
   workflow turns that heading into a tag and cuts the release. Packaging excludes
   the whole `.abcd/` namespace from the artefact, and a dry-run proves nothing

@@ -172,13 +172,14 @@ above are the shape's specification, and conformance to them is a review respons
 5. Copy the rendered blocks the drift gate prints into the generated regions above and below — the
    index is derived from the term files, never hand-typed.
 
-### Via `/abcd:intent grill` (design target, not shipped)
+### Via `/abcd:intent grill` (superseded design, not shipped)
 
-`/abcd:intent grill` is a **design target** (itd-27): `abcd intent` registers no grill sub-verb,
+`/abcd:intent grill` is itd-27's design, which itd-94 supersedes: Its planning interview,
+`abcd intent interview`, ships with no glossary write-back. `abcd intent` registers no grill sub-verb,
 so no shipped surface writes term files during an interview, and a new term is added manually, as
 above. What ships under the grill name today is the record-grill leg of `/abcd:ideate`'s admission
 gauntlet and the GRILL rules domain's asking rules; neither writes term files. The rest of this
-section describes the design.
+section records the superseded design.
 
 When a project has this glossary directory, `/abcd:intent grill` would enter
 **glossary-aware mode** and write new term files inline during the grill session.

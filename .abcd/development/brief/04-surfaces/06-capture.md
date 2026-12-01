@@ -303,9 +303,11 @@ Every refusal of a ledger verb's own input exits 2 with nothing written, the
 one code a script reads for "the request was not usable": an id the ledger
 does not hold or a peer holds, a record already out of `open/`, a malformed id,
 malformed grounds, and a flag value outside its shape or naming nothing, on
-resolving, marking wontfix, promoting, deferring, linking and the capture write
-alike (iss-2609260552251398), a found-at path that leaves the checkout or does
-not exist in it included (iss-2609261241119343). The reading ledger's verbs
+resolving, marking wontfix, deferring, linking and the capture write alike
+(iss-2609260552251398), a found-at path that leaves the checkout or does not
+exist in it included (iss-2609261241119343). An intent id given to promotion that is
+malformed or names no intent, an issue already promoted, and a restamp of a
+record with no `origin` or one outside the vocabulary exit 1. The reading ledger's verbs
 share the code: a disposition, an admission, a surprise and a reframe exit 2 on
 an item, occasion or record id malformed or naming nothing, a ground or flag
 value outside its shape, a request the standing records do not admit (a second
@@ -351,8 +353,9 @@ finding under `~/.abcd.noindex/findings/<root-sha>/`, in `open/`, `private/` or
 `settled/`, so the list outlives the worktree it was met in and is never
 dropped by age or by a new session. Bare, the owed listing shows the open
 entries of the whole repository for the account, this checkout's first, a
-hundred at most and then the count, and writes nothing; it also lists the last
-fifty settled, each with its act and the reason, test or run given. It puts one
+hundred at most and then the count, and writes nothing; its settled form lists the
+last fifty settled instead, each with its act and the reason, test or run
+given. It puts one
 entry from standard input (untested, in doubt, handed up, or private) for the
 checkout and the session of the environment, its text redacted as a capture's
 is. Handles (`f-` and eight characters) and one clearing act settle entries as
@@ -418,7 +421,7 @@ act, and the rule for such an act is that its preview runs first, every time.
 Each verb takes a dry run that makes every check the move makes, so it refuses
 exactly as the move would, with the same code and exit, and that changes
 nothing: it reports the move, each file the repoint would rewrite with the
-bytes it would hold, and the result the move would return, under the
+size it would have, and the result the move would return, under the
 vocabulary every dry run shares (`core/dryrun`). It leaves one receipt in the
 checkout's local tier, keyed on the call (the verb, its arguments and every
 flag but the dry run and the output form) and on what it read: the checkout's
@@ -460,7 +463,9 @@ Two consequences follow, and both are stated to the caller rather than guessed.
 Every verb also says which checkout's ledger it addressed, and the record
 dispatcher says it for an issue id (iss-2609202053570475): one stderr line naming
 the checkout and its branch in the plain render, and a `ledger` member with
-`checkout` and `branch` in the machine-readable one. The checkout is written home-relative where
+`checkout` and `branch` in the machine-readable one; the owed-work view keeps its
+list outside the ledger, so its machine-readable output carries no `ledger`
+member. The checkout is written home-relative where
 it can be, and by its directory name where it cannot, so neither render carries an
 absolute local path (iss-2609251823560369). A record filed in another worktree is invisible here, and a refusal
 that says "not found" without naming where it looked sends the reader to the

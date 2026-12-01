@@ -7,8 +7,8 @@ on with it; `ahoy install --attribution` writes one more key and `ahoy install
 --outbound` two more, and fourteen further keys can be hand-set and are read but
 never written. Beyond those twenty-four, the binary reads only keys a person
 opts into: the provider adapter's `oracle` keys (the reviewer route's
-`oracle.review` among them) and the interview's list style, both below, the
-implement loop's `pace` (`pace.work_minutes`, `pace.pause_minutes`,
+`oracle.review` among them) and the interview's list style and redraft
+bound, both below, the implement loop's `pace` (`pace.work_minutes`, `pace.pause_minutes`,
 `pace.sub_agents` and `pace.fix_rounds`, and the drain's `pace.stuck_refusals`,
 1 to 64 and 3 by default, and `pace.stuck_minutes`, 1 to 10080 and 60 by default;
 `internal/core/implement/loop/pace.go`), the drain's bundle cap
@@ -39,8 +39,9 @@ unmerged worktree with no open pull request quiet: 1 to 36500 and 14 by
 default; `internal/core/ahoy/worktree/quiet.go`), the record slug cap
 `records.slug_cap` (below), the launch ledger's retention
 `ledger.retention_days` and `ledger.retention_count` (whole numbers from 1 to
-36500 and from 1 to 1000000, 30 and 20000 by default, from the machine layer, a
-days figure below the floor of 32 read as the floor and named as such, and a
+36500 and from 1 to 1000000, 32 days and 20000 entries by default, the shipped
+30 days held to the floor without a word, from the machine layer, a days
+figure set below the floor of 32 read as the floor and named as such, and a
 repository's figure standing only where it is longer, for that repository's
 launches alone, one below named as ignored, since each launch prunes the store
 every repository shares by the figures it read;
@@ -51,8 +52,13 @@ run's own `spend_cap` overrides it, and a metered run with neither is refused;
 `internal/core/matrix/cap.go`), the build's review set under `review`, the
 class map `models.classes` and each class's effort `models.effort`
 (`internal/core/implement/loop/reviewset.go`), the question limits
-under `question` (below), and the runner routes under `roles` and
-`runner` (`internal/core/runner/config.go`). Everything else on this page is either a
+under `question` (below), the spot-check's window and sample under `spotcheck`
+(below), the status line's table under `statusline` (`statusline.elements`,
+`statusline.detail_order` and `statusline.thresholds`, from the machine's file
+and then the repository's working-tree file, `visible: false` from either layer
+hiding an element; `internal/core/statusline/table.go`), and the runner
+routes under `roles` and `runner` (`internal/core/runner/config.go`).
+Everything else on this page is either a
 store abcd lays out for itself, a policy that follows from one of those four
 answers, or an axis the design commits to and has not built.
 
@@ -664,9 +670,11 @@ rather than skipped:
   refused, as a repository's provider block is; a name this machine has not
   configured is a diagnostic that admits nothing. A named provider takes a
   file-reading agent only once abcd builds that agent's bundle, and none is
-  built, so every file-reading agent stays refused with a reason saying so. The
-  list inherits the machine layer's trust in `$HOME`, pending
-  iss-2609300012273350.
+  built, so every file-reading agent stays refused with a reason saying so.
+  Like every machine-layer key, the list is read only from a home outside
+  every git working tree but the account's own (`layered.MachineRoots`,
+  iss-2609300012273350); under any other the machine layer reads as absent
+  and the list admits nothing.
 - **The model a provider reports is held to the denylist too.** An aggregator
   that answers with a model an `oracle.denylist` entry matches has substituted
   a model the configuration refuses; the answer is discarded and the refusal
@@ -769,7 +777,8 @@ serves (the ids are an example; use the ones the provider lists):
 
 How a plain-Terminal interview takes a choice from a list
 (itd-2610030810370060, spc-2610030911534855) is one key, read through the
-layered resolver from the machine's file alone:
+layered resolver from the machine's file alone; the namespace's second key,
+`interview.redrafts`, is the repository's (below):
 
 ```json
 {
@@ -802,6 +811,15 @@ layered resolver from the machine's file alone:
   cannot move its cursor, and a terminal that refuses raw mode cannot take the
   arrow keys; each falls to `numbered` with one line on stderr saying so, and
   the interview goes on.
+- **The redraft bound is the repository's own.** `interview.redrafts` is how
+  many times in a row an AI-written interview hands a question or a done
+  outcome abcd's check refused back to its interviewer to redraft, before it
+  shows the question as it stands or ends on the outcome: a whole number from
+  0 to 10, 3 by default (`layered.InterviewRedrafts`, iss-2611011402496418).
+  It is read from `.abcd/config.json` alone, and a value outside the bounds
+  refuses the interview naming the key, the value and the file. Set in
+  `~/.abcd.noindex/config.json` it is refused naming `.abcd/config.json`, a
+  fault in the machine's own file, so the list falls to `numbered`.
 
 ### The question keys
 
@@ -1017,7 +1035,7 @@ six.
 The history store is a **user-scope** artefact, shared across every abcd-managed
 repo on the machine, living at `~/.abcd.noindex/history/`. ahoy bootstraps it once, on the
 first install on a fresh machine. It holds a registry keyed on each repo's
-root-commit SHA, and one identity-and-lineage file per repo under that key.
+root-commit SHA, and one identity file per repo under that key.
 
 The root commit is the only immutable identity a repo has: it survives a rename, a
 remote move, and a change of forge handle. Everything else the registry records —
@@ -1028,9 +1046,10 @@ to and from the entry it supersedes.
 
 Re-founding a repository (a clean-history rebuild) produces a *new* root SHA. ahoy
 registers the new entry, marks the old one superseded, and leaves the old corpus
-in place under its own key for lifeboat review. A per-repo entry can also carry
-prior names, free-text provenance about why the repo was re-founded, and a pointer
-to where this repo's captured evidence lives.
+in place under its own key for lifeboat review. Each repo also has a per-root
+`meta.json` in the history store, written once by ahoy, naming its root commit,
+name and remote and pointing at its transcript corpus (`corpus.transcripts`); the
+lineage lives in the registry entry's `supersedes` and `superseded_by`.
 
 This registry is the **sole user-scope registry**. abcd manages one repository per
 tree, so there is no workspace-to-repo grouping to register and no second registry
@@ -1135,7 +1154,9 @@ apart. Three properties are load-bearing:
 **The verbs ship (itd-2609091014076309).** `abcd ahoy worktree add <name>` makes a
 worktree in this repository's lane, `abcd ahoy worktree list` lists the lane
 (`--all` every lane on the machine), and `abcd ahoy worktree prune` reclaims
-the merged, clean ones, archiving their notes first. The build loop writes here
+the merged, clean ones its own `--dry-run` listed within the last 30 minutes,
+archiving their notes first; with no such dry run on record it refuses
+(`dry-run/required`) and removes nothing. The build loop writes here
 too: each lane's worktree is created at `<root-sha>/<run>-<lane>/` in this store
 (`implement/loop`, through the store's own `internal/core/ahoy/worktree`). What follows is the layout, at the location
 [adr-2610031751065746](../../decisions/adrs/2610031751065746-the-worktree-store-lives-under-the.md)
@@ -1164,7 +1185,9 @@ Three properties are load-bearing:
   real directory.
 - **Reclaim is explicit and provable.** `prune` removes a worktree only when its
   tree is clean and its branch is merged into the default branch, or is a quiet
-  unmerged one the person names with `--yes`, names everything
+  unmerged one the person names with `--yes`, and only when its own dry run of
+  the same call listed that worktree, as it stands, within the last 30 minutes
+  (a worktree changed since is kept and named); it names everything
   it declined and why, and never deletes a directory git does not recognise as a
   worktree of the repository.
 
@@ -1183,8 +1206,11 @@ archives or removes it. Before
 `prune` removes a worktree it copies the worktree's git-ignored
 `.abcd/.work.local/` into `~/.abcd.noindex/notes/<root-sha>/<UTC timestamp>-<name>/`
 beside a manifest, each file redacted on write by the transcript store's pass.
-The binary a source checkout's `scripts/abcd.sh` builds into the tier is left
-out. The original tier goes with the worktree when `git worktree remove`
+abcd's own re-derivable output in the tier, the binary a source checkout's
+`scripts/abcd.sh` builds and the generated-set cache, is left out. The tier is
+redacted whole before anything is written, so a file the pass cannot vouch for
+fails the archive with nothing written, and a failed archive keeps the worktree.
+The original tier goes with the worktree when `git worktree remove`
 deletes it; when git refuses the removal, the worktree and its tier stay and the
 archive entry already written stays beside them. Nothing reclaims the archive.
 
@@ -1219,7 +1245,7 @@ build that looks one up in the instant between that read and the unlink can stil
 fail to open it, a window one system call wide, and a rerun rebuilds it. It is judged by the cache's size and never by
 free space, since a local snapshot can hold what it deleted.
 
-Three things run it. `prune` runs it when it removes at least one worktree, and a
+Four things run it. `prune` runs it when it removes at least one worktree, and a
 trim that fails never fails the prune; the one-at-a-time removal the sweep uses does
 not trim. `ahoy worktree trim-cache` runs it on demand. And the build loop asks for
 it whenever its worktree stage makes a lane, for a build and a drain alike, since a
@@ -1230,7 +1256,11 @@ across the account, and starts the verb detached, in its own session and holding
 nothing of the caller's; the lane does not wait. A detached run has no terminal, so
 it saves its answer in the marker, and the next lane to claim says on stderr what it
 could not do: a skip, an entry it could not remove, a cache still over its limit, or
-a run that never finished. Nothing it meets stops the lane.
+a run that never finished. Nothing it meets stops the lane. And the load gate: a
+waiter about to refuse at its disk floor, where the low volume holds the Go build
+cache, runs the paced trim once, inline, under the same once-an-hour marker, says
+on stderr what it freed and reads the disk again, starting none with less than
+five minutes of its `--timeout` left (`internal/core/implement/load_disk_trim.go`).
 
 **Invariant: the store deletes only what passes its proof of belonging.** A
 directory leaves the lane only when git lists it as a worktree of this
@@ -1413,8 +1443,10 @@ remote with `git ls-remote -- <url> refs/heads/<branch>`: under the isolated
 git environment, in a store directory with discovery stopped above it so no
 repository's config applies, with `GIT_TERMINAL_PROMPT=0` and every askpass
 blanked so it never asks for credentials, with its transports held to `https`
-and `ssh` (`GIT_ALLOW_PROTOCOL`, which no flag widens), within 60 seconds and 64 KiB of output, taking
-only the line that names exactly `refs/heads/<branch>`. It records the answer,
+and `ssh` (`GIT_ALLOW_PROTOCOL`, which no flag widens), within 60 seconds,
+reading the listing line by line to its end with each line held to 64 KiB, and
+taking the one line that names exactly `refs/heads/<branch>`; a listing with
+none, or with more than one, records no tip. It records the answer,
 under the build lock, in `verified-tip-<hash>.json` (the commit, URL, branch,
 the moment of the check, and the remote-tracking ref's commit at that moment),
 one per declared remote and branch since two clones of one repository share a
@@ -1474,8 +1506,10 @@ missing, and a list or record that is refused all leave the installed release
 running, each said on stderr; a failed build is retried after 30 minutes or
 when the remote-tracking ref moves, and `hook dogfood-build` checks and retries
 at once. A dogfood guard that answers exit 1, which is a warn or "NOT CHECKED",
-hands the same command to the installed release, whose deny stands; one that
-dies rather than answer does the same, with a line saying so. Every other
+hands the same command to the installed release, whose deny stands. One ended
+by a signal holds the command (exit 2), with a line saying the guard was
+stopped before it finished; one that fails to run any other way hands the
+command to the installed release, with a line saying so. Every other
 event takes only a build's exit 0 as its answer: none of those verbs exits 2 on
 purpose, and a Go crash does, which the host would read as a block. Any other
 exit, a death by a signal included, is said on stderr and the installed release runs the same
@@ -1609,7 +1643,8 @@ acts on the scope that applies.
 history registry, the transcript corpus, the voyage operations namespace, the
 lab store, the worktree store (`ahoy worktree add`, `list` and `prune`, and the
 build loop's lanes) and its notes archive (`notes/<root-sha>/`, which `ahoy
-worktree prune` writes), the run state an autonomous run's sessions share
+worktree prune` writes before it removes a worktree, and into which `abcd sweep
+--apply` saves a dirty worktree's salvage), the run state an autonomous run's sessions share
 ([`../04-surfaces/27-implement.md`](../04-surfaces/27-implement.md)), the inbox of reports managed repositories file back to abcd
 ([`../04-surfaces/29-report.md`](../04-surfaces/29-report.md)), the setup
 answers that change the machine in `interviews/` (one record per install run
@@ -1625,7 +1660,15 @@ read with the repo-scope `.abcd/config.json` above it, except `land`, whose laye
 are ANDed, `facilitator.mode`, where the repository's committed value decides and
 the machine layer, the person's global setting, decides only where the
 repository commits none, and `question`,
-where the machine's file may only lower a limit; the
+where the machine's file may only lower a limit; others read both layers on
+rules of their own: `drain.bundle_max`, which the machine's file sets and a
+repository's may only lower, `reservation.max_live`, which the repository's
+file at origin's default branch sets and the machine's may only lower,
+`ledger.retention_days` and `ledger.retention_count`, the machine's figures, a
+repository's standing only where it is longer, `sweep.automatic`, where `false`
+from either layer holds, and the `statusline` table, the machine's file and
+then the repository's working-tree file, `visible: false` from either layer
+hiding an element; the
 provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
 `runner` namespace (`runner.fallback_host`, every `runner.<name>` and
 `runner.local_servers`),
@@ -1647,10 +1690,12 @@ repository, and a file it cannot read or a value out of range deleting nothing, 
 the reason in the trim's answer) are honoured from the machine layer alone,
 and only from a home outside every git working tree but the account's own
 (`layered.MachineRoots`, the rule `RootsFor` applies): under a home inside
-one the machine layer reads as absent, so no holder is named from it and the
-cap is ten, and one stderr line from `abcd reserve` and `abcd peers` says
-why; the load gate refuses such a home outright, before it creates anything
-under it, since a hold kept there would queue apart from the machine's. Its one
+one the machine layer reads as absent, so no holder is named from it and no
+machine figure lowers the reservation cap, which is the repository's
+`reservation.max_live` at origin's default branch, else ten, and one stderr
+line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
+a home outright, before it creates anything under it, since a hold kept there
+would queue apart from the machine's. Its one
 write is the provider block `ahoy connect` adds, and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
@@ -1660,8 +1705,9 @@ install's answered consent), the status line's settings in `statusline.json`
 `cache-attestation` (the release whose published manifest the cached binary
 matched, without which install never promotes the cache to the owned PATH
 copy) and `release-mark` (the newest release this machine has installed or
-verified, raised by the bootstrap and recorded by `abcd update`), the load check's two limits in
-`load-limits` (read-only and never created, itd-2609231434459890), the external
+verified, raised by the bootstrap and recorded by `abcd update`), the load check's three limits in
+`load-limits` (`stray-minutes`, `extreme-load` and `wait-load`; read-only and
+never created, itd-2609231434459890), the external
 credentials adapters resolve by name through the credential store, whose abcd
 home is `credentials.json` and whose index is `credential-homes.json` (each
 refused unless it is a regular file this uid owns at mode 0600 that names each
@@ -1701,13 +1747,26 @@ sub-agent is told](#what-a-starting-sub-agent-is-told)) in `rules-state/`, the d
 seen devices and lock in `dashboard/`
 ([`../04-surfaces/36-dashboard.md`](../04-surfaces/36-dashboard.md#starting-stopping-reading-the-state)), this account's holder id in `holder-id`, the load gate's three
 holds in `load-wait.json`, `load-wait-race.json` and `load-wait-narrow.json` (taken under
-`.load-wait.lock`), its memory admission in `load-memory-admit.json`, the
+`.load-wait.lock`), the narrow waits' carried budgets in
+`load-wait-narrow-carry.json`, its memory admission in `load-memory-admit.json`
+(under `load-memory-admit.lock`), when the Go build cache's trim last ran and
+what it answered in `go-cache-trim.json` (under `go-cache-trim.lock`), the
 markers of the preflights' test stages queued or running in `whole-runs/`, the
 check directory those stages run from in `tests/<root-sha>/` ([the check
 directory](#the-check-directory)), the drive's per-preflight checkouts in
 `preflight-checkouts/`, a walled stage's home in `stage-homes/`, the scheduled
 verdicts in `scheduled-runs/<root-sha>/`, the run stop in `stop.json` where no
-shared folder holds it, the separate logins in `profiles/`, whose first directory `abcd start` makes and the person logs in,
+shared folder holds it, the person's own account of each stop set and lifted in
+`stop-log.jsonl`, the findings list a session's stop and a landing are held to
+in `findings/<root-sha>/`, the launch ledger every repository's launches share
+in `agents/`, the matrix runs' clones in `matrix/<root-sha>/` and their
+launched copies' briefs and receipts in `matrix-handoff/<root-sha>/`, the
+checkouts a driver has worked in, listed in `run-checkouts`, a drive's stop on a run whose
+state changed or could not be read in `drive-stops/`, the drain's hand-back
+notes in `handbacks/<root-sha>/`, the spot-check's high-water mark in
+`spotcheck/<root-sha>/`, the status line's kept reading of `facilitator.mode`
+in `facilitator-mode/`, the harness's synced skills a walled profile moved
+aside in `profile-moved/`, the separate logins in `profiles/`, whose first directory `abcd start` makes and the person logs in,
 the copies of abcd an open session's hooks run in `session-bin/`, the copies of the conventions text it reads in `session-conventions/`,
 the folder this account shares with another in `shared-folder.json`, the context
 fill the status line leaves in `fill/`, the record of the line install added to a shell startup
@@ -1850,7 +1909,11 @@ than a gap install would try and fail to close.
 
 **Repo scope, in-tree `.abcd/`** — this repository's record and working files: the
 three-tier layout below, the config file with its `meta` block, the rules
-overrides, the per-surface machine records under `config/`, the lint and site
+overrides, the repository's layer of the hazard registry in `guard.json`, the
+per-surface machine records under `config/`, the live session relay's files
+under `relay/` (its deploy blueprint, the relays the repository trusts and the
+sign-in app record `github-app.json`, written by `abcd session blueprint` and
+`abcd session setup`), the lint and site
 configuration records, the identity and positioning registry, the citation
 baseline, the native spec store, and the project's memory notes in
 `memory.json` (the layer the prompt router recalls above the machine's
@@ -1858,7 +1921,8 @@ baseline, the native spec store, and the project's memory notes in
 `abcd memory`). A `memory/` namespace is written where memory is curated. **The home for project work.** There is no in-tree
 lifeboat directory: the lifeboat is out-of-tree output at an operator-chosen
 destination. Two namespaces are not part of it either: `logbook/`, a retired name,
-and `rp/`, staged with its adapter.
+and `rp/`, staged with RepoPrompt workspace portability (itd-7); the RepoPrompt
+reviewer adapter that ships writes nothing in-tree.
 
 **The repo-scope three-tier working layout** (matching
 [`../02-constraints/01-platform.md`](../02-constraints/01-platform.md)):
@@ -2092,6 +2156,8 @@ iss-2608261550580260):
   "text": "# abcd rules — 1 domain(s) active\n## WIDGETS (repo override)\n- ~~~\n  Widgets are counted twice.\n  ~~~\n",
   "injected": ["WIDGETS"],
   "recalled": [],
+  "fill": {"source": "status-line", "used_percentage": 12, "at": "2026-12-01T09:00:00Z"},
+  "bracket": "fresh",
   "active": ["ANSWERING", "COMMITTING", "DOCUMENTATION", "GRILL", "INTENTS",
              "ISSUES", "LEAVING", "LIFEBOAT", "LOAD", "OPINIONS", "PII",
              "ROADMAP", "SCRATCH", "SHELL", "WIDGETS"]
@@ -2100,7 +2166,9 @@ iss-2608261550580260):
 
 That is the bundled set with one repo domain, `WIDGETS`, declared in
 `.abcd/rules.json` and matched by the prompt: the text carries one domain and
-the set names all fifteen. No memory note matched, so `recalled` is empty.
+the set names all fifteen. No memory note matched, so `recalled` is empty. The
+status line last put the session at 12% full, so the prompt sat in the `fresh`
+bracket.
 
 | Field | Meaning |
 |---|---|
@@ -2108,6 +2176,9 @@ the set names all fifteen. No memory note matched, so `recalled` is empty.
 | `session_title` | present only on the prompt that sets the session's name: the name the plain form sets as the title |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
 | `recalled` | the ids of the memory notes whose text `text` carries after the rules, beside `injected` for the domains; an empty list when it carries none |
+| `fill` | how full the session is and where that came from: `source` is `status-line` (the status line's fill file), `transcript` (the transcript's tail) or `unknown`, with `used_percentage` when it is known and `reason` when it is not; present on every evaluated prompt |
+| `bracket` | the context bracket that fill put the prompt in (`fresh`, `moderate`, `depleted` or `unknown`), which decided the form the rules and notes were sent in; present on every evaluated prompt |
+| `system_message` | present only while the away record holds, or once it lapsed unclosed with anything unread, and on the prompt that gives the session a new name: the line the person is shown |
 | `active` | the FULL set of domain names in force this turn, sorted, on every evaluated prompt: every domain that is not dormant, plus a dormant one this prompt activated with `*NAME`. An empty list when nothing is in force, as under the kill switch |
 | `error` | present only when the router could not evaluate the prompt — an unreadable payload, or a `rules.json` that will not load |
 
@@ -2280,9 +2351,10 @@ directory, and
 [adr-46](../../decisions/adrs/0046-persistence-never-weakens-the.md)
 treats home write as the ownership root.
 
-**The home directory is never a repo root.** Its `.abcd/` is the user layer, and
-a home that is itself a git working tree (dotfiles in the home) is not thereby a
-project. The walk passes over the home, and a toplevel that is the home resolves
+**The home directory is never a repo root.** The user layer lives in it as
+`~/.abcd.noindex/` (an old `~/.abcd/` stops every entry point before the walk
+runs), and a home that is itself a git working tree (dotfiles in the home) is
+not thereby a project. The walk passes over the home, and a toplevel that is the home resolves
 like a directory outside any repository — the working directory, no walk — when
 nothing below the home carries a `.abcd/`. So a session beneath such a home reads
 `~/.abcd.noindex/rules.json` once, as the user layer, and never the home's `guard.json`
@@ -2589,7 +2661,9 @@ write it changes nothing the hook decides.
 
 **The plugin-internal development namespace** (committed in private repos,
 gitignored in public) holds, at its root, the config file and the per-surface
-machine records under `config/`, the rules overrides, the lint and site
+machine records under `config/`, the rules overrides, the repository's layer
+of the hazard registry in `guard.json`, the live session relay's files under
+`relay/`, the lint and site
 configuration records, the identity and positioning registry the surfaces are
 held to, and the citation baseline `docs cite` maintains. Under `development/`
 sit the durable record's families, flat by artefact type (adr-30): the chaptered
