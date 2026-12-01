@@ -673,10 +673,13 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	// A shape the host's own command checker cannot read is looked for in the
 	// line, its substitutions and its payloads, before any script file the
 	// line runs is read in: the host never reads that file, and writing the
-	// logic to one is the way past the refusal (hostunreadable.go).
+	// logic to one is the way past the refusal (hostunreadable.go). A shape
+	// refused on grounds of its own is looked for in the script as well.
 	var hostUnreadable []payloadSignal
 	if run == nil {
 		hostUnreadable = hostUnreadableSignals(segs)
+	} else {
+		hostUnreadable = ownGroundsShapeSignals(segs)
 	}
 	// A call of a function the line defines is read with the call's words
 	// in its arguments' place where the function is of the one shape read

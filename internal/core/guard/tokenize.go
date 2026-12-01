@@ -868,14 +868,15 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		groupIn = stdinHere()
 		return saved
 	}
-	// noteHostShape records the first shape the host's own command checker
-	// cannot read that text holds where a shell expands it, text being a
-	// parameter expansion as the line writes it from its `$`, an arithmetic
-	// expression, or the body of a here-document whose delimiter is unquoted
-	// (hostunreadable.go).
+	// noteHostShape records the first shape the guard refuses that text holds
+	// where a shell expands it, text being a parameter expansion as the line
+	// writes it from its `$`, an arithmetic expression, or the body of a
+	// here-document whose delimiter is unquoted (hostunreadable.go). A shape
+	// refused on grounds of its own replaces one of the host's recorded
+	// before it (preferShape).
 	noteHostShape := func(text string) {
-		if hostShape == 0 {
-			hostShape = hostUnreadableIn(text)
+		if !ownGroundsShape(hostShape) {
+			hostShape = preferShape(hostShape, hostUnreadableIn(text))
 		}
 	}
 	// noteTargetShape records the first shape the guard refuses in the
@@ -888,8 +889,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		if to < len(line) && (line[to] == '(' || strings.HasSuffix(line[from:to], "${")) {
 			to++
 		}
-		if hostShape == 0 {
-			hostShape = hostUnreadableInWord(line[from:to])
+		if !ownGroundsShape(hostShape) {
+			hostShape = preferShape(hostShape, hostUnreadableInWord(line[from:to]))
 		}
 	}
 	// addRedirect records one redirection of the command being built, its

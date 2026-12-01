@@ -1884,7 +1884,9 @@ host ask is one more entry on the list.
 A brace command substitution, `${ …; }` or `${| …; }` (a `${` followed by a
 blank, a tab, a newline or `|`), is a **block** in every mode
 (`brace-command-substitution`), wherever a shell expands a `${`, the same
-places as the shapes above: only bash 5.3 and ksh93 run its body as commands,
+places as the shapes above, and in a script the line runs or sources too, where
+the shapes above are not looked for, the refusal then naming the script: only
+bash 5.3 and ksh93 run its body as commands,
 and every other shell refuses it as a bad substitution. The refusal names the
 shape; write `$(…)` in its place, which runs the same commands in every shell.
 Text no shell expands (single quotes, an escaped `$`, a quoted here-document's

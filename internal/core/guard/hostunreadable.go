@@ -65,7 +65,9 @@ type hostUnreadableShape struct {
 	// example is a command holding the shape, which the tests run.
 	example string
 	// id, when set, is the reserved id of a shape refused on grounds of its
-	// own, which why gives, in place of the host's checker's.
+	// own, which why gives, in place of the host's checker's: the words that
+	// follow name in the refusal. Such a shape is looked for in a script the
+	// line runs as well (ownGroundsShapeSignals).
 	id, why string
 }
 
@@ -105,11 +107,11 @@ var hostUnreadableShapes = []hostUnreadableShape{
 	{prefix: "$~", form: "$~V", name: "zsh's flag that expands the value as a pattern",
 		posix:   "an unquoted `$V`, which bash expands as a pattern",
 		example: `ls $~pattern`},
-	{prefix: "${", next: " \t\n|", form: "${ …; }", name: "a brace command substitution (`${ …; }` or `${| …; }`)",
+	{prefix: "${", next: " \t\n|", form: "${ …; }", name: "brace command substitution (`${ …; }` or `${| …; }`)",
 		posix:   "`$(…)`, which runs the same commands in every shell",
 		example: `echo "${ date; }"`,
 		id:      braceSubstitutionEntryID,
-		why:     "Only bash 5.3 and ksh93 run its body as commands; every other shell refuses it as a bad substitution."},
+		why:     "runs its body as commands only in bash 5.3 and ksh93; every other shell refuses it as a bad substitution."},
 }
 
 // hostUnreadableShapesOfTheHost are the shapes refused because the host's
@@ -130,8 +132,11 @@ func hostUnreadableShapesOfTheHost() []hostUnreadableShape {
 // shape nested in it (`${x:-${=y}}`) counts, and a `$` a backslash escapes
 // does not, nor the `$` after the one that spells the shell's pid (`$$=x`
 // is the pid and the text `=x`). An unbraced flag counts only before a name
-// (`$=cmd`, `$^@`): one before a digit (`"price: $=5"`) is read as text.
+// (`$=cmd`, `$^@`): one before a digit (`"price: $=5"`) is read as text. A
+// shape refused on grounds of its own is preferred to an earlier one of the
+// host's (preferShape), since a script's reading looks for it alone.
 func hostUnreadableIn(text string) int {
+	found := 0
 	for i := 0; i < len(text); i++ {
 		switch {
 		case text[i] == '\\', text[i] == '$' && i+1 < len(text) && text[i+1] == '$':
@@ -145,12 +150,32 @@ func hostUnreadableIn(text string) int {
 					continue
 				}
 				if strings.HasPrefix(sh.prefix, "${") || unbracedFlagBeforeName(text, i+1) {
-					return k + 1
+					if found = preferShape(found, k+1); ownGroundsShape(found) {
+						return found
+					}
+					break
 				}
 			}
 		}
 	}
-	return 0
+	return found
+}
+
+// ownGroundsShape reports whether shape, one more than an index in
+// hostUnreadableShapes, is refused on grounds of its own (a set id).
+func ownGroundsShape(shape int) bool {
+	return shape > 0 && hostUnreadableShapes[shape-1].id != ""
+}
+
+// preferShape is the shape a segment records of cur, the one it holds, and
+// next, one more found: the first found, unless next is refused on grounds
+// of its own and cur is not, since a script's reading looks for that one
+// alone.
+func preferShape(cur, next int) int {
+	if cur == 0 || next > 0 && !ownGroundsShape(cur) && ownGroundsShape(next) {
+		return next
+	}
+	return cur
 }
 
 // unbracedFlagBeforeName reports whether the zsh flags at text[i] stand
@@ -206,14 +231,15 @@ const hostUnreadableWayPast = "Write the logic to a script file with the file to
 
 // hostUnreadableSignal is the refusal of sh, the words the decision carries.
 // A shape refused on grounds of its own says what it is, why, and what to
-// write in its place.
+// write in its place, in words that read the same for a script the line
+// runs (carriedOut).
 func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
 	if sh.id != "" {
 		return payloadSignal{
 			id:        sh.id,
 			verdict:   VerdictBlock,
 			family:    familyBraceSubstitution,
-			reason:    "The line holds " + sh.name + ". " + sh.why,
+			reason:    "A " + sh.name + " " + sh.why,
 			successor: "In its place, write " + sh.posix + ".",
 		}
 	}
@@ -231,6 +257,19 @@ func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
 func hostUnreadableSignals(segs []segment) []payloadSignal {
 	for _, s := range segs {
 		if s.hostShape > 0 {
+			return []payloadSignal{hostUnreadableSignal(hostUnreadableShapes[s.hostShape-1])}
+		}
+	}
+	return nil
+}
+
+// ownGroundsShapeSignals is the refusal of the first shape refused on grounds
+// of its own that the segments hold, none when they hold none: what a
+// script's reading looks for, since the host never reads the script and the
+// shapes refused for its checker are not looked for there.
+func ownGroundsShapeSignals(segs []segment) []payloadSignal {
+	for _, s := range segs {
+		if ownGroundsShape(s.hostShape) {
 			return []payloadSignal{hostUnreadableSignal(hostUnreadableShapes[s.hostShape-1])}
 		}
 	}

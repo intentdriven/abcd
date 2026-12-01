@@ -98,6 +98,42 @@ func TestBraceCommandSubstitutionRefusalStaysNarrow(t *testing.T) {
 	}
 }
 
+// TestBraceCommandSubstitutionInAScriptIsRefused: a script the line runs, or
+// sources, is read for a brace command substitution too, wherever in a line
+// of it the shape stands, and the refusal names the script; the shapes the
+// list holds for the host's checker are not looked for there.
+func TestBraceCommandSubstitutionInAScriptIsRefused(t *testing.T) {
+	dir := scriptTree(t, map[string]string{
+		"push.sh":    "echo ${ git push --force origin main; }\n",
+		"pipe.sh":    "echo start\nx=${| git push --force origin main; }\n",
+		"quoted.sh":  "echo \"${ date; }\"\n",
+		"target.sh":  "echo hi > \"${\tdate; }\"\n",
+		"mixed.sh":   "echo ${=x} ${ date; }\n",
+		"sourced.sh": "echo ${\ndate; }\n",
+		"plain.sh":   "echo ${x:-a}\n",
+		"split.sh":   "args=(${=x})\n",
+	})
+	runScriptCases(t, dir, []scriptCase{
+		{cmd: "bash {d}/push.sh", want: VerdictBlock, id: braceSubstitutionID},
+		{cmd: "bash {d}/pipe.sh", want: VerdictBlock, id: braceSubstitutionID},
+		{cmd: "bash {d}/quoted.sh", want: VerdictBlock, id: braceSubstitutionID},
+		{cmd: "bash {d}/target.sh", want: VerdictBlock, id: braceSubstitutionID},
+		{cmd: "bash {d}/mixed.sh", want: VerdictBlock, id: braceSubstitutionID},
+		{cmd: "source {d}/sourced.sh", want: VerdictBlock, id: braceSubstitutionID},
+		{cmd: "bash {d}/plain.sh", want: VerdictAllow},
+		{cmd: "bash {d}/split.sh", want: VerdictAllow},
+	})
+	d, err := readingRegistry(dir, "").Check("bash " + dir + "/push.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"In the script " + dir + "/push.sh, which this command runs: ", "brace command substitution", "`$(…)`"} {
+		if !strings.Contains(d.Message, want) {
+			t.Errorf("the refusal does not say %q:\n  %s", want, d.Message)
+		}
+	}
+}
+
 // TestBraceCommandSubstitutionIDIsReserved: no registry entry may claim the
 // guard's own voice for this refusal.
 func TestBraceCommandSubstitutionIDIsReserved(t *testing.T) {

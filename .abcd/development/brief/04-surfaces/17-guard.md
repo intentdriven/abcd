@@ -206,8 +206,11 @@ Only bash 5.3 and ksh93 run its body as commands, and every other shell refuses
 it as a bad substitution, so refusing it refuses no expansion any other shell
 reads; `$(…)` runs the same commands in every shell, and the refusal names it
 as the form to write instead. It is looked for where the other shapes are, in
-every mode, and the teaching plane's rule for `host-unreadable-shape` does not
-list it.
+every mode, and in the text of a script the line runs or sources as well, where
+the other shapes are not looked for (the host never reads that text), the
+refusal naming the script as the guard's other script refusals do. Where a
+command holds both, it is the one a script's reading finds. The teaching
+plane's rule for `host-unreadable-shape` does not list it.
 
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell
