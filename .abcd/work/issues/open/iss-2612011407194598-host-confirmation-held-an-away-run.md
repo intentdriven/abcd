@@ -10,6 +10,12 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/guard/payload.go"
 remedy: "While the away mode holds, or under any session whose person is away, the guard hook DENIES (not warns) a sh -c or bash -c payload it cannot read whole, and any command whose words name a delete (rm, rmdir, unlink, find -delete) beside a substitution, naming the spelled-out form; and the away stop hook or a sub-agent watcher reports a host tool call pending longer than its own timeout as waiting on a confirmation, naming the agent and the command"
+deferred_after: v0.17.1
+deferral_reason: "dcn-2612011538384580: the fix changes what the guard refuses while the away mode holds and needs a security review and a corpus run, which cannot finish safely before the cut; the lane brief forbids the held command shapes meanwhile"
 ---
 
 During the away-mode surge on 2026-12-01, one builder sub-agent's shell command waited 3 h 29 min (10:35 to 14:03 UTC) for the person to confirm it, and the lane stood still meanwhile. The command was a measurement loop run through bash -c: it set IFS=: and looped over $PATH, and its word list held the word rm beside command substitutions. It finished in 0.6 s once confirmed. The host recorded the confirmation as a safety check that permission bypass does not waive (reason safetyCheck, circuit breaker dangerousRemoval, granted once by the person). abcd's guard saw the command first and only warned (execute-string-uninspectable, a non-blocking exit), so nothing told the agent to rewrite it, and nothing told the orchestrating session that a sub-agent was waiting on a person who was away: its progress line read the same for three and a half hours. An away or autonomous run needs both halves: a command the host will hold for a person is refused back to the agent with its safe form while no person is there to answer, and a tool call waiting on a confirmation is noticed and reported to the orchestrator.
+
+## Deferral 2026-12-01
+
+Deferred past v0.17.1: dcn-2612011538384580: the fix changes what the guard refuses while the away mode holds and needs a security review and a corpus run, which cannot finish safely before the cut; the lane brief forbids the held command shapes meanwhile
