@@ -75,6 +75,23 @@ func RunCappedAsStored(root string, maxBytes int, args ...string) (string, error
 	return strings.TrimRight(string(out), " \t\r\n"), nil
 }
 
+// RootCommitAsStored is RootCommit reading history as stored (asStored): the
+// repository's first root commit as its stored commits record it, which no
+// refs/replace entry, .git/info/grafts line or commit-graph file can move. It
+// is for a check that grants something on the root commit (that a checkout is
+// abcd's own), which a repository could otherwise pass by naming that root
+// for its own history. RootCommit stays the read for an identity or a store
+// key, which must not move with it. The answers are RootCommit's.
+func RootCommitAsStored(root string) (string, error) {
+	return RootCommitAsStoredContext(context.Background(), root)
+}
+
+// RootCommitAsStoredContext is RootCommitAsStored bound to ctx, as
+// RootCommitContext is RootCommit.
+func RootCommitAsStoredContext(ctx context.Context, root string) (string, error) {
+	return rootCommitContext(ctx, root, true)
+}
+
 // IsAncestorAsStored is IsAncestor reading history as stored (asStored): for
 // an ancestry verdict a gate acts on, which a graft, a refs/replace entry or
 // a commit-graph could otherwise give parents the commits do not store.

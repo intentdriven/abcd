@@ -489,14 +489,28 @@ func RootCommit(root string) (string, error) {
 // context that ends before git answers is returned as that context's error,
 // with git killed.
 func RootCommitContext(ctx context.Context, root string) (string, error) {
+	return rootCommitContext(ctx, root, false)
+}
+
+// rootCommitContext is RootCommitContext (stored false) and
+// RootCommitAsStoredContext (true): the same read and the same answers, the
+// one difference being that stored reads history as stored (asStored).
+func rootCommitContext(ctx context.Context, root string, stored bool) (string, error) {
 	if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
 		return "", nil
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	// git is always asked first: a directory reached through a symlink, or a
 	// bare repository, carries no .git entry on the path as written, and only
 	// git can say it is a repository. The shape is consulted after a failure,
 	// to tell "not a repository" from "a repository git did not answer for".
-	out, err := RunLimitedContext(ctx, root, 4096, "rev-list", "-n", "1", "--max-parents=0", "HEAD")
+	cmd := isolatedGitContext(ctx, root, "rev-list", "-n", "1", "--max-parents=0", "HEAD")
+	if stored {
+		cmd = asStored(cmd)
+	}
+	out, _, err := runBoundedCmd(ctx, cmd, 4096)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", ctxErr
 	}
@@ -508,7 +522,7 @@ func RootCommitContext(ctx context.Context, root string) (string, error) {
 		// a deliberate refusal, such as ErrLazyFetchFloor, from git failing.
 		return "", fmt.Errorf("%w: %s: %w", ErrNoRootAnswer, root, err)
 	}
-	fields := strings.Fields(out)
+	fields := strings.Fields(string(out))
 	if len(fields) == 0 {
 		return "", nil
 	}
