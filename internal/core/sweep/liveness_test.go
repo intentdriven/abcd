@@ -18,6 +18,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/lease"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 )
 
 // stale is a clock far enough ahead that nothing a test wrote is recent, so
@@ -251,6 +253,93 @@ func TestARecentWriteToALinkedWorktreesIndexKeepsItAsAHint(t *testing.T) {
 		t.Fatal(err)
 	}
 	frees(t, p.Judge(Worktree{Path: wt, Changed: none}))
+}
+
+// settled ages every time in the worktree at wt, and its index in gitDir,
+// three days, so nothing in it is recent until the test writes again.
+func settled(t *testing.T, wt, gitDir string) {
+	t.Helper()
+	old := time.Now().Add(-72 * time.Hour)
+	paths := []string{filepath.Join(gitDir, "index")}
+	if err := filepath.WalkDir(wt, func(p string, _ fs.DirEntry, err error) error {
+		paths = append(paths, p)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestTheReservationsOwnStateIsNoRecentWrite: abcd's reservation bookkeeping
+// in a worktree's local tier is no session's write, so the recent-write hint
+// does not read it (iss-2612011054490270). The case that kept every spent
+// worktree that ever reserved: the generated set a view of the reservations
+// keeps there, written as claim writes it, a temporary file renamed over the
+// name, so the directory it lies in is written too. It is the worktree's only
+// recent write, and nothing else holds it, so it is free.
+func TestTheReservationsOwnStateIsNoRecentWrite(t *testing.T) {
+	wt, gitDir := worktree(t)
+	state := filepath.Dir(filepath.Join(wt, filepath.FromSlash(localtier.GeneratedSetRel)))
+	if err := os.MkdirAll(filepath.Join(state, "pushed"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(state, "copy-key"), strings.Repeat("ab", 16)+"\n")
+	settled(t, wt, gitDir)
+	p := probe(ProbeOptions{Processes: cwds(), Now: time.Now})
+	frees(t, p.Judge(Worktree{Path: wt, Changed: none}))
+
+	r, err := os.OpenRoot(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	set := localtier.GeneratedSetMagic + "\x001\x00" + strings.Repeat("cd", 32) + "\x00set\x00go.sum\x00"
+	if err := fsutil.WriteRebuildableInRoot(r, localtier.GeneratedSetRel, []byte(set), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	frees(t, p.Judge(Worktree{Path: wt, Changed: none}))
+
+	// Nor is the rest of that bookkeeping a session's write: a renewal made
+	// from another worktree notes its push in this one's state, and a fetch
+	// of the reservations stamps it. A live reservation is read from the
+	// refs (reservationsHolding), never from these times.
+	write(t, filepath.Join(state, "pushed", "iss-2612010000000002"), strings.Repeat("e", 40)+"\n")
+	write(t, filepath.Join(state, "fetched-at"), time.Now().UTC().Format(time.RFC3339)+"\n")
+	frees(t, p.Judge(Worktree{Path: wt, Changed: none}))
+}
+
+// TestARecentWriteBesideTheReservationsStateStillKeepsTheWorktree: only the
+// reservations' own state is passed over. A recent file anywhere else in the
+// local tier, or in the tree, keeps the worktree as it did; and the state is
+// matched at the worktree's top alone, so a directory of its name deeper in
+// the tree is read like any other, a generated set's magic in it or not.
+func TestARecentWriteBesideTheReservationsStateStillKeepsTheWorktree(t *testing.T) {
+	for _, c := range []struct{ name, rel, reason string }{
+		{"in the local tier", ".abcd/.work.local/scratch/notes.md", ".abcd/.work.local/scratch was written"},
+		{"in the tree", "internal/b.go", "internal was written"},
+		{"under a deeper directory of the state's name", "docs/" + localtier.GeneratedSetRel, "docs/.abcd/.work.local/reservation was written"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wt, gitDir := worktree(t)
+			at := filepath.Join(wt, filepath.FromSlash(c.rel))
+			if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			settled(t, wt, gitDir)
+			p := probe(ProbeOptions{Processes: cwds(), Now: time.Now})
+			frees(t, p.Judge(Worktree{Path: wt, Changed: none}))
+			write(t, at, localtier.GeneratedSetMagic+"\x00")
+			l := p.Judge(Worktree{Path: wt, Changed: none})
+			holdsBy(t, l, KindRecentWrite, Hint)
+			if !strings.HasPrefix(l.Reason, c.reason) {
+				t.Fatalf("reason = %q; want it to start %q", l.Reason, c.reason)
+			}
+		})
+	}
 }
 
 func TestAProofOutranksTheHint(t *testing.T) {
