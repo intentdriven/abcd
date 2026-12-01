@@ -208,9 +208,14 @@ when the host's own prompt showed), `reason` on a refusal (`away` or
 `unattended`), and `command`, through the repository's redactor, the one the
 store-before-commit records use, and cut to its first 2,000 characters, with
 `truncated` set when cut. The file is created 0600, only in a local tier that
-is a plain directory already there, and each line lands in one append. Writing
-it never changes the hook's answer: it is written after the answer, and a
-failure is one line on stderr.
+is a plain directory already there, and each line lands in one append. A
+record past 1 MiB is cut back to its newest lines and rewritten whole through
+one rename. The redaction and the write share a budget of two seconds, so the
+person's prompt never waits on them: a redactor still running when it ends,
+the repository's augmenter included, is told to stop, the command is recorded
+by its length alone, and one line on stderr says so. Writing it never changes
+the hook's answer: it is written after the answer, and a failure is one line
+on stderr.
 
 ## The merge rule
 

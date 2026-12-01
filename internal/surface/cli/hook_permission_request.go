@@ -22,6 +22,7 @@ package cli
 // person is away: the away mode still refuses the prompt.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -141,20 +142,37 @@ func recordPrompt(cwd, prefix string, p autonomy.Prompt, stderr io.Writer) {
 	}
 }
 
+// permissionRecordBudget bounds the record of a shell prompt, its redaction
+// and its write, so the person's approval prompt never waits on it. A
+// variable so a test can shorten it.
+var permissionRecordBudget = 2 * time.Second
+
 // recordShellPrompt appends the shell prompt in, with the decision the hook
 // gave it, to the record of every shell prompt in the checkout at root
-// (autonomy.RecordPermissionPrompt). It is called once the decision is
-// written, and fails open: a checkout with no local tier records nothing and
-// says nothing, and any other failure is named in one line on stderr and
+// (autonomy.RecordPermissionPrompt), within permissionRecordBudget. It is
+// called once the decision is written, and fails open: a checkout with no
+// local tier records nothing and says nothing, a redactor that does not
+// finish in time leaves the command recorded by its length and one line on
+// stderr saying so, and any other failure is named in one line on stderr and
 // changes nothing the hook answered.
 func recordShellPrompt(root string, in hookInput, decision, reason string, stderr io.Writer) {
-	err := autonomy.RecordPermissionPrompt(root, autonomy.PermissionPrompt{
+	ctx, cancel := context.WithTimeout(context.Background(), permissionRecordBudget)
+	defer cancel()
+	err := autonomy.RecordPermissionPrompt(ctx, root, autonomy.PermissionPrompt{
 		Session: in.SessionID, AgentType: in.AgentType, Decision: decision, Reason: reason,
 		Command: commandOf(in.ToolInput),
 	}, time.Now())
-	if err != nil && !errors.Is(err, autonomy.ErrNoLocalTier) {
-		fmt.Fprintf(stderr, "abcd permission: the prompt was not recorded in %s (%s)\n",
-			autonomy.PermissionPromptsRelPath, termsafe.Sanitize(scrubPaths(err)))
+	rel := autonomy.PermissionPromptsRelPath
+	switch {
+	case err == nil, errors.Is(err, autonomy.ErrNoLocalTier):
+	case errors.Is(err, autonomy.ErrRedactionBudget):
+		fmt.Fprintf(stderr, "abcd permission: the redactor did not finish within %s, so the command was recorded in %s by its length alone\n",
+			permissionRecordBudget, rel)
+	case errors.Is(err, autonomy.ErrPromptsNotCut):
+		fmt.Fprintf(stderr, "abcd permission: the prompt was recorded in %s, but the record was not cut back to its newest lines (%s)\n",
+			rel, termsafe.Sanitize(scrubPaths(err)))
+	default:
+		fmt.Fprintf(stderr, "abcd permission: the prompt was not recorded in %s (%s)\n", rel, termsafe.Sanitize(scrubPaths(err)))
 	}
 }
 

@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -37,6 +38,15 @@ type Augmenter interface {
 	Scan(text, file string) []Finding
 }
 
+// ContextAugmenter is an Augmenter whose run can be told to stop: ScanContext
+// is Scan bound to ctx. A run still going when ctx ends returns then with what
+// it has, and keeps the failure for Available, as a failed Scan does. A
+// scanner built WithRunContext calls it in place of Scan.
+type ContextAugmenter interface {
+	Augmenter
+	ScanContext(ctx context.Context, text, file string) []Finding
+}
+
 // ErrAugmenterNotFound is the sentinel an augmenter's Available error matches
 // when the repository configured it but its tool is not installed. It is one
 // state with one consequence per consumer: launch fails closed on it (an
@@ -54,6 +64,15 @@ func WithAugmenter(a Augmenter) Option {
 		s.aug = a
 		s.augExplicit = true
 	}
+}
+
+// WithRunContext binds every augmenter run of the scanner being built to ctx,
+// for a caller with a deadline of its own: an augmenter that can be told to
+// stop (ContextAugmenter) is stopped when ctx ends, and a run still going then
+// degrades the scanner, so a short list is never read as the whole one. The
+// identity probe is bound by NewContext's own ctx, not by this one.
+func WithRunContext(ctx context.Context) Option {
+	return func(s *Scanner) { s.runCtx = ctx }
 }
 
 // augmenterFactory builds the default augmenter for a repository root, or nil
@@ -171,7 +190,16 @@ func (s *Scanner) augment(text, file string) []Finding {
 	if s.aug == nil || s.augDegraded() != "" {
 		return nil
 	}
-	raw := s.aug.Scan(text, file)
+	var raw []Finding
+	if ca, ok := s.aug.(ContextAugmenter); ok && s.runCtx != nil {
+		raw = ca.ScanContext(s.runCtx, text, file)
+	} else {
+		raw = s.aug.Scan(text, file)
+	}
+	if s.runCtx != nil && s.runCtx.Err() != nil {
+		s.augFail("the augmenter's run was stopped before it finished")
+		return nil
+	}
 	if err := s.aug.Available(); err != nil {
 		s.augFail(augReason(err))
 		return nil

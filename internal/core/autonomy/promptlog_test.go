@@ -2,6 +2,7 @@ package autonomy
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -49,11 +50,11 @@ func readPermissionPrompts(t *testing.T, root string) []PermissionPrompt {
 func TestPermissionPromptRecordAppendsOneLineEach(t *testing.T) {
 	root, _ := managedCopy(t)
 	at := time.Date(2026, 12, 1, 9, 13, 7, 500, time.FixedZone("x", 3600))
-	if err := RecordPermissionPrompt(root, PermissionPrompt{Session: "s-1", AgentType: "general-purpose",
+	if err := RecordPermissionPrompt(context.Background(), root, PermissionPrompt{Session: "s-1", AgentType: "general-purpose",
 		Decision: PermissionDecisionNone, Command: "args=(${=cmd})\necho done"}, at); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordPermissionPrompt(root, PermissionPrompt{Session: "s-2", Decision: PermissionDecisionDeny,
+	if err := RecordPermissionPrompt(context.Background(), root, PermissionPrompt{Session: "s-2", Decision: PermissionDecisionDeny,
 		Reason: PromptReasonAway, Command: "git status"}, at.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +86,7 @@ func TestPermissionPromptRecordAppendsOneLineEach(t *testing.T) {
 func TestPermissionPromptRecordRedactsTheCommand(t *testing.T) {
 	root, _ := managedCopy(t)
 	ghToken := "ghp_" + strings.Repeat("A1", 18)
-	if err := RecordPermissionPrompt(root, PermissionPrompt{Decision: PermissionDecisionNone,
+	if err := RecordPermissionPrompt(context.Background(), root, PermissionPrompt{Decision: PermissionDecisionNone,
 		Command: "git clone https://" + ghToken + "@github.com/o/r.git"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestPermissionPromptRecordRedactsTheCommand(t *testing.T) {
 func TestPermissionPromptRecordTruncatesTheCommand(t *testing.T) {
 	root, _ := managedCopy(t)
 	long := "echo " + strings.Repeat("é", 3000)
-	if err := RecordPermissionPrompt(root, PermissionPrompt{Decision: PermissionDecisionNone, Command: long}, time.Now()); err != nil {
+	if err := RecordPermissionPrompt(context.Background(), root, PermissionPrompt{Decision: PermissionDecisionNone, Command: long}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	p := readPermissionPrompts(t, root)[0]
@@ -115,7 +116,7 @@ func TestPermissionPromptRecordTruncatesTheCommand(t *testing.T) {
 		t.Errorf("command of %d characters, truncated %v; want the first %d whole characters, marked", n, p.Truncated, MaxPermissionPromptCommand)
 	}
 	short := strings.Repeat("x", MaxPermissionPromptCommand)
-	if err := RecordPermissionPrompt(root, PermissionPrompt{Decision: PermissionDecisionNone, Command: short}, time.Now()); err != nil {
+	if err := RecordPermissionPrompt(context.Background(), root, PermissionPrompt{Decision: PermissionDecisionNone, Command: short}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if p := readPermissionPrompts(t, root)[1]; p.Command != short || p.Truncated {
@@ -129,7 +130,7 @@ func TestPermissionPromptRecordTruncatesTheCommand(t *testing.T) {
 func TestPermissionPromptRecordNeedsAPlainLocalTier(t *testing.T) {
 	p := PermissionPrompt{Decision: PermissionDecisionNone, Command: "ls"}
 	bare := t.TempDir()
-	if err := RecordPermissionPrompt(bare, p, time.Now()); !errors.Is(err, ErrNoLocalTier) {
+	if err := RecordPermissionPrompt(context.Background(), bare, p, time.Now()); !errors.Is(err, ErrNoLocalTier) {
 		t.Errorf("no tier = %v, want ErrNoLocalTier", err)
 	}
 	if _, err := os.Lstat(filepath.Join(bare, ".abcd")); !errors.Is(err, os.ErrNotExist) {
@@ -144,7 +145,7 @@ func TestPermissionPromptRecordNeedsAPlainLocalTier(t *testing.T) {
 	if err := os.Symlink(elsewhere, filepath.Join(linked, ".abcd", ".work.local")); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordPermissionPrompt(linked, p, time.Now()); !errors.Is(err, ErrNoLocalTier) {
+	if err := RecordPermissionPrompt(context.Background(), linked, p, time.Now()); !errors.Is(err, ErrNoLocalTier) {
 		t.Errorf("a linked tier = %v, want ErrNoLocalTier", err)
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
@@ -159,7 +160,7 @@ func TestPermissionPromptRecordNeedsAPlainLocalTier(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(root, filepath.FromSlash(PermissionPromptsRelPath))); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordPermissionPrompt(root, p, time.Now()); err == nil {
+	if err := RecordPermissionPrompt(context.Background(), root, p, time.Now()); err == nil {
 		t.Error("a record that is a link was written through")
 	}
 	if raw, _ := os.ReadFile(target); len(raw) != 0 {
@@ -177,11 +178,11 @@ func TestPermissionPromptRecordRefusesAnUnknownDecision(t *testing.T) {
 		{Decision: "", Command: "ls"},
 		{Decision: PermissionDecisionDeny, Reason: "bored", Command: "ls"},
 	} {
-		if err := RecordPermissionPrompt(root, p, time.Now()); !errors.Is(err, ErrPromptField) {
+		if err := RecordPermissionPrompt(context.Background(), root, p, time.Now()); !errors.Is(err, ErrPromptField) {
 			t.Errorf("RecordPermissionPrompt(%+v) = %v, want ErrPromptField", p, err)
 		}
 	}
-	if err := RecordPermissionPrompt(root, PermissionPrompt{Session: "../../etc", AgentType: "a\x1b[31mb\nc",
+	if err := RecordPermissionPrompt(context.Background(), root, PermissionPrompt{Session: "../../etc", AgentType: "a\x1b[31mb\nc",
 		Decision: PermissionDecisionNone, Command: "ls"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}

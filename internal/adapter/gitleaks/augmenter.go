@@ -67,10 +67,17 @@ func (g *Augmenter) Available() error {
 // Scan runs gitleaks over text and returns its findings located in text. A
 // failure returns nothing and is kept for Available to report.
 func (g *Augmenter) Scan(text, file string) []scanner.Finding {
+	return g.ScanContext(context.Background(), text, file)
+}
+
+// ScanContext is Scan bound to ctx (scanner.ContextAugmenter): the gitleaks
+// process is killed when ctx ends, and the run, failed so, is kept for
+// Available to report as any failed run is.
+func (g *Augmenter) ScanContext(ctx context.Context, text, file string) []scanner.Finding {
 	if g.Available() != nil {
 		return nil
 	}
-	fs, err := g.adapter.Augment(context.Background(), g.repoRoot, g.cfg, text, file)
+	fs, err := g.adapter.Augment(ctx, g.repoRoot, g.cfg, text, file)
 	if err != nil {
 		g.mu.Lock()
 		if g.err == nil {
