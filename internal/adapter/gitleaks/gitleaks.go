@@ -74,10 +74,10 @@ const binaryName = "gitleaks"
 // across the capture — the same concern that guards the native config read).
 const runTimeout = 30 * time.Second
 
-// runWaitDelay bounds how long a run's Wait goes on once its context has
-// ended (exec.Cmd.WaitDelay), so a child process that keeps the run's
-// descriptors open cannot hold it, and the run returns and removes its
-// scratch directory soon after it is told to stop.
+// runWaitDelay is a run's exec.Cmd.WaitDelay, a guard for any pipe a later
+// change gives the run, whose copying could otherwise hold Wait after the
+// process has gone. The run has no pipes now: what stops it when its context
+// ends is the kill that ends its process.
 const runWaitDelay = 250 * time.Millisecond
 
 // ErrConfiguredNotFound is returned when the repo opted in but no gitleaks

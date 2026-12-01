@@ -2,6 +2,10 @@ package gitleaks
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,5 +53,33 @@ func TestAugmenterScanContextStopsTheRun(t *testing.T) {
 	}
 	if err := aug.Available(); err == nil {
 		t.Error("a stopped run left the augmenter available")
+	}
+}
+
+// TestExecRunnerStartsNothingOnceItsContextHasEnded: a run whose context has
+// already ended returns the context's error before it makes its scratch
+// directory or writes the text anywhere, so nothing it would have made is
+// left for the process's exit to strand.
+func TestExecRunnerStartsNothingOnceItsContextHasEnded(t *testing.T) {
+	bin := writeStub(t, `exit 0`)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, tmp := range map[string]string{
+		"a temp directory there":    t.TempDir(),
+		"no temp directory to make": filepath.Join(t.TempDir(), "absent"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TMPDIR", tmp)
+			_, err := execRunner{}.Run(ctx, bin, "a command to scan")
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("err = %v, want the context's error", err)
+			}
+			entries, _ := os.ReadDir(tmp)
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), "abcd-gitleaks-") {
+					t.Errorf("the run left %s in TMPDIR", e.Name())
+				}
+			}
+		})
 	}
 }

@@ -68,3 +68,39 @@ func TestNoRunContextLeavesTheAugmenterUnbound(t *testing.T) {
 		t.Errorf("a finished run degraded the scanner: %s", why)
 	}
 }
+
+// countingAug is an augmenter that can be told to stop and counts its runs.
+type countingAug struct{ runs int }
+
+func (a *countingAug) Available() error { return nil }
+
+func (a *countingAug) Scan(text, file string) []Finding {
+	a.runs++
+	return nil
+}
+
+func (a *countingAug) ScanContext(ctx context.Context, text, file string) []Finding {
+	a.runs++
+	return nil
+}
+
+// TestSpentRunContextStartsNoAugmenterRun: a scanner whose run context has
+// already ended never starts its augmenter, and is degraded, so a caller
+// that fails closed on a degraded scanner describes the text rather than
+// quoting it.
+func TestSpentRunContextStartsNoAugmenterRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	a := &countingAug{}
+	sc, err := New(t.TempDir(), WithAugmenter(a), WithRunContext(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	sc.ScanText("alpha", "doc.md")
+	if a.runs != 0 {
+		t.Errorf("the augmenter ran %d time(s) after its run context had ended", a.runs)
+	}
+	if bad, _ := sc.Unavailable(); !bad {
+		t.Error("a scanner whose run context had ended is trusted")
+	}
+}

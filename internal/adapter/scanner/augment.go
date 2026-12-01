@@ -190,6 +190,11 @@ func (s *Scanner) augment(text, file string) []Finding {
 	if s.aug == nil || s.augDegraded() != "" {
 		return nil
 	}
+	if s.runCtx != nil && s.runCtx.Err() != nil {
+		// The run's time is spent before it starts: it is not started.
+		s.augFail("the augmenter's time ran out before it was run")
+		return nil
+	}
 	var raw []Finding
 	if ca, ok := s.aug.(ContextAugmenter); ok && s.runCtx != nil {
 		raw = ca.ScanContext(s.runCtx, text, file)

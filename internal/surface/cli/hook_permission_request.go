@@ -142,9 +142,11 @@ func recordPrompt(cwd, prefix string, p autonomy.Prompt, stderr io.Writer) {
 	}
 }
 
-// permissionRecordBudget bounds the record of a shell prompt, its redaction
-// and its write, so the person's approval prompt never waits on it. A
-// variable so a test can shorten it.
+// permissionRecordBudget bounds the redaction of a shell prompt's command, so
+// the person's approval prompt never waits on it. The append and the cut run
+// after it, outside it: one write, and a cut bounded by the bytes it reads
+// and rewrites (autonomy.RecordPermissionPrompt). A variable so a test can
+// shorten it.
 var permissionRecordBudget = 2 * time.Second
 
 // recordShellPrompt appends the shell prompt in, with the decision the hook

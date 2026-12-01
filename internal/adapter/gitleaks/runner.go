@@ -24,6 +24,11 @@ type execRunner struct{}
 // from a file rather than stdout so banner/log noise cannot corrupt the JSON,
 // and it is read through the guarded, capped primitive (maxReportBytes).
 func (execRunner) Run(ctx context.Context, binPath, text string) ([]byte, error) {
+	// A run whose context has already ended makes nothing: no directory,
+	// and no copy of the text.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	dir, err := os.MkdirTemp("", "abcd-gitleaks-")
 	if err != nil {
 		return nil, fmt.Errorf("temp dir: %w", err)
