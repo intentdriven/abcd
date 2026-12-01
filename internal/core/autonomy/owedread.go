@@ -814,7 +814,8 @@ func (r *owedReader) prLinks(p pullRequest, id string, headOwn bool) bool {
 }
 
 // findOwn names the session's own branches (dcn-2610180936568358,
-// dcn-2610181003463367): the reflog's and the recorded ones while live, the
+// dcn-2610181003463367): the reflog's, the recorded ones and the ones checked
+// out in store worktrees this copy's sessions made (madeHere) while live, the
 // live runs' lanes, and the heads of the person's open pull requests linked
 // to a live reservation under this copy's key; never the default branch, nor
 // a branch whose open pull request another person authored.
@@ -845,7 +846,12 @@ func (r *owedReader) findOwn() {
 	}
 	r.elsewhere = r.checkedOutElsewhere()
 	elsewhere := r.elsewhere
-	candidates := append(reflog, recorded...)
+	made := r.madeHere(isRecorded)
+	inMade := map[string]bool{}
+	for _, n := range made {
+		inMade[n] = true
+	}
+	candidates := append(append(reflog, recorded...), made...)
 	for i, name := range candidates {
 		b, ok := r.branches[name]
 		if !ok || r.own[name] {
@@ -855,8 +861,9 @@ func (r *owedReader) findOwn() {
 		// has checked out now, is that worktree's: sibling copies on one
 		// machine share the author email, so the email cannot tell. One
 		// this copy's sessions recorded creating, or a worktree they made
-		// for it, is still this copy's.
-		if elsewhere[name] != "" && !isRecorded[name] && !linked[name] {
+		// for it, is still this copy's, and so is whatever branch is
+		// checked out now in a store worktree they made (madeHere).
+		if elsewhere[name] != "" && !isRecorded[name] && !linked[name] && !inMade[name] {
 			continue
 		}
 		if r.expired() {

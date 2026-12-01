@@ -561,7 +561,13 @@ not exist, and the away mode's reading ignores it.
 The hook reads only git command lines, so a branch the worktree store's add
 verb makes or checks out never reaches it. That verb records its branch itself
 once the worktree stands, in the same list under the session copy's key, with
-the host session its environment names (iss-2611211734561033).
+the host session its environment names (iss-2611211734561033). A store
+worktree added on a branch the list holds stays the copy's after a new branch
+is cut inside it (iss-2612011425290581). The store's start record names the
+branch the worktree was added on, so the branch checked out there now is read
+as the copy's whatever its name, with no session recorded for it. A branch
+that merged the newer one is then read as stacked on it, not on the branch it
+was cut from.
 
 The away mode's reading treats each record as evidence of whose a branch is.
 A branch recorded with the stopping session as its creator stays that

@@ -208,7 +208,10 @@
 // the arming stays owed.
 //
 // A branch is the session's own when this copy's HEAD reflog has checked it
-// out or the copy's created-branch list holds it, either only while it holds
+// out, the copy's created-branch list holds it, or it is checked out now in a
+// worktree of the machine-scoped store whose start record names a branch that
+// list holds (a branch cut inside a worktree this copy's sessions made,
+// iss-2612011425290581), each only while it holds
 // a commit of this checkout's author email made within StaleWindow (14 days)
 // or a live reservation under this copy's key links it; when it is a lane of
 // an unfinished run in this copy's local tier whose reservation is live under
