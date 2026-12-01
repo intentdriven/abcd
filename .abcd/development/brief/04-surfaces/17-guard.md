@@ -954,7 +954,8 @@ its text:
 - removing, moving or recursively changing a path that is, or may be, the root,
   a top-level directory, the home directory or one of its direct children, the
   working tree or a directory above it, or another checkout of the repository;
-  a find that deletes from home or above; an rsync that deletes into such a
+  a find or bfs that deletes from home or above, read as the guard reads a
+  deleting find; an rsync that deletes into such a
   directory;
 - a call that asks to run outside the host's sandbox.
 
@@ -1104,7 +1105,12 @@ whose targets the guard cannot read. The refusal names the check that failed
 and what settles it, and the `SHELL` listing carries the same words as one rule
 beside the entries'.
 
-A recursive `rm` of tracked paths, or a `find` whose `-exec` runs one, gets the
+A recursive `rm` of tracked paths (by any path, or as zsh's `=rm`), a `find` whose
+`-exec` runs one, or a `find` that deletes what it finds (`-delete`, bfs's `-rm`, each only as
+the find's own primary outside every clause, a clause ending at the earliest
+word any of the finds ends it at (an `-ok` read both to `;` and to the `{} +`
+where BSD find ends it), the find or bfs by any path or as
+zsh's `=find`, its starting points proven as an `-exec rm -rf {} +` would have them), gets the
 same proof under its own refusal (iss-2611281623098395), and asks nothing of a
 remote: each tree it removes is safe when nothing stands there, when it is in no
 checkout, or when it holds nothing git tracks (build output, the scratch and
@@ -1114,25 +1120,34 @@ is told not to look at (skip-worktree or assume-unchanged). A tree in git's own
 store is never safe, nor is one holding a working tree of the repository the
 command runs in or of the one the tree is in, or a checked-out working tree of
 another repository git records in it (a submodule or an embedded repository).
-An operand is proven as the path it names, a `..` taken from where a symbolic
+An operand is proven as the path it names, one ending in a slash as where a
+symbolic link at its end leads, a pattern's match with more of the path after
+it followed as the walk goes through each link (a later pattern the walk
+passes through refused) (refused, as `-H` is, after an `ln` on the same
+line, where a delete along a path `ln` names, one not there yet, or one
+holding a pattern is refused too), a `..` taken from where a symbolic
 link before it leads and its case as the filesystem folds it, and a glob or a
 word a variable ends as every entry it can match there, each bracket expression
-any one character. Options a variable prints may recurse; an rm behind a
-program the reading does not take for a wrapper is read all the same; a find
+any one character. Options a variable prints may recurse; an rm or a find
+behind a program the reading does not take for a wrapper is read all the same; a find
 holding a recursive rm is read as an allowlist, each word placed by a table of
 GNU's, BSD's and bfs's leading options, primaries with the values each takes,
 operators, starting points (every bare word outside a clause, wherever it
 stands, and a `,` before the expression) and clause words, each clause ending the strictest way the three end it,
 and every clause, the wrappers each runs rm under and the strings each hands on
-are read. A line
+are read, for a recursive rm or a find that deletes. A line
 whose trees the reading cannot fix is refused: xargs supplying the operands or
 feeding a find, a find reading its starting points from a file or given a value
-glued after its leading `f`, a word a find's table does not place where the
-find holds a clause, a clause word the finds end the clause at differently or
-one no line fixes or an unquoted pattern that a later clause or rm follows, an empty word as a path, an
+glued after its leading `f`, a find that follows symbolic links (`-L`,
+`-follow`, or `-H` over a starting point that is a link), a word a find's table does not place, a globbed
+value of a primary, a clause word the finds end the clause at differently, a
+clause word no line fixes or a clause pattern (an
+unquoted `*`, `?` or closed bracket expression, or zsh's or extglob's pattern
+characters) in a find that runs a recursive rm in any clause or deletes what it
+finds, or with a recursive rm, `-delete` or `-rm` after it in the clause, an empty word as a path, an
 `-exec` rm operand other than `{}` or an rm a clause runs under xargs, a clause
-program no line fixes given a recursive option, a clause holding a recursive rm
-that nothing ends or running another find's `-exec`, an option rm's or find's
+program no line fixes given a recursive option, a clause nothing ends in a find
+that runs a recursive rm, a clause running another find that has a clause or deletes what it finds, an option rm's or find's
 reading does not know, another account's home, a pattern that steps out of a
 match with `..`, a word that may be a pattern beyond `*`, `?` and brackets, a
 find whose `-exec` hands a recursive rm on in a string (a shell's `-c`, whichever
@@ -1196,7 +1211,9 @@ holding a case command, or more of them where the program name could be than
 the guard follows, is refused rather than left unread. A parameter expansion
 (`$VAR`, `$1`, `$@`, `${VAR:-git}`) prints a value the line does not hold, so it
 is an unknown word by the same rule: `--$VAR` is every flag it could become, and
-`$GIT` as the program is any program its known text allows. A `${…}` ends at its
+`$GIT` as the program is any program its known text allows. A program name
+with a leading `=` names the program after it, as zsh expands `=name` to that
+program's path. A `${…}` ends at its
 own `}`, where a nested `"` opens a string of its own, and a substitution in its
 text runs and is read. A variable that is the whole word is read as an operand,
 as a wholly-substituted word is (`git push origin "$branch"`), and a string

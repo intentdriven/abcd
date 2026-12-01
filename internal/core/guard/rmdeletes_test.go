@@ -303,7 +303,7 @@ func TestGuardReadsWhatARecursiveDeleteRunsUnder(t *testing.T) {
 	cases := map[string][]DeleteTarget{
 		"find -E " + abs + " -name x -exec rm -rf {} +": {in("internal")},
 		"find -s -x internal -exec rm -rf {} +":         {in("internal")},
-		"find -H -O2 internal -exec rm -rf {} +":        {in("internal")},
+		"find -P -O2 internal -exec rm -rf {} +":        {in("internal")},
 		"find -D tree internal -exec rm -rf {} +":       {in("internal")},
 		"find -f internal -name x -exec rm -rf {} +":    {in("internal")},
 		"find internal -exec sudo rm -rf {} +":          {in("internal")},
@@ -531,7 +531,7 @@ func TestGuardPlacesEveryWordOfAFind(t *testing.T) {
 		"find -Sdfs " + other + " -exec rm -rf {} +":                                  ot,
 		"find -S dfs " + other + " -exec rm -rf {} +":                                 ot,
 		`find . \( -name a -o -name b \) -exec rm -rf {} +`:                           treeAt(dir, dir),
-		"find -L internal -name x -exec rm -rf {} +":                                  in,
+		"find -P internal -name x -exec rm -rf {} +":                                  in,
 		"find internal -type d -name node_modules -prune -exec rm -rf {} +":           in,
 		"find internal -mindepth 1 -maxdepth 1 -newermt 2020-01-01 -exec rm -rf {} +": in,
 		"find internal ! -path '*/.git/*' -size +1M -perm -644 -exec rm -rf {} +":     in,
@@ -566,7 +566,6 @@ func TestGuardPlacesEveryWordOfAFind(t *testing.T) {
 		"printf '%s\\n' " + other + ` | find internal -maxdepth 0 -exec xargs rm -rf \;`: "xargs",
 		"find ')' " + other + " -exec rm -rf {} +":                                       ")",
 		"find a ')' " + other + " -exec rm -rf {} +":                                     ")",
-		`find . -bogus -exec echo {} \;`:                                                 "-bogus",
 		"find internal -bogus -exec rm -rf {} +":                                         "-bogus",
 		"find internal -O -exec rm -rf {} +":                                             "-O",
 		"find internal -j -exec rm -rf {} +":                                             "-j",
@@ -604,8 +603,8 @@ func TestGuardPlacesEveryWordOfAFind(t *testing.T) {
 // TestGuardPlacesAFindsLeadingAndOptionalWords pins the rest of the table:
 // BSD's -d stays a leading option, so a primary opening with f after it is
 // refused as -f with a starting point glued on; a word the table does not
-// place refuses any find with a clause; a word no line fixes inside a clause
-// that a later clause or rm follows may end the clause and is refused; a `,`
+// place refuses a find that runs a recursive rm; a word no line fixes inside
+// a clause, which may end the clause, is refused in such a find; a `,`
 // before the expression is a starting point; bfs's -since family, -capable,
 // -rm and -noerror are placed; and -depth and -exit take a number after them
 // as their value.
@@ -645,6 +644,8 @@ func TestGuardPlacesAFindsLeadingAndOptionalWords(t *testing.T) {
 		"find -d -flags " + other + " -exec rm -rf {} +":                       "-flags",
 		"find -E -d -flags " + other + " -exec rm -rf {} +":                    "-flags",
 		`find internal -bogus 2000-01-01 -exec $RM -rf {} +`:                   "-bogus",
+		`find internal -bogus -exec $RM --recursive {} +`:                      "-bogus",
+		`find internal -bogus -exec $RM -R {} +`:                               "-bogus",
 		`find internal -bogus -exec env -S "$C" \;`:                            "-bogus",
 		`find internal -exec echo $S -exec rm -rf ` + other + ` \;`:            "no line fixes",
 		`find internal -exec echo {} $P -exec rm -rf ` + other + ` {} +`:       "no line fixes",
@@ -682,7 +683,7 @@ func TestGuardPlacesAFindsLeadingAndOptionalWords(t *testing.T) {
 // bfs's -d takes no value, so a number after it is a starting point; -exit
 // takes a status of nine digits at most, a longer number being a starting
 // point; and an unquoted pattern in a clause, which may match a file named `;`
-// and end the clause there, is refused when a later clause or rm follows.
+// and end the clause there, is refused in a find that runs a recursive rm.
 func TestGuardReadsAFindsNumbersAndClausePatternsAsBfsDoes(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
@@ -738,6 +739,488 @@ func TestGuardReadsAFindsNumbersAndClausePatternsAsBfsDoes(t *testing.T) {
 		}
 		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
 			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+}
+
+// TestGuardRefusesAClausePatternBesideARecursiveRm pins what a pattern in a
+// find's clause is, and when it refuses: a globbed word with `*`, `?` or a
+// closed bracket expression, or a word with zsh's or extglob's pattern
+// characters, refuses wherever the find's recursive rm stands, before the
+// pattern or after it; a lone `[` or `]` (test's brackets) is no pattern.
+func TestGuardRefusesAClausePatternBesideARecursiveRm(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	in := treeAt(dir, filepath.Join(dir, "internal"))
+	for line, says := range map[string]string{
+		`find internal -exec rm -rf {} + -exec echo ? ` + other + ` \;`:    "pattern",
+		`find internal -exec echo ^x -exec rm -rf {} +`:                    "pattern",
+		`find internal -exec rm -rf {} + -exec echo [\;] ` + other + ` \;`: "pattern",
+		// The shell this reading follows ends the find at `(`; zsh reads
+		// (\;|x) as a pattern. The clause nothing ends refuses it.
+		`find internal -exec rm -rf {} + -exec echo (\;|x) ` + other + ` \;`: "to end it",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+	for _, line := range []string{
+		`find . -exec grep -E 'a|b' {} \; -exec echo {} \;`,
+		`find . -name '*.go' -exec sh -c 'wc -l "$1" | cat' _ {} \; -exec echo {} \;`,
+		`find . -exec rm -f {} + -exec ls * \;`,
+		`find . -exec echo ? \; -exec echo {} \;`,
+		`find . -exec echo rm * \;`,
+		`find . -exec echo "$x" \; -exec echo {} \;`,
+		`find . -bogus -exec echo {} \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+	for _, line := range []string{
+		`find internal -exec [ -f {} ] \; -exec rm -rf {} +`,
+		`find internal -exec rm -rf {} + -exec echo '?' \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+			continue
+		}
+		if !reflect.DeepEqual(p.asked, []DeleteTarget{in}) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, in)
+		}
+	}
+}
+
+// TestGuardReadsWhatAFindsWordsMayBecome pins the find reading against words
+// the shell or find may turn into more: an -ok or -okdir clause ends at `;`
+// alone, so options after `{} +` are its rm's; a word no line fixes or a
+// pattern in a clause is refused when an rm that recurses, or a string holding
+// one, follows it; a globbed value of a primary may expand into more starting
+// points; -delete and bfs's -rm delete the find's starting points as an
+// -exec rm -rf {} + does; and zsh's =rm is rm.
+func TestGuardReadsWhatAFindsWordsMayBecome(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := treeAt(dir, filepath.Join(dir, "internal"))
+	for line, says := range map[string]string{
+		`yes | find internal -ok rm {} + -rf \;`:                          "+",
+		`yes | find internal -okdir rm {} + -rf \;`:                       "+",
+		`find internal -exec echo ? -?xec rm -rf {} +`:                    "pattern",
+		`find internal -exec echo $(printf '%s\n' ';' -exec) rm -rf {} +`: "no line fixes",
+		`find internal -exec echo $X sh -c 'rm -rf x' \;`:                 "no line fixes",
+		`find internal -name *.go -exec rm -rf {} +`:                      "*.go",
+		`find internal -path internal/* -delete`:                          "internal/*",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+	for line, want := range map[string][]DeleteTarget{
+		`find internal -name '*.go' -exec rm -rf {} +`: {in},
+		`find internal -name '*.orig' -delete`:         {in},
+		`find internal -delete`:                        {in},
+		`find -name '*.orig' -delete`:                  {treeAt(dir, dir)},
+		`find internal -rm`:                            {in},
+		`=rm -rf internal`:                             {in},
+		`find internal -exec =rm -rf {} +`:             {in},
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID {
+			t.Errorf("%q: refused: %s", line, d.Message)
+			continue
+		}
+		if !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+	}
+	for _, line := range []string{
+		`find . -exec grep -E 'a|b' {} \; -exec echo {} \;`,
+		`find . -exec echo rm * \;`,
+		`find . -exec echo ? \; -exec echo {} \;`,
+		`find . -exec echo $x rm -f \;`,
+		`find . -name *.go -exec echo {} \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+}
+
+// TestGuardReadsAFindAClauseOrStringRuns pins a find that another command
+// runs: a find a clause runs, a find in a string, and a find a word that may
+// end a clause leaves to run, each deleting with -delete or -rm as with rm -rf, are
+// refused; a find behind a program the walk does not step through is read as
+// a find, and its trees proven; and
+// -delete or -rm as a clause's argument, which deletes nothing unless a word
+// before it in the clause may end the clause.
+func TestGuardReadsAFindAClauseOrStringRuns(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for line, says := range map[string]string{
+		`find internal -exec find {} -delete \;`:                       "another find",
+		`find internal -exec bfs {} -delete \;`:                        "another find",
+		`find internal -exec sh -c 'bfs "$1" -rm' _ {} \;`:             "string",
+		`find internal -exec find {} -rm \;`:                           "another find",
+		`find internal -exec find {} -exec rm -rf {} + \;`:             "another find",
+		`find internal -exec sh -c 'find "$1" -delete' _ {} \;`:        "string",
+		`find internal -exec echo $X find . -delete \;`:                "no line fixes",
+		`sh -c 'find internal -exec sh -c "find \$1 -delete" _ {} \;'`: "string",
+		`find internal -exec echo ? -delete \;`:                        "pattern",
+		`caffeinate find internal -delete`:                             "caffeinate",
+		`caffeinate /usr/bin/find internal -exec rm -rf {} +`:          "caffeinate",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+			continue
+		}
+		if !strings.Contains(d.Message, says) {
+			t.Errorf("%q: the refusal does not name %q: %s", line, says, d.Message)
+		}
+	}
+	for _, line := range []string{
+		`find internal -exec echo -delete \; -exec echo $X \;`,
+		`find internal -exec grep -l -- -rm {} + -exec echo ? \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+			t.Errorf("%q: judged as a recursive delete (asked %+v): %s", line, p.asked, d.Message)
+		}
+	}
+	for _, line := range []string{
+		"caffeinate find " + filepath.Join(dir, "internal") + " -delete",
+		`=find internal -delete`,
+		`bfs internal -rm`,
+		"caffeinate /usr/bin/find " + filepath.Join(dir, "internal") + " -exec rm -rf {} +",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		if _, err := deleteRegistry(t, dir, p).Check(line); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "internal"))}; !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, want)
+		}
+	}
+}
+
+// TestGuardRefusesADeletingFindThatFollowsLinks pins a find that follows
+// symbolic links (-L or -follow, alone or in a cluster, or -H where a
+// starting point is a link): its walk may leave the trees it starts in, so
+// one that runs a recursive rm or deletes what it finds is refused; -P, the
+// default, and -H over a starting point that is no link are proven as
+// before, and a find that deletes nothing is not judged.
+func TestGuardRefusesADeletingFindThatFollowsLinks(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("internal", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`find -H link -delete`,
+		`find -sH internal link -exec rm -rf {} +`,
+		`find -L internal -exec rm -rf {} +`,
+		`find internal -follow -exec rm -rf {} +`,
+		`find -L internal -delete`,
+		`find -xL internal -delete`,
+		`find -L -P internal -delete`,
+		`bfs -L internal -rm`,
+		`find internal -exec sh -c 'find -L "$1" -delete' _ {} \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+		}
+	}
+	for line, want := range map[string][]DeleteTarget{
+		`find -P internal -delete`:        {treeAt(dir, filepath.Join(dir, "internal"))},
+		`find -H internal -delete`:        {treeAt(dir, filepath.Join(dir, "internal"))},
+		`find -L internal -name x -print`: nil,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.EntryID == treeDeleteEntryID || !reflect.DeepEqual(p.asked, want) {
+			t.Errorf("%q: asked %+v, want %+v: %s", line, p.asked, want, d.Message)
+		}
+	}
+}
+
+// TestGuardEndsAFindsClauseWhereAnyFindEndsIt pins the clause end the reading
+// counts a find's own words from: the earliest word any of the finds ends the
+// clause at, BSD's `;x` and a `+x` straight after {} among them, so a
+// -delete after one is the find's own.
+func TestGuardEndsAFindsClauseWhereAnyFindEndsIt(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`command find internal -exec echo {} \;x -delete`,
+		`command find internal -exec echo {} +x -delete`,
+		`find internal -exec echo {} \;x -delete`,
+		`find internal -execdir echo {} +x -rm`,
+		`yes | command find internal -ok echo {} + -delete`,
+		`yes | find internal -okdir echo {} + -rm`,
+		`yes | find internal -ok rm {} + -rf \;`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+		}
+	}
+}
+
+// TestGuardProvesWhereATrailingSlashLeads pins an operand or starting point
+// ending in a slash, which every find and rm follow through a symbolic link
+// at its end: the tree proven is the link's target, and an operand with no
+// slash is the link itself.
+func TestGuardProvesWhereATrailingSlashLeads(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"internal", "other/a"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("../other", filepath.Join(dir, "internal", "link")); err != nil {
+		t.Fatal(err)
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(dir, "other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "internal", "link")
+	for line, want := range map[string]string{
+		`find internal/link/ -delete`:           target,
+		`find internal/link/ -exec rm -rf {} +`: target,
+		`rm -rf internal/link/`:                 target,
+		`rm -rf internal/link/.`:                target,
+		"rm -rf " + link + "/":                  target,
+		`rm -rf internal/l*/`:                   target,
+		`rm -rf intern*/link/`:                  target,
+		`find intern*/link/ -delete`:            target,
+		`rm -rf ?nternal/link/`:                 target,
+		`rm -rf intern[a]l/link/`:               target,
+		`rm -rf intern*/link/b`:                 filepath.Join(target, "b"),
+		`rm -rf intern*/link`:                   link,
+		`rm -rf internal/link`:                  link,
+		`find internal/link -delete`:            link,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if got := []DeleteTarget{treeAt(dir, want)}; !reflect.DeepEqual(p.asked, got) {
+			t.Errorf("%q: asked %+v, want %+v (%s)", line, p.asked, got, d.Message)
+		}
+	}
+}
+
+// TestGuardRefusesAWalkThroughALinkTheLineMakes pins a line that makes a link
+// with ln before a delete that would walk through a link where it stands
+// (-H, or a path ending in a slash): the link is not there when the line is
+// judged, so where it leads is not read, and the line is refused. A delete
+// that walks through no link is proven as before.
+func TestGuardRefusesAWalkThroughALinkTheLineMakes(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"build", "other/a"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, line := range []string{
+		`ln -s ../other lnk && find -H lnk -delete`,
+		`ln -s ../other lnk && rm -rf lnk/`,
+		`ln -sf other lnk; find lnk/. -exec rm -rf {} +`,
+		`command ln -s other lnk && rm -rf lnk/`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID || !strings.Contains(d.Message, "ln") {
+			t.Errorf("%q: verdict %q under %q, want a block under %q naming ln (asked %+v): %s", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked, d.Message)
+		}
+	}
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	if _, err := deleteRegistry(t, dir, p).Check(`ln -s other lnk && rm -rf build`); err != nil {
+		t.Fatal(err)
+	}
+	if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "build"))}; !reflect.DeepEqual(p.asked, want) {
+		t.Errorf("asked %+v, want %+v", p.asked, want)
+	}
+}
+
+// TestGuardRefusesAPatternBeforeAPatternThatWalksThroughIt pins a path with
+// a pattern in a component the walk passes through after an earlier
+// pattern: which entries there are links is not read, so it is refused; a
+// pattern last in the path, which the walk does not pass through, is proven
+// as the folder it stands in.
+func TestGuardRefusesAPatternBeforeAPatternThatWalksThroughIt(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "build", "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{`rm -rf bu*/*/b`, `rm -rf bu*/a*/`} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID {
+			t.Errorf("%q: verdict %q under %q, want a block under %q (asked %+v)", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked)
+		}
+	}
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	if _, err := deleteRegistry(t, dir, p).Check(`rm -rf bu*/a/*.o`); err != nil {
+		t.Fatal(err)
+	}
+	if want := []DeleteTarget{treeAt(dir, filepath.Join(dir, "build", "a"))}; !reflect.DeepEqual(p.asked, want) {
+		t.Errorf("asked %+v, want %+v", p.asked, want)
+	}
+}
+
+// TestGuardRefusesADeleteAlongALinkTheLineMakes pins a line where ln makes a
+// link: a delete whose path has a path ln names (its target, its
+// destination, the folder it makes links in) as itself or a folder along
+// it, whose path is not there yet, or whose path holds a pattern or a word
+// no line fixes is refused, since the link ln makes is not there when the
+// line is judged. A delete elsewhere is proven as before, and a line with
+// no ln is not touched.
+func TestGuardRefusesADeleteAlongALinkTheLineMakes(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"internal/y/b", "other/b", "build", "dist", "src"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, line := range []string{
+		`ln -s ../other internal/x && rm -rf internal/x/b`,
+		`ln -s ../other internal/x && find internal/x/b -delete`,
+		`ln -sfn ../other internal/y && rm -rf internal/y/b`,
+		`ln -s ../other internal && rm -rf internal/other/b`,
+		`ln -s -t internal ../other && rm -rf internal/other/b`,
+		`ln -s ../other internal/x && rm -rf intern*/x/b`,
+		`ln -s $T lnk && rm -rf build`,
+		`ln -s other lnk && rm -rf gone`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID || !strings.Contains(d.Message, "ln") {
+			t.Errorf("%q: verdict %q under %q, want a block under %q naming ln (asked %+v): %s", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked, d.Message)
+		}
+	}
+	for line, want := range map[string]string{
+		`ln -s ../other lnk && rm -rf build`:     "build",
+		`cp -r src/ build/ && rm -rf dist/`:      "dist",
+		`ln -s ../other internal/x; rm -rf dist`: "dist",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		if _, err := deleteRegistry(t, dir, p).Check(line); err != nil {
+			t.Fatal(err)
+		}
+		if got := []DeleteTarget{treeAt(dir, filepath.Join(dir, want))}; !reflect.DeepEqual(p.asked, got) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, got)
+		}
+	}
+	// An operand a variable opens is not read on any line.
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	d, err := deleteRegistry(t, dir, p).Check(`ln -f -- "$bin" "$next" && rm -rf -- "$tmp"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+		t.Errorf("an operand a variable opens is read beside ln (asked %+v): %s", p.asked, d.Message)
+	}
+}
+
+// TestGuardNamesALinkItCannotWalkThrough pins the refusal of a path whose
+// walk passes through a symbolic link that leads nowhere: it names the walk,
+// with or without a slash at the end.
+func TestGuardNamesALinkItCannotWalkThrough(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../missing", filepath.Join(dir, "internal", "dang")); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{`rm -rf intern*/dang/b`, `rm -rf internal/dang/`} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || !strings.Contains(d.Message, "walks through a symbolic link") {
+			t.Errorf("%q: verdict %q, want a block naming the link it walks through: %s", line, d.Verdict, d.Message)
 		}
 	}
 }

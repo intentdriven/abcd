@@ -669,7 +669,10 @@ A shell command is approved only when the guard reads it whole and clears it:
   path that is, or may be, the root, a top-level directory, the home directory
   or a directory directly in it, the working tree or a directory above it, or
   another checkout of the repository (the main one, or another registered
-  worktree); no `find` deletes (`-delete`, or `-exec rm`) from home or above;
+  worktree); no `find` or bfs deletes from home or above, or from a starting
+point no line fixes, a deleting find read as the guard reads one (`-delete`,
+bfs's `-rm`, or a clause running rm, rmdir or unlink, behind a wrapper or
+not), and one whose words the reading does not all place refused;
   and no `rsync --delete` writes into such a directory
   (`critical-path-removal`);
 - the call does not ask to run outside the host's sandbox
@@ -823,9 +826,14 @@ worktree first.
 
 A recursive `rm` of paths git tracks gets the same proof (iss-2611281623098395):
 `rm` with `-r`, `-R` or `--recursive` (or a prefix of it), alone or among other
-letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run directly,
-behind a launcher or in a `-c` string, and a `find` whose `-exec`, `-execdir`,
-`-ok` or `-okdir` runs one. In a repository, `check` and `hook` refuse each
+letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run by any path
+or as zsh's `=rm`, directly, behind a launcher or in a `-c` string, a `find`
+whose `-exec`, `-execdir`, `-ok` or `-okdir` runs one, and a `find` that deletes
+what it finds (`-delete`, or bfs's `-rm`, each counted only as the find's own
+primary, outside every clause, each clause read as ending at the earliest word
+any of the finds ends it at, BSD's `;x` among them, and an `-ok` or `-okdir`
+read to `;` and at the `{} +` where BSD find also ends it), `find` or bfs run by any path or as zsh's `=find`, whose starting points are proven as
+an `-exec rm -rf {} +` in their place would have them proven. In a repository, `check` and `hook` refuse each
 tree it removes that they cannot prove safe (`rm-tracked-unproven`), and the
 person's `allow` below lets one such line through as it does a branch delete. No
 remote or forge is asked. A tree is safe when:
@@ -852,7 +860,18 @@ outer checkout.
 
 Each operand is proven as the absolute path it names, `~/` read as the home
 folder, and a `..` is taken from where a symbolic link before it leads, as the
-kernel walks the path. A glob, or a word whose end a variable prints
+kernel walks the path. An operand or starting point ending in a slash (`link/`,
+`link/.`, a pattern's `*/`) is proven as where a symbolic link at its end
+leads, since rm and every find walk through it there. A pattern's match with
+more of the path after it (`intern*/link/b`) is followed as the walk goes, each
+folder it passes through taken where a symbolic link there leads, and a pattern
+in a folder the walk passes through after it is refused; on a line where `ln` makes
+a link before the delete, such a path, and a find's `-H`, is refused, since the
+link is not there when the line is judged. On such a line a delete is also
+refused when a path `ln` names (its target, its destination or the folder it
+makes links in) is the delete's path or a folder along it, when the delete's
+path is not there yet, when it holds a pattern (a variable past its start
+reads as one), or when a word `ln` is given is one no line fixes. A glob, or a word whose end a variable prints
 (`build/$name`), is proven as every entry where it stands that it can match,
 the unfixed part matching anything and each bracket expression (`[!.]`,
 `[[:alpha:]]`) any one character; that is the shell's expansion or more, up to
@@ -861,7 +880,7 @@ variable or substitution opens (`"$tmp"`, `"$HOME/x"`) is not read, since
 nothing on the line says where it points; the `rm-unguarded-variable-path`
 entry below already refuses its empty-value shape. Options a variable or
 substitution prints (`rm $FLAGS x`, `rm -r$(…) x`) may recurse, so the rm's
-other operands are proven. An rm behind a program the reading does not take
+other operands are proven. An rm or a find behind a program the reading does not take
 for a wrapper (`caffeinate`, `gtimeout`, `arch`) is read all the same; only a
 program that takes `rm` as a word of its own (`git rm`, `echo`, `grep`) is
 passed over. A find holding a recursive rm is read as an allowlist: every word
@@ -880,17 +899,23 @@ end it: an `-exec` or `-execdir` at `;` or at a `+` straight after `{}`, an
 `-ok` or `-okdir` at `;` alone. Every clause is judged, its rm read under the
 wrappers it runs under, and a string any program but rm and those that take rm
 as a word of their own is handed (a shell's `-c`, whichever shell, or `env -S`
-in any spelling) is read for a recursive rm.
+in any spelling) is read for a recursive rm or a find that deletes.
 A line whose trees the reading cannot fix is refused: operands `xargs`
 supplies or that feed a find, a find reading its starting points from a file
-(`-files0-from`), a value glued after the `f` of a find's leading options
-(`-f<path>`, `-xf<path>`), a word a find's table does not place where the find
-holds a clause, a word in a clause opening with `;`, or with `+` straight after
-`{}`, that is not the one ending it, a word no line fixes or an unquoted pattern in a
-clause a later clause or rm follows, since it may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
+(`-files0-from`), a find that follows symbolic links out of the trees it
+starts in (`-L` or `-follow`, or `-H` where a starting point is a link), a value glued after the `f` of a find's leading options
+(`-f<path>`, `-xf<path>`), a word a find's table does not place, a word in a
+clause opening with `;`, or with `+` straight after `{}`, that is not the one
+ending it, a globbed value of a primary, which the shell may expand into more
+starting points, and a word no line fixes or a pattern in a clause, each in a
+find that runs a recursive rm in any clause or deletes what it finds, or with an
+rm reading as recursive (or a string holding one), a `-delete` or a `-rm` after it in the clause (a
+pattern being an unquoted `*`, `?` or bracket expression something closes, a lone
+`[` or `]` being itself, or zsh's or extglob's `^`, `#`, `a~b`, parentheses or
+`|`), since either may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
 rm a clause runs under xargs, a program no line fixes given a recursive option
-in a clause, a clause holding a recursive rm that nothing ends, a clause running
-another find's `-exec`, an option rm's reading does not know,
+in a clause, a clause nothing ends in a find that runs a recursive rm, a clause running
+another find that has a clause or deletes what it finds, an option rm's reading does not know,
 another account's
 `~user`, a pattern that steps out of a match with `..` (`*/../src`), a word
 that may be a pattern this reading does not match (zsh's `^`, `#` and `a~b`, a
@@ -1094,7 +1119,9 @@ string, a wrapper's options or an alias, because the name can be the shell, the
 wrapper or git. Where the only entries that fire are ones the unknown name can
 be, the block is reported as `program-name-unknown`, with the entries the line
 reads as among its matches, and its way past is to spell the program's name where
-the command runs. A
+the command runs. A program name with a leading `=` names the program after it,
+as zsh expands `=name` to that program's path (a `zsh -c` string runs with that
+expansion on), so `zsh -c '=pkill -f make'` is read as `pkill -f make`. A
 program name nothing fixes can be `pkill` or `killall`, so an unknown name
 followed by any operand (`"$(which python3)" script.py`, `$(date) x`) blocks —
 an accepted over-block, answered the same way. So is a here-document whose
