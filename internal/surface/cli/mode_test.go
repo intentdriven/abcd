@@ -141,6 +141,28 @@ func TestModeRefusesAnUnknownState(t *testing.T) {
 	}
 }
 
+// TestModeHelpSaysANumberedQuestionNeedsTheStateSet: the guard sets the state
+// only from an older-form chip, a role word first (Product Q2); a question
+// headed by its number names no person and leaves the state as it was, so the
+// help says to set the state before asking one, and never that a question
+// needs no setting.
+func TestModeHelpSaysANumberedQuestionNeedsTheStateSet(t *testing.T) {
+	var asJSON bool
+	long := strings.Join(strings.Fields(newModeCommand(&asJSON).Long), " ")
+	if strings.Contains(long, "A question needs no setting") {
+		t.Error("abcd mode's help says a question needs no setting; a number-headed question names no person, so the state is set before it is asked")
+	}
+	for _, want := range []string{
+		"A question headed by its number (Q1, Q2/5) names no person, so set the state to the person it is for before asking it",
+		"the guard admits it under that state and marks the question open",
+		"A question in the older form, a role word first (Product Q2), still sets the state from its role (Product to product-thinker, Tech and Setup to facilitator)",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("abcd mode's help does not say %q", want)
+		}
+	}
+}
+
 // TestModeSetPrintsOneLineWhereNoSurfaceExists is ac-7: with no status surface
 // on this machine — no user-level setting, or one with the off switch thrown —
 // the set form prints exactly one line naming whose answer is owed. Setting

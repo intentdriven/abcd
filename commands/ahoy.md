@@ -2078,7 +2078,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd ahoy remote apply [flags]`
   - An example call is `abcd ahoy remote apply`.
   - What usually follows:
-    - `abcd ahoy remote`, to confirm no setting differs any more.
+    - `abcd ahoy --remote`, to confirm no setting differs any more.
 - `abcd ahoy shared-folder [<folder>] [--person <account>] [flags]`
   - An example call is `abcd ahoy shared-folder /Users/Shared`.
   - What usually follows:

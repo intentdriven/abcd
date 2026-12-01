@@ -1,7 +1,7 @@
 ---
 term: voyage
 bounded_context: core
-definition: The operations namespace at `~/.abcd.noindex/voyage/<source-root-sha>/` — an append-only record of what abcd *did* to produce a lifeboat (every disembark and embark run), as against the lifeboat itself, which is what gets carried.
+definition: The operations namespace at `~/.abcd.noindex/voyage/<source-root-sha>/` — an append-only record of what abcd *did* to produce a lifeboat (one line per disembark pack; embark writes none), as against the lifeboat itself, which is what gets carried.
 aliases: ["voyage log", "voyage namespace"]
 forbidden_synonyms: ["lifeboat", "project", "sprint"]
 status: stable

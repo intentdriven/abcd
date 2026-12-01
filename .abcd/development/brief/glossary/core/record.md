@@ -1,7 +1,7 @@
 ---
 term: record
 bounded_context: core
-definition: One identified, filed document that a command mints and a lint gate reads — an itd-N, spc-N, adr-N, iss-N or rdg-id. "The development record" is the whole durable corpus those records make up, and "a record family" is one lifecycle-bucketed set of them; each of the three is qualified where the other two could be read.
+definition: One identified, filed document that a command mints and a lint gate reads — an itd-N, spc-N, adr-N, iss-N, dcn-N, adm-N, srp-N, rfm-N or rdg-id. "The development record" is the whole durable corpus those records make up, and "a record family" is one lifecycle-bucketed set of them; each of the three is qualified where the other two could be read.
 aliases: ["record file"]
 forbidden_synonyms: ["doc", "artefact", "entry", "ticket"]
 status: stable

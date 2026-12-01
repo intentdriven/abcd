@@ -385,8 +385,8 @@ func explainInputLine(path string, in surface.InputFact) string {
 }
 
 // explainInput is the registered shape of the input f reads through flag. An
-// answers file, or a flag the command reads no input through, is refused,
-// naming the inputs it does read.
+// answers file or a folder, saying what it is, or a flag the command reads no
+// input through, is refused, naming the inputs it does read.
 func explainInput(f surface.Facts, flag string) (surface.InputShape, error) {
 	var names []string
 	for _, in := range f.Inputs {
@@ -395,6 +395,10 @@ func explainInput(f surface.Facts, flag string) (surface.InputShape, error) {
 				names = append(names, "--"+in.Flag)
 			}
 			continue
+		}
+		if in.Kind == surface.InputFolder {
+			return surface.InputShape{}, fmt.Errorf("--%s is the %s, not one filled-in document; it has no registered shape",
+				in.Flag, in.Name)
 		}
 		if in.Kind != surface.InputJSON {
 			return surface.InputShape{}, fmt.Errorf("--%s is an interview's answers file, whose shape the interview "+

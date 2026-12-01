@@ -6486,17 +6486,19 @@ agent went on or it was left waiting. --json carries them under `prompts`,
 absent when there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
-when it stops for a verdict other than a question, naming whom it is
+when it stops for a verdict or before it asks a question, naming whom it is
 addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at
 `.abcd/.work.local/mode`, so only a repository abcd manages — one that has
 the local-ephemeral tier — can hold it; elsewhere the set refuses and creates
 nothing. The next status-line refresh and the bare `abcd` board read the
 same file.
 
-A question needs no setting: when the guard admits abcd's question through
-the host's question tool, it sets the state from the question's chip
-(Product to product-thinker, Tech and Setup to facilitator) and marks the
-question open. The answer resets the state to `managed` and says so once on
+A question headed by its number (Q1, Q2/5) names no person, so set the state
+to the person it is for before asking it; when abcd's question comes through
+the host's question tool, the guard admits it under that state and marks the
+question open. A question in the older form, a role word first (Product Q2),
+still sets the state from its role (Product to product-thinker, Tech and
+Setup to facilitator). The answer resets the state to `managed` and says so once on
 stderr: the question tool's PostToolUse hook resets it when the answer comes
 back, and the prompt hook on the next human message where the host runs no
 PostToolUse. A state set by hand with no question open is left as it is.

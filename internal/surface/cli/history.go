@@ -800,8 +800,8 @@ func orphanedPileNotice(b history.RepoBacklog) string {
 		name = "(unnamed)"
 	}
 	return fmt.Sprintf(
-		"abcd: repository %s (root %s) is gone from this machine: its recorded checkout no longer exists, and it left %s of UNREDACTED transcript text (%d staged, %d quarantined) that no drain can ever redact, because the drain needs that repository's own redaction settings. If the checkout only moved, open a session in it and the drain runs. Otherwise list the pile with `abcd history staged --root-sha %s` and remove each file with `abcd history discard --root-sha %s <file> --yes`.",
-		name, b.RootSHA[:12], humanBytes(int(b.Total())), b.Staged, b.Quarantined, b.RootSHA, b.RootSHA)
+		"abcd: repository %s (root %s) is gone from this machine: its recorded checkout no longer exists, and it left %s of UNREDACTED transcript text (%d staged, %d quarantined) that no drain can ever redact, because the drain needs that repository's own redaction settings. If the checkout only moved, open a session in it and the drain runs. Otherwise list the pile with `abcd history staged --root-sha %s`, then remove each file: `abcd history discard --root-sha %s <file> --dry-run` shows what goes, then `abcd history discard --root-sha %s <file> --yes` deletes it.",
+		name, b.RootSHA[:12], humanBytes(int(b.Total())), b.Staged, b.Quarantined, b.RootSHA, b.RootSHA, b.RootSHA)
 }
 
 // renderBacklogSurvey renders `history staged --all-repos`: every repository in

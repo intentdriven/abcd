@@ -118,7 +118,7 @@ func placePendingNotices() []string {
 			termsafe.Sanitize(d.SessionID), termsafe.Sanitize(fsutil.RedactHome(d.Cwd))))
 	}
 	for _, u := range res.Unplaced {
-		notices = append(notices, fmt.Sprintf("abcd history: the transcript of session %s, which ended in %s, was not filed in any store: %s. It stays UNREDACTED at %s until a session start can place it, or `abcd history discard --pending <file> --yes` deletes it.",
+		notices = append(notices, fmt.Sprintf("abcd history: the transcript of session %s, which ended in %s, was not filed in any store: %s. It stays UNREDACTED at %s until a session start can place it, or until it is removed: `abcd history discard --pending <file> --dry-run` shows what goes, then `abcd history discard --pending <file> --yes` deletes it.",
 			termsafe.Sanitize(u.SessionID), termsafe.Sanitize(fsutil.RedactHome(u.Cwd)),
 			termsafe.Sanitize(fsutil.RedactHome(u.Reason)), termsafe.Sanitize(fsutil.RedactHome(u.Path))))
 	}
