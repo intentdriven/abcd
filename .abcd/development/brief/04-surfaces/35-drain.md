@@ -899,8 +899,9 @@ A stop takes two presses. The first interrupt, hang-up or termination leaves the
 drive's context live, so the agent in a call finishes that call and its receipt is
 recorded; the run then takes the stop in its order, saving the lane's uncommitted work
 aside and releasing its reservation and claims so a peer may take the issue up, leaves
-the lane on its branch, and names the run, the lane and the command that resumes it. The
-second signal ends the context, which kills the process group, and names when the
+the lane on its branch, and names the run, the lane and the command that resumes it.
+Where the stop cannot be applied to a run, one whose file states another version and that the drive could not claim, the run carries no mark and the drive releases nothing of it: its reservation is kept until its lease lapses, the drive's end says when, and the next start reads the run as reserved (itd-2611141610197753 criterion 10).
+The second signal ends the context, which kills the process group, and names when the
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
 that finds the issue held hands its lane back as stuck, and one at the person's own cap
