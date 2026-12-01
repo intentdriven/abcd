@@ -21,7 +21,7 @@ import (
 // and what those scripts start by name, the secret scanner and the tools to
 // fetch and verify it among them. A program a repository's own Makefile or
 // scripts start beyond these is held only by the listing of the directories on
-// PATH (SnapshotTools).
+// PATH (snapshotTools).
 var PreflightPrograms = []string{
 	"make", "go", "git", "sh", "bash", "env",
 	"awk", "sed", "grep", "find", "sort", "tr", "cut", "head", "tail", "wc",
@@ -40,7 +40,7 @@ const toolsRemedy = "; check that change, and if it is one you meant, start the 
 
 // ToolSnapshot is what the programs a preflight starts by name, and every
 // directory on its PATH, were at a moment, read without writing anything
-// (SnapshotTools). Check compares the same reading taken again.
+// (snapshotTools). Check compares the same reading taken again.
 type ToolSnapshot struct {
 	path     string
 	programs []toolState
@@ -95,7 +95,7 @@ func (e *ToolChangedError) Reason() string { return e.What + toolsRemedy }
 // shownPath is a path as a refusal shows it.
 func shownPath(p string) string { return termsafe.Sanitize(fsutil.RedactHome(p)) }
 
-// SnapshotTools reads, on the PATH env carries (the last PATH= in it), the
+// snapshotTools reads, on the PATH env carries (the last PATH= in it), the
 // names in every absolute directory on it, and each of names as a program
 // started with env finds it: the first such directory holding a regular file
 // of that name with an execute bit, whose path, the file its links lead to, its
@@ -103,7 +103,7 @@ func shownPath(p string) string { return termsafe.Sanitize(fsutil.RedactHome(p))
 // listed by nothing; PATH itself is held by the order it searches its entries
 // in (searchOrder), so a change to that order shows.
 // Nothing is written, moved or changed.
-func SnapshotTools(env []string, names []string) ToolSnapshot {
+func snapshotTools(env []string, names []string) ToolSnapshot {
 	s := ToolSnapshot{path: lastEnvValue(env, "PATH"), listings: map[string]dirListing{}}
 	s.dirs = absoluteDirs(s.path)
 	for _, dir := range s.dirs {
@@ -136,7 +136,7 @@ func (s ToolSnapshot) Check(env []string) error {
 	for _, p := range s.programs {
 		names = append(names, p.name)
 	}
-	now := SnapshotTools(env, names)
+	now := snapshotTools(env, names)
 	if !slices.Equal(searchOrder(now.path), searchOrder(s.path)) {
 		return &ToolChangedError{What: "the PATH it is given does not search the directories the drive began with, in the same order"}
 	}
@@ -342,9 +342,9 @@ func fileState(path string, fi fs.FileInfo) (resolved string, size int64, mode f
 	return resolved, size, mode, sum
 }
 
-// PreflightTools is SnapshotTools of PreflightPrograms on the PATH PreflightEnv
+// PreflightTools is snapshotTools of PreflightPrograms on the PATH PreflightEnv
 // gives p's preflight. Only that PATH is read from it, which the preflight's Go
 // folder does not change, so none is named.
 func PreflightTools(p Profile) ToolSnapshot {
-	return SnapshotTools(PreflightEnv(p, ""), PreflightPrograms)
+	return snapshotTools(PreflightEnv(p, ""), PreflightPrograms)
 }

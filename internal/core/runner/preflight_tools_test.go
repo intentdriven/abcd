@@ -27,7 +27,7 @@ func toolsWorld(t *testing.T) (ahead, found string, env []string) {
 // refuses the check, which names the directory and the program.
 func TestAProgramPlacedAheadOnPATHAfterTheSnapshotIsRefused(t *testing.T) {
 	ahead, _, env := toolsWorld(t)
-	snap := SnapshotTools(env, []string{"make"})
+	snap := snapshotTools(env, []string{"make"})
 	if err := os.WriteFile(filepath.Join(ahead, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestAProgramChangedInPlaceAfterTheSnapshotIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, found, env := toolsWorld(t)
-			snap := SnapshotTools(env, []string{"make"})
+			snap := snapshotTools(env, []string{"make"})
 			if err := change(filepath.Join(found, "make")); err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +73,7 @@ func TestAProgramChangedInPlaceAfterTheSnapshotIsRefused(t *testing.T) {
 // included, and the check passes.
 func TestAnUnchangedPATHPasses(t *testing.T) {
 	_, _, env := toolsWorld(t)
-	snap := SnapshotTools(env, []string{"make", "no-such-program-here"})
+	snap := snapshotTools(env, []string{"make", "no-such-program-here"})
 	if err := snap.Check(env); err != nil {
 		t.Fatalf("an unchanged PATH was refused: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestAnUnchangedPATHPasses(t *testing.T) {
 // it is handed, and one other than the snapshot's refuses it.
 func TestAPreflightPATHOtherThanTheSnapshotsIsRefused(t *testing.T) {
 	ahead, found, env := toolsWorld(t)
-	snap := SnapshotTools(env, []string{"make"})
+	snap := snapshotTools(env, []string{"make"})
 	other := []string{"PATH=" + found + string(os.PathListSeparator) + ahead}
 	var changed *ToolChangedError
 	if err := snap.Check(other); !errors.As(err, &changed) {
@@ -95,7 +95,7 @@ func TestAPreflightPATHOtherThanTheSnapshotsIsRefused(t *testing.T) {
 // the snapshot that comes to stand on it refuses the check, naming where.
 func TestAProgramThatAppearsWhereNoneWasIsRefused(t *testing.T) {
 	ahead, _, env := toolsWorld(t)
-	snap := SnapshotTools(env, []string{"bash"})
+	snap := snapshotTools(env, []string{"bash"})
 	if err := os.WriteFile(filepath.Join(ahead, "bash"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestANameAddedBehindTheLastProgramFoundIsRefused(t *testing.T) {
 	_, found, env := toolsWorld(t)
 	behind := t.TempDir()
 	env = append(env, "PATH="+found+string(os.PathListSeparator)+behind)
-	snap := SnapshotTools(env, []string{"make"})
+	snap := snapshotTools(env, []string{"make"})
 	if err := os.WriteFile(filepath.Join(behind, "gitleaks"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestAProgramTheGatesRunChangedInPlaceIsRefused(t *testing.T) {
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	snap := SnapshotTools(env, PreflightPrograms)
+	snap := snapshotTools(env, PreflightPrograms)
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestAProgramTheGatesRunChangedInPlaceIsRefused(t *testing.T) {
 // drive again, which reads afresh.
 func TestTheRefusalSaysWhatChangedAndHowToGoOn(t *testing.T) {
 	ahead, _, env := toolsWorld(t)
-	snap := SnapshotTools(env, []string{"make"})
+	snap := snapshotTools(env, []string{"make"})
 	if err := os.WriteFile(filepath.Join(ahead, "jq"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestTheRefusalSaysWhatChangedAndHowToGoOn(t *testing.T) {
 // was first, as a start tried again pins its programs, changes nothing.
 func TestAPATHThatOnlyRepeatsADirectoryPasses(t *testing.T) {
 	ahead, found, env := toolsWorld(t)
-	snap := SnapshotTools(env, []string{"make"})
+	snap := snapshotTools(env, []string{"make"})
 	again := []string{"PATH=" + ahead + string(os.PathListSeparator) + ahead + string(os.PathListSeparator) + found}
 	if err := snap.Check(again); err != nil {
 		t.Fatalf("a PATH that only repeats a directory was refused: %v", err)
