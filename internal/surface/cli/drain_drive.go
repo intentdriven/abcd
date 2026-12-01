@@ -1068,13 +1068,22 @@ func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer,
 // runs, and a checkout whose build reads nothing from the module cache, or has
 // no root go.mod, is said to have had nothing verified. The verification runs
 // before the load gate, which the preflight program itself waits at, as a
-// process of its own. The toolchain, a tool installed by version, and any
-// program on PATH are not checked. The records-only check takes its merge base with the
+// process of its own. The programs the preflight starts by name
+// (runner.PreflightPrograms) are read as the drive builds its preflight, before
+// any stage runs, on the PATH the preflight is given (runner.PreflightTools):
+// each one's file and the names in every directory PATH searches ahead of it.
+// They are read again just before the module check, whose go is one of them,
+// and any difference stops the preflight before any of it runs, naming the
+// program and the directory, so the lane is refused as a failed preflight is.
+// It is a check, not a fence: what changes after it, or a program reached
+// another way, is not seen. The toolchain a go.mod or GOTOOLCHAIN selects, and
+// a tool installed by version, are not checked. The records-only check takes its merge base with the
 // tip origin reports for its default branch, read by the drive itself in its
 // own checkout at repoRoot (originDefaultTip) just before the preflight
 // starts, so it does not rest on a local remote-tracking ref; a tip it could
 // not read is passed as not a commit, which is the full run.
 func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx context.Context, checkout, head string) error {
+	began := runner.PreflightTools(p)
 	return func(ctx context.Context, checkout, head string) error {
 		program, args, err := drivePreflightProgram()
 		if err != nil {
@@ -1093,6 +1102,9 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx con
 			}
 		}()
 		env := preflightGoEnv(runner.PreflightEnv(p, goDir), checkout, head)
+		if err := began.Check(env); err != nil {
+			return err
+		}
 		note, err := runner.VerifyModules(ctx, checkout, env)
 		if err != nil {
 			return err

@@ -370,6 +370,43 @@ func TestThePreflightsAskOfOriginReadsTheDrivesOwnCheckout(t *testing.T) {
 	}
 }
 
+// TestAPreflightIsRefusedWhenAProgramItRunsChangedAfterTheDriveBegan: a file
+// named make placed, after the drive began, in a directory its PATH searches
+// first refuses the preflight, naming the directory, and nothing of the
+// preflight runs.
+func TestAPreflightIsRefusedWhenAProgramItRunsChangedAfterTheDriveBegan(t *testing.T) {
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	was := drivePreflightProgram
+	t.Cleanup(func() { drivePreflightProgram = was })
+	drivePreflightProgram = func() (string, []string, error) {
+		return "/bin/sh", []string{"-c", ": > '" + ran + "'"}, nil
+	}
+	w := newDriveWorld(t)
+	p, err := runner.DriveProfile(w.home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Repo = w.repo
+	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
+		t.Fatal(err)
+	}
+	ahead := t.TempDir()
+	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
+	preflight := drivePreflight(os.Stderr, p, dir)
+	if err := os.WriteFile(filepath.Join(ahead, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err = preflight(context.Background(), dir, "")
+	var changed *runner.ToolChangedError
+	if !errors.As(err, &changed) || changed.Dir != ahead {
+		t.Fatalf("the preflight was not refused naming %s: %v", ahead, err)
+	}
+	if _, err := os.Lstat(ran); err == nil {
+		t.Fatal("the preflight ran after a program it runs changed")
+	}
+}
+
 // TestTheRecordsOnlyBaseReplacesOneTheEnvironmentCarries: whatever the
 // environment a preflight is built from carries, the tip the drive read is
 // the one value stated, and last.

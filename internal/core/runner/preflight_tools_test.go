@@ -1,0 +1,106 @@
+package runner
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// toolsWorld is two directories on a PATH, the second holding a program named
+// make, and the environment that PATH stands in.
+func toolsWorld(t *testing.T) (ahead, found string, env []string) {
+	t.Helper()
+	ahead, found = t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(ahead, "notes"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(found, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return ahead, found, []string{"HOME=/nowhere", "PATH=" + ahead + string(os.PathListSeparator) + found}
+}
+
+// TestAProgramPlacedAheadOnPATHAfterTheSnapshotIsRefused: a file named make
+// that appears in a directory PATH searches before the make the snapshot found
+// refuses the check, which names the directory and the program.
+func TestAProgramPlacedAheadOnPATHAfterTheSnapshotIsRefused(t *testing.T) {
+	ahead, _, env := toolsWorld(t)
+	snap := SnapshotTools(env, []string{"make"})
+	if err := os.WriteFile(filepath.Join(ahead, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := snap.Check(env)
+	var changed *ToolChangedError
+	if !errors.As(err, &changed) {
+		t.Fatalf("the check passed a PATH whose first directory gained make: %v", err)
+	}
+	if changed.Program != "make" || changed.Dir != ahead {
+		t.Fatalf("the refusal names %q in %q, want make in %q", changed.Program, changed.Dir, ahead)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "make") || !strings.Contains(msg, filepath.Base(ahead)) {
+		t.Fatalf("the refusal's words do not name the program and the directory: %s", msg)
+	}
+}
+
+// TestAProgramChangedInPlaceAfterTheSnapshotIsRefused: the same path holding
+// other bytes, or the same bytes under another mode, refuses the check.
+func TestAProgramChangedInPlaceAfterTheSnapshotIsRefused(t *testing.T) {
+	for name, change := range map[string]func(path string) error{
+		"content": func(path string) error { return os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755) },
+		"mode":    func(path string) error { return os.Chmod(path, 0o700) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, found, env := toolsWorld(t)
+			snap := SnapshotTools(env, []string{"make"})
+			if err := change(filepath.Join(found, "make")); err != nil {
+				t.Fatal(err)
+			}
+			err := snap.Check(env)
+			var changed *ToolChangedError
+			if !errors.As(err, &changed) {
+				t.Fatalf("the check passed a make changed in place: %v", err)
+			}
+			if changed.Program != "make" || changed.Dir != found {
+				t.Fatalf("the refusal names %q in %q, want make in %q", changed.Program, changed.Dir, found)
+			}
+		})
+	}
+}
+
+// TestAnUnchangedPATHPasses: nothing changed, a program PATH does not hold
+// included, and the check passes.
+func TestAnUnchangedPATHPasses(t *testing.T) {
+	_, _, env := toolsWorld(t)
+	snap := SnapshotTools(env, []string{"make", "no-such-program-here"})
+	if err := snap.Check(env); err != nil {
+		t.Fatalf("an unchanged PATH was refused: %v", err)
+	}
+}
+
+// TestAPreflightPATHOtherThanTheSnapshotsIsRefused: the check reads the PATH
+// it is handed, and one other than the snapshot's refuses it.
+func TestAPreflightPATHOtherThanTheSnapshotsIsRefused(t *testing.T) {
+	ahead, found, env := toolsWorld(t)
+	snap := SnapshotTools(env, []string{"make"})
+	other := []string{"PATH=" + found + string(os.PathListSeparator) + ahead}
+	var changed *ToolChangedError
+	if err := snap.Check(other); !errors.As(err, &changed) {
+		t.Fatalf("the check passed a PATH other than the snapshot's: %v", err)
+	}
+}
+
+// TestAProgramThatAppearsWhereNoneWasIsRefused: a program PATH did not hold at
+// the snapshot that comes to stand on it refuses the check, naming where.
+func TestAProgramThatAppearsWhereNoneWasIsRefused(t *testing.T) {
+	ahead, _, env := toolsWorld(t)
+	snap := SnapshotTools(env, []string{"bash"})
+	if err := os.WriteFile(filepath.Join(ahead, "bash"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var changed *ToolChangedError
+	if err := snap.Check(env); !errors.As(err, &changed) || changed.Dir != ahead {
+		t.Fatalf("the check did not name where bash appeared: %v", err)
+	}
+}
