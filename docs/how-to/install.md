@@ -89,8 +89,9 @@ Session end is one deliberate exception: it resolves the plugin root then
 `PATH` but never downloads, because a fetch there would race the host's
 shutdown and lose the very transcript it exists to capture — so it says in one
 line if the transcript was not captured rather than blocking on a bootstrap.
-The hooks that run when a turn ends, when a turn ends on an error, and when a
-sub-agent starts or finishes download nothing either: each resolves the plugin root then
+The hooks that run when a turn ends, when a turn ends on an error, when a
+sub-agent starts or finishes, and when an approval prompt waits download
+nothing either: each resolves the plugin root then
 `PATH` and says in one line what did not happen.
 Session start is the other exception, in the other direction: it resolves the
 plugin root alone, and when that is empty it fails closed rather than reaching
@@ -305,12 +306,14 @@ badge saying whether abcd is here and whose answer the loop is waiting on;
 right after it, only when there are some, a count of the approval prompts
 recorded as waiting or refused while nobody was at the terminal in the last 24
 hours (`2 prompts waited, 1 refused`; abcd does not see a prompt being
-answered); then the session's name, the repository, the
-branch, the model, the context and usage figures, and the record's intent and
-issue counts; in every other repository the status command you had before runs
-untouched, because abcd records it and hands the payload straight through.
-Declining writes nothing. `--yes` never takes this choice for you. Switch the
-line off, or change which elements show, at any time in
+answered); then the repository and branch as one `repo:branch` part, the
+model and the context figure in the facilitator's view, and one usage figure.
+The session's name and the record's intent and issue counts are hidden unless
+`statusline.elements.<key>.visible` is `true` in `~/.abcd.noindex/config.json`
+or the repository's `.abcd/config.json`. In every other repository the status
+command you had before runs untouched, because abcd records it and hands the
+payload straight through. Declining writes nothing. `--yes` never takes this
+choice for you. Switch the line, or any part it shows, off at any time in
 `~/.abcd.noindex/statusline.json`.
 
 The status line is the one thing abcd changes in the harness's user settings,
@@ -357,8 +360,10 @@ and address one by name. The names are the repository's personas in order
 (Alice, Bob, Carol and on through the list), then the same names again as
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
-first prompt: in its prompt border, in the status line directly after the
-badge, and in the harness's session list.
+first prompt: in its prompt border and in the harness's session list. The
+bundled status line hides it; a machine or repository
+`statusline.elements.session.visible: true` shows it there, directly after
+the badge.
 
 - **Your own name wins.** A session you name yourself, when you start it or
   at any point after, keeps your name, and abcd sets none. The one exception

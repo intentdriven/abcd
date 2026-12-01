@@ -15,19 +15,19 @@ User moments differ; underlying licence-tracking machinery is the same.
 
 ## 1. Licence detection
 
-**SPDX identifier extraction** from declared sources where present. Priority order (first match wins — canonical, implemented by `internal/core/provenance` `detect_licence`):
+**SPDX identifier extraction** from declared sources where present. Priority order (first match wins — canonical, implemented by `detectLicence` in `internal/core/memory/provenance.go`):
 
 1. Source has SPDX header in file content (`SPDX-License-Identifier: <id>`) → extract
-2. Source has package manifest declaring licence (`package.json` `license` field, `Cargo.toml` `[package] license`, `pyproject.toml` `[project] license`) → extract
+2. Source root has a `package.json` declaring `license` → extract (`Cargo.toml` and `pyproject.toml` are not read)
 3. Source has `LICENSE`/`LICENCE`/`LICENSE.md` file at the source root → parse for SPDX-ID (tag scan + exact-ID first line; no fuzzy full-text matching)
 4. HTTP source has `License:` HTTP header (rare) → extract
 5. None of the above → mark as `unknown` (explicit; never inferred)
 
-Steps 2–3 run only when the detector is given a `source_root` directory (`detect_licence(text, source_root, http_headers)`). **Substrate capability vs memory-ingest behaviour:** memory ingest of a single local file or URL passes no `source_root`, so it detects only the content SPDX header + HTTP `License:` header; a consumer with a source directory (loot) enables the manifest/LICENSE steps.
+Steps 2–3 run only when the detector is given a `source_root` directory (`detectLicence(text, sourceRoot, httpHeaders)`). **Substrate capability vs memory-ingest behaviour:** memory ingest of a single local file or URL passes no `source_root`, so it detects only the content SPDX header + HTTP `License:` header; a consumer with a source directory (loot) enables the manifest/LICENSE steps.
 
-A single identifier is matched case-insensitively and stored in canonical SPDX casing via a small local canonical-ID map; an ID outside the map is stored verbatim and flagged `unrecognised`. Compound expressions (`MIT OR Apache-2.0`, `... WITH <exception>`) are stored verbatim, never split; `classify_licence_expression` is the single classifier (`permissive | restrictive | unknown | unrecognised` — any restrictive token anywhere makes the expression restrictive) that the publish-gate policy layers on top of.
+A single identifier is matched case-insensitively and stored in canonical SPDX casing via a small local canonical-ID map of six ids (`MIT`, `Apache-2.0`, `BSD-3-Clause`, `GPL-3.0`, `AGPL-3.0`, `CC-BY-4.0`); an ID outside the map is stored verbatim and treated as not restrictive. Its `unrecognised` class is computed and neither stored nor reported: Detection keeps only whether the expression classifies as `restrictive` (`LicenceDetection.Restrictive`). Compound expressions (`MIT OR Apache-2.0`, `... WITH <exception>`) are stored verbatim, never split; `classifyLicenceExpression` is the single classifier (`permissive | restrictive | unknown | unrecognised` — any restrictive token anywhere makes the expression restrictive) that the publish-gate policy layers on top of.
 
-**`unknown` is acceptable but must be explicit.** The substrate never silently labels an unknown licence as a permissive default. Lint code `ML001` (spc-39 — the substrate writes `licence: unknown`; spc-39 lints it) blocks on missing licence field; `unknown` value passes the lint but surfaces in `/abcd:library lint` and `/abcd:loot lint` as a flag for human review.
+**`unknown` is acceptable but must be explicit.** The substrate never silently labels an unknown licence as a permissive default. Lint code `ML001` (the predecessor store's lint spec — the substrate writes `licence: unknown`; the lint reads it) blocks on missing licence field; an `unknown` value passes the lint, and `/abcd:library lint` reports nothing for it. Surfacing it there for human review is a design target, as is a `/abcd:loot lint` (itd-26, a draft).
 
 ## 2. Citation generation
 
@@ -80,7 +80,7 @@ Citation is read-only after creation; updates require a new ingest pass: `/abcd:
 
 ## 4. Restrictive-licence publish gate (lifeboat consumer; future/inert at launch)
 
-Per adr-28, the spc-38 restrictive-licence gate is **NOT** the `/abcd:launch` payload's gate. The launch payload manifest (see [`04-launch.md § 2`](../04-surfaces/04-launch.md#2-curated-release-artefact-default-deny)) excludes the entire `.abcd/` namespace — including `.abcd/memory/**` — **wholesale**, so nothing the gate evaluates is ever in the launch publish walk. The gate's real consumer is the **lifeboat** (`/abcd:disembark`), the surface that publishes curated project memory/provenance (adr-35). At launch the gate is **future/inert** against the lifeboat's provenance surface (`02-disembark.md § 5`); the launch preview (`/abcd:launch --dry-run`) renders no verdict of it, and launch enforces none over files it excludes. The exact verbatim `.abcd/memory/` lifeboat payload (if any) is deferred to the disembark spec that wires the packer.
+Per adr-28, the restrictive-licence gate of the predecessor store's write-core spec is **NOT** the `/abcd:launch` payload's gate. The launch payload manifest (see [`04-launch.md § 2`](../04-surfaces/04-launch.md#2-curated-release-artefact-default-deny)) excludes the entire `.abcd/` namespace — including `.abcd/memory/**` — **wholesale**, so nothing the gate evaluates is ever in the launch publish walk. The gate's real consumer is the **lifeboat** (`/abcd:disembark`), the surface that publishes curated project memory/provenance (adr-35). At launch the gate is **future/inert** against the lifeboat's provenance surface (`02-disembark.md § 5`); the launch preview (`/abcd:launch --dry-run`) renders no verdict of it, and launch enforces none over files it excludes. The exact verbatim `.abcd/memory/` lifeboat payload (if any) is deferred to the disembark spec that wires the packer.
 
 The gate's substrate integration (consumed by the lifeboat, not launch):
 
@@ -94,24 +94,24 @@ The gate's substrate integration (consumed by the lifeboat, not launch):
 
 ## 5. Acceptance criteria (Given-When-Then, per itd-1)
 
-Lint codes referenced below (`ML*`, `MQ*`) ship with spc-39 (the write/lint split, ADR-13) — spc-38's substrate writes `licence: unknown` explicitly; spc-39 lints it.
+Lint codes referenced below (`ML*`, `MQ*`) ship with the predecessor store's lint spec (the write/lint split, ADR-13) — the write core's substrate writes `licence: unknown` explicitly; the lint reads it. Both were specified in a predecessor store whose spc ids collide with live ones here (`04-surfaces/07-library.md`); the itd-36 delivery record in this store is spc-2609211905174684.
 
 - **Given** an external source with a declared SPDX licence visible to the detector (an in-file `SPDX-License-Identifier:` header; or a `LICENSE` file / package manifest when the ingest provides a `source_root` — see § 1), **when** the user runs `/abcd:library ingest <path>`, **then** the resulting memory page(s) carry `source.licence: <spdx-id>` AND a registry entry exists at `.abcd/memory/.sources_index.json[<sha256>]` whose `consumers` map contains the `memory` key.
-- **Given** an external source with no declared licence, **when** ingest runs, **then** the page carries `source.licence: unknown` (explicit) AND lint code `ML001` (spc-39) does NOT fire (unknown is acceptable; missing-field would be the violation).
+- **Given** an external source with no declared licence, **when** ingest runs, **then** the page carries `source.licence: unknown` (explicit) AND lint code `ML001` does NOT fire (unknown is acceptable; missing-field would be the violation).
 - **Given** the same source content ingested by both `/abcd:library ingest` (as documentation) and `/abcd:loot` (as code), **when** both have run, **then** the registry has ONE entry with `ingest_count: 2` whose `consumers` map holds BOTH the `memory` and `loot` keys, each with its own `class`/`citation`/`ingested_at`/`pages`.
 - **Given** a gated payload (the lifeboat consumer's, per adr-28 — NOT the launch publish payload) includes a file with `citation.licence: GPL-3.0` AND the project is being published as MIT, **when** the gate runs, **then** it refuses with a licence-mismatch error AND lists the offending file + its citation. Override via `--accept-licence-risk` logs the override. (At launch the gate is future/inert; the launch dry-run renders no verdict of it.)
 - **Given** itd-36 ships with the substrate but itd-26 hasn't shipped, **when** the substrate code is exercised, **then** all citation/licence/registry behaviour works for memory ingest AND the substrate is verified to handle the loot-future case via mock invocations in test fixtures (substrate is separable; memory ingest doesn't depend on loot existing).
 
 ## 6. Composition with adjacent surfaces
 
-- **`internal/core/memory` adapter** ([`02-adapters.md`](02-adapters.md)) reads vendor session memory and writes session-memory-class pages. Does NOT consume the provenance substrate (session memory is internal, not external).
+- **`internal/core/memory` adapter** (design target, not built; [`02-adapters.md`](02-adapters.md)) is to read vendor session memory and write session-memory-class pages. It is not to consume the provenance substrate (session memory is internal, not external).
 - **`/abcd:library ingest`** (this substrate's primary consumer) consumes for: licence detection on every external source, citation generation on every page, registry update on every ingest.
 - **`/abcd:loot`** (the later consumer) consumes for: licence detection on vendored repos, citation generation in `.abcd/development/loot/<source>.md`, registry update on every vendor pass.
 - **`/abcd:disembark` (lifeboat)** is the gate's real consumer (adr-28): it reads the registry for restrictive-licence enforcement over the curated memory/provenance it publishes; does not write to it. At launch the gate is future/inert — `/abcd:launch` excludes `.abcd/` wholesale and is not the gate's consumer (the launch dry-run renders no verdict of it either).
 
 ## 7. Ship gate
 
-The substrate ships alongside itd-36. The `ML*`/`MQ*` lint family is NOT part of this gate — those codes ship with spc-39; the substrate only writes explicit licence values (including `unknown`) for spc-39 to lint. Acceptance is verified by:
+The substrate ships alongside itd-36. The `ML*`/`MQ*` lint family is NOT part of this gate — those codes ship with the predecessor store's lint spec; the substrate only writes explicit licence values (including `unknown`) for that lint to read. Acceptance is verified by:
 
 1. Memory ingest of three real external sources (one with SPDX licence declared, one with `unknown`, one with restrictive licence) producing correct frontmatter + registry entries.
 2. Gate refusal on a gated payload containing a restrictive-licence-tagged file (mock fixture) — the lifeboat consumer's gate, future/inert at launch (adr-28).

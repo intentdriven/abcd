@@ -57,11 +57,13 @@ a usage refusal that repeats no value:
 5. The checkout (`start/repository-unready`): none here, one abcd does not manage, or a
    conventions file that is absent, a link, not regular, holds a NUL byte or is over
    100 KiB.
-6. The host or the copy of abcd cannot be run, or the machine's runner configuration
-   cannot be read, so no ledger opens (`start/host-not-runnable`).
+6. The host cannot be run, abcd cannot name its own binary, or the machine's runner
+   configuration cannot be read, so no ledger opens (`start/host-not-runnable`).
 7. The login (`start/not-logged-in`, with the login command; `start/no-verdict` where the
    host gives no answer).
-8. The short launch: `start/no-verdict` where it met a limit, did not finish, was
+8. The copy of abcd the session's hooks run, or the copy of the conventions file the
+   session reads, cannot be kept (`start/host-not-runnable`).
+9. The short launch: `start/no-verdict` where it met a limit, did not finish, was
    interrupted or could not be recorded, and nothing waits or is tried again;
    `start/wall-not-held` where it reported what the list does not name, or no list.
    That code is also the refusal where the checkout's own guard is switched off or does

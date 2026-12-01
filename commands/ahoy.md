@@ -1,7 +1,7 @@
 ---
 name: ahoy
 description: "Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once. Use when the user asks to install abcd in a repository, or to prepare, onboard, scaffold or bootstrap a repository for agent work or bring it up to current conventions (that is ahoy install)."
-argument-hint: "[install | uninstall | doctor | --dry-run | --remote | remote apply | --providers | connect | credential]"
+argument-hint: "[install | uninstall | doctor | --dry-run | --remote | remote apply | --providers | connect | credential | worktree [add <name> | list | prune | trim-cache]]"
 block: people
 ---
 
@@ -18,11 +18,13 @@ loader `install` sets up, are in the agents-and-hosts block of
 
 Run abcd's install/update engine for the current repo and present the result.
 Bare invocation, its `--dry-run`, `--remote` and `--providers` modes, and the
-`doctor` sub-verb perform **zero writes**; five change something. `install`,
+`doctor` sub-verb perform **zero writes**; nine change something. `install`,
 `uninstall`, `remote apply` and `connect` each say so before they run —
 `remote apply` is the only one that changes state outside this machine, and it
-asks before it does — and `credential --home` writes the chosen home only after
-the credential's verification call succeeds.
+asks before it does — `credential --home` writes the chosen home only after
+the credential's verification call succeeds, `worktree add`, `worktree prune`
+and `worktree trim-cache` write as their sections below say, and
+`shared-folder <folder>` records the person's own choice.
 A mode is a flag on the bare verb, one at a time; a distinct action is a
 sub-verb. `install` is also where a repository is prepared to abcd's working
 conventions: that workflow runs in the host agent, around the binary's install.
@@ -465,8 +467,9 @@ it can, each on one line
    item the counts count: each change under where it lands, each default with
    its value and where to change it (the visibility, the docs target, deep
    scanning, the house-style rule, the artefact kind, the model routing tables,
-   the drain rule, the README parts, and the status line's parts, all on), and
-   each question that follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
+   the drain rule, the README parts, the status line's parts, all on, and a
+   tool's file that only repeats AGENTS.md, kept), and each question that
+   follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
    bare Enter is no answer, so it asks again, and end of input cancels.
    Proceed makes every change and takes every default listed; customise asks
    each kind of change and each value in turn before anything is written;
@@ -511,9 +514,10 @@ it can, each on one line
    changed.`, and nothing is written. <!-- facts-lint: historical -->
 
 A first run at a terminal with the suggested answers therefore asks the plan
-and the person-only questions alone: the abcd download, the shell settings,
-the commit checks and the commit identity, plus the status line where it can be
-wired and one question for each tool it offers to install.
+and the person-only questions alone: The live brief session question, the abcd
+download, the shell settings, the commit checks and the commit identity, plus
+the status line where it can be wired and one question for each tool it offers
+to install.
 
 In a source checkout of abcd, run it as `scripts/abcd.sh ahoy install`: the script
 builds the checkout as it stands and starts that build, so its unstamped
@@ -673,10 +677,11 @@ hint names it too: in a scripted run, pass the user's answer through the flag
 rather than lining a piped answer up with the question. A piped answer that
 is not one of a config value's answers is never saved: that setting stays
 missing, while the other questions are still asked and the values they and
-the flags give are saved. The deep-scan question is where `yes |` meets
-this, since its `y` is neither `true` nor `false`: a note names the answer,
-the two it accepts and `--scan-deep`, and `config.scan_deep_missing` is the
-gap left. Relay the note and pass the user's answer as `--scan-deep`. A
+the flags give are saved. `yes |` meets this at the visibility and docs-target
+questions, and at the deep-scan question once the visibility is `private`,
+since `y` is none of their answers. Each draws a note naming the answer, the
+answers it accepts and its flag, and the matching `config.*_missing` gap is
+left. Relay each note and pass the user's answer through the flag it names. A
 question no flag answers, such as the artefact kind, ends its explanation instead on a
 `(Change later: <where>)` line saying where the answer is changed afterwards.
 `--yes` chooses no value, so a `--yes` run that still has a value to ask says so
@@ -777,7 +782,8 @@ because a table decides which model every delegated step asks for, and never
 adds the drain eligibility record (below), because the record decides what an
 unattended agent may change in the repository. When the result carries `optional_skipped`, report it and
 offer the `yes |` form above as the way to apply it, except
-`git_identity.unrecorded`, `git_identity.repo_pin`, `drain_rule.offered` and
+`git_identity.unrecorded`, `git_identity.repo_pin`,
+`path.shell_settings_offered`, `banlist.hooks_unarmed`, `drain_rule.offered` and
 `conventions.retire_offered`, which only a person at a terminal is asked,
 `readme.offered`, which this page relays as the README question pair
 below and answers with `--readme-parts`, and `sessions.offered`, which it
@@ -858,7 +864,8 @@ range it is not run and abcd's pinned copy is offered over it
 (`deps.gitleaks_incompatible`). The download replaces only a copy that is still
 the bytes abcd wrote, never another file. The detection pass the hooks and the
 status board run starts no tool: it counts a copy on the `PATH` as installed,
-and only `abcd ahoy install` (and `--dry-run`) runs a copy's version command to
+and every pass a person starts (bare `abcd ahoy`, its `--dry-run`,
+`abcd ahoy doctor` and `abcd ahoy install`) runs a copy's version command to
 judge it. At a terminal the install shows the explanation and asks
 `Install <tool> now: download <tool> <version> into <bin folder>, <checks>? [y/N]`.
 Through this page, ask the technical facilitator with the host's question tool
@@ -1039,9 +1046,10 @@ reports it and never overwrites it.
 entry is on record (or the download question can put it there first), the
 install asks whether to install abcd's status line in that file, running that
 entry — one paragraph of reason, then one question, then, under `customise`,
-one on/off prompt per element after the badge (repository, branch, model,
-context, five-hour and seven-day usage, intent and issue counts; default on,
-which `proceed` takes without asking). The question shows the one change: the file, and the
+one on/off prompt per part the bundled row shows after the badge (`reviews`,
+`waiting`, `prompts`, `builds`, `decisions`, `checkout`, `pr`, `prs`, `model`,
+`agents`, `context`, `usage` and `spend`; default on, which `proceed` takes
+without asking). The question shows the one change: the file, and the
 `statusLine` entry's value now and after. Present the reason and the change to
 the user and relay their answer; never answer it for them.
 
@@ -1425,7 +1433,7 @@ audited.
 "${CLAUDE_PLUGIN_ROOT}/abcd" ahoy remote apply --json
 ```
 
-**This writes, and it is the one abcd verb that changes state outside this
+**This writes, and it is the one `ahoy` verb that changes state outside this
 machine.** It applies every `differs` finding and nothing else, in the order
 GitHub requires: secret scanning before push protection, and Dependabot alerts
 before security updates. Then come the repository's flags, abcd's own rulesets,
@@ -1730,9 +1738,9 @@ Every external credential abcd holds lives in one store, in the home the person
 chooses once per credential. Bare, the sub-verb lists each credential an
 adapter reads (`hosting.cloudflare` for the site setup, each configured
 provider's key) with its `state` (`set`, `not set`, or a refusal) and `home`;
-never a value. A route the configuration read skips (a repository's route to
-a provider that holds a key, or one that is not `<provider>/<model>` or whose
-name is not a plain lower-case name) is named on stderr and the listing goes on: relay
+never a value. A route the configuration read skips (any of the kinds the
+`--providers` section above lists under `oracle_api.route_skipped`) is named on
+stderr and the listing goes on: relay
 that line too, as with a name that is a provider's credential, whose read of
 the configuration names it the same way. With a name it explains that credential and writes nothing:
 relay `unlocks`, `without_it`, then `homes_prose` verbatim (it recommends the
@@ -1749,10 +1757,11 @@ chip; never ask for the value, and never pass it yourself: give
 the person the command to run in their own shell and relay `name`, `home`,
 `verified` and each `wrote` entry. A name another home already holds, or a
 different value for a name already kept, is refused: abcd never replaces a
-stored secret. The abcd home is refused when `~/.abcd.noindex` lies inside a git
-working tree (the keychain and an external home stay open
-there), and a platform with no keychain tool refuses the keychain home and
-names the other two.
+stored secret. Every home is refused, and nothing written, when
+`~/.abcd.noindex` is a symlink; the abcd home alone is refused when
+`~/.abcd.noindex` lies inside a git working tree (the keychain and an external
+home stay open there), and a platform with no keychain tool refuses the
+keychain home and names the other two.
 
 ## `worktree` — a checkout of its own in the worktree store
 
@@ -1853,9 +1862,9 @@ archived. Before it removes a worktree it copies the worktree's
 `.abcd/.work.local/`, redacted, to
 `~/.abcd.noindex/notes/<root-sha>/<UTC time>-<name>/` beside a `manifest.json`,
 and the row names that entry; a file the redaction cannot vouch for (not text,
-over 4 MiB, or a secret it cannot mask) fails the archive and keeps the
-worktree. abcd's own files there, which it makes again when needed, are left
-out of the archive and go with the worktree: the binary `scripts/abcd.sh`
+over 4 MiB, or a secret it cannot mask), or a tier over 64 MiB in all once
+redacted, fails the archive and keeps the worktree. abcd's own files there,
+which it makes again when needed, are left out of the archive and go with the worktree: the binary `scripts/abcd.sh`
 builds into `bin/`, and the generated-set cache the reservation views keep at
 `reservation/generated`. Each is known by its path and by what it holds, so a
 note you write at either path is archived. It then runs `git worktree remove` without `--force`, so git checks
@@ -2022,9 +2031,10 @@ outside 0 to 100.
 
 ## Scoping note: `--identity` is CLI-only
 
-`abcd ahoy --identity` exits non-zero when the author or the committer a commit
-would carry diverges from the identity the person recorded on their machine, or
-is a machine identity. It exists to be wired into a pre-commit hook or CI, where
+`abcd ahoy --identity` exits non-zero when git has no author identity
+configured, or when the author or the committer a commit would carry diverges
+from the identity the person recorded on their machine, or is a machine
+identity. It exists to be wired into a pre-commit hook or CI, where
 its exit code is the whole point, so it stays a bare-CLI entrypoint rather than a
 plugin mode; report it only if a user asks how the identity gate fails
 closed.

@@ -1,6 +1,6 @@
 # Out of Phase Scope
 
-This brief describes the work bundled into the eight planned phases (see [`roadmap/phases/README.md`](../../roadmap/phases/README.md)). **Later-phase items live as press-release intents**: the uncommitted bench in `.abcd/development/intents/drafts/` (enumerated by the commands below), and the committed-but-unscheduled intents in `planned/` — valid per [adr-34](../../decisions/adrs/0034-lifecycle-and-scheduling-orthogonal.md), listed in [intents/README.md](../../intents/README.md) § Planned, and scheduled when a phase doc's `## Scope` names them.
+This brief describes the committed work. The product phases that once bundled it are retired ([adr-2609292012006845](../../decisions/adrs/2609292012006845-now-next-and-later-list-an-intent-in-a.md)), and the documents under [`roadmap/phases/`](../../roadmap/phases/README.md) are history. **Later-phase items live as press-release intents**: the uncommitted bench in `.abcd/development/intents/drafts/` (enumerated by the commands below), and the committed intents in `planned/` — valid per [adr-34](../../decisions/adrs/0034-lifecycle-and-scheduling-orthogonal.md), listed by the `planned/` directory itself (the [intents/README.md](../../intents/README.md) § Planned section points there rather than copying it), and sequenced by their dependencies and the rendered Now / Next / Later status block.
 
 **In a later phase.** The bench is the live `drafts/` corpus — the
 uncommitted bench. Per
@@ -55,6 +55,6 @@ for a capture pass:
 
 **Superseded addition (2026-08-28):** itd-145 (the acknowledgement convention arming itself, captured 2026-08-22) has been superseded by itd-163 on the `drafts/` bench, which delivers its mechanically checkable core, and moved to `intents/superseded/`. (See `superseded/itd-145-an-adopted-idea-cannot-ship-uncredited.md`.)
 
-Each intent captures the press-release-shaped scope and acceptance criteria. A later-phase intent enters work by being scoped into a phase, then promoted to `planned/` via `/abcd:intent plan <itd-N>`. It reaches `shipped/` one way only: closing the last of the specs that realise it, which moves the intent as its close-hook — an intent owns one or more specs, so a spec that delivered only part of it closes on its own terms while the intent stays planned. There is no `intent ship` verb, so nothing promotes a record on its own — the close is a manual step run in the change that lands the work.
+Each intent captures the press-release-shaped scope and acceptance criteria. A draft enters work when `/abcd:intent plan <itd-N>` promotes it to `planned/`. It reaches `shipped/` one way only: closing the last of the specs that realise it, which moves the intent as its close-hook — an intent owns one or more specs, so a spec that delivered only part of it closes on its own terms while the intent stays planned. There is no `intent ship` verb, so nothing promotes a record on its own — the close is a manual step run in the change that lands the work.
 
-The brief does not get re-versioned. What has shipped is defined by which phases are complete and which intents are in `shipped/`; this brief stays the canonical current-state design record.
+The brief does not get re-versioned. What has shipped is defined by which intents are in `shipped/` and which releases carry them; this brief stays the canonical current-state design record.

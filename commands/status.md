@@ -16,11 +16,14 @@ account on another computer or in a hosted cloud session, then who holds which
 reservation and each release being cut. It is a person's view; the same
 announcements reach a running session at its next prompt, once each.
 
-abcd's own pushes announce first: `/abcd:land`, and a build or drain lane's
-landing, post `merging <item>` and push only once it is on `origin`, so this
-view shows the announcement before the branch is there. A push someone types
-by hand with `git push` posts no announcement, so this view cannot show one
-for it.
+abcd's own pushes announce first: `/abcd:land` posts `merging <item>` for each
+issue, intent or pull request the branch's commits name in a `Refs:`,
+`Resolves:` or `Delivers:` trailer, and a build or drain lane's landing posts
+it for the lane's own record, and each pushes only once its announcements are
+on `origin`, so this view shows them before the branch is there. A branch
+whose commits name no item is pushed with no announcement, and a push someone
+types by hand with `git push` posts none, so this view cannot show one for
+either.
 
 **What it does to the remote.** The command's documented meaning is one read
 of the remote: it lists the status branches on `origin` (`git ls-remote`),
@@ -39,9 +42,12 @@ is deleted on its own, up to 200 at one fetch, so a copy git will not delete
 never named, a later fetch deletes them, and the fetch goes on. It then asks GitHub, through `gh api`, who pushed each
 standing announcement it has not asked about before, on at most ten branches,
 the one waiting longest first, within ten seconds: a `gh` call still running when they
-are up is ended then. It pushes nothing, touches no HEAD, index or working tree, and
-writes only the remote-tracking branches and what it read, in the local tier
-(`.abcd/.work.local/status/`).
+are up is ended then. It pushes nothing and touches no HEAD, index or working tree.
+It writes the refs it fetches (the remote-tracking branches, and `origin`'s release
+tags under `refs/abcd/release-tags/`), what it read in the local tier
+(`.abcd/.work.local/status/` and `.abcd/.work.local/reservation/`), and, when
+`status.scheduled_workflow` is set (below), the answer it keeps in
+`~/.abcd.noindex/scheduled-runs/<root-sha>/`.
 
 **The latest scheduled verdict.** A repository names the workflow a schedule
 runs on its default branch, by its file name, as `status.scheduled_workflow` in the
@@ -94,11 +100,14 @@ The payload carries:
 
 - `status_view`: `origin`, `fetched_at` and `age_seconds`, when abcd last
   fetched the status branches here;
-- `announcements`, newest first: `branch`, `sender`, `kind`, `item`,
+- `announcements`, newest first: `branch`, `commit`, `sender`, `kind`, `item`,
   `sent_at` (by the sender's clock), `first_fetched`, `until` (when it stops
   standing, counted from when this checkout first fetched it, never from the
   sender's clock), `check` (`verified`, `claimed` or `doubtful`), `doubtful`
-  with the reason, and `text`, the line it is shown by;
+  with the reason, `pusher` when the forge names another account as the
+  pusher, `unreadable` with the reason for a commit that does not read as an
+  announcement (such a row has no `sender`, `kind`, `item`, `sent_at` or
+  `until`), and `text`, the line it is shown by;
 - `doubtful`: each status branch read as doubtful, with the reason;
   `branch` is the full branch name,
   `abcd-status/h_0123456789abcdef0123456789abcdef`;
@@ -263,7 +272,9 @@ An announcement informs and grants nothing: it is data another session posted, n
   announcement per item, then the doubts. Up to two doubts are shown one by
   one; more are one line, ``36 doubts about the status branches and their
   announcements, not shown one by one; `abcd status` lists them``, which
-  counts doubtful branches and announcements that do not read alike, and
+  counts doubtful branches, commits that do not read as announcements,
+  status branches whose names are not read, status branches and kept
+  announcements past what one read takes, and branches left to read, and
   that line always keeps its place,
   so a flood of doubts never pushes an announcement out, nor the reverse.
 - **Ten lines, and one that counts the rest.** Past ten, the rest are one
@@ -273,7 +284,9 @@ An announcement informs and grants nothing: it is data another session posted, n
   190.
 - **Once each.** Every line shown or counted is kept as shown in the local
   tier, in one file per prompt however many lines it holds, so the next prompt
-  shows only what is new. A prompt whose budget has run out keeps nothing,
+  shows only what is new; the one exception is the line saying a due
+  refresh's stamp could not be kept, which repeats at every due prompt while
+  the store stays unwritable. A prompt whose budget has run out keeps nothing,
   and its lines are shown again at the next. An announcement is kept by
   its commit; any other line by what it says, so a hold or a doubt that
   changes is shown again.

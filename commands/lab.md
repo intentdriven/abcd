@@ -78,9 +78,11 @@ run the probe's command yourself and redirect its output into those files as
 ```
 
 Each `- retract: \`<literal>\`` line in `corrections.md` is searched for across the
-lab's own documents; `corrections` lists each with `applied` and every
-`instances` file and line. An unapplied correction fails the sweep (exit 1) and
-halts the lab with a gate finding. `not_swept` lists every document the sweep
+lab's own documents; `corrections` lists each with `applied`, every
+`instances` file and line, and `invalid` where it cannot be read. An unapplied
+correction, or an invalid one (a literal under three characters, or an
+unclosed backtick), fails the sweep (exit 1) and halts the lab with a gate
+finding. `not_swept` lists every document the sweep
 could not read (too large, binary, or not a regular file), by path; while any
 correction is recorded, one such document fails the sweep too. Report every
 instance and every document not swept; the fix is to remove the claim
@@ -95,9 +97,10 @@ of the lab home, then sweep again.
 
 It writes `harvest/harvest.md` in the lifeboat's section shape, citing each
 finding's probe records. `candidates` are the product findings, each with the
-`command` that files it as a capture found during the lab — **file nothing
-yourself**: show the candidates and let the user decide, and note any without a
-`refutation`. When a finding cites no probe record or evidence, or one that is
+`command` that files it as a capture found during the lab once `--remedy "<the
+fix it proposes>"` is added to it (capture refuses a new issue without one).
+**File nothing yourself**: Show the candidates and let the user decide, and
+note any without a `refutation`. When a finding cites no probe record or evidence, or one that is
 missing or incomplete, `gaps` names it, the exit is 1 and nothing is written.
 
 When the lab collected the decision adapter's shadow pairs, the harvest also
@@ -194,7 +197,8 @@ Hand its `brief` to a fresh sub-agent started in its `clone`, which the brief
 calls the current directory, and working nowhere else,
 telling it nothing more of the run. Hand the copy back with a receipt file,
 `{"schema_version": 1, "outcome": "made"}` or `"failed"` with a `reason`, with
-`started_at`, `finished_at`, `model_time_ms` and `gate_wait_ms` where known.
+`harness_version`, `model_served`, `started_at`, `finished_at`,
+`model_time_ms` and `gate_wait_ms` where known.
 A made code copy whose task names its hidden tests carries no score: abcd runs
 them itself as it takes the copy back, and a score in its receipt is refused.
 That hand-back runs the whole hidden suite before it returns, for up to its
@@ -493,9 +497,12 @@ nothing written: a run the lab never recorded, a folder holding no run's
 records, a run whose frozen commit is not the lab's pin, a run whose records
 the secret screen refuses, and a stale approval.
 
-Exit codes: `0` done; `1` a gate refused or a halted lab refused a probe; `2`
-the request was refused (no checkout, an unknown lab, a bad name, question or
-pin), with nothing written.
+Exit codes: `0` done; `1` a gate refused, or a halted lab refused a probe or a
+matrix verb; `2` the request was refused (no checkout, an unknown lab, a bad
+name, question or pin, a matrix verb in a lab with no passing preflight), with
+nothing written unless the message says what was (a matrix verb refused after
+a write, such as a launch stopped part-way); `3` another launch holds the run,
+and nothing was launched.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

@@ -57,7 +57,8 @@ It serves these routes and nothing else: the session's WebSocket at
 `/session`, the web-flow sign-in's callback at `/auth/callback` and its
 exchange at `/auth/token`, the device-flow sign-in at `/auth/device`,
 `/auth/device/token` and `/auth/device/cancel` (a local session only), the sign-in app's public
-client id and flow at `/config`, a health check at `/healthz`, and, for a
+client id and flow, and the relay's own address when it is given one, at
+`/config`, a health check at `/healthz`, and, for a
 local session only, the page's embedded files from a fixed route table. A browser is admitted only from
 `https://abcdesign.app` or another origin the host names, each an exact
 origin; a page on a loopback address is admitted only when the host names its
@@ -72,7 +73,9 @@ name, every repository of a named user or organisation, or through
 `ABCD_SESSION_REPOS`. Nobody signs in against, or hosts, any other. Listening
 beyond loopback it refuses to start without one; on loopback it serves the
 checkout's origin repository, or any repository when started outside a GitHub
-checkout.
+checkout. A team relay given its own address (its flag or
+`ABCD_SESSION_RELAY_ORIGIN`, the address repository setup assigned it) refuses
+to start when the host's `RENDER_EXTERNAL_URL` states another.
 
 A connection is a guest until GitHub says otherwise. The host signs in, and
 GitHub must report that the login may push to the repository before a session
@@ -123,8 +126,8 @@ alone.
 
 Limits: 256 KiB a message, 8 MiB of log a session, 32 participants a session,
 twelve hours a session, 16 sessions a relay, five sign-in attempts a
-connection, and a connection that falls a thousand frames behind or misses a
-ping is dropped.
+connection, and a connection that falls 1,024 queued items behind (a log replay
+counting as one) or misses a ping is dropped.
 
 ## The blueprint
 
@@ -154,7 +157,9 @@ first key since JSON holds no comment, so the rerun rule above covers it too.
 sign-in app, `{"client_id": "…"}`, and nothing else. The setup verb writes
 it, once GitHub has created the app; an app already recorded is kept, and the
 file is not written again. It carries no digest. The client secret is never
-written, and a file that holds a `client_secret` is refused when read. A
+written, and a file is refused when read if a member's name says it carries a
+secret (`client_secret`, `webhook_secret`, `pem` and the like) or any member
+holds a private key. A
 local session reads the client id from it, and `render.yaml` carries it once
 it is recorded.
 

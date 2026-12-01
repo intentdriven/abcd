@@ -111,8 +111,14 @@ checksums. `--json` returns `repo`, `where`, `recorded`, `client_id`,
 `app_created`, `app_settings`, `app_install`, `blueprint`, `relay_origin`,
 `callback_url` (with `--relay-origin`) and `steps`. It refuses (exit 2, nothing written) outside a checkout abcd manages
 or one whose origin is not on github.com, with nothing saying where sessions
-may run off a terminal, on a `--where` other than local, cloud or both, and on
-a `--relay-origin` for local sessions alone. A blueprint that cannot be
+may run off a terminal, on a `--where` other than local, cloud or both, on a
+`--relay-origin` that is not `https://host[:port]` or one for local sessions
+alone, on a `--release` that is not `vMAJOR.MINOR.PATCH`, for the cloud on an
+abcd that is not a release when no `--release` names one, on a release whose
+`checksums.txt` cannot be read or is not published, and with a
+`github-app.json` that holds a member named as a secret (`client_secret`,
+`webhook_secret`, `pem` and the like), a private key, or no usable client id. A
+blueprint that cannot be
 written once the app is recorded exits 2 with the app and the answer kept.
 Creating someone's GitHub App is
 an act on their account, so it never runs without the user asking for it.
@@ -144,13 +150,16 @@ loopback address, as hosts and as page origins. It listens on
 `127.0.0.1:8787`, or `--port`. `--json` prints `url`, `link`, `repo`,
 `tailnet`, `serve_step` and `sign_in`.
 
-While the live brief session question is unanswered, a person at a terminal
-is asked it first, as repository setup asks it; an answer is recorded, and a
-yes points to `setup`. It refuses (exit 2, nothing started) outside a checkout
-whose origin is on github.com, without a client id ("sign-in is not set up for
-this project", naming `abcd session setup`),
-with a `github-app.json` that holds a secret or no usable client id, when
-Tailscale is not installed or not running, and on a port it cannot listen on.
+When no client id is found and the live brief session question is unanswered,
+a person at a terminal is asked it before the refusal, as repository setup asks
+it; an answer is recorded, and a yes points to `setup`. It refuses (exit 2,
+nothing started) on a `--port` outside 0 to 65535, outside a checkout whose
+origin is on github.com, without a client id ("sign-in is not set up for this
+project", naming `abcd session setup`),
+with a `github-app.json` that holds a member named as a secret, a private key or
+no usable client id, on a client
+id from any source that is not a GitHub App's, when Tailscale is not installed
+or not running, and on a port it cannot listen on.
 
 ## Serve
 
@@ -212,13 +221,22 @@ which once chose an OAuth app, may be unset or `github-app`; set to anything
 else the relay refuses to start. Never ask the user for the secret, and never
 print it or pass it on a command line.
 
+`--own-origin`, or without it `ABCD_SESSION_RELAY_ORIGIN`, names the relay's
+own public address, `https://host[:port]`, which repository setup assigned it;
+`/config` names it, so a later setup run can tell the relay answering there is
+the one it assigned. Where the host states the relay's public address in
+`RENDER_EXTERNAL_URL`, the two must agree; where it states none, the start
+line says the own address was not checked.
+
 It refuses (exit 2, nothing started) a `--listen` that is not an IP address
 (or `localhost`) and a port, an `--origin` that is not an exact
 `scheme://host[:port]` followed by the page's base path if it has one, a `--repo` that is not `owner/name`, an `--owner` or
 `ABCD_SESSION_REPOS` entry that is neither, an `ABCD_SESSION_ORIGINS` entry
 that is not an origin, `ABCD_SESSION_GITHUB_APP_TYPE` set to anything but
-`github-app`, a relay beyond loopback with no repository to serve, and an
-address it cannot listen on.
+`github-app`, an own address that is not `https://host[:port]` with no path,
+an own address other than the one `RENDER_EXTERNAL_URL` states (naming
+`abcd session setup --relay-origin`), a relay beyond loopback with no
+repository to serve, and an address it cannot listen on.
 
 The relay bounds what it holds: 256 connections, 16 from one address (an IPv4
 address, an IPv6 /48, a tailnet address by itself, or, on loopback, every direct client together), past which a new one is refused with 503; 30 seconds
