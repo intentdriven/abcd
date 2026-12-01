@@ -118,6 +118,8 @@ var sentences = map[string]string{
 
 	"abcd decide": "Record a decision, list them bare, or mint an ADR with --adr: " +
 		"Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.",
+	"abcd decide accept": "Accept a proposed ADR, stamping who accepted it and when: " +
+		"Writes its status and the stamp; refuses a record that is not proposed or no author name.",
 
 	"abcd disembark": "Pack a repository into a lifeboat, probing and planning first: " +
 		"Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb.",

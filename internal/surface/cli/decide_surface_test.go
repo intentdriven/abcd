@@ -97,3 +97,100 @@ func TestDecideRefusalsExitTwo(t *testing.T) {
 		t.Fatalf("a refused decide wrote a record: %d entries in the store", len(entries))
 	}
 }
+
+// TestDecideAcceptWiredFromTheCLI is iss-2610040758569116 at the front door:
+// `abcd decide accept <adr-id>` flips a proposed record to accepted and stamps
+// the git author's name and the instant, and a second accept is refused at
+// exit 2 with nothing written.
+func TestDecideAcceptWiredFromTheCLI(t *testing.T) {
+	repo := decideRepo(t)
+	t.Chdir(repo)
+	t.Setenv("GIT_AUTHOR_NAME", "Ada Example")
+
+	var minted decide.Decision
+	if err := json.Unmarshal(runCLI(t, "decide", "--adr", "Decisions are accepted through the binary", "--json"), &minted); err != nil {
+		t.Fatal(err)
+	}
+	out := runCLI(t, "decide", "accept", minted.ID, "--json")
+	var res decide.Acceptance
+	if err := json.Unmarshal(out, &res); err != nil {
+		t.Fatalf("decode result: %v\n%s", err, out)
+	}
+	if res.ID != minted.ID || res.Status != "accepted" || res.AcceptedBy != "Ada Example" || res.AcceptedAt == "" {
+		t.Fatalf("accept result = %+v", res)
+	}
+	body, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(minted.Path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\nstatus: accepted\n", "\naccepted_by: \"Ada Example\"\n", "\naccepted_at: " + res.AcceptedAt + "\n"} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("record is missing %q:\n%s", want, body)
+		}
+	}
+
+	var stdout, stderr strings.Builder
+	if code := Run([]string{"decide", "accept", minted.ID}, &stdout, &stderr); code != 2 {
+		t.Fatalf("a second accept exited %d, want 2\nstdout:\n%s\nstderr:\n%s", code, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "accepted") {
+		t.Errorf("the refusal does not name the status it found:\n%s", stderr.String())
+	}
+	again, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(minted.Path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(again) != string(body) {
+		t.Errorf("a refused accept rewrote the record:\nbefore:\n%s\nafter:\n%s", body, again)
+	}
+}
+
+// TestDecideAcceptRefusesWithNoOneToStamp: with no git author name there is no
+// one to record as the acceptor, so the verb refuses rather than stamp a blank.
+func TestDecideAcceptRefusesWithNoOneToStamp(t *testing.T) {
+	repo := decideRepo(t)
+	t.Chdir(repo)
+	t.Setenv("GIT_AUTHOR_NAME", "")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "absent-gitconfig"))
+
+	var minted decide.Decision
+	if err := json.Unmarshal(runCLI(t, "decide", "--adr", "A decision nobody can accept yet", "--json"), &minted); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr strings.Builder
+	if code := Run([]string{"decide", "accept", minted.ID}, &stdout, &stderr); code != 2 {
+		t.Fatalf("accept with no author name exited %d, want 2\nstderr:\n%s", code, stderr.String())
+	}
+	body, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(minted.Path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "\nstatus: proposed\n") || strings.Contains(string(body), "accepted_by") {
+		t.Errorf("a refused accept changed the record:\n%s", body)
+	}
+}
+
+// TestDecideNearMissSubverbMintsNothing: once decide has a sub-verb, a typo of
+// it must not be filed as a one-word decision title, and the refusal names the
+// sub-verb it was near, alone or before an adr id.
+func TestDecideNearMissSubverbMintsNothing(t *testing.T) {
+	repo := decideRepo(t)
+	t.Chdir(repo)
+	for _, args := range [][]string{{"decide", "acept"}, {"decide", "acept", "adr-58"}, {"decide", "--adr", "acept", "adr-58"}} {
+		var stdout, stderr strings.Builder
+		if code := Run(args, &stdout, &stderr); code != 2 {
+			t.Fatalf("abcd %s exited %d, want 2\nstdout:\n%s", strings.Join(args, " "), code, stdout.String())
+		}
+		if args[1] != "--adr" && !strings.Contains(stderr.String(), `did you mean "accept"`) {
+			t.Errorf("abcd %s did not name the sub-verb it was near:\n%s", strings.Join(args, " "), stderr.String())
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(repo, filepath.FromSlash(decide.ADRsRelDir)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("a mistyped sub-verb minted a record: %d entries in the store", len(entries))
+	}
+}
