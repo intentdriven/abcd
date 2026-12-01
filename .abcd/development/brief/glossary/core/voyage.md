@@ -6,7 +6,7 @@ aliases: ["voyage log", "voyage namespace"]
 forbidden_synonyms: ["lifeboat", "project", "sprint"]
 status: stable
 introduced_in: phase-1
-starts_when: The first `abcd disembark` against a source repository creates `~/.abcd.noindex/voyage/<source-root-sha>/`, keyed on that repository's root-commit SHA.
+starts_when: The first `abcd disembark pack` against a source repository creates `~/.abcd.noindex/voyage/<source-root-sha>/`, keyed on that repository's root-commit SHA.
 ends_when: Never by abcd's hand — the log is append-only, outlives any single lifeboat, and is removed only if the operator deletes the directory.
 not_to_be_confused_with: [core/lifeboat, core/record-families]
 versions: null
@@ -26,8 +26,6 @@ committed:
 
 ```
 ~/.abcd.noindex/voyage/<source-root-sha>/disembark/history.jsonl   # one line per disembark run
-~/.abcd.noindex/voyage/<source-root-sha>/embark/provenance.json
-~/.abcd.noindex/voyage/<source-root-sha>/embark/from/<timestamp>/
 ```
 
 It is keyed on the source repository's root-commit SHA, matching the convention the history store
@@ -49,9 +47,9 @@ look that way lives in the voyage log.
 
 ## When to use
 
-Use "voyage" for the operations namespace and its contents: the append-only log of disembark and
-embark runs against a given source repository, and the provenance those runs leave behind. "The
-voyage log says this lifeboat was packed from root SHA `3f9a…` with the host oracle."
+Use "voyage" for the operations namespace and its contents: the append-only disembark ledger, one
+line per disembark run against a given source repository; embark writes nothing there. "The
+voyage log says this lifeboat was packed from root SHA `3f9a…`, with manifest hash `9c1e…`."
 
 ## When NOT to use
 

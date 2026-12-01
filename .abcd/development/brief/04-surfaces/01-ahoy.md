@@ -602,7 +602,7 @@ earlier version wrote wider is narrowed when abcd next writes it
   transcripts/<root-sha>/        the redacted transcript corpus, a SIBLING of the
                                  registry, creating itself on first use
                                  (adr-2610031751066232, superseding adr-2609091248201071)
-  voyage/<root-sha>/             disembark/embark operations log, never committed
+  voyage/<root-sha>/             disembark operations log (embark writes none), never committed
                                  (adr-35)
   lab/<root-sha>/<lab-id>/       one lab's evidence: snapshot, probe records, findings,
                                  harvest; index.jsonl beside the homes registers them,
