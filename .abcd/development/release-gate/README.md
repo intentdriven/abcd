@@ -153,11 +153,10 @@ against the exact commit to be tagged:
 **A receipt names the commit its reviewer READ, and lives in a LATER commit** —
 it can never sit in the tree of the commit it names, because adding it would
 change that commit's sha. Under changelog-driven auto-release (adr-37) the
-release branch is therefore two commits: the CHANGELOG roll (the
-release-content commit the reviewers read), then the semantic receipts naming
-it. A review that defers a finding adds a third: the captures, one open issue
-record per deferred finding, committed after the receipts (see *Dispositions*
-below). On merge, the released tree carries the receipts, and `release.yml` derives
+release branch is therefore the CHANGELOG roll (the release-content commit
+the reviewers read), then the semantic receipts naming it, then, when a review
+defers a finding, the captures: one open issue record per deferred finding,
+committed after the receipts (see *Dispositions* below). On merge, the released tree carries the receipts, and `release.yml` derives
 the *content* commit from the **receipts directory** it carries — the receipts
 name the commit they gate, so `record-lint --derive-content-sha` reads the
 `.abcd/work/reviews/<sha>/` entry on the released lineage and returns that `<sha>`
