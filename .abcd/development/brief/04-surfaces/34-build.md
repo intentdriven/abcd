@@ -336,7 +336,7 @@ One pick per invocation by default. A run count above one, and a run until no
 candidate is left, begin a series kept beside the run state, in
 `.abcd/.work.local/run/next.json`, that continues under the pace rule
 (criterion 5), one move per invocation. Refused by name are a count below one
-(an explicit `--max 0` included, which names no run count), both flags
+(an explicit count of zero included, which names no run count), both flags
 together, a count or pace other than the one a series began with, and a pick
 whose intent already has a run in progress. A lane handed back after
 its fix rounds names the pick falsified in the run record (criterion 6), and the
@@ -1494,7 +1494,7 @@ approval given to a retry would let any command past every check by being sent
 twice. A lane started through the claude runner runs with the host's hooks off
 (`--bare`), so the hook never sees its prompts; the guard answers them as that
 runner's permission prompt answerer. In every other session the hook says nothing and the host's prompt
-shows as usual, unless the person is away (`abcd mode autonomous`), when the
+shows as usual, unless the person is away (the autonomous mode), when the
 prompt is refused the same way whatever runs. A new run, and a pick as it starts one or begins a series,
 says once on stderr that the prompts are refused while it runs; a
 resume says nothing.

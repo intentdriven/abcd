@@ -73,7 +73,7 @@ name, every repository of a named user or organisation, or through
 `ABCD_SESSION_REPOS`. Nobody signs in against, or hosts, any other. Listening
 beyond loopback it refuses to start without one; on loopback it serves the
 checkout's origin repository, or any repository when started outside a GitHub
-checkout. A team relay given its own address (`--own-origin` or
+checkout. A team relay given its own address (its flag or
 `ABCD_SESSION_RELAY_ORIGIN`, the address repository setup assigned it) refuses
 to start when the host's `RENDER_EXTERNAL_URL` states another.
 

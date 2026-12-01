@@ -36,7 +36,7 @@ fetch that archive and the release's checksums, hold the one to the other, and
 announce each fetch on stderr as they make it. An ahoy installation reaches it
 too, only on a yes to its question naming the abcd download, which it asks when
 nothing occupies the `PATH` entry and no verified plugin cache can supply the
-copy, and never under `--yes`: it fetches the release binary and holds it to
+copy, and never when the run is told to assume yes: it fetches the release binary and holds it to
 this verb's checksum and provenance checks. The release origin is not this
 verb's only destination either: to verify a fetched
 binary's build provenance, the verb also reaches GitHub's API, for the binary's

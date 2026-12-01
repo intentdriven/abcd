@@ -45,8 +45,8 @@ modes of the same act — the dry run, the identity check, the remote report and
 the provider board — are flags on the bare verb rather than sub-verbs, one at a time, and the
 appendix lists them. A sub-verb is a distinct action, a flag a mode of the same
 one (itd-2609212130136102); the former `ahoy dry-run` and `ahoy identity-check`
-spellings are unknown commands, and bare `abcd ahoy remote`, the remote report's
-former spelling, lists its `apply` sub-verb and exits 0. The slash command
+spellings are unknown commands, and the remote report's former spelling, run
+bare, lists its `apply` sub-verb and exits 0. The slash command
 dispatches every sub-verb and mode but the identity check and the shared-folder
 choice, which the person types themselves, the other write verbs included, and
 each announces that it writes before it runs. The identity check is a plain command-line
@@ -1132,7 +1132,7 @@ anything, in this order:
    approve-everything flag, an explicit category set and the after-update
    run are not shown the plan.
 3. **The person-only questions** (`person_only.go`): the live brief session
-   question (unless `--live-sessions` answers it), the abcd download, the
+   question (unless its flag answers it), the abcd download, the
    shell settings, the commit checks (`commit_checks.go`), the status line,
    the commit identity and each tool abcd offers to install, each its own
    question naming the value and where it is written, whatever the answer to

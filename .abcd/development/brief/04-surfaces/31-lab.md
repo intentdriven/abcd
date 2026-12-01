@@ -425,7 +425,7 @@ intention, method, what worked, what is open, candidates, coverage — from the
 INTENTION, the findings log and the probe records. Every finding cites its
 probe records by path; every product finding is listed as a capture candidate
 with the capture line that files it, found during the lab, which runs once the
-remedy every new issue carries is added to it (`--remedy`), and flagged where no
+remedy every new issue carries is added to it, and flagged where no
 refutation was attempted; procedure findings are listed as amendment candidates.
 Coverage grades each section grounded, partial or blank, the lifeboat's
 vocabulary. The harvest files nothing, and claims no cost the lab did not

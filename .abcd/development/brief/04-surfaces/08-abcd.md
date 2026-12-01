@@ -448,7 +448,7 @@ the list as a hook does and writes nothing.
 
 **The worktrees row** (spc-2609301811532881): Where this repository's lane in
 the worktree store holds worktrees, the facilitator's view carries
-`worktrees: N in the store, M can be cleared (abcd ahoy worktree prune)` and
+a `worktrees:` line counting them and those that can be cleared, naming the prune that clears them, and
 the JSON a `worktrees` object (`held`, `reclaimable`), counted from the peers
 scan the board already runs; it is absent while the lane holds none, and a
 lane that cannot be derived omits it with the reason on stderr.
@@ -456,7 +456,7 @@ lane that cannot be derived omits it with the reason on stderr.
 **The bumps row** (iss-2611220952509874): Where the repository declares
 dependency re-authoring with no owner and origin's bot dependency branches, as
 last fetched, wait on a person, the facilitator's view carries a `bumps:` line
-counting them and pointing at `abcd launch reland`, and the JSON
+counting them and pointing at the command that re-lands them, and the JSON
 `dependency_bumps` (`owner_set`, `branches`). It is read from disk alone; the
 reland verb asks the forge.
 

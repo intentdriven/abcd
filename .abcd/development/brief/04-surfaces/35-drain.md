@@ -10,7 +10,7 @@ eligible issue's remedy before its lane opens, hands each issue the judgement
 does not hand back to the implement loop keyed by the issue, alone or, under a
 bundle cap above 1, as the lead of a lane that carries issues of its kind in
 its place beside it, one lane at a time unless `drain.in_work_max` or
-`--in-work` allows more (up to ten), routes every hand-back by its kind,
+its flag allows more (up to ten), routes every hand-back by its kind,
 and is bounded by the pace rule's window and a cap on the lanes it opens.
 
 ## Sub-verbs
@@ -378,7 +378,7 @@ consent's `bound:` line names the end with its source, a `default:` line says wh
 repository figure was read where none was, a `restart:` line says that a reboot, a logout
 or a crash ends the drive with nothing to start it again and names the one command that
 carries it on to the same end (`loop.DriveResumeCommand`: the drive's start naming that
-instant, the profile typed, and `--max <n>` when the drive has a cap), printed once more after the yes and named as the end's
+instant, the profile typed, and the cap's flag when the drive has a cap), printed once more after the yes and named as the end's
 way on while the end is ahead, and a `holds:` line names the one lane in work and the
 person's reservation ceiling as this checkout last fetched it (dcn-2611280516141989). A
 first interrupt before the question, during the read of origin included, ends the start

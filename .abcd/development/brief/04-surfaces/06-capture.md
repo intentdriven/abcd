@@ -305,7 +305,7 @@ does not hold or a peer holds, a record already out of `open/`, a malformed id,
 malformed grounds, and a flag value outside its shape or naming nothing, on
 resolving, marking wontfix, deferring, linking and the capture write alike
 (iss-2609260552251398), a found-at path that leaves the checkout or does not
-exist in it included (iss-2609261241119343). Promotion's `--intent` that is
+exist in it included (iss-2609261241119343). An intent id given to promotion that is
 malformed or names no intent, an issue already promoted, and a restamp of a
 record with no `origin` or one outside the vocabulary exit 1. The reading ledger's verbs
 share the code: a disposition, an admission, a surprise and a reframe exit 2 on
@@ -353,7 +353,7 @@ finding under `~/.abcd.noindex/findings/<root-sha>/`, in `open/`, `private/` or
 `settled/`, so the list outlives the worktree it was met in and is never
 dropped by age or by a new session. Bare, the owed listing shows the open
 entries of the whole repository for the account, this checkout's first, a
-hundred at most and then the count, and writes nothing; `--settled` lists the
+hundred at most and then the count, and writes nothing; its settled form lists the
 last fifty settled instead, each with its act and the reason, test or run
 given. It puts one
 entry from standard input (untested, in doubt, handed up, or private) for the
@@ -463,7 +463,7 @@ Two consequences follow, and both are stated to the caller rather than guessed.
 Every verb also says which checkout's ledger it addressed, and the record
 dispatcher says it for an issue id (iss-2609202053570475): one stderr line naming
 the checkout and its branch in the plain render, and a `ledger` member with
-`checkout` and `branch` in the machine-readable one; `capture owed` keeps its
+`checkout` and `branch` in the machine-readable one; the owed-work view keeps its
 list outside the ledger, so its machine-readable output carries no `ledger`
 member. The checkout is written home-relative where
 it can be, and by its directory name where it cannot, so neither render carries an

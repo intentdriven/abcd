@@ -477,7 +477,7 @@ the material comes first, the `Now:` and `Change later:` lines next, the
 question last and the decide-later option last; a line the draft does not
 carry is named by the limits check, never invented. Its JSON
 (`_type` `abcd/question-check/v1`) carries the binary's `version`; `form`, `host`
-or `ask`; `abcds`, whether a header is in abcd's grammar; `hook`, the outcome, what the
+or `ask`; `abcds`, whether a header is in abcd's grammar; a field named hook, the outcome, what the
 hook would do with the draft in this checkout now (`admit`,
 `admit-with-rows-note`, `refuse`, `refuse-away`, `admit-unchecked` for a
 question that is not abcd's, `unchecked` for an admission on the loud status

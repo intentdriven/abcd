@@ -249,7 +249,7 @@ its own condition rather than one still waiting on it.
 
 3. Spec marked done in the native spec store   (standalone + bundle: work complete)
    ├─ run in the same change that lands the work: By hand, closing the spec with the `spec` verb after a dry run of
-   │  the same call (`abcd spec close <spc-N> --dry-run`) within the last 30 minutes, over an unchanged HEAD and the
+   │  the same call (the close's own dry run) within the last 30 minutes, over an unchanged HEAD and the
    │  same files, without which the close refuses under `dry-run/required`; or by the landing of the `abcd build`
    │  lane that built it, which closes the spec in the lane's worktree (the `spec` verb is CLI-only; no hook
    │  runs it; a change that declares `Delivers: itd-N` is refused at merge by RS005 in
@@ -377,7 +377,7 @@ builds_on: []            # itd-N ids this intent builds on
 severity: minor          # seeded capture-grain severity of the draft
 origin: researcher-authored   # arrival path (itd-178), DERIVED from which command ran and carried by no flag:
                               #   researcher-authored | extracted-from-record (an issue's promotion) |
-                              #   contributed-by-reading <rdg-N>/<rdi-N> (minted only by `abcd capture promote <rdi-N>`).
+                              #   contributed-by-reading <rdg-N>/<rdi-N> (minted only by capture's promotion of a reading item).
                               #   Stamped at mint and never rewritten.
 production_mode: hand-written # how the text was produced: hand-written | dictated-and-formatted |
                               #   scribe-transcribed. Closed choice carried by a production-mode flag; an absent
