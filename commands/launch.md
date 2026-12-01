@@ -636,10 +636,10 @@ this list, so relay it as what the write will change.
 The emit render ends with the **receipts protocol**, a numbered checklist the
 binary composes from the committed `release.yml`: commit the roll, run each
 semantic gate the release job requires against that commit, key every receipt
-to its full sha, commit the receipts on top of the roll, disposition every
-finding a receipt records as fixed, invalid or deferred and commit one open
-issue record per deferred finding after the receipts, then run
-`launch receipts`. `--json` carries it as `receipts_protocol`
+to its full sha, commit the receipts on top so the branch is the roll and then
+the receipts naming it, disposition every finding a receipt records as fixed,
+invalid or deferred and commit one open issue record per deferred finding after
+the receipts, then run `launch receipts`. `--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.
 
