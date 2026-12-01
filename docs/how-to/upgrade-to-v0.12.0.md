@@ -9,9 +9,11 @@ use instead.
 ## Update the loop's JSON readers
 
 A spec lists its **steps**; the build loop lands each step as one lane and takes
-that lane through its **stages**: `worktree`, `brief`, `implement`, `validate`,
-`land`. `abcd implement step` keeps its name and performs one stage. Every field
-that carries a lane's stage says `stage`:
+that lane through its **stages**. In v0.12.0 they are `worktree`, `brief`,
+`implement`, `validate`, and `land`; later releases add more, so a reader of the
+`stage` field accepts values beyond these five. `abcd implement step` keeps its
+name and performs one stage. Every field that carries a lane's stage says
+`stage`:
 
 | Where | Field in v0.11 | Field in v0.12.0 |
 |-------|----------------|------------------|
@@ -37,9 +39,12 @@ A run started with an older abcd carries on. Its state file (schema version 1,
 the version v0.11.1 writes) is read as it stands, each `step` taken as the
 lane's `stage`, and the read writes nothing; the run's next `abcd implement
 step` or `receipt` writes the file at the schema version of the abcd running
-it: Version 8 in v0.12.0, and a higher one from each later release that changes
-the file's shape. An abcd that writes a lower version cannot read the file, so
-finish a run with the abcd that is going to keep driving it.
+it, which is 8 in v0.12.0 and higher from each later release that changes the
+file's shape. An abcd that writes a lower version cannot read the file, so
+finish a run with the abcd that is going to keep driving it. If an older abcd
+refuses the file and suggests removing the run directory, as releases up to
+v0.14.1 do, leave the directory in place, because removing it discards the run.
+Finish or abandon the run with the abcd that wrote it.
 
 ## Replace the removed command spellings
 
