@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -40,7 +41,7 @@ func TestADriveDoesNotMoveToANewReleaseWhenAProgramItsPreflightRunsChanged(t *te
 	w.passWalls(t)
 	p := runner.Profile{Dir: w.profile}
 	tools := &driveTools{}
-	tools.take(p, "", nil)
+	tools.take(context.Background(), p, "", nil)
 	u := w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools})
 	placeMake(t, ahead)
 	u.atBoundary(context.Background())
@@ -96,7 +97,7 @@ func TestADriveMovesOntoANewReleaseWhenItsOwnBinaryStandsOnPATH(t *testing.T) {
 	w.passWalls(t)
 	p := runner.Profile{Dir: w.profile}
 	tools := &driveTools{}
-	tools.take(p, "", driveOwnFiles(w.target))
+	tools.take(context.Background(), p, "", driveOwnFiles(w.target))
 	u := w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools})
 	u.atBoundary(context.Background())
 	if len(w.reexecs) != 1 {
@@ -162,7 +163,7 @@ func TestAMoveHandsItsReadingToTheNewRelease(t *testing.T) {
 	}
 	p := runner.Profile{Dir: w.profile}
 	tools := &driveTools{}
-	tools.take(p, "", driveOwnFiles(w.target))
+	tools.take(context.Background(), p, "", driveOwnFiles(w.target))
 	w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools}).atBoundary(context.Background())
 	if want := driveToolsEnv + "=" + tools.began.Digest(); !slices.Contains(env, want) {
 		t.Fatalf("the new release is not handed the reading: %d reexecs, want %q in its environment", len(w.reexecs), want)
@@ -180,11 +181,60 @@ func TestAStartOnANewReleaseStopsWhenItsReadingIsNotTheOneHandedToIt(t *testing.
 	placeMake(t, ahead)
 	t.Setenv(driveToolsEnv, handed)
 	tools := &driveTools{}
-	tools.take(p, "", nil)
+	tools.take(context.Background(), p, "", nil)
 	if err := tools.beforeStage(func() error { return nil })(); err == nil || !strings.Contains(err.Error(), "start the drive again") {
 		t.Fatalf("a start whose reading differs from the one it was handed goes on: %v", err)
 	}
 	if v, set := os.LookupEnv(driveToolsEnv); set {
 		t.Fatalf("the handed reading is still in the environment: %q", v)
+	}
+}
+
+// goOnPathThatRuns puts a go whose body is script first on PATH, and a go.mod
+// declaring a version in dir.
+func goOnPathThatRuns(t *testing.T, dir, script string) {
+	t.Helper()
+	ahead := aheadOnPath(t)
+	if err := os.WriteFile(filepath.Join(ahead, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.invalid/m\n\ngo 1.31.4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestADriveSaysOnItsOwnOutputWhenItCannotReadTheGoToolchain: a Go root that
+// cannot be resolved is said where the drive's lines go, not in its log alone,
+// and the drive goes on.
+func TestADriveSaysOnItsOwnOutputWhenItCannotReadTheGoToolchain(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	goOnPathThatRuns(t, w.repo, "#!/bin/sh\nexit 1\n")
+	var out, errb strings.Builder
+	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	if text := out.String() + errb.String(); !strings.Contains(text, "Go toolchain") {
+		t.Fatalf("the drive did not say it read no Go toolchain:\n%s", text)
+	}
+}
+
+// TestTheDrivesReadingEndsWithItsContext: resolving the Go root runs under the
+// drive's context, so an interrupt ends it rather than a fetch outlasting it.
+func TestTheDrivesReadingEndsWithItsContext(t *testing.T) {
+	w := newDriveWorld(t)
+	dir := t.TempDir()
+	goOnPathThatRuns(t, dir, "#!/bin/sh\nexec sleep 30\n")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		(&driveTools{}).take(ctx, runner.Profile{Dir: w.profile}, dir, nil)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reading went on past the drive's context")
 	}
 }

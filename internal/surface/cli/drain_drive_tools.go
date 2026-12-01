@@ -19,8 +19,8 @@ import (
 const driveToolsEnv = "ABCD_DRIVE_TOOLS_READING"
 
 // driveTools is the reading of what a drive's preflight runs: the programs it
-// starts by name, every directory on its PATH and the Go toolchain it selects
-// (runner.PreflightTools), taken once, as the drive begins in this process and
+// starts by name, every directory on its PATH and the whole Go root its go
+// selects in the drive's checkout (runner.PreflightTools), taken once, as the drive begins in this process and
 // before any stage, and held only in memory. Each preflight is held to it, and
 // so is each re-execution, which would otherwise begin a process that takes
 // its reading afresh, after stages have run: a difference found there keeps
@@ -40,7 +40,7 @@ type driveTools struct {
 // checkout to read a Go toolchain from and no binary of its own to leave out.
 func takenDriveTools(p runner.Profile) *driveTools {
 	d := &driveTools{}
-	d.take(p, "", nil)
+	d.take(context.Background(), p, "", nil)
 	return d
 }
 
@@ -63,14 +63,15 @@ func (driveHandedOver) Error() string {
 		"check that change, and if it is one you meant, start the drive again, which takes a new reading"
 }
 
-// take reads what the preflight runs for p, once, with repoRoot's go.mod
-// choosing the Go toolchain and own left out: a reading already taken is
+// take reads what the preflight runs for p, once, under ctx, the drive's, with
+// the Go toolchain repoRoot's go selects read whole and own left out: a
+// reading already taken is
 // kept, so a start tried again in this process holds to the first. A reading
 // handed over in driveToolsEnv is compared with it and taken out of the
 // environment; one that differs ends the drive before its first stage. It
 // returns what to say: why no Go toolchain was read, or why the handed reading
 // could not be compared.
-func (d *driveTools) take(p runner.Profile, repoRoot string, own []string) string {
+func (d *driveTools) take(ctx context.Context, p runner.Profile, repoRoot string, own []string) string {
 	if d == nil {
 		return ""
 	}
@@ -81,7 +82,7 @@ func (d *driveTools) take(p runner.Profile, repoRoot string, own []string) strin
 	}
 	var note string
 	d.taken, d.p = true, p
-	d.began, note = runner.PreflightTools(context.Background(), p, repoRoot, own)
+	d.began, note = runner.PreflightTools(ctx, p, repoRoot, own)
 	handed, ok := os.LookupEnv(driveToolsEnv)
 	_ = os.Unsetenv(driveToolsEnv)
 	if !ok {

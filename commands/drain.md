@@ -160,9 +160,12 @@ hooks is handed back at its landing, and an issue that names one is passed over:
 needs a person's own session, and the drive's last lines name each one. As the drive
 begins, before any stage, it reads the programs its preflight's make target and scripts
 start by name (`make`, `go`, `git`, `sh`, `bash`, `locale`, the secret scanner and the tools
-they call), each by content, the names in every directory on the preflight's `PATH`, and
-the `bin` and tool directories of the Go toolchain the checkout's `go.mod` selects, each
-file by content; its own binary and the names a move writes beside it are left out. It
+they call), each by content, the names in every directory on the preflight's `PATH`, and,
+where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
+under it by path, mode and content, its library source included), asked as the preflight's
+`go` would select it, with nothing forced; its own binary and the names a move writes
+beside it are left out. A Go root it cannot resolve is said on the drive's output and the
+drive goes on without it. It
 holds each lane's preflight, and each move onto a new release, to that reading, and hands
 the reading to the release it moves onto, which holds its own first reading to it: any
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
@@ -171,9 +174,10 @@ lane in the same way: check it, then start the drive again, which takes a new re
 is a check, not a fence: a change made between the check and the start of a program is not
 seen, a program started by name that the reading does not hold by content (one the
 preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile
-adds) is held only by its directory's names, and what a program loads from outside `PATH`
-and that toolchain (an interpreter's own modules, a tool `go run` takes by version, or a Go
-toolchain a lane's `go.mod` selects instead) is not read. A stage's
+adds) is held only by its directory's names, and nothing else is read: not what a program
+loads from outside `PATH` and that Go root (an interpreter's own modules, or a tool `go run`
+takes by version), nor a Go root the preflight selects otherwise, such as one a lane's
+`go.mod` or a Makefile's own `GOTOOLCHAIN` names. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and

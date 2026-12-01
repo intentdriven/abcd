@@ -206,75 +206,110 @@ func TestTheDrivesOwnFilesBesideItsBinaryAreLeftOutOfTheReading(t *testing.T) {
 	}
 }
 
-// goRootWorld is a Go root's bin and tool directories, each holding programs.
-func goRootWorld(t *testing.T) (bin, tool string) {
+// goRootWorld is a Go root holding programs in bin and its tool directory and
+// the library source a build compiles.
+func goRootWorld(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	bin, tool = filepath.Join(root, "bin"), filepath.Join(root, "pkg", "tool", "os_arch")
-	for _, dir := range []string{bin, tool} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+	for path, body := range map[string]string{
+		"bin/go": "tool", "bin/gofmt": "tool", "pkg/tool/os_arch/vet": "tool", "pkg/tool/os_arch/compile": "tool",
+		"src/testing/testing.go": "package testing\n",
+	} {
+		full := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, path := range []string{filepath.Join(bin, "go"), filepath.Join(bin, "gofmt"), filepath.Join(tool, "vet"), filepath.Join(tool, "compile")} {
-		if err := os.WriteFile(path, []byte("tool"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return bin, tool
+	return root
 }
 
-// TestAGoRootFileChangedAfterTheReadingIsRefused: each file in the Go root's
-// bin and tool directories is held by content, and each directory by its names.
+// TestAGoRootFileChangedAfterTheReadingIsRefused: every regular file under the
+// Go root the preflight selects is held by its path, mode and content.
 func TestAGoRootFileChangedAfterTheReadingIsRefused(t *testing.T) {
-	for name, change := range map[string]func(bin, tool string) error{
-		"vet rewritten": func(_, tool string) error {
-			return os.WriteFile(filepath.Join(tool, "vet"), []byte("other"), 0o755)
+	for name, change := range map[string]func(root string) error{
+		"vet rewritten": func(root string) error {
+			return os.WriteFile(filepath.Join(root, "pkg", "tool", "os_arch", "vet"), []byte("other"), 0o755)
 		},
-		"gofmt rewritten": func(bin, _ string) error {
-			return os.WriteFile(filepath.Join(bin, "gofmt"), []byte("other"), 0o755)
-		},
-		"a tool added": func(_, tool string) error {
-			return os.WriteFile(filepath.Join(tool, "asm"), []byte("tool"), 0o755)
+		"gofmt's mode": func(root string) error { return os.Chmod(filepath.Join(root, "bin", "gofmt"), 0o700) },
+		"a tool added": func(root string) error {
+			return os.WriteFile(filepath.Join(root, "pkg", "tool", "os_arch", "asm"), []byte("tool"), 0o755)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, env := toolsWorld(t)
-			bin, tool := goRootWorld(t)
-			snap := snapshotTools(env, []string{"make"}, nil, []string{bin, tool})
+			root := goRootWorld(t)
+			snap := snapshotTools(env, []string{"make"}, nil, []string{root})
 			if err := snap.Check(env); err != nil {
 				t.Fatalf("an unchanged Go root was refused: %v", err)
 			}
-			if err := change(bin, tool); err != nil {
+			if err := change(root); err != nil {
 				t.Fatal(err)
 			}
 			var changed *ToolChangedError
-			if err := snap.Check(env); !errors.As(err, &changed) || !strings.Contains(err.Error(), "Go") {
+			if err := snap.Check(env); !errors.As(err, &changed) || !strings.Contains(err.Error(), "the Go toolchain at") {
 				t.Fatalf("the check passed a changed Go root: %v", err)
 			}
 		})
 	}
 }
 
-// TestTheGoRootIsTheOneThePinnedResolverSelects: the Go root is asked of the go
-// PATH finds with GOTOOLCHAIN set to the version dir's go.mod declares, as
-// scripts/pinned-toolchain.sh asks it, and its bin and tool directories are
-// what it names.
-func TestTheGoRootIsTheOneThePinnedResolverSelects(t *testing.T) {
+// TestAChangeToTheGoToolchainsSourceIsRefused: the library source under the
+// Go root, which every build of the preflight compiles, is held by content.
+func TestAChangeToTheGoToolchainsSourceIsRefused(t *testing.T) {
+	_, _, env := toolsWorld(t)
+	root := goRootWorld(t)
+	snap := snapshotTools(env, []string{"make"}, nil, []string{root})
+	if err := os.WriteFile(filepath.Join(root, "src", "testing", "testing.go"), []byte("package testing // other\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var changed *ToolChangedError
+	if err := snap.Check(env); !errors.As(err, &changed) || changed.Dir != root {
+		t.Fatalf("the check passed a change to the Go toolchain's source: %v", err)
+	}
+}
+
+// fakeGo puts a go on PATH whose body is script, and a go.mod in a new
+// directory, which it returns.
+func fakeGo(t *testing.T, script, gomod string) (dir string, env []string) {
+	t.Helper()
 	_, found, env := toolsWorld(t)
-	script := "#!/bin/sh\n[ \"$GOTOOLCHAIN\" = go1.31.4 ] || exit 3\nprintf '%s\\n%s\\n' /pinned/root /pinned/root/pkg/tool/os_arch\n"
 	if err := os.WriteFile(filepath.Join(found, "go"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.invalid/m\n\ngo 1.31.4\n"), 0o644); err != nil {
+	dir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", lastEnvValue(env, "PATH"))
-	dirs, note := goRootDirs(context.Background(), env, dir)
-	want := []string{"/pinned/root/bin", "/pinned/root/pkg/tool/os_arch"}
-	if !slices.Equal(dirs, want) {
-		t.Fatalf("the Go root's directories are %q (%s), want %q", dirs, note, want)
+	return dir, env
+}
+
+// TestAnUnpinnedRepositoryReadsTheGoRootItsGoSelects: the Go root is asked of
+// the go PATH finds, in the repository, with no GOTOOLCHAIN of the drive's
+// own, so a go.mod that pins no toolchain reads the root that go selects.
+func TestAnUnpinnedRepositoryReadsTheGoRootItsGoSelects(t *testing.T) {
+	script := "#!/bin/sh\n[ -z \"$GOTOOLCHAIN\" ] || exit 3\nprintf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch\n"
+	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n")
+	roots, note := goRootDirs(context.Background(), env, dir)
+	if !slices.Equal(roots, []string{"/local/root"}) {
+		t.Fatalf("the Go root read is %q (%s), want /local/root", roots, note)
+	}
+}
+
+// TestAGoRootThatCannotBeResolvedIsSaidAndRefusesNothing: a go that cannot
+// name its root leaves the Go root unread, says why, and the reading still
+// passes an unchanged PATH.
+func TestAGoRootThatCannotBeResolvedIsSaidAndRefusesNothing(t *testing.T) {
+	dir, env := fakeGo(t, "#!/bin/sh\nexit 1\n", "module example.invalid/m\n\ngo 1.31.4\n")
+	roots, note := goRootDirs(context.Background(), env, dir)
+	if roots != nil || !strings.Contains(note, "Go toolchain") {
+		t.Fatalf("a root that cannot be resolved reads %q and says %q", roots, note)
+	}
+	if err := snapshotTools(env, []string{"make"}, nil, roots).Check(env); err != nil {
+		t.Fatalf("an unresolved Go root refused the check: %v", err)
 	}
 }
 
