@@ -1457,8 +1457,10 @@ closed or merged, or could not be read is named under `left` too, since a pull r
 crash left open drifts while nobody looks. Work it could not save is a
 refusal, exit 2: settle it and take again, never step over it. Exit 3 while a stop holds, while
 another driver's process is alive or a recorded driver cannot be judged, or when a peer has
-taken the work a stop released: back off. A run a person's stop halted waits for this take-over,
-also after the stop lifts: a new `abcd drain --drive` names it and passes over it. A take-over
+taken the work a stop released: back off. A run a person's stop halted stays halted after the
+stop lifts until it is taken over: by this take-over, or, for an issue's run, by the next start of
+`abcd drain --drive`, which takes it over itself where it may and reserves it again; while the
+stop stands, that start names the run and ends. A take-over
 from a plain terminal records as the run's driver the nearest process above it that is not a
 shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that
 one process for all of its panes and windows. An `abcd drain --drive` whose own nearest such
@@ -1466,19 +1468,24 @@ process is the recorded driver takes the run from it, with a line in the run's r
 only when the recorded driver names no session, no process on the way up from the drive holds a
 session marker, every session marker could be read, and only shells run beneath that process
 besides the drive, the processes the drive runs under and the ones it started. Otherwise it
-waits. Where another process runs beneath the recorded driver, a session marker could not be
-read, or the process table could not be read again under the run's lock, its wait says which,
-naming the process or the number of files, and it looks again later. In every other case it
-gives the plain reason that the run is driven by that process. A drive whose output is piped to
-another program, or a long-lived helper under the same terminal, is such another process and
-keeps the drive waiting while it runs. A drive started through a program that stays as its
-parent, such as one that keeps the machine awake or a recorder, is not under the terminal by
-this rule and waits. The rule cannot tell a terminal from a host that left no marker and has no
+does not take the run. Where another process runs beneath the recorded driver, a session marker
+could not be read, or the process table could not be read, it says which, naming the process or
+the number of files, with the act that frees the run; in every other case it gives the plain
+reason that the run is driven by that process. A lane it has in hand waits on that driver and
+looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while
+the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let
+go that no drain lists, is judged by the same rule at the drive's start or as its lane comes to
+hand, and one it may not take is named, with the act worded for a drive's next start, and
+passed over; a later start judges it again. A drive whose output is piped to another program,
+or a long-lived helper under the same terminal, is such another process and keeps the run from
+the drive while it runs. A drive started through a program that stays as its parent, such as
+one that keeps the machine awake or a recorder, is not under the terminal by this rule and does
+not take the run. The rule cannot tell a terminal from a host that left no marker and has no
 other process beneath it: an agent a host runs inside its own process is not in the process
 table. Nor does it see a step whose shell ended after it claimed, which the process table no
 longer shows beneath the terminal.
 A run halted by the first interrupt to a drive's own terminal is the one a later drive takes up,
-unless its lane is parked on its pull request, which waits for this take-over.
+its lane parked on its pull request included.
 
 **One driver steps a run.** `implement step` records the session it runs under in
 the run's `control.json` beside its state, and refuses at exit 3 while another
