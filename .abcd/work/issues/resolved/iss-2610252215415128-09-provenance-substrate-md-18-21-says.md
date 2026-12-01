@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/brief/05-internals/09-provenance-substrate.md"
 remedy: "Name memory.detectLicence and say the Go port reads package.json and LICENSE files but no TOML manifest."
+resolution: "Licence detection now names memory.detectLicence in internal/core/memory/provenance.go, and the manifest step names package.json alone, since no TOML manifest is parsed."
+impact: fix
 ---
 
 09-provenance-substrate.md:18-21 says licence detection is 'implemented by internal/core/provenance detect_licence' and reads Cargo.toml and pyproject.toml; the detector is memory.detectLicence (internal/core/memory/provenance.go:308), internal/core/provenance is the disclosure vocabulary, and the code says TOML manifests are not parsed (provenance.go:305)
