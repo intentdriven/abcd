@@ -24,12 +24,7 @@ The commands this context turns on are these; the generated [CLI reference](../.
         │ /abcd:disembark pack <source-repo> <dest>   (PACK)
         ▼
 [lifeboat artefact at <dest>: a portable directory, out-of-tree]
-   ├── README.md, press-release.md, principles.md   ← synthesised
-   ├── coverage.json, coverage.md                   ← what could NOT be grounded (a blank is a result)
-   ├── rescue/specs/, docs/adrs/                    ← verbatim copies
-   ├── graveyard/                                   ← what was tried and failed (every interpreted entry cites evidence)
-   ├── research/, audit/                            ← passes B/C outputs + audits
-   └── _provenance.json                             ← (full shape in [04-surfaces/02-disembark.md § 5](../04-surfaces/02-disembark.md#5-output-shape))
+   └── the tree [04-surfaces/02-disembark.md § 5](../04-surfaces/02-disembark.md#5-output-shape) draws
         │
         │ /abcd:embark from <dest>   (UNPACK)
         ▼
