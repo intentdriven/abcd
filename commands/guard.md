@@ -1863,8 +1863,14 @@ the command runs, even when every permission is waived, so an agent working
 alone waits at a question nobody answers, and a person who is there is asked
 about a command they cannot judge. The shapes are zsh's parameter flags,
 `${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`, wherever a
-shell expands them: bare, in double quotes, nested in another expansion, and in
-a substitution or a `bash -c` or `zsh -c` string the line runs. The refusal
+shell expands them: bare, in double quotes, nested in another expansion, in a
+redirection's target, in an arithmetic expression, in the body of a
+here-document whose delimiter is unquoted (`<<EOF`, `<<-EOF`), and in a
+substitution or a `bash -c` or `zsh -c` string the line runs. An unbraced
+`$^X`, `$=X` or `$~X` is refused in double quotes and in such a body too, even
+where it was meant as text (`perl -le "print $^O"`): put that text in single
+quotes or write the `$` as `\$`. A digit after the flag (`"price: $=5"`) is
+read as text and not refused. The refusal
 names the shape and the portable form: write the logic to a script file with
 the file tool and run it with `bash <file>` or `python3 -I <file>`, or use a
 POSIX expansion on the line itself (`"${V[@]}"`, an unquoted `$V`, a `for`

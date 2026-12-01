@@ -868,6 +868,28 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		groupIn = stdinHere()
 		return saved
 	}
+	// noteHostShape records the first shape the host's own command checker
+	// cannot read that text holds where a shell expands it, text being a
+	// parameter expansion as the line writes it from its `$`, an arithmetic
+	// expression, or the body of a here-document whose delimiter is unquoted
+	// (hostunreadable.go).
+	noteHostShape := func(text string) {
+		if hostShape == 0 {
+			hostShape = hostUnreadableIn(text)
+		}
+	}
+	// noteTargetShape records the first shape the host cannot read in the
+	// redirection target line[from:to], whose bytes the loop skips, outside
+	// its single quotes. The target ends at a `(`, so the `(` after it is read
+	// with it: `> ${(f)x}` ends its target at `${`.
+	noteTargetShape := func(from, to int) {
+		if to < len(line) && line[to] == '(' {
+			to++
+		}
+		if hostShape == 0 {
+			hostShape = hostUnreadableInWord(line[from:to])
+		}
+	}
 	// addRedirect records one redirection of the command being built, its
 	// target read as the shell reads the word. An empty target is the `<` of
 	// `< <(…)`, whose process substitution the loop reads next as an operand.
@@ -1344,6 +1366,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// substitution inside it runs, so each one is followed.
 	arithmetic := func(body string) {
 		tally(len(body))
+		noteHostShape(body)
 		argsUnread = argsUnread || spellsArgument(body)
 		for j := 0; j < len(body); {
 			switch {
@@ -1393,6 +1416,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// double-quote branch's does.
 	expandedBody := func(body string) {
 		tally(len(body))
+		noteHostShape(body)
 		for j := 0; j < len(body); {
 			switch {
 			case body[j] == '\\':
@@ -1581,14 +1605,6 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			curSub, curSplit = true, true
 		}
 		lastList = false
-	}
-	// noteHostShape records the first shape the host's own command checker
-	// cannot read that a parameter expansion holds, text being the expansion
-	// as the line writes it from its `$` (hostunreadable.go).
-	noteHostShape := func(text string) {
-		if hostShape == 0 {
-			hostShape = hostUnreadableIn(text)
-		}
 	}
 	// parameterExpansion reads a `${…}` whose text between the braces is body.
 	// What it prints — the variable's value, a default, a pattern's leftover —
@@ -2035,6 +2051,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				flushToken()
 			}
 			i = skipRedirectTarget(line, opEnd)
+			noteTargetShape(opEnd, i)
 			addRedirect(fd, line[pos:opEnd], line[opEnd:i])
 			lastList = false
 		case c == '&' && i+1 < len(line) && line[i+1] == '>':
@@ -2054,6 +2071,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			}
 			flushToken()
 			i = skipRedirectTarget(line, opEnd)
+			noteTargetShape(opEnd, i)
 			addRedirect(-1, line[pos:opEnd], line[opEnd:i])
 			lastList = false
 		case c == '$' && i+1 < len(line) && line[i+1] == '\'':
@@ -2104,6 +2122,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				i++
 				break
 			}
+			// The loop skips the expression's bytes, so a shape the host
+			// cannot read is looked for in them here.
+			noteHostShape(line[i+3 : end-1])
 			openSubstitution(parenArithExp, i, false)
 			parens[len(parens)-1].end = end
 			lastList = false
@@ -2265,6 +2286,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					unread()
 				}
 				if end >= 0 {
+					noteHostShape(line[i+2 : end-1])
 					openSubstitution(parenArithExp, i, false)
 					parens[len(parens)-1].end = end
 					parens[len(parens)-1].bare = true

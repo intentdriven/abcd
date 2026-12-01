@@ -85,7 +85,8 @@ var hostUnreadableShapes = []hostUnreadableShape{
 // expansion as the line writes it, from its `$` (`$=V`, `${(@)a[2,-1]}`); a
 // shape nested in it (`${x:-${=y}}`) counts, and a `$` a backslash escapes
 // does not, nor the `$` after the one that spells the shell's pid (`$$=x`
-// is the pid and the text `=x`).
+// is the pid and the text `=x`). An unbraced flag counts only before a name
+// (`$=cmd`, `$^@`): one before a digit (`"price: $=5"`) is read as text.
 func hostUnreadableIn(text string) int {
 	for i := 0; i < len(text); i++ {
 		switch {
@@ -96,13 +97,55 @@ func hostUnreadableIn(text string) int {
 				if !strings.HasPrefix(text[i:], sh.prefix) {
 					continue
 				}
-				if strings.HasPrefix(sh.prefix, "${") || zshFlaggedParamEnd(text, i+1) >= 0 {
+				if strings.HasPrefix(sh.prefix, "${") || unbracedFlagBeforeName(text, i+1) {
 					return k + 1
 				}
 			}
 		}
 	}
 	return 0
+}
+
+// unbracedFlagBeforeName reports whether the zsh flags at text[i] stand
+// before a parameter that is not a digit: `=cmd`, `^@`, but not `=5`.
+func unbracedFlagBeforeName(text string, i int) bool {
+	if zshFlaggedParamEnd(text, i) < 0 {
+		return false
+	}
+	j := i
+	for j < len(text) && strings.IndexByte(zshParamFlags, text[j]) >= 0 {
+		j++
+	}
+	return j < len(text) && (text[j] < '0' || text[j] > '9')
+}
+
+// hostUnreadableInWord is hostUnreadableIn over one shell word as the line
+// writes it, such as a redirection's target, whose bytes the tokenizer does
+// not otherwise read: the text of a single-quoted or `$'…'` string in it is
+// literal and is not looked at, while a double-quoted part is.
+func hostUnreadableInWord(word string) int {
+	b := []byte(word)
+	inDouble := false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			inDouble = !inDouble
+		case c == '\'' && !inDouble:
+			ansi := i > 0 && b[i-1] == '$'
+			j := i + 1
+			for ; j < len(b) && b[j] != '\''; j++ {
+				if ansi && b[j] == '\\' && j+1 < len(b) {
+					b[j] = ' '
+					j++
+				}
+				b[j] = ' '
+			}
+			i = j
+		}
+	}
+	return hostUnreadableIn(string(b))
 }
 
 // hostUnreadableWhy is the refusal's reason after it names the shape.

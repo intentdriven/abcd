@@ -182,8 +182,13 @@ The shapes are one list in the code, each with the command that shows it, so a
 newly reported shape is one entry and one test. It holds zsh's parameter flags:
 `${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`. The
 tokenizer asks of each parameter expansion it reads where a shell expands it:
-bare, in double quotes, nested in another expansion, and in the commands of a
-substitution or of a `bash -c` or `zsh -c` string. It never asks of text no
+bare, in double quotes, nested in another expansion, in a redirection's
+target, in an arithmetic expression (the expansion and the bare command), in
+the body of a here-document whose delimiter is unquoted, and in the commands of
+a substitution or of a `bash -c` or `zsh -c` string. An unbraced `$^X`, `$=X`
+or `$~X` in double quotes or in such a body is refused even where it was meant
+as text (`perl -le "print $^O"`); the rewrite is single quotes or a `\$`. A
+digit after the flag (`$=5`) is read as text. It never asks of text no
 shell expands (single quotes, an escaped `$`, a quoted here-document's body, a
 comment), and a script file the line runs is not asked about, since the host
 never reads it and writing the logic to one is the way past. The POSIX
