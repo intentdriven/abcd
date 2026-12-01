@@ -362,16 +362,29 @@ func (r *owedReader) storeHome(path string) (string, bool) {
 // readRecuts keeps in r.recut each branch checked out now in a worktree of
 // the machine-scoped store, this copy's included, whose start record names
 // another branch as the one the store's add verb added it on, with that other
-// branch (iss-2612011425290581): a branch cut inside the worktree later.
-// Each is a file read, never a git call.
+// branch (iss-2612011425290581): a branch cut inside the worktree later. The
+// record outlives its worktree (start.go), so it is evidence only together
+// with the proof that the branch was cut from the recorded one (cutFrom): its
+// own history holds a commit the recorded branch's reflog set. A worktree
+// made again at the same path by other means, or a reflog or history git
+// cannot read, admits nothing. The record is a file read; the proof, one
+// reflog and one history read, is asked only where the record names another
+// branch.
 func (r *owedReader) readRecuts() {
 	r.recut = map[string]string{}
-	for name, path := range r.checkedOut {
+	names := make([]string, 0, len(r.checkedOut))
+	for name := range r.checkedOut {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		path := r.checkedOut[name]
 		h, ok := r.storeHome(path)
 		if !ok {
 			continue
 		}
-		if added, ok := worktree.AddedOn(h, r.rootSHA, filepath.Base(filepath.Clean(path))); ok && added != name {
+		added, ok := worktree.AddedOn(h, r.rootSHA, filepath.Base(filepath.Clean(path)))
+		if ok && added != name && r.cutFrom(name, added) {
 			r.recut[name] = added
 		}
 	}
@@ -380,8 +393,9 @@ func (r *owedReader) readRecuts() {
 // madeHere are the branches checked out now in a worktree of the
 // machine-scoped store, other than this copy, that this copy's sessions made:
 // the start record names the branch the worktree was added on, this copy's
-// created-branch list holds that branch, and the one checked out there now is
-// not in it (r.recut, iss-2612011425290581). A branch cut inside such a
+// created-branch list holds that branch, the one checked out there now is not
+// in it, and it was proved cut from the recorded one (r.recut,
+// iss-2612011425290581). A branch cut inside such a
 // worktree later is this copy's as the worktree is, so findOwn takes it as a
 // candidate and the stack index holds it beside the branch it was cut from.
 // No session is recorded for it, so scope judges it as a record with no

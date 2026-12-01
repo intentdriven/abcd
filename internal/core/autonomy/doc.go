@@ -210,8 +210,11 @@
 // A branch is the session's own when this copy's HEAD reflog has checked it
 // out, the copy's created-branch list holds it, or it is checked out now in a
 // worktree of the machine-scoped store whose start record names a branch that
-// list holds (a branch cut inside a worktree this copy's sessions made,
-// iss-2612011425290581), each only while it holds
+// list holds and its own history holds a commit that branch's reflog set
+// other than by creating it (a branch cut inside a worktree this copy's
+// sessions made, iss-2612011425290581; the record outlives its worktree, so
+// without that commit, or with either read failing, it proves nothing), each
+// only while it holds
 // a commit of this checkout's author email made within StaleWindow (14 days)
 // or a live reservation under this copy's key links it; when it is a lane of
 // an unfinished run in this copy's local tier whose reservation is live under
@@ -263,7 +266,8 @@
 // owed by the clearing rule alone. One ancestor is never that base: the branch
 // a store worktree was added on, once it is checked out in no worktree and the
 // branch checked out in that worktree now was cut from it (its own history
-// holds a commit the older branch's reflog set other than by creating it).
+// holds a commit the older branch's reflog set other than by creating it; a
+// read that fails proves nothing, and then nothing is superseded).
 // The re-cut supersedes it for stacking (iss-2612011425290581), so neither
 // the re-cut nor a branch holding the re-cut's head is read as stacked on it;
 // its own judgement, its unpushed commits among it, is unchanged. The

@@ -319,11 +319,12 @@ type owedReader struct {
 
 	receiptsMinted bool
 	own            map[string]bool
-	baseNames      []string          // the own branches as findOwn found them, before scope: what stackIdx indexes
-	stacks         *stackIndex       // read once, for diskStackBase
-	incomplete     bool              // the time budget ran out before everything was read
-	cut            bool              // a git read failed once the budget had run out
-	stackBase      map[string]string // a branch's base's tip on disk, for the hand-back
+	baseNames      []string              // the own branches as findOwn found them, before scope: what stackIdx indexes
+	stacks         *stackIndex           // read once, for diskStackBase
+	reflogs        map[string]reflogRead // a branch -> its reflog as reflogTips read it, read once a check
+	incomplete     bool                  // the time budget ran out before everything was read
+	cut            bool                  // a git read failed once the budget had run out
+	stackBase      map[string]string     // a branch's base's tip on disk, for the hand-back
 
 	items       []OwedItem
 	handed      []OwedItem // handed back by a queued step, for the verdict to accept
@@ -974,7 +975,6 @@ func (r *owedReader) stackIdx() *stackIndex {
 	}
 	idx := &stackIndex{heads: map[string][]string{}, tips: map[string][]string{}}
 	made := map[string][]string{}
-	set := map[string]map[string]bool{} // an own branch -> each commit its reflog set other than by creating it
 	for _, name := range r.baseNames {
 		c, ok := r.branches[name]
 		if !ok {
@@ -985,30 +985,14 @@ func (r *owedReader) stackIdx() *stackIndex {
 			continue
 		}
 		idx.heads[c.head] = append(idx.heads[c.head], name)
-		out, err := r.git("reflog", "show", "-n", "1000", "--format=%H%x09%gs", "refs/heads/"+name, "--")
-		if err != nil {
+		rl := r.reflogTips(name)
+		if !rl.ok {
 			continue
 		}
-		lines := strings.Split(out, "\n")
-		// The commit a branch was created at is the other branch's, whatever
-		// else the reflog says of it: a reset back to it names it again.
-		seen := map[string]bool{}
-		for _, line := range lines {
-			if h, msg, _ := strings.Cut(line, "\t"); strings.HasPrefix(msg, "branch: Created from") {
-				seen[h] = true
-			}
-		}
-		set[name] = map[string]bool{}
-		for _, line := range lines {
-			h, msg, _ := strings.Cut(line, "\t")
-			if h == "" || seen[h] {
-				continue
-			}
-			seen[h] = true
-			set[name][h] = true
-			idx.tips[h] = append(idx.tips[h], name)
-			if !movedOnto(msg) {
-				made[h] = append(made[h], name)
+		for _, t := range rl.tips {
+			idx.tips[t.commit] = append(idx.tips[t.commit], name)
+			if t.made {
+				made[t.commit] = append(made[t.commit], name)
 			}
 		}
 	}
@@ -1020,21 +1004,97 @@ func (r *owedReader) stackIdx() *stackIndex {
 			idx.tips[h] = names
 		}
 	}
-	idx.supersededBy = r.supersede(set)
+	idx.supersededBy = r.supersede()
 	r.stacks = idx
 	return idx
 }
 
-// supersede is, for each own branch the stack index read the reflog of (set),
-// the re-cuts that supersede it as a stacking base (iss-2612011425290581): a
-// branch checked out now in the store worktree that was added on it (r.recut)
-// and cut from it, its own history holding a commit the branch's reflog set
-// other than by creating it, while the branch itself is checked out in no
-// worktree. It was replaced in its worktree, not built on, so a merge from it
-// brings the re-cut nothing it needs; diskStackBase never reads it as the
-// base of the re-cut, nor of a branch holding the re-cut's head. Its own
-// judgement is unchanged. One history read a re-cut whose branch qualifies.
-func (r *owedReader) supersede(set map[string]map[string]bool) map[string][]string {
+// reflogTip is one commit a branch's reflog set it to other than by creating
+// the branch, and whether the branch made it rather than moved onto it.
+type reflogTip struct {
+	commit string
+	made   bool
+}
+
+// reflogRead is a branch's reflog as reflogTips read it: its tips newest
+// first, each once, and whether it was read at all.
+type reflogRead struct {
+	tips []reflogTip
+	set  map[string]bool
+	ok   bool
+}
+
+// reflogTips is the branch name's reflog, read once a check: each commit it
+// set the branch to other than by creating it, newest first, each once. The
+// commit a branch was created at is the other branch's, whatever else the
+// reflog says of it: a reset back to it names it again. Not ok when git
+// cannot read it, the deadline passed included.
+func (r *owedReader) reflogTips(name string) reflogRead {
+	if rl, ok := r.reflogs[name]; ok {
+		return rl
+	}
+	if r.reflogs == nil {
+		r.reflogs = map[string]reflogRead{}
+	}
+	var rl reflogRead
+	out, err := r.git("reflog", "show", "-n", "1000", "--format=%H%x09%gs", "refs/heads/"+name, "--")
+	if err == nil {
+		rl.ok, rl.set = true, map[string]bool{}
+		lines := strings.Split(out, "\n")
+		seen := map[string]bool{}
+		for _, line := range lines {
+			if h, msg, _ := strings.Cut(line, "\t"); strings.HasPrefix(msg, "branch: Created from") {
+				seen[h] = true
+			}
+		}
+		for _, line := range lines {
+			h, msg, _ := strings.Cut(line, "\t")
+			if h == "" || seen[h] {
+				continue
+			}
+			seen[h] = true
+			rl.set[h] = true
+			rl.tips = append(rl.tips, reflogTip{commit: h, made: !movedOnto(msg)})
+		}
+	}
+	r.reflogs[name] = rl
+	return rl
+}
+
+// cutFrom reports whether branch b was cut from branch a: b's own history
+// holds a commit a's reflog set other than by creating it. False when either
+// cannot be read, the deadline passed included, so what cannot be proved is
+// never admitted.
+func (r *owedReader) cutFrom(b, a string) bool {
+	rb, ok := r.branches[b]
+	if !ok {
+		return false
+	}
+	rl := r.reflogTips(a)
+	if !rl.ok || len(rl.set) == 0 {
+		return false
+	}
+	history, ok := r.ownHistory(rb.head)
+	if !ok {
+		return false
+	}
+	for _, h := range history {
+		if rl.set[h] {
+			return true
+		}
+	}
+	return false
+}
+
+// supersede is, for each branch a store worktree was added on, the re-cuts
+// that supersede it as a stacking base (iss-2612011425290581): a branch
+// checked out now in that worktree and proved cut from it (r.recut, which
+// readRecuts admits only on that proof), while the branch itself is checked
+// out in no worktree. It was replaced in its worktree, not built on, so a
+// merge from it brings the re-cut nothing it needs; diskStackBase never reads
+// it as the base of the re-cut, nor of a branch holding the re-cut's head.
+// Its own judgement is unchanged.
+func (r *owedReader) supersede() map[string][]string {
 	out := map[string][]string{}
 	recuts := make([]string, 0, len(r.recut))
 	for b := range r.recut {
@@ -1042,20 +1102,8 @@ func (r *owedReader) supersede(set map[string]map[string]bool) map[string][]stri
 	}
 	sort.Strings(recuts)
 	for _, b := range recuts {
-		a := r.recut[b]
-		rb, ok := r.branches[b]
-		if !ok || len(set[a]) == 0 || r.checkedOut[a] != "" {
-			continue
-		}
-		history, ok := r.ownHistory(rb.head)
-		if !ok {
-			continue
-		}
-		for _, h := range history {
-			if set[a][h] {
-				out[a] = append(out[a], b)
-				break
-			}
+		if a := r.recut[b]; r.checkedOut[a] == "" {
+			out[a] = append(out[a], b)
 		}
 	}
 	return out

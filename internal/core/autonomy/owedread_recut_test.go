@@ -165,6 +165,26 @@ func TestARecutSupersedesTheBranchItWasCutFrom(t *testing.T) {
 	}
 }
 
+// TestAStaleStartRecordAdmitsNothing (iss-2612011425290581): the store's
+// add verb made a worktree for feat/first and recorded it; the worktree was
+// removed, which leaves its start record, and a peer then made a worktree at
+// the same path with a plain git command, on feat/peer cut from main, and
+// committed there. feat/peer's history holds nothing feat/first's reflog set,
+// so the stale record proves nothing: feat/peer is never this copy's own.
+func TestAStaleStartRecordAdmitsNothing(t *testing.T) {
+	f := newFx(t)
+	first := f.storeAdd("first", "feat/first", f.head("main"))
+	f.git("worktree", "remove", "--force", first.Path)
+	f.git("worktree", "add", "-q", "-b", "feat/peer", first.Path, "main")
+	f.commitIn(first.Path, "peer.txt", "the peer's work")
+	owed := f.readAs(occupancy.Session{ID: sessMe, Checkout: f.root})
+	for _, it := range owed.Items {
+		if it.Branch == "feat/peer" {
+			t.Fatalf("a stale start record made a peer's branch this copy's own: %s", describe(owed))
+		}
+	}
+}
+
 // TestAStackIsNotARecut: a branch cut from another and worked in a store
 // worktree of its own, while the other stays checked out in its own, is
 // stacked on it as before; so is a branch re-cut inside a store worktree from
