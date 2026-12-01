@@ -1,7 +1,7 @@
 ---
 name: ahoy
 description: "Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once. Use when the user asks to install abcd in a repository, or to prepare, onboard, scaffold or bootstrap a repository for agent work or bring it up to current conventions (that is ahoy install)."
-argument-hint: "[install | uninstall | doctor | --dry-run | --remote | remote apply | --providers | connect | credential]"
+argument-hint: "[install | uninstall | doctor | --dry-run | --remote | remote apply | --providers | connect | credential | worktree [add <name> | list | prune | trim-cache]]"
 block: people
 ---
 
@@ -17,12 +17,16 @@ loader `install` sets up, are in the agents-and-hosts block of
 `abcd --help --agent`, and their lines there name this page.
 
 Run abcd's install/update engine for the current repo and present the result.
-Bare invocation, its `--dry-run`, `--remote` and `--providers` modes, and the
-`doctor` sub-verb perform **zero writes**; five change something. `install`,
+Bare invocation, its `--dry-run`, `--remote` and `--providers` modes, the
+`doctor` sub-verb, and bare `ahoy worktree` and `worktree list` perform
+**zero writes**; eight change something. `install`,
 `uninstall`, `remote apply` and `connect` each say so before they run —
 `remote apply` is the only one that changes state outside this machine, and it
-asks before it does — and `credential --home` writes the chosen home only after
-the credential's verification call succeeds.
+asks before it does — `credential --home` writes the chosen home only after
+the credential's verification call succeeds, `worktree add` writes a new
+worktree in the worktree store, `worktree prune` removes this lane's merged,
+clean worktrees, and `worktree trim-cache` deletes the Go build cache's oldest
+entries down to its limit.
 A mode is a flag on the bare verb, one at a time; a distinct action is a
 sub-verb. `install` is also where a repository is prepared to abcd's working
 conventions: that workflow runs in the host agent, around the binary's install.
