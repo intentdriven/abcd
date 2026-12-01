@@ -37,7 +37,7 @@ For each entry:
 - **Chose:** Widen `.abcd/memory/` to multi-upstream curated substrate (session memory + external sources + reviews + notes + dredge synthesis); ship `/abcd:memory` command initially with `ingest`/`ask`/`lint` sub-verbs; default-no-originals + `--keep-original` opt-in; per-page + cumulative quotation lints.
 - **Over:** New separate `.abcd/knowledge/` namespace (initial framing); deferring it to a later intent.
 - **Why:** Initial proposal was a new namespace, but RP review revealed that the visibility-rule lock ("no exceptions") forbids per-subdirectory carve-outs, and `.abcd/memory/` already exists as the per-project compounding-curated knowledge layer (just narrowly scoped to session memory). Widening the upstream funnel of an existing namespace is structurally smaller than creating a new one. User reframed at R3; substrate reuse with itd-26 (loot) compressed the initial cost shape further.
-- **Reconsider when:** the worked-example test (3 adversarial walkthroughs across research-shaped, tooling, mixed-licence projects) shows sprawl or licence-gate failure — answer reverts to a later intent with the failed example as primary debug.
+- **Reconsider when:** the worked-example test (3 adversarial walkthroughs across research-shaped, tooling, mixed-licence projects) shows sprawl or licence-gate failure (the lifeboat licence gate is not built yet; iss-2609211905347458) — answer reverts to a later intent with the failed example as primary debug.
 - **Source:** the idea-1 assessment, a local working note never committed, absorbed into [itd-36](../../intents/shipped/itd-36-memory-unification.md); chat `adversarial-review-llm-w-4970CE` (5 rounds).
 
 ### Modification grammar discipline (idea-2 → itd-37); Ripple axis absorbing idea-3

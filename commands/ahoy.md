@@ -17,13 +17,16 @@ loader `install` sets up, are in the agents-and-hosts block of
 `abcd --help --agent`, and their lines there name this page.
 
 Run abcd's install/update engine for the current repo and present the result.
-Bare invocation, its `--dry-run`, `--remote` and `--providers` modes, and the
-`doctor` sub-verb perform **zero writes**; nine change something. `install`,
+Bare invocation, its `--dry-run`, `--remote` and `--providers` modes, the
+`doctor` sub-verb, and bare `ahoy worktree` and `worktree list` perform
+**zero writes**; nine change something. `install`,
 `uninstall`, `remote apply` and `connect` each say so before they run —
 `remote apply` is the only one that changes state outside this machine, and it
 asks before it does — `credential --home` writes the chosen home only after
-the credential's verification call succeeds, `worktree add`, `worktree prune`
-and `worktree trim-cache` write as their sections below say, and
+the credential's verification call succeeds, `worktree add` writes a new
+worktree in the worktree store, `worktree prune` removes this lane's merged,
+clean worktrees, `worktree trim-cache` deletes the Go build cache's oldest
+entries down to its limit (each in full as its section below says), and
 `shared-folder <folder>` records the person's own choice.
 A mode is a flag on the bare verb, one at a time; a distinct action is a
 sub-verb. `install` is also where a repository is prepared to abcd's working
