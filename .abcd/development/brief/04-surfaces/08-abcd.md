@@ -198,7 +198,8 @@ an unmanaged repository the line is absent and the field omitted. It is not
 `presence:` line and the JSON a `statusline` object, both the plain form of the
 same row the host's status line shows — the badge first (`abcd-managed`,
 `waiting on the technical facilitator`, `waiting on the product thinker`), the
-prompts count while any wait, then `repository:branch`. The `facilitator:`
+prompts count while any wait, then the repository and the branch, as
+`repository:branch`. The `facilitator:`
 element (key `merging`), the session name and the record's counts are hidden by
 the bundled table (spc-2611281205023617 decision 40) and show only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
