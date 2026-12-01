@@ -827,6 +827,11 @@ type Lane struct {
 	// the draft as the start checked it, its two plan reviews and what the
 	// plan made. Nil on every other lane.
 	AutoPlan *AutoPlan `json:"auto_plan,omitempty"`
+	// OutputHeld names the role whose launch left a process holding its output
+	// open once the launch's process group was killed (runner.OnOutputHeld):
+	// that process left the group and may still be running, so a drive runs no
+	// preflight for the lane and hands it back. "" while no launch did.
+	OutputHeld string `json:"output_held,omitempty"`
 }
 
 // ReceiptRecord is one implementer's receipt the loop verified.

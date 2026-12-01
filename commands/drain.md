@@ -157,7 +157,10 @@ no program it makes itself. The driver's commit, merge and
 reset hooks, and any filter run inside those commands, get the stage's variables, while its
 network commands, its other filters and its forge calls keep the person's environment. A lane that changes the Makefile, `scripts/` or the active
 hooks is handed back at its landing, and an issue that names one is passed over: that change
-needs a person's own session, and the drive's last lines name each one. A stage's
+needs a person's own session, and the drive's last lines name each one. A lane whose
+stage left a process holding the stage's output open after its process group was killed
+is handed back at its landing too, its preflight not run, since that process may still be
+running; one that closed its output first is not seen. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and
