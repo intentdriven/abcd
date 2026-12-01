@@ -212,7 +212,7 @@ var pageFunctions = []string{
 	"closeTop", "defaultSheet", "toggleSide", "openSheet", "sheetClose", "sideShown", "applyLayout", "placeParts", "fitTiles",
 	"hiddenNow", "focusFallback", "focusOn", "settleFocus", "noteOpener", "returnFocus",
 	"toggleInvite", "closeInvite", "submitSession", "closeSend", "askTrust", "trustAnswered",
-	"setStatus", "paintStatus", "build", "renderTop", "renderStart", "renderFiles", "renderGuestBar", "renderSide",
+	"setStatus", "paintStatus", "build", "renderTop", "renderStart", "renderFiles", "renderGuestBar", "buildInviteBody", "renderSide",
 	"openSuggestForm", "renderAll",
 }
 
@@ -498,6 +498,46 @@ console.log(JSON.stringify(out));
 		"sendOpen": true, "sendClosed": "submitG", "sendOpenShared": true, "sendClosedShared": "submit",
 		"inviteOpen": true, "inviteClosed": "inviteToggle", "inviteClosedByX": "inviteToggle",
 		"toggleAcross": "gLeft", "rightAcross": "sRight", "inSidebar": true, "sidebarHidden": "sLeft",
+	}
+	for k, w := range want {
+		if out[k] != w {
+			t.Errorf("%s: %v, want %v", k, out[k], w)
+		}
+	}
+}
+
+// The open invite card keeps the focus when the page renders again: a
+// roster change leaves the card's controls where they are, and a new code,
+// which changes what the card shows, puts the focus back on the control at
+// the same place in the rebuilt card.
+func TestTheInviteCardKeepsFocusAcrossARender(t *testing.T) {
+	script := livePage(t, false) + `
+const out = {};
+const controls = () => ui.inviteBody.all().filter((n) => n.tagName === "BUTTON" || n.tagName === "SELECT");
+setWidth(1440);
+live("member");
+ui.inviteToggle.click();
+ui.copyLink.focus();
+const before = document.activeElement;
+session.roster = session.roster.concat([{ id: "p2", name: "Dan", role: "guest", host: false }]);
+renderAll();
+out.rosterInside = ui.inviteBody.contains(document.activeElement);
+out.rosterSame = document.activeElement === before;
+out.rosterShown = ui.people.childElementCount;
+const at = 2;
+controls()[at].focus();
+session.code = "XYZ789";
+renderAll();
+out.codeInside = ui.inviteBody.contains(document.activeElement);
+out.codeAt = controls().indexOf(document.activeElement);
+out.codeShown = ui.inviteBody.all().filter((n) => n.className === "code joincode")[0].getAttribute("aria-label");
+console.log(JSON.stringify(out));
+`
+	var out map[string]any
+	runPage(t, script, &out)
+	want := map[string]any{
+		"rosterInside": true, "rosterSame": true, "rosterShown": float64(2),
+		"codeInside": true, "codeAt": float64(2), "codeShown": "codeLabel: X Y Z 7 8 9",
 	}
 	for k, w := range want {
 		if out[k] != w {

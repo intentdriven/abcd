@@ -756,8 +756,11 @@ which is also past any queue's
 of the run, whatever its stage, each receipt handed back, each status render,
 the load gate's waiter, while it waits and while its command runs, for each
 run in progress that lives in its checkout or has a lane whose worktree is
-that checkout, except an issue lane parked at land, which the drain's move
-renews (a round skips a checkout's runs while another invocation holds its
+that checkout, except a run every hold of which a drive left to lapse (a lane
+it set aside, or the kept hold of a run its stop could not be applied to),
+which neither a status render, the load gate's waiter nor a drain move renews
+(where only some of a run's holds were left, a renewal of the run keeps every
+one), and an issue lane parked at land, which the drain's move renews (a round skips a checkout's runs while another invocation holds its
 run lock, and the next round renews them; when it exits, its command done or,
 without one, its gate open, the waiter waits at most five seconds for a round
 in flight to finish and be said, and a renewal still pushing then goes

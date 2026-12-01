@@ -532,7 +532,7 @@ overlap the refusal names. The lane is handed back as stuck with no reservation 
 run, so no release is pushed and no hand-back is published over the issue, and later drains
 may still take it. Its worktree, branch and asides stay until a discard, the hand-back naming
 each, and the move goes on to the next issue. Nothing about the release is a stop:
-`waitsUntaken` does not read it, and a later drive takes the lane up rather than passing it
+`waitsUntakenTo` does not read it, and a later drive takes the lane up rather than passing it
 over. A run lock another invocation holds at the take-up is waited out, with nothing written on
 the lane. The listing's `reserved` is false for a lane let go, since the run's `reserved_at`
 outlives the release. A person's stop during the wait halts the run as ever, its page naming
@@ -860,7 +860,13 @@ the `go.work` with 1.22 or later, and no `-mod` in the preflight's `GOFLAGS`, or
 the load gate the preflight program waits at. What it does not cover stays open until
 stages are confined: the Go toolchain a `go.mod` or `GOTOOLCHAIN` selects, a tool `go
 install` or `go run` takes by version, and any other program this account can write that
-the preflight runs, as does whatever a process that outlives its stage does. It runs with Go's own settings file off (`GOENV=off`) and
+the preflight runs, as does whatever a process that outlives its stage does. A lane whose
+stage left a process holding the stage's output open, once what was left of the stage's
+process group was killed and a five-second grace had passed, is not preflighted: the drive
+hands it back at its landing, naming the role, since that process left the group and may
+still be running. This sees such a process and fences nothing: one that closes its output
+is not seen, and a stage that leaves a daemon holding its output on purpose has its lane
+handed back. It runs with Go's own settings file off (`GOENV=off`) and
 `GOWORK` left unset when the head tracks a `go.work` at its root, so Go finds the
 nearest one the head tracks, never above the checkout for a Go command started in it, and off (`GOWORK=off`)
 otherwise, and never in the lane's worktree: just before it the drive
@@ -904,8 +910,9 @@ A stop takes two presses. The first interrupt, hang-up or termination leaves the
 drive's context live, so the agent in a call finishes that call and its receipt is
 recorded; the run then takes the stop in its order, saving the lane's uncommitted work
 aside and releasing its reservation and claims so a peer may take the issue up, leaves
-the lane on its branch, and names the run, the lane and the command that resumes it. The
-second signal ends the context, which kills the process group, and names when the
+the lane on its branch, and names the run, the lane and the command that resumes it.
+Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it, the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).
+The second signal ends the context, which kills the process group, and names when the
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
 that finds the issue held hands its lane back as stuck, and one at the person's own cap
@@ -915,9 +922,9 @@ its run with its own process, so the driver a listing names ends with it.
 The person's stop reaches a drive at its next move and through any
 wait: each wait looks for it every minute, under a bound as without one, and the drive ends
 saying what holds it. A preflight queued at the load gate or running ends at the next look too,
-and a probe does not start. A run that stop halted waits for an explicit take-over, also after the
-stop lifts: a new drive names it, passes over it and goes on to other work, reserving nothing (a lane parked on its pull request that a signal halted waits the same way, and the drive's end names that take-over rather than another drive)
-for it. A drain's move does nothing for such a lane until the take-over, a merged lane's last step,
+and a probe does not start.
+While that stop stands, a new drive names the run it halted and ends saying what holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again before the mark goes, with no take-over typed (itd-2611141610197753 decision 1), and a lane parked on its pull request that a signal halted is taken over at the start the same way, the drive's end naming the command that starts the next drive for it.
+A drain's move does nothing for such a lane until the take-over, a merged lane's last step,
 its sync and its queue watch included; the land fence refuses a run a stop
 halted that has not been taken over, and a run with no mark that let its reservation go until it is
 reserved again or its lane discarded. A run a drive stopped on is left as it stands and

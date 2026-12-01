@@ -396,6 +396,25 @@ func TestTheStopVerbsActOnTheAccountsHome(t *testing.T) {
 	}
 }
 
+// TestALiftNamesEveryTakeOver: a run a person's stop halted is taken over by a typed
+// take-over or, for an issue's run, by a drive's next start, which takes it itself
+// (itd-2611141610197753 decision 1), so the lift names both and never the typed one alone.
+func TestALiftNamesEveryTakeOver(t *testing.T) {
+	home := t.TempDir()
+	if _, stderr, code := stopCLI(t, home, true, "implement", "stop"); code != 0 {
+		t.Fatalf("the person's stop: %d %q", code, stderr)
+	}
+	out, stderr, code := stopCLI(t, home, true, "implement", "stop", "--lift")
+	if code != 0 {
+		t.Fatalf("the person's lift: %d %q", code, stderr)
+	}
+	for _, want := range []string{"`abcd implement resume --take <run-id>`", "a drive's next start takes an issue's run over"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the lift does not say %q: %q", want, out)
+		}
+	}
+}
+
 // TestLiftNamesTheStopItCannotReach: "no stop was set" is never said over a stop that
 // stands where another account left it.
 func TestLiftNamesTheStopItCannotReach(t *testing.T) {
