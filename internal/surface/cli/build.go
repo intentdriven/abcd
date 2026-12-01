@@ -830,9 +830,10 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"or a reservation another person or copy now holds (reservation_lost), in the\n" +
 			"run record. It renews no issue run whose lane is parked at land, which the\n" +
 			"drain renews, nor one whose lane was handed back, whose hand-back released\n" +
-			"its reservation, nor a hold a drive left to lapse, one no live driver works (a\n" +
-			"lane it set aside, or the kept hold of a run its stop could not be applied to),\n" +
-			"even when it is due; it writes nothing else and creates nothing.\n" +
+			"its reservation, nor a run every hold of which a drive left to lapse, one no live\n" +
+			"driver works (a lane it set aside, or the kept hold of a run its stop could not be\n" +
+			"applied to), even when it is due; where only some of a run's holds were left, a\n" +
+			"renewal of the run keeps every one. It writes nothing else and creates nothing.\n" +
 			"Above the runs, --run included, it prints the drive's state as one line\n" +
 			"(drive: <line>), the line the drive's terminal and the board's facilitator view\n" +
 			"show (the default board shows only its state and until), read from\n" +

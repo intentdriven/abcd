@@ -249,7 +249,10 @@ pushing the renewal there, and logs the renewal, its failure, or a reservation
 another person or copy now holds (`reservation_lost`), in the run record as a
 step logs it. It renews no issue run whose lane is parked at land, which the
 drain's move renews, nor one whose lane was handed back, whose hand-back
-released its reservation; it writes nothing else.
+released its reservation, nor a run every hold of which a drive left to lapse
+(a lane it set aside, or the kept hold of a run its stop could not be applied
+to), even when it is due; where only some of a run's holds were left, a renewal
+of the run keeps every one. It writes nothing else.
 
 A spec's **steps** and a lane's **stages** are two things: each spec step lands
 as one lane, and the loop takes the lane through its stages. `step` performs the
@@ -1803,8 +1806,9 @@ it releases nothing, since releasing is a push: it names each reservation it
 leaves and when its lease lapses, unless a step or `abcd drain` run in this
 copy, an `abcd implement status` call in this copy for a lane short of its pull
 request, or a load-gate waiter in this copy, renews it for a lane's run still in
-progress, a drive's start or a step that takes the run up alone for a lane whose
-hold a drive left to lapse, and a load-gate waiter alone for the hold a judgement
+progress, a drive's start or a step that takes the run up alone for a lane every
+hold of which a drive left to lapse (where only some were left, a renewal of the
+run keeps every one), and a load-gate waiter alone for the hold a judgement
 took; once the setting is as it should be you release one
 with `abcd reserve <id> --release`, or start the drive again, which takes the
 run up. What changes
