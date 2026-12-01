@@ -43,7 +43,7 @@ We expect a per-cut audit to keep the unmet list current because the auditor alr
 - **Given** a criterion judged `NOT_MET` at the previous cut and at this one, **when** the cut runs, **then** no issue is filed: it stays in the intent and on the list.
 - **Given** a criterion whose words changed since its last verdict, **when** the list is rendered, **then** that verdict is shown as stale, not as current.
 - **Given** a cut at which no auditor runs, or one that runs for only some of the intents asked, **when** the cut completes, **then** the intents not judged are listed as unaudited for that tag and nothing about them is reported as met.
-- **Given** unmet, unaudited or regressed criteria at a cut, **when** the cut runs, **then** the cut is not refused on their account, and the cut's summary states how many of each there are.
+- **Given** unmet, unaudited or regressed criteria at a cut, **when** the cut runs, **then** the cut is not refused on the criteria's account, and the cut's summary states how many of each there are; an issue filed for a regression is a ledger record like any other, and the cut's findings check judges it by its severity.
 
 ## Decisions
 
