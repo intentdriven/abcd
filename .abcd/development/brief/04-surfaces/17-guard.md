@@ -138,8 +138,11 @@ RS004 before the push, in a repository that also sets
 `outbound.declare_mentions`, iss-2610261152125261), and the merge rule below
 (all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, and the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
-(iss-2610161612200864), are listed by two of the three rules the generator adds after the
-entries', the third being the delete it cannot prove safe; the last two are written beside the code that reads them and the first with the generator. The registry listed is the one the guard
+(iss-2610161612200864), and a shape the host's own command checker cannot read,
+which it refuses as `host-unreadable-shape` (iss-2612010917136757, below), are
+listed by three of the rules the generator adds after the entries', the others
+being the delete it cannot prove safe and the recursive delete of tracked
+paths; all but the first are written beside the code that reads them and the first with the generator. The registry listed is the one the guard
 enforces in the repository: an entry the repository adds in its
 `.abcd/guard.json` is rendered by the same generator as the bundled ones, its
 rule marked `(repo)` after its entry id, and a guard file the guard refuses is
@@ -151,6 +154,38 @@ saying a guard judges each command. That is more than one turn holds, so the hoo
 sends the first line and the command for the rest. How the domain is recalled, overridden and
 silenced is the rules loader's
 ([`05-internals/03-configuration.md`](../05-internals/03-configuration.md)).
+
+## Shapes the host cannot read
+
+The host reads a shell command as bash does before it runs it, and on a shape
+bash does not have it stops to ask a person whether to run the command, even
+when every permission is waived ("the shell may read this command differently
+than it was parsed"). A pre-tool-use hook's allow does not clear that question;
+only its deny prevents the call. So an agent working alone, a sub-agent
+included, waits at a question nobody answers, and a person who is there is
+asked about a command they cannot judge (iss-2612010917136757: a review
+agent's `args=(${=cmd}); args=("${(@)args[2,-1]}")` stopped a run on
+1 Dec 2026). The guard runs before that check, so it refuses such a shape first,
+in every mode, as `host-unreadable-shape`, an entry-less verdict listed by its
+own rule. The refusal names the shape and the portable form: the logic in a
+script file written with the file tool and run with `bash <file>` or
+`python3 -I <file>`, or a POSIX expansion on the line itself.
+
+The shapes are one list in the code, each with the command that shows it, so a
+newly reported shape is one entry and one test. It holds zsh's parameter flags:
+`${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`. The
+tokenizer asks of each parameter expansion it reads where a shell expands it:
+bare, in double quotes, nested in another expansion, and in the commands of a
+substitution or of a `bash -c` or `zsh -c` string. It never asks of text no
+shell expands (single quotes, an escaped `$`, a quoted here-document's body, a
+comment), and a script file the line runs is not asked about, since the host
+never reads it and writing the logic to one is the way past. The POSIX
+expansions the guard reads on purpose for its own checks (`${V:-x}`, `${#V}`,
+`"${a[@]}"`, `$((…))`, `$(…)`) are not on the list. The list is short on
+purpose: an in-place `sed -i`, a here-document and `python -c` are not on it,
+because there is no evidence yet that the host's checker asks about them, and
+`git commit -F - <<EOF` is an everyday command. Where another refusal also fires on the line, that refusal
+speaks and this one is listed beside it.
 
 ## The merge rule
 

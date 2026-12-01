@@ -54,6 +54,12 @@ type segment struct {
 	// (functionCallReadings).
 	definesFunction []string
 	argumentsUnread bool
+	// hostShape is one more than the index in hostUnreadableShapes of the
+	// first shape the host's own command checker cannot read that a
+	// parameter expansion in the command's text holds, 0 for none
+	// (hostunreadable.go). A shape the tokenizer read where no command was
+	// emitted rides on the next one, or on a segment of its own at the end.
+	hostShape int
 	// nest is how many commands a substitution suspends around this one, 0
 	// at its text's own level; braceOdd records a `{` or `}` word that
 	// neither opens a group where a command starts nor closes one as the
@@ -673,6 +679,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// that the text read a function's arguments in a form no call's
 		// word stands for (segment.definesFunction, segment.argumentsUnread).
 		defNext, argsUnread bool
+		// hostShape rides with the next segment emitted
+		// (segment.hostShape); noteHostShape sets it.
+		hostShape int
 		// braceOdd rides with the segment (segment.braceOdd), anonNext
 		// carries an empty `()` that ended no command to the command after
 		// it (segment.anonymousFunction), and closingSub records the flush
@@ -1272,6 +1281,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				segs[len(segs)-1].arrayOf = parens[n-1].array
 				segs[len(segs)-1].arrayAppend = parens[n-1].arrayAppend
 			}
+			segs[len(segs)-1].hostShape, hostShape = hostShape, 0
 			curRedirs, andNext = nil, false
 			toks = nil
 			globs = nil
@@ -1291,7 +1301,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// A command of redirections alone still opens its files: `> f`
 			// truncates f. It is kept, with no words, for the files it writes.
 			segs = append(segs, segment{chain: chain, home: list, at: len(segs), nest: nest,
-				redirects: curRedirs, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, afterAnd: andNext, end: pos})
+				redirects: curRedirs, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, afterAnd: andNext, end: pos,
+				hostShape: hostShape})
+			hostShape = 0
 			curRedirs, andNext = nil, false
 		}
 		curStdin, curDocs, parenNext, qualNext = false, nil, false, nil
@@ -1570,6 +1582,14 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		}
 		lastList = false
 	}
+	// noteHostShape records the first shape the host's own command checker
+	// cannot read that a parameter expansion holds, text being the expansion
+	// as the line writes it from its `$` (hostunreadable.go).
+	noteHostShape := func(text string) {
+		if hostShape == 0 {
+			hostShape = hostUnreadableIn(text)
+		}
+	}
 	// parameterExpansion reads a `${…}` whose text between the braces is body.
 	// What it prints — the variable's value, a default, a pattern's leftover —
 	// is not in the command line, so it leaves unknownMark in its word, as a
@@ -1590,7 +1610,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// flag, a modifier, a subscript or a nested expansion can make it yield
 	// several words (`"${a[@]}"`, `"${1+"$@"}"`, zsh's `"${=V}"` and
 	// `"${^@}"`), and the guard does not work out which do.
+	//
+	// Each one is asked for a shape the host's own command checker cannot
+	// read (noteHostShape).
 	parameterExpansion := func(body string, split bool) {
+		noteHostShape("${" + body + "}")
 		start := len(segs)
 		expandedBody(body)
 		feedFrom(start)
@@ -1750,6 +1774,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				if k := zshFlaggedParamEnd(line, j+1); line[j] == '$' && k >= 0 {
 					// zsh's `"$=V"`, `"$^@"` and `"$~@"` split or expand
 					// what they print.
+					noteHostShape(line[j:k])
 					argsUnread = argsUnread || argumentName(line[j+1:k])
 					addParam("$" + strings.TrimLeft(line[j+1:k], zshParamFlags))
 					curVarAt[len(curVarAt)-1].transform = modifiedParam(line, k)
@@ -2091,6 +2116,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// zsh's `$=V`, `$^V` and `$~V`: the parameter, split or expanded
 			// as a pattern, read as an unquoted one is.
 			end := zshFlaggedParamEnd(line, i+1)
+			noteHostShape(line[i:end])
 			argsUnread = argsUnread || argumentName(line[i+1:end])
 			addParam("$" + strings.TrimLeft(line[i+1:end], zshParamFlags))
 			curVarAt[len(curVarAt)-1].transform = modifiedParam(line, end)
@@ -2432,6 +2458,12 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		if names, numbers := expansionAssigns(line), numberAssigns(line); len(names) > 0 || len(numbers) > 0 {
 			segs = append(segs, segment{chain: chain, assignsInText: names, numbersInText: numbers})
 		}
+	}
+	// A shape read where no command was emitted after it (an assignment the
+	// line ends on, a test's operand) rides on a segment of its own, so it is
+	// refused all the same.
+	if hostShape > 0 {
+		segs = append(segs, segment{chain: chain, hostShape: hostShape})
 	}
 	return segs, nil
 }

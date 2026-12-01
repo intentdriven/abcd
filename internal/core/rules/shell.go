@@ -21,9 +21,10 @@ import (
 // to or removed from the registry changes the domain with no second edit, and
 // TestEveryLessonIsInExactlyOneList fails if a hazard falls out of both lists.
 // The script reading, a variable-built `-c` script that deletes, a delete the
-// guard cannot prove safe and a recursive rm of tracked paths it cannot prove
-// safe have no entry of their own, so their lessons are the guard's
-// (guard.Registry.ScriptLesson, ShellCLesson, DeleteLesson, TreeDeleteLesson). One
+// guard cannot prove safe, a recursive rm of tracked paths it cannot prove
+// safe and a shape the host's own command checker cannot read have no entry of
+// their own, so their lessons are the guard's (guard.Registry.ScriptLesson,
+// ShellCLesson, DeleteLesson, TreeDeleteLesson, HostUnreadableLesson). One
 // recall term stands for each command head the registry matches. To every
 // loader contract (per-field overrides, dormant, the kill switch, the *SHELL
 // star command, dedup, provenance) it is an ordinary bundled domain, and a
@@ -55,7 +56,7 @@ func shellDomain(reg, bundled guard.Registry) (Domain, bool) {
 		return Domain{}, false
 	}
 	warned, refused := reg.SplitLessons(bundled)
-	own := []string{reg.ScriptLesson(), reg.ShellCLesson(), reg.DeleteLesson(), reg.TreeDeleteLesson()}
+	own := []string{reg.ScriptLesson(), reg.ShellCLesson(), reg.DeleteLesson(), reg.TreeDeleteLesson(), reg.HostUnreadableLesson()}
 	d := Domain{
 		State:   StateActive,
 		Recall:  reg.RecallTerms(),

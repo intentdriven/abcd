@@ -1829,6 +1829,27 @@ in it (`bash -c 'rm -f /x/a.png'`), or one that deletes nothing (`bash -c 'ls
 "$D"'`), is not refused. Where `rm-unguarded-variable-path` fires inside the
 same string, this refusal speaks for both.
 
+A command holding a shape the host's own command checker cannot read is a
+**block** in every mode (`host-unreadable-shape`): the host reads a command as
+bash does, and on a shape bash does not have it stops to ask a person before
+the command runs, even when every permission is waived, so an agent working
+alone waits at a question nobody answers, and a person who is there is asked
+about a command they cannot judge. The shapes are zsh's parameter flags,
+`${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`, wherever a
+shell expands them: bare, in double quotes, nested in another expansion, and in
+a substitution or a `bash -c` or `zsh -c` string the line runs. The refusal
+names the shape and the portable form: write the logic to a script file with
+the file tool and run it with `bash <file>` or `python3 -I <file>`, or use a
+POSIX expansion on the line itself (`"${V[@]}"`, an unquoted `$V`, a `for`
+loop). The POSIX expansions the guard reads on purpose (`${V:-x}`, `${#V}`,
+`"${a[@]}"`, `$((…))`, `$(…)`) are not refused, nor is text no shell expands
+(single quotes, an escaped `$`, a quoted here-document's body), nor a script
+file the line runs, which the host never reads. The list is short on purpose:
+an in-place `sed -i`, a here-document and `python -c` are not on it, because
+there is no evidence yet that the host's checker asks about them, and
+`git commit -F - <<EOF` is an everyday command. A shape reported as making the
+host ask is one more entry on the list.
+
 In a repository that opted in with `ahoy install --outbound`
 (`outbound.forge: true` in `.abcd/config.json`), the text a posting forge
 command hands the forge is judged against the outbound policy before the

@@ -1,0 +1,158 @@
+package guard
+
+import "strings"
+
+// hostunreadable.go refuses a command shape the host's own command checker
+// cannot read (iss-2612010917136757). The host reads a shell command as bash
+// does before it runs it, and a shape bash does not have, zsh's parameter
+// flags first, it cannot read: it stops and asks a person whether to run the
+// command, even when every permission is waived. A PreToolUse hook's allow does
+// not clear that question; only its deny prevents the call. An agent working
+// alone, a sub-agent included, waits at the question, and a person who is
+// there is asked about a command they cannot judge either. The guard runs
+// before that check, for every session and every sub-agent, so it refuses the
+// shape first, whatever the mode, naming it and the portable form, and the
+// agent rewrites the command before any host has to ask.
+//
+// It is an entry-less verdict, because the registry's pattern language
+// matches a command's words, not how one of them was written. The shapes are
+// one list (hostUnreadableShapes), each with the command that shows it, so a
+// newly reported shape is one entry there and one test. The tokenizer asks
+// hostUnreadableIn of each parameter expansion it reads where a shell expands
+// it: bare, in double quotes, nested in another expansion, and in the commands
+// of a substitution or of a shell's `-c` string. It never asks of text no shell
+// expands (single quotes, an escaped `$`, a quoted here-document's body, a
+// comment), and the reading of a script file the line runs does not ask at
+// all: the host never reads that file, and writing the logic to one is the way
+// past.
+//
+// The list is short on purpose. An in-place `sed -i`, a here-document and
+// `python -c` are not on it: there is no evidence yet that the host's checker
+// asks about them, and `git commit -F - <<EOF` is an everyday command.
+
+// hostUnreadableEntryID is the reserved id the refusal is reported under. No
+// registry entry may claim it.
+const hostUnreadableEntryID = "host-unreadable-shape"
+
+const familyHostUnreadable = "host-unreadable shape"
+
+// hostUnreadableShape is one shape the host's checker cannot read.
+type hostUnreadableShape struct {
+	// prefix is how the shape opens at its `$`, as the line writes it. A
+	// shape without braces counts only where a parameter follows its flags
+	// (zshFlaggedParamEnd), so a lone `$=` is text.
+	prefix string
+	// form is the shape's general spelling, and name says what it is.
+	form, name string
+	// posix is what to write instead on the line itself.
+	posix string
+	// example is a command holding the shape, which the tests run.
+	example string
+}
+
+// label is the shape's form as a refusal quotes it.
+func (s hostUnreadableShape) label() string { return "`" + s.form + "`" }
+
+// hostUnreadableShapes are the shapes the guard refuses, the first that
+// matches naming the refusal. A shape reported as making the host's checker
+// ask is one more entry here, and one more test.
+var hostUnreadableShapes = []hostUnreadableShape{
+	{prefix: "${(", form: "${(flags)V}", name: "zsh's parameter flags in parentheses",
+		posix:   "`\"${V[@]}\"` for an array's elements, or `\"${V[@]:1}\"` for all but the first",
+		example: `args=("${(@)args[2,-1]}")`},
+	{prefix: "${=", form: "${=V}", name: "zsh's word-splitting flag",
+		posix:   "an unquoted `$V`, which bash splits into words",
+		example: `args=(${=cmd})`},
+	{prefix: "${^", form: "${^V}", name: "zsh's flag that joins each element to the text around it",
+		posix:   "a `for` loop over the elements",
+		example: `echo pre${^list}post`},
+	{prefix: "${~", form: "${~V}", name: "zsh's flag that expands the value as a pattern",
+		posix:   "an unquoted `$V`, which bash expands as a pattern",
+		example: `ls ${~pattern}`},
+	{prefix: "$=", form: "$=V", name: "zsh's word-splitting flag",
+		posix:   "an unquoted `$V`, which bash splits into words",
+		example: `set -- $=cmd`},
+	{prefix: "$^", form: "$^V", name: "zsh's flag that joins each element to the text around it",
+		posix:   "a `for` loop over the elements",
+		example: `print -l pre$^list`},
+	{prefix: "$~", form: "$~V", name: "zsh's flag that expands the value as a pattern",
+		posix:   "an unquoted `$V`, which bash expands as a pattern",
+		example: `ls $~pattern`},
+}
+
+// hostUnreadableIn is one more than the index in hostUnreadableShapes of the
+// first shape text holds, and 0 when it holds none. text is a parameter
+// expansion as the line writes it, from its `$` (`$=V`, `${(@)a[2,-1]}`); a
+// shape nested in it (`${x:-${=y}}`) counts, and a `$` a backslash escapes
+// does not, nor the `$` after the one that spells the shell's pid (`$$=x`
+// is the pid and the text `=x`).
+func hostUnreadableIn(text string) int {
+	for i := 0; i < len(text); i++ {
+		switch {
+		case text[i] == '\\', text[i] == '$' && i+1 < len(text) && text[i+1] == '$':
+			i++
+		case text[i] == '$':
+			for k, sh := range hostUnreadableShapes {
+				if !strings.HasPrefix(text[i:], sh.prefix) {
+					continue
+				}
+				if strings.HasPrefix(sh.prefix, "${") || zshFlaggedParamEnd(text, i+1) >= 0 {
+					return k + 1
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// hostUnreadableWhy is the refusal's reason after it names the shape.
+const hostUnreadableWhy = "The host's own command checker reads a command as bash does, so it cannot tell what the shell " +
+	"will do with this one, and it stops to ask a person before the command runs, even when every permission is waived: " +
+	"an agent working alone waits at that question, and a person who is there is asked about a command they cannot judge."
+
+// hostUnreadableWayPast is the rewrite every shape shares.
+const hostUnreadableWayPast = "Write the logic to a script file with the file tool and run it with `bash <file>` or " +
+	"`python3 -I <file>`, or use a POSIX expansion on the line itself"
+
+// hostUnreadableSignal is the refusal of sh, the words the decision carries.
+func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
+	return payloadSignal{
+		id:        hostUnreadableEntryID,
+		verdict:   VerdictBlock,
+		family:    familyHostUnreadable,
+		reason:    sh.label() + " is " + sh.name + ", which bash does not have. " + hostUnreadableWhy,
+		successor: hostUnreadableWayPast + ": in place of " + sh.label() + ", " + sh.posix + ".",
+	}
+}
+
+// hostUnreadableSignals is the refusal of the first shape the segments hold,
+// none when they hold none.
+func hostUnreadableSignals(segs []segment) []payloadSignal {
+	for _, s := range segs {
+		if s.hostShape > 0 {
+			return []payloadSignal{hostUnreadableSignal(hostUnreadableShapes[s.hostShape-1])}
+		}
+	}
+	return nil
+}
+
+// HostUnreadableLesson is the rule the teaching plane carries for the
+// refusal, in the shape every entry's lesson takes: the lead, the id, the
+// shapes, the why and what to run instead, generated from the list and the
+// refusal's own words. Under a disabled registry it opens with the guard-off
+// lead, as every lesson does.
+func (r Registry) HostUnreadableLesson() string {
+	shapes := make([]string, len(hostUnreadableShapes))
+	for i, sh := range hostUnreadableShapes {
+		shapes[i] = sh.label() + " (" + sh.name + ")"
+	}
+	what := "the shapes the host's own command checker cannot read, " + strings.Join(shapes, ", ") +
+		", in a command, in a `bash -c` or `zsh -c` string, or in a substitution it runs"
+	if r.Disabled {
+		return guardOffLead + " (" + hostUnreadableEntryID + "): " + what + ", make the host stop to ask a person before " +
+			"the command runs, even when every permission is waived. Instead: " + hostUnreadableWayPast + "."
+	}
+	return "Refused by the guard (" + hostUnreadableEntryID + "): " + what + ". " + hostUnreadableWhy +
+		" Instead: " + hostUnreadableWayPast + ". Not refused, for want of evidence that the host asks about them: " +
+		"an in-place `sed -i`, a here-document and `python -c`."
+}
