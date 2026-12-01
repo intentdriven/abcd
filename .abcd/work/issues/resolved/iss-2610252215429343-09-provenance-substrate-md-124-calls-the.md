@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/brief/05-internals/09-provenance-substrate.md"
 remedy: "Change the reference to say the registry is partially regenerable (ADR-13), as § 3 states."
+resolution: "The References entry for the lifecycle taxonomy now says the source-hash registry is only partially regenerable (ADR-13), as § 3 states."
+impact: fix
 ---
 
 09-provenance-substrate.md:124 calls the source-hash registry 'regenerable per the lifecycle taxonomy'; line 52 says it is only partially regenerable and overrides that classification
