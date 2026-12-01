@@ -279,7 +279,8 @@ new session, so it holds only throwaway files for the turn at hand (the
 - **Single repo, curated release.** `.abcd/**` stays in-tree and is present in
   every repository checkout — marketplace installs and release source archives
   included — never in the released binaries; the launch bundler denies the
-  namespace structurally, though that filter has yet to run on a cut release.
+  namespace structurally, and each cut renders its plugin archive through
+  that filter.
   The repo is the plugin marketplace.
 - **Never commit or push without being asked.** Substantive work goes on a branch
   and PR; new dependencies need explicit sign-off before `go get`.

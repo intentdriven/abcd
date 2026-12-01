@@ -25,7 +25,7 @@ Each dropped hard dependency maps to exactly one seam under `internal/adapter/`:
 | **run** | iterate ready work, gate each step on a receipt, enforce a safety guard | thin native Go loop (adr-27) | Claude Workflows, the companion harness's agent loop |
 | **scanner** | scan content for secrets/PII, return findings | native secret/PII scan (built-in patterns) | gitleaks, Presidio, TruffleHog |
 
-**Backend resolution.** No `<seam>.backend` key selects a backend: install
+**Backend resolution.** No `<seam>.backend` key selects a backend: Install
 records `oracle.backend` (host-delegated) and nothing reads it
 ([`01-agents.md`](01-agents.md)). Each seam runs its native path
 (host-delegated for `oracle`, the native store/loop/scan for the rest), and a

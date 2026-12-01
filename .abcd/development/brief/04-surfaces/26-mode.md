@@ -28,9 +28,11 @@ has moved adds the time of the reading (`facilitator: auto (project, read
 `facilitator: not read`, never as `auto` or `human`, with the reason on
 stderr, masked, where a file that declares it was refused; a repository with
 commits and no default branch shows the same, and one with no commit at all
-asks the machine layer alone. The element is off by default and switchable in
-`~/.abcd.noindex/statusline.json` as `merging`, like the row's other
-elements. It reaches the host only through the status line the person
+asks the machine layer alone. The element (key `merging`) is hidden by the bundled table and shows
+only where a `statusline` layer in `~/.abcd.noindex/config.json` or
+`.abcd/config.json` sets it visible; a switch in
+`~/.abcd.noindex/statusline.json` can turn it off, never show what the table
+hides. It reaches the host only through the status line the person
 consented to at install; nothing else in the host's settings calls abcd.
 
 While the mode is `auto`, read as the merge gate reads it (the default branch's committed

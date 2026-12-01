@@ -18,8 +18,9 @@ It is split across numbered folders for concurrent editing, diff legibility, and
 > table it checks against the command tree), and the verification matrix
 > ([`06-delivery/02-verification-matrix.md`](06-delivery/02-verification-matrix.md)),
 > whose design-target rows open **(staged)**. What is scheduled or in flight
-> is the Now / Next / Later block (on the bare `abcd` board and at the head
-> of the site's record health page, `/record/health/`), never brief prose.
+> is the Now / Next / Later block (on the bare `abcd` board and the site's
+> Status page, which heads its record health page, `/record/health/`), never
+> brief prose.
 
 > **Naming and structural conventions:** see [`00-meta.md`](00-meta.md). It explains why this directory uses numbered folders and the brief↔lifeboat shape contract.
 
