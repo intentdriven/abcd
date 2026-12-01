@@ -70,7 +70,8 @@ func EmbarkProbe(lifeboatDir, targetDir string) (EmbarkPlan, error) {
 // EmbarkFrom performs the write. It runs the same planner as EmbarkProbe; if the
 // plan carries ANY conflict it returns (result-with-Conflicts, ErrEmbarkConflicts)
 // having written NOTHING. It judges the plan again under the target's ledger
-// and intent locks, and a conflict found then refuses the same way. Otherwise
+// lock, then its intent store's lock, then its spec store's lock (each taken
+// only when it applies), and a conflict found then refuses the same way. Otherwise
 // it writes each ActionCreate file through
 // os.Root containment + independent lexical validation + an exclusive create,
 // skips ActionUnchanged files, ensures the marker last, and returns the summary.
