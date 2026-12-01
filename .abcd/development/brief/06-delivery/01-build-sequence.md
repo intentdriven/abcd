@@ -52,11 +52,15 @@ The first user-visible milestone. After it, a person can adopt abcd in a project
 and see what a release would ship — and it proves the CLI front door reaches the
 core and the packaging boundary holds.
 
-- **Install**: `abcd ahoy install` end to end. It is idempotent, carrying its
-  configuration as flags rather than a wizard, writing the config file and the
-  per-surface records, applying the visibility-driven gitignore policy, injecting
-  the conventions marker block and the rules loader (itd-3), and bootstrapping the
-  user-scope history store. There is no `abcd init` and no config get/set pair:
+- **Install**: `abcd ahoy install` end to end. It is idempotent. At a terminal
+  it asks its questions; off one it takes its configuration as flags or an
+  answers file. Some questions are asked only at a terminal: the commit checks,
+  until git runs the hooks, keep the install partial, while the identity record
+  and the drain rule, left unasked, still let it end clean. It writes the config
+  file and the per-surface records, applying the visibility-driven gitignore
+  policy, injecting the conventions marker block and the rules loader (itd-3),
+  and bootstrapping the user-scope history store. There is no `abcd init` and
+  no config get/set pair:
   install is the write path a person reaches for, and the bare invocation,
   its `--dry-run`, `--identity`, `--remote` and `--providers` modes, `doctor`,
   and the listing forms of the sub-verbs are the read-only halves.
