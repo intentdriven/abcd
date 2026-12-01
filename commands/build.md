@@ -517,8 +517,9 @@ Each is scored from its record, three parts at equal weight, each 0 to 100:
 - footprint: 100 divided by the number of packages that section names, so
   fewer is readier.
 
-A spec with no `## Footprint` section scores zero on the last two, and the
-reason says the spec carries no footprint. The readiest is taken, the oldest
+In a checkout without `origin`, a spec with no `## Footprint` section scores
+zero on the last two, and the reason says the spec carries no footprint (with
+`origin`, such an intent is excluded at `footprint` before it is scored). The readiest is taken, the oldest
 among equals; the reason then says the tie was broken by age.
 
 The pick starts the run `build <itd-N>` would start for that intent, with the

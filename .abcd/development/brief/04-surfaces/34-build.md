@@ -303,8 +303,9 @@ scored from its record, three parts of 0 to 100 at equal weight (decision 7,
 the bundled default): criteria clarity (the share of its acceptance criteria
 with all three Given-When-Then clauses), a test path (its spec's `## Footprint`
 section names tests) and the expected footprint (100 divided by the packages
-that section names). A spec with no footprint scores zero on both and the
-reason says so; the planning verb mints every spec with the section empty. The
+that section names). In a checkout without `origin`, a spec with no footprint
+scores zero on both and the reason says so (with `origin` it is excluded at
+`footprint` before it is scored); the planning verb mints every spec with the section empty. The
 readiest is taken and the oldest among equals (decision 2); `intent.PickLess`
 is the order's one statement.
 

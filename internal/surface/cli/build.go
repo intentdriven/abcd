@@ -362,11 +362,14 @@ func newBuildNextCommand(asJSON *bool) *cobra.Command {
 			"(READY, its spec saying nothing against being built, no open question, no unanswered claim\n" +
 			"section, not held, no unsettled blocker in its own or its spec's `blocked_by`, a step left\n" +
 			"to build, no peer holding it), less one this checkout already has\n" +
-			"a run in progress for. Each is scored from its record, three parts at equal weight, each 0\n" +
-			"to 100: criteria clarity (the share of its acceptance criteria in Given-When-Then form), a\n" +
-			"test path (its spec's `## Footprint` names tests) and the expected footprint (100 divided by\n" +
-			"the packages that section names). A part whose section is absent reads zero, and the\n" +
-			"reason says the spec carries no footprint. The readiest is taken; the oldest among equals,\n" +
+			"a run in progress for. In a checkout with a remote named origin, an intent whose spec's\n" +
+			"`## Footprint` names no packages is excluded too, at the check footprint, since its start\n" +
+			"would be refused at the reservation. Each is scored from its record, three parts at equal\n" +
+			"weight, each 0 to 100: criteria clarity (the share of its acceptance criteria in\n" +
+			"Given-When-Then form), a test path (its spec's `## Footprint` names tests) and the expected\n" +
+			"footprint (100 divided by the packages that section names). In a checkout without origin,\n" +
+			"a part whose section is absent reads zero, and the reason says the spec carries no\n" +
+			"footprint. The readiest is taken; the oldest among equals,\n" +
 			"and the reason then says the tie was broken by age.\n\n" +
 			"The pick starts the run `abcd build <itd-N>` would start for that intent, with the pick in\n" +
 			"the run's state. The reason is one `pursued:` grounds entry opening `picked by run <run-id>\n" +
@@ -1545,9 +1548,15 @@ func newImplementReceiptCommand(asJSON *bool) *cobra.Command {
 			"name, within its size cap, never through a symlink) and verifies only when every commit\n" +
 			"it names is on the lane's branch past its base, the definition of done's output exists\n" +
 			"in the lane's directory with a zero exit code, and the report exists there. A receipt\n" +
-			"that verifies moves the lane's head to its branch's tip. Its optional resolves list names\n" +
-			"each capture the lane fixed, with the commit that fixed it (one the receipt names), the\n" +
-			"note, the impact and the grounds; the landing resolves each.\n\n" +
+			"that verifies moves the lane's head to its branch's tip. Its resolves list names each\n" +
+			"capture the lane fixed, with the commit that fixed it (one the receipt names), the note,\n" +
+			"the impact and the grounds; the landing resolves each. On an intent run the list is\n" +
+			"optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) the receipt is\n" +
+			"refused unless resolves names the lane's issue; a run with members names each issue it\n" +
+			"still holds once, in resolves or in handbacks. A receipt carrying handback (its kind, its\n" +
+			"reason and, for design-finding and second-package, its home) in place of resolves ends the\n" +
+			"lane: it needs the report and no definition of done, and the lane's worktree and branch\n" +
+			"are discarded.\n\n" +
 			"At the validate stage the receipt is the validator's return: a reviewer's is refused\n" +
 			"unless it has one Verdict section stating one verdict of its role (SHIP or FIX FIRST;\n" +
 			"APPROVE, BLOCK or NEEDS-INPUT) and naming the head it judges by its full object name, and\n" +
