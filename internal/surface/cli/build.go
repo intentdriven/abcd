@@ -1555,7 +1555,8 @@ func newImplementReceiptCommand(asJSON *bool) *cobra.Command {
 			"optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) without\n" +
 			"members, the receipt is refused unless resolves names the lane's issue, or an earlier\n" +
 			"verified receipt of the lane did; a run with members names each issue it still holds once,\n" +
-			"in resolves or in handbacks. In a run without members, a receipt carrying handback (its\n" +
+			"in resolves or in handbacks, a sync round's receipt leaving out one an earlier receipt\n" +
+			"resolved. In a run without members, a receipt carrying handback (its\n" +
 			"kind, its reason and, for design-finding and second-package, its home) in place of\n" +
 			"resolves ends the lane: it needs the report and no definition of done, and the lane's\n" +
 			"worktree and branch are discarded; in a run with members a top-level handback is refused,\n" +

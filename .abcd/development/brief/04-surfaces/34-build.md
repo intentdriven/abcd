@@ -1024,7 +1024,8 @@ must name the lane's issue unless an earlier verified receipt of the lane did,
 and an optional `handback` (`kind`, `reason`, `home`) stands in for it: it ends
 the lane, discards its worktree and branch and hands the issue back by kind
 ([`35-drain.md`](35-drain.md)). A run with members names each issue it still
-holds once, in `resolves` or in `handbacks`, and refuses a `handback`; its lane
+holds once, in `resolves` or in `handbacks` (a sync round's receipt may leave
+out one an earlier receipt resolved), and refuses a `handback`; its lane
 ends when every issue it still holds is in `handbacks`. It verifies
 only when every commit it names is on the lane's branch and not already on the
 default branch at the lane's base, the definition of done's output exists

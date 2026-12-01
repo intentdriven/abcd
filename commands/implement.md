@@ -586,7 +586,8 @@ base, its remedy as the work, and the definition of done a detector watched to
 fail before the fix and pass after. In a run without members, its receipt must
 name the issue in `resolves`, unless an earlier verified receipt of the lane
 did, or `receipt` refuses naming it; a run with members (a bundle `/abcd:drain`
-opens) names each issue it still holds once, in `resolves` or in `handbacks`.
+opens) names each issue it still holds once, in `resolves` or in `handbacks`
+(a sync round's receipt may leave out one an earlier receipt resolved).
 Its validators take no fidelity audit, and `land` resolves the issue and opens
 one pull request. In a run without members, a receipt may instead carry
 `handback` (`kind`: `user-visible`, `trust-rule`, `design-finding` or
@@ -602,7 +603,8 @@ not deleted: `receipt` refuses, naming that checkout and removing nothing.
 
 A run the drain opens for a bundle is keyed by its lead and carries its members
 (the run state's `bundle`); it still has one lane, one branch and one pull
-request. Every receipt of such a run names each issue the run still holds once,
+request. Every receipt of such a run but a sync round's, which may leave out an
+issue an earlier receipt resolved, names each issue the run still holds once,
 in `resolves` or, handed back alone, in `handbacks` (each with `issue`, `kind`,
 `reason` and `home`, as a lane's `handback` carries them), and `receipt`
 refuses a lane-wide `handback` there. A receipt that hands back every issue the
