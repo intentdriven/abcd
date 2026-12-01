@@ -14,8 +14,6 @@ related_intents: [itd-2610032150577708, itd-2610091010348892]
 finding_ref: cfk-2142c261055ce57c
 deferred_after: v0.15.1
 deferral_reason: "Deferred by the product thinker on 2026-10-27 (dcn-2610271112330536): the brief's single-home rewrite (dcn-2610271112339516, dcn-2610271112330235) rewrites or removes most of the passages this record quotes."
-wontfix_reason: "Duplicate of iss-2610262041020990, which carries the finding; checked against main at 6f268a0 on 2026-12-01."
-duplicates: [iss-2610262041020990]
 ---
 
 The dashboard intent limits the record site to abcd's own record; the record-pages intent builds a record site for every project that opts in
@@ -32,7 +30,3 @@ Evidence: `.abcd/work/reviews/2026-10-26-consistency/00-summary.md`, finding 116
 ## Deferral 2026-10-27
 
 Deferred past v0.15.1: Deferred by the product thinker on 2026-10-27 (dcn-2610271112330536): the brief's single-home rewrite (dcn-2610271112339516, dcn-2610271112330235) rewrites or removes most of the passages this record quotes.
-
-## Grounds
-
-- declined: Duplicate of iss-2610262041020990, which carries the finding; checked against main at 6f268a0 on 2026-12-01.
