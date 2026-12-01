@@ -159,7 +159,10 @@ network commands, its other filters and its forge calls keep the person's enviro
 hooks, the forge's workflow folder (`.github/`) or abcd's configuration, receipts or
 approvals is handed back at its landing, and an issue that names one is passed over,
 whatever the case of the name: That change needs a person's own session, and the
-drive's last lines name each one. A stage's
+drive's last lines name each one. A lane whose
+stage left a process holding the stage's output open after its process group was killed
+is handed back at its landing too, its preflight not run, since that process may still be
+running; one that closed its output first is not seen. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and
@@ -486,15 +489,18 @@ The first interrupt, hang-up or termination is a stop: the agent in a call finis
 that call, the lane's uncommitted work is saved aside, its reservation is released, the
 lane stays on its branch, and the last lines name the run, the lane and
 `abcd drain --drive`, which takes the run over and resumes it, because that terminal's
-person is the one who stopped it.
+person is the one who stopped it. Where the stop cannot be applied to a run, such as one
+whose file states another version and that the drive could not claim, the drive releases
+nothing of it: the run keeps its reservation, left to lapse at its lease unless a live
+driver renews it, and the last lines say when it lapses.
 A second signal kills the running agent's process group and exits at once, naming
 when the reservation lapses.
 
 The person's own `abcd implement stop` ends a drive too, at its next move, and any wait
 within about a minute, a wait on a limit or an outage included. The drive then says what
 holds it. A preflight queued at the load gate or running ends at the next look too, and a probe does not
-start. A run that stop halted waits for `abcd implement resume --take <run-id>`, also
-after the stop lifts: a new drive names it, passes over it and goes on to other work. A take-over made from a plain terminal records as the run's driver the nearest process above it that is not a shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that one process for all of its panes and windows. A drive whose own nearest such process is the recorded driver takes the run from it, with a line in the run's record saying so, only when the recorded driver names no session, no process on the way up from the drive holds a session marker, every session marker could be read, and only shells run beneath that process besides the drive, the processes the drive runs under and the ones it started. Otherwise it waits. Where another process runs beneath the recorded driver, a session marker could not be read, or the process table could not be read again under the run's lock, its wait says which, naming the process or the number of files, and it looks again later. In every other case it gives the plain reason that the run is driven by that process. A drive whose output is piped to another program, or a long-lived helper under the same terminal, is such another process and keeps the drive waiting while it runs. A drive started through a program that stays as its parent, such as one that keeps the machine awake or a recorder, is not under the terminal by this rule and waits. The rule cannot tell a terminal from a host that left no marker and has no other process beneath it: an agent a host runs inside its own process is not in the process table. Nor does it see a step whose shell ended after it claimed, which the process table no longer shows beneath the terminal. A lane parked on its pull request that a signal halted waits the same way: the drive's end names that take-over and no resume command, and a new drive names it and passes over it. A stop and a drive's stop on a run whose state changed are two things: while both
+start. While that stop stands, a new drive names the run it halted and ends, saying what
+holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again, with no take-over typed. A take-over made from a plain terminal records as the run's driver the nearest process above it that is not a shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that one process for all of its panes and windows. A drive whose own nearest such process is the recorded driver takes the run from it, with a line in the run's record saying so, only when the recorded driver names no session, no process on the way up from the drive holds a session marker, every session marker could be read, and only shells run beneath that process besides the drive, the processes the drive runs under and the ones it started. Otherwise it does not take the run. Where another process runs beneath the recorded driver, a session marker could not be read, or the process table could not be read, it says which, naming the process or the number of files, with the act that frees the run; in every other case it gives the plain reason that the run is driven by that process. A lane it has in hand waits on that driver and looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let go that no drain lists, is judged by the same rule at the drive's start or as its lane comes to hand, and one it may not take is named, with the act worded for a drive's next start, and passed over; a later start judges it again. A drive whose output is piped to another program, or a long-lived helper under the same terminal, is such another process and keeps the run from the drive while it runs. A drive started through a program that stays as its parent, such as one that keeps the machine awake or a recorder, is not under the terminal by this rule and does not take the run. The rule cannot tell a terminal from a host that left no marker and has no other process beneath it: an agent a host runs inside its own process is not in the process table. Nor does it see a step whose shell ended after it claimed, which the process table no longer shows beneath the terminal. A lane parked on its pull request that a signal halted is taken over at a drive's start the same way, and the drive's end names `abcd drain --drive` for it. A stop and a drive's stop on a run whose state changed are two things: while both
 stand the run is not settled, its work is not saved aside and its reservation lapses with
 its lease unless a load-gate waiter in this copy renews it. Lifting the stop leaves the other, and removing the other leaves the stop.
 
@@ -1080,7 +1086,9 @@ what it did in `next`:
   still in an agent's call or a preflight renews it, and once none is: a run that settles releases its reservation, and
   one with work a save could not take leaves it to lapse at its lease unless a load-gate waiter in this copy renews it, so a peer can then
   take the issue, with what the lane committed on its branch and the rest in its worktree alone. A halted run waits for
-  `abcd implement resume --take <run-id>`; a mark from a person's stop that has not settled
+  a take-over, which a move does not make: `abcd implement resume --take <run-id>`, or, for an
+  issue's run, the next start of `abcd drain --drive`, which takes it over itself where it may
+  once no stop holds; a mark from a person's stop that has not settled
   goes on as any other if the stop has lifted, and one from a signal to a drive waits for that same take-over.
 - **It sweeps on its own.** In a repository abcd manages, a move that
   finished a merged lane, and a move that ends the drain, then run the

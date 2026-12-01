@@ -1880,7 +1880,9 @@ call finishing that call first. The bound is a time, not a limit on what the run
 The first limit a run meets leaves its evidence under the same logs. One drive
 holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or
 holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
-stop: the agent in a call finishes that call, the lane's reservation is released, the
+stop: the agent in a call finishes that call, the lane's reservation is released (or,
+where the stop cannot be applied, kept, and left to lapse unless a live driver renews
+it), the
 lane stays on its branch, and the last lines name the run, the lane and the command
 that resumes it. A second kills the running agent's process group and exits at once
 (exit 130), naming when the reservation lapses. Without --drive a drain is one move,
@@ -4249,9 +4251,12 @@ from origin and pushing the renewal there, and logs the renewal, its failure,
 or a reservation another person or copy now holds (reservation_lost), in the
 run record. It renews no issue run whose lane is parked at land, which the
 drain renews, nor one whose lane was handed back, whose hand-back released
-its reservation; it writes nothing else and creates nothing.
+its reservation, nor a hold a drive left to lapse, one no live driver works (a
+lane it set aside, or the kept hold of a run its stop could not be applied to),
+even when it is due; it writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
-(drive: <line>), the line the drive's terminal and the board show, read from
+(drive: <line>), the line the drive's terminal and the board's facilitator view
+show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
 newer or holds a control code shows no line, and it says why on stderr.
@@ -4569,8 +4574,10 @@ This command lifts a stop, and each lift is recorded in ~/.abcd.noindex/stop-log
 A run reads the folder it started under whatever the setting says, and the platform's
 shared folder for the account it expects; a setting that has gone or changed during a run
 holds that run until it is put back. A stop this lift cannot reach is named.
-A run that let its claims go stays halted after the lift until a session runs
-`abcd implement resume --take <run-id>`, which reserves the work again first.
+A run that let its claims go stays halted after the lift until it is taken over, which
+reserves the work again first: a session runs `abcd implement resume --take <run-id>`,
+or, for an issue's run, the next start of `abcd drain --drive` takes it over itself
+where it may.
 
 It is the person's own act: the guard's rule refuses it to an agent, and it refuses a
 caller with no terminal or under a host session. Exit 2 on a refusal, with nothing changed: no terminal, a
@@ -4582,7 +4589,7 @@ No network request.
 **Flags:**
 
 ```
-      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take)
+      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take, or a drive's next start for an issue's run)
 ```
 
 **Example:**

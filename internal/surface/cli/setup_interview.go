@@ -140,16 +140,45 @@ type setupStop struct {
 type drawnPrompter struct {
 	setupQuestions
 	term ask.Terminal
+	// stop is what a stopped question says of the answers given before it.
+	stop stopWords
+}
+
+// stopWords is what a question stopped at the drawn door says of the answers
+// given before it, which only the verb asking knows.
+type stopWords int
+
+const (
+	// stopKeepsAnswers is the setup interview: its answers record is written
+	// on a stop, the answers before it included.
+	stopKeepsAnswers stopWords = iota
+	// stopRecordsNothing is a verb that acts on no answer until it has them
+	// all and records none on a stop (the live brief session verbs).
+	stopRecordsNothing
+	// stopStepsStayDone is a verb that acts on each answer as it is given
+	// (ahoy remote apply, site setup): nothing is done for the stopped
+	// question, and what the steps before it did stays done.
+	stopStepsStayDone
+)
+
+// stoppingWith sets what p, when it is the drawn door, says on a stop, and
+// returns it.
+func stoppingWith(p ahoy.Prompter, w stopWords) ahoy.Prompter {
+	if dp, ok := p.(*drawnPrompter); ok {
+		dp.stop = w
+	}
+	return p
 }
 
 // AtTerminal reports that a person is answering, which makes the prompter an
 // ahoy.TerminalPrompter.
 func (p *drawnPrompter) AtTerminal() bool { return true }
 
-// put asks q at the terminal. Ctrl-C ends the run with exit 130, keeping the
-// answers already given and recording nothing for q; any other failure ends
-// it with exit 1. The words name no verb: ahoy remote apply and site setup
-// ask through this door too.
+// put asks q at the terminal. Ctrl-C ends the run with exit 130, recording
+// nothing for q and saying what holds for the answers already given (p.stop);
+// any other failure ends it with exit 1. The words name no
+// verb: ahoy remote apply, site setup and the session verbs ask through this
+// door too.
 func (p *drawnPrompter) put(q question.Question) ask.Answer { return p.putExplaining(q, nil) }
 
 // putExplaining is put for a question whose ? also lists more than the
@@ -165,14 +194,23 @@ func (p *drawnPrompter) putExplaining(q question.Question, full []question.Block
 		writePlanInFull(p.term.Out, full)
 		got, err = drawnPut(p.term, question.Ask{Questions: []question.Question{q}})
 	}
+	// Only the setup interview writes its answers on a stop; the other verbs
+	// end on endOnStop, which records none.
+	keep := p.stop == stopKeepsAnswers
 	switch {
 	case errors.Is(err, ask.ErrInterrupted):
-		panic(&setupStop{code: ask.ExitInterrupted, msg: "interrupted at " + q.Chip +
-			"; nothing is recorded for it, and the answers given before it are kept", keep: true})
+		said := "; nothing is recorded for it, and the answers given before it are kept"
+		switch p.stop {
+		case stopRecordsNothing:
+			said = "; nothing is recorded, for it or for the answers given before it"
+		case stopStepsStayDone:
+			said = "; nothing is recorded or done for it, and the steps before it stay done"
+		}
+		panic(&setupStop{code: ask.ExitInterrupted, msg: "interrupted at " + q.Chip + said, keep: keep})
 	case err != nil:
-		panic(&setupStop{code: 1, msg: q.Chip + " could not be asked: " + err.Error(), keep: true})
+		panic(&setupStop{code: 1, msg: q.Chip + " could not be asked: " + err.Error(), keep: keep})
 	case len(got) != 1:
-		panic(&setupStop{code: 1, msg: q.Chip + " returned no answer", keep: true})
+		panic(&setupStop{code: 1, msg: q.Chip + " returned no answer", keep: keep})
 	}
 	return got[0]
 }
@@ -520,9 +558,9 @@ func runSetup(cwd string, p ahoy.Prompter, errOut io.Writer, install func() (aho
 }
 
 // endOnStop is deferred by a verb that asks through newPrompter outside
-// setup (ahoy remote apply, site setup): a question the drawn door stopped
-// (Ctrl-C) ends the verb with its exit code, recording nothing; any other
-// panic goes on.
+// setup (ahoy remote apply, site setup, the session verbs): a question the
+// drawn door stopped (Ctrl-C) ends the verb with its exit code, recording
+// nothing; any other panic goes on.
 func endOnStop(err *error) {
 	r := recover()
 	if r == nil {

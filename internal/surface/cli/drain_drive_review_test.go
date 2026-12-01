@@ -817,6 +817,12 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 	if proved != 0 || w.terminalCalls != 0 {
 		t.Fatalf("%d proofs, %d runs", proved, w.terminalCalls)
 	}
+	// A stop that cannot be applied to a run keeps its reservation (itd-2611141610197753
+	// criterion 10), left to lapse unless a live driver renews it (keepUnstopped), so the
+	// stop's line never says the reservation is always released.
+	if said := errb.String(); !strings.Contains(said, "where the stop cannot be applied, kept, and left to lapse unless a live driver renews it") {
+		t.Errorf("the stop's line does not say where the reservation is kept:\n%s", said)
+	}
 	w.restoredNothing(t, "new-bytes")
 }
 
