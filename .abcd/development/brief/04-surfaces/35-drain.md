@@ -527,7 +527,7 @@ overlap the refusal names. The lane is handed back as stuck with no reservation 
 run, so no release is pushed and no hand-back is published over the issue, and later drains
 may still take it. Its worktree, branch and asides stay until a discard, the hand-back naming
 each, and the move goes on to the next issue. Nothing about the release is a stop:
-`waitsUntaken` does not read it, and a later drive takes the lane up rather than passing it
+`waitsUntakenTo` does not read it, and a later drive takes the lane up rather than passing it
 over. A run lock another invocation holds at the take-up is waited out, with nothing written on
 the lane. The listing's `reserved` is false for a lane let go, since the run's `reserved_at`
 outlives the release. A person's stop during the wait halts the run as ever, its page naming
