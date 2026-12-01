@@ -104,3 +104,71 @@ func TestAProgramThatAppearsWhereNoneWasIsRefused(t *testing.T) {
 		t.Fatalf("the check did not name where bash appeared: %v", err)
 	}
 }
+
+// TestANameAddedBehindTheLastProgramFoundIsRefused: every directory on PATH is
+// held to its names, not only those searched ahead of a program found, so a
+// file placed in a directory behind all of them refuses the check, naming it.
+func TestANameAddedBehindTheLastProgramFoundIsRefused(t *testing.T) {
+	_, found, env := toolsWorld(t)
+	behind := t.TempDir()
+	env = append(env, "PATH="+found+string(os.PathListSeparator)+behind)
+	snap := SnapshotTools(env, []string{"make"})
+	if err := os.WriteFile(filepath.Join(behind, "gitleaks"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var changed *ToolChangedError
+	if err := snap.Check(env); !errors.As(err, &changed) || changed.Dir != behind {
+		t.Fatalf("the check did not name the directory behind the program found: %v", err)
+	}
+}
+
+// TestAProgramTheGatesRunChangedInPlaceIsRefused: a program the preflight's
+// scripts start by name, beyond the five every preflight starts, is held by
+// content too.
+func TestAProgramTheGatesRunChangedInPlaceIsRefused(t *testing.T) {
+	_, found, env := toolsWorld(t)
+	path := filepath.Join(found, "gitleaks")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	snap := SnapshotTools(env, PreflightPrograms)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var changed *ToolChangedError
+	if err := snap.Check(env); !errors.As(err, &changed) || changed.Program != "gitleaks" {
+		t.Fatalf("the check passed a gitleaks rewritten in place: %v", err)
+	}
+}
+
+// TestTheRefusalSaysWhatChangedAndHowToGoOn: the refusal names the directory,
+// what it gained, and that the way on is to check the change and start the
+// drive again, which reads afresh.
+func TestTheRefusalSaysWhatChangedAndHowToGoOn(t *testing.T) {
+	ahead, _, env := toolsWorld(t)
+	snap := SnapshotTools(env, []string{"make"})
+	if err := os.WriteFile(filepath.Join(ahead, "jq"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := snap.Check(env)
+	if err == nil {
+		t.Fatal("the check passed a directory that gained a name")
+	}
+	for _, want := range []string{filepath.Base(ahead), "gained jq", "start the drive again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal lacks %q: %s", want, err)
+		}
+	}
+}
+
+// TestAPATHThatOnlyRepeatsADirectoryPasses: PATH is compared by the order it
+// searches its directories in, so a directory put first again where it already
+// was first, as a start tried again pins its programs, changes nothing.
+func TestAPATHThatOnlyRepeatsADirectoryPasses(t *testing.T) {
+	ahead, found, env := toolsWorld(t)
+	snap := SnapshotTools(env, []string{"make"})
+	again := []string{"PATH=" + ahead + string(os.PathListSeparator) + ahead + string(os.PathListSeparator) + found}
+	if err := snap.Check(again); err != nil {
+		t.Fatalf("a PATH that only repeats a directory was refused: %v", err)
+	}
+}

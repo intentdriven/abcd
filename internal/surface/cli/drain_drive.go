@@ -258,6 +258,10 @@ func drivePassOver(repoRoot string) func(id, foundAt string) string {
 // driveFlags are what `abcd drain --drive` was given.
 type driveFlags struct {
 	yes bool
+	// tools is the reading of the programs the preflight runs, taken once as the
+	// drive begins in this process and held to before each preflight and each
+	// re-execution (driveTools).
+	tools *driveTools
 	// maxLanes is --max, the drive's own cap on the lanes it opens across the
 	// drains it works; zero for none, when only its end time ends it.
 	maxLanes int
@@ -573,6 +577,7 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
+	f.tools = &driveTools{}
 	if f.resuming() {
 		f.startedOn = driveFileDigest(f.self.Path)
 		runner.PinPrograms(repoRoot, drivePrograms...)
@@ -901,6 +906,11 @@ func driveProve(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot str
 // driveRun runs the terminal loop and says how it ended.
 func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, p runner.Profile, o loop.Options, d loop.DrainOptions, f driveFlags, startLines []string) error {
 	until := f.until
+	// The programs the preflight runs are read before anything of the loop starts.
+	if f.tools == nil {
+		f.tools = &driveTools{}
+	}
+	f.tools.take(p)
 	review, err := loop.LoadReviewRoute(roots, agentPrompt)
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
@@ -941,14 +951,14 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Drain:            d,
 		Runners:          loop.Runners{Config: o.Runners, Transcripts: d.Transcripts},
 		Review:           review,
-		Preflight:        drivePreflight(detail, p, repoRoot),
+		Preflight:        drivePreflight(detail, p, repoRoot, f.tools),
 		PreflightAllowed: driveGateCheck(repoRoot),
 		Say:              say,
 		State:            driveStateLines(say),
 		Stop:             sig.stop,
 		Until:            until,
 		Probe:            o.Runners.ProbeLimit,
-		BeforeStage:      driveBeforeStage(sig, repoRoot, p, o, until, say),
+		BeforeStage:      f.tools.beforeStage(driveBeforeStage(sig, repoRoot, p, o, until, say)),
 		Resumed:          f.resuming(),
 		Moved:            func() { *f.reached = true },
 		MaxLanes:         f.maxLanes,
@@ -1068,22 +1078,22 @@ func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer,
 // runs, and a checkout whose build reads nothing from the module cache, or has
 // no root go.mod, is said to have had nothing verified. The verification runs
 // before the load gate, which the preflight program itself waits at, as a
-// process of its own. The programs the preflight starts by name
-// (runner.PreflightPrograms) are read as the drive builds its preflight, before
-// any stage runs, on the PATH the preflight is given (runner.PreflightTools):
-// each one's file and the names in every directory PATH searches ahead of it.
-// They are read again just before the module check, whose go is one of them,
-// and any difference stops the preflight before any of it runs, naming the
-// program and the directory, so the lane is refused as a failed preflight is.
-// It is a check, not a fence: what changes after it, or a program reached
-// another way, is not seen. The toolchain a go.mod or GOTOOLCHAIN selects, and
-// a tool installed by version, are not checked. The records-only check takes its merge base with the
+// process of its own. The programs the preflight's make target and scripts
+// start by name (runner.PreflightPrograms), and the names in every directory on
+// the PATH the preflight is given, are held to the reading tools took as the
+// drive began in this process, before any stage ran (driveTools): just before
+// the module check, whose go is one of them, any difference stops the
+// preflight before any of it runs, naming what changed and where, and the lane
+// is refused as a failed preflight is. It is a check, not a fence: a change
+// made between the check and the start of a program is not seen, nor one in
+// place to a program held only by its directory's names. The toolchain a
+// go.mod or GOTOOLCHAIN selects, and a tool installed by version, are not
+// checked. The records-only check takes its merge base with the
 // tip origin reports for its default branch, read by the drive itself in its
 // own checkout at repoRoot (originDefaultTip) just before the preflight
 // starts, so it does not rest on a local remote-tracking ref; a tip it could
 // not read is passed as not a commit, which is the full run.
-func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx context.Context, checkout, head string) error {
-	began := runner.PreflightTools(p)
+func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string) error {
 	return func(ctx context.Context, checkout, head string) error {
 		program, args, err := drivePreflightProgram()
 		if err != nil {
@@ -1102,7 +1112,7 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx con
 			}
 		}()
 		env := preflightGoEnv(runner.PreflightEnv(p, goDir), checkout, head)
-		if err := began.Check(env); err != nil {
+		if err := tools.check(env); err != nil {
 			return err
 		}
 		note, err := runner.VerifyModules(ctx, checkout, env)

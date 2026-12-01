@@ -157,12 +157,17 @@ no program it makes itself. The driver's commit, merge and
 reset hooks, and any filter run inside those commands, get the stage's variables, while its
 network commands, its other filters and its forge calls keep the person's environment. A lane that changes the Makefile, `scripts/` or the active
 hooks is handed back at its landing, and an issue that names one is passed over: that change
-needs a person's own session, and the drive's last lines name each one. Just before each
-lane's preflight, the drive compares the programs the preflight starts by name (`make`,
-`go`, `git`, `sh` and `bash`), and every directory on `PATH` ahead of each, with what they
-were when the drive began, and refuses that preflight, naming the program and the
-directory, where one changed. It is a check, not a fence: a change made after that moment,
-or to a program the preflight reaches another way, is not seen. A stage's
+needs a person's own session, and the drive's last lines name each one. As the drive
+begins, before any stage, it reads the programs its preflight's make target and scripts
+start by name (`make`, `go`, `git`, `sh`, `bash`, the secret scanner and the tools they
+call), each by content, and the names in every directory on the preflight's `PATH`. It
+holds each lane's preflight, and each move onto a new release, to that reading: any
+difference refuses the preflight, or keeps the drive on its release and ends it, naming what
+changed and where. A change you made yourself, such as a `go install` during the drive,
+refuses every later lane in the same way: check it, then start the drive again, which takes
+a new reading. It is a check, not a fence: a change made between the check and the start of
+a program is not seen, nor an in-place change to a program the reading holds only by its
+directory's names, such as one a repository's own Makefile adds. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and

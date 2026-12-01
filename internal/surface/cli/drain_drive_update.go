@@ -352,6 +352,11 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 	// here is no verdict on the release, and what the run holds goes back in place.
 	err = driveCheckInstalled(target, st.SHA256)
 	if err == nil {
+		// A re-executed start reads the programs its preflight runs afresh, so what it
+		// would read is held first to what this drive read as it began.
+		err = u.f.tools.holdForMove(tag)
+	}
+	if err == nil {
 		err = driveReexec(target, args, os.Environ())
 		if err == nil {
 			return // only a stand-in returns with nothing to say
@@ -373,6 +378,11 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 		return
 	}
 	ahoy.RefreshPathEntryDigest(target, digest)
+	var refused *driveMoveRefused
+	if errors.As(err, &refused) {
+		u.tell("%s; the previous abcd is back in place, and the drive stops before its next stage", err.Error())
+		return
+	}
 	u.tell("%s could not be started: %s; the previous abcd is back in place, and the drive goes on with %s", tag, err.Error(), from)
 }
 
@@ -789,6 +799,13 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 	closeLog()
 	args := append(withUntil(withoutFlag(driveArgs(), driveAfterUpdateFlag), f.until), driveUpdateRefusedFlag, to)
 	err = driveCheckInstalled(target, digest)
+	if err == nil {
+		err = f.tools.holdForMove(from)
+	}
+	var refused *driveMoveRefused
+	if errors.As(err, &refused) {
+		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome("the kept copy of "+from+" is back at "+target+", and it was not started: "+err.Error()))}
+	}
 	if err == nil {
 		err = driveReexec(target, args, os.Environ())
 	}
