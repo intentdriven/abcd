@@ -411,14 +411,18 @@ func (p *Probe) reservationsHolding(wt string, changed []string, ownerRead bool)
 	return out
 }
 
-// worktreeView is the default CopyView: claim.View on the worktree, which
-// reads only its local refs and its own copy key. A worktree that keeps no
-// copy key has made no reservation, so nothing is read from it.
+// worktreeView is the default CopyView: claim.ViewHolds on the worktree,
+// which reads only its local refs and its own copy key, and writes nothing
+// there. The probe judges holds alone and never the generated files, which
+// claim.View would also read and keep in the worktree's local tier, so a dry
+// run would write into every worktree it judges (iss-2612011054490270). A
+// worktree that keeps no copy key has made no reservation, so nothing is read
+// from it.
 func worktreeView(wt string, now time.Time) (claim.Snapshot, error) {
 	if claim.OwnCopyKey(wt) == "" {
 		return claim.Snapshot{}, nil
 	}
-	return claim.View(wt, now)
+	return claim.ViewHolds(wt, now)
 }
 
 // foreignOwner is the default OwnerCheck: the owner of the worktree's top

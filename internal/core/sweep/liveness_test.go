@@ -918,6 +918,62 @@ func TestTheDefaultCopyViewReadsNothingWhereNoCopyKeyIsKept(t *testing.T) {
 	}
 }
 
+// TestTheDefaultCopyViewWritesNoGeneratedSetInTheWorktree: the sweep reads
+// each worktree's own view of the reservations, and that read writes nothing
+// in the worktree (iss-2612011054490270). A full view, claim.View, keeps the
+// generated set in the checkout's local tier once origin's default branch
+// declares a generated file and a live reservation has a footprint, so a
+// sweep reading every worktree that way wrote into each of them, and a dry
+// run changed more than its fetch.
+func TestTheDefaultCopyViewWritesNoGeneratedSetInTheWorktree(t *testing.T) {
+	repo, origin := originRepo(t)
+	repo.Write(".gitattributes", "*.gen linguist-generated\n")
+	repo.Write("a.gen", "a\n")
+	repo.Commit("declare a generated file")
+	publish(repo)
+	root := repo.Root()
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(localtier.RelDir)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	const record = "iss-2612010000000001"
+	co := claim.Options{Now: at(now), Home: filepath.Dir(origin),
+		ForgeUser: func(string) (string, int64, error) { return "a-tester", 1, nil }}
+	if _, err := claim.Reserve(root, claim.Request{Record: record, Footprint: []string{"a.txt"}}, co); err != nil {
+		t.Fatal(err)
+	}
+	kept := filepath.Join(root, filepath.FromSlash(localtier.GeneratedSetRel))
+	drop := func() {
+		t.Helper()
+		if err := os.Remove(kept); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+
+	// The full view keeps the set here, so the view below is shown to keep
+	// none where one would be kept.
+	drop()
+	if _, err := claim.View(root, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(kept); err != nil {
+		t.Fatalf("claim.View kept no generated set (%v), so this test proves nothing", err)
+	}
+	drop()
+
+	snap, err := worktreeView(root, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Reservations) != 1 || snap.Reservations[0].Record != record ||
+		snap.Reservations[0].State != claim.StateLive || snap.Reservations[0].Copy != claim.CopyThis {
+		t.Fatalf("the view read %+v; want %s live, reserved from this worktree", snap.Reservations, record)
+	}
+	if _, err := os.Lstat(kept); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the sweep's view of the worktree kept a generated set there (%v); want nothing written", err)
+	}
+}
+
 func TestChangesTheCallerCouldNotComputeKeepTheWorktree(t *testing.T) {
 	wt, _ := worktree(t)
 	p := probe(ProbeOptions{Processes: cwds(), Now: stale()})

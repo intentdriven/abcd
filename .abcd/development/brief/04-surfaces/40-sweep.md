@@ -93,7 +93,8 @@ reservation state in the local tier, `.abcd/.work.local/reservation/`, is no
 such write (iss-2612011054490270): abcd writes it, some of it from outside the
 worktree (the generated-set cache a view of the reservations keeps, and the
 note a renewal made from another worktree leaves of its push), and a live
-reservation is read from its branch, never from those times. A check that could
+reservation is read from its branch, never from those times. The sweep's own
+read of each worktree's reservations writes nothing there. A check that could
 not be made holds every item it could have cleared, and the result says so
 once, at the top.
 

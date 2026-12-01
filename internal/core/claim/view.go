@@ -174,23 +174,38 @@ func FetchContext(ctx context.Context, root string, o Options) (gap string, err 
 // View reads the reservations from this checkout's disk only, as last
 // fetched: no fetch and no push. Each is judged at now by lease.Judge, after
 // the derived release on origin's default branch as last fetched; nothing is
-// written. It is the "as of last fetch" reader every render shares.
+// written but the generated set it keeps in root's local tier
+// (generatedcache.go). It is the "as of last fetch" reader every render
+// shares.
 func View(root string, now time.Time) (Snapshot, error) {
 	return view(root, now, true)
+}
+
+// ViewHolds is View without the generated files: the reservations and who
+// holds each, read and judged as View reads them, for a reader that compares
+// no footprint with a change and judges holds alone (the sweep's view of
+// each worktree it judges). Reading no generated set, it keeps none, so it
+// writes nothing in root (iss-2612011054490270). Where a live footprint
+// stands, GeneratedUnread says the files were not read, so the snapshot
+// never reads as a branch that declares no generated file.
+func ViewHolds(root string, now time.Time) (Snapshot, error) {
+	return viewOf(viewGit{}, root, now, true, false, nil)
 }
 
 // view is View, applying the derived release only when derive is true: an act
 // whose fetch could not read origin's default branch does not trust the copy
 // this clone holds of it.
 func view(root string, now time.Time, derive bool) (Snapshot, error) {
-	return viewOf(viewGit{}, root, now, derive, nil)
+	return viewOf(viewGit{}, root, now, derive, true, nil)
 }
 
 // viewOf is view over the subjects only admits (every subject when only is
 // nil): a reader that needs the releases alone (releaseHolds) reads no other
 // tip, and origin's default branch only when a record is there to derive.
-// Its git runs through g: viewGit{} for every reader but ViewContext.
-func viewOf(g viewGit, root string, now time.Time, derive bool, only func(subject string) bool) (Snapshot, error) {
+// It reads the generated files only when generated is true (ViewHolds alone
+// passes false). Its git runs through g: viewGit{} for every reader but
+// ViewContext.
+func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only func(subject string) bool) (Snapshot, error) {
 	now = now.UTC().Truncate(time.Second)
 	// The fetch stamp says when this copy last read origin; one git tracks
 	// came with a commit and says nothing of this copy. Asked only of a stamp
@@ -279,11 +294,14 @@ func viewOf(g viewGit, root string, now time.Time, derive bool, only func(subjec
 	}
 	// The generated files are read once per view, and only when a live
 	// footprint is there to judge an overlap with; a view that does not trust
-	// origin's default branch recognises none.
+	// origin's default branch recognises none, nor does a view of holds alone.
 	if slices.ContainsFunc(snap.Reservations, func(r Reservation) bool { return r.State == StateLive && len(r.Footprint) > 0 }) {
-		if derive {
+		switch {
+		case !generated:
+			snap.GeneratedUnread = "this view reads who holds what alone, not the generated files"
+		case derive:
 			snap.Generated, snap.GeneratedUnread = generatedFilesAt(g, root, defaultRef)
-		} else {
+		default:
 			snap.GeneratedUnread = "origin's default branch could not be read when the reservations were fetched"
 		}
 	}
