@@ -917,8 +917,13 @@ The payload's decode matches a key in any case and keeps the last of two, so a
 shell call whose input names a key more than once, or names `command` or
 `workdir` under another case, is refused with the host's deny before its command
 is read, naming the key: the guard would judge one value while the host could
-run the other. The question tool's input is held to the same rule
-(`collidingKeys` in `internal/surface/cli/guard_question.go`).
+run the other. The keys are judged on the raw payload before it is decoded,
+since a second value of the wrong type fails the decode and the decode keeps
+the strings it had read. A shell call whose input does not decode, an input
+that is not an object or a field the guard reads holding a value of the wrong
+type, is refused with the host's deny too; a payload that names no tool still
+fails open, as before. The question tool's input is held to the same
+key rule (`collidingKeys` in `internal/surface/cli/guard_question.go`).
 
 The rule that keeps this sound is stated beside the code
 (`internal/core/guard/workdir.go`): a host that falls back to the session

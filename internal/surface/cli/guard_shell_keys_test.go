@@ -67,3 +67,37 @@ func TestGuardHookRefusesAShellCallThatNamesItsCommandMoreThanOnce(t *testing.T)
 		}
 	})
 }
+
+// TestGuardHookRefusesAShellCallWhoseInputDoesNotDecode: a value of the wrong
+// type fails the payload's decode while the decode keeps the strings it read,
+// so a shell call whose input does not decode is refused, never let run with
+// a warning: named more than once with one value not a string, in either
+// order, or carrying any field the guard reads with the wrong type.
+func TestGuardHookRefusesAShellCallWhoseInputDoesNotDecode(t *testing.T) {
+	const blocked = `git commit --no-verify -m wip`
+	for name, tc := range map[string]struct {
+		input, says string
+	}{
+		"command under another case, a number after a blocked line": {
+			`{"command":"` + blocked + `","Command":1}`, `names the key "command" more than once`},
+		"command twice, a number first": {
+			`{"command":1,"command":"git push --force origin main"}`, `names the key "command" more than once`},
+		"command a number": {
+			`{"command":1}`, "does not decode"},
+		"a file path of the wrong type": {
+			`{"command":"` + blocked + `","file_path":5}`, "does not decode"},
+		"a notebook path of the wrong type": {
+			`{"command":"true","notebook_path":["x"]}`, "does not decode"},
+		"the input not an object": {
+			`"` + blocked + `"`, "does not decode"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := guardRepo(t)
+			stdout, stderr, code := runGuard(shellKeysPayload(t, dir, tc.input), "guard", "hook")
+			reason := mustDeny(t, stdout, stderr, code)
+			if !strings.Contains(reason, tc.says) {
+				t.Errorf("the deny must say the input %s; reason = %q", tc.says, reason)
+			}
+		})
+	}
+}

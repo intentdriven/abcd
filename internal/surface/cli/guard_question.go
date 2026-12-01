@@ -637,6 +637,14 @@ func toolInputCollision(payload []byte, read []string) *questionKeyCollision {
 // guardHookInput spells them.
 var shellReadKeys = []string{"command", "workdir"}
 
+// shellInputUnreadableRefusal is the hook's deny for a shell call whose
+// payload does not decode: a field it reads holds a value of the wrong type,
+// or the input is not an object. It quotes no decoder text, which can carry a
+// Go type.
+const shellInputUnreadableRefusal = "Blocked by the abcd guard (tool_input): the shell call's payload does not decode, " +
+	"since a field the guard reads holds a value of the wrong type or the input is not an object, so the guard cannot " +
+	"read the command it would judge. Send the call again with the command as a string and each key named once."
+
 // shellKeyRefusal is the hook's deny for a shell call whose input names a
 // key more than once, or a key the guard reads under another case: the
 // decode reads one of the values, and the host could run the other.

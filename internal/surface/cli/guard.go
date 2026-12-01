@@ -416,6 +416,17 @@ func guardHookDecide(cmd *cobra.Command) error {
 			return questionFailOpen(cmd.ErrOrStderr(), "the question tool's hook payload could not be read (%s)", errUnreadableQuestionPayload)
 		case known && isFileWriteTool(tool):
 			return fileWriteFailOpen(cmd.ErrOrStderr(), "the %s tool's hook payload is not readable JSON", termsafe.Sanitize(tool))
+		case known && strings.EqualFold(tool, "Bash"):
+			// A shell call is refused, never let run unread: a value of
+			// the wrong type fails the decode, and the decode keeps the
+			// strings it read before it failed, so a second command key
+			// holding a number would otherwise carry the first past the
+			// guard. Its keys are judged first, on the raw payload, so a
+			// key named twice is refused as such.
+			if c := toolInputCollision(raw, shellReadKeys); c != nil {
+				return denyCall(shellKeyRefusal(c))
+			}
+			return denyCall(shellInputUnreadableRefusal)
 		case stageActive():
 			return stageUncheckedDeny()
 		case !known:
