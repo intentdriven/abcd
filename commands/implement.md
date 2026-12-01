@@ -1445,14 +1445,19 @@ process is the recorded driver takes the run from it, with a line in the run's r
 only when the recorded driver names no session, no process on the way up from the drive holds a
 session marker, every session marker could be read, and only shells run beneath that process
 besides the drive, the processes the drive runs under and the ones it started. Otherwise it
-waits. Where another process runs beneath the recorded driver, a session marker could not be
-read, or the process table could not be read again under the run's lock, its wait says which,
-naming the process or the number of files, and it looks again later. In every other case it
-gives the plain reason that the run is driven by that process. A drive whose output is piped to
-another program, or a long-lived helper under the same terminal, is such another process and
-keeps the drive waiting while it runs. A drive started through a program that stays as its
-parent, such as one that keeps the machine awake or a recorder, is not under the terminal by
-this rule and waits. The rule cannot tell a terminal from a host that left no marker and has no
+does not take the run. Where another process runs beneath the recorded driver, a session marker
+could not be read, or the process table could not be read, it says which, naming the process or
+the number of files, with the act that frees the run; in every other case it gives the plain
+reason that the run is driven by that process. A lane it has in hand waits on that driver and
+looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while
+the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let
+go that no drain lists, is judged by the same rule at the drive's start or as its lane comes to
+hand, and one it may not take is named, with the act worded for a drive's next start, and
+passed over; a later start judges it again. A drive whose output is piped to another program,
+or a long-lived helper under the same terminal, is such another process and keeps the run from
+the drive while it runs. A drive started through a program that stays as its parent, such as
+one that keeps the machine awake or a recorder, is not under the terminal by this rule and does
+not take the run. The rule cannot tell a terminal from a host that left no marker and has no
 other process beneath it: an agent a host runs inside its own process is not in the process
 table. Nor does it see a step whose shell ended after it claimed, which the process table no
 longer shows beneath the terminal.
