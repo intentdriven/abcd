@@ -879,9 +879,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		}
 	}
 	// noteTargetShape records the first shape the host cannot read in the
-	// redirection target line[from:to], whose bytes the loop skips, outside
-	// its single quotes. The target ends at a `(`, so the `(` after it is read
-	// with it: `> ${(f)x}` ends its target at `${`.
+	// redirection target line[from:to], read as the shell reads the word,
+	// outside its single quotes (redirectTarget follows the substitutions in
+	// it). An unquoted target ends at a `(`, so the `(` after it is read with
+	// it: `> ${(f)x}` ends its target at `${`.
 	noteTargetShape := func(from, to int) {
 		if to < len(line) && line[to] == '(' {
 			to++
@@ -1647,6 +1648,146 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			curSplit = true
 		}
 	}
+	// redirectTarget reads the redirection target word that starts at at,
+	// after optional blanks, and returns the position just past it. The
+	// target names a file or a descriptor, never a command, so it adds no word
+	// to the command; but the shell expands it as it expands any word, so each
+	// command substitution in it runs, and is followed as commands of their
+	// own, as the double-quote branch follows its own: a `$(…)` or a backtick
+	// inside double quotes, the substitutions in a `${…}` there
+	// (expandedBody), an arithmetic expansion there, read as one, and a
+	// backtick outside them. A single-quoted span and a `$'…'` one are text.
+	// Quotes and backslashes are honoured, and a substitution is read to its
+	// own close, so a blank, a quote or an operator inside it does not end the
+	// word. An unquoted `$(` ends the word at its `(`, which the loop then
+	// reads as a substitution of its own. A substitution whose close cannot be
+	// found is left as text, and no later one in that string is looked for,
+	// which keeps the read linear; one past the budget is the fail-closed
+	// unread.
+	redirectTarget := func(at int) int {
+		for at < len(line) && (line[at] == ' ' || line[at] == '\t') {
+			at++
+		}
+		// sub follows the command substitution opening at line[j], a `$(`
+		// or a backtick, and returns the position just past its close, or
+		// -1 when the scan finds none.
+		sub := func(j int, quoted bool) int {
+			open, inner := j+2, closeNone
+			if line[j] == '`' {
+				open = j + 1
+				inner = closingBacktick(line, open, budget)
+			} else {
+				inner = closingParen(line, open, budget)
+			}
+			if inner < 0 {
+				if inner == closeUnread {
+					unread()
+				}
+				return -1
+			}
+			text := line[open:inner]
+			if line[j] == '`' {
+				text, _ = backtickText(text, quoted)
+			}
+			follow(text)
+			return inner + 1
+		}
+		subs, braces := true, true
+		for at < len(line) {
+			c := line[at]
+			switch {
+			case c == '\\':
+				if at+1 >= len(line) {
+					return at + 1
+				}
+				at += 2
+			case c == '$' && at+1 < len(line) && line[at+1] == '\'':
+				j := at + 2
+				for j < len(line) && line[j] != '\'' {
+					if line[j] == '\\' {
+						j++
+					}
+					j++
+				}
+				if j >= len(line) {
+					return len(line)
+				}
+				at = j + 1
+			case c == '\'':
+				j := at + 1
+				for j < len(line) && line[j] != '\'' {
+					j++
+				}
+				if j >= len(line) {
+					return j
+				}
+				at = j + 1
+			case c == '`':
+				if subs {
+					if next := sub(at, false); next >= 0 {
+						at = next
+						continue
+					}
+					subs = false
+				}
+				at++
+			case c == '"':
+				j := at + 1
+				for j < len(line) && line[j] != '"' {
+					switch {
+					case line[j] == '\\' && j+1 < len(line):
+						j += 2
+						continue
+					case subs && line[j] == '$' && j+2 < len(line) && line[j+1] == '(' && line[j+2] == '(':
+						end := arithmeticEnd(line, j, budget)
+						if end == closeUnread {
+							unread()
+							subs, braces = false, false
+							break
+						}
+						if end >= 0 {
+							arithmetic(line[j+3 : end-1])
+							j = end + 1
+							continue
+						}
+					case subs && braces && line[j] == '$' && j+1 < len(line) && line[j+1] == '{':
+						end := closingDolBrace(line, j+2, budget)
+						if end == closeUnread {
+							unread()
+							subs, braces = false, false
+							break
+						}
+						if end >= 0 {
+							expandedBody(line[j+2 : end])
+							j = end + 1
+							continue
+						}
+						// No shell parses this string: its `${` is text, and
+						// no later one is looked for.
+						braces = false
+					}
+					if subs && (line[j] == '`' || (line[j] == '$' && j+1 < len(line) && line[j+1] == '(')) {
+						if next := sub(j, true); next >= 0 {
+							j = next
+							continue
+						}
+						subs = false
+					}
+					j++
+				}
+				if j >= len(line) {
+					return j
+				}
+				at = j + 1
+			case c == ' ' || c == '\t' || c == '\n' || c == '&' || c == '|' ||
+				c == ';' || c == '(' || c == ')' || c == '<' || c == '>':
+				return at
+			default:
+				at++
+			}
+		}
+		return at
+	}
 
 	for i := 0; i < len(line); {
 		c := line[i]
@@ -2014,8 +2155,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// are recognised above; process substitution `>(...)`/`<(...)` is
 			// not a redirection and keeps its prior handling. A redirection
 			// terminates the current word and its target is a filename or fd,
-			// never a command in command position — so both the operator and
-			// the target are dropped. Without this, gluing a redirection onto a
+			// never a command in command position — so neither the operator
+			// nor the target is a word of the command, and the command
+			// substitutions the target holds are followed as commands of their
+			// own (redirectTarget). Without this, gluing a redirection onto a
 			// token (`git push --force>/dev/null`) mutated the flag token so
 			// every blocker missed and the verdict was a silent allow, and a
 			// leading redirection (`>/dev/null git push --force`) displaced the
@@ -2050,7 +2193,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			} else {
 				flushToken()
 			}
-			i = skipRedirectTarget(line, opEnd)
+			i = redirectTarget(opEnd)
 			noteTargetShape(opEnd, i)
 			addRedirect(fd, line[pos:opEnd], line[opEnd:i])
 			lastList = false
@@ -2070,7 +2213,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				opEnd++
 			}
 			flushToken()
-			i = skipRedirectTarget(line, opEnd)
+			i = redirectTarget(opEnd)
 			noteTargetShape(opEnd, i)
 			addRedirect(-1, line[pos:opEnd], line[opEnd:i])
 			lastList = false
@@ -3877,58 +4020,6 @@ func isAllDigits(b []byte) bool {
 		}
 	}
 	return true
-}
-
-// skipRedirectTarget consumes optional whitespace and a single redirection
-// target word starting at pos, returning the position just past it. The target
-// of a redirection is a filename or fd, never a command in command position, so
-// the guard drops it. Quotes and backslashes inside the target are honoured so
-// an embedded space or operator does not end the target early.
-func skipRedirectTarget(line string, pos int) int {
-	for pos < len(line) && (line[pos] == ' ' || line[pos] == '\t') {
-		pos++
-	}
-	for pos < len(line) {
-		c := line[pos]
-		switch {
-		case c == '\\':
-			if pos+1 >= len(line) {
-				return pos + 1
-			}
-			pos += 2
-		case c == '\'':
-			j := pos + 1
-			for j < len(line) && line[j] != '\'' {
-				j++
-			}
-			if j >= len(line) {
-				return j
-			}
-			pos = j + 1
-		case c == '"':
-			j := pos + 1
-			for j < len(line) {
-				if line[j] == '\\' && j+1 < len(line) {
-					j += 2
-					continue
-				}
-				if line[j] == '"' {
-					break
-				}
-				j++
-			}
-			if j >= len(line) {
-				return j
-			}
-			pos = j + 1
-		case c == ' ' || c == '\t' || c == '\n' || c == '&' || c == '|' ||
-			c == ';' || c == '(' || c == ')' || c == '<' || c == '>':
-			return pos
-		default:
-			pos++
-		}
-	}
-	return pos
 }
 
 // heredoc is one pending here-document: the delimiter word that ends its body,

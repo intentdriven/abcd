@@ -121,6 +121,60 @@ func TestFollowedQuotedSubstitutionGluesNoText(t *testing.T) {
 	}
 }
 
+// TestRedirectionTargetSubstitutionIsFollowed: a redirection's target is
+// expanded as any word is, so each command substitution in it, inside double
+// quotes or out, is judged as a command of its own, as one in an argument is.
+// A single-quoted or escaped one is text, and a target read whole keeps the
+// verdict of what it names.
+func TestRedirectionTargetSubstitutionIsFollowed(t *testing.T) {
+	cases := []struct {
+		cmd   string
+		want  Verdict
+		entry string
+	}{
+		{`echo hi > "$(git push --force origin main)"`, VerdictBlock, "git-push-force"},
+		{`echo hi > "x$(git push --force origin main)y"`, VerdictBlock, "git-push-force"},
+		{`cat < "$(git push --force origin main)"`, VerdictBlock, "git-push-force"},
+		{"echo hi >> \"`git push --force origin main`\"", VerdictBlock, "git-push-force"},
+		{"echo hi > `git push --force origin main`", VerdictBlock, "git-push-force"},
+		{"echo hi > x`git push --force origin main`", VerdictBlock, "git-push-force"},
+		{`echo hi &> "$(git push --force origin main)"`, VerdictBlock, "git-push-force"},
+		{`echo hi 2> "$(git push --force origin main)"`, VerdictBlock, "git-push-force"},
+		{`echo hi >& "$(git push --force origin main)"`, VerdictBlock, "git-push-force"},
+		{`echo hi > "$((1 + $(git push --force origin main)))"`, VerdictBlock, "git-push-force"},
+		{`echo hi > "${x:-$(git push --force origin main)}"`, VerdictBlock, "git-push-force"},
+		{`echo hi > ${x:-"$(git push --force origin main)"}`, VerdictBlock, "git-push-force"},
+		{`echo hi > $'a\'b' ; git push --force origin main`, VerdictBlock, "git-push-force"},
+		{`[[ a > "$(git push --force origin main)" ]]`, VerdictBlock, "git-push-force"},
+		{`echo "$(echo hi > "$(git push --force origin main)")"`, VerdictBlock, "git-push-force"},
+		{`echo hi > "$(echo ")")" ; git push --force origin main`, VerdictBlock, "git-push-force"},
+
+		{`printf x > "$(echo a/n.sh)"`, VerdictAllow, ""},
+		{`echo hi > "$HOME/out.txt"`, VerdictAllow, ""},
+		{`echo hi > 'x$(y)'`, VerdictAllow, ""},
+		{`echo hi > 'x$(git push --force origin main)'`, VerdictAllow, ""},
+		{`echo hi > "\$(git push --force origin main)"`, VerdictAllow, ""},
+		{`echo hi > "$(echo ")") ; git push --force origin main"`, VerdictAllow, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.cmd, func(t *testing.T) {
+			d := verdictOf(t, tc.cmd)
+			if d.Verdict != tc.want || (tc.entry != "" && d.EntryID != tc.entry) {
+				t.Errorf("verdict = %q via %q, want %q via %q", d.Verdict, d.EntryID, tc.want, tc.entry)
+			}
+		})
+	}
+}
+
+// TestRedirectionTargetSubstitutionStaysLinear: following the substitutions
+// of many redirection targets costs work linear in the line's length.
+func TestRedirectionTargetSubstitutionStaysLinear(t *testing.T) {
+	build := func(n int) string {
+		return strings.Repeat(`echo x > "a$(b)c" 2> `+"`d`"+`; `, n)
+	}
+	assertWorkGrowth(t, build, 1<<9, "each target reads its own text once")
+}
+
 // TestQuotedSubstitutionStaysLinear pins the cost of following quoted
 // substitutions: each double-quote level re-reads only its own text, so a line
 // of many quoted substitutions, each nested to the depth budget, still costs

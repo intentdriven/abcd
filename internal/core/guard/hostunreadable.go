@@ -120,9 +120,9 @@ func unbracedFlagBeforeName(text string, i int) bool {
 }
 
 // hostUnreadableInWord is hostUnreadableIn over one shell word as the line
-// writes it, such as a redirection's target, whose bytes the tokenizer does
-// not otherwise read: the text of a single-quoted or `$'…'` string in it is
-// literal and is not looked at, while a double-quoted part is.
+// writes it, such as a redirection's target: the text of a single-quoted or
+// `$'…'` string in it is literal and is not looked at, while a double-quoted
+// part is.
 func hostUnreadableInWord(word string) int {
 	b := []byte(word)
 	inDouble := false
