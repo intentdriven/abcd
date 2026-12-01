@@ -783,7 +783,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	errw := sharedStderr(cmd.ErrOrStderr())
 	cmd.SetErr(errw)
 	sig := watchDriveSignals(func() {
-		fmt.Fprintln(errw, "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released; press again to kill it and exit at once")
+		fmt.Fprintln(errw, "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released, or, where the stop cannot be applied, kept, and left to lapse unless a live driver renews it; press again to kill it and exit at once")
 	}, func() {
 		fmt.Fprintln(errw, "abcd drain --drive: killing the running agent's process group and exiting")
 	})

@@ -899,8 +899,9 @@ A stop takes two presses. The first interrupt, hang-up or termination leaves the
 drive's context live, so the agent in a call finishes that call and its receipt is
 recorded; the run then takes the stop in its order, saving the lane's uncommitted work
 aside and releasing its reservation and claims so a peer may take the issue up, leaves
-the lane on its branch, and names the run, the lane and the command that resumes it. The
-second signal ends the context, which kills the process group, and names when the
+the lane on its branch, and names the run, the lane and the command that resumes it.
+Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it, the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).
+The second signal ends the context, which kills the process group, and names when the
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
 that finds the issue held hands its lane back as stuck, and one at the person's own cap
@@ -910,9 +911,9 @@ its run with its own process, so the driver a listing names ends with it.
 The person's stop reaches a drive at its next move and through any
 wait: each wait looks for it every minute, under a bound as without one, and the drive ends
 saying what holds it. A preflight queued at the load gate or running ends at the next look too,
-and a probe does not start. A run that stop halted waits for an explicit take-over, also after the
-stop lifts: a new drive names it, passes over it and goes on to other work, reserving nothing (a lane parked on its pull request that a signal halted waits the same way, and the drive's end names that take-over rather than another drive)
-for it. A drain's move does nothing for such a lane until the take-over, a merged lane's last step,
+and a probe does not start.
+While that stop stands, a new drive names the run it halted and ends saying what holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again before the mark goes, with no take-over typed (itd-2611141610197753 decision 1), and a lane parked on its pull request that a signal halted is taken over at the start the same way, the drive's end naming the command that starts the next drive for it.
+A drain's move does nothing for such a lane until the take-over, a merged lane's last step,
 its sync and its queue watch included; the land fence refuses a run a stop
 halted that has not been taken over, and a run with no mark that let its reservation go until it is
 reserved again or its lane discarded. A run a drive stopped on is left as it stands and
