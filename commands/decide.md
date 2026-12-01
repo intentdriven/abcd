@@ -170,7 +170,7 @@ Exit codes:
 - **1** — the decisions folder could not be read. Relay the diagnostic.
 - **2** — refused, and **nothing was written**. Relay the diagnostic. The faults
   are a text or title with no slug-able characters in it, `--adr` with no title,
-  more than one operand, a single bare word (`abcd decide list`), a repository
+  more than one operand, a single bare word such as `list`, a repository
   without the shared tier (for a recording), and a working directory with no
   repository above it, or one whose repository git will not answer for.
 - **3**: Backed off in a main checkout two or more live sessions started in, and
