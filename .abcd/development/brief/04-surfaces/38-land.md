@@ -269,7 +269,10 @@ bound: the refusal says so and gives the push to run by hand.
    Where a merge queue gates the default branch, a branch that shares a commit
    not on it with another pull request queued or armed into it (a branch cut
    from that one's) is not armed: the step stops naming it, since the queue
-   would remove this one. A head not in the checkout is fetched from `origin`
+   would remove this one, and names the two ways past. One is to run land
+   again once that pull request merges; the other is to rebase the branch onto
+   the default branch, leaving out the commits it shares, and run land again.
+   A head not in the checkout is fetched from `origin`
    by its pull request's ref to compare, and a listing or head land cannot
    read arms nothing.
    With no

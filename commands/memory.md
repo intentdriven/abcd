@@ -129,7 +129,9 @@ Until the project's review on the dashboard ships, `list` and `remove` are how
 a person reviews the notes.
 
 Every refusal exits 2 and writes nothing. A machine file the read refuses,
-one that fails a trust check or does not parse, exits 1 and is left as it was.
+one that fails a trust check or does not parse, is left as it was:
+`memory add` and `memory remove` exit 1 on it, while bare `abcd memory` and
+`memory list` exit 0, name the file as unreadable and report no notes from it.
 The command makes no network request.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
