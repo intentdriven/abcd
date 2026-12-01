@@ -1465,8 +1465,8 @@ abcd decide --adr "<title>" mints an architecture decision record: its id is
 .abcd/development/decisions/adrs/, with the filename ordered by the stamp, so two branches
 deciding on the same day cannot allocate the same number. The hand-numbered records
 0001-0058 keep their ids and their filenames. The ADR is EMPTY: the verb owns the id, the
-date, the filename and the four sections, and states nothing; it lands `proposed` until the
-author sets `accepted`.
+date, the filename and the four sections, and states nothing; it lands `proposed` until
+`abcd decide accept <adr-id>` accepts it.
 
 **Flags:**
 
@@ -1478,6 +1478,27 @@ author sets `accepted`.
 
 ```
 abcd decide "Decisions are one flat file each"
+```
+
+#### `abcd decide accept`
+
+Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.
+
+**Usage:** `abcd decide accept <adr-id>`
+
+Accept a proposed architecture decision record: set `status: accepted` and stamp
+`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)
+beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.
+
+Only a proposed record is accepted. A record that is already accepted, superseded or
+deprecated is refused, so the stamp that says who accepted a decision is never
+overwritten. Every byte of the record other than those three lines is left as it was.
+An agent may run it; the commit's Assisted-by trailer discloses that it did.
+
+**Example:**
+
+```
+abcd decide accept adr-2609010000000001
 ```
 
 ### `abcd disembark`

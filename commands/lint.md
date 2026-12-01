@@ -15,8 +15,9 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 Run the abcd binary's read-only conformance lint for the current repo and
 present the result. Bare `lint` and every target but one perform **zero
 writes**; `lint site` renders the site into its `--out` directory (default
-`./site`, under the working directory) when that directory holds no
-`index.html`, and leaves the render there. It reports gaps, it never fixes
+`site` at the checkout's root, wherever it runs from; a relative `--out` is read
+from the working directory) when that directory holds no `index.html`, and
+leaves the render there. It reports gaps, it never fixes
 them (remediation stays with `/abcd:ahoy install`, which prepares a repository
 to the conventions).
 
@@ -169,9 +170,11 @@ It also checks that relative links resolve and that no stray markdown sits at th
 repo root (it belongs under `docs/`). A file whose links resolve only from
 somewhere else, such as a tool-mandated mirror of a root file, is excused from
 the link check by listing it in the `links_resolve` rule's `exempt` globs in
-`.abcd/docs-lint.json`; `exempt_paths` does not reach the link check. A
-link's `#fragment` is checked against the target page's headings by the
-`link_anchors` rule, which warns rather than blocks. Point the user at the offending file and
+`.abcd/docs-lint.json`; `exempt_paths` does not reach the link check. Where
+`.abcd/docs-lint.json` arms it (`rules.link_anchors`, which the configuration
+`ahoy install` seeds does not), a link's `#fragment` is checked against the
+target page's headings by the `link_anchors` rule, which warns rather than
+blocks and takes its own `exempt` globs. Point the user at the offending file and
 line for each finding, and note whether it is a blocker or a warning.
 
 Where a repo arms them, the citation rules add: footnote markers and definitions
@@ -317,8 +320,11 @@ emits `{ "block": …, "severity": …, "surfaces": [ … ] }`:
 
 Report the block first, then any surface that is not `ok`, naming the file, the
 line, what it says, and what the block says. It exits `0` even when it reports
-drift: this form is a status render, and the gate is bare `abcd lint`. The
-proposed correction and the recording of the block are `/abcd:identity`.
+drift: this form is a status render, and the gate is bare `abcd lint`. In a
+repository with no `.abcd/positioning.json` it refuses with exit 2 and names
+`abcd identity init`; relay that as the answer, never as an empty report. A
+registry or block it cannot read also exits 2. The proposed correction and the
+recording of the block are `/abcd:identity`.
 
 A `privacy-hygiene` finding on a deliberately illustrative line can be waived by
 adding `abcd-lint:allow` on that line (the earlier `abcd-audit:allow` spelling is

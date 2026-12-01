@@ -1371,6 +1371,12 @@
       ]
     },
     {
+      "path": "abcd decide accept",
+      "hidden": false,
+      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+      "flags": []
+    },
+    {
       "path": "abcd disembark",
       "hidden": false,
       "group": "portability",

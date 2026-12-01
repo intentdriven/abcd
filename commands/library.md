@@ -278,7 +278,9 @@ The folder moves to `public/` in one corpus commit; then run `sync-banlist`.
 ### No corpus
 
 Every corpus verb but `init` exits 3 with one line when there is no corpus at the
-location. Say so and stop; never create a corpus the user did not ask for.
+location, except `sync-banlist --refresh`, the commit guard's mode, which says so
+on one line and exits 0. Say so and stop; never create a corpus the user did not
+ask for.
 
 ## The memory store
 
@@ -361,8 +363,10 @@ Report the `answer` and, if present, the `file_back` result.
 ### Lint
 
 Full-store curator health-check — per-page quotation budgets, cumulative source
-coverage, source-class and licence advisories, and secret or identity residue
-in stored text (`MR001`, a blocker: the store's write-time redactor run over
+coverage, source-class findings (a page resting on a single class, `MS001`,
+advisory; a page mixing classes with no `weighting_note`, `MS002`, a blocker),
+an external source with no licence (`ML001`, a blocker), and secret or identity
+residue in stored text (`MR001`, a blocker: the store's write-time redactor run over
 every page, the sources registry and each text kept-original, and every page
 name — each page file's and each registry back-link's — judged as the write
 side judges a filename, for a hard-fail secret alone; the finding names the kind

@@ -71,8 +71,8 @@ honoured `.gitignore`, and ask the technical facilitator, under a `Tech` chip,
 whether to widen — do not re-run wide on your own judgement.
 
 The wide scan declares itself: the report carries `included_ignored: true`
-(`scope: WIDE` in the text rendering), and the marker scan's `searched` line says
-which scope it ran at. A default report says nothing, because the narrow scan is
+(`scope: WIDE` in the text rendering), and, when the marker scan finds no
+markers, its `searched` line says which scope it ran at. A default report says nothing, because the narrow scan is
 what every reader already assumes. This flag reports the tree scan's scope only —
 it does not track the record-family copy above, which runs the same either way.
 

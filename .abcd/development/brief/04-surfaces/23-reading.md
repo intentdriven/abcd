@@ -272,8 +272,9 @@ proven: a refusal file carries the run metadata and the named reason and no item
 so a rerun is a new run with a new id rather than an amendment.
 
 Identity is proven when the run id resolves to a manifest parked in the run
-directory whose content hash matches the payload's, and until it does, nothing is
-written anywhere. A malformed envelope, a run id nothing is parked under, a hash
+directory whose content hash matches the payload's, and until it does, nothing
+durable is written: only the local-tier ingest stage directory and its lock file
+are laid, and they record nothing about the run. A malformed envelope, a run id nothing is parked under, a hash
 disagreement, and a manifest naming another run or another position each refuse
 before that point and leave no refusal record at all. That is deliberate: a refusal
 record is a record about a run, and a payload that has not yet shown which run it

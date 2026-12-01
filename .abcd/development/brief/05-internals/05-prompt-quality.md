@@ -10,8 +10,10 @@ prompt with no version, declaring that a prompt reads untrusted input without
 carrying a canary for it, and leaving the untrusted-input question unanswered. A
 fourth — changing a prompt without a changelog entry — holds only in part: the
 tree alone catches a version with no entry, while catching a body edit that never
-bumped its version needs the check pointed at a diff range, which the
-continuous-integration caller supplies and cannot always resolve. What
+bumped its version needs the check pointed at a diff range, which `make
+record-lint` (and so `make preflight`) supplies as `origin/main...HEAD` and
+CI's record gate as the pull request's or merge-queue entry's base, running
+unarmed with a warning when it cannot resolve one. What
 ships does **not** run any prompt or
 judge any output — checking that a prompt still works needs a test harness, and
 that harness is a design target.
@@ -53,8 +55,9 @@ What it enforces on every invocation:
 One further check runs only over an armed diff range: a prompt whose body changed
 in the range without its version changing. That is the one thing the tree cannot
 say on its own, and it is an edit that can never acquire a changelog entry, because
-the entry is keyed on the version. The range comes from the CI caller, never from
-the in-tree config, on the same reasoning as the receipt gate: a gate a committer
+the entry is keyed on the version. The range comes from the caller (`make
+record-lint` or CI's record gate), never from the record-lint configuration, on
+the same reasoning as the receipt gate: a gate a committer
 can point at an empty range is a gate a committer can disarm.
 
 **Staged on top of what ships:** set-membership of `capability_scope.task_classes`

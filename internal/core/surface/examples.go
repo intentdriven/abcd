@@ -76,7 +76,8 @@ var examples = map[string]string{
 	"abcd dashboard status": "abcd dashboard status",
 	"abcd dashboard stop":   "abcd dashboard stop",
 
-	"abcd decide": `abcd decide "Decisions are one flat file each"`,
+	"abcd decide":        `abcd decide "Decisions are one flat file each"`,
+	"abcd decide accept": "abcd decide accept adr-2609010000000001",
 
 	"abcd disembark":               "abcd disembark",
 	"abcd disembark coverage":      "abcd disembark coverage probe-report.json",

@@ -67,7 +67,7 @@ func receiptGate(p *ReceiptPreflight) GateSummary {
 	}
 	if len(p.Recorded) == 0 {
 		return GateSummary{Name: name, Status: "host-run",
-			Detail: "no receipts recorded for " + at + "; the release branch is two commits — the CHANGELOG roll, then the receipts naming it (" + runbook + ")"}
+			Detail: "no receipts recorded for " + at + "; the release branch is the CHANGELOG roll, then the receipts naming it, then the captures of any finding deferred (" + runbook + ")"}
 	}
 	detail := strconv.Itoa(len(p.Recorded)) + " receipt(s) recorded for " + at + ": "
 	for i, d := range p.Recorded {

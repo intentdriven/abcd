@@ -65,10 +65,22 @@
       "code": "decide/invalid-text"
     },
     {
+      "code": "decide/malformed-adr"
+    },
+    {
       "code": "decide/missing-shared-tier"
     },
     {
+      "code": "decide/no-acceptor"
+    },
+    {
+      "code": "decide/not-proposed"
+    },
+    {
       "code": "decide/outside-checkout"
+    },
+    {
+      "code": "decide/unknown-adr"
     },
     {
       "code": "dry-run/required"

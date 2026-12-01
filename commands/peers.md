@@ -26,8 +26,10 @@ tombstone its holder pushed) with some not yet re-armed: a tombstone is pushed t
 reservation branch first, then each is re-armed through `gh` in the form it
 was taken from (auto-merge or a merge-queue entry), pinned to the head it had
 when withdrawn, or skipped when its head moved, it was closed or merged, its
-recorded node id is not the forge's, or it can merge now with no merge queue
-to put it in, and a second tombstone records each outcome (see
+recorded node id is not the forge's, it can merge now with no merge queue
+to put it in, the forge refused its re-arm five times, or another account
+armed it at a head the merge gate here does not arm (left armed as it is),
+and a second tombstone records each outcome (see
 `/abcd:reserve`). Each pull request re-armed, found armed or skipped for its
 owner then gets one fixed comment, and a comment that fails is named in
 `settled`'s `failures`. A release lease of yours that lapsed with no tag on
@@ -78,19 +80,21 @@ no records at the committed layout. A worktree whose directory is gone or that
 git will not read leaves its branch in the object store, so that branch is read
 there as a `branch` peer. `skipped` lists the spent peers — a worktree
 whose directory is `gone`, or a branch `merged` into the default branch (a
-worktree counts as merged only when its record folders are also clean) — which
-contribute no rows.
+worktree counts as merged only when its record folders are also clean) — and
+the embargo store's worktree, skipped unread with reason `embargo store` and
+neither its path nor its branch, since its records are private; none of them
+contributes rows.
 
 Tell the user the counts, then each peer with rows, grouped by peer. When a
 peer holds the record the user is about to capture, resolve or plan, say so
 before doing anything, and name the branch and path. With no peers the verb
 says so and exits 0. Outside a git checkout it refuses (exit 2).
 
-The same reader answers three not-found paths: `capture resolve`, `abcd
-<record-id>` and `intent audit`, asked for a record this checkout does not hold
-and a peer does, refuse naming the peer's branch, path and folder instead of
-answering not found. The bare `/abcd` board carries one `peers:` line when any
-peer holds a record that differs here.
+The same reader answers four not-found paths: `capture resolve`, `abcd
+<record-id>`, `intent audit` and `intent consistency`, asked for a record this
+checkout does not hold and a peer does, refuse naming the peer's branch, path
+and folder instead of answering not found. The bare `/abcd` board carries one
+`peers:` line when any peer holds a record that differs here.
 
 ## The reservations
 
@@ -200,7 +204,9 @@ payload adds:
   (another person's ended release, and a declared id's this copy does not act
   on: listed, never re-armed from here) and `skipped` (named for its owner,
   because its head moved, it was closed, its recorded node id is not the
-  forge's, it needs a manual merge, or the forge refused its re-arm five times).
+  forge's, it needs a manual merge, the forge refused its re-arm five times, or
+  another account armed it at a head the merge gate here does not arm, an
+  arming left as it is: `standing`).
   A merged one is not listed. Your own pull requests are listed as your own
   newest push to the branch records them, never as a commit someone else pushed
   above it does: `reader` is you, `not_read` counts the commits other accounts
@@ -249,12 +255,12 @@ payload adds:
   above your newest push (never read), and `unplaced` saying why your newest
   push cannot be found or placed (nothing of yours is acted on; a later act asks
   again), each named once for each tip.
-- `hand_backs_by_holder`: for each holder, the hand-backs of the last 24
-  hours: each released tip carrying a hand-back, as `record`, `kind` (one of
-  `user-visible`, `trust-rule`, `design-finding`, `second-package`,
-  `unachievable`, `stuck` and `closed`) and `released_at`, the tombstone's
-  own release time. Each holder lists its newest ten, newest first, and
-  `more` counts the rest. A tombstone dated more than five minutes ahead of
+- `hand_backs_by_holder`: one entry per holder, with its `holder`, its
+  `hand_backs` of the last 24 hours (each released tip carrying a hand-back,
+  as `record`, `kind`, one of `user-visible`, `trust-rule`, `design-finding`,
+  `second-package`, `unachievable`, `stuck` and `closed`, and `released_at`,
+  the tombstone's own release time), the newest ten, newest first, and
+  `more` counting the rest. A tombstone dated more than five minutes ahead of
   this computer's clock is not listed, so a fast clock cannot keep it on show.
   It is read from the same view as the reservations, as just fetched or as
   last fetched, and asks the network nothing more. Tell the user what each

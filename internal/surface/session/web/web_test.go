@@ -978,7 +978,7 @@ func TestNoTokenReachesARelayTheRepositoryDoesNotName(t *testing.T) {
 
 // A relay the repository's list names is held to the repository's app: the
 // page reads .abcd/relay/github-app.json beside the list, fail-closed, refuses
-// one carrying a client_secret as the relay refuses it, and uses a listed
+// one holding a secret as abcd refuses it, and uses a listed
 // relay only once its /config names that client id and the web flow, before
 // any sign-in, code, token or session reaches it. The refusal says so in
 // plain words and shows no address (spc-2610230609005313 step 4). The node
@@ -1011,8 +1011,8 @@ func TestAListedRelayIsHeldToTheRepositorysAppByItsText(t *testing.T) {
 			t.Errorf("readAppFile does not carry %s:\n%s", want, appFile)
 		}
 	}
-	if !strings.Contains(functionBody(t, js, "appIn"), `Object.prototype.hasOwnProperty.call(app, "client_secret")`) {
-		t.Error("appIn takes an app file that carries a client_secret")
+	if !strings.Contains(functionBody(t, js, "appIn"), `appHoldsSecret(app)`) {
+		t.Error("appIn takes an app file that holds a secret")
 	}
 	answer := functionBody(t, js, "relayAnswersAs")
 	for _, want := range []string{`cfg.client_id === clientID`, `cfg.flow === "web"`, `cfg.app_type === "github-app"`, `redirect: "error"`} {

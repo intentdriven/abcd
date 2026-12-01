@@ -1,7 +1,7 @@
 ---
 name: implement
 description: "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb."
-argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|receipt|widen|record|outage|heartbeat] …"
+argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat] …"
 block: agents
 user-invocable: false
 ---
@@ -23,8 +23,9 @@ is `/abcd:build`, and the implement loop it starts is driven from here (see
 The shared run lives in the machine-scoped run state, `~/.abcd.noindex/runs/<root-sha>/`,
 keyed on the repository's root commit, so sessions in different worktrees of
 one repository share one run and no repository file. The shared run never
-writes to the checkout; the implement loop writes only its state file, in the
-checkout's gitignored local tier.
+writes to the checkout; the implement loop keeps its run's files, its state
+file among them, in the checkout's gitignored local tier
+(`.abcd/.work.local/run/<run-id>/`).
 
 ## See where the run stands
 
@@ -56,7 +57,8 @@ other role is refused.
 A session states its own agent ceiling with `--ceiling`: the most agents it
 runs at once (for a second session, kept on top of the first session's, never
 instead of it). It is recorded and carried on the `session_open` line, and a
-resume cannot restate it. abcd does not run a session's agents: it counts the agents the
+resume keeps it, refusing a different ceiling (leave first to rejoin with
+it). abcd does not run a session's agents: it counts the agents the
 session's own `agent_start` and `agent_end` lines declare alive, since it
 joined, matched by their `agent` field. An `agent_start` past the ceiling is
 refused at exit 2 and the refusal logged (condition `agent_ceiling`); every
@@ -207,8 +209,9 @@ Relay any `unparsed` lines; they are counted nowhere.
 
 `/abcd:build` starts a run of the implement loop in this checkout's local tier,
 `.abcd/.work.local/run/<run-id>/state.json`, separate from the shared run state
-above. Three sub-verbs drive it, each reading the state first and writing it
-last, and a fourth reads its record at the end:
+above. Four sub-verbs drive it (`status`, `step`, `receipt` and `widen`), each
+reading the state first and writing it last, and a fifth, `record`, reads its
+record at the end:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
@@ -234,7 +237,12 @@ spec step and next stage, each agent a lane awaits, a held lane with the lane
 whose hand-back caused it, the head judged, the step it stopped before and the
 two flags that decide it, the pending spec steps, the run's fallbacks from a
 routed runner to the host (`fallbacks`, and in the text a count per runner and
-per role) and the run record. Before it renders, it renews the reservation of
+per role) and the run record. Above the runs, `--run` included, it prints the
+drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
+drive's terminal and the board show, read from the state a drive stores in this
+checkout; a drive whose process is gone reads `stopped`. With no state file it
+says nothing; a file that cannot be read, is newer or holds a control code shows
+no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or
 lapsed and still this copy's), fetching the reservations from origin and
 pushing the renewal there, and logs the renewal, its failure, or a reservation
@@ -337,7 +345,10 @@ implement load --wait` or `--race-gate` waiter queued at the load gate (read
 from the process table every thirty seconds), so a role queued behind other
 preflights is not killed for the machine's wait, up to the bound again: a run
 lasts at most twice its bound, and a kill says how long it waited there. The claude runner runs in print
-mode with `--bare`, so the repository's hooks, plugins and configured servers do
+mode, with `--bare` when a session steps the run, and under `abcd drain --drive`
+on the drive's profile with that profile's own settings alone
+(`--setting-sources=user` and `--strict-mcp-config`, abcd's hooks there on), so
+in either case the repository's hooks, plugins and configured servers do
 not run, and, when the role's contract grants the shell, with the guard
 answering its permission prompts (`abcd guard approve`, see `commands/guard.md`):
 a shell command the guard reads whole and clears runs, from the working tree
@@ -588,6 +599,17 @@ ends the lane that way only when `handbacks` names every issue the run still
 holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing.
 `/abcd:drain` routes it by kind.
+
+A run the drain opens for a bundle is keyed by its lead and carries its members
+(the run state's `bundle`); it still has one lane, one branch and one pull
+request. Every receipt of such a run names each issue the run still holds once,
+in `resolves` or, handed back alone, in `handbacks` (each with `issue`, `kind`,
+`reason` and `home`, as a lane's `handback` carries them), and `receipt`
+refuses a lane-wide `handback` there. A receipt that hands back every issue the
+run still holds ends the lane as a `handback` does, its work discarded; one
+that hands back some hands each of those to a person and lands the others. A
+run without members takes no `handbacks`.
+
 `validate` hands the lane's head to fresh validators, side by side up to the
 ceiling, and writes a fix brief only once every validator of the round has
 returned; it records each verdict from the validator's own return; the fidelity audit passes only
@@ -1987,7 +2009,7 @@ real directory (a symlink in its place, say) is named changed.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --site preflight|eval-harness [--json]
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--timeout <duration>] [--json] [-- <command>...]
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--timeout <duration>] [--json] [-- <command>...]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --race-gate [--timeout <duration>] [--json]
 ```
 
@@ -2481,9 +2503,11 @@ at a gate, is marked quiet in its place, whatever hold it is under (`pid 777
 for 40m0s, quiet: 0% of a core over the last 10m0s`), and `--json` sets
 `"quiet": true` on it. A preflight is named once, whether its make runs the
 holding waiter (`make preflight`) or the waiter runs its make (`--wait -- make
-preflight`). The line is said again every ten
-minutes while the gate stays shut, so the figure reaches it
-(iss-2610241457170255). Two limits remain. A child that starts and exits
+preflight`). A waiting line is said again at each look that finds the gate
+shut for other reasons than the last line named, at a re-check that finds it
+shut after the machine looked free, and every ten minutes while the reasons
+stay the same, so the figure reaches it (iss-2610241457170255,
+iss-2610230426248185). Two limits remain. A child that starts and exits
 between two looks is never seen, so a tree of short git children can read
 lower than it used; such a tree counts as working, so neither the quiet notice
 nor the quiet mark calls it quiet.

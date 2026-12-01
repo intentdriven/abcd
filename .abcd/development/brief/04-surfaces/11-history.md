@@ -51,15 +51,16 @@ owns is refused and left untouched (iss-2609291610432030).
   secrets and home paths were redacted out of it. An empty list means nothing is
   stored yet.
 - **Showing** prints one record's metadata and its full **redacted** body,
-  matched by session id (newest when a session has several records) or by record
-  filename.
+  matched by record filename, by an exact agent id, or by session id, which
+  resolves to the session's main-thread record (newest first) even when a
+  sub-agent of it was captured later.
 - **Capturing** redacts and stores a raw transcript read from a file or stdin.
   It is fail-closed on redaction and idempotent on the content hash, session
   id and source labels together, so re-capturing identical content under the
   same session and labels is a no-op while the same content under a different session id writes a
   new record and a second session is never mis-attributed to the first.
   The caller names the session the record belongs to: it defaults to the
-  transcript's filename, and it is required when the transcript arrives on
+  transcript's file name without its extension, and it is required when the transcript arrives on
   standard input, where there is no filename to read it from. The caller also
   says where the transcript came from, as two separate labels (the product
   thinker's ruling J13, 2026-09-29): the **route** it reached the store by, a
@@ -105,7 +106,7 @@ owns is refused and left untouched (iss-2609291610432030).
   held for the runs it saw, or that it is unobserved when no retained transcript
   carries a stamp, and never that it is clean
   ([adr-2609021016275803](../../decisions/adrs/2609021016275803-no-session-holds-both-a-reading-and-the.md)).
-  The listing's text render ends with the same one line.
+  A listing's text render that shows any record ends with the same one line.
 
 - **Ingesting** — redact and store transcripts that are already on disk, at the
   paths given, and were never captured. The **destination repository is an
