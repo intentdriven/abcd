@@ -187,6 +187,19 @@ because there is no evidence yet that the host's checker asks about them, and
 `git commit -F - <<EOF` is an everyday command. Where another refusal also fires on the line, that refusal
 speaks and this one is listed beside it.
 
+What still reaches a person is recorded so it can be counted. The plugin's
+`PermissionRequest` hook appends one JSON line per approval prompt for a shell
+command it sees, whatever it decides, to `.abcd/.work.local/permission-prompts.jsonl`
+in the checkout (schema `abcd/permission-prompts/v1`): `at` in UTC,
+`session`, `agent_type` when the host names one, `decision` (`deny`, or `none`
+when the host's own prompt showed), `reason` on a refusal (`away` or
+`unattended`), and `command`, through the repository's redactor, the one the
+store-before-commit records use, and cut to its first 2,000 characters, with
+`truncated` set when cut. The file is created 0600, only in a local tier that
+is a plain directory already there, and each line lands in one append. Writing
+it never changes the hook's answer: it is written after the answer, and a
+failure is one line on stderr.
+
 ## The merge rule
 
 Who merges is decided by `facilitator.mode`

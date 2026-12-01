@@ -1850,6 +1850,17 @@ there is no evidence yet that the host's checker asks about them, and
 `git commit -F - <<EOF` is an everyday command. A shape reported as making the
 host ask is one more entry on the list.
 
+So that such shapes can be counted, every approval prompt for a shell command
+that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,
+is appended as one JSON line to `.abcd/.work.local/permission-prompts.jsonl` in
+the checkout: the time in UTC, the session id, the agent type when the host
+names one, the decision (`deny`, or `none` when the host's own prompt showed)
+with the reason for a refusal, and the command, through the repository's
+redactor and cut to its first 2,000 characters (`truncated: true` when cut).
+The file is created 0600, only in a local tier that is already there, and one
+line is appended per prompt in one write. A record that cannot be written is
+named on stderr and changes nothing the hook answers.
+
 In a repository that opted in with `ahoy install --outbound`
 (`outbound.forge: true` in `.abcd/config.json`), the text a posting forge
 command hands the forge is judged against the outbound policy before the

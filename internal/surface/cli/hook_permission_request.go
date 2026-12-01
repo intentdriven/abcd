@@ -9,6 +9,12 @@ package cli
 // every check by being sent twice. In every other session it says nothing and
 // the host's prompt shows as it always has.
 //
+// Whatever it decides, every prompt for a shell command it sees is appended,
+// redacted and cut, to the record in the checkout's local tier
+// (autonomy.PermissionPromptsRelPath, iss-2612010917136757), so the shapes that
+// still reach a person can be counted and the guard taught to refuse them
+// first. The record is written after the decision and never changes it.
+//
 // Fail-open like every hook verb: an unreadable payload, a tool that is not
 // the shell, a checkout that cannot be read and an error of any kind print
 // nothing on stdout and exit 0, which is the host's "no decision", and its
@@ -135,6 +141,23 @@ func recordPrompt(cwd, prefix string, p autonomy.Prompt, stderr io.Writer) {
 	}
 }
 
+// recordShellPrompt appends the shell prompt in, with the decision the hook
+// gave it, to the record of every shell prompt in the checkout at root
+// (autonomy.RecordPermissionPrompt). It is called once the decision is
+// written, and fails open: a checkout with no local tier records nothing and
+// says nothing, and any other failure is named in one line on stderr and
+// changes nothing the hook answered.
+func recordShellPrompt(root string, in hookInput, decision, reason string, stderr io.Writer) {
+	err := autonomy.RecordPermissionPrompt(root, autonomy.PermissionPrompt{
+		Session: in.SessionID, AgentType: in.AgentType, Decision: decision, Reason: reason,
+		Command: commandOf(in.ToolInput),
+	}, time.Now())
+	if err != nil && !errors.Is(err, autonomy.ErrNoLocalTier) {
+		fmt.Fprintf(stderr, "abcd permission: the prompt was not recorded in %s (%s)\n",
+			autonomy.PermissionPromptsRelPath, termsafe.Sanitize(scrubPaths(err)))
+	}
+}
+
 // commandOf is the shell command in a PermissionRequest's tool input, "" when
 // it carries none.
 func commandOf(toolInput json.RawMessage) string {
@@ -169,7 +192,15 @@ refused every time it comes back, and abcd never grants one.
 In any other session, for a tool that is not the shell, and on an
 unreadable payload or any error, stdout is empty and the host's prompt
 shows as usual, except that a run state that cannot be read does not lift
-the away mode's refusal. Every outcome exits 0.`,
+the away mode's refusal. Every outcome exits 0.
+
+Whatever it decides, each prompt for a shell command is appended as one
+JSON line to .abcd/.work.local/permission-prompts.jsonl in the checkout:
+the time in UTC, the session id, the agent type when the host names one,
+the decision (deny, or none when the host's prompt shows) with the reason
+for a refusal, and the command, redacted and cut to 2,000 characters. The
+file is created 0600, only in a local tier that is already there; a record
+that cannot be written is named on stderr and changes no decision.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in, err := readHookInput(cmd)
@@ -186,7 +217,8 @@ the away mode's refusal. Every outcome exits 0.`,
 					cwd = wd
 				}
 			}
-			u, on, err := loop.RunningUnattended(rulesRoot(cwd, cmd.ErrOrStderr()), time.Now())
+			root := rulesRoot(cwd, cmd.ErrOrStderr())
+			u, on, err := loop.RunningUnattended(root, time.Now())
 			away := !on && awayForPrompt(cwd, "abcd permission", cmd.ErrOrStderr())
 			if err != nil {
 				// An unread run state hides no away mode: the prompt is
@@ -204,10 +236,12 @@ the away mode's refusal. Every outcome exits 0.`,
 			case away:
 				message, reason = awayPromptRefusal, autonomy.PromptReasonAway
 			default:
+				recordShellPrompt(root, in, autonomy.PermissionDecisionNone, "", cmd.ErrOrStderr())
 				return nil
 			}
 			if err := writePermissionDeny(cmd.OutOrStdout(), message); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd permission: the refusal could not be written (%s)\n", termsafe.Sanitize(err.Error()))
+				recordShellPrompt(root, in, autonomy.PermissionDecisionNone, "", cmd.ErrOrStderr())
 				return nil
 			}
 			// The refusal is written first: a record that cannot be kept
@@ -216,6 +250,7 @@ the away mode's refusal. Every outcome exits 0.`,
 				Session: in.SessionID, Tool: in.ToolName, Summary: commandOf(in.ToolInput),
 				Reason: reason, Outcome: autonomy.PromptRefused,
 			}, cmd.ErrOrStderr())
+			recordShellPrompt(root, in, autonomy.PermissionDecisionDeny, reason, cmd.ErrOrStderr())
 			return nil
 		},
 	}
