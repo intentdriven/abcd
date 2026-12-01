@@ -910,9 +910,9 @@ its run with its own process, so the driver a listing names ends with it.
 The person's stop reaches a drive at its next move and through any
 wait: each wait looks for it every minute, under a bound as without one, and the drive ends
 saying what holds it. A preflight queued at the load gate or running ends at the next look too,
-and a probe does not start. A run that stop halted waits for an explicit take-over, also after the
-stop lifts: a new drive names it, passes over it and goes on to other work, reserving nothing (a lane parked on its pull request that a signal halted waits the same way, and the drive's end names that take-over rather than another drive)
-for it. A drain's move does nothing for such a lane until the take-over, a merged lane's last step,
+and a probe does not start.
+While that stop stands, a new drive names the run it halted and ends saying what holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again before the mark goes, with no take-over typed (itd-2611141610197753 decision 1), and a lane parked on its pull request that a signal halted is taken over at the start the same way, the drive's end naming `abcd drain --drive` for it.
+A drain's move does nothing for such a lane until the take-over, a merged lane's last step,
 its sync and its queue watch included; the land fence refuses a run a stop
 halted that has not been taken over, and a run with no mark that let its reservation go until it is
 reserved again or its lane discarded. A run a drive stopped on is left as it stands and
