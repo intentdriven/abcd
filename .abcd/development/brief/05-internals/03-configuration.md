@@ -1006,7 +1006,7 @@ belong in a drainer layer that does not exist.
 Schema versioning and cross-version migration are **staged**: a configuration
 record carries `schema_version: 1`, and migrators are added if a later intent
 changes the shape (itd-9). The stamp is a convention rather than a
-held rule, and the tree is not uniform — eleven of the seventeen committed records
+held rule, and the tree is not uniform — eleven of the seventeen committed JSON records
 carry it (`config.json` in its `meta` block), and six do not, the record-lint
 and docs-lint configuration among them. Nothing refuses an unstamped record, so
 a migration that arrives before the stamps do has no version to read on those
