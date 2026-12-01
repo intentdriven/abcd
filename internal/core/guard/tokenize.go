@@ -878,13 +878,14 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			hostShape = hostUnreadableIn(text)
 		}
 	}
-	// noteTargetShape records the first shape the host cannot read in the
+	// noteTargetShape records the first shape the guard refuses in the
 	// redirection target line[from:to], read as the shell reads the word,
 	// outside its single quotes (redirectTarget follows the substitutions in
-	// it). An unquoted target ends at a `(`, so the `(` after it is read with
-	// it: `> ${(f)x}` ends its target at `${`.
+	// it). An unquoted target ends at a `(`, a blank or a `|`, so the byte it
+	// ends at is read with it when that is a `(`, or when the target ends in
+	// `${`: `> ${(f)x}` and `> ${ x; }` end their targets at `${`.
 	noteTargetShape := func(from, to int) {
-		if to < len(line) && line[to] == '(' {
+		if to < len(line) && (line[to] == '(' || strings.HasSuffix(line[from:to], "${")) {
 			to++
 		}
 		if hostShape == 0 {

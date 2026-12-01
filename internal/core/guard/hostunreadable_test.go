@@ -78,10 +78,10 @@ func TestEveryHostUnreadableShapeIsRefusedByItsExample(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Check(%q): %v", sh.example, err)
 		}
-		if d.Verdict != VerdictBlock || d.EntryID != hostUnreadableEntryID || !strings.Contains(d.Message, sh.name) ||
+		if d.Verdict != VerdictBlock || d.EntryID != sh.entryID() || !strings.Contains(d.Message, sh.name) ||
 			!strings.Contains(d.Message, sh.posix) {
 			t.Errorf("shape %q: Check(%q) = %s %q, want block %q naming %q and %q\n  %s",
-				sh.prefix, sh.example, d.Verdict, d.EntryID, hostUnreadableEntryID, sh.name, sh.posix, d.Message)
+				sh.prefix, sh.example, d.Verdict, d.EntryID, sh.entryID(), sh.name, sh.posix, d.Message)
 		}
 	}
 }
@@ -201,8 +201,9 @@ func TestHostUnreadableLessonIsTheRefusal(t *testing.T) {
 		t.Errorf("the lesson does not open with %q:\n%s", want, got)
 	}
 	for _, sh := range hostUnreadableShapes {
-		if !strings.Contains(got, sh.label()) {
-			t.Errorf("the lesson does not name %s:\n%s", sh.label(), got)
+		if named := strings.Contains(got, sh.label()); named != (sh.id == "") {
+			t.Errorf("the lesson names %s: %v, want %v (it names the shapes refused under %q):\n%s",
+				sh.label(), named, sh.id == "", hostUnreadableEntryID, got)
 		}
 	}
 	for _, want := range []string{"`bash -c`", "`bash <file>`", "`python3 -I <file>`", "POSIX expansion", "`sed -i`", "here-document", "`python -c`"} {

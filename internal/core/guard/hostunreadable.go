@@ -29,6 +29,13 @@ import "strings"
 // The list is short on purpose. An in-place `sed -i`, a here-document and
 // `python -c` are not on it: there is no evidence yet that the host's checker
 // asks about them, and `git commit -F - <<EOF` is an everyday command.
+//
+// The same list holds a shape refused on grounds of its own, under an id of
+// its own: a brace command substitution, `${ …; }` or `${| …; }`, whose body
+// bash 5.3 and ksh93 run as commands, and which every other shell refuses as
+// a bad substitution. `$(…)` runs the same commands in every shell, so the
+// guard refuses the form wherever a shell expands it and names `$(…)` in its
+// place.
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -36,22 +43,42 @@ const hostUnreadableEntryID = "host-unreadable-shape"
 
 const familyHostUnreadable = "host-unreadable shape"
 
-// hostUnreadableShape is one shape the host's checker cannot read.
+// braceSubstitutionEntryID is the reserved id a brace command substitution is
+// refused under. No registry entry may claim it.
+const braceSubstitutionEntryID = "brace-command-substitution"
+
+const familyBraceSubstitution = "brace command substitution"
+
+// hostUnreadableShape is one shape the guard refuses where a shell expands it.
 type hostUnreadableShape struct {
 	// prefix is how the shape opens at its `$`, as the line writes it. A
 	// shape without braces counts only where a parameter follows its flags
 	// (zshFlaggedParamEnd), so a lone `$=` is text.
 	prefix string
+	// next, when set, holds the bytes one of which must follow prefix for
+	// the shape to count.
+	next string
 	// form is the shape's general spelling, and name says what it is.
 	form, name string
 	// posix is what to write instead on the line itself.
 	posix string
 	// example is a command holding the shape, which the tests run.
 	example string
+	// id, when set, is the reserved id of a shape refused on grounds of its
+	// own, which why gives, in place of the host's checker's.
+	id, why string
 }
 
 // label is the shape's form as a refusal quotes it.
 func (s hostUnreadableShape) label() string { return "`" + s.form + "`" }
+
+// entryID is the reserved id the shape is refused under.
+func (s hostUnreadableShape) entryID() string {
+	if s.id != "" {
+		return s.id
+	}
+	return hostUnreadableEntryID
+}
 
 // hostUnreadableShapes are the shapes the guard refuses, the first that
 // matches naming the refusal. A shape reported as making the host's checker
@@ -78,6 +105,23 @@ var hostUnreadableShapes = []hostUnreadableShape{
 	{prefix: "$~", form: "$~V", name: "zsh's flag that expands the value as a pattern",
 		posix:   "an unquoted `$V`, which bash expands as a pattern",
 		example: `ls $~pattern`},
+	{prefix: "${", next: " \t\n|", form: "${ …; }", name: "a brace command substitution (`${ …; }` or `${| …; }`)",
+		posix:   "`$(…)`, which runs the same commands in every shell",
+		example: `echo "${ date; }"`,
+		id:      braceSubstitutionEntryID,
+		why:     "Only bash 5.3 and ksh93 run its body as commands; every other shell refuses it as a bad substitution."},
+}
+
+// hostUnreadableShapesOfTheHost are the shapes refused because the host's
+// checker cannot read them, the ones the teaching plane's rule names.
+func hostUnreadableShapesOfTheHost() []hostUnreadableShape {
+	var out []hostUnreadableShape
+	for _, sh := range hostUnreadableShapes {
+		if sh.id == "" {
+			out = append(out, sh)
+		}
+	}
+	return out
 }
 
 // hostUnreadableIn is one more than the index in hostUnreadableShapes of the
@@ -95,6 +139,9 @@ func hostUnreadableIn(text string) int {
 		case text[i] == '$':
 			for k, sh := range hostUnreadableShapes {
 				if !strings.HasPrefix(text[i:], sh.prefix) {
+					continue
+				}
+				if j := i + len(sh.prefix); sh.next != "" && (j >= len(text) || strings.IndexByte(sh.next, text[j]) < 0) {
 					continue
 				}
 				if strings.HasPrefix(sh.prefix, "${") || unbracedFlagBeforeName(text, i+1) {
@@ -158,7 +205,18 @@ const hostUnreadableWayPast = "Write the logic to a script file with the file to
 	"`python3 -I <file>`, or use a POSIX expansion on the line itself"
 
 // hostUnreadableSignal is the refusal of sh, the words the decision carries.
+// A shape refused on grounds of its own says what it is, why, and what to
+// write in its place.
 func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
+	if sh.id != "" {
+		return payloadSignal{
+			id:        sh.id,
+			verdict:   VerdictBlock,
+			family:    familyBraceSubstitution,
+			reason:    "The line holds " + sh.name + ". " + sh.why,
+			successor: "In its place, write " + sh.posix + ".",
+		}
+	}
 	return payloadSignal{
 		id:        hostUnreadableEntryID,
 		verdict:   VerdictBlock,
@@ -185,8 +243,9 @@ func hostUnreadableSignals(segs []segment) []payloadSignal {
 // refusal's own words. Under a disabled registry it opens with the guard-off
 // lead, as every lesson does.
 func (r Registry) HostUnreadableLesson() string {
-	shapes := make([]string, len(hostUnreadableShapes))
-	for i, sh := range hostUnreadableShapes {
+	host := hostUnreadableShapesOfTheHost()
+	shapes := make([]string, len(host))
+	for i, sh := range host {
 		shapes[i] = sh.label() + " (" + sh.name + ")"
 	}
 	what := "the shapes the host's own command checker cannot read, " + strings.Join(shapes, ", ") +

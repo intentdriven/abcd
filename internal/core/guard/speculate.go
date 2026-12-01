@@ -116,6 +116,7 @@ var reservedEntryIDs = []string{
 	mergeAutoEntryID, mergeNowEntryID, mergeEnqueueEntryID, mergeRESTEntryID, mergeUnreadEntryID, approveAnyEntryID, approveForgeEntryID,
 	guardAllowAnyEntryID, ledgerFlipAnyEntryID, ledgerFlipRetiredAnyEntryID, updateTagAnyEntryID, functionFormEntryID,
 	facilitatorAutoAnyEntryID, facilitatorHumanAnyEntryID, facilitatorStoreEntryID, hostUnreadableEntryID,
+	braceSubstitutionEntryID,
 }
 
 // speculate runs Tier 2 over every segment Tier 1 left unmatched, returning at

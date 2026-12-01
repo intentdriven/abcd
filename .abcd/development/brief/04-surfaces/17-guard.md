@@ -199,6 +199,16 @@ because there is no evidence yet that the host's checker asks about them, and
 `git commit -F - <<EOF` is an everyday command. Where another refusal also fires on the line, that refusal
 speaks and this one is listed beside it.
 
+The same list holds one shape refused on grounds of its own, under its own
+reserved id, `brace-command-substitution`: a brace command substitution,
+`${ …; }` or `${| …; }`, a `${` followed by a blank, a tab, a newline or `|`.
+Only bash 5.3 and ksh93 run its body as commands, and every other shell refuses
+it as a bad substitution, so refusing it refuses no expansion any other shell
+reads; `$(…)` runs the same commands in every shell, and the refusal names it
+as the form to write instead. It is looked for where the other shapes are, in
+every mode, and the teaching plane's rule for `host-unreadable-shape` does not
+list it.
+
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell
 command it sees, whatever it decides, to `.abcd/.work.local/permission-prompts.jsonl`
