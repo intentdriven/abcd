@@ -1385,24 +1385,25 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				text, _ := backtickText(body[j+1:k], false)
 				follow(text)
 				j = k + 1
-			case body[j] == '$' && j+1 < len(body) && body[j+1] == '(':
-				if j+2 < len(body) && body[j+2] == '(' {
-					end := arithmeticEnd(body, j, budget)
+			case dollarThen(body, j, '(') >= 0:
+				open := dollarThen(body, j, '(')
+				if open+1 < len(body) && body[open+1] == '(' {
+					end := arithmeticClose(body, open, budget)
 					if end == closeUnread {
 						unread()
 						return
 					}
 					if end >= 0 {
-						j += 3 // a nested expansion: its body is read in this same pass
+						j = open + 2 // a nested expansion: its body is read in this same pass
 						continue
 					}
 				}
-				k := closingParen(body, j+2, budget)
+				k := closingParen(body, open+1, budget)
 				if k < 0 {
 					unread()
 					return
 				}
-				follow(body[j+2 : k])
+				follow(body[open+1 : k])
 				j = k + 1
 			default:
 				j++
@@ -1426,23 +1427,25 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			case body[j] == '\\':
 				j += 2
 				continue
-			case body[j] == '$' && j+2 < len(body) && body[j+1] == '(' && body[j+2] == '(':
-				end := arithmeticEnd(body, j, budget)
+			case dollarArithAt(body, j) >= 0:
+				open := dollarArithAt(body, j)
+				end := arithmeticClose(body, open, budget)
 				if end == closeUnread {
 					unread()
 					return
 				}
 				if end >= 0 {
-					arithmetic(body[j+3 : end-1])
+					arithmetic(body[open+2 : end-1])
 					j = end + 1
 					continue
 				}
 			}
-			if body[j] != '`' && !(body[j] == '$' && j+1 < len(body) && body[j+1] == '(') {
+			paren := dollarThen(body, j, '(')
+			if body[j] != '`' && paren < 0 {
 				j++
 				continue
 			}
-			open, inner := j+2, closeNone
+			open, inner := paren+1, closeNone
 			if body[j] == '`' {
 				open = j + 1
 				inner = closingBacktick(body, open, budget)
@@ -1672,10 +1675,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			at++
 		}
 		// sub follows the command substitution opening at line[j], a `$(`
-		// or a backtick, and returns the position just past its close, or
-		// -1 when the scan finds none.
+		// (`$\⏎(` too) or a backtick, and returns the position just past its
+		// close, or -1 when the scan finds none.
 		sub := func(j int, quoted bool) int {
-			open, inner := j+2, closeNone
+			open, inner := dollarThen(line, j, '(')+1, closeNone
 			if line[j] == '`' {
 				open = j + 1
 				inner = closingBacktick(line, open, budget)
@@ -1704,8 +1707,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					return at + 1
 				}
 				at += 2
-			case c == '$' && at+1 < len(line) && line[at+1] == '\'':
-				j := at + 2
+			case dollarThen(line, at, '\'') >= 0:
+				j := dollarThen(line, at, '\'') + 1
 				for j < len(line) && line[j] != '\'' {
 					if line[j] == '\\' {
 						j++
@@ -1741,15 +1744,16 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					case line[j] == '\\' && j+1 < len(line):
 						j += 2
 						continue
-					case subs && line[j] == '$' && j+2 < len(line) && line[j+1] == '(' && line[j+2] == '(':
-						end := arithmeticEnd(line, j, budget)
+					case subs && dollarArithAt(line, j) >= 0:
+						open := dollarArithAt(line, j)
+						end := arithmeticClose(line, open, budget)
 						if end == closeUnread {
 							unread()
 							subs, braces = false, false
 							break
 						}
 						if end >= 0 {
-							arithmetic(line[j+3 : end-1])
+							arithmetic(line[open+2 : end-1])
 							j = end + 1
 							continue
 						}
@@ -1776,7 +1780,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 						// no later one is looked for.
 						braces = false
 					}
-					if subs && (line[j] == '`' || (line[j] == '$' && j+1 < len(line) && line[j+1] == '(')) {
+					if subs && (line[j] == '`' || dollarThen(line, j, '(') >= 0) {
 						if next := sub(j, true); next >= 0 {
 							j = next
 							continue
@@ -1829,9 +1833,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				openSubstitution(parenBacktick, i, false)
 				i++
 				continue
-			case c == '$' && i+1 < len(line) && line[i+1] == '(' && !(i+2 < len(line) && line[i+2] == '('):
-				openSubstitution(parenCommandSub, i+1, false)
-				i += 2
+			case dollarThen(line, i, '(') >= 0 && dollarArithAt(line, i) < 0:
+				// `$\⏎(` is `$(` as bash reads it.
+				open := dollarThen(line, i, '(')
+				openSubstitution(parenCommandSub, open, false)
+				i = open + 1
 				continue
 			case c != '"' && c != '\'':
 				i++
@@ -1926,15 +1932,17 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					j = k + 1
 					continue
 				}
-				if line[j] == '$' && j+1 < len(line) && line[j+1] == '!' {
+				// A `$` is read with the byte after it as bash reads it, past
+				// any backslash-newline (`"$\⏎(…)"` is `"$(…)"`).
+				if k := dollarThen(line, j, '!'); k >= 0 {
 					addBang(0)
-					j += 2
+					j = k + 1
 					continue
 				}
-				if k := simpleParamEnd(line, j+1); line[j] == '$' && k >= 0 {
+				if k := simpleParamEnd(line, pastJoins(line, j+1)); line[j] == '$' && k >= 0 {
 					addParam(paramText(line[j:k]))
 					curVarAt[len(curVarAt)-1].transform = modifiedParam(line, k)
-					argsUnread = argsUnread || argumentName(line[j+1:k]) && k < len(line) && line[k] == '['
+					argsUnread = argsUnread || argumentName(paramText(line[j+1:k])) && k < len(line) && line[k] == '['
 					// Only a plain `"$NAME"` or `"$1"` is one word: `"$@"`
 					// yields one per element, and zsh reads a subscript or a
 					// modifier after the name (`"$a[@]"`, `"$v:h"`).
@@ -1944,19 +1952,19 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					j = k
 					continue
 				}
-				if k := zshFlaggedParamEnd(line, j+1); line[j] == '$' && k >= 0 {
+				if k := zshFlaggedParamEnd(line, pastJoins(line, j+1)); line[j] == '$' && k >= 0 {
 					// zsh's `"$=V"`, `"$^@"` and `"$~@"` split or expand
 					// what they print.
 					noteHostShape(line[j:k])
-					argsUnread = argsUnread || argumentName(line[j+1:k])
-					addParam("$" + strings.TrimLeft(line[j+1:k], zshParamFlags))
+					argsUnread = argsUnread || argumentName(paramText(line[j+1:k]))
+					addParam("$" + strings.TrimLeft(paramText(line[j+1:k]), zshParamFlags))
 					curVarAt[len(curVarAt)-1].transform = modifiedParam(line, k)
 					curSplit = true
 					j = k
 					continue
 				}
-				if followSubs && line[j] == '$' && j+2 < len(line) && line[j+1] == '(' && line[j+2] == '(' {
-					end := arithmeticEnd(line, j, budget)
+				if open := dollarArithAt(line, j); followSubs && open >= 0 {
+					end := arithmeticClose(line, open, budget)
 					if end == closeUnread {
 						unread()
 						followSubs = false
@@ -1964,7 +1972,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					}
 					if end >= 0 {
 						start := len(segs)
-						arithmetic(line[j+3 : end-1])
+						arithmetic(line[open+2 : end-1])
 						feedFrom(start)
 						// Quoted, the number it prints is one word.
 						addCur([]byte(arithmeticOperand), 0)
@@ -1972,8 +1980,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 						continue
 					}
 				}
-				if followSubs && (line[j] == '`' || (line[j] == '$' && j+1 < len(line) && line[j+1] == '(')) {
-					open, inner := j+2, closeNone
+				if paren := dollarThen(line, j, '('); followSubs && (line[j] == '`' || paren >= 0) {
+					open, inner := paren+1, closeNone
 					if line[j] == '`' {
 						open = j + 1
 						inner = closingBacktick(line, open, budget)
@@ -2233,7 +2241,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			noteTargetShape(opEnd, i)
 			addRedirect(-1, line[pos:opEnd], line[opEnd:i])
 			lastList = false
-		case c == '$' && i+1 < len(line) && line[i+1] == '\'':
+		case dollarThen(line, i, '\'') >= 0:
 			// bash ANSI-C quoting: $'...' contributes its escape-decoded body to
 			// the SAME word, exactly as '...' contributes its raw body. Without
 			// this the leading `$` fell through to the default word branch and
@@ -2241,7 +2249,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// blocker naming `--force` missed — a silent allow of the very argv
 			// bash hands the child. Quoting must not change argument semantics
 			// (doc.go): `git push $'--force'` fires, like `git push '--force'`.
-			decoded, forged, next, err := readAnsiCQuote(line, i+2)
+			// `$\⏎'…'` is the same string as bash reads it.
+			decoded, forged, next, err := readAnsiCQuote(line, dollarThen(line, i, '\'')+1)
 			if err != nil {
 				return fail(err)
 			}
@@ -2254,13 +2263,13 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			addCur(decoded[prev:], 0)
 			lastList = false
 			i = next
-		case c == '$' && i+1 < len(line) && line[i+1] == '"':
+		case dollarThen(line, i, '"') >= 0:
 			// bash locale quoting: $"..." is a plain double-quoted word with the
 			// `$` stripped (the translation is identity for a tokenizer). Skip the
-			// `$` so the double-quote branch reads the string; the same silent
-			// allow as $'...' otherwise.
-			i++
-		case c == '$' && i+2 < len(line) && line[i+1] == '(' && line[i+2] == '(':
+			// `$`, and any backslash-newline after it, so the double-quote
+			// branch reads the string; the same silent allow as $'...' otherwise.
+			i = dollarThen(line, i, '"')
+		case dollarArithAt(line, i) >= 0:
 			// An arithmetic expansion (review2-guard finding 5): its expression
 			// is not commands, and the number it prints is no flag, subcommand
 			// or path an entry names. It suspends the enclosing command like a
@@ -2271,7 +2280,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// any other does. `$((` that does not close as an expansion is
 			// bash's other reading, a command substitution opening with a
 			// subshell, and falls to the `(` branch below.
-			end := arithmeticEnd(line, i, budget)
+			open := dollarArithAt(line, i)
+			end := arithmeticClose(line, open, budget)
 			if end == closeUnread {
 				unread()
 			}
@@ -2283,37 +2293,38 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			}
 			// The loop skips the expression's bytes, so a shape the host
 			// cannot read is looked for in them here.
-			noteHostShape(line[i+3 : end-1])
+			noteHostShape(line[open+2 : end-1])
 			openSubstitution(parenArithExp, i, false)
 			parens[len(parens)-1].end = end
 			lastList = false
-			i += 3
-		case c == '$' && i+1 < len(line) && line[i+1] == '!':
+			i = open + 2
+		case dollarThen(line, i, '!') >= 0:
 			addBang(wordStruct)
 			lastList = false
-			i += 2
-		case c == '$' && zshFlaggedParamEnd(line, i+1) >= 0:
+			i = dollarThen(line, i, '!') + 1
+		case c == '$' && zshFlaggedParamEnd(line, pastJoins(line, i+1)) >= 0:
 			// zsh's `$=V`, `$^V` and `$~V`: the parameter, split or expanded
 			// as a pattern, read as an unquoted one is.
-			end := zshFlaggedParamEnd(line, i+1)
+			end := zshFlaggedParamEnd(line, pastJoins(line, i+1))
 			noteHostShape(line[i:end])
-			argsUnread = argsUnread || argumentName(line[i+1:end])
-			addParam("$" + strings.TrimLeft(line[i+1:end], zshParamFlags))
+			argsUnread = argsUnread || argumentName(paramText(line[i+1:end]))
+			addParam("$" + strings.TrimLeft(paramText(line[i+1:end]), zshParamFlags))
 			curVarAt[len(curVarAt)-1].transform = modifiedParam(line, end)
 			curVarAt[len(curVarAt)-1].bare = true
 			curVarAt[len(curVarAt)-1].split = true
 			lastList = false
 			i = end
-		case c == '$' && simpleParamEnd(line, i+1) >= 0:
+		case c == '$' && simpleParamEnd(line, pastJoins(line, i+1)) >= 0:
 			// A parameter expansion (iss-2609251824244354): the value it prints
 			// is not in the command line, so the word holds unknownMark where
 			// it goes (unknown.go), and `--$X` is a flag of unknown name as
 			// `--$(x)` is. A `$` that is quoted or escaped never reaches here.
-			end := simpleParamEnd(line, i+1)
+			// Its name starts past any backslash-newline (`$\⏎X` is `$X`).
+			end := simpleParamEnd(line, pastJoins(line, i+1))
 			addParam(paramText(line[i:end]))
 			curVarAt[len(curVarAt)-1].transform = modifiedParam(line, end)
 			// zsh reads `$1[1,3]` and `$@[2,-1]` as a subscript.
-			argsUnread = argsUnread || argumentName(line[i+1:end]) && end < len(line) && line[end] == '['
+			argsUnread = argsUnread || argumentName(paramText(line[i+1:end])) && end < len(line) && line[end] == '['
 			curVarAt[len(curVarAt)-1].bare = true
 			curVarAt[len(curVarAt)-1].split = true
 			lastList = false
@@ -2356,7 +2367,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// its own segment and the enclosing one resumes when it closes.
 			procSub := procSubNext
 			procSubNext = false
-			if c == '(' && (procSub || (i > 0 && line[i-1] == '$')) {
+			if c == '(' && (procSub || dollarBefore(line, i)) {
 				if !procSub && hasCur && len(cur) > 0 && cur[len(cur)-1] == '$' {
 					// The `$` introducer is not part of the word.
 					cur, curMask = cur[:len(cur)-1], curMask[:len(curMask)-1]
@@ -2752,8 +2763,8 @@ func numberAssignsWork(text string) ([]string, int) {
 		switch {
 		case text[i] == '(' && text[i+1] == '(':
 			read(i+2, closeWithin(parens, i, len(text)))
-		case text[i] == '$' && text[i+1] == '[':
-			read(i+2, closeWithin(brackets, i+1, len(text)))
+		case dollarThen(text, i, '[') >= 0:
+			read(dollarThen(text, i, '[')+1, closeWithin(brackets, dollarThen(text, i, '['), len(text)))
 		case text[i] == '{':
 			if j := nameEnd(text, i+1); j > i+1 && j+1 < len(text) && text[j] == '}' && (text[j+1] == '<' || text[j+1] == '>') {
 				add(text[i+1 : j])
@@ -3028,6 +3039,24 @@ func closingParenMode(line string, i int, budget *int, arith bool) int {
 		case c == '\\':
 			i += 2
 			continue
+		case dollarThen(line, i, '\'') >= 0:
+			// A `$'…'` string, `$\⏎'…'` too, ends at the first quote no
+			// backslash escapes.
+			k := dollarThen(line, i, '\'') + 1
+			for k < len(line) && line[k] != '\'' {
+				if line[k] == '\\' {
+					k++
+				}
+				k++
+			}
+			if k >= len(line) {
+				return closeNone
+			}
+			if !charge(budget, k-i) {
+				return closeUnread
+			}
+			i = k + 1
+			continue
 		case c == '\'':
 			k := strings.IndexByte(line[i+1:], '\'')
 			if k < 0 {
@@ -3052,8 +3081,8 @@ func closingParenMode(line string, i int, budget *int, arith bool) int {
 			}
 			i = k + 1
 			continue
-		case c == '$' && !arith && i+2 < len(line) && line[i+1] == '(' && line[i+2] == '(':
-			if end := arithmeticEnd(line, i, budget); end >= 0 {
+		case !arith && dollarArithAt(line, i) >= 0:
+			if end := arithmeticClose(line, dollarArithAt(line, i), budget); end >= 0 {
 				i = end + 1
 				continue
 			} else if end == closeUnread {
@@ -3162,15 +3191,17 @@ func closingDoubleQuote(line string, i int, budget *int) int {
 			continue
 		case line[i] == '"':
 			return i
-		case line[i] == '$' && i+1 < len(line) && line[i+1] == '(':
-			k := closingParen(line, i+2, budget)
+		case dollarThen(line, i, '(') >= 0:
+			// `$\⏎(` is `$(` as bash reads it, and `$\⏎{` is `${`.
+			k := closingParen(line, dollarThen(line, i, '(')+1, budget)
 			if k < 0 {
 				return k
 			}
 			i = k + 1
 			continue
-		case braces && line[i] == '$' && i+1 < len(line) && line[i+1] == '{':
-			k := closingDolBrace(line, i+2, budget)
+		case braces && dollarBraceAt(line, i) >= 0:
+			open := dollarBraceAt(line, i)
+			k := closingDolBrace(line, open+1, budget)
 			if k == closeUnread {
 				return k
 			}
@@ -3181,7 +3212,7 @@ func closingDoubleQuote(line string, i int, budget *int) int {
 			// As in the tokenizer's own double-quote branch: text, and no
 			// later `${` in this string is scanned for.
 			braces = false
-			i += 2
+			i = open + 1
 			continue
 		case line[i] == '`':
 			k := closingBacktick(line, i+1, budget)
@@ -3314,10 +3345,12 @@ func closingDolBrace(line string, i int, budget *int) int {
 			continue
 		case c == '}':
 			return i
-		case c == '\'' || (c == '$' && i+1 < len(line) && line[i+1] == '\''):
+		case c == '\'' || dollarThen(line, i, '\'') >= 0:
+			// `$\⏎'…'` is `$'…'`, `$\⏎(` is `$(` and `$\⏎{` is `${` as
+			// bash reads them.
 			escapes := c == '$'
 			if escapes {
-				i++
+				i = dollarThen(line, i, '\'')
 			}
 			k := i + 1
 			for k < len(line) && line[k] != '\'' {
@@ -3348,15 +3381,15 @@ func closingDolBrace(line string, i int, budget *int) int {
 			}
 			i = k + 1
 			continue
-		case c == '$' && i+1 < len(line) && line[i+1] == '(':
-			k := closingParen(line, i+2, budget)
+		case dollarThen(line, i, '(') >= 0:
+			k := closingParen(line, dollarThen(line, i, '(')+1, budget)
 			if k < 0 {
 				return k
 			}
 			i = k + 1
 			continue
-		case c == '$' && i+1 < len(line) && line[i+1] == '{':
-			k := closingDolBrace(line, i+2, budget)
+		case dollarBraceAt(line, i) >= 0:
+			k := closingDolBrace(line, dollarBraceAt(line, i)+1, budget)
 			if k < 0 {
 				return k
 			}
@@ -3663,7 +3696,8 @@ func braceExpansionAt(line string, i int, budget *int) (group, exhausted bool) {
 				}
 			}
 			j++
-		case c == '`', (c == '$' || c == '<' || c == '>') && j+1 < end && line[j+1] == '(':
+		case c == '`', (c == '<' || c == '>') && j+1 < end && line[j+1] == '(',
+			c == '$' && dollarThen(line[:end], j, '(') >= 0:
 			// A command or process substitution does NOT end the word — bash
 			// brace-expands straight through one, so `{--force,$(true)}` and its
 			// backtick twin both expand to `--force` argv. Treating the paren or

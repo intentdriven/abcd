@@ -220,3 +220,54 @@ func TestQuotedSubstitutionPastTheDepthFailsClosed(t *testing.T) {
 		t.Errorf("the reserved id %q must never be a registry entry", substitutionEntryID)
 	}
 }
+
+// TestSubstitutionIsJudgedHoweverItsOpeningIsSpelled: bash drops a
+// backslash-newline before it reads, so `$\⏎(…)` is `$(…)`, `$\⏎((…))` is
+// `$((…))`, `$\⏎'…'` is `$'…'` and `$\⏎"…"` is `$"…"`, in double quotes, in
+// a redirection's target, in an arithmetic expression, in a parameter
+// expansion's text, in a here-document's body, inside a substitution's own
+// text and on the bare line alike: each is judged as its plain spelling is.
+// An escaped `\$` before the backslash-newline stays text.
+func TestSubstitutionIsJudgedHoweverItsOpeningIsSpelled(t *testing.T) {
+	hazard := "git push --force origin main"
+	for _, cmd := range []string{
+		"echo \"$\\\n(" + hazard + ")\"",
+		"echo hi > \"$\\\n(" + hazard + ")\"",
+		"echo \"$\\\n\\\n(" + hazard + ")\"",
+		"echo \"$\\\n((1+$(" + hazard + ")))\"",
+		"echo hi > \"$\\\n((1+$(" + hazard + ")))\"",
+		"echo $((1+$\\\n(" + hazard + ")))",
+		"echo \"$((1+$\\\n(" + hazard + ")))\"",
+		"echo \"${x:-$\\\n(" + hazard + ")}\"",
+		"echo hi > \"${x:-$\\\n(" + hazard + ")}\"",
+		"echo \"\\\n`" + hazard + "`\"",
+		"$\\\n'git' push --force origin main",
+		"$\\\n\"git\" push --force origin main",
+		"git push $\\\n(true) --force origin main",
+		"git push {--force,$\\\n(true)} origin main",
+		"git push $\\\n'--force' origin main",
+		"git push $\\\n'\\x2d\\x2dforce' origin main",
+		"git push $\\\n\"--force\" origin main",
+		"echo hi > $\\\n(" + hazard + ")",
+		"echo \"$( echo $\\\n'it\\'s )' ; " + hazard + " )\"",
+		"cat <<E\n$\\\n((1+$\\\n(" + hazard + ")))\nE",
+		"echo \"$\\\n[1+$(" + hazard + ")]\"",
+		"echo $\\\n\"$(" + hazard + ")\"",
+	} {
+		d := verdictOf(t, cmd)
+		if d.Verdict != VerdictBlock || !containsString(d.Matches, "git-push-force") {
+			t.Errorf("Check(%q) = %s %q (matches %q), want a block naming git-push-force", cmd, d.Verdict, d.EntryID, d.Matches)
+		}
+	}
+	for _, cmd := range []string{
+		"echo \"\\$\\\n(" + hazard + ")\"",
+		"echo hi > \"\\$\\\n(x)\"",
+		"echo \"$\\\n(date)\"",
+		"echo \"\\$\\\n{ x; }\"",
+		"echo \\$\\\n'x'",
+	} {
+		if d := verdictOf(t, cmd); d.Verdict != VerdictAllow {
+			t.Errorf("Check(%q) = %s %q (matches %q), want allow", cmd, d.Verdict, d.EntryID, d.Matches)
+		}
+	}
+}

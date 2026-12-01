@@ -191,17 +191,49 @@ func lineJoined(text string) string {
 // read past the backslash-newlines bash drops (`$\⏎{`), or -1 when line[i]
 // opens no `${`.
 func dollarBraceAt(line string, i int) int {
+	return dollarThen(line, i, '{')
+}
+
+// dollarThen is the index of the byte b that follows the `$` at line[i] as
+// bash reads it, past the backslash-newlines it drops (`$\⏎(` is `$(`), or
+// -1 when line[i] is not a `$` or b does not follow it.
+func dollarThen(line string, i int, b byte) int {
 	if i >= len(line) || line[i] != '$' {
 		return -1
 	}
-	i++
+	k := pastJoins(line, i+1)
+	if k < len(line) && line[k] == b {
+		return k
+	}
+	return -1
+}
+
+// dollarArithAt is the index of the first `(` of a `$((` whose `$` is
+// line[i], read past the backslash-newlines between `$` and `(`, or -1.
+func dollarArithAt(line string, i int) int {
+	if k := dollarThen(line, i, '('); k >= 0 && k+1 < len(line) && line[k+1] == '(' {
+		return k
+	}
+	return -1
+}
+
+// dollarBefore reports whether line[i] follows a `$`, directly or across
+// the backslash-newlines bash drops (`$\⏎(`).
+func dollarBefore(line string, i int) bool {
+	p := i - 1
+	for p >= 1 && line[p] == '\n' && line[p-1] == '\\' {
+		p -= 2
+	}
+	return p >= 0 && line[p] == '$'
+}
+
+// pastJoins is i moved past the backslash-newline pairs bash drops that
+// start there.
+func pastJoins(line string, i int) int {
 	for i+1 < len(line) && line[i] == '\\' && line[i+1] == '\n' {
 		i += 2
 	}
-	if i < len(line) && line[i] == '{' {
-		return i
-	}
-	return -1
+	return i
 }
 
 // dollarBraceText is the `${` whose `$` is line[i] and whose `{` is
