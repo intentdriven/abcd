@@ -35,14 +35,16 @@ not a sub-verb.
 
 ## What ships today
 
-Two read-only forms, and no third. Read-only has one exception, and it is the
-CLI front door's, not either form's. Where `~/.abcd.noindex` exists without its
+Two read-only forms, and no third. Read-only has two exceptions, both the
+CLI front door's, not either form's. Before every command it narrows an
+existing `~/.abcd.noindex` this account owns to the account alone where its
+permissions are wider. Where `~/.abcd.noindex` exists without its
 `gitignore-laid` marker, the front door first writes
 `~/.abcd.noindex/.gitignore` and that marker beside it, as it does before every
 command but the status line
 (["`~/.abcd.noindex` ignores itself, once"](../05-internals/03-configuration.md#the-two-abcd-scopes)
 in the internals). Nothing is written in the repository, and nothing at all
-where the folder is absent or the marker already stands.
+where the folder is absent.
 
 **Bare `abcd`** draws the status board in one of two views
 (spc-2610031844142274), each opening on a line that names whose view it is.
@@ -195,11 +197,15 @@ an unmanaged repository the line is absent and the field omitted. It is not
 **The presence line** (itd-200, spc-70) adds to the four fields: in a repository abcd manages, the text render carries a
 `presence:` line and the JSON a `statusline` object, both the plain form of the
 same row the host's status line shows — the badge first (`abcd-managed`,
-`waiting on the technical facilitator`, `waiting on the product thinker`), then
-the repository, the branch, the `facilitator:` element (key `merging`) naming
-the repository's `facilitator.mode` in both values and whose setting decides it
+`waiting on the technical facilitator`, `waiting on the product thinker`), the
+prompts count while any wait, then `repository:branch`. The `facilitator:`
+element (key `merging`), the session name and the record's counts are hidden by
+the bundled table (spc-2611281205023617 decision 40) and show only where a
+`statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
+sets them visible. Where it shows, the `facilitator:` element names the
+repository's `facilitator.mode` in both values and whose setting decides it
 (`facilitator: auto (project)`, `facilitator: human (computer)`,
-`facilitator: human (not set)`), and the record's counts;
+`facilitator: human (not set)`);
 [`26-mode.md`](26-mode.md) says how that element is read. The
 board reads the mode as it draws; the host's row shows it as last read, which is
 the default branch as of the last fetch (iss-2610302057380175): on each prompt
@@ -267,7 +273,10 @@ session-start hook reserves the next free name in the machine register,
 session, and sets no title; the prompt hook sets the title once, at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
-The status line shows the name directly after the badge. The register
+The status line can show the name directly after the badge; the bundled table
+hides it (spc-2611281205023617 decision 40), so it shows only where a
+`statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
+sets `session` visible. The register
 records, by session id, which names abcd gave (the newest 512), and only a
 session start with source `fork` reads a title as inherited. A name the person
 gave is never replaced, except in a fork of it once abcd has given another
@@ -403,7 +412,11 @@ live reservations against their ceiling, the repository's
 which this machine's own figure may only lower, counted by copy, with its warning from four fifths of the limit, present only when the
 reader's identity is known without the network and the limit is one a
 reservation would not be refused on; `commands/peers.md` lists its fields,
-iss-2610231004140527) and `view`
+iss-2610231004140527), `drain_in_work` (this checkout's drain in progress:
+Its lanes in work against the limit it began with and the layer that set it,
+absent with none), `derived_unchecked` (why the listing could not check which
+records are finished on origin's default branch, when it could not, printed as
+a `not checked:` line) and `view`
 (`origin`, `fetched_at`, `age_seconds`). When the fetch fails, the listing renders the view as last
 fetched with its age, names the failure on stderr and in `fetch_error`, and
 exits 1; the peer rows are unchanged. When `~/.abcd.noindex/holder-ids` is
@@ -432,6 +445,27 @@ alone, never an entry's text, and it is absent when the list holds nothing, as
 it is in a repository with no commit to key the list on. A list that cannot be
 read has no row: one line on stderr names the refusal instead. The board reads
 the list as a hook does and writes nothing.
+
+**The worktrees row** (spc-2609301811532881): Where this repository's lane in
+the worktree store holds worktrees, the facilitator's view carries
+`worktrees: N in the store, M can be cleared (abcd ahoy worktree prune)` and
+the JSON a `worktrees` object (`held`, `reclaimable`), counted from the peers
+scan the board already runs; it is absent while the lane holds none, and a
+lane that cannot be derived omits it with the reason on stderr.
+
+**The bumps row** (iss-2611220952509874): Where the repository declares
+dependency re-authoring with no owner and origin's bot dependency branches, as
+last fetched, wait on a person, the facilitator's view carries a `bumps:` line
+counting them and pointing at `abcd launch reland`, and the JSON
+`dependency_bumps` (`owner_set`, `branches`). It is read from disk alone; the
+reland verb asks the forge.
+
+**The drive row** (spc-2611141617199772 step 5): While a drive has written its
+state in this checkout, the JSON carries `drive` (`state`, `line`). The
+facilitator's view draws the whole line as its `drive:` row; the product
+thinker's view draws the drive's word and its until alone, as its first
+`building:` line (`building: drive <state> until <time>`,
+dcn-2611280725169564).
 
 **The oracle lines** (itd-2609170822093401, spc-2609180535002478) show the
 model-tier routing once a table is accepted, at the repository
@@ -509,7 +543,7 @@ board pays the build's peers check (`loop.StatusPeers`, the check build next
 runs; ruling CC1 of 2026-09-29), read once and only when a head is in reach,
 so the head is always the intent the pick would choose. A peer the listing
 names and cannot read holds every record for the head as for the pick, so
-neither names one. The site's Status page reads no other checkout: another
+neither names one. The site's record health page (`/record/health/`) reads no other checkout: another
 checkout's holdings are this machine's state, never a published page's. The
 block's `order` field names that order (`pick`).
 The text render is a `status:` heading with the three counts, then `Now:` and
@@ -518,18 +552,19 @@ or `next up`, then `target <value>` when the intent names the release it must
 land by (itd-2609212103572513 criterion 4), then the reservation another copy
 holds on the record (`reserved by octo until <expiry>, as of the last fetch
 12 minutes ago`); then `Later: N intents`, Later as a count alone (ruling BV1 of
-2026-09-29), its rows left to the JSON and the site's Status page. The JSON
+2026-09-29), its rows left to the JSON and the site's record health page. The JSON
 carries a `status` object with `now`, `next` and `later` in full, each row
 `id`, `title`, `bucket`, and
 `next_up`, `spec_id` (the spec the readiness gate judged, on a planned
-intent that has one), `lane` (`run`, `lane`, `stage`, `awaiting`, and
-`branch` and `in_flight` once the lane's branch is cut: in flight while that
+intent that has one), `lane` (`run`, `lane`, `stage`, `awaiting`, `waiting`
+when the lane waits on no agent (its full check before its push, and since
+when), and `branch` and `in_flight` once the lane's branch is cut: in flight while that
 branch exists and the intent's spec is open), `failing_checks` or
 `target_release` (a planned intent's target, `next` or `vX.Y.Z`) when they
 apply, `reserved` when another copy holds a live reservation on the record (or
 an unreadable one within its hold) as the checkout last fetched it, and
 `order`. The board adds `reserved` from disk alone after the block is read;
-the site's Status page never carries it, and it does not move the head (the
+the site's record health page never carries it, and it does not move the head (the
 build's peers check decides that). A Now row of a run started for an issue carries `kind`
 `issue`, the issue's ledger folder as `bucket`, and the issue's one-line
 summary prefixed `issue: ` as `title`, read from the issue ledger; a lane
@@ -537,8 +572,8 @@ whose pull request has merged (at its land stage, its branch's tip on the
 default branch as last fetched) or whose branch is gone leaves Now
 (iss-2610090824041378). The block is present in a repository abcd manages and
 absent elsewhere, and a record that cannot be read omits it with the reason on
-stderr. The read is `internal/core/statusblock`, the one the site's Status
-page renders too ([`22-site.md`](22-site.md#the-page-set)); the state file and
+stderr. The read is `internal/core/statusblock`, the one the site's record
+health page renders too ([`22-site.md`](22-site.md#the-page-set)); the state file and
 the peers are read through the implement loop (`loop.StatusLanes`,
 `loop.StatusPeers`), and a fault reading the peers omits the block with the
 reason on stderr, as it refuses build next.

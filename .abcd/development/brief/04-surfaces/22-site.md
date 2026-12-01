@@ -380,8 +380,9 @@ by design.
 
 Two inputs are **declared deviations** from the generic input contract, recorded
 here rather than argued away. The plugin manifest is this repository's package
-manifest; a repo without one renders without the forge links and the copyright line
-rather than failing. The reference baseline is per-repo site configuration that the
+manifest; a repo without one renders without the copyright line rather than
+failing, and takes its forge links from the origin remote's github.com address
+where it has one. The reference baseline is per-repo site configuration that the
 health block counts against, which is the same opt-in shape as the composition
 declaration itself: the record data proper stays record-format plus git plus the
 changelog, and only the health measurement consults a configured ratchet.

@@ -1,7 +1,7 @@
 ---
 name: guard
 description: "Judge a shell command against the hazard registry: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb."
-argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> | allow --once --command <line>]"
+argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
 ---
@@ -14,7 +14,9 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 
 Decide whether a shell command is safe to run, using abcd's hazard registry —
 the bundled hazard entries merged with this repo's `.abcd/guard.json`. The
-check performs **zero writes**. The hook writes the record of a branch the
+check writes no abcd state; for a line holding a merge command it fetches
+origin's default branch to read `facilitator.mode` (below), which adds objects
+to the repository and can move its remote-tracking branch. The hook writes the record of a branch the
 session creates (below), and refuses nothing for it; when it admits abcd's own
 question where the badge shows, it also writes the waiting-on mode and the
 marker saying a question is open (below), and when it judges a sub-agent's write
@@ -47,8 +49,10 @@ Then report the JSON to the user:
 - `matches` — every entry the command tripped, blockers first.
 
 Exit codes: `0` for allow and warn, `1` for a block, `2` when the guard could
-not be evaluated at all (an unparsable command line, or a `.abcd/guard.json`
-that does not load). Treat `2` as a fault to report, never as a clearance.
+not be evaluated at all (no command, or over 1 MiB on stdin; an unparsable
+command line; a `.abcd/guard.json` that does not load, or an uncommitted edit
+of it that weakens the registry; or a registry switched off with
+`"disabled": true`). Treat `2` as a fault to report, never as a clearance.
 Unparsable means an unterminated quote in **command text**, which no shell runs
 either; a quote inside a here-document **body** is document text and is not one.
 Grammar a shell does run gets a verdict instead: a trailing backslash is read as
@@ -201,11 +205,13 @@ discards the hook's stderr when it exits 0.
 
 Before it judges a shell command, the hook records the branches the command
 creates, for the away mode's reading of which branches are the session's own
-(`/abcd:mode`): `git worktree add -b|-B <b>`, `git switch -c|-C <b>`, `git
-checkout -b|-B <b>` and `git branch <b>`, each only when no branch of that name
+(`/abcd:mode`): `git worktree add -b|-B <b>`, `git switch
+-c|-C|--create|--force-create <b>`, `git checkout -b|-B <b>`, `git branch <b>`
+and `git branch -c|-C [<old>] <b>`, each only when no branch of that name
 exists yet; a bare `git worktree add <path>`, recorded as the branch git names
 after the folder, and `git worktree add <path> <branch>`; and `git branch
--m|-M <old> <new>`, which carries a record from the old name to the new. It
+-m|-M [<old>] <new>`, which carries a record from the old name (the current
+branch when only one name is given) to the new. It
 records them whether or not the person is away, under the working copy's key in
 the away store (`~/.abcd.noindex/away/<root-sha>/`), matched by whole name, in a
 list of the hundred most recent. The recorder **refuses nothing**: a store it
@@ -341,8 +347,9 @@ the prompt hook by hand, so the window holds against other accounts and stale
 state, not against this account's own agent; nothing enforces more.
 
 Anything the adapter cannot turn into a decision — an unreadable payload, a tool
-call that is neither a shell command nor a question, a registry that does not
-load, a git that does not answer — allows the command and warns loudly. A guard
+call that is neither a shell command, a question nor a file write, a registry
+that does not load or is switched off, a git that does not answer — allows the
+command and warns loudly; on a drive's stage it is denied instead. A guard
 that cannot answer never stops a session, and is never silently absent. The
 hook's first git calls run under a five-second deadline: for a shell command,
 the lookups of the checkout holding the session directory and the one holding
@@ -371,15 +378,21 @@ lines are read as commands, as the shell runs them.
 The hook judges only what the host hands it, and the plugin's hook manifest
 hands it the shell tool, the question tool and the host's file-writing tools
 (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) and nothing else. A file one of
-those tools writes is not held to the registry: it is **denied** when it lands
-in a main checkout two or more live sessions started in, with the refusal the
-record verbs give, naming the worktree store (iss-2610280051498465). The file's
-working tree is found by walking up to its `.git`, with no git subprocess, so a
-linked worktree, a checkout one session or none works in, a path in no checkout,
-and a file in a checkout's own local tier (`.abcd/.work.local/`, which git
-ignores) are written silently. A file call naming no path, a relative path with
-no absolute session directory, or a count that cannot be made, lets the write
-run and warns loudly.
+those tools writes is not held to the registry. It is **denied**, wherever it
+stands, when it is one of the stop's files or the setting naming where a stop is
+read, `~/.abcd.noindex/config.json`, or a working copy's
+`.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
+`abcd checklist` verbs write those); on a drive's stage, when it lies outside
+what the stage may write; when the guard cannot read its path to the end; and
+when it lands in a main checkout two or more live sessions started in, with the
+refusal the record verbs give, naming the worktree store (iss-2610280051498465).
+The file's working tree is found by walking up to its `.git`, with no git
+subprocess, so otherwise a linked worktree, a checkout one session or none works
+in, a path in no checkout, and the rest of a checkout's own local tier
+(`.abcd/.work.local/`, which git ignores) are written silently. A file call
+naming no path, a relative path with no absolute session directory, or a count
+that cannot be made, lets the write run and warns loudly, except on a drive's
+stage, where it is denied.
 
 A **sub-agent's write is held** until that sub-agent has read the conventions
 file at its checkout root, `AGENTS.md` or else `CLAUDE.md`, in a repository abcd
@@ -412,7 +425,8 @@ one away. A workdir is not a `cd`: the one host that has the field fails the
 call when the directory is missing, so no failed-cd hazard exists. A workdir that
 no directory could be named by is refused with the host's deny and the
 reason: a value that is not a string, holds a NUL byte, a control character or
-invalid UTF-8, or is over 4096 bytes.
+invalid UTF-8, is over 4096 bytes, or is relative when the session directory is
+not absolute.
 
 ## `approve` — answering a headless agent's permission prompts
 
@@ -816,7 +830,10 @@ answer:
 A line whose targets the guard cannot read (a variable, a glob, a name git
 resolves from its history such as `@{-1}`, a `{}` placeholder or a delete
 `xargs` hands its operands, a `git branch` name starting `refs/`, a `cd` or a
-`GIT_` variable before the delete, an option it does not know) is refused too. A
+`GIT_` variable before the delete, an option it does not know) is refused too,
+and so is a push that deletes as a side effect, with `--prune` or `--mirror`
+and not a dry run, since the line names none of the branches it deletes
+(`--mirror` is also refused outright, under history below). A
 pushed delete of a tag or another non-branch ref (`:refs/tags/v1`) is outside
 the proof and keeps its warning. The refusal names the check that failed and
 what settles it: merge the branch, close the pull request, fetch, or remove the
@@ -983,9 +1000,7 @@ when it was allowed and when it was used, and never who.
 
 The trust model is a careless agent, not a hostile one, as for the guard's
 other hazards. What it does not cover, plainly: a file tool writing into the
-store is not a shell command, so the shell guard does not see it; `git push
---prune`, which deletes as a side effect, is not judged here (`--mirror` is
-refused outright, under history below); an
+store is not a shell command, so the shell guard does not see it; an
 allow is keyed on the line, not the directory, so a relative worktree path
 allowed in one directory of the repository is honoured from another; and a
 local branch pushed to origin but not yet merged is refused like any other
@@ -1045,7 +1060,8 @@ retiering a hazard is the user's decision to make and to review.
 
 The rules loader's `SHELL` domain is generated from the registry this guard
 enforces, one rule per entry, then one rule each for the scripts the guard reads,
-the variable-built `-c` script it refuses and the delete it cannot prove safe, and
+the variable-built `-c` script it refuses, the delete it cannot prove safe and
+the recursive `rm` of tracked paths it cannot prove safe, and
 `abcd rules shell` lists them all. When a prompt is about shell work only part of it is sent: a line saying
 a guard judges each command, and the rules of the entries that only warn, since a
 warned command still runs. What it refuses, a delete it cannot prove safe included,

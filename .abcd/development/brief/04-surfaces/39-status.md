@@ -173,9 +173,12 @@ first fetched each, then by the time it carries, each by the line the prompt
 hook shows it by, `h_0123456789abcdef0123456789abcdef (claimed): merging #1012, for 30 min`
 (the full id, here an invented one; a sender
 named by a username, on a branch made before the holder id, shows as
-`@maya (verified): …`), with the time sent; then each doubtful branch; then a
-red, overdue or unknown scheduled workflow, in one line, and nothing on a recent
-green; then the reservations block `/abcd:peers`
+`@maya (verified): …`), with the time sent; then each doubtful branch; then the
+scheduled workflow's lines, each on its own line: A red verdict, a latest run
+that reached no verdict, an overdue green or an unknown state (a red and a
+doubt beside it, such as a later run that reached none, show two), and the
+line saying this fetch's ask failed when it did; nothing on a recent green;
+then the reservations block `/abcd:peers`
 lists, release holds, a live drain lane's stage and each holder's hand-backs
 from the last day included, each by the line the land fence counts it by;
 then the line that an announcement informs and grants nothing. A failed fetch

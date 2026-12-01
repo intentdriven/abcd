@@ -41,13 +41,15 @@ The exemptions carrying a rationale of their own:
   ([Pocock skills](https://github.com/mattpocock/skills)), signalling adversarial
   interrogation directly. It ships as the second leg of `/abcd:ideate`'s
   admission gauntlet, not as a sub-verb of any command: `/abcd:intent grill` is
-  **staged** (itd-27), and no `intent grill` sub-verb is registered.
+  neither registered nor staged, because itd-27's proposal of it is superseded
+  by itd-94, whose planning interview (`abcd intent interview`) is the
+  grilling.
 - `/abcd:audit`: formal verification surface, **staged** (itd-16). Reserved, not
   metaphor-mapped, dignified register.
 - `/abcd:reflect`: release-retrospective surface (itd-24). Not
   metaphor-mapped, soft register.
-- `/abcd` (bare, top-level): where-am-i status board (itd-20). The namespace root
-  refuses any positional that is not a record id, and neither `status` nor
+- `/abcd` (bare, top-level): where-am-i status board (itd-121, which supersedes
+  itd-20). The namespace root refuses any positional that is not a record id, and neither `status` nor
   `help` routes to the board: `abcd status` is a verb of its own, listing
   everyone's announcements, reservations and releases being cut
   ([`../04-surfaces/39-status.md`](../04-surfaces/39-status.md)), and
@@ -58,7 +60,7 @@ adds meaning: `agents`, `announce`, `banlist`, `build`, `checklist`, `completion
 `decide`, `docs`, `drain`, `embargo`, `explain`, `guard`, `history`, `hook`, `ideate`,
 `identity`, `implement`, `inbox`, `lab`, `land`, `landings`, `library`, `lint`,
 `memory`, `mode`, `peers`, `reading`, `report`, `reserve`, `rules`, `scribe`,
-`session`, `site`, `spec`, `status`, `statusline`, `sweep`, and `update`. They are registered here so the
+`session`, `site`, `spec`, `start`, `status`, `statusline`, `sweep`, and `update`. They are registered here so the
 exemption is on the record. `embargo` is meant in its disclosure sense, an
 advisory held private until it is closed or published, not the maritime order
 that once kept ships in port.
@@ -119,8 +121,8 @@ per-verb inventory of registered sub-verbs is the machine-checked `## Sub-verbs`
 table in each surface chapter, so neither is restated here.
 
 Sub-verbs that are **staged**, named to hold the shape: `/abcd:audit chain` and
-`/abcd:audit lifeboat` (itd-16); `/abcd:intent grill <itd-N>` (itd-27); and
-`/abcd:oracle ask <prompt>` — `oracle` is the model-access seam per adr-25, and
+`/abcd:audit lifeboat` (itd-16); and `/abcd:oracle ask <prompt>` — `oracle` is
+the model-access seam per adr-25, and
 no `oracle` verb is registered.
 
 **Brief-is-current-state discipline** (per
@@ -203,11 +205,11 @@ Two things to read the table with:
 | `promote-check mode` | **(predecessor vocabulary; superseded by the native spec store, [`../../specs/README.md`](../../specs/README.md))** The intent lint's `--promote-check <intent.md>` mode evaluates the intent as if it were already in `planned/`, firing GR002 and GL005 at planned-state severity for pre-flight checks. | spc-3 (predecessor store), task .5 |
 | `abandon-attempt mode` | **(predecessor vocabulary; superseded by the native spec store, [`../../specs/README.md`](../../specs/README.md))** The intent lint's `--abandon-attempt <itd-N>` mode (also `/abcd:intent plan --abandon-attempt <itd-N>`) clears a stale planning attempt: removes the attempt journal and sets `planning_attempt_id: null` in the PRD. Freeze fields (`frozen_at`, `frozen_content_hash`, `spec`) are preserved — the PRD itself is not un-frozen. Remediation for GR004. | spc-3 (predecessor store), task .5 |
 | `failure_mode_tag` ∈ `{hallucination, scope_drift, stale_context, under_specification_blindness, format_violation}` | Closed enum, in the later-phase Frontier Awareness intent | idea-4, a later phase |
-| `work_item.type` ∈ `{intent_promotion, spec_task, command_run}` | Coordination claim unit (a later phase) | itd-33, a later phase |
-| Claim primitives ∈ `{take, yield, escalate}` | Coordination conflict-resolution verbs (a later phase; cooperative-checkpoint semantics, no mid-flight abort) | itd-33, a later phase |
-| Escalation choice ∈ `{wait_then_swap, swap_now, sequence, keep_both}` | Human-resolved escalation outcomes (a later phase) | itd-33, a later phase |
-| `release.outcome` ∈ `{completed, abandoned}` | Audit-log outcome on claim release (a later phase) | itd-33, a later phase |
-| `claim.status` ∈ `{active, paused, released}` | Three-state claim lifecycle; `paused` interlocks with itd-29's pause/resume/rewind (a later phase) | itd-33, a later phase |
+| `work_item.type` ∈ `{intent_promotion, spec_task, command_run}` | **(predecessor vocabulary; superseded by reserving work on the shared remote, `abcd reserve`)** Coordination claim unit | itd-33, superseded by itd-2609091034175565 |
+| Claim primitives ∈ `{take, yield, escalate}` | **(predecessor vocabulary; superseded by reserving work on the shared remote, `abcd reserve`)** Coordination conflict-resolution verbs (cooperative-checkpoint semantics, no mid-flight abort) | itd-33, superseded by itd-2609091034175565 |
+| Escalation choice ∈ `{wait_then_swap, swap_now, sequence, keep_both}` | **(predecessor vocabulary; superseded by reserving work on the shared remote, `abcd reserve`)** Human-resolved escalation outcomes | itd-33, superseded by itd-2609091034175565 |
+| `release.outcome` ∈ `{completed, abandoned}` | **(predecessor vocabulary; superseded by reserving work on the shared remote, `abcd reserve`)** Audit-log outcome on claim release | itd-33, superseded by itd-2609091034175565 |
+| `claim.status` ∈ `{active, paused, released}` | **(predecessor vocabulary; superseded by reserving work on the shared remote, `abcd reserve`)** Three-state claim lifecycle; `paused` names the interlock with itd-29's pause/resume/rewind (itd-29 is superseded too) | itd-33, superseded by itd-2609091034175565 |
 | `recall` | Keyword-list field on each rules.json domain — natural-language phrases matched word-boundary against user prompts to trigger rule injection. | spc-14 (predecessor store) + `spc-14-modular-rules-loader-prompt-router-hook.1` |
 | `domain` | Uppercase grouping key in rules.json (e.g. `COMMITTING`, `DOCUMENTATION`). Domains carry state (`active` / `dormant`), recall keywords, and rules. | spc-14 (predecessor store) + `spc-14-modular-rules-loader-prompt-router-hook.1` |
 | `dormant` | rules.json domain state value (opposite of `active`). Recall-match injection is skipped for dormant domains; star-command `*<DOMAIN>` still activates them. | spc-14 (predecessor store) + `spc-14-modular-rules-loader-prompt-router-hook.1` |

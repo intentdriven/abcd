@@ -203,7 +203,9 @@ button (or the merge queue if the repository uses one).
 release day with a trap in it. The release workflow works out which commit the
 reviewers actually read by walking back from the merge, so another PR landing in
 the gap makes it read the wrong commit, and the receipts you just recorded no
-longer match. The window is a minute or two. The release reservation you took
+longer match. The window lasts until the `tag` job runs, which waits for
+`verify` (and, in abcd's own workflow, the macOS suite's `macos-gate`) to pass.
+The release reservation you took
 before step 1 holds every other session's land step until the tag exists, and
 withdrew every merge armed or queued before it. Right before you merge the
 release PR, run the preview once more (`"${CLAUDE_PLUGIN_ROOT}/abcd" launch
@@ -229,10 +231,12 @@ scaffold-parity test fails any edit that drops the `environment:` binding from
 abcd's own job. A managed repository's release workflow binds no environment
 until it adds one, so a reviewer alone pauses nothing there.
 
-**With no reviewer**, the run goes straight on from `verify` to publishing.
+**With no reviewer**, the run goes on to publishing once `verify` (and, in
+abcd's own workflow, `macos-gate`) has passed and `tag` has tagged the commit.
 There is nothing to approve, and the next thing to do is step 7.
 
-**With a reviewer**, the release pauses a minute or two after the merge. **It
+**With a reviewer**, the release pauses when it reaches the `release` job,
+once the jobs before it have passed. **It
 will not continue until you approve it**, and nothing tells you unless you look.
 
 Where to look, easiest first:
@@ -250,8 +254,9 @@ Click it, tick the **release** environment, optionally leave a comment, and clic
 do, described above.
 
 **If the banner does not appear**, the run has not reached that job yet. The
-checks before it (`verify`) take a few minutes: they build, test and lint the
-tagged commit. Wait for `verify` to go green.
+jobs before it build, test and lint the commit the tag will name (`verify`,
+and in abcd's own workflow the four macOS suite shards `macos-gate` collects),
+then `tag` tags it. Wait for each job before `release` to go green.
 
 **The install window.** From the moment the release PR merges, the catalog on
 `main` names this release's archive, and the archive is downloadable only once
@@ -631,8 +636,10 @@ this list, so relay it as what the write will change.
 The emit render ends with the **receipts protocol**, a numbered checklist the
 binary composes from the committed `release.yml`: commit the roll, run each
 semantic gate the release job requires against that commit, key every receipt
-to its full sha, commit the receipts on top so the branch is exactly two
-commits, then run `launch receipts`. `--json` carries it as `receipts_protocol`
+to its full sha, commit the receipts on top of the roll, disposition every
+finding a receipt records as fixed, invalid or deferred and commit one open
+issue record per deferred finding after the receipts, then run
+`launch receipts`. `--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.
 
@@ -804,7 +811,9 @@ harness instead. A
 `--route` naming an agent this invocation does not dispatch, a tier outside the
 set, a connection this machine has not configured, or a routing table that
 cannot be read exits 2 before anything is written. With no table accepted and no
-`--route`, the step asks for `host-decides` and nothing is printed.
+`--route`, the step asks for `host-decides` on the harness and no stderr
+fallback line is printed; a ready emit's `routing:` line and the ingest's
+`route:` line still report `host-decides` via `harness`.
 
 **A step routed to a provider has already run.** When the person has pointed
 `oracle.roles.release-changelog-composer` at a provider in
@@ -961,8 +970,9 @@ differs for each:
 - **MISSING** — a shipped record no line cites; the release record would lie by
   omission.
 - **INVENTED** — a cited id that is not in this cut at all.
-- **INTERNAL** — a cited id that *is* in the cut but declares `impact: internal`;
-  those records earn no changelog line.
+- **INVENTED (declared `impact: internal`)**: A cited id that *is* in the cut
+  but declares `impact: internal` (reason `changelog-internal`); those records
+  earn no changelog line.
 
 The release page is held to the same rule: every intent marked
 `in_press_release` is told in a headline or listed, once, and nothing else is
@@ -991,7 +1001,9 @@ On success it writes, in this order, only after every check has passed:
    the cut.
 2. **the page** — the new `RELEASE.md`, whose heading `# Release X.Y.Z
    (YYYY-MM-DD)` names the release it describes.
-3. **the changelog** — the dated section, spliced directly beneath
+3. **the digest**: In a repository whose `.abcd/config.json` declares
+   `release.digest`, the cut's release appended to that JSON file.
+4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
    written last, so the file the tagging workflow reads lands only after the page
@@ -1000,8 +1012,9 @@ On success it writes, in this order, only after every check has passed:
 If a later write fails, the earlier ones are rolled back, and the report says so
 — or says `THE ROLLBACK FAILED — recover by hand` and names each file. On the
 **first** cut no `RELEASE.md` exists, so nothing is archived and a rollback
-removes the new page. A cut that ships **fixes alone** writes the changelog
-section only: `RELEASE.md` and the archive stay as they are, and the report says
+removes the new page. A cut that ships **fixes alone** writes no release page:
+`RELEASE.md` and the archive stay as they are, while the changelog section, a
+declared digest and any moved target are still written, and the report says
 `No release page written: no user-facing intent shipped in this cut; RELEASE.md
 stays on <version>`.
 

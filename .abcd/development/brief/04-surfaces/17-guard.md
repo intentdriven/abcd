@@ -14,9 +14,10 @@ Two things use it. A person or a script asks it about one command line. A
 compatible agent harness asks it about every command the agent is about to run,
 through a pre-tool-use hook. For a command run in the directory it is asked
 from, both get the same answer from the same registry, so what a person is
-taught and what an agent is stopped by cannot drift apart. The one place they
-part is a host's per-call working directory, described under "Where the command
-runs".
+taught and what an agent is stopped by cannot drift apart. The places they
+part are a host's per-call working directory ("Where the command runs"), a
+repository guard file that will not load ("Fail-open-loud") and a person's
+one-shot allow, which only the hook uses ("A delete it cannot prove safe").
 
 ## Sub-verbs
 
@@ -76,7 +77,11 @@ prints nothing on stdout, where the host reads a decision. A guard that cannot a
 nothing left to check against, a registry switched off, a git that does not
 answer within the hook's git deadline — exits 1 on the hook and
 lets the command run, and exits 2 on the check so that a script never reads
-silence as clearance. A command line the guard cannot split is the exception on
+silence as clearance. On a drive's walled stage the hook fails closed instead:
+A call it cannot judge is refused with the host's deny (`unchecked on a drive's
+stage`), and a line the approver's reading finds starting a further agent or
+reaching the login its run was given is refused (`stage-further-agent`,
+`stage-walled-login`). A command line the guard cannot split is the exception on
 the hook: it is blocked (`command-unparsable`), not let through, because a line
 the guard misreads may be one bash runs, and a pass would carry every hazard in
 it past the guard. On the check it exits 2, like the rest.
@@ -103,7 +108,9 @@ line tripped, the one that fired included, so a command hazardous in two ways
 reports both rather than only the first; the rendered form says the same thing
 on an `also matched:` line. In either output form the hook answers the host
 by its exit code, its message on stderr, and on stdout only the host's deny
-above or the question's context object below.
+above, the question's context object below, or the note that a person's
+one-shot allow let a delete it could not prove through ("A delete it cannot
+prove safe").
 
 ## Steered first, corrected at the command
 
@@ -138,8 +145,9 @@ RS004 before the push, in a repository that also sets
 `outbound.declare_mentions`, iss-2610261152125261), and the merge rule below
 (all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, and the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
-(iss-2610161612200864), are listed by two of the three rules the generator adds after the
-entries', the third being the delete it cannot prove safe; the last two are written beside the code that reads them and the first with the generator. The registry listed is the one the guard
+(iss-2610161612200864), are listed by two of the four rules the generator adds after the
+entries', the other two being the delete it cannot prove safe and the recursive `rm` of
+tracked paths it cannot prove safe (`rm-tracked-unproven`); the last three are written beside the code that reads them and the first with the generator. The registry listed is the one the guard
 enforces in the repository: an entry the repository adds in its
 `.abcd/guard.json` is rendered by the same generator as the bundled ones, its
 rule marked `(repo)` after its entry id, and a guard file the guard refuses is
@@ -391,7 +399,11 @@ question the gate would have shown. The hook refuses and never
 rewrites: the host lets a pre-tool hook replace a tool's input, and a rewritten
 question would put words in the agent's mouth that neither it nor the person
 chose. A questions field the check cannot read is not a decision: the question
-runs and the hook says so on exit 1. A payload whose outer JSON does not decode
+runs and the hook says so on exit 1. One exception is refused instead: An object
+of the input that carries a key twice, or a key the check reads under another
+case, is denied with the host's deny naming the key and saying to drop it, since
+the check would judge one value while the host could show the other; the
+question check exits 2 on it. A payload whose outer JSON does not decode
 is the same case: the hook reads its `tool_name` on its own, member by member,
 and a question tool fails open in the question's wording; a payload whose tool
 cannot be read fails open naming no tool. Neither echoes the decoder's text,
@@ -456,14 +468,16 @@ the verdict, its writes (the marker, the mode set from a chip, the rows note)
 all after the decision. The question check calls the
 same two and writes nothing: no marker, no mode, no branch record, no log, so
 the status line never names a person for a question that was never asked. It
-reads the host question tool's input, `{"questions": [...]}`, decoded as the
+reads the draft from the file its one argument names, or from stdin when the
+argument is `-` or absent, and takes it as the host question tool's input, `{"questions": [...]}`, decoded as the
 hook decodes it, or, when its flag for the structured form is given, abcd's structured question type
 (`question.Ask`), decoded strictly, its structural findings reported under the
 rule `structure`, and composed through `Ask.Fields` into the host's input, so
 the material comes first, the `Now:` and `Change later:` lines next, the
 question last and the decide-later option last; a line the draft does not
 carry is named by the limits check, never invented. Its JSON
-(`abcd/question-check/v1`) carries the binary's `version`; the outcome, what the
+(`_type` `abcd/question-check/v1`) carries the binary's `version`; `form`, `host`
+or `ask`; `abcds`, whether a header is in abcd's grammar; `hook`, the outcome, what the
 hook would do with the draft in this checkout now (`admit`,
 `admit-with-rows-note`, `refuse`, `refuse-away`, `admit-unchecked` for a
 question that is not abcd's, `unchecked` for an admission on the loud status
@@ -541,11 +555,13 @@ spc-2610180914469489 step 3). The stacked drain branches of 2026-10-17 were cut
 with a plain `git worktree add` and left no upstream, no entry in the
 coordinating copy's reflog, no run state and no record id, so nothing else could
 tell they were the session's. Before the guard judges the command, the hook
-reads it for `git worktree add -b|-B <b>`, `git switch -c|-C <b>`, `git checkout
--b|-B <b>` and `git branch <b>` (each recorded only when no branch of that name
-exists yet), a bare `git worktree add <path>` (the branch git names after the
-folder) and `git worktree add <path> <branch>`, and `git branch -m|-M <old>
-<new>`, which carries a record from the old name to the new. Branch names match
+reads it for `git worktree add -b|-B <b>`, `git switch
+-c|-C|--create|--force-create <b>`, `git checkout -b|-B <b>`, `git branch <b>`
+and `git branch -c|-C [<old>] <b>` (each recorded only when no branch of that
+name exists yet), a bare `git worktree add <path>` (the branch git names after
+the folder) and `git worktree add <path> <branch>`, and `git branch -m|-M
+[<old>] <new>`, which carries a record from the old name (the current branch
+when only one name is given) to the new. Branch names match
 as whole names, so `feat/x` never stands for `feat/x2`. A word a substitution
 or a variable prints is read as no branch.
 
@@ -680,7 +696,12 @@ call through. A guard killed by a signal (an exit above 128, which a resource
 limit or the host's timeout leaves) is not one that failed to start: it was
 judging the call and did not finish, so the shim holds it, exit 2 with its
 `FAILED TO RUN` line, rather than let a command run that the guard may have
-been about to refuse. One state is the exception, and it blocks on purpose: while
+been about to refuse. Where the person opts into dogfooding, a dogfood build's
+exit 1 is judged again by the installed release, whose deny stands, and a
+dogfood build that fails to run hands the call to the installed release
+("The dogfood store" in
+[`../05-internals/03-configuration.md`](../05-internals/03-configuration.md)).
+One state is the exception, and it blocks on purpose: while
 anything stands at `~/.abcd`, the name abcd's folder had before
 `~/.abcd.noindex`, the hook exits 2, the host's blocking status, on every call
 the matcher hands it, with the stop's line on stderr. The reason is that abcd
@@ -738,7 +759,11 @@ reach. The manifest's pre-tool-use matcher hands the hook the shell tool, the
 question tool and the host's file-writing tools (`Write`, `Edit`, `MultiEdit`,
 `NotebookEdit`) and nothing else. A sub-agent's write is held until it has read
 the conventions ("The hold on a sub-agent's writes"); past that, a file those
-tools write is judged only by where it lands: in a main checkout two or more live sessions started in, outside
+tools write is judged by what it is and where it lands: The stop's files and
+the setting naming where a stop is read, `~/.abcd.noindex/config.json`, and a
+working copy's checklist and its last good copy are denied wherever they stand;
+on a drive's walled stage, a file outside what the stage may write is denied;
+a file whose path the guard cannot read to its end is denied; in a main checkout two or more live sessions started in, outside
 that checkout's own local tier (`.abcd/.work.local/`, which git ignores), it is
 denied with the record verbs' refusal (`occupancy.CheckPath`, which walks up to
 the file's `.git` with no git subprocess; iss-2610280051498465), and anywhere
@@ -776,9 +801,12 @@ PATCH of a ref with `force` set to anything but `false`, `0`, `null` or nothing,
 the line does not fix or reads from the file gh's input option names, or
 a GraphQL `updateRef` with `force`, in the query or in a field beside it. Each asks for a new commit instead. A rebase
 or an amend stays allowed: a line cannot show whether its commits were pushed,
-and the force push a pushed one would need is refused. Each git entry here sets
-`subcommand_named`, so a word that is only a substitution (`git "$@"`) is not read
-as its subcommand and falls to the warning such a word already carries.
+and the force push a pushed one would need is refused. Each git entry here but
+the two for a push's force flags and its `+` refspec (`git-push-force`,
+`git-push-force-refspec`) sets `subcommand_named`, so a word that is only a
+substitution (`git "$@"`) is not read as its subcommand and falls to the warning
+such a word already carries; those two read such a word as every subcommand,
+since they also ask for the flag or the refspec.
 
 Two pre-passes bring other spellings to those entries, as the alias pre-pass
 does. A `git-<sub>` program in command position, at any path, is also read as
@@ -789,8 +817,10 @@ and the reflog expiries.
 The hazard entries are bundled in the binary and merged with a repo's
 `.abcd/guard.json`. That file is dedicated rather than a rules-loader domain, so
 a rules kill switch can never silently disable a safety guard, and it must
-declare `schema_version: 1` or the guard refuses to run at all rather than
-running on a registry it cannot trust.
+declare `schema_version: 1`, or it is refused as a file that will not load: The
+hook drops the repository's overrides and keeps checking against the bundled
+hazards, saying so on every command, and the check exits 2 rather than answer
+from a registry it cannot trust.
 
 There is no flag, environment variable, or prompt that disarms the guard for a
 session. The file is the only route, so switching the guard off lands in a diff
@@ -1168,10 +1198,13 @@ nothing else a line trips, and the check and the headless approver never use
 it. The guard refuses the allow when an agent runs it, under any program name
 (as `abcd-guard-allow-any-program` where the program is not named abcd), and
 refuses a shell write into its store. As with every hazard here, the trust model is a careless agent,
-not a hostile one: a file tool writing into the store is not a shell command
-and goes unseen, a push that deletes as a side effect (pruning, mirroring) is
-not judged, and an allow is keyed on the line, not on the directory it runs in.
-A pushed delete of a tag is outside the proof and keeps its warning.
+not a hostile one: A file tool writing into the store is not a shell command
+and goes unseen, and an allow is keyed on the line, not on the directory it runs
+in. A push that deletes as a side effect, with `--prune` or `--mirror` and not a
+dry run, is refused as a delete the guard cannot prove, since the line names
+none of the branches it deletes (`--mirror` is also a blocker of its own, under
+"Turning it off is a diff"). A pushed delete of a tag is outside the proof and
+keeps its warning.
 
 ## What an allow means
 

@@ -424,7 +424,8 @@ The **harvest** assembles the lab's harvest in the lifeboat's section shape —
 intention, method, what worked, what is open, candidates, coverage — from the
 INTENTION, the findings log and the probe records. Every finding cites its
 probe records by path; every product finding is listed as a capture candidate
-with the capture line that files it, found during the lab, and flagged where no
+with the capture line that files it, found during the lab, which runs once the
+remedy every new issue carries is added to it (`--remedy`), and flagged where no
 refutation was attempted; procedure findings are listed as amendment candidates.
 Coverage grades each section grounded, partial or blank, the lifeboat's
 vocabulary. The harvest files nothing, and claims no cost the lab did not
@@ -479,7 +480,9 @@ the sweep refuse with the artefact rendered and the finding recorded, while the
 harvest's citation check writes nothing and sets no halt, and a halted lab
 refusing a probe writes nothing and names the standing finding; `2` the request
 was refused — no checkout, an unknown or malformed lab id, a bad probe name,
-question or pin — with nothing written. The
+question or pin — with nothing written; `3` a matrix launch refused because
+another launch of its run holds the run's launch lock, naming who holds it,
+with nothing launched. The
 JSON output carries each result whole, and a refusal is the `{"abcd":"error",…}`
 envelope on stdout. Every path is written in tilde form.
 
