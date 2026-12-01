@@ -1876,7 +1876,8 @@ call finishing that call first. The bound is a time, not a limit on what the run
 The first limit a run meets leaves its evidence under the same logs. One drive
 holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or
 holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
-stop: the agent in a call finishes that call, the lane's reservation is released, the
+stop: the agent in a call finishes that call, the lane's reservation is released (or,
+where the stop cannot be applied, kept until its lease lapses), the
 lane stays on its branch, and the last lines name the run, the lane and the command
 that resumes it. A second kills the running agent's process group and exits at once
 (exit 130), naming when the reservation lapses. Without --drive a drain is one move,

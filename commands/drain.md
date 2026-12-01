@@ -478,7 +478,10 @@ The first interrupt, hang-up or termination is a stop: the agent in a call finis
 that call, the lane's uncommitted work is saved aside, its reservation is released, the
 lane stays on its branch, and the last lines name the run, the lane and
 `abcd drain --drive`, which takes the run over and resumes it, because that terminal's
-person is the one who stopped it.
+person is the one who stopped it. Where the stop cannot be applied to a run, such as one
+whose file states another version and that the drive could not claim, the drive writes no
+mark and releases nothing: the run keeps its reservation until its lease lapses, and the
+last lines say when.
 A second signal kills the running agent's process group and exits at once, naming
 when the reservation lapses.
 

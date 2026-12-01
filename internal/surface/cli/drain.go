@@ -144,7 +144,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"The first limit a run meets leaves its evidence under the same logs. One drive\n" +
 			"holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or\n" +
 			"holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a\n" +
-			"stop: the agent in a call finishes that call, the lane's reservation is released, the\n" +
+			"stop: the agent in a call finishes that call, the lane's reservation is released (or,\n" +
+			"where the stop cannot be applied, kept until its lease lapses), the\n" +
 			"lane stays on its branch, and the last lines name the run, the lane and the command\n" +
 			"that resumes it. A second kills the running agent's process group and exits at once\n" +
 			"(exit 130), naming when the reservation lapses. Without --drive a drain is one move,\n" +
