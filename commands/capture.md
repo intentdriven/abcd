@@ -232,9 +232,10 @@ nothing backfills it.
 The `record_provenance` record-lint rule reports a record carrying the pair in a
 shape no write path produces: a value outside its set, one key without the
 other, `extracted-from-record` with no `related_issues` back-edge, a reading
-pointer that resolves to no reading record, or a reading pointer whose item the
-`related_issues` back-edge does not name — the two are one join written
-twice, and the rule reads it from both ends. A hand edit that types a legal value
+pointer that resolves to no reading record, a reading pointer whose item the
+`related_issues` back-edge does not name, or a reading pointer naming an item
+whose own `related_intents` names some other record — the two are one join
+written twice, and the rule reads it from both ends. A hand edit that types a legal value
 in a legal combination is byte-identical to a command's write, so the rule
 catches implausible hand edits, not all of them.
 
