@@ -4,6 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,69 @@ func TestASecondViewDoesNotMatchAgain(t *testing.T) {
 		if *n != 1 {
 			t.Fatalf("after view %d the match ran %d time(s); want once", i+1, *n)
 		}
+	}
+}
+
+// TestAViewOfHoldsKeepsNoGeneratedSet: ViewHolds reads the reservations as
+// View does but not the generated files, so it neither lists nor matches the
+// tree and keeps no set in the checkout it reads (iss-2612011054490270); its
+// snapshot says the files went unread, never a set with nothing in it.
+func TestAViewOfHoldsKeepsNoGeneratedSet(t *testing.T) {
+	p := generatedWorld(t)
+	if _, err := p.reserve("iss-1", "a.gen", "c.txt"); err != nil {
+		t.Fatal(err)
+	}
+	dropKeptGenerated(t, p.dir)
+	n := countMatches(t)
+	log := traced(t)
+	holds, err := ViewHolds(p.dir, p.w.clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *n != 0 {
+		t.Fatalf("the view of holds matched %d time(s); want none", *n)
+	}
+	// The generated read names origin's default branch by its tree, to
+	// resolve it and then to list it; the derived release lists only the
+	// record folders, by the ref.
+	tree := strings.TrimSpace(p.git("rev-parse", "refs/remotes/origin/main^{tree}"))
+	readsTree := func(l *gitLog) []string {
+		for _, cmd := range l.cmds {
+			for _, arg := range cmd {
+				if arg == tree || strings.HasSuffix(arg, "^{tree}") {
+					return cmd
+				}
+			}
+		}
+		return nil
+	}
+	if cmd := readsTree(log); cmd != nil {
+		t.Fatalf("the view of holds read the default branch's tree for the generated files: %q", cmd)
+	}
+	if _, err := os.Lstat(keptPath(p.dir)); !os.IsNotExist(err) {
+		t.Fatalf("the view of holds kept a generated set (%v); want nothing written", err)
+	}
+	if holds.Generated.Is("a.gen") || holds.GeneratedUnread == "" {
+		t.Fatalf("generated a.gen %v, unread %q; want none read, and the read said to be missing",
+			holds.Generated.Is("a.gen"), holds.GeneratedUnread)
+	}
+	// View, on the same checkout, reads that tree and keeps the set, so the
+	// checks above are shown to see the read they find absent.
+	log = traced(t)
+	full, err := View(p.dir, p.w.clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if readsTree(log) == nil || *n != 1 {
+		t.Fatalf("View read the default branch's tree %v and matched %d time(s); want both, or the checks above prove nothing",
+			readsTree(log) != nil, *n)
+	}
+	if _, err := os.Lstat(keptPath(p.dir)); err != nil {
+		t.Fatalf("View kept no generated set (%v); want one, or the check above proves nothing", err)
+	}
+	if !reflect.DeepEqual(holds.Reservations, full.Reservations) || !holds.FetchedAt.Equal(full.FetchedAt) {
+		t.Fatalf("the view of holds read %+v as of %s; View read %+v as of %s",
+			holds.Reservations, holds.FetchedAt, full.Reservations, full.FetchedAt)
 	}
 }
 

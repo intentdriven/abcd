@@ -36,6 +36,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -130,6 +131,20 @@ func loopFakeHarness(mode string) int {
 	}
 	if mode == "noshape" {
 		_ = os.WriteFile(field("Receipt: "), []byte("not a receipt\n"), 0o600)
+	}
+	if mode == "leaveopen" {
+		// A child in a session of its own, so out of this launch's process
+		// group, holding this launch's stdout after it exits; its pid is logged
+		// so the test can end it. The launch then answers as asked.
+		child := exec.Command("/bin/sleep", "30")
+		child.Stdout = os.Stdout
+		child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if child.Start() == nil {
+			if dir := os.Getenv(loopFakeLogEnv); dir != "" {
+				_ = os.WriteFile(filepath.Join(dir, name+".left.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+			}
+		}
+		mode = "ok"
 	}
 	if mode == "ratelimit" {
 		// The claude CLI cut off by a rate limit mid-work: an edit left

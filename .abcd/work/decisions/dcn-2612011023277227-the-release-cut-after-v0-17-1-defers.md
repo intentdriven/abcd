@@ -1,0 +1,6 @@
+---
+id: dcn-2612011023277227
+slug: the-release-cut-after-v0-17-1-defers
+date: 2026-12-01
+---
+2026-12-01 — The release cut after v0.17.1 defers three major findings out loud through abcd capture defer, each carrying deferred_after v0.17.1, its reason and a dated Deferral section on the record: iss-2611281623098395 (steps 1 to 3 shipped; the drive's in-process intent close and issue resolve and the audit ledger's resolve and wontfix on a verdict ingest remain ungated), iss-2611251828531764 (steps 1 and 2 of spc-2611252115253843 shipped; the sub-agent block, which needs itd-2611251725190796, and the refusal at a landing and a run's end remain), and iss-2611301120141268 (its first step is this release itself, and the test it names has not run: it needs the released hook or the person's own dogfood-roots opt-in). Grounds: the person's standing instruction of 2026-11-28 to cut a release at 2026-12-02 01:00 GMT, and the cut procedure, which fixes each major record or defers it out loud; none of the three remainders can be built and reviewed well before the cut, and each is named on its record. The deferral lapses at the next anchor tag, when the findings check judges each again. Reverse by removing the two fields and the Deferral section from a record, which makes the next cut refuse until it is fixed or deferred again.

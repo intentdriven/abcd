@@ -23,3 +23,5 @@ A premise contradiction (severity minor) found by the cross-document consistency
 06-framing is the chapter itself: 'The macro-why home: the frame the project reasons inside', opening with a construal. 03-out-of-scope lists '`itd-143` — The brief gains a framing chapter under 01-product/', with the matching brief-lifeboat mapping row, on the drafts/ bench of uncommitted later work. The chapter cannot both be in the brief and be the deliverable of an intent that has not entered work.
 
 Evidence: `.abcd/work/reviews/2026-10-26-consistency/00-summary.md`, finding 132.
+
+Carried over from iss-2610262031376538 when it was closed as a duplicate: itd-143's own scope (drafts/itd-143-the-brief-gains-a-framing-chapter-under.md:47) still says the new section's position and filename are fixed at the planning interview, while the product chapter's index (01-product/README.md:29) already lists 06-framing.md as the macro-why home. The ruling above settles this end too. The consistency pass of 2026-10-26 filed it as finding 155 (cfk-d732acde039dc375). iss-2610262034068157, closed earlier as a duplicate of iss-2610262031376538, rests on this record now.
