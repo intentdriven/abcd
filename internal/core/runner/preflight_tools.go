@@ -1,16 +1,23 @@
 package runner
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/tools"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -19,16 +26,16 @@ import (
 // programs they start: make, which the load gate starts; go, for the module
 // check and the build; git; sh and bash, for make's recipes and the scripts;
 // and what those scripts start by name, the secret scanner and the tools to
-// fetch and verify it among them. A program a repository's own Makefile or
-// scripts start beyond these is held only by the listing of the directories on
-// PATH (snapshotTools).
+// fetch and verify it among them. A program started by name beyond these, by a
+// repository's own Makefile or by the preflight's tests, is held only by the
+// listing of the directories on PATH (snapshotTools).
 var PreflightPrograms = []string{
 	"make", "go", "git", "sh", "bash", "env",
 	"awk", "sed", "grep", "find", "sort", "tr", "cut", "head", "tail", "wc",
 	"diff", "cmp", "comm", "paste", "cat", "cp", "mv", "rm", "ln", "mkdir",
 	"mktemp", "touch", "chmod", "ls", "date", "id", "uname", "basename",
 	"dirname", "readlink", "tar", "curl", "shasum", "sha256sum", "gitleaks",
-	"python3",
+	"python3", "locale",
 }
 
 // toolsShownNames bounds how many entries a ToolChangedError names.
@@ -38,18 +45,26 @@ const toolsShownNames = 5
 // a drive that starts again.
 const toolsRemedy = "; check that change, and if it is one you meant, start the drive again, which takes a new reading"
 
-// ToolSnapshot is what the programs a preflight starts by name, and every
-// directory on its PATH, were at a moment, read without writing anything
-// (snapshotTools). Check compares the same reading taken again.
+// toolsScheme names how a reading is laid out for its digest; a reading of
+// other programs, or laid out otherwise, is not compared by digest.
+const toolsScheme = "preflight-tools-1"
+
+// ToolSnapshot is what the programs a preflight starts by name, every
+// directory on its PATH, and the bin and tool directories of the Go root it
+// selects, were at a moment, read without writing anything (snapshotTools).
+// Check compares the same reading taken again.
 type ToolSnapshot struct {
 	path     string
 	programs []toolState
 	dirs     []string
+	goDirs   []string
+	goFiles  []toolState
 	listings map[string]dirListing
+	own      []string
 }
 
-// toolState is one program as PATH found it: found is false when no directory
-// on PATH holds it.
+// toolState is one program as PATH found it, or one file of the Go root:
+// found is false when no directory on PATH holds the program.
 type toolState struct {
 	name     string
 	found    bool
@@ -69,16 +84,16 @@ type dirListing struct {
 	failed string
 }
 
-// ToolChangedError is a program the preflight starts by name, or a directory
-// on its PATH, that is not as it was when the drive began: the preflight is not
-// run.
+// ToolChangedError is a program the preflight starts by name, a directory on
+// its PATH, or a file of the Go root it selects, that is not as it was when the
+// drive began: the preflight is not run.
 type ToolChangedError struct {
 	// Program is the program the change bears on: the one named, or the first
 	// whose search passes the directory; "" when the change bears on none of
 	// PreflightPrograms by name.
 	Program string
-	// Dir is the directory on PATH where the change stands, "" when PATH
-	// itself changed.
+	// Dir is the directory where the change stands, "" when PATH itself
+	// changed.
 	Dir string
 	// What says what changed, in plain words, its paths shown safe.
 	What string
@@ -99,21 +114,26 @@ func shownPath(p string) string { return termsafe.Sanitize(fsutil.RedactHome(p))
 // names in every absolute directory on it, and each of names as a program
 // started with env finds it: the first such directory holding a regular file
 // of that name with an execute bit, whose path, the file its links lead to, its
-// size, mode and sha256 are recorded. A relative entry is passed over and
-// listed by nothing; PATH itself is held by the order it searches its entries
-// in (searchOrder), so a change to that order shows.
+// size, mode and sha256 are recorded. Each of goDirs is read the same way: its
+// names, and each regular file in it by content. A path in own, the drive's
+// own binary and the names its moves write beside it, is read neither by name
+// nor by content, so a move does not count as a change. A relative entry on
+// PATH is passed over and listed by nothing; PATH itself is held by the order
+// it searches its entries in (searchOrder), so a change to that order shows.
 // Nothing is written, moved or changed.
-func snapshotTools(env []string, names []string) ToolSnapshot {
-	s := ToolSnapshot{path: lastEnvValue(env, "PATH"), listings: map[string]dirListing{}}
+func snapshotTools(env []string, names []string, own, goDirs []string) ToolSnapshot {
+	s := ToolSnapshot{path: lastEnvValue(env, "PATH"), listings: map[string]dirListing{}, own: cleanPaths(own), goDirs: slices.Clone(goDirs)}
 	s.dirs = absoluteDirs(s.path)
-	for _, dir := range s.dirs {
-		s.listings[dir] = listDir(dir)
+	for _, dir := range append(slices.Clone(s.dirs), s.goDirs...) {
+		if _, ok := s.listings[dir]; !ok {
+			s.listings[dir] = listDir(dir, s.own)
+		}
 	}
 	for _, name := range names {
 		st := toolState{name: name}
 		for _, dir := range s.dirs {
 			candidate := filepath.Join(dir, name)
-			if fi, err := os.Stat(candidate); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+			if fi, err := os.Stat(candidate); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 && !slices.Contains(s.own, candidate) {
 				st.found, st.path = true, candidate
 				st.resolved, st.size, st.mode, st.sum = fileState(candidate, fi)
 				break
@@ -122,21 +142,32 @@ func snapshotTools(env []string, names []string) ToolSnapshot {
 		}
 		s.programs = append(s.programs, st)
 	}
+	for _, dir := range s.goDirs {
+		for _, name := range s.listings[dir].names {
+			path := filepath.Join(dir, name)
+			if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
+				st := toolState{name: name, found: true, path: path}
+				st.resolved, st.size, st.mode, st.sum = fileState(path, fi)
+				s.goFiles = append(s.goFiles, st)
+			}
+		}
+	}
 	return s
 }
 
 // Check takes the reading again on the PATH env carries and compares it with
-// s, returning a ToolChangedError for the first difference: PATH not the one s
-// read; any directory on it holding a name it did not, or lacking one it held,
-// or no longer listable; then each program found at another path or none, or
-// its file of another size, mode or content. Directories are judged first, so
-// a file placed ahead of a program is named where it was placed.
+// s, returning a ToolChangedError for the first difference: PATH searching
+// other entries, or in another order; any directory on it, or of the Go root,
+// holding a name it did not, or lacking one it held, or no longer listable;
+// then each program found at another path or none, or its file, or a file of
+// the Go root, of another size, mode or content. Directories are judged first,
+// so a file placed ahead of a program is named where it was placed.
 func (s ToolSnapshot) Check(env []string) error {
 	names := make([]string, 0, len(s.programs))
 	for _, p := range s.programs {
 		names = append(names, p.name)
 	}
-	now := snapshotTools(env, names)
+	now := snapshotTools(env, names, s.own, s.goDirs)
 	if !slices.Equal(searchOrder(now.path), searchOrder(s.path)) {
 		return &ToolChangedError{What: "the PATH it is given does not search the directories the drive began with, in the same order"}
 	}
@@ -152,27 +183,48 @@ func (s ToolSnapshot) Check(env []string) error {
 		}
 		return &ToolChangedError{Program: program, Dir: dir, What: what}
 	}
-	for i, was := range s.programs {
-		is := now.programs[i]
-		switch {
-		case !was.found && is.found:
-			return &ToolChangedError{Program: was.name, Dir: filepath.Dir(is.path),
-				What: "PATH finds " + was.name + " at " + shownPath(is.path) + ", where it found none as the drive began"}
-		case was.found && !is.found:
-			return &ToolChangedError{Program: was.name, Dir: filepath.Dir(was.path),
-				What: "PATH no longer finds the " + was.name + " it found at " + shownPath(was.path) + " as the drive began"}
-		case !was.found:
-			continue
-		case is.path != was.path:
-			return &ToolChangedError{Program: was.name, Dir: filepath.Dir(is.path),
-				What: "PATH finds " + was.name + " at " + shownPath(is.path) + ", not at " + shownPath(was.path) + " as the drive began"}
-		case is.resolved != was.resolved:
-			return &ToolChangedError{Program: was.name, Dir: filepath.Dir(was.path),
-				What: "the " + was.name + " at " + shownPath(was.path) + " leads to another file than it did as the drive began"}
-		case is.size != was.size || is.mode != was.mode || is.sum != was.sum:
-			return &ToolChangedError{Program: was.name, Dir: filepath.Dir(was.path),
-				What: "the " + was.name + " at " + shownPath(was.path) + " is not the file it was as the drive began (its size, mode or content changed)"}
+	for _, dir := range s.goDirs {
+		if what := listingChange(s.listings[dir], now.listings[dir]); what != "" {
+			return &ToolChangedError{Dir: dir, What: shownPath(dir) + ", a directory of the Go toolchain the preflight selects, " + what + " since the drive began"}
 		}
+	}
+	for i, was := range s.programs {
+		if err := fileChange(was, now.programs[i], "the "+was.name); err != nil {
+			return err
+		}
+	}
+	for i, was := range s.goFiles {
+		if i >= len(now.goFiles) {
+			break
+		}
+		if err := fileChange(was, now.goFiles[i], "the Go toolchain's "+was.name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fileChange is how is differs from was, one program or file read twice, as a
+// ToolChangedError naming it as label, nil when it does not.
+func fileChange(was, is toolState, label string) error {
+	switch {
+	case !was.found && is.found:
+		return &ToolChangedError{Program: was.name, Dir: filepath.Dir(is.path),
+			What: "PATH finds " + was.name + " at " + shownPath(is.path) + ", where it found none as the drive began"}
+	case was.found && !is.found:
+		return &ToolChangedError{Program: was.name, Dir: filepath.Dir(was.path),
+			What: "PATH no longer finds the " + was.name + " it found at " + shownPath(was.path) + " as the drive began"}
+	case !was.found:
+		return nil
+	case is.path != was.path:
+		return &ToolChangedError{Program: was.name, Dir: filepath.Dir(is.path),
+			What: "PATH finds " + was.name + " at " + shownPath(is.path) + ", not at " + shownPath(was.path) + " as the drive began"}
+	case is.resolved != was.resolved:
+		return &ToolChangedError{Program: was.name, Dir: filepath.Dir(was.path),
+			What: label + " at " + shownPath(was.path) + " leads to another file than it did as the drive began"}
+	case is.size != was.size || is.mode != was.mode || is.sum != was.sum:
+		return &ToolChangedError{Program: was.name, Dir: filepath.Dir(was.path),
+			What: label + " at " + shownPath(was.path) + " is not the file it was as the drive began (its size, mode or content changed)"}
 	}
 	return nil
 }
@@ -191,6 +243,49 @@ func (s ToolSnapshot) bearingOn(dir string) (program string, ahead bool) {
 		}
 	}
 	return "", false
+}
+
+// Digest is the reading as one value a re-executed drive can be handed in its
+// environment and compare its own first reading with (Matches): the scheme,
+// which names the layout and the programs read, then the sha256 of the whole
+// reading.
+func (s ToolSnapshot) Digest() string {
+	return s.scheme() + ":" + hex.EncodeToString(s.sum())
+}
+
+// Matches compares s with a digest carried from an earlier reading: comparable
+// is false when it was laid out otherwise or read other programs, as a release
+// with another list does, and same says whether the two readings agree.
+func (s ToolSnapshot) Matches(carried string) (comparable, same bool) {
+	scheme, _, ok := strings.Cut(carried, ":")
+	if !ok || scheme != s.scheme() {
+		return false, false
+	}
+	return true, carried == s.Digest()
+}
+
+// scheme is toolsScheme with the programs read, as a short hash.
+func (s ToolSnapshot) scheme() string {
+	h := sha256.New()
+	fmt.Fprintln(h, toolsScheme)
+	for _, p := range s.programs {
+		fmt.Fprintln(h, p.name)
+	}
+	return toolsScheme + "-" + hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// sum is the sha256 of everything the reading holds, written out in order.
+func (s ToolSnapshot) sum() []byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "order %q\nown %q\ngo %q\n", searchOrder(s.path), s.own, s.goDirs)
+	for _, dir := range append(slices.Clone(s.dirs), s.goDirs...) {
+		l := s.listings[dir]
+		fmt.Fprintf(h, "dir %q %q %q\n", dir, l.failed, l.names)
+	}
+	for _, p := range append(slices.Clone(s.programs), s.goFiles...) {
+		fmt.Fprintf(h, "file %q %t %q %q %d %o %x\n", p.name, p.found, p.path, p.resolved, p.size, uint32(p.mode), p.sum)
+	}
+	return h.Sum(nil)
 }
 
 // lastEnvValue is the value of the last key= env carries, "" when it carries none.
@@ -238,8 +333,20 @@ func absoluteDirs(path string) []string {
 	return out
 }
 
-// listDir is dir's names, sorted, or why they could not be read.
-func listDir(dir string) dirListing {
+// cleanPaths are paths cleaned, the empty ones left out.
+func cleanPaths(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if p != "" {
+			out = append(out, filepath.Clean(p))
+		}
+	}
+	return out
+}
+
+// listDir is dir's names, sorted, those own names in it left out, or why they
+// could not be read.
+func listDir(dir string, own []string) dirListing {
 	f, err := os.Open(dir)
 	if err != nil {
 		return dirListing{failed: listFailure(err)}
@@ -249,6 +356,7 @@ func listDir(dir string) dirListing {
 	if err != nil {
 		return dirListing{failed: listFailure(err)}
 	}
+	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(own, filepath.Join(dir, n)) })
 	slices.Sort(names)
 	return dirListing{names: names}
 }
@@ -342,9 +450,76 @@ func fileState(path string, fi fs.FileInfo) (resolved string, size int64, mode f
 	return resolved, size, mode, sum
 }
 
-// PreflightTools is snapshotTools of PreflightPrograms on the PATH PreflightEnv
-// gives p's preflight. Only that PATH is read from it, which the preflight's Go
-// folder does not change, so none is named.
-func PreflightTools(p Profile) ToolSnapshot {
-	return snapshotTools(PreflightEnv(p, ""), PreflightPrograms)
+// goModVersion is the version the go directive of the go.mod at path declares
+// in full (1.31.4), as the Makefile reads it, "" when it declares none.
+func goModVersion(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		v, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "go ")
+		if ok && v != "" && strings.Trim(v, "0123456789.") == "" && v[0] != '.' {
+			return v
+		}
+	}
+	return ""
+}
+
+// goRootDirs are the bin and tool directories of the Go root the preflight
+// selects, resolved as scripts/pinned-toolchain.sh resolves it: the go PATH
+// finds (held to the in-checkout rule, tools.LookPath), asked with GOTOOLCHAIN
+// set to the version dir's go.mod declares, for GOROOT and GOTOOLDIR, in dir,
+// under env with no Go settings file, workspace or flags of its own and no
+// relative cache path. As the resolver's own ask does, it fetches a toolchain
+// the module cache does not yet hold. note says why none was read, "" when
+// both were.
+func goRootDirs(parent context.Context, env []string, dir string) (dirs []string, note string) {
+	version := goModVersion(filepath.Join(dir, "go.mod"))
+	if version == "" {
+		return nil, "the checkout's go.mod declares no go version, so no Go toolchain was read"
+	}
+	goBin, err := tools.LookPath("go", dir)
+	if err != nil {
+		return nil, "no go the drive would run is on PATH, so no Go toolchain was read"
+	}
+	ctx, cancel := context.WithTimeout(parent, verifyTimeout)
+	defer cancel()
+	ask := slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, v, _ := strings.Cut(kv, "=")
+		return (k == "GOCACHE" || k == "GOPATH") && !filepath.IsAbs(v)
+	})
+	// #nosec G204 -- goBin is the go PATH finds, held to the in-checkout rule;
+	// the arguments are fixed.
+	cmd := exec.CommandContext(ctx, goBin, "env", "GOROOT", "GOTOOLDIR")
+	cmd.Dir, cmd.Env, cmd.Stdin = dir, withEnv(ask, "GOTOOLCHAIN=go"+version, "GOENV=off", "GOWORK=off", "GOFLAGS="), nil
+	var out bytes.Buffer
+	w := &bounded{w: &out, remaining: verifyOutputCap}
+	cmd.Stdout, cmd.Stderr = w, io.Discard
+	procgroup.Lead(cmd)
+	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
+	cmd.WaitDelay = pipeGrace
+	err = cmd.Run()
+	procgroup.KillLeft(cmd)
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if err != nil || len(lines) != 2 || !filepath.IsAbs(lines[0]) || !filepath.IsAbs(lines[1]) {
+		return nil, "go" + version + "'s Go root could not be resolved, so no Go toolchain was read"
+	}
+	return []string{filepath.Join(filepath.Clean(lines[0]), "bin"), filepath.Clean(lines[1])}, ""
+}
+
+// PreflightTools reads, as a drive begins, what p's preflight will run: the
+// PreflightPrograms and the directories on the PATH PreflightEnv gives it,
+// which the preflight's Go folder does not change, and, where dir holds a
+// go.mod naming a version, the bin and tool directories of the Go root that
+// version selects (goRootDirs). own are the drive's own binary and the names
+// its moves write beside it, left out. note says why no Go root was read.
+func PreflightTools(ctx context.Context, p Profile, dir string, own []string) (ToolSnapshot, string) {
+	env := PreflightEnv(p, "")
+	var goDirs []string
+	note := ""
+	if dir != "" {
+		goDirs, note = goRootDirs(ctx, env, dir)
+	}
+	return snapshotTools(env, PreflightPrograms, own, goDirs), note
 }

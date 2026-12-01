@@ -1,46 +1,100 @@
 package cli
 
 import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/update"
 )
 
-// driveTools is the reading of the programs a drive's preflight starts by name
-// and of every directory on its PATH (runner.PreflightTools), taken once, as
-// the drive begins in this process and before any stage, and held only in
-// memory. Each preflight is held to it, and so is each re-execution, which
-// would otherwise begin a process that takes its reading afresh, after stages
-// have run: a difference found there keeps the drive where it is and ends it
-// at its next check before a stage. Nothing is written to keep it.
+// driveToolsEnv carries, from a drive to the process it re-executes into, the
+// digest of the reading it took as it began (runner.ToolSnapshot.Digest). It
+// lives in the drive's own environment, which no stage can write, and the new
+// process takes it out as it reads it, so nothing it starts is handed it.
+const driveToolsEnv = "ABCD_DRIVE_TOOLS_READING"
+
+// driveTools is the reading of what a drive's preflight runs: the programs it
+// starts by name, every directory on its PATH and the Go toolchain it selects
+// (runner.PreflightTools), taken once, as the drive begins in this process and
+// before any stage, and held only in memory. Each preflight is held to it, and
+// so is each re-execution, which would otherwise begin a process that takes
+// its reading afresh, after stages have run: a difference found there keeps
+// the drive where it is and ends it at its next check before a stage. The new
+// process is handed the reading's digest and holds its own first reading to
+// it. Nothing is written to keep it.
 type driveTools struct {
 	mu    sync.Mutex
 	taken bool
 	p     runner.Profile
 	began runner.ToolSnapshot
-	// stop is the difference found before a re-execution, which ends the drive.
+	// stop is a difference found before or across a re-execution, which ends the drive.
 	stop error
 }
 
-// takenDriveTools is a driveTools that has taken its reading for p.
+// takenDriveTools is a driveTools that has taken its reading for p, with no
+// checkout to read a Go toolchain from and no binary of its own to leave out.
 func takenDriveTools(p runner.Profile) *driveTools {
 	d := &driveTools{}
-	d.take(p)
+	d.take(p, "", nil)
 	return d
 }
 
-// take reads the programs for p's preflight, once: a reading already taken is
-// kept, so a start tried again in this process holds to the first.
-func (d *driveTools) take(p runner.Profile) {
+// driveOwnFiles are the drive's own binary at target and the two names a move
+// writes beside it, its staging name and its kept copy, which the reading
+// leaves out: the move holds those bytes to the release's digest itself.
+func driveOwnFiles(target string) []string {
+	if target == "" {
+		return nil
+	}
+	return []string{target, update.StagedPath(target), update.KeptPath(target)}
+}
+
+// driveHandedOver is a re-executed start whose first reading is not the one
+// the drive it came from handed it.
+type driveHandedOver struct{}
+
+func (driveHandedOver) Error() string {
+	return "a program the preflight runs, a directory on its PATH or the Go toolchain it selects changed while the drive moved onto this release; " +
+		"check that change, and if it is one you meant, start the drive again, which takes a new reading"
+}
+
+// take reads what the preflight runs for p, once, with repoRoot's go.mod
+// choosing the Go toolchain and own left out: a reading already taken is
+// kept, so a start tried again in this process holds to the first. A reading
+// handed over in driveToolsEnv is compared with it and taken out of the
+// environment; one that differs ends the drive before its first stage. It
+// returns what to say: why no Go toolchain was read, or why the handed reading
+// could not be compared.
+func (d *driveTools) take(p runner.Profile, repoRoot string, own []string) string {
 	if d == nil {
-		return
+		return ""
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.taken {
-		return
+		return ""
 	}
-	d.taken, d.p, d.began = true, p, runner.PreflightTools(p)
+	var note string
+	d.taken, d.p = true, p
+	d.began, note = runner.PreflightTools(context.Background(), p, repoRoot, own)
+	handed, ok := os.LookupEnv(driveToolsEnv)
+	_ = os.Unsetenv(driveToolsEnv)
+	if !ok {
+		return note
+	}
+	comparable, same := d.began.Matches(handed)
+	switch {
+	case !comparable:
+		note = strings.TrimPrefix(note+"; ", "; ") + "the reading of what the preflight runs that the previous release handed over is laid out otherwise, so this move onto a new release was not checked against it"
+	case !same:
+		d.stop = driveHandedOver{}
+	}
+	return note
 }
 
 // check holds the PATH env carries to the reading; nothing is held before one
@@ -57,9 +111,8 @@ func (d *driveTools) check(env []string) error {
 	return d.began.Check(env)
 }
 
-// driveMoveRefused is a re-execution onto tag not made, since a program the
-// preflight starts by name, or a directory on its PATH, changed since the
-// drive began.
+// driveMoveRefused is a re-execution onto tag not made, since something the
+// preflight runs changed since the drive began.
 type driveMoveRefused struct {
 	tag     string
 	changed *runner.ToolChangedError
@@ -83,9 +136,8 @@ func (d *driveTools) holdForMove(tag string) error {
 	if !d.taken {
 		return nil
 	}
-	err := d.began.Check(runner.PreflightEnv(d.p, ""))
-	changed, ok := err.(*runner.ToolChangedError)
-	if !ok {
+	var changed *runner.ToolChangedError
+	if err := d.began.Check(runner.PreflightEnv(d.p, "")); !errors.As(err, &changed) {
 		return err
 	}
 	refused := &driveMoveRefused{tag: tag, changed: changed}
@@ -95,8 +147,23 @@ func (d *driveTools) holdForMove(tag string) error {
 	return refused
 }
 
-// beforeStage is next with a difference found before a re-execution put first,
-// so the drive ends on it before any stage runs.
+// reexecEnv is env with the reading's digest in driveToolsEnv in place of any
+// it carries, or with none when no reading was taken.
+func (d *driveTools) reexecEnv(env []string) []string {
+	out := slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, driveToolsEnv+"=") })
+	if d == nil {
+		return out
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.taken {
+		return out
+	}
+	return append(out, driveToolsEnv+"="+d.began.Digest())
+}
+
+// beforeStage is next with a difference found before or across a re-execution
+// put first, so the drive ends on it before any stage runs.
 func (d *driveTools) beforeStage(next func() error) func() error {
 	return func() error {
 		if d != nil {

@@ -910,7 +910,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	if f.tools == nil {
 		f.tools = &driveTools{}
 	}
-	f.tools.take(p)
+	toolsNote := f.tools.take(p, repoRoot, driveOwnFiles(f.self.Path))
 	review, err := loop.LoadReviewRoute(roots, agentPrompt)
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
@@ -932,6 +932,9 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	// What the start said came before the log opened; someone reading it later needs it,
 	// the plan its yes covered first.
 	writeDrivePlan(detail, f.plan)
+	if toolsNote != "" {
+		fmt.Fprintln(detail, time.Now().UTC().Format(time.RFC3339)+" "+driveLine+termsafe.Sanitize(fsutil.RedactHome(toolsNote)))
+	}
 	for _, l := range startLines {
 		fmt.Fprintln(detail, time.Now().UTC().Format(time.RFC3339)+" abcd drain --drive: "+termsafe.Sanitize(fsutil.RedactHome(l)))
 	}
@@ -1079,16 +1082,18 @@ func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer,
 // no root go.mod, is said to have had nothing verified. The verification runs
 // before the load gate, which the preflight program itself waits at, as a
 // process of its own. The programs the preflight's make target and scripts
-// start by name (runner.PreflightPrograms), and the names in every directory on
-// the PATH the preflight is given, are held to the reading tools took as the
-// drive began in this process, before any stage ran (driveTools): just before
+// start by name (runner.PreflightPrograms), the names in every directory on
+// the PATH the preflight is given, and the bin and tool directories of the Go
+// toolchain repoRoot's go.mod selects, are held to the reading tools took as
+// the drive began in this process, before any stage ran (driveTools): just before
 // the module check, whose go is one of them, any difference stops the
 // preflight before any of it runs, naming what changed and where, and the lane
 // is refused as a failed preflight is. It is a check, not a fence: a change
 // made between the check and the start of a program is not seen, nor one in
-// place to a program held only by its directory's names. The toolchain a
-// go.mod or GOTOOLCHAIN selects, and a tool installed by version, are not
-// checked. The records-only check takes its merge base with the
+// place to a program held only by its directory's names. A toolchain a lane's
+// go.mod selects other than that one, a tool installed by version, and
+// anything else a program loads from outside PATH and that toolchain, are not
+// read. The records-only check takes its merge base with the
 // tip origin reports for its default branch, read by the drive itself in its
 // own checkout at repoRoot (originDefaultTip) just before the preflight
 // starts, so it does not rest on a local remote-tracking ref; a tip it could

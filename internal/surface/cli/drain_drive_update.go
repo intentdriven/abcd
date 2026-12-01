@@ -357,7 +357,7 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 		err = u.f.tools.holdForMove(tag)
 	}
 	if err == nil {
-		err = driveReexec(target, args, os.Environ())
+		err = driveReexec(target, args, u.f.tools.reexecEnv(os.Environ()))
 		if err == nil {
 			return // only a stand-in returns with nothing to say
 		}
@@ -807,7 +807,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome("the kept copy of "+from+" is back at "+target+", and it was not started: "+err.Error()))}
 	}
 	if err == nil {
-		err = driveReexec(target, args, os.Environ())
+		err = driveReexec(target, args, f.tools.reexecEnv(os.Environ()))
 	}
 	if err != nil {
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome("the kept copy of "+from+" is back at "+target+", and it could not be started: "+err.Error()+"; run abcd drain --drive again"))}

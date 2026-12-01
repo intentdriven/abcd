@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestADriveDoesNotMoveToANewReleaseWhenAProgramItsPreflightRunsChanged(t *te
 	w.passWalls(t)
 	p := runner.Profile{Dir: w.profile}
 	tools := &driveTools{}
-	tools.take(p)
+	tools.take(p, "", nil)
 	u := w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools})
 	placeMake(t, ahead)
 	u.atBoundary(context.Background())
@@ -77,5 +78,113 @@ func TestADriveGoingBackToItsKeptCopyDoesNotStartItWhenAProgramChanged(t *testin
 	}
 	if !strings.Contains(text, filepath.Base(ahead)) || !strings.Contains(text, "start the drive again") {
 		t.Fatalf("the exit does not name the directory and the way on: %s", text)
+	}
+}
+
+// ownBinaryOnPath puts the directory of w's installed binary first on PATH.
+func ownBinaryOnPath(t *testing.T, w *updateWorld) {
+	t.Helper()
+	t.Setenv("PATH", filepath.Dir(w.target)+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// TestADriveMovesOntoANewReleaseWhenItsOwnBinaryStandsOnPATH: the swap a move
+// makes beside the installed binary, in a directory on PATH, is the drive's own
+// and refuses nothing.
+func TestADriveMovesOntoANewReleaseWhenItsOwnBinaryStandsOnPATH(t *testing.T) {
+	w := newUpdateWorld(t)
+	ownBinaryOnPath(t, w)
+	w.passWalls(t)
+	p := runner.Profile{Dir: w.profile}
+	tools := &driveTools{}
+	tools.take(p, "", driveOwnFiles(w.target))
+	u := w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools})
+	u.atBoundary(context.Background())
+	if len(w.reexecs) != 1 {
+		t.Fatalf("the drive did not move: %v %q", w.reexecs, w.lines)
+	}
+	if err := tools.beforeStage(func() error { return nil })(); err != nil {
+		t.Fatalf("the drive's own move ends it: %v", err)
+	}
+}
+
+// TestADriveGoesBackToItsKeptCopyWhenItsOwnBinaryStandsOnPATH: a start on a new
+// release that fails before its first move goes back to the kept copy, whose
+// restore beside the installed binary, on PATH, is the drive's own.
+func TestADriveGoesBackToItsKeptCopyWhenItsOwnBinaryStandsOnPATH(t *testing.T) {
+	w := goBackWorld(t)
+	ownBinaryOnPath(t, w)
+	if err := os.WriteFile(w.keptName(), []byte("old-bytes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	failingStarts(0)
+	terminalScript(t, func(loop.TerminalOptions) (loop.TerminalResult, error) { panic("this release reads a nil map") })
+	var out, errb strings.Builder
+	if code := Run(resumeArgs(), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if len(w.reexecs) != 1 || w.body(t, w.target) != "old-bytes" {
+		t.Fatalf("the kept copy was not started: %v", w.reexecs)
+	}
+}
+
+// TestAGoBackWithNoReadingTakenProceeds: a start that fails before it reads the
+// programs, so before any stage, goes back to its kept copy with nothing to
+// hold it to, whatever changed meanwhile.
+func TestAGoBackWithNoReadingTakenProceeds(t *testing.T) {
+	w := goBackWorld(t)
+	ahead := aheadOnPath(t)
+	if err := os.WriteFile(w.keptName(), []byte("old-bytes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	driveWalls.static = func(context.Context, runner.Profile) ([]string, error) {
+		placeMake(t, ahead)
+		return nil, errors.New("this release cannot read the settings")
+	}
+	var out, errb strings.Builder
+	if code := Run(resumeArgs(), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if len(w.reexecs) != 1 {
+		t.Fatalf("the kept copy was not started: %v", w.reexecs)
+	}
+}
+
+// TestAMoveHandsItsReadingToTheNewRelease: the re-execution's environment
+// carries the digest of the reading the drive took as it began.
+func TestAMoveHandsItsReadingToTheNewRelease(t *testing.T) {
+	w := newUpdateWorld(t)
+	w.passWalls(t)
+	var env []string
+	driveReexec = func(path string, args, e []string) error {
+		env = e
+		w.reexecs = append(w.reexecs, updateReexec{path, args})
+		return nil
+	}
+	p := runner.Profile{Dir: w.profile}
+	tools := &driveTools{}
+	tools.take(p, "", driveOwnFiles(w.target))
+	w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools}).atBoundary(context.Background())
+	if want := driveToolsEnv + "=" + tools.began.Digest(); !slices.Contains(env, want) {
+		t.Fatalf("the new release is not handed the reading: %d reexecs, want %q in its environment", len(w.reexecs), want)
+	}
+}
+
+// TestAStartOnANewReleaseStopsWhenItsReadingIsNotTheOneHandedToIt: a
+// re-executed start whose first reading differs from the one it was handed
+// ends before its first stage, and the handed value goes no further.
+func TestAStartOnANewReleaseStopsWhenItsReadingIsNotTheOneHandedToIt(t *testing.T) {
+	w := newDriveWorld(t)
+	ahead := aheadOnPath(t)
+	p := runner.Profile{Dir: w.profile}
+	handed := takenDriveTools(p).began.Digest()
+	placeMake(t, ahead)
+	t.Setenv(driveToolsEnv, handed)
+	tools := &driveTools{}
+	tools.take(p, "", nil)
+	if err := tools.beforeStage(func() error { return nil })(); err == nil || !strings.Contains(err.Error(), "start the drive again") {
+		t.Fatalf("a start whose reading differs from the one it was handed goes on: %v", err)
+	}
+	if v, set := os.LookupEnv(driveToolsEnv); set {
+		t.Fatalf("the handed reading is still in the environment: %q", v)
 	}
 }
