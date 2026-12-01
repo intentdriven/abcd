@@ -121,5 +121,5 @@ The substrate ships alongside itd-36. The `ML*`/`MQ*` lint family is NOT part of
 
 - [`07-memory.md`](07-memory.md) — primary consumer of this substrate
 - [`02-adapters.md`](02-adapters.md) — the adapter seam model (provenance substrate is NOT a seam; it's a flat library used by ingest + loot)
-- [`04-universal-patterns.md § 8`](04-universal-patterns.md#8-artefact-lifecycle-taxonomy) — source-hash registry is regenerable per the lifecycle taxonomy
+- [`04-universal-patterns.md § 8`](04-universal-patterns.md#8-artefact-lifecycle-taxonomy) — the lifecycle taxonomy; its blanket "regenerable" class does not hold for the source-hash registry, which is only partially regenerable (ADR-13, § 3)
 - [`itd-26-loot-oss-vendor.md`](../../intents/drafts/itd-26-loot-oss-vendor.md) — the later consumer; the verb is a draft intent, and the substrate ships ahead of it
