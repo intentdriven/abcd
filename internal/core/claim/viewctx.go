@@ -104,7 +104,7 @@ func ViewContext(ctx context.Context, root string, now time.Time) (Snapshot, err
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, fmt.Errorf("reading the reservations: %w", err)
 	}
-	snap, err := viewOf(viewGit{ctx: ctx}, root, now, true, nil)
+	snap, err := viewOf(viewGit{ctx: ctx}, root, now, true, true, nil)
 	if cerr := ctx.Err(); cerr != nil {
 		return Snapshot{}, fmt.Errorf("reading the reservations: %w", cerr)
 	}

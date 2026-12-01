@@ -88,8 +88,15 @@ Everything else is kept and named with the reason: a dirty or unmerged tree, a
 lock another tool holds, a live session, a write within the last day, or an
 item the sweep cannot classify. A live session is proven by a reservation, a
 running process working inside the worktree or a build run naming it as a
-lane. A check that could not be made holds every item it could have cleared,
-and the result says so once, at the top.
+lane. A write within the last day is a hint, not a proof, and abcd's own
+reservation state in the local tier, `.abcd/.work.local/reservation/`, is no
+such write (iss-2612011054490270): abcd writes it, some of it from outside the
+worktree (the generated-set cache a view of the reservations keeps, and the
+note a renewal made from another worktree leaves of its push), and a live
+reservation is read from its branch, never from those times. The sweep's own
+read of each worktree's reservations writes nothing there. A check that could
+not be made holds every item it could have cleared, and the result says so
+once, at the top.
 
 ## What it answers
 
