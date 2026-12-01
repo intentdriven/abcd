@@ -414,6 +414,13 @@ no directory could be named by is refused with the host's deny and the
 reason: a value that is not a string, holds a NUL byte, a control character or
 invalid UTF-8, or is over 4096 bytes.
 
+A shell call whose input names a key more than once, or names `command` or
+`workdir` under another case (`Command`, `WORKDIR`), is refused with the host's
+deny whatever the command, before the command is read: the guard would judge
+one of the values and the host could run the other. The refusal names the key;
+send the call again naming each key once, in lower case. The question tool's
+input is held to the same rule.
+
 ## `approve` — answering a headless agent's permission prompts
 
 ```bash

@@ -884,6 +884,13 @@ a `cd`: a probe of the one host with the field found that a missing workdir
 fails the call and runs nothing, so no failed-cd hazard exists. A malformed
 workdir is refused with the host's deny.
 
+The payload's decode matches a key in any case and keeps the last of two, so a
+shell call whose input names a key more than once, or names `command` or
+`workdir` under another case, is refused with the host's deny before its command
+is read, naming the key: the guard would judge one value while the host could
+run the other. The question tool's input is held to the same rule
+(`collidingKeys` in `internal/surface/cli/guard_question.go`).
+
 The rule that keeps this sound is stated beside the code
 (`internal/core/guard/workdir.go`): a host that falls back to the session
 directory when the workdir cannot be entered must not pass the field at all, and

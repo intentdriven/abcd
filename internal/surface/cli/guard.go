@@ -453,6 +453,13 @@ func guardHookDecide(cmd *cobra.Command) error {
 	if !strings.EqualFold(in.ToolName, "Bash") {
 		return failOpen("the payload is a %q tool call, not a shell command", termsafe.Sanitize(in.ToolName))
 	}
+	// A shell call whose input names a key more than once, or the command
+	// or workdir key under another case, is refused as unreadable, before
+	// anything reads the command: the decode above took one of the values,
+	// and the host could run the other (shellKeyRefusal).
+	if c := toolInputCollision(raw, shellReadKeys); c != nil {
+		return denyCall(shellKeyRefusal(c))
+	}
 	candidate := in.ToolInput.Command
 	if strings.TrimSpace(candidate) == "" {
 		return failOpen("the payload carries no command to check")
