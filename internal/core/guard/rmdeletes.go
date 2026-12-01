@@ -172,11 +172,68 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 	// A link ln makes on the line is not there when the line is judged, so
 	// a walk through a link where it stands (-H, a path ending in a slash)
 	// cannot be read to where it leads.
-	lnOnLine := false
+	// lnPaths are the paths each ln on the line names (its targets, its
+	// destination, the folder it makes links in), and lnUnfixed says one of
+	// them is a word no line fixes.
+	lnOnLine, lnUnfixed := false, false
+	var lnPaths []string
 	for _, s := range segs {
-		if commandWord(s) == "ln" {
+		for _, a := range sitesNamed(s, "ln") {
 			lnOnLine = true
+			for k := a.idx + 1; k < len(s.tokens); k++ {
+				w := s.tokens[k]
+				if isUnknown(w) || s.globAt(k) {
+					lnUnfixed = true
+					continue
+				}
+				if strings.HasPrefix(w, "-") {
+					_, v, ok := strings.Cut(w, "=")
+					if !ok {
+						continue
+					}
+					w = v
+				}
+				if strings.HasPrefix(w, "~/") && home != "" {
+					w = home + w[1:]
+				}
+				if !filepath.IsAbs(w) {
+					if dir == "" {
+						lnUnfixed = true
+						continue
+					}
+					w = filepath.Join(dir, w)
+				}
+				lnPaths = append(lnPaths, filepath.Clean(w))
+			}
 		}
+	}
+	// alongLink says why a delete operand on a line where ln makes a link
+	// may pass through that link, or "" when it cannot.
+	alongLink := func(s segment, i int) string {
+		t := s.tokens[i]
+		if strings.HasPrefix(t, unknownText) {
+			// An operand a variable or substitution opens is not read
+			// on any line (treeOperand).
+			return ""
+		}
+		const made = ", and the line makes a link with ln, which is not there when the line is judged"
+		if lnUnfixed || isUnknown(t) || s.globAt(i) && strings.ContainsAny(t, "*?[") {
+			return "the folders the recursive delete's " + t + " passes through are not fixed" + made
+		}
+		abs := t
+		if strings.HasPrefix(abs, "~/") && home != "" {
+			abs = home + abs[1:]
+		}
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(dir, abs)
+		}
+		abs = filepath.Clean(abs)
+		for _, p := range lnPaths {
+			if abs == p || strings.HasPrefix(abs, p+string(filepath.Separator)) {
+				return "the recursive delete's " + t + " passes through " + p + ", a path ln names" + made
+			}
+		}
+		return ""
 	}
 	movedAt := func(s segment, at int) string {
 		if cdOnLine {
@@ -188,9 +245,21 @@ func treeTargets(segs []segment, dir, home string) (targets []DeleteTarget, foun
 		if t := s.tokens[i]; lnOnLine && (strings.HasSuffix(t, "/") || strings.HasSuffix(t, "/.")) {
 			return "the line makes a link with ln before the recursive delete's " + t + ", which walks through a link at its end, so where it leads is not read"
 		}
+		if lnOnLine {
+			if w := alongLink(s, i); w != "" {
+				return w
+			}
+		}
 		paths, why := treeOperand(s, i, dir, home, moved)
 		if why != "" && moved != "" && strings.HasPrefix(why, moved) {
 			settle = movedSettle
+		}
+		if lnOnLine && why == "" {
+			for _, p := range paths {
+				if _, err := os.Lstat(p); err != nil {
+					return "the recursive delete's " + s.tokens[i] + " is not there yet, and the line makes a link with ln, which may stand along it"
+				}
+			}
 		}
 		for _, p := range paths {
 			targets = append(targets, DeleteTarget{Kind: DeleteTree, Dir: dir, Path: p})
@@ -1139,7 +1208,7 @@ func treeOperand(s segment, i int, dir, home string, moved string) ([]string, st
 		}
 		at, err := filepath.EvalSymlinks(p)
 		if err != nil {
-			return "", "the recursive delete's " + tok + " ends in a slash after a symbolic link whose target could not be read"
+			return "", "the recursive delete's " + tok + " walks through a symbolic link whose target could not be read"
 		}
 		return at, ""
 	}

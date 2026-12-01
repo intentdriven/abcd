@@ -1144,3 +1144,83 @@ func TestGuardRefusesAPatternBeforeAPatternThatWalksThroughIt(t *testing.T) {
 		t.Errorf("asked %+v, want %+v", p.asked, want)
 	}
 }
+
+// TestGuardRefusesADeleteAlongALinkTheLineMakes pins a line where ln makes a
+// link: a delete whose path has a path ln names (its target, its
+// destination, the folder it makes links in) as itself or a folder along
+// it, whose path is not there yet, or whose path holds a pattern or a word
+// no line fixes is refused, since the link ln makes is not there when the
+// line is judged. A delete elsewhere is proven as before, and a line with
+// no ln is not touched.
+func TestGuardRefusesADeleteAlongALinkTheLineMakes(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"internal/y/b", "other/b", "build", "dist", "src"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, line := range []string{
+		`ln -s ../other internal/x && rm -rf internal/x/b`,
+		`ln -s ../other internal/x && find internal/x/b -delete`,
+		`ln -sfn ../other internal/y && rm -rf internal/y/b`,
+		`ln -s ../other internal && rm -rf internal/other/b`,
+		`ln -s -t internal ../other && rm -rf internal/other/b`,
+		`ln -s ../other internal/x && rm -rf intern*/x/b`,
+		`ln -s $T lnk && rm -rf build`,
+		`ln -s other lnk && rm -rf gone`,
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != treeDeleteEntryID || !strings.Contains(d.Message, "ln") {
+			t.Errorf("%q: verdict %q under %q, want a block under %q naming ln (asked %+v): %s", line, d.Verdict, d.EntryID, treeDeleteEntryID, p.asked, d.Message)
+		}
+	}
+	for line, want := range map[string]string{
+		`ln -s ../other lnk && rm -rf build`:     "build",
+		`cp -r src/ build/ && rm -rf dist/`:      "dist",
+		`ln -s ../other internal/x; rm -rf dist`: "dist",
+	} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		if _, err := deleteRegistry(t, dir, p).Check(line); err != nil {
+			t.Fatal(err)
+		}
+		if got := []DeleteTarget{treeAt(dir, filepath.Join(dir, want))}; !reflect.DeepEqual(p.asked, got) {
+			t.Errorf("%q: asked %+v, want %+v", line, p.asked, got)
+		}
+	}
+	// An operand a variable opens is not read on any line.
+	p := &recordingProver{proof: DeleteProof{Safe: true}}
+	d, err := deleteRegistry(t, dir, p).Check(`ln -f -- "$bin" "$next" && rm -rf -- "$tmp"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.EntryID == treeDeleteEntryID || len(p.asked) > 0 {
+		t.Errorf("an operand a variable opens is read beside ln (asked %+v): %s", p.asked, d.Message)
+	}
+}
+
+// TestGuardNamesALinkItCannotWalkThrough pins the refusal of a path whose
+// walk passes through a symbolic link that leads nowhere: it names the walk,
+// with or without a slash at the end.
+func TestGuardNamesALinkItCannotWalkThrough(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "internal"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../missing", filepath.Join(dir, "internal", "dang")); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{`rm -rf intern*/dang/b`, `rm -rf internal/dang/`} {
+		p := &recordingProver{proof: DeleteProof{Safe: true}}
+		d, err := deleteRegistry(t, dir, p).Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || !strings.Contains(d.Message, "walks through a symbolic link") {
+			t.Errorf("%q: verdict %q, want a block naming the link it walks through: %s", line, d.Verdict, d.Message)
+		}
+	}
+}

@@ -867,7 +867,11 @@ more of the path after it (`intern*/link/b`) is followed as the walk goes, each
 folder it passes through taken where a symbolic link there leads, and a pattern
 in a folder the walk passes through after it is refused; on a line where `ln` makes
 a link before the delete, such a path, and a find's `-H`, is refused, since the
-link is not there when the line is judged. A glob, or a word whose end a variable prints
+link is not there when the line is judged. On such a line a delete is also
+refused when a path `ln` names (its target, its destination or the folder it
+makes links in) is the delete's path or a folder along it, when the delete's
+path is not there yet, when it holds a pattern (a variable past its start
+reads as one), or when a word `ln` is given is one no line fixes. A glob, or a word whose end a variable prints
 (`build/$name`), is proven as every entry where it stands that it can match,
 the unfixed part matching anything and each bracket expression (`[!.]`,
 `[[:alpha:]]`) any one character; that is the shell's expansion or more, up to

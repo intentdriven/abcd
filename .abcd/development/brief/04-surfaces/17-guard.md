@@ -1124,7 +1124,8 @@ An operand is proven as the path it names, one ending in a slash as where a
 symbolic link at its end leads, a pattern's match with more of the path after
 it followed as the walk goes through each link (a later pattern the walk
 passes through refused) (refused, as `-H` is, after an `ln` on the same
-line), a `..` taken from where a symbolic
+line, where a delete along a path `ln` names, one not there yet, or one
+holding a pattern is refused too), a `..` taken from where a symbolic
 link before it leads and its case as the filesystem folds it, and a glob or a
 word a variable ends as every entry it can match there, each bracket expression
 any one character. Options a variable prints may recurse; an rm or a find
