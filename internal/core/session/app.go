@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -17,10 +17,10 @@ import (
 // public client id: `{"client_id": "…"}`. Repository setup writes it; a local
 // session (`abcd session start`) reads it, and offers GitHub's device flow,
 // which needs the client id and no secret (adr-2610161400542916). It holds
-// nothing secret: a file with a member whose name says it carries a secret, or
-// with a private key under any name, is refused, so what GitHub hands back
-// when an App is created (client_secret, webhook_secret, pem) is never
-// committed beside the client id.
+// nothing secret: whenever it is read, a file with a member, at any depth,
+// whose name says it carries a secret, or with a private key anywhere, is
+// refused, so no step goes on with what GitHub hands back when an App is
+// created (client_secret, webhook_secret, pem) left beside the client id.
 const AppFile = "github-app.json"
 
 // maxAppFile bounds the file's size.
@@ -28,32 +28,55 @@ const maxAppFile = 64 << 10
 
 // secretMemberRe matches, case-insensitively, a member name that says it
 // carries a secret.
-var secretMemberRe = regexp.MustCompile(`(?i)secret|pem|private|token|password|credential`)
+var secretMemberRe = regexp.MustCompile(`(?i)secret|pem|private|key|token|passw|credential`)
 
 // privateKeyMarker ends the opening line of a PEM-encoded private key.
 const privateKeyMarker = "PRIVATE KEY-----"
 
-// holdsPrivateKey reports whether any string inside the decoded value v, at
-// any depth, carries a PEM private key. The decoded strings are judged, so an
-// escape in the file's JSON cannot hide the marker.
-func holdsPrivateKey(v any) bool {
-	switch t := v.(type) {
-	case string:
-		return strings.Contains(t, privateKeyMarker)
-	case []any:
-		for _, e := range t {
-			if holdsPrivateKey(e) {
-				return true
+// refuseAppSecrets walks every token of the app file in order and refuses the
+// first member, at any depth, whose name says it carries a secret, and the
+// first string anywhere that carries a PEM private key. The decoder hands
+// back names and strings with their escapes decoded, so an escape cannot hide
+// either, and a walk sees a repeated member every time it appears, where
+// decoding into a map would keep only its last value.
+func refuseAppSecrets(name string, raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	// Each open container, and whether it is an object whose next token is a
+	// member name.
+	type open struct{ object, wantName bool }
+	var stack []open
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%s is not a JSON object", name)
+		}
+		switch t := tok.(type) {
+		case json.Delim:
+			if t == '{' || t == '[' {
+				stack = append(stack, open{object: t == '{', wantName: t == '{'})
+				continue
+			}
+			stack = stack[:len(stack)-1]
+		case string:
+			if n := len(stack); n > 0 && stack[n-1].wantName {
+				if secretMemberRe.MatchString(t) {
+					return fmt.Errorf("%s holds a member named %q, and a secret never belongs in the repository; keep only client_id", name, t)
+				}
+				stack[n-1].wantName = false
+				continue
+			}
+			if strings.Contains(t, privateKeyMarker) {
+				return fmt.Errorf("%s holds a private key, which never belongs in the repository; keep only client_id", name)
 			}
 		}
-	case map[string]any:
-		for _, e := range t {
-			if holdsPrivateKey(e) {
-				return true
-			}
+		// A value has ended; in an object the next token names a member.
+		if n := len(stack); n > 0 && stack[n-1].object {
+			stack[n-1].wantName = true
 		}
 	}
-	return false
 }
 
 // clientIDRe is the shape the page and the relay take for a client id.
@@ -98,22 +121,8 @@ func ReadAppClientID(root string) (string, error) {
 	if err := json.Unmarshal(raw, &app); err != nil {
 		return "", fmt.Errorf("%s is not a JSON object", name)
 	}
-	members := make([]string, 0, len(app))
-	for k := range app {
-		members = append(members, k)
-	}
-	sort.Strings(members)
-	for _, k := range members {
-		if secretMemberRe.MatchString(k) {
-			return "", fmt.Errorf("%s holds a member named %q, and a secret never belongs in the repository; keep only client_id", name, k)
-		}
-		var v any
-		if err := json.Unmarshal(app[k], &v); err != nil {
-			return "", fmt.Errorf("%s is not a JSON object", name)
-		}
-		if holdsPrivateKey(v) {
-			return "", fmt.Errorf("%s holds a private key in %q, which never belongs in the repository; keep only client_id", name, k)
-		}
+	if err := refuseAppSecrets(name, raw); err != nil {
+		return "", err
 	}
 	var id string
 	if err := json.Unmarshal(app["client_id"], &id); err != nil || !ValidClientID(id) {

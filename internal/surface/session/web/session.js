@@ -1589,15 +1589,24 @@ async function readAppFile(headers, signal) {
 
 // appIn reads the client id a contents answer for the app file names, or ""
 // for a file that does not parse, names none the relay would pass on, or
-// carries a client_secret: the relay refuses such a file, and the page
+// holds a secret: abcd refuses such a file when it reads it, and the page
 // refuses every listed relay for it.
 function appIn(body) {
   try {
     if (!body || body.type !== "file" || body.encoding !== "base64" || typeof body.content !== "string" || body.content.length > 65536) return "";
     const app = JSON.parse(decodeBlob(body.content));
-    if (!app || typeof app !== "object" || Array.isArray(app) || Object.prototype.hasOwnProperty.call(app, "client_secret")) return "";
+    if (!app || typeof app !== "object" || Array.isArray(app) || appHoldsSecret(app)) return "";
     return typeof app.client_id === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(app.client_id) ? app.client_id : "";
   } catch { return ""; }
+}
+
+// appHoldsSecret reports whether a parsed app file holds a member, at any
+// depth, whose name says it carries a secret, or a private key anywhere: the
+// same two rules abcd's own reader of the file keeps.
+function appHoldsSecret(v) {
+  if (typeof v === "string") return v.includes("PRIVATE KEY-----");
+  if (!v || typeof v !== "object") return false;
+  return Object.keys(v).some((k) => (!Array.isArray(v) && /secret|pem|private|key|token|passw|credential/i.test(k)) || appHoldsSecret(v[k]));
 }
 
 // relaysIn reads the relays a contents answer names: each exactly an origin,
