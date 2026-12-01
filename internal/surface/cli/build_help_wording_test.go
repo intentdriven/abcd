@@ -34,6 +34,19 @@ func TestBuildNextHelpNamesTheFootprintExclusion(t *testing.T) {
 	}
 }
 
+// TestBuildHelpIssueLaneNamesTheEarlierReceipt: the receipt of the lane
+// `abcd build <iss-N>` opens is refused unless resolves names the issue, its
+// own or an earlier verified receipt's of the lane (resolvesIssue), so the
+// help does not say this receipt must name it.
+func TestBuildHelpIssueLaneNamesTheEarlierReceipt(t *testing.T) {
+	var asJSON bool
+	long := helpProse(newBuildCommand(&asJSON).Long)
+	const want = "the implementer's receipt must name the issue in `resolves` unless an earlier verified receipt of the lane did, and the landing resolves it with the commit named there."
+	if !strings.Contains(long, want) {
+		t.Errorf("abcd build's help does not say %q:\n%s", want, long)
+	}
+}
+
 // TestImplementReceiptHelpNamesTheIssueRunRules: on an issue run without
 // members the implementer's receipt is refused unless resolves, its own or an
 // earlier verified receipt's of the lane, names the lane's issue

@@ -1381,7 +1381,7 @@ Its brief is the issue's record, read at the lane's base, with its remedy as the
 work and the repository's definition of done: a detector watched to fail before
 the fix and pass after, its tests gated as an intent lane's brief spells. Its validators run without the fidelity audit, since an
 issue has no criteria. Its implementer's receipt must name the issue in
-`resolves`, and the landing resolves the issue with the commit named there in
+`resolves`, unless an earlier verified receipt of the lane did, and the landing resolves the issue with the commit named there in
 the lane's own change, opens one pull request and pushes nothing while it is armed, its sync withdrawing an armed merge first.
 A lane that carries members (above) has one brief, one branch and one pull
 request for all of them: its brief renders each member's record and remedy in
@@ -1395,10 +1395,13 @@ with its path at the start (itd-2610301850454860).
 
 ### The hand-back, by kind
 
-A lane that finds a decision in its issue writes `handback` (a kind, a reason
-and, where the kind needs one, a home) in its receipt instead of resolving it.
-The loop reads it before the validators, discards the lane's worktree and
-branch, records the discarded head, and ends the lane. The drain then routes it:
+A lane without members that finds a decision in its issue writes `handback` (a
+kind, a reason and, where the kind needs one, a home) in its receipt instead of
+resolving it. The loop reads it before the validators, discards the lane's
+worktree and branch, records the discarded head, and ends the lane. A lane with
+members is refused a `handback`: it hands each issue back alone in `handbacks`,
+and the loop ends it so only when every issue it still holds is handed back.
+The drain then routes each hand-back:
 
 | Kind | Route | What is written |
 | --- | --- | --- |

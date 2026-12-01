@@ -1010,14 +1010,16 @@ decoded strictly (one JSON object, no field the schema does not name), with
 every path it names held inside the lane's directory. Its fields are
 `schema_version`, `run_id`, `lane`, `branch`, `commits` (full object names),
 `definition_of_done` (`command`, `exit_code`, `output`), `report`, an
-optional `model`, the model the implementer's harness reported, and an optional
-`resolves`: each capture the lane fixed, with the `commit` that fixed it, the
-`note`, the `impact` and the `grounds` its resolution records. On an
-issue-keyed lane of a run without members an optional `handback` (`kind`,
-`reason`, `home`) stands in for `resolves`: it ends the lane, discards its
-worktree and branch and hands the issue back by kind
-([`35-drain.md`](35-drain.md)); a run with members refuses a `handback`, and its
-lane ends when every issue it still holds is in `handbacks`. It verifies
+optional `model`, the model the implementer's harness reported, and
+`resolves`, optional on an intent run: each capture the lane fixed, with the
+`commit` that fixed it, the `note`, the `impact` and the `grounds` its
+resolution records. On an issue-keyed lane of a run without members, `resolves`
+must name the lane's issue unless an earlier verified receipt of the lane did,
+and an optional `handback` (`kind`, `reason`, `home`) stands in for it: it ends
+the lane, discards its worktree and branch and hands the issue back by kind
+([`35-drain.md`](35-drain.md)). A run with members names each issue it still
+holds once, in `resolves` or in `handbacks`, and refuses a `handback`; its lane
+ends when every issue it still holds is in `handbacks`. It verifies
 only when every commit it names is on the lane's branch and not already on the
 default branch at the lane's base, the definition of done's output exists
 non-empty with exit code 0, the report exists non-empty, and each fixed capture

@@ -222,10 +222,11 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"person wrote), and no peer holding it. The brief is the issue's record with its remedy\n" +
 			"as the work and the repository's definition of done (a detector watched to fail before\n" +
 			"the fix and pass after); the validators run without the fidelity audit (an issue has no\n" +
-			"criteria); the implementer's receipt must name the issue in `resolves`, and the landing\n" +
-			"resolves it with the commit named there. A receipt carrying `handback` in its place\n" +
-			"ends the lane: its worktree and branch are discarded and the issue is handed back by\n" +
-			"kind. `abcd drain` starts these runs one at a time.\n\n" +
+			"criteria); the implementer's receipt must name the issue in `resolves` unless an earlier\n" +
+			"verified receipt of the lane did, and the landing resolves it with the commit named there.\n" +
+			"A receipt carrying `handback` in its place ends the lane: its worktree and branch are\n" +
+			"discarded and the issue is handed back by kind. `abcd drain` starts these runs one at a\n" +
+			"time.\n\n" +
 			"--auto-plan plans a draft intent with no person present, on the substitute for the\n" +
 			"product thinker's sign-off adr-2610310235000654 records. The draft must carry its criteria,\n" +
 			"ask no open question, answer its claim sections (a scope condition not yet stamped passes),\n" +

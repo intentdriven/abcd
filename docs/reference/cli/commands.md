@@ -682,10 +682,11 @@ open blocks it, its category and severity are ones the rule takes, it carries a 
 person wrote), and no peer holding it. The brief is the issue's record with its remedy
 as the work and the repository's definition of done (a detector watched to fail before
 the fix and pass after); the validators run without the fidelity audit (an issue has no
-criteria); the implementer's receipt must name the issue in `resolves`, and the landing
-resolves it with the commit named there. A receipt carrying `handback` in its place
-ends the lane: its worktree and branch are discarded and the issue is handed back by
-kind. `abcd drain` starts these runs one at a time.
+criteria); the implementer's receipt must name the issue in `resolves` unless an earlier
+verified receipt of the lane did, and the landing resolves it with the commit named there.
+A receipt carrying `handback` in its place ends the lane: its worktree and branch are
+discarded and the issue is handed back by kind. `abcd drain` starts these runs one at a
+time.
 
 --auto-plan plans a draft intent with no person present, on the substitute for the
 product thinker's sign-off adr-2610310235000654 records. The draft must carry its criteria,
