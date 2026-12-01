@@ -201,11 +201,13 @@ speaks and this one is listed beside it.
 
 The same list holds one shape refused on grounds of its own, under its own
 reserved id, `brace-command-substitution`: a brace command substitution,
-`${ …; }` or `${| …; }`, a `${` followed by a blank, a tab, a newline or `|`.
-Only bash 5.3 and ksh93 run its body as commands, and every other shell refuses
-it as a bad substitution, so refusing it refuses no expansion any other shell
-reads; `$(…)` runs the same commands in every shell, and the refusal names it
-as the form to write instead. It is looked for where the other shapes are, in
+`${ …; }` or `${| …; }`, a `${` followed by a blank, a tab, a newline or `|`,
+read as bash reads it, past any backslash-newline before or after the `{`.
+Only bash 5.3, ksh93 and mksh run its body as commands, and every other shell
+refuses it as a bad substitution, so refusing it refuses no expansion any other
+shell reads; `$(…)` runs the same commands in every shell, and the refusal
+names it as the form to write instead. The refusal is made at the `${` itself
+and reads none of the body. It is looked for where the other shapes are, in
 every mode, and in the text of a script the line runs or sources as well, where
 the other shapes are not looked for (the host never reads that text), the
 refusal naming the script as the guard's other script refusals do. Where a

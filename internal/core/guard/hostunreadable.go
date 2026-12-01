@@ -32,10 +32,11 @@ import "strings"
 //
 // The same list holds a shape refused on grounds of its own, under an id of
 // its own: a brace command substitution, `${ …; }` or `${| …; }`, whose body
-// bash 5.3 and ksh93 run as commands, and which every other shell refuses as
-// a bad substitution. `$(…)` runs the same commands in every shell, so the
-// guard refuses the form wherever a shell expands it and names `$(…)` in its
-// place.
+// bash 5.3, ksh93 and mksh run as commands, and which every other shell
+// refuses as a bad substitution. `$(…)` runs the same commands in every
+// shell, so the guard refuses the form wherever a shell expands it and names
+// `$(…)` in its place. It is refused at the `${` itself, read as bash reads
+// it past a backslash-newline, and none of its body is read for that.
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -111,7 +112,7 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		posix:   "`$(…)`, which runs the same commands in every shell",
 		example: `echo "${ date; }"`,
 		id:      braceSubstitutionEntryID,
-		why:     "runs its body as commands only in bash 5.3 and ksh93; every other shell refuses it as a bad substitution."},
+		why:     "runs its body as commands only in bash 5.3, ksh93 and mksh; every other shell refuses it as a bad substitution."},
 }
 
 // hostUnreadableShapesOfTheHost are the shapes refused because the host's
@@ -134,8 +135,11 @@ func hostUnreadableShapesOfTheHost() []hostUnreadableShape {
 // is the pid and the text `=x`). An unbraced flag counts only before a name
 // (`$=cmd`, `$^@`): one before a digit (`"price: $=5"`) is read as text. A
 // shape refused on grounds of its own is preferred to an earlier one of the
-// host's (preferShape), since a script's reading looks for it alone.
+// host's (preferShape), since a script's reading looks for it alone. text is
+// read as bash reads it, without the backslash-newlines it drops
+// (lineJoined), so `$\⏎{ x; }` is the shape `${ x; }` is.
 func hostUnreadableIn(text string) int {
+	text = lineJoined(text)
 	found := 0
 	for i := 0; i < len(text); i++ {
 		switch {
@@ -159,6 +163,60 @@ func hostUnreadableIn(text string) int {
 		}
 	}
 	return found
+}
+
+// lineJoined is text without the backslash-newline pairs bash drops before
+// it reads a line: `$\⏎{` is `${`. A backslash another backslash escapes
+// stays, with the byte after it (`\\⏎` keeps its newline).
+func lineJoined(text string) string {
+	if !strings.Contains(text, "\\\n") {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) {
+			i++
+			if text[i] == '\n' {
+				continue
+			}
+			b.WriteByte('\\')
+		}
+		b.WriteByte(text[i])
+	}
+	return b.String()
+}
+
+// dollarBraceAt is the index of the `{` of a `${` whose `$` is line[i],
+// read past the backslash-newlines bash drops (`$\⏎{`), or -1 when line[i]
+// opens no `${`.
+func dollarBraceAt(line string, i int) int {
+	if i >= len(line) || line[i] != '$' {
+		return -1
+	}
+	i++
+	for i+1 < len(line) && line[i] == '\\' && line[i+1] == '\n' {
+		i += 2
+	}
+	if i < len(line) && line[i] == '{' {
+		return i
+	}
+	return -1
+}
+
+// dollarBraceText is the `${` whose `$` is line[i] and whose `{` is
+// line[k], with the byte bash reads after the `{`, past its
+// backslash-newlines: the text a brace command substitution's shape is
+// told by, before its close is looked for.
+func dollarBraceText(line string, i, k int) string {
+	k++
+	for k+1 < len(line) && line[k] == '\\' && line[k+1] == '\n' {
+		k += 2
+	}
+	if k < len(line) {
+		k++
+	}
+	return line[i:k]
 }
 
 // ownGroundsShape reports whether shape, one more than an index in

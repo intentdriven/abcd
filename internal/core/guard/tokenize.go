@@ -884,9 +884,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// outside its single quotes (redirectTarget follows the substitutions in
 	// it). An unquoted target ends at a `(`, a blank or a `|`, so the byte it
 	// ends at is read with it when that is a `(`, or when the target ends in
-	// `${`: `> ${(f)x}` and `> ${ x; }` end their targets at `${`.
+	// `${`, past its backslash-newlines: `> ${(f)x}`, `> ${ x; }` and
+	// `> $\⏎{ x; }` end their targets at `${`.
 	noteTargetShape := func(from, to int) {
-		if to < len(line) && (line[to] == '(' || strings.HasSuffix(line[from:to], "${")) {
+		if to < len(line) && (line[to] == '(' || strings.HasSuffix(lineJoined(line[from:to]), "${")) {
 			to++
 		}
 		if !ownGroundsShape(hostShape) {
@@ -1752,15 +1753,22 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 							j = end + 1
 							continue
 						}
-					case subs && braces && line[j] == '$' && j+1 < len(line) && line[j+1] == '{':
-						end := closingDolBrace(line, j+2, budget)
+					case dollarBraceAt(line, j) >= 0:
+						// The shape is told at the `${` itself, before its
+						// close is looked for (dollarBraceText).
+						k := dollarBraceAt(line, j)
+						noteHostShape(dollarBraceText(line, j, k))
+						if !subs || !braces {
+							break
+						}
+						end := closingDolBrace(line, k+1, budget)
 						if end == closeUnread {
 							unread()
 							subs, braces = false, false
 							break
 						}
 						if end >= 0 {
-							expandedBody(line[j+2 : end])
+							expandedBody(line[k+1 : end])
 							j = end + 1
 							continue
 						}
@@ -1893,23 +1901,29 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// and no close is looked for inside it.
 			followSubs, braces := true, true
 			for j < len(line) {
-				if braces && line[j] == '$' && j+1 < len(line) && line[j+1] == '{' {
-					switch end := closingDolBrace(line, j+2, budget); {
-					case end >= 0:
-						parameterExpansion(line[j+2:end], false)
-						j = end + 1
-						continue
-					case end == closeUnread:
-						unread()
-						followSubs, braces = false, false
-					default:
-						// No shell parses this string, so its `${` is left as
-						// the text it was, and no later one is looked for:
-						// each would scan to the end of the line again.
-						braces = false
+				if k := dollarBraceAt(line, j); k >= 0 {
+					// The shape is told at the `${` itself, before its close
+					// is looked for and whatever that finds (dollarBraceText).
+					noteHostShape(dollarBraceText(line, j, k))
+					if braces {
+						switch end := closingDolBrace(line, k+1, budget); {
+						case end >= 0:
+							parameterExpansion(line[k+1:end], false)
+							j = end + 1
+							continue
+						case end == closeUnread:
+							unread()
+							followSubs, braces = false, false
+						default:
+							// No shell parses this string, so its `${` is
+							// left as the text it was, and no later one's
+							// close is looked for: each would scan to the
+							// end of the line again.
+							braces = false
+						}
 					}
 					addCur([]byte("${"), 0)
-					j += 2
+					j = k + 1
 					continue
 				}
 				if line[j] == '$' && j+1 < len(line) && line[j+1] == '!' {
@@ -2304,10 +2318,15 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			curVarAt[len(curVarAt)-1].split = true
 			lastList = false
 			i = end
-		case c == '$' && i+1 < len(line) && line[i+1] == '{':
-			// A `${…}` expansion, read as the double-quoted one is. One whose
-			// `}` is missing is a syntax error bash refuses, and stays text.
-			end := closingDolBrace(line, i+2, budget)
+		case dollarBraceAt(line, i) >= 0:
+			// A `${…}` expansion, read as the double-quoted one is, its `{`
+			// past any backslash-newline bash drops (`$\⏎{`). One whose `}`
+			// is missing is a syntax error bash refuses, and stays text. The
+			// shape is told at the `${` itself, before its close is looked
+			// for and whatever that finds (dollarBraceText).
+			k := dollarBraceAt(line, i)
+			noteHostShape(dollarBraceText(line, i, k))
+			end := closingDolBrace(line, k+1, budget)
 			if end == closeUnread {
 				unread()
 			}
@@ -2317,7 +2336,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				i++
 				break
 			}
-			parameterExpansion(line[i+2:end], true)
+			parameterExpansion(line[k+1:end], true)
 			lastList = false
 			i = end + 1
 		case c == '&' || c == '|' || c == ';' || c == '(' || c == ')' || c == '`':

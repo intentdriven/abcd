@@ -1882,12 +1882,14 @@ there is no evidence yet that the host's checker asks about them, and
 host ask is one more entry on the list.
 
 A brace command substitution, `${ …; }` or `${| …; }` (a `${` followed by a
-blank, a tab, a newline or `|`), is a **block** in every mode
+blank, a tab, a newline or `|`, read past any backslash-newline before or after
+the `{` as bash reads it), is a **block** in every mode
 (`brace-command-substitution`), wherever a shell expands a `${`, the same
 places as the shapes above, and in a script the line runs or sources too, where
 the shapes above are not looked for, the refusal then naming the script: only
-bash 5.3 and ksh93 run its body as commands,
-and every other shell refuses it as a bad substitution. The refusal names the
+bash 5.3, ksh93 and mksh run its body as commands,
+and every other shell refuses it as a bad substitution. The refusal is made at
+the `${` itself, whatever its body holds. It names the
 shape; write `$(…)` in its place, which runs the same commands in every shell.
 Text no shell expands (single quotes, an escaped `$`, a quoted here-document's
 body) is not refused.
