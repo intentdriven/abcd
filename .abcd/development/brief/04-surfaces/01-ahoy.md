@@ -45,8 +45,8 @@ modes of the same act — the dry run, the identity check, the remote report and
 the provider board — are flags on the bare verb rather than sub-verbs, one at a time, and the
 appendix lists them. A sub-verb is a distinct action, a flag a mode of the same
 one (itd-2609212130136102); the former `ahoy dry-run` and `ahoy identity-check`
-spellings are unknown commands, and the remote report's former spelling, run
-bare, lists its `apply` sub-verb and exits 0. The slash command
+spellings are unknown commands, and the remote report's former spelling, ahoy
+remote, still a command, run bare lists its `apply` sub-verb and exits 0. The slash command
 dispatches every sub-verb and mode but the identity check and the shared-folder
 choice, which the person types themselves, the other write verbs included, and
 each announces that it writes before it runs. The identity check is a plain command-line
