@@ -1995,7 +1995,8 @@ is its fair share: the online cores divided by the one-minute load, never more
 than one core. So on a loaded machine a stray can show well under 100% of a
 core: forty busy loops on 16 cores each show about 40%, and all forty are
 strays. The person's programs and other accounts' are judged alike. Without
-`--wait` it never refuses, never waits and never stops anything; it exits 0 on every `status`: `ok`, `warning`, `skipped` (in CI, with
+`--wait` or `--race-gate` it never waits and never stops anything, and it refuses at
+exit 2, checking nothing, a missing or unknown `--site`, a `--timeout`, `--narrow` or a command after `--`; otherwise it exits 0 on every `status`: `ok`, `warning`, `skipped` (in CI, with
 the `reason`) and `unchecked` (a platform other than macOS and
 Linux, or a read that failed, with the `reason`).
 

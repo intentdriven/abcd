@@ -784,6 +784,29 @@ func TestImplementLoadHelpNamesTheNarrowGate(t *testing.T) {
 	}
 }
 
+// TestImplementLoadHelpSaysWhatTheVerbDoes: the help names the reservation
+// renewals among what it writes, scopes "never waits" to the load check alone
+// (--race-gate waits, and an unknown --site or a stray --timeout is refused),
+// names the refusal of a home inside another working tree beside the symlinked
+// one, and says a release reservation is never renewed (iss-2610252211480171).
+func TestImplementLoadHelpSaysWhatTheVerbDoes(t *testing.T) {
+	_, out, _ := implementCLI(t, "implement", "load", "--help")
+	help := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{
+		"Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
+		"Without --wait or --race-gate it never waits and never stops anything",
+		"or a home inside a git working tree that is not your account's own, is refused",
+		"never a release reservation",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+	if strings.Contains(help, "never refuses, never waits") {
+		t.Errorf("help still says the verb never refuses and never waits without --wait")
+	}
+}
+
 // TestImplementLoadWaitDoesNotRunAProgramFromTheWorkingTree: the command's
 // program, found by name on PATH, is held to the in-checkout rule
 // (tools.LookPath): a make inside the working tree the waiter runs from, from

@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+// TestImplementLogHelpNamesTheVerbOwnedEventsAndScopesTheFieldRule: the help
+// names every family of event the verbs alone write (load and outage among
+// them), and says the time and number rule holds only on the events whose
+// rules name those fields (iss-2610252211483734).
+func TestImplementLogHelpNamesTheVerbOwnedEventsAndScopesTheFieldRule(t *testing.T) {
+	_, out, _ := implementCLI(t, "implement", "log", "--help")
+	help := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{
+		"Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
+		"The claim, window, session, load and outage events are written by their own verbs and are refused here",
+		"an at or last_productive (intervention, decision, stop) is an RFC 3339 time",
+		"a *_min or minutes field (intervention, stop, agent_end, ceiling_overrun, backoff) a number",
+		"on any other event a field is written as given",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help lacks %q", want)
+		}
+	}
+}
+
 // TestImplementCountsDeclaredAgentsAndLogsTheEvidence: through the CLI, an
 // agent_start past the session's ceiling is refused at exit 2, check reports the
 // agents alive, the evidence events and a ceiling overrun are logged, and the

@@ -3519,7 +3519,7 @@ abcd implement leave --session s-example
 
 #### `abcd implement load`
 
-Check the load before abcd's tests start, or wait for capacity: Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.
+Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.
 
 **Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
 
@@ -3531,8 +3531,8 @@ one-minute load, and never more than one core. A lifetime CPU share of at least 
 of it makes a stray, so forty busy loops on 16 cores, each at 0.4 of a core, are all
 strays, as one loop at a full core of an idle machine is. Your programs and other
 accounts' are judged alike. `make preflight` runs it first, and the eval harness runs
-it once at its start; it never runs once per test package. Without --wait it never
-refuses, never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped
+it once at its start; it never runs once per test package. Without --wait or
+--race-gate it never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped
 (in CI, where the line says why) and unchecked (a platform other than macOS and
 Linux, or a read that failed).
 
@@ -3741,13 +3741,14 @@ and exits between two looks is never seen, so a tree of short children (git)
 reads low, and counts as working: neither the notice nor the mark calls it
 quiet; a waiter's own reads of the table and its renewals' git and gh in the
 tree are not counted. A
-symlinked ~/.abcd.noindex is refused. On a CI runner it opens at once.
+symlinked ~/.abcd.noindex, or a home inside a git working tree that is not
+your account's own, is refused. On a CI runner it opens at once.
 
 While it waits, and while its command runs, in a checkout, the waiter keeps
 your own reservations from lapsing: at once and then every five minutes it
 renews each of your live
 reservations that is half through its lease and whose latest commit this copy
-pushed, for its own term or
+pushed (never a release reservation, which its cut keeps), for its own term or
 two hours, whichever is longer, and says each renewal on standard error. Your
 own reservations it only renews: it reserves nothing new, takes nothing over and
 revives none that has lapsed, so a lease shorter than ten minutes can still lapse between two rounds;
@@ -3826,7 +3827,7 @@ abcd implement load --site preflight
 
 #### `abcd implement log`
 
-Append one of the run's events to today's run log: Writes one line; refuses the claim, window, and session events their own verbs write.
+Append one of the run's events to today's run log: Writes one line; refuses the claim, window, session, load and outage events their own verbs write.
 
 **Usage:** `abcd implement log <event> --session <id> [--field key=value ...] [flags]`
 
@@ -3835,13 +3836,15 @@ in a single append, so two sessions writing at once each land whole lines. The l
 carries ts, session and event, then each --field. A value that reads as a number or
 a boolean is written as one when it reads back as the same text, so `sha=0123456`
 stays a string. The events: backoff, lane_open, lane_close, agent_start, agent_end, ceiling_wait, gate_run, review, fallback, stop, refusal, pr, capture, context, ceiling_overrun, intervention, decision.
-The claim, window and session events are written by their own sub-verbs and are
+The claim, window, session, load and outage events are written by their own verbs and are
 refused here, so the log cannot record a claim the run state does not hold.
 
 An event missing a field the report reads is refused, naming it: lane_close (lane, outcome); agent_start (agent); agent_end (agent, role, model, minutes|wall_minutes|wall_min); stop (cause); ceiling_overrun (alive, ceiling, lane, minutes); intervention (kind, by, what, why, autonomy_gap); decision (what, alternative, why).
 A backoff names its reason and the minutes it spent (reason=<why>, minutes=<n>),
-or it is refused. An intervention's kind is one of session_open, account, ruling, restart, close_session, file_restore, permission, other; an at or
-last_productive is an RFC 3339 time, and a *_min or minutes field a number. An agent_start
+or it is refused. An intervention's kind is one of session_open, account, ruling, restart, close_session, file_restore, permission, other. Only the events whose
+rules name them check these: an at or last_productive (intervention, decision, stop) is an
+RFC 3339 time, and a *_min or minutes field (intervention, stop, agent_end, ceiling_overrun,
+backoff) a number; on any other event a field is written as given. An agent_start
 that would take a session past the ceiling it joined with is refused, and the refusal logged.
 
 **Flags:**
