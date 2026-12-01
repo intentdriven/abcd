@@ -169,11 +169,14 @@ func TestARecutSupersedesTheBranchItWasCutFrom(t *testing.T) {
 // add verb made a worktree for feat/first and recorded it; the worktree was
 // removed, which leaves its start record, and a peer then made a worktree at
 // the same path with a plain git command, on feat/peer cut from main, and
-// committed there. feat/peer's history holds nothing feat/first's reflog set,
-// so the stale record proves nothing: feat/peer is never this copy's own.
+// committed there. feat/first's reflog set a commit of its own, so the
+// rejection rests on feat/peer's history, which holds nothing feat/first's
+// reflog set: the stale record proves nothing, and feat/peer is never this
+// copy's own.
 func TestAStaleStartRecordAdmitsNothing(t *testing.T) {
 	f := newFx(t)
 	first := f.storeAdd("first", "feat/first", f.head("main"))
+	f.commitIn(first.Path, "first.txt", "first work")
 	f.git("worktree", "remove", "--force", first.Path)
 	f.git("worktree", "add", "-q", "-b", "feat/peer", first.Path, "main")
 	f.commitIn(first.Path, "peer.txt", "the peer's work")
