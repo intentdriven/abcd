@@ -4557,8 +4557,10 @@ This command lifts a stop, and each lift is recorded in ~/.abcd.noindex/stop-log
 A run reads the folder it started under whatever the setting says, and the platform's
 shared folder for the account it expects; a setting that has gone or changed during a run
 holds that run until it is put back. A stop this lift cannot reach is named.
-A run that let its claims go stays halted after the lift until a session runs
-`abcd implement resume --take <run-id>`, which reserves the work again first.
+A run that let its claims go stays halted after the lift until it is taken over, which
+reserves the work again first: a session runs `abcd implement resume --take <run-id>`,
+or, for an issue's run, the next start of `abcd drain --drive` takes it over itself
+where it may.
 
 It is the person's own act: the guard's rule refuses it to an agent, and it refuses a
 caller with no terminal or under a host session. Exit 2 on a refusal, with nothing changed: no terminal, a
@@ -4570,7 +4572,7 @@ No network request.
 **Flags:**
 
 ```
-      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take)
+      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take, or a drive's next start for an issue's run)
 ```
 
 **Example:**

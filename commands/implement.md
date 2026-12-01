@@ -1434,8 +1434,10 @@ closed or merged, or could not be read is named under `left` too, since a pull r
 crash left open drifts while nobody looks. Work it could not save is a
 refusal, exit 2: settle it and take again, never step over it. Exit 3 while a stop holds, while
 another driver's process is alive or a recorded driver cannot be judged, or when a peer has
-taken the work a stop released: back off. A run a person's stop halted waits for this take-over,
-also after the stop lifts: a new `abcd drain --drive` names it and passes over it. A take-over
+taken the work a stop released: back off. A run a person's stop halted stays halted after the
+stop lifts until it is taken over: by this take-over, or, for an issue's run, by the next start of
+`abcd drain --drive`, which takes it over itself where it may and reserves it again; while the
+stop stands, that start names the run and ends. A take-over
 from a plain terminal records as the run's driver the nearest process above it that is not a
 shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that
 one process for all of its panes and windows. An `abcd drain --drive` whose own nearest such
@@ -1455,7 +1457,7 @@ other process beneath it: an agent a host runs inside its own process is not in 
 table. Nor does it see a step whose shell ended after it claimed, which the process table no
 longer shows beneath the terminal.
 A run halted by the first interrupt to a drive's own terminal is the one a later drive takes up,
-unless its lane is parked on its pull request, which waits for this take-over.
+its lane parked on its pull request included.
 
 **One driver steps a run.** `implement step` records the session it runs under in
 the run's `control.json` beside its state, and refuses at exit 3 while another

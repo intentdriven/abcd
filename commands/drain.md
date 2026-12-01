@@ -1072,7 +1072,9 @@ what it did in `next`:
   still in an agent's call or a preflight renews it, and once none is: a run that settles releases its reservation, and
   one with work a save could not take leaves it to lapse at its lease unless a load-gate waiter in this copy renews it, so a peer can then
   take the issue, with what the lane committed on its branch and the rest in its worktree alone. A halted run waits for
-  `abcd implement resume --take <run-id>`; a mark from a person's stop that has not settled
+  a take-over, which a move does not make: `abcd implement resume --take <run-id>`, or, for an
+  issue's run, the next start of `abcd drain --drive`, which takes it over itself where it may
+  once no stop holds; a mark from a person's stop that has not settled
   goes on as any other if the stop has lifted, and one from a signal to a drive waits for that same take-over.
 - **It sweeps on its own.** In a repository abcd manages, a move that
   finished a merged lane, and a move that ends the drain, then run the
