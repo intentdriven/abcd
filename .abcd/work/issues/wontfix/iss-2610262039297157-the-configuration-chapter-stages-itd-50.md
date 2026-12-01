@@ -14,6 +14,8 @@ related_intents: [itd-50]
 finding_ref: cfk-4bc2a0e6ab6ec723
 deferred_after: v0.15.1
 deferral_reason: "Deferred by the product thinker on 2026-10-27 (dcn-2610271112330536): the brief's single-home rewrite (dcn-2610271112339516, dcn-2610271112330235) rewrites or removes most of the passages this record quotes."
+wontfix_reason: "Duplicate of iss-2610160855131633, which now carries its detail: It names the per-run values itd-50's re-scope puts in place of the per-intent keys (--fix-rounds, pace.fix_rounds, bundled 3), cites 03-configuration.md:417 (now 993-996) where this record's 353-363 is stale, and rates the finding major."
+duplicates: [iss-2610160855131633]
 ---
 
 The configuration chapter stages itd-50's audit loop as a per-intent frontmatter mode, while itd-50 rules that the loop is build's last stage for every intent, not a per-intent mode
@@ -30,3 +32,7 @@ Evidence: `.abcd/work/reviews/2026-10-26-consistency/00-summary.md`, finding 864
 ## Deferral 2026-10-27
 
 Deferred past v0.15.1: Deferred by the product thinker on 2026-10-27 (dcn-2610271112330536): the brief's single-home rewrite (dcn-2610271112339516, dcn-2610271112330235) rewrites or removes most of the passages this record quotes.
+
+## Grounds
+
+- declined: Duplicate of iss-2610160855131633, which now carries its detail: It names the per-run values itd-50's re-scope puts in place of the per-intent keys (--fix-rounds, pace.fix_rounds, bundled 3), cites 03-configuration.md:417 (now 993-996) where this record's 353-363 is stale, and rates the finding major.
