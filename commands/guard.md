@@ -430,14 +430,12 @@ not absolute.
 
 A shell call whose input names a key more than once, or names `command` or
 `workdir` under another case (`Command`, `WORKDIR`), is refused with the host's
-deny whatever the command, before the command is read: the guard would judge
-one of the values and the host could run the other. The refusal names the key;
-send the call again naming each key once, in lower case. The keys are judged
-before the input is decoded, so a second value of the wrong type (`"Command":1`)
-is refused the same way. A shell call whose input does not decode at all, an
-input that is not an object or a field the guard reads (`command`, a file path)
-holding a value of the wrong type, is refused too, never let run with a
-warning. The question tool's input is held to the same key rule.
+deny whatever the command, before the command is read. The refusal names the
+key; send the call again naming each key once, in lower case. The keys are
+judged before the input is decoded. A shell call whose input does not decode at
+all, an input that is not an object or a field the guard reads (`command`, a
+file path) holding a value of the wrong type, is refused too. The question
+tool's input is held to the same key rule.
 
 ## `approve` — answering a headless agent's permission prompts
 

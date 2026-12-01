@@ -417,12 +417,9 @@ func guardHookDecide(cmd *cobra.Command) error {
 		case known && isFileWriteTool(tool):
 			return fileWriteFailOpen(cmd.ErrOrStderr(), "the %s tool's hook payload is not readable JSON", termsafe.Sanitize(tool))
 		case known && strings.EqualFold(tool, "Bash"):
-			// A shell call is refused, never let run unread: a value of
-			// the wrong type fails the decode, and the decode keeps the
-			// strings it read before it failed, so a second command key
-			// holding a number would otherwise carry the first past the
-			// guard. Its keys are judged first, on the raw payload, so a
-			// key named twice is refused as such.
+			// A shell call is refused when its payload does not decode.
+			// Its keys are judged first, on the raw payload, so a key
+			// named twice is refused as such.
 			if c := toolInputCollision(raw, shellReadKeys); c != nil {
 				return denyCall(shellKeyRefusal(c))
 			}
@@ -466,8 +463,7 @@ func guardHookDecide(cmd *cobra.Command) error {
 	}
 	// A shell call whose input names a key more than once, or the command
 	// or workdir key under another case, is refused as unreadable, before
-	// anything reads the command: the decode above took one of the values,
-	// and the host could run the other (shellKeyRefusal).
+	// anything reads the command (shellKeyRefusal).
 	if c := toolInputCollision(raw, shellReadKeys); c != nil {
 		return denyCall(shellKeyRefusal(c))
 	}

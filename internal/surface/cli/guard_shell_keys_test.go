@@ -19,12 +19,11 @@ func shellKeysPayload(t *testing.T, cwd, input string) string {
 		`,"tool_name":"Bash","tool_input":` + input + `}`
 }
 
-// TestGuardHookRefusesAShellCallThatNamesItsCommandMoreThanOnce: the
-// payload's decode reads one value of a key the input names twice, or under
-// another case, and the host may run the other. So a shell call whose input
-// names its command, or its working directory, more than once is refused
-// as unreadable, whichever value comes last, and the refusal names the key.
-// A call naming each once is judged as before.
+// TestGuardHookRefusesAShellCallThatNamesItsCommandMoreThanOnce: a shell
+// call whose input names its command, or its working directory, more than
+// once, or under another case, is refused as unreadable, whichever value
+// comes last, and the refusal names the key. A call naming each once is
+// judged as before.
 func TestGuardHookRefusesAShellCallThatNamesItsCommandMoreThanOnce(t *testing.T) {
 	const blocked = `git commit --no-verify -m wip`
 	for name, tc := range map[string]struct {
@@ -68,11 +67,10 @@ func TestGuardHookRefusesAShellCallThatNamesItsCommandMoreThanOnce(t *testing.T)
 	})
 }
 
-// TestGuardHookRefusesAShellCallWhoseInputDoesNotDecode: a value of the wrong
-// type fails the payload's decode while the decode keeps the strings it read,
-// so a shell call whose input does not decode is refused, never let run with
-// a warning: named more than once with one value not a string, in either
-// order, or carrying any field the guard reads with the wrong type.
+// TestGuardHookRefusesAShellCallWhoseInputDoesNotDecode: a shell call whose
+// input does not decode is refused: one naming its command more than once
+// with one value not a string, in either order, one carrying any field the
+// guard reads with the wrong type, and one whose input is not an object.
 func TestGuardHookRefusesAShellCallWhoseInputDoesNotDecode(t *testing.T) {
 	const blocked = `git commit --no-verify -m wip`
 	for name, tc := range map[string]struct {
