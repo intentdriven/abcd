@@ -117,7 +117,7 @@ A successful machine-readable result carries the same steps as a top-level
 when the call asks for machine-readable output alone, in a writer that
 carries the command's path and its entry, and wraps the command's run. The
 one helper every result is written through (`render`,
-`internal/surface/cli/next_steps.go`) encodes the result as it always has and
+`internal/surface/cli/cli.go`) encodes the result as it always has and
 hands it to that writer, which holds the command's last document until the run
 returns. Only a run that returns nil has the key spliced in before the closing
 brace; a run that fails writes its document as it was, so no document a
