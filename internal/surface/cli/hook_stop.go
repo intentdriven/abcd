@@ -119,7 +119,7 @@ func newHookStopCommand() *cobra.Command {
 
 While the away record holds (abcd mode autonomous), a turn's end is blocked
 while work is owed, naming the next item and saying that a declined tool
-call declines only that call, the owed work going on; it is allowed only with a
+call stays declined, the session taking other work; it is allowed only with a
 session cron whose latest fire time, the host's lateness included, falls
 before the deadline: within half an hour while work is owed (an hour when
 none is) and before the session's reservations need renewing. A wake

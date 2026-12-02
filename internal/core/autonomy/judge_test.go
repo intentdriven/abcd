@@ -642,16 +642,20 @@ func TestReasonSaysItOnce(t *testing.T) {
 
 // TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall (iss-2612022221066637):
 // every hold that names owed work tells the agent that a declined tool call
-// declines that call only and the owed work goes on, beside the next item it
-// names; the person's line on a stop the cap let go does not carry it, and a
-// hold with nothing owed says nothing of it.
+// stays declined until the person says otherwise, is not reached another way,
+// and that other owed work goes on, beside the next item it names; the
+// person's line on a stop the cap let go does not carry it, and a hold with
+// nothing owed says nothing of it.
 func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
 	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	wake := crons("*/10 * * * *")
-	const want = "A declined tool call declines only that call: the owed work goes on, with the next owed item."
+	// The line never sends the session back to the next item, which may be
+	// the one whose act was declined: the act stays declined, and the work
+	// goes on elsewhere.
+	const want = "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
 	for _, c := range []struct {
 		name string
 		in   StopInput
@@ -667,7 +671,7 @@ func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 			t.Fatalf("%s: row %d block %v, want row %d held", c.name, v.Row, v.Block, c.row)
 		}
 		if !strings.Contains(v.Reason, "Next: pull request #12") || !strings.Contains(v.Reason, want) {
-			t.Errorf("%s: the owed note does not name the next item and say a declined call declines only that call:\n%s", c.name, v.Reason)
+			t.Errorf("%s: the owed note does not name the next item and say a declined call stays declined:\n%s", c.name, v.Reason)
 		}
 	}
 	// Inside the conversation window the hold names the window and the owed

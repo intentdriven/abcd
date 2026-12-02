@@ -354,10 +354,13 @@ func questionReason() string {
 
 // DeclinedCallLine is the one line the stop's owed-work note and the away
 // block both carry (iss-2612022221066637): a tool call the person or a hook
-// declined declines that call only, never the work, so a session told work is
-// owed goes on with it rather than holding every lane.
+// declined stays declined until the person says otherwise, and is not to be
+// reached by another route, but it never stops the rest of the work, so a
+// session told work is owed takes other work rather than holding every lane.
+// The judge does not know which item a declined call served, so the line
+// never sends the session to the next item it names, which may be that one.
 func DeclinedCallLine() string {
-	return "A declined tool call declines only that call: the owed work goes on, with the next owed item."
+	return "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
 }
 
 func owedReason(rec *Record, owed Owed, tail string) string {
