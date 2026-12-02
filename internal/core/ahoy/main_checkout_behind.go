@@ -1,6 +1,7 @@
 package ahoy
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -30,6 +31,10 @@ const mainCheckoutBehindAfter = 24 * time.Hour
 // so tens of thousands of changes. A longer answer is refused, not cut.
 const maxBehindLog = 1 << 20
 
+// behindReadTimeout bounds the gap's four local git reads together: a git
+// that hangs costs the pass this long, and the gap is then not raised.
+const behindReadTimeout = 5 * time.Second
+
 // behindClock is the seam onto now; a test moves it.
 var behindClock = time.Now
 
@@ -40,13 +45,16 @@ var behindClock = time.Now
 // change is a commit on the branch's first-parent line, so the age is when the
 // branch first moved past the checkout, not when a merged branch's own
 // commits were made. It reads only: no fetch, and nothing where git cannot
-// say (no origin, a bare repository, a log past its cap).
+// say (no origin, a bare repository, a log past its cap, a read past its
+// deadline).
 func detectMainCheckoutBehind(cwd string) []Gap {
-	top, err := gitutil.Toplevel(cwd)
+	ctx, cancel := context.WithTimeout(context.Background(), behindReadTimeout)
+	defer cancel()
+	top, err := gitutil.ToplevelContext(ctx, cwd)
 	if err != nil || top == "" {
 		return nil
 	}
-	common, err := gitutil.CommonDir(top)
+	common, err := gitutil.CommonDirContext(ctx, top)
 	if err != nil || filepath.Base(common) != ".git" {
 		return nil
 	}
@@ -54,11 +62,11 @@ func detectMainCheckoutBehind(cwd string) []Gap {
 	if !abcdrepo.LooksLikeSourceTree(main) {
 		return nil
 	}
-	def := gitutil.TrackedDefaultBranch(main, "origin")
+	def := gitutil.TrackedDefaultBranchContext(ctx, main, "origin")
 	if def == "" {
 		return nil
 	}
-	out, err := gitutil.RunCapped(main, maxBehindLog, "log", "--first-parent", "--format=%ct", "^HEAD", def, "--")
+	out, err := gitutil.RunCappedContext(ctx, main, maxBehindLog, "log", "--first-parent", "--format=%ct", "^HEAD", def, "--")
 	if err != nil || out == "" {
 		return nil
 	}

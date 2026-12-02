@@ -1234,12 +1234,12 @@ repository's main working tree holds `cmd/abcd/main.go`, and its `HEAD` lacks
 changes that landed on origin's default branch, as last fetched, the oldest of
 them more than a day ago (a change is a commit on the branch's first-parent
 line, so its age is when the branch moved past the checkout), the passes a
-person starts (bare `ahoy`, `install`, `doctor`) raise one non-required,
-non-resolvable `user-state` gap, `source.main_checkout_behind`, from the
-checkout or any of its worktrees. Its detail names the checkout, how many days
-and changes it is behind, and its fix hint the way on, an up-to-date worktree
-(`scripts/abcd.sh ahoy worktree add <name>`); abcd never moves the checkout,
-where peers may stand. The hooks' pass never reads it, and nothing fetches. The
+person starts raise one non-required, non-resolvable `user-state` gap,
+`source.main_checkout_behind`, from the checkout or any of its worktrees. Its
+detail names the checkout, how many days and changes it is behind, and its fix
+hint the way on, an up-to-date worktree cut from the worktree store; abcd never
+moves the checkout, where peers may stand. Its git reads run under a deadline
+of their own. The hooks' pass never reads it, and nothing fetches. The
 script itself says the same of the tree it builds, in one line on stderr,
 whichever checkout that is.
 
