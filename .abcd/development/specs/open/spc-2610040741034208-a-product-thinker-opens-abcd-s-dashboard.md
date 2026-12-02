@@ -907,9 +907,10 @@ days.
   outside its shape. The key the page's script mints for a draft is 32
   lowercase hexadecimal characters. The person is two fields: their Tailscale
   stable user id, decimal digits and at most 20 of them, and their login
-  name, one line of 1 to 64 characters drawn from letters, digits, the space
-  and `.@_+-'`, so it holds no control, bidi or zero-width rune, no line
-  break and no colon. The device is the node's name, a DNS label of 1 to 63
+  name, one word of 1 to 64 characters drawn from ASCII letters, digits and
+  `.@_+-`, the shape of a login (an address or a user name), so it holds no
+  space, no quote, no control, bidi or zero-width rune, no line break and no
+  colon, and cannot carry a sentence. The device is the node's name, a DNS label of 1 to 63
   lowercase letters, digits and hyphens. On the submit the person and the
   device come from the gate's lookup (steps 1 and 2), never from the body;
   on the import they come from the file and pass the same check. The one
@@ -921,7 +922,8 @@ days.
   printed. Tests: `TestSubmitRefusesAnUnknownChapter`,
   `TestSubmitRefusesAMalformedAnchor`, `TestReviewIdentityFieldsAreChecked`
   (a login name holding a line break and a trailer-shaped line after it, one
-  holding a colon, one holding a bidi rune, one of 65 characters, a device
+  holding a colon, one holding a bidi rune, one holding a space, one holding
+  a non-ASCII letter, one of 65 characters, a device
   outside the label's shape, a user id with a letter, and a key that is not
   32 hexadecimal characters, each refused whole with nothing stored: on the
   submit through the fake lookup in step 18, and on the import in step 19),
@@ -1139,8 +1141,10 @@ chapter key the table does not hold.
   session marker is set: the test `owedAtTerminal` makes
   (`internal/surface/cli/capture_owed.go`), over `owedSessionMarkers` and the
   stage's variables. Third, standard input and standard output are both a
-  terminal. Fourth, the verb prints the decision's one line and asks for its
-  id, and the person types it back on the terminal; a different answer, an
+  terminal. Fourth, the verb prints the decision's one line, passed through
+  `termsafe` as the listing prints it (`internal/surface/cli/decide.go`), so
+  a control sequence in a recorded decision cannot show the person a line
+  that is not the record's, and asks for its id, and the person types it back on the terminal; a different answer, an
   empty one or an end of input refuses. No flag supplies the answer, there
   is no `--yes`, and `--json` changes only the output's form. The mark
   records who and when: who is the checkout's git author name
@@ -1167,7 +1171,9 @@ chapter key the table does not hold.
   run's stage set (refused); a host session marker set at a terminal
   (refused); standard input not a terminal, and standard output not a
   terminal (each refused); the id typed wrong, typed empty, and input ended
-  (each refused); a `--yes` flag (refused as unknown); and at a terminal with
+  (each refused); a `--yes` flag (refused as unknown); a decision whose line
+  holds a control sequence, printed for confirmation with the sequence made
+  inert; and at a terminal with
   no marker, no stage and no away record, the id typed back, the mark written
   with the git author name and the instant. `TestDecideFileTakesRepositoryPathsOnly`.
   To reverse (dcn-2612021747502168): drop the terminal and typed-id checks,
