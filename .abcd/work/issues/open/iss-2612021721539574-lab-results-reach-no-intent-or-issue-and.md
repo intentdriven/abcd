@@ -2,7 +2,7 @@
 schema_version: 1
 id: "iss-2612021721539574"
 slug: "lab-results-reach-no-intent-or-issue-and"
-severity: "major"
+severity: "minor"
 category: "process"
 source: "user-observation"
 found_during: "handing the drive TUI and the brief edit to another session"
