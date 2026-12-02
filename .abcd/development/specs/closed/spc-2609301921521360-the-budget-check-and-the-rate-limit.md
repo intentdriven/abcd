@@ -35,9 +35,9 @@ The closed spec is not reopened; these rulings amend its design and its
 criterion C4 from 2026-10-02, and the loop is built to them.
 
 - **A step's worktree is made only when a helper is free (ruling DR6d-1).**
-  The product thinker, verbatim: "preparing parallel steps' worktrees: ONLY
-  WHEN A HELPER IS FREE — a step's worktree is made just before an agent takes
-  it; at most the agent ceiling's worth on disk." It reverses the eager opening
+  The product thinker ruled that a parallel step's worktree is prepared only
+  when a helper is free, made just before an agent takes the step, so that at
+  most the agent ceiling's worth of worktrees sits on disk. It reverses the eager opening
   "The count" and C4 carried ("A stage the binary performs itself proceeds at
   the ceiling", read as a ready step's worktree and brief made whatever the
   ceiling). A lane opens for a ready spec step only while a slot is left for
@@ -52,10 +52,10 @@ criterion C4 from 2026-10-02, and the loop is built to them.
   close, a landing step, a sync, a hold) still take no slot and are never held
   by the ceiling.
 - **A missing preflight receipt holds only its lane (ruling DR6d-2).** The
-  product thinker, verbatim: "missing preflight receipt for one lane: CARRY
-  ON, WAIT SHOWN — other lanes continue; the lane waits for its receipt like
-  the merge wait (contend, not refuse), and the status shows 'waiting for its
-  full check (since HH:MM)'." The landing's push without a receipt naming the
+  product thinker ruled that when one lane lacks its preflight receipt the run
+  carries on and shows the wait: the other lanes continue, and that lane waits
+  for its receipt as it waits to merge, contending rather than refusing, while
+  the status shows `waiting for its full check (since HH:MM)`. The landing's push without a receipt naming the
   lane's head is a contention, as the forge's merge is: the call moves another
   lane and names the wait under `blocked`, and gives the wait (exit 3) only
   when nothing else moves. The time the wait began is written once, on the

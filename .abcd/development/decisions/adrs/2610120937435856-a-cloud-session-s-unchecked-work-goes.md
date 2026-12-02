@@ -43,9 +43,9 @@ Already locked when this was decided:
 - **The hosted proxy accepts only branch pushes**, refuses deletions and
   blocks the forge's GraphQL interface (the intent's evidence of 2026-10-12).
 
-The product thinker delegated the question on 2026-10-12: "decide the deferred
-item so that you can plan the intent. I want it ready to be build in a few
-days (while I'm away)". The technical facilitator decided it the same day.
+The product thinker delegated the question on 2026-10-12, asking for the
+deferred item to be decided so that the intent could be planned and be ready
+to build within a few days, while they were away. The technical facilitator decided it the same day.
 
 ## Decision
 

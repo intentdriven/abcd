@@ -12,22 +12,30 @@ spc-2610180914469489).
 
 The waiting-on state is not who merges. That is the repository's
 `facilitator.mode` (`human` or `auto`, in `.abcd/config.json`), which the merge
-gate reads (itd-2610150602547271, spc-2610161609350616). While it is `auto`,
-the status-line row carries one more element after the branch,
-`autonomous merging`; under `human`, which every fresh install starts with,
-the row has no such element. The row reads the mode as the merge gate does:
-the default branch's committed `.abcd/config.json` and the machine layer,
+gate reads (itd-2610150602547271, spc-2610161609350616). Whichever it is, the
+status-line row can carry one more element after the branch, `facilitator:`,
+naming the mode and whose setting decides it (`facilitator: auto (project)`,
+`facilitator: human (not set)`). The row shows the mode the merge gate reads:
+The default branch's committed `.abcd/config.json` and the machine layer,
 never the working tree's copy, so a branch that commits `auto` does not show
-itself as autonomous. The read asks git only, with its questions inside the
-row's own git time and killed at its end, and asks the network nothing. A mode
-that cannot be read drops the element and says why on stderr, masked, as the
-row's other elements do; a repository with no default branch yet shows
-nothing and says nothing, having nothing to merge into. The element is
-switchable in `~/.abcd.noindex/statusline.json` as `merging`, like the row's
-other elements. It reaches the host only through the status line the person
+itself as `auto`. The row asks git nothing for the mode: On each prompt the
+prompt hook keeps what the default branch's file said, with the ref and tip it
+was read at and the time, in an owner-only file under
+`~/.abcd.noindex/facilitator-mode/`, and the row reads that file, the ref
+files that say whether the tip still stands, and the machine layer; a tip that
+has moved adds the time of the reading (`facilitator: auto (project, read
+14:02)`). Nothing asks the network. A mode that cannot be read shows as
+`facilitator: not read`, never as `auto` or `human`, with the reason on
+stderr, masked, where a file that declares it was refused; a repository with
+commits and no default branch shows the same, and one with no commit at all
+asks the machine layer alone. The element (key `merging`) is hidden by the bundled table and shows
+only where a `statusline` layer in `~/.abcd.noindex/config.json` or
+`.abcd/config.json` sets it visible; a switch in
+`~/.abcd.noindex/statusline.json` can turn it off, never show what the table
+hides. It reaches the host only through the status line the person
 consented to at install; nothing else in the host's settings calls abcd.
 
-While the mode is `auto`, read the same way (the default branch's committed
+While the mode is `auto`, read as the merge gate reads it (the default branch's committed
 copy and the machine layer, git only, inside the prompt hook's one deadline),
 every prompt also gives the session one line beside the away block, whether
 or not the person is away, outside the rules loader's dedup ledger: the
@@ -153,6 +161,49 @@ not yet ended, one per line, oldest first, and writes nothing: it takes no
 lock and the away mode holds as before. With no record, or one already ended, it prints nothing. So
 the person, or a session, can read what waits without ending the mode to see
 it (iss-2611220942578412).
+
+**The approval prompts that met nobody.** While the person is away, or a build
+or drain runs, the host's approval prompts have nobody to answer them
+(iss-2611290852012305). Each one abcd's `PermissionRequest` hook refuses, and
+each one the host still shows (its `permission_prompt` notification, which the
+`Notification` hook reads), is appended to a list beside the record, under the
+same lock and checks: when, the session, the tool, a summary, why nobody was
+there, and whether it was refused or left waiting. Of a refused command, the
+program and up to two plain words after it are kept, nothing else. Leading
+`NAME=value` assignments are skipped, and so is an `env`, `sudo` or `command`
+prefix, but only when no flag follows it (`sudo -u x psql` keeps `sudo`). The
+program is kept as its base name. The words after it are kept while each is a
+plain word (a letter, then letters, digits, `.`, `_` or `-`; never a flag), the
+first that is not ending them. No word is kept after `echo`, `printf`, `print`
+or `yes`, whose words are data, wherever it stands among the kept words
+(`xargs echo hunter2` keeps `xargs echo`), nor after a word with a part, split
+on `-`, `_` and `.`, that names a credential (`auth`, `pass`, `passwd`,
+`password`, `token`, `secret`, `key`, `login`, `apikey`, `credential`,
+`credentials`, `authtoken`, `privatekey`, `accesskey` or `passphrase`, in any
+case), so `redis-cli AUTH pass` keeps `redis-cli AUTH` and
+`mytool set-password x` keeps `mytool set-password`. `…` marks anything
+left out. The command ends at the first `&&`, `;` or `|` on its first line,
+and `(and more)` marks a line holding one; the split does not read quotes, so a
+separator inside quotes, such as `grep -E 'foo|bar'`, also ends the command and
+shows `(and more)`. The words kept still pass the repository's redactor. Of a
+waiting prompt, the host's message is kept only in its known shape, `<name>
+needs your permission to use <tool>` with the tool one plain word, and the
+tool is recorded from it; a message of any other shape is not kept, leaving
+the summary empty and only a tool name the hook was given. The
+newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
+24 hours under the badge's state, newest first, one plain line each, and its
+JSON carries them under `prompts`. abcd does not see a waiting prompt being
+answered, so the line says it is still waiting unless someone answered it.
+Every waiting notification is recorded, so a prompt the hook refused may also
+be listed as waiting when the host announces it. The status line counts the
+same 24 hours' prompts, waiting and refused, as its `prompts` element (`2
+prompts waited, 1 refused`, in the past tense, since abcd does not see a prompt
+answered), read through the store's checks and inside the
+row's time budget, and says nothing while there are none
+(iss-2611300053442453). Bare
+`abcd mode` and the status line are the file's only readers: The dashboard's
+list of what waits on the person, planned to read it (spc-2610040741034208,
+P9), is not built.
 
 **It grants no rights.** The person's own standing instruction stays what
 decides whether a session commits, pushes, or opens or merges a pull request.

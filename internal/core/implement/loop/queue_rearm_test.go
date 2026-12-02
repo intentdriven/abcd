@@ -224,7 +224,9 @@ func TestAFourthRemovalAtOneHeadIsHandedBackAfterThreeArmings(t *testing.T) {
 	if check < 0 || rerun < check || arm < rerun || step < arm || drive < arm {
 		t.Fatalf("the remedy names the check, the re-run, the arming, then the step: %s", r.Remedy)
 	}
-	if strings.Contains(r.Remedy, "1111") {
+	// The older group's run id as a whole number, never inside the pushed
+	// head, which is a fresh hash each run and can hold "1111" itself.
+	if regexp.MustCompile(`\b1111\b`).MatchString(r.Remedy) {
 		t.Fatalf("an older group's run is not re-run: %s", r.Remedy)
 	}
 

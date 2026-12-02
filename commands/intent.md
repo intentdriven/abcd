@@ -1,7 +1,7 @@
 ---
 name: intent
 description: "File a draft intent from quoted text, or render the intent store's status bare: Writes the draft into drafts/; refuses a lone word."
-argument-hint: "[text] [--title \"<title>\"] | ready <itd-N> [--grounds \"<pursued|deferred|declined>: <conjecture>\"] | plan <itd-N> [<itd-N>…] [--bundle <name>] [--impact <additive|breaking|fix>] [--target <vX.Y.Z|next>] | reclassify <itd-N> --kind <standalone|bundle-member --bundle <name>|superseded --by <itd-M|adr-N> --reason \"<why>\"> | hold <itd-N> --reason \"<text>\" | unhold <itd-N> | target <itd-N> <vX.Y.Z|next> | link <itd-N> <spc-N> | edge <itd-N> [--blocked-by <itd-M,...>] [--unblock <itd-M,...>] [--builds-on <itd-M,...>] [--drop-builds-on <itd-M,...>] | prepass <itd-N> [--findings-json <file> [--dry-run]] | audit [<itd-N>] | audit --owed [--max <n>] | audit --issue-drift [--strict] | consistency [<itd-N>] | consistency ingest --findings-json <file> [--findings-json <file>…] [--dry-run] | condition <itd-N> [<cond-id> --disposition <survived|narrowed|falsified|untested> --occasioned-by <rdi-N|itd-N> --grounds \"<why>\" [--narrowing \"<what now holds>\"]]"
+argument-hint: "[text] [--title \"<title>\"] [--impact <additive|breaking|fix>] [--production-mode <mode>] | ready <itd-N> [--grounds \"<pursued|deferred|declined>: <conjecture>\"] | plan <itd-N> [<itd-N>…] [--bundle <name>] [--impact <additive|breaking|fix>] [--target <vX.Y.Z|next>] [--production-mode <mode>] | reclassify <itd-N> --kind <standalone|bundle-member --bundle <name>|superseded --by <itd-M|adr-N> --reason \"<why>\"> | hold <itd-N> --reason \"<text>\" | unhold <itd-N> | target <itd-N> <vX.Y.Z|next> | link <itd-N> <spc-N> | edge <itd-N> [--blocked-by <itd-M,...>] [--unblock <itd-M,...>] [--builds-on <itd-M,...>] [--drop-builds-on <itd-M,...>] | prepass <itd-N> [--findings-json <file> [--dry-run]] | interview <itd-N> [--answers <file>] [--answered-in <place>] | audit [<itd-N>] | audit ingest --verdict-json <file> [--dry-run] | audit --owed [--max <n>] | audit --issue-drift [--strict] | consistency [<itd-N>] | consistency ingest --findings-json <file> [--findings-json <file>…] [--dry-run] | condition <itd-N> [<cond-id> --disposition <survived|narrowed|falsified|untested> --occasioned-by <rdi-N|itd-N> --grounds \"<why>\" [--narrowing \"<what now holds>\"]]"
 block: people
 ---
 
@@ -248,21 +248,24 @@ it. Recording is append-only, so a caller who retries after missing the receipt
 adds a second entry rather than replacing the first.
 
 **The gate reports a planned record that carries no entry, and does not refuse
-it.** The `grounds` check is the eighth and last row of the report and is
+it.** The `grounds` check is the eighth row of the report and is
 advisory: its remedy names this exact command, and the verdict ignores the row
 until the rethink of the reading work settles what a human is asked for here
-(iss-2609091009111294). Relay the row; do not treat it as a refusal. Terminal buckets are exempt on the same rule the claim checks follow:
+(iss-2609091009111294). Relay the row; do not treat it as a refusal. The ninth
+and last row, `open_questions`, is the build's own open-questions check, and it
+gates. Terminal buckets are exempt on the same rule the claim checks follow:
 `shipped/` and `superseded/` records are never backfilled, and a discipline
 record carries no conjecture of its own. The write enforces that rule too: this
 verb REFUSES a `shipped/` or `superseded/` record, so no grounds this tool
 writes can ever land on one.
 
-That is a statement about the TOOL, not about the corpus, and the difference is
-the migration exception. Three shipped intents do carry a `## Grounds` section —
-itd-177, itd-182 and itd-188 — relocated by hand from the pre-tooling
-`## Grounds (pursued)` section on the matching spec. A relocation is not a
-backfill: the text was authored at the moment of pursuit and nothing was
-reconstructed. The refusal covers both, deliberately, because nothing in the
+That is a statement about the TOOL, not about the corpus. Most shipped intents
+carry a `## Grounds` section, because grounds recorded on a draft or a planned
+record move with it to `shipped/`. Three of them, itd-177, itd-182 and itd-188,
+are the migration exception: Each carries a section relocated by hand from the
+pre-tooling `## Grounds (pursued)` section on the matching spec. A relocation
+is not a backfill: the text was authored at the moment of pursuit and nothing
+was reconstructed. The refusal covers both, deliberately, because nothing in the
 enforcement can tell relocated text from invented text — which is why the state
 those three records are in is not reachable through this verb.
 
@@ -274,8 +277,10 @@ somebody can later find wrong. abcd refuses only the degenerate texts — empty,
 too short, or the vocabulary word repeated back — and text the site cannot
 render, such as an unclosed backtick, an image or raw HTML, because the entry is
 append-only and the record must still build; it cannot tell a conjecture from a
-restatement. That part is yours: put the question to the product thinker and write
-down their answer, not a paraphrase of the route taken. A hand-typed bullet is
+restatement. That part is yours: put the question to the product thinker and
+record what they expect, restated in your own plain words and named as theirs
+(the product thinker expects ...), never quoted, and never replaced by a
+description of the route taken. A hand-typed bullet is
 held to the same floor: `- pursued: yes` is not an entry, and the gate reports
 the record as carrying none.
 
@@ -290,7 +295,7 @@ own recording requirement:
 
 | Claim | Section | Requirement |
 | --- | --- | --- |
-| Criterion | `## Acceptance Criteria` | Mandatory — at least one Given-When-Then bullet |
+| Criterion | `## Acceptance Criteria` | Mandatory — at least one top-level bullet, written as Given-When-Then (a shape the gate does not check) |
 | Mechanism | `## Mechanism` | Prompted, nullable — an absent section passes; a heading with nothing under it is named on an advisory row |
 | Context | `## Scope Conditions` | Reported — top-level bullets, or the explicit nullity; an absent or malformed section is named on an advisory row and never withholds readiness (iss-2609091009111294) |
 
@@ -437,9 +442,10 @@ checks; the judgement is yours, as the host.
    re-decision. If the human states none, record the same exact token. Leave
    the identity markers to `plan` — never type one; a condition added after
    planning is stamped by re-running `abcd intent plan <itd-N>`.
-7. **Grounds (required at the gate):** ask why this is being pursued NOW —
+7. **Grounds (advisory at the gate):** ask why this is being pursued NOW —
    the expectation, and what would show it wrong. Record the human's answer
-   with `abcd intent ready <itd-N> --grounds "pursued: <their words>"`. A
+   with `abcd intent ready <itd-N> --grounds "pursued: <their answer>"`,
+   written in your own plain words and named as theirs, never quoted. A
    conjecture that is being left for later is `deferred:`; one being turned
    down is `declined:`. Never write the restated decision; if the honest
    answer is "it is next in the queue", say so to the human and ask what they
@@ -745,10 +751,30 @@ is the spec store's close, which ships the linked intent as its close-hook —
 but only on the close after which no open spec names it:
 
 ```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --dry-run --json   # first, every time: what the close would move, rewrite and write, changing nothing
 "${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --json    # open/ -> closed/, and planned/ -> shipped/ when it was the last open spec
 "${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --impact fix --json   # …stamping the judgement the record lacks
 "${CLAUDE_PLUGIN_ROOT}/abcd" spec close <spc-N> --remainder <slug> --json   # partial delivery: close this spec, mint the rest, leave the intent planned
 ```
+
+**A close follows its dry run.** Every close moves records and rewrites the
+files that link them, so it stands on a dry run of the same call: the same
+arguments, `--impact` and `--remainder` included, with `--dry-run` added. The
+dry run makes every check the close makes — the issue links, the doc-fidelity
+gate, the impact, the hold — so it refuses exactly as the close would, with the
+same code and exit, and it changes nothing. It names each write the close would
+make: the spec's move to `closed/`, the close-hook's move of the intent to
+`shipped/` (or of each bundle member), a remainder spec it would mint, the
+intent's Audit Notes gaining the OWED marker, the review request it would write
+under `.abcd/.work.local/reviews/`, and every file whose links it would
+repoint; `--json` carries them under `would_write` beside `"dry_run": true`,
+the routing of the owed review under `would_do`, and the close it admits
+under `real_run`. The dry run leaves a
+receipt in `.abcd/.work.local/dry-runs/`, keyed on the call, the checkout's
+HEAD and the bytes of every file it would touch. The close plans again, then
+refuses with `dry-run/required` (exit 2, nothing moved) when no such dry run
+ran within the last 30 minutes, or when HEAD or any of those files changed
+since, naming which; a close consumes its receipt.
 
 **A close that ships needs its issue links settled first.** A close that would
 ship an intent whose `related_issues` names an issue not in `resolved/` refuses
@@ -756,9 +782,14 @@ with exit 1, naming each one, and nothing moves: resolve the issue if the intent
 delivers it, or move the link to the intent that will. `--remainder` ships
 nothing, so it is not asked.
 
-**A close that ships needs a docs review for HEAD first.** Every close without
-`--remainder` that ships an intent runs the doc-fidelity gate, and refuses
-with "run the docs review first" until one is saved:
+**A close that ships needs a docs review for HEAD first.** In the repository
+whose brief describes the binary (one carrying
+`.abcd/development/release/surface.json` and
+`.abcd/development/brief/04-surfaces/`), every `spec close` runs the
+doc-fidelity gate: A close that ships nothing, a `--remainder` close included,
+still refuses a surface no brief chapter names, and a close that ships an
+intent also refuses with "run the docs review first" until one is saved. In any
+other repository the gate judges nothing. The review is saved with:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" docs fidelity record --verdict-json verdict.json   # the reviewer's verdict, labelled with HEAD
@@ -858,8 +889,13 @@ queue the audit below.
 ## Autonomous runs
 
 In an unattended run, exit 1 from `ready` is a SKIP: journal the rendered
-findings and move to the next item. The planning interview, acceptance-criteria
-authoring, and `abcd intent plan` are human-session-only acts.
+findings and move to the next item. While the person is away (`abcd mode
+autonomous`), an `open_questions` row is settled rather than left: Decide a
+technical or product question yourself with `abcd decide` and mark it resolved
+citing that decision, queue one only the person may answer with `abcd mode
+queue`, and take the next ready item meanwhile. The planning interview,
+acceptance-criteria authoring, and `abcd intent plan` are human-session-only
+acts.
 
 An unattended run MAY prepare an interview without performing it: for a
 plannable draft, it runs the pre-pass the interview opens with — `abcd intent
@@ -873,8 +909,9 @@ resolutions; the itd-84 decomposition as an ungraded proposal; the numbered
 questions, each saying where its answer lands (every conflict with an
 invariant or a principle quoted from both sides, every overlap with a sibling
 asked with the four answers, every concern with no anchor marked unanchored);
-and any blocks-planning flags. The SOTA fit-challenge runs as a separate,
-independent pass (evaluator outside the loop), filed alongside the brief. The
+and any blocks-planning flags. No verb runs a SOTA fit-challenge: Where one is
+wanted (`prefer-sota` in the development record's principles), an evaluator
+outside the loop runs it as a separate pass, kept beside the brief. The
 pre-pass reads the draft, the invariants, the principles and the sibling index
 — a contradiction with a recorded invariant is exactly what it exists to
 catch — and writes only the brief. It never edits the draft, never files the
@@ -893,7 +930,8 @@ A hold is a frontmatter **state**, not prose: `hold` writes `held: "<reason>"`
 onto a record in `drafts/` or `planned/`, and `unhold` removes the line. While
 it stands, every lifecycle move refuses before anything moves, naming the
 reason and `intent unhold` as the remedy: `abcd intent plan <itd-N>` — the
-draft's plan and the planned record's identity-only re-run alike — and
+draft's plan and the planned record's identity-only re-run alike —
+`abcd intent reclassify <itd-N>`, a kind change and a supersession alike, and
 `abcd spec close <spc-N>` on a spec realising the held record (no spec is
 closed, no intent moves, the key is never stripped). `abcd <itd-N>` reports
 the hold as the first next move. The hold is the mechanism under the "never
@@ -987,7 +1025,11 @@ before the first write, and a failure part way through puts back every file
 already written. Report the paths from `moved` and `written`, the `survivor`
 when there is one, and any `open_specs` — an open spec still naming a record
 just superseded is a fact to act on (close it, or retire it by hand), not
-something the verb decides.
+something the verb decides. After that write, a supersession repoints every
+link that named the record's old path: Report each rewrite under `relinked`
+(`file`, `line`, `from`, `to`). A repoint that fails leaves the supersession
+standing, with one stderr warning, and record-lint's `links_resolve` names each
+link left behind.
 
 ## Edge: add or remove a dependency edge
 
@@ -1130,7 +1172,8 @@ the step goes through the harness instead. A `--route` naming an agent this
 invocation does not dispatch, a tier outside the set, a connection this machine
 has not configured, or a routing table that cannot be read exits 2 before
 anything is written. With no table accepted and no `--route`, the step asks for
-`host-decides` and nothing is printed.
+`host-decides` on the harness and no stderr fallback line is printed; the
+`routing:` line still reports `host-decides`, decided by `none`, via `harness`.
 
 **A step routed to a provider has already run.** When the person has pointed
 `oracle.roles.intent-auditor` at a provider in `~/.abcd.noindex/config.json`, `intent

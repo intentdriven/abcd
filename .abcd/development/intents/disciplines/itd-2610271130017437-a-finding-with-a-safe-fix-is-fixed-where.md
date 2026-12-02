@@ -48,11 +48,11 @@ a review), an agent at work, and a person.
 
 ## Why
 
-The product thinker ruled it on 2026-10-27, in these words: "minor editing
-inconsistencies should only be an issue if they cannot be fixed in place; otherwise,
-it's much easier to simply fix them in place while they are being discovered.
-probably requires SOTA first." Then: "should be a discipline that can be enforced?
-It should apply to all abcd-managed repos".
+The product thinker ruled on 2026-10-27 that a minor editing
+inconsistency should become an issue only when it cannot be fixed in place, since
+fixing it where it is found is much easier, and that this probably needs a
+state-of-the-art pass first. They then asked whether it should be an enforceable
+discipline, and said it should apply to every abcd-managed repository.
 
 The occasion was the 2026-10-26 consistency pass over the brief and every intent
 (`.abcd/work/reviews/2026-10-26-consistency/`). It filed 1,301 records from 1,307

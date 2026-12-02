@@ -29,7 +29,7 @@ Superseded wording (filed 2026-10-03, kept for the record):
 
 ## Why This Matters
 
-A board says where things stand. What a product thinker usually wants next is one of a few moves, and today each needs a command they are not assumed to know (the product thinker's request of 2026-10-03, choosing "the board plus a menu"). Ending the board on the moves themselves turns it from a report into a starting point, and it gives the board's "expand to the view for the facilitator" step somewhere to live.
+A board says where things stand. What a product thinker usually wants next is one of a few moves, and today each needs a command they are not assumed to know (the product thinker's request of 2026-10-03, choosing the board together with a menu). Ending the board on the moves themselves turns it from a report into a starting point, and it gives the board's "expand to the view for the facilitator" step somewhere to live.
 
 State of the art (2026-10-03, reports/sota-board-visuals.md in the local tier), the findings that shape it:
 

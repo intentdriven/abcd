@@ -14,11 +14,11 @@ A fix never changes how a repository works on its own. Its hooks, its content
 filters, its large-file storage, its merge tools and the way it reaches its
 remote stay as the repository set them.
 
-**Why.** The product thinker's ruling of 2026-10-11, in their words: "We don't
-want to interfere with how non-abcd-managed repos work, but want to make sure
-that abcd isn't adding security vulnerabilities and, only if possible, help to
-prevent existing ones", and "If an issue would exist without abcd and abcd
-can't help preventing it, it's not abcd's problem." It came out of a triage in
+**Why.** The product thinker ruled on 2026-10-11 that abcd does not
+interfere with how repositories it does not manage work, but makes sure it adds
+no security vulnerabilities of its own and, only where it can, helps prevent
+existing ones; and that an issue which would exist without abcd, and which abcd
+cannot help prevent, is not abcd's problem. It came out of a triage in
 which each proposed fix switched off a piece of the repository's own git
 configuration to stop a program it names from running, and each one broke
 something a real repository relies on (large-file storage, its own hooks, its

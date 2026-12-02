@@ -1,0 +1,6 @@
+---
+id: dcn-2611291028392904
+slug: the-notification-hook-abcd-hook
+date: 2026-11-29
+---
+2026-11-29 — The Notification hook (abcd hook notification, hooks/notification.sh) is matched on the host's permission_prompt alone and records a prompt as waiting only while the person is away or a build or drain runs for the checkout, the same two conditions under which the PermissionRequest hook refuses one. It downloads nothing, declares a 10-second timeout, prints nothing on stdout and exits 0 on every path. Grounds: the host's hooks page says a Notification hook cannot block or change a notification, so it can only record; a prompt with the person at the terminal is one they see and answer, and listing it would bury the overnight ones; a prompt that reaches this hook while away is one the PermissionRequest hook could not answer (another tool, or the host's own removal check). The host fires no event when a prompt is answered, so a waiting entry is never marked answered and the listing says abcd does not see the answer. To reverse: drop the away and run check in internal/surface/cli/hook_notification.go to record every waiting prompt, or remove the Notification entry from hooks/hooks.json and internal/core/runner/session_start.go to stop recording.

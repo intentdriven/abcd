@@ -1,7 +1,7 @@
 ---
 name: capture
 description: "File an issue from quoted text, or render the ledger's status bare: Writes one record, open or resolved; refuses a missing --remedy, a lone word or no checkout."
-argument-hint: "[<text> --remedy <fix> [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
+argument-hint: "[<text> --remedy <fix> [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
 block: people
 ---
 
@@ -28,7 +28,8 @@ they can tell a deliberate fixture store from one a stray capture left behind.
 
 Every verb also names the ledger it addressed: in the plain render, one stderr
 line `abcd capture: ledger of <checkout> on branch <branch>`; with `--json`, a
-`ledger` member carrying `checkout` and `branch`. The ledger is per checkout, so
+`ledger` member carrying `checkout` and `branch`. `capture owed` keeps its list
+outside the ledger, so its `--json` carries no `ledger` member. The ledger is per checkout, so
 a record filed in another worktree is not found here; when a verb reports an id
 missing, relay which checkout and branch it looked in.
 
@@ -94,8 +95,9 @@ Append a structured issue from free-form text:
 written as the record's `remedy:` field, and `abcd drain` reads it to decide
 whether the issue needs no decision. A capture without it, or with a blank one,
 is refused (exit 2, nothing written) with a message naming the flag. When no
-fix was given, ask the product thinker for it, under a `Product` chip; when they have none yet, let them choose the words rather than
-inventing a fix for them. A remedy chosen in an autonomous run cites its
+fix was given, ask the product thinker for it, under a `Product` chip; when they have none yet, let them choose the fix rather than
+inventing one for them. Write the fix they give in your own plain words, keeping
+its meaning, never quoted. A remedy chosen in an autonomous run cites its
 grounds in the record's text: where the fix depends on outside practice, a
 prior-art or state-of-the-art check (principle `prefer-sota`) names what it
 rests on, so the choice is not a guess repeated from memory. `none (filed automatically)` is the one value abcd's own
@@ -219,9 +221,10 @@ flag **restamps** the record — a resolution note is new text with its own mode
 and an absent flag leaves the record's existing stamp alone. A restamp of a
 record that predates disclosure (one carrying no `origin`), or of one whose
 `origin` is outside the vocabulary, is refused before anything is written,
-because the pair is written together or not at all; re-run without the flag. A
-record carrying a valid `origin` and no `production_mode` is completed into the
-pair by the restamp. Such a record still resolves normally.
+because the pair is written together or not at all, and exits 1 (a
+`--production-mode` value outside the vocabulary exits 2); re-run without the
+flag. A record carrying a valid `origin` and no `production_mode` is completed
+into the pair by the restamp. Such a record still resolves normally.
 
 Neither key touches authorship: they are disclosure at field granularity, on the
 same footing as the `Assisted-by:` trailer at commit granularity. Population is
@@ -231,9 +234,10 @@ nothing backfills it.
 The `record_provenance` record-lint rule reports a record carrying the pair in a
 shape no write path produces: a value outside its set, one key without the
 other, `extracted-from-record` with no `related_issues` back-edge, a reading
-pointer that resolves to no reading record, or a reading pointer whose item the
-`related_issues` back-edge does not name — the two are one join written
-twice, and the rule reads it from both ends. A hand edit that types a legal value
+pointer that resolves to no reading record, a reading pointer whose item the
+`related_issues` back-edge does not name, or a reading pointer naming an item
+whose own `related_intents` names some other record — the two are one join
+written twice, and the rule reads it from both ends. A hand edit that types a legal value
 in a legal combination is byte-identical to a command's write, so the rule
 catches implausible hand edits, not all of them.
 
@@ -443,8 +447,8 @@ word — reporting it anyway would teach people to stop declaring.
 
 Relay the `id`, `strength` and the naming commit; the JSON carries every mention
 under `evidence`. The next move is a human's: read the commit, then
-`capture resolve <iss-N> "<what fixed it>" --commit <sha>` with its impact and
-grounds, or leave the record open.
+`capture resolve <iss-N> "<what fixed it>" --commit <sha> --dry-run` with its impact and
+grounds, then the same call without `--dry-run`, or leave the record open.
 
 ## Grounds: why this triage, not just which one
 
@@ -485,8 +489,9 @@ restates the decision and records nothing; "promoted it because we expect a
 stamped identity to survive rewording, which nothing else does" is a conjecture
 somebody can later find wrong. abcd refuses only the degenerate texts — empty,
 too short, or the vocabulary word repeated back — and cannot tell a conjecture
-from a restatement. That part is yours: put the question to the product thinker and write
-down their answer.
+from a restatement. That part is yours: put the question to the product thinker and
+record their answer in your own plain words, keeping its meaning and naming it
+as theirs (the product thinker expects ...), never quoted.
 
 The value is APPENDED as a `- <token>: <text>` bullet under the record's
 `## Grounds` heading, never set in frontmatter, so a record promoted and then
@@ -497,9 +502,31 @@ whenever it is non-zero.
 ## Resolve / wontfix
 
 ```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" capture resolve <iss-N> "<resolution-note>" --impact <additive|breaking|fix|internal> --grounds "<token>: <text>" --dry-run --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" capture resolve <iss-N> "<resolution-note>" --impact <additive|breaking|fix|internal> --grounds "<token>: <text>" --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" capture wontfix <iss-N> "<reason>" [--duplicates <iss-N|itd-N,...>] --dry-run --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" capture wontfix <iss-N> "<reason>" [--duplicates <iss-N|itd-N,...>] --json
 ```
+
+**The dry run comes first, every time.** Both verbs move a record and rewrite
+the files that link it, so each real run stands on a dry run of the same call:
+the same arguments with `--dry-run` added. The dry run makes every check the
+real run makes, so it refuses exactly as the real run would, with the same
+code and exit, and it moves, writes and deletes nothing. Its JSON is the
+result the real run would return, then `"dry_run": true`, `would_write` (each
+`path`, its `action` — `move` with the `from` it leaves, or `replace` — and
+`bytes`, the size it would have), `would_do`, and `real_run` (the `command` it admits, as
+it would be typed, and the instant `before` which it must run); the text
+render prints one line per write and that command. Show the user that list before running the command for real. The dry
+run leaves one receipt in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`), keyed on the call and on what it read: the
+checkout's HEAD and the bytes of every file the plan touches. The real run
+plans again, then refuses with `dry-run/required` (exit 2, nothing written)
+when no dry run of that call is on record, when it is older than 30 minutes, or
+when HEAD or any of those files changed since it ran, naming which. A real run
+consumes its receipt, so the next real run needs a dry run of its own.
+`--json` is not part of the call, so a dry run in text admits a real run in
+JSON.
 
 When the issue is closed because it duplicates another record, pass that record
 with `--duplicates` (an issue or an intent id, comma-separated for several): it
@@ -523,14 +550,18 @@ the transition standing and warns on stderr; record-lint's `links_resolve`
 then names each link left behind.
 
 An id this checkout's ledger does not hold is refused. When a peer holds it —
-a sibling worktree or a local branch (see `/abcd:peers`) — the refusal names
+a sibling worktree or a local branch (see `/abcd:peers`) — `resolve` names
 the peer's branch, path and folder instead of answering not found: the record
-lives there, so relay that rather than capturing it again here.
+lives there, so relay that rather than capturing it again here. `wontfix`
+reports the id unknown and names no peer, so check `/abcd:peers` before
+capturing it again.
 
 Every refusal of a ledger verb's own input exits 2 and writes nothing: an id
 the ledger does not hold (or one a peer holds), a record already out of
 `open/`, a malformed id, and a flag value outside its shape or naming nothing,
-on `resolve`, `wontfix`, `promote`, `defer`, `link` and the capture write alike.
+on `resolve`, `wontfix`, `defer`, `link` and the capture write alike. On
+`promote`, an `--intent` that is malformed or names no intent, and an issue
+already promoted, exit 1, as does the restamp refusal above.
 The reading ledger's verbs keep the same code. `disposition`, `admit`,
 `surprise` and `reframe` exit 2 on an item, occasion or record id that is
 malformed or names nothing, a ground or flag value outside its shape, a request
@@ -923,6 +954,23 @@ count and each `notes` entry — a note names a join whose other end the tree do
 not hold. Then run `/abcd:intent audit --issue-drift` to confirm the join reads
 the same from both ends.
 
+**The report comes first, every time.** The report is the dry run `--apply`
+stands on: it writes nothing but one receipt in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`), keyed on the call and on what it read, the
+checkout's HEAD and the bytes of every record it would rewrite, and its JSON
+carries `real_run` (the `command` it admits, `abcd capture migrate --apply`,
+and the instant `before` which it must run). Show the user the changes before
+running `--apply`. `--apply` reads the records again and refuses with
+`dry-run/required` (exit 2, nothing written) when no report of that call is on
+record, when it is older than 30 minutes, or when HEAD or any of those records
+changed since it ran, naming which; it consumes the receipt, so the next
+`--apply` needs a report of its own. `--json` is not part of the call. Admitted,
+it rewrites the report whole or not at all: when any rewrite under the locks
+differs from the report (shown otherwise, not shown, or no longer needed), it
+writes nothing and refuses with `dry-run/required`, naming every record and
+why, since a promote join is rewritten as a pair and one end alone would lose
+it.
+
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a
 plugin user. If that path does not exist, try `abcd` on `PATH`; if that fails
@@ -945,7 +993,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd capture "the board drops its last row on an empty ledger" --remedy "render the row before the count"`.
   - What usually follows:
     - `abcd reserve <iss-N> --footprint <path>`, before starting work on the issue.
-    - `abcd capture resolve <iss-N> "<what fixed it>" --impact <impact>`, once the fix lands.
+    - `abcd capture resolve <iss-N> "<what fixed it>" --impact <impact> --dry-run`, once the fix lands, to see what the resolve moves; then the same call without --dry-run.
 - `abcd capture admit <rdi-N> --grounds "<why>" [flags]`
   - An example call is `abcd capture admit rdi-2609010000000001 --grounds "the widened configuration is one the next release has to serve"`.
   - What usually follows:
@@ -970,11 +1018,11 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd capture mentions [--ref <branch>] [flags]`
   - An example call is `abcd capture mentions`.
   - What usually follows:
-    - `abcd capture resolve <iss-N> "<what fixed it>" --impact <impact>`, for an issue a landed change already fixed.
+    - `abcd capture resolve <iss-N> "<what fixed it>" --impact <impact> --dry-run`, for an issue a landed change already fixed; then the same call without --dry-run.
 - `abcd capture migrate [--apply] [flags]`
   - An example call is `abcd capture migrate`.
   - What usually follows:
-    - `abcd capture migrate --apply`, after a practice run, to rewrite what it listed.
+    - `abcd capture migrate --apply`, after its report, the bare run, to rewrite what it listed.
 - `abcd capture owed [<handle>...] [--captured <iss-N> | --settled <record> | --refuted <test> | --own <run> | --not-a-finding <reason> | --private] | owed --untested|--doubt|--handed-up|--private - | owed --settled [flags]`
   - An example call is `abcd capture owed`.
   - What usually follows:
@@ -992,8 +1040,8 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd capture remedy iss-2609010000000001 "make the map before the first write"`.
   - What usually follows:
     - `abcd reserve <iss-N> --footprint <path>`, before starting the fix.
-- `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [flags]`
-  - An example call is `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix`.
+- `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]`
+  - An example call is `abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix --dry-run`.
   - What usually follows:
     - `abcd reserve <iss-N> --release`, to release the issue's reservation.
     - `abcd land`, to push the branch carrying the fix and queue its pull request.
@@ -1001,8 +1049,8 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd capture surprise --occasioned-by rdi-2609010000000001 "the proposal nobody expected ranked first"`.
   - What usually follows:
     - `abcd capture list --open`, to see the ledger the surprise sits beside.
-- `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [flags]`
-  - An example call is `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one"`.
+- `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [--dry-run] [flags]`
+  - An example call is `abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" --dry-run`.
   - What usually follows:
     - `abcd reserve <iss-N> --release`, to release the issue's reservation, if one was held.
 <!-- /generated -->

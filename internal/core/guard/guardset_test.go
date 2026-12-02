@@ -293,6 +293,32 @@ func TestIFSNamedThroughAMarkTheWrittenCompareReads(t *testing.T) {
 	})
 }
 
+// TestIFSAssignedPastABackslashNewlineTheWrittenCompareReads: bash drops a
+// backslash-newline before it reads, so `: $((I\⏎FS=1))`, `(( I\⏎FS=1 ))`,
+// `: $(( a[I\⏎FS=1] ))`, `"$((I\⏎FS=1))"` and `: $((I\⏎FS+=1))` assign IFS
+// as their joined spellings do. A name in single quotes stays the text it
+// is. A word that spells IFS only once its quotes or escapes are read stands
+// for no IFS the text assigns.
+func TestIFSAssignedPastABackslashNewlineTheWrittenCompareReads(t *testing.T) {
+	const home = "rm-rf-root-or-home"
+	checkSpellingCases(t, []spellingCase{
+		{": $((I\\\nFS=1)); rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+		{"(( I\\\nFS=1 )); rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+		{": $(( a[I\\\nFS=1] )); rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+		{"echo \"$((I\\\nFS=1))\"; rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+		{": $((I\\\nFS+=1)); rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+		{": $((IFS\\\n=1)); rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+		{"rm -rf ${U:-1/}", shellBare, VerdictAllow, ""},
+		{"echo 'I\\\nFS'; rm -rf ${U:-1/}", shellBare, VerdictAllow, ""},
+		{`echo I\FS; : $((IFS=1)); rm -rf ${U:-1/}`, shellBare, VerdictBlock, home},
+		{`echo "I""FS"; : $((IFS=1)); rm -rf ${U:-1/}`, shellBare, VerdictBlock, home},
+		{`echo I''FS; : $((IFS=1)); rm -rf ${U:-1/}`, shellBare, VerdictBlock, home},
+		{`echo $'I\x46S'; : $((IFS=1)); rm -rf ${U:-1/}`, shellBare, VerdictBlock, home},
+		{`echo "IFS""=1"; : $((IFS=1)); rm -rf ${U:-1/}`, shellBare, VerdictBlock, home},
+		{"echo `echo I\\\\\nFS`; : $((IFS=1)); rm -rf ${U:-1/}", shellBare, VerdictBlock, home},
+	})
+}
+
 // TestANameBuiltFromAnExpansionTheWrittenCompareReads — reverify3-guardSet
 // finding 2, closed by one rule rather than one more context: a line that
 // assigns through a target holding an expansion anywhere reads its IFS as

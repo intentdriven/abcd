@@ -149,7 +149,8 @@ func (e *VisibilityError) Error() string {
 // the payload is decoded, so a store that names neither writes nothing. A private verdict goes to planPrivate and applyPrivate and never touches the
 // repository.
 //
-// A public verdict's artefacts are COMMITTED, so both go through the
+// A public verdict's artefacts are written into the repository for the person
+// to commit (the verb commits nothing), so both go through the
 // store-before-commit redactor (redact.go): the verdict's free text is redacted
 // field by field on the way into the validated document, the rendered record and
 // the text of the decision that points at it are re-scanned before either is

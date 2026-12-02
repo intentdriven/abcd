@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -33,8 +32,9 @@ type SessionState struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// QuestionHash is the last prose question blocked, hashed.
 	QuestionHash string `json:"question_hash,omitempty"`
-	// Blocks is the count of consecutive blocks, which stop_hook_active alone
-	// drives (dcn-2610181003484631).
+	// Blocks is the count of consecutive blocks, which stop_hook_active
+	// drives (dcn-2610181003484631), but for a restart at one once the owed
+	// set moves after a stop the cap let go (iss-2611291415429473).
 	Blocks int `json:"blocks"`
 	// Wakes is how many times in a row a wake released an unchanged set of
 	// capped items, and WakeFingerprint those items' fingerprint
@@ -92,7 +92,8 @@ func sessionStatePath(copyRoot, sessionID string) (string, error) {
 
 // LoadSession reads the session's state below copyRoot, through an os.Root at
 // copyRoot so nothing outside the copy is read; an absent file is the zero
-// state. A file over MaxFileBytes, or one that does not parse, is an error.
+// state. A file over MaxFileBytes, one that is not a regular file (a symlink,
+// a pipe or a device stands there), or one that does not parse, is an error.
 // Its one git call, the tracked check, is bound to ctx: a hook reads it under
 // its own deadline, and a ctx that ends first refuses, as git not answering
 // does.
@@ -110,20 +111,19 @@ func LoadSession(ctx context.Context, copyRoot, sessionID string) (SessionState,
 	if err := localtier.UntrackedContext(ctx, copyRoot, path.Join(SessionsDir, sessionID+".json")); err != nil {
 		return SessionState{}, err
 	}
-	f, err := root.Open(path.Join(SessionsDir, sessionID+".json"))
-	if errors.Is(err, fs.ErrNotExist) {
+	// The read never waits on what stands at the path: a pipe or device there
+	// is refused at once rather than opened and waited on, which no ctx could
+	// end.
+	raw, err := fsutil.ReadGuardedInRoot(root, path.Join(SessionsDir, sessionID+".json"), MaxFileBytes)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return SessionState{SchemaVersion: SchemaVersion}, nil
-	}
-	if err != nil {
-		return SessionState{}, err
-	}
-	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
-	if err != nil {
-		return SessionState{}, err
-	}
-	if len(raw) > MaxFileBytes {
+	case errors.Is(err, fsutil.ErrNotRegular):
+		return SessionState{}, fmt.Errorf("the session state %s is not a regular file", sessionID)
+	case errors.Is(err, fsutil.ErrTooBig):
 		return SessionState{}, fmt.Errorf("the session state %s is over %d KiB", sessionID, MaxFileBytes>>10)
+	case err != nil:
+		return SessionState{}, err
 	}
 	var st SessionState
 	if err := json.Unmarshal(raw, &st); err != nil || st.SchemaVersion != SchemaVersion {

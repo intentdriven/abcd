@@ -343,14 +343,14 @@ abcd ahoy worktree list
 
 ##### `abcd ahoy worktree prune`
 
-Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: Writes the notes archive and removes both; refuses a store it cannot trust.
+Reclaim this lane's merged, clean worktrees and trim the Go cache: Writes the notes archive and removes both; refuses with no dry run or an untrusted store.
 
 **Usage:** `abcd ahoy worktree prune [flags]`
 
 **Flags:**
 
 ```
-      --dry-run[=true|false]   archive, remove and trim nothing; report what a real run would
+      --dry-run[=true|false]   archive, remove and trim nothing; report what a real run would, which the real run needs from within the last 30 minutes
       --yes stringArray        reclaim this quiet candidate too (repeatable); a name not in the lane refuses the run
 ```
 
@@ -682,10 +682,11 @@ open blocks it, its category and severity are ones the rule takes, it carries a 
 person wrote), and no peer holding it. The brief is the issue's record with its remedy
 as the work and the repository's definition of done (a detector watched to fail before
 the fix and pass after); the validators run without the fidelity audit (an issue has no
-criteria); the implementer's receipt must name the issue in `resolves`, and the landing
-resolves it with the commit named there. A receipt carrying `handback` in its place
-ends the lane: its worktree and branch are discarded and the issue is handed back by
-kind. `abcd drain` starts these runs one at a time.
+criteria); the implementer's receipt must name the issue in `resolves` unless an earlier
+verified receipt of the lane did, and the landing resolves it with the commit named there.
+A receipt carrying `handback` in its place ends the lane: its worktree and branch are
+discarded and the issue is handed back by kind. `abcd drain` starts these runs one at a
+time.
 
 --auto-plan plans a draft intent with no person present, on the substitute for the
 product thinker's sign-off adr-2610310235000654 records. The draft must carry its criteria,
@@ -738,11 +739,14 @@ The candidates are the planned intents that pass every check `abcd build <itd-N>
 (READY, its spec saying nothing against being built, no open question, no unanswered claim
 section, not held, no unsettled blocker in its own or its spec's `blocked_by`, a step left
 to build, no peer holding it), less one this checkout already has
-a run in progress for. Each is scored from its record, three parts at equal weight, each 0
-to 100: criteria clarity (the share of its acceptance criteria in Given-When-Then form), a
-test path (its spec's `## Footprint` names tests) and the expected footprint (100 divided by
-the packages that section names). A part whose section is absent reads zero, and the
-reason says the spec carries no footprint. The readiest is taken; the oldest among equals,
+a run in progress for. In a checkout with a remote named origin, an intent whose spec's
+`## Footprint` names no packages is excluded too, at the check footprint, since its start
+would be refused at the reservation. Each is scored from its record, three parts at equal
+weight, each 0 to 100: criteria clarity (the share of its acceptance criteria in
+Given-When-Then form), a test path (its spec's `## Footprint` names tests) and the expected
+footprint (100 divided by the packages that section names). In a checkout without origin,
+a part whose section is absent reads zero, and the reason says the spec carries no
+footprint. The readiest is taken; the oldest among equals,
 and the reason then says the tie was broken by age.
 
 The pick starts the run `abcd build <itd-N>` would start for that intent, with the pick in
@@ -951,14 +955,14 @@ abcd capture mentions
 
 #### `abcd capture migrate`
 
-Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply; refuses outside a git checkout.
+Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply, after its report; refuses outside a checkout.
 
 **Usage:** `abcd capture migrate [--apply] [flags]`
 
 **Flags:**
 
 ```
-      --apply[=true|false]   write the rewritten records (default: report only)
+      --apply[=true|false]   write the rewritten records (default: report only, the dry run --apply needs from within the last 30 minutes)
 ```
 
 **Example:**
@@ -1048,14 +1052,15 @@ abcd capture remedy iss-2609010000000001 "make the map before the first write"
 
 #### `abcd capture resolve`
 
-Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses without --impact or on an id this ledger does not hold.
+Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.
 
-**Usage:** `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [flags]`
+**Usage:** `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]`
 
 **Flags:**
 
 ```
       --commit string            resolved_by provenance: the fixing commit sha (7-64 hex chars, shape-checked only)
+      --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --grounds string           optional; recorded when given — the conjecture being acted on, not the route taken: "<pursued|deferred|declined>: <what is expected, and what would show it wrong>"
       --impact string            product impact: additive | breaking | fix | internal (required)
       --intent string            resolved_by provenance: the itd-N that fixed it (must exist)
@@ -1067,7 +1072,7 @@ Move an open issue to resolved/, naming what fixed it: Writes the moved record; 
 **Example:**
 
 ```
-abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix
+abcd capture resolve iss-2609010000000001 "fixed by the parser change" --impact fix --dry-run
 ```
 
 #### `abcd capture surprise`
@@ -1090,13 +1095,14 @@ abcd capture surprise --occasioned-by rdi-2609010000000001 "the proposal nobody 
 
 #### `abcd capture wontfix`
 
-Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses an id this ledger does not hold.
+Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.
 
-**Usage:** `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [flags]`
+**Usage:** `abcd capture wontfix <iss-N> <reason> [--grounds "declined: <text>"] [--duplicates <iss-N|itd-N,...>] [--dry-run] [flags]`
 
 **Flags:**
 
 ```
+      --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --duplicates string        comma-separated iss-N or itd-N ids this issue duplicates, written to its typed duplicates link; each must exist, and a link the record already carries is kept
       --grounds string           override the recorded grounds text (the token stays declined — a wontfix IS that non-action)
       --production-mode string   restamp how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: leave the record's existing stamp alone; refused on a record that predates disclosure)
@@ -1105,7 +1111,7 @@ Move an open issue to wontfix/ with the reason it is not acted on: Writes the mo
 **Example:**
 
 ```
-abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one"
+abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" --dry-run
 ```
 
 ### `abcd checklist`
@@ -1459,8 +1465,8 @@ abcd decide --adr "<title>" mints an architecture decision record: its id is
 .abcd/development/decisions/adrs/, with the filename ordered by the stamp, so two branches
 deciding on the same day cannot allocate the same number. The hand-numbered records
 0001-0058 keep their ids and their filenames. The ADR is EMPTY: the verb owns the id, the
-date, the filename and the four sections, and states nothing; it lands `proposed` until the
-author sets `accepted`.
+date, the filename and the four sections, and states nothing; it lands `proposed` until
+`abcd decide accept <adr-id>` accepts it.
 
 **Flags:**
 
@@ -1472,6 +1478,27 @@ author sets `accepted`.
 
 ```
 abcd decide "Decisions are one flat file each"
+```
+
+#### `abcd decide accept`
+
+Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.
+
+**Usage:** `abcd decide accept <adr-id>`
+
+Accept a proposed architecture decision record: set `status: accepted` and stamp
+`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)
+beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.
+
+Only a proposed record is accepted. A record that is already accepted, superseded or
+deprecated is refused, so the stamp that says who accepted a decision is never
+overwritten. Every byte of the record other than those three lines is left as it was.
+An agent may run it; the commit's Assisted-by trailer discloses that it did.
+
+**Example:**
+
+```
+abcd decide accept adr-2609010000000001
 ```
 
 ### `abcd disembark`
@@ -1794,7 +1821,8 @@ holder git's identity names, when it names one, and the copy's key), and
 writes nothing; on a copy with no key yet it takes each group oldest first and
 says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as
 last fetched, and says how old that view is, how many commits the checkout is
-behind it, and which issues open in the checkout it has already finished. The host
+behind it, and which issues open in the checkout it has already finished; when that
+branch cannot be read, it plans from the checkout's own ledger and says why. The host
 judgement over each eligible remedy does not run; it can only ever hand an issue
 back. Under drain.bundle_max above 1 (1 by default; 1 to 10, set in ~/.abcd.noindex/config.json,
 which a repository's .abcd/config.json may lower and never raise), it shows under each issue that would lead the members of its
@@ -1852,7 +1880,10 @@ call finishing that call first. The bound is a time, not a limit on what the run
 The first limit a run meets leaves its evidence under the same logs. One drive
 holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or
 holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
-stop: the agent in a call finishes that call, the lane's reservation is released, the
+stop: the agent in a call finishes that call, the lane's reservation is released (or,
+where the stop cannot be applied, kept, and left to lapse unless a live driver renews
+it; where only some of the run's holds could be left, a renewal of the run keeps
+every one), the
 lane stays on its branch, and the last lines name the run, the lane and the command
 that resumes it. A second kills the running agent's process group and exits at once
 (exit 130), naming when the reservation lapses. Without --drive a drain is one move,
@@ -1891,7 +1922,8 @@ over again.
 Without --dry-run, each invocation performs one move of the drain and exits. Before
 the next eligible issue's lane opens, the host judges its remedy: on origin, the
 drain first reserves the issue (passing over, with no push, any issue or footprint
-another copy holds), then writes
+another copy holds, and handing back as no-found-at, before any judgement, one whose
+found_at names no path, to be given one naming the file the fix changes), then writes
 a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the
 remedy changes what a user sees or a trust boundary, and opens nothing. The host
 writes its answer where the request says and hands it back with --judgement <file>,
@@ -1924,7 +1956,8 @@ says it was dropped and why; a default branch that could not be read keeps it
 pending. A promotion
 this checkout cannot make, not holding the record as origin does, is left to a
 checkout that can. The reservation is taken once per request: one unanswered when it lapses is
-dropped and the issue asked again only after the drain's other eligible work. The
+dropped and the issue asked again only after the drain's other eligible work, and no
+sooner than five minutes after it was dropped. The
 judgement can never make an issue eligible:
 an answer over an issue that has left the eligible set decides nothing, and one over
 a remedy rewritten since the request is refused and asked again. Once judged, the
@@ -1969,7 +2002,8 @@ hands it back at once; the wait for a preflight receipt, an outage's wait, a lan
 fence that cannot read origin and a release being cut that holds merges are never
 counted, and a
 step that succeeds as the move hands the lane back keeps it. `abcd implement step
---discard` removes a stuck lane's worktree and branch and ends its run. Every move
+--run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes
+its pull request and ends its run. Every move
 that neither waits on origin nor stops at a given-up outage renews the reservation
 of the lane in progress at half its lease, waiting on the pace or a judgement or not
 (a lane handed back is renewed by none); once the lane's validators pass and it is
@@ -1979,7 +2013,11 @@ within it, never widening it, and a lane its sync sends back to a fresh round
 reserves its whole found_at again before it goes on, or is refused for you;
 and the landing checks it before its push,
 so a lane whose reservation became another person's pushes nothing and is handed
-back as stuck. A move that finds a lane parked at land reads it from its pull
+back as stuck. A move that neither waits on origin nor stops at a given-up outage
+also finishes, before its window clock is read, each lane parked at land whose pushed
+head is on the default branch, removing its worktree and branch, and names one whose
+pull request a squash or rebase merged, its head not on the default branch, for you
+to confirm and clean up. A move that finds a lane parked at land reads it from its pull
 request, in one listing of your latest pull requests (gh pr list): a closed one
 hands the lane back as closed, releasing its reservation with a tombstone marking
 it closed; a conflicting one is not renewed and is named; an open one is
@@ -2059,7 +2097,8 @@ abcd drain --drive is the unattended start: it runs agents of its own on a separ
 Without the repository's record, the dry run and the run both refuse (exit 2),
 naming how to add it; `abcd ahoy install` offers it. A run that opens nothing or
 merges nothing exits 0 and says why. Exit 2 on a refusal, exit 3 when another
-drain or run holds the state lock.
+drain or run holds the state lock, except a run's lock met as a lane starts, which
+passes that issue over as held.
 
 **Flags:**
 
@@ -2355,9 +2394,9 @@ abcd embargo queue
 
 #### `abcd embargo triage`
 
-Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict or one missing its reason.
+Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.
 
-**Usage:** `abcd embargo triage <iss-N|GHSA-id> <verdict> [flags]`
+**Usage:** `abcd embargo triage <iss-N|GHSA-id> <verdict> [--dry-run] [flags]`
 
 Record your verdict on one private advisory, with who decided it (--by) and
 when (the clock, never typed). The verdicts:
@@ -2374,11 +2413,17 @@ drafts the closing explanation, printed here, for `abcd embargo close`. A
 second triage of the same advisory keeps the earlier verdict in its history. An
 unknown verdict, or one missing its reason, is refused with nothing written.
 
+A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> ... --dry-run` of the
+same call: the dry run makes every check the triage makes and names the record's move, the draft
+and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran
+within the last 30 minutes over the same files. The verdict stays yours.
+
 **Flags:**
 
 ```
       --by string               who decided the verdict (required)
       --cannot-help string      not-abcds: why abcd cannot help without changing how the repository works
+      --dry-run[=true|false]    say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --exists-without string   not-abcds: why the problem would exist without abcd
       --reason string           why: required for not-a-vulnerability and public-track
 ```
@@ -2386,7 +2431,7 @@ unknown verdict, or one missing its reason, is refused with nothing written.
 **Example:**
 
 ```
-abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one"
+abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one" --dry-run
 ```
 
 ### `abcd embark`
@@ -2507,8 +2552,9 @@ Allows one exact command line through the shell guard's hook, once, within
 ten minutes: the person's way past a branch delete or a worktree removal the
 guard could not prove safe (merged, with no open pull request, in no
 worktree, held by no reservation, and for a worktree clean and in use by
-nothing). It lets past nothing else: a line any other hazard blocks stays
-blocked.
+nothing), or a recursive rm of tracked paths it could not prove hold nothing
+uncommitted. It lets past nothing else: a line any other hazard blocks
+stays blocked.
 
 The allow is the person's own act. The guard refuses this verb when an
 agent runs it, and refuses a shell write into the store, so run it yourself
@@ -3020,13 +3066,14 @@ abcd history capture 0123abcd-session.jsonl
 
 #### `abcd history discard`
 
-Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes.
+Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes or a fresh dry run.
 
-**Usage:** `abcd history discard <staged-filename> --yes [flags]`
+**Usage:** `abcd history discard <staged-filename> --yes [--dry-run] [flags]`
 
 **Flags:**
 
 ```
+      --dry-run[=true|false]   say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes; it needs no --yes
       --pending[=true|false]   discard a transcript session-end left pending that no session start could file in a store
       --root-sha string        discard from the repository with this root-commit SHA, with no checkout to stand in (one whose checkout is gone)
       --yes[=true|false]       confirm the irreversible deletion of an unredacted transcript
@@ -3035,7 +3082,7 @@ Delete one staged or quarantined raw transcript for good: Writes the deletion; r
 **Example:**
 
 ```
-abcd history discard 0123abcd-session.raw --yes
+abcd history discard 0123abcd-session.raw --yes --dry-run
 ```
 
 #### `abcd history drain`
@@ -3233,7 +3280,7 @@ Validate a host-composed gauntlet verdict: Writes the dated record, private unle
 ```
       --dry-run[=true|false]   check the input and report what would be written; write nothing
       --private[=true|false]   the idea is private, the default: record the verdict in ~/.abcd.noindex/ideas/<root-sha>/, owner-only, with no decision pointing at it (exclusive with --public)
-      --public[=true|false]    the idea is public, on the person's word only: commit the verdict under .abcd/development/research/ideas/<root-sha>/ and record a decision pointing at it (exclusive with --private)
+      --public[=true|false]    the idea is public, on the person's word only: write the verdict into the repository under .abcd/development/research/ideas/<root-sha>/ and a decision record pointing at it, both for the person to commit; nothing is committed (exclusive with --private)
       --verdict-json string    path to the host-composed verdict JSON (or - for stdin)
 ```
 
@@ -3500,7 +3547,7 @@ abcd implement leave --session s-example
 
 #### `abcd implement load`
 
-Check the load before abcd's tests start, or wait for capacity: Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.
+Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.
 
 **Usage:** `abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]`
 
@@ -3512,8 +3559,8 @@ one-minute load, and never more than one core. A lifetime CPU share of at least 
 of it makes a stray, so forty busy loops on 16 cores, each at 0.4 of a core, are all
 strays, as one loop at a full core of an idle machine is. Your programs and other
 accounts' are judged alike. `make preflight` runs it first, and the eval harness runs
-it once at its start; it never runs once per test package. Without --wait it never
-refuses, never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped
+it once at its start; it never runs once per test package. Without --wait or
+--race-gate it never waits and never stops anything, and it exits 0 on every status: ok, warning, skipped
 (in CI, where the line says why) and unchecked (a platform other than macOS and
 Linux, or a read that failed).
 
@@ -3722,13 +3769,14 @@ and exits between two looks is never seen, so a tree of short children (git)
 reads low, and counts as working: neither the notice nor the mark calls it
 quiet; a waiter's own reads of the table and its renewals' git and gh in the
 tree are not counted. A
-symlinked ~/.abcd.noindex is refused. On a CI runner it opens at once.
+symlinked ~/.abcd.noindex, or a home inside a git working tree that is not
+your account's own, is refused. On a CI runner it opens at once.
 
 While it waits, and while its command runs, in a checkout, the waiter keeps
 your own reservations from lapsing: at once and then every five minutes it
 renews each of your live
 reservations that is half through its lease and whose latest commit this copy
-pushed, for its own term or
+pushed (never a release reservation, which its cut keeps), for its own term or
 two hours, whichever is longer, and says each renewal on standard error. Your
 own reservations it only renews: it reserves nothing new, takes nothing over and
 revives none that has lapsed, so a lease shorter than ten minutes can still lapse between two rounds;
@@ -3796,7 +3844,7 @@ code still shows it; with --json that line is the last on stderr.
       --race-gate[=true|false]   wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string              where the check runs: preflight | eval-harness
       --timeout duration         with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
-      --wait[=true|false]        wait until the load is below the wait limit and no other go test -race run is live
+      --wait[=true|false]        wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
 **Example:**
@@ -3807,7 +3855,7 @@ abcd implement load --site preflight
 
 #### `abcd implement log`
 
-Append one of the run's events to today's run log: Writes one line; refuses the claim, window, and session events their own verbs write.
+Append one of the run's events to today's run log: Writes one line; refuses the claim, window, session, load and outage events their own verbs write.
 
 **Usage:** `abcd implement log <event> --session <id> [--field key=value ...] [flags]`
 
@@ -3816,13 +3864,15 @@ in a single append, so two sessions writing at once each land whole lines. The l
 carries ts, session and event, then each --field. A value that reads as a number or
 a boolean is written as one when it reads back as the same text, so `sha=0123456`
 stays a string. The events: backoff, lane_open, lane_close, agent_start, agent_end, ceiling_wait, gate_run, review, fallback, stop, refusal, pr, capture, context, ceiling_overrun, intervention, decision.
-The claim, window and session events are written by their own sub-verbs and are
+The claim, window, session, load and outage events are written by their own verbs and are
 refused here, so the log cannot record a claim the run state does not hold.
 
 An event missing a field the report reads is refused, naming it: lane_close (lane, outcome); agent_start (agent); agent_end (agent, role, model, minutes|wall_minutes|wall_min); stop (cause); ceiling_overrun (alive, ceiling, lane, minutes); intervention (kind, by, what, why, autonomy_gap); decision (what, alternative, why).
 A backoff names its reason and the minutes it spent (reason=<why>, minutes=<n>),
-or it is refused. An intervention's kind is one of session_open, account, ruling, restart, close_session, file_restore, permission, other; an at or
-last_productive is an RFC 3339 time, and a *_min or minutes field a number. An agent_start
+or it is refused. An intervention's kind is one of session_open, account, ruling, restart, close_session, file_restore, permission, other. Only the events whose
+rules name them check these: an at or last_productive (intervention, decision, stop) is an
+RFC 3339 time, and a *_min or minutes field (intervention, stop, agent_end, ceiling_overrun,
+backoff) a number; on any other event a field is written as given. An agent_start
 that would take a session past the ceiling it joined with is refused, and the refusal logged.
 
 **Flags:**
@@ -4014,9 +4064,18 @@ An implementer's receipt is read strictly (one JSON object, no field the brief d
 name, within its size cap, never through a symlink) and verifies only when every commit
 it names is on the lane's branch past its base, the definition of done's output exists
 in the lane's directory with a zero exit code, and the report exists there. A receipt
-that verifies moves the lane's head to its branch's tip. Its optional resolves list names
-each capture the lane fixed, with the commit that fixed it (one the receipt names), the
-note, the impact and the grounds; the landing resolves each.
+that verifies moves the lane's head to its branch's tip. Its resolves list names each
+capture the lane fixed, with the commit that fixed it (one the receipt names), the note,
+the impact and the grounds; the landing resolves each. On an intent run the list is
+optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) without
+members, the receipt is refused unless resolves names the lane's issue, or an earlier
+verified receipt of the lane did; a run with members names each issue it still holds once,
+in resolves or in handbacks, a sync round's receipt leaving out one an earlier receipt
+resolved. In a run without members, a receipt carrying handback (its
+kind, its reason and, for design-finding and second-package, its home) in place of
+resolves ends the lane: it needs the report and no definition of done, and the lane's
+worktree and branch are discarded; in a run with members a top-level handback is refused,
+and the lane ends when every issue it still holds is in handbacks.
 
 At the validate stage the receipt is the validator's return: a reviewer's is refused
 unless it has one Verdict section stating one verdict of its role (SHIP or FIX FIRST;
@@ -4193,9 +4252,13 @@ from origin and pushing the renewal there, and logs the renewal, its failure,
 or a reservation another person or copy now holds (reservation_lost), in the
 run record. It renews no issue run whose lane is parked at land, which the
 drain renews, nor one whose lane was handed back, whose hand-back released
-its reservation; it writes nothing else and creates nothing.
+its reservation, nor a run every hold of which a drive left to lapse, one no live
+driver works (a lane it set aside, or the kept hold of a run its stop could not be
+applied to), even when it is due; where only some of a run's holds were left, a
+renewal of the run keeps every one. It writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
-(drive: <line>), the line the drive's terminal and the board show, read from
+(drive: <line>), the line the drive's terminal and the board's facilitator view
+show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
 newer or holds a control code shows no line, and it says why on stderr.
@@ -4513,8 +4576,10 @@ This command lifts a stop, and each lift is recorded in ~/.abcd.noindex/stop-log
 A run reads the folder it started under whatever the setting says, and the platform's
 shared folder for the account it expects; a setting that has gone or changed during a run
 holds that run until it is put back. A stop this lift cannot reach is named.
-A run that let its claims go stays halted after the lift until a session runs
-`abcd implement resume --take <run-id>`, which reserves the work again first.
+A run that let its claims go stays halted after the lift until it is taken over, which
+reserves the work again first: a session runs `abcd implement resume --take <run-id>`,
+or, for an issue's run, the next start of `abcd drain --drive` takes it over itself
+where it may.
 
 It is the person's own act: the guard's rule refuses it to an agent, and it refuses a
 caller with no terminal or under a host session. Exit 2 on a refusal, with nothing changed: no terminal, a
@@ -4526,7 +4591,7 @@ No network request.
 **Flags:**
 
 ```
-      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take)
+      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take, or a drive's next start for an issue's run)
 ```
 
 **Example:**
@@ -5078,7 +5143,10 @@ that does not validate, and a trial the secret screen refuses. A check copy's
 clone is deleted only once its trial is written. A refusal raised once a check
 copy's findings are recorded, or a writing copy's document is kept, says so
 instead, as does a sizing that fails once the trial is written, which `abcd lab
-matrix launch` asks again. A halted lab exits 1.
+matrix launch` asks again. Last, the hand-back bundles and deletes the clone of
+every scored copy of the run nothing reads again, as `abcd lab matrix launch`
+does; a bundling that fails exits 2 and says what was written. A halted lab
+exits 1.
 
 **Flags:**
 
@@ -5133,9 +5201,10 @@ unique valid findings, recall and overlap. --proposals <file> is the proposer
 cell's verdict on each finding, given exactly when the declaration names a
 proposer; --labels <file> is the people's labels on the matcher's sample, and
 its agreement is reported on ten labelled pairs or more, otherwise not
-estimable. A matcher or proposer on a runner route waits for a launcher, and
-the host never answers for it. Nothing of a check is filed or written where
-the release gates read.
+estimable. A matcher or proposer on a runner route is answered by its own runner
+when `abcd lab matrix launch` is next run, which moves the judging on as a host
+answer does; the host never answers for it, and one that fails stays failed and
+says why. Nothing of a check is filed or written where the release gates read.
 
 Refused, exit 2, with no record written: a task that is not one of the run's
 writing or check tasks, no made copy, a missing example, too few judges, a
@@ -5189,6 +5258,19 @@ spending cap's remainder does not cover is left waiting and named. Every launch
 then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix
 copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or
 left held, and the copies it hands off past the pilot wait for the next launch.
+A launch of the whole run then asks each runner judge cell the run waits for,
+one at a time, in cell mode, each in a folder of its own in the hand-off store
+with only its request to read and its answer to write: a runner reviewer on each
+blinded request a drawn review holds, a runner matcher on a check's matcher
+request, and a runner proposer on a check's packet once the verdicts are locked.
+Its answer is validated as a host judge's is before anything is recorded, and
+moves the check's judging on as a host answer does; one that fails, refuses or
+does not validate is recorded failed with why, and is never asked again or
+handed to the host. Last, every scored copy's clone nothing reads again is
+bundled beside the run's clones and deleted, as `abcd lab matrix copy` and `abcd
+lab matrix review` do: a writing copy's once it is scored, a code copy's once
+its task's review is drawn (or once scored where no reviewer cell is pinned);
+one not yet scored keeps its clone.
 
 An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left
@@ -5290,17 +5372,26 @@ from the frozen tree and the copy's clone read as data, under an opaque label,
 with no trailer, author, branch or run metadata, and the run keeps each copy's
 known truth apart from it. A host reviewer cell's request is the host's to
 hand to a fresh sub-agent, which answers with the one JSON object the request
-asks for; a runner reviewer cell's waits for a launcher. Asked again, the verb
-shows the requests it drew.
+asks for; a runner reviewer cell's is answered by its own runner when `abcd lab
+matrix launch` is next run, and nothing stands in for it. Where abcd placed the
+task's hidden tests, each passing copy is also seeded: one file of its change is
+cut back in a fresh export, and where abcd's run of the hidden tests then fails
+it, that tree goes to the reviewers too, under a label of its own and the source
+copy's key, so the reviewers' recall on a seeded defect is measured. The draw
+is the last read of a copy's clone, so the scored copies' clones are then
+bundled and deleted. Asked again, the verb shows the requests it drew, with each
+runner reviewer's answer as its launch recorded it.
 
 --answers <dir> records the answers, each at <dir>/<reviewer-cell>/<label>.json,
 read as untrusted input and scored before anything is recorded.
 
 Refused, exit 2, with nothing written: a task that is not one of the run's code
-tasks, a task no copy of which its hidden tests judged, an answer that does not
-validate or names a label never asked about, an answer for a runner reviewer
-cell, reviews already recorded, a task with a copy handed to the host and not
-handed back, and a request the secret screen refuses. A halted lab exits 1.
+tasks, a run that pins no reviewer cell, a task no copy of which its hidden
+tests judged, an answer that does not validate or names a label never asked
+about, an answer for a runner reviewer cell, reviews already recorded, a task
+with a copy handed to the host and not handed back, and a request the secret
+screen refuses. A bundling that fails once the review is drawn exits 2 and says
+so; `abcd lab matrix launch` bundles again. A halted lab exits 1.
 
 **Flags:**
 
@@ -5986,8 +6077,8 @@ as original.<ext> and its extracted text as text.md under confidential/<key>/ or
 public/<key>/, and commit the corpus. The class is declared here, once, and never
 guessed: --private (filed under confidential/) or --public. Given neither, abcd asks
 at a terminal and refuses off one, writing nothing. abcd converts nothing and fetches nothing:
-a Markdown or text document is its own text, any other needs --text, and a URL
-alone registers a metadata stub.
+a Markdown or text document is its own text, any other needs --text naming a file
+that holds its extracted text, and a URL alone registers a metadata stub.
 
 A confidential entry's title, aliases and (under --ban-authors) authors become banned
 phrases, so each must hold at least three letters or digits, and its key must not
@@ -6007,7 +6098,7 @@ history.
       --permission string          permission_status: citable | no-public-citation | internal-never-cite | ai-generated-never-cite | ask-author (default by class)
       --private[=true|false]       the source is private: file it under confidential/ (exclusive with --public)
       --public[=true|false]        the source is public: file it under public/ (exclusive with --private)
-      --text string                the extracted text of a non-text document
+      --text string                a file holding the extracted text of a non-text document
       --title string               the exact title (for a confidential source prefer --meta)
       --type string                the CSL item type (default document)
       --url string                 the canonical URL (recorded, never fetched)
@@ -6252,13 +6343,15 @@ abcd lint identity
 
 #### `abcd lint outbound`
 
-Judge one outbound text against the session-URL and tool-footer policy: Writes nothing; refuses a text carrying either with exit 1.
+Judge one outbound text against the session-URL, tool-footer and quoted-person policy: Writes nothing; refuses a text carrying any of the three with exit 1.
 
 **Usage:** `abcd lint outbound [FILE] [flags]`
 
 Judge one outbound artefact — a commit message, a pull-request body, an issue, a
 comment, a release note — against abcd's outbound policy: never a live
-agent-session URL, never a tool's own attribution footer.
+agent-session URL, never a tool's own attribution footer, and never a
+quotation of a person (the product thinker, the technical facilitator or
+the person given a quoting word and then a quoted span).
 
 Reads FILE, or standard input when FILE is absent or `-`. It REPORTS and REFUSES;
 it never rewrites the text it was given, because the text belongs to whoever
@@ -6408,20 +6501,26 @@ at the terminal running the agents), or `product-thinker` (the loop is parked
 on the product thinker, who answers on a surface of their own). An absent
 store reads as `managed`. While an away record holds, a second line says when
 the away mode ends and how many steps are queued; --json carries both under
-`away`, absent otherwise.
+`away`, absent otherwise. Below that, it lists the host's approval prompts that
+met nobody at the terminal in the last 24 hours, newest first, one line each:
+which session, what it wanted, since when, and whether abcd refused it and the
+agent went on or it was left waiting. --json carries them under `prompts`,
+absent when there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
-when it stops for a verdict other than a question, naming whom it is
+when it stops for a verdict or before it asks a question, naming whom it is
 addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at
 `.abcd/.work.local/mode`, so only a repository abcd manages — one that has
 the local-ephemeral tier — can hold it; elsewhere the set refuses and creates
 nothing. The next status-line refresh and the bare `abcd` board read the
 same file.
 
-A question needs no setting: when the guard admits abcd's question through
-the host's question tool, it sets the state from the question's chip
-(Product to product-thinker, Tech and Setup to facilitator) and marks the
-question open. The answer resets the state to `managed` and says so once on
+A question headed by its number (Q1, Q2/5) names no person, so set the state
+to the person it is for before asking it; when abcd's question comes through
+the host's question tool, the guard admits it under that state and marks the
+question open. A question in the older form, a role word first (Product Q2),
+still sets the state from its role (Product to product-thinker, Tech and
+Setup to facilitator). The answer resets the state to `managed` and says so once on
 stderr: the question tool's PostToolUse hook resets it when the answer comes
 back, and the prompt hook on the next human message where the host runs no
 PostToolUse. A state set by hand with no question open is left as it is.
@@ -7049,6 +7148,10 @@ release, whether or not any is a release, since a lapsed lease already lets any
 session take the record over. A hand-back on a record still open, a commit of
 a kind the sweep cannot classify, a history it cannot read to its root, and an
 unreadable tip keep the branch.
+--sweep without --apply is the dry run --apply needs: --apply refuses with
+dry-run/required, deleting nothing, unless that dry run of the same call ran in
+this checkout within the last 30 minutes and judged the same branches spent at
+the same tips as --apply's own fetch does; one dry run admits one --apply.
 The reservations ruleset lets only its bypass actor delete these branches, so
 the scheduled reservation-sweep workflow is what applies it; anyone else's
 --apply is refused by origin. It takes no record id and no other flag; exit 0
@@ -7059,7 +7162,7 @@ exit 2 when it could not run or origin refused a deletion.
 
 ```
       --admit int                on a release reservation, from the copy cutting it: re-arm this withdrawn pull request and record it admitted
-      --apply[=true|false]       with --sweep, delete the spent branches, each only while its tip is the one judged
+      --apply[=true|false]       with --sweep, delete the spent branches, each only while its tip is the one judged, after the same call without --apply (its dry run) from within the last 30 minutes
       --footprint stringArray    a repository-relative path the work will change; repeat once per path (never split on commas)
       --holder[=true|false]      say which GitHub account an act would reserve as, and from where, and your holder id; reserves nothing
       --lease duration           how long the reservation holds, from 1m to 24h (default 2h, or 24h for a release)
@@ -7647,9 +7750,9 @@ abcd spec
 
 #### `abcd spec close`
 
-Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.
+Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.
 
-**Usage:** `abcd spec close <spc-N> [flags]`
+**Usage:** `abcd spec close <spc-N> [--dry-run] [flags]`
 
 Moves the spec to closed/ and, when no open spec still names its intent, moves the intent to shipped/.
 
@@ -7659,9 +7762,12 @@ A close that ships an intent first runs issue-drift's check over it: an issue it
 
 In the repository whose brief describes the binary, a close that ships an intent first runs the doc-fidelity gate (`abcd docs fidelity`): a surface no brief chapter names, a missing or stale docs review, or a confirmed false sentence refuses the close, and nothing moves. A close that ships no intent, a --remainder close included, still refuses a surface no brief chapter names, and needs no docs review.
 
+A close runs only after `abcd spec close <spc-N> --dry-run` of the same call: the dry run makes every check the close makes and names each move, rewrite and write it would make, the intent's move included, changing nothing; the close then refuses (dry-run/required) unless that dry run ran within the last 30 minutes over the same HEAD and the same files.
+
 **Flags:**
 
 ```
+      --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --impact string            product impact to stamp on an intent that declares none: additive | breaking | fix (an intent may not be internal); accepted only at the close that ships the intent
       --production-mode string   how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: the repo's declared mode, else hand-written)
       --remainder string         kebab-case slug of a follow-on spec to mint for what this spec did not deliver, attached to the same intent (which then stays planned); it carries the steps not marked landed
@@ -7670,7 +7776,7 @@ In the repository whose brief describes the binary, a close that ships an intent
 **Example:**
 
 ```
-abcd spec close spc-2609010000000001
+abcd spec close spc-2609010000000001 --dry-run
 ```
 
 ### `abcd start`
@@ -7812,7 +7918,11 @@ payload on stdin, and shows what it prints. In a checkout abcd manages the
 row is abcd's own: the presence badge first — `abcd-managed`, `waiting on
 the technical facilitator` or `waiting on the product thinker`, from the state
 `abcd mode` stores, its colour ending at the badge — then the session's
-name when the harness supplies one, the repository name, the branch,
+name when the harness supplies one; then, while approval prompts met
+nobody at the terminal in the last 24 hours (the ones bare `abcd mode`
+lists), the count recorded as waiting and as refused (`2 prompts
+waited, 1 refused`; abcd does not see a prompt answered), and nothing at
+zero; then the repository name, the branch,
 `facilitator:` naming the repository's facilitator.mode, human or auto, and
 whose setting decides it (`facilitator: auto (project)`, `facilitator: human
 (computer)`, `facilitator: human (not set)`), as last read: the default
@@ -7859,7 +7969,7 @@ abcd statusline < payload.json
 
 ### `abcd sweep`
 
-List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses a failed fetch.
+List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.
 
 **Usage:** `abcd sweep [flags]`
 
@@ -7882,6 +7992,12 @@ unmerged, locked, held by a live session, recently written, or that the sweep
 cannot classify stays, named with the reason; a check that could not be made
 holds every item it could have cleared, and is said once at the top.
 
+The bare sweep is the dry run --apply needs: --apply refuses with
+dry-run/required unless a bare sweep with the same flags ran in this checkout
+within the last 30 minutes and judged the same items the same way after
+--apply's own fetch (the same worktrees, branches and tips, reservations and
+reports); one bare sweep admits one --apply.
+
 Exit 0 when the run acted on something (a dry run: when --apply would), 1 when
 it completed and acted on nothing, and 2 on a refusal or a fault, outside a
 git checkout or when the fetch fails among them.
@@ -7889,7 +8005,7 @@ git checkout or when the fetch fails among them.
 **Flags:**
 
 ```
-      --apply[=true|false]   act on what is provably spent; without it the sweep changes nothing but the fetch
+      --apply[=true|false]   act on what is provably spent, after the bare sweep (its dry run) from within the last 30 minutes; without it the sweep changes nothing but the fetch and its receipt
 ```
 
 **Example:**

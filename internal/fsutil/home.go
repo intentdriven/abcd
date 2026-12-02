@@ -632,7 +632,7 @@ func ReadHomeDeclarationDenying(home, rel string, limit int64, deny os.FileMode)
 	}
 	p := filepath.Join(home, filepath.FromSlash(rel))
 	if _, err := os.Lstat(p); err != nil {
-		return nil, DeclarationAbsent, err
+		return nil, DeclarationAbsent, declarationReadError("~/"+rel, err)
 	}
 	root, err := openHomeScope(home, path.Dir(rel), false, 0, vetDeclarationDir)
 	switch {
@@ -693,6 +693,18 @@ func readDeclarationIn(root *os.Root, leaf, p string, limit int64, deny os.FileM
 	}
 }
 
+// declarationReadError is err from a lookup, stat or read of a declaration,
+// naming the declaration as shown (its file name, or its path under the home in
+// tilde form) and keeping the operation and the error it wraps. An error naming
+// no path is returned as it is.
+func declarationReadError(shown string, err error) error {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return &os.PathError{Op: pe.Op, Path: shown, Err: pe.Err}
+	}
+	return err
+}
+
 // readDeclarationInOnce is one vetting and one read of readDeclarationIn.
 func readDeclarationInOnce(root *os.Root, leaf, p string, limit int64, deny os.FileMode) ([]byte, DeclarationRefusal, error) {
 	fi, err := root.Lstat(leaf)
@@ -716,7 +728,7 @@ func readDeclarationInOnce(root *os.Root, leaf, p string, limit int64, deny os.F
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return nil, DeclarationUnreadable, err
+		return nil, DeclarationUnreadable, declarationReadError(leaf, err)
 	}
 	if !st.Mode().IsRegular() || !os.SameFile(fi, st) {
 		return nil, DeclarationUnreadable, ErrDeclarationSwapped
@@ -732,7 +744,7 @@ func readDeclarationInOnce(root *os.Root, leaf, p string, limit int64, deny os.F
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return nil, DeclarationUnreadable, err
+		return nil, DeclarationUnreadable, declarationReadError(leaf, err)
 	}
 	if int64(len(data)) > limit {
 		return nil, DeclarationUnreadable, ErrTooBig

@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // driveLaneDir is a worktree path named as the implement loop names a lane's.
@@ -158,6 +161,46 @@ func TestAnApprovalInADriveLanesWorktreeNeverCounts(t *testing.T) {
 	}
 	if !strings.Contains(d.Why, "was passed over") || !strings.Contains(d.Why, driveLaneDir) {
 		t.Fatalf("why = %q; want it to name the lane's approval passed over though another counted", d.Why)
+	}
+}
+
+// A recorded approval in a linked worktree named as the loop names a drive
+// lane's is not returned to the landings reader, whether ApprovalRecord lists
+// the worktrees or is handed them, and the gate's reader names it as passed
+// over; one in a person's worktree beside the lane is the one returned.
+func TestTheLandingsReaderPassesOverAnApprovalInADriveLanesWorktree(t *testing.T) {
+	f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": humanConfig})
+	head := f.head()
+	lane := addWorktree(t, f, driveLaneDir)
+	writeApprovalAt(t, lane, head)
+	listed, err := gitutil.ListWorktrees(f.repo.Root(), gitutil.MaxWorktreeListing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wts := range [][]gitutil.Worktree{nil, listed} {
+		if p, err := ApprovalRecord(t.Context(), f.repo.Root(), head, wts); err != nil || p != "" {
+			t.Errorf("ApprovalRecord(%d listed) = %q, %v; want the lane's approval passed over", len(wts), p, err)
+		}
+	}
+	p, passed, err := approvalRecords(f.repo.Root(), head)
+	if err != nil || p != "" || len(passed) != 1 || !strings.Contains(passed[0], driveLaneDir) {
+		t.Fatalf("approvalRecords = %q, %v, %v; want none counted and the lane's named as passed over", p, passed, err)
+	}
+
+	mine := addWorktree(t, f, "work")
+	want, err := RecordApproval(mine, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err = gitutil.ListWorktrees(f.repo.Root(), gitutil.MaxWorktreeListing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wts := range [][]gitutil.Worktree{nil, listed} {
+		p, err := ApprovalRecord(t.Context(), f.repo.Root(), head, wts)
+		if err != nil || p == "" || fsutil.RealExistingPath(p) != fsutil.RealExistingPath(want) {
+			t.Errorf("ApprovalRecord(%d listed) = %q, %v; want the person's approval %s", len(wts), p, err, want)
+		}
 	}
 }
 

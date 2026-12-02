@@ -1,0 +1,6 @@
+---
+id: dcn-2611282350044411
+slug: a-runner-judge-cell-on-a-runner-that
+date: 2026-11-28
+---
+2026-11-28 — A runner judge cell on a runner that does not enforce its tool grants (opencode, which leaves permissions to its own configuration) is held to its transcript (matrix judge.go, confined): the transcript must be kept and must name, outside the judge's own folder, none of the checkout, the account's abcd home or the root commit the stores are keyed on, else the judge fails and stays failed; a judge on the claude runner is held by its grants. A judge answer the secret screen refuses fails the judge, recorded without the answer, so it is never asked or paid for again. The run's bundles folder is closed to listing with the run's other folders while a launch's copies run. The prompt a judge's runner is handed names its brief's path, as a launched builder copy's prompt does; the brief's text stays blinded. Grounds: a judge is shown its request and nothing else, so where the runner cannot hold it there the transcript decides, as a builder copy's own_copy_only scan does; a screened-out answer recorded as a failure keeps the spend reckoned. A transcript scan cannot see every read, as with a copy's own scan. To reverse: drop the confined check, and opencode judges are trusted as builder copies are.

@@ -76,7 +76,7 @@ and the subscription ordering is "several times" with no number); an agent at
 re-counted from `modelUsage`; the pool sits beside the pacing ceiling with the
 lower winning, and the host's concurrent-sub-agent cap is a third ceiling. The
 glossary word is "slots", keeping "budget" for the pacing lane's quota check.
-The ruling "double per class" is left intact; the evidence says the ratio is
+The ruling that each class counts double the one below is left intact; the evidence says the ratio is
 contestable, and the table is how that is carried. No Go dependency. The
 independent fit-challenge runs at plan time.
 
@@ -91,8 +91,8 @@ independent fit-challenge runs at plan time.
 
 ## Decisions
 
-- 2026-10-10: the product thinker filed this as one intent ("File as proposed"), after the facilitator pointed out that their rough rule, "times 2 minus 1", gives 15 of the class below eight but 4.5, not 3, of the class above. Asked whose sub-agents the budget covers, they chose "Each abcd run": only the agents a build or a drain starts count, not a session's hand-started agents or another session's. Asked how the classes trade, they chose "Double per class": each class up counts double and each class down half, four, eight, sixteen and thirty-two from the top, mixed by share. They added that the setting is the repository's, with abcd's bundled default, and is never kept in an agent's memory or anywhere like it.
-- 2026-10-22: the product thinker reversed the answer "Each abcd run" above: the budget is one pool shared across sessions, and one busy session can slow the others (dcn-2610222025116937, a typed reversal recorded on the coordination intent itd-2610170634394993, which also reverses dcn-2610180720379757). The class weights and the repository's setting stand.
+- 2026-10-10: the product thinker filed this as one intent, as proposed, after the facilitator pointed out that their rough rule, doubling and subtracting one, gives 15 of the class below eight but 4.5, not 3, of the class above. Asked whose sub-agents the budget covers, they chose each abcd run: only the agents a build or a drain starts count, not a session's hand-started agents or another session's. Asked how the classes trade, they chose doubling per class: each class up counts double and each class down half, four, eight, sixteen and thirty-two from the top, mixed by share. They added that the setting is the repository's, with abcd's bundled default, and is never kept in an agent's memory or anywhere like it.
+- 2026-10-22: the product thinker reversed the answer above that the budget covers each abcd run: the budget is one pool shared across sessions, and one busy session can slow the others (dcn-2610222025116937, a typed reversal recorded on the coordination intent itd-2610170634394993, which also reverses dcn-2610180720379757). The class weights and the repository's setting stand.
 - 2026-11-10: itd-2611101419006280 renamed the model classes, so the dated entries above keep the words used at the time: their top, middle, below and smallest are now `research`, `top`, `default` and `small`, and the bundled unit of eight is the `top` class. (Amended 2026-11-10 by itd-2611101419006280.)
 
 ## Audit Notes

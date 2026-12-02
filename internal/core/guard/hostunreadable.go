@@ -1,0 +1,389 @@
+package guard
+
+import "strings"
+
+// hostunreadable.go refuses a command shape the host's own command checker
+// cannot read (iss-2612010917136757). The host reads a shell command as bash
+// does before it runs it, and a shape bash does not have, zsh's parameter
+// flags first, it cannot read: it stops and asks a person whether to run the
+// command, even when every permission is waived. A PreToolUse hook's allow does
+// not clear that question; only its deny prevents the call. An agent working
+// alone, a sub-agent included, waits at the question, and a person who is
+// there is asked about a command they cannot judge either. The guard runs
+// before that check, for every session and every sub-agent, so it refuses the
+// shape first, whatever the mode, naming it and the portable form, and the
+// agent rewrites the command before any host has to ask.
+//
+// It is an entry-less verdict, because the registry's pattern language
+// matches a command's words, not how one of them was written. The shapes are
+// one list (hostUnreadableShapes), each with the command that shows it, so a
+// newly reported shape is one entry there and one test. The tokenizer asks
+// hostUnreadableIn of each parameter expansion it reads where a shell expands
+// it: bare, in double quotes, nested in another expansion, and in the commands
+// of a substitution or of a shell's `-c` string. It never asks of text no shell
+// expands (single quotes, an escaped `$`, a quoted here-document's body, a
+// comment), and the reading of a script file the line runs does not ask at
+// all: the host never reads that file, and writing the logic to one is the way
+// past.
+//
+// The list is short on purpose. An in-place `sed -i`, a here-document and
+// `python -c` are not on it: there is no evidence yet that the host's checker
+// asks about them, and `git commit -F - <<EOF` is an everyday command.
+//
+// The same list holds a shape refused on grounds of its own, under an id of
+// its own: a brace command substitution, `${ …; }` or `${| …; }`, whose body
+// bash 5.3, ksh93 and mksh run as commands, and which every other shell
+// refuses as a bad substitution. `$(…)` runs the same commands in every
+// shell, so the guard refuses the form wherever a shell expands it and names
+// `$(…)` in its place. It is refused at the `${` itself, read as bash reads
+// it past a backslash-newline, and none of its body is read for that.
+
+// hostUnreadableEntryID is the reserved id the refusal is reported under. No
+// registry entry may claim it.
+const hostUnreadableEntryID = "host-unreadable-shape"
+
+const familyHostUnreadable = "host-unreadable shape"
+
+// braceSubstitutionEntryID is the reserved id a brace command substitution is
+// refused under. No registry entry may claim it.
+const braceSubstitutionEntryID = "brace-command-substitution"
+
+const familyBraceSubstitution = "brace command substitution"
+
+// hostUnreadableShape is one shape the guard refuses where a shell expands it.
+type hostUnreadableShape struct {
+	// prefix is how the shape opens at its `$`, as the line writes it. A
+	// shape without braces counts only where a parameter follows its flags
+	// (zshFlaggedParamEnd), so a lone `$=` is text.
+	prefix string
+	// next, when set, holds the bytes one of which must follow prefix for
+	// the shape to count.
+	next string
+	// form is the shape's general spelling, and name says what it is.
+	form, name string
+	// posix is what to write instead on the line itself.
+	posix string
+	// example is a command holding the shape, which the tests run.
+	example string
+	// id, when set, is the reserved id of a shape refused on grounds of its
+	// own, which why gives, in place of the host's checker's: the words that
+	// follow name in the refusal. Such a shape is looked for in a script the
+	// line runs as well (ownGroundsShapeSignals).
+	id, why string
+}
+
+// label is the shape's form as a refusal quotes it.
+func (s hostUnreadableShape) label() string { return "`" + s.form + "`" }
+
+// entryID is the reserved id the shape is refused under.
+func (s hostUnreadableShape) entryID() string {
+	if s.id != "" {
+		return s.id
+	}
+	return hostUnreadableEntryID
+}
+
+// hostUnreadableShapes are the shapes the guard refuses, the first that
+// matches naming the refusal. A shape reported as making the host's checker
+// ask is one more entry here, and one more test.
+var hostUnreadableShapes = []hostUnreadableShape{
+	{prefix: "${(", form: "${(flags)V}", name: "zsh's parameter flags in parentheses",
+		posix:   "`\"${V[@]}\"` for an array's elements, or `\"${V[@]:1}\"` for all but the first",
+		example: `args=("${(@)args[2,-1]}")`},
+	{prefix: "${=", form: "${=V}", name: "zsh's word-splitting flag",
+		posix:   "an unquoted `$V`, which bash splits into words",
+		example: `args=(${=cmd})`},
+	{prefix: "${^", form: "${^V}", name: "zsh's flag that joins each element to the text around it",
+		posix:   "a `for` loop over the elements",
+		example: `echo pre${^list}post`},
+	{prefix: "${~", form: "${~V}", name: "zsh's flag that expands the value as a pattern",
+		posix:   "an unquoted `$V`, which bash expands as a pattern",
+		example: `ls ${~pattern}`},
+	{prefix: "$=", form: "$=V", name: "zsh's word-splitting flag",
+		posix:   "an unquoted `$V`, which bash splits into words",
+		example: `set -- $=cmd`},
+	{prefix: "$^", form: "$^V", name: "zsh's flag that joins each element to the text around it",
+		posix:   "a `for` loop over the elements",
+		example: `print -l pre$^list`},
+	{prefix: "$~", form: "$~V", name: "zsh's flag that expands the value as a pattern",
+		posix:   "an unquoted `$V`, which bash expands as a pattern",
+		example: `ls $~pattern`},
+	{prefix: "${", next: " \t\n|", form: "${ …; }", name: "brace command substitution (`${ …; }` or `${| …; }`)",
+		posix:   "`$(…)`, which runs the same commands in every shell",
+		example: `echo "${ date; }"`,
+		id:      braceSubstitutionEntryID,
+		why:     "runs its body as commands only in bash 5.3, ksh93 and mksh; every other shell refuses it as a bad substitution."},
+}
+
+// hostUnreadableShapesOfTheHost are the shapes refused because the host's
+// checker cannot read them, the ones the teaching plane's rule names.
+func hostUnreadableShapesOfTheHost() []hostUnreadableShape {
+	var out []hostUnreadableShape
+	for _, sh := range hostUnreadableShapes {
+		if sh.id == "" {
+			out = append(out, sh)
+		}
+	}
+	return out
+}
+
+// hostUnreadableIn is one more than the index in hostUnreadableShapes of the
+// first shape text holds, and 0 when it holds none. text is a parameter
+// expansion as the line writes it, from its `$` (`$=V`, `${(@)a[2,-1]}`); a
+// shape nested in it (`${x:-${=y}}`) counts, and a `$` a backslash escapes
+// does not, nor the `$` after the one that spells the shell's pid (`$$=x`
+// is the pid and the text `=x`). An unbraced flag counts only before a name
+// (`$=cmd`, `$^@`): one before a digit (`"price: $=5"`) is read as text. A
+// shape refused on grounds of its own is preferred to an earlier one of the
+// host's (preferShape), since a script's reading looks for it alone. text is
+// read as bash reads it, without the backslash-newlines it drops
+// (lineJoined), so `$\⏎{ x; }` is the shape `${ x; }` is.
+func hostUnreadableIn(text string) int {
+	text = lineJoined(text)
+	found := 0
+	for i := 0; i < len(text); i++ {
+		switch {
+		case text[i] == '\\', text[i] == '$' && i+1 < len(text) && text[i+1] == '$':
+			i++
+		case text[i] == '$':
+			for k, sh := range hostUnreadableShapes {
+				if !strings.HasPrefix(text[i:], sh.prefix) {
+					continue
+				}
+				if j := i + len(sh.prefix); sh.next != "" && (j >= len(text) || strings.IndexByte(sh.next, text[j]) < 0) {
+					continue
+				}
+				if strings.HasPrefix(sh.prefix, "${") || unbracedFlagBeforeName(text, i+1) {
+					if found = preferShape(found, k+1); ownGroundsShape(found) {
+						return found
+					}
+					break
+				}
+			}
+		}
+	}
+	return found
+}
+
+// lineJoined is text without the backslash-newline pairs bash drops before
+// it reads a line: `$\⏎{` is `${`. A backslash another backslash escapes
+// stays, with the byte after it (`\\⏎` keeps its newline).
+func lineJoined(text string) string {
+	if !strings.Contains(text, "\\\n") {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) {
+			i++
+			if text[i] == '\n' {
+				continue
+			}
+			b.WriteByte('\\')
+		}
+		b.WriteByte(text[i])
+	}
+	return b.String()
+}
+
+// dollarBraceAt is the index of the `{` of a `${` whose `$` is line[i],
+// read past the backslash-newlines bash drops (`$\⏎{`), or -1 when line[i]
+// opens no `${`.
+func dollarBraceAt(line string, i int) int {
+	return dollarThen(line, i, '{')
+}
+
+// dollarThen is the index of the byte b that follows the `$` at line[i] as
+// bash reads it, past the backslash-newlines it drops (`$\⏎(` is `$(`), or
+// -1 when line[i] is not a `$` or b does not follow it.
+func dollarThen(line string, i int, b byte) int {
+	if i >= len(line) || line[i] != '$' {
+		return -1
+	}
+	k := pastJoins(line, i+1)
+	if k < len(line) && line[k] == b {
+		return k
+	}
+	return -1
+}
+
+// dollarArithAt is the index of the first `(` of a `$((` whose `$` is
+// line[i], read past the backslash-newlines between `$` and `(`, or -1.
+func dollarArithAt(line string, i int) int {
+	if k := dollarThen(line, i, '('); k >= 0 && k+1 < len(line) && line[k+1] == '(' {
+		return k
+	}
+	return -1
+}
+
+// dollarBefore reports whether line[i] follows a `$`, directly or across
+// the backslash-newlines bash drops (`$\⏎(`).
+func dollarBefore(line string, i int) bool {
+	p := i - 1
+	for p >= 1 && line[p] == '\n' && line[p-1] == '\\' {
+		p -= 2
+	}
+	return p >= 0 && line[p] == '$'
+}
+
+// pastJoins is i moved past the backslash-newline pairs bash drops that
+// start there.
+func pastJoins(line string, i int) int {
+	for i+1 < len(line) && line[i] == '\\' && line[i+1] == '\n' {
+		i += 2
+	}
+	return i
+}
+
+// dollarBraceText is the `${` whose `$` is line[i] and whose `{` is
+// line[k], with the byte bash reads after the `{`, past its
+// backslash-newlines: the text a brace command substitution's shape is
+// told by, before its close is looked for.
+func dollarBraceText(line string, i, k int) string {
+	k++
+	for k+1 < len(line) && line[k] == '\\' && line[k+1] == '\n' {
+		k += 2
+	}
+	if k < len(line) {
+		k++
+	}
+	return line[i:k]
+}
+
+// ownGroundsShape reports whether shape, one more than an index in
+// hostUnreadableShapes, is refused on grounds of its own (a set id).
+func ownGroundsShape(shape int) bool {
+	return shape > 0 && hostUnreadableShapes[shape-1].id != ""
+}
+
+// preferShape is the shape a segment records of cur, the one it holds, and
+// next, one more found: the first found, unless next is refused on grounds
+// of its own and cur is not, since a script's reading looks for that one
+// alone.
+func preferShape(cur, next int) int {
+	if cur == 0 || next > 0 && !ownGroundsShape(cur) && ownGroundsShape(next) {
+		return next
+	}
+	return cur
+}
+
+// unbracedFlagBeforeName reports whether the zsh flags at text[i] stand
+// before a parameter that is not a digit: `=cmd`, `^@`, but not `=5`.
+func unbracedFlagBeforeName(text string, i int) bool {
+	if zshFlaggedParamEnd(text, i) < 0 {
+		return false
+	}
+	j := i
+	for j < len(text) && strings.IndexByte(zshParamFlags, text[j]) >= 0 {
+		j++
+	}
+	return j < len(text) && (text[j] < '0' || text[j] > '9')
+}
+
+// hostUnreadableInWord is hostUnreadableIn over one shell word as the line
+// writes it, such as a redirection's target: the text of a single-quoted or
+// `$'…'` string in it is literal and is not looked at, while a double-quoted
+// part is.
+func hostUnreadableInWord(word string) int {
+	b := []byte(word)
+	inDouble := false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			inDouble = !inDouble
+		case c == '\'' && !inDouble:
+			ansi := i > 0 && b[i-1] == '$'
+			j := i + 1
+			for ; j < len(b) && b[j] != '\''; j++ {
+				if ansi && b[j] == '\\' && j+1 < len(b) {
+					b[j] = ' '
+					j++
+				}
+				b[j] = ' '
+			}
+			i = j
+		}
+	}
+	return hostUnreadableIn(string(b))
+}
+
+// hostUnreadableWhy is the refusal's reason after it names the shape.
+const hostUnreadableWhy = "The host's own command checker reads a command as bash does, so it cannot tell what the shell " +
+	"will do with this one, and it stops to ask a person before the command runs, even when every permission is waived: " +
+	"an agent working alone waits at that question, and a person who is there is asked about a command they cannot judge."
+
+// hostUnreadableWayPast is the rewrite every shape shares.
+const hostUnreadableWayPast = "Write the logic to a script file with the file tool and run it with `bash <file>` or " +
+	"`python3 -I <file>`, or use a POSIX expansion on the line itself"
+
+// hostUnreadableSignal is the refusal of sh, the words the decision carries.
+// A shape refused on grounds of its own says what it is, why, and what to
+// write in its place, in words that read the same for a script the line
+// runs (carriedOut).
+func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
+	if sh.id != "" {
+		return payloadSignal{
+			id:        sh.id,
+			verdict:   VerdictBlock,
+			family:    familyBraceSubstitution,
+			reason:    "A " + sh.name + " " + sh.why,
+			successor: "In its place, write " + sh.posix + ".",
+		}
+	}
+	return payloadSignal{
+		id:        hostUnreadableEntryID,
+		verdict:   VerdictBlock,
+		family:    familyHostUnreadable,
+		reason:    sh.label() + " is " + sh.name + ", which bash does not have. " + hostUnreadableWhy,
+		successor: hostUnreadableWayPast + ": in place of " + sh.label() + ", " + sh.posix + ".",
+	}
+}
+
+// hostUnreadableSignals is the refusal of the first shape the segments hold,
+// none when they hold none.
+func hostUnreadableSignals(segs []segment) []payloadSignal {
+	for _, s := range segs {
+		if s.hostShape > 0 {
+			return []payloadSignal{hostUnreadableSignal(hostUnreadableShapes[s.hostShape-1])}
+		}
+	}
+	return nil
+}
+
+// ownGroundsShapeSignals is the refusal of the first shape refused on grounds
+// of its own that the segments hold, none when they hold none: what a
+// script's reading looks for, since the host never reads the script and the
+// shapes refused for its checker are not looked for there.
+func ownGroundsShapeSignals(segs []segment) []payloadSignal {
+	for _, s := range segs {
+		if ownGroundsShape(s.hostShape) {
+			return []payloadSignal{hostUnreadableSignal(hostUnreadableShapes[s.hostShape-1])}
+		}
+	}
+	return nil
+}
+
+// HostUnreadableLesson is the rule the teaching plane carries for the
+// refusal, in the shape every entry's lesson takes: the lead, the id, the
+// shapes, the why and what to run instead, generated from the list and the
+// refusal's own words. Under a disabled registry it opens with the guard-off
+// lead, as every lesson does.
+func (r Registry) HostUnreadableLesson() string {
+	host := hostUnreadableShapesOfTheHost()
+	shapes := make([]string, len(host))
+	for i, sh := range host {
+		shapes[i] = sh.label() + " (" + sh.name + ")"
+	}
+	what := "the shapes the host's own command checker cannot read, " + strings.Join(shapes, ", ") +
+		", in a command, in a `bash -c` or `zsh -c` string, or in a substitution it runs"
+	if r.Disabled {
+		return guardOffLead + " (" + hostUnreadableEntryID + "): " + what + ", make the host stop to ask a person before " +
+			"the command runs, even when every permission is waived. Instead: " + hostUnreadableWayPast + "."
+	}
+	return "Refused by the guard (" + hostUnreadableEntryID + "): " + what + ". " + hostUnreadableWhy +
+		" Instead: " + hostUnreadableWayPast + ". Not refused, for want of evidence that the host asks about them: " +
+		"an in-place `sed -i`, a here-document and `python -c`."
+}

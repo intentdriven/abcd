@@ -100,7 +100,7 @@ func TestAhoyInstallPipedAnswersWireTheStatusLine(t *testing.T) {
 		t.Errorf("harness not pointed at abcd:\n%s", raw)
 	}
 	// The element prompts were asked, each keyed by its element, on stderr.
-	if !strings.Contains(string(errOut), "statusline.branch (on/off) [on]:") {
+	if !strings.Contains(string(errOut), "statusline.checkout (on/off) [on]:") {
 		t.Errorf("element prompt missing from the transcript:\n%s", errOut)
 	}
 

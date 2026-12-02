@@ -83,16 +83,19 @@ func (s *driveSignals) stopAsked() bool {
 
 // close ends the handling, and waits for a line a signal is still saying: what the drive
 // writes once it returns takes no lock, so that line has to be out first. A terminal that
-// stopped reading holds that line for good, so the wait has a limit.
+// stopped reading holds that line for good, so the wait has a limit. SIGPIPE stays caught
+// until the wait is over: the line may be written to a terminal that closed, and with
+// SIGPIPE back at its default that write would end the process before the line or the
+// drive's last words are out (iss-2611070737186731).
 func (s *driveSignals) close() {
 	s.once.Do(func() {
 		signal.Stop(s.ch)
-		signal.Stop(s.pipes)
 		close(s.ch)
 		s.cancel()
 		select {
 		case <-s.done:
 		case <-time.After(driveSayWait):
 		}
+		signal.Stop(s.pipes)
 	})
 }

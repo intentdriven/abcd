@@ -24,11 +24,11 @@ Previous wording (superseded by decisions 3 to 8):
 
 > When a person runs abcd's check on purpose, abcd also says whether the harness it runs in is behind that harness's latest release: it reads the installed version from this computer, asks the internet for the newest one only because the person asked, and names the update to run. Nothing leaves the computer unless the person runs the check.
 
-> _Proposed by the facilitator on filing (2026-10-03) from the product thinker's request "Warn the user if the harness isn't on it's latest version (if possible to test)"; to be confirmed at the planning interview._
+> _Proposed by the facilitator on filing (2026-10-03) from the product thinker's request that the user be warned when the harness is not on its latest version, where that can be tested; to be confirmed at the planning interview._
 
 ## Why This Matters
 
-The product thinker asked on 2026-10-03: "Warn the user if the harness isn't on it's latest version (if possible to test)".
+On 2026-10-03 the product thinker asked for the user to be warned when the harness is behind its latest version, where that can be tested.
 
 What the facilitator's feasibility test found that day, on the product thinker's machine: the harness's command on the search path prints its installed version (the version the command printed that day is kept in the local-tier test note, not here); the harness's native installer keeps downloaded versions in a versions folder beside the active one, three of them that day, downloaded on three consecutive days; and the harness's own configuration read its automatic updates as off, a reading taken from an undocumented state file whose authority was not checked. The harness's newest release is not on disk: knowing it means asking the internet, which decision 7 rules out.
 
@@ -36,18 +36,18 @@ The facilitator's inference, not tested: a harness below the version abcd relies
 
 abcd already says when its own binary is stale, in the same update check (itd-111); this adds the harnesses abcd works with to that check, read from this computer alone.
 
-Typed links: builds on itd-111 (its stance that implicit checks read only the disk and only an explicit check asks the network, adr-38 and brief invariant 7, untouched because the harness line never goes online, decision 7). Builds on itd-2610030814013772: its spec, spc-2610031156364295, owns the installed-version reading and the floor in its step 5 and ships first, and this draft reuses that reading rather than writing its own (decision 8; the sharing was first named in the spec's open question 5). <!-- record-lint: forward-looking --> The downloaded-but-not-running signal is its own draft, itd-2610031325050110 (decision 6).
+Typed links: builds on itd-111 (its stance that implicit checks read only the disk and only an explicit check asks the network, adr-38 and brief invariant 7, untouched because the harness line never goes online, decision 7). Builds on itd-2610030814013772: its spec, spc-2610031156364295, owns the installed-version reading and the floor in its step 5, which landed in #803 and is closed with that spec, and this draft reuses that reading rather than writing its own (decision 8; the sharing was first named in the spec's open question 5). The downloaded-but-not-running signal is its own draft, itd-2610031325050110 (decision 6).
 
 ## Decisions
 
 1. 2026-10-03, the product thinker, confirming the routing (itd-84, hand-run): split. The warning is this draft; the network rule stays with adr-38 and invariant 7; the installed-version reading is this draft's plumbing, shared with the AGENTS.md draft's floor warning.
 2. 2026-10-03, the product thinker, asked when abcd may look up the latest harness version (only when asked; once a day at session start, which reverses the standing rule; from this computer only; decide later): only when asked. The warning appears when the person runs abcd's check on purpose; nothing goes out on its own, and adr-38 and invariant 7 stand unchanged. The product thinker accepted the cost shown: a person who never runs the check never sees the warning.
 3. 2026-10-03, the product thinker, asked which check carries the line (abcd's update check, asking two sites; its own option; the setup check, which would reverse itd-111 decision 6): abcd's update check.
-4. 2026-10-03, the product thinker, asked when the line warns (any newer version; only below the version abcd relies on; both, told apart): only below the version abcd relies on (the first that reads AGENTS.md by itself, the floor spc-2610031156364295 step 5 names). The product thinker accepted the cost shown: other updates are not mentioned. <!-- record-lint: forward-looking -->
+4. 2026-10-03, the product thinker, asked when the line warns (any newer version; only below the version abcd relies on; both, told apart): only below the version abcd relies on (the first that reads AGENTS.md by itself, the floor spc-2610031156364295 step 5 sets, now on the default branch). The product thinker accepted the cost shown: other updates are not mentioned.
 5. 2026-10-03, the product thinker, asked which harnesses are checked (the one asked about; every harness abcd works with): every harness abcd has an adapter for; one with no version to read is named as not checked, never as current (brief invariant 16, settled).
 6. 2026-10-03, the product thinker, on the newer-version-downloaded-but-not-running signal: file it separately, as its own draft.
 7. 2026-10-03, the product thinker, told that decisions 3 to 5 need no internet at all (the floor is built into abcd, the installed version is on the computer) and that the AGENTS.md work's setup warning already covers Claude Code below the floor: keep this as its own feature, offline. The update check warns below the floor for every harness and never goes online for it; decision 2's network question is therefore moot, and adr-38 and invariant 7 are untouched. The cost accepted: a second place states the warning setup gives.
-8. 2026-10-03, decided without a question (the record review's finding 1, settled): the installed-version reading is owned by spc-2610031156364295 step 5, which ships first; this draft reuses it and `builds_on` itd-2610030814013772. The reading is the harness installed on this computer (the command on the search path), never the running session's own copy. <!-- record-lint: forward-looking -->
+8. 2026-10-03, decided without a question (the record review's finding 1, settled): the installed-version reading is owned by spc-2610031156364295 step 5, which landed first, in #803, and is closed; this draft reuses it and `builds_on` itd-2610030814013772. The reading is the harness installed on this computer (the command on the search path), never the running session's own copy.
 
 ## Mechanism
 
@@ -89,7 +89,7 @@ Applied:
 - Design 5 and records 6: a harness with no adapter or no readable version is named as not checked, with the reason, never as current (the press release and criterion H4).
 - Design 8: the docs prose stays host-agnostic with no new allow escape (criterion H6).
 - Design 9: Mechanism, Scope Conditions and Acceptance Criteria written, the mechanism restated against the floor.
-- Records 1: one owner of the reading, spc-2610031156364295 step 5 (decision 8); the typed-links paragraph names it and cites the spec's open question 5, not the AGENTS.md intent's decision 3. <!-- record-lint: forward-looking -->
+- Records 1: one owner of the reading, spc-2610031156364295 step 5, closed and on the default branch (decision 8); the typed-links paragraph names it and cites the spec's open question 5, not the AGENTS.md intent's decision 3.
 - Records 3: Why This Matters separates what the test found from the facilitator's inference, and the inference moves to the Mechanism.
 - Records 4: no vendor version string in the record ("the version the command printed that day", kept in the local-tier test note); criterion examples use made-up numbers.
 - Records 7: the disk signal is out of this record (decision 6).

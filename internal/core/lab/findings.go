@@ -80,6 +80,9 @@ func parseFindings(doc string) []Finding {
 				cur.Status = strings.ToLower(v)
 			case "probes":
 				cur.Probes = splitList(v)
+				for i, c := range cur.Probes {
+					cur.Probes[i] = probeCited(c)
+				}
 			case "evidence":
 				cur.Evidence = splitList(v)
 			case "refutation":
@@ -108,6 +111,24 @@ func splitList(v string) []string {
 		}
 	}
 	return out
+}
+
+// probeCited reads one `probes:` entry as the probe it names. A finding may
+// cite a probe by its name or by the path of its record, either
+// `state/probes/<name>/` or `state/probes/<name>/record.md`, the two forms the
+// findings scaffold names (iss-2610141647315978). Any other entry is kept as
+// written, so a path of another shape is looked up as a name and refused as
+// incomplete rather than guessed at.
+func probeCited(c string) string {
+	rest, ok := strings.CutPrefix(c, probesDir+"/")
+	if !ok {
+		return c
+	}
+	name, tail, ok := strings.Cut(rest, "/")
+	if !ok || (tail != "" && tail != "record.md") || !probeNameRe.MatchString(name) {
+		return c
+	}
+	return name
 }
 
 // nextFindingID is one past the highest finding number in the log.

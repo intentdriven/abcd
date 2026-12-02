@@ -49,9 +49,12 @@ recorded approval is looked for in every worktree of the checkout but a drive
 lane's (one the build loop made for a lane, named `run-<id>-lane-<n>` in any case, where
 the merge gate never counts an approval either; see [`38-land.md`](38-land.md))
 or one under a lane's worktree, its path resolved first, and in none when the
-reader runs from a drive lane's worktree or from anywhere under one. Under
-the auto mode, a merge with no approval seen is the drain's when its branch
-carries the drain's admission trailer, and automatic otherwise. A row the
+reader runs from a drive lane's worktree or from anywhere under one. A merge
+with no approval seen that the human mode does not attend (under the auto
+mode, under a mode that cannot be read, or under the human mode when the
+forge's answer for it was not read) is the drain's when its branch carries the
+drain's admission trailer, and automatic otherwise; an automatic merge under
+the human mode names the rule `forge unread`. A row the
 evidence cannot place with a person is marked unattended, and a row whose pull
 request the forge's answer was not read for is unattended in every mode.
 
@@ -83,7 +86,9 @@ and the forge note saying how many.
 
 ## The trace
 
-Named one commit, the verb prints the row that brought it onto the default
+Named one commit by its object name (seven to sixty-four lower-case hex
+characters; a ref, a tag or any other revision expression is refused at exit
+2), the verb prints the row that brought it onto the default
 branch however far back, with its class, rule and revert lines, and for a
 reverting commit the rows it reverts, with notes saying what its range could
 not place. A commit the tip does not reach is said to be not on the

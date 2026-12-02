@@ -3,6 +3,7 @@ package statusline
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -73,14 +74,11 @@ func TestComposeContextDropsOnlyTheBranchWhenGitRunsOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := res.Row.Element(KeyBranch); ok {
-		t.Errorf("the branch rendered with git's time spent: %q", res.Row.Plain())
+	if got := plainOf(t, res.Row, KeyCheckout); got != filepath.Base(root) {
+		t.Errorf("checkout = %q with git's time spent, want the repository alone", got)
 	}
 	if _, ok := res.Row.Element(KeyPresence); !ok {
 		t.Errorf("the badge dropped: %q", res.Row.Plain())
-	}
-	if _, ok := res.Row.Element(KeyRepo); !ok {
-		t.Errorf("the repository dropped: %q", res.Row.Plain())
 	}
 
 	// The control: the same checkout with time to answer names its branch.
@@ -88,8 +86,8 @@ func TestComposeContextDropsOnlyTheBranchWhenGitRunsOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := plainOf(t, res.Row, KeyBranch); got != "main" {
-		t.Errorf("branch = %q, want main", got)
+	if got := plainOf(t, res.Row, KeyCheckout); got != filepath.Base(root)+":main" {
+		t.Errorf("checkout = %q, want %q", got, filepath.Base(root)+":main")
 	}
 }
 

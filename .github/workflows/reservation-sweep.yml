@@ -8,7 +8,8 @@ name: reservation-sweep
 # everyone but its one bypass actor, the reservation-sweep GitHub App. So the
 # branches pile up unless something with that bypass removes the spent ones.
 # This workflow is that something: it mints a short-lived installation token
-# for the App and runs `abcd reserve --sweep --apply`, which judges every
+# for the App and runs `abcd reserve --sweep`, its dry run, then `abcd reserve
+# --sweep --apply`, which stands on that dry run and judges every
 # branch with the same lease rules `abcd reserve` uses and deletes a spent one
 # only with a lease on the exact tip it judged, so a branch re-reserved while
 # it ran survives. What counts as spent, and what keeps a branch (a hand-back
@@ -188,6 +189,9 @@ jobs:
           # shellcheck disable=SC2016 # the helper expands the variable, not this shell
           git config --local --add credential.helper \
             '!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$ABCD_SWEEP_TOKEN"; }; f'
+          # The dry run first: --apply deletes only what a dry run of the same
+          # call listed over the same fetched tips (iss-2611281623098395).
+          "$ABCD" reserve --sweep
           "$ABCD" reserve --sweep --apply
       - name: Revoke the installation token
         if: always() && steps.mint.outputs.token != ''

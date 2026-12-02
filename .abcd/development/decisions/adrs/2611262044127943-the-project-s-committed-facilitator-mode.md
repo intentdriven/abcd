@@ -47,20 +47,21 @@ dcn-2611252040395990 had held the mode as a personal setting for each
 repository, and had said that adr-2610150603484802's "human from any layer
 wins" was left untouched.
 
-On 2026-11-26 the product thinker ruled again, and more simply. Their own
-words, so that no later reader has to take the reversal on trust:
+On 2026-11-26 the product thinker ruled again, and more simply:
 
-- Asked whether two clauses of adr-2610150603484802 go, "human from any layer
-  wins over auto" and the setting living only in `.abcd/config.json`: "yes,
-  both go".
-- On the per-repository personal setting: "I think we should remove the
-  personal per-repo option -- it's global and enforced per repo only; simpler;
-  if we ever need a third option, we can revisit. For now, we don't".
+- Asked whether two clauses of adr-2610150603484802 go, that human from any
+  layer wins over auto and that the setting lives only in `.abcd/config.json`,
+  they ruled that both go.
+- On the per-repository personal setting, they ruled that it is removed: the
+  setting is global and is enforced for each repository only, which is
+  simpler, and a third option is to be revisited only if one is ever needed,
+  not now.
 - On abcd never merging a change to the repository's committed mode line, the
-  person merging it on the forge by hand (dcn-2611252138203673): "confirmed".
-- On whether a person's own `auto` merges a colleague's pull request: "only
-  your own".
-- On the plan of itd-2611252049031692: "yes, I sign the plan off".
+  person merging it on the forge by hand (dcn-2611252138203673), they
+  confirmed it.
+- On whether a person's own `auto` merges a colleague's pull request, they
+  ruled that a person's own `auto` arms only their own pull requests.
+- On the plan of itd-2611252049031692, they signed it off.
 
 ## Decision
 
@@ -98,7 +99,7 @@ dcn-2611252040395990, the setting held for each repository is reversed, and so
 is its leaving "human from any layer wins" untouched; that the mode is a
 person's own setting and that the status line says whose it is both stand.
 
-Ruled by the product thinker, 2026-11-26 ("yes, both go").
+Ruled by the product thinker, 2026-11-26, who let both go.
 
 ## Alternatives Considered
 
@@ -110,7 +111,7 @@ Ruled by the product thinker, 2026-11-26 ("yes, both go").
 - **Three places, with a person's entry for each project** between the two,
   selected by the identity record and matched on the project's first commit
   and forge address: what the draft built first. Rejected by the product
-  thinker as more than is needed now ("For now, we don't"); it brought an identity check, a fork rule
+  thinker as more than is needed for now; it brought an identity check, a fork rule
   and a kept set of project facts, each a way for the row and the gate to
   disagree. It can be revisited if a third option is ever needed.
 - **`human` from any layer wins**, as before: rejected on 2026-11-25, since a

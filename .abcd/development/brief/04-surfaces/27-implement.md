@@ -62,10 +62,12 @@ stores use, resolved from the checkout the caller stands in. Two sessions in two
 worktrees of one repository share one directory and write no repository file.
 Every level is created one directory at a time and proved real, never through a
 symlink; outside a checkout, or in a repository with no commit, every sub-verb
-refuses and nothing is created, with two exceptions that need no run: the load
-check, its wait included, is a machine check with no checkout precondition and
-runs anywhere, and the report given a log file to read reads that file and
-nothing else. Bare `abcd implement` and the report create
+refuses and nothing is created, with three exceptions that need no run and one
+that needs no commit. The load check, its wait included, is a machine check with
+no checkout precondition and runs anywhere; the report given a log file to read
+reads that file and nothing else; the stop, the person's own act on their
+account, runs anywhere; and the heartbeat needs a checkout but not a commit.
+Bare `abcd implement` and the report create
 nothing at all. Only joining brings a run into existence: every other writer acts
 for a session that has joined, and one invoked for a session no run holds is
 refused before anything is created — no directory, no lock, no log line.
@@ -136,7 +138,8 @@ and in its refusal line alike.
 A session's own agent ceiling (criterion 5; for the second session, on top of
 the first's) is held against the agents the session declares. The session
 states it when it joins (1 to 64); the record and the `session_open` line carry
-it, and a resume cannot restate it. abcd does not run a session's agents, so the count it holds
+it, and a resume keeps it, refusing a different ceiling (leave first to rejoin
+with it). abcd does not run a session's agents, so the count it holds
 the ceiling against is the session's own lines: the agents its `agent_start`
 lines since it joined name, less those an `agent_end` of the same `agent` has
 ended. An `agent_start` that would take the count past the ceiling is refused at
@@ -271,11 +274,12 @@ a read fails, the check says it could not check. Inside a live run (a run state
 with a joined session) a warning is also written as a load event, attributed
 to the first-role session, carrying the verdict's facts so it renders exactly
 as it was printed; the run's hand-written load samples share the name and carry
-no `triggers`. Without its wait flag the check needs its site flag, which names
+no `triggers`. Without its wait flag or the race gate's own flag the check needs its site flag, which names
 where it runs and takes one of two values, `preflight` or `eval-harness`: with
-neither, or with any other value, it exits 2 having checked nothing. Given a site
+neither, or with any other value, it exits 2 having checked nothing, as it does
+given a timeout, the narrow flag or a command to run. Given a site alone
 it exits 0 on every status: it never
-refuses, waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
+waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
 concurrent sessions gate a preflight or a race run with, and `make preflight`
 waits at it once, as one whole run (a records-only change takes a shorter
 rule that waits at no gate), running `make precheck`'s audit tests beside that
@@ -462,7 +466,8 @@ own command is not a race run, judges it as the settle hold
 (dcn-2610300618371321), so a raised count reaches a run already queued behind
 it, and the running preflights are still counted against the slots. How many preflights
 the first gate admits at once, each a whole run, is the person's own machine
-setting (iss-2610161639025702): `load.preflights` in <!-- record-lint: forward-looking -->
+setting (the open issue iss-2610161639025702 holds the throughput it answers):
+`load.preflights` in
 `~/.abcd.noindex/config.json`, read through the layered configuration with the
 machine layer alone, or `ABCD_LOAD_PREFLIGHTS` in the environment for a trial;
 one by default, from 1 to 4 (dcn-2610161814279204 trialled two; the product
@@ -491,8 +496,8 @@ so a second one waits for the first rather than open beside it at its full
 `-p`; each
 stage's `go test -p` is at most the cores divided by the setting, since the
 one-minute load a second stage starts under lags the first stage's demand.
-Deriving the count from the machine's resources is a later step
-(iss-2610161756384596). <!-- record-lint: forward-looking -->
+The count is not derived from the machine's resources; the open issue
+iss-2610161756384596 holds that work.
 
 A narrow run waits at a gate of its own (`internal/core/implement/load_narrow.go`,
 `internal/core/machineload/narrow.go`), because on 2026-11-04 about thirty builders
@@ -609,7 +614,11 @@ person's word on a held lane is given through the step verb, one lane per
 invocation: release lands it as it is, and discard removes its worktree and
 branch, then closes its pull request, and leaves its step unlanded, each refused, changing nothing, unless the lane is
 held and no lane has work left. Discard also takes a lane handed back as stuck or
-closed, whatever else the run is doing. A drain's issue run is then over
+closed, whatever else the run is doing, a lane the land fence refuses because its
+run let its reservation go with no stop's mark standing (the fence's other remedy
+is to reserve the record again), and any lane of a run a drive stopped on because
+its state changed or could not be read, finding the pull request by the lane's
+branch. A drain's issue run is then over
 ([`35-drain.md`](35-drain.md); spc-2610161044461448 step 5); an intent's run stays,
 and a landing's hand-back says when to remove its directory. It also ends a lane
 handed back for any other reason, unachievable included, once no lane of the run
@@ -747,8 +756,11 @@ which is also past any queue's
 of the run, whatever its stage, each receipt handed back, each status render,
 the load gate's waiter, while it waits and while its command runs, for each
 run in progress that lives in its checkout or has a lane whose worktree is
-that checkout, except an issue lane parked at land, which the drain's move
-renews (a round skips a checkout's runs while another invocation holds its
+that checkout, except a run every hold of which a drive left to lapse (a lane
+it set aside, or the kept hold of a run its stop could not be applied to),
+which neither a status render, the load gate's waiter nor a drain move renews
+(where only some of a run's holds were left, a renewal of the run keeps every
+one), and an issue lane parked at land, which the drain's move renews (a round skips a checkout's runs while another invocation holds its
 run lock, and the next round renews them; when it exits, its command done or,
 without one, its gate open, the waiter waits at most five seconds for a round
 in flight to finish and be said, and a renewal still pushing then goes
@@ -803,8 +815,9 @@ named origin has no reservations and is not held.
 
 A run keyed by an issue (decision 10 on itd-2609201916151817, the lane the
 drain opens for each eligible issue it takes alone) has one lane. Its brief is the issue's
-record with its remedy as the work; its receipt must declare the issue fixed,
-and the landing resolves it with the commit the receipt names. A receipt may
+record with its remedy as the work; its receipt must declare the issue fixed
+unless an earlier verified receipt of the lane did, and the landing resolves it
+with the commit the declaring receipt names. A receipt may
 also declare fixed another capture the lane fixed on the way, which the
 landing resolves too, but only one open at the lane's head and not reserved by
 another holder: the receipt refuses such a capture naming it, and the landing

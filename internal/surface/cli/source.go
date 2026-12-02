@@ -243,8 +243,8 @@ func newSourceAddCommand(asJSON *bool, corpusFlag *string) *cobra.Command {
 			"public/<key>/, and commit the corpus. The class is declared here, once, and never\n" +
 			"guessed: --private (filed under confidential/) or --public. Given neither, abcd asks\n" +
 			"at a terminal and refuses off one, writing nothing. abcd converts nothing and fetches nothing:\n" +
-			"a Markdown or text document is its own text, any other needs --text, and a URL\n" +
-			"alone registers a metadata stub.\n\n" +
+			"a Markdown or text document is its own text, any other needs --text naming a file\n" +
+			"that holds its extracted text, and a URL alone registers a metadata stub.\n\n" +
 			"A confidential entry's title, aliases and (under --ban-authors) authors become banned\n" +
 			"phrases, so each must hold at least three letters or digits, and its key must not\n" +
 			"contain any of them — the key is what every refusal and scan prints. Pass those\n" +
@@ -324,7 +324,7 @@ func newSourceAddCommand(asJSON *bool, corpusFlag *string) *cobra.Command {
 	f.StringArrayVar(&keywords, "keywords", nil, "retrieval keywords, comma-separated (repeatable)")
 	f.StringArrayVar(&aliases, "alias", nil, "another identifying name for a confidential source (repeatable)")
 	f.BoolVar(&banAuthors, "ban-authors", false, "also ban the authors' names (a confidential source whose authorship is itself identifying)")
-	f.StringVar(&text, "text", "", "the extracted text of a non-text document")
+	f.StringVar(&text, "text", "", "a file holding the extracted text of a non-text document")
 	f.StringVar(&meta, "meta", "", `a JSON file (or - for stdin) with "title", "aliases", "author" and "keywords"`)
 	return cmd
 }

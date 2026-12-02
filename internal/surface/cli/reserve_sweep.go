@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/reservesweep"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -29,7 +30,7 @@ type sweepFlags struct {
 func addSweepFlags(cmd *cobra.Command) *sweepFlags {
 	s := &sweepFlags{}
 	cmd.Flags().BoolVar(&s.on, "sweep", false, "list the spent reservation branches on origin, which --apply deletes; a dry run without it")
-	cmd.Flags().BoolVar(&s.apply, "apply", false, "with --sweep, delete the spent branches, each only while its tip is the one judged")
+	cmd.Flags().BoolVar(&s.apply, "apply", false, "with --sweep, delete the spent branches, each only while its tip is the one judged, after the same call without --apply (its dry run) from within the last "+receipt.BoundText)
 	cmd.Flags().IntVar(&s.olderThan, "older-than", int(reservesweep.DefaultAge/(24*time.Hour)), "with --sweep, the days a tip other than a release must have been untouched past its lease (at least 1)")
 	return s
 }
@@ -92,7 +93,13 @@ type sweepBranch struct {
 // runReserveSweep is `reserve --sweep`: a dry run, or with --apply the
 // deletions. It exits 2 when the sweep could not run or a deletion failed
 // for a reason other than the branch having moved since it was judged.
-func runReserveSweep(w io.Writer, asJSON bool, s *sweepFlags) error {
+//
+// The dry run is the one --apply stands on (iss-2611281623098395): it leaves a
+// receipt keyed on each spent branch it would delete and that branch's tip,
+// and --apply, judging after its own fetch, refuses before any deletion
+// unless that judgement is the one the dry run showed.
+func runReserveSweep(cmd *cobra.Command, args []string, asJSON bool, s *sweepFlags) error {
+	w := cmd.OutOrStdout()
 	outcome := "nothing was deleted"
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -102,8 +109,22 @@ func runReserveSweep(w io.Writer, asJSON bool, s *sweepFlags) error {
 	if err != nil {
 		return refused(2, refusal.ReserveOutsideCheckout, "abcd reserve: "+err.Error()+"; "+outcome)
 	}
-	rep, err := reservesweep.Sweep(root, reservesweep.Options{Now: reserveSweepNow,
-		Age: time.Duration(s.olderThan) * 24 * time.Hour, Apply: s.apply})
+	var gateErr error
+	opts := reservesweep.Options{Now: reserveSweepNow, Age: time.Duration(s.olderThan) * 24 * time.Hour, Apply: s.apply}
+	if s.apply {
+		opts.Admit = func(judged reservesweep.Report) error {
+			gate, err := newItemsPreviewGate(cmd, args, root, reserveSweepItems(judged))
+			if err == nil {
+				err = gate.admit()
+			}
+			gateErr = err
+			return err
+		}
+	}
+	rep, err := reservesweep.Sweep(root, opts)
+	if gateErr != nil {
+		return gateErr
+	}
 	if err != nil {
 		msg := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 		if reservesweep.IsNoOrigin(err) {
@@ -112,13 +133,44 @@ func runReserveSweep(w io.Writer, asJSON bool, s *sweepFlags) error {
 		return refused(2, refusal.ReserveUnreachableOrigin, "abcd reserve: "+msg)
 	}
 	out := sweepView(rep, s.olderThan)
-	if err := render(w, asJSON, out, func(w io.Writer) { renderReserveSweep(w, out) }); err != nil {
+	var doc any = out
+	text := func(w io.Writer) { renderReserveSweep(w, out) }
+	if !s.apply {
+		gate, err := newItemsPreviewGate(cmd, args, root, reserveSweepItems(rep))
+		if err != nil {
+			return err
+		}
+		r, err := gate.record()
+		if err != nil {
+			return err
+		}
+		doc = withMember{v: out, key: "real_run", val: gate.realRun(r)}
+		text = func(w io.Writer) { renderReserveSweep(w, out); previewAdmits(w, gate, r) }
+	}
+	if err := render(w, asJSON, doc, text); err != nil {
 		return err
 	}
 	if rep.Failed() {
 		return refused(2, refusal.ReserveUnreachableOrigin, "abcd reserve: origin refused a deletion of a spent reservation branch; the others are as reported")
 	}
 	return nil
+}
+
+// reserveSweepItems is what a reservation sweep's dry run keys its receipt
+// on: each spent branch it would delete on origin, by name, with the tip it
+// judged as fetched. The state is those fetched refs rather than origin as
+// it stands, since the deletion's lease is on the judged tip: a spent branch
+// that joins the set, or one whose tip moved between the two fetches,
+// refuses the --apply as mismatched. Kept branches are not keyed, since
+// --apply leaves them.
+func reserveSweepItems(rep reservesweep.Report) map[string]string {
+	items := map[string]string{}
+	for _, b := range rep.Branches {
+		if b.Spent {
+			items[strings.TrimPrefix(b.Ref, "refs/heads/")] = "commit:" + b.Commit
+		}
+	}
+	return items
 }
 
 // sweepView is a report as the surface shows it.

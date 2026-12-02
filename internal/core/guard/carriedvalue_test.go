@@ -258,6 +258,19 @@ func TestAnUnquotedValueIsSplitIntoWords(t *testing.T) {
 		{`P='git status'; $P`, VerdictAllow, ""},
 		{`P=git; $P status`, VerdictAllow, ""},
 		{`: $((IFS=1)); P=git1prune; $P`, VerdictBlock, ""},
+		// A word that spells IFS only once its quotes or escapes are read
+		// stands for none the text assigns (bash 3.2 and 5.3 split $P on 1).
+		{`echo I\FS; : $((IFS=1)); P=git1prune; $P`, VerdictBlock, ""},
+		{`echo "I""FS"; : $((IFS=1)); P=git1prune; $P`, VerdictBlock, ""},
+		{`echo I''FS; : $((IFS=1)); P=git1prune; $P`, VerdictBlock, ""},
+		{`echo $'I\x46S'; : $((IFS=1)); P=git1prune; $P`, VerdictBlock, ""},
+		{`echo "IFS""=1"; : $((IFS=1)); P=git1prune; $P`, VerdictBlock, ""},
+		{`echo IFS; P=git1prune; $P`, VerdictAllow, ""},
+		{`echo 'IFS'; P=git1prune; $P`, VerdictAllow, ""},
+		{"echo 'I\\\nFS'; P=git1prune; $P", VerdictAllow, ""},
+		{"echo `echo I\\\\\nFS`; : $((IFS=1)); P=git1prune; $P", VerdictBlock, ""},
+		// eval reads its word again, past the backslash-newline.
+		{"eval 'I\\\nFS=1'; P=git1prune; $P", VerdictBlock, ""},
 		{`n=IFS; read -r "$n" < f; P=gitxprune; $P`, VerdictBlock, ""},
 
 		// What the shell leaves whole, or splits on no more than blanks.

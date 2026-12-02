@@ -24,6 +24,10 @@ type modeOutput struct {
 	Notice string     `json:"notice,omitempty"`
 	// Away is present on the bare print only while an away record holds.
 	Away *modeAway `json:"away,omitempty"`
+	// Prompts is present on the bare print only when approval prompts that
+	// met nobody at the terminal were recorded in the last 24 hours, newest
+	// first.
+	Prompts []autonomy.Prompt `json:"prompts,omitempty"`
 }
 
 // modeAway is what bare `abcd mode` says of an away record that holds: when
@@ -51,18 +55,24 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"on the product thinker, who answers on a surface of their own). An absent\n" +
 			"store reads as `managed`. While an away record holds, a second line says when\n" +
 			"the away mode ends and how many steps are queued; --json carries both under\n" +
-			"`away`, absent otherwise.\n\n" +
+			"`away`, absent otherwise. Below that, it lists the host's approval prompts that\n" +
+			"met nobody at the terminal in the last 24 hours, newest first, one line each:\n" +
+			"which session, what it wanted, since when, and whether abcd refused it and the\n" +
+			"agent went on or it was left waiting. --json carries them under `prompts`,\n" +
+			"absent when there are none.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
-			"when it stops for a verdict other than a question, naming whom it is\n" +
+			"when it stops for a verdict or before it asks a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
 			"`.abcd/.work.local/mode`, so only a repository abcd manages — one that has\n" +
 			"the local-ephemeral tier — can hold it; elsewhere the set refuses and creates\n" +
 			"nothing. The next status-line refresh and the bare `abcd` board read the\n" +
 			"same file.\n\n" +
-			"A question needs no setting: when the guard admits abcd's question through\n" +
-			"the host's question tool, it sets the state from the question's chip\n" +
-			"(Product to product-thinker, Tech and Setup to facilitator) and marks the\n" +
-			"question open. The answer resets the state to `managed` and says so once on\n" +
+			"A question headed by its number (Q1, Q2/5) names no person, so set the state\n" +
+			"to the person it is for before asking it; when abcd's question comes through\n" +
+			"the host's question tool, the guard admits it under that state and marks the\n" +
+			"question open. A question in the older form, a role word first (Product Q2),\n" +
+			"still sets the state from its role (Product to product-thinker, Tech and\n" +
+			"Setup to facilitator). The answer resets the state to `managed` and says so once on\n" +
 			"stderr: the question tool's PostToolUse hook resets it when the answer comes\n" +
 			"back, and the prompt hook on the next human message where the host runs no\n" +
 			"PostToolUse. A state set by hand with no question open is left as it is.\n\n" +
@@ -93,7 +103,8 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 				if err != nil {
 					return modeRefusal(err)
 				}
-				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd)}
+				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd),
+					Prompts: recentPrompts(cmd.ErrOrStderr(), cwd, time.Now())}
 				return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 					fmt.Fprintln(w, st)
 					if a := out.Away; a != nil {
@@ -102,6 +113,12 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 							end += " (open-ended, seven days at most)"
 						}
 						fmt.Fprintf(w, "away until %s, %d queued\n", end, a.Queued)
+					}
+					if len(out.Prompts) > 0 {
+						fmt.Fprintln(w, promptsHeading)
+						for _, p := range out.Prompts {
+							fmt.Fprintln(w, promptLine(p))
+						}
 					}
 				})
 			}

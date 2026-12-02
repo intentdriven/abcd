@@ -567,9 +567,12 @@ the operator level (adr-35), so there is nothing for the payload filter to
 exclude.
 
 The restrictive-licence gate over kept originals is likewise **not this
-artefact's gate**. Its real consumer is the lifeboat, the surface that publishes
-curated project memory and provenance. At launch the gate is future and inert,
-and the shipped `dry-run` renders no licence verdicts. That gate's own
+artefact's gate**. Its real consumer is the lifeboat, the surface designed to
+publish curated project memory and provenance. That gate is not built yet,
+because disembark packs no memory (iss-2609211905347458), and the shipped
+`dry-run` renders no licence verdicts. The release artefact's exclusion does not
+keep a kept original private. A commit still publishes one wherever `.abcd/` is
+committed, because git does not ignore that folder there. That gate's own
 evaluation-input allowlist belongs to its design and is distinct from packaging:
 it re-includes files into the gate's own evaluation input, never into the
 release artefact. Two mechanisms, never one name.
@@ -1074,8 +1077,8 @@ named in its request, and one stderr line says so. The receipt is a `route`
 member in the JSON and a `route:` line in the text, carrying `tier_asked`,
 `connection_tried`, `connection_used`, `fallback_reason`, `override`,
 `settings_sent`, `model_reported`, `provider_call` and `unpinned`;
-`model_reported` is read from the payload's own `model` field (a reading's
-`instrument.model`) and is empty when the payload names none. A routing table that cannot be read, an override naming an agent this
+`model_reported` is empty on this step: the changelog payload contract has no
+`model` key, and a payload carrying one is refused as `unknown-field`. A routing table that cannot be read, an override naming an agent this
 invocation does not dispatch, a tier outside `local`, `economy`, `frontier` and
 `host-decides`, or a connection this machine has not configured exits 2 before
 anything is written. With no table accepted and no override, the step asks for

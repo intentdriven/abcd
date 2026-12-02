@@ -82,6 +82,14 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   vulnerability, public track) with who decided it and when; each verdict but
   vulnerability drafts the closing explanation, and "not abcd's" names both halves of
   [abcd-fixes-what-it-adds](../../principles/abcd-fixes-what-it-adds.md).
+  A verdict moves the private record and rewrites the store's state and
+  drafts, so it follows a dry run of the same call (iss-2611281623098395): the
+  dry run makes every check the triage makes and names the record's move to
+  the store's `wontfix/`, the draft written or removed and the state saved,
+  changing nothing, and leaves a receipt in abcd's home, since the store is no
+  checkout; the triage refuses under `dry-run/required` unless that receipt is
+  from within the last 30 minutes and what it read is unchanged. The verdict
+  stays the person's: the dry run only shows what recording it would do.
 - **fixed** records the commits that fix an advisory judged a vulnerability
   and neither closed nor published, in the store's state and nowhere else, so
   the link from a fix to its advisory never reaches the public ledger or the
@@ -243,6 +251,7 @@ Sub-verbs: none.
 |---|---|
 | `--by` | string |
 | `--cannot-help` | string |
+| `--dry-run` | bool |
 | `--exists-without` | string |
 | `--reason` | string |
 

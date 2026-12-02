@@ -257,6 +257,7 @@ func TestSpecCloseMissingErrors(t *testing.T) {
 // from the stdout artefact.
 func runCLISplit(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
+	previewFirst(t, args)
 	cmd := NewRootCommand()
 	var out, errb bytes.Buffer
 	cmd.SetOut(&out)

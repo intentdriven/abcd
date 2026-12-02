@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,7 +30,11 @@ const childEnv = "ABCD_DASHBOARD_TEST_CHILD"
 
 func TestMain(m *testing.M) {
 	if os.Getenv(childEnv) == "env" && len(os.Args) == 3 && os.Args[1] == "dashboard" && os.Args[2] == "serve" {
-		// Report the names in this server's environment as its refusal.
+		// Read the configuration start hands over first, as the real server
+		// does, so start's write never meets a pipe this server already
+		// closed by exiting; then report the names in this server's
+		// environment as its refusal.
+		_, _ = bufio.NewReader(os.NewFile(configFD, "config")).ReadString('\n')
 		var names []string
 		for _, kv := range os.Environ() {
 			names = append(names, strings.SplitN(kv, "=", 2)[0])
@@ -380,8 +385,13 @@ func TestStartGivesAServerThatClosedItsConfigurationTimeToExit(t *testing.T) {
 // TestServerInheritsOnlyWhatItNeeds holds the long-lived, network-facing
 // server to the environment it needs (the path and home its Tailscale
 // lookups run with, and start's marker): a token or credential in the
-// environment start was run from does not live on in it.
+// environment start was run from does not live on in it. Start's hand-over
+// of the configuration is held back, as a loaded machine can, so a server
+// that reported and exited before reading it would fail the write instead
+// of returning the report this test reads.
 func TestServerInheritsOnlyWhatItNeeds(t *testing.T) {
+	restoreWrite := setBeforeConfigWriteForTest(func() { time.Sleep(500 * time.Millisecond) })
+	defer restoreWrite()
 	t.Setenv("ABCD_TEST_SECRET_TOKEN", "a value the server must not hold")
 	f := newFakeTailscale(t)
 	opts := startOpts(t, f, t.TempDir())

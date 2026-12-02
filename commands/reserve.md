@@ -21,7 +21,7 @@ them on the board (bare `/abcd:abcd`) and on a record's page
 
 **What it does to the remote.** The command's documented meaning is a push: it
 writes one commit to the branch `abcd-reserved/<record-id>` on the remote named
-`origin`, and to nothing else. The commit changes no file (its tree is the
+`origin`. The commit changes no file (its tree is the
 empty tree); its trailers name the record, the holder (by an opaque holder id,
 never the user's GitHub login), this working copy, the footprint and the
 lease. The commit's author and committer fields carry the user's git identity
@@ -37,6 +37,13 @@ pull requests' merge state on GitHub, through `gh` under the session's own
 identity (below): it withdraws the merges armed on the default branch, and
 re-arms them when the release ends (its `--release`, its tag on `origin`, or
 its lease lapsed for five minutes, which ends it for its own person alone).
+Every act first settles each ended release of the user's not yet re-armed
+(below): It pushes a tombstone to that release's branch when the user's own
+newest push to it is not one yet, re-arms the merges, takes the user's own arming off a moved head the
+merge gate refuses (below), records their new states on a further tombstone,
+and posts its comment on each pull request it settles (none on one settled by
+hand under `pre_id`) and the held comment on
+each whose re-arm the merge gate holds (below). It writes nothing else.
 
 ## Reserve before starting
 
@@ -415,6 +422,7 @@ dcn-2611050959161600 for what it changed):
 Nothing is posted for a withdrawal the forge refused (`kept`), a partial one
 (auto-merge off but still queued, which `forge_failures` names), a node id
 that is not the forge's for its number (`mismatch`), an admission run again,
+a withdrawal under `pre_id` settled as `manual` (its line names it instead),
 or a second copy whose settle does not land; a re-arm whose tombstone was not
 pushed is posted by the act that next records it. The sentence carries
 nothing but validated fields: no session URL, no tool footer, and the login
@@ -534,9 +542,12 @@ named. The refusal names which of the two set the cap. A value outside that
 range in either file, a misspelt key beside it, or
 `reservation.github_username` in the repository's file (a person's username is
 never the repository's to say) refuses a new reservation naming the file, and
-the repository's at its branch; the cap is read for no release or renewal, but
-an unknown key under `reservation` in the user's own file still stops every act
-of a person whose username is read from that file, a release included.
+the repository's at its branch; the cap is read for no release and no renewal
+of a live reservation, but an unknown key under `reservation` in the user's own
+file, or a file that cannot be read, still stops every act of a user whose git
+identity is a person's and whose email is not a GitHub no-reply address, a
+release included, even when their
+username comes from their token.
 
 **Exit 2 on a fork origin.** A new reservation or a take-over asks GitHub
 whether each URL origin pushes to is a fork; a renewal and a release never ask,
@@ -685,9 +696,10 @@ released (exit 2 otherwise); a release already made exits 0 as
 `already_released` and pushes nothing. A record that is resolved, won't-fixed,
 shipped or superseded on origin's default branch counts as released whatever
 its reservation says, and so does a release whose tag is on `origin`. Such a
-record is not reserved again: a reservation or take-over of
-it backs off (exit 3) saying it is finished on origin's default branch, with a
-tip or without one, and pushes nothing.
+record is not reserved again: a reservation or take-over of a finished issue or
+intent backs off (exit 3) saying it is finished on origin's default branch, with
+a tip or without one, and one of a release already tagged on `origin` is
+refused (exit 2); neither pushes anything.
 
 **Over a hand-back.** A drain that hands an issue back to a person releases
 its reservation with a tombstone naming the hand-back's kind (one of
@@ -737,10 +749,10 @@ holder whose session stopped time to come back. And either its
 record is resolved, won't-fixed, shipped or superseded on origin's default
 branch, or every commit on it is a reservation or a plain release, whether or
 not any is a release: a lapsed lease already lets any session take the record
-over, so a reservation never released is spent once its lapse is that old. A
-hand-back on a record still open, a commit of a kind the sweep cannot
-classify, a history it cannot read to its root, and an unreadable tip all keep
-the branch.
+over, so a reservation never released is spent once its lapse is that old. An
+unreadable tip, or one the sweep cannot classify, keeps the branch whatever its
+record; on a record still open, so do a hand-back, any other commit the sweep
+cannot classify, and a history it cannot read to its root.
 
 The payload carries `mode` (`dry_run` or `apply`), `as_of`,
 `older_than_days`, `spent`, `kept`, `deleted`, `default_branch_unread` when
@@ -756,7 +768,18 @@ so a branch re-reserved meanwhile survives as `moved`. The reservations
 ruleset lets only its bypass actor delete these branches, so the scheduled
 `reservation-sweep` workflow applies it; a person's `--apply` is refused by
 origin, and the committed pre-push hook refuses the deletion before that. Do
-not run `--apply` by hand; relay the dry run instead. Exit 0 when the sweep
+not run `--apply` by hand; relay the dry run instead.
+
+`--apply` stands on the dry run, `reserve --sweep` with the same flags: the dry
+run leaves one receipt in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`), keyed on the checkout's HEAD and on each spent
+branch it would delete with the tip it judged as fetched, and carries
+`real_run` (the `command` it admits and the instant `before` which it must
+run). `--apply` fetches again, judges again, and refuses with
+`dry-run/required` (exit 2, nothing deleted) before any deletion when no dry
+run of that call is on record, when it is older than 30 minutes, or when the
+spent branches or their tips differ from what the dry run listed, naming
+which. The workflow runs the dry run, then `--apply`. Exit 0 when the sweep
 ran; exit 2 when it could not, or origin refused a deletion.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install

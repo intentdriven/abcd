@@ -67,6 +67,7 @@ func coordinationRaiserProbes(t *testing.T) []raiserProbe {
 		probe("usage/extra-argument", "reserve", "iss-5", "iss-6", "--footprint", "a.go").from(inClone(p)),
 		probe("usage/flag-conflict", "reserve", "iss-5", "--release", "--footprint", "a.go").from(inClone(p)),
 		probe("usage/invalid-flag-value", "reserve", "--sweep", "--older-than", "0").from(inClone(p)),
+		probe("dry-run/required", "reserve", "--sweep", "--apply").from(inClone(p)),
 		probe("usage/missing-argument", "announce", "merging").from(inClone(p)),
 		probe("usage/extra-argument", "status", "everyone").from(inClone(p)),
 
@@ -103,6 +104,9 @@ func embargoRaiserProbes(t *testing.T) []raiserProbe {
 		probe("embargo/not-away", "embargo", "queue"),
 		probe("embargo/outside-checkout", "embargo", "intake").from(inDir(outside)),
 		probe("embargo/embargoed-text", "embargo", "check", "--file", leak).from(seeded),
+		// The store now holds the record: a verdict typed with no dry run
+		// before it (iss-2611281623098395).
+		probe("dry-run/required", "embargo", "triage", surfaceGHSA, "vulnerability", "--by", "Alice").from(inDir(r.Root())),
 		probe("embargo/invalid-request", "embargo", "check", "--range", "not-a-range"),
 		probe("embargo/invalid-request", "embargo", "triage", surfaceGHSA, "not-a-vulnerability", "--by", "Alice"),
 		probe("embargo/invalid-request", "embargo", "close", surfaceGHSA),

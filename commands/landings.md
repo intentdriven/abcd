@@ -88,10 +88,13 @@ The classes:
   either) or
   one under a lane's worktree, its path resolved first, and from none when
   `abcd landings` runs from a drive lane's worktree or from anywhere under one.
-- `drain` — a merge under the auto mode with no approval seen whose branch
-  carries the drain's `Admitted-by:` trailer; its rule is the drain rule record.
-- `automatic` — every other merge under the auto mode with no approval seen; its
-  rule is `facilitator.mode: auto` as the first parent committed it.
+- `drain` — a merge with no approval seen that the human mode does not attend
+  (under the auto mode, under a mode that cannot be read, or under the human
+  mode when the forge's answer for it was not read) whose branch carries the
+  drain's `Admitted-by:` trailer; its rule is the drain rule record.
+- `automatic` — every other such merge; its rule is `facilitator.mode: auto`
+  (or `facilitator.mode: unreadable`) as the first parent committed it, and
+  `forge unread` for a merge under the human mode.
 - `person-push` — a commit whose subject names no pull request, or one the
   forge says did not merge as that commit.
 
@@ -109,8 +112,10 @@ taken together (exit 2).
 
 ## Tracing one commit
 
-Name a commit and the verb traces it: the row that brought it onto the default
-branch, however far back, with its class, rule and revert lines, and for a
+Name a commit by its object name, seven to sixty-four lower-case hex
+characters (a branch, a tag, `HEAD` or any other revision expression is
+refused, exit 2), and the verb traces it: the row that brought it onto the
+default branch, however far back, with its class, rule and revert lines, and for a
 reverting commit the rows it reverts; the notes say what the range could not
 place. A commit the tip does not reach prints `not on the default branch` and
 exits 0. A name that names no one commit (none, two or more, or an object that
@@ -150,7 +155,9 @@ were partly or wholly unread: those rows are unattended and the `forge` note
 says how many, so a script reads `forge_unread`, not the exit alone. Exit 1
 when history, the tags or the repository cannot be read, but for the three
 reads below. Exit 2 outside a git checkout, with no default branch, with no
-range, with both filters, or with a commit named that names none.
+range, with both filters, with a commit named that names none, with more than
+one commit named, or with a commit named beside `--since`, `--unattended` or
+`--reverted`.
 
 A lookup of the default branch that failed is reported as no default branch,
 at exit 2, because the shared lookup gives one answer for both. Answers git

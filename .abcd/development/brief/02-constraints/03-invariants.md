@@ -187,6 +187,12 @@ The following are non-negotiable invariants — any architectural choice that vi
    `TestPresentReadsDiskOnly`
    ([adr-2610181003541997](../../decisions/adrs/2610181003541997-the-away-mode-s-stop-check-reads-the.md),
    which refines adr-38 for this verb's meaning alone).
+   While the person is present, nothing but the findings list
+   (itd-2611251831138387) holds a stop: a closing text whose block or words
+   put an entry of the session on the list under abcd's home holds that
+   session's stop once for the entry, read from disk alone, and an entry the
+   words alone made holds nothing while the person is present. While they
+   are away the list's hold is one answer with the away check's own.
    `landings` (itd-2610301850454860) reads the default branch as this
    checkout last fetched it, and fetches nothing and pushes nothing: its
    meaning is reads through the forge client (`gh api graphql`) of each pull
@@ -254,7 +260,7 @@ The following are non-negotiable invariants — any architectural choice that vi
    and by GitHub's own answer on a presented token, and it holds no project
    content at rest.
 
-8. **Acceptance discipline applies uniformly** — every intent's press release is followed by a `## Acceptance Criteria` block in Given-When-Then format (per itd-1). Every brief phase has an `## Acceptance` block in the same format. The format is uniform across the boundary; the *home* differs to match the nature of the work. See [`01-product/03-mental-model.md`](../01-product/03-mental-model.md).
+8. **Acceptance discipline applies uniformly** — every intent's press release is followed by a `## Acceptance Criteria` block in Given-When-Then format (per itd-1). The brief's press release and surface chapters carry an `## Acceptance` block in the same format. The format is uniform across the boundary; the *home* differs to match the nature of the work. See [`01-product/03-mental-model.md`](../01-product/03-mental-model.md).
 
 9. **Corpus documents and ledgers never leave the user tier, and a public citation requires both gates** — what crosses from the sources corpus into any repo or render is citation data only, never a document or an influence ledger; and a citation becomes public only when the source's `permission_status` permits *and* a human has flipped the ledger line's `cited_publicly` flag. Per [adr-41](../../decisions/adrs/0041-corpus-trust-boundary.md); consumed by itd-76, itd-126, itd-127.
 

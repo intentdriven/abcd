@@ -80,7 +80,7 @@ Technical choices with one defensible state-of-the-art answer, recorded rather t
 
 - Whether the automatic release's tag push can bypass a tag rule as the workflow's own token is contested in public reports. The plan assumes a GitHub App as the bypass actor until a live test says otherwise. UNCONFIRMED.
 - Publishing a security advisory is limited to admins by GitHub itself ([advisory permissions](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/permission-levels-for-repository-security-advisories)), so abcd's embargo check can only be a courtesy for maintainers below Admin.
-- The lane writing the GitHub settings audit captured iss-2610290755587946 for the code-owners side. With no code-owners file in this design, that capture takes this intent's definition of a maintainer. <!-- record-lint: forward-looking -->
+- The code-owners side of the GitHub settings audit is the open issue iss-2610290755587946. With no code-owners file in this design, that issue takes this intent's definition of a maintainer.
 
 ## Audit Notes
 

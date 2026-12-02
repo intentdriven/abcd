@@ -12,4 +12,4 @@ found_at: "the GRILL asking rules"
 remedy: "In the GRILL asking rules, require a question about one of abcd's own checks or mechanisms to name it as abcd's and say in one plain sentence what it does for the person before asking anything about it."
 ---
 
-In this run's interview the first two phrasings of a question about the banned-names check were not understood by the product thinker ('I don't understand', then 'what does that have to do with abcd?'): the question named the check by its mechanism without saying it was abcd's own and what it does for the person. Only the third phrasing, naming it as abcd's check, landed.
+In this run's interview the first two phrasings of a question about the banned-names check were not understood by the product thinker, who said they did not understand and then asked what it had to do with abcd: the question named the check by its mechanism without saying it was abcd's own and what it does for the person. Only the third phrasing, naming it as abcd's check, landed.

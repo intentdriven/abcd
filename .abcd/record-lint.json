@@ -252,6 +252,13 @@
         ".abcd/work"
       ]
     },
+    "person_quote": {
+      "enabled": true,
+      "severity": "blocker",
+      "extra_roots": [
+        ".abcd/work"
+      ]
+    },
     "directory_coverage": {
       "enabled": true,
       "severity": "warn",

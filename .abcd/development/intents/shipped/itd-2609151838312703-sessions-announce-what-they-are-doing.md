@@ -85,7 +85,7 @@ Run by hand under [`decompose-before-filing`](../../principles/decompose-before-
 
 ## Decisions
 
-Ruled by the product thinker on 2026-10-15 ("ok, agreed, option 1"; the decision log's entry of that day), choosing between the three options of the design pass of 2026-10-14 ([2026-10-14-session-messages-across-accounts](../../research/notes/2026-10-14-session-messages-across-accounts.md)):
+Ruled by the product thinker on 2026-10-15, who agreed to option 1 (the decision log's entry of that day), choosing between the three options of the design pass of 2026-10-14 ([2026-10-14-session-messages-across-accounts](../../research/notes/2026-10-14-session-messages-across-accounts.md)):
 
 1. **The carrier is short fixed-form notes on the shared remote.** Each note carries a kind from a fixed list, the record or pull request it concerns, and an expiry, and no free text; a question points at an item, and the conversation happens on that item. This replaces the shared directory and the local-network bound this draft first stated.
 2. **What is really a hold stays a reservation** ([itd-2609091034175565](itd-2609091034175565-nothing-tells-an-agent-that-a-record-it.md)): who owns an item is its reservation, and "hold your merge during a release cut" becomes a reservation on the release rather than a note.

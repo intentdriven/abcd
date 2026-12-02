@@ -15,8 +15,9 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 Run the abcd binary's read-only conformance lint for the current repo and
 present the result. Bare `lint` and every target but one perform **zero
 writes**; `lint site` renders the site into its `--out` directory (default
-`./site`, under the working directory) when that directory holds no
-`index.html`, and leaves the render there. It reports gaps, it never fixes
+`site` at the checkout's root, wherever it runs from; a relative `--out` is read
+from the working directory) when that directory holds no `index.html`, and
+leaves the render there. It reports gaps, it never fixes
 them (remediation stays with `/abcd:ahoy install`, which prepares a repository
 to the conventions).
 
@@ -66,8 +67,45 @@ Conftest tri-state — `0` clean, `1` warnings only, `2` any error — so
 The sub-verb judges a single artefact rather than the repo: a commit message, a
 pull-request body, an issue, a comment, a release note. It applies abcd's
 outbound policy — never a live agent-session URL, never a tool's own attribution
-footer — and it **reports and refuses; it never rewrites the text**, because the
-text belongs to whoever wrote it.
+footer — and refuses a quotation of a person: the product thinker, the
+technical facilitator, the person, the retired one-word title for either role
+that older records still use, or PT or TF, given a
+quoting word and then a quotation, opened by a curly opening double quotation
+mark, or by a straight double or a single one after a space or punctuation and
+before a character that is not a space. The text is judged a paragraph at a
+time, its lines joined, so a quote wrapped over lines counts, and a long
+paragraph is read whole in overlapping windows. Eight shapes count:
+
+- a quoting word (said, wrote, asked, ruled, replied, answered, confirmed,
+  agreed, put it, asked for, ruling, verbatim, word for word, in their, these
+  or those own words) within 80 characters of the role in the same sentence,
+  then a quotation, or a few words later a bracket that opens on one;
+- a clear marker (verbatim, word for word, in their own words, as given) and
+  a quotation anywhere after the role in the paragraph;
+- the role's words or own words, then a quotation (in the product thinker's
+  words);
+- a line opening with their own words, then a quotation;
+- a ruling of a date, then a comma, colon, semicolon or dash and a
+  double-quoted span;
+- a quotation followed by a verb of saying and the role, or by the role and
+  its verb of saying, unless the role is asking for something (asked and then
+  a preposition);
+- a role used as a label, then a colon, an opening bracket or a dash, then a
+  quotation, where the human and the user count as roles too and the article
+  may be left off the product thinker, the technical facilitator and the
+  retired title, unless the role follows a or an, or follows to or a verb of
+  asking or showing (asks, shows, prompts, tells) with no other role earlier
+  in the sentence;
+- a role's replies or answers, then quoted items, on the same line or as the
+  list items under a line that ends with them.
+
+The finding names the line the quotation opens on. What a
+person said is restated in your own plain words, keeping its meaning and
+naming whose it was; a press release's persona quote, a role spoken to, an
+on-screen label, a field and its quoted value, a list of quoted option labels
+with no role before it, and a quoted phrase that ends in the role and its verb
+of saying pass. It **reports and refuses; it never rewrites the text**,
+because the text belongs to whoever wrote it.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" lint outbound --label pr-body ./body.md
@@ -87,8 +125,8 @@ here; a caller that branches on non-zero is right either way, and one that
 distinguishes must not read "the gate was broken" as a verdict on the text.
 
 With `--json` it emits one document: `label`, `findings` (each with a `kind` of
-`harness:session_url` or `harness:attribution_footer`, a `line`, a `column` and a
-`suggested_fix`), and the `policy` text. The matched span is masked in both
+`harness:session_url`, `harness:attribution_footer` or `person:quotation`, a
+`line`, a `column` and a `suggested_fix`), and the `policy` text. The matched span is masked in both
 renderings — a CI log on a public repository is public text, so the gate must not
 republish the leak it is reporting. A refusal arrives as the exit status alone;
 there is no second error envelope on top of the report.
@@ -132,9 +170,11 @@ It also checks that relative links resolve and that no stray markdown sits at th
 repo root (it belongs under `docs/`). A file whose links resolve only from
 somewhere else, such as a tool-mandated mirror of a root file, is excused from
 the link check by listing it in the `links_resolve` rule's `exempt` globs in
-`.abcd/docs-lint.json`; `exempt_paths` does not reach the link check. A
-link's `#fragment` is checked against the target page's headings by the
-`link_anchors` rule, which warns rather than blocks. Point the user at the offending file and
+`.abcd/docs-lint.json`; `exempt_paths` does not reach the link check. Where
+`.abcd/docs-lint.json` arms it (`rules.link_anchors`, which the configuration
+`ahoy install` seeds does not), a link's `#fragment` is checked against the
+target page's headings by the `link_anchors` rule, which warns rather than
+blocks and takes its own `exempt` globs. Point the user at the offending file and
 line for each finding, and note whether it is a blocker or a warning.
 
 Where a repo arms them, the citation rules add: footnote markers and definitions
@@ -280,8 +320,11 @@ emits `{ "block": …, "severity": …, "surfaces": [ … ] }`:
 
 Report the block first, then any surface that is not `ok`, naming the file, the
 line, what it says, and what the block says. It exits `0` even when it reports
-drift: this form is a status render, and the gate is bare `abcd lint`. The
-proposed correction and the recording of the block are `/abcd:identity`.
+drift: this form is a status render, and the gate is bare `abcd lint`. In a
+repository with no `.abcd/positioning.json` it refuses with exit 2 and names
+`abcd identity init`; relay that as the answer, never as an empty report. A
+registry or block it cannot read also exits 2. The proposed correction and the
+recording of the block are `/abcd:identity`.
 
 A `privacy-hygiene` finding on a deliberately illustrative line can be waived by
 adding `abcd-lint:allow` on that line (the earlier `abcd-audit:allow` spelling is

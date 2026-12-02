@@ -511,12 +511,14 @@ func newImplementLogCommand(asJSON *bool) *cobra.Command {
 			"carries ts, session and event, then each --field. A value that reads as a number or\n" +
 			"a boolean is written as one when it reads back as the same text, so `sha=0123456`\n" +
 			"stays a string. The events: " + strings.Join(implement.LoggableEvents(), ", ") + ".\n" +
-			"The claim, window and session events are written by their own sub-verbs and are\n" +
+			"The claim, window, session, load and outage events are written by their own verbs and are\n" +
 			"refused here, so the log cannot record a claim the run state does not hold.\n\n" +
 			"An event missing a field the report reads is refused, naming it: " + requiredFieldsHelp() + ".\n" +
 			"A backoff names its reason and the minutes it spent (reason=<why>, minutes=<n>),\n" +
-			"or it is refused. An intervention's kind is one of " + strings.Join(implement.InterventionKinds, ", ") + "; an at or\n" +
-			"last_productive is an RFC 3339 time, and a *_min or minutes field a number. An agent_start\n" +
+			"or it is refused. An intervention's kind is one of " + strings.Join(implement.InterventionKinds, ", ") + ". Only the events whose\n" +
+			"rules name them check these: an at or last_productive (intervention, decision, stop) is an\n" +
+			"RFC 3339 time, and a *_min or minutes field (intervention, stop, agent_end, ceiling_overrun,\n" +
+			"backoff) a number; on any other event a field is written as given. An agent_start\n" +
 			"that would take a session past the ceiling it joined with is refused, and the refusal logged.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

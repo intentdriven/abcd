@@ -218,6 +218,7 @@ func renderSiteStatus(w io.Writer, st site.Status) {
 		fmt.Fprintf(w, "  chapters:     %d\n", st.Chapters)
 	}
 	fmt.Fprintf(w, "  issue ledger: %s\n", publishedWord(st.IssueLedge))
+	fmt.Fprintf(w, "  decision log: %s\n", publishedWord(st.Decisions))
 	if !st.Project {
 		fmt.Fprintf(w, "  ui strings:   %s\n", mark(st.UIStrings, termsafe.Sanitize(st.UIPath)))
 	}
@@ -290,7 +291,8 @@ func mark(present bool, label string) string {
 	return label + " (absent)"
 }
 
-// publishedWord says whether the working-tier issue ledger is opted in.
+// publishedWord says whether a working-tier store, the issue ledger or the
+// decision log, is opted in.
 func publishedWord(on bool) string {
 	if on {
 		return "published"
@@ -322,7 +324,7 @@ func newSiteSetupCommand(asJSON *bool) *cobra.Command {
 			// A missing gh is offered for install only to a person at a
 			// terminal, never on --yes (the DQ3 ruling), so its confirmation is
 			// built from the prompter before --yes replaces it.
-			p := newPrompter(cmd)
+			p := stoppingWith(newPrompter(cmd), stopStepsStayDone)
 			confirmTool := terminalToolConfirm(p, yes, cmd.ErrOrStderr())
 			var asker site.Asker = p
 			if yes {

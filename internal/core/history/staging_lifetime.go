@@ -38,6 +38,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -338,21 +339,72 @@ type DiscardResult struct {
 // outside the store, and this function's whole risk profile is that it deletes.
 // It must end in the staged suffix and contain no separator.
 func Discard(repoRoot, rootSHA, name string) (DiscardResult, error) {
+	path, sdir, size, err := locateDiscard(repoRoot, rootSHA, name)
+	if err != nil {
+		return DiscardResult{}, err
+	}
+	res := DiscardResult{Path: path, Bytes: size}
+	remove := func() error {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		res.Removed = append(res.Removed, path)
+		for _, side := range []string{sidecarPathFor(path), quarantineNotePathFor(path)} {
+			if err := os.Remove(side); err == nil {
+				res.Removed = append(res.Removed, side)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+		return nil
+	}
+	// The file's own staging lock (keyed by its filename, exactly as Stage
+	// and the drain key it) covers the staging directory's mutators; taking
+	// it for a quarantined file too is harmless and keeps a discard from
+	// racing a drain that is mid-move. When the staging directory does not
+	// exist there is no drain to race — a drain requires it — so the
+	// removal runs unlocked rather than creating a directory in order to
+	// delete something else.
+	derr := remove
+	if fsutil.IsRealDir(sdir) {
+		key := stagedLockKey(name)
+		derr = func() error {
+			return withStagingLock(sdir, key, func() error {
+				if err := remove(); err != nil {
+					return err
+				}
+				// The parts a drain kept of this file go with it, under
+				// the same lock, so a discard leaves nothing of it.
+				removeProgress(sdir, filepath.Join(sdir, name))
+				retireStagingLock(sdir, key)
+				return nil
+			})
+		}
+	}
+	if err := derr(); err != nil {
+		return DiscardResult{}, fmt.Errorf("history: discard %s: %w", name, err)
+	}
+	return res, nil
+}
+
+// locateDiscard is Discard's lookup: the name judged, then the staged or
+// quarantined file it names, the staging directory and the file's size.
+func locateDiscard(repoRoot, rootSHA, name string) (path, sdir string, size int64, err error) {
 	if name == "" || name != filepath.Base(name) || strings.ContainsRune(name, filepath.Separator) ||
 		name == "." || name == ".." || strings.HasPrefix(name, ".") {
-		return DiscardResult{}, fmt.Errorf("history: %q is not a staged transcript filename", name)
+		return "", "", 0, fmt.Errorf("history: %q is not a staged transcript filename", name)
 	}
 	if !strings.HasSuffix(name, stagedSuffix) {
-		return DiscardResult{}, fmt.Errorf("history: %q is not a staged transcript (it does not end in %s)", name, stagedSuffix)
+		return "", "", 0, fmt.Errorf("history: %q is not a staged transcript (it does not end in %s)", name, stagedSuffix)
 	}
 	store, err := Resolve(repoRoot, rootSHA)
 	if err != nil {
-		return DiscardResult{}, err
+		return "", "", 0, err
 	}
-	sdir := store.Staging
+	sdir = store.Staging
 	qdir, err := quarantineDirPath(repoRoot, rootSHA)
 	if err != nil {
-		return DiscardResult{}, err
+		return "", "", 0, err
 	}
 	for _, dir := range []string{sdir, qdir} {
 		path := filepath.Join(dir, name)
@@ -360,50 +412,49 @@ func Discard(repoRoot, rootSHA, name string) (DiscardResult, error) {
 		if err != nil || !fi.Mode().IsRegular() {
 			continue
 		}
-		res := DiscardResult{Path: path, Bytes: fi.Size()}
-		remove := func() error {
-			if err := os.Remove(path); err != nil {
-				return err
-			}
-			res.Removed = append(res.Removed, path)
-			for _, side := range []string{sidecarPathFor(path), quarantineNotePathFor(path)} {
-				if err := os.Remove(side); err == nil {
-					res.Removed = append(res.Removed, side)
-				} else if !errors.Is(err, os.ErrNotExist) {
-					return err
-				}
-			}
-			return nil
-		}
-		// The file's own staging lock (keyed by its filename, exactly as Stage
-		// and the drain key it) covers the staging directory's mutators; taking
-		// it for a quarantined file too is harmless and keeps a discard from
-		// racing a drain that is mid-move. When the staging directory does not
-		// exist there is no drain to race — a drain requires it — so the
-		// removal runs unlocked rather than creating a directory in order to
-		// delete something else.
-		derr := remove
-		if fsutil.IsRealDir(sdir) {
-			key := stagedLockKey(name)
-			derr = func() error {
-				return withStagingLock(sdir, key, func() error {
-					if err := remove(); err != nil {
-						return err
-					}
-					// The parts a drain kept of this file go with it, under
-					// the same lock, so a discard leaves nothing of it.
-					removeProgress(sdir, filepath.Join(sdir, name))
-					retireStagingLock(sdir, key)
-					return nil
-				})
-			}
-		}
-		if err := derr(); err != nil {
-			return DiscardResult{}, fmt.Errorf("history: discard %s: %w", name, err)
-		}
-		return res, nil
+		return path, sdir, fi.Size(), nil
 	}
-	return DiscardResult{}, fmt.Errorf("history: %q is neither staged nor quarantined for this repo", name)
+	return "", "", 0, fmt.Errorf("history: %q is neither staged nor quarantined for this repo", name)
+}
+
+// PlanDiscard is Discard's dry run (iss-2611281623098395): the same lookup on
+// the same name, so it refuses exactly as Discard would, and the plan of every
+// path Discard would remove — the transcript, the sidecar and reason note
+// beside it, and the parts a drain kept of it — with nothing removed. Each
+// path is shown home-relative where it can be.
+func PlanDiscard(repoRoot, rootSHA, name string) (DiscardResult, dryrun.Plan, error) {
+	path, sdir, size, err := locateDiscard(repoRoot, rootSHA, name)
+	if err != nil {
+		return DiscardResult{}, dryrun.Plan{}, err
+	}
+	extra := []string{sidecarPathFor(path), quarantineNotePathFor(path)}
+	if parts, ok := partsDirName(path); ok && fsutil.IsRealDir(sdir) {
+		if ok, err := fsutil.ProbeRealDirAll(sdir, progressDirName+"/"+parts); ok && err == nil {
+			extra = append(extra, filepath.Join(sdir, progressDirName, parts))
+		}
+	}
+	res, plan := planRemovals(path, size, extra)
+	return res, plan, nil
+}
+
+// planRemovals is the plan of removing path, of size bytes, and each of extra
+// that stands.
+func planRemovals(path string, size int64, extra []string) (DiscardResult, dryrun.Plan) {
+	res := DiscardResult{Path: path, Bytes: size, Removed: []string{path}}
+	plan := dryrun.Plan{Writes: []dryrun.Write{{Path: fsutil.RedactHome(path), Action: dryrun.Delete, Bytes: int(size)}}}
+	for _, p := range extra {
+		fi, err := os.Lstat(p)
+		if err != nil {
+			continue
+		}
+		res.Removed = append(res.Removed, p)
+		w := dryrun.Write{Path: fsutil.RedactHome(p), Action: dryrun.Delete}
+		if fi.Mode().IsRegular() {
+			w.Bytes = int(fi.Size())
+		}
+		plan.Writes = append(plan.Writes, w)
+	}
+	return res, plan
 }
 
 // ---------------------------------------------------------------------------

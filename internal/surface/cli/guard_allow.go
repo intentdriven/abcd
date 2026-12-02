@@ -67,8 +67,9 @@ func newGuardAllowCommand(asJSON *bool) *cobra.Command {
 			"ten minutes: the person's way past a branch delete or a worktree removal the\n" +
 			"guard could not prove safe (merged, with no open pull request, in no\n" +
 			"worktree, held by no reservation, and for a worktree clean and in use by\n" +
-			"nothing). It lets past nothing else: a line any other hazard blocks stays\n" +
-			"blocked.\n\n" +
+			"nothing), or a recursive rm of tracked paths it could not prove hold nothing\n" +
+			"uncommitted. It lets past nothing else: a line any other hazard blocks\n" +
+			"stays blocked.\n\n" +
 			"The allow is the person's own act. The guard refuses this verb when an\n" +
 			"agent runs it, and refuses a shell write into the store, so run it yourself\n" +
 			"in a terminal (or with your host's `!` prefix). The line must match the\n" +

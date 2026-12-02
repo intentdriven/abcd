@@ -521,11 +521,22 @@ func criticalRemoval(s segment, st *shellState, f approveFacts) (target string, 
 		// rm, rmdir and mv act on the link an operand names, not on what it
 		// reaches, unless the operand ends in a slash.
 		ownLink := false
-		switch b := filepath.Base(s.tokens[a.idx]); b {
+		switch b := commandBase(s.tokens[a.idx]); b {
 		case "rm", "rmdir":
 			ops, ownLink = operandsFrom(s, a.idx+1, nil), true
-		case "find":
-			ops, critical = findDeletes(s, a.idx+1), f.homeOrAbove
+		case "find", "bfs":
+			// The guard's own find reading says whether it deletes what it
+			// finds and where it starts.
+			if findDeletesWhatItFinds(s.tokens, a.idx+1) {
+				fr := readFind(s, a.idx+1)
+				if fr.stopped {
+					// A starting point may stand past the word the
+					// reading stopped at, so no path is placed.
+					return s.tokens[a.idx], true, true
+				}
+				ops = fr.starts
+			}
+			critical = f.homeOrAbove
 		case "mv":
 			ops = eachSources(readOptsEach(s, a.idx+1, mvOpts)) // the destination stays
 			ownLink = true
@@ -624,60 +635,6 @@ func remoteSpec(op string) bool {
 	}
 	colon := strings.IndexByte(op, ':')
 	return colon > 0 && !strings.Contains(op[:colon], "/")
-}
-
-// findDeletes is the starting points of a find that deletes what it finds
-// (-delete, or -exec / -execdir / -ok / -okdir running rm, rmdir or unlink),
-// or nil for one that does not. With no starting point named, find starts
-// in ".".
-func findDeletes(s segment, from int) []int {
-	if !findDeleting(s, from) {
-		return nil
-	}
-	return findStarts(s, from)
-}
-
-// findDeleting reports whether the find whose words start at from deletes
-// what it finds: -delete, or -exec / -execdir / -ok / -okdir running rm,
-// rmdir or unlink, or a command the line does not fix.
-func findDeleting(s segment, from int) bool {
-	for i := from; i < len(s.tokens); i++ {
-		switch s.tokens[i] {
-		case "-delete":
-			return true
-		case "-exec", "-execdir", "-ok", "-okdir":
-			if i+1 < len(s.tokens) {
-				switch filepath.Base(s.tokens[i+1]) {
-				case "rm", "rmdir", "unlink":
-					return true
-				}
-				if isUnknown(s.tokens[i+1]) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-// findStarts is a find's starting points, from index from.
-func findStarts(s segment, from int) []int {
-	var starts []int
-	i := from
-	for i < len(s.tokens) && (s.tokens[i] == "-H" || s.tokens[i] == "-L" || s.tokens[i] == "-P" || strings.HasPrefix(s.tokens[i], "-O") || s.tokens[i] == "-D") {
-		if s.tokens[i] == "-D" {
-			i++
-		}
-		i++
-	}
-	for ; i < len(s.tokens); i++ {
-		t := s.tokens[i]
-		if !isUnknown(t) && (strings.HasPrefix(t, "-") || t == "(" || t == "!" || t == ")") {
-			break
-		}
-		starts = append(starts, i)
-	}
-	return starts
 }
 
 // criticalTarget reports whether one operand is, or may be, a path critical

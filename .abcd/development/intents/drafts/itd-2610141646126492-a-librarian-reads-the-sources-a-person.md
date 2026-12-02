@@ -40,9 +40,9 @@ Turning a source into ideas is today done by hand, in whatever session happens t
 need it, and leaves no trace: ideate has no step for a source at all
 (iss-2610141647294219). The research around a source fares no better: abcd's
 research agent has no step that files what it finds. The product thinker framed
-the answer on 2026-10-14 as a librarian: ideate "is essentially consulting the
-librarian first, then processes what the librarian brings (or the librarian does
-it depending on the source) and then ideate works with that." The same engine
+the answer on 2026-10-14 as a librarian: ideate in essence consults the librarian
+first, then processes what the librarian brings, or the librarian does that,
+depending on the source, and ideate then works with the result. The same engine
 serves the research command, which turns a question into a shared research note
 (the bundle's research intent).
 

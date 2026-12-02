@@ -168,7 +168,7 @@ func shortName(ref string) string {
 // returned as the error, so ExitCode reads ExitRefused; the other rows are
 // still acted on. ours, when set, is Options.ours: a branch judged
 // deletable that it does not name is kept, and listed saying so (leftForAPerson).
-func sweepBranches(ctx context.Context, repoRoot string, apply bool, ours func(string) bool) (Result, error) {
+func sweepBranches(ctx context.Context, repoRoot string, apply bool, ours func(string) bool, shown map[string]string) (Result, error) {
 	bj, err := newBranchJudge(ctx, repoRoot)
 	if err != nil {
 		return refused(err)
@@ -184,7 +184,7 @@ func sweepBranches(ctx context.Context, repoRoot string, apply bool, ours func(s
 		if err := ctx.Err(); err != nil {
 			return refused(fmt.Errorf("the run was stopped while judging the local branches: %w", err))
 		}
-		res.Rows = append(res.Rows, leftForAPerson(bj.row(b), ours))
+		res.Rows = append(res.Rows, heldToShown(leftForAPerson(bj.row(b), ours), shown))
 	}
 	if !apply {
 		return res, nil

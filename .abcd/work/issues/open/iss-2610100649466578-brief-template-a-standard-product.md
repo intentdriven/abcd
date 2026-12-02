@@ -16,7 +16,7 @@ Brief template: a standard Product principles section beneath the press release,
 
 ## What the lab found
 
-A post-brief vision interview in a managed repository produced the owner's vision in their own words and six ranked trade-offs ("easy first minutes, even over every choice up front"; "playing together, even over the studio, when the build order has to choose"; and four more). Those trade-offs then settled 7 of 9 deduced brief changes with no further question to the owner.
+A post-brief vision interview in a managed repository produced the owner's vision in their own words and six ranked trade-offs, among them easy first minutes ranked above offering every choice up front, and playing together ranked above the studio when the build order has to choose, with four more. Those trade-offs then settled 7 of 9 deduced brief changes with no further question to the owner.
 
 Where they should live took three tries:
 

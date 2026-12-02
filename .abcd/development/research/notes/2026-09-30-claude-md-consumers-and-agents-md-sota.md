@@ -1,9 +1,9 @@
 # SOTA survey and inventory — can `CLAUDE.md` go now that the first harness reads `AGENTS.md`?
 
 Dated 2026-09-30. Evaluates iss-2609291925136841, captured by the product
-thinker on 2026-09-29: "Evaluate whether CLAUDE.md can be removed safely now
-that Claude Code reads AGENTS.md natively ... Only remove it if every
-consumer reads AGENTS.md." This note evaluates and removes nothing. One
+thinker on 2026-09-29, who asked whether CLAUDE.md can be removed safely now
+that Claude Code reads AGENTS.md natively, and for it to be removed only if
+every consumer reads AGENTS.md. This note evaluates and removes nothing. One
 host-run research pass over the harnesses' own documentation (read on
 2026-09-30) and a search of this repository at the lane base, challenged for
 fit per [`prefer-sota`](../../principles/prefer-sota.md).

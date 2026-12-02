@@ -127,7 +127,8 @@ recordable or it is not.
 
 ## Every write is redacted first
 
-A public verdict and the decision pointing at it are committed, and a private verdict is a file
+A public verdict and the decision pointing at it are written into the repository
+for the person to commit (the verb itself commits nothing), and a private verdict is a file
 on disk that may be published by hand later, so one redaction path serves both
 stores. The verb takes intent's fail-closed posture rather than capture's
 redact-and-report one: a repository whose scanner configuration cannot be read
@@ -162,8 +163,9 @@ something a later reader depends on:
   describes it when the scanner cannot be trusted.
 - **The evidence does not hold up**: a record id that does not resolve, written
   outside a web address in a claim or its primary source, a grill note, a kill
-  attempt, a reviewer's label or sources, the ruling, a rejected alternative, an
-  origin source or the reframing (the refusal names where it was written; the
+  attempt, a reviewer's label, sources or `implies_building` entries, the
+  ruling, a rejected alternative, an origin source or the reframing (the
+  refusal names where it was written; the
   grill's search terms and places are not checked, because a searched-for id
   that names nothing is the finding), a cited value that is not a record id
   at all, a claim naming no primary source or one of no known shape, a

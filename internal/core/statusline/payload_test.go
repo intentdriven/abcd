@@ -15,6 +15,7 @@ const fullPayloadJSON = `{
   "session_id": "abc123",
   "cwd": "/repo",
   "model": {"id": "claude-opus-4-1", "display_name": "Opus"},
+  "effort": {"level": "high"},
   "workspace": {"current_dir": "/repo", "project_dir": "/repo"},
   "version": "1.0.80",
   "context_window": {
@@ -278,5 +279,52 @@ func TestParsePayloadLiftsTheSessionIDAndNeverEchoesIt(t *testing.T) {
 	}
 	if strings.Contains(string(out), "abc123") {
 		t.Errorf("the session id reached the envelope: %s", out)
+	}
+}
+
+// TestParsePayloadReadsEffortAndFastMode: effort.level and fast_mode parse,
+// and an absent one drops its detail (spc-2611281205023617 step 1).
+func TestParsePayloadReadsEffortAndFastMode(t *testing.T) {
+	p, err := ParsePayload([]byte(`{"model":{"display_name":"Opus 5.5"},"effort":{"level":"high"},"fast_mode":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Effort != "high" || !p.Fast {
+		t.Fatalf("effort %q, fast %t; want high, true", p.Effort, p.Fast)
+	}
+	for _, body := range []string{`{}`, `{"effort":{}}`, `{"effort":{"level":null},"fast_mode":false}`, `{"effort":null}`} {
+		p, err := ParsePayload([]byte(body))
+		if err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		if p.Effort != "" || p.Fast {
+			t.Errorf("%s: effort %q, fast %t; want neither", body, p.Effort, p.Fast)
+		}
+	}
+}
+
+// TestParsePayloadStripsHiddenRunesBeforeSanitizing: a model name and an
+// effort level carrying ESC, U+009B, U+202E or a zero-width rune come out in
+// the order of dcn-2611281727255637: the bidirectional override and the
+// zero-width rune removed rather than shown as '?', ESC and U+009B masked as
+// Sanitize masks them.
+func TestParsePayloadStripsHiddenRunesBeforeSanitizing(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`Op\u001b[31mus`, "Op?[31mus"},
+		{`Op\u009bus`, "Op?us"},
+		{`Op‮us`, "Opus"},
+		{`Op​us`, "Opus"},
+		{`Op⁦‍us`, "Opus"},
+	} {
+		p, err := ParsePayload([]byte(`{"model":{"display_name":"` + c.in + `"},"effort":{"level":"` + c.in + `"}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Model != c.want {
+			t.Errorf("model %s = %q, want %q", c.in, p.Model, c.want)
+		}
+		if p.Effort != c.want {
+			t.Errorf("effort %s = %q, want %q", c.in, p.Effort, c.want)
+		}
 	}
 }

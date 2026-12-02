@@ -57,7 +57,7 @@ func TestALandedLaneIsRetiredOnlyAtATipTheMergedCommitStores(t *testing.T) {
 				t.Fatal("git presents the lane's tip on the merged commit")
 			}
 			lane := Lane{ID: "lane-1", Branch: branch, Landing: &Landing{Pushed: base}}
-			err := retireLanded(context.Background(), Context{RepoRoot: repo.Root()}, lane, merged, string(StageLand), "run it again")
+			_, err := retireLanded(context.Background(), Context{RepoRoot: repo.Root()}, lane, merged, string(StageLand), "run it again")
 			if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Reason, "past what landed") {
 				t.Fatalf("the lane is refused for carrying work that did not land: %v", err)
 			}
@@ -79,7 +79,7 @@ func TestALandedLaneIsRetiredOnlyAtTheTipItsBranchStores(t *testing.T) {
 	repo.Git("branch", branch, tip)
 	repo.Git("update-ref", "refs/replace/"+tip, repo.Git("rev-parse", base+"^{tree}"))
 	lane := Lane{ID: "lane-1", Branch: branch, Landing: &Landing{Pushed: merged}}
-	err := retireLanded(context.Background(), Context{RepoRoot: repo.Root()}, lane, merged, string(StageLand), "run it again")
+	_, err := retireLanded(context.Background(), Context{RepoRoot: repo.Root()}, lane, merged, string(StageLand), "run it again")
 	if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Reason, "past what landed") {
 		t.Fatalf("the lane is refused for carrying work that did not land: %v", err)
 	}

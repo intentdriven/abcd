@@ -17,7 +17,7 @@
 <!-- END ABCD:build-badge -->
   <img src="https://img.shields.io/github/last-commit/intentdriven/abcd?cacheSeconds=300" alt="Last commit">
   <br />
-  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26">
+  <img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
   <a href="https://claude.ai/claude-code"><img src="https://img.shields.io/badge/Built_with-Claude_Code-3B5CE7?logo=anthropic&logoColor=white" alt="Built with Claude Code"></a> <!-- docs-lint: allow -->
 <!-- BEGIN ABCD:abcd-badge sha256=f8e65d2312b3f8c5ac440938b25cb27c9ba5b76189680ac64d559316d1c83d96 -->
 <a href="https://github.com/intentdriven/abcd"><img src="https://img.shields.io/badge/managed%20with-abcd-blue" alt="Managed with abcd"></a>
@@ -145,7 +145,7 @@ The [install guide](docs/how-to/install.md) gives a hardened form of the command
 
 ### Setup
 
-In a plugin session, inside a repository you own, `/abcd:ahoy install` audits the tree and adopts the working conventions: The three-tier `.abcd/` layout, an `AGENTS.md` router, and the commit gates. Bare `/abcd` (or `abcd` from a terminal) then shows where you are; the status board is read-only, so it is safe on any tree:
+In a plugin session, inside a repository you own, `/abcd:ahoy install` audits the tree and adopts the working conventions: The three-tier `.abcd/` layout and the commit gates, plus a block in `AGENTS.md` that documents the rule loader when you ask for it (`--docs-target agents_md`). Bare `/abcd` (or `abcd` from a terminal) then shows where you are; the status board is read-only, so it is safe on any tree:
 
 ```text
 $ abcd
@@ -153,6 +153,8 @@ view for the product thinker
 ● building: nothing right now
 ○ next: nothing is ready
 • no more ready, nothing parked
+facilitator: human (left to each contributor: not set, the bundled default):
+    merges once the technical facilitator approves
 abcd vX.Y.Z
 ```
 

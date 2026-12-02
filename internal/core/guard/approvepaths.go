@@ -310,14 +310,14 @@ func pathUses(rc *readCtx, s segment, st *shellState) []pathUse {
 			}
 			return false
 		}
-		switch strings.ToLower(path.Base(tok)) {
-		case "find":
+		switch strings.ToLower(commandBase(tok)) {
+		case "find", "bfs":
 			// What a find deletes is below its starting points ("." with
-			// none named).
-			if !findDeleting(s, a.idx+1) {
+			// none named), read by the guard's own find reading.
+			if !findDeletesWhatItFinds(s.tokens, a.idx+1) {
 				break
 			}
-			starts := findStarts(s, a.idx+1)
+			starts := readFind(s, a.idx+1).starts
 			if len(starts) == 0 {
 				out = append(out, pathUse{path: st.dir, ok: st.dirOK && st.dir != "", remove: true, written: ".", bound: true})
 			}

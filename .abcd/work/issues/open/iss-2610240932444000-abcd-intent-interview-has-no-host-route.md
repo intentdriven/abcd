@@ -18,4 +18,4 @@ The refusal (`internal/core/interview/written.go:169-175`, check at `:180-190`) 
 
 The host-run interview exists as written procedure (`commands/intent.md:319-499`; `:553-554`: "in a host session the interview is yours"), but nothing reaches it from the verb, and the refusal does not mention it. On 2026-10-24 the session itself sent the person to the terminal verb instead of conducting the interview, which this refusal did nothing to correct. A person on a subscription (no API key, iss-2610240932215918) is therefore told to configure a route they cannot run, and is not told the route they can.
 
-Surfaced 2026-10-24 (the person ran the command from the session's own advice and got the refusal; "jesus. too complicated. Not working").
+Surfaced 2026-10-24 (the person ran the command from the session's own advice and got the refusal, which they found far too complicated and not working).

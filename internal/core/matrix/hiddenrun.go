@@ -28,6 +28,7 @@ package matrix
 // never the copy's score.
 
 import (
+	"archive/tar"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -337,6 +338,12 @@ func makeExport(store, run string) (string, error) {
 // a ctx that ends before the tree is read whole, so no digest is ever given
 // for part of a tree.
 func exportCopy(ctx context.Context, clone, dst string) (string, string, error) {
+	return exportInto(ctx, clone, dst, nil)
+}
+
+// exportInto is exportCopy that also writes every entry it reads to tw, where
+// tw is set: the copy's bundle (bundle.go).
+func exportInto(ctx context.Context, clone, dst string, tw *tar.Writer) (string, string, error) {
 	if fi, err := os.Lstat(clone); err != nil || !fi.IsDir() {
 		return "", "", errors.New("the copy's clone is not a directory that can be read")
 	}
@@ -345,7 +352,7 @@ func exportCopy(ctx context.Context, clone, dst string) (string, string, error) 
 		return "", "", errors.New("the copy's clone is not a directory that can be read")
 	}
 	defer src.Close()
-	e := &export{ctx: ctx, src: src}
+	e := &export{ctx: ctx, src: src, tw: tw}
 	if dst != "" {
 		out, err := os.OpenRoot(dst)
 		if err != nil {
@@ -398,9 +405,12 @@ func (e *export) digest() string {
 // export is one copy of a copy's tree into its export, or, with no dst, one
 // reading of it for its digest alone.
 type export struct {
-	ctx     context.Context
-	src     *os.Root
-	dst     *os.Root
+	ctx context.Context
+	src *os.Root
+	dst *os.Root
+	// tw, where set, is the copy's bundle (bundle.go): every entry the
+	// export reads is written to it as it is to dst.
+	tw      *tar.Writer
 	listed  int
 	copied  int64
 	entries []string
@@ -458,6 +468,9 @@ func (e *export) entry(p string, de fs.DirEntry) (bool, string, error) {
 				return false, "", errors.New("the copy's export could not be written")
 			}
 		}
+		if err := e.bundle(&tar.Header{Typeflag: tar.TypeDir, Name: p + "/", Mode: 0o755}, nil); err != nil {
+			return false, "", err
+		}
 		return true, "", nil
 	case t&fs.ModeSymlink != 0:
 		target, err := e.src.Readlink(name)
@@ -472,6 +485,9 @@ func (e *export) entry(p string, de fs.DirEntry) (bool, string, error) {
 			if err := e.dst.Symlink(target, name); err != nil {
 				return false, "", errors.New("the copy's export could not be written")
 			}
+		}
+		if err := e.bundle(&tar.Header{Typeflag: tar.TypeSymlink, Name: p, Linkname: target, Mode: 0o777}, nil); err != nil {
+			return false, "", err
 		}
 		return false, "", nil
 	case !t.IsRegular():
@@ -497,7 +513,26 @@ func (e *export) entry(p string, de fs.DirEntry) (bool, string, error) {
 			return false, "", errors.New("the copy's export could not be written")
 		}
 	}
+	if err := e.bundle(&tar.Header{Typeflag: tar.TypeReg, Name: p, Mode: int64(mode), Size: int64(len(data))}, data); err != nil {
+		return false, "", err
+	}
 	return false, "", nil
+}
+
+// bundle writes one entry the export read to the copy's bundle, where there
+// is one: a link as a link, its target recorded and never followed.
+func (e *export) bundle(h *tar.Header, data []byte) error {
+	if e.tw == nil {
+		return nil
+	}
+	h.Format, h.ModTime = tar.FormatPAX, time.Unix(0, 0)
+	if err := e.tw.WriteHeader(h); err != nil {
+		return fmt.Errorf("the copy's bundle could not be written: %w", err)
+	}
+	if _, err := e.tw.Write(data); err != nil {
+		return fmt.Errorf("the copy's bundle could not be written: %w", err)
+	}
+	return nil
 }
 
 // inertLink reports whether a link's target leads only down the tree it sits

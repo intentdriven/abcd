@@ -32,8 +32,8 @@ v2.1.224 or later), so every way of making "an install at vX gets vX's stamped
 payload" true had to change what the committed catalog says.
 
 The product thinker ruled on 2026-09-23 (E1, 09:50Z): a **pinned** archive,
-because "the user should get the latest cut release from github; verified as
-such and fingerprinted through a hash"; and (E2, 09:55Z) this amendment to
+because the user should get the latest cut release from GitHub, verified as
+such and fingerprinted by a hash; and (E2, 09:55Z) this amendment to
 adr-19 and adr-20. The harness floor was accepted and is documented (E3,
 10:13Z); contributors load the plugin from their own checkout, with no second
 catalog entry (E4, 10:23Z).

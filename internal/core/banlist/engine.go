@@ -66,7 +66,7 @@ func checkPattern(pattern string) (fault patternFault, byEngine bool) {
 	// before ever asking grep was a false claim. So probe grep FIRST — a construct it
 	// refuses is faultRefused, one it accepts but that is written in a non-portable
 	// Perl style is faultPerlish (a portability caveat, not "matches nothing").
-	perlish := perlishRe.MatchString(pattern) || strings.Contains(pattern, "(?")
+	perlish := perlishRe.MatchString(pattern) || hasPerlGroup(pattern)
 	if accepted, available := grepAccepts(pattern); available {
 		switch {
 		case !accepted:
@@ -88,6 +88,29 @@ func checkPattern(pattern string) (fault patternFault, byEngine bool) {
 		return faultPerlish, false
 	}
 	return faultNone, false
+}
+
+// hasPerlGroup reports whether pattern opens a Perl-style `(?…)` group: an
+// unescaped `(` followed by `?`. A parenthesis is escaped when an odd number of
+// backslashes runs up to it, so `\(?` (an optional literal parenthesis, valid
+// ERE) is no group while `\\(?i)` (an escaped backslash, then a group) is one.
+// A parenthesis inside a bracket expression is still read as a group opener —
+// the conservative side, as for perlishRe.
+func hasPerlGroup(pattern string) bool {
+	backslashes := 0
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '\\':
+			backslashes++
+			continue
+		case '(':
+			if backslashes%2 == 0 && i+1 < len(pattern) && pattern[i+1] == '?' {
+				return true
+			}
+		}
+		backslashes = 0
+	}
+	return false
 }
 
 // grepBinOnce caches the engine lookup: a list of N entries would otherwise pay N

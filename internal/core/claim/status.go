@@ -848,6 +848,17 @@ func IntakeFailsForTest(err error) (restore func()) {
 	return func() { intakeFailure.Store(nil) }
 }
 
+// IntakeCapForTest sets how many new commits one intake takes in
+// (maxIntakeCommits) until restore is called, for a test in another package
+// that needs an intake to leave a branch unread without pushing a hundred
+// announcements. The cap is a plain variable, so only a test that cannot run
+// in parallel (one that sets HOME or the working directory) may call it.
+func IntakeCapForTest(n int) (restore func()) {
+	old := maxIntakeCommits
+	maxIntakeCommits = n
+	return func() { maxIntakeCommits = old }
+}
+
 // statusRef is one status branch this checkout holds, as for-each-ref names
 // it.
 type statusRef struct{ ref, sha string }

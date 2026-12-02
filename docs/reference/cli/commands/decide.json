@@ -13,6 +13,9 @@
       ],
       "inputs": [],
       "example": "abcd decide \"Decisions are one flat file each\"",
+      "subcommands": [
+        "accept"
+      ],
       "next": [
         {
           "command": "abcd decide \"<text>\"",
@@ -21,6 +24,24 @@
         {
           "command": "abcd decide --adr \"<title>\"",
           "when": "when a decision shapes the architecture and should be an ADR"
+        },
+        {
+          "command": "abcd decide accept <adr-id>",
+          "when": "once a minted ADR's sections are written and the decision is in force"
+        }
+      ]
+    },
+    {
+      "path": "abcd decide accept",
+      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+      "usage": "abcd decide accept <adr-id> [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd decide accept adr-2609010000000001",
+      "next": [
+        {
+          "command": "abcd decide",
+          "when": "to see the decisions recorded beside the accepted ADR"
         }
       ]
     }

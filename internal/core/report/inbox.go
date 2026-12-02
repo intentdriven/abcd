@@ -659,7 +659,9 @@ type Promoted struct {
 const Source = "managed-repo"
 
 // Promote files a waiting report as a capture in the ledger of the repository
-// at ledgerRoot, through capture's own core, so the promoted report is an
+// at ledgerRoot, which must be abcd's own checkout by the root commit it stores
+// (gitutil.RootCommitAsStored, past replace refs, grafts and a commit-graph),
+// through capture's own core, so the promoted report is an
 // ordinary ledger record, redacted by the ledger's own scanner before it is
 // written. The capture carries the sender's root-commit key and GenericSender,
 // never the sender's name, and the report's id as its evidence. The report is
@@ -680,7 +682,7 @@ func Promote(ledgerRoot, id string, mc *match.Config) (Promoted, error) {
 	if m == nil {
 		return Promoted{}, fmt.Errorf("%w: %q is not a report id (rpt- and sixteen digits)", ErrRefused, id)
 	}
-	root, err := gitutil.RootCommit(ledgerRoot)
+	root, err := gitutil.RootCommitAsStored(ledgerRoot)
 	if err != nil {
 		return Promoted{}, fmt.Errorf("reading this repository's root commit, which must be abcd's to promote a report: %w", err)
 	}

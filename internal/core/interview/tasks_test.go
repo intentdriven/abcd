@@ -39,6 +39,57 @@ func TestProductChipTasksSayWhatToDoWithInternals(t *testing.T) {
 	}
 }
 
+// TestPlanningTaskRestatesAnswers (iss-2611291032489366): no record carries
+// what a person said as a quotation, so the planning task each brief hands the
+// runner, and the planning interviewer's page, have each answer written into
+// the intent in the writer's own plain words, naming whose it was.
+func TestPlanningTaskRestatesAnswers(t *testing.T) {
+	if !strings.Contains(PlanningTask, RestateAnswers) {
+		t.Errorf("the planning task does not carry the restating rule %q", RestateAnswers)
+	}
+	for _, want := range []string{"own plain words", "naming whose it was", "never quoted"} {
+		if !strings.Contains(RestateAnswers, want) {
+			t.Errorf("the restating rule does not say %q: %s", want, RestateAnswers)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "agents", "planning-interviewer.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := strings.Join(strings.Fields(string(raw)), " "); !strings.Contains(page, RestateAnswers) {
+		t.Errorf("agents/planning-interviewer.md does not carry the restating rule %q", RestateAnswers)
+	}
+}
+
+// TestRetrospectiveTaskRestatesAnswers (iss-2611291032489366): a retrospective
+// is a record, so the retrospective task each brief hands the runner, the
+// reflection composer's page and the reflect page have each answer written in
+// the writer's own plain words, naming whose it was, and none keeps the
+// person's words as given.
+func TestRetrospectiveTaskRestatesAnswers(t *testing.T) {
+	if !strings.Contains(RetrospectiveTask, RestateAnswers) {
+		t.Errorf("the retrospective task does not carry the restating rule %q", RestateAnswers)
+	}
+	if strings.Contains(RetrospectiveTask, "The words are the person's") {
+		t.Errorf("the retrospective task still keeps the person's words as given: %s", RetrospectiveTask)
+	}
+	for _, page := range []string{"agents/reflection-composer.md", "commands/reflect.md"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		flat := strings.Join(strings.Fields(string(raw)), " ")
+		if !strings.Contains(flat, RestateAnswers) {
+			t.Errorf("%s does not carry the restating rule %q", page, RestateAnswers)
+		}
+		for _, retired := range []string{"The words are the person's", "in their words."} {
+			if strings.Contains(flat, retired) {
+				t.Errorf("%s still keeps the person's words as given: %q", page, retired)
+			}
+		}
+	}
+}
+
 // TestBriefListsTheWordsBelowTheFloor: a runner in a plain Terminal reads no
 // plugin page, so the brief carries the words below the product thinker's
 // floor itself, each with its other forms and its plain words.

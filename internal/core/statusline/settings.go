@@ -2,9 +2,12 @@ package statusline
 
 // The user-level setting: ~/.abcd.noindex/statusline.json.
 //
-// It holds four things and no more (spc-70): the off switch, the per-element
-// switches, the presence badge's foreground and background, and the status
-// command that was configured before abcd took the row over. The defaults ship
+// It holds the person's own terminal-side settings (spc-70, widened by
+// spc-2611281205023617 step 1): the off switch, the per-element switches, the
+// presence badge's foreground and background, the text mode, the theme, the
+// links switch, and the status command that was configured before abcd took
+// the row over. The table of words, stages and ranks a repository may tune is
+// not here: it is table.go's, layered from config.json. The defaults ship
 // as DATA in this package — one embedded JSON asset, parsed and validated
 // once at init, so a malformed default is a build-time panic rather than a
 // runtime surprise. That is how internal/core/rules ships its bundled rule set
@@ -42,6 +45,8 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -80,6 +85,13 @@ type Settings struct {
 	Elements map[ElementKey]bool `json:"elements"`
 	// Presence is the presence badge's pair. Held to ContrastBar at read time.
 	Presence Pair `json:"presence"`
+	// TextMode renders the row in ASCII alone (decision 9); false by default.
+	TextMode bool `json:"text_mode"`
+	// Theme is the terminal's theme the gauges are drawn for, `dark` or
+	// `light`; `dark` by default (decision 27: a setting, never detection).
+	Theme string `json:"theme"`
+	// Links lets the row carry OSC 8 links; true by default.
+	Links bool `json:"links"`
 	// PreviousCommand is the status command the harness was pointed at before
 	// abcd took the row, recorded at install and restored at uninstall. It is
 	// what makes "managed repositories only" true under a single harness-wide
@@ -147,7 +159,7 @@ func validateSettings(s Settings) error {
 	if s.SchemaVersion != 1 {
 		return fmt.Errorf("schema_version must be 1, got %d", s.SchemaVersion)
 	}
-	for _, k := range order {
+	for _, k := range allKeys {
 		if k == KeyPresence {
 			if _, named := s.Elements[k]; named {
 				return fmt.Errorf("elements names %q, which is not switchable", k)
@@ -157,6 +169,9 @@ func validateSettings(s Settings) error {
 		if _, named := s.Elements[k]; !named {
 			return fmt.Errorf("elements names no switch for %q", k)
 		}
+	}
+	if s.Theme != ThemeDark && s.Theme != ThemeLight {
+		return fmt.Errorf("theme must be %s or %s, got %q", ThemeDark, ThemeLight, s.Theme)
 	}
 	ratio, err := contrast(s.Presence.Foreground, s.Presence.Background)
 	if err != nil {
@@ -199,7 +214,7 @@ func LoadFrom(home string) (Settings, []string, error) {
 		return out, nil, nil // no settings file is the ordinary case.
 	}
 
-	var over Settings
+	var over settingsFile
 	if err := json.Unmarshal(raw, &over); err != nil {
 		return Settings{}, nil, fmt.Errorf("statusline: %s is not valid JSON: %w", SettingsDisplay, err)
 	}
@@ -213,9 +228,58 @@ func LoadFrom(home string) (Settings, []string, error) {
 	if over.PreviousCommand != "" {
 		out.PreviousCommand = over.PreviousCommand
 	}
+	if over.TextMode != nil {
+		out.TextMode = *over.TextMode
+	}
+	if over.Links != nil {
+		out.Links = *over.Links
+	}
+	if over.Theme != nil {
+		switch *over.Theme {
+		case ThemeDark, ThemeLight:
+			out.Theme = *over.Theme
+		default:
+			notes = append(notes, "statusline: IGNORED the theme "+strconv.Quote(layeredBound(*over.Theme))+" in "+SettingsDisplay+
+				" — the theme is dark or light; "+out.Theme+" renders")
+		}
+	}
 	notes = append(notes, mergeElements(&out, over.Elements)...)
 	notes = append(notes, mergePresence(&out, over.Presence)...)
 	return out, notes, nil
+}
+
+// The two themes.
+const (
+	ThemeDark  = "dark"
+	ThemeLight = "light"
+)
+
+// oldPresenceDefault is the presence pair the bundled defaults carried before
+// `building ...` took the house yellow on grey (spc-2611281205023617). A file
+// that wrote the old default out reads as unset, so `abcd-managed` is not drawn
+// in the colours of `building ...`.
+var oldPresenceDefault = Pair{Foreground: "#f0c052", Background: "#444444"}
+
+// settingsFile is the file's own shape: every field a pointer or a map, so a
+// field the file leaves out is told apart from one it sets to its zero value.
+type settingsFile struct {
+	SchemaVersion   int                 `json:"schema_version"`
+	Disabled        bool                `json:"disabled"`
+	Elements        map[ElementKey]bool `json:"elements"`
+	Presence        Pair                `json:"presence"`
+	TextMode        *bool               `json:"text_mode"`
+	Theme           *string             `json:"theme"`
+	Links           *bool               `json:"links"`
+	PreviousCommand string              `json:"previous_command"`
+}
+
+// layeredBound bounds and masks a value a file wrote, for a note.
+func layeredBound(s string) string {
+	r := []rune(termsafe.Sanitize(s))
+	if len(r) > 40 {
+		r = append(r[:37], []rune("...")...)
+	}
+	return string(r)
 }
 
 // mergeElements overlays the switches the file names, per field: a key it sets
@@ -223,8 +287,8 @@ func LoadFrom(home string) (Settings, []string, error) {
 // naming nothing are both ignored, each with a note — a switch that appears to
 // have been taken and was not is the failure this channel exists for.
 func mergeElements(out *Settings, over map[ElementKey]bool) []string {
-	known := make(map[ElementKey]bool, len(order))
-	for _, k := range order {
+	known := make(map[ElementKey]bool, len(allKeys))
+	for _, k := range allKeys {
 		known[k] = true
 	}
 	var ignored []string
@@ -265,6 +329,9 @@ func mergeElements(out *Settings, over map[ElementKey]bool) []string {
 func mergePresence(out *Settings, over Pair) []string {
 	if over == (Pair{}) {
 		return nil // the file said nothing; the default stands.
+	}
+	if strings.EqualFold(over.Foreground, oldPresenceDefault.Foreground) && strings.EqualFold(over.Background, oldPresenceDefault.Background) {
+		return nil // the old bundled default, written out: unset.
 	}
 	ratio, err := contrast(over.Foreground, over.Background)
 	if err != nil {
