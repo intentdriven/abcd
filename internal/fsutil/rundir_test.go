@@ -84,3 +84,46 @@ func TestOpenRealDirRefusesALink(t *testing.T) {
 	}
 	root.Close()
 }
+
+// TestOpenRealDirRefusesALevelSwappedForALinkBeforeItOpens: the proof and the
+// open are two steps, and the open follows links, so the leaf or a level above
+// it swapped for a link between them would carry the handle into the directory
+// the link names. The handle is held to the directory the proof saw instead.
+func TestOpenRealDirRefusesALevelSwappedForALinkBeforeItOpens(t *testing.T) {
+	for _, level := range []string{"tier/logs", "tier"} {
+		t.Run(level, func(t *testing.T) {
+			base, elsewhere := t.TempDir(), t.TempDir()
+			dir := filepath.Join(base, "tier", "logs")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			// The link names a directory with the same shape, so the open succeeds.
+			if err := os.MkdirAll(filepath.Join(elsewhere, "logs"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			swapped := filepath.Join(base, filepath.FromSlash(level))
+			target := elsewhere
+			if level == "tier/logs" {
+				target = filepath.Join(elsewhere, "logs")
+			}
+			was := beforeRealDirOpen
+			t.Cleanup(func() { beforeRealDirOpen = was })
+			beforeRealDirOpen = func(string) {
+				if err := os.Rename(swapped, swapped+".moved"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, swapped); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root, err := OpenRealDir(dir)
+			if err == nil {
+				root.Close()
+				t.Fatalf("OpenRealDir opened %s after it was swapped for a link", level)
+			}
+			if !errors.Is(err, ErrNotRealDir) {
+				t.Fatalf("OpenRealDir = %v, want ErrNotRealDir", err)
+			}
+		})
+	}
+}

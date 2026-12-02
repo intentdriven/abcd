@@ -658,7 +658,10 @@ func syncParent(dir string) {
 // owned-directory guard the store re-runs on every mutating call.
 //
 // It checks the LEAF only: every ancestor component is resolved by the kernel,
-// so a symlinked parent passes. Where a write must be contained against a
+// so a symlinked parent passes. It is a check at one moment, and an open after
+// it walks the path again: OpenRealDir holds the handle it opens to the
+// directory its own lstat saw, so a level swapped for a link in between is
+// refused rather than followed. Where a write must be contained against a
 // symlinked ancestor too, route it through CreateExclusiveIn under an os.Root
 // opened at the trust boundary. os.Root resolves every component, ancestors
 // included, and refuses a path that would escape the root, so an ancestor
