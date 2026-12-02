@@ -660,8 +660,11 @@ func syncParent(dir string) {
 // It checks the LEAF only: every ancestor component is resolved by the kernel,
 // so a symlinked parent passes. It is a check at one moment, and an open after
 // it walks the path again: OpenRealDir holds the handle it opens to the
-// directory its own lstat saw, so a level swapped for a link in between is
-// refused rather than followed. Where a write must be contained against a
+// directory its own lstat saw, so a level swapped for a link between that lstat
+// and its open is refused rather than followed, and OpenRealDirIn walks down
+// from a trusted base following no link at any level, so a level above the leaf
+// swapped for a link at any moment before the open is refused too. Where a
+// write must be contained against a
 // symlinked ancestor too, route it through CreateExclusiveIn under an os.Root
 // opened at the trust boundary. os.Root resolves every component, ancestors
 // included, and refuses a path that would escape the root, so an ancestor
