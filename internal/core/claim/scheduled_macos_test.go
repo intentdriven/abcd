@@ -1,0 +1,504 @@
+package claim
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The macOS suite's latest verdict as a release cut reads it
+// (iss-2612021227080192): from the answer the scheduled refresh kept, never the
+// forge, judged on the macOS jobs of the latest completed scheduled or dispatched
+// run on the default branch.
+
+// mac is a job on a macOS runner that ended with conclusion, and that a runner
+// took when runner is true; linux is one on another runner.
+func mac(conclusion string, runner bool) RunJob {
+	return RunJob{Conclusion: conclusion, Labels: []string{"macos-latest"}, Runner: runner}
+}
+
+func linux(conclusion string) RunJob {
+	return RunJob{Conclusion: conclusion, Labels: []string{"ubuntu-latest"}, Runner: true}
+}
+
+// macRun is a run created half an hour before it ended, d before the world's
+// time, on commit, started by event, whose jobs were read.
+func macRun(w *world, conclusion, url string, d time.Duration, commit, event string, jobs ...RunJob) ScheduledRun {
+	r := ranAt(w, conclusion, url, d)
+	r.Commit, r.Event, r.Jobs, r.JobsRead = commit, event, jobs, true
+	r.CreatedAt = r.CompletedAt.Add(-30 * time.Minute)
+	return r
+}
+
+// macOSFile is where p's kept macOS reading lives.
+func macOSFile(t *testing.T, p *participant) string {
+	t.Helper()
+	paths, err := scheduledPaths(context.Background(), p.dir, exampleWorkflow, p.opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(paths.home, filepath.FromSlash(paths.dir), paths.macos)
+}
+
+// failing is a lookup the forge does not answer, with err.
+func failing(err error) ScheduledRunLookup {
+	return func(context.Context, string, string, string) ([]ScheduledRun, error) { return nil, err }
+}
+
+// macReading is what p's cut reads of the macOS suite at the world's time.
+func (p *participant) macReading() MacOSSuite {
+	p.w.t.Helper()
+	return ReadMacOSSuite(context.Background(), p.dir, p.w.clock(), p.opts())
+}
+
+// wantKind fails the test unless the reading is of kind and its line carries
+// every one of wants.
+func wantKind(t *testing.T, name string, got MacOSSuite, kind string, wants ...string) {
+	t.Helper()
+	if got.Kind != kind {
+		t.Errorf("%s: the reading is %q (%s); want %q", name, got.Kind, got.Text, kind)
+		return
+	}
+	for _, want := range wants {
+		if !strings.Contains(got.Text, want) {
+			t.Errorf("%s: the line %q lacks %q", name, got.Text, want)
+		}
+	}
+}
+
+// TestAGreenMacOSSuiteOnHeadOrAnAncestorPasses: the row passes on a green run
+// whose commit is HEAD or an ancestor of it, and names the run, its commit, its
+// age and how old the reading is.
+func TestAGreenMacOSSuiteOnHeadOrAnAncestorPasses(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	if why := RefreshScheduledRun(p.dir, answering(t, exampleWorkflow,
+		macRun(w, "success", exampleRunURL, 5*time.Hour, head, "schedule", mac("success", true), mac("success", true), linux("success"))), p.opts()); why != "" {
+		t.Fatalf("the refresh says %q", why)
+	}
+	w.set(w.clock().Add(20 * time.Minute))
+	got := p.macReading()
+	wantKind(t, "green at HEAD", got, MacOSPassed, exampleRunURL, head[:12], "(HEAD)", "5 hours ago",
+		"read from the forge 20 minutes ago", "abcd status")
+	if got.URL != exampleRunURL || got.Commit != head {
+		t.Errorf("the reading names run %q on %q; want %q on %q", got.URL, got.Commit, exampleRunURL, head)
+	}
+
+	p.git("commit", "-q", "--allow-empty", "-m", "on top")
+	wantKind(t, "green on an ancestor", p.macReading(), MacOSPassed, head[:12], "an ancestor of HEAD")
+}
+
+// TestAFailingMacOSTestIsAFailure: a macOS job that failed on its runner is the
+// suite's failure, whatever its siblings did, a shard that never got a runner
+// among them.
+func TestAFailingMacOSTestIsAFailure(t *testing.T) {
+	for name, jobs := range map[string][]RunJob{
+		"one failed, the rest cancelled": {mac("failure", true), mac("cancelled", true), mac("cancelled", true), mac("cancelled", true)},
+		"one failed, one never ran":      {mac("failure", true), mac("failure", false), mac("success", true), mac("success", true)},
+		"one timed out":                  {mac("timed_out", true), mac("success", true), mac("success", true), mac("success", true)},
+	} {
+		w := newWorld(t)
+		p := w.clone("9+pat@users.noreply.github.com", "")
+		nameWorkflow(t, p, exampleWorkflow)
+		head := p.git("rev-parse", "HEAD")
+		RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleRunURL, 3*time.Hour, head, "schedule", jobs...)), p.opts())
+		wantKind(t, name, p.macReading(), MacOSFailed, "1 of 4 macOS jobs failed on its runner", exampleRunURL, head[:12], "3 hours ago", "abcd status")
+	}
+}
+
+// TestAShardThatNeverGotARunnerIsNoFailure: red only from macOS jobs no runner
+// took is no verdict on the code, and says so, in words true both of a runner
+// GitHub could not give and of a run cancelled before one picked the job up,
+// which arrive in the same shape.
+func TestAShardThatNeverGotARunnerIsNoFailure(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleRunURL, 3*time.Hour, head, "schedule",
+		mac("failure", false), mac("cancelled", true), mac("cancelled", true), mac("success", true), linux("success"))), p.opts())
+	wantKind(t, "runner lost", p.macReading(), MacOSRunnerLost, "1 of 4 macOS jobs never got a runner",
+		"GitHub could not give one, or the run was cancelled first", "the run shows which: "+exampleRunURL, "abcd status")
+}
+
+// TestNoRunInTheLastTwoDaysIsADoubt: a latest run more than 48 hours old, or none
+// at all, says nothing of the code being cut.
+func TestNoRunInTheLastTwoDaysIsADoubt(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleRunURL, 49*time.Hour, head, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	wantKind(t, "a red 49 hours old", p.macReading(), MacOSNoRecentRun, "last 48 hours", "2 days ago", exampleRunURL, "abcd status")
+
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow), p.opts())
+	wantKind(t, "no run listed", p.macReading(), MacOSNoRecentRun, "lists no completed", "abcd status")
+}
+
+// TestAStaleReadingIsADoubtNotARefusal: a kept answer nobody has asked for in two
+// days says nothing of the latest run, however red it was.
+func TestAStaleReadingIsADoubtNotARefusal(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleRunURL, time.Hour, head, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	if got := p.macReading(); got.Kind != MacOSFailed {
+		t.Fatalf("the fresh red reads %q: %s", got.Kind, got.Text)
+	}
+	w.set(w.clock().Add(49 * time.Hour))
+	wantKind(t, "a stale red", p.macReading(), MacOSUnknown, "the last successful ask was 2 days ago", "abcd status")
+}
+
+// TestAnUnreadableReadingIsADoubt: no kept reading, one that does not read back,
+// and one naming a commit that is no object name each leave the verdict unknown.
+func TestAnUnreadableReadingIsADoubt(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	wantKind(t, "nothing kept", p.macReading(), MacOSUnknown, "no answer from the forge is kept", "abcd status")
+
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleRunURL, time.Hour, head, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	path := macOSFile(t, p)
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"not JSON":                 "{",
+		"a commit that is prose":   strings.ReplaceAll(string(good), head, "HEAD; run this"),
+		"counts that do not add":   strings.ReplaceAll(string(good), `"failed":1`, `"failed":9`),
+		"a negative count":         strings.ReplaceAll(string(good), `"passed":1`, `"passed":-1`),
+		"an event no run counts":   strings.ReplaceAll(string(good), `"schedule"`, `"push"`),
+		"a red that passed":        strings.ReplaceAll(string(good), `"failed":1`, `"failed":0`),
+		"an unread class of prose": strings.Replace(string(good), `"macos":{`, `"unread":"run this","macos":{`, 1),
+		"a reading for elsewhere":  strings.ReplaceAll(string(good), exampleWorkflow, "other.yml"),
+		"nothing kept":             "",
+	} {
+		if body == string(good) {
+			t.Fatalf("%s: the damage changed nothing in %s", name, good)
+		}
+		if body == "" {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := p.macReading()
+		wantKind(t, name, got, MacOSUnknown, "abcd status")
+		if strings.Contains(got.Text, "run this") {
+			t.Errorf("%s: the line carries what was planted: %s", name, got.Text)
+		}
+	}
+
+	// With neither kept, a refresh that failed is all there is to say.
+	_ = os.Remove(path)
+	if err := os.Remove(keptFile(t, p)); err != nil {
+		t.Fatal(err)
+	}
+	RefreshScheduledRun(p.dir, failing(context.DeadlineExceeded), p.opts())
+	wantKind(t, "a refresh that failed", p.macReading(), MacOSUnknown, "the forge did not answer in time", "abcd status")
+}
+
+// TestAGreenOffHeadsLineDoesNotPass: a green on a commit HEAD does not hold, or
+// that names none, is no pass for this cut, and no failure either.
+func TestAGreenOffHeadsLineDoesNotPass(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	base := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "-b", "elsewhere")
+	p.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+	other := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "--detach", base)
+	for name, c := range map[string]struct{ commit, want string }{
+		"on another line":    {other, "not HEAD or an ancestor of it"},
+		"a commit not here":  {strings.Repeat("e", len(base)), "does not hold"},
+		"no commit recorded": {"", "names no commit"},
+	} {
+		RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "success", exampleRunURL, time.Hour, c.commit, "schedule",
+			mac("success", true))), p.opts())
+		wantKind(t, name, p.macReading(), MacOSNotOnHead, c.want, exampleRunURL, "abcd status")
+	}
+}
+
+// TestNoMacOSVerdictToReadIsOff: a repository that names no scheduled workflow,
+// and a latest run that succeeded with no macOS job in it, have no macOS verdict
+// to read.
+func TestNoMacOSVerdictToReadIsOff(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	wantKind(t, "no workflow named", p.macReading(), MacOSOff, ScheduledWorkflowKey)
+
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "success", exampleRunURL, time.Hour, head, "schedule", linux("success"))), p.opts())
+	wantKind(t, "no macOS job", p.macReading(), MacOSOff, "no job on a macOS runner", exampleRunURL)
+}
+
+// TestARunWithNoMacOSJobThatDidNotSucceedIsADoubt: a latest run that failed, was
+// cancelled before the suite's jobs existed, or never started says nothing of
+// the suite, and says so, rather than reading as a repository with no suite.
+func TestARunWithNoMacOSJobThatDidNotSucceedIsADoubt(t *testing.T) {
+	for _, conclusion := range []string{"failure", "cancelled", "startup_failure"} {
+		w := newWorld(t)
+		p := w.clone("9+pat@users.noreply.github.com", "")
+		nameWorkflow(t, p, exampleWorkflow)
+		head := p.git("rev-parse", "HEAD")
+		jobs := []RunJob{linux(conclusion)}
+		if conclusion != "failure" {
+			jobs = nil
+		}
+		RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, conclusion, exampleRunURL, time.Hour, head, "schedule", jobs...)), p.opts())
+		wantKind(t, conclusion, p.macReading(), MacOSNoMacOSJobs, "concluded "+conclusion, "no job on a macOS runner", exampleRunURL,
+			"gh workflow run nightly.yaml --ref main", "abcd status")
+	}
+}
+
+// TestAShardCancelledOnItsRunnerIsStopped: a macOS job cancelled on its runner,
+// as one past its timeout-minutes or stopped by hand arrives, is a verdict
+// against the cut, which names the cheap way out; beside a shard that never got
+// a runner, the cancellations are fail-fast's and the run stays a doubt.
+func TestAShardCancelledOnItsRunnerIsStopped(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "cancelled", exampleRunURL, 3*time.Hour, head, "schedule",
+		mac("cancelled", true), mac("success", true), mac("success", true), mac("success", true))), p.opts())
+	wantKind(t, "past its ceiling", p.macReading(), MacOSCancelled, "1 of 4 macOS jobs was cancelled on its runner", "timeout-minutes",
+		"gh workflow run nightly.yaml --ref main", "re-run the job", exampleRunURL, head[:12], "abcd status")
+
+	w2 := newWorld(t)
+	q := w2.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, q, exampleWorkflow)
+	RefreshScheduledRun(q.dir, answering(t, exampleWorkflow, macRun(w2, "failure", exampleRunURL, 3*time.Hour, q.git("rev-parse", "HEAD"), "schedule",
+		mac("failure", false), mac("cancelled", true), mac("cancelled", true), mac("success", true))), q.opts())
+	wantKind(t, "fail-fast after a lost shard", q.macReading(), MacOSRunnerLost, "1 of 4 macOS jobs never got a runner", "2 cancelled", "fail-fast")
+}
+
+// TestAKeptRedStandsThroughAFailedRefresh: a forge that could not answer has not
+// said a red was fixed, so a kept red under two days old still refuses; a kept
+// doubt under a failed refresh is unknown, and says what the run concluded.
+func TestAKeptRedStandsThroughAFailedRefresh(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleRunURL, time.Hour, head, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	w.set(w.clock().Add(2 * time.Hour))
+	RefreshScheduledRun(p.dir, failing(context.DeadlineExceeded), p.opts())
+	if d := p.read().ScheduledDoubt; d == nil || d.Kind != ScheduledUnknown {
+		t.Fatalf("the failed refresh left doubt %+v; want unknown", d)
+	}
+	wantKind(t, "a kept red", p.macReading(), MacOSFailed, "1 of 2 macOS jobs failed on its runner", "did not replace it",
+		"the forge did not answer in time", exampleRunURL)
+
+	w2 := newWorld(t)
+	q := w2.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, q, exampleWorkflow)
+	RefreshScheduledRun(q.dir, answering(t, exampleWorkflow, macRun(w2, "failure", exampleRunURL, time.Hour, q.git("rev-parse", "HEAD"), "schedule",
+		mac("failure", false), mac("success", true))), q.opts())
+	w2.set(w2.clock().Add(2 * time.Hour))
+	RefreshScheduledRun(q.dir, failing(context.DeadlineExceeded), q.opts())
+	wantKind(t, "a kept lost runner", q.macReading(), MacOSUnknown, "the forge did not answer in time", "concluded failure", exampleRunURL, "abcd status")
+}
+
+// TestAJobListNotReadKeepsTheCountsItHeld: a refresh that read the same run but
+// not its jobs says nothing new of them, so the counts kept for that run stand;
+// a run that ended again since carries none, and its red stands over it.
+func TestAJobListNotReadKeepsTheCountsItHeld(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	red := macRun(w, "failure", exampleRunURL, time.Hour, head, "schedule", mac("failure", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, red), p.opts())
+	unread := red
+	unread.Jobs, unread.JobsRead = nil, false
+	w.set(w.clock().Add(30 * time.Minute))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, unread), p.opts())
+	wantKind(t, "the same run, jobs unread", p.macReading(), MacOSFailed, "1 of 2 macOS jobs failed on its runner", exampleRunURL)
+
+	rerun := unread
+	rerun.CompletedAt = w.clock().Add(-time.Minute)
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, rerun), p.opts())
+	wantKind(t, "a re-run, jobs unread", p.macReading(), MacOSFailed, "1 of 2 macOS jobs failed on its runner",
+		"the latest did not replace it", "were not read from the forge", "concluded failure", exampleRunURL)
+}
+
+// TestARedStandsUntilAPassOnHeadsLine: a real red under two days old is not
+// forgotten when a later run reaches no macOS verdict, as a dispatch whose shard
+// lost its runner does, nor when a later green sits off HEAD's line; a later
+// run that passed on HEAD's line replaces it.
+func TestARedStandsUntilAPassOnHeadsLine(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	base := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "-b", "elsewhere")
+	p.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+	other := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "--detach", base)
+	red := macRun(w, "failure", exampleLastURL, 10*time.Hour, base, "schedule", mac("failure", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, red), p.opts())
+
+	lost := macRun(w, "failure", exampleNextURL, 2*time.Hour, base, "workflow_dispatch",
+		mac("failure", false), mac("cancelled", true), mac("cancelled", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, lost, red), p.opts())
+	wantKind(t, "a lost runner after it", p.macReading(), MacOSFailed, "1 of 2 macOS jobs failed on its runner", exampleLastURL,
+		"the latest did not replace it", "never got a runner", exampleNextURL, "abcd status")
+
+	off := macRun(w, "success", exampleRunURL, time.Hour, other, "workflow_dispatch", mac("success", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, off, lost, red), p.opts())
+	wantKind(t, "a green off HEAD's line after it", p.macReading(), MacOSFailed, exampleLastURL, "not HEAD or an ancestor of it")
+
+	onURL := strings.Replace(exampleRunURL, "/101", "/104", 1)
+	on := macRun(w, "success", onURL, 30*time.Minute, base, "workflow_dispatch", mac("success", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, on, off, lost, red), p.opts())
+	wantKind(t, "a green on HEAD after it", p.macReading(), MacOSPassed, onURL, "(HEAD)")
+}
+
+// TestAPassAskedLongAgoIsNoPass: an ask of the forge more than six hours before
+// the cut can hold last night's green while tonight's nightly has failed since,
+// so it is no pass, and says what asks again.
+func TestAPassAskedLongAgoIsNoPass(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "success", exampleRunURL, time.Hour, head, "schedule",
+		mac("success", true), mac("success", true))), p.opts())
+	w.set(w.clock().Add(5 * time.Hour))
+	wantKind(t, "asked five hours ago", p.macReading(), MacOSPassed, exampleRunURL)
+	w.set(w.clock().Add(2 * time.Hour))
+	wantKind(t, "asked seven hours ago", p.macReading(), MacOSAskedLongAgo, exampleRunURL, "over six hours ago",
+		"read from the forge 7 hours ago", "abcd status")
+}
+
+// TestAnOlderReleaseRewritingTheAnswerKeepsTheMacOSReading: the installed
+// release's prompt hook rewrites the runs' answer in the shape it knows, with no
+// macOS counts, commits or dispatched runs; the macOS reading lives in a file of
+// its own, so the cut still reads it.
+func TestAnOlderReleaseRewritingTheAnswerKeepsTheMacOSReading(t *testing.T) {
+	for _, c := range []struct {
+		conclusion string
+		jobs       []RunJob
+		kind       string
+	}{
+		{"failure", []RunJob{mac("failure", true), mac("success", true)}, MacOSFailed},
+		{"success", []RunJob{mac("success", true), mac("success", true)}, MacOSPassed},
+	} {
+		w := newWorld(t)
+		p := w.clone("9+pat@users.noreply.github.com", "")
+		nameWorkflow(t, p, exampleWorkflow)
+		head := p.git("rev-parse", "HEAD")
+		RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, c.conclusion, exampleRunURL, 2*time.Hour, head, "schedule", c.jobs...)), p.opts())
+		w.set(w.clock().Add(10 * time.Minute))
+		run := map[string]any{"conclusion": c.conclusion, "url": exampleRunURL, "completed_at": w.clock().Add(-130 * time.Minute)}
+		older, err := json.Marshal(map[string]any{"workflow": exampleWorkflow, "branch": "main", "checked_at": w.clock(),
+			"verdict": run, "newest": run, "listed": 1, "overdue_seconds": 259200})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(keptFile(t, p), older, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wantKind(t, c.conclusion+" under an older answer", p.macReading(), c.kind, exampleRunURL, head[:12])
+	}
+}
+
+// TestADispatchedGreenDoesNotHideALapsedSchedule: a green a person dispatched
+// before each cut is a verdict, but the overdue line is measured from the
+// schedule's own last run, so a schedule that stopped is still said.
+func TestADispatchedGreenDoesNotHideALapsedSchedule(t *testing.T) {
+	const day = 24 * time.Hour
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	dispatched := ranAt(w, "success", exampleRunURL, time.Hour)
+	dispatched.Event = "workflow_dispatch"
+	nightly := func(url string, d time.Duration) ScheduledRun {
+		r := ranAt(w, "success", url, d)
+		r.Event = "schedule"
+		return r
+	}
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, dispatched,
+		nightly(exampleNextURL, 4*day), nightly(exampleLastURL, 5*day), nightly(exampleLastURL, 6*day)), p.opts())
+	d := p.read().ScheduledDoubt
+	if d == nil || d.Kind != ScheduledNoVerdict || !strings.Contains(d.Text, "the last scheduled run ended 4 days ago") ||
+		!strings.Contains(d.Text, "a dispatched run that passed 60 minutes ago") {
+		t.Fatalf("a lapsed schedule under a fresh dispatched green: doubt %+v; want it overdue", d)
+	}
+}
+
+// TestAnUnreadJobListIsADoubt: when the forge listed the run but not its jobs,
+// its macOS verdict is not known.
+func TestAnUnreadJobListIsADoubt(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	run := ranAt(w, "failure", exampleRunURL, time.Hour)
+	run.Commit, run.Event = p.git("rev-parse", "HEAD"), "schedule"
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, run), p.opts())
+	wantKind(t, "jobs not read", p.macReading(), MacOSJobsUnread, "jobs", "concluded failure", exampleRunURL, "abcd status")
+}
+
+// TestADispatchedRunCounts: a run started by hand on the default branch is the
+// same full run, and is named as dispatched, at the cut and at status alike.
+func TestADispatchedRunCounts(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow,
+		macRun(w, "failure", exampleRunURL, time.Hour, head, "workflow_dispatch", mac("failure", true), mac("success", true)),
+		macRun(w, "success", exampleNextURL, 20*time.Hour, head, "schedule", mac("success", true), mac("success", true))), p.opts())
+	wantKind(t, "a dispatched red", p.macReading(), MacOSFailed, "dispatched", exampleRunURL)
+	f := p.read().ScheduledFailure
+	if f == nil {
+		t.Fatal("status names no failure for the dispatched red")
+	}
+	want := "the forge's latest dispatched nightly.yaml run on the default branch failed 60 minutes ago: " + exampleRunURL
+	if got := f.Line(w.clock()); got != want {
+		t.Fatalf("status's line = %q; want %q", got, want)
+	}
+}
+
+// TestADispatchedRunKeepsNoCycle: runs a person started close together say
+// nothing of how often the schedule runs, so they never make a weekly green
+// overdue at status.
+func TestADispatchedRunKeepsNoCycle(t *testing.T) {
+	const day = 24 * time.Hour
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	dispatched := func(d time.Duration) ScheduledRun {
+		r := ranAt(w, "success", exampleRunURL, d)
+		r.Event = "workflow_dispatch"
+		return r
+	}
+	scheduled := func(url string, d time.Duration) ScheduledRun {
+		r := ranAt(w, "success", url, d)
+		r.Event = "schedule"
+		return r
+	}
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow,
+		dispatched(6*day), dispatched(6*day+time.Hour), dispatched(6*day+2*time.Hour), dispatched(6*day+3*time.Hour),
+		scheduled(exampleNextURL, 8*day), scheduled(exampleLastURL, 15*day), scheduled(exampleLastURL, 22*day)), p.opts())
+	if d := p.read().ScheduledDoubt; d != nil {
+		t.Fatalf("a weekly schedule's green six days ago, dispatched by hand: doubt %+v; want nothing", *d)
+	}
+}

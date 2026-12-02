@@ -43,8 +43,25 @@ var statusPushers claim.PusherLookup = func(ctx context.Context, root, branch st
 	return out, nil
 }
 
+// statusJobsBudget is the most the forge is given to list the newest run's jobs,
+// on a clock of its own that starts once the runs are read: the two questions
+// for the runs may spend the refresh's whole budget, and a jobs question that
+// never got its turn would leave the macOS verdict unread. A test lowers it.
+var statusJobsBudget = 5 * time.Second
+
+// statusJobsContext is the jobs question's context: ctx's values without its
+// deadline, under statusJobsBudget.
+func statusJobsContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), statusJobsBudget)
+}
+
 // statusScheduledRun is the forge adapter `abcd status` asks for the latest
-// completed scheduled run of the workflow the repository names.
+// completed scheduled and dispatched runs of the workflow the repository names,
+// and for the newest one's jobs, which the macOS suite's verdict is read from
+// (`launch`'s macos-suite row). Jobs that could not be read leave the runs
+// standing, marked unread with why: the runs' verdict does not wait on them, the
+// store carries the counts it held for the same run forward, and `abcd status`
+// says the jobs were not read.
 var statusScheduledRun claim.ScheduledRunLookup = func(ctx context.Context, root, workflow, branch string) ([]claim.ScheduledRun, error) {
 	runs, err := github.ScheduledRuns(ctx, root, workflow, branch)
 	if err != nil {
@@ -52,7 +69,20 @@ var statusScheduledRun claim.ScheduledRunLookup = func(ctx context.Context, root
 	}
 	out := make([]claim.ScheduledRun, 0, len(runs))
 	for _, r := range runs {
-		out = append(out, claim.ScheduledRun{Conclusion: r.Conclusion, URL: r.URL, CompletedAt: r.UpdatedAt})
+		out = append(out, claim.ScheduledRun{Conclusion: r.Conclusion, URL: r.URL, CompletedAt: r.UpdatedAt, CreatedAt: r.CreatedAt, Event: r.Event, Commit: r.HeadSHA})
+	}
+	if len(runs) > 0 {
+		jctx, cancel := statusJobsContext(ctx)
+		defer cancel()
+		jobs, err := github.RunJobs(jctx, root, runs[0].ID)
+		if err != nil {
+			out[0].JobsErr = err
+			return out, nil
+		}
+		out[0].JobsRead = true
+		for _, j := range jobs {
+			out[0].Jobs = append(out[0].Jobs, claim.RunJob{Conclusion: j.Conclusion, Labels: j.Labels, Runner: j.Runner})
+		}
 	}
 	return out, nil
 }
@@ -79,7 +109,8 @@ type statusOutput struct {
 	ReadError        string            `json:"read_error,omitempty"`
 	// ScheduledFailure is the repository's last scheduled verdict when it was
 	// red, ScheduledDoubt what is said when there is no verdict to name, and
-	// ScheduledUnread why the runs could not be read; each absent otherwise.
+	// ScheduledUnread why the runs, or the newest one's jobs, could not be read;
+	// each absent otherwise.
 	ScheduledFailure *scheduledFailureRow `json:"scheduled_failure,omitempty"`
 	ScheduledDoubt   *scheduledDoubtRow   `json:"scheduled_doubt,omitempty"`
 	ScheduledUnread  string               `json:"scheduled_unread,omitempty"`
@@ -176,9 +207,15 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			"(status.scheduled_workflow in the .abcd/config.json at that branch's tip, the\n" +
 			"file's name, such as nightly.yml) has that workflow's latest scheduled verdict\n" +
 			"read too: after a fetch that succeeded it asks the forge (gh api) within five\n" +
-			"seconds for the latest completed scheduled runs and keeps what they say in the\n" +
+			"seconds for the latest completed runs a schedule or a person (workflow_dispatch)\n" +
+			"started, newest created first, and then, within five more, for the newest\n" +
+			"one's jobs, and keeps what they say in the\n" +
 			"machine's store for the repository, which every checkout of it reads; the\n" +
-			"prompt hook does the same in the background when that answer is an hour old. A\n" +
+			"prompt hook does the same in the background when that answer is an hour old.\n" +
+			"Of the jobs only the counts of those on a macOS runner are kept, in a file of\n" +
+			"their own beside the answer, which `abcd launch` reads as the macOS suite's\n" +
+			"verdict (its macos-suite row); jobs that could not be read are said in one\n" +
+			"line, and the counts kept for the same run stand. A\n" +
 			"run that concluded failure, timed_out or startup_failure is named in one line\n" +
 			"with its URL and age, here and once to each session at a prompt, until a run\n" +
 			"that succeeds replaces it. A latest run that concluded cancelled, skipped or\n" +

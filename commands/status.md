@@ -55,10 +55,20 @@ runs on its default branch, by its file name, as `status.scheduled_workflow` in 
 (`{"status": {"scheduled_workflow": "nightly.yml"}}`), at most 64 characters: a key
 on any other branch, or in a working tree, changes nothing. With that key set, a
 fetch that succeeded asks GitHub, through `gh api`, for that workflow's latest 30
-completed scheduled runs on `origin`'s default branch, within five seconds, and keeps
-what they say in the machine's store for the repository
+completed runs on `origin`'s default branch that a schedule started or a person
+dispatched (`workflow_dispatch`: on the default branch it is the same full run, and
+a release cut dispatches one because a schedule can start hours late), each with
+the commit it ran on, newest by when each was created, within five seconds, then,
+within five more, for the jobs of the newest of them, and keeps what they say in
+the machine's store for the repository
 (`~/.abcd.noindex/scheduled-runs/<root-sha>/`, one answer per origin and workflow),
-which every checkout of it reads. The prompt hook starts the same ask in the
+which every checkout of it reads. Of the jobs it keeps only counts, in a file of
+their own beside the answer: how many ran on a macOS runner, and how many of those
+passed, failed on their runner, were cancelled on it, or never got a runner at
+all, which `launch --dry-run` and `launch ship` read as the macOS suite's latest
+verdict (`/abcd:launch`, the `macos-suite` row). Jobs it could not read leave the
+runs' answer kept without them, keep the counts already held for the same run, and
+are said in a line here (`scheduled_unread` in `--json`). The prompt hook starts the same ask in the
 background (`abcd hook scheduled-refresh`) when the answer is missing or an hour old,
 at most once in 15 minutes, so a session that never runs this command still learns
 of a red. Where the key is not set, nothing is asked, kept or shown; a value that
@@ -71,7 +81,8 @@ a line of its own naming it and the last verdict, and is not called a failure: a
 that hits its `timeout-minutes` arrives as `cancelled`, so reading past one in silence
 could hide a real fault. A green that replaces it clears the line. A green says
 nothing while it is recent, and past three days, or three of the workflow's own
-cycles when that is longer, one line says no verdict has been reached.
+cycles when that is longer, one line says no verdict has been reached; for a green
+a person dispatched, that is measured from the schedule's own last run.
 
 An answer that could not be read leaves what was kept as it was, and the failure's
 time and a fixed class of reason are kept beside it. The state reads as unknown,
@@ -227,7 +238,8 @@ Without `--json`, the verb prints, in order:
   about;
 - `the forge's latest scheduled nightly.yml run on the default branch failed 3 hours
   ago: https://github.com/example-org/example-app/actions/runs/101` when the last
-  verdict was red (`failed (timed_out)` for a conclusion other than `failure`, and
+  verdict was red (`latest dispatched` when a person started that run, `failed
+  (timed_out)` for a conclusion other than `failure`, and
   `to reach a verdict failed 2 days ago, and 1 run since reached none` when later runs
   reached none), and nothing on a recent green; `the forge's latest scheduled
   nightly.yml run on the default branch ended cancelled 3 hours ago, which is no

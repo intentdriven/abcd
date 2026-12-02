@@ -88,7 +88,7 @@ func standInForge(t *testing.T, answer string, failing bool) (log string) {
 	if failing {
 		script += " >&2; exit 1"
 	}
-	script += " ;;\n*) echo '[]' ;;\nesac\n"
+	script += " ;;\n*/jobs*) echo '{\"total_count\":0,\"jobs\":[]}' ;;\n*) echo '[]' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +96,12 @@ func standInForge(t *testing.T, answer string, failing bool) (log string) {
 	return log
 }
 
-// runListing is the forge's answer of one run that ended at the given time.
+// runListing is the forge's answer of one run that ended at the given time,
+// created an hour before.
 func runListing(conclusion string, updated time.Time) string {
 	return `{"total_count":1,"workflow_runs":[{"id":101,"head_branch":"main","event":"schedule","status":"completed","conclusion":"` +
-		conclusion + `","html_url":"` + scheduledRunURL + `","updated_at":"` + updated.UTC().Format(time.RFC3339) + `"}]}`
+		conclusion + `","html_url":"` + scheduledRunURL + `","updated_at":"` + updated.UTC().Format(time.RFC3339) +
+		`","created_at":"` + updated.Add(-time.Hour).UTC().Format(time.RFC3339) + `"}]}`
 }
 
 // askGitHubFrom sends the adapter to a checkout whose origin names GitHub: the

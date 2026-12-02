@@ -206,6 +206,11 @@ type PrecheckOptions struct {
 	// Parity, when set, diffs the payload against the previous release's and
 	// refuses on a baseline that cannot be read.
 	Parity *ParityInput
+	// MacOSSuite is the macOS suite's latest verdict, read by the caller
+	// (DryRunRequest.MacOSSuite states why). The cut sets it in its pre-flight,
+	// before its writes; nil, as on the render after them, reports the row not
+	// measured.
+	MacOSSuite *MacOSSuitePreflight
 }
 
 // PrecheckRefusal is a precheck that refused on one or more gates. It carries
@@ -349,7 +354,7 @@ func PrecheckPayload(repoRoot, dest string, opts PrecheckOptions) (PayloadPreche
 	// dirty-tree gate sees the tree the cut starts from.
 	suite := runGateSuite(suiteRequest{
 		RepoRoot: pre.Root, Bundle: bundle, Dirty: opts.Dirty,
-		DocAudit: opts.DocAudit, Policy: policy, MergeHold: opts.MergeHold,
+		DocAudit: opts.DocAudit, Policy: policy, MergeHold: opts.MergeHold, MacOS: opts.MacOSSuite,
 	})
 	pre.Gates = append(pre.Gates, suite.Gates...)
 	pre.Warnings = suite.Warnings

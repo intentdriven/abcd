@@ -194,6 +194,41 @@ reservation stands, recording it `kept`: reserving the release again from this
 copy tries the withdrawal again. Pass every such line on to the user. The launch check
 below then refuses the cut while that pull request is still armed.
 
+### Before step 1 — learn the macOS suite's verdict
+
+In a repository whose release workflow runs a macOS suite (abcd's own does, in
+`release.yml`), a red suite stops the release only after the release pull request
+has merged, and the run that failed waits for someone to look. Learn the verdict
+first. The workflow `status.scheduled_workflow` names (`ci.yml` in abcd's own
+repository) runs the same suite nightly, but the forge can start a schedule hours
+late, so dispatch a run of it on the default branch and wait for it to complete:
+
+```bash
+gh workflow run ci.yml --ref main
+```
+
+Then ask the forge for its verdict and read it back:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" status
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch --dry-run --json
+```
+
+`abcd status` keeps the latest scheduled or dispatched run's verdict on this
+machine; the preview's `macos-suite` row reads it without asking the forge. It
+refuses on a macOS job that failed, timed out or was cancelled on its runner (a
+shard past its `timeout-minutes`, or one stopped by hand, arrives cancelled), and
+such a red under two days old keeps refusing until a run that passed on `HEAD`'s
+line comes after it. It passes on a green whose commit is `HEAD` or an ancestor of
+it, read from an ask under six hours old. It warns, refusing nothing, on
+everything that is not a verdict on the code: shards that never got a runner, no
+such run in the last 48 hours, or a reading that is missing, stale or unreadable.
+For a failure, read the run, land the fix, dispatch again and repeat; for a shard
+stopped on its runner, dispatch again or re-run the job; for a shard that never
+got a runner, re-run that run's failed jobs (`gh run rerun <run-id> --failed`), then
+`abcd status` again. The cut's own pre-flight (step 3 of *Ship* below) refuses on
+the same failure before it writes anything.
+
 ### Step 3 — merging, and the one hazard
 
 Merge the release PR the normal way, from the PR page's **Merge pull request**
@@ -511,7 +546,39 @@ Then summarise the JSON for the user:
   holds pull requests withdrawn or admitted; a listing the forge does not give
   refuses too. A `merge-hold-lost` row (warn) appears only
   when a recent release's branch dropped the record of withdrawn pull requests.
-  It is `not_armed` where origin is not one repository on github.com. `semantic-receipts` (`host-run`) reports which
+  It is `not_armed` where origin is not one repository on github.com.
+  `macos-suite` (hard-fail) is the macOS suite's latest verdict on the default
+  branch: the macOS jobs (a runner label beginning `macos`) of the latest
+  completed run of the workflow `status.scheduled_workflow` names that a schedule
+  started or a person dispatched (the latest by when it was created, never by
+  when it ended), read from the macOS reading `/abcd:status` keeps on this
+  machine in a file of its own, which a release that predates it never
+  rewrites. The preview and the cut ask the forge nothing for it; `abcd status`
+  asks. A macOS job that failed or timed out on its runner refuses, and so does
+  one cancelled on its runner with no shard lost beside it, as a shard past its
+  `timeout-minutes` or stopped by hand arrives; the line names the way out
+  (`gh workflow run <workflow> --ref <branch>`, or re-run the job). Each is named
+  in `would_refuse_on` as `macos-suite: …` with the run's URL, its commit and its
+  age. Such a red under two days old keeps refusing until a run that passed on
+  `HEAD`'s line comes after it: through a later run with no macOS verdict, and
+  through a later ask of the forge that failed. A green passes on a commit that is
+  `HEAD` or an ancestor of it, read from an ask under six hours old, and the plain
+  preview names that run, its commit and its age on a `macOS suite:` line.
+  Every other reading is a warning that refuses nothing, even under
+  `strict_warnings`: red only from jobs no runner ever took (GitHub could not give
+  one, or the run was cancelled first; siblings cancelled beside such a shard are
+  fail-fast's), jobs that ended with no verdict, a run that did not succeed with
+  no job on a macOS runner (one that never started, say), a green on another
+  line of history, a pass read from an ask over six hours old, no such run in the
+  last 48 hours, jobs the forge did not list (with what the run concluded), and a
+  reading that is missing, more than two days old, unreadable, or standing after a
+  refresh that failed. Each says how long ago the forge was asked and names `abcd
+  status`, which asks again, and `launch ship` prints the warning at the cut as a
+  `warning:` line (`macos_suite_warning` in `--json`). The row is `not_armed`
+  where the repository names no scheduled workflow, or the latest run succeeded
+  with no job on a macOS runner. Relay a
+  `macos-suite` warning as plainly as a refusal: it means nobody knows whether the
+  suite passes on what is about to ship. `semantic-receipts` (`host-run`) reports which
   semantic receipts are recorded for the candidate commit. That row is the one a
   release fails on most expensively, so never omit it.
 - `would_publish` — **always `false`** in a dry-run: this command previews and
@@ -937,7 +1004,10 @@ given `--payload-dir`, or the repository publishes its plugin archive — runs
 the same gate suite the preview reports, before anything is written: the
 secret/PII scan, marker-block sanity, change narration in the shipped docs, the
 dirty tree, the merge hold (no armed or queued merge the release reservation
-has not admitted), the installability smoke at both tiers (the deep tier always runs in
+has not admitted), the macOS suite's latest verdict (no recent macOS job that
+failed or was stopped on its runner; read from what `abcd status` kept, never
+asked of the forge here, and, when it is not known, a warning the cut prints as a
+`warning:` line and keeps in the pre-flight report), the installability smoke at both tiers (the deep tier always runs in
 the cut), the parity diff against the anchor tag, and the warn-tier rows. A file the bundler
 rejected stops it at once; otherwise it refuses with every finding from every
 gate together (exit 2). It writes its pre-flight report whatever the verdict; the refusal names where it landed, and `--json` carries it as

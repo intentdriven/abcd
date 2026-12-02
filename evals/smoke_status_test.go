@@ -152,7 +152,8 @@ func TestAPromptStartsTheRefreshThatTellsTheNextPrompt(t *testing.T) {
 	bin := t.TempDir()
 	answer := filepath.Join(bin, "answer.json")
 	listing := `{"total_count":1,"workflow_runs":[{"id":101,"head_branch":"main","event":"schedule","status":"completed","conclusion":"failure",` +
-		`"html_url":"` + runURL + `","updated_at":"` + time.Now().UTC().Add(-3*time.Hour).Format(time.RFC3339) + `"}]}`
+		`"html_url":"` + runURL + `","updated_at":"` + time.Now().UTC().Add(-3*time.Hour).Format(time.RFC3339) +
+		`","created_at":"` + time.Now().UTC().Add(-4*time.Hour).Format(time.RFC3339) + `"}]}`
 	if err := os.WriteFile(answer, []byte(listing), 0o600); err != nil {
 		t.Fatal(err)
 	}
