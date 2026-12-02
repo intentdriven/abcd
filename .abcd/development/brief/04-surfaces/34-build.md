@@ -1150,9 +1150,15 @@ own, so the cap reads the narrowest sound one (dcn-2612021257543635): a failing
 security reviewer is a security finding, a failing intent-auditor a major one,
 and a ruthless reviewer's finding carries the tag its bullet gives it after its
 location (`[critical]`, `[major]`, `[minor]` or `[nitpick]`, which its brief
-asks for), an untagged finding or a failing return that locates none reading as
-major; a finding naming no file the lane's worktree holds, or a reviewer whose
-model the records commit cannot disclose, holds the lane too. Otherwise the
+asks for), an untagged finding, a failing return that locates none, and any
+bullet under Findings that does not lead with its `file:line` reading as major,
+and two findings at one location keeping the worse tag; a ruthless finding
+tagged `[security]` or worded on security holds the lane as a security finding
+does and is never filed in public; a finding naming no file the lane's worktree
+holds, or a reviewer whose model the records commit cannot disclose, holds the
+lane too. A round a landing's sync opens that passes withdraws nothing the cap
+round left, and a capture refusal that would recur hands the lane back at its
+landing with nothing committed. Otherwise the
 lane stops at the `handed-back` stage with a `hand_back` record (the
 verdict `unachievable`, the round, the cap, the last round's verdicts, the
 returns of the validators that did not pass, and the criteria the audit judged

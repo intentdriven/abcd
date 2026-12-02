@@ -236,7 +236,7 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			// At the cap the lane lands with what it leaves filed as open
 			// issues, unless a security, major or critical finding stands
 			// (capdefer.go).
-			filing, _, err := capFilingFor(c, *lane, *cur)
+			filing, why, err := capFilingFor(c, *lane, *cur)
 			if err != nil {
 				return Outcome{}, err
 			}
@@ -245,15 +245,7 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 					"so the lane goes to its landing, which files %s as open issues", cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur),
 					fixRoundsPhrase(limit), filedPhrase(len(filing.findings)))}, nil
 			}
-			hb := HandBack{Verdict: VerdictUnachievable, Round: cur.Round, FixRounds: limit, Verdicts: verdictsLine(*cur)}
-			for _, v := range failing {
-				hb.Findings = append(hb.Findings, v.Return)
-				if v.Audit != nil {
-					hb.NotMet = append(hb.NotMet, v.Audit.NotMet...)
-					hb.Undecided = append(hb.Undecided, v.Audit.Inconclusive...)
-				}
-			}
-			return Outcome{HandBack: &hb}, nil
+			return capHandBackOutcome(c.State, *cur, why), nil
 		}
 		// Where a role's reviewers disagree and the run's judge is active, the
 		// judge rules before the fix round, and strikes only (judge.go).

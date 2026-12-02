@@ -679,7 +679,10 @@ location and with its remedy, naming the lane, the run and the head the round
 judged. A failing security reviewer counts as a security finding, a failing
 intent-auditor as a major one, and a ruthless reviewer's finding carries the
 severity its tag gives it (`[minor]`, `[nitpick]`, `[major]`, `[critical]`),
-an untagged one counting as major. Tell the user both rules when a run starts.
+an untagged one, or a bullet that does not lead with its `file:line`, counting
+as major. A ruthless finding tagged `[security]` or worded on security holds
+the lane as a security finding does and is never filed. Tell the user both
+rules when a run starts.
 
 The payload's `pace` carries each number as `value`, `layer` (`flag`, `repo`,
 `machine` or `bundled`) and `origin` (the flag as typed, or the file), and the

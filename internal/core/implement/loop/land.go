@@ -63,6 +63,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -461,9 +462,12 @@ func landPrepare(c Context, lane *Lane) (Outcome, error) {
 	for _, r := range lane.Resolves {
 		does = append(does, "resolves "+r.Issue)
 	}
-	filing, err := capFilingOf(c, *lane)
+	filing, why, err := capLanding(c, *lane)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if why != "" {
+		return capHandBackOutcome(c.State, *lane.capRound(), why), nil
 	}
 	if filing != nil {
 		does = append(does, "files "+filedPhrase(len(filing.findings))+" left below major at the fix-round cap as open issues")
@@ -547,9 +551,12 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{Stay: true, Note: "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch}, nil
 	}
 	// What the lane left at the fix-round cap, filed below as open issues.
-	filing, err := capFilingOf(c, *lane)
+	filing, why, err := capLanding(c, *lane)
 	if err != nil {
 		return Outcome{}, err
+	}
+	if why != "" {
+		return capHandBackOutcome(st, *lane.capRound(), why), nil
 	}
 
 	if why, err := strayChanges(st, *lane, filing); err != nil {
@@ -613,6 +620,32 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	}
 
 	wt := lane.Worktree
+	// Each finding the round left at the cap becomes an open issue, through the
+	// ledger's capture, in the records this commit carries. It is filed before the
+	// landing writes anything else, so a capture that will refuse again hands the
+	// lane back with nothing else moved.
+	filedLine, filedNotes := "", []string(nil)
+	if filing != nil {
+		got, err := fileAtCap(st, *lane, filing)
+		if err != nil {
+			why := "the ledger's capture refused a finding left at the fix-round cap in the lane's worktree: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+			if capRefusalFinal(err) {
+				for _, path := range got.paths {
+					if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+						return Outcome{}, fmt.Errorf("taking back a record filed at the fix-round cap: %w", err)
+					}
+				}
+				return capHandBackOutcome(st, filing.round, why), nil
+			}
+			return Outcome{}, refuse(string(StageLand), "", lane.ID, why,
+				"settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
+		}
+		filedLine = fmt.Sprintf("filed %s left below major at the fix-round cap (round %d at %s) as open issues", filedPhrase(got.filed+got.found), filing.round.Round, shortSHA(filing.round.HeadSHA))
+		if got.found > 0 {
+			filedLine += fmt.Sprintf(", %d of them found filed already", got.found)
+		}
+		filedNotes = got.notes
+	}
 	var trailers, done []string
 	if ld.SpecSettled {
 		done = append(done, "carried the change to "+st.Spec+" left in the lane's worktree")
@@ -733,19 +766,8 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			done = append(done, "resolved "+r.Issue+" with "+shortSHA(r.Commit))
 		}
 	}
-	if filing != nil {
-		// Each finding the round left at the cap becomes an open issue, through the
-		// ledger's capture, in the records this commit carries.
-		filed, found, err := fileAtCap(st, *lane, filing)
-		if err != nil {
-			return Outcome{}, refuse(string(StageLand), "", lane.ID, "`capture` refused a finding left at the fix-round cap in the lane's worktree: "+fsutil.RedactHome(err.Error()),
-				"settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
-		}
-		line := fmt.Sprintf("filed %s left below major at the fix-round cap (round %d at %s) as open issues", filedPhrase(filed+found), filing.round.Round, shortSHA(filing.round.HeadSHA))
-		if found > 0 {
-			line += fmt.Sprintf(", %d of them found filed already", found)
-		}
-		done = append(done, line)
+	if filedLine != "" {
+		done = append(done, filedLine)
 	}
 	trailers = append(trailers, resolutionTrailers(st, *lane)...)
 	if beforeLandingStage != nil {
@@ -851,7 +873,9 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{}, err
 	}
 	ld.Records, ld.RecordsDone, lane.HeadSHA = head, true, head
-	return Outcome{Stay: true, Note: "committed the landing's records as " + shortSHA(head) + ": " + strings.Join(done, "; ")}, nil
+	// What the capture said of the records it filed reaches the run's record, never
+	// the commit: a note may name what it could not redact.
+	return Outcome{Stay: true, Note: "committed the landing's records as " + shortSHA(head) + ": " + strings.Join(append(done, filedNotes...), "; ")}, nil
 }
 
 // refuseNotTheRecords holds a commit at the lane branch's tip to what the landing's

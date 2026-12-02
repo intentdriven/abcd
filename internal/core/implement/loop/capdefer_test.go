@@ -2,12 +2,15 @@ package loop
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -153,6 +156,53 @@ func TestTheReviewerBriefAsksForEachFindingsSeverity(t *testing.T) {
 // and the head it judged; the commit discloses the reviewer whose words the
 // records carry, and the pull request's body says what was filed.
 func TestALandingAtTheCapFilesEachFindingAsAnOpenIssue(t *testing.T) {
+	f, judged := capLandingAt(t, minorFinding)
+	repo, id := f.repo, f.runID
+
+	for range 2 {
+		if res := f.step(t); res.Stage != StageLand {
+			t.Fatalf("a landing step leaves the lane at land: %+v", res)
+		}
+	}
+	l := currentLane(t, repo, id)
+	if l.HeadSHA == judged || l.Landing == nil || !l.Landing.RecordsDone {
+		t.Fatalf("the landing's records are committed on the lane: %+v", l.Landing)
+	}
+	files := repo.Git("-C", l.Worktree, "diff-tree", "-r", "--name-status", "--no-renames", judged, l.HeadSHA)
+	var filed []string
+	for _, ln := range strings.Split(files, "\n") {
+		if p, ok := strings.CutPrefix(ln, "A\t.abcd/work/issues/open/"); ok {
+			filed = append(filed, p)
+		}
+	}
+	if len(filed) != 1 {
+		t.Fatalf("the records commit files the one finding left as an open issue:\n%s", files)
+	}
+	record := repo.Git("-C", l.Worktree, "show", l.HeadSHA+":.abcd/work/issues/open/"+filed[0])
+	for _, field := range []string{`(?m)^severity: "?minor"?$`, `(?m)^found_at: "?one\.txt:1"?$`, `(?m)^remedy: "?end the file with a newline\.?"?$`} {
+		if !regexp.MustCompile(field).MatchString(record) {
+			t.Fatalf("the filed record's frontmatter matches %s:\n%s", field, record)
+		}
+	}
+	for _, want := range []string{"the line ends without a newline",
+		l.ID, id, "round 1", judged} {
+		if !strings.Contains(record, want) {
+			t.Fatalf("the filed record carries %q:\n%s", want, record)
+		}
+	}
+	msg := repo.Git("-C", l.Worktree, "log", "-1", "--format=%B", l.HeadSHA)
+	for _, want := range []string{"Assisted-by: Claude:" + capReviewerModel, "Assisted-by: Claude:" + f.model, "1 finding"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("the records commit says what it filed and discloses the reviewer (%q):\n%s", want, msg)
+		}
+	}
+}
+
+// capLandingAt drives a land fixture with no fix round allowed through its
+// implementer and a round whose ruthless reviewer returns FIX FIRST with
+// findings, to the first step of its landing, and returns the head judged.
+func capLandingAt(t *testing.T, findings string) (*landFixture, string) {
+	t.Helper()
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	repo, id := f.repo, f.runID
 	// No fix round allowed: the first round that does not pass is at the cap.
@@ -186,46 +236,235 @@ func TestALandingAtTheCapFilesEachFindingAsAnOpenIssue(t *testing.T) {
 	if _, err := Receipt(repo.Root(), id, receipt, f.stages, Options{}); err != nil {
 		t.Fatalf("the receipt verifies: %v", err)
 	}
-	handBack(t, repo, id, f.stages, RoleRuthless, capReturn("FIX FIRST", minorFinding))
+	handBack(t, repo, id, f.stages, RoleRuthless, capReturn("FIX FIRST", findings))
 	passRound(t, repo, id, f.stages, RoleSecurity, RoleAuditor)
 	l = stepTo(t, repo, id, f.stages, StageLand)
-	judged := l.HeadSHA
+	return f, l.HeadSHA
 
+}
+
+// handedBackAtTheCap judges a round at the cap whose ruthless reviewer returns
+// FIX FIRST with findings while the other reviewers pass, and fails unless the
+// lane is handed back.
+func handedBackAtTheCap(t *testing.T, findings string) (*gittest.Repo, string) {
+	t.Helper()
+	repo, id, stages := atTheCap(t)
+	handBack(t, repo, id, stages, RoleRuthless, capReturn("FIX FIRST", findings))
+	passRound(t, repo, id, stages, RoleSecurity, RoleAuditor)
+	res, err := advance(repo.Root(), id, stages, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.HandBack == nil || res.Stage != StageHandedBack || res.HandBack.Verdict != VerdictUnachievable {
+		t.Fatalf("the lane is handed back at the cap: %+v", res)
+	}
+	return repo, id
+}
+
+// TestAtTheCapAFindingBulletTheCapCannotReadHoldsTheLane: beside a minor
+// finding the cap reads, a finding bullet it cannot read (one with no
+// location, its tag first, a directory, a file with no line, indented under
+// nothing, or hidden by a fence left open) holds the lane as a major finding
+// would, rather than being passed over.
+func TestAtTheCapAFindingBulletTheCapCannotReadHoldsTheLane(t *testing.T) {
+	for name, extra := range map[string]string{
+		"no location":  "- [critical] nothing calls the new check.\n",
+		"tag first":    "- [major] **one.txt:3** — the file is truncated.\n",
+		"directory":    "- **internal/x/** [critical] — the verb is never wired.\n",
+		"no line":      "- **one.txt** [critical] — the file is truncated.\n",
+		"indented":     "\n  - **one.txt:3** [critical] — the file is truncated.\n",
+		"indented tag": "  - [critical] the file is truncated.\n",
+		"open fence":   "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
+	} {
+		t.Run(name, func(t *testing.T) { handedBackAtTheCap(t, minorFinding+extra) })
+	}
+}
+
+// TestAtTheCapTheWorstSeverityAtALocationHoldsTheLane: two findings at one
+// location are each read, and the worse of their tags decides, in either
+// order.
+func TestAtTheCapTheWorstSeverityAtALocationHoldsTheLane(t *testing.T) {
+	for name, findings := range map[string]string{
+		"minor then critical": minorFinding + "- **one.txt:1** [critical] — the file is lost.\n",
+		"nitpick then major":  "- **one.txt:1** [nitpick] — a word.\n- **one.txt:1** [major] — the file is truncated.\n",
+		"untagged after":      minorFinding + "- **one.txt:1** — the file is truncated.\n",
+	} {
+		t.Run(name, func(t *testing.T) { handedBackAtTheCap(t, findings) })
+	}
+}
+
+// TestAtTheCapARuthlessFindingOnSecurityHoldsTheLane: a ruthless reviewer's
+// finding tagged security, or worded on security in its bullet or a line
+// under it, holds the lane as a security reviewer that did not pass does, and
+// the hand-back names neither the finding nor its place.
+func TestAtTheCapARuthlessFindingOnSecurityHoldsTheLane(t *testing.T) {
+	cases := map[string]string{
+		"tagged":       "- **one.txt:1** [security] — see the analysis.\n",
+		"nested words": "- **one.txt:1** [minor] — see below.\n  - *Failure scenario:* a credential reaches the log.\n",
+	}
+	for _, word := range []string{"security", "vulnerab", "injection", "traversal", "secret", "credential", "token", "privilege", "bypass", "CWE"} {
+		cases["word "+word] = fmt.Sprintf("- **one.txt:1** [minor] — the line reads %s here.\n", strings.ToUpper(word[:1])+word[1:])
+	}
+	for name, findings := range cases {
+		t.Run(name, func(t *testing.T) {
+			repo, id := handedBackAtTheCap(t, findings)
+			st, _ := ReadState(repo.Root(), id)
+			for _, e := range st.Record {
+				if strings.Contains(e.Note, "one.txt") && strings.Contains(e.Note, "security") {
+					t.Fatalf("the hand-back's note names the place of a finding on security: %s", e.Note)
+				}
+			}
+		})
+	}
+}
+
+// TestAtTheCapAFindingCitingNoRecordHoldsTheLane: a finding whose words cite
+// a record id the lane's tree does not hold would be refused by record-lint
+// once filed, so it holds the lane at the cap instead.
+func TestAtTheCapAFindingCitingNoRecordHoldsTheLane(t *testing.T) {
+	handedBackAtTheCap(t, "- **one.txt:1** [minor] — the line repeats iss-1.\n  - *Remedy:* drop it.\n")
+}
+
+// TestAPassingSyncRoundAfterTheCapStillFilesItsFindings: a lane that went to
+// its landing at the cap and whose landing's sync merged a moved default
+// branch, the fresh round over the merge head passing, still files what the
+// cap round left: the sync changed none of the lane's own work.
+func TestAPassingSyncRoundAfterTheCapStillFilesItsFindings(t *testing.T) {
+	f := syncFixture(t)
+	repo := f.repo
+	path := filepath.Join(repo.Root(), filepath.FromSlash(StateRelPath(f.runID)))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st State
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	st.Pace.FixRounds = PaceValue{Value: 0, Layer: "flag", Origin: "--fix-rounds 0"}
+	out, _ := json.Marshal(st)
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stepTo(t, repo, f.runID, f.stages, StageImplement)
+	if res, err := advance(repo.Root(), f.runID, f.stages, Options{}); err != nil || res.Awaiting == nil {
+		t.Fatalf("the implement stage awaits an implementer: %+v %v", res, err)
+	}
+	l := currentLane(t, repo, f.runID)
+	dir := filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir), f.runID, l.ID)
+	sha := commitIn(t, repo, l, "fix.txt")
+	rc := goodReceipt(t, f.runID, l, dir, sha)
+	rc.Model = "claude-mythos-5"
+	rc.Resolves = []Resolution{{Issue: f.issue, Commit: sha, Note: "the page names the flag", Impact: "fix",
+		Grounds: "pursued: the page names the flag; shown wrong if it still does not"}}
+	if _, err := Receipt(repo.Root(), f.runID, writeReceipt(t, dir, rc), f.stages, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	handBack(t, repo, f.runID, f.stages, RoleRuthless, capReturn("FIX FIRST", "- **fix.txt:1** [minor] — the line ends without a newline.\n  - *Remedy:* end the file with a newline.\n"))
+	passRound(t, repo, f.runID, f.stages, RoleSecurity)
+	judged := stepTo(t, repo, f.runID, f.stages, StageLand).HeadSHA
+	f.moveMain(t, "another account's file\n", "other.txt")
+
+	f.step(t)
+	if l := currentLane(t, repo, f.runID); l.Stage != StageValidate || len(l.Syncs) != 1 {
+		t.Fatalf("the sync merges the default branch and sends the lane to a fresh round: %+v", l)
+	}
+	passRound(t, repo, f.runID, f.stages, RoleRuthless, RoleSecurity)
+	l = stepTo(t, repo, f.runID, f.stages, StageLand)
+	if r := l.capRound(); r == nil || r.HeadSHA != judged {
+		t.Fatalf("the cap round still names what the landing files after a passing sync round: %+v", r)
+	}
+	for range 3 {
+		if l = currentLane(t, repo, f.runID); l.Landing != nil && l.Landing.RecordsDone {
+			break
+		}
+		f.step(t)
+	}
+	l = currentLane(t, repo, f.runID)
+	if l.Landing == nil || !l.Landing.RecordsDone {
+		t.Fatalf("the landing's records are committed: %+v", l.Landing)
+	}
+	files := repo.Git("-C", l.Worktree, "diff-tree", "-r", "--name-status", "--no-renames", "HEAD~1", "HEAD")
+	if !strings.Contains(files, "A\t.abcd/work/issues/open/") {
+		t.Fatalf("the records commit files the cap round's finding:\n%s", files)
+	}
+}
+
+// stubCaptureAtCap stands fn in for the cap's capture for the test.
+func stubCaptureAtCap(t *testing.T, fn func(capture.CaptureRequest) (capture.CaptureResult, error)) {
+	t.Helper()
+	was := captureAtCap
+	captureAtCap = fn
+	t.Cleanup(func() { captureAtCap = was })
+}
+
+// TestALandingAtTheCapRecordsWhatTheCaptureSaysOfItsRedaction: what the
+// ledger's capture says of a record it filed (spans redacted, a redactor
+// running degraded) reaches the run's record rather than being dropped.
+func TestALandingAtTheCapRecordsWhatTheCaptureSaysOfItsRedaction(t *testing.T) {
+	stubCaptureAtCap(t, func(req capture.CaptureRequest) (capture.CaptureResult, error) {
+		res, err := capture.Capture(req)
+		res.Redacted, res.Degraded = 1, "the scanner could not be made"
+		return res, err
+	})
+	f, _ := capLandingAt(t, minorFinding)
 	for range 2 {
-		if res := f.step(t); res.Stage != StageLand {
-			t.Fatalf("a landing step leaves the lane at land: %+v", res)
+		f.step(t)
+	}
+	st, _ := ReadState(f.repo.Root(), f.runID)
+	var record strings.Builder
+	for _, e := range st.Record {
+		record.WriteString(e.Note + "\n")
+	}
+	for _, want := range []string{"redaction degraded: the scanner could not be made", "1 span(s) redacted"} {
+		if !strings.Contains(record.String(), want) {
+			t.Fatalf("the run's record keeps what the capture said (%q):\n%s", want, record.String())
 		}
 	}
-	l = currentLane(t, repo, id)
-	if l.HeadSHA == judged || l.Landing == nil || !l.Landing.RecordsDone {
-		t.Fatalf("the landing's records are committed on the lane: %+v", l.Landing)
-	}
-	files := repo.Git("-C", l.Worktree, "diff-tree", "-r", "--name-status", "--no-renames", judged, l.HeadSHA)
-	var filed []string
-	for _, ln := range strings.Split(files, "\n") {
-		if p, ok := strings.CutPrefix(ln, "A\t.abcd/work/issues/open/"); ok {
-			filed = append(filed, p)
+}
+
+// TestACaptureRefusingForGoodHandsTheLandingBack: a capture refusal that a
+// later call would meet again hands the lane back at its landing, taking back
+// any record the call filed first and committing nothing; a refusal that may
+// pass later leaves the lane at land to be stepped again.
+func TestACaptureRefusingForGoodHandsTheLandingBack(t *testing.T) {
+	two := minorFinding + "- **one.txt:2** [nitpick] — a word is misspelt.\n"
+	t.Run("for good", func(t *testing.T) {
+		stubCaptureAtCap(t, func(req capture.CaptureRequest) (capture.CaptureResult, error) {
+			if req.FoundAt == "one.txt:2" {
+				return capture.CaptureResult{}, fmt.Errorf("%w: a span", capture.ErrRedactionResidual)
+			}
+			return capture.Capture(req)
+		})
+		f, judged := capLandingAt(t, two)
+		var res StepResult
+		for range 2 {
+			if res = f.step(t); res.HandBack != nil {
+				break
+			}
 		}
-	}
-	if len(filed) != 1 {
-		t.Fatalf("the records commit files the one finding left as an open issue:\n%s", files)
-	}
-	record := repo.Git("-C", l.Worktree, "show", l.HeadSHA+":.abcd/work/issues/open/"+filed[0])
-	for _, field := range []string{`(?m)^severity: "?minor"?$`, `(?m)^found_at: "?one\.txt:1"?$`, `(?m)^remedy: "?end the file with a newline\.?"?$`} {
-		if !regexp.MustCompile(field).MatchString(record) {
-			t.Fatalf("the filed record's frontmatter matches %s:\n%s", field, record)
+		if res.HandBack == nil || res.Stage != StageHandedBack {
+			t.Fatalf("a capture refusing for good hands the landing back: %+v", res)
 		}
-	}
-	for _, want := range []string{"the line ends without a newline",
-		l.ID, id, "round 1", judged} {
-		if !strings.Contains(record, want) {
-			t.Fatalf("the filed record carries %q:\n%s", want, record)
+		l := currentLane(t, f.repo, f.runID)
+		if tip := strings.TrimSpace(f.repo.Git("-C", l.Worktree, "rev-parse", "HEAD")); tip != judged {
+			t.Fatalf("nothing is committed: %s, judged %s", tip, judged)
 		}
-	}
-	msg := repo.Git("-C", l.Worktree, "log", "-1", "--format=%B", l.HeadSHA)
-	for _, want := range []string{"Assisted-by: Claude:" + capReviewerModel, "Assisted-by: Claude:" + f.model, "1 finding"} {
-		if !strings.Contains(msg, want) {
-			t.Fatalf("the records commit says what it filed and discloses the reviewer (%q):\n%s", want, msg)
+		if left := f.repo.Git("-C", l.Worktree, "status", "--porcelain", "--untracked-files=all", "--", ".abcd/work/issues/open"); strings.TrimSpace(left) != "" {
+			t.Fatalf("the record filed first is taken back:\n%s", left)
 		}
-	}
+	})
+	t.Run("for now", func(t *testing.T) {
+		stubCaptureAtCap(t, func(capture.CaptureRequest) (capture.CaptureResult, error) {
+			return capture.CaptureResult{}, errors.New("the ledger's lock is held")
+		})
+		f, _ := capLandingAt(t, two)
+		f.step(t)
+		if _, err := advance(f.repo.Root(), f.runID, f.stages, Options{}); err == nil {
+			t.Fatal("a capture that may pass later refuses the step")
+		}
+		if l := currentLane(t, f.repo, f.runID); l.Stage != StageLand || l.HandBack != nil {
+			t.Fatalf("the lane stays at land to be stepped again: %+v", l)
+		}
+	})
 }

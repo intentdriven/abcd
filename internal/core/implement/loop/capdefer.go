@@ -31,6 +31,7 @@ package loop
 // found_at, so a call killed after a capture finds the record and files it once.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,23 +44,47 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/issuerecord"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
+	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // findingSeverityLine is what a ruthless reviewer's brief says of each finding's
 // severity and remedy, which the fix-round cap reads.
-const findingSeverityLine = "Tag each finding bullet with its severity straight after its location, one of `[critical]`, `[major]`, `[minor]` or `[nitpick]` " +
-	"(`- **path/file.go:12** [minor] — ...`; a NOTE is minor or nitpick), and give a minor or nitpick finding a nested `- *Remedy:* <the fix, one line>`. " +
-	"Once the lane has taken the run's fix rounds, a round whose findings are all minor or nitpick lets the lane land with each filed as an open issue, " +
-	"and an untagged finding counts as major."
+const findingSeverityLine = "Tag each finding bullet with its severity straight after its location, one of `[security]`, `[critical]`, `[major]`, `[minor]` or `[nitpick]` " +
+	"(`- **path/file.go:12** [minor] — ...`; a NOTE is minor or nitpick, and any finding bearing on security is `[security]`), and give a minor or nitpick finding a nested `- *Remedy:* <the fix, one line>`. " +
+	"Once the lane has taken the run's fix rounds, a round whose findings are all minor or nitpick lets the lane land with each filed as an open issue; " +
+	"a security finding, an untagged one and a bullet that does not lead with its `file:line` hold the lane instead."
 
 // The severities a finding below major carries, which the cap files.
 var belowMajor = []string{string(capture.SeverityMinor), string(capture.SeverityNitpick)}
 
 // severityTagRe is the severity tag a finding bullet's text opens with once its
 // location is read.
-var severityTagRe = regexp.MustCompile(`^\[(?i:(critical|major|minor|nitpick))\]`)
+var severityTagRe = regexp.MustCompile(`^\[(?i:(security|critical|major|minor|nitpick))\]`)
+
+// severitySecurity is the severity a ruthless reviewer's finding reads as when
+// its tag or its words bear on security: it holds the lane as a failing
+// security reviewer does, and nothing is filed for it in public.
+const severitySecurity = "security"
+
+// securityWordsRe is the wording that makes a ruthless reviewer's finding read
+// as bearing on security, wherever in its bullet or the lines nested under it
+// (the facilitator's rule of 2 December 2026, dcn-2612021257543635).
+var securityWordsRe = regexp.MustCompile(`(?i)security|vulnerab|injection|traversal|secret|credential|token|privilege|bypass|\bcwe`)
+
+// severityRank orders the severities a location may carry, so the worst tag
+// read at one location is the one it keeps; an untagged finding ranks as the
+// worst, since nothing says it is small.
+var severityRank = map[string]int{"nitpick": 1, "minor": 2, "major": 3, "critical": 4, severitySecurity: 5, "": 6}
+
+// nestedItemRe is an indented list item, the shape of a line nested under a
+// finding bullet.
+var nestedItemRe = regexp.MustCompile(`^(?:[ \t]{2,}|\t)(?:[-*+]|[0-9]{1,9}[.)])[ \t]+`)
+
+// recordIDRe is a record id written in prose, which record-lint holds to name a
+// record the repository has.
+var recordIDRe = regexp.MustCompile(`\b(?:iss|itd|spc|adr|dcn)-[0-9]+\b`)
 
 // remedyLineRe is a nested line of a finding bullet naming its remedy:
 // `- *Remedy:* ...`, `**Remedy**: ...` or `Remedy: ...`.
@@ -101,6 +126,11 @@ type capFiling struct {
 // the round that reads its records commit), when a validator of it did not pass
 // and the lane is past its validate stage. nil otherwise, a lane still in its
 // first validate stage included, where the cap is yet to be judged.
+//
+// A round a sync opened that passed after the cap round withdraws nothing: the
+// sync merged the default branch and changed none of the lane's own work, so
+// the findings the cap let the lane land with still stand, and the landing
+// files them from the cap round.
 func (l Lane) capRound() *ValidationRound {
 	if l.Stage != StageLand && l.Landing == nil {
 		return nil
@@ -113,9 +143,16 @@ func (l Lane) capRound() *ValidationRound {
 		if slices.ContainsFunc(r.Validators, func(v ValidatorRun) bool { return v.Verdict != "" && !v.Pass }) {
 			return &l.Validation[i]
 		}
-		return nil
+		if !l.opensAfterSync(r) {
+			return nil
+		}
 	}
 	return nil
+}
+
+// opensAfterSync reports whether a sync of the lane opened round r.
+func (l Lane) opensAfterSync(r ValidationRound) bool {
+	return slices.ContainsFunc(l.Syncs, func(s Sync) bool { return s.Round == r.Round })
 }
 
 // capFoundDuring is the found_during of every record a lane files from round r.
@@ -148,18 +185,28 @@ func capFilingFor(c Context, lane Lane, r ValidationRound) (*capFiling, string, 
 		if err != nil {
 			return nil, "", err
 		}
-		found := readCapFindings(string(raw), lane.Worktree)
+		found, unread := readCapFindings(string(raw), lane.Worktree)
+		if unread != "" {
+			return nil, fmt.Sprintf("the %s's return holds %s, which reads as a major finding", v.Role, unread), nil
+		}
 		if len(found) == 0 {
 			return nil, fmt.Sprintf("the %s said %s and locates no finding to file, which reads as a major finding", v.Role, v.Verdict), nil
 		}
 		for _, x := range found {
 			switch {
+			case x.severity == severitySecurity:
+				// Neither the finding nor its place is named: a security finding is
+				// named nowhere public.
+				return nil, fmt.Sprintf("a finding of the %s bears on security, which holds the lane as a security finding does", v.Role), nil
 			case x.severity == "":
 				return nil, fmt.Sprintf("the %s's finding at %s carries no severity, which reads as major", v.Role, x.foundAt()), nil
 			case !slices.Contains(belowMajor, x.severity):
 				return nil, fmt.Sprintf("the %s's finding at %s is %s", v.Role, x.foundAt(), x.severity), nil
 			case !fileHeld(lane.Worktree, x.file):
 				return nil, fmt.Sprintf("the %s's finding at %s names no file the lane's worktree holds, so it cannot be filed there", v.Role, x.foundAt()), nil
+			}
+			if id := unresolvedID(lane.Worktree, x.statement+" "+x.remedy); id != "" {
+				return nil, fmt.Sprintf("the %s's finding at %s cites %s, which names no record the lane's worktree holds, so record-lint would refuse its record", v.Role, x.foundAt(), id), nil
 			}
 			at := location{x.file, x.line}
 			if seen[at] {
@@ -182,22 +229,32 @@ func capFilingFor(c Context, lane Lane, r ValidationRound) (*capFiling, string, 
 
 // capFilingOf is what the lane's landing files at the fix-round cap, nil when
 // its latest round over its own change passed. A round that no longer reads as
-// one to file from is refused: the validate stage let the lane land on it.
+// one to file from (a sync took away a file a finding names, say) is refused:
+// capLanding hands the lane back on it instead, where the landing may.
 func capFilingOf(c Context, lane Lane) (*capFiling, error) {
-	r := lane.capRound()
-	if r == nil {
-		return nil, nil
-	}
-	f, why, err := capFilingFor(c, lane, *r)
+	f, why, err := capLanding(c, lane)
 	if err != nil {
 		return nil, err
 	}
 	if why != "" {
-		return nil, refuse(string(StageLand), "", lane.ID,
-			fmt.Sprintf("round %d did not pass, and the lane went to its landing because every finding it left was below major, but now %s", r.Round, why),
+		return nil, refuse(string(StageLand), "", lane.ID, why,
 			"put back the round's returns as the loop recorded them, or restore the run's state file, then run `abcd implement step` again")
 	}
 	return f, nil
+}
+
+// capLanding is capFilingOf with why the round no longer reads as one to file
+// from, "" when it does or there is none.
+func capLanding(c Context, lane Lane) (*capFiling, string, error) {
+	r := lane.capRound()
+	if r == nil {
+		return nil, "", nil
+	}
+	f, why, err := capFilingFor(c, lane, *r)
+	if err != nil || why == "" {
+		return f, "", err
+	}
+	return nil, fmt.Sprintf("round %d did not pass, and the lane went to its landing because every finding it left was below major, but now %s", r.Round, why), nil
 }
 
 // reviewerTrailer is the Assisted-by: value naming the model whose words a
@@ -224,36 +281,119 @@ func fileHeld(worktree, rel string) bool {
 }
 
 // readCapFindings reads each finding bullet under a return's Findings headings,
-// as recordFindings reads their locations, each location once: the severity
-// its tag gives, the statement after it, and the remedy a nested line names.
-func readCapFindings(text, worktree string) []capFinding {
+// as recordFindings reads their locations: the severity its tag gives, or
+// severitySecurity where its words bear on security, the statement after it,
+// and the remedy a nested line names. A location cited twice keeps the worst
+// severity read at it. It also says what of the section it cannot read, ""
+// when it reads all of it: a top-level list item that does not lead with a
+// `file:line`, or an indented one nested under no located finding or opening
+// with a severity tag, either of which may be a finding of any severity.
+func readCapFindings(text, worktree string) ([]capFinding, string) {
 	var out []capFinding
-	seen := map[location]bool{}
+	index := map[location]int{}
 	cur := -1
+	unread := ""
+	hold := func(why string) {
+		if unread == "" {
+			unread = why
+		}
+	}
 	eachFindingsLine(relativeTo(text, worktree), func(ln string) {
-		if at, rest, ok := leadBullet(ln); ok {
+		if strings.TrimSpace(ln) == "" {
+			return
+		}
+		if headingDepth(ln) > 0 {
 			cur = -1
-			if seen[at] {
+			return
+		}
+		if at, rest, ok := leadBullet(ln); ok {
+			sev, statement := severityOf(rest)
+			if securityWordsRe.MatchString(rest) {
+				sev = severitySecurity
+			}
+			if i, seen := index[at]; seen {
+				if severityRank[sev] > severityRank[out[i].severity] {
+					out[i].severity = sev
+				}
+				cur = i
 				return
 			}
-			seen[at] = true
-			sev, statement := severityOf(rest)
+			index[at] = len(out)
 			out = append(out, capFinding{file: at.file, line: at.line, severity: sev, statement: statement})
 			cur = len(out) - 1
 			return
 		}
-		if cur < 0 || strings.TrimSpace(ln) == "" {
+		if leadRe.MatchString(ln) {
+			hold("a finding bullet that does not lead with its file:line")
+			cur = -1
 			return
 		}
 		if ln[0] != ' ' && ln[0] != '\t' {
+			// A line of prose between findings, such as a FIX-FIRST or NOTES label.
 			cur = -1
 			return
+		}
+		if m := nestedItemRe.FindStringIndex(ln); m != nil {
+			if cur < 0 {
+				hold("an indented finding bullet under no located finding")
+				return
+			}
+			item := ln[m[1]:]
+			if bare := strings.TrimLeft(item, "*_`(<\"' \t"); severityTagRe.MatchString(bare) ||
+				leadCitationRe.MatchString(strings.TrimLeft(bare, "[")) {
+				hold("an indented finding bullet under another finding")
+				return
+			}
+		}
+		if cur < 0 {
+			return
+		}
+		if securityWordsRe.MatchString(ln) {
+			out[cur].severity = severitySecurity
 		}
 		if m := remedyLineRe.FindStringSubmatch(ln); m != nil && out[cur].remedy == "" {
 			out[cur].remedy = strings.TrimSpace(m[1])
 		}
 	})
-	return out
+	if unread == "" && unclosedBlock(text) {
+		unread = "a code fence or comment left open, which hides every line after it"
+	}
+	return out, unread
+}
+
+// unclosedBlock reports whether text ends inside a fenced code block or an HTML
+// comment, which masks every finding bullet after its opening.
+func unclosedBlock(text string) bool {
+	lines := strings.Split(strings.TrimRight(text, " \t\r\n"), "\n")
+	mask := mdrecord.Read(lines, mdrecord.ListNested).Mask
+	last := len(lines) - 1
+	if last < 0 || mask[last]&(mdrecord.MaskFence|mdrecord.MaskComment) == 0 {
+		return false
+	}
+	t := strings.TrimSpace(lines[last])
+	return !strings.HasPrefix(t, "```") && !strings.HasPrefix(t, "~~~") && !strings.HasSuffix(t, "-->")
+}
+
+// unresolvedID is the first record id text cites that names no record file
+// under the worktree's .abcd/, "" when each names one.
+func unresolvedID(worktree, text string) string {
+	ids := recordIDRe.FindAllString(text, -1)
+	if len(ids) == 0 {
+		return ""
+	}
+	var names []string
+	_ = filepath.WalkDir(filepath.Join(worktree, ".abcd"), func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ".md") {
+			names = append(names, d.Name())
+		}
+		return nil
+	})
+	for _, id := range ids {
+		if !slices.ContainsFunc(names, func(n string) bool { return n == id+".md" || strings.HasPrefix(n, id+"-") }) {
+			return id
+		}
+	}
+	return ""
 }
 
 // leadBullet is leadLocation with the text after the location.
@@ -342,15 +482,30 @@ func (f *capFiling) match(content string, taken map[int]bool) int {
 	return -1
 }
 
+// captureAtCap is the ledger's capture the cap files through; a test stands in
+// for it to make the capture refuse or degrade.
+var captureAtCap = capture.Capture
+
+// capFiled is what fileAtCap did: how many records it filed, how many it found
+// a killed call had filed, and what the capture said of each record it altered
+// or could not redact (its redaction-degraded note), for the run's record.
+type capFiled struct {
+	filed, found int
+	notes        []string
+	// paths are the records this call wrote, which a refusal that will come
+	// again takes back out, so the hand-back leaves the worktree as it was.
+	paths []string
+}
+
 // fileAtCap files each finding of filing as an open issue in the lane's
 // worktree, through the ledger's capture, unless the worktree's open/ already
-// holds its record, as a call killed after the capture leaves it. It says how
-// many it filed and how many it found.
-func fileAtCap(st State, lane Lane, filing *capFiling) (filed, found int, err error) {
+// holds its record, as a call killed after the capture leaves it.
+func fileAtCap(st State, lane Lane, filing *capFiling) (capFiled, error) {
+	var done capFiled
 	open := filepath.Join(lane.Worktree, filepath.FromSlash(capture.LedgerRelPath), string(capture.StateOpen))
 	names, err := filepath.Glob(filepath.Join(open, "iss-*.md"))
 	if err != nil {
-		return 0, 0, err
+		return done, err
 	}
 	taken := map[int]bool{}
 	for _, name := range names {
@@ -364,21 +519,71 @@ func fileAtCap(st State, lane Lane, filing *capFiling) (filed, found int, err er
 		}
 		if i := filing.match(string(data), taken); i >= 0 {
 			taken[i] = true
-			found++
+			done.found++
 		}
 	}
 	for i, x := range filing.findings {
 		if taken[i] {
 			continue
 		}
-		if _, err := capture.Capture(capture.CaptureRequest{RepoRoot: lane.Worktree, Text: capRecordText(st, lane, filing, x),
+		res, err := captureAtCap(capture.CaptureRequest{RepoRoot: lane.Worktree, Text: capRecordText(st, lane, filing, x),
 			Severity: capture.Severity(x.severity), Category: "bug", Source: "impl-review",
-			FoundDuring: filing.foundDuring, FoundAt: x.foundAt(), Remedy: capRemedy(x)}); err != nil {
-			return filed, found, fmt.Errorf("filing the finding at %s: %w", x.foundAt(), err)
+			FoundDuring: filing.foundDuring, FoundAt: x.foundAt(), Remedy: capRemedy(x)})
+		if err != nil {
+			return done, fmt.Errorf("filing the finding at %s: %w", x.foundAt(), err)
 		}
-		filed++
+		// The capture names its record relative to the worktree.
+		p := filepath.FromSlash(res.Path)
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(lane.Worktree, p)
+		}
+		done.paths = append(done.paths, p)
+		if res.Degraded != "" {
+			done.notes = append(done.notes, fmt.Sprintf("the record filing the finding at %s was written with redaction degraded: %s", x.foundAt(), termsafe.Sanitize(res.Degraded)))
+		}
+		if res.Redacted > 0 {
+			done.notes = append(done.notes, fmt.Sprintf("the record filing the finding at %s had %d span(s) redacted", x.foundAt(), res.Redacted))
+		}
+		done.filed++
 	}
-	return filed, found, nil
+	return done, nil
+}
+
+// capRefusalFinal reports whether the capture's refusal is one a later call
+// meets again: the request itself refused (a found_at, a remedy, a field
+// value), or text the redactor cannot resolve or has no scanner for. Contention
+// for the ledger's lock, and a write that failed, may pass on a later call.
+func capRefusalFinal(err error) bool {
+	var field *capture.FieldValueError
+	return errors.As(err, &field) || errors.Is(err, capture.ErrRequestRefused) || errors.Is(err, capture.ErrRemedyRequired) ||
+		errors.Is(err, capture.ErrRedactionResidual) || errors.Is(err, capture.ErrScannerUnavailable)
+}
+
+// capHandBackOutcome is the outcome handing a lane back at its fix-round cap
+// from round r: the hand-back's own summary for the run's record, and why the
+// cap rule did not let the lane land, which names no finding's words.
+func capHandBackOutcome(st State, r ValidationRound, why string) Outcome {
+	hb := capLandingHandBack(st, r)
+	return Outcome{HandBack: hb, Note: handBackSummary(keyOf(st), *hb) + "; " + why}
+}
+
+// capLandingHandBack is the hand-back of a lane at its fix-round cap, at its
+// validate stage or at a landing that cannot file what the cap round left: the
+// round's verdicts, the returns of the validators that did not pass, and what
+// an audit among them left unmet or undecided.
+func capLandingHandBack(st State, r ValidationRound) *HandBack {
+	hb := &HandBack{Verdict: VerdictUnachievable, Round: r.Round, FixRounds: st.FixRoundCap(), Verdicts: verdictsLine(r)}
+	for _, v := range r.Validators {
+		if v.Verdict == "" || v.Pass {
+			continue
+		}
+		hb.Findings = append(hb.Findings, v.Return)
+		if v.Audit != nil {
+			hb.NotMet = append(hb.NotMet, v.Audit.NotMet...)
+			hb.Undecided = append(hb.Undecided, v.Audit.Inconclusive...)
+		}
+	}
+	return hb
 }
 
 // openAdds are the entries of git's raw list that add a record to the issue
@@ -520,6 +725,7 @@ func capFilingScope(lane Lane) string {
 		return ""
 	}
 	return fmt.Sprintf("This lane reached its landing at the run's cap of fix rounds: round %d at `%s` did not pass, and every finding it left was minor or nitpick, "+
-		"so this commit also files each of them as an open issue in `%s/%s/`. Judge each such record against the finding it files: its location, severity, statement and remedy.\n\n",
+		"so this commit also files each of them as an open issue in `%s/%s/`. Judge each such record against the finding it files: its location, severity, statement and remedy. "+
+		"A record that bears on security must not be public: say so as a FIX FIRST finding against it, naming only its file.\n\n",
 		r.Round, r.HeadSHA, capture.LedgerRelPath, capture.StateOpen)
 }
