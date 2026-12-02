@@ -80,6 +80,8 @@ func assertAwayBlock(t *testing.T, where, text string) {
 		"spends money",
 		// iss-2611260602175153: an intent's open question never stops the work.
 		"An intent's open planning question is never a reason to stop",
+		// iss-2612022221066637: a declined call never stops the owed work.
+		"A declined tool call declines only that call: the owed work goes on, with the next owed item.",
 		"Run `abcd mode back` only on the person's word in this session",
 	} {
 		if !strings.Contains(text, want) {

@@ -201,6 +201,12 @@ citing that decision, queues one only the person may answer with
 `abcd mode queue`, and takes the next ready item meanwhile rather than waiting
 for their return.
 
+**A declined tool call declines only that call.** While work is owed, a
+call the person or a hook declined is that call refused, never the work: go on
+with the next owed item. The away block says so, and so does the stop check's
+note each time it holds a turn's end for owed work, beside the next item it
+names.
+
 **The host's approval prompt never waits while away.** While the away mode
 holds, the plugin's `PermissionRequest` hook refuses the host's approval prompt
 for a shell command at once, in every session of the repository, the one the
