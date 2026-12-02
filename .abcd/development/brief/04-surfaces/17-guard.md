@@ -3,7 +3,9 @@
 A destructive shell command typed by accident costs a person hours: a force
 push that erases a colleague's commits, an `rm -rf` with an unlucky glob, a
 `git clean` over uncommitted work. `/abcd:guard` catches those before they run
-and says what to run instead. It writes nothing but the facts it keeps about a
+and says what to run instead. It writes nothing but the fetch of origin's
+default branch it makes to read `facilitator.mode` for a line holding a merge
+command, the facts it keeps about a
 sub-agent whose write it judges, the record of a branch an agent creates, the one-shot allow a person records in their home folder with
 the guard's allow verb and, where the badge
 shows and the mode store reads, the waiting-on mode an admitted older-form chip sets and the marker saying a question is open, written for abcd's question it admits and, while the mode names somebody, for abcd's question it refuses and for another tool's question (all below),

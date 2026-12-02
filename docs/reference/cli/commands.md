@@ -2701,7 +2701,7 @@ abcd guard approve --dir /work/example-repo --base 0123456789abcdef0123456789abc
 
 #### `abcd guard check`
 
-Judge one shell command against the hazard registry: Writes nothing; refuses a hazard with exit 1 and a command it cannot parse with exit 2.
+Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.
 
 **Usage:** `abcd guard check [flags]`
 
@@ -3626,10 +3626,15 @@ preflight a make whose goals name preflight, and a waiter an abcd running
 `implement load --wait`, each read from its arguments, never from a pattern over a
 command line, and the waiter's own process and ancestors are never one: a
 hand-written `pgrep -f "go test -race"` matched its own shell and never opened.
-It reads the machine every 15s, prints one line when it starts waiting and
-one when it first finds the machine free, and nothing more until it opens, and
-gives up after --timeout (6h0m0s by default), exiting 1 and naming what it
-was still waiting on. --json reports what it waited on and for how long.
+It reads the machine every 15s and, without --json, prints a waiting line
+when it starts waiting, at each look whose conditions holding the gate shut
+differ from its last line's, at the first look to find the gate shut after a
+settle line, when the holder of the command hold goes quiet, and every 10m0s
+while those conditions stay the same; a settle line when it first finds the
+machine free and at each free look after a waiting line; and a back-off line at
+each back-off. It gives up after --timeout (6h0m0s by default), exiting 1 and
+naming what it was still waiting on. --json reports what it waited on and for
+how long.
 
 With --race-gate in place of --wait it waits at the race gate, which `make
 preflight` runs before its race stage. It takes no command after `--`: it gates
@@ -5791,7 +5796,10 @@ Exit 0 with the listing or the trace, a listing whose forge answers were not
 read included (those rows are unattended and the forge note says how many);
 exit 1 when history, the tags or the repository cannot be read, but for the
 reads named below; exit 2 outside a git checkout, with no default branch,
-with no range, with both filters, or with a commit named that names none.
+with no range, with a --since that is not a tag at a commit or a real date,
+with both filters, with a commit named that names none, with more than one
+commit named, or with a commit named beside --since, --unattended or
+--reverted.
 A lookup of the default branch that failed is reported as no default branch,
 at exit 2, because the shared lookup gives one answer for both. Answers git
 gives without failing are taken as git's answer: a tag ref git's listing

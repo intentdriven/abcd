@@ -171,7 +171,7 @@ var sentences = map[string]string{
 	"abcd guard": "Judge a shell command against the hazard registry: " +
 		"Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb.",
 	"abcd guard check": "Judge one shell command against the hazard registry: " +
-		"Writes nothing; refuses a hazard with exit 1 and a command it cannot parse with exit 2.",
+		"Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
 	"abcd guard question": "Check a draft question as the hook will judge it: " +
 		"Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.",
 	"abcd guard approve": "Answer a headless agent's permission prompts over MCP: " +

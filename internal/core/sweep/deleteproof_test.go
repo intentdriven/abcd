@@ -2,6 +2,9 @@ package sweep
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 )
 
 // proofRepo is sweepRepo with an origin that holds main, fetched, so origin's
@@ -209,6 +213,83 @@ func TestDeleteProofJudgesAWorktreeRemoval(t *testing.T) {
 
 	proofRefused(t, prove(t, idle, wt(repo.Root())), "main working tree")
 	proofRefused(t, prove(t, idle, wt(t.TempDir())), "no worktree git lists")
+}
+
+// TestDeleteProofOfAWorktreeWritesNothingInTheLocalTier: proving a worktree
+// removal reads the reservations this checkout last fetched and writes
+// nothing (iss-2612020755476787). The proof judges the holds and when they
+// were fetched, never the generated files, which claim.View keeps in the
+// local tier once origin's default branch declares one and a live
+// reservation has a footprint; `guard check` and the guard hook prove a `git
+// worktree remove` line with this prover, so each wrote that file.
+func TestDeleteProofOfAWorktreeWritesNothingInTheLocalTier(t *testing.T) {
+	repo, origin := proofRepo(t)
+	repo.Write(".gitattributes", "*.gen linguist-generated\n")
+	repo.Write("a.gen", "a\n")
+	repo.Commit("declare a generated file")
+	publish(repo)
+	root := repo.Root()
+	tier := filepath.Join(root, filepath.FromSlash(localtier.RelDir))
+	if err := os.MkdirAll(tier, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	co := claim.Options{Now: at(now), Home: filepath.Dir(origin),
+		ForgeUser: func(string) (string, int64, error) { return "a-tester", 1, nil }}
+	if _, err := claim.Reserve(root, claim.Request{Record: "iss-2612010000000001", Footprint: []string{"a.txt"}}, co); err != nil {
+		t.Fatal(err)
+	}
+	done := filepath.Join(t.TempDir(), "done")
+	repo.Git("worktree", "add", "-q", "-b", "done", done, "main")
+	repo.Git("-C", done, "commit", "-q", "--allow-empty", "-m", "done")
+	repo.Git("merge", "-q", "--ff-only", "done")
+	publish(repo)
+
+	// claim.View keeps the set here, so the proof below is shown to keep
+	// none where one would be kept.
+	kept := filepath.Join(root, filepath.FromSlash(localtier.GeneratedSetRel))
+	if _, err := claim.View(root, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(kept); err != nil {
+		t.Fatalf("claim.View kept no generated set (%v), so this test proves nothing", err)
+	}
+	if err := os.Remove(kept); err != nil {
+		t.Fatal(err)
+	}
+	before := tierFiles(t, tier)
+
+	o := DeleteProofOptions{Probe: ProbeOptions{Processes: cwds(), Now: stale()}}
+	p := prove(t, o, guard.DeleteTarget{Kind: guard.DeleteWorktree, Dir: root, Path: done})
+	if strings.Contains(p.Failed, "never been fetched") {
+		t.Fatalf("the proof read no reservations (%s), so this test proves nothing", p.Failed)
+	}
+	if after := tierFiles(t, tier); !maps.Equal(before, after) {
+		t.Fatalf("proving the removal changed the local tier:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+// tierFiles is every file under dir, by its path there, with its size and
+// modification time.
+func tierFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		out[rel] = fmt.Sprintf("%d bytes at %d", info.Size(), info.ModTime().UnixNano())
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // TestDeleteProofKeepsABranchItsDefaultHolds pins ancestry alone as proof: a
