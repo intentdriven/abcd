@@ -26,6 +26,69 @@ func TestColumnsCountsWideRunesAsTwo(t *testing.T) {
 	}
 }
 
+// TestColumnsCountsAMarkAsNone pins the rule of dcn-2612021739058762: a
+// nonspacing or enclosing mark is drawn on the letter before it and takes no
+// column of its own, so a row padded by a count of one per mark comes up
+// short. A combining mark that the East Asian table calls ambiguous is a mark
+// first.
+func TestColumnsCountsAMarkAsNone(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+	}{
+		{"é", 1},                          // e and a combining acute
+		{"a" + strings.Repeat("́", 50), 1}, // one letter under fifty marks
+		{"1⃝", 1},                          // an enclosing circle
+		{"̀", 0},                           // ambiguous in the table, a mark first
+		{"❤️", 1},                          // a variation selector is a nonspacing mark
+		{"café au lait", 12},
+		{"日́", 2},
+	}
+	for _, c := range cases {
+		if got := Columns(c.in); got != c.want {
+			t.Errorf("Columns(%q) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}
+
+// TestFitAndBreakKeepAMarkWithItsLetter: a cut lands after a letter's marks,
+// never between the letter and them, since a mark takes no column.
+func TestFitAndBreakKeepAMarkWithItsLetter(t *testing.T) {
+	if got := Fit("café au lait", 5, "…"); got != "café…" {
+		t.Errorf("Fit = %q, want the accent kept on its e", got)
+	}
+	got := Break("ééé", 2)
+	if want := []string{"éé", "é"}; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("Break = %q, want %q", got, want)
+	}
+}
+
+// TestWideColumnsCountsAnAmbiguousRuneAsTwo pins the measure for a terminal
+// that draws East Asian ambiguous runes wide: such a rune takes two columns,
+// a mark still none, and every other rune what Columns gives it.
+func TestWideColumnsCountsAnAmbiguousRuneAsTwo(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+	}{
+		{"", 0},
+		{"abc", 3},
+		{"…", 2},
+		{"·", 2},
+		{"–", 2},
+		{"é", 2}, // U+00E9 is ambiguous
+		{"日本", 4},
+		{"é", 1},
+		{"̀", 0},
+		{"✓", 1}, // neutral
+	}
+	for _, c := range cases {
+		if got := WideColumns(c.in); got != c.want {
+			t.Errorf("WideColumns(%q) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}
+
 // TestGreedyFillsEachLine pins the greedy fill the row estimate counts with:
 // as many words as fit, a word wider than the limit alone on its line.
 func TestGreedyFillsEachLine(t *testing.T) {

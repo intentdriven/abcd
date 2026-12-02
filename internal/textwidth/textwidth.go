@@ -11,25 +11,53 @@ package textwidth
 
 import (
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/width"
 )
 
 // Columns counts the terminal columns plain text occupies: East Asian wide and
-// fullwidth runes take two, every other rune one. It measures plain text only;
-// an escape sequence is counted rune by rune, so callers measure text before
-// any styling is applied.
+// fullwidth runes take two, a nonspacing or enclosing mark none, since it is
+// drawn on the rune before it, and every other rune one, the East Asian
+// ambiguous ones among them, as the default of UAX 11 has it
+// (dcn-2612021739058762). It measures plain text only; an escape sequence is
+// counted rune by rune, so callers measure text before any styling is applied.
 func Columns(s string) int {
 	n := 0
 	for _, r := range s {
-		switch width.LookupRune(r).Kind() {
-		case width.EastAsianWide, width.EastAsianFullwidth:
-			n += 2
-		default:
-			n++
-		}
+		n += runeColumns(r, false)
 	}
 	return n
+}
+
+// WideColumns is Columns for a terminal set to draw East Asian ambiguous runes
+// two columns wide: such a rune counts two, a mark still none. It is the
+// measure for text a program did not write, where it cannot choose its runes
+// to be one column under either rule.
+func WideColumns(s string) int {
+	n := 0
+	for _, r := range s {
+		n += runeColumns(r, true)
+	}
+	return n
+}
+
+// runeColumns is the columns one rune takes; ambiguousWide counts an East
+// Asian ambiguous rune as two. A mark is tested first, because the table calls
+// most combining marks ambiguous.
+func runeColumns(r rune, ambiguousWide bool) int {
+	if unicode.In(r, unicode.Mn, unicode.Me) {
+		return 0
+	}
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianWide, width.EastAsianFullwidth:
+		return 2
+	case width.EastAsianAmbiguous:
+		if ambiguousWide {
+			return 2
+		}
+	}
+	return 1
 }
 
 // Wrap word-wraps s into lines of at most limit display columns and never
