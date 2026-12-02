@@ -63,13 +63,15 @@ it does not go silent while the workflow is red, and does not read like green wh
 nothing is known.
 
 **Asking.** A fetch that succeeded also asks the forge, through `gh api`
-(`GET /repos/{owner}/{repo}/actions/workflows/{file}/runs`, filtered to completed
-runs on `origin`'s default branch, 30 to a page, once for the `schedule` event and
-once for `workflow_dispatch`, read together newest by when each was created, never
-by when it last changed, which a re-run moves), within five seconds, and then,
-within five more, for the jobs of the newest of them
-(`GET /repos/{owner}/{repo}/actions/runs/{id}/jobs`, its latest attempt), for the
-runs of the one workflow the repository names as `status.scheduled_workflow`. A
+(`GET /repos/{owner}/{repo}/actions/workflows/{file}/runs`, on `origin`'s default
+branch with no status filter, 30 to a page, once for the `schedule` event and once
+for `workflow_dispatch`, read together newest by when each was created, never by
+when it last changed, which a re-run moves), within five seconds, and then, within
+five more, for the jobs of the newest run that completed and of older ones under
+two days old while none reached a macOS verdict, at most four
+(`GET /repos/{owner}/{repo}/actions/runs/{id}/jobs`, each its latest attempt), for
+the runs of the one workflow the repository names as `status.scheduled_workflow`;
+the Keeping paragraph below says why both. A
 dispatched run on the default branch is the same full run as the schedule's, and a
 release cut dispatches one because the forge can start a schedule hours late
 (iss-2612021227080192), so both count, and a dispatched red is named as
@@ -104,9 +106,17 @@ runner ever taking them (GitHub could not give one, or the run was cancelled
 first); a job skipped or neutral reached no verdict and is none of these. A
 refresh that read the same run as it last ended but not its jobs carries the
 counts kept for it forward. It keeps too the latest run whose macOS jobs refused
-and every run after it whose macOS jobs all passed (the oldest sixteen), so a red
-is not forgotten when a later run reaches no macOS verdict, and a green off
-`HEAD`'s line cannot bring back a red a green on it answered. A refresh carries
+and the runs after it whose macOS jobs all passed, the oldest three of them, so a
+red is not forgotten when a later run reaches no macOS verdict, and a green off
+`HEAD`'s line cannot bring back a red a green on it answered. Three is what the
+file holds with every field at the longest its check admits (a run's page at 256
+characters, a SHA-256 commit), since the file is read back only up to 4 KiB; the
+oldest are the ones kept because the default branch only grows, so a `HEAD` that
+holds a later green's commit holds every earlier one's too. A refresh whose reading
+would not read back, past that size or otherwise, keeps the reading it found and
+says so, rather than writing one that reads as none. When the jobs of an earlier
+run it went back for could not be read, the reading names that run, and `abcd
+status` and the cut say a red behind the latest run is not known. A refresh carries
 these forward from the reading it finds however it is dated, since one that ended
 while this one was asking is dated after the clock `abcd status` read before it
 asked; whether a reading is dated ahead is the cut's question. `launch` reads it

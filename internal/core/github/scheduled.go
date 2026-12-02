@@ -60,9 +60,16 @@ var headSHARe = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 // one's redirect.
 var runURLRe = regexp.MustCompile(`^https://` + regexp.QuoteMeta(Host) + `/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(/attempts/[0-9]+)?$`)
 
-// ValidRunURL reports whether s has the shape of a run's page on the forge: the
-// check an answer is held to when it arrives, and again when a kept copy is read.
-func ValidRunURL(s string) bool { return runURLRe.MatchString(s) }
+// MaxRunURL is the longest a run's page may be. GitHub's owner and repository
+// names are at most 39 and 100 characters, a run's number at most 19 digits and
+// an attempt's at most 10, so a real run's page is at most 212 characters; the
+// bound sizes what a kept reading of runs can grow to (claim's maxKeptGreens).
+const MaxRunURL = 256
+
+// ValidRunURL reports whether s has the shape of a run's page on the forge, at
+// most MaxRunURL long: the check an answer is held to when it arrives, and again
+// when a kept copy is read.
+func ValidRunURL(s string) bool { return len(s) <= MaxRunURL && runURLRe.MatchString(s) }
 
 // ScheduledRuns asks the forge for the latest runs a schedule or a person
 // (workflow_dispatch) started of the workflow whose file is named workflow, on

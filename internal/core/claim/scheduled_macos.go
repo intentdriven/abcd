@@ -203,12 +203,14 @@ func (r *keptMacOSRun) sameEnd(o *keptMacOSRun) bool {
 // own beside the runs' answer (scheduledPathSet.macos), which a release that
 // predates it never writes, so rewriting the answer cannot erase it: the
 // workflow and branch it is of, when the forge was asked, the newest run that
-// ended as then read, the latest run whose macOS jobs refused (Red), every run
+// ended as then read, the latest run whose macOS jobs refused (Red), the runs
 // after it whose macOS jobs all passed (Greens, the oldest maxKeptGreens of
 // them), and a run created after the newest that ended and still going when the
-// forge was asked (Running). Every green is kept, not the latest alone, since the
+// forge was asked (Running). The greens are kept, not the latest alone, since the
 // red falls when any of them is on HEAD's line, and a later green off it (a
 // commit the cut's checkout does not hold yet) must not bring the red back.
+// NotRead is the page of an earlier run whose jobs this ask went back for and
+// could not read (ReadRunJobs), so a red behind the latest run is not known.
 type keptMacOSReading struct {
 	Workflow  string          `json:"workflow"`
 	Branch    string          `json:"branch"`
@@ -217,17 +219,33 @@ type keptMacOSReading struct {
 	Red       *keptMacOSRun   `json:"red,omitempty"`
 	Greens    []*keptMacOSRun `json:"greens,omitempty"`
 	Running   *keptRunning    `json:"running,omitempty"`
+	NotRead   string          `json:"not_read,omitempty"`
 }
 
-// maxKeptGreens bounds the greens kept after a red: two days of nightly runs
-// and dispatches come nowhere near it. Past it the oldest are kept, as the ones
-// HEAD's line is likeliest to hold.
-const maxKeptGreens = 16
+// maxKeptGreens bounds the greens kept after a red so the reading always fits
+// the file its reader takes (maxScheduledAnswer, 4,096 bytes), whatever each
+// field holds. A kept run encodes to at most 612 bytes: a URL of 256
+// (github.MaxRunURL), a conclusion of 32 (the forge's shape), an event of 17, a
+// SHA-256 commit of 64, two times of 30 (to the nanosecond), five counts of
+// four digits (maxMacOSJobs), an unread class of 9, and 154 of keys and
+// punctuation. A run still going encodes to at most 439, the workflow (64,
+// maxWorkflowName), branch (64, defaultBranchRe) and time of the reading to 201
+// with their keys, and NotRead, a run's page, to 270 with its key. So Newest,
+// Red, Running, NotRead and the rest come to at most 2,173 bytes and each green
+// adds 613 with its comma: three come to 4,012, and a fourth would reach 4,625.
+// TestTheMacOSReadingAtItsCapFits encodes exactly that reading, and keepMacOS
+// still declines to write one its reader would refuse (decodeMacOSReading).
+// The oldest greens are the ones kept: the default branch only
+// grows, so a HEAD that holds a later green's commit holds every earlier one's
+// too, and when the oldest green after a red is off HEAD's line so is every one
+// after it. Three leave room for a re-run of one of them, which ends again.
+const maxKeptGreens = 3
 
 // place puts n, a run whose jobs were read, against the kept red and greens: a
 // red as late as the kept one or later replaces it, and the greens not after it
-// go; a green after the kept red joins them. With no red, no green is kept: a
-// green is kept only to answer one.
+// go; a green after the kept red joins them, and of those the oldest
+// maxKeptGreens stay. With no red, no green is kept: a green is kept only to
+// answer one.
 func (mr *keptMacOSReading) place(n *keptMacOSRun) {
 	switch {
 	case n.MacOS == nil:
@@ -237,11 +255,22 @@ func (mr *keptMacOSReading) place(n *keptMacOSRun) {
 		}
 		mr.Greens = slices.DeleteFunc(mr.Greens, func(g *keptMacOSRun) bool { return !g.later(mr.Red) })
 	case n.MacOS.passed():
-		if mr.Red == nil || !n.later(mr.Red) || len(mr.Greens) >= maxKeptGreens ||
-			slices.ContainsFunc(mr.Greens, func(g *keptMacOSRun) bool { return g.sameEnd(n) }) {
+		if mr.Red == nil || !n.later(mr.Red) || slices.ContainsFunc(mr.Greens, func(g *keptMacOSRun) bool { return g.sameEnd(n) }) {
 			return
 		}
 		mr.Greens = append(mr.Greens, n)
+		slices.SortStableFunc(mr.Greens, func(a, b *keptMacOSRun) int {
+			switch {
+			case b.later(a):
+				return -1
+			case a.later(b):
+				return 1
+			}
+			return 0
+		})
+		if len(mr.Greens) > maxKeptGreens {
+			mr.Greens = mr.Greens[:maxKeptGreens]
+		}
 	}
 }
 
@@ -307,10 +336,17 @@ func readMacOSReading(paths scheduledPathSet, workflow string, now time.Time) (*
 // before the forge answers, holds what this one must not drop. How old it is,
 // and whether it is dated ahead, is the reader's question at the cut.
 func loadMacOSReading(paths scheduledPathSet, workflow string) *keptMacOSReading {
-	data := paths.read(paths.macos)
+	return decodeMacOSReading(paths.read(paths.macos), workflow)
+}
+
+// decodeMacOSReading is data as a kept macOS reading for workflow, or nil when
+// a reader would refuse it: past maxScheduledAnswer, which the store's read
+// refuses, or anything loadMacOSReading names. keepMacOS holds what it would
+// write to the same test, so it never writes a reading that reads as none.
+func decodeMacOSReading(data []byte, workflow string) *keptMacOSReading {
 	var mr keptMacOSReading
-	if data == nil || json.Unmarshal(data, &mr) != nil || mr.Workflow != workflow || mr.CheckedAt.IsZero() || !defaultBranchRe.MatchString(mr.Branch) ||
-		len(mr.Greens) > maxKeptGreens {
+	if data == nil || len(data) > maxScheduledAnswer || json.Unmarshal(data, &mr) != nil || mr.Workflow != workflow || mr.CheckedAt.IsZero() ||
+		!defaultBranchRe.MatchString(mr.Branch) || len(mr.Greens) > maxKeptGreens || (mr.NotRead != "" && !github.ValidRunURL(mr.NotRead)) {
 		return nil
 	}
 	for _, r := range append([]*keptMacOSRun{mr.Newest, mr.Red}, mr.Greens...) {
@@ -428,8 +464,21 @@ func keepMacOS(paths scheduledPathSet, workflow, branch string, runs []Scheduled
 		mr.Newest = n
 		read = append(read, n)
 		for _, r := range runs[1:] {
-			if r.JobsRead {
+			switch {
+			case r.JobsRead:
 				read = append(read, &keptMacOSRun{keptRun: *keptRunOf(r), CreatedAt: r.CreatedAt.UTC(), MacOS: macOSJobs(r.Jobs)})
+			case r.JobsErr != nil && github.ValidRunURL(r.URL):
+				// The walk back stopped here, the jobs question's budget spent or
+				// refused: a red behind the latest run is not known, and is said so.
+				mr.NotRead = r.URL
+				if line == "" {
+					why := strings.Join(strings.Fields(redacted(r.JobsErr).text), " ")
+					if rs := []rune(why); len(rs) > maxScheduledReason {
+						why = string(rs[:maxScheduledReason]) + "..."
+					}
+					line = fmt.Sprintf("the jobs of an earlier %s run, read back to because the latest reached no macOS verdict, were not read, "+
+						"so whether the macOS suite failed behind it is not known: %s: %s", workflow, r.URL, why)
+				}
 			}
 		}
 	}
@@ -445,7 +494,15 @@ func keepMacOS(paths scheduledPathSet, workflow, branch string, runs []Scheduled
 		mr.Greens = nil
 	}
 	data, err := json.Marshal(mr)
-	if err == nil {
+	if err == nil && decodeMacOSReading(data, workflow) == nil {
+		// A reading its reader would refuse reads as none, and the next refresh
+		// would carry nothing from it: the one kept before stands instead.
+		if len(data) > maxScheduledAnswer {
+			err = fmt.Errorf("it would be %d bytes, past the %d a reading is read back from, so the reading kept before stands", len(data), maxScheduledAnswer)
+		} else {
+			err = fmt.Errorf("it would not read back, so the reading kept before stands")
+		}
+	} else if err == nil {
 		err = paths.keep(paths.macos, data)
 	}
 	if err != nil {
@@ -529,6 +586,10 @@ func judgeMacOS(ctx context.Context, root string, now time.Time, mr keptMacOSRea
 			r.Text += "; no run has passed on HEAD's line since, and the latest did not replace it: " + m.Text
 			m = r
 		}
+	}
+	if mr.NotRead != "" && !macOSRefuses(m.Kind) {
+		m.Text += "; the jobs of an earlier run, read back to because the latest reached no macOS verdict, were not read, " +
+			"so whether the macOS suite failed behind it is not known: " + mr.NotRead
 	}
 	if m.Kind == MacOSPassed && age > macOSAskFresh {
 		m.Kind = MacOSAskedLongAgo

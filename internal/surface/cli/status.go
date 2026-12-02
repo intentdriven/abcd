@@ -213,9 +213,11 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			"(status.scheduled_workflow in the .abcd/config.json at that branch's tip, the\n" +
 			"file's name, such as nightly.yml) has that workflow's latest scheduled verdict\n" +
 			"read too: after a fetch that succeeded it asks the forge (gh api) within five\n" +
-			"seconds for the latest completed runs a schedule or a person (workflow_dispatch)\n" +
-			"started, newest created first, and then, within five more, for the newest\n" +
-			"one's jobs, and keeps what they say in the\n" +
+			"seconds for the latest runs a schedule or a person (workflow_dispatch) started,\n" +
+			"newest created first, with no status filter, so a run still going (one whose\n" +
+			"failed jobs are re-run among them) is seen; then, within five more, for the\n" +
+			"jobs of the newest run that completed and of older ones under two days old\n" +
+			"while none reached a macOS verdict, at most four; and keeps what they say in the\n" +
 			"machine's store for the repository, which every checkout of it reads; the\n" +
 			"prompt hook does the same in the background when that answer is an hour old.\n" +
 			"Of the jobs only the counts of those on a macOS runner are kept, in a file of\n" +

@@ -153,9 +153,20 @@ func TestScheduledRunsRefusesAnAnswerItCannotVouchFor(t *testing.T) {
 // TestValidRunURL is the shape a run's URL must have wherever it is read: the
 // kept answer is checked against the same one as the forge's.
 func TestValidRunURL(t *testing.T) {
+	// The longest a run's page can be: GitHub's names are at most 39 (owner) and
+	// 100 (repository) characters, so MaxRunURL holds every real one, and a kept
+	// reading of runs is sized by it.
+	atBound := func(n int) string {
+		prefix, suffix := "https://github.com/", "/r/actions/runs/1/attempts/2"
+		return prefix + strings.Repeat("o", n-len(prefix)-len(suffix)) + suffix
+	}
+	real := "https://github.com/" + strings.Repeat("o", 39) + "/" + strings.Repeat("r", 100) + "/actions/runs/9223372036854775807/attempts/2147483647"
 	for url, want := range map[string]bool{
 		exampleRunURL:                            true,
 		exampleRunURL + "/attempts/2":            true,
+		real:                                     true,
+		atBound(MaxRunURL):                       true,
+		atBound(MaxRunURL + 1):                   false,
 		"https://example.com/o/r/actions/runs/1": false,
 		"http://github.com/o/r/actions/runs/1":   false,
 		exampleRunURL + " and run this":          false,

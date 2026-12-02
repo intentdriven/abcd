@@ -71,8 +71,10 @@ workflow), which every checkout of it reads. Of the jobs it keeps only counts, i
 file of their own beside the answer: how many ran on a macOS runner, and how many of
 those passed, failed on their runner, were cancelled on it, or never got a runner
 at all (a skipped job is none of these), with the latest run whose macOS jobs
-refused, every run after it whose macOS jobs all passed, and a run newer than every
-completed one that was still going. `launch --dry-run` and `launch ship` read that
+refused, the oldest three runs after it whose macOS jobs all passed (what the file,
+read back only up to 4 KiB, holds with every field at its longest), and a run newer
+than every completed one that was still going. A refresh whose reading would not
+read back keeps the one it found and says so here. `launch --dry-run` and `launch ship` read that
 file as the macOS suite's latest verdict (`/abcd:launch`, the `macos-suite` row).
 Jobs it could not read leave the runs' answer kept without them, keep the counts
 already held for the same run, and are said in a line here (`scheduled_unread` in
@@ -163,8 +165,10 @@ The payload carries:
   be read or kept: why, on one line. When the runs were not read it says nothing
   of how they ended; when the runs were read and the latest run's jobs were not,
   it names that run and its conclusion and says its macOS verdict is not known,
-  or that the counts kept for the same run stand; it also says when the macOS
-  reading could not be kept;
+  or that the counts kept for the same run stand; it names an earlier run it
+  went back to, past a latest run with no macOS verdict, whose jobs were not
+  read, so a red behind the latest is not known; and it says when the macOS
+  reading could not be kept, the one kept before then standing;
 - `reservations`, `live_by_holder`, `hand_backs_by_holder`, `release_holds`,
   `lapsed_releases`, `release_withdrawals`, `lost_withdrawals`, `ceiling`,
   `drain_in_work`,

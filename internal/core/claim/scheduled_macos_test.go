@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/github"
 )
 
 // The macOS suite's latest verdict as a release cut reads it
@@ -378,6 +381,186 @@ func TestARedStandsUntilAPassOnHeadsLine(t *testing.T) {
 	later := macRun(w, "success", laterURL, 10*time.Minute, other, "schedule", mac("success", true), mac("success", true))
 	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, later, on, off, lost, red), p.opts())
 	wantKind(t, "a green off HEAD's line after one on it", p.macReading(), MacOSNotOnHead, laterURL, "not HEAD or an ancestor of it")
+}
+
+// TestAKeptGreenSurvivesARefreshThatDoesNotReadItAgain: the walk back stops at
+// the first verdict, so a later refresh lists a green's run without reading its
+// jobs again; the green kept on HEAD's line still answers the red, under a
+// later green off that line and under a later run that lost its runner.
+func TestAKeptGreenSurvivesARefreshThatDoesNotReadItAgain(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	base := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "-b", "elsewhere")
+	p.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+	other := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "--detach", base)
+	red := macRun(w, "failure", exampleLastURL, 10*time.Hour, base, "schedule", mac("failure", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, red), p.opts())
+	on := macRun(w, "success", exampleNextURL, 6*time.Hour, base, "workflow_dispatch", mac("success", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, on), p.opts())
+	wantKind(t, "a green on HEAD after the red", p.macReading(), MacOSPassed, exampleNextURL)
+
+	unread := func(r ScheduledRun) ScheduledRun {
+		r.Jobs, r.JobsRead = nil, false
+		return r
+	}
+	off := macRun(w, "success", exampleRunURL, 2*time.Hour, other, "schedule", mac("success", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, off, unread(on), unread(red)), p.opts())
+	wantKind(t, "a green off HEAD's line, the one on it not read again", p.macReading(), MacOSNotOnHead, exampleRunURL)
+
+	lostURL := strings.Replace(exampleRunURL, "/101", "/104", 1)
+	lost := macRun(w, "failure", lostURL, time.Hour, base, "schedule", mac("cancelled", false), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, lost, unread(off), unread(on), unread(red)), p.opts())
+	wantKind(t, "a lost runner, the greens not read again", p.macReading(), MacOSRunnerLost, lostURL)
+}
+
+// TestAnEarlierRunWhoseJobsWereNotReadIsSaid: when the walk back past a latest
+// run with no macOS verdict could not read an earlier run's jobs (the jobs
+// question's budget spent), `abcd status` and the cut both say a red behind the
+// latest is not known, naming that run, rather than reading as a lost runner
+// alone.
+func TestAnEarlierRunWhoseJobsWereNotReadIsSaid(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	lost := macRun(w, "failure", exampleRunURL, time.Hour, head, "schedule", mac("cancelled", false), mac("success", true))
+	behind := ranAt(w, "failure", exampleLastURL, 20*time.Hour)
+	behind.CreatedAt, behind.Commit, behind.Event, behind.JobsErr = behind.CompletedAt.Add(-30*time.Minute), head, "schedule", context.DeadlineExceeded
+	why := RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, lost, behind), p.opts())
+	if !strings.Contains(why, "the jobs of an earlier "+exampleWorkflow+" run") || !strings.Contains(why, exampleLastURL) ||
+		!strings.Contains(why, "is not known") {
+		t.Errorf("the refresh says %q; want it to name the earlier run whose jobs were not read", why)
+	}
+	wantKind(t, "a lost runner over an unread run", p.macReading(), MacOSRunnerLost, exampleRunURL,
+		"the jobs of an earlier run", "were not read", exampleLastURL)
+}
+
+// TestAKeptRedOutlastsManyGreensOffHeadsLine: green after green off HEAD's line,
+// one a refresh, never grows the kept reading past what its reader takes, so
+// the red they did not answer still refuses after sixteen of them.
+func TestAKeptRedOutlastsManyGreensOffHeadsLine(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	base := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "-b", "elsewhere")
+	p.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+	other := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "--detach", base)
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleLastURL, 40*time.Hour, base, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	for i := range 16 {
+		url := "https://github.com/example-org/example-app/actions/runs/" + strconv.Itoa(200+i)
+		if why := RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "success", url, time.Duration(34-2*i)*time.Hour, other, "schedule",
+			mac("success", true), mac("success", true))), p.opts()); why != "" {
+			t.Fatalf("green %d: the refresh says %q", i, why)
+		}
+	}
+	wantKind(t, "a red after sixteen greens off HEAD's line", p.macReading(), MacOSFailed, exampleLastURL, "1 of 2 macOS jobs failed on its runner",
+		"not HEAD or an ancestor of it")
+	if data, err := os.ReadFile(macOSFile(t, p)); err != nil || len(data) > maxScheduledAnswer {
+		t.Errorf("the kept reading is %d bytes (%v); want at most %d", len(data), err, maxScheduledAnswer)
+	}
+}
+
+// TestAReadingThatWouldNotReadBackIsNotKept: a refresh whose reading its reader
+// would refuse (here one past the size a kept file may be, from a run whose URL
+// no forge answer could carry) keeps the reading it found, and says so, rather
+// than writing one that reads as none and losing the red it held.
+func TestAReadingThatWouldNotReadBackIsNotKept(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleLastURL, 3*time.Hour, head, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	huge := "https://github.com/" + strings.Repeat("o", 5000) + "/example-app/actions/runs/300"
+	why := RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "success", huge, time.Hour, head, "schedule",
+		mac("cancelled", false), mac("success", true))), p.opts())
+	if !strings.Contains(why, "could not be kept") || !strings.Contains(why, "the reading kept before stands") {
+		t.Errorf("the refresh says %q; want it to say the reading kept before stands", why)
+	}
+	wantKind(t, "the reading kept before", p.macReading(), MacOSFailed, exampleLastURL, "1 of 2 macOS jobs failed on its runner")
+}
+
+// TestTheMacOSReadingAtItsCapFits: a reading holding every run it may, each
+// field at the longest it can arrive (a run's URL at github.ValidRunURL's
+// bound, a conclusion at the forge's, a SHA-256 commit, times to the
+// nanosecond, counts of four digits, the longest workflow and branch names),
+// encodes within what its reader takes; one more green would not.
+func TestTheMacOSReadingAtItsCapFits(t *testing.T) {
+	at := time.Date(2026, 12, 2, 12, 34, 56, 123456789, time.UTC)
+	run := func() *keptMacOSRun {
+		return &keptMacOSRun{
+			keptRun: keptRun{Conclusion: strings.Repeat("c", 32), URL: strings.Repeat("u", github.MaxRunURL), CompletedAt: at,
+				Event: "workflow_dispatch", Commit: strings.Repeat("f", 64)},
+			CreatedAt: at, MacOS: &keptMacOS{Jobs: 1000, Passed: 1000, Failed: 1000, Cancelled: 1000, Lost: 1000}, Unread: failedOffForge,
+		}
+	}
+	mr := keptMacOSReading{Workflow: strings.Repeat("w", maxWorkflowName), Branch: strings.Repeat("b", 64), CheckedAt: at,
+		Newest: run(), Red: run(), Running: &keptRunning{URL: strings.Repeat("u", github.MaxRunURL), Event: "workflow_dispatch",
+			Commit: strings.Repeat("f", 64), CreatedAt: at, Status: "in_progress"}, NotRead: strings.Repeat("u", github.MaxRunURL)}
+	for range maxKeptGreens {
+		mr.Greens = append(mr.Greens, run())
+	}
+	data, err := json.Marshal(mr)
+	if err != nil || len(data) > maxScheduledAnswer {
+		t.Fatalf("a reading at its cap is %d bytes (%v); want at most %d", len(data), err, maxScheduledAnswer)
+	}
+	mr.Greens = append(mr.Greens, run())
+	if data, _ := json.Marshal(mr); len(data) <= maxScheduledAnswer {
+		t.Errorf("a reading one green past its cap is %d bytes, within %d: the cap is lower than it need be", len(data), maxScheduledAnswer)
+	}
+}
+
+// TestTheMacOSReadingAtItsCapReadsBack: a refresh offered more greens after a
+// red than a reading keeps, with URLs, commits, times and the workflow's name
+// at their longest and a newer run still going, keeps the oldest maxKeptGreens
+// of them in a reading its reader takes, so the cut still refuses on the red.
+func TestTheMacOSReadingAtItsCapReadsBack(t *testing.T) {
+	w := newWorld(t)
+	w.set(w.clock().Truncate(time.Second).Add(123456789))
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	workflow := strings.Repeat("w", maxWorkflowName-len(".yaml")) + ".yaml"
+	nameWorkflow(t, p, workflow)
+	long := func(id int) string {
+		prefix, suffix := "https://github.com/", "/r/actions/runs/"+strconv.Itoa(id)+"/attempts/1"
+		return prefix + strings.Repeat("o", github.MaxRunURL-len(prefix)-len(suffix)) + suffix
+	}
+	sha := func(c string) string { return strings.Repeat(c, 64) }
+	many := make([]RunJob, 1000)
+	for i := range many {
+		many[i] = mac("success", true)
+	}
+	listed := []ScheduledRun{going(w, long(900), 10*time.Minute, sha("e"), "workflow_dispatch", "in_progress")}
+	for i := range maxKeptGreens + 2 {
+		listed = append(listed, macRun(w, "success", long(800-i), time.Duration(1+i)*time.Hour, sha("d"), "workflow_dispatch", many...))
+	}
+	listed = append(listed, macRun(w, "failure", long(100), 30*time.Hour, sha("c"), "workflow_dispatch", mac("failure", true), mac("success", true)))
+	if why := RefreshScheduledRun(p.dir, answering(t, workflow, listed...), p.opts()); why != "" {
+		t.Fatalf("the refresh says %q", why)
+	}
+	paths, err := scheduledPaths(context.Background(), p.dir, workflow, p.opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(paths.home, filepath.FromSlash(paths.dir), paths.macos))
+	if err != nil || len(data) > maxScheduledAnswer {
+		t.Fatalf("the kept reading is %d bytes (%v); want at most %d", len(data), err, maxScheduledAnswer)
+	}
+	mr := loadMacOSReading(paths, workflow)
+	if mr == nil || mr.Red == nil || mr.Running == nil || len(mr.Greens) != maxKeptGreens {
+		t.Fatalf("the kept reading does not read back with its red, its run still going and %d greens:\n%s", maxKeptGreens, data)
+	}
+	for i, g := range mr.Greens {
+		if want := long(800 - (maxKeptGreens + 1) + i); g.URL != want {
+			t.Errorf("green %d is %s; want the oldest kept first, %s", i, g.URL, want)
+		}
+	}
+	wantKind(t, "the red at the cap", p.macReading(), MacOSFailed, long(100))
 }
 
 // TestARedBehindALaterRunWithNoVerdictIsRead: a machine that first asks after a
