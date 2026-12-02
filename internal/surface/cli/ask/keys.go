@@ -506,7 +506,8 @@ func modifiers(fields [][]int) (drivekeys.Mod, bool) {
 // shifted is the character Shift makes of an unshifted one on a US layout,
 // for a protocol key that does not report its shifted character itself.
 var shifted = map[rune]rune{
-	'`': '~', '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^',
+	0x60: '~', // the grave accent, by number: termsafe's audit holds its literal to code-span pairing
+	'1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^',
 	'7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{',
 	']': '}', '\\': '|', ';': ':', '\'': '"', ',': '<', '.': '>', '/': '?',
 }
