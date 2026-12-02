@@ -461,6 +461,13 @@ func landPrepare(c Context, lane *Lane) (Outcome, error) {
 	for _, r := range lane.Resolves {
 		does = append(does, "resolves "+r.Issue)
 	}
+	filing, err := capFilingOf(c, *lane)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if filing != nil {
+		does = append(does, "files "+filedPhrase(len(filing.findings))+" left below major at the fix-round cap as open issues")
+	}
 	if len(does) == 0 {
 		// The records commit is made on every lane, so the rule the lane was
 		// admitted under rides it into history (itd-2610301850454860).
@@ -539,8 +546,13 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		ld.Records, ld.RecordsDone, lane.HeadSHA = tip, true, tip
 		return Outcome{Stay: true, Note: "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch}, nil
 	}
+	// What the lane left at the fix-round cap, filed below as open issues.
+	filing, err := capFilingOf(c, *lane)
+	if err != nil {
+		return Outcome{}, err
+	}
 
-	if why, err := strayChanges(st, *lane); err != nil {
+	if why, err := strayChanges(st, *lane, filing); err != nil {
 		return Outcome{}, fmt.Errorf("reading the lane's worktree: %w", err)
 	} else if why != "" {
 		return Outcome{}, strayRefusal(*lane, why)
@@ -592,10 +604,10 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	}
 	assisted := []string{composedAssistedBy()}
 	composed := true
-	if ld.Closes || len(lane.Resolves) > 0 || ld.SpecSettled {
+	if ld.Closes || len(lane.Resolves) > 0 || ld.SpecSettled || filing != nil {
 		composed = false
 		var gap string
-		if assisted, gap = assistedByTrailers(lane.Receipts); gap != "" {
+		if assisted, gap = landingAssisted(*lane, filing); gap != "" {
 			return Outcome{}, modelGap(*lane, "the landing's records commit carries text the lane's implementer composed", gap)
 		}
 	}
@@ -721,6 +733,20 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			done = append(done, "resolved "+r.Issue+" with "+shortSHA(r.Commit))
 		}
 	}
+	if filing != nil {
+		// Each finding the round left at the cap becomes an open issue, through the
+		// ledger's capture, in the records this commit carries.
+		filed, found, err := fileAtCap(st, *lane, filing)
+		if err != nil {
+			return Outcome{}, refuse(string(StageLand), "", lane.ID, "`capture` refused a finding left at the fix-round cap in the lane's worktree: "+fsutil.RedactHome(err.Error()),
+				"settle what the capture store names in the lane's worktree and leave it uncommitted, then run `abcd implement step` again")
+		}
+		line := fmt.Sprintf("filed %s left below major at the fix-round cap (round %d at %s) as open issues", filedPhrase(filed+found), filing.round.Round, shortSHA(filing.round.HeadSHA))
+		if found > 0 {
+			line += fmt.Sprintf(", %d of them found filed already", found)
+		}
+		done = append(done, line)
+	}
 	trailers = append(trailers, resolutionTrailers(st, *lane)...)
 	if beforeLandingStage != nil {
 		beforeLandingStage(wt)
@@ -750,7 +776,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, fmt.Errorf("reading the landing's staged records: %w", err)
 	}
-	if why, err := judgeLandingDiff(wt, st, *lane, raw); err != nil {
+	if why, err := judgeLandingDiff(wt, st, *lane, raw, filing); err != nil {
 		return Outcome{}, err
 	} else if why != "" {
 		return Outcome{}, strayRefusal(*lane, why)
@@ -786,7 +812,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		// A mark is abcd's only when this landing writes it.
 		if !only || ld.MarkStep == 0 {
 			var gap string
-			if assisted, gap = assistedByTrailers(lane.Receipts); gap != "" {
+			if assisted, gap = landingAssisted(*lane, filing); gap != "" {
 				return Outcome{}, modelGap(*lane, "the landing's records commit carries text abcd did not compose", gap)
 			}
 			done = append(done, "carried what else was left in the lane's worktree")
@@ -849,7 +875,11 @@ func refuseNotTheRecords(c Context, lane Lane, tip, which string) error {
 	if err != nil {
 		return fmt.Errorf("reading what %s changes: %w", shortSHA(tip), err)
 	}
-	if why, err := judgeLandingDiff(c.RepoRoot, st, lane, raw); err != nil {
+	filing, err := capFilingOf(c, lane)
+	if err != nil {
+		return err
+	}
+	if why, err := judgeLandingDiff(c.RepoRoot, st, lane, raw, filing); err != nil {
 		return err
 	} else if why != "" {
 		return refuse(string(StageLand), "", lane.ID, shortSHA(tip)+", the commit "+which+" on the judged head "+shortSHA(lane.HeadSHA)+", holds "+why+", and "+strayRule,
@@ -858,7 +888,7 @@ func refuseNotTheRecords(c Context, lane Lane, tip, which string) error {
 	if err := refuseFoundCloseRecords(c, lane, tip, which, lane.Landing.Closes); err != nil {
 		return err
 	}
-	if lacks, err := foundCommitLacks(c, lane, tip, raw); err != nil {
+	if lacks, err := foundCommitLacks(c, lane, tip, raw, filing); err != nil {
 		return err
 	} else if lacks != "" {
 		return refuse(string(StageLand), "", lane.ID, shortSHA(tip)+", the commit "+which+" on the judged head "+shortSHA(lane.HeadSHA)+", lacks "+lacks+", so it is not the landing's records",
@@ -1484,7 +1514,7 @@ func stagedRawArgs(head string) []string {
 // strayChanges judges the lane's worktree as `git add` would stage it, on a copy of the
 // lane's index, so the lane's own index and its flags stay as they are and the person's
 // filters and ignore files read the tree. "" when nothing in it stops the landing.
-func strayChanges(st State, lane Lane) (string, error) {
+func strayChanges(st State, lane Lane, filing *capFiling) (string, error) {
 	wt := lane.Worktree
 	own, err := pickGit(wt, "rev-parse", "--git-path", "index")
 	if err != nil {
@@ -1517,7 +1547,7 @@ func strayChanges(st State, lane Lane) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return judgeLandingDiff(wt, st, lane, raw)
+	return judgeLandingDiff(wt, st, lane, raw, filing)
 }
 
 // parseRawDiff reads git's raw NUL-separated list of changes.
@@ -1551,15 +1581,15 @@ func parseRawDiff(raw string) ([]rawEntry, error) {
 // such resolution is returned as its pair of entries, the record leaving open/ and the
 // record standing in resolved/, for the caller to hold to what a resolve writes
 // (resolvedAsWritten).
-func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move, []rawEntry, [][2]rawEntry, string, error) {
+func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move, []rawEntry, [][2]rawEntry, []rawEntry, string, error) {
 	entries, err := parseRawDiff(raw)
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, nil, nil, "", err
 	}
 	from, to, left := map[string]string{}, map[string]string{}, map[string]string{}
 	resolvedFrom, resolvedTo := map[string]rawEntry{}, map[string]rawEntry{}
 	var resolutions [][2]rawEntry
-	var outside []rawEntry
+	var outside, adds []rawEntry
 	for _, e := range entries {
 		store, bucket, name, ok := storeRecord(e.path)
 		if !ok {
@@ -1581,8 +1611,12 @@ func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move
 				resolvedFrom[key] = e
 			case e.status == "A" && bucket == string(capture.StateResolved) && namesIssueRecord(named, name):
 				resolvedTo[key] = e
+			case e.status == "A" && bucket == string(capture.StateOpen):
+				// A record new to open/: one the landing files for a finding left at the
+				// fix-round cap, as the caller judges (filedAdds), unless it moved there.
+				adds = append(adds, e)
 			default:
-				return nil, nil, nil, e.path, nil
+				return nil, nil, nil, nil, e.path, nil
 			}
 			continue
 		}
@@ -1591,6 +1625,11 @@ func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move
 			from[key] = e.path
 		case "A":
 			to[key] = e.path
+		}
+	}
+	for _, e := range adds {
+		if _, _, name, _ := storeRecord(e.path); left[issueStore.rel+"/"+name] != "" {
+			return nil, nil, nil, nil, e.path, nil
 		}
 	}
 	// A resolution the lane's worktree made is one move: its record leaves open/ and
@@ -1608,7 +1647,7 @@ func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move
 		case !gone && !came:
 			continue
 		case !gone || !came:
-			return nil, nil, nil, e.path, nil
+			return nil, nil, nil, nil, e.path, nil
 		}
 		if _, seen := from[key]; !seen {
 			resolutions = append(resolutions, [2]rawEntry{was, reached})
@@ -1625,7 +1664,7 @@ func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move
 			had = left[store.rel+"/"+name]
 		}
 		if !recordModeHolds(e.newMode, had) {
-			return nil, nil, nil, e.path, nil
+			return nil, nil, nil, nil, e.path, nil
 		}
 	}
 	var moves []relink.Move
@@ -1634,7 +1673,7 @@ func landingDiff(st State, lane Lane, raw string, named []string) ([]relink.Move
 			moves = append(moves, relink.Move{From: was, To: reached})
 		}
 	}
-	return moves, outside, resolutions, "", nil
+	return moves, outside, resolutions, adds, "", nil
 }
 
 // resolveFields are the frontmatter keys a resolve sets (capture.Resolve): its note, the
@@ -1777,16 +1816,23 @@ type rawEntry struct {
 // head already holds. It says which path fails, "" when none does. Everything it needs is
 // in the list and the object store, so a call after a refusal or a kill reads the same
 // answer.
-func judgeLandingDiff(repo string, st State, lane Lane, raw string) (string, error) {
+func judgeLandingDiff(repo string, st State, lane Lane, raw string, filing *capFiling) (string, error) {
 	named, err := shippedIssues(repo, st, lane)
 	if err != nil {
 		return "", err
 	}
-	moves, outside, resolutions, odd, err := landingDiff(st, lane, raw, named)
+	moves, outside, resolutions, adds, odd, err := landingDiff(st, lane, raw, named)
 	if err != nil {
 		return "", err
 	}
 	if odd != "" {
+		return strconv.Quote(termsafe.Sanitize(odd)), nil
+	}
+	// A record new to open/ is the landing's only as the filing of a finding the lane
+	// left at the fix-round cap (capdefer.go).
+	if _, odd, err := filedAdds(repo, filing, adds); err != nil {
+		return "", err
+	} else if odd != "" {
 		return strconv.Quote(termsafe.Sanitize(odd)), nil
 	}
 	if len(outside) > 0 || len(resolutions) > 0 {
@@ -1829,7 +1875,7 @@ func judgeLandingDiff(repo string, st State, lane Lane, raw string) (string, err
 // intent's record and the trailers the landing writes. Such a commit is the landing's
 // records, and any other leaves its close and resolutions unrun. raw is git's list of what
 // it changes.
-func foundCommitLacks(c Context, lane Lane, tip, raw string) (string, error) {
+func foundCommitLacks(c Context, lane Lane, tip, raw string, filing *capFiling) (string, error) {
 	st, ld := c.State, lane.Landing
 	// Only a landing that moves no spec record may change no file: one with nothing to
 	// move, or one whose resolutions the branch already held, each checked below.
@@ -1907,20 +1953,23 @@ func foundCommitLacks(c Context, lane Lane, tip, raw string) (string, error) {
 			}
 		}
 	}
-	return foundTrailersLack(c, lane, tip, raw, delivers)
+	if lacks, err := filingLacks(c.RepoRoot, filing, raw); err != nil || lacks != "" {
+		return lacks, err
+	}
+	return foundTrailersLack(c, lane, tip, raw, delivers, filing)
 }
 
 // foundTrailersLack says which trailers a commit found on the judged head lacks, "" when
 // the ones it carries are the ones the landing writes: its delivery, each resolution and
 // its disclosure, which is abcd's only on a commit of the mark alone.
-func foundTrailersLack(c Context, lane Lane, tip, raw string, delivers bool) (string, error) {
+func foundTrailersLack(c Context, lane Lane, tip, raw string, delivers bool, filing *capFiling) (string, error) {
 	st, ld := c.State, lane.Landing
 	var want []string
 	if delivers {
 		want = append(want, "Delivers: "+st.Intent)
 	}
 	want = append(want, resolutionTrailers(st, lane)...)
-	composed := !ld.Closes && len(lane.Resolves) == 0 && !ld.SpecSettled
+	composed := !ld.Closes && len(lane.Resolves) == 0 && !ld.SpecSettled && filing == nil
 	if composed && raw != "" {
 		only, err := rawOnlyTheMark(c.RepoRoot, st.Spec, raw, shortSHA(lane.HeadSHA))
 		if err != nil {
@@ -1932,7 +1981,7 @@ func foundTrailersLack(c Context, lane Lane, tip, raw string, delivers bool) (st
 	if composed {
 		want = append(want, composedAssistedBy())
 	} else {
-		assisted, gap := assistedByTrailers(lane.Receipts)
+		assisted, gap := landingAssisted(lane, filing)
 		if gap != "" {
 			return "a model to disclose: " + gap, nil
 		}
@@ -2103,7 +2152,20 @@ func recordsParked(c Context, lane Lane) string {
 	if last.HeadSHA == lane.HeadSHA {
 		return ""
 	}
-	why, err := landing.RecordsCommitShape(c.RepoRoot, last.HeadSHA, lane.HeadSHA, last.ResolvesShown)
+	// The records the landing filed for the findings left at the fix-round cap are its
+	// own, as the resolutions the full round was shown are.
+	issues := last.ResolvesShown
+	filing, err := capFilingOf(c, lane)
+	if err == nil && filing != nil {
+		var filed []string
+		if filed, err = filedIDs(c.RepoRoot, filing, last.HeadSHA, lane.HeadSHA); err == nil {
+			issues = append(slices.Clone(issues), filed...)
+		}
+	}
+	if err != nil {
+		return termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+	}
+	why, err := landing.RecordsCommitShape(c.RepoRoot, last.HeadSHA, lane.HeadSHA, issues)
 	if err != nil {
 		return termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 	}
@@ -2614,9 +2676,16 @@ func prBodyParked(st State, lane Lane, assisted []string, parked bool) string {
 	p("- Branch `%s`, from %s to %s.\n", lane.Branch, shortSHA(lane.BaseSHA), shortSHA(lane.HeadSHA))
 	if n := len(lane.Validation); n > 0 {
 		r := lane.Validation[n-1]
-		if slices.ContainsFunc(r.Validators, func(v ValidatorRun) bool { return !v.Pass }) {
+		capped := lane.capRound()
+		if capped != nil {
+			p("- Validation round %d at %s did not pass (%s) after the run's fix rounds, and every finding it left is minor or nitpick, so the records commit files each as an open issue and the lane lands.\n",
+				capped.Round, shortSHA(capped.HeadSHA), verdictsLine(*capped))
+		}
+		switch {
+		case capped != nil && capped.Round == r.Round:
+		case slices.ContainsFunc(r.Validators, func(v ValidatorRun) bool { return !v.Pass }):
 			p("- Validation round %d at %s did not pass (%s), so the lane is parked at this pull request for a person.\n", r.Round, shortSHA(r.HeadSHA), verdictsLine(r))
-		} else {
+		default:
 			p("- Validation round %d at %s passed: %s.\n", r.Round, shortSHA(r.HeadSHA), verdictsLine(r))
 		}
 		for _, v := range r.Validators {
@@ -2671,7 +2740,11 @@ func landPullRequest(c Context, lane *Lane) (Outcome, error) {
 		} else if note != "" {
 			return Outcome{Stay: true, Note: note}, nil
 		}
-		assisted, gap := assistedByTrailers(lane.Receipts)
+		filing, err := capFilingOf(c, *lane)
+		if err != nil {
+			return Outcome{}, err
+		}
+		assisted, gap := landingAssisted(*lane, filing)
 		if gap != "" {
 			return Outcome{}, modelGap(*lane, "the pull request's body describes a change carrying text the lane's implementer composed", gap)
 		}

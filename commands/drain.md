@@ -1264,7 +1264,7 @@ it still holds is handed back. The drain routes each hand-back:
 | `user-visible` | `promoted`: an intent draft seeded from the issue (`capture promote`) | the draft, and the issue's `related_intents`; nothing else |
 | `trust-rule` | `decision-record`: flagged, with the lane's reason as `question` | `decision_needed:` on the open issue, holding the question; nothing else; no record is minted |
 | `design-finding`, `second-package` | `home`: flagged with the `home` the lane names | nothing |
-| (fix rounds exhausted) | `home`: flagged, the issue staying open | nothing |
+| (fix rounds exhausted with a security, major or critical finding left; a lane leaving only minor or nitpick findings lands, filing each as an open issue) | `home`: flagged, the issue staying open | nothing |
 | `stuck` (the lane kept refusing) | `home`: flagged, the issue staying open, naming the discard of the lane's run | nothing |
 | `closed` (its pull request closed unmerged) | `home`: flagged, the issue staying open, naming the discard of the lane's run | nothing |
 
