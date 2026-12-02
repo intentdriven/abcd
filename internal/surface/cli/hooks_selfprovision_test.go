@@ -493,6 +493,72 @@ func TestBinaryHooksRunAnOwnedPathBinary(t *testing.T) {
 			if strings.Contains(stderr, "ignoring the abcd found on PATH") {
 				t.Fatalf("%s refused the abcd its own path-entry vouches for; stderr: %s", h.event, stderr)
 			}
+			// The guard's exit 0 carries the line on stdout, since the host
+			// discards stderr there (TestGuardShimSaysWhenAnOwnedPathBinaryJudges);
+			// every other hook says it on stderr.
+			if h.event != "PreToolUse" && !strings.Contains(stderr, pathRungNotice+filepath.Join(pathDir, "abcd")) {
+				t.Fatalf("%s ran the PATH copy without saying so; stderr: %s", h.event, stderr)
+			}
+		})
+	}
+}
+
+// TestBinaryHooksShowAPathCopyUnderHomeWithATilde: the recorded copy usually
+// lives under the home (~/.local/bin), and the line naming it reaches the
+// session transcript, so the hooks show the home as ~ and never spell the
+// home folder, the account name with it, out in full.
+func TestBinaryHooksShowAPathCopyUnderHomeWithATilde(t *testing.T) {
+	for _, h := range binaryHooks {
+		t.Run(h.event, func(t *testing.T) {
+			root := hookRoot(t, failingBootstrap, false)
+			home := t.TempDir()
+			pathDir := filepath.Join(home, ".local", "bin")
+			if err := os.MkdirAll(pathDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			pathStub(t, pathDir)
+			writeHookPathEntry(t, home, filepath.Join(pathDir, "abcd"))
+			stdout, stderr, code := hookRunHome(t, h.event, root, pathDir, t.TempDir(), home)
+			if code != 0 {
+				t.Fatalf("%s exit = %d with an owned abcd on PATH; stderr: %s", h.event, code, stderr)
+			}
+			out := stderr
+			if h.event == "PreToolUse" {
+				out = stdout
+			}
+			if !strings.Contains(out, pathRungNotice+"~/.local/bin/abcd") {
+				t.Fatalf("%s did not show the PATH copy under ~; stdout %q stderr %q", h.event, stdout, stderr)
+			}
+			if strings.Contains(stdout+stderr, home) {
+				t.Fatalf("%s spelled the home folder out; stdout %q stderr %q", h.event, stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestBinaryHooksShowAnIgnoredPathCopyUnderHomeWithATilde is the same rule for
+// the line naming a copy the hooks would not run: an unrecorded abcd under the
+// home is named as ~/..., and the home folder is never spelled out.
+func TestBinaryHooksShowAnIgnoredPathCopyUnderHomeWithATilde(t *testing.T) {
+	for _, h := range binaryHooks {
+		t.Run(h.event, func(t *testing.T) {
+			root := hookRoot(t, failingBootstrap, false)
+			home := t.TempDir()
+			pathDir := filepath.Join(home, ".local", "bin")
+			if err := os.MkdirAll(pathDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			pathStub(t, pathDir)
+			stdout, stderr, _ := hookRunHome(t, h.event, root, pathDir, t.TempDir(), home)
+			if log := callLog(t, filepath.Join(root, "calls.log")); log != "" {
+				t.Fatalf("%s ran the unrecorded PATH copy: %q", h.event, log)
+			}
+			if !strings.Contains(stderr, "ignoring the abcd found on PATH at ~/.local/bin/abcd because") {
+				t.Fatalf("%s did not show the ignored copy under ~; stderr %q", h.event, stderr)
+			}
+			if strings.Contains(stdout+stderr, home) {
+				t.Fatalf("%s spelled the home folder out; stdout %q stderr %q", h.event, stdout, stderr)
+			}
 		})
 	}
 }

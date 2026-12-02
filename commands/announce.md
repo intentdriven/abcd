@@ -33,10 +33,13 @@ an older git fetches nothing, and the refusal names the status fetch and the
 git version.
 The commit changes no file (its tree is the empty tree); its trailers carry the
 kind, the item, you as sender (your holder id, never your GitHub login), this
-working copy, the time sent and the expiry, and nothing else. The push is a plain fast-forward with the
+working copy, the time sent, the expiry and abcd's own `Assisted-by:
+abcd:<version>` label, and nothing else. The push is a plain fast-forward with the
 repository's hooks running, never forced and never with `--no-verify`, and it
-touches no HEAD, index or working tree here. When git's identity does not name
-the sender (below), it also makes one read-only call to GitHub's user endpoint,
+touches no HEAD, index or working tree here. When git's identity is a person's
+whose `user.email` is no GitHub no-reply address and
+`reservation.github_username` is unset, or is not a person's at all (below), it
+also makes one read-only call to GitHub's user endpoint,
 through `gh`, to learn whose account the forge token `gh` resolves from this
 session's environment belongs to, as `/abcd:reserve` does. Announcements are
 public and permanent: a status branch is never deleted.

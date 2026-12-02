@@ -682,10 +682,11 @@ open blocks it, its category and severity are ones the rule takes, it carries a 
 person wrote), and no peer holding it. The brief is the issue's record with its remedy
 as the work and the repository's definition of done (a detector watched to fail before
 the fix and pass after); the validators run without the fidelity audit (an issue has no
-criteria); the implementer's receipt must name the issue in `resolves`, and the landing
-resolves it with the commit named there. A receipt carrying `handback` in its place
-ends the lane: its worktree and branch are discarded and the issue is handed back by
-kind. `abcd drain` starts these runs one at a time.
+criteria); the implementer's receipt must name the issue in `resolves` unless an earlier
+verified receipt of the lane did, and the landing resolves it with the commit named there.
+A receipt carrying `handback` in its place ends the lane: its worktree and branch are
+discarded and the issue is handed back by kind. `abcd drain` starts these runs one at a
+time.
 
 --auto-plan plans a draft intent with no person present, on the substitute for the
 product thinker's sign-off adr-2610310235000654 records. The draft must carry its criteria,
@@ -738,11 +739,14 @@ The candidates are the planned intents that pass every check `abcd build <itd-N>
 (READY, its spec saying nothing against being built, no open question, no unanswered claim
 section, not held, no unsettled blocker in its own or its spec's `blocked_by`, a step left
 to build, no peer holding it), less one this checkout already has
-a run in progress for. Each is scored from its record, three parts at equal weight, each 0
-to 100: criteria clarity (the share of its acceptance criteria in Given-When-Then form), a
-test path (its spec's `## Footprint` names tests) and the expected footprint (100 divided by
-the packages that section names). A part whose section is absent reads zero, and the
-reason says the spec carries no footprint. The readiest is taken; the oldest among equals,
+a run in progress for. In a checkout with a remote named origin, an intent whose spec's
+`## Footprint` names no packages is excluded too, at the check footprint, since its start
+would be refused at the reservation. Each is scored from its record, three parts at equal
+weight, each 0 to 100: criteria clarity (the share of its acceptance criteria in
+Given-When-Then form), a test path (its spec's `## Footprint` names tests) and the expected
+footprint (100 divided by the packages that section names). In a checkout without origin,
+a part whose section is absent reads zero, and the reason says the spec carries no
+footprint. The readiest is taken; the oldest among equals,
 and the reason then says the tie was broken by age.
 
 The pick starts the run `abcd build <itd-N>` would start for that intent, with the pick in
@@ -1876,7 +1880,10 @@ call finishing that call first. The bound is a time, not a limit on what the run
 The first limit a run meets leaves its evidence under the same logs. One drive
 holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or
 holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
-stop: the agent in a call finishes that call, the lane's reservation is released, the
+stop: the agent in a call finishes that call, the lane's reservation is released (or,
+where the stop cannot be applied, kept, and left to lapse unless a live driver renews
+it; where only some of the run's holds could be left, a renewal of the run keeps
+every one), the
 lane stays on its branch, and the last lines name the run, the lane and the command
 that resumes it. A second kills the running agent's process group and exits at once
 (exit 130), naming when the reservation lapses. Without --drive a drain is one move,
@@ -4057,9 +4064,18 @@ An implementer's receipt is read strictly (one JSON object, no field the brief d
 name, within its size cap, never through a symlink) and verifies only when every commit
 it names is on the lane's branch past its base, the definition of done's output exists
 in the lane's directory with a zero exit code, and the report exists there. A receipt
-that verifies moves the lane's head to its branch's tip. Its optional resolves list names
-each capture the lane fixed, with the commit that fixed it (one the receipt names), the
-note, the impact and the grounds; the landing resolves each.
+that verifies moves the lane's head to its branch's tip. Its resolves list names each
+capture the lane fixed, with the commit that fixed it (one the receipt names), the note,
+the impact and the grounds; the landing resolves each. On an intent run the list is
+optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) without
+members, the receipt is refused unless resolves names the lane's issue, or an earlier
+verified receipt of the lane did; a run with members names each issue it still holds once,
+in resolves or in handbacks, a sync round's receipt leaving out one an earlier receipt
+resolved. In a run without members, a receipt carrying handback (its
+kind, its reason and, for design-finding and second-package, its home) in place of
+resolves ends the lane: it needs the report and no definition of done, and the lane's
+worktree and branch are discarded; in a run with members a top-level handback is refused,
+and the lane ends when every issue it still holds is in handbacks.
 
 At the validate stage the receipt is the validator's return: a reviewer's is refused
 unless it has one Verdict section stating one verdict of its role (SHIP or FIX FIRST;
@@ -4236,9 +4252,13 @@ from origin and pushing the renewal there, and logs the renewal, its failure,
 or a reservation another person or copy now holds (reservation_lost), in the
 run record. It renews no issue run whose lane is parked at land, which the
 drain renews, nor one whose lane was handed back, whose hand-back released
-its reservation; it writes nothing else and creates nothing.
+its reservation, nor a run every hold of which a drive left to lapse, one no live
+driver works (a lane it set aside, or the kept hold of a run its stop could not be
+applied to), even when it is due; where only some of a run's holds were left, a
+renewal of the run keeps every one. It writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
-(drive: <line>), the line the drive's terminal and the board show, read from
+(drive: <line>), the line the drive's terminal and the board's facilitator view
+show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
 newer or holds a control code shows no line, and it says why on stderr.
@@ -4556,8 +4576,10 @@ This command lifts a stop, and each lift is recorded in ~/.abcd.noindex/stop-log
 A run reads the folder it started under whatever the setting says, and the platform's
 shared folder for the account it expects; a setting that has gone or changed during a run
 holds that run until it is put back. A stop this lift cannot reach is named.
-A run that let its claims go stays halted after the lift until a session runs
-`abcd implement resume --take <run-id>`, which reserves the work again first.
+A run that let its claims go stays halted after the lift until it is taken over, which
+reserves the work again first: a session runs `abcd implement resume --take <run-id>`,
+or, for an issue's run, the next start of `abcd drain --drive` takes it over itself
+where it may.
 
 It is the person's own act: the guard's rule refuses it to an agent, and it refuses a
 caller with no terminal or under a host session. Exit 2 on a refusal, with nothing changed: no terminal, a
@@ -4569,7 +4591,7 @@ No network request.
 **Flags:**
 
 ```
-      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take)
+      --lift[=true|false]   lift the stop; a halted run then waits for a take-over (abcd implement resume --take, or a drive's next start for an issue's run)
 ```
 
 **Example:**
@@ -6486,17 +6508,19 @@ agent went on or it was left waiting. --json carries them under `prompts`,
 absent when there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
-when it stops for a verdict other than a question, naming whom it is
+when it stops for a verdict or before it asks a question, naming whom it is
 addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at
 `.abcd/.work.local/mode`, so only a repository abcd manages — one that has
 the local-ephemeral tier — can hold it; elsewhere the set refuses and creates
 nothing. The next status-line refresh and the bare `abcd` board read the
 same file.
 
-A question needs no setting: when the guard admits abcd's question through
-the host's question tool, it sets the state from the question's chip
-(Product to product-thinker, Tech and Setup to facilitator) and marks the
-question open. The answer resets the state to `managed` and says so once on
+A question headed by its number (Q1, Q2/5) names no person, so set the state
+to the person it is for before asking it; when abcd's question comes through
+the host's question tool, the guard admits it under that state and marks the
+question open. A question in the older form, a role word first (Product Q2),
+still sets the state from its role (Product to product-thinker, Tech and
+Setup to facilitator). The answer resets the state to `managed` and says so once on
 stderr: the question tool's PostToolUse hook resets it when the answer comes
 back, and the prompt hook on the next human message where the host runs no
 PostToolUse. A state set by hand with no question open is left as it is.

@@ -303,8 +303,9 @@ scored from its record, three parts of 0 to 100 at equal weight (decision 7,
 the bundled default): criteria clarity (the share of its acceptance criteria
 with all three Given-When-Then clauses), a test path (its spec's `## Footprint`
 section names tests) and the expected footprint (100 divided by the packages
-that section names). A spec with no footprint scores zero on both and the
-reason says so; the planning verb mints every spec with the section empty. The
+that section names). In a checkout without `origin`, a spec with no footprint
+scores zero on both and the reason says so (with `origin` it is excluded at
+`footprint` before it is scored); the planning verb mints every spec with the section empty. The
 readiest is taken and the oldest among equals (decision 2); `intent.PickLess`
 is the order's one statement.
 
@@ -335,9 +336,10 @@ recent conjecture, so the person's entry stays the one it reports.
 One pick per invocation by default. A run count above one, and a run until no
 candidate is left, begin a series kept beside the run state, in
 `.abcd/.work.local/run/next.json`, that continues under the pace rule
-(criterion 5), one move per invocation. Refused by name are a negative count,
-both flags together, a count or pace other than the one a series began with,
-and a pick whose intent already has a run in progress. A lane handed back after
+(criterion 5), one move per invocation. Refused by name are a count below one
+(an explicit count of zero included, which names no run count), both flags
+together, a count or pace other than the one a series began with, and a pick
+whose intent already has a run in progress. A lane handed back after
 its fix rounds names the pick falsified in the run record (criterion 6), and the
 intent's grounds entry is left as written.
 
@@ -406,7 +408,11 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 31. Version 31
+under a run id it does not name. The state is schema version 32. Version 32
+let the merge queue's watch arm again a pull request the queue removed
+(itd-2611141610201875): a landing's `rearms`, `rearmed_removal`, and
+`armed_at`; a file of version 31 reads as a run that re-armed nothing, and one
+of version 31 or lower carrying any of them is refused. Version 31
 kept the digest of each validator's return as the loop read it when it recorded
 the verdict, and every return the landing reads again (the audit's verdict at
 the close, the reviewers' returns its review receipts record) is held to that
@@ -534,7 +540,7 @@ added the fix-round cap (ruling DR1): the pace's `fix_rounds` and a lane's
 `validation`). Each earlier version is the next one's strict subset, read as a
 run that predates the addition (a version-5 run runs on the bundled cap, a
 version-7 run is one the host ran every agent of) and
-written back at the current version, 31, by its next mutation; an earlier version carrying what
+written back at the current version, 32, by its next mutation; an earlier version carrying what
 only a later one writes is refused. Version 4
 renamed the lane's stage (BU1, iss-2609291313276243): a lane's and a record
 line's `step` became `stage`, so "step" names only the spec's steps (`spec_step`,
@@ -850,10 +856,11 @@ sides of the run: the model it asked for, the token counts, the cost and the
 fields it could not pin), which, with the `model_status` it sets, is all a runner-run review's record differs in from a host-run one's; the
 record's receipt or verdict line names the runner that ran it, with the model
 it asked for and the cost when the route carries them. A runner that is absent, refuses, fails, runs past
-its time, answers unparsably or writes a receipt the verifier refuses leaves the
-lane awaiting: the call records one fallback receipt (the role, the runner asked
-for, the reason and the route that runs it) in the state and the record, and
-hands the host the await as the host-driven step does, naming the fallback. A
+its time, answers unparsably or writes a receipt the verifier refuses pauses the
+lane: the call records one fallback receipt (the role, the runner asked
+for, the reason, and `none` as the route that ran it) in the state and the
+record, and the result names the role as `paused`, never as an await the host
+would start. A
 role left unset is the host's, and the call is the host-driven step byte for
 byte. A step that re-tells an await starts nothing. The claude runner runs in
 print mode with the bare flag, so the repository's hooks, plugins and
@@ -1009,12 +1016,17 @@ decoded strictly (one JSON object, no field the schema does not name), with
 every path it names held inside the lane's directory. Its fields are
 `schema_version`, `run_id`, `lane`, `branch`, `commits` (full object names),
 `definition_of_done` (`command`, `exit_code`, `output`), `report`, an
-optional `model`, the model the implementer's harness reported, and an optional
-`resolves`: each capture the lane fixed, with the `commit` that fixed it, the
-`note`, the `impact` and the `grounds` its resolution records. On an
-issue-keyed lane an optional `handback` (`kind`, `reason`, `home`) stands in
-for `resolves`: it ends the lane, discards its worktree and branch and hands the
-issue back by kind ([`35-drain.md`](35-drain.md)). It verifies
+optional `model`, the model the implementer's harness reported, and
+`resolves`, optional on an intent run: each capture the lane fixed, with the
+`commit` that fixed it, the `note`, the `impact` and the `grounds` its
+resolution records. On an issue-keyed lane of a run without members, `resolves`
+must name the lane's issue unless an earlier verified receipt of the lane did,
+and an optional `handback` (`kind`, `reason`, `home`) stands in for it: it ends
+the lane, discards its worktree and branch and hands the issue back by kind
+([`35-drain.md`](35-drain.md)). A run with members names each issue it still
+holds once, in `resolves` or in `handbacks` (a sync round's receipt may leave
+out one an earlier receipt resolved), and refuses a `handback`; its lane
+ends when every issue it still holds is in `handbacks`. It verifies
 only when every commit it names is on the lane's branch and not already on the
 default branch at the lane's base, the definition of done's output exists
 non-empty with exit code 0, the report exists non-empty, and each fixed capture
@@ -1274,12 +1286,13 @@ mode is `auto`, back at `validate`, and a sync.
    stripped and the body read again; one that survives is refused. A pull
    request a killed invocation opened is found by the forge's listing of the
    branch, never opened twice.
-5. It reads the merge rule from the ruleset mirror (`.abcd/work/rulesets/`) at
-   the lane's base, so the lane's own commits cannot change it (decision 3),
-   and asks the merge gate, the one decision `abcd land` asks too
+5. It asks the merge gate, the one decision `abcd land` asks too
    ([`38-land.md`](38-land.md)): the facilitator
    mode as the default branch's tip just fetched and
-   `~/.abcd.noindex/config.json` declare it, never the lane's checkout; the
+   `~/.abcd.noindex/config.json` declare it, and the merge rule of the ruleset
+   mirror (`.abcd/work/rulesets/`) at that same tip, never the lane's checkout,
+   so the lane's own commits cannot change either (decision 3) and the method
+   it arms by is the default branch's now; the
    pull request author's permission on the repository; the approvals of the
    pushed head; and in `auto` a review receipt naming it. An unverified author
    arms nothing; a contributor's pull request arms nothing until an approval
@@ -1371,7 +1384,8 @@ mode is `auto`, back at `validate`, and a sync.
    worktree, from the merge base the commits' stored parents give, with no
    replace ref, graft file or commit-graph in force, since the forge sees
    none of them), and the driver each carries at the pushed head ("GitHub reports a
-   conflict; locally these files carry merge drivers the forge ignores: …"), or
+   conflict; locally these files carry merge drivers the forge ignores, and
+   conflict without them: …"), or
    that no local merge reproduces it ("GitHub reports a conflict this checkout
    cannot reproduce", a stale verdict that pushing a merge of the default
    branch makes the forge compute again). It writes nothing, and the loop
@@ -1486,7 +1500,8 @@ approval given to a retry would let any command past every check by being sent
 twice. A lane started through the claude runner runs with the host's hooks off
 (`--bare`), so the hook never sees its prompts; the guard answers them as that
 runner's permission prompt answerer. In every other session the hook says nothing and the host's prompt
-shows as usual. A new run, and a pick as it starts one or begins a series,
+shows as usual, unless the person is away (the autonomous mode), when the
+prompt is refused the same way whatever runs. A new run, and a pick as it starts one or begins a series,
 says once on stderr that the prompts are refused while it runs; a
 resume says nothing.
 
@@ -1497,8 +1512,9 @@ that closes an elapsed window, and a complete run; `2` refused, naming the stage
 nothing written but, on an issue run, the refusal logged on its lane; `3`
 contention: a peer holds the intent, another copy its reservation, the run is
 paused, the run state is locked by another invocation, a landing waits for its
-pull request to merge, for the forge's verdict on a head already holding the
-default branch, or on a release being cut, or a lane waits on the shared outage
+pull request to merge, for the preflight receipt its push needs, for the
+forge's verdict on a head already holding the default branch, or on a release
+being cut, or a lane waits on the shared outage
 probe with nothing else to move. A refusal in the JSON form is its
 own document before the error envelope, with the stage (`refusal.stage`), the check, the reason and
 the remedy as fields.

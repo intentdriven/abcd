@@ -78,6 +78,32 @@ func TestEveryNextTemplateNamesARealCommand(t *testing.T) {
 	}
 }
 
+// TestNoNextStepNamesAParentThatOnlyPrintsHelp: a step is a call a caller
+// runs for what its when says, so it never names a sub-verb parent whose run
+// is helpRunE. Such a parent prints its sub-verbs and checks nothing:
+// `abcd ahoy remote apply` once offered bare `abcd ahoy remote` "to confirm no
+// setting differs any more", where the read that confirms it is
+// `abcd ahoy --remote`.
+func TestNoNextStepNamesAParentThatOnlyPrintsHelp(t *testing.T) {
+	root := NewRootCommand()
+	byPath := map[string]*cobra.Command{}
+	for _, c := range visibleCommands(root) {
+		byPath[c.CommandPath()] = c
+	}
+	help := reflect.ValueOf(helpRunE).Pointer()
+	for _, path := range surface.NextPathsForTest() {
+		n, _ := surface.NextFor(path)
+		for _, s := range n.Steps {
+			c := nextTemplateCommand(byPath, s.Command)
+			if c == nil || c.RunE == nil || reflect.ValueOf(c.RunE).Pointer() != help {
+				continue
+			}
+			t.Errorf("%s: step %q names `%s`, which only prints its sub-verbs, so it cannot do what its when says (%q)",
+				path, s.Command, c.CommandPath(), s.When)
+		}
+	}
+}
+
 // TestNoNextStepAnswersAConsentPromptAhead holds the steps to the worked
 // examples' rule (TestNoWorkedExampleAnswersAConsentPromptAhead), and more
 // tightly: an agent reads a step as a call it may run next, so a step that

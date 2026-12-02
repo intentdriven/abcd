@@ -670,6 +670,17 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	own := append([]segment(nil), segs...)
 	segs, signals := expandPayloads(segs, depth)
 	walkSegments(segs)
+	// A shape the host's own command checker cannot read is looked for in the
+	// line, its substitutions and its payloads, before any script file the
+	// line runs is read in: the host never reads that file, and writing the
+	// logic to one is the way past the refusal (hostunreadable.go). A shape
+	// refused on grounds of its own is looked for in the script as well.
+	var hostUnreadable []payloadSignal
+	if run == nil {
+		hostUnreadable = hostUnreadableSignals(segs)
+	} else {
+		hostUnreadable = ownGroundsShapeSignals(segs)
+	}
 	// A call of a function the line defines is read with the call's words
 	// in its arguments' place where the function is of the one shape read
 	// (functionCallReadings): the line, the call replaced by the command it
@@ -817,6 +828,9 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	if callsHeld {
 		signals = append(signals, functionArgumentsSignal())
 	}
+	// A shape the host cannot read is refused last of all, so every other
+	// refusal of the line keeps its own words; it is in Matches all the same.
+	signals = append(signals, hostUnreadable...)
 
 	// Tier 1: the registry match at command position. matchedSeg records WHICH
 	// segments fired, because Tier 2's gate is per segment — a line-wide gate would

@@ -24,13 +24,21 @@ import (
 // RelDir is the local tier, relative to a checkout's root.
 const RelDir = ".abcd/.work.local"
 
+// ReservationRel is the reservations' state in the local tier, relative to a
+// checkout's root: the directory the reservation code (internal/core/claim)
+// keeps its own files in, the copy key, the fetch stamp, the notes of the
+// pushes made for this copy and the generated-set cache among them. abcd
+// writes every file there and a person none, so the sweep's recent-write hint
+// reads none of them as a session's work.
+const ReservationRel = RelDir + "/reservation"
+
 // The generated-set cache the reservation views keep (internal/core/claim):
 // GeneratedSetRel is its path, relative to a checkout's root, and
 // GeneratedSetMagic is its first field, ended by a NUL as every field in it
 // is. The cache is abcd's own, re-derived by the next read, so the worktree
 // store's notes archive leaves out a file at that path that opens with them.
 const (
-	GeneratedSetRel   = RelDir + "/reservation/generated"
+	GeneratedSetRel   = ReservationRel + "/generated"
 	GeneratedSetMagic = "abcd generated set"
 )
 

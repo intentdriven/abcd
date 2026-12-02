@@ -1,7 +1,7 @@
 ---
 name: implement
 description: "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb."
-argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|receipt|widen|record|outage|heartbeat] …"
+argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat] …"
 block: agents
 user-invocable: false
 ---
@@ -23,8 +23,9 @@ is `/abcd:build`, and the implement loop it starts is driven from here (see
 The shared run lives in the machine-scoped run state, `~/.abcd.noindex/runs/<root-sha>/`,
 keyed on the repository's root commit, so sessions in different worktrees of
 one repository share one run and no repository file. The shared run never
-writes to the checkout; the implement loop writes only its state file, in the
-checkout's gitignored local tier.
+writes to the checkout; the implement loop keeps its run's files, its state
+file among them, in the checkout's gitignored local tier
+(`.abcd/.work.local/run/<run-id>/`).
 
 ## See where the run stands
 
@@ -56,7 +57,8 @@ other role is refused.
 A session states its own agent ceiling with `--ceiling`: the most agents it
 runs at once (for a second session, kept on top of the first session's, never
 instead of it). It is recorded and carried on the `session_open` line, and a
-resume cannot restate it. abcd does not run a session's agents: it counts the agents the
+resume keeps it, refusing a different ceiling (leave first to rejoin with
+it). abcd does not run a session's agents: it counts the agents the
 session's own `agent_start` and `agent_end` lines declare alive, since it
 joined, matched by their `agent` field. An `agent_start` past the ceiling is
 refused at exit 2 and the refusal logged (condition `agent_ceiling`); every
@@ -207,8 +209,9 @@ Relay any `unparsed` lines; they are counted nowhere.
 
 `/abcd:build` starts a run of the implement loop in this checkout's local tier,
 `.abcd/.work.local/run/<run-id>/state.json`, separate from the shared run state
-above. Three sub-verbs drive it, each reading the state first and writing it
-last, and a fourth reads its record at the end:
+above. Four sub-verbs drive it (`status`, `step`, `receipt` and `widen`), each
+reading the state first and writing it last, and a fifth, `record`, reads its
+record at the end:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
@@ -234,14 +237,22 @@ spec step and next stage, each agent a lane awaits, a held lane with the lane
 whose hand-back caused it, the head judged, the step it stopped before and the
 two flags that decide it, the pending spec steps, the run's fallbacks from a
 routed runner to the host (`fallbacks`, and in the text a count per runner and
-per role) and the run record. Before it renders, it renews the reservation of
+per role) and the run record. Above the runs, `--run` included, it prints the
+drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
+drive's terminal and the board's facilitator view show (the default board shows
+only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. With no state file it
+says nothing; a file that cannot be read, is newer or holds a control code shows
+no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or
 lapsed and still this copy's), fetching the reservations from origin and
 pushing the renewal there, and logs the renewal, its failure, or a reservation
 another person or copy now holds (`reservation_lost`), in the run record as a
 step logs it. It renews no issue run whose lane is parked at land, which the
 drain's move renews, nor one whose lane was handed back, whose hand-back
-released its reservation; it writes nothing else.
+released its reservation, nor a run every hold of which a drive left to lapse
+(a lane it set aside, or the kept hold of a run its stop could not be applied
+to), even when it is due; where only some of a run's holds were left, a renewal
+of the run keeps every one. It writes nothing else.
 
 A spec's **steps** and a lane's **stages** are two things: each spec step lands
 as one lane, and the loop takes the lane through its stages. `step` performs the
@@ -337,7 +348,10 @@ implement load --wait` or `--race-gate` waiter queued at the load gate (read
 from the process table every thirty seconds), so a role queued behind other
 preflights is not killed for the machine's wait, up to the bound again: a run
 lasts at most twice its bound, and a kill says how long it waited there. The claude runner runs in print
-mode with `--bare`, so the repository's hooks, plugins and configured servers do
+mode, with `--bare` when a session steps the run, and under `abcd drain --drive`
+on the drive's profile with that profile's own settings alone
+(`--setting-sources=user` and `--strict-mcp-config`, abcd's hooks there on), so
+in either case the repository's hooks, plugins and configured servers do
 not run, and, when the role's contract grants the shell, with the guard
 answering its permission prompts (`abcd guard approve`, see `commands/guard.md`):
 a shell command the guard reads whole and clears runs, from the working tree
@@ -553,7 +567,8 @@ then `validate` and `land`. An implementer's receipt is one strict JSON object:
 `schema_version`, `run_id`, `lane`, `branch`, `commits` (full object names),
 `definition_of_done` (`command`, `exit_code`, `output`), `report`, `model`
 (the model its harness runs, which the landing's `Assisted-by:` names; a
-receipt without one is refused), and an optional `resolves` list naming each capture the lane fixed
+receipt without one is refused), and a `resolves` list, optional on an intent run (an
+issue-keyed run's rule follows), naming each capture the lane fixed
 (`issue`, the `commit` of the receipt's that fixed it, `note`, `impact`,
 `grounds`), with `output` and `report` paths inside the lane's directory.
 `receipt` refuses it, naming every gap, unless each commit is on the lane's
@@ -571,17 +586,35 @@ without quoting it.
 An issue-keyed run (`build <iss-N>`, the run `/abcd:drain` starts for each
 eligible issue) has one lane. Its brief is the issue's record read at the lane's
 base, its remedy as the work, and the definition of done a detector watched to
-fail before the fix and pass after. Its receipt must name the issue in
-`resolves`, or `receipt` refuses naming it; its validators take no fidelity
-audit, and `land` resolves the issue and opens one pull request. A receipt may
-instead carry `handback` (`kind`: `user-visible`, `trust-rule`,
-`design-finding` or `second-package`; `reason`; and `home`, required for the
-last two) with no `resolves` and no definition of done: `receipt` then discards
-the lane's worktree and branch, ends the lane at `handed-back` before the
-validators, and the result's `hand_back` names the kind, the reason, the home
-and the `discarded` head. A lane branch another checkout has checked out is
+fail before the fix and pass after. In a run without members, its receipt must
+name the issue in `resolves`, unless an earlier verified receipt of the lane
+did, or `receipt` refuses naming it; a run with members (a bundle `/abcd:drain`
+opens) names each issue it still holds once, in `resolves` or in `handbacks`
+(a sync round's receipt may leave out one an earlier receipt resolved).
+Its validators take no fidelity audit, and `land` resolves the issue and opens
+one pull request. In a run without members, a receipt may instead carry
+`handback` (`kind`: `user-visible`, `trust-rule`, `design-finding` or
+`second-package`; `reason`; and `home`, required for the last two) with no
+`resolves` and no definition of done: `receipt` then discards the lane's
+worktree and branch, ends the lane at `handed-back` before the validators, and
+the result's `hand_back` names the kind, the reason, the home and the
+`discarded` head. In a run with members `receipt` refuses a `handback`, and
+ends the lane that way only when `handbacks` names every issue the run still
+holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing.
 `/abcd:drain` routes it by kind.
+
+A run the drain opens for a bundle is keyed by its lead and carries its members
+(the run state's `bundle`); it still has one lane, one branch and one pull
+request. Every receipt of such a run but a sync round's, which may leave out an
+issue an earlier receipt resolved, names each issue the run still holds once,
+in `resolves` or, handed back alone, in `handbacks` (each with `issue`, `kind`,
+`reason` and `home`, as a lane's `handback` carries them), and `receipt`
+refuses a lane-wide `handback` there. A receipt that hands back every issue the
+run still holds ends the lane as a `handback` does, its work discarded; one
+that hands back some hands each of those to a person and lands the others. A
+run without members takes no `handbacks`.
+
 `validate` hands the lane's head to fresh validators, side by side up to the
 ceiling, and writes a fix brief only once every validator of the round has
 returned; it records each verdict from the validator's own return; the fidelity audit passes only
@@ -1434,8 +1467,10 @@ closed or merged, or could not be read is named under `left` too, since a pull r
 crash left open drifts while nobody looks. Work it could not save is a
 refusal, exit 2: settle it and take again, never step over it. Exit 3 while a stop holds, while
 another driver's process is alive or a recorded driver cannot be judged, or when a peer has
-taken the work a stop released: back off. A run a person's stop halted waits for this take-over,
-also after the stop lifts: a new `abcd drain --drive` names it and passes over it. A take-over
+taken the work a stop released: back off. A run a person's stop halted stays halted after the
+stop lifts until it is taken over: by this take-over, or, for an issue's run, by the next start of
+`abcd drain --drive`, which takes it over itself where it may and reserves it again; while the
+stop stands, that start names the run and ends. A take-over
 from a plain terminal records as the run's driver the nearest process above it that is not a
 shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that
 one process for all of its panes and windows. An `abcd drain --drive` whose own nearest such
@@ -1443,19 +1478,24 @@ process is the recorded driver takes the run from it, with a line in the run's r
 only when the recorded driver names no session, no process on the way up from the drive holds a
 session marker, every session marker could be read, and only shells run beneath that process
 besides the drive, the processes the drive runs under and the ones it started. Otherwise it
-waits. Where another process runs beneath the recorded driver, a session marker could not be
-read, or the process table could not be read again under the run's lock, its wait says which,
-naming the process or the number of files, and it looks again later. In every other case it
-gives the plain reason that the run is driven by that process. A drive whose output is piped to
-another program, or a long-lived helper under the same terminal, is such another process and
-keeps the drive waiting while it runs. A drive started through a program that stays as its
-parent, such as one that keeps the machine awake or a recorder, is not under the terminal by
-this rule and waits. The rule cannot tell a terminal from a host that left no marker and has no
+does not take the run. Where another process runs beneath the recorded driver, a session marker
+could not be read, or the process table could not be read, it says which, naming the process or
+the number of files, with the act that frees the run; in every other case it gives the plain
+reason that the run is driven by that process. A lane it has in hand waits on that driver and
+looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while
+the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let
+go that no drain lists, is judged by the same rule at the drive's start or as its lane comes to
+hand, and one it may not take is named, with the act worded for a drive's next start, and
+passed over; a later start judges it again. A drive whose output is piped to another program,
+or a long-lived helper under the same terminal, is such another process and keeps the run from
+the drive while it runs. A drive started through a program that stays as its parent, such as
+one that keeps the machine awake or a recorder, is not under the terminal by this rule and does
+not take the run. The rule cannot tell a terminal from a host that left no marker and has no
 other process beneath it: an agent a host runs inside its own process is not in the process
 table. Nor does it see a step whose shell ended after it claimed, which the process table no
 longer shows beneath the terminal.
 A run halted by the first interrupt to a drive's own terminal is the one a later drive takes up,
-unless its lane is parked on its pull request, which waits for this take-over.
+its lane parked on its pull request included.
 
 **One driver steps a run.** `implement step` records the session it runs under in
 the run's `control.json` beside its state, and refuses at exit 3 while another
@@ -1773,11 +1813,13 @@ it releases nothing, since releasing is a push: it names each reservation it
 leaves and when its lease lapses, unless a step or `abcd drain` run in this
 copy, an `abcd implement status` call in this copy for a lane short of its pull
 request, or a load-gate waiter in this copy, renews it for a lane's run still in
-progress, a drive's start or a step that takes the run up alone for a lane whose
-hold a drive left to lapse, and a load-gate waiter alone for the hold a judgement
+progress, a drive's start or a step that takes the run up alone for a lane every
+hold of which a drive left to lapse (where only some were left, a renewal of the
+run keeps every one), and a load-gate waiter alone for the hold a judgement
 took; once the setting is as it should be you release one
 with `abcd reserve <id> --release`, or start the drive again, which takes the
-run up. What changes
+run up where a drain lists it; a run no drain lists is stepped on with
+`abcd implement step --run <run-id>`, as the drive's line says. What changes
 between a comparison and git's own run of the command is not seen.
 
 One comparison is about a dozen reads of git (in each of the three
@@ -1981,7 +2023,7 @@ real directory (a symlink in its place, say) is named changed.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --site preflight|eval-harness [--json]
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--timeout <duration>] [--json] [-- <command>...]
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--timeout <duration>] [--json] [-- <command>...]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --race-gate [--timeout <duration>] [--json]
 ```
 
@@ -2475,9 +2517,11 @@ at a gate, is marked quiet in its place, whatever hold it is under (`pid 777
 for 40m0s, quiet: 0% of a core over the last 10m0s`), and `--json` sets
 `"quiet": true` on it. A preflight is named once, whether its make runs the
 holding waiter (`make preflight`) or the waiter runs its make (`--wait -- make
-preflight`). The line is said again every ten
-minutes while the gate stays shut, so the figure reaches it
-(iss-2610241457170255). Two limits remain. A child that starts and exits
+preflight`). A waiting line is said again at each look that finds the gate
+shut for other reasons than the last line named, at a re-check that finds it
+shut after the machine looked free, and every ten minutes while the reasons
+stay the same, so the figure reaches it (iss-2610241457170255,
+iss-2610230426248185). Two limits remain. A child that starts and exits
 between two looks is never seen, so a tree of short git children can read
 lower than it used; such a tree counts as working, so neither the quiet notice
 nor the quiet mark calls it quiet.

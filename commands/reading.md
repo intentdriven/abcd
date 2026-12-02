@@ -274,11 +274,12 @@ detect it after the fact.
   --reading-json ./reading-output.json --json
 ```
 
-`--reading-json` names the JSON the reading returned. It is the only operand
-that names the output: the output states its own run, position and regime, and
-there is no flag that could set one. A missing operand, a positional argument,
-and every refusal below exit 2. The one other flag, `--route`, routes the agent
-the output came from and sets nothing the output carries.
+`--reading-json` names the JSON the reading returned. The one other way to name
+the output is `--dispatch <run_id>` (below), and the two are exclusive: the
+output states its own run, position and regime, and there is no flag that could
+set one. A missing operand, a positional argument, and every refusal below exit
+2. `--dry-run` (below) practises the ingest, and `--route` routes the agent the
+output came from and sets nothing the output carries.
 
 **Practise before it counts.** Add `--dry-run` to judge the output as the
 ingest does, short of the ledger writer's own matching, redaction and refusals,
@@ -374,7 +375,10 @@ at one.
 
 An **item-level** violation refuses that item and lands the rest: an empty or
 absent `pattern` at any position, a field the position's body does not declare,
-or a reserved name carried as one of the item's own keys. At the **comparative**
+a declared body field that is empty or absent, a `claim_type` other than
+`criterion`, `causal` or `context`, a value that is not text, a reserved name
+carried as one of the item's own keys, or an item whose record would pass the
+read limit every reader of the family applies. At the **comparative**
 position two more, both checked against the run's own manifest rather than
 against the payload's account of itself: a `candidate_id` naming an item the
 recorded widening run does not hold (`unknown-candidate`), and a `criterion` the
@@ -405,8 +409,8 @@ record against.
 **An item citing a record id that names no record refuses the whole run, and
 writes nothing.** Wherever the repository's record-lint gates prose citations in
 the reading-record store, an item whose pattern or body field cites an `adr`,
-`itd`, `iss` or `spc` id that names no record refuses the ingest, naming the
-item, the field and the id — before the orphan sweep and before anything is
+`itd`, `iss`, `spc` or `dcn` id that names no record refuses the ingest, naming
+the item, the field and the id — before the orphan sweep and before anything is
 staged. No refusal record is written, because one would give the run an outcome
 and turn away the same run re-worded: the run stays parked, so re-word the prose
 to describe the record rather than cite an id that does not exist, and ingest it

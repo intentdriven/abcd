@@ -57,6 +57,38 @@ func TestNumberAssignsStillReadsEveryTarget(t *testing.T) {
 	}
 }
 
+// TestAssignmentsInTextAreReadPastABackslashNewline: the names a line's text
+// assigns are read as bash reads the text, without the backslash-newlines it
+// drops: `$\⏎{PM:=git}` assigns PM as `${PM:=git}` does, `(( n\⏎um=1 ))`
+// assigns num, and `$\⏎x = 1` in an arithmetic expression assigns whatever
+// name x holds.
+func TestAssignmentsInTextAreReadPastABackslashNewline(t *testing.T) {
+	for _, c := range []struct {
+		line             string
+		assigns, numbers []string
+	}{
+		{line: ": $\\\n{PM:=git}", assigns: []string{"PM"}},
+		{line: ": \"$\\\n{PM=git}\"", assigns: []string{"PM"}},
+		{line: "(( n\\\num=1 ))", numbers: []string{"num"}},
+		{line: ": $(( $\\\nx = 1 ))", numbers: []string{anyNameAssigned}},
+		{line: ": ${PM:=git}", assigns: []string{"PM"}},
+		{line: "echo '$\\\n{PM'", assigns: nil},
+	} {
+		segs, err := tokenize(c.line)
+		if err != nil {
+			t.Fatalf("tokenize(%q): %v", c.line, err)
+		}
+		var assigns, numbers []string
+		for _, s := range segs {
+			assigns = append(assigns, s.assignsInText...)
+			numbers = append(numbers, s.numbersInText...)
+		}
+		if !slices.Equal(assigns, c.assigns) || !slices.Equal(numbers, c.numbers) {
+			t.Errorf("%q: assigns %v and numbers %v, want %v and %v", c.line, assigns, numbers, c.assigns, c.numbers)
+		}
+	}
+}
+
 // BenchmarkNumberAssignsOnOpenParensInQuotes reads 64 KiB of `(` inside
 // quotes.
 func BenchmarkNumberAssignsOnOpenParensInQuotes(b *testing.B) {

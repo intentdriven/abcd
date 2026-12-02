@@ -2649,7 +2649,9 @@ func assignsIFS(segs []segment) bool {
 				if appends || subscript || !blankIFS(s, i, tok[eq+1:], saved) {
 					return true
 				}
-			} else if strings.Contains(tok, "IFS") && (naming || strings.Contains(tok, "IFS=") || strings.Contains(tok, "IFS+=")) {
+			} else if t := lineJoined(tok); strings.Contains(t, "IFS") && (naming || strings.Contains(t, "IFS=") || strings.Contains(t, "IFS+=")) {
+				// A word's text is read as bash reads it when the word is
+				// read again (`eval 'I\⏎FS=1'` assigns IFS).
 				return true
 			}
 			// A redirection's word names a file, not a variable.

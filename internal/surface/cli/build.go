@@ -222,10 +222,11 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"person wrote), and no peer holding it. The brief is the issue's record with its remedy\n" +
 			"as the work and the repository's definition of done (a detector watched to fail before\n" +
 			"the fix and pass after); the validators run without the fidelity audit (an issue has no\n" +
-			"criteria); the implementer's receipt must name the issue in `resolves`, and the landing\n" +
-			"resolves it with the commit named there. A receipt carrying `handback` in its place\n" +
-			"ends the lane: its worktree and branch are discarded and the issue is handed back by\n" +
-			"kind. `abcd drain` starts these runs one at a time.\n\n" +
+			"criteria); the implementer's receipt must name the issue in `resolves` unless an earlier\n" +
+			"verified receipt of the lane did, and the landing resolves it with the commit named there.\n" +
+			"A receipt carrying `handback` in its place ends the lane: its worktree and branch are\n" +
+			"discarded and the issue is handed back by kind. `abcd drain` starts these runs one at a\n" +
+			"time.\n\n" +
 			"--auto-plan plans a draft intent with no person present, on the substitute for the\n" +
 			"product thinker's sign-off adr-2610310235000654 records. The draft must carry its criteria,\n" +
 			"ask no open question, answer its claim sections (a scope condition not yet stamped passes),\n" +
@@ -362,11 +363,14 @@ func newBuildNextCommand(asJSON *bool) *cobra.Command {
 			"(READY, its spec saying nothing against being built, no open question, no unanswered claim\n" +
 			"section, not held, no unsettled blocker in its own or its spec's `blocked_by`, a step left\n" +
 			"to build, no peer holding it), less one this checkout already has\n" +
-			"a run in progress for. Each is scored from its record, three parts at equal weight, each 0\n" +
-			"to 100: criteria clarity (the share of its acceptance criteria in Given-When-Then form), a\n" +
-			"test path (its spec's `## Footprint` names tests) and the expected footprint (100 divided by\n" +
-			"the packages that section names). A part whose section is absent reads zero, and the\n" +
-			"reason says the spec carries no footprint. The readiest is taken; the oldest among equals,\n" +
+			"a run in progress for. In a checkout with a remote named origin, an intent whose spec's\n" +
+			"`## Footprint` names no packages is excluded too, at the check footprint, since its start\n" +
+			"would be refused at the reservation. Each is scored from its record, three parts at equal\n" +
+			"weight, each 0 to 100: criteria clarity (the share of its acceptance criteria in\n" +
+			"Given-When-Then form), a test path (its spec's `## Footprint` names tests) and the expected\n" +
+			"footprint (100 divided by the packages that section names). In a checkout without origin,\n" +
+			"a part whose section is absent reads zero, and the reason says the spec carries no\n" +
+			"footprint. The readiest is taken; the oldest among equals,\n" +
 			"and the reason then says the tie was broken by age.\n\n" +
 			"The pick starts the run `abcd build <itd-N>` would start for that intent, with the pick in\n" +
 			"the run's state. The reason is one `pursued:` grounds entry opening `picked by run <run-id>\n" +
@@ -768,7 +772,7 @@ type implementStatusRuns struct {
 	// could not: the read-only status renders the runs regardless.
 	OutageError string `json:"outage_error,omitempty"`
 	// Drive is the drive's state in this checkout as stored and judged, with the
-	// line the drive's terminal and the board show (spc-2611141617199772 step 5);
+	// line the drive's terminal and the board's facilitator view show (spc-2611141617199772 step 5);
 	// omitted where there is no line to show, which is said on stderr.
 	Drive *driveShown `json:"drive,omitempty"`
 }
@@ -830,9 +834,13 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"or a reservation another person or copy now holds (reservation_lost), in the\n" +
 			"run record. It renews no issue run whose lane is parked at land, which the\n" +
 			"drain renews, nor one whose lane was handed back, whose hand-back released\n" +
-			"its reservation; it writes nothing else and creates nothing.\n" +
+			"its reservation, nor a run every hold of which a drive left to lapse, one no live\n" +
+			"driver works (a lane it set aside, or the kept hold of a run its stop could not be\n" +
+			"applied to), even when it is due; where only some of a run's holds were left, a\n" +
+			"renewal of the run keeps every one. It writes nothing else and creates nothing.\n" +
 			"Above the runs, --run included, it prints the drive's state as one line\n" +
-			"(drive: <line>), the line the drive's terminal and the board show, read from\n" +
+			"(drive: <line>), the line the drive's terminal and the board's facilitator view\n" +
+			"show (the default board shows only its state and until), read from\n" +
 			"the state a drive stores in this checkout: a drive whose process is gone reads\n" +
 			"stopped. With no state file it says nothing; a file that cannot be read, is\n" +
 			"newer or holds a control code shows no line, and it says why on stderr.\n" +
@@ -1545,9 +1553,18 @@ func newImplementReceiptCommand(asJSON *bool) *cobra.Command {
 			"name, within its size cap, never through a symlink) and verifies only when every commit\n" +
 			"it names is on the lane's branch past its base, the definition of done's output exists\n" +
 			"in the lane's directory with a zero exit code, and the report exists there. A receipt\n" +
-			"that verifies moves the lane's head to its branch's tip. Its optional resolves list names\n" +
-			"each capture the lane fixed, with the commit that fixed it (one the receipt names), the\n" +
-			"note, the impact and the grounds; the landing resolves each.\n\n" +
+			"that verifies moves the lane's head to its branch's tip. Its resolves list names each\n" +
+			"capture the lane fixed, with the commit that fixed it (one the receipt names), the note,\n" +
+			"the impact and the grounds; the landing resolves each. On an intent run the list is\n" +
+			"optional. On an issue run (`abcd build <iss-N>`, or a lane of `abcd drain`) without\n" +
+			"members, the receipt is refused unless resolves names the lane's issue, or an earlier\n" +
+			"verified receipt of the lane did; a run with members names each issue it still holds once,\n" +
+			"in resolves or in handbacks, a sync round's receipt leaving out one an earlier receipt\n" +
+			"resolved. In a run without members, a receipt carrying handback (its\n" +
+			"kind, its reason and, for design-finding and second-package, its home) in place of\n" +
+			"resolves ends the lane: it needs the report and no definition of done, and the lane's\n" +
+			"worktree and branch are discarded; in a run with members a top-level handback is refused,\n" +
+			"and the lane ends when every issue it still holds is in handbacks.\n\n" +
 			"At the validate stage the receipt is the validator's return: a reviewer's is refused\n" +
 			"unless it has one Verdict section stating one verdict of its role (SHIP or FIX FIRST;\n" +
 			"APPROVE, BLOCK or NEEDS-INPUT) and naming the head it judges by its full object name, and\n" +

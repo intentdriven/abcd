@@ -278,7 +278,9 @@ The folder moves to `public/` in one corpus commit; then run `sync-banlist`.
 ### No corpus
 
 Every corpus verb but `init` exits 3 with one line when there is no corpus at the
-location. Say so and stop; never create a corpus the user did not ask for.
+location, except `sync-banlist --refresh`, the commit guard's mode, which says so
+on one line and exits 0. Say so and stop; never create a corpus the user did not
+ask for.
 
 ## The memory store
 
@@ -324,8 +326,11 @@ content hash, validates every page, and writes atomically.
 ```
 
 Add `--keep-original` to retain the source at
-`.abcd/memory/sources/<sha256>.<ext>` (the lifeboat licence gate — not launch —
-governs its export). Report `status`, `licence`, and the written `pages`, and
+`.abcd/memory/sources/<sha256>.<ext>` (a kept original stays in this checkout:
+launch never publishes `.abcd/**`, and no lifeboat licence gate exists yet,
+because disembark packs no memory; a commit still publishes it wherever
+`.abcd/` is committed, since git does not ignore the folder there). Report
+`status`, `licence`, and the written `pages`, and
 `scan_gap` whenever it is present: the repository armed gitleaks in
 `.abcd/config/gitleaks.json` and the binary is not installed, so the pages were
 redacted by the native scanner alone. A gitleaks run that fails refuses the
@@ -361,8 +366,10 @@ Report the `answer` and, if present, the `file_back` result.
 ### Lint
 
 Full-store curator health-check — per-page quotation budgets, cumulative source
-coverage, source-class and licence advisories, and secret or identity residue
-in stored text (`MR001`, a blocker: the store's write-time redactor run over
+coverage, source-class findings (a page resting on a single class, `MS001`,
+advisory; a page mixing classes with no `weighting_note`, `MS002`, a blocker),
+an external source with no licence (`ML001`, a blocker), and secret or identity
+residue in stored text (`MR001`, a blocker: the store's write-time redactor run over
 every page, the sources registry and each text kept-original, and every page
 name — each page file's and each registry back-link's — judged as the write
 side judges a filename, for a hard-fail secret alone; the finding names the kind

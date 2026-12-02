@@ -329,12 +329,13 @@ fetch of that branch succeeds (dcn-2610161837009957).
 
 The act is then judged against the rest of the fetched view. A reservation
 that would take its holder past their cap of live reservations, ten unless
-their machine sets another from 1 to 100, counted across every record by whose holds are
+the repository sets another from 1 to 100 (`reservation.max_live`, below),
+which their machine may only lower, counted across every record by whose holds are
 theirs (the holder id, the declared ids and, on older holds, the login), is
 refused naming the cap and the reservations, with the advice to wait for one of
-their pull requests to merge, which ends its reservation, rather than release
-one whose work is done, or to raise the cap; the refusal is typed, so a drain
-waits on it instead of refusing its move, at the same cap
+their pull requests to merge, which ends its reservation, or to release one
+only when its work is abandoned, and naming the layer that set the cap; the
+refusal is typed, so a drain waits on it instead of refusing its move, at the same cap
 ([`35-drain.md`](35-drain.md), spc-2610161044461448 step 6);
 a renewal, and a take-over of
 the same person's other copy, of a reservation still live add none and are

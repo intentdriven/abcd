@@ -3,11 +3,11 @@ name: ruthless-reviewer
 description: Demanding senior code review at a Linus/Carmack bar. Use PROACTIVELY on any non-trivial diff before presenting it to the user — correctness, resource handling, error paths, API misuse, dead code.
 tools: Read, Grep, Glob, Bash
 model: opus
-prompt_version: 0.3.2
+prompt_version: 0.3.3
 reads_untrusted_input: true
 capability_scope:
   task_classes: [oracle_review]
-  designed_for: "Family-1 change judgement on a diff before it is presented or merged"
+  designed_for: "change judgement on a diff before it is presented or merged"
 color: orange
 ---
 

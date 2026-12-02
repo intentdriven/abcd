@@ -44,10 +44,12 @@ Bare `/abcd:ahoy` shows read-only status and mutates nothing. Four read-only
 modes of the same act — the dry run, the identity check, the remote report and
 the provider board — are flags on the bare verb rather than sub-verbs, one at a time, and the
 appendix lists them. A sub-verb is a distinct action, a flag a mode of the same
-one (itd-2609212130136102); the modes' former sub-verb spellings are unknown
-commands. The slash command dispatches every sub-verb and
-mode but the identity check, the write verbs included, and each announces that
-it writes before it runs. The identity check is a plain command-line
+one (itd-2609212130136102); the former `ahoy dry-run` and `ahoy identity-check`
+spellings are unknown commands, and the remote report's former spelling, ahoy
+remote, still a command, run bare lists its `apply` sub-verb and exits 0. The slash command
+dispatches every sub-verb and mode but the identity check and the shared-folder
+choice, which the person types themselves, the other write verbs included, and
+each announces that it writes before it runs. The identity check is a plain command-line
 entrypoint, because its exit code is the whole point of it and its home is a
 pre-commit hook or CI rather than a conversation. `status` is a word neither
 surface takes: the plugin page passes it to the binary, which refuses it like
@@ -70,8 +72,11 @@ flags.
   the update chapter's ([21-update.md](21-update.md#sub-verbs)).
 - **Uninstall** is reversible removal: the marker block, abcd's README parts
   (and a README.md abcd created, once nothing but blank lines remains), abcd's
-  own `PATH` entry where abcd owns it, the provenance file that proves
-  that ownership, and the `PATH` line setup added to the shell settings. It
+  status line, handed back to the command it replaced or removed where none
+  was recorded (the harness's settings backed up first), each tool copy abcd
+  installed while it is still the bytes abcd wrote, abcd's own `PATH` entry
+  where abcd owns it, the provenance file that proves that ownership, and the
+  `PATH` line setup added to the shell settings. It
   leaves `.abcd/` intact but for clearing `readme.created` from
   `.abcd/config.json` once the README.md that record vouches for is gone,
   never mutates the hook manifest, and a later install re-installs cleanly.
@@ -496,8 +501,10 @@ gate that refuses a live agent-session URL or a tool attribution footer in a
 commit message, and it records `outbound.forge: true` beside `outbound.hook:
 true`, so the shell guard also refuses a posting `gh pr` or `gh issue` command
 whose title, body or body file carries either shape (`forge-text-outbound`,
-iss-2610142210511831). The gate runs only the abcd binary the clone names in
-`git config --local abcd.binary` and lets the commit through with one warning
+iss-2610142210511831), and a pull request's body (`gh pr create`, `new` or
+`edit`) with no `Assisted-by:` line in an accepted form or with a
+`Co-authored-by:` line (`forge-text-disclosure`). The gate runs only the abcd
+binary the clone names in `git config --local abcd.binary` and lets the commit through with one warning
 when there is none (iss-2609250834251447); the explicit flag writes that key,
 clone-local, to the `PATH` copy whose build provenance the same run verified,
 and writes nothing, saying why, when there is no such copy, when the entry is
@@ -602,7 +609,7 @@ earlier version wrote wider is narrowed when abcd next writes it
   transcripts/<root-sha>/        the redacted transcript corpus, a SIBLING of the
                                  registry, creating itself on first use
                                  (adr-2610031751066232, superseding adr-2609091248201071)
-  voyage/<root-sha>/             disembark/embark operations log, never committed
+  voyage/<root-sha>/             disembark operations log (embark writes none), never committed
                                  (adr-35)
   lab/<root-sha>/<lab-id>/       one lab's evidence: snapshot, probe records, findings,
                                  harvest; index.jsonl beside the homes registers them,
@@ -624,6 +631,23 @@ earlier version wrote wider is narrowed when abcd next writes it
   runs/<root-sha>/               an autonomous run's shared state: the run log, one
                                  claim per record, one record per joined session
                                  (itd-2609221656373558)
+  run-checkouts                  the checkouts a run's driver worked in, one a
+                                 line, so a listing finds a run in a repository
+                                 other than its own
+  drive-stops/                   one file per run a drive stopped on, which holds
+                                 that run until a person lifts it
+  handbacks/<root-sha>/          a drive's hand-back notes, one <issue>.json each,
+                                 which a later drain a person runs takes in
+  agents/                        the launch ledger: one file per agent abcd starts,
+                                 written before the harness starts and completed
+                                 when it ends (itd-2611031342011261)
+  matrix/<root-sha>/             the matrix run's clones of its copies, outside
+                                 every checkout
+  matrix-handoff/<root-sha>/     the briefs and receipts of the matrix run's
+                                 launched copies
+  spotcheck/<root-sha>/<origin>/ the spot-check store's mark.json, this machine's
+                                 high-water mark of the store's branch it last
+                                 read and verified (adr-2611251806496719)
   findings/<root-sha>/           the findings list a session's stop and a landing
                                  are held to: open/, private/ and settled/, one
                                  file a finding, and held/, one file a session
@@ -640,10 +664,15 @@ earlier version wrote wider is narrowed when abcd next writes it
   scheduled-runs/<root-sha>/     the scheduled-verdict store a status read reports
   stop.json                      the run stop, where the person chose no shared
                                  folder for it
+  stop-log.jsonl                 the person's own account of each stop set and
+                                 lifted
   profiles/                      the separate logins a drive and a session run on:
                                  abcd start makes the first directory, and the
                                  person logs in; abcd never reads, stores or
                                  forwards the login
+  profile-moved/                 the harness's synced copy of the account's skills,
+                                 moved out of a walled profile whole so no launch
+                                 loads it
   session-bin/                   the copies of abcd an open session's hooks run,
                                  each under its content's digest
   session-conventions/           the copies of the conventions text an open session
@@ -682,12 +711,19 @@ earlier version wrote wider is narrowed when abcd next writes it
   inbox/                         reports managed repositories filed back to abcd,
                                  <received-stamp>-<sender-key>.md; promoted/ keeps
                                  the ones filed as captures (itd-2609221656361680)
+  facilitator-mode/              the kept reading of the default branch's
+                                 facilitator.mode, one file per repository, which
+                                 the status line shows and nothing else acts on
+  dry-runs/                      the dry-run receipts of the verbs that act on no
+                                 checkout
   interviews/                    the setup answers that change the machine (the
                                  status line, the machine's routing table), one
                                  file per install run that asked them
   backups/                       copies of the harness's settings file, taken
-                                 before the status line changes it; the newest 10
-                                 are kept
+                                 before the status line changes it, and of the
+                                 shell startup file, taken before setup adds or
+                                 uninstall removes its PATH line; the newest 10
+                                 of each are kept
   config.json                    the machine layer of the layered configuration,
                                  read-only except for the provider blocks
                                  (oracle.api.<provider>) the provider setup writes,
@@ -743,6 +779,10 @@ earlier version wrote wider is narrowed when abcd next writes it
   load-wait-race.json            the race gate's hold, the same way
   load-wait-narrow.json          the load gate's third hold, for a test of a few
                                  named packages, the same way
+  load-wait-narrow-carry.json    the narrow waits' carried budgets: what a wait that
+                                 gave up spent against its caps, which the next try
+                                 of the same command starts from; only this
+                                 account's waiters read it
   whole-runs/<pid>.json          one marker per preflight's test stages queued or
                                  running, naming the checkout and its commit, which
                                  the away mode's stop check reads as live work
@@ -1080,8 +1120,9 @@ anything, in this order:
    every change grouped by where it lands, every default with its value and
    where to change it (visibility, docs target, deep scanning, the house-style
    rule, the artefact kind, the model routing tables, the drain rule, the
-   README parts, the status line's parts, all on), and each question that
-   follows, before the plan is asked again; the answers door writes the same
+   README parts, the status line's parts, all on, and a tool's conventions
+   file that only repeats AGENTS.md, kept), and each question that follows,
+   before the plan is asked again; the answers door writes the same
    list on stderr before the question, for a host to show when asked. It asks once:
    proceed, customise or cancel. Proceed answers every approval of a kind of
    change and takes every listed default without asking; customise asks the
@@ -1090,7 +1131,8 @@ anything, in this order:
    adoption and proceeding adopts it. A piped answer stream, the
    approve-everything flag, an explicit category set and the after-update
    run are not shown the plan.
-3. **The person-only questions** (`person_only.go`): the abcd download, the
+3. **The person-only questions** (`person_only.go`): the live brief session
+   question (unless its flag answers it), the abcd download, the
    shell settings, the commit checks (`commit_checks.go`), the status line,
    the commit identity and each tool abcd offers to install, each its own
    question naming the value and where it is written, whatever the answer to
@@ -1167,6 +1209,8 @@ approvals had before they listed anything.
 | `drain-rule` | the offer of the repository's drain eligibility record (ruling BX2, itd-82): abcd's strict baseline as an accepted decision record carrying the four `drain_` fields, minted through the decision store's seam | the rule stated in one question and the record written only on a consent answered at a terminal; never under the approve-everything flag and never off a terminal, where neither its category nor the offer is asked (so a piped answer stream keeps its order), and reported as optional work it skipped; a decline records nothing, so the next install offers again; raised only while no accepted record states the rule, so a record stating it badly is never offered a second; only ever the baseline, never a loosened rule |
 | `conventions-file` | an agent tool's own conventions file at the repository root, read in place of `AGENTS.md` (itd-2610030814013772): `CLAUDE.md` and `.claude/CLAUDE.md` for Claude Code, `GEMINI.md` for Gemini CLI at its default settings, `.rules`, `.cursorrules` and `.github/copilot-instructions.md` for Zed, each classified with one guarded read inside the project and never through a link, and named as it is spelt on disk | a file holding the owner's words (or one that cannot be read whole) is never edited, moved, merged or removed and raises the warning `conventions.owner_file`, which install reports in `warnings`, printed first; a file that only repeats `AGENTS.md` (a link the system resolves to the root `AGENTS.md`, or, before there is one, a link whose target names it; that link's target saved as text, an exact copy, a lone `@AGENTS.md` line, or one blank once abcd's block is stripped; a dangling link's target, a saved target or an import counts only in its plain spelling, `AGENTS.md` or `../AGENTS.md`, never one stepping into a folder and back) raises the optional `conventions.retire_offered`, asked after the drain rule as one question per file (`retire`, `keep`, `later`, the default) and only at a terminal, as the drain rule is; on `retire` the file is classified again and removed from the working tree only if it still repeats, else left and named, and the removal takes the entry it checked, in its folder held open, so a folder swapped for a link cannot carry it elsewhere; keep and later record nothing, so the next install asks again |
 | `hooks-path` | pointing git at the committed hooks in this clone (`banlist.hooks_unarmed`, iss-2610241134315056): abcd's guard is committed and no hooks path is set at any scope | its own question at a terminal, never an approval: a yes sets `core.hooksPath` to `.githooks` in the clone's `.git/config` and reads it back; off a terminal, under the approve-everything flag or on a no, the report lists the command, and the install is never reported clean while the hooks it committed do not run; a hooks path set outside the clone, or a local one naming another directory, is never replaced |
+| `shell-path` | the `PATH` line in the person's shell settings (`path.shell_settings_offered`, itd-2610240919030303) | its own question at a terminal, never an approval (*Setup asks before it puts abcd's folder on the `PATH`*, above); off a terminal or under the approve-everything flag it is not asked and is reported under optional work it skipped |
+| `sessions` | the live brief session question, raised as the optional `sessions.offered` while `sessions.live` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after the README pair, only of a person at a terminal, in a run without the approve-everything flag, and only once `.abcd/config.json` exists; the install flag that answers it does so in any run; every other run reports it under optional work it skipped |
 | `readme` | the README question (itd-2610031348087517), raised as the optional `readme.offered` while `readme.parts` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after `stepMarker` and before the status-line offer, only of a person at a terminal, in a run without the approve-everything flag, and only once `.abcd/config.json` exists; every other run reports the gap under optional work it skipped and names the install flag that answers the pair, which it does in any run; the chosen parts are written into `README.md` on every setup run (below) |
 | `user-state` | the registry entry, re-founding, stale or duplicate entries | guided; never auto-edit user-scope state, report extras read-only |
 
@@ -1654,9 +1698,13 @@ writable, the registry entry matches this root SHA, the `PATH` entry and hook
 manifest are intact); the audit reconciles the registered path against the
 registry. It never mutates, and never auto-fixes user-scope state.
 
-**Uninstall** removes the marker block, abcd's own `PATH` entry where abcd owns
-it, the provenance file by which that ownership is proven, and the `PATH`
-line setup added to the shell settings. Ownership is
+**Uninstall** removes the marker block, abcd's README parts, abcd's status line
+(handed back to the command it replaced, or removed where none was recorded,
+the harness's settings backed up first), each tool copy abcd installed while it
+is still the bytes abcd wrote, abcd's own `PATH` entry where abcd owns it, the
+provenance file by which that ownership is proven, and the `PATH` line setup
+added to the shell settings.
+Ownership of the `PATH` entry is
 the same three-shape predicate detection classifies with, and only one of the
 three is a pointer at all: the dev shim; the owned copy the `path-entry` file
 names and whose bytes still hash to the recorded value, which is the default
@@ -1668,9 +1716,10 @@ it on `PATH` and removes it with its provenance file on a machine where abcd its
 gone. Anything else is foreign and is left where it stands. It leaves the
 entire `.abcd/` namespace, the history registry and the transcript store intact.
 
-**Uninstall then install is a tested round-trip invariant**: afterwards the
-detection pass must report zero actionable gaps, and the resulting state must be
-byte-identical to a fresh install save for the setup date.
+**Uninstall then install is a tested round trip** (`TestUninstallInstallRoundTrip`):
+uninstall leaves `.abcd/` in place and the re-install comes back clean. That the
+resulting state is byte-identical to a fresh install save for the setup date is
+the intended invariant, and no test compares the bytes.
 
 ## Acceptance
 

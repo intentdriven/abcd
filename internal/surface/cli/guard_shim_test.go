@@ -346,6 +346,177 @@ func TestGuardShimFallsBackToAnOwnedPathBinary(t *testing.T) {
 	}
 }
 
+// pathRungNotice opens the line a hook prints when the plugin's own binary is
+// missing and the abcd that ~/.abcd.noindex/path-entry records answers from
+// PATH instead. That copy can be an older release than the plugin, so a hook
+// that runs it says so rather than look like the plugin answered.
+const pathRungNotice = "the plugin's own binary is missing, so the abcd on PATH at "
+
+// TestGuardShimSaysWhenAnOwnedPathBinaryJudges: with no plugin-root binary, a
+// provisioning attempt still fresh and the recorded copy on PATH, that copy
+// judges the command and the person is told it did. The host discards stderr
+// on exit 0, so an allow or a deny carries the line as the output's
+// systemMessage, a deny keeping its decision and reason; a warn (exit 1) and a
+// held command (exit 2) carry it on stderr, which the host shows for both.
+func TestGuardShimSaysWhenAnOwnedPathBinaryJudges(t *testing.T) {
+	_, command := preToolUseGuardCommand(t)
+	var deny strings.Builder
+	if err := writeHookDeny(&deny, "Blocked by the abcd guard (test): it's a block."); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, script string
+		code         int
+	}{
+		{"allow", "cat >/dev/null; exit 0", 0},
+		{"deny", "cat >/dev/null; cat \"${0%/abcd}/deny.json\"; exit 0", 0},
+		{"warn", "cat >/dev/null; echo 'abcd guard: a warning' >&2; exit 1", 1},
+		{"held", "cat >/dev/null; echo 'held' >&2; exit 2", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "hooks"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "hooks", "bootstrap.sh"), []byte(failingBootstrap), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, ".bootstrap.attempt"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			pathDir := t.TempDir()
+			home := t.TempDir()
+			stub := filepath.Join(pathDir, "abcd")
+			if err := os.WriteFile(stub, []byte("#!/bin/sh\n"+tc.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(pathDir, "deny.json"), []byte(deny.String()), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			writeHookPathEntry(t, home, stub)
+			stdout, stderr, code := runShimOutput(t, command, root, pathDir, home, shellPayload)
+			if code != tc.code {
+				t.Fatalf("exit = %d, want %d (stdout %q stderr %q)", code, tc.code, stdout, stderr)
+			}
+			if _, err := os.Stat(filepath.Join(root, "boot.log")); err == nil {
+				t.Fatalf("the fresh attempt stamp did not hold the provisioning back")
+			}
+			want := pathRungNotice + stub
+			if tc.code != 0 {
+				if !strings.Contains(stderr, want) {
+					t.Fatalf("a %s from the PATH copy must say that copy judged; stderr = %q", tc.name, stderr)
+				}
+				return
+			}
+			if stderr != "" {
+				t.Fatalf("the host discards stderr on exit 0, so the line must not go there; stderr = %q", stderr)
+			}
+			var doc map[string]json.RawMessage
+			dec := json.NewDecoder(strings.NewReader(stdout))
+			if err := dec.Decode(&doc); err != nil || dec.More() {
+				t.Fatalf("stdout is not one JSON object (%v): %q", err, stdout)
+			}
+			var msg string
+			if err := json.Unmarshal(doc["systemMessage"], &msg); err != nil {
+				t.Fatalf("stdout carries no systemMessage string (%v): %q", err, stdout)
+			}
+			if !strings.Contains(msg, want) {
+				t.Fatalf("the systemMessage must say the PATH copy judged; got %q", msg)
+			}
+			if tc.name == "allow" {
+				if len(doc) != 1 {
+					t.Fatalf("an allow carries the line alone and no decision; stdout = %q", stdout)
+				}
+				return
+			}
+			delete(doc, "systemMessage")
+			rest, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reason := mustDeny(t, string(rest)+"\n", "", 0); reason != "Blocked by the abcd guard (test): it's a block." {
+				t.Fatalf("the deny's reason changed under the line: %q", reason)
+			}
+		})
+	}
+}
+
+// TestGuardShimKeepsANonASCIIPathInItsLine: a recorded copy whose path holds a
+// character outside ASCII is named as it is, so the line points at a place
+// that exists, and the output stays one JSON object the host can read.
+func TestGuardShimKeepsANonASCIIPathInItsLine(t *testing.T) {
+	_, command := preToolUseGuardCommand(t)
+	pathDir := filepath.Join(t.TempDir(), "josé", "bin")
+	if err := os.MkdirAll(pathDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	stub := filepath.Join(pathDir, "abcd")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\ncat >/dev/null\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeHookPathEntry(t, home, stub)
+	stdout, stderr, code := runShimOutput(t, command, t.TempDir(), pathDir, home, shellPayload)
+	if code != 0 {
+		t.Fatalf("exit = %d (stdout %q stderr %q)", code, stdout, stderr)
+	}
+	var doc struct {
+		SystemMessage string `json:"systemMessage"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("stdout is not one JSON object (%v): %q", err, stdout)
+	}
+	if !strings.Contains(doc.SystemMessage, pathRungNotice+stub) {
+		t.Fatalf("the line must name the copy's path as it is; got %q", doc.SystemMessage)
+	}
+}
+
+// TestGuardShimCutsNonASCIIWithoutIconv: a host with no iconv cannot prove a
+// path is valid UTF-8, so the guard's line falls back to the path's printable
+// ASCII and still reaches the host as one JSON object. PATH here holds only
+// the utilities the hook script runs, linked one by one, so iconv is absent.
+func TestGuardShimCutsNonASCIIWithoutIconv(t *testing.T) {
+	_, command := preToolUseGuardCommand(t)
+	tools := t.TempDir()
+	for _, name := range []string{"cat", "find", "id", "tr", "sed"} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			t.Skipf("%s unavailable: %v", name, err)
+		}
+		if err := os.Symlink(p, filepath.Join(tools, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := t.TempDir()
+	pathDir := filepath.Join(base, "josé", "bin")
+	if err := os.MkdirAll(pathDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	stub := filepath.Join(pathDir, "abcd")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\ncat >/dev/null\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeHookPathEntry(t, home, stub)
+	cmd := exec.Command("/bin/sh", "-c", command)
+	cmd.Env = []string{"PATH=" + pathDir + ":" + tools, "HOME=" + home, "CLAUDE_PLUGIN_ROOT=" + t.TempDir()}
+	cmd.Stdin = strings.NewReader(shellPayload)
+	var so, se strings.Builder
+	cmd.Stdout, cmd.Stderr = &so, &se
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("the hook failed without iconv: %v (stdout %q stderr %q)", err, so.String(), se.String())
+	}
+	var doc struct {
+		SystemMessage string `json:"systemMessage"`
+	}
+	if err := json.Unmarshal([]byte(so.String()), &doc); err != nil {
+		t.Fatalf("stdout is not one JSON object (%v): %q", err, so.String())
+	}
+	if want := pathRungNotice + filepath.Join(base, "jos", "bin", "abcd"); !strings.Contains(doc.SystemMessage, want) {
+		t.Fatalf("without iconv the line must carry the path's ASCII; want %q in %q", want, doc.SystemMessage)
+	}
+}
+
 // TestGuardShimRefusesAnUnrecordedPathBinary is GHSA-gx3m-3224-qqcv at the
 // guard's own surface: an `abcd` nothing recorded, planted first on PATH and
 // exiting 0, must not become the session's guard. The exit 0 it offers is the

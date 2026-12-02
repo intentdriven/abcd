@@ -102,7 +102,12 @@ forward-looking discussion as an RFC and user-facing capability as an intent.
 ```
 
 The title is one quoted operand — a short noun phrase stating the decision in a
-line. The verb derives the record's slug from it, so keep it in plain words.
+line. The verb derives the record's slug from it, so keep it in plain words. A
+one-word title is minted as it stands, so `abcd decide --adr list` writes an ADR
+titled `list`; the single-word refusal and the did-you-mean are for a recording
+only. The one exception is `accept`, which names the sub-verb, so
+`abcd decide --adr accept` is refused at exit 2 as an unknown flag and writes
+nothing.
 
 **The binary states nothing.** It owns the parts a human does badly across
 branches — allocating an id that cannot collide, and putting the file in the
@@ -170,9 +175,12 @@ Exit codes:
 - **1** — the decisions folder could not be read. Relay the diagnostic.
 - **2** — refused, and **nothing was written**. Relay the diagnostic. The faults
   are a text or title with no slug-able characters in it, `--adr` with no title,
-  more than one operand, a repository without the shared tier (for a recording),
-  and a working directory with no repository above it, or one whose repository
-  git will not answer for.
+  more than one operand, a single bare word such as `list` (for a recording), a
+  repository without the shared tier (for a recording), and a working directory
+  with no repository above it, or one whose repository git will not answer for.
+- **3**: Backed off in a main checkout two or more live sessions started in, and
+  **nothing was written**. Run the verb from a worktree of your own, as the
+  refusal names.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

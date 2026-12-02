@@ -80,7 +80,8 @@ Tell the user the `capture` id and its `path`, relay `redacted` or
 person to confirm by leaving it or remove by deleting its line. The report is kept, marked promoted. A
 refusal exits 2 and writes nothing: a promotion outside a checkout of abcd, an
 unreadable report, one already promoted (the refusal names its capture), an id
-with no report, a capture the ledger refuses (the report still waits), or a
+with no report, a capture the ledger refuses (the report still waits), another
+promotion holding the inbox's lock (promote again once it ends), or a
 symlink or a file where a level of the inbox belongs (the home, `~/.abcd.noindex`, the
 inbox or its `promoted/` folder), which every inbox verb refuses, naming that
 level; relay the level it names. A symlink or a file at the home or at

@@ -12,8 +12,9 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 <!-- /generated -->
 
 Show everything this repository has left lying around, and clear only what is
-provably finished. Run it bare first: it changes nothing but the fetch, and
-lists every item with what `--apply` would do, or why it would leave it.
+provably finished. Run it bare first: it changes nothing but the fetch and its
+receipt, and lists every item with what `--apply` would do, or why it would
+leave it.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" sweep --json           # the dry run: every row, nothing changed
@@ -78,7 +79,8 @@ per item, in this order:
 Everything else is `keep`, named with the reason: a dirty or unmerged tree, a
 lock another tool holds (its owner named where the lock says), a live session
 (a reservation, a running process or a build run naming it), a write in the
-last day, the embargo store, a stray, or anything the sweep cannot classify.
+last day outside abcd's own reservation state (`.abcd/.work.local/reservation/`),
+the embargo store, a stray, or anything the sweep cannot classify.
 A check that could not be made, such as a process listing that failed or
 reservations that could not be read, holds every item it could have cleared,
 and the result says so once at the top (`process_check_unavailable`,

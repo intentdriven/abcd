@@ -210,8 +210,8 @@
       "inputs": [
         {
           "flag": "answers",
-          "kind": "answers",
-          "name": "interview answers"
+          "kind": "folder",
+          "name": "folder of the reviewers' answers, a folder per reviewer cell holding one JSON file per label"
         }
       ],
       "example": "abcd lab matrix review lab-260901000000-0123abc mx-260901000000-0a1b feature-a",
