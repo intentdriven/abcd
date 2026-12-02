@@ -348,8 +348,8 @@ intent's grounds entry is left as written.
 A run is paced without being told: a working window, a pause after it, a
 ceiling on the run's lanes and validators alive at once, and the fix rounds a
 lane may take before its cap is judged (ruling DR1, 2026-09-29: a per-run value
-set beside the pace, default 3, raised to 5 by the ruling of 2 December 2026,
-iss-2612021201375528). The four numbers are
+set beside the pace, default 3, raised to 5 by the product thinker's ruling of 2 December
+2026). The four numbers are
 resolved once, when a new run is created, through the one layered configuration
 reader (`internal/core/layered`), each key on its own, highest layer first:
 the build's own pace, sub-agent and fix-round flags, the pace written as
@@ -1137,8 +1137,8 @@ the work, never closes like a pass). A return the loop cannot read as a verdict
 records nothing and is refused, so it starts no fix round and counts against
 nothing.
 
-**The fix-round bound** (ruling DR1; itd-50, criterion 2; the ruling of 2
-December 2026, iss-2612021201375528). A round that does not pass once the lane
+**The fix-round bound** (ruling DR1; itd-50, criterion 2; the product thinker's
+ruling of 2 December 2026). A round that does not pass once the lane
 has taken the run's cap of fix rounds starts no further fix round. When every
 finding it leaves is minor or nitpick, the lane goes to its landing, and the
 landing's records commit files each finding as an open issue through the
