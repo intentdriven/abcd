@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612022221072185"
+slug: "nothing-warns-before-a-package-s-tests"
+severity: "major"
+category: "process"
+source: "agent-finding"
+found_during: "release-cut-v0.18.0"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "Makefile"
+remedy: "preflight records each package's race-stage time per commit in the local tier and warns when a package's time, scaled by a recorded local-to-runner ratio, passes three quarters of its shard's go test -timeout, naming the package, its trend and the shard; the ratio is refreshed from the nightly runs"
+---
+
+Nothing warns before a package's tests outgrow their CI limit. The loop package's macOS time went 88, 115, 124 and then past 150 minutes over 26 Nov to 2 Dec, and the first sign anyone saw was the v0.18.0 release shard timing out at its 150-minute go test limit.
