@@ -891,3 +891,102 @@ func TestASkipAtTheStartOfTheNextDriveIsNotKept(t *testing.T) {
 		t.Fatalf("the second drive opened the lane of the issue skipped at its start:\n%s", said)
 	}
 }
+
+// TestAMarkerNamingAnotherDrainIsNotKept: while a drive holds the checkout, an
+// ended drain is not kept for it when the marker names a drain that started at
+// another time: a skip over it begins a drain.
+func TestAMarkerNamingAnotherDrainIsNotKept(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	all := []string{eligibleIssue, secondIssue, thirdIssue}
+	if _, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: all, SkipReason: "not this drain"}); err != nil {
+		t.Fatal(err)
+	}
+	st, live, err := readDrain(root)
+	if err != nil || live || st.Stopped != DrainStoppedEmpty {
+		t.Fatalf("the session's drain is live %v, stopped %q: %v", live, st.Stopped, err)
+	}
+	st.Skips = []DrainSkip{{Target: "commands/never.md", Reason: "an earlier drive's", At: w.clock.now()}}
+	if err := writeDrain(root, st); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeDrainKept(root, st.StartedAt.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	err = fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(driveAliveLockRel)), time.Second, func() error {
+		res, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: all, SkipReason: "from another terminal"})
+		if err != nil {
+			return err
+		}
+		if !res.Started || res.Stopped != DrainStoppedEmpty || strings.Contains(res.Next, "keeps its skip list") {
+			t.Fatalf("the skip over a drain the marker does not name started %v, stopped %q, said %q; want a drain begun that ends empty", res.Started, res.Stopped, res.Next)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestASecondDriveIsRefusedWhileOneHoldsTheCheckout: with a drive holding the
+// checkout's drive lock, a second drive is refused as contention naming the
+// drive that holds it, and writes no drain.
+func TestASecondDriveIsRefusedWhileOneHoldsTheCheckout(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	shortLockTimeout(t)
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o := w.bounded(t, 6*time.Hour)
+	var got error
+	err := fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(driveAliveLockRel)), time.Second, func() error {
+		_, got = RunTerminal(context.Background(), root, o)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, ok := AsRefusal(got)
+	if !ok || !r.Contention || !strings.Contains(r.Reason, "another drive holds this checkout") {
+		t.Fatalf("the second drive got %v, want contention over the drive holding the checkout", got)
+	}
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(DrainStateRel))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the refused drive wrote a drain: %v", err)
+	}
+}
+
+// TestASkipAsTheDrivesDrainEndsAtItsCapIsKept: a skip from another terminal
+// made the moment the drive's drain ends at its own cap, which the drive goes
+// on past, begins no drain and is kept for the drain the drive begins next.
+func TestASkipAsTheDrivesDrainEndsAtItsCapIsKept(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	o := w.options(t)
+	o.MaxLanes = 0
+	w.guardSleeps(t, &o)
+	liveDrainWithCap(t, root, 1, w.clock.now())
+	skipped := false
+	o.Moved = func() {
+		st, live, err := readDrain(root)
+		if skipped || err != nil || live || st.Stopped != DrainStoppedCap {
+			return
+		}
+		skipped = true
+		res, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: []string{"commands/never.md"}, SkipReason: "from another terminal"})
+		if err != nil {
+			t.Fatalf("the other terminal's skip: %v", err)
+		}
+		st, live, err = readDrain(root)
+		if err != nil || live || res.Started || !slices.Contains(skipTargets(st), "commands/never.md") {
+			t.Fatalf("the skip as the drain ended at its cap began a drain %v (live %v), leaving skips %v: %v", res.Started, live, skipTargets(st), err)
+		}
+	}
+
+	if _, err := RunTerminal(context.Background(), root, o); err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if !skipped {
+		t.Fatalf("the drive's drain never ended at its cap\n%s", w.said())
+	}
+}
