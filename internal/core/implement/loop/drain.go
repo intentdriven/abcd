@@ -397,7 +397,8 @@ const driveAliveLockRel = RunRelDir + "/drive-alive.lock"
 // drainKeptRel names the ended drain whose skip list a drive keeps: that drain's
 // start, written under the drain's lock by the move that ended it with the list
 // kept (drainGoesOn, or a drain that took a kept list), so it is in place before
-// any other move can read the ended state.
+// any other move can read the ended state. The next drive removes it as it
+// starts (retireDrainKept).
 const drainKeptRel = RunRelDir + "/drain-kept"
 
 // writeDrainKept names the drain that started at startedAt as the one whose
@@ -409,6 +410,30 @@ func writeDrainKept(repoRoot string, startedAt time.Time) error {
 	}
 	defer root.Close()
 	return fsutil.WriteFileAtomicInRoot(root, drainKeptRel, []byte(startedAt.UTC().Format(time.RFC3339Nano)+"\n"), filePerm)
+}
+
+// retireDrainKept removes drainKeptRel under the drain's lock, as a drive
+// starts: the marker names a drain a drive before this one went on past, ended
+// or dead since, and the new drive carries no list of it, so until one of its
+// own drains ends no ended drain is its to keep. The drive takes it inside its
+// own lock (driveAliveLockRel) and before its first state, so no move from
+// another terminal reads an earlier drive's marker over a drive alive now.
+func retireDrainKept(repoRoot string) error {
+	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(drainLockRel)), lockTimeout, func() error {
+		root, err := os.OpenRoot(repoRoot)
+		if err != nil {
+			return fmt.Errorf("opening the checkout: %w", err)
+		}
+		defer root.Close()
+		if err := root.Remove(drainKeptRel); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	})
+	if errors.Is(err, fsutil.ErrLockContention) {
+		return contend(StageDrain, "", "", "another drain is moving in this checkout", "back off and retry")
+	}
+	return err
 }
 
 // drainKeptFor reports whether drainKeptRel names the drain that started at

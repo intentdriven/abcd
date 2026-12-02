@@ -552,6 +552,11 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	ran := false
 	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(driveAliveLockRel)), lockTimeout, func() error {
 		ran = true
+		// The marker an earlier drive left names a drain this one does not
+		// carry: it goes before this drive's first state.
+		if err := retireDrainKept(repoRoot); err != nil {
+			return err
+		}
 		var err error
 		res, err = newTerminal(repoRoot, o).run(ctx)
 		return err

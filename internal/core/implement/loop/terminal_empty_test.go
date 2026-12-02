@@ -840,3 +840,54 @@ func TestADrainASessionEndedIsNotKeptWhileADriveRuns(t *testing.T) {
 		t.Fatal("the lock let go still reads as a drive alive")
 	}
 }
+
+// TestASkipAtTheStartOfTheNextDriveIsNotKept: a drive stopped in its wait on
+// an empty ledger leaves its ended drain named as kept. While the next drive
+// starts, before its first move, a skip from another terminal is not answered
+// as kept for a drain that drive does not carry: it begins a drain, the new
+// drive works that drain with the skip held, and opens no lane for the issue.
+func TestASkipAtTheStartOfTheNextDriveIsNotKept(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	all := []string{eligibleIssue, secondIssue, thirdIssue}
+	o := w.bounded(t, 6*time.Hour)
+	o.MaxLanes = 0
+	o.Drain.Skip, o.Drain.SkipReason = all, "not this drive"
+	stopAtEmptyLook(&o, make(chan struct{}))
+	if _, err := RunTerminal(context.Background(), root, o); err != nil {
+		t.Fatalf("the first drive: %v\n%s", err, w.said())
+	}
+	if st, live, err := readDrain(root); err != nil || live || !drainKeptFor(root, st.StartedAt) {
+		t.Fatalf("the first drive left its drain live %v, not named as kept: %v", live, err)
+	}
+	from := len(w.lines)
+
+	o = w.bounded(t, 6*time.Hour)
+	o.MaxLanes = 0
+	o.Drain.Skip, o.Drain.SkipReason = all, "not this drive"
+	asked := false
+	o.State = func(DriveState) {
+		if asked {
+			return
+		}
+		asked = true
+		res, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: []string{originIssue}, SkipReason: "a peer has it"})
+		if err != nil {
+			t.Fatalf("the other terminal's skip: %v", err)
+		}
+		if !res.Started || strings.Contains(res.Next, "keeps its skip list") {
+			t.Fatalf("the skip at the next drive's start began a drain %v and said %q; want a drain begun, not a list kept for a drive", res.Started, res.Next)
+		}
+		pushFromOtherCopy(t, w.bare, "file "+originIssue, func(dir string) { fileIssueAtRoot(t, dir, originIssue) })
+	}
+	stopAtEmptyLook(&o, make(chan struct{}))
+	if _, err := RunTerminal(context.Background(), root, o); err != nil {
+		t.Fatalf("the second drive: %v\n%s", err, w.said())
+	}
+	if !asked {
+		t.Fatalf("the second drive wrote no state\n%s", w.said())
+	}
+	if said := strings.Join(w.lines[from:], "\n"); strings.Contains(said, "opened the lane of "+originIssue) {
+		t.Fatalf("the second drive opened the lane of the issue skipped at its start:\n%s", said)
+	}
+}
