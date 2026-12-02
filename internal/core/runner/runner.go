@@ -132,6 +132,13 @@ type Request struct {
 	// Key is the configured name of the key abcd hands this launch, never its
 	// value, which the ledger's route reads; "" when it hands none.
 	Key string
+	// OnActivity, when set, is called with each step the agent takes as the
+	// runner reads its harness's stream (activity.go): a kind from the closed
+	// list and the time it was read, never a word the agent wrote. It is
+	// called on a goroutine of the runner's own, in order, and one that blocks
+	// holds neither the read of the stream nor the run's end past a bound. A
+	// runner whose harness gives no such stream never calls it.
+	OnActivity func(Activity)
 }
 
 // Answer is the one answer shape every adapter parses its harness's events
