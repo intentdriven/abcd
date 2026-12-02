@@ -90,9 +90,11 @@ Session end is one deliberate exception: it resolves the plugin root then
 shutdown and lose the very transcript it exists to capture — so it says in one
 line if the transcript was not captured rather than blocking on a bootstrap.
 The hooks that run when a turn ends, when a turn ends on an error, when a
-sub-agent starts or finishes, and when an approval prompt waits download
-nothing either: each resolves the plugin root then
-`PATH` and says in one line what did not happen.
+sub-agent starts or finishes, and when an approval prompt is left waiting
+download nothing either: each resolves the plugin root then
+`PATH` and says in one line what did not happen. The hook that runs as a shell
+command's approval prompt opens attempts the bootstrap, as the hook before a
+command does.
 Session start is the other exception, in the other direction: it resolves the
 plugin root alone, and when that is empty it fails closed rather than reaching
 for `PATH` at all. A session where provisioning cannot succeed degrades loudly
@@ -300,8 +302,8 @@ update.
 
 Where the agent harness renders a status line by running a command, `abcd ahoy
 install` offers to make that line abcd's own in the repositories abcd manages.
-It explains the offer, asks once, and lets you switch each element after the
-badge on or off, all but the session name. On consent the line leads with a
+It explains the offer, asks once, and lets you switch on or off each part the
+line shows by default after the badge. On consent the line leads with a
 badge saying whether abcd is here and whose answer the loop is waiting on;
 right after it, only when there are some, a count of the approval prompts
 recorded as waiting or refused while nobody was at the terminal in the last 24

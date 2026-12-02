@@ -1069,8 +1069,9 @@ retiering a hazard is the user's decision to make and to review.
 
 The rules loader's `SHELL` domain is generated from the registry this guard
 enforces, one rule per entry, then one rule each for the scripts the guard reads,
-the variable-built `-c` script it refuses, the delete it cannot prove safe and
-the recursive `rm` of tracked paths it cannot prove safe, and
+the variable-built `-c` script it refuses, the delete it cannot prove safe,
+the recursive `rm` of tracked paths it cannot prove safe and the shapes the
+host's own command checker cannot read (`host-unreadable-shape`), and
 `abcd rules shell` lists them all. When a prompt is about shell work only part of it is sent: a line saying
 a guard judges each command, and the rules of the entries that only warn, since a
 warned command still runs. What it refuses, a delete it cannot prove safe included,
@@ -1902,8 +1903,9 @@ names one, the decision (`deny`, or `none` when the host's own prompt showed)
 with the reason for a refusal, and the command, through the repository's
 redactor and cut to its first 2,000 characters (`truncated: true` when cut).
 The file is created 0600, only in a local tier that is already there, and one
-line is appended per prompt in one write. The redaction has two seconds, so
-the person's prompt never waits on the record: a secret scan still running half
+line is appended per prompt in one write. The record is written before the
+hook exits, and its redaction has two seconds, so the person's prompt waits on
+it at most that long, the append and, past 1 MiB, the cut: a secret scan still running half
 a second before they end is told to stop, the record waits, within the two
 seconds, for it to finish stopping, the command is recorded by its length
 alone, and one line on stderr says so. Past 1 MiB the record is then cut back

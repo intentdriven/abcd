@@ -4,7 +4,7 @@ The scope this brief covers is the intents on the lifecycle shelves: what has sh
 
 ## What the intents deliver
 
-**User-facing commands.** The generated [CLI reference](../../../../docs/reference/cli/commands.md) lists every command and sub-verb the binary registers; these are the ones at the centre of the brief (a row marked as a design target is not shipped):
+**User-facing commands.** The generated [CLI reference](../../../../docs/reference/cli/commands.md) lists every command and sub-verb the binary registers except the hidden and deprecated ones, such as the `hook` entrypoints; these are the ones at the centre of the brief (a row marked as a design target is not shipped):
 
 - `/abcd:ahoy` — install/update — see [`04-surfaces/01-ahoy.md`](../04-surfaces/01-ahoy.md)
 - `/abcd:disembark` — pack a lifeboat — see [`04-surfaces/02-disembark.md`](../04-surfaces/02-disembark.md)

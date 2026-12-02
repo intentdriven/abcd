@@ -1,0 +1,63 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "5c592770c368cc074805556ae73922a97a1ed387"
+    }
+  },
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  },
+  "timeVerified": "2026-12-02T06:56:46Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "tier": "full",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.18.0"
+  },
+  "categories": {
+    "false-claim": 4
+  },
+  "failing": [
+    {
+      "id": "x-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/40-sweep.md:7",
+      "summary": ".abcd/development/brief/04-surfaces/40-sweep.md:7 (raised by opus in a42): claim: Bare, it changes nothing but its fetch: it lists every item with what the applying form would do, or why it would leave the item. / reality: The bare sweep also writes a dry-run receipt in the checkout's local tier (internal/surface/cli/sweep.go:133 and the dryrun/receipt package); `abcd sweep --help` says --apply-less runs change 'nothing but the fetch and its receipt' and the one-liner says 'Writes a fetch and receipt bare'. The chapter's own lines 13 and 108 say the same, so line 7 contradicts both the binary and the rest of the chapter.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll in c51416b664c6; the docs-fidelity pair re-read the corrected sentence at that commit."
+    },
+    {
+      "id": "x-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/01-product/04-scope.md:7",
+      "summary": ".abcd/development/brief/01-product/04-scope.md:7 (raised by opus in b00): claim: The generated CLI reference (docs/reference/cli/commands.md) lists every command and sub-verb the binary registers. / reality: The binary registers 17 hidden commands the reference does not list: `hook` and its 14 entrypoints (dogfood-binary, dogfood-build, notification, permission-request, prompt-router, prompt-router-reset, question-answered, scheduled-refresh, session-end, session-start, stop, stop-failure, subagent-start, subagent-stop), plus `dashboard serve` and `launch smoke-pages` (`abcd explain <path>` marks each `(hidden)`). internal/surface/cli/reference.go:64-66 skips every hidden or deprecated command, and the reference's own header says the operator-internal hook entrypoints are left out.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll in c51416b664c6; the docs-fidelity pair re-read the corrected sentence at that commit."
+    },
+    {
+      "id": "x-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/01-product/02-context.md:5",
+      "summary": ".abcd/development/brief/01-product/02-context.md:5 (raised by opus in b00): claim: the generated CLI reference lists every command and sub-verb the binary registers / reality: Same as 04-scope.md:7. The reference leaves out every hidden command: the `hook` subtree (parent and 14 entrypoints), `dashboard serve` and `launch smoke-pages`.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll in c51416b664c6; the docs-fidelity pair re-read the corrected sentence at that commit."
+    },
+    {
+      "id": "x-004",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/README.md:349 (Operator-internal verbs, `hook` row)",
+      "summary": ".abcd/development/brief/04-surfaces/README.md:349 (Operator-internal verbs, `hook` row) (raised by opus in b00): claim: the generated CLI reference omits both router entrypoints by design (that is, prompt-router and prompt-router-reset, implying the other hook entrypoints are listed) / reality: docs/reference/cli/commands.md has no section for any `abcd hook` command. All fourteen entrypoints and the `hook` parent are left out, because reference.go leaves out every hidden command. The only mention is in prose: line 2943 names `abcd hook question-answered`.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll in c51416b664c6; the docs-fidelity pair re-read the corrected sentence at that commit."
+    }
+  ],
+  "_reviewProvenance": "Full tier for a breaking release: both directions, the manifest's 55 checkers (Direction A over the 50 brief docs, Direction B over the 5 surfaces), each reading its prompt verbatim from a file holding the manifest's pinned context and direction template filled for its item. Run by hand through the host's agent tool in 11 groups, each group twice, an Opus 5.5 agent and a Sonnet 5.5 agent, at most seven agents at a time. The checkers read an exact export of 9f0ccf328fbef00b4034eb061da95c731d833ae5, built as the merge of main with the last two pull requests of the cycle, with the binary built from it; once both merged, main (e71157d80) held exactly that tree. This receipt names 5c592770c368cc074805556ae73922a97a1ed387, which differs from that tree by five commits and the roll: the drive-chapter and drive-page corrections the docs-fidelity review asked for, two decision records and one captured issue, the four brief corrections in c51416b664c6, the docs-currency review's page and glossary corrections in 557112214fa4, two captured help-text issues, and CHANGELOG.md, RELEASE.md, the plugin pin, the archived 0.17.1 release page and the release digest. No behaviour changed between the tree read and this commit. Opus raised 4 findings and Sonnet 0; one Sonnet group stopped without writing and was run again by a fresh Sonnet agent, which found nothing. Each of the 4 was re-verified against the code before it was dispositioned, and all 4 were fixed, none invalid and none deferred."
+}

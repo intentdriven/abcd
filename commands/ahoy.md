@@ -18,8 +18,11 @@ loader `install` sets up, are in the agents-and-hosts block of
 
 Run abcd's install/update engine for the current repo and present the result.
 Bare invocation, its `--dry-run`, `--remote` and `--providers` modes, the
-`doctor` sub-verb, and bare `ahoy worktree` and `worktree list` perform
-**zero writes**; nine change something. `install`,
+`doctor` sub-verb, and bare `ahoy worktree` and `worktree list` write
+**nothing in the repository**: the only writes are the CLI front door's, made
+before them as before every command, which narrows an existing
+`~/.abcd.noindex` to the account alone and lays its `.gitignore` and
+`gitignore-laid` marker where the marker is missing. Nine change something. `install`,
 `uninstall`, `remote apply` and `connect` each say so before they run —
 `remote apply` is the only one that changes state outside this machine, and it
 asks before it does — `credential --home` writes the chosen home only after

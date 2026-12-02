@@ -559,7 +559,9 @@ waits leave a passed lane's reservation and record alone; its halt, its signal's
 let-go at the end pass the lane by; and no agent starts for it. Where the move would stop the
 drain at its cap or as empty with such a lane in progress, it leaves the drain open and names
 the lanes, and the drive ends on `passed-lanes`, exit 3, listing each with why and naming the
-command that starts a drive. The drain's other stops, on an outage a run gave up on and on
+command that starts a drive, unless a lane it set aside is among them: that lane is the
+drive's to try again, so it waits and tries it again once an hour, until its bound
+(itd-2611141610197753 decision 9). The drain's other stops, on an outage a run gave up on and on
 origin it cannot read, end it as before, a passed lane in progress or not. A passed lane another
 session finishes still reads as in progress, so it keeps the drain open until a later drive
 routes it. A later drive starts with an empty list, so its own claim and the same judge decide
@@ -916,7 +918,8 @@ The second signal ends the context, which kills the process group, and names whe
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
 that finds the issue held hands its lane back as stuck, and one at the person's own cap
-waits on the outage schedule for a reservation to end, handing nothing back. A drive claims
+waits on the outage schedule for a reservation to end, is set aside once the wait passes
+`pace.stuck_minutes` and tried again once an hour, and hands nothing back. A drive claims
 its run with its own process, so the driver a listing names ends with it.
 
 The person's stop reaches a drive at its next move and through any

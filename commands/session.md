@@ -158,7 +158,8 @@ origin is on github.com, without a client id ("sign-in is not set up for this
 project", naming `abcd session setup`),
 with a `github-app.json` that holds a member named as a secret, a private key or
 no usable client id, on a client
-id from any source that is not a GitHub App's, when Tailscale is not installed
+id from any source that is not shaped as one (letters, digits, `.`, `_` and
+`-`, up to 100 characters), when Tailscale is not installed
 or not running, and on a port it cannot listen on.
 
 ## Serve
