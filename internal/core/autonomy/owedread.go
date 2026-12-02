@@ -299,6 +299,8 @@ type owedReader struct {
 	recordedBy map[string]string         // a recorded branch -> the session that created it, "" when none was kept
 	runDrivers map[string][]runDriverRec // a live run's key -> each unfinished run's recorded driver
 	elsewhere  map[string]string         // a branch -> the other worktree it is checked out in
+	checkedOut map[string]string         // a branch -> the worktree it is checked out in, this copy's included
+	recut      map[string]string         // a branch checked out in a store worktree added on another -> that other (readRecuts)
 	worktrees  []string                  // every worktree of the repository, this copy's included
 	rootSHA    string                    // the root commit the away store is keyed on, "" when unread
 	storeHomes []string                  // the homes whose worktree store a worktree may stand in
@@ -317,11 +319,12 @@ type owedReader struct {
 
 	receiptsMinted bool
 	own            map[string]bool
-	baseNames      []string          // the own branches as findOwn found them, before scope: what stackIdx indexes
-	stacks         *stackIndex       // read once, for diskStackBase
-	incomplete     bool              // the time budget ran out before everything was read
-	cut            bool              // a git read failed once the budget had run out
-	stackBase      map[string]string // a branch's base's tip on disk, for the hand-back
+	baseNames      []string              // the own branches as findOwn found them, before scope: what stackIdx indexes
+	stacks         *stackIndex           // read once, for diskStackBase
+	reflogs        map[string]reflogRead // a branch -> its reflog as reflogTips read it, read once a check
+	incomplete     bool                  // the time budget ran out before everything was read
+	cut            bool                  // a git read failed once the budget had run out
+	stackBase      map[string]string     // a branch's base's tip on disk, for the hand-back
 
 	items       []OwedItem
 	handed      []OwedItem // handed back by a queued step, for the verdict to accept
@@ -814,7 +817,8 @@ func (r *owedReader) prLinks(p pullRequest, id string, headOwn bool) bool {
 }
 
 // findOwn names the session's own branches (dcn-2610180936568358,
-// dcn-2610181003463367): the reflog's and the recorded ones while live, the
+// dcn-2610181003463367): the reflog's, the recorded ones and the ones checked
+// out in store worktrees this copy's sessions made (madeHere) while live, the
 // live runs' lanes, and the heads of the person's open pull requests linked
 // to a live reservation under this copy's key; never the default branch, nor
 // a branch whose open pull request another person authored.
@@ -845,7 +849,13 @@ func (r *owedReader) findOwn() {
 	}
 	r.elsewhere = r.checkedOutElsewhere()
 	elsewhere := r.elsewhere
-	candidates := append(reflog, recorded...)
+	r.readRecuts()
+	made := r.madeHere(isRecorded)
+	inMade := map[string]bool{}
+	for _, n := range made {
+		inMade[n] = true
+	}
+	candidates := append(append(reflog, recorded...), made...)
 	for i, name := range candidates {
 		b, ok := r.branches[name]
 		if !ok || r.own[name] {
@@ -855,8 +865,9 @@ func (r *owedReader) findOwn() {
 		// has checked out now, is that worktree's: sibling copies on one
 		// machine share the author email, so the email cannot tell. One
 		// this copy's sessions recorded creating, or a worktree they made
-		// for it, is still this copy's.
-		if elsewhere[name] != "" && !isRecorded[name] && !linked[name] {
+		// for it, is still this copy's, and so is whatever branch is
+		// checked out now in a store worktree they made (madeHere).
+		if elsewhere[name] != "" && !isRecorded[name] && !linked[name] && !inMade[name] {
 			continue
 		}
 		if r.expired() {
@@ -887,9 +898,11 @@ func (r *owedReader) findOwn() {
 }
 
 // checkedOutElsewhere are the branches a worktree other than this copy has
-// checked out, each with that worktree's path.
+// checked out, each with that worktree's path; r.checkedOut keeps every
+// worktree's, this copy's included.
 func (r *owedReader) checkedOutElsewhere() map[string]string {
 	out := map[string]string{}
+	r.checkedOut = map[string]string{}
 	wts, err := gitutil.ListWorktreesContext(r.ctx, r.root, gitutil.MaxWorktreeListing)
 	if err != nil {
 		r.cutShort(true)
@@ -902,6 +915,7 @@ func (r *owedReader) checkedOutElsewhere() map[string]string {
 		if !ok {
 			continue
 		}
+		r.checkedOut[name] = wt.Path
 		if fi, err := os.Stat(wt.Path); err == nil && here != nil && os.SameFile(fi, here) {
 			continue
 		}
@@ -950,6 +964,9 @@ const stackWalk = 1000
 type stackIndex struct {
 	heads map[string][]string // a commit -> the own branches whose head it is
 	tips  map[string][]string // a commit -> the own branches it was a set tip of
+	// supersededBy is an own branch -> the re-cuts that supersede it as a
+	// stacking base (supersede).
+	supersededBy map[string][]string
 }
 
 func (r *owedReader) stackIdx() *stackIndex {
@@ -968,13 +985,62 @@ func (r *owedReader) stackIdx() *stackIndex {
 			continue
 		}
 		idx.heads[c.head] = append(idx.heads[c.head], name)
-		out, err := r.git("reflog", "show", "-n", "1000", "--format=%H%x09%gs", "refs/heads/"+name, "--")
-		if err != nil {
+		rl := r.reflogTips(name)
+		if !rl.ok {
 			continue
 		}
+		for _, t := range rl.tips {
+			idx.tips[t.commit] = append(idx.tips[t.commit], name)
+			if t.made {
+				made[t.commit] = append(made[t.commit], name)
+			}
+		}
+	}
+	// A tip several branches' reflogs name belongs to the branches that made
+	// it: one that only moved onto it (a fast-forward, a reset, a rebase)
+	// took it from the other.
+	for h, names := range made {
+		if len(idx.tips[h]) > len(names) {
+			idx.tips[h] = names
+		}
+	}
+	idx.supersededBy = r.supersede()
+	r.stacks = idx
+	return idx
+}
+
+// reflogTip is one commit a branch's reflog set it to other than by creating
+// the branch, and whether the branch made it rather than moved onto it.
+type reflogTip struct {
+	commit string
+	made   bool
+}
+
+// reflogRead is a branch's reflog as reflogTips read it: its tips newest
+// first, each once, and whether it was read at all.
+type reflogRead struct {
+	tips []reflogTip
+	set  map[string]bool
+	ok   bool
+}
+
+// reflogTips is the branch name's reflog, read once a check: each commit it
+// set the branch to other than by creating it, newest first, each once. The
+// commit a branch was created at is the other branch's, whatever else the
+// reflog says of it: a reset back to it names it again. Not ok when git
+// cannot read it, the deadline passed included.
+func (r *owedReader) reflogTips(name string) reflogRead {
+	if rl, ok := r.reflogs[name]; ok {
+		return rl
+	}
+	if r.reflogs == nil {
+		r.reflogs = map[string]reflogRead{}
+	}
+	var rl reflogRead
+	out, err := r.git("reflog", "show", "-n", "1000", "--format=%H%x09%gs", "refs/heads/"+name, "--")
+	if err == nil {
+		rl.ok, rl.set = true, map[string]bool{}
 		lines := strings.Split(out, "\n")
-		// The commit a branch was created at is the other branch's, whatever
-		// else the reflog says of it: a reset back to it names it again.
 		seen := map[string]bool{}
 		for _, line := range lines {
 			if h, msg, _ := strings.Cut(line, "\t"); strings.HasPrefix(msg, "branch: Created from") {
@@ -987,22 +1053,75 @@ func (r *owedReader) stackIdx() *stackIndex {
 				continue
 			}
 			seen[h] = true
-			idx.tips[h] = append(idx.tips[h], name)
-			if !movedOnto(msg) {
-				made[h] = append(made[h], name)
-			}
+			rl.set[h] = true
+			rl.tips = append(rl.tips, reflogTip{commit: h, made: !movedOnto(msg)})
 		}
 	}
-	// A tip several branches' reflogs name belongs to the branches that made
-	// it: one that only moved onto it (a fast-forward, a reset, a rebase)
-	// took it from the other.
-	for h, names := range made {
-		if len(idx.tips[h]) > len(names) {
-			idx.tips[h] = names
+	r.reflogs[name] = rl
+	return rl
+}
+
+// cutFrom reports whether branch b was cut from branch a: b's own history
+// holds a commit a's reflog set other than by creating it. False when either
+// cannot be read, the deadline passed included, so what cannot be proved is
+// never admitted.
+func (r *owedReader) cutFrom(b, a string) bool {
+	rb, ok := r.branches[b]
+	if !ok {
+		return false
+	}
+	rl := r.reflogTips(a)
+	if !rl.ok || len(rl.set) == 0 {
+		return false
+	}
+	history, ok := r.ownHistory(rb.head)
+	if !ok {
+		return false
+	}
+	for _, h := range history {
+		if rl.set[h] {
+			return true
 		}
 	}
-	r.stacks = idx
-	return idx
+	return false
+}
+
+// supersede is, for each branch a store worktree was added on, the re-cuts
+// that supersede it as a stacking base (iss-2612011425290581): a branch
+// checked out now in that worktree and proved cut from it (r.recut, which
+// readRecuts admits only on that proof), while the branch itself is checked
+// out in no worktree. It was replaced in its worktree, not built on, so a
+// merge from it brings the re-cut nothing it needs; diskStackBase never reads
+// it as the base of the re-cut, nor of a branch holding the re-cut's head.
+// Its own judgement is unchanged.
+func (r *owedReader) supersede() map[string][]string {
+	out := map[string][]string{}
+	recuts := make([]string, 0, len(r.recut))
+	for b := range r.recut {
+		recuts = append(recuts, b)
+	}
+	sort.Strings(recuts)
+	for _, b := range recuts {
+		if a := r.recut[b]; r.checkedOut[a] == "" {
+			out[a] = append(out[a], b)
+		}
+	}
+	return out
+}
+
+// ownHistory is head's own history, its commits not in the last-fetched
+// default branch, newest first in topological order and at most stackWalk of
+// them; false when git cannot say.
+func (r *owedReader) ownHistory(head string) ([]string, bool) {
+	args := []string{"rev-list", "--topo-order", "-n", strconv.Itoa(stackWalk), head}
+	if r.defTip != "" {
+		args = append(args, "--not", r.defTip)
+	}
+	out, err := r.git(append(args, "--")...)
+	if err != nil {
+		return nil, false
+	}
+	return strings.Fields(out), true
 }
 
 // movedOnto says whether a reflog line records a move of the branch onto a
@@ -1028,25 +1147,37 @@ func movedOnto(msg string) bool {
 // branch, which tells the base from a branch cut from it) and is still in
 // its history. One walk of b's own history, newest first in topological
 // order, finds the nearest; the reflogs are read once a check (stackIdx).
+// A branch a re-cut supersedes (supersede) is never the base of that re-cut,
+// nor of a branch whose own history holds the re-cut's head.
 func (r *owedReader) diskStackBase(b *localBranch) *localBranch {
-	args := []string{"rev-list", "--topo-order", "-n", strconv.Itoa(stackWalk), b.head}
-	if r.defTip != "" {
-		args = append(args, "--not", r.defTip)
-	}
-	out, err := r.git(append(args, "--")...)
-	if err != nil {
+	history, ok := r.ownHistory(b.head)
+	if !ok {
 		return nil
 	}
 	idx := r.stackIdx()
+	inHistory := make(map[string]bool, len(history))
+	for _, h := range history {
+		inHistory[h] = true
+	}
+	superseded := func(n string) bool {
+		for _, s := range idx.supersededBy[n] {
+			if s == b.name {
+				return true
+			}
+			if c, ok := r.branches[s]; ok && inHistory[c.head] {
+				return true
+			}
+		}
+		return false
+	}
 	pick := func(names []string) *localBranch {
 		for _, n := range names {
-			if c, ok := r.branches[n]; ok && n != b.name && c.head != b.head {
+			if c, ok := r.branches[n]; ok && n != b.name && c.head != b.head && !superseded(n) {
 				return c
 			}
 		}
 		return nil
 	}
-	history := strings.Fields(out)
 	for _, h := range history {
 		if c := pick(idx.heads[h]); c != nil {
 			return c
@@ -1058,7 +1189,7 @@ func (r *owedReader) diskStackBase(b *localBranch) *localBranch {
 		}
 		for _, n := range idx.tips[h] {
 			c, ok := r.branches[n]
-			if !ok || n == b.name || r.ancestor(b.head, c.head) || !r.ancestor(h, c.head) {
+			if !ok || n == b.name || superseded(n) || r.ancestor(b.head, c.head) || !r.ancestor(h, c.head) {
 				continue
 			}
 			return c

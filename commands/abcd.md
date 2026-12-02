@@ -171,8 +171,10 @@ to the trusted PATH install abcd recorded, never to the plugin's own copy;
 nothing here invokes it.
 
 When reports from managed repositories wait in the user account's inbox, the
-board carries an `inbox` object (`reports`, `senders`), rendered as an `inbox:`
-line. Relay the count and point at `/abcd:inbox`, which lists them; the field is
+board's JSON form carries an `inbox` object (`reports`, `senders`) in either
+view, and the facilitator's view (`abcd --view facilitator`) draws it as an
+`inbox:` row; the bare board, the product thinker's view, draws no such row.
+Relay the count and point at `/abcd:inbox`, which lists them; the field is
 omitted when nothing waits.
 
 When the repository's list of findings holds an entry, the board carries a
