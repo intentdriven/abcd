@@ -428,6 +428,15 @@ reason: a value that is not a string, holds a NUL byte, a control character or
 invalid UTF-8, is over 4096 bytes, or is relative when the session directory is
 not absolute.
 
+A shell call whose input names a key more than once, or names `command` or
+`workdir` under another case (`Command`, `WORKDIR`), is refused with the host's
+deny whatever the command, before the command is read. The refusal names the
+key; send the call again naming each key once, in lower case. The keys are
+judged before the input is decoded. A shell call whose input does not decode at
+all, an input that is not an object or a field the guard reads (`command`, a
+file path) holding a value of the wrong type, is refused too. The question
+tool's input is held to the same key rule.
+
 ## `approve` — answering a headless agent's permission prompts
 
 ```bash
@@ -1844,6 +1853,63 @@ as `"${VAR:?}"`. It reads only a shell's own `-c` string: one with no variable
 in it (`bash -c 'rm -f /x/a.png'`), or one that deletes nothing (`bash -c 'ls
 "$D"'`), is not refused. Where `rm-unguarded-variable-path` fires inside the
 same string, this refusal speaks for both.
+
+A command holding a shape the host's own command checker cannot read is a
+**block** in every mode (`host-unreadable-shape`): the host reads a command as
+bash does, and on a shape bash does not have it stops to ask a person before
+the command runs, even when every permission is waived, so an agent working
+alone waits at a question nobody answers, and a person who is there is asked
+about a command they cannot judge. The shapes are zsh's parameter flags,
+`${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`, wherever a
+shell expands them: bare, in double quotes, nested in another expansion, in a
+redirection's target, in an arithmetic expression, in the body of a
+here-document whose delimiter is unquoted (`<<EOF`, `<<-EOF`), and in a
+substitution or a `bash -c` or `zsh -c` string the line runs. An unbraced
+`$^X`, `$=X` or `$~X` is refused in double quotes and in such a body too, even
+where it was meant as text (`perl -le "print $^O"`): put that text in single
+quotes or write the `$` as `\$`. A digit after the flag (`"price: $=5"`) is
+read as text and not refused. The refusal
+names the shape and the portable form: write the logic to a script file with
+the file tool and run it with `bash <file>` or `python3 -I <file>`, or use a
+POSIX expansion on the line itself (`"${V[@]}"`, an unquoted `$V`, a `for`
+loop). The POSIX expansions the guard reads on purpose (`${V:-x}`, `${#V}`,
+`"${a[@]}"`, `$((…))`, `$(…)`) are not refused, nor is text no shell expands
+(single quotes, an escaped `$`, a quoted here-document's body), nor a script
+file the line runs, which the host never reads. The list is short on purpose:
+an in-place `sed -i`, a here-document and `python -c` are not on it, because
+there is no evidence yet that the host's checker asks about them, and
+`git commit -F - <<EOF` is an everyday command. A shape reported as making the
+host ask is one more entry on the list.
+
+A brace command substitution, `${ …; }` or `${| …; }` (a `${` followed by a
+blank, a tab, a newline or `|`, read past any backslash-newline before or after
+the `{` as bash reads it), is a **block** in every mode
+(`brace-command-substitution`), wherever a shell expands a `${`, the same
+places as the shapes above, and in a script the line runs or sources too, where
+the shapes above are not looked for, the refusal then naming the script: only
+bash 5.3, ksh93 and mksh run its body as commands,
+and every other shell refuses it as a bad substitution. The refusal is made at
+the `${` itself, whatever its body holds. It names the
+shape; write `$(…)` in its place, which runs the same commands in every shell.
+Text no shell expands (single quotes, an escaped `$`, a quoted here-document's
+body) is not refused.
+
+So that such shapes can be counted, every approval prompt for a shell command
+that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,
+is appended as one JSON line to `.abcd/.work.local/permission-prompts.jsonl` in
+the checkout: the time in UTC, the session id, the agent type when the host
+names one, the decision (`deny`, or `none` when the host's own prompt showed)
+with the reason for a refusal, and the command, through the repository's
+redactor and cut to its first 2,000 characters (`truncated: true` when cut).
+The file is created 0600, only in a local tier that is already there, and one
+line is appended per prompt in one write. The redaction has two seconds, so
+the person's prompt never waits on the record: a secret scan still running half
+a second before they end is told to stop, the record waits, within the two
+seconds, for it to finish stopping, the command is recorded by its length
+alone, and one line on stderr says so. Past 1 MiB the record is then cut back
+to its newest lines, whatever the redaction did: the cut reads at most half a
+mebibyte from the end and replaces the file whole in one rename. A record that
+cannot be written is named on stderr and changes nothing the hook answers.
 
 In a repository that opted in with `ahoy install --outbound`
 (`outbound.forge: true` in `.abcd/config.json`), the text a posting forge

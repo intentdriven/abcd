@@ -143,11 +143,13 @@ arm judges it, iss-2609061525437969) and `forge-text-mention` (a pull request
 whose title and body name an issue id no `Resolves:` or `Refs:` line declares,
 RS004 before the push, in a repository that also sets
 `outbound.declare_mentions`, iss-2610261152125261), and the merge rule below
-(all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, and the variable-built `bash -c` or `sh -c`
+(all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
-(iss-2610161612200864), are listed by two of the four rules the generator adds after the
-entries', the other two being the delete it cannot prove safe and the recursive `rm` of
-tracked paths it cannot prove safe (`rm-tracked-unproven`); the last three are written beside the code that reads them and the first with the generator. The registry listed is the one the guard
+(iss-2610161612200864), and a shape the host's own command checker cannot read,
+which it refuses as `host-unreadable-shape` (iss-2612010917136757, below), are
+listed by three of the five rules the generator adds after the entries', the
+other two being the delete it cannot prove safe and the recursive `rm` of
+tracked paths it cannot prove safe (`rm-tracked-unproven`); the last four are written beside the code that reads them and the first with the generator. The registry listed is the one the guard
 enforces in the repository: an entry the repository adds in its
 `.abcd/guard.json` is rendered by the same generator as the bundled ones, its
 rule marked `(repo)` after its entry id, and a guard file the guard refuses is
@@ -159,6 +161,78 @@ saying a guard judges each command. That is more than one turn holds, so the hoo
 sends the first line and the command for the rest. How the domain is recalled, overridden and
 silenced is the rules loader's
 ([`05-internals/03-configuration.md`](../05-internals/03-configuration.md)).
+
+## Shapes the host cannot read
+
+The host reads a shell command as bash does before it runs it, and on a shape
+bash does not have it stops to ask a person whether to run the command, even
+when every permission is waived ("the shell may read this command differently
+than it was parsed"). A pre-tool-use hook's allow does not clear that question;
+only its deny prevents the call. So an agent working alone, a sub-agent
+included, waits at a question nobody answers, and a person who is there is
+asked about a command they cannot judge (iss-2612010917136757: a review
+agent's `args=(${=cmd}); args=("${(@)args[2,-1]}")` stopped a run on
+1 Dec 2026). The guard runs before that check, so it refuses such a shape first,
+in every mode, as `host-unreadable-shape`, an entry-less verdict listed by its
+own rule. The refusal names the shape and the portable form: the logic in a
+script file written with the file tool and run with `bash <file>` or
+`python3 -I <file>`, or a POSIX expansion on the line itself.
+
+The shapes are one list in the code, each with the command that shows it, so a
+newly reported shape is one entry and one test. It holds zsh's parameter flags:
+`${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`. The
+tokenizer asks of each parameter expansion it reads where a shell expands it:
+bare, in double quotes, nested in another expansion, in a redirection's
+target, in an arithmetic expression (the expansion and the bare command), in
+the body of a here-document whose delimiter is unquoted, and in the commands of
+a substitution or of a `bash -c` or `zsh -c` string. An unbraced `$^X`, `$=X`
+or `$~X` in double quotes or in such a body is refused even where it was meant
+as text (`perl -le "print $^O"`); the rewrite is single quotes or a `\$`. A
+digit after the flag (`$=5`) is read as text. It never asks of text no
+shell expands (single quotes, an escaped `$`, a quoted here-document's body, a
+comment), and a script file the line runs is not asked about, since the host
+never reads it and writing the logic to one is the way past. The POSIX
+expansions the guard reads on purpose for its own checks (`${V:-x}`, `${#V}`,
+`"${a[@]}"`, `$((…))`, `$(…)`) are not on the list. The list is short on
+purpose: an in-place `sed -i`, a here-document and `python -c` are not on it,
+because there is no evidence yet that the host's checker asks about them, and
+`git commit -F - <<EOF` is an everyday command. Where another refusal also fires on the line, that refusal
+speaks and this one is listed beside it.
+
+The same list holds one shape refused on grounds of its own, under its own
+reserved id, `brace-command-substitution`: a brace command substitution,
+`${ …; }` or `${| …; }`, a `${` followed by a blank, a tab, a newline or `|`,
+read as bash reads it, past any backslash-newline before or after the `{`.
+Only bash 5.3, ksh93 and mksh run its body as commands, and every other shell
+refuses it as a bad substitution, so refusing it refuses no expansion any other
+shell reads; `$(…)` runs the same commands in every shell, and the refusal
+names it as the form to write instead. The refusal is made at the `${` itself
+and reads none of the body. It is looked for where the other shapes are, in
+every mode, and in the text of a script the line runs or sources as well, where
+the other shapes are not looked for (the host never reads that text), the
+refusal naming the script as the guard's other script refusals do. Where a
+command holds both, it is the one a script's reading finds. The teaching
+plane's rule for `host-unreadable-shape` does not list it.
+
+What still reaches a person is recorded so it can be counted. The plugin's
+`PermissionRequest` hook appends one JSON line per approval prompt for a shell
+command it sees, whatever it decides, to `.abcd/.work.local/permission-prompts.jsonl`
+in the checkout (schema `abcd/permission-prompts/v1`): `at` in UTC,
+`session`, `agent_type` when the host names one, `decision` (`deny`, or `none`
+when the host's own prompt showed), `reason` on a refusal (`away` or
+`unattended`), and `command`, through the repository's redactor, the one the
+store-before-commit records use, and cut to its first 2,000 characters, with
+`truncated` set when cut. The file is created 0600, only in a local tier that
+is a plain directory already there, and each line lands in one append. The
+redaction has a budget of two seconds, so the person's prompt never waits on
+it: the repository's augmenter, still running half a second before the budget
+ends, is told to stop, and the record waits, within the budget, for it to
+finish stopping; the command is then recorded by its length alone, and one
+line on stderr says so. After the line is written, a record past 1 MiB is cut
+back to its newest lines whatever the redaction did, a cut bounded by the half
+mebibyte it reads from the end and rewrites whole through one rename. Writing it never changes
+the hook's answer: it is written after the answer, and a failure is one line
+on stderr.
 
 ## The merge rule
 
@@ -880,6 +954,15 @@ so a workdir can add a hazard and never remove one. A workdir is never read as
 a `cd`: a probe of the one host with the field found that a missing workdir
 fails the call and runs nothing, so no failed-cd hazard exists. A malformed
 workdir is refused with the host's deny.
+
+A shell call whose input names a key more than once, or names `command` or
+`workdir` under another case, is refused with the host's deny before its command
+is read, naming the key. The keys are judged on the raw payload before it is
+decoded. A shell call whose input does not decode, an input
+that is not an object or a field the guard reads holding a value of the wrong
+type, is refused with the host's deny too; a payload that names no tool still
+fails open, as before. The question tool's input is held to the same
+key rule (`collidingKeys` in `internal/surface/cli/guard_question.go`).
 
 The rule that keeps this sound is stated beside the code
 (`internal/core/guard/workdir.go`): a host that falls back to the session

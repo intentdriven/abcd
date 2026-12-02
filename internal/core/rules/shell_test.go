@@ -39,7 +39,8 @@ func TestShellDomainIsGeneratedFromTheGuardRegistry(t *testing.T) {
 	if want := append([]string{guard.SteeringLine}, warned...); !reflect.DeepEqual(d.Rules, want) {
 		t.Errorf("%s rules drifted from the guard registry:\n got %q\nwant %q", ShellDomain, d.Rules, want)
 	}
-	if want := append(refused, reg.ScriptLesson(), reg.ShellCLesson(), reg.DeleteLesson(), reg.TreeDeleteLesson()); !reflect.DeepEqual(d.Checked, want) {
+	if want := append(refused, reg.ScriptLesson(), reg.ShellCLesson(), reg.DeleteLesson(), reg.TreeDeleteLesson(),
+		reg.HostUnreadableLesson()); !reflect.DeepEqual(d.Checked, want) {
 		t.Errorf("%s checked rules drifted from the guard registry:\n got %q\nwant %q", ShellDomain, d.Checked, want)
 	}
 	if want := reg.RecallTerms(); !reflect.DeepEqual(d.Recall, want) {
@@ -91,8 +92,9 @@ func TestShellDomainFollowsRegistryEdits(t *testing.T) {
 		t.Fatalf("adding a refused entry changed what is sent: %d rules, want %d", len(grown.Rules), len(base.Rules))
 	}
 	// The entries' lessons come first, in id order; the guard's script rule,
-	// its -c script rule and its two delete-proof rules close the list.
-	if last := grown.Checked[len(grown.Checked)-5]; !strings.Contains(last, "(zz-shred-disk)") || !strings.Contains(last, "Shredding cannot be undone.") {
+	// its -c script rule, its two delete-proof rules and its rule on the
+	// shapes the host cannot read close the list.
+	if last := grown.Checked[len(grown.Checked)-6]; !strings.Contains(last, "(zz-shred-disk)") || !strings.Contains(last, "Shredding cannot be undone.") {
 		t.Errorf("the added entry's lesson is missing or out of id order: %q", last)
 	}
 	if !holds(grown.Recall, "shred") {

@@ -1782,7 +1782,8 @@ type hookInput struct {
 	ToolName string `json:"tool_name"`
 	// ToolInput is the PermissionRequest payload's tool input, kept raw so a
 	// shape another tool gives it never fails the parse; `hook
-	// permission-request` reads its command for the record of a refusal.
+	// permission-request` reads its command for the record of a refusal and
+	// the record of every shell prompt.
 	ToolInput json.RawMessage `json:"tool_input"`
 	// TranscriptPath names the session transcript on disk. It has two
 	// readers: `hook session-end`, which the Stop hook supplies it to and
@@ -1797,7 +1798,9 @@ type hookInput struct {
 	// reason a sub-agent can be captured without reading the harness's on-disk
 	// layout; agent_id and agent_type are the lineage it carries directly.
 	// parent_agent_id is deliberately absent here — this event does not carry
-	// one, which is why there is an attribution ladder.
+	// one, which is why there is an attribution ladder. `hook
+	// permission-request` reads agent_type too, for the record of every
+	// shell prompt, when a sub-agent's prompt carries it.
 	AgentID             string `json:"agent_id"`
 	AgentTranscriptPath string `json:"agent_transcript_path"`
 	AgentType           string `json:"agent_type"`

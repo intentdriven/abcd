@@ -1933,7 +1933,7 @@ reviewer adapter that ships writes nothing in-tree.
 |---|---|---|---|
 | **record** | `.abcd/development/` | committed — in every repository checkout, never in the released binaries | the durable design record: brief, roadmap, intents, ADRs, research |
 | **shared work** | `.abcd/work/` | committed | current orientation, the append-only decision log, the external-contribution runbook, the issue ledger, the reviews charter, and the branch-ruleset mirror |
-| **local ephemeral** | `.abcd/.work.local/` | gitignored | machine-local scratch: handover notes, scratch, logs, intent-audit receipts, the per-machine banlist layer. Per-worktree, so it never merge-conflicts |
+| **local ephemeral** | `.abcd/.work.local/` | gitignored | machine-local scratch: handover notes, scratch, logs, intent-audit receipts, the per-machine banlist layer, and `permission-prompts.jsonl`, the record of every approval prompt for a shell command the `PermissionRequest` hook sees ([`../04-surfaces/17-guard.md`](../04-surfaces/17-guard.md#shapes-the-host-cannot-read)). Per-worktree, so it never merge-conflicts |
 
 **The record is repo-scoped and in-tree.** No workspace layer holds it and there is
 no workspace registry: abcd is one repository, so the record lives in that
@@ -2653,6 +2653,13 @@ needs your permission to use <tool>`, its tool recorded too, and none of any
 other shape), why nobody was there, and
 whether it was refused or left waiting. The newest 50 within seven days are
 kept, and bare `abcd mode` lists those of the last day, newest first.
+Separately, every shell prompt the hook sees, whatever it decides, is appended
+as one JSON line to `.abcd/.work.local/permission-prompts.jsonl` in the
+checkout (iss-2612010917136757), with the whole command redacted and cut to
+2,000 characters, so the command shapes that still reach a person can be
+counted; [`../04-surfaces/17-guard.md`](../04-surfaces/17-guard.md#shapes-the-host-cannot-read)
+gives its fields. It is written after the hook's answer, and a failure to
+write it changes nothing the hook decides.
 
 **The plugin-internal development namespace** (committed in private repos,
 gitignored in public) holds, at its root, the config file and the per-surface
