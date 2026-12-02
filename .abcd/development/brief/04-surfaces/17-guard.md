@@ -906,15 +906,17 @@ and the reflog expiries.
 A workflow run is not cancelled (iss-2612022221042267). A cancelled job reruns
 from its start, so a release cut loses a cancelled long job's whole round, and
 an agent judged a release's loop shard stuck at 94 minutes on a stale estimate
-when its measured median was 89 and its maximum 124. The guard reads no network
-and no line says whose run an id is or how long its jobs have run, so three
-bundled blockers refuse every cancel: `gh run cancel` (`gh-run-cancel`); a
-`gh api` call whose endpoint is `actions/runs/<id>/cancel` or `…/force-cancel`,
-whatever its method, or a path partly unfixed whose last segment is one of
-those and whose fixed segments name no other route (`gh-api-run-cancel`, the
-`forge-run-cancel-path` shape); and a `POST` or unfixed method to a path whose
-last segment the line does not fix (`gh-api-run-cancel-unread`, the
-`forge-run-cancel-open-path` shape). The successor says how to measure the job
+when the same shard had taken 88, 115, 124 and 124 minutes in the nightly runs
+of 26 to 29 Nov. The guard reads no network and no line says whose run an id is
+or how long its jobs have run, so four bundled blockers refuse every cancel:
+`gh run cancel` (`gh-run-cancel`); a `gh api` call whose endpoint is
+`actions/runs/<id>/cancel` or `…/force-cancel`, whatever its method, or a path
+partly unfixed whose last segment is one of those and whose fixed segments name
+no other route (`gh-api-run-cancel`, the `forge-run-cancel-path` shape); and a
+call to a path whose last segment the line does not fix
+(`forge-run-cancel-open-path`) that is a `POST`, by a `POST` or unfixed method
+(`gh-api-run-cancel-unread`) or by a field or `--input`, which gh sends as one
+(`gh-api-run-cancel-unread-field`). The successor says how to measure the job
 (elapsed, the same job's median and maximum over recent successful runs, its
 `timeout-minutes`) and leaves the cancel to the person; the refusal names no
 measured numbers, as abcd keeps none, and is not allowable once

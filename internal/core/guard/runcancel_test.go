@@ -25,6 +25,10 @@ func TestARunCancelIsRefused(t *testing.T) {
 		{`gh api -X POST "$RUN_URL/cancel"`, "gh-api-run-cancel"},
 		{`gh api -X POST "$ENDPOINT"`, "gh-api-run-cancel-unread"},
 		{`gh api -X "$M" "repos/$REPO/actions/runs/$ID"`, "gh-api-run-cancel-unread"},
+		// A field makes gh send a POST, so a path the line does not end is a
+		// cancel it may be.
+		{`gh api $(echo repos/owner/repo/actions/runs/12345/cancel) -f reason=stuck`, "gh-api-run-cancel-unread-field"},
+		{`gh api "repos/$REPO/actions/runs/$ID" --input body.json`, "gh-api-run-cancel-unread-field"},
 	} {
 		d, err := r.Check(tc.line)
 		if err != nil {

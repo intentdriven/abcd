@@ -841,8 +841,8 @@
         "subcommand2": "cancel",
         "value_flags": ["-R", "--repo"]
       },
-      "why": "Cancelling a workflow run throws away every job still running in it, and a long job cannot be resumed: it reruns from its start, and a release cut loses that job's whole round. A job that looks stuck is usually within its measured time: one release's longest test shard was cancelled at 94 minutes on a stale 36-minute estimate when its measured median was 89 and its maximum 124. The guard reads no network, and nothing on the line says whose run it is or how long its jobs have run, so every cancel is refused.",
-      "successor": "Measure the job before calling it stuck: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over its workflow's recent successful runs (`gh run list --workflow <file> --status success`, then `gh run view <run> --json jobs` on each), and the `timeout-minutes` in the workflow, which ends it anyway. Then give the person those numbers and leave the cancel to them (`gh run cancel <id>`).",
+      "why": "Cancelling a workflow run throws away every job still running in it: a cancelled job reruns from its start, so a release cut loses its whole round, and a job that looks stuck is usually inside its measured time. The guard reads no network, and no line says whose run it is or how long its jobs have run, so every cancel is refused.",
+      "successor": "Measure the job first: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over its workflow's recent successful runs, and its `timeout-minutes`, which ends it anyway. Then give the person those numbers and leave the cancel to them (`gh run cancel <id>`).",
       "fixtures": {
         "known_bad": [
           "gh run cancel 12345",
@@ -870,8 +870,8 @@
         "value_flags": ["-X", "--method", "-f", "--field", "-F", "--raw-field", "-H", "--header", "-q", "--jq", "-t", "--template", "--cache", "--hostname", "--input"],
         "arg_shapes": ["forge-run-cancel-path"]
       },
-      "why": "A call to `actions/runs/<id>/cancel` or `/force-cancel` is `gh run cancel` spelled as a raw API call: every job still running in the run is thrown away and reruns from its start, a release cut losing that job's whole round. The guard reads no network, and nothing on the line says whose run it is or how long its jobs have run, so every such call is refused, whatever its method.",
-      "successor": "Measure the job before calling it stuck: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over its workflow's recent successful runs (`gh run list --workflow <file> --status success`, then `gh run view <run> --json jobs` on each), and the `timeout-minutes` in the workflow, which ends it anyway. Then give the person those numbers and leave the cancel to them (`gh run cancel <id>`).",
+      "why": "A call to `actions/runs/<id>/cancel` or `/force-cancel` is `gh run cancel` as a raw API call: every job still running is thrown away and reruns from its start. The guard reads no network, and no line says whose run it is or how long its jobs have run, so every such call is refused, whatever its method.",
+      "successor": "Measure the job first: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over its workflow's recent successful runs, and its `timeout-minutes`, which ends it anyway. Then give the person those numbers and leave the cancel to them (`gh run cancel <id>`).",
       "fixtures": {
         "known_bad": [
           "gh api -X POST repos/owner/repo/actions/runs/12345/cancel",
@@ -901,8 +901,8 @@
         "flag_values": [{"flag": "-X|--method", "values": ["POST"]}],
         "arg_shapes": ["forge-run-cancel-open-path"]
       },
-      "why": "A `POST` (or a method the line does not fix) to a forge path whose end the line does not fix can be a call to `actions/runs/<id>/cancel`: `gh run cancel` spelled so that no check made before it runs can read it. A cancelled job reruns from its start, a release cut losing that job's whole round.",
-      "successor": "Spell the path out, so the guard can read what it calls. To cancel a run, measure the job first: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over its workflow's recent successful runs, and the `timeout-minutes` in the workflow, which ends it anyway; then give the person those numbers and leave the cancel to them (`gh run cancel <id>`).",
+      "why": "A `POST`, or a method the line does not fix, to a forge path whose end the line does not fix can be a call to `actions/runs/<id>/cancel`: `gh run cancel` spelled so that no check made before it runs can read it. A cancelled job reruns from its start.",
+      "successor": "Spell the path out, so the guard can read it. To cancel a run, measure the job first: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over recent successful runs, and its `timeout-minutes`; then give the person those numbers and leave the cancel to them.",
       "fixtures": {
         "known_bad": [
           "gh api -X POST \"$ENDPOINT\"",
@@ -914,6 +914,29 @@
           "gh api \"repos/$REPO/actions/runs/$ID\"",
           "gh api -X POST \"repos/$REPO/pulls/$N\"",
           "gh api -X POST repos/owner/repo/actions/runs/12345/rerun"
+        ]
+      }
+    },
+    "gh-api-run-cancel-unread-field": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "gh",
+        "subcommand": "api",
+        "value_flags": ["-X", "--method", "-f", "--field", "-F", "--raw-field", "-H", "--header", "-q", "--jq", "-t", "--template", "--cache", "--hostname", "--input"],
+        "flags": ["-f|--field|-F|--raw-field|--input"],
+        "arg_shapes": ["forge-run-cancel-open-path"]
+      },
+      "why": "A `gh api` call carrying a field or `--input` is a `POST` unless the line says otherwise, and to a forge path whose end the line does not fix it can be a call to `actions/runs/<id>/cancel`: `gh run cancel` spelled so that no check made before it runs can read it.",
+      "successor": "Spell the path out, so the guard can read it. To cancel a run, measure the job first: its elapsed time (`gh run view <id> --json jobs`), the same job's median and maximum over recent successful runs, and its `timeout-minutes`; then give the person those numbers and leave the cancel to them.",
+      "fixtures": {
+        "known_bad": [
+          "gh api \"$ENDPOINT\" -f reason=stuck",
+          "gh api \"repos/$REPO/actions/runs/$ID\" --input body.json"
+        ],
+        "known_good": [
+          "gh api \"$ENDPOINT\"",
+          "gh api \"repos/$REPO/labels\" -f name=bug",
+          "gh api graphql -f query=@q.graphql"
         ]
       }
     },

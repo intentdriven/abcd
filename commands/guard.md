@@ -1057,7 +1057,8 @@ run, so it refuses every cancel of a workflow run, whoever's run it is:
   front or not, whatever its method (`gh-api-run-cancel`);
 - a `POST`, or a method the line does not fix, to a path whose end the line
   does not fix (`"$EP"`, `"repos/$R/actions/runs/$ID"`), which can still be one
-  (`gh-api-run-cancel-unread`).
+  (`gh-api-run-cancel-unread`), and a call to such a path carrying a field or
+  `--input`, which gh sends as a `POST` (`gh-api-run-cancel-unread-field`).
 
 Reading a run, rerunning one and listing a workflow's runs pass. The refusal
 names no measured times, since abcd keeps none: it says how to measure the job
