@@ -1184,3 +1184,36 @@ func TestAStageWithAnObjectThatDoesNotHashToItsIDNamesNoTree(t *testing.T) {
 		}
 	}
 }
+
+// splitPlan is a plan that splits m/split: its cacheable part reused where
+// nothing changed, and TestAlways rerun on every check.
+func splitPlan() *Plan {
+	return &Plan{Split: []PackageRoute{{Path: "m/split", Tests: map[string]string{"TestAlways": "on the always-rerun list: it reads the clock"}}}}
+}
+
+// TestASplitPackagesReasonSaysItsCacheablePartReran (iss-2611202032159749's
+// reporting half): a split package whose cacheable part reran, its result not
+// replayed, says so in its reason, rather than reading as a package that only
+// ran its always-rerun tests.
+func TestASplitPackagesReasonSaysItsCacheablePartReran(t *testing.T) {
+	var tally Tally
+	tally.Line("ok  \tm/split\t12.5s")
+	tally.Line("ok  \tm/split\t0.5s")
+	why := ranWhy(splitPlan(), "m/split", modeReuse, tally.cacheablePart("m/split"))
+	if !strings.HasPrefix(why, "its cacheable part reran, its result not replayed (its inputs changed, this stage has no result for them yet, or it holds no test but those)") ||
+		!strings.Contains(why, "1 always-rerun tests, as TestAlways on the always-rerun list: it reads the clock") {
+		t.Errorf("a split package whose cacheable part reran gives the reason %q", why)
+	}
+}
+
+// TestASplitPackagesReasonSaysItsCacheablePartWasReused: one whose cacheable
+// part was replayed says that, and that only its always-rerun tests ran.
+func TestASplitPackagesReasonSaysItsCacheablePartWasReused(t *testing.T) {
+	var tally Tally
+	tally.Line("ok  \tm/split\t(cached)")
+	tally.Line("ok  \tm/split\t0.5s")
+	why := ranWhy(splitPlan(), "m/split", modeReuse, tally.cacheablePart("m/split"))
+	if why != "its cacheable part was reused; it ran its 1 always-rerun tests, as TestAlways on the always-rerun list: it reads the clock" {
+		t.Errorf("a split package whose cacheable part was reused gives the reason %q", why)
+	}
+}
