@@ -239,8 +239,8 @@ two flags that decide it, the pending spec steps, the run's fallbacks from a
 routed runner to the host (`fallbacks`, and in the text a count per runner and
 per role) and the run record. Above the runs, `--run` included, it prints the
 drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
-drive's terminal and the board show, read from the state a drive stores in this
-checkout; a drive whose process is gone reads `stopped`. With no state file it
+drive's terminal and the board's facilitator view show (the default board shows
+only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. With no state file it
 says nothing; a file that cannot be read, is newer or holds a control code shows
 no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or
@@ -1818,7 +1818,8 @@ hold of which a drive left to lapse (where only some were left, a renewal of the
 run keeps every one), and a load-gate waiter alone for the hold a judgement
 took; once the setting is as it should be you release one
 with `abcd reserve <id> --release`, or start the drive again, which takes the
-run up. What changes
+run up where a drain lists it; a run no drain lists is stepped on with
+`abcd implement step --run <run-id>`, as the drive's line says. What changes
 between a comparison and git's own run of the command is not seen.
 
 One comparison is about a dozen reads of git (in each of the three

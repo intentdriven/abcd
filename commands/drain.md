@@ -220,7 +220,9 @@ record, and no agent starts for it. Each move leaves the lane, the drive's waits
 lane's reservation and record alone, and its halts and its release at the end pass it by. Where
 the drive would have ended at the cap or with nothing eligible left and such a lane is still in
 progress, the drain stays open, and the drive ends instead on an ending of its own, at exit 3,
-naming each lane it passed over with why and the command to resume with. The drain's other
+naming each lane it passed over with why and the command to resume with. Where a lane it set
+aside is among them, it waits instead and tries that lane again once an hour, until its
+bound. The drain's other
 stops, on a connection a run gave up on and on origin it cannot read, end it as before. A
 passed lane another session finishes still counts as in progress, so it keeps the drain open
 until a later drive routes it. A later drive comes to the lane again, where its own claim and
