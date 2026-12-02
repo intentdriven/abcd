@@ -121,7 +121,7 @@ The marks, each with the word that stands beside it in the high-contrast and pla
 
 ## Why This Matters
 
-The drive's output today is written as full sentences, one per step, and a terminal breaks them wherever the window ends. Two labs measured it. The first, lab-261114145658-67e1f9b of 14 November, counted a start of fourteen lines of which ten wrap at 50 columns, and is held by neither computer that works on this record. The second, lab-261121165511-eb3da77 of 21 November, reproduced the counts at its own pin and drew five candidate displays from one fixture: the earlier footer with marks and colour, a card for the lane in hand, a row per lane with a cell per stage, a bar per lane across the clock, and a full screen.
+The drive's output today is written as full sentences, one per step, and a terminal breaks them wherever the window ends. Two labs measured it. The first, lab-261114145658-67e1f9b of 14 November, counted a start of fourteen lines of which ten wrap at 50 columns, and is held by neither computer that works on this record. The second, lab-261121165511-eb3da77 of 21 November, reproduced the counts at its own pin and compared five ways of drawing one made-up drive: the footer again, this time with marks and colour; one card that follows whichever lane is being worked; a grid of lanes against stages; a time chart with a stripe for each lane; and a display that takes the whole window.
 
 | At 50 columns (lab-261121165511-eb3da77) | Rows |
 | --- | --- |
@@ -131,9 +131,9 @@ The drive's output today is written as full sentences, one per step, and a termi
 | As lane cards (F-7) | 20 |
 | As the stage rail, the timeline, the full screen (F-7) | 17, 18, 24 |
 
-- Today's last 24 rows name the run and the lane but no current state, retry, failure, success or hand-back, and between two wait lines nothing on the screen moves for up to 30 minutes (F-1).
-- On the last screen the lane card names everything looked for; the footer misses the run and the earlier retry, because a retry is an event line and scrolls away (F-7). The lab recommends the lane card (F-8).
-- Four digits of an id are enough for a short watch and not for a long drive (F-3), and the earlier mock-ups fit 50 columns only under one of two width rules (F-4). Both now have a ruling (decisions 7 and 8).
+- The bottom 24 rows of today's output identify a run and its lane and nothing more: not whether it is moving, retrying, failing, landing or handed back. A wait is repeated only every half hour, and the screen is still in between (F-1).
+- Read from the final screen alone, the card answered every question the lab put to it. The footer could not say which run it was or that an earlier attempt had been retried, since a retry there is a line of history that has scrolled off (F-7). The card is the lab's recommendation (F-8).
+- An id cut to four digits identifies an issue over a few lanes and stops doing so over a drive of days (F-3), and the earlier mock-ups fit 50 columns only under one of two width rules (F-4). Both now have a ruling (decisions 7 and 8).
 - Colour used with intention, in the terminal's own sixteen colours and never alone, is current practice, and an open issue and the person both asked for it (F-5). The earlier record put colour out of scope.
 - Three control sequences redraw a region and do not survive a resize (F-6).
 
@@ -191,7 +191,7 @@ We expect a person to learn the drive's state from the screen without scrolling,
 
 - **Given** a terminal of 50 columns or more, **when** the drive starts, **then** the start is at most seven lines and none wraps, and `?` at the question shows the full plan, wrapped at word breaks.
   - Evidence: lab-261121165511-eb3da77, F-1; lab-261114145658-67e1f9b, F-13 and F-20 (not held; reproduced by F-1).
-- **Given** output that is a terminal and input that is that same terminal, **when** the drive runs, **then** each issue finished, handed back, held or set aside is two lines in the scrollback, a mark and its title and then what happened; below them stand a card of at most five lines for the lane in hand (the issue, its lane and time; the stages done; a round that failed, with its reason; the stage running, with the last thing known of it and its age, or the wait's reason and when it resumes; what follows), the key bar, and the status bar on the window's last row, whose state is the state of itd-2611141610197753; no line wraps at 50, 80 or 120 columns; no redraw adds a line to the scrollback; and the live region is never taller than the window, shedding what follows, then the failed round, then the stages done, then the card, and keeping the status bar.
+- **Given** output that is a terminal and input that is that same terminal, **when** the drive runs, **then** each issue finished, handed back, held or set aside is two lines in the scrollback, a mark and its title and then what happened; below them stand a card of at most five lines for the lane in hand (the issue, its lane and time; the stages done; the latest round that failed, with its reason; the stage running, with the last thing known of it and its age, or the wait's reason and when it resumes; what follows), the key bar, and the status bar on the window's last row, whose state is the state of itd-2611141610197753; no line wraps at 50, 80 or 120 columns; no redraw adds a line to the scrollback; and the live region is never taller than the window, shedding what follows, then the failed round, then the stages done, then the card, and keeping the status bar.
   - Evidence: lab-261121165511-eb3da77, F-7 and F-8; the drive display mock, version 2 (22 November 2026).
 - **Given** a drive whose window changes size, **when** the size has settled, **then** exactly one card and one status bar stand on the screen, and the outcome lines above them are whole.
   - Evidence: lab-261121165511-eb3da77, F-6.
@@ -204,7 +204,7 @@ We expect a person to learn the drive's state from the screen without scrolling,
 
 ## Open Questions
 
-All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 2026-11-25 (decision 4), and approved version 2 of the drive display mock on 2026-11-22 (decision 6), which replaces decisions 1 and 3. The three points where that mock departs from later rulings are flagged in itd-2611150636498012 for the product thinker to confirm, and none of them touches this intent's criteria.
+All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 2026-11-25 (decision 4), and approved version 2 of the drive display mock on 2026-11-22 (decision 6), which replaces decisions 1 and 3. The three points where that mock departs from later rulings on itd-2611150636498012 were ruled for the mock by the product thinker on 2026-12-02 (dcn-2612022147121907).
 
 ## Decisions
 
@@ -213,7 +213,7 @@ All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 202
 2. **Stop after the current lane is wanted** (product thinker, 2026-11-15; formerly DQ-11).
    - Answer: yes. **Changed 2026-12-02:** it is reached from the stop question of itd-2611150636498012 and no longer from a list of options. What an interrupt does is that intent's decision 6 and decision 9.
 3. **The terminal shows the footer, not the table** (product thinker, 2026-11-15; formerly DQ-12). **Superseded 2026-12-02 by decision 6.**
-   - Answer as it was: the footer, three live lines with every event a line above. It was chosen over a table drawn without marks or colour, on a fixture with no retry or failed check in it (lab-261114145658-67e1f9b, held by neither computer).
+   - Answer as it was: the footer, three live lines with every event a line above. The table it was preferred to had neither marks nor colour, and the run both were drawn from held no retry and no failed review (lab-261114145658-67e1f9b, held by neither computer).
 4. **The start's `review` line names the reviewers only** (product thinker, 2026-11-25; the planning's product question on what that line holds).
    - Question: today's start names the review pair with each class's model and effort on one line of about 190 characters, which a shipped criterion of itd-2611101419006280 asks for before the yes, and a test pins those models before the question; this intent's first criterion asks for a start of at most seven lines, none wrapping at 50 columns. The line cannot be both.
    - Answer: the line names the reviewers and nothing more, as the draft draws it (`review   ruthless and security reviewers`). The models and efforts are in the full plan that `?` shows and in the log, where every start writes the full plan. The start keeps at most seven lines. The shipped test that pins the models before the question is rewritten to pin them on `?` and in the log. The shipped criterion's letter still holds: the pair is named before the yes, and no class name is shown alone.
