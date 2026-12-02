@@ -22,12 +22,8 @@ The commands this context turns on are these; the generated [CLI reference](../.
         │ /abcd:disembark pack <source-repo> <dest>   (PACK)
         ▼
 [lifeboat artefact at <dest>: a portable directory, out-of-tree]
-   ├── principles.*, press-release.*                ← synthesised after pack (.json + .md, by disembark principles / press-release)
-   ├── coverage.json, coverage.md                   ← what could NOT be grounded (a blank is a result)
-   ├── rescue/specs/, docs/adrs/                    ← verbatim copies
-   ├── graveyard/                                   ← what was tried and failed (every interpreted entry cites evidence)
-   ├── review/                                      ← disembark review verdicts (audit/ on an older pack)
-   └── _provenance.json                             ← (full shape in [04-surfaces/02-disembark.md § 5](../04-surfaces/02-disembark.md#5-output-shape))
+   ├── the tree [04-surfaces/02-disembark.md § 5](../04-surfaces/02-disembark.md#5-output-shape) draws
+   └── principles.*, press-release.*, review/       ← added after pack by disembark principles / press-release / review (audit/ on an older pack)
         │
         │ /abcd:embark from <dest>   (UNPACK)
         ▼
@@ -36,7 +32,7 @@ The commands this context turns on are these; the generated [CLI reference](../.
   operations log (never in either repo): ~/.abcd.noindex/voyage/<source-root-sha>/
 ```
 
-Lifeboats are portable directories; share by copy/tar/git, not by global archive. **The lifeboat is always *output*** — written out-of-tree to an operator-chosen `<dest>`, never back into the repo being read (adr-35); it is the latest disembark snapshot, regenerable from current state. Embark/disembark provenance and history live separately at the operator level, `~/.abcd.noindex/voyage/<source-root-sha>/` (see [`02-constraints/01-platform.md`](../02-constraints/01-platform.md) and [`04-surfaces/03-embark.md § 7`](../04-surfaces/03-embark.md#7-voyage-layout--embarkdisembark-provenance-and-history)); the lifeboat itself never accumulates past versions.
+Lifeboats are portable directories; share by copy/tar/git, not by global archive. **The lifeboat is always *output*** — written out-of-tree to an operator-chosen `<dest>`, never back into the repo being read (adr-35); it is the latest disembark snapshot, regenerable from current state. Disembark history lives separately at the operator level, `~/.abcd.noindex/voyage/<source-root-sha>/`, one line per pack, and embark writes nothing there (see [`02-constraints/01-platform.md`](../02-constraints/01-platform.md) and [`04-surfaces/03-embark.md § 7`](../04-surfaces/03-embark.md#7-voyage-layout--embarkdisembark-provenance-and-history)); the lifeboat itself never accumulates past versions.
 
 **Repo:**
 

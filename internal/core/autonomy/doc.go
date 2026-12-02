@@ -208,7 +208,13 @@
 // the arming stays owed.
 //
 // A branch is the session's own when this copy's HEAD reflog has checked it
-// out or the copy's created-branch list holds it, either only while it holds
+// out, the copy's created-branch list holds it, or it is checked out now in a
+// worktree of the machine-scoped store whose start record names a branch that
+// list holds and its own history holds a commit that branch's reflog set
+// other than by creating it (a branch cut inside a worktree this copy's
+// sessions made, iss-2612011425290581; the record outlives its worktree, so
+// without that commit, or with either read failing, it proves nothing), each
+// only while it holds
 // a commit of this checkout's author email made within StaleWindow (14 days)
 // or a live reservation under this copy's key links it; when it is a lane of
 // an unfinished run in this copy's local tier whose reservation is live under
@@ -257,7 +263,15 @@
 //
 // A stacked branch (its pull request's base is not the default branch, or,
 // with none, its nearest own ancestor branch is not in the default branch) is
-// owed by the clearing rule alone: while it is behind its base, failing, has a
+// owed by the clearing rule alone. One ancestor is never that base: the branch
+// a store worktree was added on, once it is checked out in no worktree and the
+// branch checked out in that worktree now was cut from it (its own history
+// holds a commit the older branch's reflog set other than by creating it; a
+// read that fails proves nothing, and then nothing is superseded).
+// The re-cut supersedes it for stacking (iss-2612011425290581), so neither
+// the re-cut nor a branch holding the re-cut's head is read as stacked on it;
+// its own judgement, its unpushed commits among it, is unchanged. The
+// clearing rule owes a stacked branch work while it is behind its base, failing, has a
 // review outstanding (CHANGES_REQUESTED, or a run lane with no passing review
 // of its head) or is not verified (a preflight receipt naming its head where
 // the repository mints receipts, else passing checks); an item whose only

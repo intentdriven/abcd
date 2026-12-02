@@ -249,7 +249,10 @@ pushing the renewal there, and logs the renewal, its failure, or a reservation
 another person or copy now holds (`reservation_lost`), in the run record as a
 step logs it. It renews no issue run whose lane is parked at land, which the
 drain's move renews, nor one whose lane was handed back, whose hand-back
-released its reservation; it writes nothing else.
+released its reservation, nor a run every hold of which a drive left to lapse
+(a lane it set aside, or the kept hold of a run its stop could not be applied
+to), even when it is due; where only some of a run's holds were left, a renewal
+of the run keeps every one. It writes nothing else.
 
 A spec's **steps** and a lane's **stages** are two things: each spec step lands
 as one lane, and the loop takes the lane through its stages. `step` performs the
@@ -564,7 +567,8 @@ then `validate` and `land`. An implementer's receipt is one strict JSON object:
 `schema_version`, `run_id`, `lane`, `branch`, `commits` (full object names),
 `definition_of_done` (`command`, `exit_code`, `output`), `report`, `model`
 (the model its harness runs, which the landing's `Assisted-by:` names; a
-receipt without one is refused), and an optional `resolves` list naming each capture the lane fixed
+receipt without one is refused), and a `resolves` list, optional on an intent run (an
+issue-keyed run's rule follows), naming each capture the lane fixed
 (`issue`, the `commit` of the receipt's that fixed it, `note`, `impact`,
 `grounds`), with `output` and `report` paths inside the lane's directory.
 `receipt` refuses it, naming every gap, unless each commit is on the lane's
@@ -582,22 +586,28 @@ without quoting it.
 An issue-keyed run (`build <iss-N>`, the run `/abcd:drain` starts for each
 eligible issue) has one lane. Its brief is the issue's record read at the lane's
 base, its remedy as the work, and the definition of done a detector watched to
-fail before the fix and pass after. In a run without members (a bundle's run,
-below, has them) the receipt must name the issue in `resolves`, unless an
-earlier verified receipt of the lane did, or `receipt` refuses naming it; its
-validators take no fidelity audit, and `land` resolves the issue and opens one
-pull request. Such a run's receipt may instead carry `handback` (`kind`:
-`user-visible`, `trust-rule`, `design-finding` or `second-package`; `reason`; and `home`, required for the
-last two) with no `resolves` and no definition of done: `receipt` then discards
-the lane's worktree and branch, ends the lane at `handed-back` before the
-validators, and the result's `hand_back` names the kind, the reason, the home
-and the `discarded` head. A lane branch another checkout has checked out is
+fail before the fix and pass after. In a run without members, its receipt must
+name the issue in `resolves`, unless an earlier verified receipt of the lane
+did, or `receipt` refuses naming it; a run with members (a bundle `/abcd:drain`
+opens) names each issue it still holds once, in `resolves` or in `handbacks`
+(a sync round's receipt may leave out one an earlier receipt resolved).
+Its validators take no fidelity audit, and `land` resolves the issue and opens
+one pull request. In a run without members, a receipt may instead carry
+`handback` (`kind`: `user-visible`, `trust-rule`, `design-finding` or
+`second-package`; `reason`; and `home`, required for the last two) with no
+`resolves` and no definition of done: `receipt` then discards the lane's
+worktree and branch, ends the lane at `handed-back` before the validators, and
+the result's `hand_back` names the kind, the reason, the home and the
+`discarded` head. In a run with members `receipt` refuses a `handback`, and
+ends the lane that way only when `handbacks` names every issue the run still
+holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing.
 `/abcd:drain` routes it by kind.
 
 A run the drain opens for a bundle is keyed by its lead and carries its members
 (the run state's `bundle`); it still has one lane, one branch and one pull
-request. Every receipt of such a run names each issue the run still holds once,
+request. Every receipt of such a run but a sync round's, which may leave out an
+issue an earlier receipt resolved, names each issue the run still holds once,
 in `resolves` or, handed back alone, in `handbacks` (each with `issue`, `kind`,
 `reason` and `home`, as a lane's `handback` carries them), and `receipt`
 refuses a lane-wide `handback` there. A receipt that hands back every issue the
@@ -1803,8 +1813,9 @@ it releases nothing, since releasing is a push: it names each reservation it
 leaves and when its lease lapses, unless a step or `abcd drain` run in this
 copy, an `abcd implement status` call in this copy for a lane short of its pull
 request, or a load-gate waiter in this copy, renews it for a lane's run still in
-progress, a drive's start or a step that takes the run up alone for a lane whose
-hold a drive left to lapse, and a load-gate waiter alone for the hold a judgement
+progress, a drive's start or a step that takes the run up alone for a lane every
+hold of which a drive left to lapse (where only some were left, a renewal of the
+run keeps every one), and a load-gate waiter alone for the hold a judgement
 took; once the setting is as it should be you release one
 with `abcd reserve <id> --release`, or start the drive again, which takes the
 run up. What changes

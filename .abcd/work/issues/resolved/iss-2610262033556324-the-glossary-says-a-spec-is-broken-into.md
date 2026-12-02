@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/glossary/core/spec.md:4"
 remedy: "In spec.md replace 'ordered tasks with acceptance criteria', 'decomposed into numbered tasks', 'task lists' and the 'Task spc-3.1' example with steps listed under the spec's Steps section; leave acceptance criteria to the intent."
 finding_ref: cfk-c0b08563c9500da2
+resolution: "The spec glossary entry's definition says a spec is broken into ordered steps, a spec with none being one step, and leaves acceptance criteria to the intent; the lede, usage line and example say steps under ## Steps in place of numbered tasks, task lists and Task spc-3.1, and the index row is regenerated from it."
+impact: fix
 ---
 
 The glossary says a spec is broken into ordered tasks with acceptance criteria; the intent chapter's spec stub carries Summary, Footprint and Steps sections and no criteria.

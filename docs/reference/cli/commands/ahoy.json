@@ -342,7 +342,7 @@
       "example": "abcd ahoy remote apply",
       "next": [
         {
-          "command": "abcd ahoy remote",
+          "command": "abcd ahoy --remote",
           "when": "to confirm no setting differs any more"
         }
       ]

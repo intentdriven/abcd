@@ -84,6 +84,11 @@ func TestInputRegistryNamesRealCommandsAndFlags(t *testing.T) {
 			t.Errorf("outputOnlyJSONFlags names %s --%s, which the command tree does not register", key[0], key[1])
 		}
 	}
+	for key := range folderInputs {
+		if !flags[key] {
+			t.Errorf("folderInputs names %s --%s, which the command tree does not register", key[0], key[1])
+		}
+	}
 }
 
 // TestEveryInputExamplePassesItsCheck is the criterion's test: the example an

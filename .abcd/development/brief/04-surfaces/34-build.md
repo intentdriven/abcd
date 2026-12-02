@@ -303,8 +303,9 @@ scored from its record, three parts of 0 to 100 at equal weight (decision 7,
 the bundled default): criteria clarity (the share of its acceptance criteria
 with all three Given-When-Then clauses), a test path (its spec's `## Footprint`
 section names tests) and the expected footprint (100 divided by the packages
-that section names). A spec with no footprint scores zero on both and the
-reason says so; the planning verb mints every spec with the section empty. The
+that section names). In a checkout without `origin`, a spec with no footprint
+scores zero on both and the reason says so (with `origin` it is excluded at
+`footprint` before it is scored); the planning verb mints every spec with the section empty. The
 readiest is taken and the oldest among equals (decision 2); `intent.PickLess`
 is the order's one statement.
 
@@ -1015,12 +1016,17 @@ decoded strictly (one JSON object, no field the schema does not name), with
 every path it names held inside the lane's directory. Its fields are
 `schema_version`, `run_id`, `lane`, `branch`, `commits` (full object names),
 `definition_of_done` (`command`, `exit_code`, `output`), `report`, an
-optional `model`, the model the implementer's harness reported, and an optional
-`resolves`: each capture the lane fixed, with the `commit` that fixed it, the
-`note`, the `impact` and the `grounds` its resolution records. On an
-issue-keyed lane an optional `handback` (`kind`, `reason`, `home`) stands in
-for `resolves`: it ends the lane, discards its worktree and branch and hands the
-issue back by kind ([`35-drain.md`](35-drain.md)). It verifies
+optional `model`, the model the implementer's harness reported, and
+`resolves`, optional on an intent run: each capture the lane fixed, with the
+`commit` that fixed it, the `note`, the `impact` and the `grounds` its
+resolution records. On an issue-keyed lane of a run without members, `resolves`
+must name the lane's issue unless an earlier verified receipt of the lane did,
+and an optional `handback` (`kind`, `reason`, `home`) stands in for it: it ends
+the lane, discards its worktree and branch and hands the issue back by kind
+([`35-drain.md`](35-drain.md)). A run with members names each issue it still
+holds once, in `resolves` or in `handbacks` (a sync round's receipt may leave
+out one an earlier receipt resolved), and refuses a `handback`; its lane
+ends when every issue it still holds is in `handbacks`. It verifies
 only when every commit it names is on the lane's branch and not already on the
 default branch at the lane's base, the definition of done's output exists
 non-empty with exit code 0, the report exists non-empty, and each fixed capture

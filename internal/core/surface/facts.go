@@ -62,6 +62,11 @@ const (
 	// by the interview that asks the questions, so the facts name it and no
 	// more (the spec's note on answers files).
 	InputAnswers = "answers"
+	// InputFolder is a folder of files a command reads, laid out as its name
+	// says: `lab matrix review --answers`, the reviewers' answers, one file
+	// per reviewer cell and label. It is no one document, so it has no
+	// registered shape, and the facts name it and no more.
+	InputFolder = "folder"
 )
 
 // Facts is one command's facts.
@@ -135,7 +140,7 @@ type FlagFact struct {
 type InputFact struct {
 	// Flag is the flag's name without its dashes, "verdict-json".
 	Flag string `json:"flag"`
-	// Kind is InputJSON or InputAnswers.
+	// Kind is InputJSON, InputAnswers or InputFolder.
 	Kind string `json:"kind"`
 	// Name says what the input is, "ideate verdict".
 	Name string `json:"name"`

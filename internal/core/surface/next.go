@@ -98,7 +98,7 @@ var nextSteps = map[string]Next{
 		step("abcd ahoy remote apply", "when a GitHub setting differs from the baseline"),
 	),
 	"abcd ahoy remote apply": steps(
-		step("abcd ahoy remote", "to confirm no setting differs any more"),
+		step("abcd ahoy --remote", "to confirm no setting differs any more"),
 	),
 	"abcd ahoy shared-folder": steps(
 		step("abcd implement stop", "only when the person says yes, and run by them from their own account, to stop the unattended runs of every account that chose the folder"),

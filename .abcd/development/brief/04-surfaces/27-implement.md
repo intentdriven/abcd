@@ -815,8 +815,9 @@ named origin has no reservations and is not held.
 
 A run keyed by an issue (decision 10 on itd-2609201916151817, the lane the
 drain opens for each eligible issue it takes alone) has one lane. Its brief is the issue's
-record with its remedy as the work; its receipt must declare the issue fixed,
-and the landing resolves it with the commit the receipt names. A receipt may
+record with its remedy as the work; its receipt must declare the issue fixed
+unless an earlier verified receipt of the lane did, and the landing resolves it
+with the commit the declaring receipt names. A receipt may
 also declare fixed another capture the lane fixed on the way, which the
 landing resolves too, but only one open at the lane's head and not reserved by
 another holder: the receipt refuses such a capture naming it, and the landing
