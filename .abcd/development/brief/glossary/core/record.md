@@ -1,7 +1,7 @@
 ---
 term: record
 bounded_context: core
-definition: One identified, filed document that a command mints and a lint gate reads — an itd-N, spc-N, adr-N, iss-N, dcn-N, adm-N, srp-N, rfm-N or rdg-id. "The development record" is the whole durable corpus those records make up, and "a record family" is one lifecycle-bucketed set of them; each of the three is qualified where the other two could be read.
+definition: One identified, filed document that a command mints and a lint gate reads — an itd-N, spc-N, adr-N, iss-N, dcn-N, adm-N, srp-N, rfm-N or rdg-id. "The development record" is the whole durable corpus those records make up, and "a record family" is every record of one kind, whether or not the kind keeps status buckets (only intents, specs and issues do); each of the three is qualified where the other two could be read.
 aliases: ["record file"]
 forbidden_synonyms: ["doc", "artefact", "entry", "ticket"]
 status: stable
@@ -31,7 +31,7 @@ other two (iss-2609012245352480).
 |---|---|---|
 | One filed document with an id | **a record** | the family folders under [`development/`](../../../README.md) and [`work/issues/`](../../../../work/issues/README.md) |
 | The whole durable corpus — brief, intents, specs, ADRs, principles, roadmap, plans, research, readings | **the development record** | [`.abcd/development/`](../../../README.md) |
-| One lifecycle-bucketed set of records of a single kind | **a record family** | the four families `embark` writes, per [`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) |
+| Every record of a single kind, in status buckets only for intents, specs and issues | **a record family** | the four families `embark` writes, per [`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) |
 
 **A fourth use is a claim, not a place.** The cold-reading detection position asks where the
 shipped tree is in tension with **the claim record** — the record read as a set of assertions
@@ -43,15 +43,16 @@ collides with the corpus sense.
 ([adr-32](../../../decisions/adrs/0032-issue-ledger-is-working-tier-data.md)), while
 [`04-surfaces/03-embark.md`](../../04-surfaces/03-embark.md) counts issues among "the four
 record families (ADRs, issues, intents, specs)". Both hold: the glossary fixes **record family**
-as a property of the records — an id, a mint command, lifecycle buckets — and **tier** as a
-property of where they are filed. Issues are a record family in the working tier. What
-`development/README.md` denies is a *durable-tier folder*, not the family.
+as a property of the records — an id, a mint command, and status buckets for the three
+families that keep them (intents, specs, issues) — and **tier** as a property of where they are
+filed. Issues are a record family in the working tier. What `development/README.md` denies is a
+*durable-tier folder*, not the family.
 
 ## When to use
 
 Use "a record" for one file with an id. Use "the development record" for the corpus a reader is
-asked to work from. Use "a record family" when the subject is the set and its buckets — what
-`embark` writes, what a lint gate walks, what a lifeboat packs.
+asked to work from. Use "a record family" when the subject is the set (and its buckets, where it
+keeps them) — what `embark` writes, what a lint gate walks, what a lifeboat packs.
 
 ## When NOT to use
 
