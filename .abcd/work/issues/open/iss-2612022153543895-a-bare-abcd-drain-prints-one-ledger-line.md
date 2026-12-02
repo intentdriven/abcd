@@ -2,7 +2,7 @@
 schema_version: 1
 id: "iss-2612022153543895"
 slug: "a-bare-abcd-drain-prints-one-ledger-line"
-severity: "major"
+severity: "minor"
 category: "ux"
 source: "user-observation"
 found_during: "manual-capture"
