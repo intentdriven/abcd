@@ -180,12 +180,7 @@ refusal. `launch ship` refuses on its surface guard, loudly and correctly, but
 records, and `capture` would have written records through a schema the record
 gates no longer accept — a plausible wrong answer, not an error.
 `scripts/abcd.sh` runs this tree's build and keeps exits 2 and 3, which `go run`
-turns into 1. That build is only as current as the tree: when the tree is more
-than a day behind origin's default branch or its own upstream, as last fetched,
-the script says how far in one line on stderr before the verb runs, and the
-answer is to run it from an up-to-date worktree; it never fetches and never
-refuses (iss-2612022220481334). `scripts/abcd.sh ahoy` names a main checkout
-that far behind as the `source.main_checkout_behind` gap. The plugin command pages document a resolution ladder that
+turns into 1. The plugin command pages document a resolution ladder that
 reaches the plugin-root binary first and falls through to `go run` only when
 nothing earlier resolves; here the first rung answers, so the fallback written
 for this case is never reached by following the ladder literally
