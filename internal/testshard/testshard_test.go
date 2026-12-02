@@ -416,3 +416,24 @@ func TestDealMatchesEachNameInExactlyOneShare(t *testing.T) {
 		t.Errorf("one name over four shares made %d shares; want 1", len(got))
 	}
 }
+
+// TestAPartsTestCountReachesTheJobSummary: go test drops a passing package's
+// output, stdout and stderr alike, unless it runs with -v, so the count of tests a
+// part ran is also appended to the job summary file the runner names, where a
+// green shard still shows it.
+func TestAPartsTestCountReachesTheJobSummary(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	cmd := exec.Command(os.Args[0], "-test.paniconexit0", "-test.timeout=2m0s")
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+t.TempDir(), ShardsEnv+"=2", PartEnv+"=2/3",
+		failEnv+"=", "GITHUB_STEP_SUMMARY="+summary)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("part run failed: %v\n%s", err, out)
+	}
+	got, _ := os.ReadFile(summary)
+	if !regexp.MustCompile(`part 2 of 3: \d+ of the package's \d+ tests`).Match(got) {
+		t.Errorf("the job summary holds %q; want the part's test count", got)
+	}
+}
