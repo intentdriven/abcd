@@ -438,6 +438,59 @@ func TestAnEarlierRunWhoseJobsWereNotReadIsSaid(t *testing.T) {
 		"the jobs of an earlier run", "were not read", exampleLastURL)
 }
 
+// TestTheKeptGreensAreTheOldestWhateverOrderTheyArrive: greens after a red that
+// arrive newest first, more of them than a reading keeps, leave the oldest by
+// when each was created, oldest first; so the red's own run, re-run and ended
+// green on HEAD's line after later greens off that line, is kept over them, as
+// created before them all, and answers the red.
+func TestTheKeptGreensAreTheOldestWhateverOrderTheyArrive(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	base := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "-b", "elsewhere")
+	p.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+	other := p.git("rev-parse", "HEAD")
+	p.git("checkout", "-q", "--detach", base)
+	red := macRun(w, "failure", exampleLastURL, 10*time.Hour, base, "schedule", mac("failure", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, red), p.opts())
+	runURL := func(i int) string {
+		return "https://github.com/example-org/example-app/actions/runs/" + strconv.Itoa(200+i)
+	}
+	greens := make([]ScheduledRun, maxKeptGreens+1)
+	for i := range greens {
+		greens[i] = macRun(w, "success", runURL(i), time.Duration(2+i)*time.Hour, other, "schedule", mac("success", true), mac("success", true))
+		RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, greens[i]), p.opts())
+	}
+	kept := func(name string, want []string) {
+		t.Helper()
+		paths, err := scheduledPaths(context.Background(), p.dir, exampleWorkflow, p.opts())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		if mr := loadMacOSReading(paths, exampleWorkflow); mr != nil {
+			for _, g := range mr.Greens {
+				got = append(got, g.URL)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: the greens kept are %q; want the oldest by when each was created, oldest first: %q", name, got, want)
+		}
+	}
+	var oldest []string
+	for i := maxKeptGreens; i >= 1; i-- {
+		oldest = append(oldest, runURL(i))
+	}
+	kept("greens arriving newest first", oldest)
+
+	rerun := macRun(w, "success", exampleLastURL, time.Hour, base, "schedule", mac("success", true), mac("success", true))
+	rerun.CreatedAt = red.CreatedAt
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, greens[0], rerun), p.opts())
+	kept("the red's own run re-run to green", append([]string{exampleLastURL}, oldest[:maxKeptGreens-1]...))
+	wantKind(t, "a re-run green on HEAD's line under later greens off it", p.macReading(), MacOSNotOnHead, runURL(0), "not HEAD or an ancestor of it")
+}
+
 // TestAKeptRedOutlastsManyGreensOffHeadsLine: green after green off HEAD's line,
 // one a refresh, never grows the kept reading past what its reader takes, so
 // the red they did not answer still refuses after sixteen of them.
