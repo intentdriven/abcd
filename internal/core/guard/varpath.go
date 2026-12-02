@@ -3,6 +3,7 @@ package guard
 import (
 	"encoding/json"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -28,9 +29,11 @@ const ShapeUnguardedVariablePath = "unguarded-variable-path"
 
 // argShapes are the shapes arg_shapes may name; Validate refuses any other.
 var argShapes = map[string]bool{
-	ShapeUnguardedVariablePath: true,
-	ShapeForgeRefPath:          true,
-	ShapeReleaseTag:            true,
+	ShapeUnguardedVariablePath:  true,
+	ShapeForgeRefPath:           true,
+	ShapeReleaseTag:             true,
+	ShapeForgeRunCancelPath:     true,
+	ShapeForgeRunCancelOpenPath: true,
 }
 
 // guardedValues is the texts of the variables' own values, as spellParameter
@@ -423,6 +426,71 @@ func forgeRefPathCouldBe(op string) bool {
 	}
 	lead := append(append([]string(nil), segs[:first]...), knownLead(segs[first]))
 	return forgeRefLeadCouldBe(lead)
+}
+
+// ShapeForgeRunCancelPath names the shape in an entry's arg_shapes for a forge
+// API path that cancels a workflow run, its last segment fixed
+// (iss-2612022221042267).
+const ShapeForgeRunCancelPath = "forge-run-cancel-path"
+
+// ShapeForgeRunCancelOpenPath names the shape in an entry's arg_shapes for a
+// forge API path whose last segment the line does not fix, which can still
+// cancel a workflow run.
+const ShapeForgeRunCancelOpenPath = "forge-run-cancel-open-path"
+
+// runCancelRouteRe is the REST route that cancels a run, or force-cancels
+// one, as a path the line fixes whole spells it.
+var runCancelRouteRe = regexp.MustCompile(`(^|/)actions/runs/[^/]+/(force-)?cancel$`)
+
+// runCancelSegments are an operand's path segments, a host in front of them or
+// not, lower-cased and cleaned as the forge reads them.
+func runCancelSegments(op string) (string, []string) {
+	p := strings.ToLower(pathOf(op))
+	p = strings.Trim(path.Clean("/"+strings.ReplaceAll(p, "%2f", "/")), "/")
+	return p, strings.Split(p, "/")
+}
+
+// runCancelLeadCouldBe reports whether the segments before a path's last can
+// lead to a run's cancel route: none the line fixes names a REST route other
+// than actions (`repos/o/r/pulls/$N` cannot).
+func runCancelLeadCouldBe(segs []string) bool {
+	for _, seg := range segs {
+		if !isUnknown(seg) && seg != "actions" && forgeOtherRoutes[seg] {
+			return false
+		}
+	}
+	return true
+}
+
+// forgeRunCancelPathCouldBe reports whether an operand is a forge API path
+// that cancels a workflow run (`…/actions/runs/<id>/cancel`, or
+// `…/force-cancel`), or, written partly by a substitution, can still be one
+// with its last segment fixed as `cancel` or `force-cancel`
+// (`"$RUN_URL/cancel"`, `repos/$R/actions/runs/$ID/cancel`). Whatever the
+// method: a read of the route cancels nothing, and nothing reads it.
+func forgeRunCancelPathCouldBe(op string) bool {
+	p, segs := runCancelSegments(op)
+	if !isUnknown(p) {
+		return runCancelRouteRe.MatchString(p)
+	}
+	last := segs[len(segs)-1]
+	if isUnknown(last) || last != "cancel" && last != "force-cancel" {
+		return false
+	}
+	return runCancelLeadCouldBe(segs[:len(segs)-1])
+}
+
+// forgeRunCancelOpenPathCouldBe reports whether an operand's last segment is
+// text the line does not fix, so that the path can still end in a run's cancel
+// route (`"$EP"`, `"repos/$R/actions/runs/$ID"`), unless a fixed segment
+// before it names another route. The entry that names this shape asks for a
+// method that can be POST as well, as a read of such a path cancels nothing.
+func forgeRunCancelOpenPathCouldBe(op string) bool {
+	p, segs := runCancelSegments(op)
+	if !isUnknown(p) || !isUnknown(segs[len(segs)-1]) {
+		return false
+	}
+	return runCancelLeadCouldBe(segs[:len(segs)-1])
 }
 
 // forgeRefWords are the words a path to a ref holds, whichever of them a

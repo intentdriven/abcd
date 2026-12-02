@@ -1044,6 +1044,28 @@ Each refusal asks for a new commit instead: a revert, or a fix on top. A rebase
 or an amend is not on the list: on a commit not yet pushed it is ordinary work,
 and once the commit is pushed, the force push it would need is what is refused.
 
+## A workflow run is not cancelled
+
+A cancelled job reruns from its start, so a release cut whose long job is
+cancelled loses that job's whole round, and a job that looks stuck is usually
+inside its measured time (iss-2612022221042267). The guard reads no network,
+and nothing on a command line says whose run an id is or how long its jobs have
+run, so it refuses every cancel of a workflow run, whoever's run it is:
+
+- `gh run cancel`, in every form (`gh-run-cancel`);
+- a `gh api` call to `actions/runs/<id>/cancel` or `…/force-cancel`, a host in
+  front or not, whatever its method (`gh-api-run-cancel`);
+- a `POST`, or a method the line does not fix, to a path whose end the line
+  does not fix (`"$EP"`, `"repos/$R/actions/runs/$ID"`), which can still be one
+  (`gh-api-run-cancel-unread`).
+
+Reading a run, rerunning one and listing a workflow's runs pass. The refusal
+names no measured times, since abcd keeps none: it says how to measure the job
+(its elapsed time from `gh run view <id> --json jobs`, the same job's median and
+maximum over the workflow's recent successful runs, and the `timeout-minutes`
+in the workflow, which ends it anyway) and leaves the cancel to the person, told
+those numbers. It is not allowable once. dcn-2612022305576019 records why.
+
 ## Registry and overrides
 
 The bundled hazards ship inside the binary. A repo overrides them in one file in

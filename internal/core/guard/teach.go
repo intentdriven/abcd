@@ -294,6 +294,12 @@ func (p Pattern) Describe() string {
 		if shape == ShapeForgeRefPath {
 			with = append(with, "a `…/git/refs/…` path")
 		}
+		if shape == ShapeForgeRunCancelPath {
+			with = append(with, "a `…/actions/runs/<id>/cancel` path")
+		}
+		if shape == ShapeForgeRunCancelOpenPath {
+			with = append(with, "a path whose end the line does not fix")
+		}
 		if shape == ShapeReleaseTag {
 			with = append(with, "a release tag as its operand")
 		}

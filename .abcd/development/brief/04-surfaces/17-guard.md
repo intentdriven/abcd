@@ -903,6 +903,23 @@ does. A `git-<sub>` program in command position, at any path, is also read as
 for: `remote.<name>.push`, `remote.<name>.mirror`, and on a gc `gc.pruneExpire`
 and the reflog expiries.
 
+A workflow run is not cancelled (iss-2612022221042267). A cancelled job reruns
+from its start, so a release cut loses a cancelled long job's whole round, and
+an agent judged a release's loop shard stuck at 94 minutes on a stale estimate
+when its measured median was 89 and its maximum 124. The guard reads no network
+and no line says whose run an id is or how long its jobs have run, so three
+bundled blockers refuse every cancel: `gh run cancel` (`gh-run-cancel`); a
+`gh api` call whose endpoint is `actions/runs/<id>/cancel` or `…/force-cancel`,
+whatever its method, or a path partly unfixed whose last segment is one of
+those and whose fixed segments name no other route (`gh-api-run-cancel`, the
+`forge-run-cancel-path` shape); and a `POST` or unfixed method to a path whose
+last segment the line does not fix (`gh-api-run-cancel-unread`, the
+`forge-run-cancel-open-path` shape). The successor says how to measure the job
+(elapsed, the same job's median and maximum over recent successful runs, its
+`timeout-minutes`) and leaves the cancel to the person; the refusal names no
+measured numbers, as abcd keeps none, and is not allowable once
+(dcn-2612022305576019, which also says how to reverse it).
+
 The hazard entries are bundled in the binary and merged with a repo's
 `.abcd/guard.json`. That file is dedicated rather than a rules-loader domain, so
 a rules kill switch can never silently disable a safety guard, and it must
