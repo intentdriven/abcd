@@ -15,7 +15,7 @@ This spec delivers
 standing rule,
 [adr-2610032150581128](../../decisions/adrs/2610032150581128-abcd-is-reachable-on-a-network-only.md).
 The settled records are designed to here, never reopened: the intent's
-decisions 1 to 88, with the twelve interaction rules R1 to R12 that its
+decisions 1 to 92, with the twelve interaction rules R1 to R12 that its
 decision 72 sets; its sixteen product criteria (P1 to P16 below, in the
 intent's order: the eight of 2026-10-04, decision 24's, the three of the
 third round of mock-ups and the four of the fifth); its seven technical checks
@@ -1281,8 +1281,10 @@ another package is given.
   `TestTailscaleHeadersAreIgnored` (a forged `Tailscale-User-Login` is
   refused, at the connection with a failing lookup and as a relay with a
   passing one, and reaches no route). Two cases decision 4 did not settle
-  are refused until the product thinker decides (the facilitator's safe
-  default, [dcn-2610050000000002](../../../work/decisions/dcn-2610050000000002-decided-without-asking-facilitator.md)). A device shared into the
+  are refused, as the intent's decisions 89 and 90 rule while the product
+  thinker is away (dcn-2612021754185609, dcn-2612021754240259), keeping the
+  facilitator's safe default
+  ([dcn-2610050000000002](../../../work/decisions/dcn-2610050000000002-decided-without-asking-facilitator.md)). A device shared into the
   tailnet from another account (the lookup's `Node.Sharer` set) belongs to
   someone else and is refused at the connection with no byte, like a tagged
   one: `TestASharedInNodeIsRefused`, and `TestWhoIsReportsASharer`
