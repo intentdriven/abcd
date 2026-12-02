@@ -182,6 +182,54 @@ func TestADrivesLaneStaysOwedWhenItsDriverCannotBeTold(t *testing.T) {
 	}
 }
 
+// TestADriveIsToldByItsStartOnTheBootClock: a driver recorded with its start
+// on the boot clock is judged by it, as the loop judges it. The drive is live
+// while a process holds its id and that start, though the wall clock was set
+// since and the start time the table gives it is an hour off the record's;
+// and a process that started at another tick is not the drive, though its
+// start time reads as the record's.
+func TestADriveIsToldByItsStartOnTheBootClock(t *testing.T) {
+	asCheck(t)
+	const ticks = 100 * 4000
+	for _, c := range []struct {
+		name     string
+		recorded time.Duration
+		ticks    int64
+		held     bool
+	}{
+		{"the same start, the wall clock set an hour on", driveAge + time.Hour, ticks, true},
+		{"another start, the start times alike", driveAge, ticks + 1, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFx(t)
+			f.laneBranch("run-0000000000000011", "iss-11", driveLane)
+			dir := filepath.Join(f.root, ".abcd", ".work.local", "run", "run-0000000000000011")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			raw := `{"schema_version":1,"driver":{"pid":` + strconv.Itoa(drivePID) +
+				`,"start_unix":` + strconv.FormatInt(time.Now().Add(-c.recorded).Unix(), 10) +
+				`,"start_ticks":` + strconv.Itoa(ticks) + `,"at":"2026-11-01T00:00:00Z"}}`
+			if err := os.WriteFile(filepath.Join(dir, "control.json"), []byte(raw+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			f.reserveFresh("iss-11")
+			drive := liveDrive()
+			drive.StartTicks = c.ticks
+			reads, live := 0, 0
+			o := f.opts()
+			o.Record = f.awayRecord(false)
+			o.SessionID = sessMe
+			o.ProcTable = procsOf(&reads, drive)
+			o.LiveSessions = liveAs(&live, occupancy.Session{ID: sessMe, Checkout: f.root})
+			owed := f.readWith(o)
+			if owedHere := has(owed, OwedUnpushed, driveLane); owedHere == c.held {
+				t.Errorf("the lane is owed here: %v, want %v: %s", owedHere, !c.held, describe(owed))
+			}
+		})
+	}
+}
+
 // TestADriverWithASessionIsNeverReadAsADrive: a run whose recorded driver
 // names a session is judged by that session alone, so a live process under
 // an ended session leaves its lane owed, as before.

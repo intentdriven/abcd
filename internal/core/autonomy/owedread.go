@@ -691,10 +691,11 @@ func runDriver(rt *os.Root, runDir string) runDriverRec {
 	}
 	var c struct {
 		Driver *struct {
-			Session   string `json:"session"`
-			PID       int    `json:"pid"`
-			StartUnix int64  `json:"start_unix"`
-			SlackMS   int64  `json:"slack_ms"`
+			Session    string `json:"session"`
+			PID        int    `json:"pid"`
+			StartUnix  int64  `json:"start_unix"`
+			SlackMS    int64  `json:"slack_ms"`
+			StartTicks int64  `json:"start_ticks"`
 		} `json:"driver"`
 	}
 	if json.Unmarshal(raw, &c) != nil || c.Driver == nil {
@@ -705,7 +706,11 @@ func runDriver(rt *os.Root, runDir string) runDriverRec {
 		d.session = c.Driver.Session
 	}
 	if c.Driver.PID > 1 && c.Driver.StartUnix > 0 && c.Driver.SlackMS >= 0 {
-		d.host = sessionname.Host{PID: c.Driver.PID, StartUnix: c.Driver.StartUnix, Slack: time.Duration(c.Driver.SlackMS) * time.Millisecond}
+		// The driver's start on the boot clock is read where the record keeps one, so
+		// the process is judged as the loop judges it: by that start where the table
+		// holds one too.
+		d.host = sessionname.Host{PID: c.Driver.PID, StartUnix: c.Driver.StartUnix, Slack: time.Duration(c.Driver.SlackMS) * time.Millisecond,
+			StartTicks: c.Driver.StartTicks}
 	}
 	return d
 }

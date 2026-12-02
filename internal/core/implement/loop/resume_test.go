@@ -499,6 +499,84 @@ func TestADriverIsNotRefusedByItsOwnLaterReading(t *testing.T) {
 	}
 }
 
+// bootProcs stands in a process table whose reader gives each process's start on the
+// boot clock, as Linux's does: both hosts and their shells, less the processes gone, read
+// at the wall clock's wall once on has passed, by the boot clock, since the first reading.
+// The walk starts at here's shell.
+func bootProcs(t *testing.T, here int, wall time.Time, on time.Duration, gone ...int) {
+	t.Helper()
+	const hz = 100
+	up := 10000*time.Second + on
+	tab := sessionname.Table{ReadAt: wall}
+	add := func(pid, ppid int, name string, age time.Duration) {
+		if slices.Contains(gone, pid) {
+			return
+		}
+		tab.Procs = append(tab.Procs, machineload.Proc{PID: pid, PPID: ppid, Name: name, Age: age + on,
+			StartTicks: int64((up-age-on)/time.Second) * hz})
+	}
+	for _, h := range []int{hostOne, hostTwo} {
+		add(h, 1, "host", time.Duration(h)*time.Second)
+		add(h+shellOf, h, "zsh", time.Second)
+	}
+	oldProcs, oldFrom, oldSelf := readProcs, hereFrom, hereSelf
+	readProcs = func() (sessionname.Table, error) { return tab, nil }
+	hereFrom = func() int { return here + shellOf }
+	hereSelf = func() int { return here + shellOf }
+	t.Cleanup(func() { readProcs, hereFrom, hereSelf = oldProcs, oldFrom, oldSelf })
+}
+
+// TestAStepOfTheWallClockDoesNotEndALiveDriver: a process's start time is the wall
+// clock's moment of the read less an age the boot clock measured, so setting the wall
+// clock between two readings moves it. Where the table gives the start on the boot clock
+// the driver is judged by that, and a driver recorded before the wall clock was set is
+// alive after it: a second session's claim is refused, as is the claim a take-over makes,
+// and the driver's own next step is not a second driver. Once its process has gone it is
+// replaced as any gone driver is.
+func TestAStepOfTheWallClockDoesNotEndALiveDriver(t *testing.T) {
+	for name, set := range map[string]time.Duration{"forward an hour": time.Hour, "back a day": -24 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, _, _ := awaitingLane(t)
+			home, _ := stopWorld(t, false)
+			one, two := Options{stopHome: home, Session: "session-one"}, Options{stopHome: home, Session: "session-two"}
+			first := time.Now()
+			bootProcs(t, hostOne, first, 0)
+			if err := ClaimDriver(repo.Root(), runID, one); err != nil {
+				t.Fatal(err)
+			}
+			entries := len(entriesOf(t, repo.Root(), runID))
+
+			const on = 5 * time.Second
+			later := first.Add(set + on)
+			bootProcs(t, hostTwo, later, on)
+			for _, overHalted := range []bool{false, true} {
+				err := claimDriver(repo.Root(), runID, two, overHalted)
+				if r, ok := AsRefusal(err); !ok || r.Stage != StageDriver || !r.Contention || !strings.Contains(r.Reason, "session-one") {
+					t.Fatalf("a second session's claim once the wall clock was set (over a halted run: %v): %v", overHalted, err)
+				}
+			}
+			bootProcs(t, hostOne, later, on)
+			if err := ClaimDriver(repo.Root(), runID, one); err != nil {
+				t.Fatalf("the driver's own next step: %v", err)
+			}
+			if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != hostOne || c.Driver.Session != "session-one" {
+				t.Fatalf("the live driver was replaced: %+v", c.Driver)
+			}
+			if got := len(entriesOf(t, repo.Root(), runID)); got != entries {
+				t.Fatalf("the run's record gained %d entries over a live driver", got-entries)
+			}
+
+			bootProcs(t, hostTwo, later, on, hostOne, hostOne+shellOf)
+			if err := ClaimDriver(repo.Root(), runID, two); err != nil {
+				t.Fatalf("over a driver whose process has gone: %v", err)
+			}
+			if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != hostTwo {
+				t.Fatalf("the gone driver was kept: %+v", c.Driver)
+			}
+		})
+	}
+}
+
 // TestAClaimJudgesTheDriverItFindsUnderTheLock: a driver that claimed after this
 // call read the process table is not in that reading, and is not gone.
 func TestAClaimJudgesTheDriverItFindsUnderTheLock(t *testing.T) {

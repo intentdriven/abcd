@@ -49,34 +49,41 @@ const (
 type LiveDriver struct {
 	// Session is the host session's id where the session-start hook recorded
 	// one; "" for a plain terminal.
-	Session   string    `json:"session,omitempty"`
-	PID       int       `json:"pid"`
-	StartUnix int64     `json:"start_unix"`
-	SlackMS   int64     `json:"slack_ms,omitempty"`
-	At        time.Time `json:"at"`
+	Session   string `json:"session,omitempty"`
+	PID       int    `json:"pid"`
+	StartUnix int64  `json:"start_unix"`
+	SlackMS   int64  `json:"slack_ms,omitempty"`
+	// StartTicks is the process's start on the boot clock where the process table
+	// gives one (sessionname.Host.StartTicks), which a later reading judges it by; 0
+	// where the table gave none, and in a record written before it was kept.
+	StartTicks int64     `json:"start_ticks,omitempty"`
+	At         time.Time `json:"at"`
 }
 
 func (d LiveDriver) host() sessionname.Host {
-	return sessionname.Host{PID: d.PID, StartUnix: d.StartUnix, Slack: time.Duration(d.SlackMS) * time.Millisecond}
+	return sessionname.Host{PID: d.PID, StartUnix: d.StartUnix, Slack: time.Duration(d.SlackMS) * time.Millisecond, StartTicks: d.StartTicks}
 }
 
 // Launch is one in-flight launch: an agent a step started through a runner, the
 // route it runs on, and the process that started it. It stands while the await
 // names the same runner claim; a launch's own process is what says it is alive.
 type Launch struct {
-	Lane      string    `json:"lane"`
-	Role      string    `json:"role"`
-	Runner    string    `json:"runner"`
-	Route     string    `json:"route,omitempty"`
-	Session   string    `json:"session"`
-	PID       int       `json:"pid,omitempty"`
-	StartUnix int64     `json:"start_unix,omitempty"`
-	SlackMS   int64     `json:"slack_ms,omitempty"`
-	At        time.Time `json:"at"`
+	Lane      string `json:"lane"`
+	Role      string `json:"role"`
+	Runner    string `json:"runner"`
+	Route     string `json:"route,omitempty"`
+	Session   string `json:"session"`
+	PID       int    `json:"pid,omitempty"`
+	StartUnix int64  `json:"start_unix,omitempty"`
+	SlackMS   int64  `json:"slack_ms,omitempty"`
+	// StartTicks is the process's start on the boot clock, as a driver's is kept
+	// (LiveDriver.StartTicks).
+	StartTicks int64     `json:"start_ticks,omitempty"`
+	At         time.Time `json:"at"`
 }
 
 func (l Launch) host() sessionname.Host {
-	return sessionname.Host{PID: l.PID, StartUnix: l.StartUnix, Slack: time.Duration(l.SlackMS) * time.Millisecond}
+	return sessionname.Host{PID: l.PID, StartUnix: l.StartUnix, Slack: time.Duration(l.SlackMS) * time.Millisecond, StartTicks: l.StartTicks}
 }
 
 // RunStop is the stop a run took: who set it and when, what is left of the
@@ -171,14 +178,10 @@ var readProcs = func() (sessionname.Table, error) { return sessionname.Live().Re
 var hereFrom = os.Getppid
 
 // procOf is the table's reading of pid, as a Host a later read can judge; ok is
-// false when the table does not hold it.
+// false when the table does not hold it. The reading is the table's own
+// (sessionname.Table.HostOf), so it holds all a later read judges it by.
 func procOf(tab sessionname.Table, pid int) (sessionname.Host, bool) {
-	for _, p := range tab.Procs {
-		if p.PID == pid {
-			return sessionname.Host{PID: pid, StartUnix: tab.ReadAt.Add(-p.Age).Unix(), Slack: tab.Took}, true
-		}
-	}
-	return sessionname.Host{}, false
+	return tab.HostOf(pid)
 }
 
 // ClaimDriver is the one call a driver makes before it steps a run: it records
@@ -380,7 +383,7 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 		if hostErr != nil {
 			return false, nil
 		}
-		c.Driver = &LiveDriver{Session: session, PID: here.PID, StartUnix: here.StartUnix, SlackMS: here.Slack.Milliseconds(), At: now}
+		c.Driver = &LiveDriver{Session: session, PID: here.PID, StartUnix: here.StartUnix, SlackMS: here.Slack.Milliseconds(), StartTicks: here.StartTicks, At: now}
 		if err := writeControl(root, runID, c); err != nil {
 			return false, err
 		}
@@ -412,11 +415,11 @@ func (o Options) takesFromTerminal(d LiveDriver) bool {
 // there is a home to read session markers from; the walk up from this process reaches the
 // machine's first process; no process on that walk is named by a session marker, and no
 // file in the markers' folder was passed over unread (ReadSessionOnCounted); the walk's
-// answer is d (the same process id and a start time agreeing within each reading's slack;
-// the caller has already found d alive in tab, so this is the comparison Alive made, kept
-// so the answer stands without the caller's); and every live process beneath d is a shell
-// (sessionname.IsShell), leaving out this process, the processes it runs under (its
-// ancestors) and the ones it started (its descendants).
+// answer is d (the same process id and the same start, as sessionname.SameHost compares
+// two readings of a process; the caller has already found d alive in tab, so this is the
+// comparison Alive made, kept so the answer stands without the caller's); and every live
+// process beneath d is a shell (sessionname.IsShell), leaving out this process, the
+// processes it runs under (its ancestors) and the ones it started (its descendants).
 //
 // What it does not establish: that the process is a terminal rather than a host that
 // left no marker and has no other process beneath it. An agent a host runs inside its own
@@ -849,7 +852,7 @@ func recordLaunch(root *os.Root, st *State, l Launch) {
 	c.Launches = slices.DeleteFunc(c.Launches, func(old Launch) bool { return !st.claimStands(old) })
 	if tab, err := readProcs(); err == nil {
 		if h, ok := procOf(tab, os.Getpid()); ok {
-			l.PID, l.StartUnix, l.SlackMS = h.PID, h.StartUnix, h.Slack.Milliseconds()
+			l.PID, l.StartUnix, l.SlackMS, l.StartTicks = h.PID, h.StartUnix, h.Slack.Milliseconds(), h.StartTicks
 		}
 	}
 	c.Launches = append(c.Launches, l)

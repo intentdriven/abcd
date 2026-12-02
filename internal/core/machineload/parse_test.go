@@ -149,7 +149,7 @@ func TestParseLinuxProc(t *testing.T) {
 		t.Fatalf("procs = %+v, want only pid 100", snap.Procs)
 	}
 	p := snap.Procs[0]
-	want := Proc{PID: 100, PPID: 1, PGID: 100, UID: 1001, Age: 9000 * time.Second, CPU: 900 * time.Second, Name: "weird) (name"}
+	want := Proc{PID: 100, PPID: 1, PGID: 100, UID: 1001, Age: 9000 * time.Second, StartTicks: 250 * 1000, CPU: 900 * time.Second, Name: "weird) (name"}
 	if p != want {
 		t.Fatalf("proc = %+v, want %+v", p, want)
 	}
@@ -167,5 +167,42 @@ func TestParseLinuxProc(t *testing.T) {
 	snap, err = readProcFS(proc, cpu, 8, binary.LittleEndian)
 	if err == nil || !snap.HasLoad || snap.HasProcs {
 		t.Fatalf("unreadable table: %+v, %v", snap, err)
+	}
+}
+
+// TestALinuxProcessKeepsItsStartAcrossReadings: a process's start is read from its stat
+// line in ticks of the boot clock, and is the same at every read of it, where its age
+// grows with the uptime. A later process given the same id starts at another tick. The
+// macOS reader has no such reading, and gives none.
+func TestALinuxProcessKeepsItsStartAcrossReadings(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	read := func(uptime string, start int) Proc {
+		t.Helper()
+		proc := fstest.MapFS{
+			"loadavg":     {Data: []byte("1.50 2.25 3.00 2/345 6789\n")},
+			"uptime":      {Data: []byte(uptime + " 50000.00\n")},
+			"4100/stat":   {Data: []byte(linuxStat("4100", "host", "S", 1, 4100, 0, 0, start))},
+			"4100/status": {Data: []byte("Uid:\t1000\t1000\t1000\t1000\n")},
+		}
+		snap, err := readProcFS(proc, cpu, 8, binary.LittleEndian)
+		if err != nil || len(snap.Procs) != 1 {
+			t.Fatalf("the reading at uptime %s: %+v, %v", uptime, snap.Procs, err)
+		}
+		return snap.Procs[0]
+	}
+	first, later := read("10000.00", 100*4000), read("10090.50", 100*4000)
+	if first.StartTicks != 100*4000 || later.StartTicks != first.StartTicks {
+		t.Fatalf("one process read twice starts at %d and then %d ticks, want %d both times", first.StartTicks, later.StartTicks, 100*4000)
+	}
+	if first.Age != 6000*time.Second || later.Age != 6090*time.Second+500*time.Millisecond {
+		t.Fatalf("its ages: %s then %s", first.Age, later.Age)
+	}
+	if reused := read("10090.50", 100*10050); reused.StartTicks == first.StartTicks {
+		t.Fatalf("a later process given the id starts at the same tick: %+v", reused)
+	}
+
+	procs, err := parseDarwinPS([]byte("  4100     1  4100   501 01:40:00   0:01.00 /usr/bin/host\n"))
+	if err != nil || len(procs) != 1 || procs[0].StartTicks != 0 {
+		t.Fatalf("the macOS reading: %+v, %v", procs, err)
 	}
 }

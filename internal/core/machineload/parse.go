@@ -311,11 +311,15 @@ func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (Proc,
 	if age < 0 {
 		age = 0
 	}
+	// Age is the uptime less the start, both on the boot clock; the start itself
+	// is kept as read (StartTicks), for a reader that tells one process from
+	// another by it.
 	return Proc{
 		PID: pid, PPID: int(ppid), PGID: int(pgrp), UID: uid,
-		Age:  time.Duration(age * float64(time.Second)),
-		CPU:  time.Duration(float64(utime+stime) / ticks * float64(time.Second)),
-		Name: name,
+		Age:        time.Duration(age * float64(time.Second)),
+		StartTicks: start,
+		CPU:        time.Duration(float64(utime+stime) / ticks * float64(time.Second)),
+		Name:       name,
 	}, true
 }
 

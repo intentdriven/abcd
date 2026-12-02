@@ -1017,7 +1017,7 @@ func (t *terminal) process() DriveProcess {
 	p := DriveProcess{PID: os.Getpid()}
 	if tab, err := readProcs(); err == nil {
 		if h, _, err := selfDriver(tab); err == nil {
-			p = DriveProcess{PID: h.PID, StartUnix: h.StartUnix, SlackMS: h.Slack.Milliseconds()}
+			p = DriveProcess{PID: h.PID, StartUnix: h.StartUnix, SlackMS: h.Slack.Milliseconds(), StartTicks: h.StartTicks}
 		}
 	}
 	t.proc = &p
