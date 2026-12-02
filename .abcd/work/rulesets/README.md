@@ -71,11 +71,9 @@ in the tree rather than only a web console.
   machine. It cannot tell an agent from the person when both push with one
   credential, so it guards against removal and rewriting, never against an
   addition; abcd's reader verifies every cycle it reads, and each machine's
-  mark refuses a branch that no longer holds what it last verified. Not yet
-  applied: the person applies it with
-  `gh api -X POST repos/intentdriven/abcd/rulesets --input
-  .abcd/work/rulesets/spotcheck-protection.json`, then refreshes the mirror
-  from the live ruleset as below and adds its id to the list there.
+  mark refuses a branch that no longer holds what it last verified. Applied
+  on 2026-12-02 (id 28567016), and the mirror matched the live ruleset when
+  read that day.
 - `no-history-rewriting.json` — force-push protection on every branch except
   `dependabot/**` and the merge queue's own `gh-readonly-queue/**`
   (iss-2611040337038931), so the forge refuses a forced push the hooks never
@@ -107,7 +105,7 @@ in the tree rather than only a web console.
   written by that verb in the same normalised form. This repository has none:
   its rulesets above were made by hand.
 
-Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534):
+Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534, 28567016):
 
 ```sh
 gh api repos/intentdriven/abcd/rulesets/<id> \
