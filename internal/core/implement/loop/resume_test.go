@@ -555,6 +555,137 @@ func TestATakeOverRefusesADriverItCannotJudge(t *testing.T) {
 	editsIntact(t, repo, l)
 }
 
+// failingUnderTheLock has every read of the process table made outside the run's lock
+// answer tab, and every read made under it fail; it returns the count of those.
+func failingUnderTheLock(t *testing.T, repoRoot string, tab sessionname.Table) *int {
+	t.Helper()
+	old := readProcs
+	t.Cleanup(func() { readProcs = old })
+	underLock := 0
+	readProcs = func() (sessionname.Table, error) {
+		if !runLockHeld(t, repoRoot) {
+			return tab, nil
+		}
+		underLock++
+		return sessionname.Table{}, errors.New("no process table")
+	}
+	return &underLock
+}
+
+// TestATakeOverStopsWhenTheReadingUnderTheLockFails: the table read before the run's
+// lock does not hold a driver that claimed since, so a recorded driver it does not show
+// is read again under the lock. Where that reading fails the driver is not judged, so the
+// run is not taken: the refusal names the table and the driver, the record keeps its
+// driver, and the dead agent's work is where it was.
+func TestATakeOverStopsWhenTheReadingUnderTheLockFails(t *testing.T) {
+	repo, runID, l, dir, _ := deadLane(t)
+	home, _ := stopWorld(t, false)
+	driverGone(t, repo.Root(), runID, home)
+	outside, err := readProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := len(entriesOf(t, repo.Root(), runID))
+	underLock := failingUnderTheLock(t, repo.Root(), outside)
+
+	_, err = TakeRun(repo.Root(), runID, Options{stopHome: home})
+	if *underLock == 0 {
+		t.Fatal("the take-over read no table under the run's lock")
+	}
+	r, ok := AsRefusal(err)
+	if !ok || r.Stage != StageDriver || !r.Contention {
+		t.Fatalf("with its driver unjudged under the lock: %v", err)
+	}
+	for _, want := range []string{"the process table could not be read again under the run's lock", "session gone-session", "cannot be told", "nothing was changed"} {
+		if !strings.Contains(r.Reason, want) {
+			t.Fatalf("the reason %q lacks %q", r.Reason, want)
+		}
+	}
+	if want := "implement resume --take " + runID; !strings.Contains(r.Remedy, want) {
+		t.Fatalf("the remedy %q lacks %q", r.Remedy, want)
+	}
+	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != hostOne || c.Driver.Session != "gone-session" {
+		t.Fatalf("the run was taken from a driver nothing judged: %+v", c.Driver)
+	}
+	if got := len(entriesOf(t, repo.Root(), runID)); got != entries {
+		t.Fatalf("the refused take-over added %d entries to the run's record", got-entries)
+	}
+	noAside(t, dir)
+	editsIntact(t, repo, l)
+}
+
+// TestAStepIsNotStoppedByAFailedReadingUnderTheLock: a step is never stopped by the
+// process listing, under the run's lock as before it. Its claim records nothing over a
+// driver it could not judge and refuses nothing, where the claim a take-over makes says
+// the driver was not judged.
+func TestAStepIsNotStoppedByAFailedReadingUnderTheLock(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	home, _ := stopWorld(t, false)
+	driverGone(t, repo.Root(), runID, home)
+	outside, err := readProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	underLock := failingUnderTheLock(t, repo.Root(), outside)
+	o := Options{stopHome: home, Session: "stepping"}
+
+	if err := ClaimDriver(repo.Root(), runID, o); err != nil {
+		t.Fatalf("the step's claim: %v", err)
+	}
+	if *underLock == 0 {
+		t.Fatal("the claim read no table under the run's lock")
+	}
+	err = claimDriver(repo.Root(), runID, o, true)
+	if r, ok := AsRefusal(err); !ok || r.Stage != StageDriver || !r.Contention || !r.driverUnjudged {
+		t.Fatalf("the claim a take-over makes: %v", err)
+	}
+	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.Session != "gone-session" {
+		t.Fatalf("a claim that judged nothing recorded a driver: %+v", c.Driver)
+	}
+}
+
+// TestAClaimWithNoTableJudgesNoDriver: with no process table a claim records nothing. A
+// run that names no driver has none to judge, so nothing is refused; a recorded driver is
+// not judged, which the claim a take-over makes says and a step goes on past.
+func TestAClaimWithNoTableJudgesNoDriver(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	home, _ := stopWorld(t, false)
+	o := Options{stopHome: home}
+	noTable := func() (sessionname.Table, error) { return sessionname.Table{}, os.ErrPermission }
+	old := readProcs
+	t.Cleanup(func() { readProcs = old })
+
+	readProcs = noTable
+	if err := claimDriver(repo.Root(), runID, o, true); err != nil {
+		t.Fatalf("over a run that names no driver: %v", err)
+	}
+	if c := controlOf(t, repo.Root(), runID); c.Driver != nil {
+		t.Fatalf("a claim with no table recorded a driver: %+v", c.Driver)
+	}
+
+	procsOf(t, hostOne, hostOne)
+	if err := ClaimDriver(repo.Root(), runID, Options{stopHome: home, Session: "session-one"}); err != nil {
+		t.Fatal(err)
+	}
+	readProcs = noTable
+	err := claimDriver(repo.Root(), runID, o, true)
+	r, ok := AsRefusal(err)
+	if !ok || r.Stage != StageDriver || !r.Contention || !r.driverUnjudged {
+		t.Fatalf("over a recorded driver, with no table: %v", err)
+	}
+	for _, want := range []string{"the process table could not be read", "session session-one", "cannot be told"} {
+		if !strings.Contains(r.Reason, want) {
+			t.Fatalf("the reason %q lacks %q", r.Reason, want)
+		}
+	}
+	if err := ClaimDriver(repo.Root(), runID, o); err != nil {
+		t.Fatalf("the step's claim: %v", err)
+	}
+	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.Session != "session-one" {
+		t.Fatalf("the driver: %+v", c.Driver)
+	}
+}
+
 // TestATakeOverTakesNoGitStepOverAChangedConfiguration: saving a lane runs git in
 // its worktree, so a configuration changed during the run refuses it.
 func TestATakeOverTakesNoGitStepOverAChangedConfiguration(t *testing.T) {

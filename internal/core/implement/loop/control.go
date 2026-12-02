@@ -225,7 +225,23 @@ func claimRun(repoRoot, runID string, o Options) (claimMade, error) {
 		}
 		return claimMade{}, nil
 	}
-	return claimDriverMade(repoRoot, runID, o, false)
+	made, err := claimDriverMade(repoRoot, runID, o, false)
+	if r, ok := AsRefusal(err); ok && r.driverUnjudged {
+		// A step is never stopped by the machine's process listing: a driver its claim
+		// could not judge stays the run's driver, and the step claims nothing.
+		return claimMade{}, nil
+	}
+	return made, err
+}
+
+// driverUnjudged is the refusal of a claim over d, the run's recorded driver, where no
+// reading of the process table judged it, for why none did: the claim recorded nothing.
+// The remedy is the claim's own; a caller that stops on it names its own way on.
+func driverUnjudged(runID string, d LiveDriver, why string) *Refusal {
+	r := contend(StageDriver, "", "", fmt.Sprintf("%s, so whether %s still drives %s cannot be told, and nothing was changed",
+		why, driverName(d), runID), "run it again once the process table can be read")
+	r.driverUnjudged = true
+	return r
 }
 
 // hereSelf is this process; a test stands one in.
@@ -259,17 +275,29 @@ func driverOf(tab sessionname.Table, from int, home string) (sessionname.Host, s
 // lets a live driver give way where the run, as read under the lock, is halted and the
 // driver claimed before the halt: every lane has settled, so no agent is in its call,
 // and an idle session does not hold it from being taken over. One that claimed since
-// is a take-over at work, which holds the run as any driver does.
+// is a take-over at work, which holds the run as any driver does. Unlike a step's claim
+// it is refused where the process table could not judge the recorded driver
+// (driverUnjudged): what follows it takes the run from that driver.
 func claimDriver(repoRoot, runID string, o Options, overHalted bool) error {
 	_, err := claimDriverMade(repoRoot, runID, o, overHalted)
 	return err
 }
 
-// claimDriverMade is claimDriver, saying what the claim recorded.
+// claimDriverMade is claimDriver, saying what the claim recorded. A recorded driver is
+// replaced only once a reading of the process table has judged it: one whose reading
+// failed is not judged, so it is not taken for gone, and the claim records nothing and
+// answers driverUnjudged. A take-over stops on that (takeRun) and a step goes on past it
+// (claimRun). A run that names no driver has none to judge.
 func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made claimMade, err error) {
 	tab, err := readProcs()
 	if err != nil {
-		return claimMade{}, nil
+		// With no table this call cannot name its own process, so it claims nothing;
+		// what is left to say is whether the run names a driver nothing judged.
+		c, err := runControl(repoRoot, runID)
+		if err != nil || c.Driver == nil {
+			return claimMade{}, err
+		}
+		return claimMade{}, driverUnjudged(runID, *c.Driver, "the process table could not be read")
 	}
 	home := o.stopHomeOf()
 	here, marked, hostErr := o.driverHere(tab)
@@ -297,10 +325,11 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 			}
 			if !alive {
 				// The table was read before the lock, so a driver that claimed
-				// since is not in it and is not gone.
+				// since is not in it and is not gone: it is judged by a reading
+				// made under the lock, and not judged where that reading fails.
 				fresh, err := readProcs()
 				if err != nil {
-					return false, nil
+					return false, driverUnjudged(st.RunID, *d, "the process table could not be read again under the run's lock")
 				}
 				alive = fresh.Alive(d.host())
 			}

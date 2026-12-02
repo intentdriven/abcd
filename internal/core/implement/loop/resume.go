@@ -531,7 +531,8 @@ func finishedKey(repoRoot, runID string) string {
 }
 
 // TakeRun takes a run over. It is refused, changing nothing, while a stop holds
-// and while another driver's process is alive; and, having collected what had
+// and while another driver's process is alive or cannot be judged, by the reading
+// made here or by the claim's under the run's lock; and, having collected what had
 // already arrived and changing nothing else, when a reservation a stop released
 // cannot be taken again.
 func TakeRun(repoRoot, runID string, o Options) (TakeResult, error) {
@@ -590,6 +591,14 @@ func takeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 			driverName(*prev.Driver), runID), "run `abcd implement resume --take "+runID+"` again")
 	}
 	if err := claimDriver(repoRoot, runID, o, true); err != nil {
+		// The claim judges the driver again under the run's lock, where one that claimed
+		// since the reading above shows. A driver it could not judge is not taken over
+		// either: nothing has been changed, and the way on is this take-over again.
+		if r, ok := AsRefusal(err); ok && r.driverUnjudged {
+			again := *r
+			again.Remedy = "run `abcd implement resume --take " + runID + "` again"
+			return TakeResult{}, &again
+		}
 		return TakeResult{}, err
 	}
 	res := TakeResult{RunID: runID, Profile: was.Profile}
