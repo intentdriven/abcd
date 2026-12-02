@@ -74,7 +74,8 @@ jobs:
   # shard, five macOS jobs at most across the nightly suite and a release cut,
   # and a shard that must wait waits here rather than for a runner. GitHub cancels
   # a pending job when a newer one joins its group unless the group queues, so
-  # `queue: max` keeps every waiting shard, first in first out (up to 100), and a
+  # `queue: max` keeps every waiting shard, first in first out, up to GitHub's
+  # limit of 100 pending runs per group (further ones are cancelled), and a
   # release shard waiting behind a nightly one is never cancelled by a dispatched
   # run or a re-run that joins after it. cancel-in-progress stays false, as
   # `queue: max` requires, so neither suite ends the other's shard: a release

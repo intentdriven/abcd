@@ -91,7 +91,7 @@ it starts the release again.
 
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
-which queues them first in first out and cancels neither. A cut that meets a
+which queues every waiting run in order, up to GitHub's limit of 100, and cancels neither. A cut that meets a
 nightly shard running waits for it before its own starts: about 45 minutes for a
 healthy shard, and up to that shard's 160-minute ceiling for a hung one. Cancelling
 the waiting release shard and re-running it puts it at the back of the group's
