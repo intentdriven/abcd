@@ -9,7 +9,9 @@ found_during: "person interview on the spot-check ruleset, 2 December 2026"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "commands/ahoy.md"
-remedy: "ahoy remote apply adds abcd-owned rulesets for abcd-spotcheck, the reservations branch and the status branches (block deletion and non-fast-forward, no bypass), found again by name and never loosened, the same way it handles its three rulesets today; the audit lists each as owed until applied."
+remedy: "Rename the reservation branches from abcd-reserved/** to abcd-reserve/** (dcn-2612021307051685): the release that ships it writes the new name and reads both, and a later release drops the old read. In the same change, ahoy remote apply adds three rulesets found again by name and never loosened (dcn-2612021307052202): abcd: spotcheck branch, abcd: reserve branches and abcd: status branches, each blocking deletion and forced pushes; the reserve rule's one bypass is the repository's declared abcd App, and with none declared the audit lists it as owed. The spot-check ruleset was applied by hand in abcd's own repository on 2 December 2026; the three hand-made rulesets there are deleted by the person after apply writes the abcd: ones."
 ---
 
 ahoy remote apply sets three rulesets in a managed repository (abcd: default branch, abcd: code-owner review, abcd: release tags) but none for the branches abcd itself writes there: abcd-spotcheck (the spot-check draw record), the reservations branch and the status branches. In abcd's own repository those protections were added by hand from mirror files, and the spot-check one is still waiting on a person; in any other managed repository nothing offers them, so the only guard against deleting or rewriting the spot-check record is a machine-local mark that a fresh machine does not have.
+
+Scope widened on 2 December 2026: the person ruled that the reservation branch name is made consistent now, while abcd runs only in two accounts on one machine, and that the guided App creation is a separate change.
