@@ -362,16 +362,12 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 }
 
 // unclosedBlock reports whether text ends inside a fenced code block or an HTML
-// comment, which masks every finding bullet after its opening.
+// comment, which masks every finding bullet after its opening: a line set after
+// the text reads as masked only then.
 func unclosedBlock(text string) bool {
-	lines := strings.Split(strings.TrimRight(text, " \t\r\n"), "\n")
+	lines := append(strings.Split(text, "\n"), "", "end")
 	mask := mdrecord.Read(lines, mdrecord.ListNested).Mask
-	last := len(lines) - 1
-	if last < 0 || mask[last]&(mdrecord.MaskFence|mdrecord.MaskComment) == 0 {
-		return false
-	}
-	t := strings.TrimSpace(lines[last])
-	return !strings.HasPrefix(t, "```") && !strings.HasPrefix(t, "~~~") && !strings.HasSuffix(t, "-->")
+	return mask[len(lines)-1]&(mdrecord.MaskFence|mdrecord.MaskComment) != 0
 }
 
 // unresolvedID is the first record id text cites that names no record file

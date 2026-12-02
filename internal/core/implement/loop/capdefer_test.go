@@ -468,3 +468,18 @@ func TestACaptureRefusingForGoodHandsTheLandingBack(t *testing.T) {
 		}
 	})
 }
+
+// TestAClosedFenceUnderAFindingLeavesItReadable: evidence quoted in a closed
+// fence under a minor finding leaves the return wholly read, while the same
+// fence left open does not.
+func TestAClosedFenceUnderAFindingLeavesItReadable(t *testing.T) {
+	quoted := minorFinding + "  ```go\n  x := 1\n  ```\n- **one.txt:2** [nitpick] — a word.\n"
+	found, unread := readCapFindings(capReturn("FIX FIRST", quoted), t.TempDir())
+	if unread != "" || len(found) != 2 {
+		t.Fatalf("a closed fence hides nothing: %q %+v", unread, found)
+	}
+	open := minorFinding + "  ```go\n  x := 1\n- **one.txt:2** [critical] — the file is lost.\n"
+	if _, unread := readCapFindings(capReturn("FIX FIRST", open), t.TempDir()); unread == "" {
+		t.Fatal("a fence left open is read as hiding what follows it")
+	}
+}
