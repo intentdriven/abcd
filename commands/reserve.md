@@ -38,8 +38,12 @@ identity (below): it withdraws the merges armed on the default branch, and
 re-arms them when the release ends (its `--release`, its tag on `origin`, or
 its lease lapsed for five minutes, which ends it for its own person alone).
 Every act first settles each ended release of the user's not yet re-armed
-(below): It pushes a tombstone to that release's branch when its tip is not
-one yet, and re-arms the merges. It writes nothing else.
+(below): It pushes a tombstone to that release's branch when the user's own
+newest push to it is not one yet, re-arms the merges, takes the user's own arming off a moved head the
+merge gate refuses (below), records their new states on a further tombstone,
+and posts its comment on each pull request it settles (none on one settled by
+hand under `pre_id`) and the held comment on
+each whose re-arm the merge gate holds (below). It writes nothing else.
 
 ## Reserve before starting
 
@@ -418,6 +422,7 @@ dcn-2611050959161600 for what it changed):
 Nothing is posted for a withdrawal the forge refused (`kept`), a partial one
 (auto-merge off but still queued, which `forge_failures` names), a node id
 that is not the forge's for its number (`mismatch`), an admission run again,
+a withdrawal under `pre_id` settled as `manual` (its line names it instead),
 or a second copy whose settle does not land; a re-arm whose tombstone was not
 pushed is posted by the act that next records it. The sentence carries
 nothing but validated fields: no session URL, no tool footer, and the login
@@ -540,7 +545,8 @@ never the repository's to say) refuses a new reservation naming the file, and
 the repository's at its branch; the cap is read for no release and no renewal
 of a live reservation, but an unknown key under `reservation` in the user's own
 file, or a file that cannot be read, still stops every act of a user whose git
-email is not a GitHub no-reply address, a release included, even when their
+identity is a person's and whose email is not a GitHub no-reply address, a
+release included, even when their
 username comes from their token.
 
 **Exit 2 on a fork origin.** A new reservation or a take-over asks GitHub
