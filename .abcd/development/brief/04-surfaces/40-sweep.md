@@ -5,7 +5,7 @@
 branches, its merged branches on origin, its reservation branches and the
 reports waiting in abcd's inbox. It is a person's verb, listed in the set-up
 group beside `ahoy`, whose worktree reclaim it calls. Bare, it changes nothing
-but its fetch: it lists every item with what the applying form would do, or
+but its fetch and its receipt: it lists every item with what the applying form would do, or
 why it would leave the item. The applying form acts only on what is provably
 spent, forces nothing and stops no process.
 
