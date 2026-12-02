@@ -44,6 +44,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
@@ -318,7 +319,8 @@ func (p *Probe) Judge(w Worktree) Liveness {
 	}
 	if len(ev) == 0 {
 		return Liveness{Reason: fmt.Sprintf("nothing holds it: no live reservation was made from it or covers its changes, "+
-			"no unfinished run names it, no process works in it, and nothing in it was written in the last %s", durationWords(p.window))}
+			"no unfinished run names it, no process works in it, and nothing in it but abcd's reservation state was written in the last %s",
+			durationWords(p.window))}
 	}
 	return held(ev)
 }
@@ -409,14 +411,18 @@ func (p *Probe) reservationsHolding(wt string, changed []string, ownerRead bool)
 	return out
 }
 
-// worktreeView is the default CopyView: claim.View on the worktree, which
-// reads only its local refs and its own copy key. A worktree that keeps no
-// copy key has made no reservation, so nothing is read from it.
+// worktreeView is the default CopyView: claim.ViewHolds on the worktree,
+// which reads only its local refs and its own copy key, and writes nothing
+// there. The probe judges holds alone and never the generated files, which
+// claim.View would also read and keep in the worktree's local tier, so a dry
+// run would write into every worktree it judges (iss-2612011054490270). A
+// worktree that keeps no copy key has made no reservation, so nothing is read
+// from it.
 func worktreeView(wt string, now time.Time) (claim.Snapshot, error) {
 	if claim.OwnCopyKey(wt) == "" {
 		return claim.Snapshot{}, nil
 	}
-	return claim.View(wt, now)
+	return claim.ViewHolds(wt, now)
 }
 
 // foreignOwner is the default OwnerCheck: the owner of the worktree's top
@@ -589,9 +595,29 @@ func within(child, parent string) bool {
 // errFound stops the tree walk at the first recent write.
 var errFound = errors.New("found a recent write")
 
+// reservationState is abcd's own reservation state in a worktree's local
+// tier, relative to the worktree's top, which the recent-write hint passes
+// over whole, the directory's own time with it (iss-2612011054490270). It is
+// no session's write. The reservation code (internal/core/claim) writes every
+// file in it, and some from outside the worktree: the generated-set cache a
+// view of the reservations keeps there, which every sweep's view of every
+// worktree rewrote whenever origin's default branch or the binary had moved,
+// and the note of a push a renewal made from another worktree leaves. The
+// rest (the copy key, the fetch stamp, the renewal lock and the like) stand
+// for reservations that reservationsHolding reads from their branches, so
+// their times add nothing to a proof it already makes.
+//
+// Passing over the cache alone, by its path and magic as the notes archive
+// does, would not end the keep it caused: the cache is renamed into place,
+// so the directory's own time moves with it, and the walk reads the
+// directory first. Any rule narrower than the directory has to name each
+// writer and fails again when one is added.
+const reservationState = localtier.ReservationRel
+
 // recentWrite is the hint: the worktree's index, or anything in its tree,
 // written within the window. A time ahead of the clock counts as recent,
-// erring toward keeping the worktree.
+// erring toward keeping the worktree. abcd's own reservation state is not
+// read (reservationState).
 func (p *Probe) recentWrite(wt string) (Evidence, bool) {
 	cutoff := p.now.Add(-p.window)
 	window := durationWords(p.window)
@@ -599,6 +625,7 @@ func (p *Probe) recentWrite(wt string) (Evidence, bool) {
 		return Evidence{Kind: KindRecentWrite, Strength: Hint, Detail: fmt.Sprintf(
 			"its index was written at %s, within the last %s", fi.ModTime().UTC().Format(time.RFC3339), window)}, true
 	}
+	state := filepath.Join(wt, filepath.FromSlash(reservationState))
 	var found string
 	var when time.Time
 	_ = filepath.WalkDir(wt, func(name string, d fs.DirEntry, err error) error {
@@ -618,6 +645,9 @@ func (p *Probe) recentWrite(wt string) (Evidence, bool) {
 				return fs.SkipDir
 			}
 			return nil
+		}
+		if d.IsDir() && name == state {
+			return fs.SkipDir
 		}
 		fi, err := d.Info()
 		if err == nil && fi.ModTime().After(cutoff) {

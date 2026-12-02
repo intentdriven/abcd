@@ -55,12 +55,12 @@ We expect a fixed list per helper kind, blanked and capped, to let the file-read
 
 ## Decisions
 
-Ruled by the product thinker on 2026-09-30, relayed by abcd-a2 [75597f] and recorded by lane dr5bSpec of autonomous run A, answering the STOP the wiring lane of itd-2609081951381895 raised on bundles (DR5, 2026-09-29, verbatim in the decision log: "only self-contained agents go to a paid provider by default, with a central machine-level override list the person keeps"):
+Ruled by the product thinker on 2026-09-30, relayed by abcd-a2 [75597f] and recorded by lane dr5bSpec of autonomous run A, answering the STOP the wiring lane of itd-2609081951381895 raised on bundles (DR5, 2026-09-29, as the decision log records it: by default only self-contained agents go to a paid provider, with a central override list the person keeps at machine level):
 
-1. **DR5b-1, which files travel:** "(b) A FIXED LIST PER HELPER KIND (e.g. the reviewer gets the changed files plus the spec)". Asked whether it is configurable per repository, the person ruled that the lists change ONLY in the owner's personal (machine-layer) settings, per project, and a repository's setting is ignored with a warning.
-2. **DR5b-2, the size cap:** "that's only for abcd, not for other projects; each project owner will have their own external services." The choice: THE OWNER'S PERSONAL SETTINGS, PER PROJECT, meaning a default cap plus per-project caps in the machine layer; repository settings are ignored for this.
-3. **DR5b-3, a scan before sending:** "(a) CHECK AND BLANK OUT: scan, redact to a placeholder, send, and note what was blanked."
-4. **DR5b-4, which providers the rules govern:** "TREAT ANY REMOTE PROVIDER LIKE A PAID ONE: every provider off this computer (keyed or keyless) needs the owner's personal list and gets the fixed file list, the owner's cap and blanking; only on-machine helpers skip these rules."
+1. **DR5b-1, which files travel:** option b, a fixed list for each kind of helper, the reviewer for example receiving the changed files and the spec. Asked whether it is configurable per repository, the person ruled that the lists change ONLY in the owner's personal (machine-layer) settings, per project, and a repository's setting is ignored with a warning.
+2. **DR5b-2, the size cap:** the person noted that the earlier answer applied to abcd alone, not to other projects, since each project's owner will have their own external services. The choice: the owner's personal settings, per project, meaning a default cap plus per-project caps in the machine layer; repository settings are ignored for this.
+3. **DR5b-3, a scan before sending:** option a, check and blank out: the bundle is scanned and redacted to a placeholder before it is sent, with a note of what was blanked.
+4. **DR5b-4, which providers the rules govern:** any remote provider is treated as a paid one, so every provider off this computer, with a key or without, needs the owner's personal list and receives the fixed file list, the owner's cap and blanking, and only helpers on the machine are exempt from these rules.
 
 Taken by the technical facilitator in lane dr5bSpec (2026-09-30), within the rulings above:
 

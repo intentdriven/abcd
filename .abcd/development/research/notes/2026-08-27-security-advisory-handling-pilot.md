@@ -432,8 +432,8 @@ derived **v0.6.7**: every shipped record is a fix (89 fix + 25 internal + 1
 additive), no feature intent graduated from planned/, so the bump is a patch. The
 version is the binary's, derived from what shipped — not a choice. Lesson for the
 automation: state the DERIVED version from `launch ship --json` before anyone
-acts on an informal label; the retention plan the user described ("if v0.6.7, we
-remove v0.6.6…") already used the derived number.
+acts on an informal label; the retention plan the user described, removing v0.6.6
+once v0.6.7 exists, already used the derived number.
 
 ### F-Q — two release gates are human-by-design, and that is correct
 The semantic-receipt gate's PROMOTE is the MAINTAINER's sign-off (receipt carries

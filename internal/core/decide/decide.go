@@ -227,14 +227,14 @@ func adrPresent(repoRoot, id string) bool {
 func renderSkeleton(d Decision) string {
 	var b strings.Builder
 	// proposed, not accepted: the binary knows an id and a date, and cannot know
-	// that a decision is in force. The author sets `accepted` in the change that
-	// states the decision.
+	// that a decision is in force. The author accepts it (Accept, `abcd decide
+	// accept`) in the change that states the decision.
 	b.WriteString(renderKeys(d, "proposed"))
 	b.WriteString(renderCloseAndTitle(d))
 	b.WriteString("## Context\n\n")
 	b.WriteString("_What forced the decision? What constraints were already locked?_\n\n")
 	b.WriteString("## Decision\n\n")
-	b.WriteString("_The decision as a positive declaration: \"We will X.\" Set `status: accepted` once it is in force._\n\n")
+	b.WriteString("_The decision as a positive declaration: \"We will X.\" Accept it with `abcd decide accept " + d.ID + "` once it is in force._\n\n")
 	b.WriteString("## Alternatives Considered\n\n")
 	b.WriteString("_2–4 options laid out fairly, the chosen one among them; for each, why it was rejected or chosen._\n\n")
 	b.WriteString("## Consequences\n\n")

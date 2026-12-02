@@ -13,6 +13,7 @@ package landing
 // merged, or rebase the branch onto the default branch without its commits.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -171,20 +172,42 @@ func sharesCommits(o Options, dir, tracking string, pr armedNode, head string) (
 				"run abcd land again (the forge may have moved #"+n+"'s head since it listed it)")
 		}
 	}
-	out, unrelated, err := gitutil.RunCappedExitOneAsStored(dir, maxMergeBases, "merge-base", "--all", pr.HeadRefOid, head)
+	shared, err := SharesCommitsContext(context.Background(), dir, tracking, pr.HeadRefOid, head)
+	if err != nil {
+		return false, fmt.Errorf("the commits %s shares with pull request #%s's head %s: %w", short(head), n, short(pr.HeadRefOid), err)
+	}
+	return shared, nil
+}
+
+// SharesCommitsContext reports whether the commits a and b, both held in the
+// checkout at dir, have a common ancestor that is not on tracking: a commit
+// both carry that the default branch does not hold, read as the commits store
+// their parents (no replace ref, graft or commit-graph stands in), each git
+// call bound to ctx. It is land's stacked check (sharesCommits) and the stop
+// check's owed-work reader asks it too (internal/core/autonomy), so a pull
+// request land refuses to arm is never owed its arming (iss-2611262226253325).
+// Unrelated histories share nothing; any git failure, ctx's end included, is
+// an error, never an answer.
+func SharesCommitsContext(ctx context.Context, dir, tracking, a, b string) (bool, error) {
+	for _, ref := range []string{tracking, a, b} {
+		if !gitutil.RefIsSafe(ref) {
+			return false, fmt.Errorf("refusing ref %q: an empty or option-shaped ref would reach git as a flag", ref)
+		}
+	}
+	out, unrelated, err := gitutil.RunCappedExitOneAsStoredContext(ctx, dir, maxMergeBases, "merge-base", "--all", a, b)
 	switch {
 	case err != nil:
-		return false, fmt.Errorf("reading what %s shares with pull request #%s's head %s: %w", short(head), n, short(pr.HeadRefOid), err)
+		return false, fmt.Errorf("reading what %s shares with %s: %w", short(b), short(a), err)
 	case unrelated:
 		// No common ancestor at all: unrelated histories share nothing.
 		return false, nil
 	}
-	for _, b := range strings.Fields(string(out)) {
-		on, err := gitutil.IsAncestorAsStored(dir, b, tracking)
+	for _, mb := range strings.Fields(string(out)) {
+		_, notOn, err := gitutil.RunCappedExitOneAsStoredContext(ctx, dir, 4096, "merge-base", "--is-ancestor", mb, tracking)
 		if err != nil {
-			return false, fmt.Errorf("placing %s on %s: %w", short(b), tracking, err)
+			return false, fmt.Errorf("placing %s on %s: %w", short(mb), tracking, err)
 		}
-		if !on {
+		if notOn {
 			return true, nil
 		}
 	}

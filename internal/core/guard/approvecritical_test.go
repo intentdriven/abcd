@@ -59,3 +59,27 @@ func TestApproveRefusesWiderCriticalRemovals(t *testing.T) {
 		{`chmod 644 README`, nil},
 	})
 }
+
+// TestApproveReadsADeletingFindAsTheGuardDoes: the approver reads whether a
+// find deletes what it finds with the guard's own find reading: bfs as a
+// find, bfs's -rm, and an rm, rmdir or unlink a clause runs behind a wrapper
+// or as zsh's =rm. A starting point no line fixes, or home, is refused in
+// each.
+func TestApproveReadsADeletingFindAsTheGuardDoes(t *testing.T) {
+	r := plainRig(t)
+	refused := refusedAs(criticalRemovalEntryID, unfixedPathEntryID)
+	r.run(t, []approveCase{
+		{`find $D -delete`, refused},
+		{`find $D -exec rm -rf {} +`, refused},
+		{`bfs $D -delete`, refused},
+		{`find $D -rm`, refused},
+		{`find $D -exec command rm -rf {} +`, refused},
+		{`find $D -exec =rm -rf {} +`, refused},
+		{`find $D -exec busybox rm -rf {} +`, refused},
+		{`find $D -exec env unlink {} \;`, refused},
+		{`bfs ~ -delete`, refused},
+		{`yes | command find $D -ok echo {} + -delete`, refused},
+		{`find build -exec command rm -rf {} +`, nil},
+		{`bfs build -delete`, nil},
+	})
+}

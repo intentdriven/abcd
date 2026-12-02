@@ -6,7 +6,10 @@ package cli
 // `abcd decide` lists those records newest first; and `abcd decide --adr
 // "<title>"` mints an architecture decision record through internal/core/decide
 // (the 2026-09-01 ruling dcn-2609010000000007). Decisions outnumber
-// ADRs about eight to one, so the common act takes the short form.
+// ADRs about eight to one, so the common act takes the short form. `abcd
+// decide accept <adr-id>` is the one lifecycle move after the mint: it turns a
+// proposed ADR accepted and stamps who accepted it and when
+// (iss-2610040758569116).
 //
 // The verb is deliberately SMALL, for the reason ideate's is: everything an ADR
 // is actually made of — the context, the decision, the alternatives, the
@@ -16,27 +19,32 @@ package cli
 //
 // Exit codes follow the house shape: 0 when the record landed or the listing
 // rendered, 2 for every operand refusal (a missing title for --adr, a text with
-// nothing slug-able in it, a repository without the shared tier, no checkout),
-// and 1 when the folder could not be read.
+// nothing slug-able in it, a repository without the shared tier, no checkout,
+// and for accept an id naming no ADR, a record not proposed, no author name to
+// stamp), and 1 when the folder or a record could not be read or written.
 
 import (
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/decide"
 	"github.com/intentdriven/abcd/internal/core/decisions"
+	"github.com/intentdriven/abcd/internal/core/identity"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
 
-// newDecideCommand builds the `decide` verb. It takes at most one operand and
-// registers no sub-commands: with the operand it records a decision, with
-// --adr it mints an ADR from the operand as the title, and with neither it
-// lists the decisions folder, which is the verb's bare render.
+// newDecideCommand builds the `decide` verb. It takes at most one operand: with
+// the operand it records a decision, with --adr it mints an ADR from the operand
+// as the title, and with neither it lists the decisions folder, which is the
+// verb's bare render. It registers one sub-command, `accept`, the lifecycle move
+// the mint leaves to a person or an agent (iss-2610040758569116).
 func newDecideCommand(asJSON *bool) *cobra.Command {
 	var adr bool
 	cmd := &cobra.Command{
@@ -54,9 +62,26 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			".abcd/development/decisions/adrs/, with the filename ordered by the stamp, so two branches\n" +
 			"deciding on the same day cannot allocate the same number. The hand-numbered records\n" +
 			"0001-0058 keep their ids and their filenames. The ADR is EMPTY: the verb owns the id, the\n" +
-			"date, the filename and the four sections, and states nothing; it lands `proposed` until the\n" +
-			"author sets `accepted`.",
-		Args: func(_ *cobra.Command, args []string) error {
+			"date, the filename and the four sections, and states nothing; it lands `proposed` until\n" +
+			"`abcd decide accept <adr-id>` accepts it.",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if !adr {
+				// A mistyped sub-verb (`decide acept`, `decide acept adr-N`) is
+				// named with a did-you-mean rather than refused as a lone word
+				// or an extra operand, so the caller learns the verb it meant.
+				// The shared shape check knows only the ledger's ids, so an adr
+				// id after the token is set aside here and the token judged
+				// alone. The token is not repeated: it is the caller's text.
+				word := args
+				if len(args) == 2 && recordid.CanonADRID(args[1]) != "" {
+					word = args[:1]
+				}
+				if sug, refuse := unrecognizedSubverb(cmd, word); len(word) == 1 && refuse && sug != "" {
+					return refused(2, refusal.UsageUnknownCommand, fmt.Sprintf(
+						"unknown decide subcommand (the first argument, not repeated here); did you mean %q? (nothing recorded — write the decision as a sentence if you meant to record one)",
+						sug))
+				}
+			}
 			switch {
 			case adr && len(args) != 1:
 				return exitWith(2, argCountCode(len(args), 1), `decide --adr: one quoted title is required — abcd decide --adr "<title>"`)
@@ -81,7 +106,91 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&adr, "adr", false, "mint an architecture decision record from the operand as its title, instead of recording a decision")
+	cmd.AddCommand(newDecideAcceptCommand(asJSON))
 	return cmd
+}
+
+// newDecideAcceptCommand builds `decide accept <adr-id>`: the proposed →
+// accepted move, stamped with who accepted the decision and when. The acceptor
+// is the git author identity of the checkout — the name a commit of the change
+// would carry — so the stamp and the commit that lands it name one person. An
+// agent may run it too: the commit's Assisted-by trailer is the disclosure, so
+// the guard does not hold it as the person's own act (the product thinker's
+// ruling of 2026-10-09, dcn-2610090000000001). Exit 0 when the record was
+// accepted, 2 on every refusal, 1 on a fault reading or writing it; nothing is
+// written on either.
+func newDecideAcceptCommand(asJSON *bool) *cobra.Command {
+	return &cobra.Command{
+		Use: "accept <adr-id>",
+		Long: "Accept a proposed architecture decision record: set `status: accepted` and stamp\n" +
+			"`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)\n" +
+			"beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.\n\n" +
+			"Only a proposed record is accepted. A record that is already accepted, superseded or\n" +
+			"deprecated is refused, so the stamp that says who accepted a decision is never\n" +
+			"overwritten. Every byte of the record other than those three lines is left as it was.\n" +
+			"An agent may run it; the commit's Assisted-by trailer discloses that it did.",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != 1 {
+				return exitWith(2, argCountCode(len(args), 1), "decide accept: one adr id is required — abcd decide accept <adr-id>")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			repoRoot, err := decideStoreRoot(cmd, decide.ADRsRelDir, "decision store")
+			if err != nil {
+				return err
+			}
+			if err := refuseSharedMainCheckout(cmd, "abcd decide accept", repoRoot); err != nil {
+				return err
+			}
+			who, err := identity.EffectiveIdentity(repoRoot)
+			if err != nil {
+				return exitWith(1, refusal.None, "decide accept: reading the git author identity: "+scrubPaths(err)+" (nothing written)")
+			}
+			if strings.TrimSpace(who.Name) == "" {
+				return refused(2, refusal.DecideNoAcceptor, "decide accept: git has no author name here, so there is no one to record as accepting the decision; set user.name and run it again (nothing written)")
+			}
+			a, err := decide.Accept(repoRoot, args[0], who.Name)
+			if err != nil {
+				code := acceptRefusalCode(err)
+				exit := 2
+				if code == refusal.None {
+					exit = 1
+				}
+				return exitWith(exit, code, "decide accept: "+termsafe.Sanitize(scrubPaths(err)))
+			}
+			return render(cmd.OutOrStdout(), *asJSON, a, func(w io.Writer) {
+				fmt.Fprint(w, renderAcceptance(a))
+			})
+		},
+	}
+}
+
+// acceptRefusalCode is the code of an accept the core refused, refusal.None for
+// a fault reading or writing the store, which exits 1.
+func acceptRefusalCode(err error) refusal.Code {
+	switch {
+	case errors.Is(err, decide.ErrMalformedID), errors.Is(err, decide.ErrNotFound):
+		return refusal.DecideUnknownADR
+	case errors.Is(err, decide.ErrNotProposed):
+		return refusal.DecideNotProposed
+	case errors.Is(err, decide.ErrNoAcceptor):
+		return refusal.DecideNoAcceptor
+	case errors.Is(err, decide.ErrMalformedRecord):
+		return refusal.DecideMalformedADR
+	}
+	return refusal.None
+}
+
+// renderAcceptance is the human view of an accepted decision. The acceptor's
+// name is git configuration, not a value this binary built, so it is sanitised
+// before it reaches a terminal.
+func renderAcceptance(a decide.Acceptance) string {
+	out := fmt.Sprintf("decision accepted — %s\n", a.ID)
+	out += fmt.Sprintf("  record:      %s\n", a.Path)
+	out += fmt.Sprintf("  accepted by: %s\n", termsafe.Sanitize(a.AcceptedBy))
+	out += fmt.Sprintf("  accepted at: %s\n", a.AcceptedAt)
+	return out
 }
 
 // mintADR is `abcd decide --adr "<title>"`: the ADR mint, unchanged from the
@@ -199,7 +308,7 @@ func renderDecision(d decide.Decision) string {
 	out += fmt.Sprintf("  title:  %s\n", d.Title)
 	out += fmt.Sprintf("  date:   %s\n", d.Date)
 	out += fmt.Sprintf("  record: %s\n", d.Path)
-	out += "  status: proposed — write the four sections, then set `accepted` when the decision is in force\n"
+	out += fmt.Sprintf("  status: proposed — write the four sections, then run `abcd decide accept %s` when the decision is in force\n", d.ID)
 	return out
 }
 

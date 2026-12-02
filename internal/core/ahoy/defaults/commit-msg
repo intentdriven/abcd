@@ -195,7 +195,7 @@ case "$rc" in
     while IFS= read -r line || [[ -n $line ]]; do
       printf '            %s\n' "$line" >&2
     done <<<"$out"
-    echo "            delete the line named above and commit again." >&2
+    echo "            restate the line named above in your own words, without the session URL, tool footer or quotation, and commit again." >&2
     exit 1
     ;;
   *)

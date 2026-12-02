@@ -42,8 +42,8 @@ On 2026-10-24 the product thinker asked a session to build an issue. Getting
 it started meant committing the issue record on a branch, running the
 preflight, pushing and opening a pull request, and the session stopped at the
 push on its own rule that a push or pull request needs a standing permission.
-The product thinker asked why it paused when "haven't we set the TF role to
-autonomous?", and found that no such setting exists:
+The product thinker asked why it paused, since they believed the technical
+facilitator role had been set to autonomous, and found that no such setting exists:
 
 - The badge (`managed`, `facilitator`, `product-thinker`) is the only thing the
   mode page offers, and in practice the agent writes it: a question's chip sets
@@ -317,8 +317,8 @@ status kept apart from the grant, irreversible acts outside every level).
     force-push gap of Decision 19 never ships: the all-branch ruleset lands
     with the credential split, in the same release as the grant. This
     supersedes Decision 19's "ships with the stop that runs on this machine".
-    The checklist's 2026-10-17 ruling that the person says they are away "or
-    set it in the app" is narrowed by Decision 14, the same person's later
+    The checklist's 2026-10-17 ruling that the person says they are away, or
+    sets it in the app, is narrowed by Decision 14, the same person's later
     ruling: a sentence in chat sets nothing.
 21. **A grant holds only in a fenced session (product thinker, 2026-10-24,
     after the bundle's design review).** The person's own sessions run as the

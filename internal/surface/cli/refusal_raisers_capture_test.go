@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,7 +63,11 @@ func captureRaiserProbes(t *testing.T) []raiserProbe {
 	open := captureIssueForProbe(t, "the parser drops the last line of a file", "major")
 	minor := captureIssueForProbe(t, "the reader breaks on an empty input file", "minor")
 	closed := captureIssueForProbe(t, "the writer loses the final newline", "major")
-	if code, _, out := codedRefusal(t, "capture", "resolve", closed, "fixed by the writer change", "--impact", "fix"); code != 0 {
+	resolve := []string{"capture", "resolve", closed, "fixed by the writer change", "--impact", "fix"}
+	if code, _, out := codedRefusal(t, append(slices.Clone(resolve), "--dry-run")...); code != 0 {
+		t.Fatalf("the dry run of resolving the fixture issue: exit %d\n%s", code, out)
+	}
+	if code, _, out := codedRefusal(t, resolve...); code != 0 {
 		t.Fatalf("resolving the fixture issue: exit %d\n%s", code, out)
 	}
 	const detectionRun, detectionItem = "rdg-2608300000000011", "rdi-2608300000000012"

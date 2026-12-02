@@ -263,6 +263,11 @@ type Entry struct {
 	// Head names a gate's entry: set, the entry is named by kind, place and
 	// head, so a failure at a new head is a new entry.
 	Head string `json:"head,omitempty"`
+	// Words is true for an entry the words of a closing text alone made: a
+	// word match is not a confirmed finding, so it holds no stop while the
+	// person is present (dcn-2611252038554826). Its name does not depend on
+	// it.
+	Words bool `json:"words,omitempty"`
 	// Position is where in the transcript a reading took the text from; a
 	// withheld reading's entry is named by it.
 	Position string `json:"position,omitempty"`
@@ -1040,6 +1045,54 @@ func (s Store) SettledView(n int) ([]Entry, []Unreadable, error) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Settled.At.After(out[j].Settled.At) })
 	return out, bad, nil
+}
+
+// maxSettledAsked bounds the handles one SettledOf looks for.
+const maxSettledAsked = 16
+
+// SettledOf is which of handles name an entry settled/ holds for session, a
+// set by handle. Only the first maxSettledAsked distinct handles are looked
+// for, and only the files whose names begin with one are read; a file that
+// cannot be read names nothing. An absent folder is none.
+func (s Store) SettledOf(session string, handles []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	var want []string
+	seen := map[string]bool{}
+	for _, h := range handles {
+		m := handleRe.FindStringSubmatch(h)
+		if m == nil || seen[m[1]] {
+			continue
+		}
+		if len(want) == maxSettledAsked {
+			break
+		}
+		seen[m[1]] = true
+		want = append(want, m[1])
+	}
+	if session == "" || len(want) == 0 {
+		return out, nil
+	}
+	dir, err := s.open(dirSettled)
+	if err != nil || dir == nil {
+		return out, err
+	}
+	defer dir.Close()
+	names, _, err := listNames(dir, -1)
+	if err != nil {
+		return out, err
+	}
+	for _, name := range names {
+		for _, w := range want {
+			if !strings.HasPrefix(name, w) {
+				continue
+			}
+			if e, err := readOne(s, dir, dirSettled, name); err == nil && e.Session == session && e.Settled != nil && e.Settled.Act != actSuperseded {
+				out[e.Handle()] = true
+			}
+			break
+		}
+	}
+	return out, nil
 }
 
 // Answer is what a record says to a claim on it: whether it holds, the state

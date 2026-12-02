@@ -102,3 +102,21 @@ func recordStart(repoRoot string, l Lane, name, ref string) error {
 	}
 	return writeStart(l, name, startRecord{SchemaVersion: startSchema, Branch: ref, Start: tip})
 }
+
+// AddedOn is the branch, refs/heads/ stripped, that the start record for the
+// worktree name in the lane keyed on rootSHA under home names: the branch the
+// store's Add made that worktree on, whatever it has checked out since. False
+// when rootSHA is no full object name or readStart finds no record. Add
+// replaces the record at each add of name and prune leaves it, so it speaks
+// for the worktree standing at name only where the store added that one.
+func AddedOn(home, rootSHA, name string) (string, bool) {
+	if !gitutil.IsFullSHA(rootSHA) {
+		return "", false
+	}
+	rel := StoreRel + "/" + rootSHA
+	rec, ok := readStart(Lane{Home: home, RootSHA: rootSHA, Rel: rel, Dir: filepath.Join(home, filepath.FromSlash(rel))}, name)
+	if !ok {
+		return "", false
+	}
+	return strings.TrimPrefix(rec.Branch, "refs/heads/"), true
+}

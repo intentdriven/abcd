@@ -115,7 +115,7 @@ func sweepReservations(ctx context.Context, repoRoot string, o Options, apply bo
 	}
 	res := Result{Rows: make([]Row, 0, len(rep.Branches))}
 	for _, b := range rep.Branches {
-		res.Rows = append(res.Rows, reservationRow(b, rep.DefaultUnread))
+		res.Rows = append(res.Rows, heldToShown(reservationRow(b, rep.DefaultUnread), o.shown))
 	}
 	if !apply {
 		return res, nil

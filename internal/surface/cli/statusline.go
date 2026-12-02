@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/core/statusline"
@@ -95,6 +96,51 @@ var statuslineGitContext = func(parent context.Context, gitBudget time.Duration)
 // row with the live reading instead (board.go).
 func init() { statusline.MergingMode = landing.KeptMerging }
 
+// The row's prompts element reads the away store's prompt record, which
+// core/statusline cannot import either (autonomy reaches ahoy); the verb and
+// the board count it through this reader alike (iss-2611300053442453).
+func init() { statusline.PromptsRecorded = statusPrompts }
+
+// statusPrompts counts the approval prompts recorded for the repository at
+// root within the window bare `abcd mode` lists (promptsWithin), read through
+// the away store's own guarded reader: a regular file this account owns that
+// no one else can write, within its 64 KiB cap. It never fails the row. The
+// root commit that keys the store is asked of git under ctx, the row's git
+// share, so a git that does not answer in time costs the element alone; no
+// home, no root commit or no record is zero, silently; a record the store
+// refuses is zero and one note naming it, masked, with no local path.
+func statusPrompts(ctx context.Context, root string) (statusline.PromptCounts, string) {
+	var c statusline.PromptCounts
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return c, ""
+	}
+	sha, err := gitutil.RootCommitContext(ctx, root)
+	if err != nil || !gitutil.IsFullSHA(sha) {
+		return c, ""
+	}
+	st, err := autonomy.StoreAt(home, sha)
+	if err != nil {
+		return c, ""
+	}
+	all, err := st.Prompts()
+	if err != nil {
+		if errors.Is(err, autonomy.ErrUnsafe) {
+			return c, "statusline: DROPPED the prompts count — " + strings.TrimPrefix(scrubPaths(err), "autonomy: ")
+		}
+		return c, ""
+	}
+	for _, p := range promptsWithin(all, time.Now()) {
+		switch p.Outcome {
+		case autonomy.PromptWaiting:
+			c.Waiting++
+		case autonomy.PromptRefused:
+			c.Refused++
+		}
+	}
+	return c, ""
+}
+
 // previousCommandWaitDelay is how long the verb waits, after killing the
 // previous command's group, for the command to exit. The verb's own streams
 // are files, which the command writes to directly; any other writer (a test's
@@ -142,7 +188,11 @@ func newStatuslineCommand(asJSON *bool) *cobra.Command {
 			"row is abcd's own: the presence badge first — `abcd-managed`, `waiting on\n" +
 			"the technical facilitator` or `waiting on the product thinker`, from the state\n" +
 			"`abcd mode` stores, its colour ending at the badge — then the session's\n" +
-			"name when the harness supplies one, the repository name, the branch,\n" +
+			"name when the harness supplies one; then, while approval prompts met\n" +
+			"nobody at the terminal in the last 24 hours (the ones bare `abcd mode`\n" +
+			"lists), the count recorded as waiting and as refused (`2 prompts\n" +
+			"waited, 1 refused`; abcd does not see a prompt answered), and nothing at\n" +
+			"zero; then the repository name, the branch,\n" +
 			"`facilitator:` naming the repository's facilitator.mode, human or auto, and\n" +
 			"whose setting decides it (`facilitator: auto (project)`, `facilitator: human\n" +
 			"(computer)`, `facilitator: human (not set)`), as last read: the default\n" +

@@ -343,7 +343,7 @@ func TestStatusLineConsentWiresBothFiles(t *testing.T) {
 			keys = append(keys, strings.TrimPrefix(q, "statusline."))
 		}
 	}
-	want := []string{"reviews", "waiting", "builds", "decisions", "checkout", "pr", "prs", "model", "agents", "context", "usage", "spend"}
+	want := []string{"reviews", "waiting", "prompts", "builds", "decisions", "checkout", "pr", "prs", "model", "agents", "context", "usage", "spend"}
 	if strings.Join(keys, ",") != strings.Join(want, ",") {
 		t.Errorf("element prompts = %v, want %v", keys, want)
 	}

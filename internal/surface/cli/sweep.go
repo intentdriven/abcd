@@ -15,6 +15,7 @@ import (
 	"os"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/record/match"
 	"github.com/intentdriven/abcd/internal/core/sweep"
@@ -89,6 +90,11 @@ func newSweepCommand(asJSON *bool) *cobra.Command {
 			"unmerged, locked, held by a live session, recently written, or that the sweep\n" +
 			"cannot classify stays, named with the reason; a check that could not be made\n" +
 			"holds every item it could have cleared, and is said once at the top.\n\n" +
+			"The bare sweep is the dry run --apply needs: --apply refuses with\n" +
+			"dry-run/required unless a bare sweep with the same flags ran in this checkout\n" +
+			"within the last " + receipt.BoundText + " and judged the same items the same way after\n" +
+			"--apply's own fetch (the same worktrees, branches and tips, reservations and\n" +
+			"reports); one bare sweep admits one --apply.\n\n" +
 			"Exit 0 when the run acted on something (a dry run: when --apply would), 1 when\n" +
 			"it completed and acted on nothing, and 2 on a refusal or a fault, outside a\n" +
 			"git checkout or when the fetch fails among them.",
@@ -97,7 +103,7 @@ func newSweepCommand(asJSON *bool) *cobra.Command {
 			return runSweepVerb(cmd, *asJSON, apply)
 		},
 	}
-	cmd.Flags().BoolVar(&apply, "apply", false, "act on what is provably spent; without it the sweep changes nothing but the fetch")
+	cmd.Flags().BoolVar(&apply, "apply", false, "act on what is provably spent, after the bare sweep (its dry run) from within the last "+receipt.BoundText+"; without it the sweep changes nothing but the fetch and its receipt")
 	return cmd
 }
 
@@ -123,8 +129,47 @@ func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	res, runErr := sweep.Run(ctx, root, o, apply)
-	if err := render(cmd.OutOrStdout(), asJSON, res, func(w io.Writer) { renderSweepRows(w, res) }); err != nil {
+	// The bare sweep is the dry run --apply stands on (iss-2611281623098395):
+	// it leaves a receipt keyed on what it would act on, and --apply judges
+	// the same way after its own fetch, refusing before it acts unless that
+	// judgement is the one the dry run showed.
+	var (
+		res    sweep.Result
+		runErr error
+		doc    any
+	)
+	text := func(w io.Writer) { renderSweepRows(w, res) }
+	if apply {
+		var refusal error
+		res, runErr = sweep.RunAdmitted(ctx, root, o, func(dry sweep.Result) error {
+			gate, err := newItemsPreviewGate(cmd, nil, root, sweepItems(dry))
+			if err == nil {
+				err = gate.admit()
+			}
+			refusal = err
+			return err
+		})
+		if refusal != nil {
+			return refusal
+		}
+		doc = res
+	} else {
+		res, runErr = sweep.Run(ctx, root, o, false)
+		doc = res
+		if runErr == nil {
+			gate, err := newItemsPreviewGate(cmd, nil, root, sweepItems(res))
+			if err != nil {
+				return &exitError{Code: 2, Msg: "abcd sweep: " + termsafe.Sanitize(err.Error())}
+			}
+			r, err := gate.record()
+			if err != nil {
+				return err
+			}
+			doc = withMember{v: res, key: "real_run", val: gate.realRun(r)}
+			text = func(w io.Writer) { renderSweepRows(w, res); previewAdmits(w, gate, r) }
+		}
+	}
+	if err := render(cmd.OutOrStdout(), asJSON, doc, text); err != nil {
 		return err
 	}
 	switch code := res.ExitCode(); {
@@ -139,6 +184,15 @@ func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
 	}
 	return nil
 }
+
+// sweepItems is what a sweep's dry run keys its receipt on: each item it
+// would act on, by its kind and name, with the action, the state it read
+// (a branch's tip among it), its path and what a removal takes unarchived
+// (sweep.Items). So an item that joins or leaves the acted-on set, or a
+// branch whose tip moved on origin after the dry run's fetch, refuses the
+// --apply as mismatched; the kept rows are not keyed, since --apply leaves
+// them, and the applied run keeps any row its admitted dry run did not show.
+func sweepItems(res sweep.Result) map[string]string { return sweep.Items(res) }
 
 // sweepMatch is the filing-time match each promoted inbox report runs,
 // configured as `inbox promote` configures it; nil when the checkout has no

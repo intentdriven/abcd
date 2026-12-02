@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -412,24 +413,11 @@ func placeTarget(p Pending, resolve RepoResolver) (repoRoot, rootSHA, via, why s
 // start can place leaves the disk other than placement itself, and it is as
 // irreversible as Discard: the caller confirms first.
 func DiscardPending(name string) (DiscardResult, error) {
-	if name == "" || name != filepath.Base(name) || !strings.HasSuffix(name, stagedSuffix) {
-		return DiscardResult{}, fmt.Errorf("history: %q is not a pending transcript filename (<session-id>%s)", name, stagedSuffix)
+	dir, sessionID, path, side, size, err := locatePending(name)
+	if err != nil {
+		return DiscardResult{}, err
 	}
-	sessionID := strings.TrimSuffix(name, stagedSuffix)
-	if !safeIDSegment(sessionID) {
-		return DiscardResult{}, fmt.Errorf("history: %q is not a pending transcript filename", name)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return DiscardResult{}, fmt.Errorf("history: cannot resolve the caller's home directory: %v", err)
-	}
-	dir := filepath.Join(home, filepath.FromSlash(userStoreRelPath), pendingDirName)
-	path, side := pendingPaths(dir, sessionID)
-	fi, err := os.Lstat(path)
-	if err != nil || !fi.Mode().IsRegular() {
-		return DiscardResult{}, fmt.Errorf("history: no pending transcript is named %q", name)
-	}
-	res := DiscardResult{Path: path, Bytes: fi.Size()}
+	res := DiscardResult{Path: path, Bytes: size}
 	err = withStagingLock(dir, sessionID, func() error {
 		if err := os.Remove(path); err != nil {
 			return err
@@ -445,4 +433,39 @@ func DiscardPending(name string) (DiscardResult, error) {
 		return DiscardResult{}, err
 	}
 	return res, nil
+}
+
+// locatePending is DiscardPending's lookup: the name judged, then the pending
+// directory, the session the name carries, the transcript, its sidecar and
+// the transcript's size.
+func locatePending(name string) (dir, sessionID, path, side string, size int64, err error) {
+	if name == "" || name != filepath.Base(name) || !strings.HasSuffix(name, stagedSuffix) {
+		return "", "", "", "", 0, fmt.Errorf("history: %q is not a pending transcript filename (<session-id>%s)", name, stagedSuffix)
+	}
+	sessionID = strings.TrimSuffix(name, stagedSuffix)
+	if !safeIDSegment(sessionID) {
+		return "", "", "", "", 0, fmt.Errorf("history: %q is not a pending transcript filename", name)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "", "", "", "", 0, fmt.Errorf("history: cannot resolve the caller's home directory: %v", err)
+	}
+	dir = filepath.Join(home, filepath.FromSlash(userStoreRelPath), pendingDirName)
+	path, side = pendingPaths(dir, sessionID)
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return "", "", "", "", 0, fmt.Errorf("history: no pending transcript is named %q", name)
+	}
+	return dir, sessionID, path, side, fi.Size(), nil
+}
+
+// PlanDiscardPending is DiscardPending's dry run, on PlanDiscard's terms: the
+// pending transcript and its sidecar, with nothing removed.
+func PlanDiscardPending(name string) (DiscardResult, dryrun.Plan, error) {
+	_, _, path, side, size, err := locatePending(name)
+	if err != nil {
+		return DiscardResult{}, dryrun.Plan{}, err
+	}
+	res, plan := planRemovals(path, size, []string{side})
+	return res, plan, nil
 }

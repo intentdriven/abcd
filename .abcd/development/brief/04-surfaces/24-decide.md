@@ -18,7 +18,7 @@ decision 17):
   writer: [`/abcd:embark`](03-embark.md) unpacks a lifeboat's decision records
   into the same store, which is a restore rather than a mint.
 
-Decisions outnumber ADRs about six to one, so the common act takes the short
+Decisions far outnumber ADRs, so the common act takes the short
 form. A binary from 0.14.x or earlier still mints an ADR from bare
 `abcd decide "<title>"`, which is why the command page has an agent check the
 version before it records.
@@ -35,14 +35,17 @@ version before it records.
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `accept` | — | shipped |
 
-The table is empty: the verb registers no sub-command. It takes at most one
-operand: the decision's text, or with the ADR flag the ADR's title.
+It takes at most one operand: the decision's text, or with the ADR flag the
+ADR's title. Its one sub-command is the accept move, the lifecycle step the ADR
+mint leaves to whoever states the decision in force (below).
 
 ## Recording a decision
 
 A single bare word is refused with exit 2 and nothing written, since it reads
-as a mistyped sub-verb (`abcd decide list`). Given any other quoted text as its
+as a mistyped sub-verb (`abcd decide list`); one a letter or two from the accept
+sub-verb is named with a did-you-mean. Given any other quoted text as its
 one operand, the verb calls `decisions.Record`, the
 folder's one writer (`internal/core/decisions`), and the JSON form emits
 `{ "id": "dcn-<stamp>", "slug": "<kebab-case>", "date": "YYYY-MM-DD",
@@ -156,23 +159,61 @@ a fourth local filter for numbered filenames. Four parallel derivations agreeing
 by inspection is the shape a divergence hides in, and consolidating them is
 open work rather than a claim this chapter can make.
 
+## Accepting a decision
+
+The accept sub-verb, given an adr id, moves a record from `proposed` to `accepted` and
+stamps who accepted it and when (iss-2610040758569116). It rewrites exactly
+three frontmatter lines — `status: accepted`, then `accepted_by: "<name>"` and
+`accepted_at: <RFC 3339 instant, UTC>` directly beneath it — and leaves every
+other byte of the record as it read it. The status and the id are read as the
+scalars they spell, so a quoted `"proposed"` or `'proposed'` is proposed; on
+the status line only the value changes, keeping the author's quote style, a
+trailing comment and the record's line ends. The acceptor is the checkout's git
+author name, resolved the way git resolves the author of a commit, so the stamp
+and the commit that lands it name one person; with no author name configured
+the verb refuses rather than stamp a blank. Either id vintage is accepted, as
+everywhere else a decision is cited.
+
+Only a proposed record is accepted. One that is already `accepted`, or
+`superseded` or `deprecated`, is refused at exit **2**, naming the status it
+found, so the stamp that records who accepted a decision is never overwritten.
+An id naming no record, a frontmatter id that disagrees with the filename, and a
+duplicated frontmatter key are refused the same way. Nothing is written on any
+refusal, and each carries its code: `decide/unknown-adr`, `decide/not-proposed`,
+`decide/no-acceptor` and `decide/malformed-adr`. A record that cannot be read or
+written is a fault at exit **1**. The JSON form emits `{ "id", "path", "status",
+"accepted_by", "accepted_at" }`. Like the two writes above, it backs off with
+exit **3** in a main checkout two or more live sessions started in.
+
+An agent may run it as well as a person (the product thinker's ruling of
+2026-10-09, dcn-2610090000000001). The stamp names the checkout's git author,
+the person the change is committed as, and the commit that lands the acceptance
+carries the agent's `Assisted-by:` trailer, which is the disclosure; so the
+guard does not hold the verb back as one of the person's own acts, the way it
+holds the flip of a sources-ledger line.
+
+A mistyped accept, one or two letters from it, is refused at exit 2 with a
+did-you-mean, whether it stands alone or before an adr id, rather than refused
+as a lone word or a second operand without naming the sub-verb.
+
 ## What the verb does not do
 
 It writes an **empty** record. The four sections the store README specifies —
 Context, Decision, Alternatives Considered, Consequences — arrive as the
 questions they answer, and the record lands with `status: proposed`, because a
 freshly minted file is a draft whose decision is not yet locked and only its
-author can say otherwise. The author sets `accepted` in the change that states
-the decision in force.
+author can say otherwise. The author accepts it, through the accept sub-verb,
+in the change that states the decision in force.
 
 It does not maintain the store README's index table, and it does not link the
 record to anything. In this repository that table is a generated region,
 rewritten from the records by the generator the store README names, so a new
 record or a changed status is picked up by rerunning it rather than by a hand
 edit. A row's title is the record's H1 and its status and date its frontmatter,
-so a wrong row is fixed in the record. Linking stays by hand: a supersession is a declared pair the
-`record_schema` gate checks in both directions, and declaring one is an act of
-judgement.
+so a wrong row is fixed in the record, and an accepted record's row changes
+when the generator is rerun. Linking stays by hand: a supersession is a
+declared pair the `record_schema` gate checks in both directions, and declaring
+one is an act of judgement.
 
 ## Where this sits
 
@@ -190,10 +231,16 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd decide`
 
-Sub-verbs: none.
+Sub-verbs: `abcd decide accept`.
 
 | Flag | Type |
 |---|---|
 | `--adr` | bool |
+
+### `abcd decide accept`
+
+Sub-verbs: none.
+
+Flags: none.
 
 <!-- surface-appendix:end -->

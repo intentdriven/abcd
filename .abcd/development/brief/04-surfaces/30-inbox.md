@@ -70,7 +70,10 @@ other repository it is refused before anything is read or written, naming that
 root commit and the one the caller's repository has, so an abcd defect is never
 planted in an unrelated ledger with no undo. The root commit is a constant the
 binary carries: it cannot change without rewriting every commit after it, and a
-test holds the constant to the checkout the tests run in. A shallow clone, whose
+test holds the constant to the checkout the tests run in. The root commit is
+read as the repository's commits store it: a replace ref, a graft file or a
+commit-graph that gives the history another root moves nothing, so only a
+repository whose own stored history begins at abcd's root promotes. A shallow clone, whose
 first commit is not the root, is refused rather than guessed at; a fork shares
 the root commit and promotes.
 

@@ -54,6 +54,12 @@ type Options struct {
 	Age time.Duration
 	// Apply deletes the spent branches; without it nothing is deleted.
 	Apply bool
+	// Admit, when set, is asked under Apply with the report as judged, after
+	// the fetch and before any deletion: an error is the sweep's answer, with
+	// nothing deleted and the report unapplied. It is how the front door
+	// stands the deletions on the dry run that showed them
+	// (iss-2611281623098395), judged from the same fetch the deletions act on.
+	Admit func(Report) error
 }
 
 func (o Options) now() time.Time {
@@ -197,6 +203,13 @@ func Sweep(root string, o Options) (Report, error) {
 	}
 	if !o.Apply {
 		return rep, nil
+	}
+	if o.Admit != nil {
+		judged := rep
+		judged.Applied = false
+		if err := o.Admit(judged); err != nil {
+			return judged, err
+		}
 	}
 	if beforeDelete != nil {
 		beforeDelete(root)

@@ -119,8 +119,9 @@ the server and names the address that could not be reached. The default port is
 
 Stop reads the run file and signals only the process start launched, checked
 by its process id, its start time and its executable read again just before
-the signal, then waits for it to exit and for its addresses to answer nothing,
-and removes the run file. A run file naming a process that is gone, or one
+the signal, then waits for it to exit, checks once that its addresses answer
+nothing (an address something still answers fails the stop and keeps the run
+file), and removes the run file. A run file naming a process that is gone, or one
 that is another program, is removed with nothing signalled. Nothing stops a
 process by name or pattern, and abcd installs no login item, launch agent or
 service unit, so the dashboard never starts by itself.
@@ -134,9 +135,11 @@ network; abcd keeps no device list of its own on the tailnet.
 ## Exit codes
 
 `0` done; `1` a failure: after something started (the server could not be
-reached and was stopped, or it did not stop in time and its run file is kept),
-or before the start verb starts anything, when whether abcd manages the
-checkout could not be read; `2` refused, with nothing started or stopped.
+reached and was stopped, it did not stop in time, or something still answers
+at its address after it stopped, its run file kept either way), when whether
+abcd manages the checkout could not be read (before the start verb starts
+anything), or when the run file cannot be read safely or is not one abcd
+wrote; `2` refused, with nothing started or stopped.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
 

@@ -12,7 +12,12 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 <!-- /generated -->
 
 Run the abcd binary's read-only status board for the current repo and show it to
-the user. This command performs **zero writes**.
+the user. This command writes nothing in the repository. The only writes are
+the CLI front door's, made before this command as before others: It narrows
+an existing `~/.abcd.noindex` this account owns to the account alone where its
+permissions are wider, and, where that folder exists without its
+`gitignore-laid` marker, lays `~/.abcd.noindex/.gitignore` and that marker
+once.
 
 Run:
 
@@ -114,13 +119,17 @@ In a repository abcd manages the board also carries one line of presence — the
 `presence:` line in the text form. It is the same row the host's status line
 shows, in plain words: the badge first (`abcd-managed`, `waiting on the
 technical facilitator` or `waiting on the product thinker`, from the state
-`/abcd:mode` stores), then the
-repository, the branch, the `facilitator:` element naming the repository's
+`/abcd:mode` stores), the count of approval prompts that waited or were
+refused while any did, then `repository:branch`. The `facilitator:` element
+(key `merging`), the session name and the intent and issue counts are hidden by
+the bundled table, and show only where a `statusline` layer in
+`~/.abcd.noindex/config.json` or `.abcd/config.json` sets them visible. Where
+it shows, the `facilitator:` element names the repository's
 `facilitator.mode` and whose setting decides it, in both modes
 (`facilitator: auto (project)`, `facilitator: human (computer)`,
 `facilitator: human (not set)`; read as the merge gate reads it, from the
-default branch's committed `.abcd/config.json` and the machine layer), and the
-record's counts. The board reads that mode as it draws. The host's status line
+default branch's committed `.abcd/config.json` and the machine layer). The
+board reads that mode as it draws. The host's status line
 names it as last read instead: the prompt hook keeps the reading it takes on
 each prompt, the default branch as of the last fetch, and the row shows the kept
 one beside the computer's file as it is now, so a refresh asks git nothing for
@@ -148,17 +157,40 @@ prints abcd's row; anywhere else it runs the status command that was recorded
 at install time and passes its output through unchanged, so the user's own line
 is untouched. It writes nothing, and it is time-bounded: abcd's own work stops
 at 500ms and the recorded command at 5s, and at either bound it prints what it
-has and exits 0. Each element after the session name is switchable in
-`~/.abcd.noindex/statusline.json` (`merging` is the autonomous-merging
-element's switch); an element that cannot be read drops and is named on
-stderr. `/abcd:ahoy install` offers and wires it, after a yes and only
+has and exits 0. Each element after the badge can be switched off in
+`~/.abcd.noindex/statusline.json` (`merging` is the switch of the
+`facilitator:` element, which names `facilitator.mode` in either mode, and
+`prompts` the count of approval prompts recorded as
+waiting or refused that `/abcd:mode` lists, `2 prompts waited, 1 refused`, the
+row's third part after the badge and `waiting`, shown only above zero). A
+switch there never shows an element the bundled table hides: Only
+`statusline.elements.<key>.visible: true` in `~/.abcd.noindex/config.json` or
+`.abcd/config.json` does, while neither sets it `false`. An element that
+cannot be read drops and is named on stderr. `/abcd:ahoy install` offers and wires it, after a yes and only
 to the trusted PATH install abcd recorded, never to the plugin's own copy;
 nothing here invokes it.
 
 When reports from managed repositories wait in the user account's inbox, the
-board carries an `inbox` object (`reports`, `senders`), rendered as an `inbox:`
-line. Relay the count and point at `/abcd:inbox`, which lists them; the field is
+board's JSON form carries an `inbox` object (`reports`, `senders`) in either
+view, and the facilitator's view (`abcd --view facilitator`) draws it as an
+`inbox:` row; the bare board, the product thinker's view, draws no such row.
+Relay the count and point at `/abcd:inbox`, which lists them; the field is
 omitted when nothing waits.
+
+When the repository's list of findings holds an entry, the board carries a
+`findings` object (`open`, `private`, and `newer` and `full` where they
+apply), rendered as a `findings:` line in the facilitator's view; relay the
+counts and point at `abcd capture owed`. When this repository's lane in the
+worktree store holds worktrees, it carries `worktrees` (`held`,
+`reclaimable`), a `worktrees:` line pointing at `abcd ahoy worktree prune`.
+When origin's bot dependency branches, as last fetched, wait on a person
+because the repository declares re-authoring with no owner, it carries
+`dependency_bumps` (`owner_set`, `branches`), a `bumps:` line pointing at
+`abcd launch reland`. While a drive has written its state in this checkout, it
+carries `drive` (`state`, `line`): The facilitator's view draws the whole line
+as its `drive:` row, and the product thinker's view draws the drive's state and
+its until alone as its first `building:` line. Each field is omitted when it
+has nothing to say.
 
 Once a model-tier routing table is accepted — `.abcd/config/oracle-routing.json`
 in the repository or `~/.abcd.noindex/oracle-routing.json` on the machine — the board
@@ -194,8 +226,9 @@ a `status:` heading with the three counts, one line per intent under `Now:` and
 `Next:`, and a closing `Later: N intents` line that gives Later as a count
 alone: its rows are in the JSON and on the site's record health page. Now is every
 intent a build run has in a lane (each row's `lane` names the run, the lane,
-its next stage and the role it waits on, its `branch` once cut, and
-`in_flight` while that branch exists and the spec is open), then the intent
+its next stage, the role it waits on or, in `waiting`, what it waits for when
+no agent works (its full check before its push, and since when), its `branch`
+once cut, and `in_flight` while that branch exists and the spec is open), then the intent
 marked `next_up`. A run started for an issue shows the issue's one-line
 summary as its title, prefixed `issue: `, with `kind` `issue` and its ledger
 folder as `bucket`; a lane whose pull request has merged (at its land stage,
@@ -236,8 +269,10 @@ existing record, because an id is a citation. An `N` in a placeholder such as
 `<iss-N>` stands for either shape.
 
 Summarise the `id`, `family`, `status`, `title`, `path`, the `links` edges
-(`spec_id`, `intent`, `intents`, `related_intents`, `related_issues`, `resolved_by.*`,
-`superseded_by` as present; `intents` is every member a bundle's shared spec lists), and each entry in `next_moves` — the concrete lifecycle move
+(`spec_id`, `specs`, `intent`, `intents`, `related_intents`, `related_issues`, `resolved_by.*`,
+`superseded_by` and `held` as present; `specs` lists every spec realising an
+intent that has more than one, with each one's status, or says the spec store
+could not be read; `held` is a held intent's reason; `intents` is every member a bundle's shared spec lists), and each entry in `next_moves` — the concrete lifecycle move
 (e.g. a draft intent points at the planning interview and `intent plan`; an
 open issue points at `capture promote` / `resolve` / `wontfix`; decisions are
 read). An admission (`adm-N`) and a surprise (`srp-N`) have no folder, so their
@@ -274,8 +309,9 @@ searched — unless a peer holds it (a sibling worktree or a local branch, see
 folder instead; relay it, and do not recreate the record here. An issue whose
 file is present but was skipped on read exits non-zero naming the file and the
 skip reason, which carries the remedy where there is one; relay both, and do
-not recreate the record. Any other positional is refused as an unknown command (exit 2) —
-there is no `status` alias.
+not recreate the record. Any other positional is refused as an unknown command (exit 2).
+`abcd status` is not an alias of the board: It is a verb of its own,
+everyone's status on the shared remote (`/abcd:status`).
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

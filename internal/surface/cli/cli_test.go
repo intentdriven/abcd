@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -774,6 +775,56 @@ func runCLIErr(t *testing.T, args ...string) ([]byte, error) {
 	return runCLIStdinErr(t, "", args...)
 }
 
+// previewGatedVerbs are the verbs whose real run stands on a --dry-run of the
+// same call (iss-2611281623098395); previewOf names the rest.
+var previewGatedVerbs = map[[2]string]bool{
+	{"capture", "resolve"}: true, {"capture", "wontfix"}: true,
+	{"spec", "close"}: true, {"history", "discard"}: true, {"embargo", "triage"}: true,
+}
+
+// previewFirst runs the dry run of a gated verb's call, as a person or an
+// agent runs it before the call itself, so a test that drives the verb for
+// real through this harness reaches the run it is testing. Its result is not
+// read: a call its dry run refuses is refused again, the same way, by the run
+// that follows. A test of the gate itself runs the front door without this
+// harness (previewgate_test.go).
+func previewFirst(t *testing.T, args []string) {
+	t.Helper()
+	for _, a := range args {
+		if a == "--dry-run" || a == "--help" || a == "-h" {
+			return
+		}
+	}
+	dry := previewOf(args)
+	if dry == nil {
+		return
+	}
+	cmd := NewRootCommand()
+	var sink bytes.Buffer
+	cmd.SetOut(&sink)
+	cmd.SetErr(&sink)
+	cmd.SetIn(strings.NewReader(""))
+	cmd.SetArgs(dry)
+	_ = cmd.Execute()
+}
+
+// previewOf is the dry run of args when args is the real run of a gated verb,
+// nil otherwise: args with --dry-run added, or, for a verb whose dry run is
+// its run without --apply (capture migrate, sweep, reserve --sweep), args less
+// --apply.
+func previewOf(args []string) []string {
+	switch {
+	case len(args) >= 2 && previewGatedVerbs[[2]string{args[0], args[1]}],
+		len(args) >= 3 && args[0] == "ahoy" && args[1] == "worktree" && args[2] == "prune":
+		return append(slices.Clone(args), "--dry-run")
+	case len(args) >= 1 && slices.Contains(args, "--apply") &&
+		((len(args) >= 2 && args[0] == "capture" && args[1] == "migrate") || args[0] == "sweep" ||
+			(args[0] == "reserve" && slices.Contains(args, "--sweep"))):
+		return slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--apply" })
+	}
+	return nil
+}
+
 // cliTestRemedy is the remedy a test files with when the remedy is not what it
 // tests. Every new issue carries one (ruling BX3 of 2026-09-29), so the one
 // harness below defaults it rather than every `capture <text>` call naming one.
@@ -807,6 +858,7 @@ func withTestRemedy(root *cobra.Command, args []string) []string {
 // payload arrives on "-" needs both halves at once.
 func runCLIStdinErr(t *testing.T, stdin string, args ...string) ([]byte, error) {
 	t.Helper()
+	previewFirst(t, args)
 	cmd := NewRootCommand()
 	var out bytes.Buffer
 	cmd.SetOut(&out)

@@ -114,7 +114,10 @@ type Verdict struct {
 // (false sets it to one, true adds one, but sets it to one when the owed set
 // moved since a stop the cap let go). A block whose count would pass the cap
 // is not made: the stop is allowed, recorded as a stop possibly forced by the
-// cap, with the owed reason as the person's line (iss-2611291415429473).
+// cap, with the owed reason as the person's line (iss-2611291415429473). The
+// one exception is a question past the cap with nothing owed and a qualifying
+// wake: it is allowed as row 6 allows a stop, waiting on that look, with no
+// line and no stop recorded.
 func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time) Verdict {
 	away := rec.Holds(now)
 	// Every check that reads the payload keeps the session's wakes, present or

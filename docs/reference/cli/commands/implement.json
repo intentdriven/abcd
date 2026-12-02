@@ -171,7 +171,7 @@
     },
     {
       "path": "abcd implement load",
-      "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.",
+      "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
       "usage": "abcd implement load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>] [flags]",
       "flags": [
         {
@@ -211,7 +211,7 @@
     },
     {
       "path": "abcd implement log",
-      "sentence": "Append one of the run's events to today's run log: Writes one line; refuses the claim, window, and session events their own verbs write.",
+      "sentence": "Append one of the run's events to today's run log: Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
       "usage": "abcd implement log <event> --session <id> [--field key=value ...] [flags]",
       "flags": [
         {

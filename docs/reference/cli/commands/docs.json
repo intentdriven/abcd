@@ -155,8 +155,8 @@
       "example": "abcd docs fidelity record --verdict-json verdict.json",
       "next": [
         {
-          "command": "abcd spec close <spc-N>",
-          "when": "to close the spec the review was owed for"
+          "command": "abcd spec close <spc-N> --dry-run",
+          "when": "to see what closing the spec the review was owed for moves; then the same call without --dry-run"
         },
         {
           "command": "abcd launch ship --dry-run",

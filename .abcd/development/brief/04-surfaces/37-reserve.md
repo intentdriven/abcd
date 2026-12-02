@@ -5,8 +5,8 @@ intent: it reserves the record on the shared remote as a branch nobody merges,
 so a second person, a second computer or a hosted cloud session sees the
 reservation before starting the same item (itd-2609091034175565,
 spc-2610031753359849, adr-2610031352212697). It is an agent's verb (the product
-thinker's ruling of 2026-10-12, "I suggest /abcd:reserve becomes an agent-only
-verb"): it is listed in the agents-and-hosts block, its page is hidden from a
+thinker's ruling of 2026-10-12, which made /abcd:reserve a verb for agents
+only): it is listed in the agents-and-hosts block, its page is hidden from a
 person's `/abcd:` menu. `abcd peers`, which lists the reservations, is an
 agent's verb too; a person sees them on the board (bare `abcd`) and on a
 record's page (`abcd <record-id>`), as [`08-abcd.md`](08-abcd.md) states.
@@ -81,7 +81,14 @@ classify, keeps the branch whatever its record; on a record still open, so do
 a hand-back, any other commit the sweep cannot classify, and a history it
 cannot read to its root. Only the reservations ruleset's bypass actor
 may delete these branches, so the scheduled reservation-sweep workflow
-applies it, and `origin` refuses anyone else's applied sweep.
+applies it, and `origin` refuses anyone else's applied sweep. The applied sweep
+follows its dry run, the sweep without the apply switch, every time
+(iss-2611281623098395): the dry run leaves a receipt in the checkout's local
+tier keyed on the call and on each spent branch it would delete with the tip it
+judged as fetched, and the applied sweep, judging after its own fetch, refuses
+under `dry-run/required` before any deletion when no receipt of that call is
+on record from within the last 30 minutes or the spent branches or their tips
+differ. The workflow runs the dry run, then the applied sweep.
 Bare `abcd reserve` refuses as a usage error and points at `abcd peers`, which
 lists the reservations. The flags are in the appendix below.
 
@@ -322,12 +329,13 @@ fetch of that branch succeeds (dcn-2610161837009957).
 
 The act is then judged against the rest of the fetched view. A reservation
 that would take its holder past their cap of live reservations, ten unless
-their machine sets another from 1 to 100, counted across every record by whose holds are
+the repository sets another from 1 to 100 (`reservation.max_live`, below),
+which their machine may only lower, counted across every record by whose holds are
 theirs (the holder id, the declared ids and, on older holds, the login), is
 refused naming the cap and the reservations, with the advice to wait for one of
-their pull requests to merge, which ends its reservation, rather than release
-one whose work is done, or to raise the cap; the refusal is typed, so a drain
-waits on it instead of refusing its move, at the same cap
+their pull requests to merge, which ends its reservation, or to release one
+only when its work is abandoned, and naming the layer that set the cap; the
+refusal is typed, so a drain waits on it instead of refusing its move, at the same cap
 ([`35-drain.md`](35-drain.md), spc-2610161044461448 step 6);
 a renewal, and a take-over of
 the same person's other copy, of a reservation still live add none and are

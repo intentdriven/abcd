@@ -77,13 +77,19 @@ func FilterOverrides(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return filterOverrides(names), nil
+}
+
+// filterOverrides blanks the clean, smudge and process commands of each
+// filter names lists.
+func filterOverrides(names []string) []string {
 	var out []string
 	for _, name := range names {
 		for _, v := range []string{"clean", "smudge", "process"} {
 			out = append(out, "-c", "filter."+name+"."+v+"=")
 		}
 	}
-	return out, nil
+	return out
 }
 
 // git 2.44 taught merge-file --diff-algorithm and gave a merge driver its

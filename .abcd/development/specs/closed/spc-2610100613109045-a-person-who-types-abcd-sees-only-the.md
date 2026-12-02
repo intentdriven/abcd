@@ -146,7 +146,7 @@ intent lists them:
 | A5, a test fails on a page whose block and key disagree | Step 1, `TestCommandPagesMatchTheMenu`. |
 | A6, the table names every page, and only merged pages leave | This section; the steps delete only the six pages above. |
 | A7, before and after captures attached | Step 8's live session takes both: the before capture from step 1's base commit, 314e9c3ce, and the after capture at the merged tip. |
-| A8, the docs set the library beside memory notes | Moved to itd-2610091918433290 by the product thinker's answer to open question 12 (2026-10-11, "Wait for memory notes"); it is no longer this intent's criterion. |
+| A8, the docs set the library beside memory notes | Moved to itd-2610091918433290 by the product thinker's answer to open question 12 (2026-10-11, choosing to wait for memory notes); it is no longer this intent's criterion. |
 | A9, the board shows the version and the retired `/abcd:version` is gone | Step 2. |
 | A10, launch previews the changelog and `changelog` is gone | Step 3. |
 | A11, `ahoy install` does what prepare-this-repo did | Step 4. |
@@ -669,7 +669,7 @@ day. Each ruling is folded into the design and the step it affects.
   folds into `ahoy install`, a person's command; and version keeps its current
   visibility on the menu until step 2 retires it.
 
-- 2026-10-11, the product thinker: open question 12 is answered "Wait for memory notes". The docs comparison of the library and memory notes (A8) moves to itd-2610091918433290, which carries it as its own criterion, because memory notes are a draft with nothing built and the docs describe only what ships.
+- 2026-10-11, the product thinker: open question 12 is answered by waiting for memory notes. The docs comparison of the library and memory notes (A8) moves to itd-2610091918433290, which carries it as its own criterion, because memory notes are a draft with nothing built and the docs describe only what ships.
 
 ## Open Questions
 

@@ -850,8 +850,8 @@ func (a *applyCtx) stepConfigValues() *InstallConfig {
 		// persisted either way.
 		a.refuse(got.retired)
 	}
-	if got.refused != "" {
-		a.refuse(got.refused)
+	for _, n := range got.refused {
+		a.refuse(n)
 	}
 	if !got.answered && !forced {
 		landed = true
@@ -925,9 +925,10 @@ type collectedValues struct {
 	// retired is the explanation for a retired docs target given as the
 	// answer, which is refused.
 	retired string
-	// refused is the note for a deep-scan answer that is not one setup
-	// writes (iss-2610020700263496).
-	refused string
+	// refused is a note for each answer that names none of its question's
+	// choices (iss-2610020700263496, iss-2610121224332411); an empty answer
+	// is decide later and draws none, and a retired docs target has retired.
+	refused []string
 }
 
 // collectMissingValues fills each config value ic lacks, in the order setup
@@ -945,6 +946,8 @@ func collectMissingValues(cwd string, ic *InstallConfig, overrides map[string]st
 		if v := resolve("visibility", visibilityChoices, ""); inSet(v, visibilityChoices) {
 			ic.Visibility = v
 			c.answered = true
+		} else if v != "" {
+			c.refused = append(c.refused, refusedAnswerNote("visibility", visibilityChoices, v))
 		}
 	}
 	if ic.DocsTarget == "" {
@@ -955,6 +958,8 @@ func collectMissingValues(cwd string, ic *InstallConfig, overrides map[string]st
 			c.docsChosen = true
 		} else if why, retired := RetiredDocsTarget(v); retired {
 			c.retired = why
+		} else if v != "" {
+			c.refused = append(c.refused, refusedAnswerNote("docs_target", docsTargetWritable, v))
 		}
 	}
 	if ic.OracleBackend == "" {
@@ -971,6 +976,8 @@ func collectMissingValues(cwd string, ic *InstallConfig, overrides map[string]st
 			ic.OracleBackend = v
 			c.answered = true
 			c.oracleRecorded = recorded
+		} else if v != "" {
+			c.refused = append(c.refused, refusedAnswerNote("oracle_backend", oracleBackendChoices, v))
 		}
 	}
 	if ic.Visibility == "private" && onPath(cwd, "trufflehog") && ic.ScanDeep == nil {
@@ -986,7 +993,7 @@ func collectMissingValues(cwd string, ic *InstallConfig, overrides map[string]st
 			ic.ScanDeep = &v
 			c.answered = true
 		} else if ans != "" { // "" is decide later, not a refused answer
-			c.refused = refusedScanDeepNote(ans)
+			c.refused = append(c.refused, refusedAnswerNote("scan_deep", scanDeepChoices, ans))
 		}
 	}
 	return c
@@ -1094,12 +1101,13 @@ func WalkConfigValueQuestions(cwd string, opts InstallOptions, approves func(id 
 }
 
 // valueFlags maps each config value an override can set to the install flag
-// that carries it, in the order the flags are named.
-var valueFlags = []struct{ key, flag string }{
-	{"visibility", "--visibility"},
-	{"docs_target", "--docs-target"},
-	{"oracle_backend", "--oracle-backend"},
-	{"scan_deep", "--scan-deep"},
+// that carries it and the setting it is saved as, in the order the flags are
+// named.
+var valueFlags = []struct{ key, flag, field string }{
+	{"visibility", "--visibility", "repo.visibility"},
+	{"docs_target", "--docs-target", "docs.target"},
+	{"oracle_backend", "--oracle-backend", "oracle.backend"},
+	{"scan_deep", "--scan-deep", "scan.deep"},
 }
 
 // declinedOverrideNotes renders one note per explicit value flag a declined

@@ -451,6 +451,11 @@ func TestAnAppFileWithAClientSecretRefusesEveryListedRelay(t *testing.T) {
 	got := readListWithApp(t, map[string]string{
 		"secret":    `{"client_id": "Iv1.abc", "client_secret": "shh"}`,
 		"nullsec":   `{"client_id": "Iv1.abc", "client_secret": null}`,
+		"webhook":   `{"client_id": "Iv1.abc", "webhook_secret": "shh"}`,
+		"nested":    `{"client_id": "Iv1.abc", "app": {"pem": "shh"}}`,
+		"inlist":    `{"client_id": "Iv1.abc", "list": [{"Password": "shh"}]}`,
+		"keyvalue":  `{"client_id": "Iv1.abc", "note": "-----BEGIN RSA PRIVATE KEY-----"}`,
+		"wordonly":  `{"client_id": "Iv1.abc", "note": "no secret here", "list": ["pem"]}`,
 		"malformed": `{"client_id": "Iv1.abc"`,
 		"badID":     `{"client_id": "Iv1 abc"}`,
 		"array":     `[{"client_id": "Iv1.abc"}]`,
@@ -458,7 +463,7 @@ func TestAnAppFileWithAClientSecretRefusesEveryListedRelay(t *testing.T) {
 		"forbidden": "403",
 		"offline":   "throw",
 	})
-	for _, name := range []string{"secret", "nullsec", "malformed", "badID", "array"} {
+	for _, name := range []string{"secret", "nullsec", "webhook", "nested", "inlist", "keyvalue", "malformed", "badID", "array"} {
 		c := got[name]
 		if c.State != "listed" || !c.App.Required || c.App.ClientID != "" {
 			t.Errorf("%s: %+v, want an app file that names no usable client id", name, c)
@@ -468,6 +473,9 @@ func TestAnAppFileWithAClientSecretRefusesEveryListedRelay(t *testing.T) {
 				t.Errorf("%s: listed relay %d stands %q, want every listed relay refused", name, i, s)
 			}
 		}
+	}
+	if c := got["wordonly"]; c.App.ClientID != "Iv1.abc" {
+		t.Errorf("an app file whose values only mention a secret: %+v, want its client id", c)
 	}
 	if c := got["good"]; !c.App.Required || c.App.ClientID != "Iv1.abc" || c.Standing[0] != "listed" || c.Standing[1] != "listed" {
 		t.Errorf("a well-formed app file: %+v, want its client id and both relays listed once each answers as it", c)
@@ -514,7 +522,7 @@ func readListWithApp(t *testing.T, cases map[string]string) map[string]listWithA
 	for _, c := range []string{"GITHUB_API", "RELAYS_FILE", "APP_FILE"} {
 		b.WriteString(constLine(t, js, c) + "\n")
 	}
-	for _, fn := range []string{"readRelayList", "readAppFile", "appIn", "relaysIn", "decodeBlob", "relayOrigin", "repoPath", "appRequired", "appStanding", "relayStanding"} {
+	for _, fn := range []string{"readRelayList", "readAppFile", "appIn", "appHoldsSecret", "relaysIn", "decodeBlob", "relayOrigin", "repoPath", "appRequired", "appStanding", "relayStanding"} {
 		b.WriteString(functionBody(t, js, fn) + "\n")
 	}
 	b.WriteString(`

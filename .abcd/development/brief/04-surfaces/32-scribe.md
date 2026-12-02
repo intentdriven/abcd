@@ -99,7 +99,9 @@ until all of the following hold:
   is one the researcher did not supply. A disposition's state must stand as a
   whole word, in any case, in its item's part of a line of the supplied text
   (the whole line when it names no other item), and an admission, which writes
-  an acceptance, needs that part to admit or accept the proposal: the state is
+  an acceptance, needs that part to carry `accepted`, `admit`, `admits` or
+  `admitted` as a whole word, in any case (`accept` and `accepts` do not
+  count): the state is
   the ruling, and a state another item's line or part carries is not the
   researcher's answer to this one. A ground, an exit
   condition or a surprise that does not stand verbatim in the supplied text,

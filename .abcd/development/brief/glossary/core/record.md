@@ -1,7 +1,7 @@
 ---
 term: record
 bounded_context: core
-definition: One identified, filed document that a command mints and a lint gate reads — an itd-N, spc-N, adr-N, iss-N or rdg-id. "The development record" is the whole durable corpus those records make up, and "a record family" is one lifecycle-bucketed set of them; each of the three is qualified where the other two could be read.
+definition: One identified, filed document that a command mints and a lint gate reads — an itd-N, spc-N, adr-N, iss-N, dcn-N, adm-N, srp-N, rfm-N or rdg-id. "The development record" is the whole durable corpus those records make up, and "a record family" is one lifecycle-bucketed set of them; each of the three is qualified where the other two could be read.
 aliases: ["record file"]
 forbidden_synonyms: ["doc", "artefact", "entry", "ticket"]
 status: stable
@@ -16,9 +16,11 @@ versions: null
 # record
 
 A **record** is one filed document with a stable id, minted by a command and readable by a
-gate: an intent (`itd-N`), a spec (`spc-N`), an ADR (`adr-N`), an issue (`iss-N`), or a cold
-reading (`rdg-<yymmddHHMMSS><rrrr>`). Lifecycle is directory-as-truth — a record moves between
-buckets rather than carrying a status field.
+gate: an intent (`itd-N`), a spec (`spc-N`), an ADR (`adr-N`), an issue (`iss-N`), a
+decision (`dcn-N`), an admission (`adm-N`), a surprise (`srp-N`), a reframe (`rfm-N`), or a
+cold reading (`rdg-<yymmddHHMMSS><rrrr>`). Intents, specs and issues keep their lifecycle as
+directory-as-truth: a record moves between buckets rather than carrying a status field. The
+other families have no status buckets; an ADR carries its status in its front matter.
 
 ## Senses
 

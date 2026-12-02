@@ -95,6 +95,10 @@ func terminalFakeTurn(role string) string {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 	case "yes":
 		return "judge-" + JudgementYes
+	case "leaves":
+		// A stage that leaves a process holding its output open, outside its
+		// process group, and otherwise answers as asked.
+		return "leaveopen"
 	case "slow":
 		time.Sleep(time.Second)
 	case "incall":

@@ -86,7 +86,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"writes nothing; on a copy with no key yet it takes each group oldest first and\n" +
 			"says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as\n" +
 			"last fetched, and says how old that view is, how many commits the checkout is\n" +
-			"behind it, and which issues open in the checkout it has already finished. The host\n" +
+			"behind it, and which issues open in the checkout it has already finished; when that\n" +
+			"branch cannot be read, it plans from the checkout's own ledger and says why. The host\n" +
 			"judgement over each eligible remedy does not run; it can only ever hand an issue\n" +
 			"back. Under drain.bundle_max above 1 (1 by default; 1 to 10, set in " + abcdhome.Display("config.json") + ",\n" +
 			"which a repository's .abcd/config.json may lower and never raise), it shows under each issue that would lead the members of its\n" +
@@ -143,7 +144,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"The first limit a run meets leaves its evidence under the same logs. One drive\n" +
 			"holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or\n" +
 			"holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a\n" +
-			"stop: the agent in a call finishes that call, the lane's reservation is released, the\n" +
+			"stop: the agent in a call finishes that call, the lane's reservation is released (or,\n" +
+			"where the stop cannot be applied, kept, and left to lapse unless a live driver renews\n" +
+			"it; where only some of the run's holds could be left, a renewal of the run keeps\n" +
+			"every one), the\n" +
 			"lane stays on its branch, and the last lines name the run, the lane and the command\n" +
 			"that resumes it. A second kills the running agent's process group and exits at once\n" +
 			"(exit 130), naming when the reservation lapses. Without --drive a drain is one move,\n" +
@@ -179,7 +183,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"Without --dry-run, each invocation performs one move of the drain and exits. Before\n" +
 			"the next eligible issue's lane opens, the host judges its remedy: on origin, the\n" +
 			"drain first reserves the issue (passing over, with no push, any issue or footprint\n" +
-			"another copy holds), then writes\n" +
+			"another copy holds, and handing back as no-found-at, before any judgement, one whose\n" +
+			"found_at names no path, to be given one naming the file the fix changes), then writes\n" +
 			"a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the\n" +
 			"remedy changes what a user sees or a trust boundary, and opens nothing. The host\n" +
 			"writes its answer where the request says and hands it back with --judgement <file>,\n" +
@@ -212,7 +217,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"pending. A promotion\n" +
 			"this checkout cannot make, not holding the record as origin does, is left to a\n" +
 			"checkout that can. The reservation is taken once per request: one unanswered when it lapses is\n" +
-			"dropped and the issue asked again only after the drain's other eligible work. The\n" +
+			"dropped and the issue asked again only after the drain's other eligible work, and no\n" +
+			"sooner than five minutes after it was dropped. The\n" +
 			"judgement can never make an issue eligible:\n" +
 			"an answer over an issue that has left the eligible set decides nothing, and one over\n" +
 			"a remedy rewritten since the request is refused and asked again. Once judged, the\n" +
@@ -257,7 +263,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"fence that cannot read origin and a release being cut that holds merges are never\n" +
 			"counted, and a\n" +
 			"step that succeeds as the move hands the lane back keeps it. `abcd implement step\n" +
-			"--discard` removes a stuck lane's worktree and branch and ends its run. Every move\n" +
+			"--run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes\n" +
+			"its pull request and ends its run. Every move\n" +
 			"that neither waits on origin nor stops at a given-up outage renews the reservation\n" +
 			"of the lane in progress at half its lease, waiting on the pace or a judgement or not\n" +
 			"(a lane handed back is renewed by none); once the lane's validators pass and it is\n" +
@@ -267,7 +274,11 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"reserves its whole found_at again before it goes on, or is refused for you;\n" +
 			"and the landing checks it before its push,\n" +
 			"so a lane whose reservation became another person's pushes nothing and is handed\n" +
-			"back as stuck. A move that finds a lane parked at land reads it from its pull\n" +
+			"back as stuck. A move that neither waits on origin nor stops at a given-up outage\n" +
+			"also finishes, before its window clock is read, each lane parked at land whose pushed\n" +
+			"head is on the default branch, removing its worktree and branch, and names one whose\n" +
+			"pull request a squash or rebase merged, its head not on the default branch, for you\n" +
+			"to confirm and clean up. A move that finds a lane parked at land reads it from its pull\n" +
 			"request, in one listing of your latest pull requests (gh pr list): a closed one\n" +
 			"hands the lane back as closed, releasing its reservation with a tombstone marking\n" +
 			"it closed; a conflicting one is not renewed and is named; an open one is\n" +
@@ -338,7 +349,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"Without the repository's record, the dry run and the run both refuse (exit 2),\n" +
 			"naming how to add it; `abcd ahoy install` offers it. A run that opens nothing or\n" +
 			"merges nothing exits 0 and says why. Exit 2 on a refusal, exit 3 when another\n" +
-			"drain or run holds the state lock.",
+			"drain or run holds the state lock, except a run's lock met as a lane starts, which\n" +
+			"passes that issue over as held.",
 		Example: "  abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

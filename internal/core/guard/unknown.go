@@ -1302,8 +1302,12 @@ func wordCouldBe(tok, literal string) bool {
 // filesystem runs `GIT` as git, gh-315), or it is an unknown word whose
 // basename's known tail name ends in. A substitution may print a slash, so the
 // basename of `$(x)`, `/usr/bin/$(x)` and `abc$(x)` is anything its tail allows;
-// only the text after the word's last substitution is fixed.
+// only the text after the word's last substitution is fixed. A leading = names
+// the program after it, as zsh expands =name to the path of name.
 func nameCouldBe(tok, name string) bool {
+	if len(tok) > 1 && tok[0] == '=' {
+		tok = tok[1:]
+	}
 	base := path.Base(tok)
 	if !isUnknown(base) {
 		return strings.EqualFold(base, name)

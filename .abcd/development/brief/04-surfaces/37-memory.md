@@ -94,9 +94,14 @@ operation.
 
 ## Exit codes
 
-`0` done; `1` an I/O failure or a machine file the read refuses, with nothing
-written; `2` refused (a field past its limit, the gate, no root commit for a
-tied note, an absent note, a note in the project's file), with nothing written.
+`0` done, which the bare verb and the listing also return over a machine file
+the read refuses, naming it as unreadable and reporting no notes from it; `1`
+an I/O failure, a machine file the read refuses when adding or removing a
+note, a gate that cannot judge the note (a degraded scanner, an unreadable
+private-names store) or a write past the file's cap, with nothing written; `2`
+refused (a field past its limit, a span or name the gate finds, no root commit
+for a tied note, an absent note, a note in the project's file), with nothing
+written.
 The JSON output holds on every path: a refusal is the `{"abcd":"error",…}`
 envelope on stdout.
 

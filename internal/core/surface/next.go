@@ -98,7 +98,7 @@ var nextSteps = map[string]Next{
 		step("abcd ahoy remote apply", "when a GitHub setting differs from the baseline"),
 	),
 	"abcd ahoy remote apply": steps(
-		step("abcd ahoy remote", "to confirm no setting differs any more"),
+		step("abcd ahoy --remote", "to confirm no setting differs any more"),
 	),
 	"abcd ahoy shared-folder": steps(
 		step("abcd implement stop", "only when the person says yes, and run by them from their own account, to stop the unattended runs of every account that chose the folder"),
@@ -115,7 +115,7 @@ var nextSteps = map[string]Next{
 		step("abcd ahoy worktree prune --dry-run", "to see which merged, clean worktrees can be reclaimed"),
 	),
 	"abcd ahoy worktree prune": steps(
-		step("abcd ahoy worktree prune", "after a --dry-run, to reclaim what it listed"),
+		step("abcd ahoy worktree prune", "after a --dry-run of the same call, to reclaim what it listed"),
 		step("abcd ahoy worktree list", "to see the worktrees left"),
 	),
 	"abcd ahoy worktree trim-cache": steps(
@@ -153,7 +153,7 @@ var nextSteps = map[string]Next{
 
 	"abcd capture": steps(
 		step("abcd reserve <iss-N> --footprint <path>", "before starting work on the issue"),
-		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact>", "once the fix lands"),
+		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run", "once the fix lands, to see what the resolve moves; then the same call without --dry-run"),
 	),
 	"abcd capture admit": steps(
 		step("abcd capture disposition <rdi-N> --state <state> --grounds \"<why>\"", "to answer the run's other reading items"),
@@ -172,10 +172,10 @@ var nextSteps = map[string]Next{
 		step("abcd reserve <iss-N> --footprint <path>", "before starting work on one"),
 	),
 	"abcd capture mentions": steps(
-		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact>", "for an issue a landed change already fixed"),
+		step("abcd capture resolve <iss-N> \"<what fixed it>\" --impact <impact> --dry-run", "for an issue a landed change already fixed; then the same call without --dry-run"),
 	),
 	"abcd capture migrate": steps(
-		step("abcd capture migrate --apply", "after a practice run, to rewrite what it listed"),
+		step("abcd capture migrate --apply", "after its report, the bare run, to rewrite what it listed"),
 	),
 	"abcd capture owed": steps(
 		step("abcd capture \"<text>\" --remedy \"<fix>\"", "for an owed finding not yet on the ledger and not a private one, which stays off the public ledger"),
@@ -234,6 +234,10 @@ var nextSteps = map[string]Next{
 	"abcd decide": steps(
 		step("abcd decide \"<text>\"", "to record the next decision"),
 		step("abcd decide --adr \"<title>\"", "when a decision shapes the architecture and should be an ADR"),
+		step("abcd decide accept <adr-id>", "once a minted ADR's sections are written and the decision is in force"),
+	),
+	"abcd decide accept": steps(
+		step("abcd decide", "to see the decisions recorded beside the accepted ADR"),
 	),
 
 	"abcd disembark": steps(
@@ -282,7 +286,7 @@ var nextSteps = map[string]Next{
 		step("abcd docs fidelity record --verdict-json <file>", "once a docs review has been run for HEAD"),
 	),
 	"abcd docs fidelity record": steps(
-		step("abcd spec close <spc-N>", "to close the spec the review was owed for"),
+		step("abcd spec close <spc-N> --dry-run", "to see what closing the spec the review was owed for moves; then the same call without --dry-run"),
 		step("abcd launch ship --dry-run", "to preview the release cut the review clears"),
 	),
 
@@ -305,7 +309,7 @@ var nextSteps = map[string]Next{
 		step("abcd embargo publish", "to see the publication plan the fix makes ready"),
 	),
 	"abcd embargo intake": steps(
-		step("abcd embargo triage <GHSA-id> <verdict>", "to record a verdict on an advisory taken in"),
+		step("abcd embargo triage <GHSA-id> <verdict> --dry-run", "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"),
 	),
 	"abcd embargo publish": steps(
 		step("abcd embargo close <GHSA-id>", "to close an advisory once it is published"),
@@ -374,7 +378,8 @@ var nextSteps = map[string]Next{
 	),
 	"abcd history staged": steps(
 		step("abcd history drain", "to redact and store what is staged"),
-		step("abcd history discard <staged-filename> --yes", "only when the person says yes, to delete a staged transcript for good"),
+		step("abcd history discard <staged-filename> --dry-run", "to see what discarding a staged transcript deletes"),
+		step("abcd history discard <staged-filename> --yes", "only when the person says yes after that dry run, to delete a staged transcript for good"),
 	),
 
 	"abcd ideate": steps(
@@ -731,7 +736,7 @@ var nextSteps = map[string]Next{
 	),
 
 	"abcd spec": steps(
-		step("abcd spec close <spc-N>", "once the change that delivers a spec lands"),
+		step("abcd spec close <spc-N> --dry-run", "once the change that delivers a spec lands, to see what the close moves; then the same call without --dry-run"),
 	),
 	"abcd spec close": steps(
 		step("abcd land", "to push the branch that carries the close and queue its pull request"),
@@ -747,7 +752,7 @@ var nextSteps = map[string]Next{
 	"abcd statusline": none("the host draws the row and calls it again; nothing follows it"),
 
 	"abcd sweep": steps(
-		step("abcd sweep --apply", "to clear what it listed as spent"),
+		step("abcd sweep --apply", "after the bare sweep, to clear what it listed as spent"),
 	),
 
 	"abcd update": steps(

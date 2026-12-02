@@ -3181,12 +3181,17 @@ func landMerged(c Context, lane *Lane) (Outcome, error) {
 	if err != nil || !gitutil.IsFullSHA(merged) {
 		return Outcome{}, fmt.Errorf("resolving %s: %v", tracking, err)
 	}
-	if err := retireLanded(context.Background(), c, *lane, merged, string(StageLand), "run `abcd implement step` again"); err != nil {
+	retired, err := retireLanded(context.Background(), c, *lane, merged, string(StageLand), "run `abcd implement step` again")
+	if err != nil {
 		return Outcome{}, err
 	}
 	ld.Merged = merged
-	note := fmt.Sprintf("pull request #%s landed: %s is on %s/%s at %s; removed the lane's worktree and branch %s",
-		n, shortSHA(ld.Pushed), Remote, def, shortSHA(merged), lane.Branch)
+	note := fmt.Sprintf("pull request #%s landed: %s is on %s/%s at %s; removed the lane's worktree and branch %s (%s)",
+		n, shortSHA(ld.Pushed), Remote, def, shortSHA(merged), lane.Branch, retired.note())
+	if retired.Kept != "" {
+		note = fmt.Sprintf("pull request #%s landed: %s is on %s/%s at %s; the lane %s",
+			n, shortSHA(ld.Pushed), Remote, def, shortSHA(merged), retired.note())
+	}
 	// The run's reservation is tidied once its last lane has landed
 	// (reservation.go); the lane branch removal above touches only build/.
 	if tidy := tidyReservation(c, *lane); tidy != "" {
@@ -3222,7 +3227,18 @@ var observeLanding = spotcheck.AfterLanding
 // removal is never bound to ctx, and the branch's deletion that follows it
 // runs under context.WithoutCancel(ctx). stage labels each refusal and again
 // says what to run once it is settled.
-func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, again string) error {
+//
+// The removal's dry run is drawn first, before anything is asked or removed
+// (showRemoval), and the worktree is removed only as it showed it: one that
+// changed since, or whose row cannot be drawn, is kept, and the branch with
+// it, and the answer says why (laneRetired.Kept) rather than refusing, since
+// the lane did land (iss-2611281623098395).
+func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, again string) (laneRetired, error) {
+	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return laneRetired{}, fmt.Errorf("drawing the removal's dry run: %w", ctxErr)
+	}
+	afterRemovalShown(ctx, lane.Worktree)
 	ref := "refs/heads/" + lane.Branch
 	// A branch git does not name a commit for is gone, as the land step has
 	// always read it: there is nothing of it to delete. The tip is read as
@@ -3232,42 +3248,47 @@ func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, agai
 	tip := strings.TrimSpace(string(out))
 	if tipErr != nil || !gitutil.IsFullSHA(tip) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fmt.Errorf("resolving the lane branch %s: %w", lane.Branch, ctxErr)
+			return laneRetired{}, fmt.Errorf("resolving the lane branch %s: %w", lane.Branch, ctxErr)
 		}
 		tip = ""
 	}
 	if tip != "" {
 		_, notOn, err := gitutil.RunCappedExitOneAsStoredContext(ctx, c.RepoRoot, 4096, "merge-base", "--is-ancestor", tip, merged)
 		if ctxErr := ctx.Err(); err != nil && ctxErr != nil {
-			return fmt.Errorf("reading whether %s is on %s: %w", lane.Branch, shortSHA(merged), ctxErr)
+			return laneRetired{}, fmt.Errorf("reading whether %s is on %s: %w", lane.Branch, shortSHA(merged), ctxErr)
 		}
 		if err != nil || notOn {
 			pushed := ""
 			if lane.Landing != nil {
 				pushed = lane.Landing.Pushed
 			}
-			return refuse(stage, "", lane.ID,
+			return laneRetired{}, refuse(stage, "", lane.ID,
 				lane.Branch+" carries "+shortSHA(tip)+", past what landed, and the loop never deletes work that did not land",
 				"land or move that work, reset the branch to "+shortSHA(pushed)+", then "+again)
 		}
 		if err := branchCheckedOutElsewhereContext(ctx, c, lane, stage, again); err != nil {
 			if _, refused := AsRefusal(err); !refused && ctx.Err() != nil {
-				return fmt.Errorf("reading where %s is checked out: %w", lane.Branch, ctx.Err())
+				return laneRetired{}, fmt.Errorf("reading where %s is checked out: %w", lane.Branch, ctx.Err())
 			}
-			return err
+			return laneRetired{}, err
 		}
 	}
-	if err := removeLaneWorktreeAt(ctx, c, lane, stage, again); err != nil {
-		return err
+	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, stage, again)
+	if err != nil {
+		return laneRetired{}, err
+	}
+	if kept != "" {
+		// The kept worktree has the branch checked out, so it stays too.
+		return laneRetired{Kept: kept, Shown: shown}, nil
 	}
 	afterLaneRemoved(ctx)
 	if tip != "" {
 		if _, err := gitutil.RunCappedContext(context.WithoutCancel(ctx), c.RepoRoot, 4096, "update-ref", "-d", ref, tip); err != nil {
-			return refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
+			return laneRetired{}, refuse(stage, "", lane.ID, "git could not delete "+lane.Branch+": "+fsutil.RedactHome(err.Error()),
 				"settle what git reports, then "+again)
 		}
 	}
-	return nil
+	return laneRetired{Shown: shown}, nil
 }
 
 // fetchDefault fetches the default branch def from the remote into its
@@ -3366,9 +3387,21 @@ func branchCheckedOutElsewhereContext(ctx context.Context, c Context, lane Lane,
 // path on the lane's branch; git refuses a worktree with changes, and the loop
 // never forces it. git judges the changes as the person's own git does
 // (pickGit), through the filters and ignore files their global config names
-// (iss-2610111729375108).
+// (iss-2610111729375108). Its dry run is drawn first (showRemoval), and a
+// worktree that is not as it showed it is refused, nothing removed.
 func removeLaneWorktree(c Context, lane Lane, again string) error {
-	return removeLaneWorktreeAt(context.Background(), c, lane, string(StageLand), again)
+	ctx := context.Background()
+	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
+	afterRemovalShown(ctx, lane.Worktree)
+	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
+	if err == nil && kept != "" {
+		settle := again
+		if shown.TooLarge {
+			settle = tooLargeRemedy
+		}
+		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", settle)
+	}
+	return err
 }
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and
@@ -3381,19 +3414,24 @@ var afterLaneRemoved = func(context.Context) {}
 // removed. The removal itself is not bound: it runs as the land stage has
 // always run it, to its end, since git killed part-way through deleting a
 // worktree leaves a half-removed one that reads as one with changes.
-func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, stage, again string) error {
+//
+// shown is the removal's dry run (showRemoval), drawn before anything of the
+// lane was asked or removed. Immediately before git is asked to remove the
+// worktree the row is drawn again, judged the same way; when the two differ,
+// or either could not be drawn, nothing is removed and kept says why.
+func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown removalRow, stage, again string) (kept string, err error) {
 	if err := loopWorktreeContext(ctx, c, lane, stage); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fmt.Errorf("deriving the lane's worktree: %w", ctxErr)
+			return "", fmt.Errorf("deriving the lane's worktree: %w", ctxErr)
 		}
-		return err
+		return "", err
 	}
 	wts, err := gitutil.ListWorktreesContext(ctx, c.RepoRoot, gitutil.MaxWorktreeListing)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return fmt.Errorf("listing the repository's worktrees: %w", ctxErr)
+			return "", fmt.Errorf("listing the repository's worktrees: %w", ctxErr)
 		}
-		return fmt.Errorf("listing the repository's worktrees: %w", err)
+		return "", fmt.Errorf("listing the repository's worktrees: %w", err)
 	}
 	want := fsutil.RealExistingPath(lane.Worktree)
 	for _, wt := range wts {
@@ -3401,22 +3439,28 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, stage, agai
 			continue
 		}
 		if wt.Branch != "refs/heads/"+lane.Branch {
-			return refuse(stage, "", lane.ID, "git lists a worktree at the lane's path on another branch, and the loop removes only what it made",
+			return "", refuse(stage, "", lane.ID, "git lists a worktree at the lane's path on another branch, and the loop removes only what it made",
 				"remove it yourself, then "+again)
 		}
+		if changed := showRemoval(ctx, c.RepoRoot, lane.Worktree).changedSince(shown); changed != "" {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return "", fmt.Errorf("drawing the removal's row again: %w", ctxErr)
+			}
+			return keptRemoval(changed), nil
+		}
 		if _, err := pickGit(c.RepoRoot, "worktree", "remove", "--", wt.Path); err != nil {
-			return refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+fsutil.RedactHome(err.Error()),
+			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+fsutil.RedactHome(err.Error()),
 				"settle what git reports (it refuses a worktree with changes), then "+again)
 		}
-		return nil
+		return "", nil
 	}
 	if _, err := os.Lstat(lane.Worktree); err == nil {
-		return refuse(stage, "", lane.ID, fsutil.RedactHome(lane.Worktree)+" stands where git lists no worktree, and the loop removes only what it made",
+		return "", refuse(stage, "", lane.ID, fsutil.RedactHome(lane.Worktree)+" stands where git lists no worktree, and the loop removes only what it made",
 			"move it aside, then "+again)
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("checking the lane's worktree: %w", err)
+		return "", fmt.Errorf("checking the lane's worktree: %w", err)
 	}
-	return nil
+	return "", nil
 }
 
 // caseFoldingRefs reports whether the platform's filesystem folds case, held

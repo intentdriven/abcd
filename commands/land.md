@@ -43,7 +43,8 @@ is `gh pr merge <n> --auto` with the merge queue's method (`--merge`, a merge
 commit, where no queue gates the default branch) and
 `--match-head-commit=<head>`, through the forge client already signed in with
 the user's own identity. Every other forge read land makes for the merge gate
-is a plain GET.
+is read-only: REST GETs, and one GraphQL query of the account's login
+(`query{viewer{login}}`) where your own global `auto` decides.
 
 ## Run it
 
@@ -77,8 +78,9 @@ agree on, and leaves `origin/HEAD` as it is. Then
 `origin`'s default branch is fetched, and the head has landed when it is on
 it, or when the forge lists a merged pull request from this repository's
 branch whose head was this head and whose base was the default branch (a
-squash or rebase merge puts another commit on the default branch). Either way the one step reported is `land` with status
-`landed` (naming the pull request when the forge proved it), and nothing is
+squash or rebase merge puts another commit on the default branch). Either way the last step reported is `land` with status
+`landed` (naming the pull request when the forge proved it), after the
+`origin` step when `origin/HEAD` was stale or missing, and nothing is
 gated, pushed or queued, so a re-run after the merge never recreates the
 deleted branch, whichever merge method the queue used. A pull request merged
 at another head, from a fork, or into another base (a stacked pull request)
@@ -103,8 +105,8 @@ that name with none at this head, since the proof may lie past the bound.
    landing goes on.
 2. **announce** (with `land.push` on, after the release hold below): the
    announcements above. Each item is announced once: one you already
-   announced `merging`, standing a minute or more, is not announced again,
-   so a re-run posts nothing new. A record not yet on the default branch is
+   announced `merging` that still stands for more than a minute is not
+   announced again, so a re-run posts nothing new. A record not yet on the default branch is
    not announced (an announcement names only a public record), and the note
    says so. A branch whose commits name no item announces nothing, and the
    note says that (status `skipped`). It needs the local tier
@@ -113,10 +115,14 @@ that name with none at this head, since the proof may lie past the bound.
 3. **withdraw**: where the push will move the head of an armed or queued pull
    request from this repository, land withdraws the arming first, reads it back
    and says so in this step's note, and the enqueue step arms the new head where
-   the merge gate allows. Where the gate refuses the local head, land withdraws
-   this account's arming at it, and refuses over another account's. Where land
-   cannot make a withdrawal, it refuses, nothing pushed, and the refusal says
-   what to do. Relay the note.
+   the merge gate allows. An arming another account made at the old head comes
+   off only when a review receipt or a recorded approval here names that head
+   (none is read from a drive lane); otherwise land refuses, nothing pushed,
+   and says to ask whoever armed it or to withdraw it yourself (`gh pr merge
+   <n> --disable-auto`). Where the
+   gate refuses the local head, land withdraws this account's arming at it,
+   and refuses over another account's. Where land cannot make a withdrawal, it
+   refuses, nothing pushed, and the refusal says what to do. Relay the note.
 4. **push** (`land.push`): the plain push above, of the gated commit whatever
    the branch names by then. A push git refuses carries git's own per-ref
    report.
@@ -136,8 +142,9 @@ that name with none at this head, since the proof may lie past the bound.
    the forge's auto-merge, the note says the forge merges it once its
    required checks pass, and a forge that refuses auto-merge (a repository
    that leaves it off) leaves the step `left`, saying so. The note gives the
-   forge's review decision too: held for a person's approval, approved, or no
-   review required for this pull request. A pull request another account already
+   forge's review decision too: held for a person's approval, approved, held
+   by a reviewer's requested changes, or no review required for this pull
+   request (any other decision is named as the forge gives it). A pull request another account already
    armed is left as it is and its queue state reported. Before it arms or
    toggles anything, land reads the pull request again (number, state, base,
    creation time and body) for its `Depends-On: #N` lines (exact case, one or
@@ -268,7 +275,10 @@ that name with none at this head, since the proof may lie past the bound.
    `--title` (the branch's first commit's subject) and `--body-file`, naming a
    body land composed from the branch's commits, read as git stores them,
    into the checkout's `.abcd/.work.local/scratch/land/`: each commit's
-   subject as a list, then their `Refs:`, `Resolves:` and `Delivers:` lines, once each, then abcd's
+   subject as a list (merge commits left out), then, once each, the trailer
+   lines that name record ids alone (a `Resolves:` or `Refs:` line naming only
+   issue ids, `iss-N`, and a `Delivers:` line naming only intent ids, `itd-N`;
+   every other such line is dropped), then abcd's
    own `Assisted-by: abcd:<version>` label, since abcd composed the text, and
    the models the commits' `Assisted-by:` lines name (a commit's `None` is not
    carried), and no commit's prose. land judges that body as the shell guard judges a

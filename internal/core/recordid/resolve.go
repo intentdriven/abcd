@@ -290,18 +290,30 @@ func LookupOne(repoRoot, id string) (string, bool, error) {
 	if !ok {
 		return "", false, nil
 	}
+	r, err := NewFamilyResolver(repoRoot, prefix)
+	if err != nil {
+		return "", false, err
+	}
+	return r.Lookup(id)
+}
+
+// NewFamilyResolver is the resolver over one family's store of repoRoot
+// alone, read as LookupOne reads it, for a caller that asks about many ids of
+// that family and reads the store once. A prefix that names no family is an
+// empty resolver.
+func NewFamilyResolver(repoRoot, prefix string) (*Resolver, error) {
+	r := &Resolver{ids: map[string][]string{}}
 	for _, fam := range familyRoots {
 		if fam.prefix != prefix {
 			continue
 		}
-		r := &Resolver{ids: map[string][]string{}}
 		budget := maxScanEntries
 		if err := r.scanFamily(repoRoot, fam.prefix, fam.dir, &budget); err != nil {
-			return "", false, err
+			return nil, err
 		}
-		return r.Lookup(id)
+		break
 	}
-	return "", false, nil
+	return r, nil
 }
 
 // Lookup returns the repo-relative path of the record id, and whether it exists.

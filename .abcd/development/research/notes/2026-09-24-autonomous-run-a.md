@@ -236,8 +236,8 @@ for abcd to learn from. Grouped:
 - **Timing.** The first four rulings came within four minutes of the
   product thinker joining the interview. Planning the press release took
   about fourteen questions and 35 minutes of the product thinker's time,
-  after two reviews of about eight minutes each; three answers were not options at all ("show
-  me", "explain with examples", and a counter-proposal that changed the
+  after two reviews of about eight minutes each; three answers were not options at all: a request to be
+  shown, a request for an explanation with examples, and a counter-proposal that changed the
   build).
 - **Evidence moves rulings.** The load-check ruling of the morning ("refuse
   when it is too high") became "warn, never refuse" once a review showed

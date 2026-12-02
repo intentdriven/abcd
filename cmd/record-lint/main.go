@@ -47,7 +47,7 @@ func main() {
 	releasedVersion := flag.Bool("released-version", false, "print the release version the released tree (HEAD) names, read strictly from its CHANGELOG.md's newest release heading by the reader --derive-content-sha binds the receipts with; the release workflow compares it with the pushed tag (iss-2609251945586202); fails closed with no output on a missing CHANGELOG.md, no dated release, or an unreadable newest heading")
 	var requireGates multiFlag
 	flag.Var(&requireGates, "require-gate", "a required semantic gate name for --release-gate (repeatable); overrides the config list so the workflow, not the in-tree file, is the trust root")
-	agentDiff := flag.String("agent-diff", "", "a git revision or revision range (e.g. origin/main...HEAD); arms agent_contract's per-agent changelog sub-check over that diff, which is otherwise a no-op because it asks whether a CHANGE announced itself")
+	agentDiff := flag.String("agent-diff", "", "a git revision or revision range (e.g. origin/main...HEAD); arms agent_contract's per-agent changelog sub-check over that diff, which is otherwise a no-op because it asks whether a CHANGE announced itself, and person_quote over the record lines that diff adds")
 	slugNames := flag.String("slug-names", "", "a file of NUL-separated repo-relative paths: judge only those against the record_slug_cap rule and exit, 1 on a finding; what the commit-msg hook asks of the paths a commit adds or renames")
 	flag.Parse()
 
@@ -128,8 +128,12 @@ func main() {
 	// a question about a DIFF, and the caller (a CI workflow, a pre-push hook) is
 	// what knows which diff. Unarmed, the sub-check is a no-op and the tree-shaped
 	// halves of the rule (frontmatter, canary) still run.
+	// The same range arms person_quote, which judges the lines the change adds
+	// under the record (iss-2611291032489366): the record still holds quotes
+	// written before the rule, so only a change can be asked about.
 	if *agentDiff != "" {
 		cfg = lint.ArmAgentDiff(cfg, *agentDiff)
+		cfg = lint.ArmPersonQuoteDiff(cfg, *agentDiff)
 	}
 
 	// A rule's refusal can quote the repository's config, as runSlugNames' can.

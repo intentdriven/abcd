@@ -243,11 +243,17 @@ func TestSessionStartNamesAnOrphanedPileAndDiscardByRootSHAEmptiesIt(t *testing.
 		"deleted-project",
 		"UNREDACTED",
 		"abcd history staged --root-sha " + goneSHA,
+		"abcd history discard --root-sha " + goneSHA + " <file> --dry-run",
 		"abcd history discard --root-sha " + goneSHA + " <file> --yes",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("the orphaned pile's notice lacks %q:\n%s", want, stderr)
 		}
+	}
+	// The real discard is refused (dry-run/required) until a dry run of the
+	// same call has run, so the notice names the dry run first.
+	if dry, yes := strings.Index(stderr, "<file> --dry-run"), strings.Index(stderr, "<file> --yes"); dry < 0 || yes < dry {
+		t.Errorf("the orphaned pile's notice does not name the dry run before the call with --yes:\n%s", stderr)
 	}
 	if strings.Contains(stderr, "sess-orphan") {
 		t.Errorf("the notice leaked the gone repository's session ids:\n%s", stderr)

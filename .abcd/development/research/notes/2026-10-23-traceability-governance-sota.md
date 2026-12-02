@@ -566,8 +566,8 @@ is shown wrong.
   neighbourhood, never of everything. [EVIDENCE] ([needtable](https://sphinx-needs.readthedocs.io/en/latest/directives/needtable.html); [needflow](https://sphinx-needs.readthedocs.io/en/latest/directives/needflow.html))
 - A coverage report's first row is the uncovered set: Spec Kit's `analyze`
   reports "requirements with no tasks" and a coverage percentage; a section
-  nothing realises is the thing the product thinker asked to see "at a
-  glance". [EVIDENCE] ([Spec Kit analyze template](https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md))
+  nothing realises is the thing the product thinker asked to see at a
+  glance. [EVIDENCE] ([Spec Kit analyze template](https://github.com/github/spec-kit/blob/main/templates/commands/analyze.md))
 - A position per item is how the tools built for concurrent editing store
   manual order, and only Figma states the reason: its fractional indexing
   ("Every object has a real number as an index"; insert at "the average index

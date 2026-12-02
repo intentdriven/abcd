@@ -701,7 +701,9 @@ func TestARunsForgedHandBackTextIsRefusedOnEveryStream(t *testing.T) {
 // rule reads, related_intents among them, and every hand-back that holds
 // whatever the repository's record says: an issue linked to an intent
 // (promoted, a consistency finding aside) as well as "Waits on" and a live
-// deferral. The generated reference renders this text, so it is held too.
+// deferral. A person's own build takes a promoted issue only where no other
+// rule would hand it back (iss-2610251559234988), so the help is held to that
+// qualifier too. The generated reference renders this text, so it is held too.
 func TestDrainHelpStatesThePromotedRule(t *testing.T) {
 	var asJSON bool
 	long := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
@@ -709,7 +711,7 @@ func TestDrainHelpStatesThePromotedRule(t *testing.T) {
 		"nothing open in blocked_by; no intent in related_intents",
 		"is handed back as promoted",
 		"the consistency pass files",
-		"a person's own `abcd build <iss-N>` still takes it",
+		"a person's own `abcd build <iss-N>` still takes it where no other rule would hand it back",
 	} {
 		if !strings.Contains(long, want) {
 			t.Errorf("the drain help does not say %q:\n%s", want, long)
@@ -731,7 +733,53 @@ func TestDrainHelpNamesItsWaitAndRefusalFields(t *testing.T) {
 		"refused in the run's state",
 		"kept refusing at one stage for sixty minutes",
 		"a land fence that cannot read origin",
+		"a release being cut that holds merges are never counted",
 		"a lane handed back is renewed by none",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the drain help does not say %q:\n%s", want, long)
+		}
+	}
+}
+
+// TestDrainHelpNamesTheNoFoundAtHandBackAndTheMergedFinish: the drain's help
+// says what every move does beyond its lane (iss-2610251559309480): an issue
+// whose found_at names no path is handed back before any judgement, and a
+// lane parked at land whose head is on the default branch is finished, one a
+// squash or rebase merged named for the person instead. The generated
+// reference renders this text, so it is held too.
+func TestDrainHelpNamesTheNoFoundAtHandBackAndTheMergedFinish(t *testing.T) {
+	var asJSON bool
+	long := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
+	for _, want := range []string{
+		"handing back as no-found-at, before any judgement, one whose found_at names no path",
+		"also finishes, before its window clock is read, each lane parked at land whose pushed head is on the default branch",
+		"a squash or rebase merged",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the drain help does not say %q:\n%s", want, long)
+		}
+	}
+}
+
+// TestDrainHelpStatesItsClausesPrecisely: the seven clauses of the drain's
+// help iss-2610251559345278 found imprecise say what the code does: the
+// unreadable disposition, the dry run's fall-back to the checkout's ledger,
+// the lapsed judgement's cool-down, the discard's lane id and pull request,
+// which moves renew, a max_live that may lower the cap, and the run lock a
+// lane's start meets. The generated reference renders this text, so it is
+// held too.
+func TestDrainHelpStatesItsClausesPrecisely(t *testing.T) {
+	var asJSON bool
+	long := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
+	for _, want := range []string{
+		"listed as ineligible or unreadable",
+		"when that branch cannot be read, it plans from the checkout's own ledger and says why",
+		"and no sooner than five minutes after it was dropped",
+		"`abcd implement step --run <run-id> --discard <lane-id>` removes a stuck lane's worktree and branch, closes its pull request and ends its run",
+		"Every move that neither waits on origin nor stops at a given-up outage renews",
+		"from 1 to 100, or your machine's config.json lowers it",
+		"except a run's lock met as a lane starts, which passes that issue over as held",
 	} {
 		if !strings.Contains(long, want) {
 			t.Errorf("the drain help does not say %q:\n%s", want, long)

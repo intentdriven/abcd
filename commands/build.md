@@ -174,7 +174,8 @@ after-merge audit's owed check reaches a lane. The rule is asked again with
 `promoted` set aside, so a linked issue that security, category, severity,
 "Waits on", a deferral or a missing remedy still holds is refused with that
 reason, and every other hand-back is refused. The receipt must
-name the issue in `resolves`, and the landing resolves it. `/abcd:drain` starts
+name the issue in `resolves` unless an earlier verified receipt of the lane did,
+and the landing resolves it. `/abcd:drain` starts
 these runs one at a time; see `/abcd:implement` for the lane's receipt and its
 hand-back.
 
@@ -279,8 +280,10 @@ pass:
   The reservations are read as this checkout last fetched them, from disk
   alone, with no fetch and no push: another person's live reservation (or an
   unreadable one within its hold) is named with its holder, its expiry and the
-  view's age, `reserved by octo until 2026-10-03T15:00:00Z, as of the last
-  fetch 12 minutes ago`, and so is your own from another copy, named as the
+  view's age, `reserved by h_0123456789abcdef0123456789abcdef until
+  2026-10-03T15:00:00Z, as of the last fetch 12 minutes ago` (a hold made
+  before holder ids names a GitHub username there instead), and so is your own
+  from another copy, named as the
   worktree when it is one of this checkout's and otherwise as your copy on
   another computer, its reason and remedy naming `--take-over` (another
   person's never does). This copy's own
@@ -291,8 +294,12 @@ A refusal writes nothing. It exits 2, or 3 when a peer holds the intent or the
 run state is locked (back off and take other work). Under `--json` the refusal comes as its own document
 before the error envelope: `refusal.stage`, `refusal.check`, `refusal.reason`,
 `refusal.remedy` and every check's row in `refusal.checks`. Tell the user the
-check, the reason and the remedy, and do not work around it: an open question
-goes back to the planning interview, a hold to the person who placed it.
+check, the reason and the remedy, and do not work around it: a hold goes to the
+person who placed it, and an open question goes to the planning interview while
+the person is there. While they are away (`abcd mode autonomous`), decide a
+technical or product question with `abcd decide` and mark it resolved citing
+that decision, queue one only the person may answer with `abcd mode queue`, and
+take the next ready item meanwhile.
 
 When the checks pass, the payload names the `run_id`, the `state` file
 (`.abcd/.work.local/run/<run-id>/state.json`), the first `lane` (the spec's first
@@ -375,7 +382,8 @@ again; this refusal never turns into an approval. A lane abcd starts through
 the claude runner runs with the host's hooks off, so its prompts never reach
 this refusal: the guard answers them (`abcd guard approve`, below). In a
 session with no run, the prompt
-shows as usual. `build next` says the same once, as it starts a run or begins
+shows as usual, unless the person is away (`abcd mode autonomous`), when it is
+refused the same way. `build next` says the same once, as it starts a run or begins
 a series.
 
 Refusal stops when the run finishes, when it hands a lane back or holds one
@@ -397,7 +405,8 @@ door, and it opens only on a draft whose decisions are all recorded. Use it
 only when the person asked for an unattended plan.
 
 The checks replace `ready`, and every one must pass, or the start is refused
-naming the row, exit 2, and writes nothing:
+naming the row, exit 2, or 3 when the failing row is `peers` (back off and take
+other work), and writes nothing:
 
 - `draft` — the intent is in `drafts/`. An intent already planned has nothing
   to plan, and the flag is ignored: the run builds it, its checks being the
@@ -517,8 +526,9 @@ Each is scored from its record, three parts at equal weight, each 0 to 100:
 - footprint: 100 divided by the number of packages that section names, so
   fewer is readier.
 
-A spec with no `## Footprint` section scores zero on the last two, and the
-reason says the spec carries no footprint. The readiest is taken, the oldest
+In a checkout without `origin`, a spec with no `## Footprint` section scores
+zero on the last two, and the reason says the spec carries no footprint (with
+`origin`, such an intent is excluded at `footprint` before it is scored). The readiest is taken, the oldest
 among equals; the reason then says the tie was broken by age.
 
 The pick starts the run `build <itd-N>` would start for that intent, with the
@@ -1056,7 +1066,9 @@ A lane's stages run in order:
    verdict from (a verdict whose digest is not the one recorded with it is
    refused, and nothing is committed), and it runs `capture resolve` for each
    capture the receipts named in `resolves`, with that commit, committing them
-   on the lane's branch with `Delivers:` and `Resolves:` trailers and an
+   on the lane's branch with `Delivers:` and `Resolves:` trailers, the
+   `Admitted-by:` the run was admitted under (and a `Refs:` for an admitted
+   issue no `Resolves:` names), and an
    `Assisted-by:` naming the model the lane's receipts reported, the
    repository's hooks running: a lane whose receipt reports no model is
    refused, and a hook that refuses the commit stops the landing until what it
@@ -1133,7 +1145,19 @@ A lane's stages run in order:
    the run and come back later. Once it is, the loop removes the lane's
    worktree and branch, deleting the branch only at a tip that commit stores,
    the lane is done, and the next pending step opens the
-   next lane. The proved landing is observed for the spot-check, as `abcd
+   next lane. The removal stands on its own dry run, which the loop draws
+   before anything of the lane is removed, since nobody runs one for an
+   unattended drive (iss-2611281623098395): the worktree git lists at the
+   lane's path, its branch and HEAD, and every path in it no commit holds,
+   the local tier among them, each with what stands there. Immediately before
+   git removes the worktree the loop draws it again, and removes only what the
+   dry run showed: a worktree that changed since, or whose row cannot be
+   drawn, is kept, and its branch with it, the lane is done all the same, and
+   the step's note says what changed (`abcd sweep` lists the worktree for
+   its own cleanup). A removal that goes ahead names in its note the paths
+   its dry run listed, which went with the worktree. The same holds where a
+   build closes a merged lane, and `implement step --discard` refuses
+   instead of keeping. The proved landing is observed for the spot-check, as `abcd
    land` observes one (`commands/land.md`, "The spot-check at a landing"),
    and its note says what the observation did. In a repository abcd manages, that step then sweeps on its own
    once its save is written: the provably spent part of `abcd sweep --apply`,

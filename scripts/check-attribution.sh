@@ -299,7 +299,7 @@ check_outbound() {
 	# cleared anything.
 	if [ "$rc" -ne 0 ]; then
 		if [ "$rc" -eq 1 ]; then
-			echo "check-attribution: $label breaks the outbound policy (live session URL or tool attribution footer)" >&2
+			echo "check-attribution: $label breaks the outbound policy (live session URL, tool attribution footer or a quoted person)" >&2
 		else
 			echo "check-attribution: the outbound check could not judge $label (exit $rc)" >&2
 		fi

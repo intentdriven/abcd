@@ -218,6 +218,8 @@ type Scanner struct {
 	aug         Augmenter
 	augExplicit bool
 	augState    augState
+	// runCtx, when set (WithRunContext), bounds every augmenter run.
+	runCtx context.Context
 }
 
 // defaultSkipExtensions / defaultSkipFilenames mirror the bundled pii.json

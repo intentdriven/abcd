@@ -108,17 +108,20 @@ in a gate, which is what keeps the lint itself deterministic and offline.
   false sentence (`replacement`). The gate proposes that edit and still refuses.
   The gate's apply form replaces the sentence in its chapter (it must occur
   exactly once, or nothing is written) and records a flag in
-  `.abcd/work/brief-review-flags.json` for the product thinker to read. The flag
-  records the sentence as committed: one tidied by hand after the apply takes
-  its flag's replacement with it, and record-lint's `brief_flag_landed` rule
-  refuses a flag whose replacement no line of its chapter contains. The gate
-  then lets the change proceed and lists the edit as awaiting review. It does so
-  only while the chapter no longer carries the sentence, does carry the draft,
-  and a flag names the edit. The autonomous form applies the drafts for an
-  unattended run and lists each applied edit. Whenever the saved review is not a
-  match for HEAD it also hands the routine the reviewer's request, and, unless
-  every drafted edit was applied, it still refuses. The report form is the
-  per-task pass: it states every finding, refuses nothing and exits 0.
+  `.abcd/work/brief-review-flags.json` for the product thinker to read, one for
+  every edit it writes. An edit the chapter already carries is passed over, so a
+  second apply writes nothing. The flag records the sentence as committed: one
+  tidied by hand after the apply takes its flag's replacement with it, and
+  record-lint's `brief_flag_landed` rule refuses a flag whose replacement no
+  line of its chapter contains. The gate then lets the change proceed and lists
+  the edit as awaiting review. It does so only while the chapter carries the
+  draft with the sentence standing nowhere outside it, the one rule by which the
+  apply form passes an edit over, and a flag names the edit. The autonomous form
+  applies the drafts for an unattended run and lists each applied edit.
+  Whenever the saved review is not a match for HEAD it also hands the routine
+  the reviewer's request, and, unless every drafted edit was applied, it still
+  refuses. The report form is the per-task pass: it states every finding,
+  refuses nothing and exits 0.
 
 Bare `abcd docs` prints command usage rather than a status board; the
 [surfaces index](README.md) carries the one enumeration of the exceptions to
@@ -157,7 +160,9 @@ promotion is reached by the release workflow's verify job and by a human typing 
   page for a bare `#fragment`: the `link_anchors` rule slugs the target's ATX
   headings as the forge renders them (a repeated heading suffixed `-1`, `-2`)
   and reports a fragment that names none. It is its own rule so it lands at
-  warning beside the blocking file check, and reads the same `exempt` globs.
+  warning beside the blocking file check, and takes its own `exempt` globs in
+  the same form: a file excused from the link check is excused from the anchor
+  check only where the `link_anchors` rule lists it too.
 - **Stray root markdown.** Markdown at the repo root belongs under `docs/`
   unless it is one of the allowlisted files. A root markdown **symlink** is
   judged by its resolved target's stem rather than by its own name, which is

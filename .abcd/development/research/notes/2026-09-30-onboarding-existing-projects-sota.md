@@ -1,8 +1,9 @@
 # SOTA survey — how tools adopt an existing project, and where its non-standard files go
 
-Dated 2026-09-30. The research ruling M35 (2026-09-23) put first: "research
-how other tools onboard existing projects first (prefer-sota), then design
-the placement interview, with iss-91 riding along as its narrower instance."
+Dated 2026-09-30. The research ruling M35 (2026-09-23) put first: study how
+other tools take on existing projects before anything else, under prefer-sota,
+and only then design the placement interview, with iss-91 carried along as its
+narrower case.
 It serves iss-92. One host-run research pass over the tools' own
 documentation (read on 2026-09-30), challenged for fit per
 [`prefer-sota`](../../principles/prefer-sota.md).

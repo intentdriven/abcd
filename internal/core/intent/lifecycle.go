@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -801,7 +802,7 @@ func AddRelatedIssue(repoRoot, intentID, source string) (Intent, error) {
 		}
 		fields := frontmatter.Fields(strings.Split(string(data), "\n"))
 		if _, retired := fields[RetiredRelatedIssuesKey]; retired {
-			return fmt.Errorf("%w: %s carries `%s`, renamed to `%s`; run `abcd capture migrate --apply` first, nothing written",
+			return fmt.Errorf("%w: %s carries `%s`, renamed to `%s`; run `abcd capture migrate`, then `abcd capture migrate --apply`, first; nothing written",
 				ErrRetiredField, intentID, RetiredRelatedIssuesKey, RelatedIssuesKey)
 		}
 		var have []string
@@ -871,6 +872,73 @@ func AddRelatedIssue(repoRoot, intentID, source string) (Intent, error) {
 // remainder asks this close to mint the follow-on spec for what the closing spec
 // did not deliver (see RemainderRequest); the zero value asks for none.
 func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (ReconcileResult, error) {
+	return reconcile(repoRoot, specID, impact, remainder, nil)
+}
+
+// PlanReconcile is Reconcile's dry run, `abcd spec close --dry-run`
+// (iss-2611281623098395): every judgement Reconcile makes, on the same bytes
+// and in the same order, so it refuses exactly as Reconcile would, and the
+// plan of everything Reconcile would write — the remainder it would mint, the
+// intent its close-hook would stamp and move to shipped/, the spec's move to
+// closed/, each file whose links the moves repoint, and the fidelity-review
+// marker and request it would leave — with nothing written, no lock taken and
+// nothing provisioned. The result is the one Reconcile would return.
+func PlanReconcile(repoRoot, specID, impact string, remainder RemainderRequest) (ReconcileResult, dryrun.Plan, error) {
+	var p dryrun.Plan
+	res, err := reconcile(repoRoot, specID, impact, remainder, &p)
+	if err != nil {
+		return ReconcileResult{}, dryrun.Plan{}, err
+	}
+	return res, p, nil
+}
+
+// lockedOrPlanned runs fn under the intent store's lock, or, for a dry run
+// (p non-nil), without it: a dry run reads and writes nothing a lock guards,
+// and taking the lock provisions the store.
+func lockedOrPlanned(repoRoot string, p *dryrun.Plan, fn func() error) error {
+	if p != nil {
+		return fn()
+	}
+	return withIntentMintLock(repoRoot, fn)
+}
+
+// plannedIntentMove is the plan of moveIntentToBucket for the record at srcRel
+// holding content once stamped: the same clobber and size guards, then the
+// move, appended to p. It returns the destination.
+func plannedIntentMove(repoRoot, srcRel, content string, p *dryrun.Plan) (string, error) {
+	dstRel := filepath.Join(IntentsRelDir, BucketShipped, filepath.Base(srcRel))
+	if err := checkIntentSize(srcRel, content); err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(filepath.Join(repoRoot, dstRel)); err == nil {
+		return "", fmt.Errorf("intent: refusing to overwrite existing %s", dstRel)
+	}
+	p.Writes = append(p.Writes, dryrun.Write{Path: filepath.ToSlash(dstRel), Action: dryrun.Move,
+		From: filepath.ToSlash(srcRel), Bytes: len(content), Content: []byte(content)})
+	return dstRel, nil
+}
+
+// planContent is the bytes p lays at each path it composes, the last write
+// winning: what a later step of the same plan reads there.
+func planContent(p *dryrun.Plan) map[string]string {
+	out := map[string]string{}
+	for _, w := range p.Writes {
+		if w.Content != nil {
+			out[w.Path] = string(w.Content)
+		}
+	}
+	return out
+}
+
+// planRepoint is repointUnderLock's dry run: the rewrites the moves would
+// make, their files added to p.
+func planRepoint(repoRoot string, moves []relink.Move, p *dryrun.Plan) ([]relink.Rewrite, error) {
+	rw, files, err := relink.Preview(repoRoot, moves, planContent(p))
+	p.Rewrites(files)
+	return rw, err
+}
+
+func reconcile(repoRoot, specID, impact string, remainder RemainderRequest, p *dryrun.Plan) (ReconcileResult, error) {
 	if !recordid.ValidSpecID(specID) {
 		return ReconcileResult{}, fmt.Errorf("intent: spec id %q must match ^spc-[0-9]+$", specID)
 	}
@@ -884,7 +952,7 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 	}
 	// A bundle's shared spec ships every member together (itd-34).
 	if sp.Bundle != "" && len(sp.Intents) > 0 {
-		return reconcileBundle(repoRoot, store, sp, impact, remainder)
+		return reconcileBundle(repoRoot, store, sp, impact, remainder, p)
 	}
 
 	// Resolve the linked intent from the spec's intent: field, validated before it
@@ -1045,6 +1113,13 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 		}
 		if existing, ok := openRemainderWithSlug(claimers, remainder.Slug, specID, slugCap); ok {
 			minted = existing
+		} else if p != nil {
+			minted, err = spec.PlanCreateWithSteps(repoRoot, intentID, remainder.Slug, remainder.ProductionMode, carried, p)
+			if err != nil {
+				return ReconcileResult{}, err
+			}
+			mintedHere = true
+			held = append(held, minted)
 		} else {
 			minted, err = spec.CreateWithSteps(repoRoot, intentID, remainder.Slug, remainder.ProductionMode, carried)
 			if err != nil {
@@ -1090,7 +1165,7 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 		// never entered.
 		abs := filepath.Join(repoRoot, it.Path)
 		var dstRel string
-		if err := withIntentMintLock(repoRoot, func() error {
+		if err := lockedOrPlanned(repoRoot, p, func() error {
 			content, err := readIntentRefusingHold(abs, it.Path, it.ID, "spec close")
 			if err != nil {
 				return err
@@ -1108,6 +1183,10 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 			// shipped record (itd-2609212103572513).
 			updated, err := shipFace(content, stamp)
 			if err != nil {
+				return err
+			}
+			if p != nil {
+				dstRel, err = plannedIntentMove(repoRoot, it.Path, updated, p)
 				return err
 			}
 			if updated != content {
@@ -1131,7 +1210,11 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 	// spec is a clean completion, not the "already closed" error spec.Close raises.
 	specMovedNow := sp.Status == spec.StatusOpen
 	if specMovedNow {
-		closed, err := spec.Close(repoRoot, specID)
+		closeSpec := spec.Close
+		if p != nil {
+			closeSpec = func(repoRoot, specID string) (spec.Spec, error) { return spec.PlanClose(repoRoot, specID, p) }
+		}
+		closed, err := closeSpec(repoRoot, specID)
 		if err != nil {
 			return ReconcileResult{}, err
 		}
@@ -1148,7 +1231,15 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 	// the folder it left: a record an earlier run moved may have been edited
 	// where it is now. A failure is reported, not raised: the records have moved
 	// and the close stands.
-	res.Relinked, err = repointUnderLock(repoRoot, closeMoves(res, specMovedNow))
+	repoint := repointUnderLock
+	emitAudit := emitAuditForIntent
+	if p != nil {
+		repoint = func(repoRoot string, moves []relink.Move) ([]relink.Rewrite, error) {
+			return planRepoint(repoRoot, moves, p)
+		}
+		emitAudit = func(repoRoot string, it Intent) (AuditEmitResult, error) { return planAuditEmit(repoRoot, it, p) }
+	}
+	res.Relinked, err = repoint(repoRoot, closeMoves(res, specMovedNow))
 	if err != nil {
 		res.RelinkError = err.Error()
 	}
@@ -1158,7 +1249,7 @@ func Reconcile(repoRoot, specID, impact string, remainder RemainderRequest) (Rec
 	// the intent has already shipped and must not be un-shipped by a review-emit
 	// error. The surface prints AuditEmitError loudly.
 	if res.Intent.Bucket == BucketShipped {
-		emit, err := emitAuditForIntent(repoRoot, res.Intent)
+		emit, err := emitAudit(repoRoot, res.Intent)
 		if err != nil {
 			res.AuditEmitError = err.Error()
 		} else {
@@ -1500,11 +1591,20 @@ func shipFace(content, stamp string) (string, error) {
 //
 // rel is repo-relative: an intent error never carries an absolute local path.
 func writeIntentFile(abs, rel, content string) error {
-	if len(content) > maxIntentFileBytes {
-		return fmt.Errorf("intent: writing %s would produce %d bytes, past the %d-byte cap its own reader enforces; refusing", rel, len(content), maxIntentFileBytes)
+	if err := checkIntentSize(rel, content); err != nil {
+		return err
 	}
 	if err := fsutil.WriteFileAtomic(abs, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("intent: writing %s: %w", rel, err)
+	}
+	return nil
+}
+
+// checkIntentSize refuses content past the cap the intent reader enforces,
+// before writeIntentFile writes it or a dry run plans it.
+func checkIntentSize(rel, content string) error {
+	if len(content) > maxIntentFileBytes {
+		return fmt.Errorf("intent: writing %s would produce %d bytes, past the %d-byte cap its own reader enforces; refusing", rel, len(content), maxIntentFileBytes)
 	}
 	return nil
 }

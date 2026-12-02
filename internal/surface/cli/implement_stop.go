@@ -186,8 +186,10 @@ func newImplementStopCommand(asJSON *bool) *cobra.Command {
 			"A run reads the folder it started under whatever the setting says, and the platform's\n" +
 			"shared folder for the account it expects; a setting that has gone or changed during a run\n" +
 			"holds that run until it is put back. A stop this lift cannot reach is named.\n" +
-			"A run that let its claims go stays halted after the lift until a session runs\n" +
-			"`abcd implement resume --take <run-id>`, which reserves the work again first.\n\n" +
+			"A run that let its claims go stays halted after the lift until it is taken over, which\n" +
+			"reserves the work again first: a session runs `abcd implement resume --take <run-id>`,\n" +
+			"or, for an issue's run, the next start of `abcd drain --drive` takes it over itself\n" +
+			"where it may.\n\n" +
 			"It is the person's own act: the guard's rule refuses it to an agent, and it refuses a\n" +
 			"caller with no terminal or under a host session. Exit 2 on a refusal, with nothing changed: no terminal, a\n" +
 			"file at the stop's path no run would honour, or a folder the stop cannot rest on.\n" +
@@ -221,7 +223,7 @@ func newImplementStopCommand(asJSON *bool) *cobra.Command {
 					}
 					switch {
 					case lifted:
-						fmt.Fprintln(w, "the stop is lifted; a run that let its claims go stays halted until a session runs `abcd implement resume --take <run-id>`")
+						fmt.Fprintln(w, "the stop is lifted; a run that let its claims go stays halted until it is taken over: a session runs `abcd implement resume --take <run-id>`, or a drive's next start takes an issue's run over itself where it may")
 					case len(out.Unreached) == 0:
 						fmt.Fprintln(w, "no stop was set")
 					}
@@ -247,7 +249,7 @@ func newImplementStopCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&lift, "lift", false, "lift the stop; a halted run then waits for a take-over (abcd implement resume --take)")
+	cmd.Flags().BoolVar(&lift, "lift", false, "lift the stop; a halted run then waits for a take-over (abcd implement resume --take, or a drive's next start for an issue's run)")
 	return cmd
 }
 

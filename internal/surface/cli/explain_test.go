@@ -208,7 +208,8 @@ func TestExplainRefusesAPathTheTreeDoesNotHave(t *testing.T) {
 		{[]string{"ideate", "recrod"}, "the nearest real path is `abcd ideate record`", "recrod"},
 		{[]string{"disembark", "graveyardz"}, "the nearest real path is `abcd disembark graveyard`", "graveyardz"},
 		{[]string{"ideate", "zzzzzzzzzz"}, "its sub-commands are record", "zzzzzzzzzz"},
-		{[]string{"decide", "something-else"}, "`abcd decide` takes no sub-command", "something-else"},
+		{[]string{"agents", "something-else"}, "`abcd agents` takes no sub-command", "something-else"},
+		{[]string{"decide", "something-else"}, "its sub-commands are accept", "something-else"},
 		{[]string{"explainz"}, "the nearest real path is `abcd explain`", "explainz"},
 		{[]string{"library", "cite-chec"}, "the nearest real path is `abcd library cite-check`", ""},
 		{[]string{"hook", "session-star"}, "the nearest real path is `abcd hook session-start`", ""},
@@ -315,6 +316,28 @@ func TestExplainInputGivesTheShapeAtTheVersionTheBinaryReads(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestLabMatrixReviewAnswersIsTheReviewersFolder: `lab matrix review
+// --answers` reads the folder of the reviewers' answers,
+// <dir>/<reviewer-cell>/<label>.json, not an interview's answers file, so its
+// facts name it as a folder and `abcd explain` says what it is rather than
+// pointing at an interview that does not exist.
+func TestLabMatrixReviewAnswersIsTheReviewersFolder(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const name = "folder of the reviewers' answers, a folder per reviewer cell holding one JSON file per label"
+	f, ok := factsFor(CommandFacts(), "abcd lab matrix review")
+	if !ok {
+		t.Fatal("no facts for abcd lab matrix review")
+	}
+	want := []surface.InputFact{{Flag: "answers", Kind: surface.InputFolder, Name: name}}
+	if !reflect.DeepEqual(f.Inputs, want) {
+		t.Errorf("abcd lab matrix review's inputs are %+v, want %+v", f.Inputs, want)
+	}
+	code, out, errOut := explainRun(t, "lab", "matrix", "review", "--input", "answers")
+	if code != 2 || out != "" || !strings.Contains(errOut, "--answers is the "+name) || strings.Contains(errOut, "interview") {
+		t.Errorf("explain lab matrix review --input answers: exit %d, stdout %q, stderr %q; want exit 2 naming the %s and no interview", code, out, errOut, name)
 	}
 }
 

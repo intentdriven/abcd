@@ -44,7 +44,7 @@
     {
       "chapter": "05-intent.md",
       "sentence": "#   conditions AND no nullity) exits the gate non-zero, naming the field",
-      "replacement": "#   conditions AND no nullity) is reported on the advisory row, naming the",
+      "replacement": "#   is reported on the advisory row, naming the field, and never",
       "evidence": "internal/core/intent/ready.go:232",
       "commit": "6538ab4a6ec349b800ef4b7f8b03819d84c055c4",
       "applied": "2026-10-04T23:45:50Z"
@@ -204,7 +204,7 @@
     {
       "chapter": "24-decide.md",
       "sentence": "Decisions outnumber ADRs about eight to one, so the common act takes the short",
-      "replacement": "Decisions outnumber ADRs about six to one, so the common act takes the short",
+      "replacement": "Decisions far outnumber ADRs, so the common act takes the short",
       "evidence": ".abcd/work/decisions/ (538 records) against .abcd/development/decisions/adrs/ (92 files)",
       "commit": "2a692195fd82fec4229e064a2fb0f15b34c80172",
       "applied": "2026-10-16T05:32:44Z"
@@ -396,7 +396,7 @@
     {
       "chapter": "35-drain.md",
       "sentence": "untrack it. The state is at its second schema version, which added the",
-      "replacement": "untrack it. The state is at its fourth schema version (the bundling fields above); the second added the",
+      "replacement": "untrack it. The state is at its fifth schema version (the fourth added the bundling fields and the fifth the in-work limit, both above); the second added the",
       "evidence": "internal/core/implement/loop/drain.go:79",
       "commit": "5dbb0fb0972171435f3be443ef60697f043e14d7",
       "applied": "2026-11-04T01:37:49Z"
@@ -404,7 +404,7 @@
     {
       "chapter": "35-drain.md",
       "sentence": "a first-version state is read as the second's strict subset and written back at",
-      "replacement": "the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the third version or lower is read as the fourth's strict subset and written back at",
+      "replacement": "the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the fourth version or lower is read as the fifth's strict subset and written back at",
       "evidence": "internal/core/implement/loop/drain.go:1564",
       "commit": "5dbb0fb0972171435f3be443ef60697f043e14d7",
       "applied": "2026-11-04T01:37:49Z"
@@ -412,7 +412,7 @@
     {
       "chapter": "35-drain.md",
       "sentence": "the second, and one that carries any of those fields is refused naming the",
-      "replacement": "the fourth, and a first-version one that carries any of the second's fields is refused naming the",
+      "replacement": "the fifth, and a first-version one that carries any of the second's fields is refused naming the",
       "evidence": "internal/core/implement/loop/drain.go:1550",
       "commit": "5dbb0fb0972171435f3be443ef60697f043e14d7",
       "applied": "2026-11-04T01:37:49Z"
@@ -644,7 +644,7 @@
     {
       "chapter": "34-build.md",
       "sentence": "written back at version 16 by its next mutation; an earlier version carrying what",
-      "replacement": "written back at the current version, 31, by its next mutation; an earlier version carrying what",
+      "replacement": "written back at the current version, 32, by its next mutation; an earlier version carrying what",
       "evidence": "internal/core/implement/loop/state.go:1269-1273 (every version from 1 to 19 is read as `SchemaVersion`, 20, and the next write carries it); state.go:270; loop.go:571",
       "commit": "49301ccb097cd61b6e8bff9d64eb7c9dd5fa923f",
       "applied": "2026-11-04T03:52:40Z"
@@ -744,6 +744,22 @@
       "evidence": "internal/surface/cli/guard_question.go:176-179",
       "commit": "459169dc925389dd77a315fd4f735960be4817fb",
       "applied": "2026-11-15T22:52:23Z"
+    },
+    {
+      "chapter": "35-drain.md",
+      "sentence": "stop lifts: a new drive names it, passes over it and goes on to other work, reserving nothing (a lane parked on its pull request that a signal halted waits the same way, and the drive's end names that take-over rather than another drive)",
+      "replacement": "While that stop stands, a new drive names the run it halted and ends saying what holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again before the mark goes, with no take-over typed (itd-2611141610197753 decision 1), and a lane parked on its pull request that a signal halted is taken over at the start the same way, the drive's end naming the command that starts the next drive for it.",
+      "evidence": "internal/core/implement/loop/terminal.go:2708; terminal.go:2732; terminal.go:3015; terminal.go:4445; stop.go:364; terminal_claim_test.go:293; terminal_claim_test.go:327; terminal_claim_test.go:351",
+      "commit": "855b96d3a02c204c8210353b50ac32b7df800483",
+      "applied": "2026-12-01T10:44:13Z"
+    },
+    {
+      "chapter": "35-drain.md",
+      "sentence": "the lane on its branch, and names the run, the lane and the command that resumes it. The",
+      "replacement": "Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one), the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).",
+      "evidence": "internal/core/implement/loop/terminal.go:736-760; terminal.go:4243-4254; terminal.go:4286-4310; terminal_stop_test.go:630",
+      "commit": "855b96d3a02c204c8210353b50ac32b7df800483",
+      "applied": "2026-12-01T10:53:24Z"
     }
   ]
 }

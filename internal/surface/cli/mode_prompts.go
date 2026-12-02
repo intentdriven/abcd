@@ -32,6 +32,12 @@ func recentPrompts(errw io.Writer, cwd string, now time.Time) []autonomy.Prompt 
 		}
 		return nil
 	}
+	return promptsWithin(all, now)
+}
+
+// promptsWithin is the prompts of all recorded within promptsShownFor of now,
+// in their order: the window bare `abcd mode` lists and the status line counts.
+func promptsWithin(all []autonomy.Prompt, now time.Time) []autonomy.Prompt {
 	var out []autonomy.Prompt
 	for _, p := range all {
 		if now.Sub(p.At) < promptsShownFor {

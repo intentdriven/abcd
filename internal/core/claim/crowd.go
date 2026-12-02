@@ -144,6 +144,11 @@ func crowding(p *prepared, j judged, res *Result) error {
 		}
 		return ownCopyIn(sibs, sibsUnread, r.key)
 	}
+	// Every reservation the footprint shares a path with is collected, in
+	// the view's order, and the act backs off once naming them all
+	// (iss-2610222359046244): refused one overlap at a time, a person learnt
+	// of each only after routing round the one before.
+	var crowded []crowdedBy
 	for _, r := range others {
 		mine := p.self.Owns(r.Holder)
 		// This copy's own reservations on other records are no overlap: the
@@ -175,17 +180,135 @@ func crowding(p *prepared, j judged, res *Result) error {
 						own = append(own, o)
 					}
 				default:
-					return backOff("%s is in the footprint of %s, reserved by %s until %s%s; take other work; %s",
-						echo(shared), r.Record, r.Holder, stamp(r.EffectiveExpiry), notRecognised(snap.GeneratedUnread), nothingPushed)
+					crowded = crowdedAdd(crowded, r, shared, held)
 				}
 			}
 		}
+	}
+	if len(crowded) > 0 {
+		return backOff("%s; take other work; %s", crowdedLine(crowded, snap.GeneratedUnread, func(paths []string) map[string]bool {
+			dirs := map[string]bool{}
+			for _, d := range directoryFootprints(p.root, j.defaultRef, paths) {
+				dirs[d.Path] = true
+			}
+			return dirs
+		}), nothingPushed)
 	}
 	res.OwnOverlap = own
 	slices.SortFunc(res.GeneratedShared, func(a, b GeneratedShare) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Record, b.Record))
 	})
 	return nil
+}
+
+// crowdedBy is a live reservation an act's footprint shares paths with, and
+// each path it shares.
+type crowdedBy struct {
+	r      Reservation
+	shared []sharedAt
+}
+
+// sharedAt is a path shared with a reservation: the deeper of the two
+// (sharedPath), and the reservation's own footprint path it lies in.
+type sharedAt struct {
+	path, held string
+}
+
+// crowdedAdd is crowded with the path shared, which lies in r's footprint
+// path held, added under r, once.
+func crowdedAdd(crowded []crowdedBy, r Reservation, shared, held string) []crowdedBy {
+	s := sharedAt{path: shared, held: path.Clean(held)}
+	for i := range crowded {
+		if crowded[i].r.Record == r.Record {
+			if !slices.ContainsFunc(crowded[i].shared, func(o sharedAt) bool { return o.path == s.path }) {
+				crowded[i].shared = append(crowded[i].shared, s)
+			}
+			return crowded
+		}
+	}
+	return append(crowded, crowdedBy{r: r, shared: []sharedAt{s}})
+}
+
+// The overlap refusal names at most maxCrowdedNamed reservations and, of each,
+// at most maxSharedNamed paths, and counts the rest: the reservations and
+// their footprints are what other writers pushed to origin, so neither count
+// is the reader's to bound.
+const (
+	maxCrowdedNamed = 8
+	maxSharedNamed  = 4
+)
+
+// crowdedLine is the overlap refusal's account of every reservation in
+// crowded. Its opening is the one sentence a single overlap has always been
+// refused in, for the first path shared with the first reservation, which
+// the callers that read the refusal match on; each further path of that
+// reservation, and each further reservation with the paths it shares, follow
+// it. Every path is echoed, as the first is. A further path is said to be a
+// directory when it lies inside a directory the reservation holds, or when
+// dirsOf, asked once for every further path, names it a directory git tracks.
+func crowdedLine(crowded []crowdedBy, unrecognised string, dirsOf func([]string) map[string]bool) string {
+	first := crowded[0]
+	line := fmt.Sprintf("%s is in the footprint of %s, reserved by %s until %s%s",
+		echo(first.shared[0].path), first.r.Record, first.r.Holder, stamp(first.r.EffectiveExpiry), notRecognised(unrecognised))
+	if len(crowded) == 1 && len(first.shared) == 1 {
+		return line
+	}
+	named := crowded[:min(len(crowded), maxCrowdedNamed)]
+	var further []string
+	for i, c := range named {
+		for j, s := range c.shared[:min(len(c.shared), maxSharedNamed)] {
+			if i > 0 || j > 0 {
+				further = append(further, s.path)
+			}
+		}
+	}
+	dirs := dirsOf(further)
+	var b strings.Builder
+	b.WriteString(line)
+	if len(first.shared) > 1 {
+		paths, _ := sharedList(first.shared[1:], dirs)
+		b.WriteString(", which also holds " + paths)
+	}
+	for _, c := range named[1:] {
+		paths, verb := sharedList(c.shared, dirs)
+		fmt.Fprintf(&b, "; %s %s also in the footprint of %s, reserved by %s until %s",
+			paths, verb, c.r.Record, c.r.Holder, stamp(c.r.EffectiveExpiry))
+	}
+	if rest := len(crowded) - len(named); rest == 1 {
+		b.WriteString("; 1 more reservation shares a path with this footprint")
+	} else if rest > 1 {
+		fmt.Fprintf(&b, "; %d more reservations share a path with this footprint", rest)
+	}
+	return b.String()
+}
+
+// sharedList names the paths of shared, at most maxSharedNamed of them and a
+// count of the rest, joined as a list, and the verb that agrees with it.
+func sharedList(shared []sharedAt, dirs map[string]bool) (list, verb string) {
+	var names []string
+	for _, s := range shared[:min(len(shared), maxSharedNamed)] {
+		name := echo(s.path)
+		if dirs[s.path] {
+			name = "the directory " + name
+		}
+		if s.held != s.path {
+			name += " (inside its directory " + echo(s.held) + ")"
+		}
+		names = append(names, name)
+	}
+	if rest := len(shared) - len(names); rest == 1 {
+		names = append(names, "1 more path")
+	} else if rest > 1 {
+		names = append(names, fmt.Sprintf("%d more paths", rest))
+	}
+	verb = "is"
+	if len(names) > 1 {
+		verb = "are"
+	}
+	if len(names) == 1 {
+		return names[0], verb
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1], verb
 }
 
 // touches reports whether a path the work changed lies in shared, the path

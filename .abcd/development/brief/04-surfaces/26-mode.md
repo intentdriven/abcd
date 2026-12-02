@@ -12,22 +12,30 @@ spc-2610180914469489).
 
 The waiting-on state is not who merges. That is the repository's
 `facilitator.mode` (`human` or `auto`, in `.abcd/config.json`), which the merge
-gate reads (itd-2610150602547271, spc-2610161609350616). While it is `auto`,
-the status-line row carries one more element after the branch,
-`autonomous merging`; under `human`, which every fresh install starts with,
-the row has no such element. The row reads the mode as the merge gate does:
-the default branch's committed `.abcd/config.json` and the machine layer,
+gate reads (itd-2610150602547271, spc-2610161609350616). Whichever it is, the
+status-line row can carry one more element after the branch, `facilitator:`,
+naming the mode and whose setting decides it (`facilitator: auto (project)`,
+`facilitator: human (not set)`). The row shows the mode the merge gate reads:
+The default branch's committed `.abcd/config.json` and the machine layer,
 never the working tree's copy, so a branch that commits `auto` does not show
-itself as autonomous. The read asks git only, with its questions inside the
-row's own git time and killed at its end, and asks the network nothing. A mode
-that cannot be read drops the element and says why on stderr, masked, as the
-row's other elements do; a repository with no default branch yet shows
-nothing and says nothing, having nothing to merge into. The element is
-switchable in `~/.abcd.noindex/statusline.json` as `merging`, like the row's
-other elements. It reaches the host only through the status line the person
+itself as `auto`. The row asks git nothing for the mode: On each prompt the
+prompt hook keeps what the default branch's file said, with the ref and tip it
+was read at and the time, in an owner-only file under
+`~/.abcd.noindex/facilitator-mode/`, and the row reads that file, the ref
+files that say whether the tip still stands, and the machine layer; a tip that
+has moved adds the time of the reading (`facilitator: auto (project, read
+14:02)`). Nothing asks the network. A mode that cannot be read shows as
+`facilitator: not read`, never as `auto` or `human`, with the reason on
+stderr, masked, where a file that declares it was refused; a repository with
+commits and no default branch shows the same, and one with no commit at all
+asks the machine layer alone. The element (key `merging`) is hidden by the bundled table and shows
+only where a `statusline` layer in `~/.abcd.noindex/config.json` or
+`.abcd/config.json` sets it visible; a switch in
+`~/.abcd.noindex/statusline.json` can turn it off, never show what the table
+hides. It reaches the host only through the status line the person
 consented to at install; nothing else in the host's settings calls abcd.
 
-While the mode is `auto`, read the same way (the default branch's committed
+While the mode is `auto`, read as the merge gate reads it (the default branch's committed
 copy and the machine layer, git only, inside the prompt hook's one deadline),
 every prompt also gives the session one line beside the away block, whether
 or not the person is away, outside the rules loader's dedup ledger: the
@@ -187,9 +195,15 @@ newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
 JSON carries them under `prompts`. abcd does not see a waiting prompt being
 answered, so the line says it is still waiting unless someone answered it.
 Every waiting notification is recorded, so a prompt the hook refused may also
-be listed as waiting when the host announces it. The
-dashboard's list of what waits on the person reads the same file
-(spc-2610040741034208, P9).
+be listed as waiting when the host announces it. The status line counts the
+same 24 hours' prompts, waiting and refused, as its `prompts` element (`2
+prompts waited, 1 refused`, in the past tense, since abcd does not see a prompt
+answered), read through the store's checks and inside the
+row's time budget, and says nothing while there are none
+(iss-2611300053442453). Bare
+`abcd mode` and the status line are the file's only readers: The dashboard's
+list of what waits on the person, planned to read it (spc-2610040741034208,
+P9), is not built.
 
 **It grants no rights.** The person's own standing instruction stays what
 decides whether a session commits, pushes, or opens or merges a pull request.

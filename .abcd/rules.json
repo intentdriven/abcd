@@ -196,6 +196,27 @@
         "Record the answer on the finding: each security record and each advisory triage names whether the route exists without abcd (prove it with a scratch test where it is not obvious) and which side of the rule that puts it on.",
         "A security-relevant finding raised during development or review is fixed in the same development cycle, before the change that raised it lands. Where that is not possible, it is recorded as a private advisory (the forge's draft security advisory, or the embargo store), never as an open issue, and it is named nowhere public until the fix ships: not in a commit message, a pull-request title or body, an issue, a comment, a review receipt or any committed record. A trailer, a capture or a receipt note that would name it is left out, and the finding is described in public text only after its advisory is published (product thinker, 2026-10-15)."
       ]
+    },
+    "QUOTING": {
+      "recall": [
+        "decide",
+        "decision",
+        "capture",
+        "intent",
+        "spec",
+        "interview",
+        "queue",
+        "commit",
+        "pr",
+        "verbatim"
+      ],
+      "aliases": [
+        "pull request",
+        "word for word"
+      ],
+      "rules": [
+        "Never write what the product thinker, the technical facilitator or the person said as a quotation, with no exceptions: in a decision, an intent's entries and interview answers, a spec, an issue, an ADR, the brief, a grounds line, a step queued with `abcd mode queue`, a commit message or a pull-request body, restate it in your own plain words, keeping its meaning and naming whose it was (the product thinker ruled that a record restates people), never inside quotation marks and never marked verbatim or word for word. A person's words relayed by an agent are still theirs. Outside the rule: a fictional persona's quote in a press release, an on-screen label, and the text of a record or a document quoted as itself. record-lint (on the lines a change adds under the record) and `abcd lint outbound` (on a commit message or pull-request body) refuse a line that gives one of those roles a quoting word and then a quoted span."
+      ]
     }
   },
   "schema_version": 1

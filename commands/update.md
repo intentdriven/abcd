@@ -55,7 +55,8 @@ The same line announces a swap the plugin bootstrap makes. When a hook that
 discards its output made the swap, the next session start shows the line once,
 and claims that release with an empty file: `update-shown-<new>` in the plugin
 data directory's `cache/`, or `.update-shown-<new>` in the plugin root when there
-is no data directory. That claim is the only thing the session start writes.
+is no data directory. That claim is the only thing the session start's update
+check writes.
 
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once
@@ -71,9 +72,11 @@ which names the command that takes the update for this install's shape.
 
 abcd never fetches implicitly (adr-38): the network is touched only when the
 caller runs a command whose documented job includes a remote call. The release
-origin is reached by `update --check`, `update`, and `launch --dry-run
---fetch-baseline` or `launch ship --fetch-baseline`; GitHub's attestations API
-and Sigstore's TUF repository by `update`, to verify the build provenance; a
+origin is reached by `update --check`, `update`, a drive (`drain --drive`) on
+the yes its question asks, `ahoy install` on a yes to its question naming the
+abcd download, and `launch --dry-run --fetch-baseline` or `launch ship
+--fetch-baseline`; GitHub's attestations API and Sigstore's TUF repository by
+`update`, the drive and `ahoy install`, to verify the build provenance; a
 cited source by `docs
 cite refresh`; a URL by `library ingest <url>`; a provider's verification call by
 `ahoy connect` and `ahoy credential <name> --home`; a model provider by a
@@ -129,10 +132,17 @@ refusal is a named shape with a remedy in `refusal`:
   holds; `abcd ahoy install` replaces it with the current release.
 - `package-manager` — the binary resolves into a Homebrew Cellar; relay the
   printed `brew upgrade abcd`.
-- `foreign` / `unprovenanced-file` — abcd never clobbers a binary it cannot
-  prove is its own; relay the described occupant and remedy. The remedy
-  reinstalls OVER the file: never suggest deleting it first, because the verb
-  cannot run once it is gone.
+- `foreign`: The PATH entry is not abcd's (not its dev shim, not a link into a
+  plugin install, not a regular file, named by no record abcd wrote), and abcd
+  never clobbers a binary it does not own; relay the described occupant and
+  the remedy, which asks for the occupant to be removed or renamed.
+- `unprovenanced-file`: A regular file that matches no published release and
+  that no record abcd wrote vouches for; relay the remedy, which reinstalls
+  OVER the file: never suggest deleting it first, because the verb cannot run
+  once it is gone.
+- `unclassified-target`: The PATH entry has an install shape abcd cannot
+  classify, so the verb fails closed before fetching anything; relay the
+  remedy, `abcd ahoy` for the install's health.
 - `absent` — nothing on PATH to update; point at the install remedy.
 - `unverified-provenance` — the binary matched `checksums.txt`, but no build
   provenance signed by `intentdriven/abcd`'s release workflow on `main`

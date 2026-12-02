@@ -27,26 +27,38 @@ const (
 // looked for with recordid.LookupOne in the checkout and then the session's
 // start copy, and nowhere else. With no default branch the checkouts answer
 // alone; a git that cannot read the checkout, or does not answer in time, is an
-// error. Every git question is bounded by the context it was made with.
+// error. Every git question is bounded by the context it was made with, and no
+// question is answered once it has ended. Each checkout's store of a family is
+// read once, the first time it is asked.
 type Records struct {
 	ctx       context.Context
 	checkouts []string
 	ref       string
 	refRead   bool
 	listed    map[string]*recordid.Resolver
+	// scanned is each checkout's family, by its index and the prefix.
+	scanned map[scanKey]*recordid.Resolver
+}
+
+type scanKey struct {
+	checkout int
+	prefix   string
 }
 
 // NewRecords is the resolver for a payload's checkout and, after it, the
 // session's start copy (either may be ""). git is asked in the first.
 func NewRecords(ctx context.Context, checkouts ...string) *Records {
-	return &Records{ctx: ctx, checkouts: checkouts, listed: map[string]*recordid.Resolver{}}
+	return &Records{ctx: ctx, checkouts: checkouts, listed: map[string]*recordid.Resolver{}, scanned: map[scanKey]*recordid.Resolver{}}
 }
 
-// familyDirs are the families a claim can be answered by.
+// familyDirs are the families a claim can be answered by, and the two more a
+// words line is passed by (an open spec, a draft or planned intent).
 var familyDirs = map[string]string{
 	"iss": recordid.IssuesRelDir,
 	"adr": recordid.ADRsRelDir,
 	"dcn": recordid.DecisionsRelDir,
+	"spc": ".abcd/development/specs",
+	"itd": ".abcd/development/intents",
 }
 
 // Answer is what id says to act (ActCaptured or ActSettled).
@@ -61,36 +73,94 @@ func (r *Records) Answer(act Act, id string) (Answer, error) {
 	case "spc":
 		return Answer{State: "a spec"}, nil
 	}
+	p, where, ok, err := r.locate(prefix, id)
+	switch {
+	case err != nil:
+		return Answer{}, err
+	case !ok:
+		return Answer{State: "absent"}, nil
+	}
+	return judge(act, prefix, p, where), nil
+}
+
+// Passes reports whether id passes a words line beside it (step 2): an open
+// issue, an open spec, or a draft or planned intent, found where Answer finds
+// a record. Any other id passes nothing.
+func (r *Records) Passes(id string) (bool, error) {
+	if !recordid.CitedIDRe.MatchString(id) {
+		return false, nil
+	}
+	prefix, _, _ := strings.Cut(id, "-")
+	if prefix != "iss" && prefix != "spc" && prefix != "itd" {
+		return false, nil
+	}
+	p, _, ok, err := r.locate(prefix, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	switch path.Base(path.Dir(p)) {
+	case "open":
+		return prefix != "itd", nil
+	case "drafts", "planned":
+		return prefix == "itd", nil
+	}
+	return false, nil
+}
+
+// locate is where id's record is and who answered for it: the default branch
+// for every record it holds, then the checkout and the session's start copy.
+func (r *Records) locate(prefix, id string) (p, where string, ok bool, err error) {
+	if err := r.ctx.Err(); err != nil {
+		return "", "", false, fmt.Errorf("findings: the records were not read in time: %w", err)
+	}
 	onDefault, err := r.defaultListing(prefix)
 	if err != nil {
-		return Answer{}, err
+		return "", "", false, err
 	}
 	if onDefault != nil {
 		p, ok, err := onDefault.Lookup(id)
 		if err != nil {
-			return Answer{}, err
+			return "", "", false, err
 		}
 		if ok {
-			return judge(act, prefix, p, whereDefault), nil
+			return p, whereDefault, true, nil
 		}
 	}
 	for i, co := range r.checkouts {
 		if co == "" {
 			continue
 		}
-		p, ok, err := recordid.LookupOne(co, id)
+		res, err := r.checkoutFamily(i, prefix)
 		if err != nil {
-			return Answer{}, err
+			return "", "", false, err
+		}
+		p, ok, err := res.Lookup(id)
+		if err != nil {
+			return "", "", false, err
 		}
 		if ok {
 			where := whereCheckout
 			if i > 0 {
 				where = whereStart
 			}
-			return judge(act, prefix, p, where), nil
+			return p, where, true, nil
 		}
 	}
-	return Answer{State: "absent"}, nil
+	return "", "", false, nil
+}
+
+// checkoutFamily is the family's store in checkout i, read the first time.
+func (r *Records) checkoutFamily(i int, prefix string) (*recordid.Resolver, error) {
+	k := scanKey{i, prefix}
+	if res, ok := r.scanned[k]; ok {
+		return res, nil
+	}
+	res, err := recordid.NewFamilyResolver(r.checkouts[i], prefix)
+	if err != nil {
+		return nil, err
+	}
+	r.scanned[k] = res
+	return res, nil
 }
 
 // judge is the claim's answer for a record found at p. A captured claim holds

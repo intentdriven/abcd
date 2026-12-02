@@ -1,7 +1,7 @@
 ---
 name: guard
 description: "Judge a shell command against the hazard registry: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb."
-argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> | allow --once --command <line>]"
+argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
 ---
@@ -14,7 +14,9 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 
 Decide whether a shell command is safe to run, using abcd's hazard registry —
 the bundled hazard entries merged with this repo's `.abcd/guard.json`. The
-check performs **zero writes**. The hook writes the record of a branch the
+check writes no abcd state; for a line holding a merge command it fetches
+origin's default branch to read `facilitator.mode` (below), which adds objects
+to the repository and can move its remote-tracking branch. The hook writes the record of a branch the
 session creates (below), and refuses nothing for it; when it admits abcd's own
 question where the badge shows, it also writes the waiting-on mode and the
 marker saying a question is open (below), and when it judges a sub-agent's write
@@ -47,8 +49,10 @@ Then report the JSON to the user:
 - `matches` — every entry the command tripped, blockers first.
 
 Exit codes: `0` for allow and warn, `1` for a block, `2` when the guard could
-not be evaluated at all (an unparsable command line, or a `.abcd/guard.json`
-that does not load). Treat `2` as a fault to report, never as a clearance.
+not be evaluated at all (no command, or over 1 MiB on stdin; an unparsable
+command line; a `.abcd/guard.json` that does not load, or an uncommitted edit
+of it that weakens the registry; or a registry switched off with
+`"disabled": true`). Treat `2` as a fault to report, never as a clearance.
 Unparsable means an unterminated quote in **command text**, which no shell runs
 either; a quote inside a here-document **body** is document text and is not one.
 Grammar a shell does run gets a verdict instead: a trailing backslash is read as
@@ -201,11 +205,13 @@ discards the hook's stderr when it exits 0.
 
 Before it judges a shell command, the hook records the branches the command
 creates, for the away mode's reading of which branches are the session's own
-(`/abcd:mode`): `git worktree add -b|-B <b>`, `git switch -c|-C <b>`, `git
-checkout -b|-B <b>` and `git branch <b>`, each only when no branch of that name
+(`/abcd:mode`): `git worktree add -b|-B <b>`, `git switch
+-c|-C|--create|--force-create <b>`, `git checkout -b|-B <b>`, `git branch <b>`
+and `git branch -c|-C [<old>] <b>`, each only when no branch of that name
 exists yet; a bare `git worktree add <path>`, recorded as the branch git names
 after the folder, and `git worktree add <path> <branch>`; and `git branch
--m|-M <old> <new>`, which carries a record from the old name to the new. It
+-m|-M [<old>] <new>`, which carries a record from the old name (the current
+branch when only one name is given) to the new. It
 records them whether or not the person is away, under the working copy's key in
 the away store (`~/.abcd.noindex/away/<root-sha>/`), matched by whole name, in a
 list of the hundred most recent. The recorder **refuses nothing**: a store it
@@ -341,8 +347,9 @@ the prompt hook by hand, so the window holds against other accounts and stale
 state, not against this account's own agent; nothing enforces more.
 
 Anything the adapter cannot turn into a decision — an unreadable payload, a tool
-call that is neither a shell command nor a question, a registry that does not
-load, a git that does not answer — allows the command and warns loudly. A guard
+call that is neither a shell command, a question nor a file write, a registry
+that does not load or is switched off, a git that does not answer — allows the
+command and warns loudly; on a drive's stage it is denied instead. A guard
 that cannot answer never stops a session, and is never silently absent. The
 hook's first git calls run under a five-second deadline: for a shell command,
 the lookups of the checkout holding the session directory and the one holding
@@ -371,15 +378,21 @@ lines are read as commands, as the shell runs them.
 The hook judges only what the host hands it, and the plugin's hook manifest
 hands it the shell tool, the question tool and the host's file-writing tools
 (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) and nothing else. A file one of
-those tools writes is not held to the registry: it is **denied** when it lands
-in a main checkout two or more live sessions started in, with the refusal the
-record verbs give, naming the worktree store (iss-2610280051498465). The file's
-working tree is found by walking up to its `.git`, with no git subprocess, so a
-linked worktree, a checkout one session or none works in, a path in no checkout,
-and a file in a checkout's own local tier (`.abcd/.work.local/`, which git
-ignores) are written silently. A file call naming no path, a relative path with
-no absolute session directory, or a count that cannot be made, lets the write
-run and warns loudly.
+those tools writes is not held to the registry. It is **denied**, wherever it
+stands, when it is one of the stop's files or the setting naming where a stop is
+read, `~/.abcd.noindex/config.json`, or a working copy's
+`.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
+`abcd checklist` verbs write those); on a drive's stage, when it lies outside
+what the stage may write; when the guard cannot read its path to the end; and
+when it lands in a main checkout two or more live sessions started in, with the
+refusal the record verbs give, naming the worktree store (iss-2610280051498465).
+The file's working tree is found by walking up to its `.git`, with no git
+subprocess, so otherwise a linked worktree, a checkout one session or none works
+in, a path in no checkout, and the rest of a checkout's own local tier
+(`.abcd/.work.local/`, which git ignores) are written silently. A file call
+naming no path, a relative path with no absolute session directory, or a count
+that cannot be made, lets the write run and warns loudly, except on a drive's
+stage, where it is denied.
 
 A **sub-agent's write is held** until that sub-agent has read the conventions
 file at its checkout root, `AGENTS.md` or else `CLAUDE.md`, in a repository abcd
@@ -412,7 +425,17 @@ one away. A workdir is not a `cd`: the one host that has the field fails the
 call when the directory is missing, so no failed-cd hazard exists. A workdir that
 no directory could be named by is refused with the host's deny and the
 reason: a value that is not a string, holds a NUL byte, a control character or
-invalid UTF-8, or is over 4096 bytes.
+invalid UTF-8, is over 4096 bytes, or is relative when the session directory is
+not absolute.
+
+A shell call whose input names a key more than once, or names `command` or
+`workdir` under another case (`Command`, `WORKDIR`), is refused with the host's
+deny whatever the command, before the command is read. The refusal names the
+key; send the call again naming each key once, in lower case. The keys are
+judged before the input is decoded. A shell call whose input does not decode at
+all, an input that is not an object or a field the guard reads (`command`, a
+file path) holding a value of the wrong type, is refused too. The question
+tool's input is held to the same key rule.
 
 ## `approve` — answering a headless agent's permission prompts
 
@@ -669,7 +692,10 @@ A shell command is approved only when the guard reads it whole and clears it:
   path that is, or may be, the root, a top-level directory, the home directory
   or a directory directly in it, the working tree or a directory above it, or
   another checkout of the repository (the main one, or another registered
-  worktree); no `find` deletes (`-delete`, or `-exec rm`) from home or above;
+  worktree); no `find` or bfs deletes from home or above, or from a starting
+point no line fixes, a deleting find read as the guard reads one (`-delete`,
+bfs's `-rm`, or a clause running rm, rmdir or unlink, behind a wrapper or
+not), and one whose words the reading does not all place refused;
   and no `rsync --delete` writes into such a directory
   (`critical-path-removal`);
 - the call does not ask to run outside the host's sandbox
@@ -813,11 +839,122 @@ answer:
 A line whose targets the guard cannot read (a variable, a glob, a name git
 resolves from its history such as `@{-1}`, a `{}` placeholder or a delete
 `xargs` hands its operands, a `git branch` name starting `refs/`, a `cd` or a
-`GIT_` variable before the delete, an option it does not know) is refused too. A
+`GIT_` variable before the delete, an option it does not know) is refused too,
+and so is a push that deletes as a side effect, with `--prune` or `--mirror`
+and not a dry run, since the line names none of the branches it deletes
+(`--mirror` is also refused outright, under history below). A
 pushed delete of a tag or another non-branch ref (`:refs/tags/v1`) is outside
 the proof and keeps its warning. The refusal names the check that failed and
 what settles it: merge the branch, close the pull request, fetch, or remove the
 worktree first.
+
+### Recursive deletes of tracked paths
+
+A recursive `rm` of paths git tracks gets the same proof (iss-2611281623098395):
+`rm` with `-r`, `-R` or `--recursive` (or a prefix of it), alone or among other
+letters (`-rf`, `-fr`, `-Rfv`) and wherever rm reads an option, run by any path
+or as zsh's `=rm`, directly, behind a launcher or in a `-c` string, a `find`
+whose `-exec`, `-execdir`, `-ok` or `-okdir` runs one, and a `find` that deletes
+what it finds (`-delete`, or bfs's `-rm`, each counted only as the find's own
+primary, outside every clause, each clause read as ending at the earliest word
+any of the finds ends it at, BSD's `;x` among them, and an `-ok` or `-okdir`
+read to `;` and at the `{} +` where BSD find also ends it), `find` or bfs run by any path or as zsh's `=find`, whose starting points are proven as
+an `-exec rm -rf {} +` in their place would have them proven. In a repository, `check` and `hook` refuse each
+tree it removes that they cannot prove safe (`rm-tracked-unproven`), and the
+person's `allow` below lets one such line through as it does a branch delete. No
+remote or forge is asked. A tree is safe when:
+
+- **Nothing stands there**, or it is **in no checkout**, or it **holds nothing
+  git tracks**: build output, the scratch and local tiers, an untracked or
+  ignored directory. Deleting those is not this proof's concern.
+- **For a tree holding a tracked path, git lists nothing under it that is not
+  committed**: no edit, no staged change, no untracked file and no ignored file.
+  So `rm -rf .abcd` is refused while the local tier stands under it, and a
+  tracked directory holding ignored output is refused until that output goes by
+  its own path. A tree is also refused while it holds a tracked file git is
+  told not to look at (skip-worktree or assume-unchanged), whose edits git does
+  not list. Where the filesystem folds case, the tree is read whatever case the
+  operand spells it in.
+
+A tree in git's own store (`.git`, or anything under it) is never safe, nor is
+one that holds a working tree: the checkout the command runs in or the one the
+tree is in (`rm -rf ..` from the repository root), a linked worktree, which
+`git worktree remove` removes under the proof above, or a working tree of
+another repository git records in it (a submodule or an added embedded
+repository) that is checked out, whose own changes git does not read from the
+outer checkout.
+
+Each operand is proven as the absolute path it names, `~/` read as the home
+folder, and a `..` is taken from where a symbolic link before it leads, as the
+kernel walks the path. An operand or starting point ending in a slash (`link/`,
+`link/.`, a pattern's `*/`) is proven as where a symbolic link at its end
+leads, since rm and every find walk through it there. A pattern's match with
+more of the path after it (`intern*/link/b`) is followed as the walk goes, each
+folder it passes through taken where a symbolic link there leads, and a pattern
+in a folder the walk passes through after it is refused; on a line where `ln` makes
+a link before the delete, such a path, and a find's `-H`, is refused, since the
+link is not there when the line is judged. On such a line a delete is also
+refused when a path `ln` names (its target, its destination or the folder it
+makes links in) is the delete's path or a folder along it, when the delete's
+path is not there yet, when it holds a pattern (a variable past its start
+reads as one), or when a word `ln` is given is one no line fixes. A glob, or a word whose end a variable prints
+(`build/$name`), is proven as every entry where it stands that it can match,
+the unfixed part matching anything and each bracket expression (`[!.]`,
+`[[:alpha:]]`) any one character; that is the shell's expansion or more, up to
+4096 matches for one pattern. An operand a
+variable or substitution opens (`"$tmp"`, `"$HOME/x"`) is not read, since
+nothing on the line says where it points; the `rm-unguarded-variable-path`
+entry below already refuses its empty-value shape. Options a variable or
+substitution prints (`rm $FLAGS x`, `rm -r$(…) x`) may recurse, so the rm's
+other operands are proven. An rm or a find behind a program the reading does not take
+for a wrapper (`caffeinate`, `gtimeout`, `arch`) is read all the same; only a
+program that takes `rm` as a word of its own (`git rm`, `echo`, `grep`) is
+passed over. A find holding a recursive rm is read as an allowlist: every word
+must be placed by its table, or the line is refused naming the word. A word is
+a leading option (GNU's `-H`, `-L`, `-P`, `-O<n>`, `-D`; BSD's `-E`, `-X`,
+`-d`, `-s`, `-x`, and `-f`, alone or ending a cluster such as `-xf`, which
+names the next word a starting point, a word opening `-f` after them refused
+as BSD's `-f` with a starting point glued on; bfs's `-j<n>` and `-S`), a
+primary read with exactly the values it takes (`-fprintf` takes two; `-depth`
+and bfs's `-exit` take a number after them, `-exit` one of nine digits at most),
+an operator, a starting point
+(every bare word outside a clause, wherever it stands, `-` and a `)` no `(`
+opened among them, and a `,` before the expression), or a word of an `-exec`, `-execdir`, `-ok` or
+`-okdir` clause. Each clause ends the strictest way GNU find, BSD find and bfs
+end it: an `-exec` or `-execdir` at `;` or at a `+` straight after `{}`, an
+`-ok` or `-okdir` at `;` alone. Every clause is judged, its rm read under the
+wrappers it runs under, and a string any program but rm and those that take rm
+as a word of their own is handed (a shell's `-c`, whichever shell, or `env -S`
+in any spelling) is read for a recursive rm or a find that deletes.
+A line whose trees the reading cannot fix is refused: operands `xargs`
+supplies or that feed a find, a find reading its starting points from a file
+(`-files0-from`), a find that follows symbolic links out of the trees it
+starts in (`-L` or `-follow`, or `-H` where a starting point is a link), a value glued after the `f` of a find's leading options
+(`-f<path>`, `-xf<path>`), a word a find's table does not place, a word in a
+clause opening with `;`, or with `+` straight after `{}`, that is not the one
+ending it, a globbed value of a primary, which the shell may expand into more
+starting points, and a word no line fixes or a pattern in a clause, each in a
+find that runs a recursive rm in any clause or deletes what it finds, or with an
+rm reading as recursive (or a string holding one), a `-delete` or a `-rm` after it in the clause (a
+pattern being an unquoted `*`, `?` or bracket expression something closes, a lone
+`[` or `]` being itself, or zsh's or extglob's `^`, `#`, `a~b`, parentheses or
+`|`), since either may end the clause, an empty word as a path, an `-exec` rm operand other than `{}`, an
+rm a clause runs under xargs, a program no line fixes given a recursive option
+in a clause, a clause nothing ends in a find that runs a recursive rm, a clause running
+another find that has a clause or deletes what it finds, an option rm's reading does not know,
+another account's
+`~user`, a pattern that steps out of a match with `..` (`*/../src`), a word
+that may be a pattern this reading does not match (zsh's `^`, `#` and `a~b`, a
+qualifier's or extglob's parentheses, `|`) where it is globbed or nothing
+stands at it as written, a find whose `-exec` hands a recursive rm on in a
+string, directly or behind a wrapper, or runs rm under a wrapper that changes directory or that the
+reading cannot follow, and a relative operand where the directory may have
+moved: a `cd`, `pushd` or `popd` anywhere on the line, before or after the rm,
+a wrapper before it that changes directory (`env -C`, `sudo -D` or `-i`,
+`unshare -w`) or that the reading cannot follow, and, for a shell string
+(`sh -c '…'`), the same of each command that runs the string, or a find's
+`-execdir`. The refusal names what moved it. A script the line runs is not
+read for a recursive `rm`; the registry's own rm entries still read it.
 
 ### `allow` — the person's one-shot way past
 
@@ -872,9 +1009,7 @@ when it was allowed and when it was used, and never who.
 
 The trust model is a careless agent, not a hostile one, as for the guard's
 other hazards. What it does not cover, plainly: a file tool writing into the
-store is not a shell command, so the shell guard does not see it; `git push
---prune`, which deletes as a side effect, is not judged here (`--mirror` is
-refused outright, under history below); an
+store is not a shell command, so the shell guard does not see it; an
 allow is keyed on the line, not the directory, so a relative worktree path
 allowed in one directory of the repository is honoured from another; and a
 local branch pushed to origin but not yet merged is refused like any other
@@ -934,7 +1069,9 @@ retiering a hazard is the user's decision to make and to review.
 
 The rules loader's `SHELL` domain is generated from the registry this guard
 enforces, one rule per entry, then one rule each for the scripts the guard reads,
-the variable-built `-c` script it refuses and the delete it cannot prove safe, and
+the variable-built `-c` script it refuses, the delete it cannot prove safe,
+the recursive `rm` of tracked paths it cannot prove safe and the shapes the
+host's own command checker cannot read (`host-unreadable-shape`), and
 `abcd rules shell` lists them all. When a prompt is about shell work only part of it is sent: a line saying
 a guard judges each command, and the rules of the entries that only warn, since a
 warned command still runs. What it refuses, a delete it cannot prove safe included,
@@ -1008,7 +1145,9 @@ string, a wrapper's options or an alias, because the name can be the shell, the
 wrapper or git. Where the only entries that fire are ones the unknown name can
 be, the block is reported as `program-name-unknown`, with the entries the line
 reads as among its matches, and its way past is to spell the program's name where
-the command runs. A
+the command runs. A program name with a leading `=` names the program after it,
+as zsh expands `=name` to that program's path (a `zsh -c` string runs with that
+expansion on), so `zsh -c '=pkill -f make'` is read as `pkill -f make`. A
 program name nothing fixes can be `pkill` or `killall`, so an unknown name
 followed by any operand (`"$(which python3)" script.py`, `$(date) x`) blocks —
 an accepted over-block, answered the same way. So is a here-document whose
@@ -1715,6 +1854,64 @@ as `"${VAR:?}"`. It reads only a shell's own `-c` string: one with no variable
 in it (`bash -c 'rm -f /x/a.png'`), or one that deletes nothing (`bash -c 'ls
 "$D"'`), is not refused. Where `rm-unguarded-variable-path` fires inside the
 same string, this refusal speaks for both.
+
+A command holding a shape the host's own command checker cannot read is a
+**block** in every mode (`host-unreadable-shape`): the host reads a command as
+bash does, and on a shape bash does not have it stops to ask a person before
+the command runs, even when every permission is waived, so an agent working
+alone waits at a question nobody answers, and a person who is there is asked
+about a command they cannot judge. The shapes are zsh's parameter flags,
+`${(flags)V}`, `${=V}`, `${^V}`, `${~V}`, `$=V`, `$^V` and `$~V`, wherever a
+shell expands them: bare, in double quotes, nested in another expansion, in a
+redirection's target, in an arithmetic expression, in the body of a
+here-document whose delimiter is unquoted (`<<EOF`, `<<-EOF`), and in a
+substitution or a `bash -c` or `zsh -c` string the line runs. An unbraced
+`$^X`, `$=X` or `$~X` is refused in double quotes and in such a body too, even
+where it was meant as text (`perl -le "print $^O"`): put that text in single
+quotes or write the `$` as `\$`. A digit after the flag (`"price: $=5"`) is
+read as text and not refused. The refusal
+names the shape and the portable form: write the logic to a script file with
+the file tool and run it with `bash <file>` or `python3 -I <file>`, or use a
+POSIX expansion on the line itself (`"${V[@]}"`, an unquoted `$V`, a `for`
+loop). The POSIX expansions the guard reads on purpose (`${V:-x}`, `${#V}`,
+`"${a[@]}"`, `$((…))`, `$(…)`) are not refused, nor is text no shell expands
+(single quotes, an escaped `$`, a quoted here-document's body), nor a script
+file the line runs, which the host never reads. The list is short on purpose:
+an in-place `sed -i`, a here-document and `python -c` are not on it, because
+there is no evidence yet that the host's checker asks about them, and
+`git commit -F - <<EOF` is an everyday command. A shape reported as making the
+host ask is one more entry on the list.
+
+A brace command substitution, `${ …; }` or `${| …; }` (a `${` followed by a
+blank, a tab, a newline or `|`, read past any backslash-newline before or after
+the `{` as bash reads it), is a **block** in every mode
+(`brace-command-substitution`), wherever a shell expands a `${`, the same
+places as the shapes above, and in a script the line runs or sources too, where
+the shapes above are not looked for, the refusal then naming the script: only
+bash 5.3, ksh93 and mksh run its body as commands,
+and every other shell refuses it as a bad substitution. The refusal is made at
+the `${` itself, whatever its body holds. It names the
+shape; write `$(…)` in its place, which runs the same commands in every shell.
+Text no shell expands (single quotes, an escaped `$`, a quoted here-document's
+body) is not refused.
+
+So that such shapes can be counted, every approval prompt for a shell command
+that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,
+is appended as one JSON line to `.abcd/.work.local/permission-prompts.jsonl` in
+the checkout: the time in UTC, the session id, the agent type when the host
+names one, the decision (`deny`, or `none` when the host's own prompt showed)
+with the reason for a refusal, and the command, through the repository's
+redactor and cut to its first 2,000 characters (`truncated: true` when cut).
+The file is created 0600, only in a local tier that is already there, and one
+line is appended per prompt in one write. The record is written before the
+hook exits, and its redaction has two seconds, so the person's prompt waits on
+it at most that long, the append and, past 1 MiB, the cut: a secret scan still running half
+a second before they end is told to stop, the record waits, within the two
+seconds, for it to finish stopping, the command is recorded by its length
+alone, and one line on stderr says so. Past 1 MiB the record is then cut back
+to its newest lines, whatever the redaction did: the cut reads at most half a
+mebibyte from the end and replaces the file whole in one rename. A record that
+cannot be written is named on stderr and changes nothing the hook answers.
 
 In a repository that opted in with `ahoy install --outbound`
 (`outbound.forge: true` in `.abcd/config.json`), the text a posting forge

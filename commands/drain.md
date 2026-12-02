@@ -155,15 +155,21 @@ writes only in the stage's working tree and run directories. A file tool, and a 
 line the guard can read, does not reach the profile's directory, and such a line starts
 no program it makes itself. The driver's commit, merge and
 reset hooks, and any filter run inside those commands, get the stage's variables, while its
-network commands, its other filters and its forge calls keep the person's environment. A lane that changes the Makefile, `scripts/` or the active
-hooks is handed back at its landing, and an issue that names one is passed over: that change
-needs a person's own session, and the drive's last lines name each one. A stage's
+network commands, its other filters and its forge calls keep the person's environment. A lane that changes the Makefile, `scripts/`, the active
+hooks, the forge's workflow folder (`.github/`) or abcd's configuration, receipts or
+approvals is handed back at its landing, and an issue that names one is passed over,
+whatever the case of the name: That change needs a person's own session, and the
+drive's last lines name each one. A lane whose
+stage left a process holding the stage's output open after its process group was killed
+is handed back at its landing too, its preflight not run, since that process may still be
+running; one that closed its output first is not seen. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and
 before the validators start, and a path another copy holds live makes the lane
-wait for that hold to end, which is neither a failed launch nor a step counted
-toward handing the lane back as stuck (`commands/implement.md`). Where
+wait for that hold to end, which is no failed launch and never counts toward the
+bound of identical refusals, but counts toward `pace.stuck_minutes`, past which
+the lane is handed back as stuck (`commands/implement.md`). Where
 `facilitator.mode` is `auto`, a lane's records commit takes a short review round of its own
 and a lane whose reviewers passed it arms its own merge, as `abcd build`'s and any drain's
 lane does. One that moves an issue's record its full round was not told of, or holds more
@@ -184,15 +190,20 @@ to it, and a `--max` that differs from it is not refused; one below zero is refu
 before the question. When a drain ends at a cap of its own, the drive says
 `began drain <n> of this drive: the last opened <k> lanes and ended at its cap`, and its
 next move begins the next drain. An outage or origin does not end a drain the drive
-works: under the bound the move waits them out inside it (dcn-2611282046227426). That drain resolves its pace, its in-work limit and its
-bundle cap again from the layers, takes the `--pace`, `--sub-agents` and `--fix-rounds`
-the start was given (never applied to a drain already in progress), keeps the pending
+works: under the bound the move waits them out inside it (dcn-2611282046227426). That drain resolves its pace and its
+bundle cap again from the layers, holds one lane in work as every drain a drive begins
+does, takes the `--pace`, `--sub-agents` and `--fix-rounds` the start was given (a
+typed start's first move also gives them to a drain in progress it finds, as a bare
+move does; after that move, and on the drive's own re-execution, they go only to the
+drains it begins), keeps the pending
 hand-backs, and takes the ended drain's skip list as that drain's state left it, so a
 `--skip` or `--unskip` made from another terminal mid-drive carries on, and the list
 clears when the drive ends. Before the new drain's state is written over the old,
-the ended one is copied to `.abcd/.work.local/run/drains/drain-<UTC time>.json`,
+the ended one, where it opened a lane, asked or took a judgement or handed an issue
+back, is copied to `.abcd/.work.local/run/drains/drain-<UTC time>.json`,
 named by the move's own clock and never by a time the state carries, the newest twenty
-kept; a folder holding more than 4096 entries takes no copy, a name stamped ahead of
+kept; a drain that did none of these is not copied, a folder holding more than 4096
+entries takes no copy, a name stamped ahead of
 the clock is the first to go, and nothing reads a copy back. No release is taken
 between two drains. The start's `drain:` line, and one line after the yes, name the
 drain it finds: one in progress with when it began and last moved, the lanes it has
@@ -209,7 +220,9 @@ record, and no agent starts for it. Each move leaves the lane, the drive's waits
 lane's reservation and record alone, and its halts and its release at the end pass it by. Where
 the drive would have ended at the cap or with nothing eligible left and such a lane is still in
 progress, the drain stays open, and the drive ends instead on an ending of its own, at exit 3,
-naming each lane it passed over with why and the command to resume with. The drain's other
+naming each lane it passed over with why and the command to resume with. Where a lane it set
+aside is among them, it waits instead and tries that lane again once an hour, until its
+bound. The drain's other
 stops, on a connection a run gave up on and on origin it cannot read, end it as before. A
 passed lane another session finishes still counts as in progress, so it keeps the drain open
 until a later drive routes it. A later drive comes to the lane again, where its own claim and
@@ -222,8 +235,9 @@ is set aside and the drive goes on with its other lanes. It is tried again once 
 in progress, then once an hour; with only such lanes left the drive waits, ending at its bound
 or after eight hours with nothing moving. Its reservation is left to lapse at its lease, with no
 waiter or `abcd implement status` renewing it, except where a live driver holds the run, whose
-renewals keep it. The end names each lane set aside with its wait and reason, and `--json`
-carries `set_aside` and `left_to_lapse`.
+renewals keep it. Where only some of its holds could be left to lapse, as can happen to one
+member of a bundle, a renewal of the run keeps every one. The end names each lane set aside
+with its wait and reason, and `--json` carries `set_aside` and `left_to_lapse`.
 
 **The drive's state, in one line.** One line says how the drive stands:
 `<state> <elapsed> · on <what> · you: <act>`. The state is `working`, `waiting`, `stalled`
@@ -478,15 +492,19 @@ The first interrupt, hang-up or termination is a stop: the agent in a call finis
 that call, the lane's uncommitted work is saved aside, its reservation is released, the
 lane stays on its branch, and the last lines name the run, the lane and
 `abcd drain --drive`, which takes the run over and resumes it, because that terminal's
-person is the one who stopped it.
+person is the one who stopped it. Where the stop cannot be applied to a run, such as one
+whose file states another version and that the drive could not claim, the drive releases
+nothing of it: the run keeps its reservation, left to lapse at its lease unless a live
+driver renews it (where only some of its holds could be left, a renewal of the run keeps
+every one), and the last lines say when it lapses.
 A second signal kills the running agent's process group and exits at once, naming
 when the reservation lapses.
 
 The person's own `abcd implement stop` ends a drive too, at its next move, and any wait
 within about a minute, a wait on a limit or an outage included. The drive then says what
 holds it. A preflight queued at the load gate or running ends at the next look too, and a probe does not
-start. A run that stop halted waits for `abcd implement resume --take <run-id>`, also
-after the stop lifts: a new drive names it, passes over it and goes on to other work. A take-over made from a plain terminal records as the run's driver the nearest process above it that is not a shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that one process for all of its panes and windows. A drive whose own nearest such process is the recorded driver takes the run from it, with a line in the run's record saying so, only when the recorded driver names no session, no process on the way up from the drive holds a session marker, every session marker could be read, and only shells run beneath that process besides the drive, the processes the drive runs under and the ones it started. Otherwise it waits. Where another process runs beneath the recorded driver, a session marker could not be read, or the process table could not be read again under the run's lock, its wait says which, naming the process or the number of files, and it looks again later. In every other case it gives the plain reason that the run is driven by that process. A drive whose output is piped to another program, or a long-lived helper under the same terminal, is such another process and keeps the drive waiting while it runs. A drive started through a program that stays as its parent, such as one that keeps the machine awake or a recorder, is not under the terminal by this rule and waits. The rule cannot tell a terminal from a host that left no marker and has no other process beneath it: an agent a host runs inside its own process is not in the process table. Nor does it see a step whose shell ended after it claimed, which the process table no longer shows beneath the terminal. A lane parked on its pull request that a signal halted waits the same way: the drive's end names that take-over and no resume command, and a new drive names it and passes over it. A stop and a drive's stop on a run whose state changed are two things: while both
+start. While that stop stands, a new drive names the run it halted and ends, saying what
+holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again, with no take-over typed. A take-over made from a plain terminal records as the run's driver the nearest process above it that is not a shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that one process for all of its panes and windows. A drive whose own nearest such process is the recorded driver takes the run from it, with a line in the run's record saying so, only when the recorded driver names no session, no process on the way up from the drive holds a session marker, every session marker could be read, and only shells run beneath that process besides the drive, the processes the drive runs under and the ones it started. Otherwise it does not take the run. Where another process runs beneath the recorded driver, a session marker could not be read, or the process table could not be read, it says which, naming the process or the number of files, with the act that frees the run; in every other case it gives the plain reason that the run is driven by that process. A lane it has in hand waits on that driver and looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let go that no drain lists, is judged by the same rule at the drive's start or as its lane comes to hand, and one it may not take is named, with the act worded for a drive's next start, and passed over; a later start judges it again. A drive whose output is piped to another program, or a long-lived helper under the same terminal, is such another process and keeps the run from the drive while it runs. A drive started through a program that stays as its parent, such as one that keeps the machine awake or a recorder, is not under the terminal by this rule and does not take the run. The rule cannot tell a terminal from a host that left no marker and has no other process beneath it: an agent a host runs inside its own process is not in the process table. Nor does it see a step whose shell ended after it claimed, which the process table no longer shows beneath the terminal. A lane parked on its pull request that a signal halted is taken over at a drive's start the same way, and the drive's end names `abcd drain --drive` for it. A stop and a drive's stop on a run whose state changed are two things: while both
 stand the run is not settled, its work is not saved aside and its reservation lapses with
 its lease unless a load-gate waiter in this copy renews it. Lifting the stop leaves the other, and removing the other leaves the stop.
 
@@ -699,7 +717,8 @@ names that branch and its commit; `origin` carries `ref`, `commit`,
 `fetched_at` (when abcd last fetched here, `null` when nothing recorded it),
 `age_minutes`, `behind` (the commits of that branch this checkout lacks) and
 `finished` (the issues open in this checkout that the branch holds resolved or
-wontfix). When this checkout names no default branch of origin, `origin` is
+wontfix). When origin's default branch as this checkout last fetched it cannot
+be read (this checkout names none, or its commit does not resolve), `origin` is
 `null`, `origin_unread` says why, and the plan is the checkout's own ledger.
 Tell the user the view's age and how far behind the checkout is, and name each
 finished issue: a drain will not take it.
@@ -974,9 +993,11 @@ what it did in `next`:
   A refusal that cannot change hands the lane back at once: its issue finished
   at the lane's base or on `origin`'s default branch, its reservation now
   another person's, or its sync's merge conflicting in a file not declared
-  generated. A wait is not a refusal and is never counted: the landing's wait
+  generated. A wait is not a refusal and is never counted: The landing's wait
   for its preflight receipt, the wait through an outage, a land fence that
-  cannot read `origin`, and a release being cut that holds merges. A lane
+  cannot read `origin`, a merge gate that cannot read what it asks at the
+  arming (asked again for thirty minutes, then the lane is left open), and a
+  release being cut that holds merges. A lane
   waiting for another copy's live hold on a path its branch changes to end
   counts toward the bound of minutes alone, and the hand-back names the path
   and the record whose hold it is.
@@ -1069,7 +1090,9 @@ what it did in `next`:
   still in an agent's call or a preflight renews it, and once none is: a run that settles releases its reservation, and
   one with work a save could not take leaves it to lapse at its lease unless a load-gate waiter in this copy renews it, so a peer can then
   take the issue, with what the lane committed on its branch and the rest in its worktree alone. A halted run waits for
-  `abcd implement resume --take <run-id>`; a mark from a person's stop that has not settled
+  a take-over, which a move does not make: `abcd implement resume --take <run-id>`, or, for an
+  issue's run, the next start of `abcd drain --drive`, which takes it over itself where it may
+  once no stop holds; a mark from a person's stop that has not settled
   goes on as any other if the stop has lifted, and one from a signal to a drive waits for that same take-over.
 - **It sweeps on its own.** In a repository abcd manages, a move that
   finished a merged lane, and a move that ends the drain, then run the
@@ -1195,7 +1218,9 @@ hand-back and moves on to the next issue unattended. No verb ends a drain
 early, so a person who interrupts a drain and carries on by
 hand sees the prompts again two hours after it last moved.
 
-A drive's moves print no such line: it starts from a plain terminal. Otherwise:
+A drive prints the line about approval prompts once, as it starts. A drive's
+moves print no such line as the off-profile warning below, since a drive starts
+from a plain terminal. Otherwise:
 
 **A session whose setting reads as off a profile is warned while the away mode
 holds.** While `abcd mode autonomous` holds, or its record cannot be read, every
@@ -1228,9 +1253,11 @@ drain ends; a drain left with only held-back issues ends, clearing it.
 ### The hand-back, by kind
 
 A `yes` from the host judgement is routed by its kind as the table below routes
-a lane's, before any lane opens. A lane that meets a decision writes `"handback": {"kind", "reason", "home"}` in
+a lane's, before any lane opens. A lane without members that meets a decision writes `"handback": {"kind", "reason", "home"}` in
 its receipt in place of `resolves`; the loop discards the lane's worktree and
-branch and ends it. The drain routes it:
+branch and ends it. A lane with members is refused a `handback`: it hands each
+issue back alone in `handbacks`, and the loop ends it so only when every issue
+it still holds is handed back. The drain routes each hand-back:
 
 | `kind` | `route` | Written |
 | --- | --- | --- |

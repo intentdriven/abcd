@@ -181,7 +181,7 @@ func Repoint(repoRoot string, moves []Move) ([]Rewrite, error) {
 			}
 			was = rel
 		}
-		updated, rw := rewriteFile(root, rel, was, string(data), movedTo)
+		updated, rw := rewriteFile(statIn(root), rel, was, string(data), movedTo)
 		if len(rw) == 0 {
 			continue
 		}
@@ -316,7 +316,7 @@ func containsAny(data []byte, needles []string) bool {
 // was is where it was before the moves (the same path unless it moved itself):
 // a link is resolved against the folder it was written from, mapped through the
 // moves, and re-relativised against the folder the file is in now.
-func rewriteFile(root *os.Root, rel, was, content string, movedTo map[string]string) (string, []Rewrite) {
+func rewriteFile(exists func(string) bool, rel, was, content string, movedTo map[string]string) (string, []Rewrite) {
 	lines := strings.Split(content, "\n")
 	var out []Rewrite
 	for i, line := range lines {
@@ -339,7 +339,7 @@ func rewriteFile(root *os.Root, rel, was, content string, movedTo map[string]str
 				continue // overlapping spans: the earlier match owns these bytes
 			}
 			raw := line[sp[0]:sp[1]]
-			repl, from, to, ok := repointDest(root, rel, was, raw, movedTo)
+			repl, from, to, ok := repointDest(exists, rel, was, raw, movedTo)
 			if !ok {
 				continue
 			}
@@ -360,7 +360,7 @@ func rewriteFile(root *os.Root, rel, was, content string, movedTo map[string]str
 // repointDest returns the rewritten destination text for one link, the
 // destination before and after (anchor included, whitespace and title not),
 // and whether anything changed.
-func repointDest(root *os.Root, rel, was, raw string, movedTo map[string]string) (string, string, string, bool) {
+func repointDest(exists func(string) bool, rel, was, raw string, movedTo map[string]string) (string, string, string, bool) {
 	trimmed := strings.TrimLeft(raw, " \t")
 	lead := raw[:len(raw)-len(trimmed)]
 	dest, tail := trimmed, ""
@@ -389,7 +389,7 @@ func repointDest(root *os.Root, rel, was, raw string, movedTo map[string]string)
 		}
 		// Only the linking file moved. A link that resolved to nothing from
 		// where it was written is left exactly as it is.
-		if _, err := root.Stat(resolved); err != nil {
+		if !exists(resolved) {
 			return "", "", "", false
 		}
 		target = resolved
@@ -406,4 +406,135 @@ func repointDest(root *os.Root, rel, was, raw string, movedTo map[string]string)
 		return "", "", "", false
 	}
 	return lead + np + suffix + tail, p + suffix, np + suffix, true
+}
+
+// statIn is the existence probe Repoint resolves a link against: what stands
+// in root now.
+func statIn(root *os.Root) func(string) bool {
+	return func(p string) bool {
+		_, err := root.Stat(p)
+		return err == nil
+	}
+}
+
+// Preview is Repoint's dry run, called BEFORE the moves (iss-2611281623098395):
+// it returns the rewrites Repoint would make once the moves are made, and the
+// bytes each file it would rewrite would then hold, keyed by the file's path
+// after the moves, and writes nothing.
+//
+// A move whose source stands and whose destination does not is one about to
+// be made, and is read as Repoint will read it once made: its record is at To,
+// holding the bytes it holds now, or content[To] where the caller is about to
+// write other bytes there (a record stamped as it moves). A move already made
+// is read as Repoint reads it. Any other move is ignored, as Repoint ignores
+// it. Links resolve against the tree as it will stand: a pending move's source
+// gone and its destination present.
+func Preview(repoRoot string, moves []Move, content map[string]string) ([]Rewrite, map[string]string, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return nil, nil, fmt.Errorf("relink: opening the repository root: %w", err)
+	}
+	defer root.Close()
+
+	movedTo := map[string]string{}
+	oldPath := map[string]string{}
+	pending := map[string]string{}
+	for _, m := range moves {
+		from, to := filepath.ToSlash(m.From), filepath.ToSlash(m.To)
+		if !fsutil.ValidRelPath(from) || !fsutil.ValidRelPath(to) {
+			return nil, nil, fmt.Errorf("relink: move %q -> %q must name clean repo-relative paths", m.From, m.To)
+		}
+		if from == to {
+			continue
+		}
+		sfi, srcErr := root.Lstat(from)
+		dfi, dstErr := root.Lstat(to)
+		switch {
+		case srcErr != nil && dstErr == nil && dfi.Mode().IsRegular():
+		case srcErr == nil && sfi.Mode().IsRegular() && dstErr != nil:
+			pending[from] = to
+		default:
+			continue
+		}
+		movedTo[from] = to
+		if m.MovedNow {
+			oldPath[to] = from
+		}
+	}
+	if len(movedTo) == 0 {
+		return nil, map[string]string{}, nil
+	}
+	exists := func(p string) bool {
+		for from, to := range pending {
+			if p == from {
+				return false
+			}
+			if p == to {
+				return true
+			}
+		}
+		_, err := root.Stat(p)
+		return err == nil
+	}
+	var needles []string
+	for from := range movedTo {
+		needles = append(needles, path.Base(from))
+	}
+
+	files, err := markdownFiles(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	// A file the caller is about to create stands in the tree the repoint
+	// walks, so it is walked too.
+	walked := map[string]bool{}
+	for _, at := range files {
+		walked[at] = true
+		if to, ok := pending[at]; ok {
+			walked[to] = true
+		}
+	}
+	for rel := range content {
+		if !walked[rel] && walkReaches(rel) {
+			files = append(files, rel)
+		}
+	}
+	var out []Rewrite
+	written := map[string]string{}
+	for _, at := range files {
+		rel := at
+		if to, ok := pending[at]; ok {
+			rel = to
+		}
+		var data []byte
+		if c, ok := content[rel]; ok {
+			if len(c) > maxFileBytes {
+				continue
+			}
+			data = []byte(c)
+		} else {
+			data, err = fsutil.ReadGuardedInRoot(root, at, maxFileBytes)
+			if errors.Is(err, fsutil.ErrNotRegular) || errors.Is(err, fsutil.ErrTooBig) {
+				continue
+			}
+			if err != nil {
+				return out, written, fmt.Errorf("relink: reading %s: %w", at, err)
+			}
+		}
+		was, moved := oldPath[rel]
+		if !moved {
+			if !containsAny(data, needles) {
+				continue
+			}
+			was = rel
+		}
+		updated, rw := rewriteFile(exists, rel, was, string(data), movedTo)
+		if len(rw) == 0 {
+			continue
+		}
+		written[rel] = updated
+		out = append(out, rw...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].File < out[j].File })
+	return out, written, nil
 }
