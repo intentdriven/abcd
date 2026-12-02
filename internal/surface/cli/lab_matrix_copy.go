@@ -81,13 +81,22 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			"copy names its document with --answer <file>, and a check copy its answer with\n" +
 			"--answer and --form (doc-fidelity or consistency). The copy is checked for\n" +
 			"compliance under one overall deadline, a check copy's findings are recorded\n" +
-			"before its clone is deleted, and the trial is written through the secret screen.\n\n" +
+			"before its clone is deleted, and the trial is written through the secret screen.\n" +
+			"The hand-back that ends a code task's pilot sizes its repeats: each builder cell\n" +
+			"is handed off the copies the power estimate asks of it to detect the declared\n" +
+			"repeats.min_difference, never past repeats.max, and a metered cell only those\n" +
+			"the spending cap's remainder covers at its cost_per_copy; each is shown, and the\n" +
+			"sizing is recorded once. A task with no min_difference stays at the pilot.\n\n" +
 			"Refused, exit 2, with nothing written: a key that is not one, a copy the run did\n" +
 			"not hand off to the host, one already handed back, a receipt, score or answer\n" +
 			"that does not validate, and a trial the secret screen refuses. A check copy's\n" +
 			"clone is deleted only once its trial is written. A refusal raised once a check\n" +
 			"copy's findings are recorded, or a writing copy's document is kept, says so\n" +
-			"instead. A halted lab exits 1.",
+			"instead, as does a sizing that fails once the trial is written, which `abcd lab\n" +
+			"matrix launch` asks again. Last, the hand-back bundles and deletes the clone of\n" +
+			"every scored copy of the run nothing reads again, as `abcd lab matrix launch`\n" +
+			"does; a bundling that fails exits 2 and says what was written. A halted lab\n" +
+			"exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix copy"
@@ -134,13 +143,33 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return verbFailure(verb, err)
 			}
-			return render(cmd.OutOrStdout(), *asJSON, t, func(w io.Writer) {
+			out := labMatrixCopied{TrialRecord: t}
+			if t.Kind == matrix.KindCode {
+				sized, err := matrix.SizeRepeats(root, home, args[0], args[1])
+				for _, s := range sized {
+					if s.Task == key.Task {
+						out.Sized = append(out.Sized, redactSizing(s))
+					}
+				}
+				if err != nil {
+					// The copies it did hand off are shown, since no later
+					// sizing lists them again.
+					renderSizing(cmd.ErrOrStderr(), out.Sized)
+					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
+				}
+			}
+			if out.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+				return bundleFailure(verb, "copy "+key.String()+"'s trial is written", err)
+			}
+			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 				fmt.Fprintf(w, "%s %s: %s\n  %s\n", verb, termsafe.Sanitize(key.String()), t.Status, termsafe.Sanitize(t.Reason))
 				if t.Compliance != nil {
 					for _, c := range t.Compliance.Checks {
 						fmt.Fprintf(w, "  %-14s %-10s %s\n", c.Rule, c.State, termsafe.Sanitize(c.Detail))
 					}
 				}
+				renderSizing(w, out.Sized)
+				renderBundled(w, out.Bundled)
 			})
 		},
 	}
@@ -149,6 +178,83 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&answer, "answer", "", "a writing copy's document, or a check copy's answer")
 	cmd.Flags().StringVar(&form, "form", "", "a check copy's answer form: doc-fidelity or consistency")
 	return cmd
+}
+
+// labMatrixCopied is a copy handed back as the verb shows it: its trial, and,
+// for a code copy, its task's repeats past the pilot, sized once the pilot is
+// done (matrix.SizeRepeats).
+type labMatrixCopied struct {
+	matrix.TrialRecord
+	Sized   []matrix.TaskSizing  `json:"sized,omitempty"`
+	Bundled []matrix.BundledCopy `json:"bundled,omitempty"`
+}
+
+// bundleScored bundles and deletes the clone of every scored copy of the run
+// nothing reads again (matrix.BundleScored), each shown with its bundle's
+// path spelled from the home directory.
+func bundleScored(root, home, lab, run string) ([]matrix.BundledCopy, error) {
+	out, err := matrix.BundleScored(root, home, lab, run)
+	for i := range out {
+		out[i].Bundle, out[i].Reason = fsutil.RedactHome(out[i].Bundle), fsutil.RedactHome(out[i].Reason)
+	}
+	return out, err
+}
+
+// bundleFailure is a bundling sweep that failed once what came before it was
+// written: exit 2, saying what was written and where the sweep is asked again,
+// the message masked and with no home path.
+func bundleFailure(verb, written string, err error) error {
+	return &exitError{Code: 2, Msg: verb + ": " + written + ", and the scored copies' clones are not bundled: " +
+		termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; abcd lab matrix launch bundles them again"}
+}
+
+// renderBundled prints each scored copy's clone as the sweep left it, every
+// field read back from the lab's state escaped.
+func renderBundled(w io.Writer, bundled []matrix.BundledCopy) {
+	for _, b := range bundled {
+		fmt.Fprintf(w, "  clone of %-28s %-8s %s\n", termsafe.Sanitize(b.Key.String()), b.State, termsafe.SanitizeLine(b.Reason))
+	}
+}
+
+// redactSizing is s as a verb shows it: each copy it handed off with its
+// clone, brief and reason spelled from the home directory, and no gate
+// snapshot.
+func redactSizing(s matrix.TaskSizing) matrix.TaskSizing {
+	for i, h := range s.Handed {
+		h.Clone, h.Brief, h.Reason, h.Gates = fsutil.RedactHome(h.Clone), fsutil.RedactHome(h.Brief), fsutil.RedactHome(h.Reason), nil
+		s.Handed[i] = h
+	}
+	return s
+}
+
+// sizingFailure is a sizing that failed once what came before it was written:
+// exit 2, saying what was written and where the sizing is asked again, the
+// message masked and with no home path.
+func sizingFailure(verb, written string, err error) error {
+	return &exitError{Code: 2, Msg: verb + ": " + written + ", and the repeats past the pilot are not sized: " +
+		termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; abcd lab matrix launch sizes the run again"}
+}
+
+// renderSizing prints each code task's repeats past the pilot, every field
+// read back from the lab's state escaped.
+func renderSizing(w io.Writer, sized []matrix.TaskSizing) {
+	for _, s := range sized {
+		fmt.Fprintf(w, "  repeats of %s: %s; %s\n", termsafe.Sanitize(s.Task), s.State, termsafe.SanitizeLine(s.Note))
+		for _, c := range s.Cells {
+			held := ""
+			if c.HeldBy != "" {
+				held = ", held by " + termsafe.Sanitize(c.HeldBy)
+			}
+			fmt.Fprintf(w, "    %-14s %d of %d passed in the pilot; %d needed, sized to %d%s\n", termsafe.Sanitize(c.Cell), c.Passed, c.Counted,
+				c.Needed, c.Repeats, held)
+		}
+		if len(s.Handed) > 0 {
+			fmt.Fprintf(w, "    %d more copies handed off\n", len(s.Handed))
+			for _, h := range s.Handed {
+				fmt.Fprintf(w, "    %-28s %-16s %s\n", termsafe.Sanitize(h.Key.String()), termsafe.Sanitize(string(h.State)), termsafe.Sanitize(h.Clone))
+			}
+		}
+	}
 }
 
 // renderHandOff prints copy key's hand-off, every field read back from the
@@ -168,6 +274,9 @@ func renderReviewRequests(w io.Writer, verb string, out labMatrixReview) {
 	fmt.Fprintf(w, "%s %s: %d request(s)\n", verb, termsafe.Sanitize(out.Task), len(out.Requests))
 	for _, r := range out.Requests {
 		fmt.Fprintf(w, "  %-14s %s %s (%d bytes)\n", termsafe.Sanitize(r.Reviewer), termsafe.Sanitize(r.Label), termsafe.Sanitize(string(r.State)), len(r.Request))
+		if r.Reason != "" {
+			fmt.Fprintf(w, "    %s\n", termsafe.SanitizeLine(r.Reason))
+		}
 	}
 }
 
@@ -184,6 +293,7 @@ type labMatrixReview struct {
 	Task     string                 `json:"task"`
 	Requests []matrix.ReviewHandOff `json:"requests"`
 	Recorded int                    `json:"recorded,omitempty"`
+	Bundled  []matrix.BundledCopy   `json:"bundled,omitempty"`
 }
 
 // newLabMatrixReviewCommand builds `lab matrix review`: a code task's blinded
@@ -199,15 +309,24 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			"with no trailer, author, branch or run metadata, and the run keeps each copy's\n" +
 			"known truth apart from it. A host reviewer cell's request is the host's to\n" +
 			"hand to a fresh sub-agent, which answers with the one JSON object the request\n" +
-			"asks for; a runner reviewer cell's waits for a launcher. Asked again, the verb\n" +
-			"shows the requests it drew.\n\n" +
+			"asks for; a runner reviewer cell's is answered by its own runner when `abcd lab\n" +
+			"matrix launch` is next run, and nothing stands in for it. Where abcd placed the\n" +
+			"task's hidden tests, each passing copy is also seeded: one file of its change is\n" +
+			"cut back in a fresh export, and where abcd's run of the hidden tests then fails\n" +
+			"it, that tree goes to the reviewers too, under a label of its own and the source\n" +
+			"copy's key, so the reviewers' recall on a seeded defect is measured. The draw\n" +
+			"is the last read of a copy's clone, so the scored copies' clones are then\n" +
+			"bundled and deleted. Asked again, the verb shows the requests it drew, with each\n" +
+			"runner reviewer's answer as its launch recorded it.\n\n" +
 			"--answers <dir> records the answers, each at <dir>/<reviewer-cell>/<label>.json,\n" +
 			"read as untrusted input and scored before anything is recorded.\n\n" +
 			"Refused, exit 2, with nothing written: a task that is not one of the run's code\n" +
-			"tasks, a task no copy of which its hidden tests judged, an answer that does not\n" +
-			"validate or names a label never asked about, an answer for a runner reviewer\n" +
-			"cell, reviews already recorded, a task with a copy handed to the host and not\n" +
-			"handed back, and a request the secret screen refuses. A halted lab exits 1.",
+			"tasks, a run that pins no reviewer cell, a task no copy of which its hidden\n" +
+			"tests judged, an answer that does not validate or names a label never asked\n" +
+			"about, an answer for a runner reviewer cell, reviews already recorded, a task\n" +
+			"with a copy handed to the host and not handed back, and a request the secret\n" +
+			"screen refuses. A bundling that fails once the review is drawn exits 2 and says\n" +
+			"so; `abcd lab matrix launch` bundles again. A halted lab exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix review"
@@ -223,6 +342,10 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			if answers == "" {
 				if out.Requests, err = matrix.ReviewRequests(root, home, args[0], args[1], args[2]); err != nil {
 					return verbFailure(verb, err)
+				}
+				// The draw read each copy's clone for the last time.
+				if out.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+					return bundleFailure(verb, "the review of "+args[2]+" is drawn", err)
 				}
 			} else {
 				given, err := readReviewAnswers(verb, answers)
@@ -242,6 +365,7 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 					return
 				}
 				renderReviewRequests(w, verb, out)
+				renderBundled(w, out.Bundled)
 			})
 		},
 	}
@@ -331,9 +455,10 @@ func newLabMatrixJudgeCommand(asJSON *bool) *cobra.Command {
 			"cell's verdict on each finding, given exactly when the declaration names a\n" +
 			"proposer; --labels <file> is the people's labels on the matcher's sample, and\n" +
 			"its agreement is reported on ten labelled pairs or more, otherwise not\n" +
-			"estimable. A matcher or proposer on a runner route waits for a launcher, and\n" +
-			"the host never answers for it. Nothing of a check is filed or written where\n" +
-			"the release gates read.\n\n" +
+			"estimable. A matcher or proposer on a runner route is answered by its own runner\n" +
+			"when `abcd lab matrix launch` is next run, which moves the judging on as a host\n" +
+			"answer does; the host never answers for it, and one that fails stays failed and\n" +
+			"says why. Nothing of a check is filed or written where the release gates read.\n\n" +
 			"Refused, exit 2, with no record written: a task that is not one of the run's\n" +
 			"writing or check tasks, no made copy, a missing example, too few judges, a\n" +
 			"judging already drawn, a task with a copy handed to the host and not handed\n" +
@@ -525,7 +650,7 @@ func judgeCellLine(c *matrix.JudgeCell) string {
 	}
 	s := termsafe.Sanitize(c.Cell) + " (" + termsafe.Sanitize(string(c.Source)) + ")"
 	if c.AwaitingRunner {
-		s += ", a runner cell: its answer waits for a launcher this build does not have"
+		s += ", a runner cell: abcd lab matrix launch asks its own runner for its answer"
 	}
 	return s
 }

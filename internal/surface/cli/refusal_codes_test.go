@@ -274,6 +274,9 @@ func TestEveryNextCommandAndRaiserIsACommandTheTreeHas(t *testing.T) {
 		if e.Next != refusal.NoNext {
 			words := nextCommandWords(e.Next)
 			switch {
+			case len(words) == 0 && strings.HasPrefix(e.Next, "abcd "+refusal.CommandSlot+" "):
+				// The refused command itself, filled from its own path
+				// (dry-run/required: the same call, with --dry-run).
 			case len(words) == 0:
 				t.Errorf("%s: the next command %q names no command", e.Code, e.Next)
 			case words[0] == "explain" && len(words) > 1:

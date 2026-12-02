@@ -1589,15 +1589,24 @@ async function readAppFile(headers, signal) {
 
 // appIn reads the client id a contents answer for the app file names, or ""
 // for a file that does not parse, names none the relay would pass on, or
-// carries a client_secret: the relay refuses such a file, and the page
+// holds a secret: abcd refuses such a file when it reads it, and the page
 // refuses every listed relay for it.
 function appIn(body) {
   try {
     if (!body || body.type !== "file" || body.encoding !== "base64" || typeof body.content !== "string" || body.content.length > 65536) return "";
     const app = JSON.parse(decodeBlob(body.content));
-    if (!app || typeof app !== "object" || Array.isArray(app) || Object.prototype.hasOwnProperty.call(app, "client_secret")) return "";
+    if (!app || typeof app !== "object" || Array.isArray(app) || appHoldsSecret(app)) return "";
     return typeof app.client_id === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(app.client_id) ? app.client_id : "";
   } catch { return ""; }
+}
+
+// appHoldsSecret reports whether a parsed app file holds a member, at any
+// depth, whose name says it carries a secret, or a private key anywhere: the
+// same two rules abcd's own reader of the file keeps.
+function appHoldsSecret(v) {
+  if (typeof v === "string") return v.includes("PRIVATE KEY-----");
+  if (!v || typeof v !== "object") return false;
+  return Object.keys(v).some((k) => (!Array.isArray(v) && /secret|pem|private|key|token|passw|credential/i.test(k)) || appHoldsSecret(v[k]));
 }
 
 // relaysIn reads the relays a contents answer names: each exactly an origin,
@@ -3048,7 +3057,7 @@ function toggleSide(side) {
     else { layout.pright = !layout.pright; if (layout.pright) layout.pleft = false; }
   } else if (t === "phone") {
     if (side === "left") layout.pdocs = !layout.pdocs;
-    else layout.sheet = layout.sheet ? "" : defaultSheet();
+    else { openSheet(layout.sheet ? "" : defaultSheet()); return; }
   } else if (t === "slide" && side === "right") {
     layout.slide = !layout.slide;
   } else {
@@ -3056,9 +3065,34 @@ function toggleSide(side) {
   }
   applyLayout();
 }
+// openSheet opens a guided phone's sheet, or closes it with "". Like the
+// dialogs, an opening sheet takes focus, on its Done, and gives it back to
+// the tab or toggle that opened it when it closes from inside (its Done, or
+// Escape); one closed from outside, by a tab or its toggle, leaves focus on
+// that control.
 function openSheet(name) {
+  const was = layout.sheet;
+  const had = document.activeElement;
+  const inSheet = !!had && ui.sheets.some((b) => b.contains(had));
+  if (name && !inSheet) noteOpener("sheet");
   layout.sheet = name;
   applyLayout();
+  if (name && name !== was && ui.app.dataset.sheet) {
+    const box = ui.sheets.find((b) => b.classList.contains("is-open"));
+    focusOn(box && sheetClose(box));
+  } else if (!name && was) {
+    if (!had || had === document.body || inSheet) returnFocus("sheet");
+    else openers.sheet = null;
+  }
+}
+// sheetClose is a sheet's Done, the first control in it.
+function sheetClose(node) {
+  for (const c of node.children) {
+    if (c.classList.contains("sheet-close")) return c;
+    const d = sheetClose(c);
+    if (d) return d;
+  }
+  return null;
 }
 
 // sideShown says whether a sidebar shows, at this width and in this design.
@@ -3091,7 +3125,7 @@ function closeInvite() {
 // that opened it when it closes; a focused control a change of layout hides
 // hands focus to the one that does its job now, so the keyboard is never
 // left on something nobody can see.
-const openers = { send: null, invite: null, trust: null };
+const openers = { send: null, invite: null, trust: null, sheet: null };
 function noteOpener(name) {
   const a = document.activeElement;
   openers[name] = a && a !== document.body ? a : null;
@@ -3814,6 +3848,37 @@ function badge(p) {
   return el("span", { class: p.role === "member" ? "badge member" : "badge guest", text: p.role === "member" ? WORDS.badgeMember : WORDS.badgeGuest });
 }
 
+// buildInviteBody builds the invite card's body for the session's code,
+// with the review mode select set to modeNow.
+function buildInviteBody(modeNow) {
+  const url = inviteURL();
+  let img = null;
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    img = el("img", { class: "qr", src: qr.createDataURL(6, 2), alt: WORDS.inviteHint });
+  } catch { img = null; }
+  const mode = el("select", { id: "mode-live", onchange: (e) => { doc.transact(() => meta.set("mode", e.target.value)); } },
+    el("option", { value: "pr", text: WORDS.modePR }), el("option", { value: "issues", text: WORDS.modeIssues }));
+  mode.value = modeNow;
+  ui.inviteMode = mode;
+  ui.inviteBody.append(
+    el("div", { class: "invite" },
+      el("div", { class: "qr-wrap" }, img, el("span", { class: "qr-cap s-only", text: WORDS.scanHint })),
+      el("div", { class: "stack" },
+        el("span", { class: "hint", text: WORDS.joinCode }),
+        el("div", { class: "code joincode", "aria-label": WORDS.codeLabel + ": " + [...session.code].join(" ") },
+          ...[...session.code].map((c) => el("span", { "aria-hidden": "true", text: c }))),
+        el("p", { class: "code-hint", text: WORDS.inviteHint }),
+        ui.copyLink = el("button", { type: "button", class: "btn small primary", onclick: () => copyLink(url) }, icon("copy"), WORDS.copyLink))),
+    el("div", { class: "targets" },
+      el("button", { type: "button", class: "btn small", onclick: () => copyText(session.code, WORDS.codeCopied) }, icon("copy"), WORDS.copyCode),
+      el("button", { type: "button", class: "btn small", onclick: () => sendJSON({ type: "rotate" }) }, icon("refresh"), WORDS.newCode),
+      el("button", { type: "button", class: "btn small danger", onclick: () => { if (confirm(WORDS.endConfirm)) sendJSON({ type: "close" }); } }, icon("x"), WORDS.endSession)),
+    el("div", { class: "field-group" }, el("label", { for: "mode-live", text: WORDS.modeLabel }), mode));
+}
+
 function renderSide() {
   if (!ui.app) return;
   clear(ui.notesList);
@@ -3824,33 +3889,28 @@ function renderSide() {
   ui.inviteBox.hidden = !hosting;
   ui.inviteToggle.hidden = !hosting;
   if (!hosting) layout.invite = false;
-  clear(ui.inviteBody);
-  if (hosting) {
-    const url = inviteURL();
-    let img = null;
-    try {
-      const qr = qrcode(0, "M");
-      qr.addData(url);
-      qr.make();
-      img = el("img", { class: "qr", src: qr.createDataURL(6, 2), alt: WORDS.inviteHint });
-    } catch { img = null; }
-    const mode = el("select", { id: "mode-live", onchange: (e) => { doc.transact(() => meta.set("mode", e.target.value)); } },
-      el("option", { value: "pr", text: WORDS.modePR }), el("option", { value: "issues", text: WORDS.modeIssues }));
-    mode.value = effectiveMeta().mode === "issues" ? "issues" : "pr";
-    ui.inviteBody.append(
-      el("div", { class: "invite" },
-        el("div", { class: "qr-wrap" }, img, el("span", { class: "qr-cap s-only", text: WORDS.scanHint })),
-        el("div", { class: "stack" },
-          el("span", { class: "hint", text: WORDS.joinCode }),
-          el("div", { class: "code joincode", "aria-label": WORDS.codeLabel + ": " + [...session.code].join(" ") },
-            ...[...session.code].map((c) => el("span", { "aria-hidden": "true", text: c }))),
-          el("p", { class: "code-hint", text: WORDS.inviteHint }),
-          ui.copyLink = el("button", { type: "button", class: "btn small primary", onclick: () => copyLink(url) }, icon("copy"), WORDS.copyLink))),
-      el("div", { class: "targets" },
-        el("button", { type: "button", class: "btn small", onclick: () => copyText(session.code, WORDS.codeCopied) }, icon("copy"), WORDS.copyCode),
-        el("button", { type: "button", class: "btn small", onclick: () => sendJSON({ type: "rotate" }) }, icon("refresh"), WORDS.newCode),
-        el("button", { type: "button", class: "btn small danger", onclick: () => { if (confirm(WORDS.endConfirm)) sendJSON({ type: "close" }); } }, icon("x"), WORDS.endSession)),
-      el("div", { class: "field-group" }, el("label", { for: "mode-live", text: WORDS.modeLabel }), mode));
+  // The invite card is built again only when what it shows has changed, so
+  // a roster or suggestion change leaves a focused control in place; when
+  // it is rebuilt, the focus goes to the control at the same place.
+  const inviteShows = hosting ? JSON.stringify([inviteURL(), session.code]) : "";
+  const modeNow = effectiveMeta().mode === "issues" ? "issues" : "pr";
+  if (inviteShows !== "" && inviteShows === ui.inviteBody.inviteShows) {
+    if (ui.inviteMode.value !== modeNow) ui.inviteMode.value = modeNow;
+  } else {
+    const controls = () => {
+      const found = [];
+      const walk = (n) => { for (const c of n.children) { if (c.tagName === "BUTTON" || c.tagName === "SELECT") found.push(c); walk(c); } };
+      walk(ui.inviteBody);
+      return found;
+    };
+    const focusAt = ui.inviteBody.contains(document.activeElement) ? controls().indexOf(document.activeElement) : -1;
+    ui.inviteBody.inviteShows = inviteShows;
+    clear(ui.inviteBody);
+    if (hosting) buildInviteBody(modeNow);
+    if (focusAt >= 0) {
+      const now = controls();
+      if (now.length > 0) now[Math.min(focusAt, now.length - 1)].focus();
+    }
   }
 
   // Who is here: a list in each design, and the tiles of the shared team bar.

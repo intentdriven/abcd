@@ -613,16 +613,49 @@ func collidingKeys(raw json.RawMessage, read []string) *questionKeyCollision {
 // decode would read as one of them: the hook then denies the question, after
 // the away check, as it denies a collision inside a question.
 func toolInputKeysCollide(payload []byte) error {
+	if c := toolInputCollision(payload, []string{"questions"}); c != nil {
+		return c
+	}
+	return nil
+}
+
+// toolInputCollision is collidingKeys applied to a hook payload's
+// tool_input, read naming the keys of it the hook reads; nil when the
+// payload is not readable, which the payload decode then decides. The
+// question tool's check and the shell's both ask it.
+func toolInputCollision(payload []byte, read []string) *questionKeyCollision {
 	var p struct {
 		ToolInput json.RawMessage `json:"tool_input"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
 		return nil
 	}
-	if c := collidingKeys(p.ToolInput, []string{"questions"}); c != nil {
-		return c
+	return collidingKeys(p.ToolInput, read)
+}
+
+// shellReadKeys are the keys of the shell tool's input the guard reads, as
+// guardHookInput spells them.
+var shellReadKeys = []string{"command", "workdir"}
+
+// shellInputUnreadableRefusal is the hook's deny for a shell call whose
+// payload does not decode: a field it reads holds a value of the wrong type,
+// or the input is not an object. It quotes no decoder text, which can carry a
+// Go type.
+const shellInputUnreadableRefusal = "Blocked by the abcd guard (tool_input): the shell call's payload does not decode, " +
+	"since a field the guard reads holds a value of the wrong type or the input is not an object, so the guard cannot " +
+	"read the command it would judge. Send the call again with the command as a string and each key named once."
+
+// shellKeyRefusal is the hook's deny for a shell call whose input names a
+// key more than once, or a key the guard reads under another case. It names
+// the key and how to send the call again.
+func shellKeyRefusal(c *questionKeyCollision) string {
+	r := quoteKey(c.read)
+	what := "the shell tool's input names the key " + r + " more than once"
+	if c.key != c.read {
+		what += ", or under another case: " + quoteKey(c.key) + " differs from it only in case"
 	}
-	return nil
+	return "Blocked by the abcd guard (tool_input): " + what + ". Send the call again naming " + r +
+		" once, spelled so."
 }
 
 // questionKeysCollide applies collidingKeys to every question of raw and to

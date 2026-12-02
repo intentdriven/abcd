@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // TriageRequest records one verdict on one advisory the store holds. Target
@@ -114,6 +116,40 @@ func triageFields(req TriageRequest) (reason string, err error) {
 // Every refusal writes nothing: the request is judged before the store is
 // opened, and the store's facts before anything in it changes.
 func Triage(req TriageRequest) (TriageResult, error) {
+	return triage(req, nil)
+}
+
+// PlanTriage is Triage's dry run, `abcd embargo triage --dry-run`
+// (iss-2611281623098395): every check Triage makes, on the same store and in
+// the same order, so it refuses exactly as Triage would, and the plan of what
+// Triage would write — the private record's move to wontfix/ with each file
+// its links repoint, the closing draft written or removed, and the saved
+// state — with nothing written. Each path is absolute, shown home-relative
+// where it can be, since the store is no checkout. The verdict stays the
+// person's: the plan only shows what recording it would do.
+func PlanTriage(req TriageRequest) (TriageResult, dryrun.Plan, error) {
+	var p dryrun.Plan
+	res, err := triage(req, &p)
+	if err != nil {
+		return TriageResult{}, dryrun.Plan{}, err
+	}
+	return res, p, nil
+}
+
+// storeWrite is w, planned relative to the store's root, as the absolute path
+// it names, home-relative where it can be.
+func storeWrite(root string, w dryrun.Write) dryrun.Write {
+	abs := func(rel string) string {
+		if rel == "" {
+			return ""
+		}
+		return fsutil.RedactHome(filepath.Join(root, filepath.FromSlash(rel)))
+	}
+	w.Path, w.From = abs(w.Path), abs(w.From)
+	return w
+}
+
+func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	reason, err := triageFields(req)
 	if err != nil {
 		return TriageResult{}, err
@@ -160,7 +196,19 @@ func Triage(req TriageRequest) (TriageResult, error) {
 			VerdictNotAVulnerability: "not a vulnerability: " + reason,
 			VerdictPublicTrack:       publicTrackPrefix + reason,
 		}[req.Verdict]
-		moved, err := capture.Wontfix(capture.WontfixRequest{RepoRoot: s.Root, ID: a.IssueID, Reason: note})
+		wf := capture.WontfixRequest{RepoRoot: s.Root, ID: a.IssueID, Reason: note}
+		if p != nil {
+			_, wp, err := capture.PlanWontfix(wf)
+			if err != nil {
+				return TriageResult{}, refuse("the private record could not be moved to wontfix/ in the store: "+err.Error(),
+					"settle what it reports, then run it again")
+			}
+			for _, w := range wp.Writes {
+				p.Writes = append(p.Writes, storeWrite(s.Root, w))
+			}
+			return plannedTriage(s, a, req, p, reason, draft, hadDraft, string(capture.StateWontfix), now, by), nil
+		}
+		moved, err := capture.Wontfix(wf)
 		if err != nil {
 			return TriageResult{}, refuse("the private record could not be moved to wontfix/ in the store: "+err.Error(),
 				"settle what it reports, then run it again")
@@ -172,6 +220,9 @@ func Triage(req TriageRequest) (TriageResult, error) {
 				"run `chmod -R go-rwx` on the store, then run triage again")
 		}
 		status = string(capture.StateWontfix)
+	}
+	if p != nil {
+		return plannedTriage(s, a, req, p, reason, draft, hadDraft, status, now, by), nil
 	}
 	if draft != "" {
 		if err := s.writeDraft(a.GHSAID, draft); err != nil {
@@ -230,6 +281,38 @@ func Triage(req TriageRequest) (TriageResult, error) {
 		res.CaptureCommand = publicCaptureCommand(a.Severity)
 	}
 	return res, nil
+}
+
+// plannedTriage adds to p what Triage writes after the record's move — the
+// closing draft written, or a stale one removed, and the state saved with the
+// verdict — and returns the result Triage would return, the record standing
+// in status.
+func plannedTriage(s Store, a Advisory, req TriageRequest, p *dryrun.Plan, reason, draft string, hadDraft bool, status string, now time.Time, by string) TriageResult {
+	draftAt := fsutil.RedactHome(s.draftPath(a.GHSAID))
+	switch {
+	case draft != "":
+		action := dryrun.Create
+		if hadDraft {
+			action = dryrun.Replace
+		}
+		p.Writes = append(p.Writes, dryrun.Write{Path: draftAt, Action: action, Bytes: len(draft), Content: []byte(draft)})
+	case hadDraft:
+		p.Writes = append(p.Writes, dryrun.Write{Path: draftAt, Action: dryrun.Delete})
+	}
+	p.Writes = append(p.Writes, dryrun.Write{Path: fsutil.RedactHome(filepath.Join(s.Root, filepath.FromSlash(StateRel))),
+		Action: dryrun.Replace, Pending: "the verdict, with who decided it and the clock's time at the write"})
+	if req.Verdict == VerdictPublicTrack {
+		reason = publicTrackPrefix + reason
+	}
+	res := TriageResult{GHSAID: a.GHSAID, IssueID: a.IssueID, Verdict: req.Verdict, DecidedBy: by, DecidedAt: now,
+		Reason: reason, RecordStatus: status, Draft: draft}
+	if draft != "" {
+		res.DraftPath = s.draftPath(a.GHSAID)
+	}
+	if req.Verdict == VerdictPublicTrack {
+		res.CaptureCommand = publicCaptureCommand(a.Severity)
+	}
+	return res
 }
 
 // publicCaptureCommand is the capture the person runs in the public checkout

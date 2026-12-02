@@ -25,7 +25,7 @@ a milestone, with a product-authored `## Expectation` and `## Phase Acceptance`.
 adr-9 gave sequencing a *home*. It did not give it a *negotiator*. Deciding
 which intents go in which phase, and in what order the phases run, is currently
 the product thinker's unchallenged judgement. That has a known failure mode,
-and the user named it directly: **the product thinker "wants everything."**
+and the user named it directly: **the product thinker wants everything.**
 They hold a vision of the whole product; they have no natural adversarial
 reader at the phase-planning grain who will tell them, honestly, *what they
 give up* when they pull an intent forward, defer one, or split a phase.
@@ -84,12 +84,12 @@ grounded; everything else is a question.
 The negotiator's output is a *proposal plus a discussion*, not a decision. The
 product thinker still owns the phase plan — they own `## Expectation` and
 `## Phase Acceptance`, per adr-9. The negotiator is the adversarial reader that
-makes "wants everything" meet "here, concretely and truthfully, is the cost."
+makes wanting everything meet "here, concretely and truthfully, is the cost."
 
 ## Alternatives Considered
 
 1. **No negotiator — phase planning stays the product thinker's unchallenged
-   call.** Rejected: it leaves "wants everything" with no counter-force. adr-9
+   call.** Rejected: it leaves wanting everything with no counter-force. adr-9
    gave sequencing an artefact; without a negotiator the artefact is just an
    unreviewed wish-list, and the phase audit only catches the mismatch *after*
    the work is built.

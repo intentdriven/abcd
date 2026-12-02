@@ -1,0 +1,6 @@
+---
+id: dcn-2611300259050728
+slug: sweep-apply-and-reserve-sweep-apply-key
+date: 2026-11-30
+---
+2026-11-30 — sweep --apply and reserve --sweep --apply key their receipt on the items they would act on as judged after the run's own fetch, not on origin as it stands nor on every fetched ref (iss-2611281623098395 step 2): the sweep on each worktree, branch, branch on origin, reservation and report whose action is not keep, by kind and name, with the action, the state read (a branch's tip within it), the path and what a removal takes unarchived; the reservation sweep on each spent branch with the tip it judged; both with the checkout's HEAD. The real run makes that judgement inside the act itself, from the one fetch the deletions follow (sweep.RunAdmitted, reservesweep.Options.Admit), and refuses before any act when it differs. Grounds: the deletions on origin are already leased on the judged tip, so the fetched refs they would delete are the state the plan reads, and a peer pushing an unrelated branch must not refuse every sweep; judging in the act's own fetch, rather than a second fetch at the front door, leaves no window in which a newly spent branch is deleted unshown. Kept rows are not keyed, since --apply leaves them. Reverse: change sweepItems and reserveSweepItems, or plan at the front door with a separate dry Run.

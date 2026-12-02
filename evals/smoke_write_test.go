@@ -141,11 +141,21 @@ func TestResolveMovesTheRecordAndWritesItsResolution(t *testing.T) {
 	runJSON(t, repo, home, &captured, "capture", "the scratch widget refuses every input it is handed", "--severity", "minor",
 		"--remedy", "accept the input the widget refuses")
 
+	resolve := []string{"capture", "resolve", captured.ID, "the widget accepts its input again",
+		"--impact", "fix", "--grounds", "pursued: the widget accepts input; a refusal on the same input would show it wrong"}
+	// The resolve stands on a dry run of the same call (iss-2611281623098395),
+	// which moves nothing.
+	var preview struct {
+		DryRun bool `json:"dry_run"`
+	}
+	runJSON(t, repo, home, &preview, append(append([]string{}, resolve...), "--dry-run")...)
+	if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(captured.Path))); err != nil || !preview.DryRun {
+		t.Fatalf("the dry run of resolve moved the record or did not say it was a dry run (dry_run=%v, stat err=%v)", preview.DryRun, err)
+	}
 	var resolved struct {
 		ID, Path, Status string
 	}
-	runJSON(t, repo, home, &resolved, "capture", "resolve", captured.ID, "the widget accepts its input again",
-		"--impact", "fix", "--grounds", "pursued: the widget accepts input; a refusal on the same input would show it wrong")
+	runJSON(t, repo, home, &resolved, resolve...)
 
 	if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(captured.Path))); !os.IsNotExist(err) {
 		t.Errorf("the open record %s is still on disk after resolve (stat err=%v)", captured.Path, err)

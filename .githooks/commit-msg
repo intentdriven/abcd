@@ -405,7 +405,7 @@ case "$rc" in
   1)
     echo "commit-msg: BLOCKED — the commit message breaks the outbound policy." >&2
     say "            " "$out"
-    echo "            delete the line named above and commit again." >&2
+    echo "            restate the line named above in your own words, without the session URL, tool footer or quotation, and commit again." >&2
     exit 1
     ;;
   *)

@@ -58,7 +58,7 @@ precedent is the registry load, which refuses a symlinked `.abcd` and reads
 64 KiB (`guard.go:698`). This record moves file reading into the verdict.
 
 Two shapes were weighed, and the product thinker ruled on 2026-10-09 for the
-first ("rule A: read, then judge"):
+first, rule A, under which the guard reads and then judges:
 
 - A: the guard reads a script the command names and judges its content;
 - B: the guard blocks only the hidden spellings (`BASH_ENV`, `ENV`), stops

@@ -444,6 +444,70 @@ func emitLocked(repoRoot string, it Intent, opts AuditEmitOptions) (AuditEmitRes
 	return res, nil
 }
 
+// planAuditEmit is emitAuditForIntent's dry run, for a close's dry run: the
+// judgements emitLocked makes on the bytes the plan leaves at the shipped
+// intent's path (or the bytes there now), and the writes it would make — the
+// OWED marker into the intent's Audit Notes and the ephemeral review request —
+// appended to p. The request is composed at the write, over the specs the
+// close has moved by then, so the plan names it without a size.
+func planAuditEmit(repoRoot string, it Intent, p *dryrun.Plan) (AuditEmitResult, error) {
+	if !recordid.ValidIntentID(it.ID) {
+		return AuditEmitResult{}, fmt.Errorf("intent: id %q must match ^itd-[0-9]+$", it.ID)
+	}
+	if !spec.HasNum(it.SpecID) {
+		return AuditEmitResult{}, fmt.Errorf("intent: spec id %q must carry a spec number (spc-N)", it.SpecID)
+	}
+	rel := filepath.ToSlash(it.Path)
+	content, ok := planContent(p)[rel]
+	if !ok {
+		data, err := readRepoFile(filepath.Join(repoRoot, it.Path), it.Path)
+		if err != nil {
+			return AuditEmitResult{}, err
+		}
+		content = string(data)
+	}
+	request := func(rcp string) {
+		path := filepath.ToSlash(filepath.Join(reviewsRelDir, rcp+".request.md"))
+		action := dryrun.Create
+		if _, err := os.Lstat(filepath.Join(repoRoot, path)); err == nil {
+			action = dryrun.Replace
+		}
+		p.Writes = append(p.Writes, dryrun.Write{Path: path, Action: action,
+			Pending: "the review request, composed at the write"})
+	}
+	if rcp, state, ok := existingMarker(content); ok {
+		res := AuditEmitResult{ReceiptID: rcp, IntentID: it.ID}
+		switch state {
+		case "INGESTED":
+			res.Status = "already_ingested"
+			if hasOwedFlag(content, rcp) {
+				res.Status = "check_owed"
+				request(rcp)
+				res.RequestPath, res.RequestWritten = filepath.Join(reviewsRelDir, rcp+".request.md"), true
+			}
+		case "DEAD_LETTER":
+			res.Status = "already_dead_letter"
+		default:
+			res.Status = "already_owed"
+			request(rcp)
+			res.RequestPath, res.RequestWritten = filepath.Join(reviewsRelDir, rcp+".request.md"), true
+		}
+		return res, nil
+	}
+	rcp := receiptFor(it.ID, it.SpecID, content)
+	if !rcpIDRe.MatchString(rcp) {
+		return AuditEmitResult{}, fmt.Errorf("intent: receipt id %q is malformed; refusing to build a request path", rcp)
+	}
+	updated := upsertReviewBlock(content, rcp, owedBlock(rcp))
+	if err := checkIntentSize(it.Path, updated); err != nil {
+		return AuditEmitResult{}, err
+	}
+	request(rcp)
+	p.Writes = append(p.Writes, dryrun.Write{Path: rel, Action: dryrun.Replace, Bytes: len(updated), Content: []byte(updated)})
+	return AuditEmitResult{ReceiptID: rcp, IntentID: it.ID, Status: "owed",
+		RequestPath: filepath.Join(reviewsRelDir, rcp+".request.md"), RequestWritten: true}, nil
+}
+
 // ReEmitAudit handles the manual `abcd intent audit <itd-N>` verb for a shipped
 // intent. It resolves the intent, refuses one not in shipped/, and delegates to
 // emitAuditForIntent. Behaviour depends on the intent's current review state: an

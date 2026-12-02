@@ -171,6 +171,15 @@ type LaunchedCopy struct {
 type LaunchResult struct {
 	Run    string         `json:"run"`
 	Copies []LaunchedCopy `json:"copies"`
+	// Sized is each code task's repeats past the pilot, which the front door
+	// sizes once a launch has written its copies (SizeRepeats).
+	Sized []TaskSizing `json:"sized,omitempty"`
+	// Judges is each runner judge cell's answer the launch asked for, once
+	// its copies were made (judge.go).
+	Judges []JudgeAnswer `json:"judges,omitempty"`
+	// Bundled is each scored copy's clone as the front door's sweep left it
+	// once the launch ended (BundleScored).
+	Bundled []BundledCopy `json:"bundled,omitempty"`
 }
 
 // cellDispatch runs one try of a launched copy's request in its cell: the
@@ -360,6 +369,15 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 		defer os.Remove(holder)
 		var lerr error
 		out, lerr = l.launchLocked(ctx, run, rootSHA, only, cells)
+		// The run's runner judges are asked once its copies are made, by a
+		// launch of the whole run alone.
+		if lerr == nil && only == nil {
+			out.Run = run
+			if out.Copies == nil {
+				out.Copies = []LaunchedCopy{}
+			}
+			out.Judges, lerr = l.judges(ctx, run, rootSHA, cells)
+		}
 		return lerr
 	})
 	if !locked && errors.Is(err, fsutil.ErrLockContention) {
@@ -385,7 +403,11 @@ var cloneLstated = func(dir string) {}
 // runFolders is run's folder in the hand-off store and in the clone store,
 // which a launch closes to listing while its copies run.
 func runFolders(home, rootSHA, run string) []string {
-	return []string{filepath.Join(handoffStore(home, rootSHA), run), filepath.Join(cloneStore(home, rootSHA), run)}
+	clones := filepath.Join(cloneStore(home, rootSHA), run)
+	// The bundles folder has a name every copy knows, so it is closed to
+	// listing with the rest: a copy cannot learn its scored siblings' aliases
+	// from it (bundle.go).
+	return []string{filepath.Join(handoffStore(home, rootSHA), run), clones, filepath.Join(clones, bundlesDir)}
 }
 
 // reopenListing gives each of dirs that exists, a real directory, and holds
@@ -521,6 +543,24 @@ func removeClone(dir string) error {
 	return os.Remove(dir)
 }
 
+// bundlesFolder makes run's folder in the clone store store, and its bundles
+// folder, each a real directory outside every working tree.
+func bundlesFolder(store, run string) error {
+	if !filepath.IsAbs(store) || !runIDRe.MatchString(run) {
+		return errors.New("a run's folder in the clone store is named by an absolute store and a run id")
+	}
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		return fmt.Errorf("the clone store could not be made: %w", err)
+	}
+	if err := outsideWorkingTrees(store); err != nil {
+		return err
+	}
+	if err := fsutil.EnsureRealDirAll(store, run+"/"+bundlesDir, 0o700); err != nil {
+		return fmt.Errorf("the run's bundles folder could not be made: %w", err)
+	}
+	return nil
+}
+
 // runFolder makes run's folder in the hand-off store, a real directory
 // outside every working tree.
 func runFolder(store, run string) error {
@@ -601,6 +641,12 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			retErr = errors.Join(retErr, fmt.Errorf("the local server could not be stopped: %w", err))
 		}
 	}()
+	// The run's folder of the clone store and its bundles folder are made
+	// before they are closed, so neither is first made open to listing while
+	// the copies run, by a clone or by a hand-back's sweep (bundle.go).
+	if err := bundlesFolder(cloneStore(l.home, rootSHA), run); err != nil {
+		return LaunchResult{}, err
+	}
 	restore, err := denyListing(folders...)
 	if err != nil {
 		return LaunchResult{}, fmt.Errorf("the run's folders could not be closed to listing while its copies run: %w", err)
@@ -610,7 +656,11 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			retErr = errors.Join(retErr, fmt.Errorf("the run's folders could not be opened to listing again: %w", err))
 		}
 	}()
-	budget := newSpendBudget(rec, d, trials, handed)
+	calls, err := l.judgeCalls(rec, d)
+	if err != nil {
+		return LaunchResult{}, err
+	}
+	budget := newSpendBudget(rec, d, trials, handed, calls)
 	slots := make(chan struct{}, max(1, rec.Concurrency))
 	results := make([]*LaunchedCopy, len(picks))
 	var (
@@ -1029,8 +1079,11 @@ type copyCheck struct {
 	kind TaskKind
 	root *os.Root
 	name string
-	mu   sync.Mutex
-	raw  []byte
+	// parse, where set, holds the answer to its shape in place of kind's:
+	// a runner judge's (judge.go).
+	parse func([]byte) error
+	mu    sync.Mutex
+	raw   []byte
 }
 
 // validate holds the copy's answer to its kind's shape: a code copy's receipt,
@@ -1040,6 +1093,9 @@ func (c *copyCheck) validate(_ string, _ runner.Request, _ runner.Answer) error 
 	data, err := fsutil.ReadGuardedInRoot(c.root, c.name, maxLaunchReceiptBytes)
 	if err != nil {
 		return errors.New("the copy wrote no answer at the Receipt path, or one past its bound or not a plain file")
+	}
+	if c.parse != nil {
+		return c.parse(data)
 	}
 	switch c.kind {
 	case KindCode:
@@ -1325,9 +1381,10 @@ type spendBudget struct {
 // earlier launch began that holds no trial yet (one launching, one made and
 // awaiting its score, one interrupted), at the cost its kept trial reports,
 // else its cell's declared cost per copy, else unknown.
-func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff) *spendBudget {
+func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) *spendBudget {
 	b := &spendBudget{cap: rec.SpendCap, perCopy: map[string]*Money{}}
-	for _, c := range d.Builders {
+	// A judge cell's declared cost is its cost per answer (plan.go, costOf).
+	for _, c := range d.cells() {
 		b.perCopy[c.ID] = c.CostPerCopy
 	}
 	tried := map[TrialKey]bool{}
@@ -1355,6 +1412,15 @@ func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed [
 		}
 		if !b.add(h.Key.Cell, c) && b.unknown == "" {
 			b.unknown = h.Key.String()
+		}
+	}
+	// Every runner judge answer recorded spent, answered or failed.
+	for _, c := range calls {
+		if !c.Source.Metered() {
+			continue
+		}
+		if !b.add(c.Cell, c.Cost) && b.unknown == "" {
+			b.unknown = fmt.Sprintf("%s %s's answer on %s", c.Role, c.Cell, c.Task)
 		}
 	}
 	return b
@@ -1386,7 +1452,7 @@ func (b *spendBudget) reserve(pin CellPin) (float64, error) {
 		return 0, fmt.Errorf("cell %s spends, and the run names no spending cap, so its copy is not launched", pin.Cell)
 	}
 	if b.unknown != "" {
-		return 0, fmt.Errorf("copy %s's spend is neither recorded nor declared, so the spending cap's remainder cannot be reckoned and no metered copy is launched; "+
+		return 0, fmt.Errorf("the spend of %s is neither recorded nor declared, so the spending cap's remainder cannot be reckoned and no metered copy is launched; "+
 			"declare the cell's cost_per_copy in a new run", b.unknown)
 	}
 	need := 0.0

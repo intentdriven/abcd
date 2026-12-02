@@ -1,0 +1,6 @@
+---
+id: dcn-2611282336453783
+slug: a-code-task-s-seeded-defect-copies
+date: 2026-11-28
+---
+2026-11-28 — A code task's seeded-defect copies (spc-2610161949559050 step 13, acceptance criterion 14) are made at its review draw from its passing copies: one file of the copy's change is cut back in a fresh export in the clone store (the frozen file put back, or an added file removed), and the cut is a seeded defect only where abcd's own run of the task's hidden tests then fails that tree. Seeding needs abcd to have placed the hidden tests and the copy to have changed at least two files a review reads, tries at most two files (test-looking paths last), keeps the source copy's key, goes to the reviewers under a label of its own assembled from the cut-back tree with the clone's path withheld too, and is recorded once per source copy as it is proved, so a draw cut short resumes. A review draw is refused for a run that pins no reviewer cell. Grounds: a cut-back proved by the hidden tests gives recall a denominator whose truth is known by construction without hand-written defects, and reuses the export and hidden-test machinery the scoring already trusts. To reverse: drop the seedTask call in reviewRequests; reviews then hold only the judged copies and the report says recall on seeded defects was not measured.

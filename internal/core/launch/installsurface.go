@@ -643,7 +643,9 @@ func pluginRootRefSpans(command string) []refSpan {
 // Only an executed file needs its executable bit. `sh "$CLAUDE_PLUGIN_ROOT/x.sh"`
 // has the interpreter open x.sh and read it, so x.sh runs at any mode; abcd's own
 // hooks/hooks.json runs every hook script that way (iss-2610160608456302). A
-// path one hook text executes is executed, whatever another text does with it.
+// file a hook text sources or only reads runs at any mode as well
+// (iss-2610160858232720). A path one hook text executes is executed, whatever
+// another text does with it.
 func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 	out := map[string]struct{}{}
 	texts := []string{command}
@@ -657,7 +659,7 @@ func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 	}
 	for _, text := range texts {
 		for _, s := range pluginRootRefSpans(text) {
-			if !interpreterRuns(text, s.start) {
+			if !notExecuted(text, s.start) {
 				out[s.path] = struct{}{}
 			}
 		}
@@ -665,21 +667,40 @@ func hookExecutedRefs(tree PayloadTree, command string) map[string]struct{} {
 	return out
 }
 
-// interpreterRuns reports whether the reference opening at start is the script
-// operand of an sh or bash invocation: the simple command it ends begins with
-// sh or bash (by name or by an absolute path to one), perhaps after exec,
-// command or variable assignments, and every word between the interpreter and
-// the reference is an option. `sh -c` is excluded, because its operand is a
-// command string the shell then executes.
+// notExecuted reports whether the reference opening at start is a file the
+// text reads rather than runs as a program, so its mode is no concern:
 //
-// Like pluginRootRefs it does not emulate a shell. A form it does not
-// recognise reads as an execution, so the mode stays judged: an unfamiliar
-// invocation can cost a spurious warning, never a missed one.
-func interpreterRuns(text string, start int) bool {
-	head := text[:start]
-	head = strings.TrimRight(head, "\"'")
+//   - the script operand of an sh or bash invocation: the simple command it
+//     ends begins with sh or bash (by name or by an absolute path to one),
+//     perhaps after exec, command or variable assignments, and every word
+//     between the interpreter and the reference is an option. `sh -c` is
+//     excluded, because its operand is a command string the shell then
+//     executes;
+//   - the file a `.` or `source` command sources, its first operand;
+//   - an operand of cat (by name, /bin/cat or /usr/bin/cat), which reads
+//     every file it is given;
+//   - the target of a single input redirection (`< file`, `<file`); a
+//     here-document or here-string (`<<`, `<<<`) is not one.
+//
+// Like pluginRootRefs it does not emulate a shell, so it answers only where
+// the words before the reference are plain: no quote or backslash among them,
+// no command substitution closing before the reference, and no escaped
+// command boundary. Anything else reads as an execution, so the mode stays
+// judged: an unfamiliar invocation can cost a spurious warning, never a
+// missed one.
+func notExecuted(text string, start int) bool {
+	head := strings.TrimRight(text[:start], "\"'")
 	if k := strings.LastIndexAny(head, ";|&(`\n"); k >= 0 {
+		if k > 0 && head[k-1] == '\\' {
+			return false
+		}
 		head = head[k+1:]
+	}
+	if strings.ContainsAny(head, "\"'\\)") {
+		return false
+	}
+	if rest := strings.TrimRight(head, " \t"); strings.HasSuffix(rest, "<") {
+		return !strings.HasSuffix(rest, "<<")
 	}
 	words := strings.Fields(head)
 	for len(words) > 0 && commandPrefixWord(words[0]) {
@@ -688,9 +709,13 @@ func interpreterRuns(text string, start int) bool {
 	if len(words) == 0 {
 		return false
 	}
-	switch path.Base(strings.Trim(words[0], "\"'")) {
-	case "sh", "bash":
-	default:
+	switch words[0] {
+	case ".", "source":
+		return len(words) == 1
+	case "cat", "/bin/cat", "/usr/bin/cat":
+		return true
+	}
+	if base := path.Base(words[0]); (base != "sh" && base != "bash") || (base != words[0] && !strings.HasPrefix(words[0], "/")) {
 		return false
 	}
 	for _, opt := range words[1:] {

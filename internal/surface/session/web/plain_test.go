@@ -41,8 +41,10 @@ func TestThePageAsksForNoRelayAddressOrToken(t *testing.T) {
 			}
 		}
 	}
-	if strings.Contains(functionBody(t, js, "renderSide"), `class: "link"`) {
-		t.Error("the invite card prints the link")
+	for _, fn := range []string{"renderSide", "buildInviteBody"} {
+		if strings.Contains(functionBody(t, js, fn), `class: "link"`) {
+			t.Errorf("the invite card prints the link (%s)", fn)
+		}
 	}
 	if strings.Contains(functionBody(t, js, "standingRefusal"), "relay") {
 		t.Error("a refusal names the relay")

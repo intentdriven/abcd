@@ -20,8 +20,12 @@ import (
 )
 
 // mintLockTimeout bounds how long CreateFromText waits for the intent-store mint
-// lock. A var (not const) so a test can shorten it to exercise contention.
-var mintLockTimeout = 5 * time.Second
+// lock, and is WithLedgerThenMintLock's deadline too. It is 30 s: at 5 s a
+// holder on a loaded runner outlasted it and a real ingest lost the race
+// (iss-2611050840142097); every holder is a short record write, so a wait this
+// long is reached only by a stuck holder. A var (not const) so a test can
+// shorten it to exercise contention.
+var mintLockTimeout = 30 * time.Second
 
 // intentFamily is the intent store's id prefix, the family tag the mint splices
 // into every native itd id.

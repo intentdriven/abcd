@@ -189,7 +189,9 @@ func findingsDoc(e Entry) string {
 		"  procedure (an amendment to the lab procedure), result (an answer to the\n" +
 		"  question), or gate (a refusal that halted the lab)\n" +
 		"- `status:` open or worked\n" +
-		"- `probes:` the probe records it rests on, comma-separated\n" +
+		"- `probes:` the probe records it rests on, comma-separated, each by its\n" +
+		"  name or by its record's path (`state/probes/<name>/` or\n" +
+		"  `state/probes/<name>/record.md`)\n" +
 		"- `evidence:` any other lab file it rests on, comma-separated\n" +
 		"- `refutation:` the source or record read to try to kill it\n\n" +
 		"A finding cites at least one probe record or evidence file, or the harvest\n" +

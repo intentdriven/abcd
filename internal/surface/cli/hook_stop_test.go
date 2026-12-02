@@ -189,8 +189,9 @@ func TestHookStopOutput(t *testing.T) {
 }
 
 // TestHookStopCapFromEnvironment: CLAUDE_CODE_STOP_HOOK_BLOCK_CAP sets the
-// cap, and the block passing it records the stop, labelled possibly forced by
-// the cap, in the away record.
+// cap, and the stop whose block would pass it is let go by the hook itself,
+// with the owed reason as the person's systemMessage, and recorded, labelled
+// possibly forced by the cap, in the away record (iss-2611291415429473).
 func TestHookStopCapFromEnvironment(t *testing.T) {
 	root := awayCheckout(t)
 	setAway(t)
@@ -199,8 +200,11 @@ func TestHookStopCapFromEnvironment(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", "3")
 	for i := 1; i <= 4; i++ {
 		out, so, _ := runStop(t, stopHookPayload(t, "cap-1", root, i > 1, "Done."))
-		if out.Decision != "block" {
+		if i < 4 && out.Decision != "block" {
 			t.Fatalf("block %d: %s", i, so)
+		}
+		if i == 4 && (out.Decision != "" || !strings.Contains(out.SystemMessage, "cap of 3") || !strings.Contains(out.SystemMessage, "feat/behind")) {
+			t.Fatalf("the stop past the cap of 3: want it let go with the owed reason as the person's line, got %s", so)
 		}
 		stops := readAway(t, root).Stops
 		if want := map[bool]int{true: 1, false: 0}[i == 4]; len(stops) != want {

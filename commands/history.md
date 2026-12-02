@@ -1,7 +1,7 @@
 ---
 name: history
 description: "Keep session transcripts in the user-level store and read them back: Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb."
-argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --yes [--root-sha <sha>] | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | resweep [--dry-run | --apply] | reconstruct <session-id>"
+argument-hint: "list [--session <id>] | separation | show <session-id-or-filename> | staged [--all-repos | --root-sha <sha>] | drain | discard <file> --dry-run [--root-sha <sha>] | discard <file> --yes [--root-sha <sha>] | discard --pending <file> --dry-run | discard --pending <file> --yes | capture <transcript-file> | capture --session <id> --all [<path>...] | ingest --into <repo-root> [<path>...] | migrate | resweep [--dry-run | --apply] | reconstruct <session-id>"
 block: agents
 user-invocable: false
 ---
@@ -156,8 +156,9 @@ sub-agent's record holds the full session id, so the session identifier alone is
 enough and no filtering by hand is needed. An empty result names the session it
 found nothing for, so a mistyped id never reads as a repo with no transcripts.
 
-The text listing ends with the session-separation line described under
-Separation, computed over the whole store whatever the listing selected. The
+A text listing that shows any record ends with the session-separation line
+described under Separation, computed over the whole store whatever the listing
+selected; an empty listing, or a check that fails, prints no such line. The
 JSON stays an array of records and carries no such line.
 
 ## Separation
@@ -185,7 +186,8 @@ and never a body. It says one of three things, and say which to the user:
   session's context before anything is retained is outside this check's reach,
   and there the scribe definition's protocol remains the gate.
 
-Read-only; exits 0 unless a violation was found.
+It writes no record of its own (like `list`, it can create a missing store or
+move a legacy corpus into it); exits 0 unless a violation was found.
 
 ## Show
 
@@ -284,9 +286,29 @@ retries it. Say which kind a failure is: they ask for different actions.
 ## Discard
 
 ```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --dry-run --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --yes --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --root-sha <sha> --dry-run --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" history discard <staged-filename> --yes --root-sha <sha> --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" history discard --pending <file> --dry-run --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" history discard --pending <file> --yes --json
 ```
+
+**The dry run comes first, every time.** `--dry-run` makes every check the
+discard makes, refusing as it would, and names each path it would delete —
+the transcript, its sidecar and quarantine note, and the parts a drain kept of
+it — with `"dry_run": true` and `would_write` (each path with `action: delete`
+and its size) and `real_run` (the confirmed command it admits, the file named
+by a placeholder, and the instant `before` which it must run) in the JSON, and
+deletes nothing. It needs no `--yes`. The real
+run plans again, then refuses with `dry-run/required` (exit 2, nothing
+deleted) unless a dry run of the same call ran within the last 30 minutes over
+the same files: `--yes` and `--json` are not part of the call, every other
+flag is. The dry run's receipt is kept in the checkout's local tier
+(`.abcd/.work.local/dry-runs/`) and keyed on its HEAD too; a discard by
+`--root-sha` or `--pending` acts on no checkout, so its receipt is kept in
+abcd's home (`~/.abcd.noindex/dry-runs/`) and keyed on the files alone. A real
+run consumes its receipt.
 
 Permanently delete ONE staged or quarantined raw transcript, named by its bare
 filename, together with its sidecar and quarantine note. This is the only path
@@ -301,6 +323,12 @@ deleted, which nothing else can ever clear, still has a way out. It is the same
 one-file act under the same `--yes`; take the file names from `history staged
 --root-sha <sha>`.
 
+`--pending` discards a transcript SessionEnd left pending that no
+SessionStart could file in any store (a start or `drain` names each one it
+cannot place); without it the name is looked for among this repository's staged and
+quarantined transcripts. A pending transcript belongs to no repository, so
+`--root-sha` cannot go with `--pending`.
+
 **Never run this on the user's behalf.** Run `history staged` first, show the
 user what the file is, and let them say the word; the verb refuses without
 `--yes` for the same reason. Never guess a filename.
@@ -314,7 +342,8 @@ user what the file is, and let them say the word; the verb refuses without
 
 Read a raw transcript from a file argument (or stdin with `-`), redact it
 through the scanner in a two-stage fail-closed pass, and store the record. The
-session id defaults to the transcript filename; reading from stdin requires
+session id defaults to the transcript's file name without its extension
+(`0123abcd-session.jsonl` is stored as session `0123abcd-session`); reading from stdin requires
 `--session`. Two separate labels say where the transcript came from. `--kind`
 names the route: `native` (the default) is abcd's own capture of the transcript
 the host harness wrote, and `import` is a transcript another tool exported.
@@ -354,8 +383,9 @@ found nowhere under the paths says so.
 
 Bring transcripts that are already on disk, and were never captured, into a
 store. **The destination repository is an operand, never the working
-directory**: `--into` is required and has no default, and the run reports which
-repository it wrote into. That is the whole point of the verb's shape — a transcript must be
+directory**: `--into` is required and has no default, and the text report leads
+with the repository it wrote into; the JSON carries only the four populations,
+so state the destination from `--into`. That is the whole point of the verb's shape — a transcript must be
 redacted under the configuration of the repository it is stored in, and an
 operator recovering a backlog is not standing in that repository. Never present
 the destination as an incidental.
@@ -371,7 +401,7 @@ root SHA), `orphans`, and `failed`.
 An **orphan** — a transcript whose repository is not on this machine — is
 ignored and reported, never guessed at; its recorded `cwd` is shown
 home-relative, or by its directory name when it sits outside HOME, as is the
-destination the report leads with. It is stored only when this repository
+destination the text report leads with. It is stored only when this repository
 claims its project name, through `adopt_projects` in the configuration or
 `--adopt` for one run, and an adopted record carries `adopted_project` so the
 adoption is on the artefact. When the configuration sets `on_orphan` to
@@ -409,7 +439,8 @@ Re-mask the home path in local records written before the current masking,
 the way the redacting writers mask it today: the home in every spelling they
 read (as the environment writes it, cleaned, through a symlink, in either
 Unicode normal form, and JSON-escaped) becomes `~`, and a `/Users/<name>` or
-`/home/<name>` folder for the account becomes `/Users/[redacted-user]`. It
+`/home/<name>` folder for the account becomes `/Users/[redacted-user]` or
+`/home/[redacted-user]`. It
 reads the stores whose writers mask the home at write time and that hold no
 digest of their own bytes: the transcript records in
 `~/.abcd.noindex/transcripts/`, any left at the earlier
@@ -513,8 +544,8 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd history capture 0123abcd-session.jsonl`.
   - What usually follows:
     - `abcd history list`, to see the stored transcript among the others.
-- `abcd history discard <staged-filename> --yes [flags]`
-  - An example call is `abcd history discard 0123abcd-session.raw --yes`.
+- `abcd history discard <staged-filename> --yes [--dry-run] [flags]`
+  - An example call is `abcd history discard 0123abcd-session.raw --yes --dry-run`.
   - What usually follows:
     - `abcd history staged`, to see the transcripts still staged.
 - `abcd history drain [flags]`
@@ -551,7 +582,8 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd history staged`.
   - What usually follows:
     - `abcd history drain`, to redact and store what is staged.
-    - `abcd history discard <staged-filename> --yes`, only when the person says yes, to delete a staged transcript for good.
+    - `abcd history discard <staged-filename> --dry-run`, to see what discarding a staged transcript deletes.
+    - `abcd history discard <staged-filename> --yes`, only when the person says yes after that dry run, to delete a staged transcript for good.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

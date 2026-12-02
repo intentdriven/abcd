@@ -24,7 +24,7 @@ const goodDeclaration = `{
     {"id": "or-cheap", "route": "builder=runner:opencode@openrouter/vendor/model", "settings": {"temperature": 0.6}}
   ],
   "reviewers": [
-    {"id": "local-rev", "route": "reviewer=runner:opencode@local/qwen"}
+    {"id": "local-rev", "route": "reviewer=runner:claude@local/qwen"}
   ],
   "repeats": {"pilot": 3, "max": 20},
   "spend_cap": {"amount": 25, "unit": "usd"},
@@ -183,7 +183,7 @@ func TestADeclarationBoundsItsTasksAndCells(t *testing.T) {
 		tasks = append(tasks, fmt.Sprintf(`{"id": "t-%d", "kind": "code", "intent": "itd-1"}`, i))
 	}
 	for name, doc := range map[string]string{
-		"cells": strings.Replace(goodDeclaration, `{"id": "local-rev", "route": "reviewer=runner:opencode@local/qwen"}`, strings.Join(cells, ","), 1),
+		"cells": strings.Replace(goodDeclaration, `{"id": "local-rev", "route": "reviewer=runner:claude@local/qwen"}`, strings.Join(cells, ","), 1),
 		"tasks": strings.Replace(goodDeclaration, `{"id": "feature-a", "kind": "code", "intent": "itd-2610161733316518"},`, strings.Join(tasks, ",")+",", 1),
 	} {
 		if _, err := parseDeclaration([]byte(doc)); err == nil || !strings.Contains(err.Error(), "at most") {
@@ -242,8 +242,8 @@ func TestADeclarationNamesAnOptionalMatcherAndProposerOutsideItsBuilders(t *test
 	if err != nil || d.Matcher != nil || d.Proposer != nil || len(d.cells()) != 3 {
 		t.Fatalf("parseDeclaration(goodDeclaration) = %+v, %v; want no matcher, no proposer and three cells", d, err)
 	}
-	doc := withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/judge"},
-  "proposer": {"id": "propose-host", "route": "proposer=runner:opencode@openrouter/vendor/other"}`)
+	doc := withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/judge"},
+  "proposer": {"id": "propose-host", "route": "proposer=runner:claude@openrouter/vendor/other"}`)
 	d, err = parseDeclaration([]byte(doc))
 	if err != nil {
 		t.Fatalf("parseDeclaration: %v", err)
@@ -261,8 +261,8 @@ func TestADeclarationNamesAnOptionalMatcherAndProposerOutsideItsBuilders(t *test
 	for name, tc := range map[string]struct{ judge, want string }{
 		"a builder's route": {`"matcher": {"id": "match-host", "route": "host"}`, "named as the builder cell host-big"},
 		"a builder's model": {`"proposer": {"id": "propose-or", "route": "proposer=runner:claude@openrouter/vendor/model"}`, "named as the builder cell or-cheap"},
-		"a builder's id":    {`"matcher": {"id": "or-cheap", "route": "matcher=runner:opencode@openrouter/vendor/judge"}`, "named twice"},
-		"an unknown key":    {`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/judge", "weight": 2}`, "weight"},
+		"a builder's id":    {`"matcher": {"id": "or-cheap", "route": "matcher=runner:claude@openrouter/vendor/judge"}`, "named twice"},
+		"an unknown key":    {`"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/judge", "weight": 2}`, "weight"},
 		"a route of none":   {`"proposer": {"id": "propose-or", "route": ""}`, "names no route"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -271,7 +271,7 @@ func TestADeclarationNamesAnOptionalMatcherAndProposerOutsideItsBuilders(t *test
 			}
 		})
 	}
-	noCheck := strings.Replace(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:opencode@openrouter/vendor/judge"}`),
+	noCheck := strings.Replace(withJudges(`"matcher": {"id": "match-or", "route": "matcher=runner:claude@openrouter/vendor/judge"}`),
 		`,
     {"id": "fidelity", "kind": "check", "material": ["docs/reference"]}`, "", 1)
 	if _, err := parseDeclaration([]byte(noCheck)); err == nil || !strings.Contains(err.Error(), "no check task") {
@@ -316,8 +316,8 @@ func TestACodeTasksHiddenTestsAndTestCommandParse(t *testing.T) {
 func TestAJudgeNamingABuildersModelThroughAnotherProviderIsRefused(t *testing.T) {
 	for name, judge := range map[string]string{
 		"another provider": `"matcher": {"id": "match-x", "route": "matcher=runner:other@vendor/model"}`,
-		"another case":     `"proposer": {"id": "propose-x", "route": "proposer=runner:opencode@openrouter/Vendor/MODEL"}`,
-		"a variant tag":    `"matcher": {"id": "match-x", "route": "matcher=runner:opencode@openrouter/vendor/model:free"}`,
+		"another case":     `"proposer": {"id": "propose-x", "route": "proposer=runner:claude@openrouter/Vendor/MODEL"}`,
+		"a variant tag":    `"matcher": {"id": "match-x", "route": "matcher=runner:claude@openrouter/vendor/model:free"}`,
 		"a dated snapshot": `"matcher": {"id": "match-x", "route": "matcher=runner:other@vendor/model-20260101"}`,
 		"a dashed date":    `"proposer": {"id": "propose-x", "route": "proposer=runner:other@vendor/Model-2026-01-01"}`,
 	} {
@@ -327,7 +327,7 @@ func TestAJudgeNamingABuildersModelThroughAnotherProviderIsRefused(t *testing.T)
 			}
 		})
 	}
-	if _, err := parseDeclaration([]byte(withJudges(`"matcher": {"id": "match-x", "route": "matcher=runner:other@vendor/judge"}`))); err != nil {
+	if _, err := parseDeclaration([]byte(withJudges(`"matcher": {"id": "match-x", "route": "matcher=runner:claude@vendor/judge"}`))); err != nil {
 		t.Fatalf("a judge on another model = %v; want it taken", err)
 	}
 }
@@ -367,7 +367,7 @@ func TestModelKeyReadsOneModelUnderEachSpellingAndKeepsOtherModelsApart(t *testi
 		}
 	}
 	// The pair a size tag tells apart is two cells a declaration admits.
-	local := strings.Replace(withJudges(`"matcher": {"id": "match-local", "route": "matcher=runner:opencode@local/qwen2.5-coder:32b"}`),
+	local := strings.Replace(withJudges(`"matcher": {"id": "match-local", "route": "matcher=runner:claude@local/qwen2.5-coder:32b"}`),
 		`"route": "builder=runner:opencode@openrouter/vendor/model"`, `"route": "builder=runner:opencode@local/qwen2.5-coder:7b"`, 1)
 	if _, err := parseDeclaration([]byte(local)); err != nil {
 		t.Fatalf("a matcher on another size of the builder's local model = %v; want it taken", err)
@@ -463,5 +463,41 @@ func TestModelKeyCutsOnlyACarriersDottedPrefix(t *testing.T) {
 		if k := modelKey(s); k == "" {
 			t.Errorf("modelKey(%q) is empty; want a key", s)
 		}
+	}
+}
+
+// A judge cell (a reviewer, a matcher or a proposer) runs only on a runner
+// whose tool grants abcd can rely on: one declared on another runner is
+// refused when the declaration is read, naming the cell and its runner,
+// before anything is planned, spent or launched. A builder cell on that
+// runner is read as before, and a judge on the host's route or the claude
+// runner is taken.
+func TestAJudgeCellRunsOnlyOnARunnerWhoseGrantsHold(t *testing.T) {
+	reviewer := func(route string) string {
+		return strings.Replace(goodDeclaration, `{"id": "local-rev", "route": "reviewer=runner:claude@local/qwen"}`, `{"id": "rev-x", "route": "`+route+`"}`, 1)
+	}
+	for name, decl := range map[string]string{
+		"reviewer": reviewer("reviewer=runner:opencode@local/qwen"),
+		"matcher":  withJudges(`"matcher": {"id": "match-x", "route": "matcher=runner:opencode@openrouter/vendor/judge"}`),
+		"proposer": withJudges(`"proposer": {"id": "propose-x", "route": "proposer=runner:opencode@openrouter/vendor/judge"}`),
+	} {
+		_, err := parseDeclaration([]byte(decl))
+		if err == nil || !strings.Contains(err.Error(), "-x") || !strings.Contains(err.Error(), "opencode") ||
+			!strings.Contains(err.Error(), "cannot be confined to the judge's folder") {
+			t.Errorf("a %s on opencode = %v; want it refused, naming the cell and its runner", name, err)
+		}
+	}
+	for name, decl := range map[string]string{
+		"a claude reviewer": reviewer("reviewer=runner:claude@anthropic/judge"),
+		"a host reviewer":   reviewer("host"),
+		"a claude matcher":  withJudges(`"matcher": {"id": "match-x", "route": "matcher=runner:claude@openrouter/vendor/judge"}`),
+	} {
+		if _, err := parseDeclaration([]byte(decl)); err != nil {
+			t.Errorf("%s = %v; want it taken", name, err)
+		}
+	}
+	d, err := parseDeclaration([]byte(goodDeclaration))
+	if err != nil || d.Builders[1].Route != "builder=runner:opencode@openrouter/vendor/model" {
+		t.Fatalf("a builder on opencode = %+v, %v; want it read as before", d.Builders, err)
 	}
 }

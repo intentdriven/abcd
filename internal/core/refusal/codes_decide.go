@@ -8,6 +8,11 @@ const (
 	DecideOutsideCheckout   Code = "decide/outside-checkout"
 	DecideMissingSharedTier Code = "decide/missing-shared-tier"
 	DecideInvalidText       Code = "decide/invalid-text"
+	// decide accept's refusals (iss-2610040758569116).
+	DecideUnknownADR   Code = "decide/unknown-adr"
+	DecideNotProposed  Code = "decide/not-proposed"
+	DecideNoAcceptor   Code = "decide/no-acceptor"
+	DecideMalformedADR Code = "decide/malformed-adr"
 
 	// ideate's own refusals.
 	IdeateOutsideCheckout   Code = "ideate/outside-checkout"
@@ -41,6 +46,43 @@ func init() {
 				"the refusal says which. Nothing was recorded.",
 			Next:     `abcd decide "<text>"`,
 			RaisedBy: []string{"abcd decide"},
+		},
+		Entry{
+			Code:    DecideUnknownADR,
+			Summary: "the id given is not an adr id, or names no record in the decision store",
+			Explanation: "decide accept takes the id of one architecture decision record, adr-N or\n" +
+				"adr-<yymmddHHMMSS><rrrr>, and the id given is neither, or no record under\n" +
+				".abcd/development/decisions/adrs/ carries it. Nothing was written.",
+			Next:     "abcd decide accept <adr-id>",
+			RaisedBy: []string{"abcd decide accept"},
+		},
+		Entry{
+			Code:    DecideNotProposed,
+			Summary: "only a proposed decision record is accepted, and this one is not proposed",
+			Explanation: "The record is already accepted, superseded or deprecated, so there is nothing\n" +
+				"to accept, and accepting it again would overwrite the stamp that says who\n" +
+				"accepted it and when. The refusal names the status it found. Nothing was written.",
+			Next:     NoNext,
+			RaisedBy: []string{"abcd decide accept"},
+		},
+		Entry{
+			Code:    DecideNoAcceptor,
+			Summary: "git has no author name here to stamp as the one accepting the decision",
+			Explanation: "decide accept stamps accepted_by with the checkout's git author name, the name\n" +
+				"a commit of the change would carry, and none is set, or it is blank or carries a\n" +
+				"control character. Set user.name and run it again. Nothing was written.",
+			Next:     "abcd decide accept <adr-id>",
+			RaisedBy: []string{"abcd decide accept"},
+		},
+		Entry{
+			Code:    DecideMalformedADR,
+			Summary: "the decision record's frontmatter cannot be rewritten safely",
+			Explanation: "The record has no frontmatter block, a key that appears twice, no status key,\n" +
+				"an id that does not match its filename, or a proposed status already carrying an\n" +
+				"accepted_by or accepted_at stamp. The refusal names which. Mend the record by\n" +
+				"hand, then accept it. Nothing was written.",
+			Next:     "abcd decide accept <adr-id>",
+			RaisedBy: []string{"abcd decide accept"},
 		},
 		Entry{
 			Code:        IdeateOutsideCheckout,

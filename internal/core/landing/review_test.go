@@ -251,3 +251,19 @@ func TestAReviewReceiptIsNeverWrittenOutsideTheCheckout(t *testing.T) {
 		t.Fatalf("err = %v; want a refusal naming the missing local tier", err)
 	}
 }
+
+// TestAReturnEndingWithTheFindingsBlockReadsAsWithout: the block a return ends
+// with (spc-2611252115253843) is neither a Findings nor a Verdict heading, so
+// the landing's verdict reader reads the return as it reads it without.
+func TestAReturnEndingWithTheFindingsBlockReadsAsWithout(t *testing.T) {
+	_, sha := reviewRepo(t)
+	const block = "\n```abcd-findings\nuntested: the retry may loop\ndoubt: FIX FIRST is the base's\nnone\n```\n"
+	for _, verdict := range []string{"SHIP", "**APPROVE** — nothing survived.", "FIX FIRST"} {
+		plain := reviewReturn(sha, verdict)
+		want, wantErr := ReadVerdict(plain, sha)
+		got, gotErr := ReadVerdict(plain+block, sha)
+		if got != want || (gotErr == nil) != (wantErr == nil) {
+			t.Errorf("%q with the block: %q, %v; without: %q, %v", verdict, got, gotErr, want, wantErr)
+		}
+	}
+}

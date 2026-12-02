@@ -72,7 +72,8 @@ type Visibility string
 const (
 	// VisibilityPrivate keeps the verdict in the person's home store.
 	VisibilityPrivate Visibility = "private"
-	// VisibilityPublic commits the verdict to the repository's research store.
+	// VisibilityPublic writes the verdict into the repository's research store,
+	// for the person to commit; the verb itself commits nothing.
 	VisibilityPublic Visibility = "public"
 )
 

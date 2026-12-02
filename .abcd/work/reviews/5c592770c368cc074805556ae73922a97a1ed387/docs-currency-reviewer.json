@@ -1,0 +1,204 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "5c592770c368cc074805556ae73922a97a1ed387"
+    }
+  },
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  },
+  "timeVerified": "2026-12-02T06:56:46Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "tier": "full",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.18.0"
+  },
+  "categories": {
+    "false-claim": 7,
+    "missing-flag": 1,
+    "other": 7,
+    "stale": 4
+  },
+  "failing": [
+    {
+      "id": "dc-1",
+      "category": "missing-flag",
+      "severity": "minor",
+      "where": "CHANGELOG.md, 0.18.0 Added, the breaking dry-run line (iss-2611291649315321)",
+      "summary": "CHANGELOG.md, 0.18.0 Added, the breaking dry-run line (iss-2611291649315321) (raised by opus): The breaking line named five gated verbs; since v0.17.1 the same dry-run/required gate also holds capture migrate --apply, sweep --apply, reserve --sweep --apply and ahoy worktree prune.",
+      "disposition": "fixed",
+      "note": "Recomposed by the release-changelog-composer; the content commit's line names all nine gated verbs and how each one's dry run is spelt."
+    },
+    {
+      "id": "dc-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md, 0.18.0 Fixed, the implement load help line (iss-2610141706070227, iss-2610252211480171)",
+      "summary": "CHANGELOG.md, 0.18.0 Fixed, the implement load help line (iss-2610141706070227, iss-2610252211480171) (raised by opus): The line said the help of abcd implement load now says all it does; the long help still understates the waiting lines the waiter prints.",
+      "disposition": "fixed",
+      "note": "Recomposed: the content commit's line says only what those records changed in the help, and, after the re-check of the delta, names the disk floor as a refusal rather than something that keeps the gate shut. The long help's own gap is the separate entry deferred below."
+    },
+    {
+      "id": "dc-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/surface/cli/implement_load.go:228 (the implement load long help, raised with the line above), and its copy at commands/implement.md:2149 and in the generated CLI reference",
+      "summary": "internal/surface/cli/implement_load.go:228 (the implement load long help, raised with the line above), and its copy at commands/implement.md:2149 and in the generated CLI reference (raised by opus): The long help says the waiter prints one line when it starts waiting, one when it first finds the machine free, and nothing more until it opens; it prints a waiting line on each change of what holds the gate shut, every ten minutes while it stays shut, when a holder goes quiet, and at each back-off.",
+      "disposition": "deferred",
+      "note": "Help text in the binary; deferred out loud by dcn-2612020631557711 so the binary the reviews read does not change after them.",
+      "record": "iss-2612020631442138"
+    },
+    {
+      "id": "dc-4",
+      "category": "other",
+      "severity": "nitpick",
+      "where": "CHANGELOG.md, 0.18.0 Fixed, the write-once record line (iss-2611260251214135)",
+      "summary": "CHANGELOG.md, 0.18.0 Fixed, the write-once record line (iss-2611260251214135) (raised by opus): The line said a write-once record is no longer left short or empty; on the fallback route a kill between the empty claim and the rename can still leave an empty file, and the fallback also runs where a link is not permitted.",
+      "disposition": "fixed",
+      "note": "Recomposed to state the fallback and the empty-file window."
+    },
+    {
+      "id": "dc-5",
+      "category": "other",
+      "severity": "nitpick",
+      "where": "CHANGELOG.md, 0.18.0 Fixed, the overlapping-footprint line (iss-2610222359046244)",
+      "summary": "CHANGELOG.md, 0.18.0 Fixed, the overlapping-footprint line (iss-2610222359046244) (raised by opus): The line said the refusal names every live reservation the footprint overlaps; it names up to eight, each with up to four shared paths, and counts the rest.",
+      "disposition": "fixed",
+      "note": "Recomposed to name the bounds; the re-check of the delta found the first reservation can show its first shared path and four more, and the line was recomposed twice more until it had one reading: up to four shared paths, five for the first reservation named."
+    },
+    {
+      "id": "dc-6",
+      "category": "false-claim",
+      "severity": "nitpick",
+      "where": "CHANGELOG.md, 0.18.0 Added, the person-quote line (iss-2611291032489366)",
+      "summary": "CHANGELOG.md, 0.18.0 Added, the person-quote line (iss-2611291032489366) (raised by opus): The line said a rules domain asks for a faithful restatement; that domain is abcd's own repository rule, not a bundled default, so a user's repository has none.",
+      "disposition": "fixed",
+      "note": "Recomposed: the line names only the command pages, record-lint's person_quote and abcd lint outbound."
+    },
+    {
+      "id": "dc-7",
+      "category": "other",
+      "severity": "nitpick",
+      "where": "RELEASE.md and CHANGELOG.md, the drive line (itd-2611141610197753): 'or that there is nothing to do'",
+      "summary": "RELEASE.md and CHANGELOG.md, the drive line (itd-2611141610197753): 'or that there is nothing to do' (raised by opus): With no act, the drive's line says nothing to do only while working or waiting; while stalled or stopped it says needs a look.",
+      "disposition": "fixed",
+      "note": "Recomposed in both the headline and the Added line."
+    },
+    {
+      "id": "dc-8",
+      "category": "other",
+      "severity": "nitpick",
+      "where": "RELEASE.md and CHANGELOG.md, the drive line (itd-2611141610197753): 'every run the interrupt left'",
+      "summary": "RELEASE.md and CHANGELOG.md, the drive line (itd-2611141610197753): 'every run the interrupt left' (raised by sonnet): The start takes up the runs it may take and leaves, naming the act that frees it, a run a live driver elsewhere or a person's stop holds, one whose reads cannot be trusted, a driverless one with an unlapsed hold, and one that builds an intent.",
+      "disposition": "fixed",
+      "note": "Recomposed in both the headline and the Added line: it takes up the runs it may take and names the act that frees each it leaves."
+    },
+    {
+      "id": "dc-9",
+      "category": "stale",
+      "severity": "nitpick",
+      "where": ".abcd/development/brief/glossary/core/record.md:18-20",
+      "summary": ".abcd/development/brief/glossary/core/record.md:18-20 (raised by sonnet): The entry's front matter lists all nine record kinds the changelog names, but its body listed five.",
+      "disposition": "fixed",
+      "note": "The body lists all nine; its lifecycle sentence now says only intents, specs and issues keep status buckets (a docs-fidelity pass asked for that second change)."
+    },
+    {
+      "id": "dc-10",
+      "category": "stale",
+      "severity": "minor",
+      "where": "commands/guard.md:1070",
+      "summary": "commands/guard.md:1070 (raised by opus): The SHELL domain's own rules were enumerated without the host-unreadable-shape rule the generator adds.",
+      "disposition": "fixed",
+      "note": "The page names it."
+    },
+    {
+      "id": "dc-11",
+      "category": "false-claim",
+      "severity": "nitpick",
+      "where": "commands/ahoy.md:20",
+      "summary": "commands/ahoy.md:20 (raised by opus): The read-only forms were said to perform zero writes; the CLI front door narrows ~/.abcd.noindex and lays its .gitignore and marker before every command.",
+      "disposition": "fixed",
+      "note": "The page says they write nothing in the repository and names the front door's writes, as the board's page does."
+    },
+    {
+      "id": "dc-12",
+      "category": "false-claim",
+      "severity": "nitpick",
+      "where": "commands/guard.md:1905",
+      "summary": "commands/guard.md:1905 (raised by opus): The page said the person's prompt never waits on the prompt record; the record is written before the hook exits.",
+      "disposition": "fixed",
+      "note": "The page says the prompt waits at most the two-second redaction, the append and, past 1 MiB, the cut."
+    },
+    {
+      "id": "dc-13",
+      "category": "stale",
+      "severity": "nitpick",
+      "where": "internal/core/surface/sentences.go:173 (the guard check one-line help)",
+      "summary": "internal/core/surface/sentences.go:173 (the guard check one-line help) (raised by opus): The one-line help says guard check writes nothing; for a line holding a merge command it fetches origin's default branch, as commands/guard.md:17 now says.",
+      "disposition": "deferred",
+      "note": "Help text in the binary; deferred out loud by dcn-2612020631557711.",
+      "record": "iss-2612020610271797"
+    },
+    {
+      "id": "dc-14",
+      "category": "stale",
+      "severity": "nitpick",
+      "where": "internal/surface/cli/landings.go (the landings long help) against commands/landings.md:155",
+      "summary": "internal/surface/cli/landings.go (the landings long help) against commands/landings.md:155 (raised by sonnet): The long help, and so the generated CLI reference, lists only the older exit-2 causes; the page also names the commit-argument ones.",
+      "disposition": "deferred",
+      "note": "Help text in the binary; deferred out loud by dcn-2612020631557711.",
+      "record": "iss-2612020610288691"
+    },
+    {
+      "id": "dc-15",
+      "category": "other",
+      "severity": "minor",
+      "where": "commands/reserve.md:40",
+      "summary": "commands/reserve.md:40 (raised by opus): The settle was said to write only a tombstone and the re-arms; it also posts its comment on each pull request it settles.",
+      "disposition": "fixed",
+      "note": "The sentence names every remote write a settle makes (the first tombstone, judged on the user's own newest push; the re-arms; the moved-head disarm; the further tombstone; the settled and held comments), confirmed write by write by the docs-fidelity pair."
+    },
+    {
+      "id": "dc-16",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/session.md:160",
+      "summary": "commands/session.md:160 (raised by opus): The start was said to refuse a client id that is not a GitHub App's; it checks only the id's shape.",
+      "disposition": "fixed",
+      "note": "The page states the shape the start checks."
+    },
+    {
+      "id": "dc-17",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "docs/how-to/install.md:303",
+      "summary": "docs/how-to/install.md:303 (raised by opus): The install was said to let every element after the badge be switched; it asks only about the parts the line shows by default.",
+      "disposition": "fixed",
+      "note": "The page says so."
+    },
+    {
+      "id": "dc-18",
+      "category": "other",
+      "severity": "nitpick",
+      "where": "docs/how-to/install.md:92",
+      "summary": "docs/how-to/install.md:92 (raised by opus): 'When an approval prompt waits' read as covering the shell-command approval hook, which does attempt the bootstrap.",
+      "disposition": "fixed",
+      "note": "The page separates the waiting-prompt hook from the shell-command prompt hook and says the latter bootstraps."
+    },
+    {
+      "id": "dc-19",
+      "category": "other",
+      "severity": "nitpick",
+      "where": "commands/reserve.md:541",
+      "summary": "commands/reserve.md:541 (raised by opus): The user-file stop was said to reach every user whose git email is not a no-reply address; it reaches only a person's git identity.",
+      "disposition": "fixed",
+      "note": "The page limits it to a git identity that is a person's."
+    }
+  ],
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for a breaking release, over an exact export of the release's first roll (422104f1fd40) with the binary built from it, and, for the corrections, over exact exports of each later roll up to content commit 5c592770c368cc074805556ae73922a97a1ed387, in three groups, each run twice, by an Opus 5.5 agent and a Sonnet 5.5 agent: (A) every line of the 0.18.0 CHANGELOG section and RELEASE.md; (B) every changed line since 6f268a0 of the guard, implement, drain, ahoy, abcd, decide and intent command pages; (C) every changed line since 6f268a0 of every other user-facing page (the other command pages, docs/, README.md and the reviewer agent). The user-facing pages as they stood at 6f268a0 had been reviewed in full by a 27-agent pass whose fixes landed before the cut. The pair raised 18 findings across the three groups, none major: Opus 15 (A 6, B 4, C 5) and Sonnet 3 (A 2, C 1); one help-text gap raised inside an Opus finding is listed as its own entry, so 19 entries are recorded. Three Sonnet groups first sampled their scope and were each sent back to cover it in full (A: 96 claims, B: 62, C: 28 with 6 listed unchecked). Every finding was re-verified against the code before it was dispositioned. The release notes were recomposed by the release-changelog-composer and the roll was cut again; the page and brief sentences were corrected before that roll, and each corrected sentence was checked against the code by the docs-fidelity pair over four rounds until both passed with nothing failing. The Opus and Sonnet agents of group A then re-read the whole delta from the first roll against the code; Opus found two recomposed lines still inexact, which were recomposed and the roll cut a third time; both agents then read one of the two as open to a second reading, which was reworded and the roll cut a fourth time, and both agents confirmed it on this content commit. 16 entries are fixed in this commit and 3 are deferred, each to its own open record and named in dcn-2612020631557711: three help texts that live in the binary, which changing after the reviews would invalidate. The same decision defers one glossary sense the docs-fidelity pass flagged outside this review's scope (iss-2612020631453447). Not checked live: the drive across a real interrupt and rebuild, reservations against a real origin, and the brief-session relay in a browser."
+}

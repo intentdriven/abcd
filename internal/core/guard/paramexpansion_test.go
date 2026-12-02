@@ -129,6 +129,12 @@ func TestParameterExpansionReadingStaysLinear(t *testing.T) {
 		"a string holding many variables": func(n int) string {
 			return `sh -c "echo ` + strings.Repeat("$X ${Y} ", n) + `"`
 		},
+		"many brace command substitutions": func(n int) string {
+			return "echo " + strings.Repeat("${ a; } ", n)
+		},
+		"many brace command substitutions in double quotes and targets": func(n int) string {
+			return `echo "` + strings.Repeat("${| a; } ", n) + `" > "` + strings.Repeat("${\ta; }", n) + `"`
+		},
 	}
 	for name, build := range shapes {
 		build := build

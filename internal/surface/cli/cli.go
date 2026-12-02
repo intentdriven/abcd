@@ -34,6 +34,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/condition"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/grounds"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/core/identity"
@@ -204,7 +205,7 @@ func applyHookPlaneFailOpen(root *cobra.Command) {
 		{"hook", "session-start"}, {"hook", "session-end"},
 		{"hook", "subagent-stop"}, {"hook", "question-answered"},
 		{"hook", "subagent-start"},
-		{"hook", "permission-request"},
+		{"hook", "permission-request"}, {"hook", "notification"},
 		{"hook", "stop"}, {"hook", "stop-failure"},
 		{"hook", "dogfood-binary"},
 	} {
@@ -1779,6 +1780,11 @@ type hookInput struct {
 	// ToolName is supplied by the PostToolUse and PermissionRequest hooks;
 	// read by `hook question-answered` and `hook permission-request`.
 	ToolName string `json:"tool_name"`
+	// ToolInput is the PermissionRequest payload's tool input, kept raw so a
+	// shape another tool gives it never fails the parse; `hook
+	// permission-request` reads its command for the record of a refusal and
+	// the record of every shell prompt.
+	ToolInput json.RawMessage `json:"tool_input"`
 	// TranscriptPath names the session transcript on disk. It has two
 	// readers: `hook session-end`, which the Stop hook supplies it to and
 	// which captures the transcript, and `hook prompt-router`, which reads at
@@ -1792,7 +1798,9 @@ type hookInput struct {
 	// reason a sub-agent can be captured without reading the harness's on-disk
 	// layout; agent_id and agent_type are the lineage it carries directly.
 	// parent_agent_id is deliberately absent here — this event does not carry
-	// one, which is why there is an attribution ladder.
+	// one, which is why there is an attribution ladder. `hook
+	// permission-request` reads agent_type too, for the record of every
+	// shell prompt, when a sub-agent's prompt carries it.
 	AgentID             string `json:"agent_id"`
 	AgentTranscriptPath string `json:"agent_transcript_path"`
 	AgentType           string `json:"agent_type"`
@@ -2401,6 +2409,11 @@ outside the dedup ledger.`,
 			if block := sessionStartAway(cmd.ErrOrStderr(), in, cwd); block != "" {
 				fmt.Fprint(out, block)
 			}
+			// The findings an earlier session left in this checkout, by
+			// handle and kind alone (spc-2611252115253843 step 2).
+			if n := sessionStartFindings(ctx, cmd.ErrOrStderr(), in.SessionID, cwd); n != "" {
+				fmt.Fprint(out, n)
+			}
 			var notices []string
 			// currentSHA is remembered so the cross-repository survey below can
 			// leave this repository out: the drain reports it entry by entry,
@@ -2652,6 +2665,10 @@ outside the dedup ledger.`,
 	// host's approval prompt while a build or drain runs with nobody at the
 	// terminal (hook_permission_request.go).
 	hookCmd.AddCommand(newPermissionRequestCommand())
+	// notification — Notification on the host's permission_prompt: record an
+	// approval prompt left waiting while the person is away or a build or
+	// drain runs (hook_notification.go).
+	hookCmd.AddCommand(newNotificationCommand())
 	// stop and stop-failure — Stop and StopFailure: the away mode's stop
 	// check (spc-2610180914469489 step 5). Their bodies live in hook_stop.go.
 	hookCmd.AddCommand(newHookStopCommand(), newHookStopFailureCommand())
@@ -4417,9 +4434,10 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 		closeImpact    string
 		closeRemainder string
 		closeMode      string
+		closeDryRun    bool
 	)
 	closeCmd := &cobra.Command{
-		Use: "close <spc-N>",
+		Use: "close <spc-N> [--dry-run]",
 		Long: "Moves the spec to closed/ and, when no open spec still names its intent, moves the intent to shipped/.\n\n" +
 			"The close that ships an intent also makes its fidelity review owed: it mints an OWED receipt (rcp-…), " +
 			"parks an `<!-- abcd-review: OWED receipt=rcp-… -->` marker in the intent's Audit Notes, and writes the " +
@@ -4430,7 +4448,11 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 			"In the repository whose brief describes the binary, a close that ships an intent first runs the " +
 			"doc-fidelity gate (`abcd docs fidelity`): a surface no brief chapter names, a missing or stale docs " +
 			"review, or a confirmed false sentence refuses the close, and nothing moves. A close that ships no " +
-			"intent, a --remainder close included, still refuses a surface no brief chapter names, and needs no docs review.",
+			"intent, a --remainder close included, still refuses a surface no brief chapter names, and needs no docs review.\n\n" +
+			"A close runs only after `abcd spec close <spc-N> --dry-run` of the same call: the dry run makes every check " +
+			"the close makes and names each move, rewrite and write it would make, the intent's move included, changing " +
+			"nothing; the close then refuses (dry-run/required) unless that dry run ran within the last " + receipt.BoundText +
+			" over the same HEAD and the same files.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := specStoreRoot(cmd)
@@ -4470,6 +4492,23 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 			if err := enforceDocFidelity(cmd.ErrOrStderr(), repoRoot, "abcd spec close", ships); err != nil {
 				return err
 			}
+			// The real run plans first, so it refuses exactly as its dry run
+			// did, then stands on the dry run's receipt (iss-2611281623098395).
+			planned, plan, err := intent.PlanReconcile(repoRoot, args[0], closeImpact, rem)
+			if err != nil {
+				return exitWith(2, specRefusalCode(err), "abcd spec close: "+err.Error())
+			}
+			plan = withCloseRouting(plan, planned)
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			if closeDryRun {
+				return renderClosePreview(cmd, *asJSON, gate, planned, plan)
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
 			res, err := intent.Reconcile(repoRoot, args[0], closeImpact, rem)
 			if err != nil {
 				return exitWith(2, specRefusalCode(err), "abcd spec close: "+err.Error())
@@ -4484,7 +4523,7 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 				}
 				routeCloseRequest(cmd, repoRoot, r)
 			}
-			emitRelinkError(cmd.ErrOrStderr(), "spec close", res.RelinkError, "re-run `abcd spec close "+args[0]+"` to repoint the links other files hold; record-lint's links_resolve names each link left behind")
+			emitRelinkError(cmd.ErrOrStderr(), "spec close", res.RelinkError, "re-run `abcd spec close "+args[0]+" --dry-run`, then the same call without --dry-run, to repoint the links other files hold; record-lint's links_resolve names each link left behind")
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprintf(w, "abcd spec close — %s open -> closed\n  %s\n", res.Spec.ID, termsafe.Sanitize(res.Spec.Path))
 				if res.Remainder.ID != "" {
@@ -4567,6 +4606,7 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 		" (an intent may not be internal); accepted only at the close that ships the intent")
 	closeCmd.Flags().StringVar(&closeRemainder, "remainder", "", "kebab-case slug of a follow-on spec to mint for what this spec did not deliver, attached to the same intent (which then stays planned); it carries the steps not marked landed")
 	productionModeFlag(closeCmd.Flags(), &closeMode, productionModeLead, productionModeTail)
+	closeCmd.Flags().BoolVar(&closeDryRun, "dry-run", false, previewFlagUsage)
 	specCmd.AddCommand(closeCmd)
 
 	return specCmd
@@ -5198,7 +5238,7 @@ func newAhoyRemoteCommand(asJSON *bool) *cobra.Command {
 			// terminal: --yes answers the settings change, never the install
 			// of a program (the DQ3 ruling), so the offer's confirmation is
 			// built from the prompter before --yes replaces it.
-			p := newPrompter(cmd)
+			p := stoppingWith(newPrompter(cmd), stopStepsStayDone)
 			confirmTool := terminalToolConfirm(p, remoteYes, cmd.ErrOrStderr())
 			if remoteYes {
 				p = alwaysConfirm{}
@@ -6287,8 +6327,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprint(w, skippedLine(sk))
 				}
 				if len(res.Rows) > 0 {
-					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed:\n"+
-						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha>\n")
+					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed, its dry run first:\n"+
+						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha> --dry-run\n"+
+						"  and then the same call without --dry-run\n")
 				}
 			})
 		},
@@ -6301,8 +6342,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// that fixed it.
 	var resolveImpact, resolveByIntent, resolveBySpec, resolveByCommit, resolveShippedIn string
 	var resolveGrounds, resolveModeRestamp string
+	var resolveDryRun bool
 	resolveCmd := &cobra.Command{
-		Use:  "resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z]",
+		Use:  "resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
@@ -6312,15 +6354,32 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			if err := refuseSharedMainCheckout(cmd, "abcd capture resolve", repoRoot); err != nil {
 				return err
 			}
-			res, err := capture.Resolve(capture.ResolveRequest{
+			req := capture.ResolveRequest{
 				RepoRoot: repoRoot, ID: args[0], Resolution: args[1], Impact: resolveImpact,
 				ByIntent: resolveByIntent, BySpec: resolveBySpec, ByCommit: resolveByCommit,
 				ShippedIn: resolveShippedIn, Grounds: resolveGrounds,
 				ProductionMode: resolveModeRestamp,
-			})
+			}
+			// The real run plans first, so it refuses exactly as its dry run
+			// did, then stands on the dry run's receipt (iss-2611281623098395).
+			planned, plan, err := capture.PlanResolve(req)
 			if errors.Is(err, capture.ErrUnknownIssueID) {
 				err = peerHeldRefusal(repoRoot, "abcd capture resolve: ", args[0], refusal.None, err)
 			}
+			if err != nil {
+				return captureRefusal("resolve", err)
+			}
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			if resolveDryRun {
+				return renderTransitionPreview(cmd, *asJSON, repoRoot, gate, planned, plan)
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
+			res, err := capture.Resolve(req)
 			if err != nil {
 				return captureRefusal("resolve", err)
 			}
@@ -6354,6 +6413,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// and taking the repo default here would silently overwrite it (itd-178).
 	productionModeFlag(resolveCmd.Flags(), &resolveModeRestamp, restampModeLead, restampModeTail)
 	resolveCmd.Flags().StringVar(&resolveShippedIn, "shipped-in", "", "MIGRATION USE: the release that already carried this work (vX.Y.Z), leaving the record out of the current cut; unnecessary in a repo abcd managed from the start")
+	resolveCmd.Flags().BoolVar(&resolveDryRun, "dry-run", false, previewFlagUsage)
 	captureCmd.AddCommand(resolveCmd)
 
 	// link — edit one record's blocked_by AFTER capture (iss-2609200951237670).
@@ -6476,12 +6536,14 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// a ledger record, `promoted_from` on an intent) into the names itd-4 AC3
 	// gives them, completing a join an older abcd wrote from one end only. It
 	// reports by default: the records are the only copy, so writing is the
-	// explicit ask and never the default.
+	// explicit ask and never the default. The report is the dry run --apply
+	// stands on (iss-2611281623098395): it leaves a receipt keyed on the
+	// checkout's HEAD and the bytes of every record it would rewrite.
 	var migrateApply bool
 	migrateCmd := &cobra.Command{
 		Use:  "migrate [--apply]",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
@@ -6491,13 +6553,57 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 					return err
 				}
 			}
-			res, err := capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: migrateApply})
+			// The report first, whichever the call: it is the dry run, and the
+			// --apply plans through it so a record that changed since the
+			// dry run refuses the rewrite before anything is written.
+			res, err := capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot})
 			// Migrate takes no input it could refuse, so what fails here is a
 			// fault and exits 1, as every ledger verb's fault does.
 			if err != nil {
 				return fmt.Errorf("abcd capture migrate: %w", err)
 			}
-			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
+			var plan dryrun.Plan
+			for _, c := range res.Changes {
+				plan.Writes = append(plan.Writes, dryrun.Write{Path: c.Path, Action: dryrun.Replace})
+			}
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			var doc any = res
+			var rec *receipt.Receipt
+			if migrateApply {
+				if err := gate.admit(); err != nil {
+					return err
+				}
+				// The rewrite is held to the report the gate admitted: when any
+				// rewrite differs from it, nothing is written and every record is
+				// named, since a promote join is rewritten as a pair.
+				admitted := map[string]capture.MigrateChange{}
+				for _, c := range res.Changes {
+					admitted[c.Path] = c
+				}
+				if res, err = capture.Migrate(capture.MigrateRequest{RepoRoot: repoRoot, Apply: true, Admitted: admitted}); err != nil {
+					return fmt.Errorf("abcd capture migrate: %w", err)
+				}
+				if len(res.Held) > 0 {
+					names := make([]string, 0, len(res.Held))
+					for _, h := range res.Held {
+						names = append(names, fmt.Sprintf("%s (%s): %s", h.ID, h.Path, h.Reason))
+					}
+					return refused(2, refusal.DryRunRequired, termsafe.Sanitize(fmt.Sprintf(
+						"abcd capture migrate: refused — the report this --apply stands on no longer holds, so nothing was written: %s. Run `abcd capture migrate` again, read what it would rewrite, then run `abcd capture migrate --apply`",
+						strings.Join(names, "; "))))
+				}
+				doc = res
+			} else {
+				r, err := gate.record()
+				if err != nil {
+					return err
+				}
+				rec, doc = &r, withMember{v: res, key: "real_run", val: gate.realRun(r)}
+			}
+			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, doc, func(w io.Writer) {
 				mode := "report only — nothing was written; re-run with --apply to write"
 				if res.Applied {
 					mode = "applied"
@@ -6518,10 +6624,13 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				for _, n := range res.Notes {
 					fmt.Fprintf(w, "  NOTE: %s\n", termsafe.Sanitize(n))
 				}
+				if rec != nil {
+					previewAdmits(w, gate, *rec)
+				}
 			})
 		},
 	}
-	migrateCmd.Flags().BoolVar(&migrateApply, "apply", false, "write the rewritten records (default: report only)")
+	migrateCmd.Flags().BoolVar(&migrateApply, "apply", false, "write the rewritten records (default: report only, the dry run --apply needs from within the last "+receipt.BoundText+")")
 	captureCmd.AddCommand(migrateCmd)
 
 	// disposition — the researcher's answer to ONE reading item, written as a
@@ -6726,8 +6835,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// `declined: <reason>`. The flag overrides the TEXT for the case where the
 	// conjecture is worth stating separately from the user-facing reason.
 	var wontfixGrounds, wontfixProductionMode, wontfixDuplicates string
+	var wontfixDryRun bool
 	wontfixCmd := &cobra.Command{
-		Use:  "wontfix <iss-N> <reason> [--grounds \"declined: <text>\"] [--duplicates <iss-N|itd-N,...>]",
+		Use:  "wontfix <iss-N> <reason> [--grounds \"declined: <text>\"] [--duplicates <iss-N|itd-N,...>] [--dry-run]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
@@ -6737,10 +6847,25 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			if err := refuseSharedMainCheckout(cmd, "abcd capture wontfix", repoRoot); err != nil {
 				return err
 			}
-			res, err := capture.Wontfix(capture.WontfixRequest{
+			req := capture.WontfixRequest{
 				RepoRoot: repoRoot, ID: args[0], Reason: args[1], Grounds: wontfixGrounds,
 				ProductionMode: wontfixProductionMode, Duplicates: splitIDList(wontfixDuplicates),
-			})
+			}
+			planned, plan, err := capture.PlanWontfix(req)
+			if err != nil {
+				return captureRefusal("wontfix", err)
+			}
+			gate, err := newPreviewGate(cmd, args, repoRoot, plan)
+			if err != nil {
+				return err
+			}
+			if wontfixDryRun {
+				return renderTransitionPreview(cmd, *asJSON, repoRoot, gate, planned, plan)
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
+			res, err := capture.Wontfix(req)
 			if err != nil {
 				return captureRefusal("wontfix", err)
 			}
@@ -6759,6 +6884,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 		"override the recorded grounds text (the token stays declined — a wontfix IS that non-action)")
 	productionModeFlag(wontfixCmd.Flags(), &wontfixProductionMode, restampModeLead, restampModeTail)
 	wontfixCmd.Flags().StringVar(&wontfixDuplicates, "duplicates", "", capture.DuplicatesFlagHelp)
+	wontfixCmd.Flags().BoolVar(&wontfixDryRun, "dry-run", false, previewFlagUsage)
 	captureCmd.AddCommand(wontfixCmd)
 
 	// defer — the release cut's waiver, written by a verb (iss-2609181223260994).

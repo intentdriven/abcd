@@ -202,7 +202,7 @@ func IsMachineRemedy(remedy string) bool {
 }
 
 // MigrateHint is the remedy every refusal of a retired key names.
-const MigrateHint = "run `abcd capture migrate --apply` to rewrite it"
+const MigrateHint = "run `abcd capture migrate`, then `abcd capture migrate --apply`, to rewrite it"
 
 // The closed enum value sets from issue.schema.json. capture validates a record's
 // severity/category/source against these, and record_schema mirrors the same

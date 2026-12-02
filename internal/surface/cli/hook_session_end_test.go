@@ -738,6 +738,14 @@ func TestHookSessionStartNamesAnUnplaceableTranscript(t *testing.T) {
 	if !strings.Contains(stderr, "session sess-orphan") || !strings.Contains(stderr, "UNREDACTED") {
 		t.Errorf("the start does not name the unplaced transcript: %q", stderr)
 	}
+	// The real discard is refused (dry-run/required) until a dry run of the
+	// same call has run, so the notice names the dry run, then the call with
+	// --yes.
+	dry := strings.Index(stderr, "`abcd history discard --pending <file> --dry-run`")
+	yes := strings.Index(stderr, "`abcd history discard --pending <file> --yes`")
+	if dry < 0 || yes < dry {
+		t.Errorf("the notice does not name the dry run before the discard with --yes: %q", stderr)
+	}
 	if strings.Contains(stderr, os.Getenv("HOME")) {
 		t.Errorf("the notice leaks the home directory:\n%s", stderr)
 	}

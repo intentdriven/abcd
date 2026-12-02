@@ -443,6 +443,18 @@ func waitForFile(t *testing.T, path string) {
 	t.Fatalf("%s was never written", path)
 }
 
+// waitForPid waits for pidFile to hold a whole pid, which sh writes after it
+// creates the file.
+func waitForPid(t *testing.T, pidFile string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if wrotePid(pidFile) {
+			return
+		}
+	}
+	t.Fatalf("no pid was written to %s", pidFile)
+}
+
 func noGoFlags([]string) (string, error) { return "", nil }
 
 // TestAFailingAuditRunStopsTheWholeRun (iss-2611232155447855): an audit run
@@ -454,7 +466,7 @@ func TestAFailingAuditRunStopsTheWholeRun(t *testing.T) {
 	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
 	gate := func(r auditRun) []string {
 		if r.packages[0] == "./a" {
-			waitForFile(t, commandPid)
+			waitForPid(t, commandPid) // gone reads it once the run stops
 			return sh(`printf -- '--- FAIL: TestX (0.00s)\nFAIL\n'; printf 'FAIL\t./a\t0.1s\n'; exit 1`, "")
 		}
 		return sh("exec sleep 60", filepath.Join(dir, "other"))
@@ -582,7 +594,11 @@ func TestALeaderStopsItsGroupWhenTheRunnerGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = watch.Close()
-	waitForFile(t, pidFile)
+	// The shell creates the file before it writes its pid: a close in that gap
+	// stopped the run before the pid was written, and an empty file read as
+	// pid 0, and a kill with signal 0 asks after the test's own process group,
+	// which never reports gone.
+	waitForPid(t, pidFile)
 	_ = held.Close() // what the runner's death does to its write end
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -595,6 +611,9 @@ func TestALeaderStopsItsGroupWhenTheRunnerGoes(t *testing.T) {
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		raw, _ := os.ReadFile(pidFile)
 		pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if pid <= 0 {
+			t.Fatalf("%s holds no pid: %q", pidFile, raw)
+		}
 		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
 			return
 		}

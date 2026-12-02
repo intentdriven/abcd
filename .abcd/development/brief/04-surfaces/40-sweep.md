@@ -5,9 +5,27 @@
 branches, its merged branches on origin, its reservation branches and the
 reports waiting in abcd's inbox. It is a person's verb, listed in the set-up
 group beside `ahoy`, whose worktree reclaim it calls. Bare, it changes nothing
-but its fetch: it lists every item with what the applying form would do, or
+but its fetch and its receipt: it lists every item with what the applying form would do, or
 why it would leave the item. The applying form acts only on what is provably
 spent, forces nothing and stops no process.
+
+The applying form follows the bare form, every time (iss-2611281623098395).
+The bare form leaves a receipt in the checkout's local tier, keyed on the call
+and on each item it would act on (its kind, name, action, state, path and what
+a removal takes unarchived; a branch's tip is in its state), with the
+checkout's HEAD. The applying form fetches, judges every half as the bare form
+does, and hands that judgement to the gate before it acts: with no receipt of
+that call from within the last 30 minutes, or one whose items differ, it
+refuses under `dry-run/required` and acts on nothing. It consumes the receipt.
+Admitted, each half acts only on the items the bare form showed, judged the
+same way, and keeps any other with a reason naming the dry run: an item that
+becomes one to act on while the run goes, a worktree's branch its removal
+frees among them, waits for the next bare form. The reservations half starts
+the reservation sweep's workflow only for a spent reservation the bare form
+showed, and that workflow judges every spent reservation under its own gate.
+A half that cannot be judged holds the whole applying form to nothing.
+The sweep abcd runs on its own after a landing or a drain is not held to it,
+since no person reads a dry run there.
 
 ## Sub-verbs
 
@@ -70,8 +88,15 @@ Everything else is kept and named with the reason: a dirty or unmerged tree, a
 lock another tool holds, a live session, a write within the last day, or an
 item the sweep cannot classify. A live session is proven by a reservation, a
 running process working inside the worktree or a build run naming it as a
-lane. A check that could not be made holds every item it could have cleared,
-and the result says so once, at the top.
+lane. A write within the last day is a hint, not a proof, and abcd's own
+reservation state in the local tier, `.abcd/.work.local/reservation/`, is no
+such write (iss-2612011054490270): abcd writes it, some of it from outside the
+worktree (the generated-set cache a view of the reservations keeps, and the
+note a renewal made from another worktree leaves of its push), and a live
+reservation is read from its branch, never from those times. The sweep's own
+read of each worktree's reservations writes nothing there. A check that could
+not be made holds every item it could have cleared, and the result says so
+once, at the top.
 
 ## What it answers
 

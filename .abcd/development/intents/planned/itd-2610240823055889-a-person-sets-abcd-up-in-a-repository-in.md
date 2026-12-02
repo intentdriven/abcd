@@ -22,7 +22,7 @@ impact: breaking
 
 _Drafted by the agent from the 2026-10-24 setup session; not yet confirmed by the product thinker._
 
-On 2026-10-24 the product thinker set abcd up in abcd's own checkout and found it "complicated, too much text, and doesn't seem to be working". Getting to a clean install took five runs of `ahoy install` (one refused outright, one with every question declined, three at a terminal), a hand-typed `git config`, and the README's install line pasted by hand. What the session showed:
+On 2026-10-24 the product thinker set abcd up in abcd's own checkout and found it complicated, too wordy, and apparently not working. Getting to a clean install took five runs of `ahoy install` (one refused outright, one with every question declined, three at a terminal), a hand-typed `git config`, and the README's install line pasted by hand. What the session showed:
 
 - **The status line only worked after a step nobody was told about.** The status-line offer was asked and answered through all its element switches, then refused afterwards because no PATH entry was on record (iss-2610240823574047). The only way on was the README's install line: one very long command, pasted into a terminal by hand.
 - **After setup, abcd does not recognise the command it just installed.** With `~/.local/bin/abcd` on PATH and recorded in `~/.abcd.noindex/path-entry`, the detection pass still reports an empty `install_mode`, beside the standing note that the plugin folder was not found (iss-2610240916382802).

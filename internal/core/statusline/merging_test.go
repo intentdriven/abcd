@@ -35,8 +35,9 @@ func mergingAnswer(m MergingState, note string, asked *[]string) func(context.Co
 	}
 }
 
-func TestTheRowNamesTheModeAfterTheBranch(t *testing.T) {
+func TestTheRowNamesTheModeAfterTheCheckout(t *testing.T) {
 	root := composeRepo(t)
+	showByRepo(t, root, KeyMerging)
 	var asked []string
 	withMergingMode(t, mergingAnswer(MergingAuto, "", &asked))
 	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
@@ -52,17 +53,17 @@ func TestTheRowNamesTheModeAfterTheBranch(t *testing.T) {
 	if len(res.Notes) != 0 {
 		t.Errorf("notes = %q, want none", res.Notes)
 	}
-	branch, merging := -1, -1
+	checkout, merging := -1, -1
 	for i, el := range res.Row.Elements {
 		switch el.Key {
-		case KeyBranch:
-			branch = i
+		case KeyCheckout:
+			checkout = i
 		case KeyMerging:
 			merging = i
 		}
 	}
-	if branch < 0 || merging != branch+1 {
-		t.Errorf("the merging element does not follow the branch: %q", res.Row.Plain())
+	if checkout < 0 || merging != checkout+1 {
+		t.Errorf("the merging element does not follow the checkout: %q", res.Row.Plain())
 	}
 }
 
@@ -70,6 +71,7 @@ func TestTheRowNamesTheModeAfterTheBranch(t *testing.T) {
 // replacing itd-2610150602547271's silence under human, dcn-2611252202181153).
 func TestTheRowNamesHumanToo(t *testing.T) {
 	root := composeRepo(t)
+	showByRepo(t, root, KeyMerging)
 	withMergingMode(t, mergingAnswer(MergingHuman, "", nil))
 	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
 	if err != nil {
@@ -88,6 +90,7 @@ func TestTheRowNamesHumanToo(t *testing.T) {
 // note.
 func TestWithNoMergingReaderTheElementDropsSilently(t *testing.T) {
 	root := composeRepo(t)
+	showByRepo(t, root, KeyMerging)
 	withMergingMode(t, nil)
 	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
 	if err != nil {
@@ -108,6 +111,7 @@ func TestTheMergingElementIsSwitchable(t *testing.T) {
 	// A mode that does not read would be a note: switched off, the mode is
 	// not read at all, so there is none.
 	root := composeRepo(t)
+	showByRepo(t, root, KeyMerging)
 	var asked []string
 	withMergingMode(t, mergingAnswer(MergingUnknown, "statusline: facilitator.mode was not read (x)", &asked))
 	set := Defaults()
@@ -144,6 +148,7 @@ func TestTheMergingElementIsSwitchable(t *testing.T) {
 // the rest, and the note is handed on, as it is, for the front door's stderr.
 func TestAReaderNoteSaysNotReadAndIsPassedOn(t *testing.T) {
 	root := composeRepo(t)
+	showByRepo(t, root, KeyMerging)
 	const note = "statusline: facilitator.mode was not read (a value that is not a mode)"
 	withMergingMode(t, mergingAnswer(MergingUnknown, note, nil))
 	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
@@ -158,5 +163,20 @@ func TestAReaderNoteSaysNotReadAndIsPassedOn(t *testing.T) {
 	}
 	if len(res.Notes) != 1 || res.Notes[0] != note {
 		t.Fatalf("notes = %q, want exactly the reader's note", res.Notes)
+	}
+}
+
+// TestTheBundledRowNeitherShowsNorReadsTheMode: the bundled table hides the
+// merging element (decision 40), so its reader is not asked.
+func TestTheBundledRowNeitherShowsNorReadsTheMode(t *testing.T) {
+	root := composeRepo(t)
+	var asked []string
+	withMergingMode(t, mergingAnswer(MergingUnknown, "statusline: facilitator.mode was not read (x)", &asked))
+	res, err := ComposeContext(context.Background(), root, Payload{}, Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := res.Row.Element(KeyMerging); ok || len(asked) != 0 || len(res.Notes) != 0 {
+		t.Errorf("the hidden element drew %q, asked %q, noted %q", res.Row.Plain(), asked, res.Notes)
 	}
 }

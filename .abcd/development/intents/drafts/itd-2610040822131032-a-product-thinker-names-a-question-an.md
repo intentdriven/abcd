@@ -18,7 +18,7 @@ production_mode: hand-written
 
 > A product thinker names a question an experiment could answer, and abcd runs the lab end to end: it drafts the intention (the hypothesis, what would show it wrong, the measures and the stop conditions) for them to confirm, prepares the world, briefs the session that runs it, keeps the log as the experiment goes, and brings the harvest back to the project's record for them to adopt.
 
-_Filed by the facilitator on 2026-10-04 at the product thinker's request, verbatim: "Do we need to file anything so that we can build a lab session automation once the manual run for pge is complete? In future, I want to use labs more often and ideally automated, too. We only need an intent or something so we won't forget what we already had to setup manually." To be shaped after the downstream brief lab's harvest._
+_Filed by the facilitator on 2026-10-04 at the product thinker's request. They asked whether anything needs filing so that a lab session automation can be built once the manual run for pge is complete: in future they want to use labs more often, ideally automated too, and only an intent or something like it is needed, so that what already had to be set up by hand is not forgotten. To be shaped after the downstream brief lab's harvest._
 
 ## Why This Matters
 
@@ -28,7 +28,7 @@ abcd's lab verbs (itd-2609212137128014: mint, preflight, record, sweep, harvest)
 
 What the downstream brief lab of 2026-10-04 needed by hand, in order:
 
-1. The question came from a design discussion here (the brief's tense), not from the lab: the product thinker's hypothesis was recorded verbatim in the decision log before anything ran.
+1. The question came from a design discussion here (the brief's tense), not from the lab: the product thinker's hypothesis was recorded in the decision log before anything ran.
 2. A state-of-the-art pass ran first and fed the lab (research note 2026-10-04-brief-to-record-traceability-sota).
 3. The facilitator wrote the intention by hand: the question, the hypothesis, four falsifiers, the measures, the stop conditions and the harvest's destination.
 4. The world is the downstream project itself, not a snapshot, which the lab discipline does not yet cover (iss-2610040758486433); this was recorded as an operating constraint.
@@ -90,7 +90,7 @@ The durable step record a long unattended run needs is in the
   paper-writing systems, not pinned-version lab runs, and it suggests two
   human gates, confirming the intention and adopting the harvest, with a
   failed or empty stage reporting itself loudly rather than producing a
-  result. The product thinker's wish for labs "ideally automated, too" is
+  result. The product thinker's wish that labs be automated where possible is
   the tension the harvest has to settle.
 - **The state-of-the-art pass (hand step 2) is the stage most prone to a
   confident wrong answer.** The novelty misclassification above is that

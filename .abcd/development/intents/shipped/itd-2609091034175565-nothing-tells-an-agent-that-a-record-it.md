@@ -211,7 +211,7 @@ Ruled by the product thinker on 2026-10-03:
 1. **Coordination is visible to every participant.** A second person now works on the project and the repository is public, so nothing kept only on one computer (the local tier, a note on the desktop, same-account messaging) is the source of truth for who holds what. Such channels may only speed up notice.
 2. **The marker lives on the shared remote and abcd lists it.** As first ruled, it was a ref the forge's website does not show; decision 10 narrows that to a branch, which the website does show. It covers people with write access to the remote; outside contributors are the follow-up [itd-2610031259176838](../drafts/itd-2610031259176838-someone-outside-the-project-can-reserve.md).
 3. **"A today, B later."** This record is settled and built today; the wider session register, [itd-2609150819440345](../superseded/itd-2609150819440345-which-session-holds-which-worktree.md), stays a draft for later.
-4. **A cloud session working in parallel is covered.** In the product thinker's words: "A cloud session ([a hosted session] running on a hosted machine with its own clone) counts as one more participant that shares only the remote; it reserves, sees and honours claims exactly as a second person's machine does."
+4. **A cloud session working in parallel is covered.** The product thinker ruled that a cloud session, a hosted session running on a hosted machine with its own clone, counts as one more participant that shares only the remote, and that it reserves, sees and honours claims exactly as a second person's machine does.
 
 Agent-proposed on 2026-10-03, following from decision 2; the transport questions (7, 8 and how each act is pushed) are settled by evidence in review 1, and the rest were confirmed at the planning interview:
 
@@ -264,7 +264,7 @@ Further decisions of 2026-10-03, at the planning interview:
 36. **The Scope Conditions are confirmed as written** (the product thinker).
 37. **Impact is additive** (the product thinker). `abcd intent plan --impact additive` stamps it; it is not hand-written.
 38. **Two specs, through the verbs that exist** (decided without a question). `intent plan` mints spec 1, whose `## Steps` list the spec-1 work first and the spec-2 work after; when spec 1's steps land, `spec close <spc-N> --remainder <slug>` mints spec 2, carrying the unlanded steps; the intent ships when spec 2 closes. This realises decision 19.
-39. **`abcd reserve` is an agent's verb** (the product thinker, 2026-10-12: "I suggest /abcd:reserve becomes an agent-only verb"). This refines decision 20, which had it cover hand work: the verb is listed in the agents-and-hosts block and hidden from a person's `/abcd:` menu, it stays runnable from the CLI, and a person sees reservations through `abcd peers` and the record and board renders.
+39. **`abcd reserve` is an agent's verb** (the product thinker, 2026-10-12, suggested that /abcd:reserve become a verb for agents only). This refines decision 20, which had it cover hand work: the verb is listed in the agents-and-hosts block and hidden from a person's `/abcd:` menu, it stays runnable from the CLI, and a person sees reservations through `abcd peers` and the record and board renders.
 
 Ruled by the product thinker on 2026-10-15, at about 20:15 BST (iss-2610152020234609):
 

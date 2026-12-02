@@ -39,6 +39,7 @@ var wantHookTimeouts = map[string]int{
 	"SubagentStop":      0,
 	"Stop":              30,
 	"StopFailure":       0,
+	"Notification":      10,
 }
 
 // decodedHooksManifest reads the committed manifest through the same decoded

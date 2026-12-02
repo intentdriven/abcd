@@ -325,7 +325,8 @@ type RuleConfig struct {
 	// registry's agents table, and every row there must name a page
 	// (iss-2610110456358519); empty leaves that sweep unarmed.
 	AgentsDir string `json:"agents_dir"`
-	// DiffRange is the agent_contract changelog sub-check's git revision range.
+	// DiffRange is the agent_contract changelog sub-check's git revision range,
+	// and person_quote's, whose added lines it judges (ArmPersonQuoteDiff).
 	// It is supplied by the CALLER (ArmAgentDiff, from a CI invocation) rather
 	// than read out of the in-tree config, for the reason ArmReceiptGate states:
 	// the decision to check a diff, and which diff, is trust-rooted to the
@@ -478,6 +479,7 @@ var knownRules = map[string]bool{
 	ruleCrossStoreIDClaim:        true,
 	ruleDeliveryState:            true,
 	ruleHarnessLeak:              true,
+	rulePersonQuote:              true,
 	ruleIntentSOTA:               true,
 	ruleIntentLayout:             true,
 	ruleSpecStepsSerial:          true,

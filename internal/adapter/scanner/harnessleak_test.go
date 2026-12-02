@@ -248,6 +248,18 @@ func TestOutboundPolicyStatesBothHalves(t *testing.T) {
 	}
 }
 
+// TestOutboundPolicyNamesTheQuotedPerson: abcd lint outbound refuses a text
+// that quotes a person as well (iss-2611291032489366), and prints this policy
+// after the refusal, so the policy names that class and its fix too.
+func TestOutboundPolicyNamesTheQuotedPerson(t *testing.T) {
+	policy := strings.ToLower(OutboundPolicy)
+	for _, want := range []string{"quote", "product thinker", "technical facilitator", "own plain words"} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("the outbound policy does not state %q:\n%s", want, OutboundPolicy)
+		}
+	}
+}
+
 // The review pass found four ways the class could be evaded or could destroy
 // content. Each one is pinned here.
 

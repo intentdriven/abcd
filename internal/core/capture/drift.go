@@ -199,7 +199,7 @@ func (l UnresolvedLink) String() string {
 	// `capture resolve` moves an open issue only, so it is no way out of a
 	// declined one.
 	if l.Status == string(StateOpen) {
-		ways = fmt.Sprintf("resolve it if %s delivers it (`abcd capture resolve %s <note> --impact <impact>`), or %s", l.Intent, l.Issue, move)
+		ways = fmt.Sprintf("resolve it if %s delivers it (`abcd capture resolve %s <note> --impact <impact> --dry-run`, then the same call without it), or %s", l.Intent, l.Issue, move)
 	}
 	return fmt.Sprintf("%s names %s in `related_issues`, and %s is in %s/ rather than resolved/: %s", l.Intent, l.Issue, l.Issue, l.Status, ways)
 }

@@ -149,6 +149,89 @@ naming none waits for its hidden tests' result from the host. Runner
 launches are proven against a fake runner only so far, and the report says so
 among its limitations.
 
+A code task's repeats past the pilot are sized from the pilot
+(spc-2610161949559050 step 13, decision 8). Once every copy of the task handed
+off holds its trial, the hand-back or the launch that wrote the last of them
+sizes it: each builder cell is handed off the copies the power estimate asks of
+it, the most any pair it is in needs at that pair's pooled pass rate to detect
+the declared smallest difference, so the report's comparisons can be ranked.
+No cell is sized past the most the person consented to, and a metered cell is
+handed off only the copies the spending cap's remainder covers at its declared
+cost per copy, after what the run has spent and holds for copies in flight,
+the metered cells taking a copy each in turn so they stay level. Each cell
+held short says what held it. A sizing is recorded once, before its copies are
+handed off, so one cut short hands off the rest when asked again and never
+sizes twice; every launch asks again, with nothing to launch too, and a sizing
+recorded before is resumed ahead of any fresh one, so the remainder it holds
+is not handed out twice. A sizing reads the trials again before it lets go and
+sizes a pilot that ended meanwhile. A task that declares no smallest
+difference, or whose review was drawn from the pilot already, stays at the
+pilot, and a review is not drawn while a sizing hands copies off.
+
+Reviewer recall is measured on seeded-defect copies too (spc-2610161949559050
+step 13, acceptance criterion 14). Where abcd placed a code task's hidden
+tests, its review draw cuts back one file of each passing copy's change, in a
+fresh export of the copy and never in its clone, and runs the hidden tests on
+that tree: a cut they fail is a defect proved by construction, and the tree
+goes to the reviewers under a label of its own, keeping its source copy's key,
+so the report's `recall_seeded` has a denominator whose truth is known. A copy
+whose score is the host's report, or that changed fewer than two files a
+review reads, is not seeded, and says why; each seed is recorded as it is
+proved, so a draw cut short resumes from them, and a report with no seeded
+copy says recall on seeded defects was not measured.
+
+A run's runner judge cells are answered by a launch of the whole run, once its
+copies are launched (dcn-2611282336456355).
+A runner reviewer answers each request of a drawn review, a runner matcher a
+check's matcher request, and a runner proposer a check's packet once the
+person's verdicts are locked, each in the runners' cell mode, one at a time.
+Each is handed its request alone, in a folder of its own in the hand-off store
+it may read, with only its answer to write, refused the checkout, the clone
+store, the lab's state, every copy's hand-off folder and every other run's
+folder of the hand-off store, so the record mapping a label to its builder is
+out of its reach; a judge's folder a killed launch left behind is deleted by
+the run's next launch. So a judge cell runs only on a runner whose tool grants abcd can
+rely on, the claude runner today: a reviewer, matcher or proposer declared on
+any other runner is refused when the declaration is read, naming the cell and
+its runner, before anything is planned, spent or launched, while a builder cell
+runs on any runner. Claude holds no provider or local pin, and a matrix cell on
+OpenRouter or a local model must hold one, so a runner judge names another
+provider the person's configuration lists, its model unpinned, and one on
+OpenRouter, a local model or a pinned one is refused as the declaration's
+routes are read, naming the cell (dcn-2611290148091216). That provider is only
+the label the plan files the judge's source and cost under: the claude runner
+hands its CLI the model's name alone, so the judge is served by whatever the
+claude CLI's own login serves under that name. Its answer is untrusted: it is held to the shape the request
+asks for by the parser a host judge's answer passes, as the runner's validator,
+and again before it is recorded, and it then moves the judging on from
+`awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands
+in for it: one whose runner fails, refuses or answers what does not validate
+is recorded failed with why, as is one whose answer the secret screen refuses,
+never asked again and never handed to the host (where the screen refuses the
+reason its runner's words make, the failure is recorded under a reason that
+carries none of them, its spend kept),
+and the judging says why it stops there. A metered judge is held to the
+spending cap's remainder at its declared cost per answer, and every judge
+answer recorded counts in the remainder a launch and a sizing reckon; one whose
+brief the screen refused was never sent, and counts as spending nothing. The
+plan counts a reviewer at an answer for each copy a code task's review can ask
+about: every builder's copies at the most, and a seeded copy of each.
+
+A scored copy's clone is bundled and then deleted once nothing reads it again,
+as a check copy's clone is deleted once its findings are recorded: a writing
+copy's once it is scored, a code copy's once its task's review is drawn, the
+draw being the last read of it (or once scored where the run pins no reviewer
+cell). The bundle is the copy's tree read as an export reads it, through a
+contained root with no link followed and no `.git`, as a gzipped tar in the
+run's own folder of the clone store, recorded in the run's state by its digest;
+a code copy is bundled only while its clone is still the tree its trial
+scored. The deletion is bounded as a leftover clone's is: only the clone at the
+alias the run records, under the run's own folder of the clone store, which
+must be a real directory, for a run keyed on its lab's root commit, a link
+there removed as the link it is and never followed. A copy not yet scored keeps
+its clone, and one that cannot be bundled whole is kept and says why. The
+hand-back, the review draw and every launch sweep the run after their own step.
+
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after
 every other cell's, beside its one server; another local cell's copies wait
@@ -216,9 +299,9 @@ and the version number itself still tell two models apart, a host builder is
 compared by the model its copies were served, and the plan's judges note asks the person to check the
 routes shown, since a name read this way can still miss one model sold under
 two names.
-One on a runner route waits for a launcher abcd does not have yet, and the host
-never answers for it: the plan's judges line says so, and the judging stops at
-that cell's stage saying so. Nothing of a check is filed or
+One on a runner route is answered by its own runner when the run's launch
+asks it, and the host never answers for it: the plan's judges line says
+so, and until it answers the judging stops at that cell's stage saying so. Nothing of a check is filed or
 written where the release gates read. A code task may name its hidden tests, a
 folder outside the checkout, and the command that runs them; the printed plan
 shows both, the folder quoted and each word of the command quoted where it
@@ -341,7 +424,8 @@ The **harvest** assembles the lab's harvest in the lifeboat's section shape —
 intention, method, what worked, what is open, candidates, coverage — from the
 INTENTION, the findings log and the probe records. Every finding cites its
 probe records by path; every product finding is listed as a capture candidate
-with the capture line that files it, found during the lab, and flagged where no
+with the capture line that files it, found during the lab, which runs once the
+remedy every new issue carries is added to it, and flagged where no
 refutation was attempted; procedure findings are listed as amendment candidates.
 Coverage grades each section grounded, partial or blank, the lifeboat's
 vocabulary. The harvest files nothing, and claims no cost the lab did not
@@ -396,7 +480,9 @@ the sweep refuse with the artefact rendered and the finding recorded, while the
 harvest's citation check writes nothing and sets no halt, and a halted lab
 refusing a probe writes nothing and names the standing finding; `2` the request
 was refused — no checkout, an unknown or malformed lab id, a bad probe name,
-question or pin — with nothing written. The
+question or pin — with nothing written; `3` a matrix launch refused because
+another launch of its run holds the run's launch lock, naming who holds it,
+with nothing launched. The
 JSON output carries each result whole, and a refusal is the `{"abcd":"error",…}`
 envelope on stdout. Every path is written in tilde form.
 

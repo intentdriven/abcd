@@ -162,7 +162,7 @@ Gap audit:
   - Two surfaces, one read, on main after ship: ruling CC1 hands the board's read build next's peers check and the site's none, so their heads can differ
     evidence: internal/surface/cli/board_status.go:32 — "b, err := statusblock.Read(root, loop.StatusLanes, loop.StatusPeers)"
     evidence: internal/core/site/build.go:528 — "block, err := statusblock.Read(repoRoot, req.Lanes, nil)"
-    evidence: .abcd/work/decisions/dcn-2610020000000005-ruling-cc1-of-the-person-as-technical.md:6 — "the board pays the peers read so 'next up' always equals the pick"
+    evidence: .abcd/work/decisions/dcn-2610020000000005-ruling-cc1-of-the-person-as-technical.md:6 — "the board paying for the peers read so that next up always matches the pick"
   - The board's block as the criteria describe it, on main after ship: Later is a count on the text board (BV1), an in-lane intent is under Now only (BV2), the head is under Now alone (2026-10-03), and bare abcd defaults to a product-thinker view without ids or the Now/Next/Later headings (spc-2610031844142274), the id-bearing rows under --view facilitator
     evidence: internal/core/board/board.go:308 — "es = append(es, entry{2, fmt.Sprintf("Later: %d %s", len(b.Later), noun)})"
     evidence: internal/core/statusblock/statusblock.go:343 — "b.Next = slices.DeleteFunc(b.Next, func(r Row) bool { return r.ID == head.ID })"

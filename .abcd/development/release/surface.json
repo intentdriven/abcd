@@ -467,7 +467,7 @@
     {
       "path": "abcd ahoy worktree prune",
       "hidden": false,
-      "sentence": "Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: Writes the notes archive and removes both; refuses a store it cannot trust.",
+      "sentence": "Reclaim this lane's merged, clean worktrees and trim the Go cache: Writes the notes archive and removes both; refuses with no dry run or an untrusted store.",
       "flags": [
         {
           "name": "dry-run",
@@ -970,7 +970,7 @@
     {
       "path": "abcd capture migrate",
       "hidden": false,
-      "sentence": "Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply; refuses outside a git checkout.",
+      "sentence": "Rewrite retired promote back-links as related_intents and related_issues: Writes the records only with --apply, after its report; refuses outside a checkout.",
       "flags": [
         {
           "name": "apply",
@@ -1123,12 +1123,19 @@
     {
       "path": "abcd capture resolve",
       "hidden": false,
-      "sentence": "Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses without --impact or on an id this ledger does not hold.",
+      "sentence": "Move an open issue to resolved/, naming what fixed it: Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.",
       "flags": [
         {
           "name": "commit",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },
@@ -1193,8 +1200,15 @@
     {
       "path": "abcd capture wontfix",
       "hidden": false,
-      "sentence": "Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses an id this ledger does not hold.",
+      "sentence": "Move an open issue to wontfix/ with the reason it is not acted on: Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
       "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "duplicates",
           "shorthand": "",
@@ -1355,6 +1369,12 @@
           "hidden": false
         }
       ]
+    },
+    {
+      "path": "abcd decide accept",
+      "hidden": false,
+      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+      "flags": []
     },
     {
       "path": "abcd disembark",
@@ -1899,7 +1919,7 @@
     {
       "path": "abcd embargo triage",
       "hidden": false,
-      "sentence": "Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict or one missing its reason.",
+      "sentence": "Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
       "flags": [
         {
           "name": "by",
@@ -1912,6 +1932,13 @@
           "name": "cannot-help",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },
@@ -2155,8 +2182,15 @@
     {
       "path": "abcd history discard",
       "hidden": false,
-      "sentence": "Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes.",
+      "sentence": "Delete one staged or quarantined raw transcript for good: Writes the deletion; refuses without --yes or a fresh dry run.",
       "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "pending",
           "shorthand": "",
@@ -2336,6 +2370,11 @@
     },
     {
       "path": "abcd hook dogfood-build",
+      "hidden": false,
+      "flags": []
+    },
+    {
+      "path": "abcd hook notification",
       "hidden": false,
       "flags": []
     },
@@ -2630,7 +2669,7 @@
     {
       "path": "abcd implement load",
       "hidden": false,
-      "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.",
+      "sentence": "Check the load before abcd's tests start, or wait for capacity: Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
       "flags": [
         {
           "name": "narrow",
@@ -2672,7 +2711,7 @@
     {
       "path": "abcd implement log",
       "hidden": false,
-      "sentence": "Append one of the run's events to today's run log: Writes one line; refuses the claim, window, and session events their own verbs write.",
+      "sentence": "Append one of the run's events to today's run log: Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
       "flags": [
         {
           "name": "field",
@@ -4259,7 +4298,7 @@
     {
       "path": "abcd lint outbound",
       "hidden": false,
-      "sentence": "Judge one outbound text against the session-URL and tool-footer policy: Writes nothing; refuses a text carrying either with exit 1.",
+      "sentence": "Judge one outbound text against the session-URL, tool-footer and quoted-person policy: Writes nothing; refuses a text carrying any of the three with exit 1.",
       "flags": [
         {
           "name": "label",
@@ -5055,8 +5094,15 @@
     {
       "path": "abcd spec close",
       "hidden": false,
-      "sentence": "Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.",
+      "sentence": "Close a spec, and ship its intent when no open spec names it: Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.",
       "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "impact",
           "shorthand": "",
@@ -5124,7 +5170,7 @@
       "hidden": false,
       "group": "set-up",
       "block": "people",
-      "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes only the fetch bare; refuses a failed fetch.",
+      "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.",
       "flags": [
         {
           "name": "apply",

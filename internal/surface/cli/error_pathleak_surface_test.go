@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,23 +131,32 @@ func TestJSONSuccessEnvelopeNoAbsolutePathLeak(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := captureLedgerRepo(t)
 			args := withTestRemedy(NewRootCommand(), tc.args(t))
-			var stdout, stderr bytes.Buffer
-			code := Run(args, &stdout, &stderr)
-			if code != 0 {
-				t.Fatalf("expected a zero exit; code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+			// A gated verb's real run follows its dry run, and the dry run's
+			// envelope is held to the same rule as the run's.
+			runs := [][]string{args}
+			if len(args) > 1 && previewGatedVerbs[[2]string{args[0], args[1]}] {
+				runs = [][]string{append(slices.Clone(args), "--dry-run"), args}
 			}
-			// Every "path" string anywhere in the success envelope must be
-			// repo-relative: never absolute, never containing the repo root.
-			paths := collectPaths(t, stdout.Bytes())
-			if len(paths) == 0 {
-				t.Fatalf("no path field found in the success envelope:\n%s", stdout.String())
-			}
-			for _, p := range paths {
-				if filepath.IsAbs(p) {
-					t.Fatalf("success envelope leaked an absolute path %q:\n%s", p, stdout.String())
+			for _, a := range runs {
+				var stdout, stderr bytes.Buffer
+				code := Run(a, &stdout, &stderr)
+				if code != 0 {
+					t.Fatalf("%v: expected a zero exit; code=%d stdout=%q stderr=%q", a, code, stdout.String(), stderr.String())
 				}
-				if strings.Contains(p, repo) {
-					t.Fatalf("success envelope leaked the repo root inside %q:\n%s", p, stdout.String())
+				// Every "path" string anywhere in the success envelope must
+				// be repo-relative: never absolute, never containing the
+				// repo root.
+				paths := collectPaths(t, stdout.Bytes())
+				if len(paths) == 0 {
+					t.Fatalf("%v: no path field found in the success envelope:\n%s", a, stdout.String())
+				}
+				for _, p := range paths {
+					if filepath.IsAbs(p) {
+						t.Fatalf("%v: success envelope leaked an absolute path %q:\n%s", a, p, stdout.String())
+					}
+					if strings.Contains(p, repo) {
+						t.Fatalf("%v: success envelope leaked the repo root inside %q:\n%s", a, p, stdout.String())
+					}
 				}
 			}
 		})

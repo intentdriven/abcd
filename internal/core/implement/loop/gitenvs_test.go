@@ -116,6 +116,10 @@ var hookedRowRunners = map[string]func(dir string, args ...string) error{
 		return err
 	},
 	"gitutil.LocalGit": func(dir string, args ...string) error { _, err := gitutil.LocalGit(dir, args...); return err },
+	"gitutil.PersonLocalGit": func(dir string, args ...string) error {
+		_, err := gitutil.PersonLocalGit(dir, args...)
+		return err
+	},
 	"gitutil.RunCommitCommandBounded": func(dir string, args ...string) error {
 		_, err := gitutil.RunCommitCommandBounded(dir, time.Minute, errors.New("stalled"), args...)
 		return err

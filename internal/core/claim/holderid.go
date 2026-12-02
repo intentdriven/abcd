@@ -317,7 +317,7 @@ func readOwnSelf(home, login string, mint, render bool) (Self, error) {
 		return Self{}, refuse("no home directory could be named to keep your holder id in (%s); %s", HolderIDFile, nothingSent)
 	case tree != "":
 		return Self{}, refuse("HOME lies inside the git working tree at %s and is not this account's home, so %s is neither read nor written there "+
-			"and which holds are yours cannot be told; run abcd with your own HOME; %s", tree, HolderIDFile, nothingSent)
+			"and which holds are yours cannot be told; run abcd with your own HOME; %s", gitutil.ShownTree(tree), HolderIDFile, nothingSent)
 	}
 	switch {
 	case set:

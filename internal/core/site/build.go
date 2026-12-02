@@ -915,10 +915,14 @@ type Status struct {
 	Chapters   int    `json:"chapters"`
 	// Project says the file holds a project site's settings: no chapters and
 	// no ui.json, every page built from what abcd writes (project.go).
-	Project    bool   `json:"project"`
-	IssueLedge bool   `json:"issue_ledger"`
-	Version    string `json:"version"`
-	Commit     string `json:"commit"`
+	Project    bool `json:"project"`
+	IssueLedge bool `json:"issue_ledger"`
+	// Decisions says the decision records are published as the decision log
+	// page and a page per record (RecordOpts.Decisions), the working tier's
+	// other publication switch beside the issue ledger's.
+	Decisions bool   `json:"decisions"`
+	Version   string `json:"version"`
+	Commit    string `json:"commit"`
 }
 
 // Describe reads the site's declared state without writing anything.
@@ -935,6 +939,7 @@ func Describe(repoRoot, outDir string) (Status, error) {
 		st.Project = m.Project()
 		st.Chapters = len(m.Home.Chapters)
 		st.IssueLedge = m.Record.IssueLedger
+		st.Decisions = m.Record.Decisions
 		st.UIPath = m.UIStrings
 		if root, rerr := os.OpenRoot(repoRoot); rerr == nil {
 			if _, serr := root.Stat(m.UIStrings); serr == nil && !m.Project() {

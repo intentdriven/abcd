@@ -8,6 +8,9 @@ package worktree
 // (adr-2609091248200336), and nothing git did not delete.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -76,6 +79,12 @@ type PruneOptions struct {
 	// the archive entry just written for it. A dry run asks it at the same
 	// point, so it reports the row a real run would. nil checks nothing more.
 	PreRemove func(abs string) (keep bool, reason string)
+	// Admitted, when set, binds a real run to the dry run it stands on: each
+	// worktree that dry run would reclaim, by name, with its row's Digest. A
+	// worktree is removed only when its row, judged again immediately before
+	// the removal, has the digest the dry run's had; any other is kept,
+	// naming the dry run. nil is no binding.
+	Admitted map[string]string
 	// QuietDays is the quiet window in days (QuietDays reads it): an
 	// unmerged worktree with no activity inside it and no open pull request
 	// is a quiet candidate. 0 judges no worktree quiet.
@@ -113,6 +122,19 @@ type PruneRow struct {
 	// tier (IgnoredForRemoval), or that they could not be listed. It informs
 	// the person and keeps nothing; nil when there are none.
 	Ignored *IgnoredState `json:"ignored,omitempty"`
+}
+
+// Digest is what a dry run's row binds the real run to: the worktree's
+// branch, place, notes and the ignored files its removal takes. A prune's
+// receipt keys on it and the real run compares it (PruneOptions.Admitted), so
+// the two cannot judge a worktree by different fields.
+func (r PruneRow) Digest() string {
+	b, _ := json.Marshal(struct {
+		Branch, Path, Where, Notes string
+		Ignored                    *IgnoredState
+	}{r.Branch, r.Path, r.Where, r.Notes, r.Ignored})
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // Pruned is Prune's answer.
@@ -340,7 +362,7 @@ func reclaim(repoRoot string, lane Lane, e entry, opts PruneOptions, row *PruneR
 			return
 		}
 	}
-	if keptByCaller(opts, e, row) {
+	if keptByAdmitted(opts, e, row) || keptByCaller(opts, e, row) {
 		// The tier still stands in the kept worktree, so the entry is a
 		// second copy no removal will ever claim: taken back, it leaves no
 		// orphan in the archive. The entry was made by this run alone.
@@ -356,11 +378,38 @@ func reclaim(repoRoot string, lane Lane, e entry, opts PruneOptions, row *PruneR
 	// Without --force: git re-checks the tree and the lock as it removes, and
 	// refuses a tree that changed since it was judged. The archive written
 	// stays, since the tier still stands in the kept worktree.
+	if opts.Admitted != nil {
+		// keptByAdmitted read them again, immediately before the removal.
+		ignored = row.Ignored
+	}
 	if err := removeWorktree(repoRoot, e.path); err != nil {
 		row.Reason = "git refused the removal: " + firstLine(err.Error())
+		row.Ignored = nil
 		return
 	}
 	row.Outcome, row.Ignored = OutcomeReclaimed, ignored
+}
+
+// keptByAdmitted judges e's row again against the dry run opts.Admitted binds
+// the run to, reading the ignored files its removal would take afresh, and on
+// any difference marks row kept, naming that dry run. It checks nothing when
+// no dry run is bound.
+func keptByAdmitted(opts PruneOptions, e entry, row *PruneRow) bool {
+	if opts.Admitted == nil {
+		return false
+	}
+	row.Ignored = ignoredGoing(e.path)
+	want, listed := opts.Admitted[row.Name]
+	switch {
+	case !listed:
+		row.Reason = "not in the dry run this prune stands on, which kept it; run `abcd ahoy worktree prune --dry-run` again to see it"
+	case want != row.Digest():
+		row.Reason = "the dry run this prune stands on did not show it so: its branch, place, notes or the ignored files its removal takes changed since; run `abcd ahoy worktree prune --dry-run` again to see it"
+	default:
+		return false
+	}
+	row.Notes, row.Ignored = "", nil
+	return true
 }
 
 // ignoredGoing is what a removal of the worktree at dir takes with it

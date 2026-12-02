@@ -16,7 +16,7 @@ _Drafted by the facilitator on 2026-10-03 from the product thinker's request quo
 
 ## Context
 
-The product thinker's request, 2026-10-03, verbatim: "retire CLAUDE.md, use AGENTS.md instead in Claude Code". The product thinker routed the standing rule to this decision and the capability to the intent itd-2610030814013772.
+On 2026-10-03 the product thinker asked for CLAUDE.md to be retired and AGENTS.md used in its place in Claude Code. The product thinker routed the standing rule to this decision and the capability to the intent itd-2610030814013772.
 
 abcd writes a conventions file into the projects it looks after. In its own project it keeps AGENTS.md, with CLAUDE.md and GEMINI.md as two committed symbolic links to it. Claude Code reads AGENTS.md natively from v2.1.277 (v2.1.281 for sessions with telemetry off and on some cloud providers), when no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md sits in the working directory or any directory above it, the instructions setting is at its default, and its agents-md plugin is on ([2026-09-30 note](../../research/notes/2026-09-30-claude-md-consumers-and-agents-md-sota.md), re-checked in the [2026-10-03 note](../../research/notes/2026-10-03-agents-md-native-reading-recheck-sota.md)).
 

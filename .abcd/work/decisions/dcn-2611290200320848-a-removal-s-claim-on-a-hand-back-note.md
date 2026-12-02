@@ -1,0 +1,6 @@
+---
+id: dcn-2611290200320848
+slug: a-removal-s-claim-on-a-hand-back-note
+date: 2026-11-29
+---
+2026-11-29 — A removal's claim on a hand-back note that a listing finds stale is put back, not deleted: older than an hour, or dated by its name more than a day ahead of now, it is hard-linked back under its note's name, which never replaces a note standing there, and read in the same listing; where a newer note holds the name the claim is dropped and that note stands. Of several stale claims of one note the newest goes first and is the one put back, a claim dated ahead going last, since its date says nothing true; without hard links the claim is renamed back only once the name is seen free. Grounds: a stale claim was left by a removal that never finished, so its note may still be needed, and deleting it lost a hand-back the person had not settled; put back, the next move judges it again, taking it in or clearing it as the ledger then needs. A claim dated a day ahead was never pruned at all. Amends dcn-2611290049399024, which pruned a stale claim. Reverse by restoring the removal of a stale claim in readHandBackNotes and dropping staleNoteClaim's day-ahead bound and putBackStaleClaims in internal/core/implement/loop/drain_notes.go.

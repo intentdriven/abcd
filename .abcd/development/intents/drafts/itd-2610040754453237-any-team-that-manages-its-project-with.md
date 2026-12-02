@@ -17,7 +17,7 @@ production_mode: hand-written
 
 > Any team that manages its project with abcd publishes the public record site for their own project, the timeline, the decisions and the announcements, as abcd publishes its own.
 
-_Filed by the facilitator on 2026-10-04 at the product thinker's request: "a follow-up intent to make the public web dashboard available for all abcd-managed repos"; the product thinker, verbatim: "this should be a separate intent for later, not now"._
+_Filed by the facilitator on 2026-10-04 at the product thinker's request for a follow-up intent that makes the public web dashboard available for every abcd-managed repository, which the product thinker wanted kept as a separate intent for later, not now._
 
 ## Why This Matters
 

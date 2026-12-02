@@ -69,7 +69,7 @@ replace plugin-version language as the project's sequencing axis.
   in the phase doc's `## Scope`, not in intent frontmatter. `target_release`
   was unanswerable at capture time anyway (a release number is an *output* of
   deciding what each phase contains, not an input a product thinker can stamp
-  on a fresh draft — "they want everything"). An intent not yet listed in any
+  on a fresh draft, since the product thinker wants everything). An intent not yet listed in any
   phase doc is implicitly unscheduled.
 - **The bundle invariant is rephrased in phase terms.** It was "all bundle
   members share `target_release`"; it becomes "all bundle members belong to the

@@ -53,8 +53,8 @@ var sentences = map[string]string{
 		"Writes the worktree, its start record and its local tier; refuses a taken or reserved name.",
 	"abcd ahoy worktree list": "List this repository's worktrees and its lane, or every lane with --all: " +
 		"Writes nothing; refuses a store it cannot trust, or outside a checkout without --all.",
-	"abcd ahoy worktree prune": "Reclaim this lane's merged, clean worktrees and trim the Go cache to its limit: " +
-		"Writes the notes archive and removes both; refuses a store it cannot trust.",
+	"abcd ahoy worktree prune": "Reclaim this lane's merged, clean worktrees and trim the Go cache: " +
+		"Writes the notes archive and removes both; refuses with no dry run or an untrusted store.",
 	"abcd ahoy worktree trim-cache": "Delete the Go build cache's oldest entries down to its size limit: " +
 		"Writes its answer for the next lane; refuses a cache it cannot prove is Go's.",
 
@@ -91,7 +91,7 @@ var sentences = map[string]string{
 	"abcd capture owed": "List, put or settle the findings owed a capture: " +
 		"Writes only the findings list under " + abcdhome.Display() + "/; refuses an act the entry's kind does not take.",
 	"abcd capture migrate": "Rewrite retired promote back-links as related_intents and related_issues: " +
-		"Writes the records only with --apply; refuses outside a git checkout.",
+		"Writes the records only with --apply, after its report; refuses outside a checkout.",
 	"abcd capture remedy": "Write or replace the fix an open issue proposes: " +
 		"Writes the issue's remedy; refuses an empty text, the automatic filers' value or an issue that is not open.",
 	"abcd capture promote": "Graduate an issue or an accepted reading item into an intent draft: " +
@@ -99,11 +99,11 @@ var sentences = map[string]string{
 	"abcd capture reframe": "Record a reframe a reading occasioned: " +
 		"Writes one rfm-N fingerprinting the frame before and after; refuses an uncommitted occasion or frame edit without --open.",
 	"abcd capture resolve": "Move an open issue to resolved/, naming what fixed it: " +
-		"Writes the moved record; refuses without --impact or on an id this ledger does not hold.",
+		"Writes the moved record; refuses with no --impact or fresh dry run, or an id this ledger lacks.",
 	"abcd capture surprise": "Record one surprise a reading item, admission or disposition occasioned: " +
 		"Writes one srp-N record; refuses an unresolved occasion or a text below the floor.",
 	"abcd capture wontfix": "Move an open issue to wontfix/ with the reason it is not acted on: " +
-		"Writes the moved record; refuses an id this ledger does not hold.",
+		"Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
 
 	"abcd checklist": "List this working copy's checklist, every item and field: " +
 		"Writes nothing; refuses outside a git checkout.",
@@ -118,6 +118,8 @@ var sentences = map[string]string{
 
 	"abcd decide": "Record a decision, list them bare, or mint an ADR with --adr: " +
 		"Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.",
+	"abcd decide accept": "Accept a proposed ADR, stamping who accepted it and when: " +
+		"Writes its status and the stamp; refuses a record that is not proposed or no author name.",
 
 	"abcd disembark": "Pack a repository into a lifeboat, probing and planning first: " +
 		"Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb.",
@@ -184,7 +186,7 @@ var sentences = map[string]string{
 	"abcd history capture": "Redact and store a session transcript, or a whole session with --all: " +
 		"Writes one record per transcript; refuses stdin or --all without --session.",
 	"abcd history discard": "Delete one staged or quarantined raw transcript for good: " +
-		"Writes the deletion; refuses without --yes.",
+		"Writes the deletion; refuses without --yes or a fresh dry run.",
 	"abcd history drain": "Redact and store every transcript staged for this repository: " +
 		"Writes the records into the store; refuses outside a git checkout.",
 	"abcd history ingest": "Redact and store transcripts already on disk into a named repository: " +
@@ -229,9 +231,9 @@ var sentences = map[string]string{
 	"abcd implement heartbeat": "Renew the run's reservations, report its pull requests and disk, say what changed: " +
 		"Writes renewals and its state file; refuses an operand naming no branch.",
 	"abcd implement load": "Check the load before abcd's tests start, or wait for capacity: " +
-		"Writes a run-log event or the wait's hold; refuses an unknown --site, never a loaded machine.",
+		"Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
 	"abcd implement log": "Append one of the run's events to today's run log: " +
-		"Writes one line; refuses the claim, window, and session events their own verbs write.",
+		"Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
 	"abcd implement mode": "Open a window by logging its division mode: " +
 		"Writes a window_mode line; refuses any session but the first.",
 	"abcd implement outage": "Render the run's shared lost connection and when its next probe is due: " +
@@ -340,7 +342,7 @@ var sentences = map[string]string{
 	"abcd embargo publish": "Show the publication plan with computed patched versions, or publish it: " +
 		"Writes GitHub and the store only with --approve; refuses a digest for another plan.",
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
-		"Writes the embargo store; refuses an unknown verdict or one missing its reason.",
+		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
 	"abcd lab": "List this repository's labs with their pins, probe counts and halts: " +
 		"Writes nothing; refuses outside a git checkout.",
@@ -411,8 +413,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses a tree with a blocker finding.",
 	"abcd lint identity": "Show this repository's identity block and every surface held to it: " +
 		"Writes nothing; refuses a repository that records no identity block.",
-	"abcd lint outbound": "Judge one outbound text against the session-URL and tool-footer policy: " +
-		"Writes nothing; refuses a text carrying either with exit 1.",
+	"abcd lint outbound": "Judge one outbound text against the session-URL, tool-footer and quoted-person policy: " +
+		"Writes nothing; refuses a text carrying any of the three with exit 1.",
 	"abcd lint site": "Gate the built website, rendering it first when absent: " +
 		"Writes only inside the output directory; refuses a site failing any gate with exit 1.",
 
@@ -444,7 +446,7 @@ var sentences = map[string]string{
 		"Writes that profile once, a copy of abcd, a ledger entry; refuses off a terminal.",
 
 	"abcd sweep": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: " +
-		"Writes only the fetch bare; refuses a failed fetch.",
+		"Writes a fetch and receipt bare; refuses --apply with no dry run.",
 
 	"abcd landings": "List how each change landed on the default branch and what admitted it: " +
 		"Writes only its forge cache in the local tier; refuses no default branch or no range.",
@@ -498,7 +500,7 @@ var sentences = map[string]string{
 	"abcd spec": "Render the spec store's status: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd spec close": "Close a spec, and ship its intent when no open spec names it: " +
-		"Writes the moves to closed/ and shipped/; refuses to ship an intent with no impact.",
+		"Writes the moves to closed/ and shipped/; refuses with no fresh dry run or no impact to ship.",
 
 	"abcd statusline": "Render abcd's status-line row from the host's payload on stdin: " +
 		"Writes only the session's fill file; never refuses.",

@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/relink"
@@ -405,7 +406,11 @@ type BundleMemberClose struct {
 // way through the moves puts every member back, so the members move together or
 // not at all. The spec closes last, as on one intent's close, so a failure at a
 // move leaves it open and the close retries cleanly.
-func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact string, remainder RemainderRequest) (ReconcileResult, error) {
+//
+// p non-nil makes it the dry run PlanReconcile runs: the same judgements, and
+// each member's move, the spec's, the repoint and the review emit planned into
+// p instead of made.
+func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact string, remainder RemainderRequest, p *dryrun.Plan) (ReconcileResult, error) {
 	if remainder.Slug != "" {
 		return ReconcileResult{}, fmt.Errorf("intent: spec %s is bundle %s's shared spec, and --remainder mints a follow-on for ONE intent; a bundle ships its members together, so nothing was minted. Close it whole, or plan the remaining work as a new intent", sp.ID, sp.Bundle)
 	}
@@ -421,7 +426,7 @@ func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact str
 		// moved nothing, and says so, where one after it is undone.
 		preflight = true
 	)
-	if err := withIntentMintLock(repoRoot, func() error {
+	if err := lockedOrPlanned(repoRoot, p, func() error {
 		// Every member is judged under the lock the moves take, on a corpus
 		// loaded here and on the bytes the stamp is written onto
 		// (iss-2609261218318807), and every refusal fires before the first
@@ -475,6 +480,14 @@ func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact str
 			if err != nil {
 				return err
 			}
+			if p != nil {
+				dst, err := plannedIntentMove(repoRoot, m.Intent.Path, updated, p)
+				if err != nil {
+					return err
+				}
+				done[len(done)-1].dstRel, done[len(done)-1].moved = dst, true
+				continue
+			}
 			if updated != st.content {
 				if err := writeIntentFile(st.abs, m.Intent.Path, updated); err != nil {
 					return err
@@ -488,7 +501,8 @@ func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact str
 		}
 		return nil
 	}); err != nil {
-		if preflight {
+		if preflight || p != nil {
+			// A dry run moved nothing, so there is nothing to put back.
 			return ReconcileResult{}, fmt.Errorf("%w; nothing moved, and spec %s stays open", err, sp.ID)
 		}
 		for i := len(done) - 1; i >= 0; i-- {
@@ -514,8 +528,16 @@ func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact str
 
 	specMovedNow := sp.Status == spec.StatusOpen
 	res := ReconcileResult{Spec: sp, Skipped: skipped}
+	closeSpec, emitAudit, repoint := spec.Close, emitAuditForIntent, repointUnderLock
+	if p != nil {
+		closeSpec = func(repoRoot, specID string) (spec.Spec, error) { return spec.PlanClose(repoRoot, specID, p) }
+		emitAudit = func(repoRoot string, it Intent) (AuditEmitResult, error) { return planAuditEmit(repoRoot, it, p) }
+		repoint = func(repoRoot string, moves []relink.Move) ([]relink.Rewrite, error) {
+			return planRepoint(repoRoot, moves, p)
+		}
+	}
 	if specMovedNow {
-		closed, err := spec.Close(repoRoot, sp.ID)
+		closed, err := closeSpec(repoRoot, sp.ID)
 		if err != nil {
 			return ReconcileResult{}, err
 		}
@@ -540,7 +562,7 @@ func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact str
 			To:       m.Intent.Path,
 			MovedNow: m.Moved,
 		})
-		emit, err := emitAuditForIntent(repoRoot, m.Intent)
+		emit, err := emitAudit(repoRoot, m.Intent)
 		if err != nil {
 			m.AuditEmitError = err.Error()
 			emitErrs = append(emitErrs, m.Intent.ID+": "+err.Error())
@@ -548,7 +570,7 @@ func reconcileBundle(repoRoot string, store spec.Store, sp spec.Spec, impact str
 			m.ReceiptID, m.ReceiptStatus = emit.ReceiptID, emit.Status
 		}
 	}
-	relinked, err := repointUnderLock(repoRoot, moves)
+	relinked, err := repoint(repoRoot, moves)
 	res.Relinked = relinked
 	if err != nil {
 		res.RelinkError = err.Error()

@@ -70,7 +70,22 @@ func (g *Augmenter) Scan(text, file string) []scanner.Finding {
 	if g.Available() != nil {
 		return nil
 	}
-	fs, err := g.adapter.Augment(context.Background(), g.repoRoot, g.cfg, text, file)
+	return g.kept(g.adapter.Augment(context.Background(), g.repoRoot, g.cfg, text, file))
+}
+
+// ScanContext is Scan bound to ctx (scanner.ContextAugmenter): the gitleaks
+// process is killed when ctx ends, and the run, failed so, is kept for
+// Available to report as any failed run is.
+func (g *Augmenter) ScanContext(ctx context.Context, text, file string) []scanner.Finding {
+	if g.Available() != nil {
+		return nil
+	}
+	return g.kept(g.adapter.Augment(ctx, g.repoRoot, g.cfg, text, file))
+}
+
+// kept is a run's findings, or nothing when it failed, its error kept for
+// Available to report from then on.
+func (g *Augmenter) kept(fs []scanner.Finding, err error) []scanner.Finding {
 	if err != nil {
 		g.mu.Lock()
 		if g.err == nil {

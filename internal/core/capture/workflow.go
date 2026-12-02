@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/grounds"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/issuerecord"
@@ -428,13 +429,27 @@ func commitCaptureWith(lock ledgerLocker, repoRoot, issuesRoot string, req Captu
 // states must not refuse a legitimate resolution). No members → no
 // resolved_by key at all: provenance is optional, never defaulted.
 func Resolve(req ResolveRequest) (TransitionResult, error) {
+	res, _, err := resolve(req, false)
+	return res, err
+}
+
+// PlanResolve is Resolve's dry run (iss-2611281623098395): every check
+// Resolve makes, in the order it makes them, so it refuses exactly as Resolve
+// would, and the plan of what Resolve would write — the record's move with the
+// bytes it would carry, and each file whose links the move repoints — with
+// nothing written, no lock taken and nothing provisioned.
+func PlanResolve(req ResolveRequest) (TransitionResult, dryrun.Plan, error) {
+	return resolve(req, true)
+}
+
+func resolve(req ResolveRequest, dry bool) (TransitionResult, dryrun.Plan, error) {
 	impact, err := changelog.ParseImpact(req.Impact)
 	if err != nil {
-		return TransitionResult{}, refused(fmt.Errorf("resolve: %w", err))
+		return TransitionResult{}, dryrun.Plan{}, refused(fmt.Errorf("resolve: %w", err))
 	}
 	rb, err := resolveProvenance(req)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	// Validated BEFORE the move, like the impact: a resolution is a conjecture
 	// being closed, and recording the route without the reasoning is the thing
@@ -442,22 +457,22 @@ func Resolve(req ResolveRequest) (TransitionResult, error) {
 	// alone — the transition below resolves them again for the move itself.
 	rr, _, err := resolveRoots(req.RepoRoot, req.IssuesRoot)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	g, gRedacted, gDegraded, err := optionalGrounds(rr, "resolve", req.Grounds)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	// Validated BEFORE the move, like every other member: the field's job is to
 	// take a record OUT of a release, so a value the derivation cannot read is
 	// worse than no value at all — it would sit in the ledger looking like an
 	// exclusion and never be one.
 	if req.ShippedIn != "" && !reShippedIn.MatchString(req.ShippedIn) {
-		return TransitionResult{}, refused(fmt.Errorf(
+		return TransitionResult{}, dryrun.Plan{}, refused(fmt.Errorf(
 			"resolve: --shipped-in %q is not a release tag (want vMAJOR.MINOR.PATCH); nothing written", req.ShippedIn))
 	}
 	if err := validateRestampMode(req.ProductionMode); err != nil {
-		return TransitionResult{}, refused(fmt.Errorf("resolve: %w", err))
+		return TransitionResult{}, dryrun.Plan{}, refused(fmt.Errorf("resolve: %w", err))
 	}
 	extras := []kv{{"impact", rawScalar(string(impact))}}
 	if req.ShippedIn != "" {
@@ -481,17 +496,17 @@ func Resolve(req ResolveRequest) (TransitionResult, error) {
 		}
 		extras = append(extras, kv{"resolved_by", members})
 	}
-	res, err := transition(req.RepoRoot, req.IssuesRoot, req.ID, "resolve", "resolution", req.Resolution,
-		extras, g, req.ProductionMode, StateResolved)
+	res, plan, err := transition(req.RepoRoot, req.IssuesRoot, req.ID, "resolve", "resolution", req.Resolution,
+		extras, g, req.ProductionMode, StateResolved, dry)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	res.ResolvedBy = rb
 	res.Redacted += gRedacted
 	if res.Degraded == "" {
 		res.Degraded = gDegraded
 	}
-	return res, nil
+	return res, plan, nil
 }
 
 // resolveProvenance validates the resolved_by members before any write: id
@@ -552,35 +567,45 @@ var reShippedIn = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 // TYPE. Grounds overrides the text when the conjecture is worth stating
 // separately from the user-facing reason.
 func Wontfix(req WontfixRequest) (TransitionResult, error) {
+	res, _, err := wontfix(req, false)
+	return res, err
+}
+
+// PlanWontfix is Wontfix's dry run, on PlanResolve's terms.
+func PlanWontfix(req WontfixRequest) (TransitionResult, dryrun.Plan, error) {
+	return wontfix(req, true)
+}
+
+func wontfix(req WontfixRequest, dry bool) (TransitionResult, dryrun.Plan, error) {
 	rr, _, err := resolveRoots(req.RepoRoot, req.IssuesRoot)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	g, gRedacted, gDegraded, err := wontfixGrounds(rr, req.Grounds, req.Reason)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	if err := validateRestampMode(req.ProductionMode); err != nil {
-		return TransitionResult{}, refused(fmt.Errorf("wontfix: %w", err))
+		return TransitionResult{}, dryrun.Plan{}, refused(fmt.Errorf("wontfix: %w", err))
 	}
 	var extras []kv
 	if len(req.Duplicates) > 0 {
 		dups, err := validateDuplicates(req.RepoRoot, req.IssuesRoot, req.ID, req.Duplicates)
 		if err != nil {
-			return TransitionResult{}, err
+			return TransitionResult{}, dryrun.Plan{}, err
 		}
 		extras = append(extras, kv{"duplicates", unionList(dups)})
 	}
-	res, err := transition(req.RepoRoot, req.IssuesRoot, req.ID, "wontfix", "wontfix_reason", req.Reason,
-		extras, &g, req.ProductionMode, StateWontfix)
+	res, plan, err := transition(req.RepoRoot, req.IssuesRoot, req.ID, "wontfix", "wontfix_reason", req.Reason,
+		extras, &g, req.ProductionMode, StateWontfix, dry)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	res.Redacted += gRedacted
 	if res.Degraded == "" {
 		res.Degraded = gDegraded
 	}
-	return res, nil
+	return res, plan, nil
 }
 
 // validateRestampMode checks a declared restamp against the closed vocabulary
@@ -652,24 +677,33 @@ func restampField(fm map[string]any, issID, mode string) ([]kv, error) {
 // productionMode, when non-empty, restamps the record's production_mode in the
 // same write — and is refused against a record that carries no origin, before
 // anything is written (restampField).
-func transition(repoRoot, issuesRoot, issID, verb, field, note string, extra []kv, g *grounds.Grounds, productionMode string, target State) (TransitionResult, error) {
+//
+// dry makes it the dry run (PlanResolve, PlanWontfix): the same checks on the
+// same bytes, then the plan of the move and the repoint instead of either,
+// with no preamble, no lock and nothing written.
+func transition(repoRoot, issuesRoot, issID, verb, field, note string, extra []kv, g *grounds.Grounds, productionMode string, target State, dry bool) (TransitionResult, dryrun.Plan, error) {
 	rr, ir, err := resolveRoots(repoRoot, issuesRoot)
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 	if !reIssID.MatchString(issID) {
-		return TransitionResult{}, refused(fmt.Errorf("invalid iss-N identifier: %q", issID))
+		return TransitionResult{}, dryrun.Plan{}, refused(fmt.Errorf("invalid iss-N identifier: %q", issID))
 	}
 	if strings.TrimSpace(note) == "" {
-		return TransitionResult{}, refused(fmt.Errorf("%s must be a non-empty string", field))
+		return TransitionResult{}, dryrun.Plan{}, refused(fmt.Errorf("%s must be a non-empty string", field))
 	}
 	// Every refusal the request alone can settle is raised before the preamble
 	// provisions anything: an id the ledger does not hold writes nothing.
 	if err := requireHeld(ir, issID); err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
-	if err := mutationPreamble(rr, ir); err != nil {
-		return TransitionResult{}, err
+	lock := withLedgerLock
+	if dry {
+		// The dry run reads the bytes the real run would judge and holds no
+		// lock: taking one provisions the ledger, which a dry run never does.
+		lock = func(_, _ string, fn func() error) error { return fn() }
+	} else if err := mutationPreamble(rr, ir); err != nil {
+		return TransitionResult{}, dryrun.Plan{}, err
 	}
 
 	// The find→read→move critical section runs under the ledger lock, the SAME
@@ -680,8 +714,9 @@ func transition(repoRoot, issuesRoot, issID, verb, field, note string, extra []k
 	var (
 		result    TransitionResult
 		movedFrom string
+		moved     string
 	)
-	err = withLedgerLock(rr, ir, func() error {
+	err = lock(rr, ir, func() error {
 		src, status, err := findIssue(ir, issID)
 		if err != nil {
 			return err
@@ -757,7 +792,9 @@ func transition(repoRoot, issuesRoot, issID, verb, field, note string, extra []k
 			return err
 		}
 
-		if err := commitTransition(rr, ir, src, dst, newContent, checksum); err != nil {
+		if dry {
+			moved = newContent
+		} else if err := commitTransition(rr, ir, src, dst, newContent, checksum); err != nil {
 			return err
 		}
 		result = TransitionResult{ID: issID, Path: dst, FromStatus: StateOpen, ToStatus: target,
@@ -766,7 +803,15 @@ func transition(repoRoot, issuesRoot, issID, verb, field, note string, extra []k
 		return nil
 	})
 	if err != nil {
-		return TransitionResult{}, err
+		return TransitionResult{}, dryrun.Plan{}, err
+	}
+	if dry {
+		plan := dryrun.Plan{Writes: []dryrun.Write{{Path: filepath.ToSlash(fsutil.RepoRel(rr, result.Path)),
+			Action: dryrun.Move, From: filepath.ToSlash(fsutil.RepoRel(rr, movedFrom)),
+			Bytes: len(moved), Content: []byte(moved)}}}
+		result.Relinked, result.RelinkError = previewIssueMove(rr, movedFrom, result.Path, &plan)
+		result.Path = fsutil.RepoRel(rr, result.Path)
+		return result, plan, nil
 	}
 	// Repoint every link that named the issue in open/, in a fresh hold of
 	// the ledger lock (the links it rewrites include other issues') and the
@@ -777,7 +822,28 @@ func transition(repoRoot, issuesRoot, issID, verb, field, note string, extra []k
 	// Machine output carries a repo-relative locator, never an absolute
 	// developer-identity path (iss-81).
 	result.Path = fsutil.RepoRel(rr, result.Path)
-	return result, nil
+	return result, dryrun.Plan{}, nil
+}
+
+// previewIssueMove is repointMovedIssue's dry run: it adds to plan each file
+// the repoint of the move src -> dst would rewrite, folding the moved record's
+// own rewrite into its move, and returns the rewrites as repointMovedIssue
+// reports them. A ledger outside the repository is linked from nowhere the
+// walk reaches, so it plans nothing, as the real repoint does nothing.
+func previewIssueMove(repoRoot, src, dst string, plan *dryrun.Plan) ([]relink.Rewrite, string) {
+	from, err1 := filepath.Rel(repoRoot, src)
+	to, err2 := filepath.Rel(repoRoot, dst)
+	if err1 != nil || err2 != nil || !filepath.IsLocal(from) || !filepath.IsLocal(to) {
+		return nil, ""
+	}
+	from, to = filepath.ToSlash(from), filepath.ToSlash(to)
+	rw, files, err := relink.Preview(repoRoot, []relink.Move{{From: from, To: to, MovedNow: true}},
+		map[string]string{to: string(plan.Writes[0].Content)})
+	plan.Rewrites(files)
+	if err != nil {
+		return rw, err.Error()
+	}
+	return rw, ""
 }
 
 // RepointResolved repoints the links still naming an issue's record in open/ once

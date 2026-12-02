@@ -380,6 +380,10 @@ type terminal struct {
 	// notedParked is what each parked run's watch last said (sayParked), so it
 	// is said once.
 	notedParked map[string]string
+	// ffNoted is why the checkout was last not fast-forwarded, so the line is
+	// said once while its reason stands; a fast-forward that moved, or a
+	// checkout found level, clears it.
+	ffNoted string
 	// laneInHand is the run the lane counts below are of.
 	laneInHand string
 	// startedAgent says this step started an agent, which is movement of a kind.
@@ -1246,7 +1250,9 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 	// lane's agent can rewrite the checkout's settings and hooks, and each
 	// lane's run records its own afresh. A restarted drive reads them
 	// afresh, and so compares an in-tree hooks copy with the tip origin
-	// reports at that moment (proveCheckoutHooks). The drive refuses to start
+	// reports at that moment (proveCheckoutHooks), once it has fast-forwarded
+	// the checkout to that tip where that is safe (startFastForward). The
+	// drive refuses to start
 	// when a read the hold depends on gives no answer it can take, the hooks
 	// tree is past its bound (readRemoteIdentity), or the comparison finds a
 	// difference. The ask of origin is a lane's ask (startHold): it waits on
@@ -1622,11 +1628,17 @@ func (t *terminal) boundEnded(ctx context.Context) string {
 }
 
 // startHold is one try at what the drive holds as it starts
-// (readRemoteIdentity) and the start's comparison with origin's tip
-// (proveCheckoutHooks), the ask of origin made as a lane's is: through the
-// run's shared outage (outageFor, which runs the shared network probe when
-// it is due), so while the outage has the network down the ask is not made,
-// and a lost network is reported to it.
+// (spc-2611251808377435, step 4), in order: it reads the hold
+// (readRemoteIdentity); asks origin once for its default branch's tip,
+// fetching it where the repository does not hold it (askStartTip), the ask
+// made as a lane's is: through the run's shared outage (outageFor, which runs
+// the shared network probe when it is due), so while the outage has the
+// network down the ask is not made, and a lost network is reported to it;
+// fast-forwards the checkout to that tip where that is safe
+// (startFastForward), reading the hold again where it moved; and proves the
+// checkout's hooks against the same tip (proveCheckoutHooks), naming what
+// declined the fast-forward where the checkout stays behind. The person's yes
+// came before all of it, in the front door.
 func (t *terminal) startHold() (*remoteIdentity, error) {
 	id, err := readRemoteIdentity(t.repoRoot)
 	if err != nil {
@@ -1636,7 +1648,19 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = proveCheckoutHooks(t.repoRoot, id, g)
+	st, err := askStartTip(t.repoRoot, id, g)
+	blocked, moved := "", ""
+	if err == nil {
+		var ok bool
+		id, blocked, ok, err = t.startFastForward(id, st)
+		if ok {
+			moved = st.tip
+		}
+	}
+	if err == nil {
+		err = proveCheckoutHooks(t.repoRoot, id, st, blocked)
+	}
+	err = movedRefusal(t.repoRoot, moved, err)
 	g.record()
 	if note := g.recordNote(); note != "" {
 		if r, ok := AsRefusal(err); ok {
@@ -1647,6 +1671,107 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	return id, nil
+}
+
+// movedRefusal is err, the start's refusal, where its fast-forward had
+// already moved the checkout to moved: a refusal after the move says so,
+// since the checkout is no longer as the person left it, and an error not yet
+// a refusal is worded here (startRefusal) so that it says so too. With no
+// move, err is left as it is, for the start's refusal to word.
+func movedRefusal(repoRoot, moved string, err error) error {
+	if err == nil || moved == "" {
+		return err
+	}
+	err = startRefusal(repoRoot, err)
+	if r, ok := AsRefusal(err); ok {
+		r.Remedy = strings.Replace(r.Remedy, "nothing was made", "the start had fast-forwarded the checkout to "+moved[:12]+"; nothing else was made", 1)
+	}
+	return err
+}
+
+// startFastForward is the start's fast-forward of the checkout to the tip
+// origin answered its one ask with (st; checkoutff.go). Where st holds no
+// tip, nothing is run, and why one was not taken is said. A lane in progress
+// in any run of the checkout (ffLanesInProgress) declines it, and so does
+// runs' state that cannot be read. The start has registered no check with
+// gitutil yet, so the comparison of what the drive holds with the reading
+// the start has just made (heldBeforeGit) is asked immediately before the
+// merge, and a difference refuses the start with nothing run. A merge that
+// stopped part-way, or ended any way but a refusal git made of its own,
+// refuses the start, naming it. Where the checkout moved, it says so on one
+// line and reads the hold again, which the start then holds; the hooks are
+// proved against the same tip. A declined fast-forward, or a judgement that
+// could not be read, never ends the start: it is said once while its reason
+// stands (sayFF), and its clause is returned for the hooks' refusal to name.
+// moved is whether the checkout moved, so a refusal after the move, the hold
+// read again included, says so (movedRefusal).
+func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, bool, error) {
+	if st.tip == "" {
+		if st.why != "" {
+			t.sayFF(st.why, "this checkout was not fast-forwarded: "+st.why)
+		}
+		return id, "", false, nil
+	}
+	lanes, err := ffLanesInProgress(t.repoRoot)
+	if err != nil {
+		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
+		return id, why, false, nil
+	}
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	if err != nil {
+		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
+		return id, why, false, nil
+	}
+	var held error
+	res, err := actCheckoutFF(j, func() error {
+		held = heldBeforeGit(t.repoRoot, id)
+		return held
+	})
+	if held != nil {
+		if r, ok := AsRefusal(held); ok {
+			named := *r
+			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
+			return nil, "", false, &named
+		}
+		return nil, "", false, held
+	}
+	if err != nil {
+		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
+		var stopped *ffStoppedError
+		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
+			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
+		}
+		return nil, "", false, refuse(StageDrain, "", "",
+			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
+			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
+	}
+	switch res.Outcome {
+	case ffMoved:
+		t.ffNoted = ""
+		t.say("%s", ffMovedLine(res))
+		now, err := readRemoteIdentity(t.repoRoot)
+		if err != nil {
+			return nil, "", true, err
+		}
+		return now, "", true, nil
+	case ffDeclined:
+		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
+		return id, ffBlocked(t.repoRoot, res), false, nil
+	}
+	t.ffNoted = ""
+	return id, "", false, nil
+}
+
+// sayFF says line, why the checkout was not fast-forwarded, unless the
+// reason key is the one last said.
+func (t *terminal) sayFF(key, line string) {
+	if key == t.ffNoted {
+		return
+	}
+	t.ffNoted = key
+	t.say("%s", line)
 }
 
 // boundaryHeld reports whether a due boundary waits: for a skip the run gave and the next
@@ -1901,6 +2026,11 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 					return TerminalWall, nil
 				}
 			}
+			// A lane armed on its pull request had its preflight before the mark.
+			if lane.Stage == StageLand && lane.OutputHeld != "" && (lane.Landing == nil || lane.Landing.Merge == "") {
+				_, ended, err := t.laneRefused(ctx, runID, lane.ID, outputHeldWhy(lane.OutputHeld), outputHeldFinal)
+				return ended, err
+			}
 			if lane.Stage == StageLand && t.o.PreflightAllowed != nil {
 				var refused *PreflightRefused
 				if perr := t.o.PreflightAllowed(lane.Worktree, diffBase(lane), lane.HeadSHA); errors.As(perr, &refused) {
@@ -1926,7 +2056,7 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			t.stoppedOnChange(runID, errRunStateChanged)
 			return TerminalWall, nil
 		}
-		if errors.Is(err, errRunStateUnread) {
+		if errors.Is(err, errRunStateUnread) || errors.Is(err, errOutputHeldUnsaved) {
 			t.stoppedOnChange(runID, err)
 			return TerminalWall, nil
 		}

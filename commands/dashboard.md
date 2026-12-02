@@ -88,9 +88,10 @@ other way it refuses. Never run it yourself.
 ```
 
 It signals only the process `start` launched, checked by its process id, start
-time and executable just before the signal, waits until its addresses answer
-nothing, and removes the run file. A run file naming a process that is gone or
-is another program is removed with nothing signalled. With nothing running it
+time and executable just before the signal, waits for it to exit, checks once
+that its addresses answer nothing, and removes the run file; if something still
+answers there it says so, keeps the run file and exits 1. A run file naming a
+process that is gone or is another program is removed with nothing signalled. With nothing running it
 says so and exits 0.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install

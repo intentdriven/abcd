@@ -12,13 +12,13 @@ related_adrs: []
 
 # ADR-2610140859394097: abcd's home ignores itself once, and credentials never sit in a working tree
 
-_Drafted by the facilitator on 2026-10-14 from the product thinker's rulings quoted below; the status stays `proposed` until the product thinker accepts it._
+_Drafted by the facilitator on 2026-10-14 from the product thinker's rulings restated below; the status stays `proposed` until the product thinker accepts it._
 
 ## Context
 
 abcd keeps a person's machine-scoped records in `~/.abcd.noindex`: redacted session transcripts, run and loop state, labs, lifeboats, interview records, settings backups, and from iss-2610090740139804 private ideate verdicts. A person whose home folder is itself a git repository (a dotfiles repository pushed to a remote) has every one of those files one `git add -A && git push` from public. Today only the credential store's abcd home and a new sources corpus refuse to write inside a git working tree; every other writer writes there unchecked. The security review of iss-2610090740139804 found the route for private verdicts.
 
-The product thinker's rulings, 2026-10-14, verbatim: "self-ignoring home by default, but instruct the user to manually remove the .gitignore file in ~/.abcd.noindex if they want to add it; aa deliberate user action to ensure it doesn't happen accidentally. Credentials still stay out even then"; and, on refusing every write instead, "I'm inclined to always refuse all of ~/.abcd.noindex/, but that may break things".
+The product thinker ruled on 2026-10-14 for a self-ignoring home by default, with the user told to remove the .gitignore file in ~/.abcd.noindex by hand if they want to add the home to a repository, a deliberate user action so that it never happens by accident, and with credentials still kept out even then. On refusing every write instead, they said they were inclined to always refuse all of ~/.abcd.noindex/, but that doing so may break things.
 
 Constraints already in force: abcd never changes how a repository works on its own (the security standard of 2026-10-11, `abcd-fixes-what-it-adds`); the user's directory is theirs; nothing in abcd runs a repository's own git configuration to judge it where the credential rule already avoids doing so.
 

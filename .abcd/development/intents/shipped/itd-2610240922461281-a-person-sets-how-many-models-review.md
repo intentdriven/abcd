@@ -114,15 +114,15 @@ _All resolved: the default and the judge's authority by the product thinker on
 
 ## Decisions
 
-Recorded 2026-10-24 by the facilitator on delegation (the product thinker: "you could
-run the planning interview, then plan, etc.; you don't need to wait for me"), after an
+Recorded 2026-10-24 by the facilitator on delegation (the product thinker said the
+planning interview, the plan and what follows could go ahead without waiting for them), after an
 adversarial review pair (Opus and Sonnet, design and record discipline, both FIX FIRST,
 every finding applied here); the two open questions above are the product thinker's.
 
 1. **Two reviewers by default, the pair of the first tests** (product thinker,
-   2026-10-24, asked which strength the one default reviewer runs at, verbatim: "I want
-   two reviewers by default: Frontier and middle class (exactly what the tests did, Opus
-   & Sonnet, so that we can extend the tests to a full(er) measurement"). This reverses
+   2026-10-24, asked which strength the one default reviewer runs at, answered that they
+   want two reviewers by default, one Frontier and one middle class, exactly as the tests
+   ran them with Opus and Sonnet, so that the tests can be extended to a fuller measurement). This reverses
    the 2026-10-16 addition's one-reviewer default. The models named settle the classes:
    Opus and Sonnet are the middle class and the class below it on the issue's four-class
    scale; the person's word "Frontier" for Opus is the oracle tiers' word for the
@@ -184,4 +184,4 @@ Fidelity review OWED (receipt rcp-d394a998ba03).
 
 ## Grounds
 
-- pursued: the product thinker, 2026-10-24: two reviewers by default, the pair the first tests used, "so that we can extend the tests to a full(er) measurement"; shown wrong if thirty recorded default-pair rounds show no applied finding cited by one class alone
+- pursued: the product thinker, 2026-10-24: two reviewers by default, the pair the first tests used, so that the tests can be extended to a fuller measurement; shown wrong if thirty recorded default-pair rounds show no applied finding cited by one class alone

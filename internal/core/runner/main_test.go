@@ -51,6 +51,9 @@ func fakeHarness(mode string) int {
 	if strings.HasPrefix(mode, "session-") {
 		return fakeSession(mode)
 	}
+	if strings.HasPrefix(mode, "leaveopen") {
+		return fakeLeaveOpen(mode == "leaveopen")
+	}
 	// The runner executes the resolved binary, so argv[0] names the test
 	// binary; which harness this is shows in the launch itself.
 	name := "claude"

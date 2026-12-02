@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"os/exec"
@@ -33,22 +34,43 @@ func keepMode(t *testing.T, root string) {
 }
 
 // mergingCheckout is managedCheckout with config committed as the default
-// branch's .abcd/config.json ("" commits none), the merge gate's reading.
+// branch's .abcd/config.json ("" commits none), the merge gate's reading. The
+// bundled row hides the merging element (spc-2611281205023617 decision 40),
+// so the repository's file also shows it, through the table's `statusline`
+// namespace; with no config committed, an uncommitted file does.
 func mergingCheckout(t *testing.T, config string) string {
 	t.Helper()
 	root := managedCheckout(t)
 	args := []string{"commit", "--allow-empty", "-m", "root"}
+	if err := os.MkdirAll(filepath.Join(root, ".abcd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".abcd", "config.json"), []byte(showingMerging(t, config)), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if config != "" {
-		if err := os.MkdirAll(filepath.Join(root, ".abcd"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, ".abcd", "config.json"), []byte(config), 0o644); err != nil {
-			t.Fatal(err)
-		}
 		mergingGit(t, root, "add", ".abcd/config.json")
 	}
 	mergingGit(t, root, args...)
 	return root
+}
+
+// showingMerging is config ("" for none) with the merging element shown on
+// the row through the repository's table layer.
+func showingMerging(t *testing.T, config string) string {
+	t.Helper()
+	doc := map[string]json.RawMessage{}
+	if config != "" {
+		if err := json.Unmarshal([]byte(config), &doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc["statusline"] = json.RawMessage(`{"elements": {"merging": {"visible": true}}}`)
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func mergingGit(t *testing.T, dir string, args ...string) {
@@ -61,6 +83,10 @@ func mergingGit(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
+
+// afterCheckout ends the checkout part as the coloured row draws it, the
+// branch in the de-emphasised colour, then the one-space separator.
+const afterCheckout = ":main\x1b[39m "
 
 const (
 	mergingWords = "facilitator: auto (project)"
@@ -107,8 +133,8 @@ func TestStatuslineNamesTheModeAndWhoseItIs(t *testing.T) {
 			if err != nil {
 				t.Fatalf("statusline: %v\n%s", err, stderr)
 			}
-			if !strings.Contains(stdout, " · main · "+c.want+" · ") {
-				t.Errorf("stdout = %q, want %q after the branch", stdout, c.want)
+			if !strings.Contains(stdout, afterCheckout+c.want) {
+				t.Errorf("stdout = %q, want %q after the checkout", stdout, c.want)
 			}
 			if strings.Contains(stdout, "autonomous merging") || stderr != "" {
 				t.Errorf("stdout = %q, stderr = %q; want the old words gone and nothing on stderr", stdout, stderr)
@@ -128,8 +154,8 @@ func TestStatuslineSaysTheModeWasNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("statusline: %v\n%s", err, stderr)
 	}
-	if !strings.Contains(stdout, " · main · "+notReadWords+" · ") || stderr != "" {
-		t.Errorf("stdout = %q, stderr = %q; want %q after the branch and nothing on stderr", stdout, stderr, notReadWords)
+	if !strings.Contains(stdout, afterCheckout+notReadWords) || stderr != "" {
+		t.Errorf("stdout = %q, stderr = %q; want %q after the checkout and nothing on stderr", stdout, stderr, notReadWords)
 	}
 	home := filepath.Join(root, "planted-home")
 	if err := os.MkdirAll(home, 0o755); err != nil {
@@ -140,7 +166,7 @@ func TestStatuslineSaysTheModeWasNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout, " · main · facilitator: not read (computer's file not read) · ") || strings.Contains(stdout, "facilitator: human") {
+	if !strings.Contains(stdout, afterCheckout+"facilitator: not read (computer's file not read)") || strings.Contains(stdout, "facilitator: human") {
 		t.Errorf("under a refused home stdout = %q", stdout)
 	}
 }
@@ -270,7 +296,7 @@ func TestStatuslineNamesTheKeptModeOnceTheDefaultBranchMoved(t *testing.T) {
 	root := mergingCheckout(t, `{"facilitator": {"mode": "auto"}}`)
 	keepMode(t, root)
 	_, _, before := gitCalls(t, root)
-	if err := os.WriteFile(filepath.Join(root, ".abcd", "config.json"), []byte(`{"facilitator": {"mode": "human"}}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".abcd", "config.json"), []byte(showingMerging(t, `{"facilitator": {"mode": "human"}}`)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	mergingGit(t, root, "commit", "-am", "human")
@@ -282,7 +308,7 @@ func TestStatuslineNamesTheKeptModeOnceTheDefaultBranchMoved(t *testing.T) {
 		t.Errorf("over a moved tip the row started %d gits, want %d", after, before)
 	}
 	keepMode(t, root)
-	if stdout, _, _ := gitCalls(t, root); !strings.Contains(stdout, "facilitator: human (project) · ") {
+	if stdout, _, _ := gitCalls(t, root); !strings.Contains(stdout, "facilitator: human (project)") || strings.Contains(stdout, ", read ") {
 		t.Errorf("after the next prompt the row said %q, want the new human with no time", stdout)
 	}
 }

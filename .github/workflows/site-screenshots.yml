@@ -45,11 +45,18 @@ on:
     # too — a guard whose own edits are unexercised is a guard nobody trusts.
     #
     # This filter is deliberately narrower than the set of site INPUTS. The site
-    # also renders the record under .abcd/, which is not listed here, because a
-    # record edit moves page content without moving the layout this audit
-    # measures. That whole class is covered by ci.yml's Site-render gate, which
-    # runs on every pull request and fails when the renderer refuses a record
-    # (iss-2608241845109280).
+    # also renders the record under .abcd/, which is not listed here, so a
+    # record-only pull request is not audited. A record edit CAN move the
+    # layout: two ADR titles quoting a long unbroken path pushed /record/ past
+    # 360 px, and the failure surfaced on the next pull request that touched a
+    # site source, which did not cause it (iss-2610040744587676). The wrapping
+    # rules in site-src/site.css now break such words by construction
+    # (iss-2610040729344770, iss-2610040732240935), which bounds that class;
+    # any other layout a record edit moves surfaces on the next pull request
+    # this filter admits, or on a run by hand. The filter keeps the browser job
+    # off the record-only pull requests that are most of this repository's
+    # traffic. Whether a record parses at all is ci.yml's Site-render gate,
+    # which runs on every pull request (iss-2608241845109280).
     paths:
       - 'internal/core/site/**'
       - 'site-src/**'

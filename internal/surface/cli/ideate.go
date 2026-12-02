@@ -101,7 +101,7 @@ func newIdeateCommand(asJSON *bool) *cobra.Command {
 	recordCmd.Flags().BoolVar(&private, "private", false,
 		"the idea is private, the default: record the verdict in "+abcdhome.Display("ideas")+"/<root-sha>/, owner-only, with no decision pointing at it (exclusive with --public)")
 	recordCmd.Flags().BoolVar(&public, "public", false,
-		"the idea is public, on the person's word only: commit the verdict under "+ideate.ResearchRelDir+"/<root-sha>/ and record a decision pointing at it (exclusive with --private)")
+		"the idea is public, on the person's word only: write the verdict into the repository under "+ideate.ResearchRelDir+"/<root-sha>/ and a decision record pointing at it, both for the person to commit; nothing is committed (exclusive with --private)")
 	recordCmd.Flags().StringVar(&verdictJSON, "verdict-json", "",
 		"path to the host-composed verdict JSON (or - for stdin)")
 	recordCmd.Flags().BoolVar(&dryRun, "dry-run", false, dryRunFlagUsage)

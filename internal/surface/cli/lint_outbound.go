@@ -41,6 +41,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -48,6 +49,9 @@ import (
 // commit message are both far under this; the cap exists so a pipe that never
 // ends cannot hold the gate open.
 const maxOutboundBytes = 1 << 20 // 1 MiB
+
+// personQuoteKind is the kind a person-quotation finding carries.
+const personQuoteKind = lint.PersonQuoteKind
 
 // outboundReport is the --json shape. `findings` uses scanner.Finding's own
 // marshaller, which masks the matched span before it is serialised — the point
@@ -73,7 +77,9 @@ func newLintOutboundCommand(asJSON *bool) *cobra.Command {
 		Use: "outbound [FILE]",
 		Long: "Judge one outbound artefact — a commit message, a pull-request body, an issue, a\n" +
 			"comment, a release note — against abcd's outbound policy: never a live\n" +
-			"agent-session URL, never a tool's own attribution footer.\n\n" +
+			"agent-session URL, never a tool's own attribution footer, and never a\n" +
+			"quotation of a person (the product thinker, the technical facilitator or\n" +
+			"the person given a quoting word and then a quoted span).\n\n" +
 			"Reads FILE, or standard input when FILE is absent or `-`. It REPORTS and REFUSES;\n" +
 			"it never rewrites the text it was given, because the text belongs to whoever\n" +
 			"wrote it. Exit 0 clean, 1 the artefact is refused, 2 the check could not run.",
@@ -98,6 +104,7 @@ func newLintOutboundCommand(asJSON *bool) *cobra.Command {
 			if checkErr != nil && len(findings) == 0 {
 				return &exitError{Code: 2, Msg: "lint outbound: " + scrubPaths(checkErr)}
 			}
+			findings = append(findings, personQuoteFindings(text)...)
 
 			if *asJSON {
 				report := outboundReport{Label: label, Findings: findings, Policy: scanner.OutboundPolicy}
@@ -130,6 +137,23 @@ func newLintOutboundCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&rootDir, "root", "",
 		"repo root supplying the scanner configuration (default: current working directory)")
 	return cmd
+}
+
+// personQuoteFindings is the outbound half of the rule that no record quotes a
+// person (iss-2611291032489366): each line of the artefact that gives the
+// product thinker, the technical facilitator or the person a quoting word and
+// then a quoted span, judged by the pattern record-lint's person_quote reads.
+// It is a hard fail, as the harness-leak pair is: a commit message is in the
+// history the moment it is made.
+func personQuoteFindings(text string) []scanner.Finding {
+	var out []scanner.Finding
+	for _, q := range lint.PersonQuotes(text) {
+		out = append(out, scanner.Finding{
+			Line: q.Line, Column: q.Column, Kind: personQuoteKind,
+			Severity: scanner.SeverityHardFail, Suggested: lint.PersonQuoteFix,
+		})
+	}
+	return out
 }
 
 // outboundArtefact resolves the text to judge: the positional file, or stdin when
@@ -213,7 +237,7 @@ func outboundScanRoot(rootDir string) (string, error) {
 func renderOutboundHuman(w io.Writer, label string, findings []scanner.Finding) {
 	safeLabel := termsafe.Sanitize(label)
 	if len(findings) == 0 {
-		fmt.Fprintf(w, "abcd lint outbound — ✓ %s carries no session URL and no tool attribution footer\n", safeLabel)
+		fmt.Fprintf(w, "abcd lint outbound — ✓ %s carries no session URL, no tool attribution footer and no quoted person\n", safeLabel)
 		return
 	}
 	fmt.Fprintf(w, "abcd lint outbound — ✗ %s breaks the outbound policy\n", safeLabel)

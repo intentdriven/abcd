@@ -40,9 +40,11 @@ other route still needs no external tool.
   the companion harness `ccpm` is the primary deeper backend at the convention level.
   **flow-next is not a dependency and is not built.**
 - **Autonomous run** — a **pluggable `run` seam**
-  ([adr-27](../../decisions/adrs/0027-autonomous-run-pluggable-seam.md)): Claude
-  Workflows, the companion harness's agent loop, or a thin native Go loop behind one
-  contract. Not a Ralph port; the native loop is the always-available fallback.
+  ([adr-27](../../decisions/adrs/0027-autonomous-run-pluggable-seam.md)) is a
+  design target: Claude Workflows, the companion harness's agent loop, or a thin
+  native Go loop behind one contract. What ships is the native loop
+  (`abcd implement`, `build`, `drain`), with no seam in front of it. Not a
+  Ralph port.
 - **Transcript capture** — a **native local redacted store**
   ([adr-29](../../decisions/adrs/0029-native-transcript-corpus.md)) is the
   default. specstory is an optional capture source, not a requirement.
@@ -92,6 +94,7 @@ no peer present.
 
 ## Out of scope
 
-- **Cross-version schema migration** — abcd stamps `schema_version: 1`
-  everywhere; migrators are added if a later intent changes the shape (itd-9,
-  a draft).
+- **Cross-version schema migration** — abcd stamps a `schema_version` on its
+  records, most at 1 and some since raised (the lifeboat's `_provenance.json`
+  and coverage at 2, transcript records at 3); general cross-version migration
+  stays out of scope (itd-9, a draft).

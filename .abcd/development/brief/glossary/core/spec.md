@@ -1,7 +1,7 @@
 ---
 term: spec
 bounded_context: core
-definition: A specced block of work in abcd's native spec store that implements one or more intents, broken into ordered tasks with acceptance criteria.
+definition: A specced block of work in abcd's native spec store that implements one or more intents, broken into ordered steps (a spec with none is one step).
 aliases: ["implementation spec"]
 forbidden_synonyms: ["sprint", "milestone", "project", "feature", "epic"]
 status: stable
@@ -17,15 +17,16 @@ versions: null
 
 A **spec** is the implementation unit in abcd's workflow. Where an intent
 describes *what* and *why* in human/customer terms, a spec describes *how* in
-technical terms. Each spec lives in the **native spec store** as a directory
-whose location encodes its status, decomposed into numbered tasks; the companion
+technical terms. Each spec lives in the **native spec store** as one file,
+`spc-N-<slug>.md`, whose folder encodes its status, and lists its ordered
+[steps](step.md) under `## Steps`; the companion
 harness `ccpm` is the primary deeper backend
 ([adr-26](../../../decisions/adrs/0026-native-spec-layer-ccpm-backend.md)).
 
 ## When to use
 
 Use "spec" when referring to a specced technical work block with an `spc-N`
-identifier. Specs have acceptance criteria, task lists, and are driven to
+identifier. Specs list their steps, and are driven to
 completion by the pluggable run seam
 ([adr-27](../../../decisions/adrs/0027-autonomous-run-pluggable-seam.md)) or direct
 implementation.
@@ -41,7 +42,8 @@ and nothing above the intent groups specs for sequence; the unit below a spec is
 ## Examples
 
 - "Spec `spc-3` is the lifeboat coverage experiment, closed in the native spec store."
-- "Task `spc-3.1` is the first implementation task of that spec."
+- "Step 1 of a spec is its first landable piece: one lane and one pull request. A spec that
+  lists no step is built as one step."
 
 ## Related terms
 

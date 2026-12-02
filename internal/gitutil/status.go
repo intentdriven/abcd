@@ -1,7 +1,9 @@
 package gitutil
 
 import (
+	"context"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -115,26 +117,55 @@ type StatusOptions struct {
 // the flag. A moved submodule pointer is still listed; uncommitted content
 // inside a submodule is not.
 func Status(root string, maxBytes int, opt StatusOptions) ([]StatusEntry, error) {
-	var args []string
+	var filters []string
 	if on, _ := FiltersSwitchedOn(root); !on {
-		filters, err := FilterOverrides(root)
+		var err error
+		if filters, err = FilterOverrides(root); err != nil {
+			return nil, err
+		}
+	}
+	out, err := RunCappedBytes(root, maxBytes, statusCommand(filters, opt)...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStatus(out), nil
+}
+
+// StatusContext is Status with its config read and its status bound to ctx,
+// for a hook on a deadline: git is killed when ctx ends, and the read answers
+// ctx's own error. A status read with --no-optional-locks writes nothing, so
+// its interruption leaves nothing to repair.
+func StatusContext(ctx context.Context, root string, maxBytes int, opt StatusOptions) ([]StatusEntry, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var filters []string
+	if on, _ := FiltersSwitchedOn(root); !on {
+		// FilterOverrides' read, bound to ctx.
+		names, err := configNamesContext(ctx, root, "filter")
 		if err != nil {
 			return nil, err
 		}
-		args = filters
+		filters = filterOverrides(names)
 	}
-	args = append(append(args, "--no-optional-locks"), StatusArgs("--porcelain=v1", "-z", "--untracked-files=all")...)
+	out, err := RunCappedBytesContext(ctx, root, maxBytes, statusCommand(filters, opt)...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStatus(out), nil
+}
+
+// statusCommand is the command line Status and StatusContext run: the filter
+// overrides, then the status with opt's options and pathspecs.
+func statusCommand(filters []string, opt StatusOptions) []string {
+	args := append(append(slices.Clone(filters), "--no-optional-locks"), StatusArgs("--porcelain=v1", "-z", "--untracked-files=all")...)
 	if opt.Ignored {
 		args = append(args, "--ignored=matching")
 	}
 	if len(opt.Pathspecs) > 0 {
 		args = append(append(args, "--"), opt.Pathspecs...)
 	}
-	out, err := RunCappedBytes(root, maxBytes, args...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseStatus(out), nil
+	return args
 }
 
 // StatusArgs is the command line of a `git status` abcd runs, whatever runner

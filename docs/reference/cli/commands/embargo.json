@@ -102,8 +102,8 @@
       "example": "abcd embargo intake",
       "next": [
         {
-          "command": "abcd embargo triage <GHSA-id> <verdict>",
-          "when": "to record a verdict on an advisory taken in"
+          "command": "abcd embargo triage <GHSA-id> <verdict> --dry-run",
+          "when": "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"
         }
       ]
     },
@@ -146,8 +146,8 @@
     },
     {
       "path": "abcd embargo triage",
-      "sentence": "Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict or one missing its reason.",
-      "usage": "abcd embargo triage <iss-N|GHSA-id> <verdict> [flags]",
+      "sentence": "Record a verdict on a private advisory, drafting a closing verdict's text: Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
+      "usage": "abcd embargo triage <iss-N|GHSA-id> <verdict> [--dry-run] [flags]",
       "flags": [
         {
           "name": "by",
@@ -156,6 +156,10 @@
         {
           "name": "cannot-help",
           "type": "string"
+        },
+        {
+          "name": "dry-run",
+          "type": "bool"
         },
         {
           "name": "exists-without",
@@ -167,7 +171,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by \"<who decided>\" --reason \"the behaviour is the documented one\"",
+      "example": "abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by \"<who decided>\" --reason \"the behaviour is the documented one\" --dry-run",
       "next": [
         {
           "command": "abcd embargo fixed <GHSA-id> <commit>",

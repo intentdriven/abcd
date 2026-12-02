@@ -144,6 +144,7 @@ func (l Lane) masked() Lane {
 		})
 		return ap
 	})
+	l.OutputHeld = line(l.OutputHeld)
 	return l
 }
 

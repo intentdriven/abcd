@@ -1109,7 +1109,8 @@ func closeMergedLanes(repoRoot, runID string, o Options, finishing bool) (merged
 		for _, i := range merged {
 			lane := st.Lanes[i]
 			cx := Context{RepoRoot: repoRoot, RunDir: runRel(st.RunID), State: *st, Now: now}
-			if err := retireLanded(ctx, cx, lane, pinned, StageResume, again); err != nil {
+			retired, err := retireLanded(ctx, cx, lane, pinned, StageResume, again)
+			if err != nil {
 				if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
 					// Cut off before anything of this lane was removed; a lane
 					// closed before it stays closed.
@@ -1127,9 +1128,13 @@ func closeMergedLanes(repoRoot, runID string, o Options, finishing bool) (merged
 			lane.Landing = &ld
 			lane.Stage = StageDone
 			st.Lanes[i] = lane
-			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageResume,
-				Note: fmt.Sprintf("pull request #%d merged: %s is on %s/%s as fetched, at %s; the build closed the lane, removing its worktree and branch %s, so nothing of it is built again",
-					lane.PR, shortSHA(ld.Pushed), Remote, def, shortSHA(at), lane.Branch)})
+			note := fmt.Sprintf("pull request #%d merged: %s is on %s/%s as fetched, at %s; the build closed the lane, removing its worktree and branch %s (%s), so nothing of it is built again",
+				lane.PR, shortSHA(ld.Pushed), Remote, def, shortSHA(at), lane.Branch, retired.note())
+			if retired.Kept != "" {
+				note = fmt.Sprintf("pull request #%d merged: %s is on %s/%s as fetched, at %s; the build closed the lane, so nothing of it is built again, and %s",
+					lane.PR, shortSHA(ld.Pushed), Remote, def, shortSHA(at), retired.note())
+			}
+			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: StageResume, Note: note})
 			openNext(st, now)
 			mc.closed = append(mc.closed, lane)
 		}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/embargo"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -324,14 +325,15 @@ func renderEmbargoIntake(w io.Writer, res embargo.IntakeResult) {
 	}
 	fmt.Fprintf(w, "store: %s%s\n", termsafe.Sanitize(res.Store), created)
 	if len(res.Minted) > 0 {
-		fmt.Fprintln(w, "next: abcd embargo triage <iss-N|GHSA-id> <verdict> --by \"<who decided>\"")
+		fmt.Fprintln(w, "next: abcd embargo triage <iss-N|GHSA-id> <verdict> --by \"<who decided>\" --dry-run, then the same call without --dry-run")
 	}
 }
 
 func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 	var by, reason, existsWithout, cannotHelp string
+	var dryRun bool
 	cmd := &cobra.Command{
-		Use: "triage <iss-N|GHSA-id> <verdict>",
+		Use: "triage <iss-N|GHSA-id> <verdict> [--dry-run]",
 		Long: "Record your verdict on one private advisory, with who decided it (--by) and\n" +
 			"when (the clock, never typed). The verdicts:\n\n" +
 			"  vulnerability        the record stays open in the store, to be fixed\n" +
@@ -343,7 +345,11 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			"Every verdict but vulnerability moves the record to the store's wontfix/ and\n" +
 			"drafts the closing explanation, printed here, for `abcd embargo close`. A\n" +
 			"second triage of the same advisory keeps the earlier verdict in its history. An\n" +
-			"unknown verdict, or one missing its reason, is refused with nothing written.",
+			"unknown verdict, or one missing its reason, is refused with nothing written.\n\n" +
+			"A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> ... --dry-run` of the\n" +
+			"same call: the dry run makes every check the triage makes and names the record's move, the draft\n" +
+			"and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran\n" +
+			"within the last " + receipt.BoundText + " over the same files. The verdict stays yours.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo triage"
@@ -351,8 +357,36 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := embargo.Triage(embargo.TriageRequest{Home: home, RepoRoot: root, Target: args[0], Verdict: args[1],
-				By: by, Reason: reason, ExistsWithout: existsWithout, CannotHelp: cannotHelp})
+			req := embargo.TriageRequest{Home: home, RepoRoot: root, Target: args[0], Verdict: args[1],
+				By: by, Reason: reason, ExistsWithout: existsWithout, CannotHelp: cannotHelp}
+			// The real run plans first, so it refuses exactly as its dry run
+			// did, then stands on the dry run's receipt, kept in abcd's home
+			// since the store is no checkout (iss-2611281623098395). The
+			// verdict stays the person's: the dry run only shows what
+			// recording it would move and write.
+			planned, plan, err := embargo.PlanTriage(req)
+			if err != nil {
+				return embargoFailure(verb, err)
+			}
+			gate, err := newPreviewGate(cmd, args, "", plan)
+			if err != nil {
+				return err
+			}
+			if dryRun {
+				r, err := gate.record()
+				if err != nil {
+					return err
+				}
+				planned.DraftPath = fsutil.DisplayPath(planned.DraftPath)
+				return renderPreview(cmd.OutOrStdout(), *asJSON, "", gate, planned, plan, r, func(w io.Writer) {
+					fmt.Fprintf(w, "  %s (%s): %s, by %s; the record would be %s in the store\n",
+						planned.GHSAID, planned.IssueID, planned.Verdict, termsafe.Sanitize(planned.DecidedBy), planned.RecordStatus)
+				})
+			}
+			if err := gate.admit(); err != nil {
+				return err
+			}
+			res, err := embargo.Triage(req)
 			if err != nil {
 				return embargoFailure(verb, err)
 			}
@@ -364,6 +398,7 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&reason, "reason", "", "why: required for not-a-vulnerability and public-track")
 	cmd.Flags().StringVar(&existsWithout, "exists-without", "", "not-abcds: why the problem would exist without abcd")
 	cmd.Flags().StringVar(&cannotHelp, "cannot-help", "", "not-abcds: why abcd cannot help without changing how the repository works")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, previewFlagUsage)
 	return cmd
 }
 

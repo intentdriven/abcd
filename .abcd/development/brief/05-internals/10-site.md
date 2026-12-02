@@ -13,8 +13,10 @@
 
 **abcdev.app is a surface of this repository and of nothing else.** `/` is a
 landing page for product thinkers, `/docs/` the MkDocs rendering of `docs/`
-(SSG-agnostic; replaceable by a later ADR), and `/record/…`,
-`/contributors/`, `/references/` a record explorer — every page rendered at
+(SSG-agnostic; replaceable by a later ADR), and `/contributors/` and
+`/references/` the contributors and references pages; the record explorer
+(`/record/…`) is built by the project route onto the Pages address
+`record.elsewhere` names (below) — every page rendered at
 build time from repository text, structured data the repository already
 maintains, and committed assets, under adr-47's single-source rule: no text
 is written for the website, and the build fails on a text node it cannot
@@ -32,7 +34,9 @@ intents:
   references measured against `.abcd/site-baseline.json`, and the two
   precomputed chart arrangements. It
   inlines committed SVG assets, copies rasters verbatim, and writes into
-  `site/` and nowhere else. The graph comes from the record-lint engine's own
+  its output directory (`site/` by default), plus any interface label
+  missing from the repository's `ui.json`, added with abcd's default words;
+  a project build writes nothing outside its output. The graph comes from the record-lint engine's own
   scan (`lint.LoadRecordGraph`) and the dates from one
   `git log --reverse --name-status` pass, so the record has one parser and
   history one read; the frontmatter-free principle store joins the graph from a
@@ -126,18 +130,24 @@ intents:
 
 The user-facing capabilities ride on this plumbing as intents: itd-135 (the
 landing page, umbrella), itd-136 (the record explorer pages), itd-137 (the
-relationship chart and genealogy), itd-138 (`install.sh`), itd-139 (the
-generic explorer demonstrated on a second instance — the gate adr-47 decision 6
-puts in front of any repo-agnostic claim, and the reason none is made here).
+relationship chart and genealogy) and itd-138 (`install.sh`). A fifth,
+itd-139 (the generic explorer demonstrated on a second instance), is
+superseded by itd-2610032150577708; the gate adr-47 decision 6 puts in front
+of any repo-agnostic claim still stands, and is the reason none is made here.
 Deploy cadence and
-trigger are adr-48's as amended: production is a reusable workflow invoked
-from the release chain as a separate, non-gating job after the release job
-(a `release:` event never fires for releases the chain's own token creates),
+trigger are adr-48's as amended: production is a reusable workflow the
+release chain calls after the release job, which leaves the Release a draft
+(a `release:` event never fires for releases the chain's own token creates).
+The site's `render` attaches `site.tar.gz`, `publish` verifies every asset
+and publishes the Release, and `deploy` moves abcdev.app, so a failed render
+leaves the Release unpublished. Production is
 checked out by resolved commit, rendered by the released, checksum-verified
 and attestation-verified binary in a credential-free job, and deployed from
 the attested artifact by a job that runs no build code; every push to main
 deploys a source-built preview stamped `unreleased · <commit>`; emergencies
-redeploy by `workflow_dispatch` from a tag, never from main. The build order
+redeploy by a `workflow_dispatch` run from `main` that names the release tag
+to deploy (empty for the latest published release), so the site's bytes
+always come from a tag, never from main's source. The build order
 is fixed: `abcd site build` writes `site/` first and `mkdocs build` renders
 into `site/docs/` second — the site build rewrites its output tree, so
 reversing the order loses the docs render to the purge.

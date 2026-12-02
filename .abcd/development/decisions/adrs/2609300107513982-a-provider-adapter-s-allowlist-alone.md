@@ -24,8 +24,9 @@ at read, at the setup and at the call, and discarded an answer whose reported
 model it matched.
 
 On 2026-09-29 the product thinker answered ruling AA(a), on which spellings
-the `anthropic/*` prefix should chase, with "I think we need an allow list
-rather than trying to catch a deny list": the allowlist is the control. The
+the `anthropic/*` prefix should chase, by judging that an allow list is
+needed rather than an attempt to catch everything with a deny list: the
+allowlist is the control. The
 technical facilitator then ruled H9 the same day: the bundled denylist is
 retired, the allowlist alone decides, and ruling Y (whether a person may
 remove a bundled entry on their machine) closes as moot, since no bundled
