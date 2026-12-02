@@ -41,7 +41,7 @@ q stop  y yours  ? help
 After `q`, or Ctrl-C once. Nothing has changed yet, and `k` or Esc leaves the drive as it was:
 
 ```text
- 0412 is in hand: a lets it finish; n stops it now and keeps its branch
+ a: 0412 runs to its end first · n: 0412 stops where it is, on its branch
  stop the drive?  a after this issue · n now · k keep going
  ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours        09:43
 ```
@@ -113,7 +113,7 @@ The record first answered this with a list of options under a footer, moved thro
 - The whole drive can be read in a full-screen view and left again without losing the scrollback.
 - The look can be changed for a person who needs more contrast or no redrawing.
 
-lab-261121165511-eb3da77 found two things this record had wrong or open. It said the repository has no code for reading single keys; since 3 October 2026 the tree has held everything needed (a raw terminal session, a decoder for key bytes, a redraw in place, a resolver for the colour mode, a reader of the window's size, and the masking of text abcd did not write), none of it used by the drive (F-2). And it found that redrawing a region does not survive a resize, and that only a full-screen view needs the alternate screen, cursor addressing and cursor hiding (F-6).
+lab-261121165511-eb3da77 found two things this record had wrong or open. It said the repository has no code for reading single keys; since 3 October 2026 the tree has held everything needed (a raw terminal session, a decoder for key bytes, a redraw in place, a resolver for the colour mode, a reader of the window's size, and the masking of text abcd did not write), none of it used by the drive (F-2). And it found that redrawing a region does not survive a resize, and that a view taking the whole window is the only one that has to switch to a second screen, place the cursor by row and column, and hide it (F-6).
 
 ### Who it is for
 
@@ -176,9 +176,9 @@ We expect a person to stop a drive after its lane without a lane left to take up
 - **Given** a window of 40 columns and 10 rows or more, **when** a person presses `f`, **then** the full-screen view shows every issue of the drive in one list, grouped in the order needs you, running, waiting, queued, done, each group with its count and what is new since the person last looked, with the status bar on the last row; the quick view shows the highlighted issue's whole id, what is asked of the person where something is, its outcome, its stages and its newest events; Enter goes in, to the issue's timeline, then a stage's rounds and findings, then one finding whole; Esc or `q` goes back one level and at the top returns to the inline view; no key of this view but the stop keys can stop the drive; and after leaving, the inline view's scrollback is as it was.
 - **Given** the full-screen view, **when** a person searches (`C-s`, `C-r`) or filters the list (`/`), **then** the match is on the text shown, Esc restores what was there, and no id typed in is ever resolved to a record; **when** they press `w`, **then** the whole id of the highlighted issue, or the command where one is shown, is copied where the terminal allows it, and the bar says what was copied.
 - **Given** the full-screen view in a window of 90 columns or more, **then** the list and the quick view stand side by side; **given** fewer, **then** one pane shows at a time; **given** fewer than 40 columns or 10 rows, **then** the two bars and a line saying the window is too small. **When** the window changes size, **then** the selection, the level and the scroll position are kept, and the selection stays on the same issue while the drive moves issues between groups.
-- **Given** a drive at a terminal, **when** a person presses `a`, **then** the look moves through standard, high contrast (nothing dimmed, marks bold, a word beside every mark) and plain (no colour, ASCII marks, no animation and no control code; each change adds a line to the inline view, and a window is written out once as text), in the inline view and the full-screen view alike, and the status bar names the look for two seconds. **Given** `NO_COLOR`, **then** no colour code is written in any look and the keys still work.
+- **Given** a drive at a terminal, **when** a person presses `a`, **then** the look moves through standard, high contrast (nothing dimmed, marks bold, a word beside every mark) and plain (no colour, ASCII marks, no animation and no control code; each change adds a line to the inline view, a window is written out once as text, and an answer that sets, makes or withdraws a stop is pressed twice), in the inline view and the full-screen view alike, and the status bar names the look for two seconds. **Given** `NO_COLOR`, **then** no colour code is written in any look and the keys still work.
   - Evidence: itd-2610030810370060, criterion B4.
-- **Given** output that is not a terminal, input that is not the output's terminal, or `TERM=dumb` or unset, **when** the drive runs, **then** no key is read, no key bar, no redrawn region and no control code is written, and the output is the plain lines of itd-2611141610192096. **Given** text pasted into the drive's terminal, **then** no stop is set and no window acts on it.
+- **Given** output that is not a terminal, input that is not the output's terminal, or `TERM=dumb` or unset, **when** the drive runs, **then** no key is read, no key bar, no redrawn region and no control code is written, and the output is the plain lines of itd-2611141610192096. **Given** text pasted into the drive's terminal, in any look, **then** no stop is set and no window acts on it.
   - Evidence: itd-2610030810370060, criteria B3 and B4.
 - **Given** a terminal feature beyond the redraw, **when** the drive starts, **then** it asks the terminal, waits a fifth of a second at most, and uses only what was answered; everything it switched on is switched off on every way out, a suspend and a crash included; and with none answered every criterion above still holds.
   - Evidence: lab-261121165511-eb3da77, F-6.
@@ -229,7 +229,7 @@ _All resolved on 2026-11-25: questions 1 and 3 to 6 by the product thinker, and 
 
 ## Decisions
 
-Decisions 1 and 3 to 6 are the product thinker's, given in the planning interview of 2026-11-25; decision 2 the technical facilitator settled the same day as a consequence of decision 1. Decision 7 is the product thinker's approval of 2026-11-22, recorded on 2026-12-02. Decisions 8 to 13 are the planning session's of 2026-12-02, for the technical facilitator's review.
+Decisions 1 and 3 to 6 are the product thinker's, given in the planning interview of 2026-11-25; decision 2 the technical facilitator settled the same day as a consequence of decision 1. Decision 7 is the product thinker's approval of 2026-11-22, recorded on 2026-12-02. Decisions 8 to 13 are the planning session's of 2026-12-02, for the technical facilitator's review, and decision 14 the coordinating session's of the same day.
 
 1. **The app starts the drive as its own child and speaks JSON lines over its pipes** (product thinker, 2026-11-25; formerly question 1).
    - Answer: the headless interface is one JSON value a line on the standard input and output of a drive the app starts itself. The app does not join a drive a person started at a terminal.
@@ -262,6 +262,7 @@ Decisions 1 and 3 to 6 are the product thinker's, given in the planning intervie
 11. **Control strings carry only what the drive composed or made safe** (planning session, 2026-12-02). A link is put on a pull request's number alone, to the forge the checkout's remote names, over https. A notification and the window's title carry the drive's own words, counts and whole ids, and a title only after it is masked and its separators removed. A copy carries a whole id or a command the drive composed, never text an agent or an issue wrote.
 12. **F-2 is fixed in this record** (planning session, 2026-12-02). The earlier scope condition denied that the repository could put a terminal into a mode that delivers one key at a time. lab-261121165511-eb3da77 showed it has had one since 2026-10-03, with a key decoder beside it, and the condition now says so. The keys are built on those pieces and on the key mode the display adds, under the principle of one canonical primitive.
 13. **A stopped drive exits with the mock's codes** (planning session, 2026-12-02; dcn-2612022147133051). 0 for a stop the person chose at the question, after the issue or now, and for a stop after the lane; 130 for an interrupt that stopped the drive now or killed it; 143 on a termination; 129 on a hang-up, a headless client that has gone included. Today every first signal exits 3. The override that exits 3 when the drive held issues back stays ahead of these.
+14. **The plain look writes no escape byte, and a stop there takes the same key twice** (coordinating session, 2026-12-02; dcn-2612022215599599). A drive in the plain look reads keys and switches nothing on in the terminal, bracketed paste included. An answer that sets, makes or withdraws a stop counts there only on a second press of the same key, alone in its read, between 100 milliseconds and two seconds after the first, so pasted text cannot stop a drive. The cost is a second key press for a person in that look.
 
 ## Typed Links
 
@@ -272,7 +273,7 @@ Decisions 1 and 3 to 6 are the product thinker's, given in the planning intervie
 - related: itd-2611141507299828 (the status line shows the progress of the lanes). It shows the same stored state in the host's row, and a headless interface would hand out the values it reads.
 - related: itd-2610030810370060 (a person can run abcd's interviews in a plain terminal). Its criteria B3, B4 and B7 on plain output, colour and text the program did not write are followed here, and its key decoder is the one extended.
 - evidence: lab-261121165511-eb3da77 (findings F-2, F-6 and F-8); the drive display mock, version 2 (22 November 2026); `.abcd/development/research/notes/drive-operations-2026-11.md`, events 5 and 7 to 9; `.abcd/development/research/notes/autonomous-run-2026-11-14.md`; lab-261114145658-67e1f9b, F-11 and F-13, cited by the earlier text and held by neither computer.
-- decisions: dcn-2612021739008174 (the mock replaces the option list), dcn-2612021739062131 (the split at headless), dcn-2612021739432722 (the routing), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612022147121907 (the product thinker's ruling of 2026-12-02 on decisions 3, 5 and 6), dcn-2612022147133051 (exits).
+- decisions: dcn-2612021739008174 (the mock replaces the option list), dcn-2612021739062131 (the split at headless), dcn-2612021739432722 (the routing), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612022147121907 (the product thinker's ruling of 2026-12-02 on decisions 3, 5 and 6), dcn-2612022147133051 (exits), dcn-2612022215599599 (the plain look writes no escape byte, and a stop there takes the same key twice).
 
 ## Audit Notes
 
