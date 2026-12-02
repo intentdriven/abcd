@@ -756,7 +756,7 @@
     {
       "chapter": "35-drain.md",
       "sentence": "the lane on its branch, and names the run, the lane and the command that resumes it. The",
-      "replacement": "Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it, the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).",
+      "replacement": "Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one), the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).",
       "evidence": "internal/core/implement/loop/terminal.go:736-760; terminal.go:4243-4254; terminal.go:4286-4310; terminal_stop_test.go:630",
       "commit": "855b96d3a02c204c8210353b50ac32b7df800483",
       "applied": "2026-12-01T10:53:24Z"

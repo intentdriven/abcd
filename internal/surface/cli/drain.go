@@ -146,7 +146,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a\n" +
 			"stop: the agent in a call finishes that call, the lane's reservation is released (or,\n" +
 			"where the stop cannot be applied, kept, and left to lapse unless a live driver renews\n" +
-			"it), the\n" +
+			"it; where only some of the run's holds could be left, a renewal of the run keeps\n" +
+			"every one), the\n" +
 			"lane stays on its branch, and the last lines name the run, the lane and the command\n" +
 			"that resumes it. A second kills the running agent's process group and exits at once\n" +
 			"(exit 130), naming when the reservation lapses. Without --drive a drain is one move,\n" +

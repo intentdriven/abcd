@@ -1882,7 +1882,8 @@ holds a checkout at a time, whatever its profile; a second exits 3. A drive that
 holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
 stop: the agent in a call finishes that call, the lane's reservation is released (or,
 where the stop cannot be applied, kept, and left to lapse unless a live driver renews
-it), the
+it; where only some of the run's holds could be left, a renewal of the run keeps
+every one), the
 lane stays on its branch, and the last lines name the run, the lane and the command
 that resumes it. A second kills the running agent's process group and exits at once
 (exit 130), naming when the reservation lapses. Without --drive a drain is one move,
@@ -4251,9 +4252,10 @@ from origin and pushing the renewal there, and logs the renewal, its failure,
 or a reservation another person or copy now holds (reservation_lost), in the
 run record. It renews no issue run whose lane is parked at land, which the
 drain renews, nor one whose lane was handed back, whose hand-back released
-its reservation, nor a hold a drive left to lapse, one no live driver works (a
-lane it set aside, or the kept hold of a run its stop could not be applied to),
-even when it is due; it writes nothing else and creates nothing.
+its reservation, nor a run every hold of which a drive left to lapse, one no live
+driver works (a lane it set aside, or the kept hold of a run its stop could not be
+applied to), even when it is due; where only some of a run's holds were left, a
+renewal of the run keeps every one. It writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
 (drive: <line>), the line the drive's terminal and the board's facilitator view
 show (the default board shows only its state and until), read from
@@ -6506,17 +6508,19 @@ agent went on or it was left waiting. --json carries them under `prompts`,
 absent when there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
-when it stops for a verdict other than a question, naming whom it is
+when it stops for a verdict or before it asks a question, naming whom it is
 addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at
 `.abcd/.work.local/mode`, so only a repository abcd manages — one that has
 the local-ephemeral tier — can hold it; elsewhere the set refuses and creates
 nothing. The next status-line refresh and the bare `abcd` board read the
 same file.
 
-A question needs no setting: when the guard admits abcd's question through
-the host's question tool, it sets the state from the question's chip
-(Product to product-thinker, Tech and Setup to facilitator) and marks the
-question open. The answer resets the state to `managed` and says so once on
+A question headed by its number (Q1, Q2/5) names no person, so set the state
+to the person it is for before asking it; when abcd's question comes through
+the host's question tool, the guard admits it under that state and marks the
+question open. A question in the older form, a role word first (Product Q2),
+still sets the state from its role (Product to product-thinker, Tech and
+Setup to facilitator). The answer resets the state to `managed` and says so once on
 stderr: the question tool's PostToolUse hook resets it when the answer comes
 back, and the prompt hook on the next human message where the host runs no
 PostToolUse. A state set by hand with no question open is left as it is.

@@ -233,8 +233,9 @@ is set aside and the drive goes on with its other lanes. It is tried again once 
 in progress, then once an hour; with only such lanes left the drive waits, ending at its bound
 or after eight hours with nothing moving. Its reservation is left to lapse at its lease, with no
 waiter or `abcd implement status` renewing it, except where a live driver holds the run, whose
-renewals keep it. The end names each lane set aside with its wait and reason, and `--json`
-carries `set_aside` and `left_to_lapse`.
+renewals keep it. Where only some of its holds could be left to lapse, as can happen to one
+member of a bundle, a renewal of the run keeps every one. The end names each lane set aside
+with its wait and reason, and `--json` carries `set_aside` and `left_to_lapse`.
 
 **The drive's state, in one line.** One line says how the drive stands:
 `<state> <elapsed> · on <what> · you: <act>`. The state is `working`, `waiting`, `stalled`
@@ -492,7 +493,8 @@ lane stays on its branch, and the last lines name the run, the lane and
 person is the one who stopped it. Where the stop cannot be applied to a run, such as one
 whose file states another version and that the drive could not claim, the drive releases
 nothing of it: the run keeps its reservation, left to lapse at its lease unless a live
-driver renews it, and the last lines say when it lapses.
+driver renews it (where only some of its holds could be left, a renewal of the run keeps
+every one), and the last lines say when it lapses.
 A second signal kills the running agent's process group and exits at once, naming
 when the reservation lapses.
 

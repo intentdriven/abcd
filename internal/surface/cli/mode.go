@@ -61,16 +61,18 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"agent went on or it was left waiting. --json carries them under `prompts`,\n" +
 			"absent when there are none.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
-			"when it stops for a verdict other than a question, naming whom it is\n" +
+			"when it stops for a verdict or before it asks a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
 			"`.abcd/.work.local/mode`, so only a repository abcd manages — one that has\n" +
 			"the local-ephemeral tier — can hold it; elsewhere the set refuses and creates\n" +
 			"nothing. The next status-line refresh and the bare `abcd` board read the\n" +
 			"same file.\n\n" +
-			"A question needs no setting: when the guard admits abcd's question through\n" +
-			"the host's question tool, it sets the state from the question's chip\n" +
-			"(Product to product-thinker, Tech and Setup to facilitator) and marks the\n" +
-			"question open. The answer resets the state to `managed` and says so once on\n" +
+			"A question headed by its number (Q1, Q2/5) names no person, so set the state\n" +
+			"to the person it is for before asking it; when abcd's question comes through\n" +
+			"the host's question tool, the guard admits it under that state and marks the\n" +
+			"question open. A question in the older form, a role word first (Product Q2),\n" +
+			"still sets the state from its role (Product to product-thinker, Tech and\n" +
+			"Setup to facilitator). The answer resets the state to `managed` and says so once on\n" +
 			"stderr: the question tool's PostToolUse hook resets it when the answer comes\n" +
 			"back, and the prompt hook on the next human message where the host runs no\n" +
 			"PostToolUse. A state set by hand with no question open is left as it is.\n\n" +

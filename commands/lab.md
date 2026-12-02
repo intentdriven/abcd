@@ -556,7 +556,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd lab matrix report <lab-id> <run-id>`, once the re-run is recorded.
 - `abcd lab matrix review <lab-id> <run-id> <task> [flags]`
-  - Reads `--answers`, the interview answers.
+  - Reads `--answers`, the folder of the reviewers' answers, a folder per reviewer cell holding one JSON file per label.
   - An example call is `abcd lab matrix review lab-260901000000-0123abc mx-260901000000-0a1b feature-a`.
   - What usually follows:
     - `abcd lab matrix report <lab-id> <run-id>`, once the reviewers' answers are recorded.

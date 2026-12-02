@@ -823,6 +823,13 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 	if said := errb.String(); !strings.Contains(said, "where the stop cannot be applied, kept, and left to lapse unless a live driver renews it") {
 		t.Errorf("the stop's line does not say where the reservation is kept:\n%s", said)
 	}
+	// Where only some of the run's holds could be left, the run is not left to lapse and a
+	// renewal of it keeps every hold, so the drive's end names the run's renewers (sayKept,
+	// runRenewers); the stop's line, printed before that is known, says so too
+	// (dcn-2611271952390075).
+	if said := errb.String(); !strings.Contains(said, "unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one)") {
+		t.Errorf("the stop's line does not say a renewal of the run keeps every hold where only some could be left:\n%s", said)
+	}
 	w.restoredNothing(t, "new-bytes")
 }
 

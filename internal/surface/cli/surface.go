@@ -161,6 +161,8 @@ func commandFactsOf(cmd *cobra.Command) surface.Facts {
 		f.Flags = append(f.Flags, ff)
 		if in, ok := inputFor(path, fl.Name); ok {
 			f.Inputs = append(f.Inputs, in.Fact())
+		} else if name, ok := folderInputs[[2]string{path, fl.Name}]; ok {
+			f.Inputs = append(f.Inputs, surface.InputFact{Flag: fl.Name, Kind: surface.InputFolder, Name: name})
 		} else if fl.Name == answersFlag {
 			f.Inputs = append(f.Inputs, surface.InputFact{Flag: fl.Name, Kind: surface.InputAnswers, Name: "interview answers"})
 		}
@@ -181,6 +183,16 @@ func commandFactsOf(cmd *cobra.Command) surface.Facts {
 
 // answersFlag is the flag an interview reads its answers file through.
 const answersFlag = "answers"
+
+// folderInputs are the inputs a command reads as a folder of files rather
+// than one document, keyed by command path and flag, with what the facts
+// call each. One registered here is named as a folder, never as the
+// interview answers every other flag named answers is: `lab matrix review`
+// reads the reviewers' answers as <dir>/<reviewer-cell>/<label>.json, and no
+// interview asks for them.
+var folderInputs = map[[2]string]string{
+	{"abcd lab matrix review", answersFlag}: "folder of the reviewers' answers, a folder per reviewer cell holding one JSON file per label",
+}
 
 // commandSentence is the sentence the manifest declares for cmd
 // (itd-2609212113220149), recorded so a reworded sentence is visible in the

@@ -12,6 +12,16 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-01 (the ruthless reviewer's scope no longer names family 1)
+
+### ruthless-reviewer 0.3.3
+
+PATCH: `capability_scope.designed_for` no longer calls the reviewer's work
+family-1 change judgement. Its verdict words are `SHIP` and `FIX FIRST`, its
+own, and family 1 is the lifeboat review's, as the agent catalogue's
+verdict-tag protocol and the naming register say. No rule, field or output
+changed. Unmeasured, in the `0.x` band.
+
 ## 2026-11-29 (iss-2611291032489366: records restate people instead of quoting them)
 
 ### planning-interviewer 0.3.3
