@@ -908,7 +908,9 @@ from its start, so a release cut loses a cancelled long job's whole round, and
 an agent judged a release's loop shard stuck at 94 minutes on a stale estimate
 when the same shard had taken 88, 115, 124 and 124 minutes in the nightly runs
 of 26 to 29 Nov. The guard reads no network and no line says whose run an id is
-or how long its jobs have run, so four bundled blockers refuse every cancel:
+or how long its jobs have run, so four bundled blockers refuse every cancel
+made through `gh` (one sent by another HTTP client or through a `gh` alias is
+not read):
 `gh run cancel` (`gh-run-cancel`); a `gh api` call whose endpoint is
 `actions/runs/<id>/cancel` or `…/force-cancel`, whatever its method, or a path
 partly unfixed whose last segment is one of those and whose fixed segments name

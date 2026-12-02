@@ -1050,7 +1050,9 @@ A cancelled job reruns from its start, so a release cut whose long job is
 cancelled loses that job's whole round, and a job that looks stuck is usually
 inside its measured time (iss-2612022221042267). The guard reads no network,
 and nothing on a command line says whose run an id is or how long its jobs have
-run, so it refuses every cancel of a workflow run, whoever's run it is:
+run, so it refuses every cancel of a workflow run made through `gh`, whoever's
+run it is. A cancel sent by another HTTP client (`curl`, a script's own
+request) or through a `gh` alias is not read. Through `gh`, it refuses:
 
 - `gh run cancel`, in every form (`gh-run-cancel`);
 - a `gh api` call to `actions/runs/<id>/cancel` or `…/force-cancel`, a host in
