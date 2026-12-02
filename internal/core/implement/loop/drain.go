@@ -428,20 +428,25 @@ const startRetireMax = 30 * time.Minute
 // no list of it, so until one of its own drains ends no ended drain is its to
 // keep. A move that takes the drain's lock after it finds no marker, so none
 // reads an earlier drive's marker over the drive that then takes its lock. A
-// drive alive here keeps its marker; the start is then refused on that drive's
-// lock. A move from another terminal holding the drain's lock is waited out,
-// the wait said once, until the lock is let go, the context ends, a stop comes,
-// or the drive's end time or startRetireMax passes. It returns the drive's end
-// when the wait ended it before it started, and "" when the start goes on.
-func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (string, error) {
+// drive alive here keeps its marker, and left reports it: a start that then
+// wins the drive's lock, that drive having ended since, retires again before it
+// runs (RunTerminal). A move from another terminal holding the drain's lock is
+// waited out, the wait said once, until the lock is let go, the context ends, a
+// stop comes, or the drive's end time or startRetireMax passes. It returns the
+// drive's end when the wait ended it before it started, and "" when the start
+// goes on. A marker it cannot remove, and a drain lock that is not a plain
+// file, are refused with what to do.
+func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (ended string, left bool, err error) {
 	deadline := o.Options.now().Add(startRetireMax)
 	if !o.Until.IsZero() && o.Until.Before(deadline) {
 		deadline = o.Until
 	}
 	said := false
 	for {
+		left = false
 		err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(drainLockRel)), lockTimeout, func() error {
 			if driveAlive(repoRoot) {
+				left = true
 				return nil
 			}
 			root, err := os.OpenRoot(repoRoot)
@@ -450,12 +455,16 @@ func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (s
 			}
 			defer root.Close()
 			if err := root.Remove(drainKeptRel); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
+				return refuse(StageDrain, "", "", fmt.Sprintf("the drive cannot remove %s, which names the drain an earlier drive kept: %v", drainKeptRel, err),
+					"remove "+drainKeptRel+" from the checkout; the drive writes it as a file")
 			}
 			return nil
 		})
+		if errors.Is(err, fsutil.ErrLockPathUnsafe) {
+			return "", false, refuse(StageDrain, "", "", "the drive cannot take the drain's lock: "+err.Error(), "make the checkout's local tier writable")
+		}
 		if !errors.Is(err, fsutil.ErrLockContention) {
-			return "", err
+			return "", left, err
 		}
 		if !said && o.Say != nil {
 			o.Say(startDrainLockWaitLine)
@@ -463,16 +472,16 @@ func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (s
 		}
 		select {
 		case <-ctx.Done():
-			return TerminalKilled, nil
+			return TerminalKilled, false, nil
 		case <-o.Stop:
-			return TerminalStopped, nil
+			return TerminalStopped, false, nil
 		default:
 		}
 		if now := o.Options.now(); !now.Before(deadline) {
 			if !o.Until.IsZero() && !now.Before(o.Until) {
-				return TerminalUntil, nil
+				return TerminalUntil, false, nil
 			}
-			return "", contend(StageDrain, "", "", fmt.Sprintf("another move held this checkout's drain lock for the %s a drive's start waits on it", startRetireMax), "back off and retry")
+			return "", false, contend(StageDrain, "", "", fmt.Sprintf("another move held this checkout's drain lock for the %s a drive's start waits on it", startRetireMax), "back off and retry")
 		}
 	}
 }

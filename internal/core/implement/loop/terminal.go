@@ -551,25 +551,58 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	// The marker an earlier drive left names a drain this one does not carry:
 	// it goes before this drive takes its lock, so no move reads it over this
 	// drive, and a move holding the drain's lock is waited out, not refused.
-	if ended, err := retireDrainKept(ctx, repoRoot, o); err != nil || ended != "" {
-		return TerminalResult{Ended: ended}, err
-	}
-	var res TerminalResult
-	ran := false
-	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(driveAliveLockRel)), lockTimeout, func() error {
-		ran = true
-		var err error
-		res, err = newTerminal(repoRoot, o).run(ctx)
-		return err
-	})
-	if !ran {
-		if errors.Is(err, fsutil.ErrLockContention) {
-			return TerminalResult{}, contend(StageDrain, "", "", "another drive holds this checkout", "let it end, or run this one in another checkout")
+	// A start whose retire found a drive alive left that drive's marker; if it
+	// then wins the drive's lock, that drive has ended since, so it lets the
+	// lock go and retires again: a drive runs only after a retire of its own
+	// found no drive alive.
+	for tries := 0; ; tries++ {
+		ended, left, err := retireDrainKept(ctx, repoRoot, o)
+		if err != nil {
+			return TerminalResult{}, err
 		}
-		return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot take its lock: "+err.Error(), "make the checkout's local tier writable")
+		var res TerminalResult
+		ran, again := false, false
+		err = fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(driveAliveLockRel)), lockTimeout, func() error {
+			ran = true
+			t := newTerminal(repoRoot, o)
+			// A start the wait ended ends as a drive does: what it carried
+			// on from an earlier process is let go and its counts reported.
+			if ended != "" {
+				t.ctx = ctx
+				res = t.ended(ended)
+				return nil
+			}
+			if left {
+				again = true
+				return nil
+			}
+			var err error
+			res, err = t.run(ctx)
+			return err
+		})
+		if !ran {
+			if errors.Is(err, fsutil.ErrLockContention) {
+				// The drive alive here holds what this start carried.
+				if ended != "" {
+					return TerminalResult{Ended: ended}, nil
+				}
+				return TerminalResult{}, contend(StageDrain, "", "", "another drive holds this checkout", "let it end, or run this one in another checkout")
+			}
+			return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot take its lock: "+err.Error(), "make the checkout's local tier writable")
+		}
+		if !again {
+			return res, err
+		}
+		if tries >= startRetireTries {
+			return TerminalResult{}, contend(StageDrain, "", "", "drives kept starting and ending in this checkout while this one started", "let them end, then start this one again")
+		}
 	}
-	return res, err
 }
+
+// startRetireTries bounds how often a start retires the marker again after
+// it found a drive alive that then ended: each try is a drive that took the
+// checkout and let it go within the start's wait for its lock.
+const startRetireTries = 3
 
 // newTerminal is one run, not yet started.
 func newTerminal(repoRoot string, o TerminalOptions) *terminal {

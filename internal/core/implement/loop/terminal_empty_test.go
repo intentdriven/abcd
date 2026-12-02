@@ -1057,3 +1057,142 @@ func TestAStartWhoseDriveIsAliveLeavesTheMarker(t *testing.T) {
 		t.Fatal("a start beside an alive drive removed the marker naming that drive's kept drain")
 	}
 }
+
+// TestAStartAsTheEarlierDriveEndsRetiresTheMarker: a first drive ends with its
+// drain kept, and a second start begins while that drive still holds its lock,
+// letting go inside the time the start waits for it. The second drive does not
+// run under the first drive's marker: a skip at its first state begins a drain.
+func TestAStartAsTheEarlierDriveEndsRetiresTheMarker(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	all := []string{eligibleIssue, secondIssue, thirdIssue}
+	o := w.bounded(t, 6*time.Hour)
+	o.MaxLanes = 0
+	o.Drain.Skip, o.Drain.SkipReason = all, "not this drive"
+	stopAtEmptyLook(&o, make(chan struct{}))
+	if _, err := RunTerminal(context.Background(), root, o); err != nil {
+		t.Fatalf("the first drive: %v\n%s", err, w.said())
+	}
+	st, live, err := readDrain(root)
+	if err != nil || live || !drainKeptFor(root, st.StartedAt) {
+		t.Fatalf("the first drive left its drain live %v, not named as kept: %v", live, err)
+	}
+	// The first drive, still ending, holds its lock for a third of the wait.
+	held, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(driveAliveLockRel)), time.Second, func() error {
+			close(held)
+			time.Sleep(lockTimeout / 3)
+			return nil
+		})
+	}()
+	<-held
+	o = w.bounded(t, 6*time.Hour)
+	o.MaxLanes = 0
+	o.Drain.Skip, o.Drain.SkipReason = all, "not this drive"
+	asked := false
+	o.State = func(DriveState) {
+		if asked {
+			return
+		}
+		asked = true
+		res, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: []string{originIssue}, SkipReason: "a peer has it"})
+		if err != nil {
+			t.Fatalf("the other terminal's skip: %v", err)
+		}
+		if !res.Started || strings.Contains(res.Next, "keeps its skip list") {
+			t.Fatalf("the skip at the second drive's start began a drain %v and said %q; want a drain begun", res.Started, res.Next)
+		}
+	}
+	stopAtEmptyLook(&o, make(chan struct{}))
+	_, err = RunTerminal(context.Background(), root, o)
+	if lerr := <-done; lerr != nil {
+		t.Fatal(lerr)
+	}
+	if err != nil || !asked {
+		t.Fatalf("the second drive ran %v: %v\n%s", asked, err, w.said())
+	}
+}
+
+// TestAStartEndedInItsWaitEndsAsADrive: a stop that comes while a drive's
+// start waits on the drain's lock ends the drive as any drive ends, reporting
+// the counts it carried from before this process.
+func TestAStartEndedInItsWaitEndsAsADrive(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	shortLockTimeout(t)
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o := w.bounded(t, 6*time.Hour)
+	o.Carried = DrainCounts{LanesOpened: 2, PullRequests: 2}
+	stop := make(chan struct{})
+	o.Stop = stop
+	say := o.Say
+	o.Say = func(s string) {
+		say(s)
+		if s == startDrainLockWaitLine {
+			close(stop)
+		}
+	}
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(drainLockRel)), time.Second, func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	res, err := RunTerminal(context.Background(), root, o)
+	close(release)
+	if lerr := <-done; lerr != nil {
+		t.Fatal(lerr)
+	}
+	if err != nil || res.Ended != TerminalStopped {
+		t.Fatalf("the start stopped in its wait ended %q: %v\n%s", res.Ended, err, w.said())
+	}
+	if c := res.Last.Counts; c.LanesOpened != 2 || c.PullRequests != 2 {
+		t.Fatalf("the start stopped in its wait reports %+v, want the counts it carried", c)
+	}
+}
+
+// TestAStartRefusesAMarkerItCannotRemove: a drain-kept that is a folder with
+// something in it is refused, naming the path and what to do.
+func TestAStartRefusesAMarkerItCannotRemove(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	if err := fsutil.EnsureRealDirAll(root, drainKeptRel, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(drainKeptRel), "x"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := RunTerminal(context.Background(), root, w.bounded(t, 6*time.Hour))
+	r, ok := AsRefusal(err)
+	if !ok || !strings.Contains(r.Reason, drainKeptRel) || r.Remedy == "" {
+		t.Fatalf("a marker the start cannot remove got %v, want a refusal naming %s with a remedy", err, drainKeptRel)
+	}
+}
+
+// TestAStartRefusesAnUnsafeDrainLock: a drain lock that is a link is refused
+// with a remedy, as the drive's own lock is.
+func TestAStartRefusesAnUnsafeDrainLock(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.WriteFile(target, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, filepath.FromSlash(drainLockRel))); err != nil {
+		t.Fatal(err)
+	}
+	_, err := RunTerminal(context.Background(), root, w.bounded(t, 6*time.Hour))
+	r, ok := AsRefusal(err)
+	if !ok || !strings.Contains(r.Reason, "drain's lock") || r.Remedy == "" {
+		t.Fatalf("an unsafe drain lock got %v, want a refusal naming the drain's lock with a remedy", err)
+	}
+}
