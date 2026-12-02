@@ -2,7 +2,7 @@ name: macos-suite
 
 # One shard of abcd's macOS suite, called by the two workflows that run it, so a
 # shard's steps have one definition: ci.yml's macos-suite matrix, nightly and on
-# demand, and release.yml's macos-suite-1 to -4 jobs, on every release cut before
+# demand, and release.yml's macos-suite-1 to -5 jobs, on every release cut before
 # anything is tagged (dcn-2611042202509334). It starts only when called. Each input
 # is required, so a caller states which shard of how many, which commit, and whether
 # the Go cache may be used; a with: block that does not match these inputs fails the
@@ -47,18 +47,48 @@ jobs:
   # counts none of the wait for one, and no shard runs on the merge queue's clock.
   # The ceiling only frees a scarce runner from a stuck run and does not judge speed
   # (dcn-2611062201286033), and a release cut needs this suite green.
-  # internal/core/implement/loop alone took 2137 to 2189 seconds on its own shard,
-  # and on 17 Nov 2026 it ran past an 80-minute -timeout on two runners in a row, a
-  # release cut's both times, with its tests still moving and none failed. The race
-  # pass's -timeout is 150m and the watchdog sits at 155, so a slow runner finishes
-  # and a stuck one still fails at the timeout with its test named. A stuck shard
-  # holds its runner for 160 minutes, on a nightly run or a cut only
-  # (dcn-2611170900489974). The single job before the split had reached 85
-  # (dcn-2610282036219503); the remedy for a shard past the warning at 150 is a
-  # faster suite or a rebalance in cmd/ci-shard, which is why
-  # internal/core/implement/loop holds the last shard alone.
-  # TestRaceLaneBudgetIsDeclaredAndFitsItsJob holds it.
+  # Measured on 2026-12-02: the shard that ran internal/core/implement/loop alone
+  # took a median 1h29m (1h37m on success, at most 2h04m) over the 15 nightly runs
+  # of 17 Nov to 1 Dec 2026, and 1h23m in release runs, against 16 to 31 minutes for
+  # the three that shared the rest, so release.yml's macos-gate, and the tag behind
+  # it, opened 27 to 40 minutes after verify finished (iss-2612021244212147). Its
+  # tests are now split across the last three of five shards, a part on each
+  # (cmd/ci-shard, internal/testshard). By the package's latest time, 8231 seconds
+  # in the release run of 2 Dec 2026, a part tests for about 46 minutes, and by the
+  # nightly medians the two that share the rest about 42, each with about 2.6
+  # minutes of set-up. The package's time is rising, and five shards take every
+  # macOS runner the account has, so a further split is within the five, never a
+  # sixth shard (cmd/ci-shard's ownLegParts). The race pass's -timeout is
+  # 150m and the watchdog sits at 155, so a slow runner finishes and a stuck one
+  # still fails at the timeout with its test named. A stuck shard holds its runner
+  # for 160 minutes, on a nightly run or a cut only (dcn-2611170900489974). The
+  # single job before the split had reached 85 (dcn-2610282036219503); the remedy
+  # for a shard past the warning at 150 is a faster suite or a rebalance in
+  # cmd/ci-shard. TestRaceLaneBudgetIsDeclaredAndFitsItsJob holds it.
+  #
+  # The suite's five shards take all five macOS jobs the account runs at once,
+  # and a job GitHub gives no runner for about 15 minutes is cancelled as "not
+  # acquired by Runner", which fails the nightly run or the release gate that
+  # holds it. So shard n of either caller waits in the group macos-shard-<n> for
+  # shard n of the other to end: one job in progress per group, one group per
+  # shard, five macOS jobs at most across the nightly suite and a release cut,
+  # and a shard that must wait waits here rather than for a runner. GitHub cancels
+  # a pending job when a newer one joins its group unless the group queues, so
+  # `queue: max` keeps every waiting shard, first in first out (up to 100), and a
+  # release shard waiting behind a nightly one is never cancelled by a dispatched
+  # run or a re-run that joins after it. cancel-in-progress stays false, as
+  # `queue: max` requires, so neither suite ends the other's shard: a release
+  # that meets a running nightly shard waits for it, about 45 minutes for a
+  # healthy one and up to that shard's 160-minute ceiling for a hung one.
+  # Cancelling the shard that waits and re-running it puts it at the back of the
+  # group's queue, so to hurry a release past a hung nightly shard, cancel the
+  # nightly run instead. TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare
+  # holds it.
   shard:
+    concurrency:
+      group: macos-shard-${{ inputs.shard }}
+      cancel-in-progress: false
+      queue: max
     timeout-minutes: 160
     runs-on: macos-latest
     permissions:
@@ -111,11 +141,17 @@ jobs:
       # after it, by name (the next step). cmd/ci-shard prints the shard heaviest
       # first, so its slowest packages start with the step.
       #
-      # The assignment is its own line, under the shell's -e: a failure inside
+      # Each assignment is its own line, under the shell's -e: a failure inside
       # `$(...)` on go test's own line would leave go test with no packages, which
-      # tests the working directory and reports success.
+      # tests the working directory and reports success, and an `export` of the
+      # substitution would read export's status rather than the helper's.
       # TestAShardThatCannotReadItsPackagesFails runs this script against a stub go.
       #
+      # ABCD_TEST_PART is the part of its one package's tests a shard that holds
+      # internal/core/implement/loop alone runs, i/k, and empty on every other
+      # shard; internal/testshard deals the package's tests round-robin into k
+      # parts and runs the i-th as ABCD_TEST_SHARDS processes, so the last shards
+      # run every one of its tests once between them (iss-2612021244212147).
       # ABCD_TEST_SKIP_FLUSH and ABCD_TEST_SHARDS are ci.yml's check job's, for the
       # reasons given there. -timeout is this job's own budget, above the local
       # gate's (see the job's header), and a package that starts late meets the job
@@ -129,6 +165,8 @@ jobs:
           ABCD_CI_SHARDS: ${{ inputs.shards }}
         run: |
           pkgs=$(go run ./cmd/ci-shard -shard "$ABCD_CI_SHARD" -of "$ABCD_CI_SHARDS")
+          ABCD_TEST_PART=$(go run ./cmd/ci-shard -shard "$ABCD_CI_SHARD" -of "$ABCD_CI_SHARDS" -part)
+          export ABCD_TEST_PART
           go test -race -count=1 -timeout 150m $pkgs
 
       # The plain-only guards on macOS (iss-2610180542030806): the same command as
