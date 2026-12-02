@@ -1,6 +1,7 @@
 package claim
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -76,7 +77,12 @@ func (m MergeHold) Reason() string {
 
 // yourCopy names the copy of the reader's own that holds a release
 // (yourCopyAt).
-func (h Hold) yourCopy() string { return yourCopyAt(h.Sibling) }
+func (h Hold) yourCopy() string {
+	if h.siblingUnlooked {
+		return "another copy of yours"
+	}
+	return yourCopyAt(h.Sibling)
+}
 
 // Waits is what ends each hold, for the caller's next step: the copy cutting
 // the release merges it, or that copy's holder releases the hold, or the tag
@@ -161,6 +167,14 @@ func MergeHolds(root string, now time.Time, o Options) (MergeHold, error) {
 	if err != nil {
 		return MergeHold{}, err
 	}
+	return mergeHoldOf(holds), nil
+}
+
+// mergeHoldOf is the merge hold the judged holds make, the one rule
+// MergeHolds and MergeHoldsContext count by: this copy's own release holds
+// nothing, one dated ahead with no first sighting kept is in Ahead, and every
+// other holds.
+func mergeHoldOf(holds []Hold) MergeHold {
 	var m MergeHold
 	for _, h := range holds {
 		switch {
@@ -171,8 +185,62 @@ func MergeHolds(root string, now time.Time, o Options) (MergeHold, error) {
 			m.Holds = append(m.Holds, h)
 		}
 	}
-	return m, nil
+	return m
 }
+
+// ReleaseTracking is the pattern every release reservation's tracking ref
+// matches as last fetched (`git for-each-ref` takes it), for a reader that
+// counts them before it judges the hold.
+const ReleaseTracking = TrackingPrefix + releasePrefix + "*"
+
+// MergeHoldsContext is MergeHolds read-only and bound to ctx, for a reader on
+// a deadline that must write nothing (the stop check): the same view of the
+// release reservations as last fetched, judged by the same rule
+// (mergeHoldOf), with every git it starts run under ctx and none started once
+// ctx has ended. It keeps no first sighting, so a release dated more than
+// lease.Skew ahead (or undated) whose first sighting this copy has not kept
+// is in Ahead, not Holds: it holds nothing here until an act that keeps
+// sightings (a fetch, `abcd peers`, land) has kept one. Nor does it read the
+// generated files, whose read keeps an answer in the local tier and judges no
+// hold, nor look through the worktrees for the copy cutting a release of the
+// person's own from another copy, which lists every worktree and reads each
+// one's key: such a hold is named as another copy of theirs. It asks git once
+// a call, not once a release, whether the kept first sightings may be read
+// (viewGit.sightings), so the git it starts does not grow with the worktrees,
+// nor with the holds beyond their tips: a tip the view's batch does not
+// answer (out of shape, or past the object bound) is still read on its own,
+// in up to three more, which a caller bounds by counting the release
+// reservations first (the stop check's holdRefCap). Asked of the sightings'
+// folder rather than of each sighting, that check is stricter than land's,
+// so when it refuses (a file in the folder git tracks, or git could not say)
+// MergeHoldsContext judges no hold and answers ErrSightingsUntrusted: a
+// release counted from its own date in place of a sighting land counts from
+// could look held while land finds it lapsed. Whenever ctx has ended by the
+// time it returns, it answers ctx's error and no hold, never one read in
+// part (ViewContext's rule). It fetches, pushes and writes nothing.
+func MergeHoldsContext(ctx context.Context, root string, now time.Time, o Options) (MergeHold, error) {
+	if err := ctx.Err(); err != nil {
+		return MergeHold{}, fmt.Errorf("reading the release holds: %w", err)
+	}
+	sightings := &sightingsCheck{}
+	holds, _, err := releaseHoldsAndLapsedIn(viewGit{ctx: ctx, sightings: sightings}, root, now, o, true)
+	if cerr := ctx.Err(); cerr != nil {
+		return MergeHold{}, fmt.Errorf("reading the release holds: %w", cerr)
+	}
+	if err != nil {
+		return MergeHold{}, err
+	}
+	if serr := sightings.err; serr != nil {
+		return MergeHold{}, fmt.Errorf("reading the release holds: %w: %w", ErrSightingsUntrusted, serr)
+	}
+	return mergeHoldOf(holds), nil
+}
+
+// ErrSightingsUntrusted is MergeHoldsContext's answer when the folder its
+// checkout keeps the first sightings of reservations in could not be trusted:
+// git tracks a file in it, or could not say whether it does. No hold is
+// judged then, so a caller leaves what the hold would have stopped as it was.
+var ErrSightingsUntrusted = errors.New("the kept first sightings of the release reservations could not be trusted (git tracks a file in their folder, or could not say)")
 
 // JudgedHolds is every release being cut as this checkout last fetched the
 // reservations (releaseHolds), judged by the merge hold's rule: it first
