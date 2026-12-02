@@ -128,10 +128,13 @@ is refused: it is removed by editing `.abcd/memory.json` in a reviewed change.
 Until the project's review on the dashboard ships, `list` and `remove` are how
 a person reviews the notes.
 
-Every refusal exits 2 and writes nothing. A machine file the read refuses,
-one that fails a trust check or does not parse, is left as it was:
-`memory add` and `memory remove` exit 1 on it, while bare `abcd memory` and
-`memory list` exit 0, name the file as unreadable and report no notes from it.
+Every refusal writes nothing, and exits 2 but for these, which exit 1 and leave
+the file as it was: a note the gate cannot judge (a degraded scanner, or a
+private-names store that cannot be read, which counts as a match), a write
+that would take the machine file past its cap, and a machine file the read
+refuses, one that fails a trust check or does not parse, when `memory add` or
+`memory remove` meets it. Bare `abcd memory` and `memory list` exit 0 over such
+a file instead, name it as unreadable and report no notes from it.
 The command makes no network request.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install

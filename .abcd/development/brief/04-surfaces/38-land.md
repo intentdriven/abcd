@@ -58,8 +58,9 @@ already on it has landed (the implement loop's own ancestor check,
 `landing.Landed`). A squash or rebase merge leaves no such ancestry, so when
 the ancestor check says no the forge is asked for a merged pull request from
 this repository's branch whose head was the head and whose base was the
-default branch (the landing package's merged-pull-request check); one there has landed too. Either way the verb reports one step, `land`, with
-status `landed` (naming the pull request the forge listed), gating, pushing
+default branch (the landing package's merged-pull-request check); one there has landed too. Either way the verb ends with one `land` step,
+status `landed` (naming the pull request the forge listed), after an `origin`
+step when the local `origin/HEAD` was stale or missing, gating, pushing
 and queueing nothing, so a re-run after the merge never recreates the branch
 the merge deleted, whichever method the queue merged by. A pull request merged
 at another head, from another repository, or into another base (a stacked
@@ -110,21 +111,24 @@ bound: the refusal says so and gives the push to run by hand.
    sending them again while they stand. A push a
    person types by hand with `git push` posts no announcement; no hook
    announces.
-3. **Push** (`land.push`). A plain `git push --porcelain origin
+3. **Withdraw** (before the push). Where the push will move the head of an armed
+   or queued pull request from this repository (`landing.ArmingsQuery`), the verb
+   withdraws the arming, reads it back and says so, and the enqueue step arms the
+   new head where the merge gate allows. Another account's arming at the old head
+   is withdrawn only when a review receipt or a recorded approval here names that
+   head (none is read from a drive lane), and is otherwise refused, nothing
+   pushed. Where the gate refuses the local head, the
+   verb withdraws this account's arming at it, and refuses over another account's.
+   Where it cannot make a withdrawal, it refuses, nothing pushed, and the refusal
+   says what to do. The committed pre-push hook refuses a fast-forward it reads as
+   moving an armed pull request's head, naming this verb.
+4. **Push** (`land.push`). A plain `git push --porcelain origin
    <head>:refs/heads/<branch>` from the branch's checkout, through the
    networked git runner, with the repository's hooks running: never forced,
    never `--no-verify`, never the default branch. The source is the commit the
    gate checked, never the branch's ref and never its configured upstream, so a
    branch that moves after the gate cannot change what is pushed. The push of a branch other
    than the default is not a merge, so it does not wait on the facilitator.
-4. **Withdraw** (before the push). Where the push will move the head of an armed
-   or queued pull request from this repository (`landing.ArmingsQuery`), the verb
-   withdraws the arming, reads it back and says so, and the enqueue step arms the
-   new head where the merge gate allows. Where the gate refuses the local head, the
-   verb withdraws this account's arming at it, and refuses over another account's.
-   Where it cannot make a withdrawal, it refuses, nothing pushed, and the refusal
-   says what to do. The committed pre-push hook refuses a fast-forward it reads as
-   moving an armed pull request's head, naming this verb.
 5. **Enqueue** (`land.enqueue`). The branch's one open pull request from this
    repository is armed where the merge gate (below) allows, pinned to the head
    (`--match-head-commit`), and, where a queue gates the default branch,
@@ -132,8 +136,9 @@ bound: the refusal says so and gives the push to run by hand.
    view has no merge-queue field), asked of the repository the forge client
    named when `origin` was checked. The same query reads the forge's review
    decision, which the note reports (REVIEW_REQUIRED: held for a person's
-   approval; APPROVED: approved; none: no review required for this pull
-   request), never an approval hold asserted from the ruleset mirror alone,
+   approval; APPROVED: approved; CHANGES_REQUESTED: held by a reviewer's
+   requested changes; none: no review required for this pull request; any
+   other value: named as the forge gives it), never an approval hold asserted from the ruleset mirror alone,
    whose approval rule covers only the paths code owners own. A pull request
    outside the queue is reported with what holds it: the required checks that
    have not passed (`isRequired` for this pull request; at most eight,
@@ -482,7 +487,8 @@ auto-merge with a merge commit; where the forge refuses auto-merge, the step
 says so and arms nothing. abcd adds no approval rule or code-owner file to the
 forge, and changes none of its settings: the forge lets a pull request merge
 with no approval, so abcd enforces this itself. Every forge read the gate
-makes is a GET, its fields pinned in `internal/ghcontract` after a live
+makes is read-only: REST GETs and one GraphQL query of the viewer's login,
+their fields pinned in `internal/ghcontract` after a live
 read-only call, and a forge answer that cannot be read counts for nothing.
 
 ## The spot-check at a landing
@@ -519,8 +525,9 @@ the pre-push hook admits it by a row of its own
   host of one label, no dot) is refused by name, with the `insteadOf` rule
   that maps it in the URL's own form (scp-like or `ssh://`): the verb does not
   read ssh config. A URL on another real host is refused as a different host,
-  and the only advice is `git remote set-url`, never a rule that reroutes that
-  host's traffic. The URLs are read again after the preflight, and a change
+  and the advice is `git remote set-url`, or pointing the forge client at
+  `origin` (`gh repo set-default`), never a rule that reroutes that host's
+  traffic. The URLs are read again after the preflight, and a change
   is refused.
 - The default branch the verb never pushes is the forge's own, asked in the
   same call, and it must match the one `origin` itself names (`git ls-remote

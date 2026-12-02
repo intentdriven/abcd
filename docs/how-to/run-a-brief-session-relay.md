@@ -152,7 +152,11 @@ already in `render.yaml`, and prints the rest.
    [GitHub App](#set-up-the-teams-github-app)'s settings page, under
    **Client secrets**, generate a new client secret and paste it straight into
    that field: it never passes through abcd. With both, team members sign in
-   with one click. Without them, nobody can sign in, and only guests can join.
+   with one click. Without them the relay offers no sign-in, and where the
+   page reads the app the repository records in `.abcd/relay/github-app.json`
+   it does not use the relay at all, guests included: It says the project's
+   live session is not answering as the project's own. Where it reads no such
+   file, only guests can join.
 
 5. Once Render shows the service's address, name it as the relay the
    repository trusts, and commit the file this writes:
@@ -221,7 +225,8 @@ client id; the steps below are what it fills in, for registering it by hand.
    ```
 
    as `.abcd/relay/github-app.json`. `abcd session start` refuses a file that
-   holds a `client_secret`. Leave the device flow off if you only use the
+   holds a member named as a secret (`client_secret`, `webhook_secret`, `pem`
+   and the like) or a private key, so keep only `client_id` in it. Leave the device flow off if you only use the
    team's relay: anyone who knows the public client id can start a device
    sign-in and ask someone to confirm its code. Only `abcd session start`
    offers the device flow; the team's relay (`abcd session serve`) signs in
@@ -232,7 +237,9 @@ the person can reach. A relay set up earlier with
 `ABCD_SESSION_GITHUB_APP_TYPE=oauth-app` refuses to start; register a GitHub
 App as above, give the relay its client id and secret, and remove the
 variable. Where sign-in is not set up, the page says so and to ask the
-technical facilitator; guests can still join.
+technical facilitator; guests can still join, unless the page reads the app
+the repository records in `.abcd/relay/github-app.json`: Then a relay that
+does not offer that app's sign-in is not used at all, guests included.
 
 ## Name your relay in the repository
 
@@ -253,7 +260,11 @@ no entry: it is its own relay.
 - For a public repository the page reads the file without signing in, and
   uses the first relay it names. An invite link naming a relay the file does
   not name gets no sign-in, no guest's name and no connection: the page says
-  the link does not lead to this project's own session.
+  the link does not lead to this project's own session. Where the repository
+  also records its app in `.abcd/relay/github-app.json`, a relay the file
+  names must answer as that app, offering its sign-in through GitHub's web
+  flow, or it gets nothing either: The page says the project's live session
+  is not answering as the project's own.
 - For a private repository, or one without the file, GitHub answers that
   there is no file to read, and the page cannot check the link's relay. It
   names the project and asks one plain question before a guest joins: "Only
@@ -301,10 +312,11 @@ on a static host of your choice.
 4. Start the relay with `--origin https://<your site>`, or, on the team's
    relay, write the blueprint with `--origin https://<your site>`, which sets
    `ABCD_SESSION_ORIGINS` in `render.yaml`. By default a relay admits a page
-   from `https://abcdesign.app` or from this computer; the origins you name
-   replace that list, so the relay then admits your page alone. If you
-   served the page below a base path, name it after your site's address,
-   exactly as you gave it to `--base-path`:
+   from `https://abcdesign.app` alone, and a page served on this computer only
+   when you name its exact origin (`--origin http://127.0.0.1:<port>`); the
+   origins you name replace that default, so the relay then admits your page
+   alone. If you served the page below a base path, name it after your site's
+   address, exactly as you gave it to `--base-path`:
    `--origin https://owner.github.io/<repo>/`. The relay's sign-in sends the
    person back only to the session page under that path, so other pages on
    the same address never receive it.

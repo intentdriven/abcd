@@ -62,10 +62,12 @@ stores use, resolved from the checkout the caller stands in. Two sessions in two
 worktrees of one repository share one directory and write no repository file.
 Every level is created one directory at a time and proved real, never through a
 symlink; outside a checkout, or in a repository with no commit, every sub-verb
-refuses and nothing is created, with two exceptions that need no run: the load
-check, its wait included, is a machine check with no checkout precondition and
-runs anywhere, and the report given a log file to read reads that file and
-nothing else. Bare `abcd implement` and the report create
+refuses and nothing is created, with three exceptions that need no run and one
+that needs no commit. The load check, its wait included, is a machine check with
+no checkout precondition and runs anywhere; the report given a log file to read
+reads that file and nothing else; the stop, the person's own act on their
+account, runs anywhere; and the heartbeat needs a checkout but not a commit.
+Bare `abcd implement` and the report create
 nothing at all. Only joining brings a run into existence: every other writer acts
 for a session that has joined, and one invoked for a session no run holds is
 refused before anything is created — no directory, no lock, no log line.
@@ -136,7 +138,8 @@ and in its refusal line alike.
 A session's own agent ceiling (criterion 5; for the second session, on top of
 the first's) is held against the agents the session declares. The session
 states it when it joins (1 to 64); the record and the `session_open` line carry
-it, and a resume cannot restate it. abcd does not run a session's agents, so the count it holds
+it, and a resume keeps it, refusing a different ceiling (leave first to rejoin
+with it). abcd does not run a session's agents, so the count it holds
 the ceiling against is the session's own lines: the agents its `agent_start`
 lines since it joined name, less those an `agent_end` of the same `agent` has
 ended. An `agent_start` that would take the count past the ceiling is refused at
@@ -611,7 +614,11 @@ person's word on a held lane is given through the step verb, one lane per
 invocation: release lands it as it is, and discard removes its worktree and
 branch, then closes its pull request, and leaves its step unlanded, each refused, changing nothing, unless the lane is
 held and no lane has work left. Discard also takes a lane handed back as stuck or
-closed, whatever else the run is doing. A drain's issue run is then over
+closed, whatever else the run is doing, a lane the land fence refuses because its
+run let its reservation go with no stop's mark standing (the fence's other remedy
+is to reserve the record again), and any lane of a run a drive stopped on because
+its state changed or could not be read, finding the pull request by the lane's
+branch. A drain's issue run is then over
 ([`35-drain.md`](35-drain.md); spc-2610161044461448 step 5); an intent's run stays,
 and a landing's hand-back says when to remove its directory. It also ends a lane
 handed back for any other reason, unachievable included, once no lane of the run
@@ -808,8 +815,9 @@ named origin has no reservations and is not held.
 
 A run keyed by an issue (decision 10 on itd-2609201916151817, the lane the
 drain opens for each eligible issue it takes alone) has one lane. Its brief is the issue's
-record with its remedy as the work; its receipt must declare the issue fixed,
-and the landing resolves it with the commit the receipt names. A receipt may
+record with its remedy as the work; its receipt must declare the issue fixed
+unless an earlier verified receipt of the lane did, and the landing resolves it
+with the commit the declaring receipt names. A receipt may
 also declare fixed another capture the lane fixed on the way, which the
 landing resolves too, but only one open at the lane's head and not reserved by
 another holder: the receipt refuses such a capture naming it, and the landing

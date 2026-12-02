@@ -9,7 +9,8 @@ disposition and writes nothing, and the run, which asks the host to judge each
 eligible issue's remedy before its lane opens, hands each issue the judgement
 does not hand back to the implement loop keyed by the issue, alone or, under a
 bundle cap above 1, as the lead of a lane that carries issues of its kind in
-its place beside it, one lane at a time, routes every hand-back by its kind,
+its place beside it, one lane at a time unless `drain.in_work_max` or
+its flag allows more (up to ten), routes every hand-back by its kind,
 and is bounded by the pace rule's window and a cap on the lanes it opens.
 
 ## Sub-verbs
@@ -377,7 +378,7 @@ consent's `bound:` line names the end with its source, a `default:` line says wh
 repository figure was read where none was, a `restart:` line says that a reboot, a logout
 or a crash ends the drive with nothing to start it again and names the one command that
 carries it on to the same end (`loop.DriveResumeCommand`: the drive's start naming that
-instant, and the profile typed), printed once more after the yes and named as the end's
+instant, the profile typed, and the cap's flag when the drive has a cap), printed once more after the yes and named as the end's
 way on while the end is ahead, and a `holds:` line names the one lane in work and the
 person's reservation ceiling as this checkout last fetched it (dcn-2611280516141989). A
 first interrupt before the question, during the read of origin included, ends the start
@@ -392,12 +393,16 @@ driven to it. A drain that ends at its own cap is followed by the next; an outag
 origin ends no drain a bounded drive works, since its move waits them out inside it
 (dcn-2611282046227426). The drive says "began drain <n> of this drive", and its next
 move begins a drain, which resolves its
-pace, in-work limit and bundle cap again, takes the start's pace flags (never given to
-a drain in progress: `DrainOptions.paceNewOnly`), keeps the pending hand-backs and
+pace and bundle cap again, holds the drive's one lane in work, takes the start's pace
+flags (`DrainOptions.paceNewOnly`: a typed start's first move also gives them to a
+drain in progress it finds, as a bare move does; after that move, and on a
+re-execution, they go only to the drains the drive begins), keeps the pending hand-backs and
 takes the ended drain's skip list as its state left it (`carrySkips`), the list
-clearing when the drive ends. The ended state is copied to
-`.abcd/.work.local/run/drains/` as the new one is first written, named by the move's
-clock, the newest twenty kept (`drain_archive.go`). The drive's own cap ends it with
+clearing when the drive ends. An ended drain that opened a lane, asked or took a
+judgement, or handed an issue back is copied to `.abcd/.work.local/run/drains/` as
+the new one is first written (one that did none of these is not), named by the move's
+clock, the newest twenty kept, and no copy is added to a folder holding more than
+4096 entries (`drain_archive.go`). The drive's own cap ends it with
 `TerminalCap`; at that cap it opens no lane and its drain ends at its cap once nothing
 is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
 re-execution passes on the drive's cap and the pace flags it was given, and, in two
@@ -906,7 +911,7 @@ drive's context live, so the agent in a call finishes that call and its receipt 
 recorded; the run then takes the stop in its order, saving the lane's uncommitted work
 aside and releasing its reservation and claims so a peer may take the issue up, leaves
 the lane on its branch, and names the run, the lane and the command that resumes it.
-Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it, the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).
+Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one), the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).
 The second signal ends the context, which kills the process group, and names when the
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
@@ -985,9 +990,11 @@ on origin's default branch backs off, with a tip or without one
    finished at the lane's base, or on origin's default branch as the land
    fence reads it, the reservation now another person's, or its sync's merge
    conflicting in a file not declared generated. A wait by design
-   is no refusal and is never counted: the landing's wait for its preflight
-   receipt, every outage wait, a land fence that cannot read origin, and a
-   release being cut that holds merges (dcn-2610170116582725). A lane whose
+   is no refusal and is never counted: The landing's wait for its preflight
+   receipt, every outage wait, a land fence that cannot read origin, a merge
+   gate that cannot read what it asks at the arming (asked again for thirty
+   minutes, then the lane is left open), and a release being cut that holds
+   merges (dcn-2610170116582725). A lane whose
    hold the loop could not widen to a path its branch changes because another
    copy holds that path live waits before its validators or at the fence until
    the hold ends (iss-2611110638266241); that wait is never counted toward the
@@ -1010,7 +1017,9 @@ on origin's default branch backs off, with a tip or without one
    declared generated files alone, or in no file when this checkout merges, goes
    to the lane's sync instead, and a head already holding the default branch
    waits (below).
-6. When the drain has opened as many lanes as its cap, it ends and says so.
+6. When the drain has opened as many lanes as its cap, it opens nothing more:
+   With a lane still in work it names the lanes to drive and neither stops nor
+   waits, and with none in work it ends and says so.
 7. For the next eligible issue in the drain order that the drain has not taken
    or handed back and this checkout has no run for that was not handed back
    (in progress or complete), it asks the host judgement
@@ -1018,10 +1027,13 @@ on origin's default branch backs off, with a tip or without one
    already answered no over the remedy as it stands. With that no, it starts
    the implement loop for the issue and names the run. An issue the loop's own
    checks refuse (a peer holds it) is passed over, named with the check. When
-   none is left, held or not, the drain ends and says so. At its holder's cap
-   of live reservations, counted in the move's view before any reservation or
-   judgement, or when every eligible issue left is held by another, it neither
-   refuses nor ends (spc-2610161044461448 step 6, dcn-2610161040364312): it
+   none is left, held or not, and no lane is in work, the drain ends and says
+   so; with a lane in work it names the lanes to drive instead. At its holder's
+   cap of live reservations, counted in the move's view before any reservation
+   or judgement, or when every eligible issue left is held by another, a move
+   with a lane in work names the lanes to drive and writes no wait, and one
+   with none neither refuses nor ends (spc-2610161044461448 step 6,
+   dcn-2610161040364312): it
    reserves and asks nothing, writes `waiting_until` fifteen minutes on, kept
    apart from `next_eligible_at` so the pace window is not reset, names what it
    waits on (the reservations and the pull requests waiting to merge, with the
@@ -1154,7 +1166,7 @@ on origin's default branch backs off, with a tip or without one
    and tombstone ([`27-implement.md`](27-implement.md)); every drain move that neither waits on origin nor stops at a given-up outage
    renews, at half its lease, the reservation of each issue lane parked at
    land, so a pull request waiting on a person stays held while the drain
-   moves, and the reservation of the lane in progress, before its window gate,
+   moves, and the reservation of each lane in progress, before its window gate,
    so a move that waits on the pace or a judgement renews too, whether or not a
    step of the lane ran
    (spc-2610161044461448 step 7, dcn-2610161040374343). Once an issue lane's
@@ -1248,11 +1260,11 @@ schema version is a newer abcd's: it is refused as that before it is strictly pa
 and the person is told to run the newer abcd and not to remove the file, which
 holds that drain. A drain state git tracks came with a commit, not from this
 checkout, and is refused before it is read, naming the file and saying to
-untrack it. The state is at its fourth schema version (the bundling fields above); the second added the
+untrack it. The state is at its fifth schema version (the fourth added the bundling fields and the fifth the in-work limit, both above); the second added the
 pins, the local flag and the override field a routed judge's route record
 shares with the run state's (no drain flag sets an override);
-the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the third version or lower is read as the fourth's strict subset and written back at
-the fourth, and a first-version one that carries any of the second's fields is refused naming the
+the third added a judge fallback receipt's `spent`, and an earlier version's state carrying it is refused, naming it; a state of the fourth version or lower is read as the fifth's strict subset and written back at
+the fifth, and a first-version one that carries any of the second's fields is refused naming the
 field, which the first version never wrote. A drain that has ended is
 kept for reading, and the next invocation begins a new one. With no cap named,
 a drain's lanes are uncapped. The cap is set when a drain begins, and a different
@@ -1388,7 +1400,7 @@ Its brief is the issue's record, read at the lane's base, with its remedy as the
 work and the repository's definition of done: a detector watched to fail before
 the fix and pass after, its tests gated as an intent lane's brief spells. Its validators run without the fidelity audit, since an
 issue has no criteria. Its implementer's receipt must name the issue in
-`resolves`, and the landing resolves the issue with the commit named there in
+`resolves`, unless an earlier verified receipt of the lane did, and the landing resolves the issue with the commit named there in
 the lane's own change, opens one pull request and pushes nothing while it is armed, its sync withdrawing an armed merge first.
 A lane that carries members (above) has one brief, one branch and one pull
 request for all of them: its brief renders each member's record and remedy in
@@ -1402,10 +1414,13 @@ with its path at the start (itd-2610301850454860).
 
 ### The hand-back, by kind
 
-A lane that finds a decision in its issue writes `handback` (a kind, a reason
-and, where the kind needs one, a home) in its receipt instead of resolving it.
-The loop reads it before the validators, discards the lane's worktree and
-branch, records the discarded head, and ends the lane. The drain then routes it:
+A lane without members that finds a decision in its issue writes `handback` (a
+kind, a reason and, where the kind needs one, a home) in its receipt instead of
+resolving it. The loop reads it before the validators, discards the lane's
+worktree and branch, records the discarded head, and ends the lane. A lane with
+members is refused a `handback`: it hands each issue back alone in `handbacks`,
+and the loop ends it so only when every issue it still holds is handed back.
+The drain then routes each hand-back:
 
 | Kind | Route | What is written |
 | --- | --- | --- |

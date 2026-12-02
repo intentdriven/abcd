@@ -46,9 +46,15 @@ emits `{ "manifest": …, "ui_strings": …, "baseline": …, "out_dir": … }`:
 - `out_dir`, `out_exists`, `out_files` — where a render writes (relative to the
   repository inside it, with the home directory as `~` outside it), and what is
   there now.
+- `out_refused`: Present only when the output directory is one a build
+  refuses (a symlink on its path, the repository root or a directory containing
+  it, or a directory inside or holding `.git`): the refusal a build would raise,
+  reported instead, with `out_exists` false and nothing inside counted.
 
 Report the declared inputs first, then the output directory's state. It writes
-nothing and exits `0` whatever it finds.
+nothing and exits `0` whatever it finds in the output directory, a refused one
+included; a `.abcd/site.json` that does not parse or validate, or a
+`CHANGELOG.md` it cannot read, exits `2` with one line naming the fault.
 
 ## `build` — render the site
 
@@ -58,7 +64,9 @@ nothing and exits `0` whatever it finds.
 
 reads exactly this set — `.abcd/site.json`, `site-src/ui.json`,
 `.abcd/record-lint.json` (where the record stores are), the record under
-`.abcd/development/` and the opted-in issue ledger, git history,
+`.abcd/development/` and the opted-in issue ledger, git history, the implement
+loop's run state under `.abcd/.work.local/run/` (the record health page's Now
+lanes; a build with none, as a release build has, shows Now as the head alone),
 `CHANGELOG.md`, the composed pages and assets under `docs/`, the static inputs
 `site-src/{site.css,site.js,record.js,redirects,headers}` and the served
 `site-src/install.sh.tmpl`, the credit sources `.github/CONTRIBUTING.md` and
@@ -83,9 +91,10 @@ file, so the gate refuses an incomplete one by name. It reaches no network. The 
 which the repository does not track.
 
 The last two are declared deviations from the generic input contract: a repo
-without a package manifest renders without the forge links rather than failing,
-and the baseline is per-repo site configuration on the same opt-in footing as
-`.abcd/site.json` itself — the record data proper stays record-format, git and
+without a package manifest renders rather than failing, taking its forge links
+from the origin remote's github.com address and rendering without them when it
+has no such remote, and the baseline is per-repo site configuration on the same
+opt-in footing as `.abcd/site.json` itself — the record data proper stays record-format, git and
 `CHANGELOG.md`.
 
 The contributors page and the `authorship` block of `record.json` name no
@@ -93,8 +102,9 @@ person. The human authors are a count: how many people wrote the history and
 how many commits they made (`human_authors` and `human_commits`), with each
 person counted once by the address they commit from, compared without regard
 to case, or by the login inside a forge privacy address, so both forms of that
-address are one person. A name never decides it, and a `.mailmap` in the
-repository folds identities before they are counted. The bots and tools that
+address are one person. A name decides it only for a commit whose author
+address is empty, and a `.mailmap` in the repository folds identities before
+they are counted. The bots and tools that
 authored commits are named in their own row, and the models the
 `Assisted-by:` trailers declare are named in the tally beside it.
 
@@ -203,7 +213,7 @@ sets up the site of a repository abcd manages, in three stages, and emits
 (with `added_labels` and `labels_file` when a label was added):
 
 - `files` — the repository half, each `written`, `current`, `kept`, `removed`
-  (a switched-off project site's workflow, below) or `refused`: `.abcd/site.json` (derived from the identity block and
+  (a switched-off project site's workflow, below), `refused` or `skipped`: `.abcd/site.json` (derived from the identity block and
   `docs/README.md`), the static inputs under `site-src/`, the workflow
   `.github/workflows/site.yml` (render on each published release with abcd's
   verified binary, deploy from the rendered archive) and `wrangler.jsonc`. The
@@ -212,7 +222,8 @@ sets up the site of a repository abcd manages, in three stages, and emits
   declares gains it with abcd's default words and is `written`, each added
   label named on stderr and in `added_labels`, and nothing it already says is
   rewritten; a workflow or host configuration that differs from what setup
-  writes is `refused`, the whole run writes nothing, and `--confirm` replaces it.
+  writes is `refused`, the whole run writes nothing, each file it would have
+  written is `skipped` with a "not written" detail, and `--confirm` replaces it.
 - `environments` — the forge's `site-render` and `site` deployment
   environments, each admitting only the default branch, created
   through `gh` as you. When `gh` is missing, setup explains it and offers to
@@ -327,7 +338,8 @@ provider, and these things differ:
   `--base-path /<repo>/`, the path GitHub serves it below (the root for a custom
   domain or an `<owner>.github.io` repository).
 - **Switching it off.** Set `"publish"` to `false` in the `hosting` block of
-  `.abcd/site.json`. The workflow reads the switch both at the released commit and
+  the project site's settings file: `.abcd/site.json`, or
+  `.abcd/project-site.json` beside a composed site. The workflow reads the switch both at the released commit and
   at the head of the default branch, so the next release publishes nothing, and
   neither does a later push or dispatch that renders an older tag. A later `abcd site setup` touches nothing
   remote and offers to remove the workflow it added, `removed` on a yes; a

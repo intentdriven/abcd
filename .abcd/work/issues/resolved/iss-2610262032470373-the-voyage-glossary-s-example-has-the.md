@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/02-disembark.md:276"
 remedy: "In glossary/core/voyage.md (the 'When to use' example) drop 'with the host oracle': the voyage line carries no oracle backend or verdict; say instead that the lifeboat was packed from root SHA 3f9a and name the manifest hash the line carries."
 finding_ref: cfk-1d16b1cbc0660ebe
+resolution: "The voyage glossary entry's example no longer says the voyage log records the host oracle; it says the lifeboat was packed from root SHA 3f9a and names the manifest hash the line carries, which is what a disembark pack appends."
+impact: fix
 ---
 
 the voyage glossary's example has the voyage log record the host oracle a lifeboat was packed with; disembark says the voyage line carries no oracle backend

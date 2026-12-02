@@ -28,7 +28,8 @@ they can tell a deliberate fixture store from one a stray capture left behind.
 
 Every verb also names the ledger it addressed: in the plain render, one stderr
 line `abcd capture: ledger of <checkout> on branch <branch>`; with `--json`, a
-`ledger` member carrying `checkout` and `branch`. The ledger is per checkout, so
+`ledger` member carrying `checkout` and `branch`. `capture owed` keeps its list
+outside the ledger, so its `--json` carries no `ledger` member. The ledger is per checkout, so
 a record filed in another worktree is not found here; when a verb reports an id
 missing, relay which checkout and branch it looked in.
 
@@ -220,9 +221,10 @@ flag **restamps** the record — a resolution note is new text with its own mode
 and an absent flag leaves the record's existing stamp alone. A restamp of a
 record that predates disclosure (one carrying no `origin`), or of one whose
 `origin` is outside the vocabulary, is refused before anything is written,
-because the pair is written together or not at all; re-run without the flag. A
-record carrying a valid `origin` and no `production_mode` is completed into the
-pair by the restamp. Such a record still resolves normally.
+because the pair is written together or not at all, and exits 1 (a
+`--production-mode` value outside the vocabulary exits 2); re-run without the
+flag. A record carrying a valid `origin` and no `production_mode` is completed
+into the pair by the restamp. Such a record still resolves normally.
 
 Neither key touches authorship: they are disclosure at field granularity, on the
 same footing as the `Assisted-by:` trailer at commit granularity. Population is
@@ -512,8 +514,8 @@ the same arguments with `--dry-run` added. The dry run makes every check the
 real run makes, so it refuses exactly as the real run would, with the same
 code and exit, and it moves, writes and deletes nothing. Its JSON is the
 result the real run would return, then `"dry_run": true`, `would_write` (each
-path, its `action` — `move` with the `from` it leaves, or `replace` — and the
-bytes it would hold), `would_do`, and `real_run` (the `command` it admits, as
+`path`, its `action` — `move` with the `from` it leaves, or `replace` — and
+`bytes`, the size it would have), `would_do`, and `real_run` (the `command` it admits, as
 it would be typed, and the instant `before` which it must run); the text
 render prints one line per write and that command. Show the user that list before running the command for real. The dry
 run leaves one receipt in the checkout's local tier
@@ -548,14 +550,18 @@ the transition standing and warns on stderr; record-lint's `links_resolve`
 then names each link left behind.
 
 An id this checkout's ledger does not hold is refused. When a peer holds it —
-a sibling worktree or a local branch (see `/abcd:peers`) — the refusal names
+a sibling worktree or a local branch (see `/abcd:peers`) — `resolve` names
 the peer's branch, path and folder instead of answering not found: the record
-lives there, so relay that rather than capturing it again here.
+lives there, so relay that rather than capturing it again here. `wontfix`
+reports the id unknown and names no peer, so check `/abcd:peers` before
+capturing it again.
 
 Every refusal of a ledger verb's own input exits 2 and writes nothing: an id
 the ledger does not hold (or one a peer holds), a record already out of
 `open/`, a malformed id, and a flag value outside its shape or naming nothing,
-on `resolve`, `wontfix`, `promote`, `defer`, `link` and the capture write alike.
+on `resolve`, `wontfix`, `defer`, `link` and the capture write alike. On
+`promote`, an `--intent` that is malformed or names no intent, and an issue
+already promoted, exit 1, as does the restamp refusal above.
 The reading ledger's verbs keep the same code. `disposition`, `admit`,
 `surprise` and `reframe` exit 2 on an item, occasion or record id that is
 malformed or names nothing, a ground or flag value outside its shape, a request

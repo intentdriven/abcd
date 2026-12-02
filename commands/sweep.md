@@ -12,8 +12,9 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 <!-- /generated -->
 
 Show everything this repository has left lying around, and clear only what is
-provably finished. Run it bare first: it changes nothing but the fetch, and
-lists every item with what `--apply` would do, or why it would leave it.
+provably finished. Run it bare first: it changes nothing but the fetch and its
+receipt, and lists every item with what `--apply` would do, or why it would
+leave it.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" sweep --json           # the dry run: every row, nothing changed

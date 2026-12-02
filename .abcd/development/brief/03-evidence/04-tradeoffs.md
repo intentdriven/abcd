@@ -38,7 +38,7 @@ For each entry:
 - **Over:** New separate `.abcd/knowledge/` namespace (initial framing); deferring it to a later intent.
 - **Why:** Initial proposal was a new namespace, but RP review revealed that the visibility-rule lock ("no exceptions") forbids per-subdirectory carve-outs, and `.abcd/memory/` already exists as the per-project compounding-curated knowledge layer (just narrowly scoped to session memory). Widening the upstream funnel of an existing namespace is structurally smaller than creating a new one. User reframed at R3; substrate reuse with itd-26 (loot) compressed the initial cost shape further.
 - **Reconsider when:** the worked-example test (3 adversarial walkthroughs across research-shaped, tooling, mixed-licence projects) shows sprawl or licence-gate failure (the lifeboat licence gate is not built yet; iss-2609211905347458) — answer reverts to a later intent with the failed example as primary debug.
-- **Source:** `.abcd/work/idea-assessments/1-llm-wiki.md`; chat `adversarial-review-llm-w-4970CE` (5 rounds).
+- **Source:** the idea-1 assessment, a local working note never committed, absorbed into [itd-36](../../intents/shipped/itd-36-memory-unification.md); chat `adversarial-review-llm-w-4970CE` (5 rounds).
 
 ### Modification grammar discipline (idea-2 → itd-37); Ripple axis absorbing idea-3
 
@@ -46,7 +46,7 @@ For each entry:
 - **Over:** Two separate disciplines (itd-37 internal + itd-38 external); standalone `system-impact awareness` discipline; reserve-and-rename for itd-38; new `.abcd/development/system-state/` namespace.
 - **Why:** RP review (idea-3) judged the two-discipline split rhetorical not architectural — system-impact and modification-grammar pages for the same spec always sit beside each other, get curated together; same retrieval key (domain). Cost-benefit: 4 disciplines per spec is meaningfully cheaper than 5, and the per-spec authoring cost grows roughly linearly with discipline count. itd-38 had three candidate identities (discipline-set audit / system-state-registry / emergent-pattern-emission-rules) which is three intents not three names; releasing the ID prevents arbitrary stapling.
 - **Reconsider when:** observed evidence shows a `## Ripple` axis wants to be a separate page-class (pre-empted by the collapse) OR a discipline-set audit trigger fires (≥5 disciplines OR observed contradiction).
-- **Source:** `.abcd/work/idea-assessments/3-systems-thinking.md`; chat `idea-3-itd-38-adversaria-31A06A` (2 rounds).
+- **Source:** the idea-3 assessment, a local working note never committed, absorbed into [itd-37](../../intents/disciplines/itd-37-modification-grammar.md); chat `idea-3-itd-38-adversaria-31A06A` (2 rounds).
 
 ### Jagged frontier — split static (itd-5, current) vs dynamic (Frontier Awareness, a later intent)
 
@@ -54,15 +54,15 @@ For each entry:
 - **Over:** Single current-release discipline (itd-5 + dynamic half conflated), or a single later standalone intent (everything dynamic), or modifying the cascade contract directly.
 - **Why:** RP review (idea-4) flagged that conflating static + dynamic in itd-5 silently moves itd-5 from cheap to expensive; that the cascade-considers-capability framing silently reopens itd-2 + itd-6 (which currently say "fixed cascade" in `04-universal-patterns.md § 7`); and that `.abcd/toolchain-state/` was the third namespace-creep proposal in three reviews. Splitting static (cheap, current) vs dynamic (expensive, a later intent) preserves the cost discipline; pre-cascade selector framing preserves the cascade contract.
 - **Reconsider when:** itd-5 ships and the static `capability_scope` data accumulates across 10+ agents, providing the prior for the later Frontier Awareness dynamic check.
-- **Source:** `.abcd/work/idea-assessments/4-jagged-frontier.md`; chat `idea-4-jagged-frontier-r-33C475` (2 rounds).
+- **Source:** the idea-4 assessment, a local working note never committed, absorbed into [itd-5](../../intents/disciplines/itd-5-prompt-quality-additions.md); chat `idea-4-jagged-frontier-r-33C475` (2 rounds).
 
 ### Bare-command-as-render discipline (sweep)
 
-- **Chose:** Every `/abcd:<verb>` command treats bare invocation (no args) as **status + help + render of current state**. Sub-verbs MUST earn their existence by mutating, taking a positional arg, scoping to a different time-axis or granularity, or performing an action distinct from rendering. `<verb> show`, `<verb> stats`, `<verb> list` (plain), `<verb> view` are forbidden — they name what bare already does. Lint code `SD001`.
+- **Chose:** Every `/abcd:<verb>` command treats bare invocation (no args) as **status + help + render of current state**. Sub-verbs MUST earn their existence by mutating, taking a positional arg, scoping to a different time-axis or granularity, or performing an action distinct from rendering. `<verb> show`, `<verb> stats`, `<verb> list` (plain), `<verb> view` are ruled out by the discipline, since they name what bare already does. `SD001` is reserved for the check and unimplemented, so review holds the discipline, and the shipped tree still carries `history show`, `inbox show` and `checklist show` ([`02-verification-matrix.md`](../06-delivery/02-verification-matrix.md), Surface discipline).
 - **Over:** Per-command bare conventions (some commands had `show` / `stats` / `list` sub-verbs imported from CLI conventions like `git status`, `npm list`, `abcd oracle stats`).
 - **Why:** Surface drift was a systemic failure mode (8 violator sites across 7 files surfaced in one audit). The discipline rules `show`/`stats`/`list`/`view` out of the namespace at design time. Bare-as-render is what gives abcd its discoverability ("type the verb, see what it does"); sub-verbs that just rename "show me the state" obscure the discoverability instead of enhancing it. Earned exception preserved: `/abcd:capture list --open|--resolved|--wontfix|--all` (filtered query distinct from default-open render).
 - **Reconsider when:** a sub-verb shape genuinely earns its existence (mutates state OR takes positional arg OR distinct time-axis/granularity OR distinct action) and the bare convention can't carry it.
-- **Source:** `02-constraints/04-naming.md § Bare-command-as-render discipline`; logged in the `.abcd/work/issues/` ledger on 2026-05-08; sweep landed across 8 files in same session.
+- **Source:** `02-constraints/04-naming.md § Bare invocation renders, sub-verbs earn their place`; logged in the `.abcd/work/issues/` ledger on 2026-05-08; sweep landed across 8 files in same session.
 
 ## Why this is separate from ADRs
 
