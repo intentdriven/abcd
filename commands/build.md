@@ -174,7 +174,8 @@ after-merge audit's owed check reaches a lane. The rule is asked again with
 `promoted` set aside, so a linked issue that security, category, severity,
 "Waits on", a deferral or a missing remedy still holds is refused with that
 reason, and every other hand-back is refused. The receipt must
-name the issue in `resolves`, and the landing resolves it. `/abcd:drain` starts
+name the issue in `resolves` unless an earlier verified receipt of the lane did,
+and the landing resolves it. `/abcd:drain` starts
 these runs one at a time; see `/abcd:implement` for the lane's receipt and its
 hand-back.
 
@@ -525,8 +526,9 @@ Each is scored from its record, three parts at equal weight, each 0 to 100:
 - footprint: 100 divided by the number of packages that section names, so
   fewer is readier.
 
-A spec with no `## Footprint` section scores zero on the last two, and the
-reason says the spec carries no footprint. The readiest is taken, the oldest
+In a checkout without `origin`, a spec with no `## Footprint` section scores
+zero on the last two, and the reason says the spec carries no footprint (with
+`origin`, such an intent is excluded at `footprint` before it is scored). The readiest is taken, the oldest
 among equals; the reason then says the tie was broken by age.
 
 The pick starts the run `build <itd-N>` would start for that intent, with the

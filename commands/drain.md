@@ -1249,9 +1249,11 @@ drain ends; a drain left with only held-back issues ends, clearing it.
 ### The hand-back, by kind
 
 A `yes` from the host judgement is routed by its kind as the table below routes
-a lane's, before any lane opens. A lane that meets a decision writes `"handback": {"kind", "reason", "home"}` in
+a lane's, before any lane opens. A lane without members that meets a decision writes `"handback": {"kind", "reason", "home"}` in
 its receipt in place of `resolves`; the loop discards the lane's worktree and
-branch and ends it. The drain routes it:
+branch and ends it. A lane with members is refused a `handback`: it hands each
+issue back alone in `handbacks`, and the loop ends it so only when every issue
+it still holds is handed back. The drain routes each hand-back:
 
 | `kind` | `route` | Written |
 | --- | --- | --- |
