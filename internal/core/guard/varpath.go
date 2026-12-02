@@ -477,8 +477,18 @@ func forgeRunCancelPathCouldBe(op string) bool {
 	if isUnknown(last) || last != "cancel" && last != "force-cancel" {
 		return false
 	}
+	if runsSpelled(p) {
+		return true
+	}
 	return runCancelLeadCouldBe(segs[:len(segs)-1])
 }
+
+// runsSpelled reports whether a path's fixed text holds `actions/runs/`, so
+// that it names a repository's runs whatever the line leaves unfixed before
+// it: an owner or repository written with a variable may sit beside one
+// named like a route (`repos/$O/pages/actions/runs/…`), which the route words
+// must not rule out (forgeRefPathCouldBe holds `git/refs` the same way).
+func runsSpelled(p string) bool { return strings.Contains(knownText(p), "actions/runs/") }
 
 // forgeRunCancelOpenPathCouldBe reports whether an operand's last segment is
 // text the line does not fix, so that the path can still end in a run's cancel
@@ -489,6 +499,9 @@ func forgeRunCancelOpenPathCouldBe(op string) bool {
 	p, segs := runCancelSegments(op)
 	if !isUnknown(p) || !isUnknown(segs[len(segs)-1]) {
 		return false
+	}
+	if runsSpelled(p) {
+		return true
 	}
 	return runCancelLeadCouldBe(segs[:len(segs)-1])
 }

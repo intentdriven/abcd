@@ -29,6 +29,11 @@ func TestARunCancelIsRefused(t *testing.T) {
 		// cancel it may be.
 		{`gh api $(echo repos/owner/repo/actions/runs/12345/cancel) -f reason=stuck`, "gh-api-run-cancel-unread-field"},
 		{`gh api "repos/$REPO/actions/runs/$ID" --input body.json`, "gh-api-run-cancel-unread-field"},
+		// An owner or repository the line does not fix, beside one named like
+		// a route, is still a repository's runs.
+		{`gh api repos/$O/pages/actions/runs/1/cancel -X POST`, "gh-api-run-cancel"},
+		{`gh api -X POST "repos/issues/$R/actions/runs/1/force-cancel"`, "gh-api-run-cancel"},
+		{`gh api -X POST "repos/$O/releases/actions/runs/$ID"`, "gh-api-run-cancel-unread"},
 	} {
 		d, err := r.Check(tc.line)
 		if err != nil {
@@ -52,6 +57,8 @@ func TestARunCancelIsRefused(t *testing.T) {
 		`gh api "repos/$REPO/actions/runs/$ID"`,
 		`gh api "$ENDPOINT"`,
 		`gh api -X POST "repos/$REPO/pulls/$N/cancel"`,
+		`gh api -X POST "repos/owner/repo/pulls/$N/cancel"`,
+		`gh api -X POST "repos/$O/$R/pulls/$N"`,
 		`gh api -X POST repos/owner/repo/actions/runs/12345/rerun`,
 	} {
 		d, err := r.Check(line)
