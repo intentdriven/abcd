@@ -1227,6 +1227,22 @@ file, which setup reads but never edits once it exists. A missing or unloadable
 config raises nothing here, and an entry that is not a plain path inside the
 repository is not looked up: the check's own refusal names both.
 
+**A stale main checkout of abcd's own source is a report-only gap**
+(iss-2612022220481334). `scripts/abcd.sh` builds the tree it lives in, so a
+main checkout left behind runs every verb through an abcd that old. Where the
+repository's main working tree holds `cmd/abcd/main.go`, and its `HEAD` lacks
+changes that landed on origin's default branch, as last fetched, the oldest of
+them more than a day ago (a change is a commit on the branch's first-parent
+line, so its age is when the branch moved past the checkout), the passes a
+person starts (bare `ahoy`, `install`, `doctor`) raise one non-required,
+non-resolvable `user-state` gap, `source.main_checkout_behind`, from the
+checkout or any of its worktrees. Its detail names the checkout, how many days
+and changes it is behind, and its fix hint the way on, an up-to-date worktree
+(`scripts/abcd.sh ahoy worktree add <name>`); abcd never moves the checkout,
+where peers may stand. The hooks' pass never reads it, and nothing fetches. The
+script itself says the same of the tree it builds, in one line on stderr,
+whichever checkout that is.
+
 **The README question pair** (itd-2610031348087517, spc-2610031704338417).
 Setup asks whether abcd keeps parts of the project's `README.md` current and,
 on a yes, which. The first question, keyed `readme`, stands alone with `yes`,

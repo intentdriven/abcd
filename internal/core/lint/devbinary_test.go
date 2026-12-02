@@ -2,6 +2,7 @@ package lint_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,8 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdrepo"
+	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/shellquote"
 )
 
 // scripts/abcd.sh, the source checkout's own abcd (iss-2610241240133009), driven
@@ -46,6 +50,13 @@ exit "${FAKE_EXIT:-0}"
 BIN
 chmod +x "$5"
 printf 'bin-at-link-end=%s\n' "$(cat "$STUB_BIN" 2>/dev/null)" >> "$STUB_LOG"
+`
+
+// devBinaryStubGit stands in front of the real git: it records each call and
+// runs the real one, so a test counts the git the script spends.
+const devBinaryStubGit = `#!/bin/sh
+printf 'git-args=%s\n' "$*" >> "$STUB_LOG"
+exec @GIT@ "$@"
 `
 
 // devBinaryFake is the binary the stub writes, for a test that lays one down
@@ -109,6 +120,9 @@ func runDevBinaryAs(t *testing.T, dir, path, root string, env []string, args ...
 		t.Fatal(err)
 	}
 	writeExec(t, filepath.Join(stubBin, "go"), strings.ReplaceAll(devBinaryStubGo, "@MARK@", abcdrepo.CheckoutBuildEnv))
+	if real, err := exec.LookPath("git"); err == nil {
+		writeExec(t, filepath.Join(stubBin, "git"), strings.ReplaceAll(devBinaryStubGit, "@GIT@", shellquote.Single(real)))
+	}
 	logPath := filepath.Join(t.TempDir(), "calls.log")
 
 	cmd := exec.Command(path, args...)
@@ -388,5 +402,160 @@ func TestTheCheckoutsAbcdBuildsElsewhereWhenTheTierIsReadOnly(t *testing.T) {
 	}
 	if !strings.Contains(got.log, "bin-mark=\n") || !strings.Contains(got.log, "bin-arg=iss-1\n") {
 		t.Errorf("the temporary build did not run unmarked with its arguments:\n%s", got.log)
+	}
+}
+
+// behindFixture makes the checkout at root a repository on main, HEAD a
+// commit ten days old, and lays a second line of history above it: one change
+// landedAgo before now and one an hour ago. With origin set, that line is
+// origin's default branch as last fetched (refs/remotes/origin/HEAD naming
+// refs/remotes/origin/main), with no fetch possible: the remote's URL leads
+// nowhere. It returns the git that ran each step, for a test that adds more.
+func behindFixture(t *testing.T, root string, landedAgo time.Duration, origin bool) func(args ...string) string {
+	t.Helper()
+	env := gittest.Env(t)
+	now := time.Now()
+	at := now
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.email=fixture@example.invalid",
+			"-c", "user.name=Fixture", "-c", "commit.gpgsign=false"}, args...)...)
+		stamp := fmt.Sprintf("@%d +0000", at.Unix())
+		cmd.Env = append(append([]string(nil), env...), "GIT_AUTHOR_DATE="+stamp, "GIT_COMMITTER_DATE="+stamp)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git here")
+	}
+	git("init", "--quiet", "--initial-branch=main")
+	git("add", "-A")
+	at = now.Add(-10 * 24 * time.Hour)
+	git("commit", "--quiet", "-m", "base")
+	head := git("rev-parse", "HEAD")
+	at = now.Add(-landedAgo)
+	git("commit", "--quiet", "--allow-empty", "-m", "landed first")
+	at = now.Add(-time.Hour)
+	git("commit", "--quiet", "--allow-empty", "-m", "landed since")
+	tip := git("rev-parse", "HEAD")
+	at = now
+	if origin {
+		git("remote", "add", "origin", "https://example.invalid/abcd.git")
+		git("update-ref", "refs/remotes/origin/main", tip)
+		git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	}
+	git("reset", "--quiet", "--hard", head)
+	return git
+}
+
+// gitCalls lists the git calls a run's log records.
+func gitCalls(log string) []string {
+	var calls []string
+	for _, line := range strings.Split(log, "\n") {
+		if c, ok := strings.CutPrefix(line, "git-args="); ok {
+			calls = append(calls, c)
+		}
+	}
+	return calls
+}
+
+// iss-2612022220481334: the script builds the tree it lives in, so a tree far
+// behind origin's default branch runs an abcd that old with nothing saying
+// so. One line on stderr says how far behind it is, as last fetched, and where
+// to run from instead; the verb still runs, its exit code arrives unchanged,
+// and the check spends at most two git calls and never fetches.
+func TestTheCheckoutsAbcdSaysWhenItsTreeIsBehind(t *testing.T) {
+	root := devBinaryCheckout(t)
+	behindFixture(t, root, 5*24*time.Hour, true)
+	for _, code := range []int{0, 2, 3} {
+		got := runDevBinary(t, root, []string{"FAKE_EXIT=" + strconv.Itoa(code)}, "reserve", "iss-1")
+		if got.code != code {
+			t.Errorf("the binary exited %d; scripts/abcd.sh exited %d, want the same code\nstderr:\n%s", code, got.code, got.stderr)
+		}
+		if !strings.Contains(got.log, "bin-arg=reserve\nbin-arg=iss-1\n") {
+			t.Errorf("the verb did not run:\n%s", got.log)
+		}
+		want := "scripts/abcd.sh: this tree is 5 days behind origin's default branch as last fetched (2 changes landed there that it lacks)"
+		if !strings.Contains(got.stderr, want) || !strings.Contains(got.stderr, "run scripts/abcd.sh from an up-to-date worktree") {
+			t.Errorf("stderr does not say how far behind the tree is and where to run from; want %q in:\n%s", want, got.stderr)
+		}
+		if n := strings.Count(got.stderr, "\n"); n != 1 {
+			t.Errorf("want one line on stderr, got %d:\n%s", n, got.stderr)
+		}
+		calls := gitCalls(got.log)
+		if len(calls) == 0 || len(calls) > 2 {
+			t.Errorf("the check spent %d git calls, want one or two: %q", len(calls), calls)
+		}
+		for _, c := range calls {
+			if strings.HasPrefix(c, "fetch") || strings.HasPrefix(c, "pull") || strings.Contains(c, "remote update") {
+				t.Errorf("the check asked the remote: git %s", c)
+			}
+		}
+	}
+}
+
+// The line names the branch's own upstream when that is what the tree lacks,
+// and it is said from a linked worktree too, whose .git is a file naming its
+// admin folder in the repository.
+func TestTheCheckoutsAbcdSaysWhenItsUpstreamIsAhead(t *testing.T) {
+	root := devBinaryCheckout(t)
+	git := behindFixture(t, root, 3*24*time.Hour, true)
+	// origin's default branch is where HEAD is; the upstream carries the two
+	// changes.
+	tip := git("rev-parse", "refs/remotes/origin/main")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("update-ref", "refs/remotes/origin/feature", tip)
+	git("branch", "--quiet", "--set-upstream-to=origin/feature", "main")
+	got := runDevBinary(t, root, nil, "status")
+	if want := "this tree is 3 days behind origin/feature as last fetched (2 changes landed there that it lacks)"; !strings.Contains(got.stderr, want) {
+		t.Errorf("want %q on stderr:\n%s", want, got.stderr)
+	}
+
+	wt := filepath.Join(t.TempDir(), "wt")
+	git("worktree", "add", "--quiet", "--detach", wt, "HEAD")
+	wt, err := filepath.EvalSymlinks(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git("update-ref", "refs/remotes/origin/main", tip)
+	got = runDevBinaryAs(t, wt, filepath.Join(wt, "scripts", "abcd.sh"), wt, nil, "status")
+	if got.code != 0 || !strings.Contains(got.log, "bin-arg=status\n") {
+		t.Fatalf("from a linked worktree the verb did not run (exit %d):\n%s\nstderr:\n%s", got.code, got.log, got.stderr)
+	}
+	if want := "this tree is 3 days behind origin's default branch as last fetched"; !strings.Contains(got.stderr, want) {
+		t.Errorf("from a linked worktree, want %q on stderr:\n%s", want, got.stderr)
+	}
+	if calls := gitCalls(got.log); len(calls) > 2 {
+		t.Errorf("from a linked worktree the check spent %d git calls: %q", len(calls), calls)
+	}
+}
+
+// A tree whose missing changes all landed within the day, or that lacks
+// nothing, says nothing; a repository with no origin spends no git at all.
+func TestTheCheckoutsAbcdIsQuietWhenItsTreeIsCurrent(t *testing.T) {
+	root := devBinaryCheckout(t)
+	git := behindFixture(t, root, 20*time.Hour, true)
+	if got := runDevBinary(t, root, nil, "status"); strings.Contains(got.stderr, "behind") || got.code != 0 {
+		t.Errorf("changes landed within the day: exit %d, stderr:\n%s", got.code, got.stderr)
+	}
+	git("reset", "--quiet", "--hard", "refs/remotes/origin/main")
+	if got := runDevBinary(t, root, nil, "status"); got.stderr != "" || got.code != 0 {
+		t.Errorf("a tree at origin's tip: exit %d, stderr:\n%s", got.code, got.stderr)
+	}
+
+	lone := devBinaryCheckout(t)
+	behindFixture(t, lone, 5*24*time.Hour, false)
+	got := runDevBinary(t, lone, nil, "status")
+	if got.stderr != "" || got.code != 0 {
+		t.Errorf("no origin: exit %d, stderr:\n%s", got.code, got.stderr)
+	}
+	if calls := gitCalls(got.log); len(calls) != 0 {
+		t.Errorf("with no origin the check still ran git: %q", calls)
+	}
+	if calls := gitCalls(runDevBinary(t, devBinaryCheckout(t), nil, "status").log); len(calls) != 0 {
+		t.Errorf("outside any repository the check still ran git: %q", calls)
 	}
 }

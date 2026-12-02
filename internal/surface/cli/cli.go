@@ -4729,6 +4729,10 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 						// Report-only too: the check the file failed and its
 						// repair (iss-2610091920437492).
 						fmt.Fprintf(w, "  filters:     %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+					case ahoy.MainCheckoutBehindGapID:
+						// Report-only: how far behind the main checkout is,
+						// and the way on (iss-2612022220481334).
+						fmt.Fprintf(w, "  checkout:    %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
 					}
 				}
 				if res.FolderKind != ahoy.UnmanagedFolder {
@@ -5112,7 +5116,7 @@ func unresolvableGapStep(g ahoy.Gap) string {
 func ahoyGapStepPrintedBelow(g ahoy.Gap) bool {
 	switch g.ID {
 	case ahoy.StatusLineUntrustedGapID, ahoy.StoreWorktreeUnlinkedGapID,
-		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID:
+		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID, ahoy.MainCheckoutBehindGapID:
 		return true
 	}
 	return strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".")
