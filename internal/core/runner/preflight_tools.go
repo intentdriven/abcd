@@ -440,10 +440,11 @@ func fileState(path string, fi fs.FileInfo) (resolved string, size int64, mode f
 
 // treeSum is one digest of everything under root a build or a program reads
 // from it: each regular file's path relative to root, mode and content, and
-// each link that stays inside root by its target, in the walk's lexical order.
-// A link leading out of root, and anything that is neither file nor link, is
-// passed over; an entry that cannot be read is marked, so two readings of it
-// still agree. A root that is not there reads as absent.
+// each link by its path relative to root and its link text, wherever it leads
+// and whether or not it resolves, in the walk's lexical order. What a link
+// leading out of root reaches is not read; anything that is neither file nor
+// link is passed over; an entry that cannot be read is marked, so two readings
+// of it still agree. A root that is not there reads as absent.
 func treeSum(root string) string {
 	base, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -469,11 +470,11 @@ func treeSum(root string) string {
 			_, _, mode, sum := fileState(path, fi)
 			fmt.Fprintf(h, "file %q %o %x\n", rel, uint32(mode), sum)
 		case d.Type()&fs.ModeSymlink != 0:
-			target, err := filepath.EvalSymlinks(path)
-			if err != nil || !withinRoot(base, target) {
+			link, err := os.Readlink(path)
+			if err != nil {
+				fmt.Fprintf(h, "unreadable %q\n", rel)
 				return nil
 			}
-			link, _ := os.Readlink(path)
 			fmt.Fprintf(h, "link %q %q\n", rel, link)
 		}
 		return nil

@@ -167,7 +167,8 @@ begins, before any stage, it reads the programs its preflight's make target and 
 start by name (`make`, `go`, `git`, `sh`, `bash`, `locale`, the secret scanner and the tools
 they call), each by content, the names in every directory on the preflight's `PATH`, and,
 where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
-under it by path, mode and content, its library source included), asked as the preflight's
+under it by path, mode and content, its library source included, and every link there by
+its text), asked as the preflight's
 `go` would select it, with nothing forced; its own binary and the names a move writes
 beside it are left out. A Go root it cannot resolve is said on the drive's output and the
 drive goes on without it. It
@@ -179,7 +180,8 @@ lane in the same way: check it, then start the drive again, which takes a new re
 is a check, not a fence: a change made between the check and the start of a program is not
 seen, a program started by name that the reading does not hold by content (one the
 preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile
-adds) is held only by its directory's names, and nothing else is read: not what a program
+adds) is held only by its directory's names, and nothing else is read: not what a link
+under that Go root reaches outside it, not what a program
 loads from outside `PATH` and that Go root (an interpreter's own modules, or a tool `go run`
 takes by version), nor a Go root the preflight selects otherwise, such as one a lane's
 `go.mod` or a Makefile's own `GOTOOLCHAIN` names. A stage's

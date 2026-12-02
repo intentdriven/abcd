@@ -271,6 +271,52 @@ func TestAChangeToTheGoToolchainsSourceIsRefused(t *testing.T) {
 	}
 }
 
+// TestALinkUnderTheGoRootIsHeldWhereverItLeads: a link under the Go root is
+// held by its path and link text, whether it leads inside the root, out of it
+// or nowhere, so a source file added as a link to a file elsewhere is seen.
+func TestALinkUnderTheGoRootIsHeldWhereverItLeads(t *testing.T) {
+	for name, change := range map[string]func(root, outside string) error{
+		"a link leading out added": func(root, outside string) error {
+			return os.Symlink(filepath.Join(outside, "zz.go"), filepath.Join(root, "src", "testing", "zz.go"))
+		},
+		"a dangling link added": func(root, outside string) error {
+			return os.Symlink(filepath.Join(outside, "absent.go"), filepath.Join(root, "src", "testing", "zz.go"))
+		},
+		"a link leading out pointed elsewhere": func(root, outside string) error {
+			link := filepath.Join(root, "src", "testing", "out.go")
+			if err := os.Remove(link); err != nil {
+				return err
+			}
+			return os.Symlink(filepath.Join(outside, "zz.go"), link)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, env := toolsWorld(t)
+			root := goRootWorld(t)
+			outside := t.TempDir()
+			for _, file := range []string{"zz.go", "other.go"} {
+				if err := os.WriteFile(filepath.Join(outside, file), []byte("package testing\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(filepath.Join(outside, "other.go"), filepath.Join(root, "src", "testing", "out.go")); err != nil {
+				t.Fatal(err)
+			}
+			snap := snapshotTools(env, []string{"make"}, nil, []string{root})
+			if err := snap.Check(env); err != nil {
+				t.Fatalf("an unchanged Go root holding a link out of it was refused: %v", err)
+			}
+			if err := change(root, outside); err != nil {
+				t.Fatal(err)
+			}
+			var changed *ToolChangedError
+			if err := snap.Check(env); !errors.As(err, &changed) || changed.Dir != root {
+				t.Fatalf("the check passed a changed link under the Go root: %v", err)
+			}
+		})
+	}
+}
+
 // fakeGo puts a go on PATH whose body is script, and a go.mod in a new
 // directory, which it returns.
 func fakeGo(t *testing.T, script, gomod string) (dir string, env []string) {
