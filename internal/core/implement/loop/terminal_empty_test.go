@@ -990,3 +990,70 @@ func TestASkipAsTheDrivesDrainEndsAtItsCapIsKept(t *testing.T) {
 		t.Fatalf("the drive's drain never ended at its cap\n%s", w.said())
 	}
 }
+
+// TestADriveStartsUnderAHeldDrainLock: a move from another terminal holds the
+// drain's lock past the time a mutation waits for it as a drive starts. The
+// drive says it waits, waits the move out, and starts; it is not refused.
+func TestADriveStartsUnderAHeldDrainLock(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	shortLockTimeout(t)
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o := w.bounded(t, 6*time.Hour)
+	o.Drain.Skip, o.Drain.SkipReason = []string{eligibleIssue, secondIssue, thirdIssue}, "not this drive"
+	stopAtEmptyLook(&o, make(chan struct{}))
+	held, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(drainLockRel)), time.Second, func() error {
+			close(held)
+			time.Sleep(10 * lockTimeout)
+			return nil
+		})
+	}()
+	<-held
+	res, err := RunTerminal(context.Background(), root, o)
+	if lerr := <-done; lerr != nil {
+		t.Fatal(lerr)
+	}
+	if err != nil || res.Ended == TerminalRefused {
+		t.Fatalf("the drive started under a held drain lock ended %q: %v\n%s", res.Ended, err, w.said())
+	}
+	if !strings.Contains(w.said(), startDrainLockWaitLine) {
+		t.Fatalf("the drive did not say it waited on the drain's lock:\n%s", w.said())
+	}
+}
+
+// TestAStartWhoseDriveIsAliveLeavesTheMarker: with a drive holding the
+// checkout, a second start is refused and leaves the marker that names the
+// alive drive's kept drain as it was.
+func TestAStartWhoseDriveIsAliveLeavesTheMarker(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	shortLockTimeout(t)
+	if _, err := Drain(root, Options{Now: w.clock.now}, DrainOptions{Skip: []string{eligibleIssue, secondIssue, thirdIssue}, SkipReason: "not this drain"}); err != nil {
+		t.Fatal(err)
+	}
+	st, live, err := readDrain(root)
+	if err != nil || live {
+		t.Fatalf("the drain is live %v: %v", live, err)
+	}
+	if err := writeDrainKept(root, st.StartedAt); err != nil {
+		t.Fatal(err)
+	}
+	var got error
+	err = fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(driveAliveLockRel)), time.Second, func() error {
+		_, got = RunTerminal(context.Background(), root, w.bounded(t, 6*time.Hour))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := AsRefusal(got); !ok || !r.Contention {
+		t.Fatalf("the start beside an alive drive got %v, want contention", got)
+	}
+	if !drainKeptFor(root, st.StartedAt) {
+		t.Fatal("a start beside an alive drive removed the marker naming that drive's kept drain")
+	}
+}

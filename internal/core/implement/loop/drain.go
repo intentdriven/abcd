@@ -412,28 +412,69 @@ func writeDrainKept(repoRoot string, startedAt time.Time) error {
 	return fsutil.WriteFileAtomicInRoot(root, drainKeptRel, []byte(startedAt.UTC().Format(time.RFC3339Nano)+"\n"), filePerm)
 }
 
-// retireDrainKept removes drainKeptRel under the drain's lock, as a drive
-// starts: the marker names a drain a drive before this one went on past, ended
-// or dead since, and the new drive carries no list of it, so until one of its
-// own drains ends no ended drain is its to keep. The drive takes it inside its
-// own lock (driveAliveLockRel) and before its first state, so no move from
-// another terminal reads an earlier drive's marker over a drive alive now.
-func retireDrainKept(repoRoot string) error {
-	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(drainLockRel)), lockTimeout, func() error {
-		root, err := os.OpenRoot(repoRoot)
-		if err != nil {
-			return fmt.Errorf("opening the checkout: %w", err)
-		}
-		defer root.Close()
-		if err := root.Remove(drainKeptRel); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	})
-	if errors.Is(err, fsutil.ErrLockContention) {
-		return contend(StageDrain, "", "", "another drain is moving in this checkout", "back off and retry")
+// startDrainLockWaitLine is the line a drive's start says, once, when another
+// move holds the drain's lock as it would retire the marker.
+const startDrainLockWaitLine = "another move holds this checkout's drain lock; the drive waits for it to finish before it starts"
+
+// startRetireMax bounds how long a drive's start waits on the drain's lock to
+// retire the marker. A move holds that lock across its fetch of origin and its
+// pushes, which take seconds; one that holds it this long is stuck.
+const startRetireMax = 30 * time.Minute
+
+// retireDrainKept removes drainKeptRel under the drain's lock as a drive
+// starts, before the drive takes its own lock (driveAliveLockRel), and only
+// when no drive is alive in the checkout. The marker names a drain a drive
+// before this one went on past, ended or dead since, and the new drive carries
+// no list of it, so until one of its own drains ends no ended drain is its to
+// keep. A move that takes the drain's lock after it finds no marker, so none
+// reads an earlier drive's marker over the drive that then takes its lock. A
+// drive alive here keeps its marker; the start is then refused on that drive's
+// lock. A move from another terminal holding the drain's lock is waited out,
+// the wait said once, until the lock is let go, the context ends, a stop comes,
+// or the drive's end time or startRetireMax passes. It returns the drive's end
+// when the wait ended it before it started, and "" when the start goes on.
+func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (string, error) {
+	deadline := o.Options.now().Add(startRetireMax)
+	if !o.Until.IsZero() && o.Until.Before(deadline) {
+		deadline = o.Until
 	}
-	return err
+	said := false
+	for {
+		err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(drainLockRel)), lockTimeout, func() error {
+			if driveAlive(repoRoot) {
+				return nil
+			}
+			root, err := os.OpenRoot(repoRoot)
+			if err != nil {
+				return fmt.Errorf("opening the checkout: %w", err)
+			}
+			defer root.Close()
+			if err := root.Remove(drainKeptRel); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return nil
+		})
+		if !errors.Is(err, fsutil.ErrLockContention) {
+			return "", err
+		}
+		if !said && o.Say != nil {
+			o.Say(startDrainLockWaitLine)
+			said = true
+		}
+		select {
+		case <-ctx.Done():
+			return TerminalKilled, nil
+		case <-o.Stop:
+			return TerminalStopped, nil
+		default:
+		}
+		if now := o.Options.now(); !now.Before(deadline) {
+			if !o.Until.IsZero() && !now.Before(o.Until) {
+				return TerminalUntil, nil
+			}
+			return "", contend(StageDrain, "", "", fmt.Sprintf("another move held this checkout's drain lock for the %s a drive's start waits on it", startRetireMax), "back off and retry")
+		}
+	}
 }
 
 // drainKeptFor reports whether drainKeptRel names the drain that started at

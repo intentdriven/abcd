@@ -548,15 +548,16 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	if err := fsutil.EnsureRealDirAll(repoRoot, RunRelDir, 0o700); err != nil {
 		return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot make the folder of its lock: "+err.Error(), "make the checkout's local tier writable")
 	}
+	// The marker an earlier drive left names a drain this one does not carry:
+	// it goes before this drive takes its lock, so no move reads it over this
+	// drive, and a move holding the drain's lock is waited out, not refused.
+	if ended, err := retireDrainKept(ctx, repoRoot, o); err != nil || ended != "" {
+		return TerminalResult{Ended: ended}, err
+	}
 	var res TerminalResult
 	ran := false
 	err := fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(driveAliveLockRel)), lockTimeout, func() error {
 		ran = true
-		// The marker an earlier drive left names a drain this one does not
-		// carry: it goes before this drive's first state.
-		if err := retireDrainKept(repoRoot); err != nil {
-			return err
-		}
 		var err error
 		res, err = newTerminal(repoRoot, o).run(ctx)
 		return err
