@@ -533,6 +533,39 @@ func TestTheCheckoutsAbcdSaysWhenItsUpstreamIsAhead(t *testing.T) {
 	}
 }
 
+// With no origin/HEAD, as in a clone whose remote HEAD was never set, and no
+// upstream, as on a branch `ahoy worktree add` cuts, the default branch is
+// origin's main, else master, trunk or develop, as ahoy reads it; the refs
+// may be packed. The log never verifies a signature, whatever
+// log.showSignature says: a verifier per signed commit before every verb.
+func TestTheCheckoutsAbcdReadsOriginsBranchWithNoOriginHEAD(t *testing.T) {
+	root := devBinaryCheckout(t)
+	git := behindFixture(t, root, 4*24*time.Hour, true)
+	git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+	git("config", "log.showSignature", "true")
+	got := runDevBinary(t, root, nil, "status")
+	if want := "this tree is 4 days behind origin/main as last fetched (2 changes landed there that it lacks)"; !strings.Contains(got.stderr, want) {
+		t.Errorf("no origin/HEAD: want %q on stderr:\n%s", want, got.stderr)
+	}
+	calls := gitCalls(got.log)
+	if len(calls) == 0 || len(calls) > 2 {
+		t.Errorf("no origin/HEAD: the check spent %d git calls, want one or two: %q", len(calls), calls)
+	}
+	for _, c := range calls {
+		if strings.HasPrefix(c, "log") && !strings.Contains(c, "--no-show-signature") {
+			t.Errorf("the log may verify signatures: git %s", c)
+		}
+	}
+
+	tip := git("rev-parse", "refs/remotes/origin/main")
+	git("update-ref", "-d", "refs/remotes/origin/main")
+	git("update-ref", "refs/remotes/origin/master", tip)
+	git("pack-refs", "--all")
+	if want := "this tree is 4 days behind origin/master as last fetched"; !strings.Contains(runDevBinary(t, root, nil, "status").stderr, want) {
+		t.Errorf("only a packed origin/master: want %q on stderr", want)
+	}
+}
+
 // A tree whose missing changes all landed within the day, or that lacks
 // nothing, says nothing; a repository with no origin spends no git at all.
 func TestTheCheckoutsAbcdIsQuietWhenItsTreeIsCurrent(t *testing.T) {

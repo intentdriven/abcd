@@ -58,18 +58,23 @@ if [ ! -f "$root/cmd/abcd/main.go" ]; then
 fi
 
 # behind_note: one line on stderr when the tree lacks changes that landed on
-# origin's default branch (refs/remotes/origin/HEAD) or on the branch's
-# upstream, as last fetched, the oldest of them more than a day ago. A change is
-# a commit on that branch's first-parent line, so the age is when the branch
-# first moved past the tree, not when a merged branch's own commits were made.
-# A repository whose config names no origin is passed over with no git spent:
-# its config is read as a file, through the .git folder or a linked worktree's
-# .git file and its commondir. Where there is an origin it costs two git calls,
-# the upstream's name and the first-parent log, both local reads. Any failure,
+# origin's default branch or on the branch's upstream, as last fetched, the
+# oldest of them more than a day ago. origin's default branch is read as ahoy
+# reads it: refs/remotes/origin/HEAD, else origin's main, master, trunk or
+# develop, the first there is. A change is a commit on that branch's
+# first-parent line, so the age is when the branch first moved past the tree,
+# not when a merged branch's own commits were made. A repository whose config
+# names no origin is passed over with no git spent: its config is read as a
+# file, through the .git folder or a linked worktree's .git file and its
+# commondir. Where there is an origin it costs two git calls, both local
+# reads: one listing of the upstream and the candidate branches, and the
+# first-parent log, which verifies no signature whatever log.showSignature
+# says. Neither has a deadline: there is no portable one (macOS has no
+# timeout), and dcn-2612022356262040 says why they go without. Any failure,
 # and a session whose GIT_DIR points git elsewhere, says nothing.
 behind_note() {
 	local dotgit="$root/.git" gitdir="" common="" line="" up="" out="" ct="" ref=""
-	local n=0 oldest="" where="" now="" days="" what=""
+	local n=0 oldest="" where="" now="" days="" what="" branch="" refs="" def="" name="" ref_up=""
 	[ -z "${GIT_DIR:-}" ] || return 0
 	if [ -d "$dotgit" ]; then
 		gitdir="$dotgit"
@@ -89,8 +94,22 @@ behind_note() {
 		return 0
 	fi
 	grep -qs '^\[remote "origin"\]' "$common/config" || return 0
-	up="$(git -C "$root" rev-parse --symbolic-full-name '@{upstream}' 2>/dev/null)" || up=""
-	out="$(git -C "$root" log --ignore-missing --first-parent --format='%ct %S' '^HEAD' refs/remotes/origin/HEAD ${up:+"$up"} -- 2>/dev/null)" || return 0
+	line=""
+	IFS= read -r line <"$gitdir/HEAD" 2>/dev/null || true
+	case $line in "ref: refs/heads/"*) branch="${line#ref: }" ;; esac
+	refs="$(git -C "$root" for-each-ref --format='%(refname) %(upstream)' ${branch:+"$branch"} refs/remotes/origin/HEAD refs/remotes/origin/main refs/remotes/origin/master refs/remotes/origin/trunk refs/remotes/origin/develop 2>/dev/null)" || return 0
+	while read -r ref ref_up; do
+		[ -z "$branch" ] || [ "$ref" != "$branch" ] || up="$ref_up"
+	done <<<"$refs"
+	for name in HEAD main master trunk develop; do
+		case $'\n'$refs$'\n' in *$'\n'"refs/remotes/origin/$name "*)
+			def="refs/remotes/origin/$name"
+			break
+			;;
+		esac
+	done
+	[ -n "$def$up" ] || return 0
+	out="$(git -C "$root" log --no-show-signature --ignore-missing --first-parent --format='%ct %S' '^HEAD' ${def:+"$def"} ${up:+"$up"} -- 2>/dev/null)" || return 0
 	[ -n "$out" ] || return 0
 	while read -r ct ref; do
 		case $ct in '' | *[!0-9]*) continue ;; esac
