@@ -9,6 +9,7 @@ found_during: "v0.16.2 cut"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/changelog"
+refines: [iss-2612022218233502]
 remedy: "Give launch ship a prose-only review step on the changelog JSON before the roll, using the docs gate's reviewer on the payload, so a correction edits the payload and leaves no revert in the history."
 deferred_after: v0.16.2
 deferral_reason: "The cost is process only: a round of prose findings costs a revert and a re-roll at the cut, and nothing a release ships is affected. The fix adds a review step to the cut and wants its own review, so it follows in the next cycle."
