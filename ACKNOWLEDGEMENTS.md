@@ -394,6 +394,13 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   dashboard's writes pass through: over plain HTTP it judges a request's
   Origin against its Host, with no token to keep.
   <https://pkg.go.dev/net/http#CrossOriginProtection>
+- **Figure 1 of a published paper** — the
+  shape, not the drawing, of the dashboard's flow view (itd-2610032150577708,
+  decision 70): the product brief over intention, specification and
+  implementation, the checks beneath them, the outcome along the foot, and
+  the loops that send work back. The paper is the one the product thinker's
+  fourth list of changes to the mock-up links to; the dashboard draws the
+  flow without a caption (decision 76).
 - **go.yaml.in/yaml (The YAML Project, MIT and Apache-2.0,
   <https://github.com/yaml/go-yaml>)** — the parser the scaffold reads a
   workflow's jobs with (`internal/core/launch/scaffold`). The release binary
