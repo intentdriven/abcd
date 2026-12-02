@@ -461,7 +461,7 @@ func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (e
 			return nil
 		})
 		if errors.Is(err, fsutil.ErrLockPathUnsafe) {
-			return "", false, refuse(StageDrain, "", "", "the drive cannot take the drain's lock: "+err.Error(), "make the checkout's local tier writable")
+			return "", false, refuse(StageDrain, "", "", "the drive cannot take the drain's lock: "+err.Error(), unsafeLockRemedy(drainLockRel))
 		}
 		if !errors.Is(err, fsutil.ErrLockContention) {
 			return "", left, err
@@ -484,6 +484,12 @@ func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (e
 			return "", false, contend(StageDrain, "", "", fmt.Sprintf("another move held this checkout's drain lock for the %s a drive's start waits on it", startRetireMax), "back off and retry")
 		}
 	}
+}
+
+// unsafeLockRemedy is the remedy for a lock at rel that is a link or not a
+// plain file: abcd makes each lock itself, so whatever stands there goes.
+func unsafeLockRemedy(rel string) string {
+	return "remove the link at " + rel + " (or whatever is there that is not a plain file); abcd makes the lock itself"
 }
 
 // drainKeptFor reports whether drainKeptRel names the drain that started at

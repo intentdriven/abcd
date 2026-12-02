@@ -1176,7 +1176,8 @@ func TestAStartRefusesAMarkerItCannotRemove(t *testing.T) {
 }
 
 // TestAStartRefusesAnUnsafeDrainLock: a drain lock that is a link is refused
-// with a remedy, as the drive's own lock is.
+// with the remedy to remove the link at its path, and so is the drive's own
+// lock.
 func TestAStartRefusesAnUnsafeDrainLock(t *testing.T) {
 	w := newTerminalWorld(t)
 	root := w.repo.Root()
@@ -1192,7 +1193,18 @@ func TestAStartRefusesAnUnsafeDrainLock(t *testing.T) {
 	}
 	_, err := RunTerminal(context.Background(), root, w.bounded(t, 6*time.Hour))
 	r, ok := AsRefusal(err)
-	if !ok || !strings.Contains(r.Reason, "drain's lock") || r.Remedy == "" {
-		t.Fatalf("an unsafe drain lock got %v, want a refusal naming the drain's lock with a remedy", err)
+	if want := "remove the link at " + drainLockRel; !ok || !strings.Contains(r.Reason, "drain's lock") || !strings.HasPrefix(r.Remedy, want) {
+		t.Fatalf("an unsafe drain lock got %v, want a refusal naming the drain's lock with the remedy %q", err, want)
+	}
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(drainLockRel))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, filepath.FromSlash(driveAliveLockRel))); err != nil {
+		t.Fatal(err)
+	}
+	_, err = RunTerminal(context.Background(), root, w.bounded(t, 6*time.Hour))
+	r, ok = AsRefusal(err)
+	if want := "remove the link at " + driveAliveLockRel; !ok || !strings.Contains(r.Reason, "its lock") || !strings.HasPrefix(r.Remedy, want) {
+		t.Fatalf("an unsafe drive lock got %v, want a refusal naming its lock with the remedy %q", err, want)
 	}
 }

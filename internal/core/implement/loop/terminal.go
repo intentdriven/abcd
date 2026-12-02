@@ -588,7 +588,11 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 				}
 				return TerminalResult{}, contend(StageDrain, "", "", "another drive holds this checkout", "let it end, or run this one in another checkout")
 			}
-			return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot take its lock: "+err.Error(), "make the checkout's local tier writable")
+			remedy := "make the checkout's local tier writable"
+			if errors.Is(err, fsutil.ErrLockPathUnsafe) {
+				remedy = unsafeLockRemedy(driveAliveLockRel)
+			}
+			return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot take its lock: "+err.Error(), remedy)
 		}
 		if !again {
 			return res, err
