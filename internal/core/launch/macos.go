@@ -19,8 +19,8 @@ import "errors"
 // forge under six hours old, passes. Everything else says only that the verdict
 // is not known — a job no runner ever took, a run with no verdict or with no
 // macOS job that did not succeed, none in two days, a reading that is missing,
-// stale or unreadable, a green off HEAD's line, a pass asked for too long ago —
-// and warns, naming how old the reading is and the command that reads it again.
+// stale or unreadable, a green off HEAD's line, a pass asked for too long ago, a
+// newer run still going — and warns, naming how old the reading is and the command that reads it again.
 // Those warnings stay warnings where the repository makes the suite strict: the
 // forge losing a runner, or a machine that has not asked lately, is no finding
 // on the code being cut.
@@ -30,7 +30,7 @@ const gateMacOSSuite = "macos-suite"
 
 // The kinds of reading the row decides on. Every other kind the reader names
 // (runner_lost, no_verdict, no_recent_run, not_on_head, asked_long_ago,
-// jobs_unread, no_macos_jobs, unknown) is a doubt, and warns.
+// running, jobs_unread, no_macos_jobs, unknown) is a doubt, and warns.
 const (
 	// MacOSPassed is a green on HEAD or an ancestor of it.
 	MacOSPassed = "passed"

@@ -88,16 +88,30 @@ a fork shares its upstream's root commit and not its runs and one workflow's ans
 says nothing of another's. Each run named keeps the event that started it and the
 commit it ran on. The macOS reading is kept beside that answer in a file of its
 own, which a release that predates it never writes, so the installed release's
-prompt hook rewriting the answer cannot erase it. Of the newest run's jobs it keeps
-only counts: how many ran on a macOS runner (a label beginning `macos`, in any
-case), and how many of those passed, failed on their runner (`failure` or
-`timed_out`), were cancelled on their runner, or ended without a runner ever taking
-them (GitHub could not give one, or the run was cancelled first). A refresh that
-read the same run as it last ended but not its jobs carries the counts kept for it
-forward. It keeps too the latest run whose macOS jobs refused and the latest that
-passed after it, so a red is not forgotten when a later run reaches no macOS
-verdict. `launch` reads it as the macOS suite's latest verdict (`04-launch.md`,
-§ 1). Every checkout of the repository reads it. A failed attempt
+prompt hook rewriting the answer cannot erase it. The runs are asked for whatever
+their status, since a run whose failed jobs are re-run is in progress again under
+the time it was first created and a list of completed runs leaves it out until the
+re-run ends; the verdict is read from the runs that completed, and a run newer than
+all of them that is still going is kept beside it, so the reading waits for it.
+The jobs are asked of the newest run that completed and then of each older one
+under two days old while none has reached a macOS verdict, at most four, on the
+jobs question's own five seconds, so a red behind a later run whose shard lost its
+runner is read even by a machine that never asked while it was the newest. Of the
+jobs it keeps only counts: how many ran on a macOS runner (a label beginning
+`macos`, in any case), and how many of those passed, failed on their runner
+(`failure` or `timed_out`), were cancelled on their runner, or ended without a
+runner ever taking them (GitHub could not give one, or the run was cancelled
+first); a job skipped or neutral reached no verdict and is none of these. A
+refresh that read the same run as it last ended but not its jobs carries the
+counts kept for it forward. It keeps too the latest run whose macOS jobs refused
+and every run after it whose macOS jobs all passed (the oldest sixteen), so a red
+is not forgotten when a later run reaches no macOS verdict, and a green off
+`HEAD`'s line cannot bring back a red a green on it answered. A refresh carries
+these forward from the reading it finds however it is dated, since one that ended
+while this one was asking is dated after the clock `abcd status` read before it
+asked; whether a reading is dated ahead is the cut's question. `launch` reads it
+as the macOS suite's latest verdict (`04-launch.md`, § 1). Every checkout of the
+repository reads it. A failed attempt
 keeps its time and a fixed class of reason beside it, never the forge's words, because
 the background refresh's stderr goes nowhere and this is how a prompt learns of it.
 

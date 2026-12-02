@@ -55,20 +55,28 @@ runs on its default branch, by its file name, as `status.scheduled_workflow` in 
 (`{"status": {"scheduled_workflow": "nightly.yml"}}`), at most 64 characters: a key
 on any other branch, or in a working tree, changes nothing. With that key set, a
 fetch that succeeded asks GitHub, through `gh api`, for that workflow's latest 30
-completed runs on `origin`'s default branch that a schedule started or a person
-dispatched (`workflow_dispatch`: on the default branch it is the same full run, and
-a release cut dispatches one because a schedule can start hours late), each with
-the commit it ran on, newest by when each was created, within five seconds, then,
-within five more, for the jobs of the newest of them, and keeps what they say in
-the machine's store for the repository
-(`~/.abcd.noindex/scheduled-runs/<root-sha>/`, one answer per origin and workflow),
-which every checkout of it reads. Of the jobs it keeps only counts, in a file of
-their own beside the answer: how many ran on a macOS runner, and how many of those
-passed, failed on their runner, were cancelled on it, or never got a runner at
-all, which `launch --dry-run` and `launch ship` read as the macOS suite's latest
-verdict (`/abcd:launch`, the `macos-suite` row). Jobs it could not read leave the
-runs' answer kept without them, keep the counts already held for the same run, and
-are said in a line here (`scheduled_unread` in `--json`). The prompt hook starts the same ask in the
+runs on `origin`'s default branch that a schedule started or a person dispatched
+(`workflow_dispatch`: on the default branch it is the same full run, and a release
+cut dispatches one because a schedule can start hours late), completed or still
+going, each with the commit it ran on, newest by when each was created, within five
+seconds. The question names no status: a run whose failed jobs are re-run is in
+progress again under the time it was first created, and a list of completed runs
+leaves it out until the re-run ends. The verdict is read from the runs that
+completed. Then, within five more seconds, it asks for the jobs of the newest that
+completed, and of each older one under two days old while none has reached a macOS
+verdict, at most four, so a red behind a later run whose shard lost its runner is
+read as the red it is. It keeps what they say in the machine's store for the
+repository (`~/.abcd.noindex/scheduled-runs/<root-sha>/`, one answer per origin and
+workflow), which every checkout of it reads. Of the jobs it keeps only counts, in a
+file of their own beside the answer: how many ran on a macOS runner, and how many of
+those passed, failed on their runner, were cancelled on it, or never got a runner
+at all (a skipped job is none of these), with the latest run whose macOS jobs
+refused, every run after it whose macOS jobs all passed, and a run newer than every
+completed one that was still going. `launch --dry-run` and `launch ship` read that
+file as the macOS suite's latest verdict (`/abcd:launch`, the `macos-suite` row).
+Jobs it could not read leave the runs' answer kept without them, keep the counts
+already held for the same run, and are said in a line here (`scheduled_unread` in
+`--json`). The prompt hook starts the same ask in the
 background (`abcd hook scheduled-refresh`) when the answer is missing or an hour old,
 at most once in 15 minutes, so a session that never runs this command still learns
 of a red. Where the key is not set, nothing is asked, kept or shown; a value that
@@ -151,8 +159,12 @@ The payload carries:
   the line it is shown by;
 - `scheduled_doubt`, present only when silence would read like a green: `kind`
   (`ended_without_verdict`, `no_verdict`, `unknown` or `invalid_name`) and `text`;
-- `scheduled_unread`, present only when this fetch's ask could not be read: why,
-  on one line. It says nothing of how the runs ended;
+- `scheduled_unread`, present only when this fetch's ask, or part of it, could not
+  be read or kept: why, on one line. When the runs were not read it says nothing
+  of how they ended; when the runs were read and the latest run's jobs were not,
+  it names that run and its conclusion and says its macOS verdict is not known,
+  or that the counts kept for the same run stand; it also says when the macOS
+  reading could not be kept;
 - `reservations`, `live_by_holder`, `hand_backs_by_holder`, `release_holds`,
   `lapsed_releases`, `release_withdrawals`, `lost_withdrawals`, `ceiling`,
   `drain_in_work`,
@@ -247,9 +259,14 @@ Without `--json`, the verb prints, in order:
   reached none; `scheduled nightly.yml on the default branch has reached no verdict
   since it last passed 4 days ago: <url>` past the green's time; ``the state of
   scheduled nightly.yml is unknown: the last successful ask was 2 days ago, when it had
-  failed: <url>; `abcd status` asks now`` when nothing recent is known; and `the
+  failed: <url>; `abcd status` asks now`` when nothing recent is known; `the
   latest scheduled nightly.yml run was not read, so nothing is said of it: <reason>`
-  when this fetch's ask failed, beside whichever of those stands;
+  when this fetch's ask failed, beside whichever of those stands; and, when the
+  runs were read but the latest one's jobs were not, `the jobs of the latest
+  nightly.yml run, which concluded success, were not read, so its macOS verdict is
+  not known: <url>: <reason>`, or `the jobs of the latest nightly.yml run were not
+  read this time, so the macOS counts kept for it stand: <url>: <reason>` when
+  counts for the same run were already kept;
 - the reservations block `/abcd:peers` prints, release holds included
   (`release v0.16.0 being cut by h_0123456789abcdef0123456789abcdef (claimed):
   merges are held; the hold lapses at <time> unless the cut renews it`) and

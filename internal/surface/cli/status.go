@@ -43,9 +43,10 @@ var statusPushers claim.PusherLookup = func(ctx context.Context, root, branch st
 	return out, nil
 }
 
-// statusJobsBudget is the most the forge is given to list the newest run's jobs,
-// on a clock of its own that starts once the runs are read: the two questions
-// for the runs may spend the refresh's whole budget, and a jobs question that
+// statusJobsBudget is the most the forge is given to list the runs' jobs (the
+// newest run's, and the older ones claim.ReadRunJobs reads while none reached a
+// macOS verdict), on a clock of its own that starts once the runs are read: the
+// two questions for the runs may spend the refresh's whole budget, and a jobs question that
 // never got its turn would leave the macOS verdict unread. A test lowers it.
 var statusJobsBudget = 5 * time.Second
 
@@ -56,8 +57,10 @@ func statusJobsContext(ctx context.Context) (context.Context, context.CancelFunc
 }
 
 // statusScheduledRun is the forge adapter `abcd status` asks for the latest
-// completed scheduled and dispatched runs of the workflow the repository names,
-// and for the newest one's jobs, which the macOS suite's verdict is read from
+// scheduled and dispatched runs of the workflow the repository names, those
+// still going among them, and for the jobs of the newest that ended and of the
+// older ones claim.ReadRunJobs names, which the macOS suite's verdict is read
+// from
 // (`launch`'s macos-suite row). Jobs that could not be read leave the runs
 // standing, marked unread with why: the runs' verdict does not wait on them, the
 // store carries the counts it held for the same run forward, and `abcd status`
@@ -69,21 +72,24 @@ var statusScheduledRun claim.ScheduledRunLookup = func(ctx context.Context, root
 	}
 	out := make([]claim.ScheduledRun, 0, len(runs))
 	for _, r := range runs {
-		out = append(out, claim.ScheduledRun{Conclusion: r.Conclusion, URL: r.URL, CompletedAt: r.UpdatedAt, CreatedAt: r.CreatedAt, Event: r.Event, Commit: r.HeadSHA})
+		out = append(out, claim.ScheduledRun{Status: r.Status, Conclusion: r.Conclusion, URL: r.URL, CompletedAt: r.UpdatedAt, CreatedAt: r.CreatedAt,
+			Event: r.Event, Commit: r.HeadSHA})
 	}
-	if len(runs) > 0 {
-		jctx, cancel := statusJobsContext(ctx)
-		defer cancel()
-		jobs, err := github.RunJobs(jctx, root, runs[0].ID)
+	// Which runs' jobs are asked for is claim's rule (ReadRunJobs); every one
+	// shares the jobs question's one budget.
+	jctx, cancel := statusJobsContext(ctx)
+	defer cancel()
+	claim.ReadRunJobs(jctx, out, time.Now(), func(ctx context.Context, i int) ([]claim.RunJob, error) {
+		jobs, err := github.RunJobs(ctx, root, runs[i].ID)
 		if err != nil {
-			out[0].JobsErr = err
-			return out, nil
+			return nil, err
 		}
-		out[0].JobsRead = true
+		read := make([]claim.RunJob, 0, len(jobs))
 		for _, j := range jobs {
-			out[0].Jobs = append(out[0].Jobs, claim.RunJob{Conclusion: j.Conclusion, Labels: j.Labels, Runner: j.Runner})
+			read = append(read, claim.RunJob{Conclusion: j.Conclusion, Labels: j.Labels, Runner: j.Runner})
 		}
-	}
+		return read, nil
+	})
 	return out, nil
 }
 

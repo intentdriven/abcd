@@ -125,8 +125,11 @@ func validWorkflowName(s string) bool {
 // conclusion, its page, when it ended and when it was created; the event that
 // started it, schedule or workflow_dispatch (a run started by hand), and the
 // commit it ran on; and, for the newest run alone, its jobs (JobsRead false when
-// they were not read, and JobsErr then why, when they were asked for).
+// they were not read, and JobsErr then why, when they were asked for). Status is
+// "" or "completed" for a run that ended, and the forge's word for a run still
+// going (queued, in_progress, …), which has no conclusion or end yet.
 type ScheduledRun struct {
+	Status      string
 	Conclusion  string
 	URL         string
 	CompletedAt time.Time
@@ -149,11 +152,11 @@ type RunJob struct {
 }
 
 // ScheduledRunLookup is the forge adapter RefreshScheduledRun asks: the latest
-// completed runs a schedule or a person (workflow_dispatch) started of workflow on
-// branch for the checkout at root, the newest created first (never by when each
-// ended, so a run on an older commit that ends late cannot stand over a later
-// one), with the newest one's jobs when they could be read, none when the forge
-// lists none, and an error when it could not say.
+// runs a schedule or a person (workflow_dispatch) started of workflow on branch
+// for the checkout at root, completed or still going, the newest created first
+// (never by when each ended, so a run on an older commit that ends late cannot
+// stand over a later one), with the newest completed one's jobs when they could
+// be read, none when the forge lists none, and an error when it could not say.
 type ScheduledRunLookup func(ctx context.Context, root, workflow, branch string) ([]ScheduledRun, error)
 
 // ScheduledFailure is the last verdict the forge reported, when it was red, read
@@ -586,11 +589,15 @@ func RefreshScheduledRun(root string, lookup ScheduledRunLookup, o Options) stri
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), scheduledBudget)
 	defer cancel()
-	runs, err := lookup(ctx, root, workflow, branch)
+	listed, err := lookup(ctx, root, workflow, branch)
 	if err != nil {
 		failed(failedClass(err))
 		return notRead(redacted(err).text)
 	}
+	// Runs still going say nothing yet: the verdict is read from those that
+	// ended, and the newest still going, when it is newer than all of them, is
+	// kept beside the macOS reading, which waits for it.
+	runs, running := splitRunning(listed)
 	kept := keptScheduled{Workflow: workflow, Branch: branch, CheckedAt: o.now().UTC(), Listed: len(runs), Overdue: int64(overdueAfter(runs) / time.Second)}
 	for _, r := range runs {
 		if r.Event != "workflow_dispatch" {
@@ -615,7 +622,29 @@ func RefreshScheduledRun(root string, lookup ScheduledRunLookup, o Options) stri
 	if err := paths.keep(paths.answer, data); err != nil {
 		return notRead("the answer could not be kept: " + redacted(err).text)
 	}
-	return keepMacOS(paths, workflow, branch, runs, o.now())
+	return keepMacOS(paths, workflow, branch, runs, running, o.now())
+}
+
+// ended reports whether r has completed: the forge listed it completed, or its
+// status was not given, as a lookup that lists completed runs alone gives it.
+func (r *ScheduledRun) ended() bool { return r.Status == "" || r.Status == "completed" }
+
+// splitRunning is the runs that ended, in the order given (newest created
+// first), and the newest run still going when it was created after every run
+// that ended, nil otherwise.
+func splitRunning(listed []ScheduledRun) (ended []ScheduledRun, running *ScheduledRun) {
+	for i, r := range listed {
+		switch {
+		case r.ended():
+			ended = append(ended, r)
+		case running == nil:
+			running = &listed[i]
+		}
+	}
+	if running != nil && len(ended) > 0 && !running.CreatedAt.After(ended[0].CreatedAt) {
+		running = nil
+	}
+	return ended, running
 }
 
 // stampAttempt keeps that the prompt hook is starting a refresh, so no other starts inside

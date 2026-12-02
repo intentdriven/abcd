@@ -212,10 +212,15 @@ func TestStatusNamesAFailedLatestScheduledRun(t *testing.T) {
 		t.Fatalf("status:\n%s\nwant the line %q", stdout, want)
 	}
 	calls := readCalls(t, log)
-	for _, part := range []string{"repos/example-org/example-app/actions/workflows/" + scheduledWorkflowName + "/runs?", "branch=main", "event=schedule", "status=completed"} {
+	for _, part := range []string{"repos/example-org/example-app/actions/workflows/" + scheduledWorkflowName + "/runs?", "branch=main", "event=schedule"} {
 		if !strings.Contains(calls, part) {
 			t.Errorf("the forge was asked:\n%s\nwant it to carry %q", calls, part)
 		}
+	}
+	// No status filter: a run whose jobs are re-run is in progress again, and a
+	// completed-only listing would leave it out.
+	if strings.Contains(calls, "status=") {
+		t.Errorf("the forge was asked:\n%s\nwant no status filter", calls)
 	}
 
 	code, stdout, stderr = reserveRun(t, pat, "status", "--json")

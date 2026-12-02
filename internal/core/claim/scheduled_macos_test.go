@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -369,6 +370,174 @@ func TestARedStandsUntilAPassOnHeadsLine(t *testing.T) {
 	on := macRun(w, "success", onURL, 30*time.Minute, base, "workflow_dispatch", mac("success", true), mac("success", true))
 	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, on, off, lost, red), p.opts())
 	wantKind(t, "a green on HEAD after it", p.macReading(), MacOSPassed, onURL, "(HEAD)")
+
+	// A green on HEAD's line answered the red; a later green on a commit this
+	// checkout's HEAD does not hold says nothing of the cut, and must not bring
+	// the answered red back.
+	laterURL := strings.Replace(exampleRunURL, "/101", "/105", 1)
+	later := macRun(w, "success", laterURL, 10*time.Minute, other, "schedule", mac("success", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, later, on, off, lost, red), p.opts())
+	wantKind(t, "a green off HEAD's line after one on it", p.macReading(), MacOSNotOnHead, laterURL, "not HEAD or an ancestor of it")
+}
+
+// TestARedBehindALaterRunWithNoVerdictIsRead: a machine that first asks after a
+// red was followed by a run that reached no macOS verdict (a shard that lost its
+// runner) reads the red's jobs too, and refuses on it; a red read only behind a
+// green that came after it does not.
+func TestARedBehindALaterRunWithNoVerdictIsRead(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	red := macRun(w, "failure", exampleLastURL, 30*time.Hour, head, "schedule", mac("failure", true), mac("cancelled", true))
+	lost := macRun(w, "failure", exampleRunURL, 6*time.Hour, head, "schedule", mac("cancelled", false), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, lost, red), p.opts())
+	wantKind(t, "a red behind a lost runner", p.macReading(), MacOSFailed, exampleLastURL, "1 of 2 macOS jobs failed on its runner",
+		"the latest did not replace it", "never got a runner", exampleRunURL)
+
+	w2 := newWorld(t)
+	q := w2.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, q, exampleWorkflow)
+	qhead := q.git("rev-parse", "HEAD")
+	green := macRun(w2, "success", exampleNextURL, 2*time.Hour, qhead, "schedule", mac("success", true), mac("success", true))
+	RefreshScheduledRun(q.dir, answering(t, exampleWorkflow, green,
+		macRun(w2, "failure", exampleLastURL, 30*time.Hour, qhead, "schedule", mac("failure", true), mac("success", true))), q.opts())
+	wantKind(t, "a red behind a green on HEAD", q.macReading(), MacOSPassed, exampleNextURL, "(HEAD)")
+}
+
+// TestAKeptRedSurvivesAReadingDatedAhead: `abcd status` reads its clock before
+// it asks the forge, so a refresh that ended meanwhile leaves a reading dated
+// after status's clock; status carries that reading's red forward, never
+// dropping it as a reading from the future.
+func TestAKeptRedSurvivesAReadingDatedAhead(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	start := w.clock()
+	w.set(start.Add(5 * time.Second))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "failure", exampleLastURL, 3*time.Hour, head, "schedule",
+		mac("failure", true), mac("success", true))), p.opts())
+	w.set(start)
+	lost := macRun(w, "failure", exampleRunURL, time.Hour, head, "schedule", mac("cancelled", false), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, lost), p.opts())
+	w.set(start.Add(time.Minute))
+	wantKind(t, "a red kept by a refresh dated ahead", p.macReading(), MacOSFailed, exampleLastURL, "1 of 2 macOS jobs failed on its runner",
+		"never got a runner", exampleRunURL)
+}
+
+// TestASkippedMacOSJobIsNoVerdict: a skipped macOS job has no runner, as a lost
+// one has none, but GitHub failed to give it nothing: it reached no verdict, so
+// the run says so rather than naming a lost runner, and a job cancelled on its
+// runner beside it still refuses.
+func TestASkippedMacOSJobIsNoVerdict(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, macRun(w, "success", exampleRunURL, time.Hour, head, "schedule",
+		mac("skipped", false), mac("success", true))), p.opts())
+	wantKind(t, "a skipped job", p.macReading(), MacOSNoVerdict, "1 of 2 macOS jobs ended without one (skipped or neutral)", exampleRunURL)
+	if got := p.macReading(); strings.Contains(got.Text, "runner") {
+		t.Errorf("the line %q names a runner for a skipped job", got.Text)
+	}
+
+	w2 := newWorld(t)
+	q := w2.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, q, exampleWorkflow)
+	RefreshScheduledRun(q.dir, answering(t, exampleWorkflow, macRun(w2, "cancelled", exampleRunURL, time.Hour, q.git("rev-parse", "HEAD"), "schedule",
+		mac("skipped", false), mac("cancelled", true))), q.opts())
+	wantKind(t, "a cancelled job beside a skipped one", q.macReading(), MacOSCancelled, "1 of 2 macOS jobs was cancelled on its runner")
+}
+
+// TestReadRunJobsReadsBackToAVerdict: the jobs of the newest run that ended are
+// read, then each older one's under two days old until one reaches a macOS
+// verdict; a run still going is passed over, a question that fails ends the
+// reading on its run, and no more than maxJobsAsked are asked.
+func TestReadRunJobsReadsBackToAVerdict(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	run := func(status string, ago time.Duration) ScheduledRun {
+		return ScheduledRun{Status: status, Conclusion: "failure", CompletedAt: now.Add(-ago)}
+	}
+	lost := []RunJob{mac("cancelled", false), mac("success", true)}
+	red := []RunJob{mac("failure", true)}
+	errAsk := context.DeadlineExceeded
+	for name, c := range map[string]struct {
+		runs  []ScheduledRun
+		jobs  map[int][]RunJob
+		fail  int
+		asked []int
+	}{
+		"back past a lost runner to a red": {[]ScheduledRun{run("in_progress", 0), run("completed", time.Hour), run("completed", 2*time.Hour),
+			run("completed", 3*time.Hour)}, map[int][]RunJob{1: lost, 2: red, 3: red}, -1, []int{1, 2}},
+		"the newest reaches a verdict": {[]ScheduledRun{run("completed", time.Hour), run("completed", 2*time.Hour)},
+			map[int][]RunJob{0: red, 1: lost}, -1, []int{0}},
+		"no older than two days": {[]ScheduledRun{run("completed", time.Hour), run("completed", 49*time.Hour)},
+			map[int][]RunJob{0: lost, 1: red}, -1, []int{0}},
+		"a question that fails": {[]ScheduledRun{run("completed", time.Hour), run("completed", 2*time.Hour), run("completed", 3*time.Hour)},
+			map[int][]RunJob{0: lost, 2: red}, 1, []int{0, 1}},
+		"at most four": {[]ScheduledRun{run("", time.Hour), run("", 2*time.Hour), run("", 3*time.Hour), run("", 4*time.Hour), run("", 5*time.Hour)},
+			map[int][]RunJob{0: lost, 1: lost, 2: lost, 3: lost, 4: red}, -1, []int{0, 1, 2, 3}},
+	} {
+		var asked []int
+		ReadRunJobs(context.Background(), c.runs, now, func(_ context.Context, i int) ([]RunJob, error) {
+			asked = append(asked, i)
+			if i == c.fail {
+				return nil, errAsk
+			}
+			return c.jobs[i], nil
+		})
+		if !slices.Equal(asked, c.asked) {
+			t.Errorf("%s: asked the jobs of %v; want %v", name, asked, c.asked)
+		}
+		for i, r := range c.runs {
+			if want := slices.Contains(c.asked, i) && i != c.fail; r.JobsRead != want {
+				t.Errorf("%s: run %d read %v; want %v", name, i, r.JobsRead, want)
+			}
+			if (i == c.fail) != (r.JobsErr != nil) {
+				t.Errorf("%s: run %d's error is %v", name, i, r.JobsErr)
+			}
+		}
+	}
+}
+
+// going is a run created d before the world's time on commit, started by
+// event, still going under status: one queued, running, or pulled back into
+// progress by a re-run of its jobs.
+func going(w *world, url string, d time.Duration, commit, event, status string) ScheduledRun {
+	return ScheduledRun{Status: status, URL: url, CreatedAt: w.clock().Add(-d), Commit: commit, Event: event}
+}
+
+// TestANewerRunStillGoingHoldsBackAPass: a run created after the newest that
+// ended and still going, as one whose jobs are re-run is (it leaves the
+// completed runs until it ends), means the verdict waits for it, so an older
+// green on HEAD's line is a warning, not a pass; a red still refuses, and says
+// the run is going; a run still going that is older than the newest that ended
+// changes nothing.
+func TestANewerRunStillGoingHoldsBackAPass(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, p, exampleWorkflow)
+	head := p.git("rev-parse", "HEAD")
+	green := macRun(w, "success", exampleRunURL, 20*time.Hour, head, "schedule", mac("success", true), mac("success", true))
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, going(w, exampleNextURL, time.Hour, head, "schedule", "in_progress"), green), p.opts())
+	wantKind(t, "a newer run in progress", p.macReading(), MacOSRunning, exampleNextURL, "still in progress", "the verdict waits for it",
+		"passed", exampleRunURL, "abcd status")
+	if d := p.read().ScheduledDoubt; d != nil {
+		t.Errorf("status reads a run still going as %+v; want the ended runs' verdict alone", *d)
+	}
+
+	RefreshScheduledRun(p.dir, answering(t, exampleWorkflow, going(w, exampleNextURL, time.Hour, head, "workflow_dispatch", "queued"),
+		macRun(w, "failure", exampleRunURL, 3*time.Hour, head, "schedule", mac("failure", true), mac("success", true))), p.opts())
+	wantKind(t, "a red under a newer run queued", p.macReading(), MacOSFailed, exampleRunURL, "still queued", exampleNextURL)
+
+	w2 := newWorld(t)
+	q := w2.clone("9+pat@users.noreply.github.com", "")
+	nameWorkflow(t, q, exampleWorkflow)
+	qhead := q.git("rev-parse", "HEAD")
+	newer := macRun(w2, "success", exampleRunURL, time.Hour, qhead, "schedule", mac("success", true))
+	RefreshScheduledRun(q.dir, answering(t, exampleWorkflow, newer, going(w2, exampleLastURL, 30*time.Hour, qhead, "schedule", "in_progress")), q.opts())
+	wantKind(t, "an older run in progress", q.macReading(), MacOSPassed, exampleRunURL)
 }
 
 // TestAPassAskedLongAgoIsNoPass: an ask of the forge more than six hours before

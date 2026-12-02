@@ -221,8 +221,10 @@ shard past its `timeout-minutes`, or one stopped by hand, arrives cancelled), an
 such a red under two days old keeps refusing until a run that passed on `HEAD`'s
 line comes after it. It passes on a green whose commit is `HEAD` or an ancestor of
 it, read from an ask under six hours old. It warns, refusing nothing, on
-everything that is not a verdict on the code: shards that never got a runner, no
-such run in the last 48 hours, or a reading that is missing, stale or unreadable.
+everything that is not a verdict on the code: shards that never got a runner, a
+newer run still going (re-running a run's failed jobs makes one, so run
+`abcd status` again once the re-run ends), no such run in the last 48 hours, or a
+reading that is missing, stale or unreadable.
 For a failure, read the run, land the fix, dispatch again and repeat; for a shard
 stopped on its runner, dispatch again or re-run the job; for a shard that never
 got a runner, re-run that run's failed jobs (`gh run rerun <run-id> --failed`), then
@@ -560,17 +562,23 @@ Then summarise the JSON for the user:
   (`gh workflow run <workflow> --ref <branch>`, or re-run the job). Each is named
   in `would_refuse_on` as `macos-suite: …` with the run's URL, its commit and its
   age. Such a red under two days old keeps refusing until a run that passed on
-  `HEAD`'s line comes after it: through a later run with no macOS verdict, and
-  through a later ask of the forge that failed. A green passes on a commit that is
-  `HEAD` or an ancestor of it, read from an ask under six hours old, and the plain
+  `HEAD`'s line comes after it: through a later run with no macOS verdict, a later
+  green off `HEAD`'s line, and a later ask of the forge that failed. Once a green
+  after it passed on `HEAD`'s line, a later green off that line does not bring the
+  red back. A green passes on a commit that is `HEAD` or an ancestor of it, read
+  from an ask under six hours old with no newer run still going, and the plain
   preview names that run, its commit and its age on a `macOS suite:` line.
   Every other reading is a warning that refuses nothing, even under
   `strict_warnings`: red only from jobs no runner ever took (GitHub could not give
   one, or the run was cancelled first; siblings cancelled beside such a shard are
-  fail-fast's), jobs that ended with no verdict, a run that did not succeed with
-  no job on a macOS runner (one that never started, say), a green on another
-  line of history, a pass read from an ask over six hours old, no such run in the
-  last 48 hours, jobs the forge did not list (with what the run concluded), and a
+  fail-fast's), jobs that ended with no verdict (skipped or neutral), a run that
+  did not succeed with no job on a macOS runner (one that never started, say), a
+  green on another line of history, a pass read from an ask over six hours old, a
+  run newer than the latest completed one that was still queued or in progress
+  when the forge was asked (a run whose failed jobs are re-run is one: the line
+  names it and says the verdict waits for it, so re-read once it ends), no such
+  run in the last 48 hours, jobs the forge did not list (with what the run
+  concluded), and a
   reading that is missing, more than two days old, unreadable, or standing after a
   refresh that failed. Each says how long ago the forge was asked and names `abcd
   status`, which asks again, and `launch ship` prints the warning at the cut as a

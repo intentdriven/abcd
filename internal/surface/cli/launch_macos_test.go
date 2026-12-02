@@ -131,26 +131,49 @@ func TestLaunchShipRefusesOnAFailingMacOSTest(t *testing.T) {
 	}
 }
 
-// TestTheJobsQuestionHasItsOwnBudget: the newest run's jobs are asked on a clock
-// of their own once the runs are read, so questions for the runs that spend the
-// refresh's budget cannot leave the macOS verdict unread.
+// TestTheJobsQuestionHasItsOwnBudget: the runs' jobs are asked on a clock of
+// their own once the runs are read, so a refresh whose own budget ends while
+// the jobs are being listed still reads them. The stand-in forge holds the jobs
+// answer until the test, having ended the refresh's context, lets it go, so no
+// race between clocks decides the outcome.
 func TestTheJobsQuestionHasItsOwnBudget(t *testing.T) {
 	root := t.TempDir()
 	gitInitAt(t, root)
 	gitCmd(t, root, "remote", "add", "origin", "https://github.com/example-org/example-app.git")
-	standInForgeWithJobs(t, runListing("failure", time.Now().Add(-time.Hour)), macJobsListing("failure"))
-	slowJobs(t, 3)
+	log := standInForgeWithJobs(t, runListing("failure", time.Now().Add(-time.Hour)), macJobsListing("failure"))
+	release := holdJobs(t)
 	budget := statusJobsBudget
-	statusJobsBudget = 30 * time.Second
+	statusJobsBudget = 5 * time.Minute
 	t.Cleanup(func() { statusJobsBudget = budget })
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runs, err := statusScheduledRun(ctx, root, scheduledWorkflowName, "main")
-	if err != nil || len(runs) != 1 {
-		t.Fatalf("the runs = %+v, %v; want the one listed", runs, err)
+	type answer struct {
+		runs []claim.ScheduledRun
+		err  error
 	}
-	if !runs[0].JobsRead || len(runs[0].Jobs) != 2 {
-		t.Fatalf("the newest run's jobs were not read once the runs' budget was spent: %+v", runs[0])
+	done := make(chan answer, 1)
+	go func() {
+		runs, err := statusScheduledRun(ctx, root, scheduledWorkflowName, "main")
+		done <- answer{runs, err}
+	}()
+	for {
+		if calls, _ := os.ReadFile(log); strings.Contains(string(calls), "/jobs") {
+			break
+		}
+		select {
+		case got := <-done:
+			t.Fatalf("the refresh ended before it asked for the jobs: %+v, %v", got.runs, got.err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	release()
+	got := <-done
+	if got.err != nil || len(got.runs) != 1 {
+		t.Fatalf("the runs = %+v, %v; want the one listed", got.runs, got.err)
+	}
+	if !got.runs[0].JobsRead || len(got.runs[0].Jobs) != 2 {
+		t.Fatalf("the newest run's jobs were not read once the refresh's own context ended: %+v", got.runs[0])
 	}
 }
 
@@ -184,20 +207,56 @@ func TestStatusSaysTheJobsWereNotRead(t *testing.T) {
 	}
 }
 
-// slowJobs has the stand-in forge on PATH take seconds to list a run's jobs.
-func slowJobs(t *testing.T, seconds int) {
+// TestTheJobsAreAskedOfTheNewestRunThatEnded: a newer run still going (here
+// one whose jobs are re-run, back in progress under its old creation time) is
+// listed with its status, and the jobs asked for are those of the newest run
+// that ended, whose verdict they hold.
+func TestTheJobsAreAskedOfTheNewestRunThatEnded(t *testing.T) {
+	root := t.TempDir()
+	gitInitAt(t, root)
+	gitCmd(t, root, "remote", "add", "origin", "https://github.com/example-org/example-app.git")
+	now := time.Now().UTC()
+	going := strings.Replace(scheduledRunURL, "/101", "/102", 1)
+	listing := `{"total_count":2,"workflow_runs":[` +
+		`{"id":102,"head_branch":"main","event":"schedule","status":"in_progress","conclusion":null,"html_url":"` + going +
+		`","updated_at":"` + now.Add(-10*time.Minute).Format(time.RFC3339) + `","created_at":"` + now.Add(-20*time.Hour).Format(time.RFC3339) + `"},` +
+		`{"id":101,"head_branch":"main","event":"schedule","status":"completed","conclusion":"success","html_url":"` + scheduledRunURL +
+		`","updated_at":"` + now.Add(-40*time.Hour).Format(time.RFC3339) + `","created_at":"` + now.Add(-44*time.Hour).Format(time.RFC3339) + `"}]}`
+	log := standInForgeWithJobs(t, listing, macJobsListing("success"))
+	runs, err := statusScheduledRun(context.Background(), root, scheduledWorkflowName, "main")
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("the runs = %+v, %v; want both listed", runs, err)
+	}
+	if runs[0].URL != going || runs[0].Status != "in_progress" || runs[0].JobsRead || runs[1].URL != scheduledRunURL || !runs[1].JobsRead {
+		t.Fatalf("the runs = %+v; want the run going first, unread, and the ended run's jobs read", runs)
+	}
+	calls := readCalls(t, log)
+	if !strings.Contains(calls, "actions/runs/101/jobs") || strings.Contains(calls, "actions/runs/102/jobs") {
+		t.Fatalf("the forge was asked:\n%s\nwant the jobs of run 101 alone", calls)
+	}
+}
+
+// holdJobs has the stand-in forge on PATH hold a run's jobs answer until the
+// returned func is called.
+func holdJobs(t *testing.T) (release func()) {
 	t.Helper()
 	dir := strings.SplitN(os.Getenv("PATH"), string(os.PathListSeparator), 2)[0]
 	script, err := os.ReadFile(filepath.Join(dir, "gh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	slowed := strings.Replace(string(script), "*/jobs*) cat", "*/jobs*) sleep "+strconv.Itoa(seconds)+"; cat", 1)
-	if slowed == string(script) {
-		t.Fatalf("the stand-in forge has no jobs answer to slow:\n%s", script)
+	gate := filepath.Join(dir, "release")
+	held := strings.Replace(string(script), "*/jobs*) cat", "*/jobs*) while [ ! -e "+shellquote.Single(gate)+" ]; do sleep 0.02; done; cat", 1)
+	if held == string(script) {
+		t.Fatalf("the stand-in forge has no jobs answer to hold:\n%s", script)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(slowed), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(held), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	return func() {
+		if err := os.WriteFile(gate, nil, 0o600); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

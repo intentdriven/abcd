@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/github"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -18,8 +19,9 @@ import (
 // release pull request had merged: on v0.17.0 the nightly was red for three days
 // before the cut, and the failed release run sat unseen for 14.8 hours. The
 // scheduled refresh (scheduled.go) already asks the forge for the watched
-// workflow's latest scheduled and dispatched runs, and for the newest one's jobs,
-// and keeps their macOS reading in a file of its own beside the runs' answer,
+// workflow's latest scheduled and dispatched runs, and for the jobs of the newest
+// that completed and of older ones while none reached a macOS verdict
+// (ReadRunJobs), and keeps their macOS reading in a file of its own beside the runs' answer,
 // which a release that predates it rewrites without touching this one. This
 // reads what it kept, from disk and local git alone, so `launch` reaches no
 // network (adr-38): `abcd status` does, and every line names it.
@@ -31,8 +33,9 @@ import (
 // runner ever took (GitHub could not give one, or the run was cancelled first,
 // and the siblings fail-fast cancelled after it), jobs that ended with no
 // verdict, a green on another line of history, a pass read from an ask over six
-// hours old, a run older than two days and a reading nobody can vouch for each
-// say only that the verdict is not known.
+// hours old, a newer run still going (one whose jobs are re-run among them,
+// which leaves the completed runs until it ends), a run older than two days and
+// a reading nobody can vouch for each say only that the verdict is not known.
 
 // The kinds of MacOSSuite.
 const (
@@ -63,6 +66,10 @@ const (
 	// hours before the cut: a run since, last night's among them, may have
 	// failed.
 	MacOSAskedLongAgo = "asked_long_ago"
+	// MacOSRunning is a reading under a newer run still going, as one whose
+	// jobs are being re-run is: the verdict waits for it, so the older run's
+	// green is no pass.
+	MacOSRunning = "running"
 	// MacOSJobsUnread is a latest run whose jobs the forge did not list.
 	MacOSJobsUnread = "jobs_unread"
 	// MacOSNoMacOSJobs is a latest run that did not succeed and holds no job on
@@ -133,7 +140,9 @@ func onMacOS(labels []string) bool {
 	return false
 }
 
-// macOSJobs counts a run's macOS jobs. A job no runner took is lost whatever it
+// macOSJobs counts a run's macOS jobs. A job skipped or neutral reached no
+// verdict and is counted under none: a skipped job never has a runner, and is no
+// runner GitHub failed to give. Any other job no runner took is lost whatever it
 // concluded, since it ran nothing; one a runner took that concluded failure or
 // timed_out failed on it, and one that concluded cancelled was stopped on it.
 func macOSJobs(jobs []RunJob) *keptMacOS {
@@ -146,6 +155,7 @@ func macOSJobs(jobs []RunJob) *keptMacOS {
 		switch {
 		case greenConclusion(j.Conclusion):
 			m.Passed++
+		case j.Conclusion == "skipped" || j.Conclusion == "neutral":
 		case !j.Runner:
 			m.Lost++
 		case j.Conclusion == "failure" || j.Conclusion == "timed_out":
@@ -192,40 +202,172 @@ func (r *keptMacOSRun) sameEnd(o *keptMacOSRun) bool {
 // keptMacOSReading is the macOS reading as the store keeps it, in a file of its
 // own beside the runs' answer (scheduledPathSet.macos), which a release that
 // predates it never writes, so rewriting the answer cannot erase it: the
-// workflow and branch it is of, when the forge was asked, the newest run as then
-// read, the latest run whose macOS jobs refused (Red), and the latest whose macOS
-// jobs all passed after it (Green).
+// workflow and branch it is of, when the forge was asked, the newest run that
+// ended as then read, the latest run whose macOS jobs refused (Red), every run
+// after it whose macOS jobs all passed (Greens, the oldest maxKeptGreens of
+// them), and a run created after the newest that ended and still going when the
+// forge was asked (Running). Every green is kept, not the latest alone, since the
+// red falls when any of them is on HEAD's line, and a later green off it (a
+// commit the cut's checkout does not hold yet) must not bring the red back.
 type keptMacOSReading struct {
-	Workflow  string        `json:"workflow"`
-	Branch    string        `json:"branch"`
-	CheckedAt time.Time     `json:"checked_at"`
-	Newest    *keptMacOSRun `json:"newest,omitempty"`
-	Red       *keptMacOSRun `json:"red,omitempty"`
-	Green     *keptMacOSRun `json:"green,omitempty"`
+	Workflow  string          `json:"workflow"`
+	Branch    string          `json:"branch"`
+	CheckedAt time.Time       `json:"checked_at"`
+	Newest    *keptMacOSRun   `json:"newest,omitempty"`
+	Red       *keptMacOSRun   `json:"red,omitempty"`
+	Greens    []*keptMacOSRun `json:"greens,omitempty"`
+	Running   *keptRunning    `json:"running,omitempty"`
+}
+
+// maxKeptGreens bounds the greens kept after a red: two days of nightly runs
+// and dispatches come nowhere near it. Past it the oldest are kept, as the ones
+// HEAD's line is likeliest to hold.
+const maxKeptGreens = 16
+
+// place puts n, a run whose jobs were read, against the kept red and greens: a
+// red as late as the kept one or later replaces it, and the greens not after it
+// go; a green after the kept red joins them. With no red, no green is kept: a
+// green is kept only to answer one.
+func (mr *keptMacOSReading) place(n *keptMacOSRun) {
+	switch {
+	case n.MacOS == nil:
+	case n.MacOS.refuses():
+		if mr.Red == nil || !mr.Red.later(n) {
+			mr.Red = n
+		}
+		mr.Greens = slices.DeleteFunc(mr.Greens, func(g *keptMacOSRun) bool { return !g.later(mr.Red) })
+	case n.MacOS.passed():
+		if mr.Red == nil || !n.later(mr.Red) || len(mr.Greens) >= maxKeptGreens ||
+			slices.ContainsFunc(mr.Greens, func(g *keptMacOSRun) bool { return g.sameEnd(n) }) {
+			return
+		}
+		mr.Greens = append(mr.Greens, n)
+	}
+}
+
+// runningStatuses are the forge's words for a run not yet completed.
+var runningStatuses = []string{"requested", "queued", "pending", "waiting", "in_progress"}
+
+// keptRunning is a run still going as the macOS reading keeps it: its page, the
+// event that started it, the commit it runs on, when it was created and the
+// status the forge listed it under.
+type keptRunning struct {
+	URL       string    `json:"url"`
+	Event     string    `json:"event,omitempty"`
+	Commit    string    `json:"commit,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	Status    string    `json:"status"`
+}
+
+// vetted reports whether a kept run still going can be shown.
+func (r *keptRunning) vetted() bool {
+	return github.ValidRunURL(r.URL) && !r.CreatedAt.IsZero() && slices.Contains(runningStatuses, r.Status) &&
+		(r.Event == "" || slices.Contains(countedEvents, r.Event)) && (r.Commit == "" || gitutil.IsFullSHA(r.Commit))
+}
+
+// keptRunningOf is r as the reading keeps it, or nil when it is not a run still
+// going it can vouch for.
+func keptRunningOf(r *ScheduledRun) *keptRunning {
+	if r == nil {
+		return nil
+	}
+	k := &keptRunning{URL: r.URL, CreatedAt: r.CreatedAt.UTC(), Status: r.Status}
+	if slices.Contains(countedEvents, r.Event) {
+		k.Event = r.Event
+	}
+	if gitutil.IsFullSHA(r.Commit) {
+		k.Commit = r.Commit
+	}
+	if !k.vetted() {
+		return nil
+	}
+	return k
 }
 
 // readMacOSReading is the kept macOS reading for workflow and how old its asking
-// is; nil when there is none, or it is about another workflow, is dated ahead of
-// now or holds anything that does not read back.
+// is, as a cut reads it; nil when there is none, it is dated ahead of now, or
+// loadMacOSReading refuses it.
 func readMacOSReading(paths scheduledPathSet, workflow string, now time.Time) (*keptMacOSReading, time.Duration) {
-	data := paths.read(paths.macos)
-	var mr keptMacOSReading
-	if data == nil || json.Unmarshal(data, &mr) != nil || mr.Workflow != workflow || mr.CheckedAt.IsZero() || !defaultBranchRe.MatchString(mr.Branch) {
+	mr := loadMacOSReading(paths, workflow)
+	if mr == nil {
 		return nil, 0
 	}
 	age := now.Sub(mr.CheckedAt)
 	if age < 0 {
 		return nil, 0
 	}
-	for _, r := range []*keptMacOSRun{mr.Newest, mr.Red, mr.Green} {
+	return mr, age
+}
+
+// loadMacOSReading is the kept macOS reading for workflow, whenever it was
+// asked; nil when there is none, or it is about another workflow or holds
+// anything that does not read back. A refresh carries its red, greens and counts
+// forward from this even when it is dated after the refresh's own clock: one
+// that ended while this refresh was asking, `abcd status` freezing its clock
+// before the forge answers, holds what this one must not drop. How old it is,
+// and whether it is dated ahead, is the reader's question at the cut.
+func loadMacOSReading(paths scheduledPathSet, workflow string) *keptMacOSReading {
+	data := paths.read(paths.macos)
+	var mr keptMacOSReading
+	if data == nil || json.Unmarshal(data, &mr) != nil || mr.Workflow != workflow || mr.CheckedAt.IsZero() || !defaultBranchRe.MatchString(mr.Branch) ||
+		len(mr.Greens) > maxKeptGreens {
+		return nil
+	}
+	for _, r := range append([]*keptMacOSRun{mr.Newest, mr.Red}, mr.Greens...) {
 		if r != nil && !r.vetted() {
-			return nil, 0
+			return nil
 		}
 	}
-	if (mr.Red != nil && (mr.Red.MacOS == nil || !mr.Red.MacOS.refuses())) || (mr.Green != nil && (mr.Green.MacOS == nil || !mr.Green.MacOS.passed())) {
-		return nil, 0
+	if mr.Running != nil && !mr.Running.vetted() {
+		return nil
 	}
-	return &mr, age
+	if mr.Red != nil && (mr.Red.MacOS == nil || !mr.Red.MacOS.refuses()) {
+		return nil
+	}
+	for _, g := range mr.Greens {
+		if g == nil || g.MacOS == nil || !g.MacOS.passed() {
+			return nil
+		}
+	}
+	return &mr
+}
+
+// maxJobsAsked bounds how many runs' jobs one refresh asks for. The jobs
+// question's own budget bounds them first, at about a second each.
+const maxJobsAsked = 4
+
+// ReadRunJobs reads the jobs of runs (newest created first, as the lookup lists
+// them) through jobs, for RefreshScheduledRun's lookup to hand back: the newest
+// run that ended, then each older one that ended under two days ago, until one
+// reaches a macOS verdict (its macOS jobs all passed, or one failed or was
+// cancelled on its runner), succeeded with no macOS job, or maxJobsAsked were
+// asked. So a red behind a later run that reached no macOS verdict (a shard
+// that lost its runner, jobs skipped) is read as the red it is, by a machine
+// that never asked while the red was the newest. A run still going is passed
+// over: its jobs hold no verdict yet, and the reading waits for it
+// (keptMacOSReading.Running). A question that fails marks its run's JobsErr
+// and ends the reading; ctx bounds every question.
+func ReadRunJobs(ctx context.Context, runs []ScheduledRun, now time.Time, jobs func(ctx context.Context, i int) ([]RunJob, error)) {
+	asked := 0
+	for i := range runs {
+		r := &runs[i]
+		if !r.ended() {
+			continue
+		}
+		if asked == maxJobsAsked || (asked > 0 && now.Sub(r.CompletedAt) > macOSRecent) {
+			return
+		}
+		asked++
+		got, err := jobs(ctx, i)
+		if err != nil {
+			r.JobsErr = err
+			return
+		}
+		r.Jobs, r.JobsRead = got, true
+		if m := macOSJobs(got); m.passed() || m.refuses() || (m.Jobs == 0 && greenConclusion(r.Conclusion)) {
+			return
+		}
+	}
 }
 
 // unreadJobsWords says why a run's jobs were not read, from its class.
@@ -239,22 +381,27 @@ func unreadJobsWords(class string) string {
 	return "the forge's list of them could not be read whole"
 }
 
-// keepMacOS keeps the macOS reading of runs, read at now, beside the runs'
-// answer. Counts the forge did not list this time are carried forward from the
-// newest run last kept when it is the same run as it last ended: a refresh that
-// could not list the jobs says nothing new of them, so it must not wipe a red
-// they showed. It answers "" when the newest run's jobs were read and kept, or
-// were not asked for, and otherwise the line `abcd status` says.
-func keepMacOS(paths scheduledPathSet, workflow, branch string, runs []ScheduledRun, now time.Time) string {
-	prev, _ := readMacOSReading(paths, workflow, now)
+// keepMacOS keeps the macOS reading of runs, the runs that ended, read at now,
+// beside the runs' answer, with running, a newer run still going, when there
+// is one. Every run whose jobs were read (ReadRunJobs: the newest, and older
+// ones while none reached a macOS verdict) is placed against the kept red and
+// greens, oldest first. Counts the forge did not list this time are carried
+// forward from the newest run last kept when it is the same run as it last
+// ended: a refresh that could not list the jobs says nothing new of them, so it
+// must not wipe a red they showed. It answers "" when the newest run's jobs were
+// read and kept, or were not asked for, and otherwise the line `abcd status`
+// says.
+func keepMacOS(paths scheduledPathSet, workflow, branch string, runs []ScheduledRun, running *ScheduledRun, now time.Time) string {
+	prev := loadMacOSReading(paths, workflow)
 	if prev != nil && prev.Branch != branch {
 		prev = nil
 	}
-	mr := keptMacOSReading{Workflow: workflow, Branch: branch, CheckedAt: now.UTC()}
+	mr := keptMacOSReading{Workflow: workflow, Branch: branch, CheckedAt: now.UTC(), Running: keptRunningOf(running)}
 	if prev != nil {
-		mr.Red, mr.Green = prev.Red, prev.Green
+		mr.Red, mr.Greens = prev.Red, prev.Greens
 	}
 	line := ""
+	var read []*keptMacOSRun
 	if len(runs) > 0 {
 		r := runs[0]
 		n := &keptMacOSRun{keptRun: *keptRunOf(r), CreatedAt: r.CreatedAt.UTC()}
@@ -279,28 +426,23 @@ func keepMacOS(paths scheduledPathSet, workflow, branch string, runs []Scheduled
 				workflow, n.Conclusion, n.URL, why)
 		}
 		mr.Newest = n
-		switch {
-		case n.MacOS == nil:
-		case n.MacOS.refuses():
-			if mr.Red == nil || !mr.Red.later(n) {
-				mr.Red = n
-			}
-			if mr.Green != nil && !mr.Green.later(mr.Red) {
-				mr.Green = nil
-			}
-		case n.MacOS.passed():
-			if mr.Green == nil || !mr.Green.later(n) {
-				mr.Green = n
+		read = append(read, n)
+		for _, r := range runs[1:] {
+			if r.JobsRead {
+				read = append(read, &keptMacOSRun{keptRun: *keptRunOf(r), CreatedAt: r.CreatedAt.UTC(), MacOS: macOSJobs(r.Jobs)})
 			}
 		}
 	}
-	// A red past two days says nothing of the code being cut, and a green kept
-	// only to answer it goes with it.
+	for i := len(read) - 1; i >= 0; i-- {
+		mr.place(read[i])
+	}
+	// A red past two days says nothing of the code being cut, and the greens kept
+	// only to answer it go with it.
 	if mr.Red != nil && now.Sub(mr.Red.CompletedAt) > macOSRecent {
 		mr.Red = nil
 	}
 	if mr.Red == nil {
-		mr.Green = nil
+		mr.Greens = nil
 	}
 	data, err := json.Marshal(mr)
 	if err == nil {
@@ -366,9 +508,10 @@ func ReadMacOSSuite(ctx context.Context, root string, now time.Time, o Options) 
 }
 
 // judgeMacOS is the verdict the kept reading gives, asked age ago, at now: the
-// newest run's, unless a red under two days old came before it and no run that
-// passed on HEAD's line came after that red, when the red stands; and a pass
-// read from an ask over six hours old is none for the cut.
+// newest run's, unless a red under two days old came before it and none of the
+// greens kept after that red passed on HEAD's line, when the red stands; a pass
+// read from an ask over six hours old is none for the cut; and a newer run still
+// going makes any verdict but a red wait for it.
 func judgeMacOS(ctx context.Context, root string, now time.Time, mr keptMacOSReading, age time.Duration) MacOSSuite {
 	asked := "; read from the forge " + ranAgo(age) + ", and `abcd status` reads it again"
 	if age > scheduledStale {
@@ -378,8 +521,10 @@ func judgeMacOS(ctx context.Context, root string, now time.Time, mr keptMacOSRea
 	}
 	m := judgeRun(ctx, root, now, mr.Workflow, mr.Branch, "the latest", mr.Newest)
 	if red := mr.Red; red != nil && !macOSRefuses(m.Kind) && now.Sub(red.CompletedAt) <= macOSRecent {
-		g := mr.Green
-		if g == nil || !g.later(red) || judgeRun(ctx, root, now, mr.Workflow, mr.Branch, "a", g).Kind != MacOSPassed {
+		answered := slices.ContainsFunc(mr.Greens, func(g *keptMacOSRun) bool {
+			return g.later(red) && judgeRun(ctx, root, now, mr.Workflow, mr.Branch, "a", g).Kind == MacOSPassed
+		})
+		if !answered {
 			r := judgeRun(ctx, root, now, mr.Workflow, mr.Branch, "a", red)
 			r.Text += "; no run has passed on HEAD's line since, and the latest did not replace it: " + m.Text
 			m = r
@@ -388,6 +533,15 @@ func judgeMacOS(ctx context.Context, root string, now time.Time, mr keptMacOSRea
 	if m.Kind == MacOSPassed && age > macOSAskFresh {
 		m.Kind = MacOSAskedLongAgo
 		m.Text += "; but that is no pass for this cut, since the forge was asked over six hours ago and a run since may have failed"
+	}
+	if r := mr.Running; r != nil && m.Kind != MacOSOff {
+		going := fmt.Sprintf("a newer %s %s run on the default branch, created %s, was still %s when the forge was asked, so the verdict waits for it: %s",
+			runWord(r.Event), mr.Workflow, ranAgo(now.Sub(r.CreatedAt)), strings.ReplaceAll(r.Status, "_", " "), r.URL)
+		if macOSRefuses(m.Kind) {
+			m.Text += "; " + going
+		} else {
+			m.Kind, m.Text = MacOSRunning, going+"; until it ends, "+m.Text
+		}
 	}
 	m.CheckedAt = mr.CheckedAt
 	m.Text = termsafe.Sanitize(m.Text + asked)
@@ -465,7 +619,9 @@ func greenOnHead(ctx context.Context, root string, m MacOSSuite, say func(string
 	if head, err := storedGitCtx(ctx, root, 4096, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil && strings.TrimSpace(head) == m.Commit {
 		return say(MacOSPassed, "the macOS suite passed in %s, on %s (HEAD), %s: %s", run, short, ended, m.URL)
 	}
-	ancestor, err := gitutil.IsAncestorAsStored(root, m.Commit, "HEAD")
+	// Under ctx, so the cut's budget bounds this git call too; exit 1 is "no".
+	_, notAncestor, err := gitutil.RunCappedExitOneAsStoredContext(ctx, root, 4096, "merge-base", "--is-ancestor", m.Commit, "HEAD")
+	ancestor := !notAncestor
 	switch {
 	case err != nil:
 		return say(MacOSNotOnHead, "the macOS suite passed in %s, on %s, %s, which this checkout does not hold, so it cannot be placed on HEAD's line "+

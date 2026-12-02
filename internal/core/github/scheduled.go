@@ -24,12 +24,14 @@ const scheduledRunsPage = 30
 // event at a time, so each is asked for on its own.
 var scheduledEvents = []string{"schedule", "workflow_dispatch"}
 
-// ScheduledRun is one completed run of a workflow, as the forge reports it:
-// its conclusion, its page and when it last changed, which for a completed
-// run is when it ended; when it was created, which orders runs; its number,
-// which its jobs are asked by; the event that started it; and the commit it
-// ran on, "" when the forge named none.
+// ScheduledRun is one run of a workflow, as the forge reports it: its status,
+// "completed" or one of runPendingStatuses for a run still going; its
+// conclusion ("" until it completes); its page and when it last changed, which
+// for a completed run is when it ended; when it was created, which orders runs;
+// its number, which its jobs are asked by; the event that started it; and the
+// commit it ran on, "" when the forge named none.
 type ScheduledRun struct {
+	Status     string
 	Conclusion string
 	URL        string
 	UpdatedAt  time.Time
@@ -38,6 +40,11 @@ type ScheduledRun struct {
 	Event      string
 	HeadSHA    string
 }
+
+// runPendingStatuses are the statuses of a run not yet completed. A run whose
+// jobs are re-run is one of these again, keeping its created_at, until the
+// re-run ends.
+var runPendingStatuses = []string{"requested", "queued", "pending", "waiting", "in_progress"}
 
 // runConclusionRe is the shape of a conclusion: the forge's own closed words,
 // never prose, since the value reaches a person's and an agent's reading.
@@ -57,15 +64,20 @@ var runURLRe = regexp.MustCompile(`^https://` + regexp.QuoteMeta(Host) + `/[A-Za
 // check an answer is held to when it arrives, and again when a kept copy is read.
 func ValidRunURL(s string) bool { return runURLRe.MatchString(s) }
 
-// ScheduledRuns asks the forge for the latest completed runs a schedule or a
-// person (workflow_dispatch) started of the workflow whose file is named
-// workflow, on branch, in the repository origin names at cwd (GET
+// ScheduledRuns asks the forge for the latest runs a schedule or a person
+// (workflow_dispatch) started of the workflow whose file is named workflow, on
+// branch, in the repository origin names at cwd (GET
 // /repos/{owner}/{repo}/actions/workflows/{file}/runs, once per event, in
-// turn), the newest created first, at most scheduledRunsPage of them; a run both
-// answers list is read once. It answers none and no error when the forge lists
-// none. An answer holding anything that is not such a run, or does not read as
-// one, is an error: only runs it can vouch for replace what a caller knew. The
-// read of origin's URL and gh are both ended when ctx does.
+// turn), completed or still going, the newest created first, at most
+// scheduledRunsPage of them; a run both answers list is read once. The
+// question names no status: the forge's status filter does not agree with the
+// status it lists a run under (a run listed in_progress was found only under
+// status=queued), and a run whose jobs are re-run leaves a completed-only
+// listing until the re-run ends, so the latest completed run there can be an
+// older one. It answers none and no error when the forge lists none. An answer
+// holding anything that is not such a run, or does not read as one, is an
+// error: only runs it can vouch for replace what a caller knew. The read of
+// origin's URL and gh are both ended when ctx does.
 func ScheduledRuns(ctx context.Context, cwd, workflow, branch string) ([]ScheduledRun, error) {
 	if !PlainName(workflow) {
 		return nil, fmt.Errorf("the workflow name is not a plain file name, so it will not be used to build an API path")
@@ -109,10 +121,10 @@ func ScheduledRuns(ctx context.Context, cwd, workflow, branch string) ([]Schedul
 	return runs, nil
 }
 
-// runsOf is one event's question: the latest completed runs event started of
-// workflow on branch.
+// runsOf is one event's question: the latest runs event started of workflow on
+// branch, completed or not.
 func runsOf(ctx context.Context, cwd, owner, name, workflow, branch, event string) ([]ScheduledRun, error) {
-	q := url.Values{"branch": {branch}, "event": {event}, "status": {"completed"}, "per_page": {strconv.Itoa(scheduledRunsPage)}, "exclude_pull_requests": {"true"}}
+	q := url.Values{"branch": {branch}, "event": {event}, "per_page": {strconv.Itoa(scheduledRunsPage)}, "exclude_pull_requests": {"true"}}
 	out, err := apiContext(ctx, cwd, nil, "repos/"+owner+"/"+name+"/actions/workflows/"+workflow+"/runs?"+q.Encode())
 	if err != nil {
 		return nil, err
@@ -138,8 +150,8 @@ func runsOf(ctx context.Context, cwd, owner, name, workflow, branch, event strin
 	}
 	runs := make([]ScheduledRun, 0, len(*page.Runs))
 	for _, r := range *page.Runs {
-		if !slices.Contains(scheduledEvents, r.Event) || r.HeadBranch != branch || r.Status != "completed" {
-			return nil, fmt.Errorf("the forge listed a run that is not a completed scheduled or dispatched run on %s", branch)
+		if !slices.Contains(scheduledEvents, r.Event) || r.HeadBranch != branch || (r.Status != "completed" && !slices.Contains(runPendingStatuses, r.Status)) {
+			return nil, fmt.Errorf("the forge listed a run that is not a scheduled or dispatched run on %s, completed or still going", branch)
 		}
 		if r.ID <= 0 {
 			return nil, fmt.Errorf("the forge listed a run with no number")
@@ -147,8 +159,11 @@ func runsOf(ctx context.Context, cwd, owner, name, workflow, branch, event strin
 		if r.HeadSHA != "" && !headSHARe.MatchString(r.HeadSHA) {
 			return nil, fmt.Errorf("the forge listed a run whose commit is not in the shape of an object name")
 		}
-		if !runConclusionRe.MatchString(r.Conclusion) {
-			return nil, fmt.Errorf("the forge listed a run with no conclusion in the shape a conclusion has")
+		if r.Status == "completed" && !runConclusionRe.MatchString(r.Conclusion) {
+			return nil, fmt.Errorf("the forge listed a completed run with no conclusion in the shape a conclusion has")
+		}
+		if r.Status != "completed" && r.Conclusion != "" {
+			return nil, fmt.Errorf("the forge listed a run still going with a conclusion")
 		}
 		if !ValidRunURL(r.URL) {
 			return nil, fmt.Errorf("the forge listed a run with no URL in the shape a run's page has")
@@ -161,7 +176,7 @@ func runsOf(ctx context.Context, cwd, owner, name, workflow, branch, event strin
 		if err != nil {
 			return nil, fmt.Errorf("the forge listed a run with no time it was created")
 		}
-		runs = append(runs, ScheduledRun{Conclusion: r.Conclusion, URL: r.URL, UpdatedAt: at.UTC(), CreatedAt: created.UTC(), ID: r.ID, Event: r.Event, HeadSHA: r.HeadSHA})
+		runs = append(runs, ScheduledRun{Status: r.Status, Conclusion: r.Conclusion, URL: r.URL, UpdatedAt: at.UTC(), CreatedAt: created.UTC(), ID: r.ID, Event: r.Event, HeadSHA: r.HeadSHA})
 	}
 	return runs, nil
 }

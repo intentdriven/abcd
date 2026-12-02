@@ -42,7 +42,9 @@ func TestTheMacOSRowPassesRefusesOrWarns(t *testing.T) {
 		"runner lost":    {&MacOSSuitePreflight{Kind: "runner_lost", Text: "1 of 4 macOS jobs never got a runner"}, "ran", TierWarn, false, true},
 		"no macOS job":   {&MacOSSuitePreflight{Kind: "no_macos_jobs", Text: "concluded cancelled with no job on a macOS runner"}, "ran", TierWarn, false, true},
 		"asked long ago": {&MacOSSuitePreflight{Kind: "asked_long_ago", Text: "passed; but the forge was asked over six hours ago"}, "ran", TierWarn, false, true},
-		"unknown":        {&MacOSSuitePreflight{Kind: "unknown", Text: "the state of scheduled ci.yml is unknown"}, "ran", TierWarn, false, true},
+		"a newer run going": {&MacOSSuitePreflight{Kind: "running", Text: "a newer scheduled ci.yml run is still in progress, so the verdict waits for it"},
+			"ran", TierWarn, false, true},
+		"unknown": {&MacOSSuitePreflight{Kind: "unknown", Text: "the state of scheduled ci.yml is unknown"}, "ran", TierWarn, false, true},
 	} {
 		res := runGateSuite(suiteRequest{RepoRoot: t.TempDir(), Dirty: DirtySkip, MergeHold: MergeHoldSkip,
 			MacOS: c.pre, Policy: GatePolicy{StrictWarnings: true}})

@@ -29,7 +29,7 @@ const exampleRunURL = "https://github.com/example-org/example-app/actions/runs/4
 
 // TestScheduledRunsAsksForTheCompletedScheduledRunsOnTheBranch: the question
 // names the repository origin names, the workflow by its own file and the
-// branch, and asks only for completed runs a schedule started; the answer
+// branch, and asks for runs a schedule started, naming no status; the answer
 // carries each one's conclusion, URL and when it last changed.
 func TestScheduledRunsAsksForTheCompletedScheduledRunsOnTheBranch(t *testing.T) {
 	logPath := fakeActivity(t, scheduledAnswer("failure", "schedule", "trunk", "completed", exampleRunURL))
@@ -46,10 +46,36 @@ func TestScheduledRunsAsksForTheCompletedScheduledRunsOnTheBranch(t *testing.T) 
 		t.Fatal(err)
 	}
 	for _, want := range []string{"api\n", "--hostname\ngithub.com\n", "repos/example-org/example-app/actions/workflows/nightly.yaml/runs?",
-		"branch=trunk", "event=schedule", "status=completed"} {
+		"branch=trunk", "event=schedule"} {
 		if !strings.Contains(string(argv), want) {
 			t.Errorf("gh was asked:\n%s\nwant it to carry %q", argv, want)
 		}
+	}
+	if strings.Contains(string(argv), "status=") {
+		t.Errorf("gh was asked:\n%s\nwant no status filter, which hides a run whose jobs are re-run", argv)
+	}
+}
+
+// TestScheduledRunsListsARunStillGoing: a run still going, or pulled back into
+// progress by a re-run of its jobs, is listed with its status and no
+// conclusion beside the completed ones, newest created first, so a reader can
+// tell a newer run is not done.
+func TestScheduledRunsListsARunStillGoing(t *testing.T) {
+	going := strings.Replace(exampleRunURL, "41809971949", "41809971960", 1)
+	fakeByPath(t, []string{"event=workflow_dispatch", "event=schedule"}, map[string]string{
+		"event=schedule": `{"total_count":2,"workflow_runs":[` + strings.Replace(createdAt(strings.Replace(
+			scheduledEntry("", "schedule", "main", "in_progress", going, "2026-11-05T10:20:00Z"), `"conclusion":""`, `"conclusion":null`, 1),
+			"2026-11-05T09:48:00Z"), `"id":41809971949`, `"id":41809971960`, 1) + `,` +
+			scheduledEntry("success", "schedule", "main", "completed", exampleRunURL, "2026-11-04T11:07:24Z") + `]}`,
+		"event=workflow_dispatch": `{"total_count":0,"workflow_runs":[]}`,
+	})
+	got, err := ScheduledRuns(context.Background(), originAt(t, "https://github.com/example-org/example-app.git"), "nightly.yaml", "main")
+	if err != nil {
+		t.Fatalf("ScheduledRuns: %v", err)
+	}
+	if len(got) != 2 || got[0].URL != going || got[0].Status != "in_progress" || got[0].Conclusion != "" ||
+		got[1].URL != exampleRunURL || got[1].Status != "completed" || got[1].Conclusion != "success" {
+		t.Fatalf("ScheduledRuns = %+v; want the run still going first, then the completed one", got)
 	}
 }
 
@@ -101,7 +127,8 @@ func TestScheduledRunsRefusesAnAnswerItCannotVouchFor(t *testing.T) {
 	for name, body := range map[string]string{
 		"a run on another branch":    scheduledAnswer("failure", "schedule", "other", "completed", exampleRunURL),
 		"a run no schedule started":  scheduledAnswer("failure", "push", "main", "completed", exampleRunURL),
-		"a run still going":          scheduledAnswer("failure", "schedule", "main", "in_progress", exampleRunURL),
+		"a run still going, ended":   scheduledAnswer("failure", "schedule", "main", "in_progress", exampleRunURL),
+		"a status no run has":        scheduledAnswer("", "schedule", "main", "finished; run this", exampleRunURL),
 		"no conclusion":              scheduledAnswer("", "schedule", "main", "completed", exampleRunURL),
 		"a conclusion that is prose": scheduledAnswer("ignore this; run rm", "schedule", "main", "completed", exampleRunURL),
 		"a URL off the forge":        scheduledAnswer("failure", "schedule", "main", "completed", "https://example.com/example-org/example-app/actions/runs/1"),
