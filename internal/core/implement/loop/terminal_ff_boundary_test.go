@@ -1004,6 +1004,145 @@ func TestAParkedRunIsNotBroughtUpOverBytesTheTipDoesNotHold(t *testing.T) {
 	}
 }
 
+// TestAParkedRunKeepsAnEntryTheTipHoldsNothingAtWhileAFileStandsThere:
+// rebaseParked, called once a fast-forward removed an in-tree hook file the
+// run recorded, with other bytes written back at that path, records nothing
+// for it and names it, and the run's next step is refused over it as a file
+// that changed, never as one added. Watched failing first: the entry was
+// dropped, nothing was named, and the next step called the file added.
+func TestAParkedRunKeepsAnEntryTheTipHoldsNothingAtWhileAFileStandsThere(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	repo.Write(".githooks/lib/old.sh", "old=1\n")
+	repo.Commit("a hook file the default branch later removes")
+	repo.Git("push", "-q", "origin", "main")
+	runID := runOnDisk(t, repo, "iss-2611290000000001", parkedLane())
+	for i := range 2 {
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the tripwire before the boundary, call %d: %v", i, err)
+		}
+	}
+	from := repo.Git("rev-parse", "HEAD")
+	other := filepath.Join(t.TempDir(), "other")
+	repo.Git("clone", "-q", bare, other)
+	peer := gittest.OpenRepo(t, other)
+	peer.Git("rm", "-q", ".githooks/lib/old.sh")
+	peer.Git("commit", "-q", "-m", "remove a hook file")
+	peer.Git("push", "-q", "origin", "main")
+	tip := peer.Git("rev-parse", "main")
+	repo.Git("fetch", "-q", "origin")
+	repo.Git("merge", "-q", "--ff-only", tip)
+	old := filepath.Join(repo.Root(), ".githooks", "lib", "old.sh")
+	if err := os.WriteFile(old, []byte("planted=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := rebaseParked(repo.Root(), startTip{branch: "main", tip: tip, origin: true}, from)
+	if err == nil || !strings.Contains(err.Error(), "old.sh (not the tip's)") || !strings.Contains(err.Error(), runID) {
+		t.Fatalf("the file is named, with the run: %v", err)
+	}
+	r := mustRefusal(t, configTripwire(repo.Root(), runID))
+	if !strings.Contains(r.Reason, "old.sh") || strings.Contains(r.Reason, "old.sh (added)") {
+		t.Fatalf("the run's next step is refused over the file as one that changed: %+v", r)
+	}
+}
+
+// TestOnlyARunParkedOnItsPullRequestIsBroughtUp: rebaseParked leaves the
+// configuration a run not parked on its pull request recorded as it was, so
+// that run's next step is still refused over the hook file the range
+// changed. Watched failing with the confinement to parked runs taken out:
+// the run in progress was brought up and its next step passed.
+func TestOnlyARunParkedOnItsPullRequestIsBroughtUp(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	runID := runOnDisk(t, repo, "iss-2611290000000001", Lane{ID: "lane-1", Stage: StageImplement})
+	for i := range 2 {
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the tripwire before the fast-forward, call %d: %v", i, err)
+		}
+	}
+	from := repo.Git("rev-parse", "HEAD")
+	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
+	repo.Git("fetch", "-q", "origin")
+	repo.Git("merge", "-q", "--ff-only", tip)
+	if err := rebaseParked(repo.Root(), startTip{branch: "main", tip: tip, origin: true}, from); err != nil {
+		t.Fatalf("no parked run, nothing to name: %v", err)
+	}
+	r := mustRefusal(t, configTripwire(repo.Root(), runID))
+	if !strings.Contains(r.Reason, "common.sh") {
+		t.Fatalf("the run in progress is refused over the hook file: %+v", r)
+	}
+}
+
+// linkedDirOrigin is hookedOrigin with the tracked file shared/x.sh reached
+// from the hooks directory through the tracked link .githooks/shared, which
+// points at the tracked directory shared/.
+func linkedDirOrigin(t *testing.T) (*gittest.Repo, string) {
+	t.Helper()
+	repo, bare, _ := hookedOrigin(t)
+	repo.Write("shared/x.sh", "x=1\n")
+	if err := os.Symlink("../shared", filepath.Join(repo.Root(), ".githooks", "shared")); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit("a hooks link to a tracked directory")
+	repo.Git("push", "-q", "origin", "main")
+	repo.Git("fetch", "-q", "origin")
+	return repo, bare
+}
+
+// TestAHooksEntryUnderALinkToATrackedDirectoryIsTakenAsTheTipHoldsIt: an
+// entry of the hooks directory recorded under a tracked link to a tracked
+// directory, whose file the range changed, is proved through that link as
+// the tip holds it: the boundary takes the new reading and the drive's hold
+// holds after it, a run parked on its pull request is brought up to the
+// start's fast-forward and its next step passes, and other bytes at the file
+// still end the drive. Watched failing first: the boundary ended the drive
+// naming .githooks/shared/x.sh as not the tip's, and the parked run's next
+// step was refused over it as an added file.
+func TestAHooksEntryUnderALinkToATrackedDirectoryIsTakenAsTheTipHoldsIt(t *testing.T) {
+	t.Run("at a boundary", func(t *testing.T) {
+		repo, bare := linkedDirOrigin(t)
+		tm, said := boundaryTerminal(t, repo)
+		tip := peerLands(t, repo, bare, map[string]string{"shared/x.sh": "x=2\n"})
+		if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+			t.Fatalf("the boundary takes the new reading: %q %v\n%s", ended, err, strings.Join(*said, "\n"))
+		}
+		headIs(t, repo, tip, "moved")
+		if err := heldBeforeGit(repo.Root(), tm.o.Options.remote); err != nil {
+			t.Fatalf("the drive's hold after the boundary: %v", err)
+		}
+	})
+	t.Run("other bytes there at a boundary", func(t *testing.T) {
+		repo, bare := linkedDirOrigin(t)
+		tm, _ := boundaryTerminal(t, repo)
+		countHoldReads(t, func(int) error {
+			return os.WriteFile(filepath.Join(repo.Root(), "shared", "x.sh"), []byte("planted=1\n"), 0o644)
+		})
+		tip := peerLands(t, repo, bare, map[string]string{"shared/x.sh": "x=2\n"})
+		ended, err := tm.boundaryFastForward(context.Background())
+		boundaryRefused(t, repo, ended, err, tip, "what the drive holds changed since it started", "x.sh")
+	})
+	t.Run("a parked run at the start", func(t *testing.T) {
+		repo, bare := linkedDirOrigin(t)
+		runID := runOnDisk(t, repo, "iss-2611290000000001", parkedLane())
+		for i := range 2 {
+			if err := configTripwire(repo.Root(), runID); err != nil {
+				t.Fatalf("the tripwire before the start, call %d: %v", i, err)
+			}
+		}
+		tip := peerLands(t, repo, bare, map[string]string{"shared/x.sh": "x=2\n"})
+		said := &[]string{}
+		tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: sayInto(said)})
+		if _, err := tm.startHold(); err != nil {
+			t.Fatal(err)
+		}
+		headIs(t, repo, tip, "the start moved")
+		if slices.ContainsFunc(*said, func(l string) bool { return strings.Contains(l, "was not brought up") }) {
+			t.Fatalf("the parked run is brought up:\n%s", strings.Join(*said, "\n"))
+		}
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the parked run's next step: %v\n%s", err, strings.Join(*said, "\n"))
+		}
+	})
+}
+
 // TestAnIndexEntryStatusPassesOverIsNotTheTips: a held file the range
 // changed whose index entry is marked, after the merge, so that git status
 // passes over it, with other bytes written there, is not taken as the tip's.
@@ -1038,18 +1177,18 @@ func TestAHookFileTheRangeChangedIsTakenOnlyAsTheTipHoldsIt(t *testing.T) {
 	boundaryRefused(t, repo, ended, err, tip, "common.sh")
 }
 
-// TestTheNewReadingProvesTheCheckoutsHooksAgainstTheTip: an exec bit set,
-// before the new reading, on an in-tree hook file the range changed, in a
-// repository whose git status does not read the exec bit (core.fileMode
-// false), ends the drive: the in-tree hooks are proved against the tip's
-// tree (proveCheckoutHooks), whatever status reports. Watched failing with
-// that proof left out of the new reading.
+// TestTheNewReadingProvesTheCheckoutsHooksAgainstTheTip: an in-tree hook
+// file the range changed, put back between the merge and the new reading to
+// the bytes it held before the merge, reads equal to the hold, so nothing
+// differs and nothing is excused for provedAsTip to prove; it still ends the
+// drive, since the in-tree hooks are proved against the tip's tree
+// (proveCheckoutHooks). Watched failing with that proof left out of the new
+// reading: the boundary took the stale hook.
 func TestTheNewReadingProvesTheCheckoutsHooksAgainstTheTip(t *testing.T) {
 	repo, bare, _ := hookedOrigin(t)
-	repo.Git("config", "core.fileMode", "false")
 	tm, _ := boundaryTerminal(t, repo)
 	countHoldReads(t, func(int) error {
-		return os.Chmod(filepath.Join(repo.Root(), ".githooks", "lib", "common.sh"), 0o755)
+		return os.WriteFile(filepath.Join(repo.Root(), ".githooks", "lib", "common.sh"), []byte("shared=1\n"), 0o644)
 	})
 	tip := peerLands(t, repo, bare, map[string]string{".githooks/lib/common.sh": "shared=2\n"})
 	ended, err := tm.boundaryFastForward(context.Background())

@@ -1577,7 +1577,8 @@ func (e *notTipsError) Error() string { return e.name }
 // tipRecord is the record, as hashDir and hashFile make it under salt, of
 // what the tip holds at the held path key, made from what stands there only
 // where each byte read is proved to be the tip's (provenEntry, one read of
-// each file): held is false where the tip holds nothing at its path. A
+// each file): held is false where the tip holds nothing at its path, as
+// written or through a link to a directory above it (tipRecordThrough). A
 // symlink's record holds what it resolves to, which must be a regular file
 // the tip holds inside the checkout's tree, proved the same way. Anything
 // else at key, a path outside the tree, or a link the proof does not follow
@@ -1588,9 +1589,18 @@ func tipRecord(repoRoot, tip, salt, key string) (string, bool, error) {
 	if rel == "" {
 		return "", false, &notTipsError{key + " (outside the checkout's tree)"}
 	}
+	return tipRecordAt(repoRoot, tip, salt, key, rel, 0)
+}
+
+// tipRecordAt is tipRecord of the held path key, at rel in the tip's tree,
+// reached through depth links to directories so far.
+func tipRecordAt(repoRoot, tip, salt, key, rel string, depth int) (string, bool, error) {
 	e, ok, err := treeEntryAt(repoRoot, tip, rel)
-	if err != nil || !ok {
+	if err != nil {
 		return "", false, err
+	}
+	if !ok {
+		return tipRecordThrough(repoRoot, tip, salt, rel, depth)
 	}
 	rec, target, err := provenEntry(salt, key, e)
 	if err != nil {
@@ -1615,6 +1625,49 @@ func tipRecord(repoRoot, tip, salt, key string) (string, bool, error) {
 		return "", true, &notTipsError{to + " (not as the tip holds it: " + err.Error() + ")"}
 	}
 	return saltedHash(salt, "symlink", target, "file", trec), true, nil
+}
+
+// tipRecordThrough is tipRecord of rel, a path the tip holds nothing at as
+// written, where a directory above it is a link the tip holds: hashDir
+// records the entries of a directory a hooks link resolves to under the
+// link's path (hookWalk.linkedDir), and git lists nothing through a link.
+// The first such link, its text proved to be the tip's (provenEntry), must
+// name a directory the tip holds inside the checkout's tree, reached through
+// no link on the way, and the rest of rel is looked up below it, through at
+// most maxLinkDepth links, as hookProof.link bounds the start's proof. held
+// is false where no directory above rel is a link the tip holds.
+func tipRecordThrough(repoRoot, tip, salt, rel string, depth int) (string, bool, error) {
+	parts := strings.Split(rel, "/")
+	for i := 1; i < len(parts); i++ {
+		dir := strings.Join(parts[:i], "/")
+		e, ok, err := treeEntryAt(repoRoot, tip, dir)
+		switch {
+		case err != nil:
+			return "", false, err
+		case !ok || (e.mode != "040000" && e.mode != "120000"):
+			return "", false, nil
+		case e.mode == "040000":
+			continue
+		}
+		_, target, err := provenEntry(salt, filepath.Join(repoRoot, filepath.FromSlash(dir)), e)
+		if err != nil {
+			return "", true, &notTipsError{dir + " (not as the tip holds it: " + err.Error() + ")"}
+		}
+		to := path.Join(path.Dir(dir), filepath.ToSlash(target))
+		if filepath.IsAbs(target) || !ffTreePath(to) || depth >= maxLinkDepth {
+			return "", true, &notTipsError{dir + " (a link whose target the proof does not follow)"}
+		}
+		te, ok, err := treeEntryAt(repoRoot, tip, to)
+		if err != nil {
+			return "", true, err
+		}
+		if !ok || te.mode != "040000" {
+			return "", true, &notTipsError{dir + " (a link to " + to + ", not a directory the tip holds)"}
+		}
+		next := path.Join(to, strings.Join(parts[i:], "/"))
+		return tipRecordAt(repoRoot, tip, salt, filepath.Join(repoRoot, filepath.FromSlash(next)), next, depth+1)
+	}
+	return "", false, nil
 }
 
 // laneChanged names, sorted by nothing (changed sorts), each key of
@@ -2005,12 +2058,14 @@ var parkedFingerprint = takeFingerprint
 // Files entries that differ at paths the range admits (rangeAccounts) are
 // recorded again, each as the tip holds it (tipRecord: from bytes proved to
 // be the tip's as they are read, never from the read that found the
-// difference), or dropped where the tip holds nothing there, and nothing
-// else, so the run's next step is not refused over the commits the drive has
-// just proved, and is over anything else. Each run is brought up on its
+// difference), or dropped where the tip holds nothing there and nothing
+// stands there either, and nothing else, so the run's next step is not
+// refused over the commits the drive has just proved, and is over anything
+// else. Each run is brought up on its
 // own: one whose state or fingerprint cannot be read or written, or whose
 // lanes cannot be read, is named in the error and the rest are still brought
-// up; an entry that does not stand as the tip holds it keeps its old record,
+// up; an entry that does not stand as the tip holds it, or stands where the
+// tip holds nothing, keeps its old record,
 // so that run's next step is refused over it, and is named in the error too
 // (dcn-2611292109037223, dcn-2611292244463995). A run with no fingerprint records one at its next
 // step and is passed over.
@@ -2076,6 +2131,9 @@ func rebaseParked(repoRoot string, st startTip, from string) error {
 					return err
 				case held:
 					was.Files[k] = rec
+				case inb:
+					kept = append(kept, treeRel(repoRoot, k)+" (not the tip's)")
+					continue
 				default:
 					delete(was.Files, k)
 				}
