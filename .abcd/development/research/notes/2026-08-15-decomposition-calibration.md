@@ -3114,3 +3114,20 @@ The proposal: each release cut audits the planned intents whose work changed, ke
 | where the verdict blocks sit and how the listing reads them | plumbing | the brief's intent chapter, when planned |
 
 Verdict at filing: FILE-AS-IS, one intent. Typed links at filing: builds on itd-165; the list-never-refuse rule is cited from itd-2609150819445595. No reversal was flagged: the audit at ship is kept, and one at each cut is added.
+
+## 2026-12-02: the drive display is rewritten to its approved mock (planning session while the product thinker is away; the rows not confirmed by a person)
+
+The proposal: itd-2611141610192096 and itd-2611150636498012 are amended, and their specs rewritten, to version 2 of the drive display mock, which the product thinker approved on 2026-11-22 and which no record cited. Hand-run when the two intents were amended, because the mock changes what each promises (dcn-2612021739432722).
+
+| Part | Type | Home |
+| --- | --- | --- |
+| two-line outcomes, the lane card, the key bar, the status bar, colour beside marks and words, the looks as a flag, the redraw after a resize | capability | itd-2611141610192096, amended |
+| the keys, the stop question, the help and yours windows, the full-screen view, the questions put to the terminal, the headless mode | capability | itd-2611150636498012, amended |
+| answering a held issue from the yours window | capability | the draft itd-2612021739206355, new |
+| a key press at the drive's terminal may release what the drain held by rule | trust rule | an ADR, owed when that draft is planned |
+| control strings carry only what the drive composed or made safe | trust rule | itd-2611150636498012 decision 11 and its spec's trust-boundary section; no new ADR, since it applies the existing rule on untrusted text |
+| the key mode read by the display, the width rule, the id rule | plumbing | the specs, with dcn-2612021739058762 and dcn-2612021739040334 |
+
+Verdict: SPLIT, one part out to a draft. Typed links: itd-2611150636498012 reverses its own decisions 3, 5 and 6 in part, each flagged in the record for the product thinker and none classified; it refines itd-2610222215485265 decision 13. No principle and no brief invariant changes.
+
+Grade: owed. The routing stands unconfirmed until the product thinker has seen the three flags.
