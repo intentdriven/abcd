@@ -178,8 +178,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses every prompt but a shell command the guard reads whole and clears.",
 	"abcd guard allow": "Let one exact unproven delete through the hook, once: " +
 		"Writes one allow record in your home folder; refuses without --once, and when an agent runs it.",
-	"abcd guard hook": "Judge a host's pre-tool-use call: " +
-		"Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard, a badly built question or a held write.",
+	"abcd guard hook": "Fetch origin, then judge a tool call: " +
+		"Writes branch records, modes, facts and a logged removal of a used allow; refuses a hazard, bad question or held write.",
 
 	"abcd history": "Keep session transcripts in the user-level store and read them back: " +
 		"Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb.",
