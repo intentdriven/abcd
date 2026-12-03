@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "commands/drain.md"
 remedy: "say that a drive going on past a drain's end keeps its skip list, that its end clears only an ended drain's list, that a bounded drive ends on refusals and on lanes it passed over, and that a look publishes pending hand-backs"
-resolution: "the drain page, the drain help and the skip-list messages say when a drive's skip list clears, how a bounded drive ends and what a look pushes, as the code does"
+resolution: "the drain page, the drain help, the brief's drain chapter and the skip-list messages say the list clears as the drain ends, and a list a drive carries as the drive ends unless its drain is still in progress, when it clears as that drain ends; they say how a bounded drive ends, that the last empty wait ends the drive at its end time, and what a look pushes"
 impact: fix
 ---
 

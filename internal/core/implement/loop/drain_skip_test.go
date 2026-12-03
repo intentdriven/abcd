@@ -26,15 +26,16 @@ func drainStatePresent(t *testing.T, root string) bool {
 // TestAHoldSaysAListADriveCarriesLastsTheDrive: the move that holds an issue
 // back, and the pass-over that names it, say when the hold ends in words true
 // under a drive as well as a session's drain: a drive that goes on past the
-// drain's end carries the list into its next drain (drainGoesOn), so the list
-// clears at the drain's end, or at the drive's for a list a drive carries.
+// drain's end carries the list into its next drain (drainGoesOn), and clears it
+// as the drive ends unless that drain is still in progress, whose list clears as
+// that drain ends (clearKeptSkips).
 func TestAHoldSaysAListADriveCarriesLastsTheDrive(t *testing.T) {
 	repo := drainRepo(t)
 	res, err := Drain(repo.Root(), Options{}, DrainOptions{Skip: []string{secondIssue}, SkipReason: "a peer's fix is in flight"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const lasts = "the skip list clears as the drain ends, or, where a drive carries it into the next drain it begins, as the drive ends"
+	const lasts = "the skip list clears as the drain ends; a drive that goes on past that end carries it into its next drain and clears it as the drive ends, unless that drain is still in progress, when it clears as that drain ends"
 	p := passedFor(t, res, secondIssue)
 	if !strings.Contains(p.Reason, "until `abcd drain --unskip "+secondIssue+"` or "+lasts) {
 		t.Errorf("the pass-over says the hold ends with the drain alone: %q", p.Reason)
