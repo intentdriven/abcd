@@ -345,6 +345,9 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 	}
 	res, err := launch.run(ctx, Claude, bin, c.args(req), seal, req.Dir, req.timeout())
 	tap.Close()
+	if tap != nil && req.ActivityLost != nil {
+		*req.ActivityLost = tap.loss()
+	}
 	transcript := res.transcript()
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that

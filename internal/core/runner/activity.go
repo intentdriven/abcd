@@ -102,6 +102,9 @@ func claudeActivity(line []byte) (kind ActivityKind, ok bool) {
 // file) is passed over; at most activityQueue activities wait for a callback
 // that is slow, the oldest dropped first; and Close gives up on one call of
 // the callback that has run for activityDrain, looking every activityLook.
+// Close waits out every call shorter than that, so a callback slow on every
+// call holds the run's end for up to about activityQueue x activityDrain
+// (about 65 s); one that never returns holds it about activityDrain.
 const (
 	activityMaxLine = 4 << 20
 	activityQueue   = 64
@@ -122,11 +125,34 @@ type activityTap struct {
 	mu       sync.Mutex
 	queue    []Activity
 	stopping bool
-	// calling is when the call of the callback in progress began, by the
-	// wall clock; the zero time when none is.
+	// calling is when the call of the callback in progress began, read on
+	// the monotonic clock; the zero time when none is.
 	calling time.Time
-	wake    chan struct{}
-	done    chan struct{}
+	// lost counts the activities the callback was never handed whole.
+	lost ActivityLoss
+	wake chan struct{}
+	done chan struct{}
+}
+
+// ActivityLoss counts the activities of one run that a callback was not
+// handed whole, so a consumer's bug or slowness shows as a number rather than
+// only as activities missing.
+type ActivityLoss struct {
+	// Panicked counts the calls that panicked, each recovered.
+	Panicked int
+	// Overflowed counts the activities dropped, oldest first, because
+	// activityQueue were already waiting on a slow callback.
+	Overflowed int
+	// Abandoned counts the activities still waiting when Close gave up on a
+	// call stuck past activityDrain.
+	Abandoned int
+}
+
+// loss is what the tap has lost so far.
+func (t *activityTap) loss() ActivityLoss {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.lost
 }
 
 // newActivityTap is a tap handing on's activities, timed by now; nil when on
@@ -189,6 +215,7 @@ func (t *activityTap) enqueue(a Activity) {
 	t.mu.Lock()
 	if len(t.queue) == activityQueue {
 		t.queue = t.queue[1:]
+		t.lost.Overflowed++
 	}
 	t.queue = append(t.queue, a)
 	t.mu.Unlock()
@@ -224,21 +251,30 @@ func (t *activityTap) deliver() {
 	}
 }
 
-// call hands one activity to the callback. A panic in it is recovered and
-// that activity dropped, so a bug in the consumer never ends the process the
-// run belongs to (a drive, with its harnesses' groups still running); the
-// activities after it are still handed on.
+// call hands one activity to the callback. A panic in it is recovered,
+// counted in ActivityLoss.Panicked, and that activity dropped, so a bug in the
+// consumer never ends the process the run belongs to (a drive, with its
+// harnesses' groups still running); the activities after it are still handed
+// on. Nothing is printed: the count is the trace.
 func (t *activityTap) call(a Activity) {
-	defer func() { _ = recover() }()
+	defer func() {
+		if recover() != nil {
+			t.mu.Lock()
+			t.lost.Panicked++
+			t.mu.Unlock()
+		}
+	}()
 	t.on(a)
 }
 
 // Close reads a last line the stream did not end, then waits for the callback
 // to take everything waiting. It gives up only on a call of the callback that
-// has run for activityDrain, dropping whatever still waits, so a callback that
-// blocks holds the run's end that long at most. No call begins after Close has
-// returned, but the one it gave up on may still be running and return after
-// it. A nil tap's Close does nothing.
+// has run for activityDrain, counting and dropping whatever still waits. Its
+// wait is so bounded per call and by the queue: a callback that never returns
+// holds the run's end about activityDrain, and one slow on every call up to
+// about activityQueue x activityDrain (about 65 s). No call begins after Close
+// has returned, but the one it gave up on may still be running and return
+// after it. A nil tap's Close does nothing.
 func (t *activityTap) Close() {
 	if t == nil {
 		return
@@ -263,6 +299,7 @@ func (t *activityTap) Close() {
 			if stuck {
 				// Dropped while the call is in progress, so the deliverer
 				// finds nothing when it returns, and ends.
+				t.lost.Abandoned += len(t.queue)
 				t.queue = nil
 			}
 			t.mu.Unlock()

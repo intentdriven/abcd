@@ -216,6 +216,41 @@ func TestActivityBlockingCallbackDoesNotHoldTheRead(t *testing.T) {
 	if n := calls.Load(); n != 1 {
 		t.Errorf("the callback was called %d times; no call may begin once Close has returned", n)
 	}
+	// One was handed on; every other was counted, dropped as it overflowed
+	// the queue or abandoned with the queue at Close. Where the split falls
+	// depends on when the deliverer took the first.
+	got := tap.loss()
+	if writes := 10 * activityQueue; got.Panicked != 0 || got.Overflowed+got.Abandoned != writes-1 ||
+		got.Abandoned < activityQueue-1 {
+		t.Errorf("loss %+v, want the other %d activities counted as dropped", got, writes-1)
+	}
+}
+
+// TestActivitySlowCallbackStillGetsEveryQueuedActivity: a callback slow on
+// every call, but never stuck, is handed every activity that waited, though
+// handing them all takes longer than activityDrain in total. A Close with one
+// timer for the whole drain dropped the tail here.
+func TestActivitySlowCallbackStillGetsEveryQueuedActivity(t *testing.T) {
+	const each = 30 * time.Millisecond
+	if activityQueue*each <= activityDrain {
+		t.Fatalf("the test needs the whole drain (%v) to outlast activityDrain (%v)", activityQueue*each, activityDrain)
+	}
+	rec := &activityRecorder{}
+	tap := newActivityTap(func(a Activity) {
+		time.Sleep(each)
+		rec.on(a)
+	}, time.Now)
+	line := []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{}}]}}` + "\n")
+	for range activityQueue {
+		_, _ = tap.Write(line)
+	}
+	tap.Close()
+	if got := len(rec.all()); got != activityQueue {
+		t.Errorf("the slow callback was handed %d of %d activities", got, activityQueue)
+	}
+	if loss := tap.loss(); loss != (ActivityLoss{}) {
+		t.Errorf("loss %+v for a callback that was slow but never stuck", loss)
+	}
 }
 
 // TestActivityCallbackPanicIsRecovered: a panic in the callback costs only the
@@ -236,6 +271,9 @@ func TestActivityCallbackPanicIsRecovered(t *testing.T) {
 	tap.Close()
 	if got := rec.kinds(); !slices.Equal(got, []ActivityKind{ActivityRead, ActivityEdit}) {
 		t.Errorf("after a panic on the first, got %q, want the read and the edit", got)
+	}
+	if loss := tap.loss(); loss != (ActivityLoss{Panicked: 1}) {
+		t.Errorf("loss %+v, want the one panic counted", loss)
 	}
 }
 
@@ -273,7 +311,12 @@ func TestActivityReachesOnActivityFromAClaudeRun(t *testing.T) {
 	rec := &activityRecorder{}
 	req := f.request("implementer")
 	req.OnActivity = rec.on
+	lost := ActivityLoss{Panicked: -1} // overwritten as Run returns
+	req.ActivityLost = &lost
 	ans, transcript, err := newClaude("").Run(context.Background(), req)
+	if lost != (ActivityLoss{}) {
+		t.Errorf("ActivityLost %+v, want it written with nothing lost", lost)
+	}
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}

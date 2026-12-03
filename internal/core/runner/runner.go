@@ -136,14 +136,22 @@ type Request struct {
 	// runner reads its harness's stream (activity.go): a kind from the closed
 	// list and the time it was read, never a word the agent wrote. It is
 	// called on a goroutine of the runner's own, one call at a time and in
-	// order, and one that blocks holds neither the read of the stream nor the
-	// run's end past a bound (activityDrain). A panic in it is recovered and
-	// costs only that activity. No call begins after Run returns, but one call
-	// that blocked past the bound may still be running then and return after
-	// it, so the caller must tolerate one late call landing once its run has
-	// ended (the loop's activity event, step 4 of spc-2611251805244246). A
-	// runner whose harness gives no such stream never calls it.
+	// order, and never holds the read of the stream. Run's return waits for
+	// the calls still due, each given up to activityDrain (1 s) before the
+	// rest are dropped, and at most activityQueue (64) wait: a callback that
+	// never returns holds Run's return about a second, but one slow on every
+	// call can hold it up to about a minute, so a callback should return at
+	// once. A panic in it is recovered and costs only that activity, counted
+	// in ActivityLost. No call begins after Run returns, but one call given up
+	// on may still be running then and return after it, so the caller must
+	// tolerate one late call landing once its run has ended (the loop's
+	// activity event, step 4 of spc-2611251805244246). A runner whose harness
+	// gives no such stream never calls it.
 	OnActivity func(Activity)
+	// ActivityLost, when set beside OnActivity, is written as Run returns
+	// with what the callback was not handed whole: calls that panicked and
+	// activities dropped. A late call's panic after Run returns is not in it.
+	ActivityLost *ActivityLoss
 }
 
 // Answer is the one answer shape every adapter parses its harness's events
