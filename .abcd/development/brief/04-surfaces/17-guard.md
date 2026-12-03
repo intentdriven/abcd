@@ -919,8 +919,8 @@ route, a route word between two variables ruling nothing out
 (`gh-api-run-cancel`, the `forge-run-cancel-path` shape); and a call to a path
 whose last segment the line does not fix (`forge-run-cancel-open-path`) that is
 a `POST`, by a `POST` or unfixed method (`gh-api-run-cancel-unread`) or, with no
-method written, by `--input` or a field other than a GraphQL `query`, which gh
-sends as one (`gh-api-run-cancel-unread-field`). The successor says how to measure the job
+method written, by a field other than a GraphQL `query` or a body from the file
+gh's input option names, which gh sends as one (`gh-api-run-cancel-unread-field`). The successor says how to measure the job
 (elapsed, the same job's median and maximum over recent successful runs, its
 `timeout-minutes`) and leaves the cancel to the person; the refusal names no
 measured numbers, as abcd keeps none, and is not allowable once
