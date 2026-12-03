@@ -2245,36 +2245,42 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 
 // ffWhoseNext is what becomes of r, a run let go for the fast-forward, after
 // the let-go, by whose the run is (dcn-2612031056281133): the let-go frees the
-// checkout and no more, and the line promises a take-up only where this
-// drive's own path takes the run up. A run this drive passed over, or whose
-// lane the drain lists as anything but in progress or halted (taken over,
-// passed over), is skipped by the start's take-up (takeEarlier) and not handed
-// out by the drain, whatever mark it carries. An issue's run carrying a stop's
-// mark, unlisted or whose lane is in progress or halted, is taken over, at the
-// start or as its lane comes to hand, as soon as no stop of the person's holds
-// over it (stopOver, readmitHalted, takeUp). A run whose lane the drain has in
-// progress and that carries no mark is this drive's own work, taken up again
-// as the lane comes to hand, reserved again with a live driver. Any other run,
-// a halted lane with no mark and an intent's build among them, stays let go,
-// taken up by no drive and renewed by nothing, until a person steps it or
-// takes it over.
+// checkout and no more, and the line promises a take-up only where a drive's
+// own path takes the run up. Where the drain's state cannot be read, the
+// start's take-up (takeEarlier) takes nothing and the first move refuses on
+// the same read, so this drive takes nothing up. A run whose lane the drain
+// lists as anything but in progress or halted (taken over, handed back) is
+// skipped by takeEarlier and not handed out, whatever mark it carries. An
+// issue's run carrying a stop's mark, unlisted or whose lane is in progress or
+// halted, is taken over as soon as no stop of the person's holds over it, at a
+// start (stopOver, readmitHalted) or as its lane comes to hand (takeUp), by
+// this drive or the next, whether or not this drive passed it over. An
+// unmarked lane in progress is taken up as it comes to hand: by this drive, or,
+// where this drive passed it over (a list it keeps in memory alone), by the
+// next. Any other run, an unmarked unlisted run, an unmarked halted lane and
+// an intent's build among them, stays let go, taken up by no drive and renewed
+// by nothing, until a person steps it or takes it over.
 func (t *terminal) ffWhoseNext(r ffRun) string {
 	id := termsafe.Sanitize(r.run.RunID)
-	outcome, listed := "", false
-	if st, _, err := readDrain(t.repoRoot); err == nil {
-		if i := slices.IndexFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == r.run.RunID }); i >= 0 {
-			outcome, listed = st.Lanes[i].Outcome, true
-		}
+	acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
+	st, _, err := readDrain(t.repoRoot)
+	if err != nil {
+		return "the drain's state could not be read, so this drive takes nothing up; once it can be read a drive judges the run again, or " + acts
 	}
-	handedOut := !listed || outcome == DrainLaneInProgress || outcome == DrainLaneHalted
+	outcome, listed := "", false
+	if i := slices.IndexFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == r.run.RunID }); i >= 0 {
+		outcome, listed = st.Lanes[i].Outcome, true
+	}
 	switch {
-	case t.passedLane(r.run.RunID) || !handedOut:
+	case listed && outcome != DrainLaneInProgress && outcome != DrainLaneHalted:
 	case r.stop && r.run.Issue() != "":
 		return "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"
+	case listed && outcome == DrainLaneInProgress && t.passedLane(r.run.RunID):
+		return "this drive passed its lane over, so the next drive takes it up again as the lane comes to hand"
 	case listed && outcome == DrainLaneInProgress:
 		return "the drain has its lane in progress, so this drive takes it up again as the lane comes to hand"
 	}
-	return "no drive takes it up again until a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
+	return "no drive takes it up again until " + acts
 }
 
 // ffMayLapse reports whether h, the hold on an issue of a run let go for the

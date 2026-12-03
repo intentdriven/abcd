@@ -613,58 +613,109 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 	takesNothingUp(t, tm, repo, runID, true)
 }
 
-// TestAStoppedDrainLaneLetGoIsPromisedOnlyWhatTakesItUp: the let-go line
-// promises a take-up only where the same drive's code takes the run up. A
-// stopped run whose lane the drain lists as halted is readmitted only once no
-// stop of the person's holds over it, so the line gives the stop's wording,
-// never that this drive takes it up; one whose lane the drain lists as taken
-// over is skipped by the start whatever its mark, so the line names the
-// person's acts, and the start's take-up leaves it as it stands. Watched
-// failing: the halted lane was told this drive takes it up again, and the
-// taken-over one that a drive's start takes it over.
-func TestAStoppedDrainLaneLetGoIsPromisedOnlyWhatTakesItUp(t *testing.T) {
-	for _, tc := range []struct {
-		outcome, want string
-	}{
-		{outcome: DrainLaneHalted, want: "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"},
-		{outcome: DrainLaneTakenOver, want: "no drive takes it up again until a person steps it"},
-	} {
-		t.Run(tc.outcome, func(t *testing.T) {
-			repo, bare, _ := hookedOrigin(t)
-			procsAre(t, terminalProcs(time.Now()))
-			peerPushes(t, repo, bare)
-			runID := staleLane(t, repo, nil)
-			days := time.Now().Add(-72 * time.Hour).UTC()
-			root, err := os.OpenRoot(repo.Root())
-			if err != nil {
+// TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo (dcn-2612031056281133):
+// the sentence that ends a let-go line (ffWhoseNext), over every input it
+// reads: the drain's state listing the run's lane, unreadable or not listing
+// it; the lane's outcome; whether this drive passed the lane over; whether a
+// stop's mark stands on the run, with the person's stop still set or lifted;
+// and whether the run is an issue's or an intent's. Each row names what the
+// drive's own paths do with that same input, and the sentence must say that
+// and no more:
+//   - an unreadable drain: the start's take-up (takeEarlier) takes nothing
+//     and the first move refuses on the same read, so this drive takes
+//     nothing up;
+//   - a lane listed as anything but in progress or halted: takeEarlier skips
+//     it as the drain's and the drain hands out only lanes in progress, so it
+//     waits on a person, whatever its mark;
+//   - an issue's run with a stop's mark, unlisted or whose lane is halted or
+//     in progress: takeEarlier takes it over (stopOver, mayTake, TakeRun), or
+//     readmits a halted lane, or the hand-out's take-up (takeUp) takes it
+//     over, once no stop of the person's holds over it, in this drive or the
+//     next, whether this drive passed it over or not;
+//   - an unmarked lane in progress: handed out and taken up by this drive, or,
+//     where this drive passed it over (an in-memory list), by the next;
+//   - any other run (unmarked and unlisted, an unmarked halted lane, an
+//     intent's build): no path takes it up while the let-go mark stands.
+//
+// The drain opens lanes for issues only, so no row lists an intent's run.
+// Watched failing: a marked lane this drive passed over was told it waits on
+// a person, an unmarked one that no drive takes it up, and a marked run under
+// an unreadable drain that a drive takes it over.
+func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
+	const (
+		unknown = "the drain's state could not be read, so this drive takes nothing up"
+		stopped = "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"
+		drain   = "the drain has its lane in progress, so this drive takes it up again as the lane comes to hand"
+		next    = "this drive passed its lane over, so the next drive takes it up again as the lane comes to hand"
+		person  = "no drive takes it up again until a person steps it"
+	)
+	type row struct {
+		drain   string // "listed", "unreadable" or "unlisted"
+		outcome string
+		passed  bool
+		stop    string // "set", "lifted" or "none"
+		intent  bool
+		want    string
+	}
+	var rows []row
+	for _, stop := range []string{"set", "lifted", "none"} {
+		marked := stop != "none"
+		for _, intent := range []bool{false, true} {
+			rows = append(rows, row{drain: "unreadable", stop: stop, intent: intent, want: unknown})
+			want := person
+			if marked && !intent {
+				want = stopped
+			}
+			rows = append(rows, row{drain: "unlisted", stop: stop, intent: intent, want: want})
+		}
+		for _, passed := range []bool{false, true} {
+			for _, outcome := range []string{DrainLaneInProgress, DrainLaneHalted, DrainLaneTakenOver, DrainLaneHandedBack} {
+				want := person
+				switch {
+				case outcome != DrainLaneInProgress && outcome != DrainLaneHalted:
+				case marked:
+					want = stopped
+				case outcome == DrainLaneInProgress && passed:
+					want = next
+				case outcome == DrainLaneInProgress:
+					want = drain
+				}
+				rows = append(rows, row{drain: "listed", outcome: outcome, passed: passed, stop: stop, want: want})
+			}
+		}
+	}
+	const runID = "run-2612030000000001"
+	for _, r := range rows {
+		name := fmt.Sprintf("%s/%s/passed=%v/stop=%s/intent=%v", r.drain, r.outcome, r.passed, r.stop, r.intent)
+		t.Run(name, func(t *testing.T) {
+			repo := gittest.NewRepo(t)
+			rel := filepath.Join(repo.Root(), filepath.FromSlash(DrainStateRel))
+			if err := os.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			c, err := readControl(root, runID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			c.Stop = &RunStop{SetBy: "Pat Example", SetAt: days, NotedAt: days, HaltedAt: &days, Released: "released", FromFile: true}
-			if err := writeControl(root, runID, c); err != nil {
-				t.Fatal(err)
-			}
-			root.Close()
-			if err := writeDrain(repo.Root(), DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: days, UpdatedAt: days,
-				Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: days, Outcome: tc.outcome}}}); err != nil {
-				t.Fatal(err)
-			}
-			tm, said := boundaryTerminal(t, repo)
-			var line string
-			for _, l := range *said {
-				if strings.Contains(l, "run "+runID) && strings.Contains(l, "lets it go") {
-					line = l
+			switch r.drain {
+			case "unreadable":
+				if err := os.WriteFile(rel, []byte("{not the drain's state"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			case "listed":
+				now := time.Now().UTC()
+				if err := writeDrain(repo.Root(), DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: now, UpdatedAt: now,
+					Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: now, Outcome: r.outcome}}}); err != nil {
+					t.Fatal(err)
 				}
 			}
-			if !strings.Contains(line, tc.want) || strings.Contains(line, "this drive takes it up again") {
-				t.Fatalf("the let-go line promises only what takes the run up, %q: %q", tc.want, line)
+			tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages()})
+			if r.passed {
+				tm.o.Drain.PassedLanes = []string{runID}
 			}
-			if tc.outcome == DrainLaneTakenOver {
-				tm.o.Options.stopHome = t.TempDir()
-				takesNothingUp(t, tm, repo, runID, false)
+			key := staleIssue
+			if r.intent {
+				key = "itd-10"
+			}
+			got := tm.ffWhoseNext(ffRun{run: State{RunID: runID, Key: key}, gone: true, stop: r.stop != "none"})
+			if !strings.HasPrefix(got, r.want) {
+				t.Fatalf("the let-go line ends %q; want it to begin %q", got, r.want)
 			}
 		})
 	}
