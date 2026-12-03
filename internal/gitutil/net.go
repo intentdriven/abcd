@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -496,7 +497,16 @@ func fetchRecursionOff(args []string) []string {
 // error of a git that ran and failed wraps its *exec.ExitError, so the
 // caller can read the exit status; its stderr is bounded and scrubbed of
 // credentials.
+//
+// That contract is enforced, not left to its callers: a command line whose
+// subcommand is not one of askSubcommands (config, var, rev-parse), or a
+// config that would start an editor (-e, --edit), is refused before any git
+// starts, so a caller cannot use it to reach a remote with the plain ssh it
+// no longer composes.
 func NetAskContext(ctx context.Context, dir string, limit int, args ...string) (string, error) {
+	if err := askOnly(args); err != nil {
+		return "", err
+	}
 	cmd := hookedCommandNoSSH(ctx, dir, true, false, args)
 	cmd.WaitDelay = netContextWaitDelay
 	out := &capWriter{remaining: limit}
@@ -512,6 +522,24 @@ func NetAskContext(ctx context.Context, dir string, limit int, args ...string) (
 		return "", fmt.Errorf("git %s: output exceeded the %d-byte cap", gitVerb(args), limit)
 	}
 	return string(out.buf), nil
+}
+
+// askSubcommands are the subcommands NetAskContext runs: each reads what the
+// environment tells git and reaches no remote, runs no hook and starts no
+// ssh.
+var askSubcommands = []string{"config", "var", "rev-parse"}
+
+// askOnly refuses a command line NetAskContext does not run (askSubcommands;
+// a config that starts an editor).
+func askOnly(args []string) error {
+	verb := Subcommand(args)
+	if !slices.Contains(askSubcommands, verb) {
+		return fmt.Errorf("git %s: NetAskContext runs only git config, var and rev-parse, which reach no remote and run no hook", gitVerb(args))
+	}
+	if verb == "config" && (slices.Contains(args, "-e") || slices.Contains(args, "--edit")) {
+		return fmt.Errorf("git config: NetAskContext does not run git config --edit, which starts an editor")
+	}
+	return nil
 }
 
 // NetEnviron is the environment NetAskContext, Net, NetEach and NetInputContext

@@ -128,3 +128,50 @@ func TestAKeptAnswerGoesWithTheSettingsItFollowsFrom(t *testing.T) {
 	writeMode(t, attrs, "* filter=planted\n", 0o644)
 	configRefused(t, heldBeforeGit(repo.Root(), attributed), "attrs (changed)")
 }
+
+// TestAnAnswerAskedUnderOtherVariablesIsNotKept: an ask gives git the
+// process's variables as it runs, not the ones the reading took as it
+// started, so an answer asked once an environment's variables changed is not
+// kept under the variables the reading took: a later reading given those
+// asks git afresh. The same reading's answer, asked with the variables
+// unchanged, is kept, and the next reading reuses it. A stand-in git first
+// on PATH records every start. Watched failing with the variables check left
+// out: the later reading reused the answer asked under the changed ones.
+func TestAnAnswerAskedUnderOtherVariablesIsNotKept(t *testing.T) {
+	repo, _, _ := hookedOrigin(t)
+	t.Setenv("ABCD_KEPT_PROBE", "as the reading started")
+	log := filepath.Join(t.TempDir(), "starts")
+	standInGit(t, `*) printf '%s\n' "$*" >> '`+log+`' ;;`)
+	asks := func() int {
+		n := 0
+		for _, s := range startsLogged(t, log) {
+			if strings.HasSuffix(s, "var GIT_ATTR_GLOBAL") {
+				n++
+			}
+		}
+		return n
+	}
+	read := func(change func()) {
+		t.Helper()
+		b := boundsNow(driveEnvs()...).keeping()
+		if change != nil {
+			change()
+		}
+		if _, err := personEnv.derivedBy(b, repo.Root(), nil, "the probe", 4096, "var", "GIT_ATTR_GLOBAL"); err != nil {
+			t.Fatal(err)
+		}
+		b.keepConfirmed()
+	}
+
+	read(func() { t.Setenv("ABCD_KEPT_PROBE", "changed once the reading had started") })
+	t.Setenv("ABCD_KEPT_PROBE", "as the reading started")
+	before := asks()
+	read(nil)
+	if asks() != before+1 {
+		t.Fatalf("a reading asks git afresh for an answer last asked under other variables than its own: %d asks, then %d", before, asks())
+	}
+	read(nil)
+	if asks() != before+1 {
+		t.Fatalf("an answer asked with the variables unchanged is kept and reused: %d asks, then %d", before+1, asks())
+	}
+}

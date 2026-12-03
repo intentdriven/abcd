@@ -370,16 +370,20 @@ func boundedCompare[T any](compare func(b readBounds) (T, error)) (T, error) {
 			b.keepConfirmed()
 		}
 	}()
-	grace := time.NewTimer(compareGrace)
-	defer grace.Stop()
 	// wait holds the return until every read the reading started has ended:
 	// at the deadline each is stopped, and each ends well inside the grace.
+	// The grace is counted from the deadline, never from the comparison's
+	// start: a comparison that runs longer than the grace would otherwise
+	// reach its deadline with the grace already spent, and answer with its
+	// stopped reads still running.
 	wait := func() {
 		select {
 		case <-settled:
 			return
 		case <-ctx.Done():
 		}
+		grace := time.NewTimer(compareGrace)
+		defer grace.Stop()
 		select {
 		case <-settled:
 		case <-grace.C:
@@ -808,7 +812,10 @@ func systemAttributes(e *gitEnv, b readBounds, system string) (string, error) {
 // or 1, its "there is none"); only once the reading has ended without error
 // and each listing it keyed on, read once more after every read of the
 // reading, is still the one the answer was asked under, so a setting changed
-// while the reading ran keeps nothing (keepConfirmed); and never where the
+// while the reading ran keeps nothing (keepConfirmed); only where the
+// environment's variables, read again after the ask and at that
+// confirmation, are still the ones the reading took (asTaken), since an ask
+// gives git the process's variables of the moment; and never where the
 // listing holds a ~ that does not start a path under the home (a ~user form,
 // which git expands from the system's user database, not from the settings).
 // What is not seen: a setting changed and put back, byte for byte, between a
@@ -934,7 +941,7 @@ func (e *gitEnv) derivedBy(b readBounds, dir string, also []string, what string,
 		return a, nil
 	}
 	a, err := e.readBy(b, dir, what, limit, args...)
-	if err == nil && (a.code == 0 || a.code == 1) {
+	if err == nil && (a.code == 0 || a.code == 1) && b.asTaken(e) {
 		b.memo.mu.Lock()
 		b.memo.pending = append(b.memo.pending, pendingAnswer{at: listingAt{e, dir}, key: key, a: a, under: l.out})
 		b.memo.mu.Unlock()
@@ -947,8 +954,12 @@ func (e *gitEnv) derivedBy(b readBounds, dir string, also []string, what string,
 // ended, side by side, one read for each environment and directory, is still
 // the one each answer was asked under: an answer asked across a change of
 // the settings is never kept. A listing that gives no answer of git's keeps
-// nothing of its environment's; a deadline that cuts the reading, or another
-// git on PATH than the one the reading started with, keeps nothing at all.
+// nothing of its environment's, and so does an environment whose variables
+// are no longer the ones the reading took as it started (asTaken): an ask
+// builds them from the process as it runs, not from the reading, so an
+// answer asked across such a change was given other variables than its key
+// names. A deadline that cuts the reading, or another git on PATH than the
+// one the reading started with, keeps nothing at all.
 func (b readBounds) keepConfirmed() {
 	if b.memo == nil {
 		return
@@ -977,12 +988,28 @@ func (b readBounds) keepConfirmed() {
 	if b.cut() || gitExecutable() != b.memo.gitExecutable() {
 		return
 	}
+	taken := map[*gitEnv]bool{}
+	for _, at := range ats {
+		if _, seen := taken[at.e]; !seen {
+			taken[at.e] = b.asTaken(at.e)
+		}
+	}
 	for _, p := range pending {
 		i := slices.Index(ats, p.at)
-		if errs[i] == nil && again[i].code == 0 && again[i].out == p.under {
+		if taken[p.at.e] && errs[i] == nil && again[i].code == 0 && again[i].out == p.under {
 			kept.put(p.key, p.a)
 		}
 	}
+}
+
+// asTaken reports whether e's variables now are the ones the reading b took
+// for it as it started (boundsNow): an environment the reading did not name,
+// or one whose variables changed since (a PATH prepended in-process, the
+// stage's narrowing set), keeps no answer, since its ask gave git the
+// variables of the moment, not the ones the answer's key names.
+func (b readBounds) asTaken(e *gitEnv) bool {
+	env, ok := b.envs[e]
+	return ok && slices.Equal(e.environ(), env)
 }
 
 // gitExecutable is the git this reading runs, read once (gitExecutable).
