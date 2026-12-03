@@ -488,7 +488,8 @@ func dirtyTree(dir string) (bool, error) {
 // skip the preflight (receiptOutsideLanes), and does not stand in for the
 // receipt the preflight run here mints once it passes: that one counts
 // outside the lanes, or, run from inside a lane, only in the checkout it ran
-// in (ownReceipt).
+// in (ownReceipt). The receipt it counts is kept as the landing's report
+// (keepReport, report.go), which never fails the gate.
 func gate(res *Result, o Options, dir, head string) error {
 	rcp, err := receiptOutsideLanes(dir, head)
 	if err != nil {
@@ -496,6 +497,7 @@ func gate(res *Result, o Options, dir, head string) error {
 	}
 	if rcp != "" {
 		res.add("gate", StatusSkipped, "a preflight receipt already names "+short(head)+" ("+fsutil.RedactHome(rcp)+")", "")
+		keepReport(res, o.Roots.Home, dir, head, rcp)
 		return nil
 	}
 	if err := o.Gate(dir); err != nil {
@@ -527,6 +529,7 @@ func gate(res *Result, o Options, dir, head string) error {
 			"keep the tree clean while it runs, then run abcd land again; nothing was pushed")
 	}
 	res.add("gate", StatusDone, "the preflight passed and its receipt names "+short(head), "")
+	keepReport(res, o.Roots.Home, dir, head, rcp)
 	return nil
 }
 

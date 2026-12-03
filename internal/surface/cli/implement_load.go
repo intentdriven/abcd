@@ -224,10 +224,15 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"`implement load --wait`, each read from its arguments, never from a pattern over a\n" +
 			"command line, and the waiter's own process and ancestors are never one: a\n" +
 			"hand-written `pgrep -f \"go test -race\"` matched its own shell and never opened.\n" +
-			"It reads the machine every " + implement.WaitPollInterval.String() + ", prints one line when it starts waiting and\n" +
-			"one when it first finds the machine free, and nothing more until it opens, and\n" +
-			"gives up after --timeout (" + implement.WaitDefaultTimeout.String() + " by default), exiting 1 and naming what it\n" +
-			"was still waiting on. --json reports what it waited on and for how long.\n\n" +
+			"It reads the machine every " + implement.WaitPollInterval.String() + " and, without --json, prints a waiting line\n" +
+			"when it starts waiting, at each look whose conditions holding the gate shut\n" +
+			"differ from its last line's, at the first look to find the gate shut after a\n" +
+			"settle line, when the holder of the command hold goes quiet, and every " + implement.QuietSpan.String() + "\n" +
+			"while those conditions stay the same; a settle line when it first finds the\n" +
+			"machine free and at each free look after a waiting line; and a back-off line at\n" +
+			"each back-off. It gives up after --timeout (" + implement.WaitDefaultTimeout.String() + " by default), exiting 1 and\n" +
+			"naming what it was still waiting on. --json reports what it waited on and for\n" +
+			"how long.\n\n" +
 			"With --race-gate in place of --wait it waits at the race gate, which `make\n" +
 			"preflight` runs before its race stage. It takes no command after `--`: it gates\n" +
 			"the race stage that follows it, and a race run of your own goes through\n" +

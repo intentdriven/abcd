@@ -260,7 +260,10 @@ func writeDriftReceipt(repoRoot string, now time.Time, res *IssueDriftResult) (s
 	if err != nil {
 		return "", err
 	}
-	root, err := fsutil.OpenRealDir(dir)
+	// Opened by a walk down from the checkout's root that follows no link at any
+	// level, so a level swapped for a link after CreateRunDir's proof cannot carry
+	// the write out of the checkout.
+	root, err := fsutil.OpenRealDirIn(repoRoot, filepath.ToSlash(driftReceiptRelDir)+"/"+filepath.Base(dir))
 	if err != nil {
 		return "", fmt.Errorf("issue drift: %w", err)
 	}

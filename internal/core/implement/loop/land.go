@@ -2435,6 +2435,15 @@ func resolvedIn(wt, issue string) bool {
 	return len(m) > 0
 }
 
+// landingReportHome is the home a lane's landing keeps its report under
+// (landing.KeepReport): the account's own, as `abcd land` reads it, or "" when
+// it has none it may write in, which keeps nothing. The package's tests point
+// it at a fixture home.
+var landingReportHome = func() string {
+	r, _ := layered.HomeRoots()
+	return r.Home
+}
+
 // landPush pushes the lane's branch once the preflight receipt names its head.
 func landPush(c Context, lane *Lane) (Outcome, error) {
 	ld := lane.Landing
@@ -2511,6 +2520,12 @@ func landPush(c Context, lane *Lane) (Outcome, error) {
 			"settle what git or the pre-push hook reports, then run `abcd implement step` again")
 	}
 	note := "pushed " + lane.Branch + " at " + shortSHA(lane.HeadSHA) + " to " + Remote + " on its preflight receipt"
+	// The receipt the push stood on is kept as the landing's report, as
+	// `abcd land` keeps it, through the one writer of that store; a report not
+	// kept is said in the note and never holds the landing.
+	if kept := landing.KeepReport(landingReportHome(), c.RepoRoot, lane.HeadSHA, rcp); kept != "" {
+		note += "; " + kept
+	}
 	if ld.CheckWaitSince != nil {
 		note += fmt.Sprintf(", after waiting %d minute(s) for its full check", int(c.Now.Sub(*ld.CheckWaitSince)/time.Minute))
 	}
