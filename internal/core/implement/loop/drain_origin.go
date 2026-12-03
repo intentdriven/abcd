@@ -177,9 +177,11 @@ func DrainDryRun(repoRoot string, now time.Time) (DrainPreview, error) {
 			if key := claim.OwnCopyKey(repoRoot); key != "" {
 				spread = drainSpread(repoRoot, key)
 			}
-			// The dry run holds no context: the front door passes none, and
-			// each git it starts is bounded where it is started
-			// (procgroup.RunToEOF's start bound).
+			// The dry run holds no context: the front door passes none. Every
+			// git it starts, the ledger's cat-file batch, the reader's
+			// identity and the release-tag listing among them, goes through
+			// procgroup.RunToEOF, so a start that never returns is abandoned
+			// at RunToEOF's start bound (iss-2612022354309162).
 			plan, origin, err := planFromOrigin(context.Background(), repoRoot, v, now, spread)
 			if err != nil {
 				return DrainPreview{}, err
@@ -466,6 +468,9 @@ func openHere(repoRoot string) []string {
 // st changed. A move that reads origin clears the wait, and recovered says so.
 // keepWaiting never gives up on origin: the caller has a bound of its own.
 // ctx is the drain's, and bounds the plan's read of when origin was fetched.
+// Every git the plan starts goes through procgroup.RunToEOF's start bound, as
+// the dry run's do; the fetch before it (claim.Fetch) does not
+// (dcn-2612030404540158).
 func movePlan(ctx context.Context, repoRoot string, st *DrainState, rule drainrule.Rule, now time.Time, keepWaiting bool) (plan capture.DrainPlan, origin *DrainOrigin, wait, recovered string, probed bool, err error) {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil {

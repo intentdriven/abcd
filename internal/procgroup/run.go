@@ -39,6 +39,35 @@ var abandonedEnded = func(*exec.Cmd) {}
 // abandonedStarts counts the starts startBounded abandoned.
 var abandonedStarts atomic.Int64
 
+// errStallReleased is what a start StallStartsForTest stalled answers once
+// released: it started nothing.
+var errStallReleased = errors.New("a stalled start was released and started nothing")
+
+// StallStartsForTest makes every start RunToEOF waits for one that does not
+// return until the returned release is called, and lowers the start bound to
+// bound, so a test can prove a caller's start is bounded without a fork whose
+// child never reaches exec, which a test cannot provoke. release lets each
+// stalled start return errStallReleased, starting nothing, and restores the
+// start and the bound. It is exported because the starts it proves bounded are
+// made in other packages (gitutil, claim). Tests only: never called in
+// production code, and never safe to call from a parallel test.
+func StallStartsForTest(bound time.Duration) (release func()) {
+	gate := make(chan struct{})
+	prevStart, prevBound := start, startBound
+	start = func(*exec.Cmd) error {
+		<-gate
+		return errStallReleased
+	}
+	startBound = bound
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(gate)
+			start, startBound = prevStart, prevBound
+		})
+	}
+}
+
 // AbandonedStarts is how many command starts this process abandoned
 // (ErrStartStalled) since it began.
 func AbandonedStarts() int64 { return abandonedStarts.Load() }
@@ -54,9 +83,15 @@ func AbandonedStarts() int64 { return abandonedStarts.Load() }
 //
 // A context that has already ended does not end the wait: exec refuses at
 // once to start a command whose context has ended, and that refusal is the
-// answer, as it was before the start was bounded.
+// answer, as it was before the start was bounded. Whether it has ended is
+// read before the start begins, so a context that ends once it has begun
+// always ends the wait, however the two are scheduled.
 func startBounded(ctx context.Context, cmd *exec.Cmd) error {
 	run, ended, limit, name := start, abandonedEnded, startBound, filepath.Base(cmd.Path)
+	var ctxEnd <-chan struct{}
+	if ctx.Err() == nil {
+		ctxEnd = ctx.Done()
+	}
 	started := make(chan error)
 	abandon := make(chan struct{})
 	go func() {
@@ -70,10 +105,6 @@ func startBounded(ctx context.Context, cmd *exec.Cmd) error {
 			ended(cmd)
 		}
 	}()
-	var ctxEnd <-chan struct{}
-	if ctx.Err() == nil {
-		ctxEnd = ctx.Done()
-	}
 	bound := time.NewTimer(limit)
 	defer bound.Stop()
 	var why error
@@ -143,7 +174,12 @@ func stopAbandoned(cmd *exec.Cmd) {
 // once Start has returned: a start that has not returned when ctx ends or the
 // start bound passes, a fork whose child never reached exec, is abandoned and
 // answered as ErrStartStalled, and a command it starts late is stopped and
-// reaped there, never read (iss-2612022354309162).
+// reaped there, never read (iss-2612022354309162). ErrStartStalled does not
+// prove the command never ran: a start that returns late has run it, if only
+// for the instant before it is killed. And a caller that passed an *os.File
+// writer must keep that file open after ErrStartStalled: the start still
+// running took its descriptor number, and a file closed and its number
+// reused would hand the late command another file.
 func RunToEOF(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) error {
 	var reads []func() error
 	pipe := func(w io.Writer, set *io.Writer, open func() (io.ReadCloser, error)) error {

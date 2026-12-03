@@ -14,17 +14,29 @@ import (
 
 var errNeverStarted = errors.New("never started")
 
+// stall is a start stallStarts stood in place of (*exec.Cmd).Start.
+type stall struct {
+	// release lets the start return.
+	release func()
+	// ended receives the command an abandoned start has finished with.
+	ended <-chan *exec.Cmd
+	// entered is closed once the start has begun.
+	entered <-chan struct{}
+}
+
 // stallStarts stands a start that waits to be released in place of
 // (*exec.Cmd).Start, and sets the start bound to bound. Released, the start
-// returns errNeverStarted, or, with late, starts the command after all.
-// ended receives the command an abandoned start has finished with. The
+// returns errNeverStarted, or, with late, starts the command after all. The
 // cleanup releases the start, so no goroutine is left waiting on it.
-func stallStarts(t *testing.T, bound time.Duration, late bool) (release func(), ended <-chan *exec.Cmd) {
+func stallStarts(t *testing.T, bound time.Duration, late bool) stall {
 	t.Helper()
 	gate := make(chan struct{})
 	done := make(chan *exec.Cmd, 1)
+	entered := make(chan struct{})
+	var enter sync.Once
 	prevStart, prevBound, prevEnded := start, startBound, abandonedEnded
 	start = func(c *exec.Cmd) error {
+		enter.Do(func() { close(entered) })
 		<-gate
 		if late {
 			return c.Start()
@@ -39,12 +51,12 @@ func stallStarts(t *testing.T, bound time.Duration, late bool) (release func(), 
 		}
 	}
 	var once sync.Once
-	release = func() { once.Do(func() { close(gate) }) }
+	release := func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(func() {
 		release()
 		start, startBound, abandonedEnded = prevStart, prevBound, prevEnded
 	})
-	return release, done
+	return stall{release: release, ended: done, entered: entered}
 }
 
 // runWithin is RunToEOF's answer, failing the test when it has not answered
@@ -67,7 +79,7 @@ func runWithin(t *testing.T, ctx context.Context, cmd *exec.Cmd, limit time.Dura
 // answered as ErrStartStalled, and counted, rather than holding its caller as
 // one held a drain test 70 minutes (iss-2612022354309162).
 func TestRunToEOFAbandonsAStartThatNeverReturns(t *testing.T) {
-	stallStarts(t, 100*time.Millisecond, false)
+	_ = stallStarts(t, 100*time.Millisecond, false)
 	before := AbandonedStarts()
 	err := runWithin(t, context.Background(), shCommand(t, context.Background(), `exit 0`), 5*time.Second)
 	if !errors.Is(err, ErrStartStalled) {
@@ -83,7 +95,7 @@ func TestRunToEOFAbandonsAStartThatNeverReturns(t *testing.T) {
 // group it leads is killed and the command waited for, so neither it nor a
 // process it started is left running or unreaped.
 func TestRunToEOFStopsAndReapsAStartThatReturnsAfterItWasAbandoned(t *testing.T) {
-	release, ended := stallStarts(t, 100*time.Millisecond, true)
+	s := stallStarts(t, 100*time.Millisecond, true)
 	// Cancelled before the start is released by the cleanup, so a run whose
 	// start was never abandoned starts nothing then.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -93,10 +105,10 @@ func TestRunToEOFStopsAndReapsAStartThatReturnsAfterItWasAbandoned(t *testing.T)
 	if err := runWithin(t, ctx, cmd, 5*time.Second); !errors.Is(err, ErrStartStalled) {
 		t.Fatalf("RunToEOF = %v; want ErrStartStalled", err)
 	}
-	release()
+	s.release()
 	var c *exec.Cmd
 	select {
-	case c = <-ended:
+	case c = <-s.ended:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the abandoned start had not ended 10s after it returned")
 	}
@@ -120,17 +132,26 @@ func TestRunToEOFStopsAndReapsAStartThatReturnsAfterItWasAbandoned(t *testing.T)
 	}
 }
 
-// TestRunToEOFAbandonsAStartAtAnEarlierContextDeadline: a context whose
-// deadline comes before the start bound ends the wait for the start at that
-// deadline, answered as ErrStartStalled wrapping the context's own error.
-func TestRunToEOFAbandonsAStartAtAnEarlierContextDeadline(t *testing.T) {
-	stallStarts(t, time.Hour, false)
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+// TestRunToEOFAbandonsAStartWhenItsContextEndsFirst: a context that ends
+// before the start bound, once the start has begun, ends the wait for the
+// start then, answered as ErrStartStalled wrapping the context's own error.
+// The context is cancelled only once the start has begun, so no wall clock
+// decides whether it had ended before the start was waited for.
+func TestRunToEOFAbandonsAStartWhenItsContextEndsFirst(t *testing.T) {
+	s := stallStarts(t, time.Hour, false)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		select {
+		case <-s.entered:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	before := AbandonedStarts()
 	err := runWithin(t, ctx, shCommand(t, ctx, `exit 0`), 5*time.Second)
-	if !errors.Is(err, ErrStartStalled) || !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("RunToEOF = %v; want ErrStartStalled wrapping context.DeadlineExceeded", err)
+	if !errors.Is(err, ErrStartStalled) || !errors.Is(err, context.Canceled) {
+		t.Errorf("RunToEOF = %v; want ErrStartStalled wrapping context.Canceled", err)
 	}
 	if got := AbandonedStarts() - before; got != 1 {
 		t.Errorf("AbandonedStarts rose by %d; want 1", got)
