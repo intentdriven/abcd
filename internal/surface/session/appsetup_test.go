@@ -185,6 +185,34 @@ func TestOwnerIsOrganisation(t *testing.T) {
 	}
 }
 
+// TestOwnerIsOrganisationRefusesAnAnswerWithContentAfterIt: GitHub's answer
+// about an owner followed by a stray '}' is refused as an error; followed by
+// whitespace it is read.
+func TestOwnerIsOrganisationRefusesAnAnswerWithContentAfterIt(t *testing.T) {
+	var mu sync.Mutex
+	tail := "\n\t "
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users/acme" {
+			http.NotFound(w, r)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		_, _ = io.WriteString(w, `{"login":"acme","type":"Organization"}`+tail)
+	}))
+	t.Cleanup(api.Close)
+	c := &http.Client{Timeout: 5 * time.Second}
+	if org, err := OwnerIsOrganisation(context.Background(), c, api.URL, "acme"); err != nil || !org {
+		t.Fatalf("the answer followed by whitespace: %v %v, want an organisation", org, err)
+	}
+	mu.Lock()
+	tail = "}"
+	mu.Unlock()
+	if _, err := OwnerIsOrganisation(context.Background(), c, api.URL, "acme"); err == nil {
+		t.Fatal("the answer followed by a stray '}' was read")
+	}
+}
+
 func getPage(t *testing.T, u string, want int) string {
 	t.Helper()
 	resp, err := http.Get(u)

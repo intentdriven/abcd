@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -91,6 +92,111 @@ func TestVerifyTakesOnlyAGitHubAppUserToken(t *testing.T) {
 	c.sendJSON(map[string]string{"type": "verify", "token": "ghp_personal", "repo": "acme/brief"})
 	if e, _ := c.until("error"); e["code"] != "verify-failed" {
 		t.Fatalf("verify with a personal access token: %v, want verify-failed", e)
+	}
+}
+
+// trailing is a GitHub whose answers on one path carry tail after them, so a
+// test can follow an answer with whitespace or with content.
+type trailing struct {
+	h    http.Handler
+	path string
+	mu   sync.Mutex
+	tail string
+}
+
+func (tr *trailing) set(tail string) {
+	tr.mu.Lock()
+	tr.tail = tail
+	tr.mu.Unlock()
+}
+
+func (tr *trailing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tr.h.ServeHTTP(w, r)
+	if r.URL.Path != tr.path {
+		return
+	}
+	tr.mu.Lock()
+	tail := tr.tail
+	tr.mu.Unlock()
+	_, _ = io.WriteString(w, tail)
+}
+
+// TestVerifyRefusesAnAnswerWithContentAfterIt: GitHub's answer about a token
+// followed by a stray '}' is an answer the relay could not read, so the token
+// is not accepted; followed by whitespace it is read.
+func TestVerifyRefusesAnAnswerWithContentAfterIt(t *testing.T) {
+	for _, path := range []string{"/user", "/repos/acme/brief"} {
+		tr := &trailing{h: (&fakeGitHub{}).handler(), path: path}
+		ghSrv := httptest.NewServer(tr)
+		t.Cleanup(ghSrv.Close)
+		v := GitHub{API: ghSrv.URL, Client: ghSrv.Client()}
+		tr.set("\n\t ")
+		if login, push, err := v.Verify(context.Background(), "ghu_ada", "acme/brief"); err != nil || login != "ada" || !push {
+			t.Fatalf("%s followed by whitespace: %q %v %v, want it read", path, login, push, err)
+		}
+		tr.set("}")
+		if login, push, err := v.Verify(context.Background(), "ghu_ada", "acme/brief"); !errors.Is(err, errVerify) || push {
+			t.Errorf("%s followed by a stray '}': %q %v %v, want errVerify", path, login, push, err)
+		}
+	}
+}
+
+// TestADevicePollWithContentAfterItsBodyIsRefused: a poll whose body is one
+// object followed by a stray '}' or ']', or by a second object, is refused as a
+// bad request before GitHub is asked; the same poll followed by a newline asks.
+func TestADevicePollWithContentAfterItsBodyIsRefused(t *testing.T) {
+	f, clk := deviceFixture(t, nil)
+	f.github.deviceAnswers = []map[string]any{{"error": "authorization_pending"}}
+	resp, body := post(t, f.http.URL+"/auth/device", origin, `{}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("start: %d %s", resp.StatusCode, body)
+	}
+	handle, _ := decode(t, body)["handle"].(string)
+	polls := func() int {
+		f.github.mu.Lock()
+		defer f.github.mu.Unlock()
+		return len(f.github.devicePolls)
+	}
+	clk.add(5 * time.Second)
+	poll := `{"handle":"` + handle + `"}`
+	for _, tail := range []string{`}`, `]`, "\n" + poll} {
+		if resp, body := post(t, f.http.URL+"/auth/device/token", origin, poll+tail); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "bad-request") {
+			t.Errorf("a poll followed by %q: %d %s, want 400 bad-request", tail, resp.StatusCode, body)
+		}
+	}
+	if n := polls(); n != 0 {
+		t.Fatalf("GitHub was asked %d times for polls the relay should refuse", n)
+	}
+	if resp, body := post(t, f.http.URL+"/auth/device/token", origin, poll+"\n"); resp.StatusCode != http.StatusOK || decode(t, body)["error"] != "authorization_pending" || polls() != 1 {
+		t.Fatalf("a poll followed by a newline: %d %s (%d asked), want it asked once", resp.StatusCode, body, polls())
+	}
+}
+
+// TestADevicePollWhoseAnswerHasContentAfterItKeepsTheSignIn: GitHub's answer to
+// a poll followed by a stray '}' is an answer the relay could not read: no
+// token is handed over, the poll answers exchange-failed, and the sign-in
+// stays, so the next poll, its answer followed by whitespace, takes the token.
+func TestADevicePollWhoseAnswerHasContentAfterItKeepsTheSignIn(t *testing.T) {
+	gh := &fakeGitHub{deviceAnswers: []map[string]any{{"access_token": "ghu_ada", "token_type": "bearer", "scope": ""}}}
+	tr := &trailing{h: gh.handler(), path: "/login/oauth/access_token", tail: "}"}
+	ghSrv := httptest.NewServer(tr)
+	t.Cleanup(ghSrv.Close)
+	f, clk := deviceFixture(t, func(c *Config) {
+		c.GitHubWeb, c.GitHubAPI, c.HTTPClient = ghSrv.URL, ghSrv.URL, ghSrv.Client()
+	})
+	resp, body := post(t, f.http.URL+"/auth/device", origin, `{}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("start: %d %s", resp.StatusCode, body)
+	}
+	poll := `{"handle":"` + decode(t, body)["handle"].(string) + `"}`
+	clk.add(5 * time.Second)
+	if resp, body := post(t, f.http.URL+"/auth/device/token", origin, poll); resp.StatusCode != http.StatusBadGateway || strings.Contains(body, "ghu_") {
+		t.Fatalf("an answer followed by a stray '}': %d %s, want 502 and no token", resp.StatusCode, body)
+	}
+	tr.set("\n\t ")
+	clk.add(5 * time.Second)
+	if resp, body := post(t, f.http.URL+"/auth/device/token", origin, poll); resp.StatusCode != http.StatusOK || decode(t, body)["access_token"] != "ghu_ada" {
+		t.Fatalf("the next poll, its answer followed by whitespace: %d %s, want the token", resp.StatusCode, body)
 	}
 }
 
