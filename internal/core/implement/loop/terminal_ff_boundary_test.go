@@ -474,27 +474,45 @@ func TestALaneParkedOnItsPullRequestDoesNotHoldTheBoundaryBack(t *testing.T) {
 // moved for days is judged at a boundary as the start judges it. One the
 // start let go stays let go and is named no more, and one first met at a
 // boundary is let go there on one line; either way the boundary brings the
-// checkout up to origin's new tip. Watched failing: the boundary listed every
-// lane in progress, so the run the start had just let go declined each
-// boundary's fast-forward, naming a lane of it in progress.
+// checkout up to origin's new tip. A run let go whose reservation had lapsed
+// is left to lapse, so the drive's own renewal, made at its waits and agent
+// calls, neither revives that hold nor dates the run as moved. Watched
+// failing: the boundary listed every lane in progress, so the run the start
+// had just let go declined each boundary's fast-forward, naming a lane of it
+// in progress; and, once that was fixed, the renewal revived the lapsed hold
+// of a reserved run and dated it now, which held each boundary again.
 func TestARunNoDriverHasMovedForDaysDoesNotHoldTheBoundaryBack(t *testing.T) {
-	for name, atStart := range map[string]bool{"let go at the start": true, "first met at a boundary": false} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		atStart, reserved bool
+	}{
+		{name: "let go at the start", atStart: true},
+		{name: "first met at a boundary"},
+		{name: "reserved, let go at the start and renewed", atStart: true, reserved: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			repo, bare, _ := hookedOrigin(t)
 			procsAre(t, terminalProcs(time.Now()))
 			dead := &LiveDriver{PID: 4242, StartUnix: time.Now().Add(-100 * time.Hour).Unix()}
-			if atStart {
-				// The checkout starts behind origin, so the start judges
-				// the runs and lets the dead one go as it fast-forwards.
-				tip := peerPushes(t, repo, bare)
-				runID := staleLane(t, repo, dead)
+			if !tc.atStart {
 				tm, said := boundaryTerminal(t, repo)
-				headIs(t, repo, tip, "the start fast-forwards past the dead run")
-				ffAtBoundary(t, tm, said, repo, bare, runID)
+				ffAtBoundary(t, tm, said, repo, bare, staleLane(t, repo, dead))
 				return
 			}
+			// The checkout starts behind origin, so the start judges the
+			// runs and lets the dead one go as it fast-forwards.
+			tip := peerPushes(t, repo, bare)
+			runID := staleLane(t, repo, dead)
+			if tc.reserved {
+				reserveStale(t, repo, runID, time.Now().Add(-73*time.Hour))
+			}
 			tm, said := boundaryTerminal(t, repo)
-			ffAtBoundary(t, tm, said, repo, bare, staleLane(t, repo, dead))
+			headIs(t, repo, tip, "the start fast-forwards past the dead run")
+			if tc.reserved {
+				// The drive's first wait renews what it holds.
+				tm.renewHeld()
+			}
+			ffAtBoundary(t, tm, said, repo, bare, runID)
 		})
 	}
 }

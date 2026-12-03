@@ -133,15 +133,16 @@ driver and has not moved since `<when>`, ... so the fast-forward lets it
 go"). The line names the act that ends the run for good, `abcd implement
 step --run <run> --discard <lane>` for each lane in progress, and says what
 became of each reservation the run records: a hold idle that long has
-lapsed and blocks no one ("its hold had lapsed"), so nothing is pushed; a
-hold claimed or renewed after the run last moved, a hand reservation or the
-run stepped again, is left standing; only a hold of this copy's still
-inside its lease and older than the run's last movement is released. The
-run's worktree, branch and lane are left as they are, and a later start
-names a run already let go no more, counting such runs on one line. A run
-that does hold it is named on a line of its own with the act that frees it:
-the driver ending, that process ending, or the time after which a start
-lets it go. A declined fast-forward does not stop the start,
+lapsed and blocks no one ("its hold had lapsed"), so nothing is pushed,
+and this copy leaves it to lapse, so no renewal here revives it or dates
+the run as moved; a hold claimed or renewed after the run last moved, a
+hand reservation or the run stepped again, is left standing; only a hold of
+this copy's still inside its lease and older than the run's last movement
+is released. The run's worktree, branch and lane are left as they are, and
+a later drive, at its start or between lanes, names a run already let go no
+more, counting such runs on one line. A run that does hold it is named on a
+line of its own with the act that frees it: the driver ending, that process
+ending, or the time after which a drive lets it go. A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
 before `git pull --ff-only`, and, for each run that holds it, that run and
@@ -166,7 +167,9 @@ asks `origin` for its default branch's tip again and fast-forwards this
 checkout to it under the same rules and with the same lines, whether or not
 it looks for a new release there, and before it does. A lane in progress in
 any run of the checkout (one set aside, one passed over, another session's)
-declines it. A tip this repository does not hold yet is fetched first; a lost
+declines it while something holds its run, judged as at the start: a run
+nothing holds is let go there as at the start, on the same line, and one
+the drive let go already is named no more. A tip this repository does not hold yet is fetched first; a lost
 network makes no fast-forward and says nothing, and the next boundary asks
 again. A
 declined fast-forward never ends the drive and never holds a lane. After a

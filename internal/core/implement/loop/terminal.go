@@ -401,7 +401,7 @@ type terminal struct {
 	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
 	// is said once.
 	ffLetGo []string
-	// ffEarlierSaid is set once the line counting the runs an earlier start let go
+	// ffEarlierSaid is set once the line counting the runs an earlier drive let go
 	// for the fast-forward is said.
 	ffEarlierSaid bool
 	// laneInHand is the run the lane counts below are of.
@@ -1898,8 +1898,11 @@ func (t *terminal) ffRunsFor(tip string) (ffRuns, string) {
 
 // letGoAllForFF lets go each of gone for the fast-forward about to be made
 // (letGoForFF), and says once in a drive, on one line, how many an earlier
-// drive had let go already. Its caller has judged the fast-forward clear and
-// the comparison of what the drive holds has passed just before.
+// drive had let go already. Its caller has judged the fast-forward clear, and
+// the comparison of what the drive holds has passed: at the start
+// immediately before (heldBeforeGit), and at a boundary at the top of the
+// pass, with the ask of origin between, the merge itself then compared
+// through the check the drive registered with gitutil.
 func (t *terminal) letGoAllForFF(gone []ffRun) {
 	earlier := 0
 	for _, r := range gone {
@@ -1909,7 +1912,7 @@ func (t *terminal) letGoAllForFF(gone []ffRun) {
 	}
 	if earlier > 0 && !t.ffEarlierSaid {
 		t.ffEarlierSaid = true
-		t.say("%d %s an earlier start let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
+		t.say("%d %s an earlier drive let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
 	}
 }
 
@@ -2152,14 +2155,17 @@ func (t *terminal) sayFF(key string, lines ...string) {
 // released fenced on the commit the view showed (releaseReservationAt), so a
 // hold claimed again since is left as it stands. A hold past its lease blocks
 // no one and pushes nothing, and one claimed or renewed after the run last
-// moved is someone's later work and is left standing. A release is written to
+// moved is someone's later work and is left standing. A hold that can still be
+// the run's own and is not released, one that had lapsed or whose release
+// failed, is left to lapse (ffLeaveToLapse), so no renewal in this copy revives
+// it or dates the run as moved. A release is written to
 // the run's record as a plain release and leaves the run's date alone
 // (recordReleases): the drive's own let-go mark would have a later start take
 // the run up and step it (letGoUnlisted), and a new date would read as
 // movement within its lease. Nothing of the run's worktree, branch or lane is
 // touched; the line names the discard that ends the run for good (ffEndsFor).
 // The let-go is marked on the run's record (StageFFLetGo), its date again
-// left alone, so a later start that lets the run go again names it no more:
+// left alone, so a later drive that lets the run go again names it no more:
 // it reports true, for the caller to count such runs on one line.
 func (t *terminal) letGoForFF(r ffRun) bool {
 	if slices.Contains(t.ffLetGo, r.run.RunID) {
@@ -2181,11 +2187,14 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 				h, found := snap.Lookup(issue)
 				release, why := ffHoldFor(h, found, r.moved)
 				if !release {
-					line += "; " + issue + ": " + why
+					line += "; " + issue + ": " + why + t.ffLeaveToLapse(issue, h, found, r.moved)
 					continue
 				}
 				clause, failed := releaseReservationAt(t.repoRoot, issue, h.Commit, "", now)
 				gone = append(gone, letGone{id: issue, clause: clause, failed: failed})
+				if failed {
+					clause += t.ffLeaveToLapse(issue, h, found, r.moved)
+				}
 				line += "; " + issue + ": " + clause
 			}
 		}
@@ -2193,6 +2202,27 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	t.recordReleases(r.run.RunID, gone, t.now(), false)
 	t.say("%s", line)
 	return false
+}
+
+// ffLeaveToLapse leaves h, the hold on issue of a run let go for the
+// fast-forward, to lapse at its lease (claim.LeaveToLapse), as a lane set
+// aside leaves its hold (leaveToLapse), where h can still be the run's own:
+// this copy's, live or lapsed, and claimed or renewed no later than the run
+// last moved (moved). Without it the drive's own renewal at its waits and
+// agent calls (renewHeld), an `abcd implement status` call or a load-gate
+// waiter would revive a lapsed hold, or keep one whose release failed, for a
+// run the drive has just said is no one's work, and date that run as moved,
+// so it held every later fast-forward back. Any reservation pushed for issue
+// since ends the note with nothing to undo. It returns the clause the let-go
+// line takes, "" where h is not such a hold.
+func (t *terminal) ffLeaveToLapse(issue string, h claim.Reservation, found bool, moved time.Time) string {
+	if !found || h.Copy != claim.CopyThis || (h.State != claim.StateLive && h.State != claim.StateExpired) || h.ClaimedAt.After(moved) {
+		return ""
+	}
+	if err := claim.LeaveToLapse(t.repoRoot, issue, h.Commit); err != nil {
+		return ", and it could not be left to lapse, so a renewal in this copy may revive it: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+	}
+	return ", and this copy leaves it to lapse, so no renewal here revives it"
 }
 
 // boundaryHeld reports whether a due boundary waits: for a skip the run gave and the next

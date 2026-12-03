@@ -248,7 +248,7 @@ func TestAStartLetsGoAReservedStaleRunWithoutAPushAndOnce(t *testing.T) {
 		t.Fatalf("the second start starts: %v\n%s", err, strings.Join(*said, "\n"))
 	}
 	lines = strings.Join(*said, "\n")
-	if strings.Contains(lines, "run "+runID) || !strings.Contains(lines, "1 run an earlier start let go stays let go") {
+	if strings.Contains(lines, "run "+runID) || !strings.Contains(lines, "1 run an earlier drive let go stays let go") {
 		t.Fatalf("a later start names the run no more and counts it: %q", *said)
 	}
 }
