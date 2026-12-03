@@ -135,7 +135,7 @@ func releaseFixture(t *testing.T) (*gittest.Repo, string) {
 
 func TestCheckReleaseReceiptsNamesEveryMissingReceiptAndTheCommit(t *testing.T) {
 	r, roll := releaseFixture(t)
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestCheckReleaseReceiptsNamesANonPromoteReceipt(t *testing.T) {
 		strings.Replace(promote("iss35-brief-surface-crosscheck", roll), "PROMOTE", "HOLD", 1))
 	r.Commit("receipts")
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestCheckReleaseReceiptsPassesAValidTwoCommitBranch(t *testing.T) {
 	r.Write(dir+"iss35-brief-surface-crosscheck.json", promote("iss35-brief-surface-crosscheck", roll))
 	r.Commit("receipts")
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestCheckReleaseReceiptsPassesAValidTwoCommitBranch(t *testing.T) {
 	// committed tree: the local check refuses on it rather than agreeing with a
 	// state the release will never see.
 	r.Write(dir+"extra.json", "{}\n")
-	if check, _ = lint.CheckReleaseReceipts(r.Root()); check.Pass || len(check.Uncommitted) == 0 {
+	if check, _ = lint.CheckReleaseReceipts(r.Root(), nil); check.Pass || len(check.Uncommitted) == 0 {
 		t.Errorf("an uncommitted receipt change must refuse, got %+v", check)
 	}
 }
@@ -208,7 +208,7 @@ func TestCheckReleaseReceiptsRequiresNothingWhenTheWorkflowArmsNoGate(t *testing
 	r := gittest.NewRepo(t)
 	r.Write(lint.ReleaseWorkflowPath, bareWorkflow)
 	r.Commit("base")
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestCheckReleaseReceiptsRefusesAnArmedGateWithNoRecordLintConfig(t *testing
 	if err := os.Remove(filepath.Join(r.Root(), ".abcd", "record-lint.json")); err != nil {
 		t.Fatal(err)
 	}
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestCheckReleaseReceiptsRefusesAnUncommittedCapture(t *testing.T) {
 	rel, body := openIssue("iss-5")
 	r.Write(rel, body)
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestCheckReleaseReceiptsRefusesAnUncommittedCapture(t *testing.T) {
 	}
 
 	r.Commit("capture the deferred finding")
-	if check, err = lint.CheckReleaseReceipts(r.Root()); err != nil || !check.Pass {
+	if check, err = lint.CheckReleaseReceipts(r.Root(), nil); err != nil || !check.Pass {
 		t.Fatalf("a committed capture must pass, got %+v, %v", check, err)
 	}
 }
@@ -274,7 +274,7 @@ func TestCheckReleaseReceiptsRefusesASharedDeferral(t *testing.T) {
 	r.Write(rel, body)
 	r.Commit("receipts and capture")
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,11 +298,20 @@ func TestCheckReleaseReceiptsIgnoresAShadowLedger(t *testing.T) {
 	r.Write(".abcd/work/shadow/open/iss-5-a-slug.md", body)
 	r.Commit("receipts and a shadow capture")
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if check.Pass || len(check.Problems) != 1 || !strings.Contains(check.Problems[0].Message, "no issue record in .abcd/work/issues") {
+	// The config change is committed past the roll the receipts name, so
+	// each gate is also refused for reading it unreviewed; the shadow
+	// ledger's refusal is the one this test is about.
+	shadow := 0
+	for _, p := range check.Problems {
+		if strings.Contains(p.Message, "no issue record in .abcd/work/issues") {
+			shadow++
+		}
+	}
+	if check.Pass || shadow != 1 {
 		t.Fatalf("a shadow ledger must not satisfy the gate, got %+v", check)
 	}
 }
@@ -320,7 +329,7 @@ func committedDeferral(t *testing.T) *gittest.Repo {
 	rel, body := openIssue("iss-5")
 	r.Write(rel, body)
 	r.Commit("capture")
-	if check, err := lint.CheckReleaseReceipts(r.Root()); err != nil || !check.Pass {
+	if check, err := lint.CheckReleaseReceipts(r.Root(), nil); err != nil || !check.Pass {
 		t.Fatalf("fixture: a committed deferral must pass, got %+v, %v", check, err)
 	}
 	return r
@@ -334,7 +343,7 @@ func TestCheckReleaseReceiptsIgnoresAPeersUnrelatedCapture(t *testing.T) {
 	rel, body := openIssue("iss-9")
 	r.Write(rel, body)
 	r.Write(".abcd/work/issues/open/iss-50-a-slug.md", strings.Replace(body, "iss-9", "iss-50", 1))
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +389,7 @@ func TestCheckReleaseReceiptsRefusesAnUncommittedVerdictInput(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := committedDeferral(t)
 			path := edit(r)
-			check, err := lint.CheckReleaseReceipts(r.Root())
+			check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -410,7 +419,7 @@ func TestCheckReleaseReceiptsRefusesACloneWithoutItsTags(t *testing.T) {
 	r.Write(dir+"iss35-brief-surface-crosscheck.json", promote("iss35-brief-surface-crosscheck", roll))
 	r.Commit("receipts")
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +432,7 @@ func TestCheckReleaseReceiptsRefusesACloneWithoutItsTags(t *testing.T) {
 	}
 
 	r.Git("tag", "v1.0.0", "HEAD~2")
-	if check, err = lint.CheckReleaseReceipts(r.Root()); err != nil || !check.Pass {
+	if check, err = lint.CheckReleaseReceipts(r.Root(), nil); err != nil || !check.Pass {
 		t.Fatalf("with its release tags present the same tree must pass, got %+v, %v", check, err)
 	}
 }
@@ -445,7 +454,7 @@ func TestCheckReleaseReceiptsOnlyWarnsAboutTagsOutsideTheManifestEra(t *testing.
 	r.Write(dir+"iss35-brief-surface-crosscheck.json", promote("iss35-brief-surface-crosscheck", roll))
 	r.Commit("receipts")
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

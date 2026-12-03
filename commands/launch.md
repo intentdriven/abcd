@@ -1,7 +1,7 @@
 ---
 name: launch
 description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run."
-argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
+argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
 
@@ -194,6 +194,27 @@ reservation stands, recording it `kept`: reserving the release again from this
 copy tries the withdrawal again. Pass every such line on to the user. The launch check
 below then refuses the cut while that pull request is still armed.
 
+**The reservation is the freeze.** It notes the commit `origin`'s default
+branch names as its own fetch left it (`freeze` in `--json`, a `freeze:`
+line, which says whether the freeze was noted now or kept from an earlier act),
+in this copy's local tier. Only a reservation made afresh takes one: a
+renewal, a take-over or a cut resumed after its lease lapsed keeps the note its
+copy holds, and a take-over into a copy that holds none takes none, so a cut
+resumed there is never refused for the branch it was already cut from
+(dcn-2612030049145636). A renewal or a take-over that finds no note names both
+ways on, since a renewal after a take-over reads like one in the copy that first
+reserved the release: that copy's note, copied here, keeps the freeze, and
+`--release` then reserving again takes a new freeze and drops the old one. `--release` clears the note, and so does a `--release`
+that finds the reservation already released. Cut the release branch
+from that commit, not from a default branch that moved since. `launch ship`
+names the freeze and the time since it, and
+the roll refuses (exit 2, nothing written) a cut whose base on the default
+branch is any other commit, naming both and how many commits the default
+branch moved, unless `--refreeze <reason>` says why the cut takes the later
+base; the report carries the reason. A pull request still open at the freeze
+waits for the next release rather than holding this one
+(iss-2612022218224985).
+
 ### Before step 1 — learn the macOS suite's verdict
 
 In a repository whose release workflow runs a macOS suite (abcd's own does, in
@@ -230,6 +251,16 @@ stopped on its runner, dispatch again or re-run the job; for a shard that never
 got a runner, re-run that run's failed jobs (`gh run rerun <run-id> --failed`), then
 `abcd status` again. The cut's own pre-flight (step 3 of *Ship* below) refuses on
 the same failure before it writes anything.
+A fix landed after the reservation moves the default branch past its freeze, and
+a release branch cut from the freeze never sees the green on the fix, so the red
+keeps refusing there. Cut the release branch from the fix instead, and pass
+`launch ship` `--refreeze <reason>`: the hold stays on and the report carries
+the reason. First list what that later base takes in, with
+`git log --oneline <freeze>..<fix>` (the freeze commit is the one the `freeze:`
+line names), since a merge made by hand on the forge can land after the freeze
+too, and let the reason name each commit it lists. Releasing the reservation to
+take a new freeze is no way past here: the release ends the hold and re-arms
+every pull request it withdrew before the new freeze is taken.
 
 ### Step 3 — merging, and the one hazard
 
@@ -681,6 +712,25 @@ guardrails reads objects as git stores them, with no replace ref, graft file or
 commit-graph in force, so a record, a tree or which tags lie behind the base
 tag reads as the push and the tag send it.
 
+**The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
+noted a freeze in this copy, the render's `freeze:` line (`freeze` in
+`--json`: the note itself under `freeze.freeze`, with `release`, `commit`,
+`branch` and `at`, beside `tip`, `base`, `held`, `later` (left out at 0),
+`waited_seconds` and, on a refrozen roll, `refreeze`) names its commit, when it was taken and how long ago, the
+commit the freeze's branch names as this copy last fetched it (`tip`), and
+whether the cut's base on the default branch (the merge base of HEAD and that
+commit) is the freeze; a base past it says the roll refuses it
+without `--refreeze <reason>`. The emit refuses nothing on it. Nothing in the
+cut fetches, so run `git fetch origin` before the roll: a tracking branch read
+stale can pass a cut that took later default-branch commits by a route that
+left the branch where it was, and, in a copy that last fetched before the
+freeze, refuse a cut on the freeze. `tip` shows either (dcn-2612030049145636). A copy with no
+note for the release says so on a `freeze:     NONE RECORDED` line
+(`freeze_unrecorded`) and judges the cut against none: the freeze stays in the
+copy that reserved the release, and copying its note here judges the cut
+against it. `freeze_unjudged` says why a noted freeze could not be read or
+judged.
+
 **The cut is read from HEAD, so an uncommitted record move refuses it.** The
 record set comes out of git at HEAD, never the working tree, so a spec close or
 an issue resolve made and not yet committed would be missing from a cut that
@@ -709,12 +759,21 @@ refused cut derives no version and lists no move. The ingest moves exactly
 this list, so relay it as what the write will change.
 
 The emit render ends with the **receipts protocol**, a numbered checklist the
-binary composes from the committed `release.yml`: commit the roll, run each
-semantic gate the release job requires against that commit, key every receipt
-to its full sha, commit the receipts on top so the branch is the roll and then
-the receipts naming it, disposition every finding a receipt records as fixed,
-invalid or deferred and commit one open issue record per deferred finding after
-the receipts, then run `launch receipts`. `--json` carries it as `receipts_protocol`
+binary composes from the committed `release.yml`: run each semantic gate the
+release job requires before the roll, the changelog review reading the composed
+payload itself, whose `entries` and `press_release` the roll writes word for
+word, with the practice run (`launch ship --changelog-json <file> --dry-run`)
+checking it against the cut, and commit the fixes first, a prose fix in the
+payload, so the roll happens once; key each
+receipt to the full sha of the commit its reviewer read and commit it before
+the roll, whose pre-flight refuses uncommitted changes; roll; carry the
+receipts to the roll with `launch receipts --carry <sha>` and review again only
+the paths it names; commit the receipts on top so the branch is the roll and
+then the receipts naming it, and carry them again to any fix committed after,
+which `launch receipts` refuses until they are; disposition every finding a receipt records as
+fixed, invalid or deferred, with one open issue record per deferred finding
+committed before the roll or after the receipts; then run `launch receipts`.
+`--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.
 
@@ -968,6 +1027,32 @@ needs `--fetch-baseline`. `--dry-run` without `--changelog-json` is refused too:
 the emit step writes nothing already.
 With `--json` the result carries the usual fields plus `"dry_run": true`,
 `would_write` and `would_do`.
+
+**The roll cuts from the freeze.** When this copy noted a freeze for the
+release the cut derives (`abcd reserve rel-<tag>`; *Before step 1* above), the
+ingest and its practice run judge the cut's base on the default branch against
+it before anything else is read. A base that is any other commit is refused
+(exit 2, nothing written), naming the freeze, the branch's commit it was judged
+against as this copy last fetched it, the base, how many commits the
+default branch moved past the freeze and how long the cut has waited since it;
+`--refreeze <reason>` takes the later base, and the report's `freeze` carries
+the reason. A noted freeze that cannot be read or judged (a note that does not
+read as a freeze, or a branch it names that no longer resolves) is refused the
+same way, naming the ways past it: `--refreeze <reason>`, which cuts without
+judging it and reports `freeze_unjudged` beside the reason as `refreeze`;
+fetching `origin`; or, when the note itself is unreadable, releasing the
+release from this copy and reserving it again, which takes a new freeze at the
+default branch as it stands then, after the release has re-armed the merges it
+withdrew, and drops the old one with no reason recorded
+(dcn-2612030049215303). The freeze is judged for the release the cut derives,
+the tag the ingest holds the payload to, never for a tag read out of the
+payload; a cut the derivation refuses is refused by its own reasons, and one it
+cannot derive is refused (exit 2, nothing written). `--refreeze` with an empty
+reason, or on an emit step that rolls nothing, is an operand error (exit 2). A
+copy with no note cuts and says so (`freeze_unrecorded`): a take-over or a
+renewal takes no freeze of its own, so a cut moved to another copy is judged
+against none there unless the note of the copy that reserved it is copied
+across.
 
 In a repository whose version-location contract
 (`.abcd/config/version-location.json`) declares `"publishes_plugin_archive": true`
@@ -1275,7 +1360,8 @@ fix. So run the same gate on the release branch first, while nothing has merged:
 It is the release job's receipt gate, not a model of it: it reads the
 required-gate names from the committed `release.yml` (which owns that list), derives
 the content commit from the receipts directory the way the release job does, and
-runs the release job's own check over it. It reads the working tree, so it
+runs the release job's own check over it. It judges the repository at the
+checkout's root, wherever in the checkout it runs. It reads the working tree, so it
 refuses on an uncommitted receipt or capture — the release job reads the
 committed tree and would not see it. A file git ignores or one marked
 skip-worktree is beyond what it can see, and a clone with no release tags, while
@@ -1288,9 +1374,56 @@ Exit codes:
 - **1** — it would refuse. The report names each missing or non-PROMOTE receipt
   and the full sha of the commit it must name (`commit`; `derived` says whether it
   came from the receipts directory or is the roll at `HEAD`, before any receipt
-  exists). Relay `problems`, fix the receipts commit, and run it again. It costs
-  an amend; nothing has merged.
+  exists). It also refuses each gate whose reads changed between the commit its
+  receipt names and HEAD, naming the paths and the carry below: a fix committed
+  over the receipts is content no reviewer read, which the release job, judging
+  a receipt by the commit it names, would admit
+  (dcn-2612030049218475). Nothing after the merge refuses such a fix, so this
+  check is the only one: merge only on its exit 0. Relay `problems`, fix the
+  receipts commit, and run it again. It costs an amend; nothing has merged.
 - **2** — a structural fault (the repository or its workflow could not be read).
+
+### Carry the receipts instead of reviewing again
+
+A fix a review asks for, or the roll itself after a review before it, makes a new
+content commit, and every receipt still names the commit its reviewer read.
+Carry them rather than run every review again:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch receipts --carry <sha> --json
+```
+
+`<sha>` is the full sha the receipts name, the directory under
+`.abcd/work/reviews/`, and must be an ancestor of HEAD: a carry moves a review
+forward along one line, never across to another. Each required gate's receipt
+moves to HEAD's directory when no path that gate reads differs between `<sha>`
+and HEAD as git stores them, a submodule bumped between them included whatever
+its `ignore` setting says: its `subject.digest.gitCommit` becomes HEAD,
+`carriedFrom` names the commit its reviewer read, and nothing else in it
+changes. A gate whose reads changed keeps its receipt where it was, and its
+entry in `gates` names each changed path (`changed`, then `more_changed` past
+fifty); have that gate's reviewer read only those paths and record its receipt
+for HEAD. A receipt already naming HEAD is never replaced: the carried one is
+written by one exclusive create. Which gates are required, where the receipts
+live and which release digest is declared are read from HEAD's tree, never from
+an uncommitted edit. No gate reads the working tier
+(`.abcd/work/`); the docs-currency reviewer reads none of the design record
+(`.abcd/development/`) but its `releases/` and `release-gate/`; the brief
+cross-check reads neither `docs/` nor the cut's own outputs (the changelog, the
+release page, the archived release pages, the release digest, the catalog and
+the surface snapshot); any other gate reads every path but the working tier.
+The release job reads a carried receipt as it reads any receipt naming the
+content commit; nothing about the gate changes.
+
+Exit codes:
+
+- **0** — every required gate's receipt now names HEAD (or `release.yml` arms no
+  semantic gate). Commit the receipts and run `launch receipts`.
+- **1** — a gate's receipt was left: `reason` says why. Relay the paths to
+  review again, or the receipt to fix.
+- **2** — `<sha>` is not the full sha of a commit this clone holds, is HEAD
+  itself or is not an ancestor of HEAD, or the repository, its workflow or the
+  record-lint config could not be read. Nothing was moved.
 
 ## Archive — the release's pinned plugin archive
 
@@ -1580,7 +1713,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd launch manifests --tree public`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.
-- `abcd launch receipts [flags]`
+- `abcd launch receipts [--carry <sha>] [flags]`
   - An example call is `abcd launch receipts`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.
@@ -1593,7 +1726,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd launch scaffold --confirm`, only when the person says yes to what a practice run listed.
     - `abcd launch --dry-run`, to preview the release gates it scaffolded.
-- `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] [flags]`
+- `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]`
   - Reads `--changelog-json`, the composed changelog, at schema_version 2; `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch ship --input changelog-json` prints its shape.
   - An example call is `abcd launch ship --dry-run`.
   - What usually follows:

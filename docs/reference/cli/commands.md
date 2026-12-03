@@ -5929,7 +5929,29 @@ abcd launch manifests --tree public
 
 Run the release job's semantic-receipt gate locally, before the merge: Writes nothing; refuses with exit 1 when the release job would refuse the receipts.
 
-**Usage:** `abcd launch receipts`
+**Usage:** `abcd launch receipts [--carry <sha>] [flags]`
+
+Run the release job's receipt gate on this branch before the merge. It also refuses a
+gate whose reads changed between the commit its receipt names and HEAD, naming the paths
+and the carry, since the release job judges a receipt by the commit it names.
+
+With --carry <sha>, carry the receipts instead: each required gate's receipt under
+.abcd/work/reviews/<sha>/ moves to HEAD, its subject rewritten to HEAD and carriedFrom
+naming the commit its reviewer read, when no path that gate reads differs between <sha>
+and HEAD as git stores them. <sha> must be an ancestor of HEAD, and what each gate reads is
+read from HEAD's tree. A gate whose reads changed keeps its receipt where it was, and
+the report names each changed path, so its reviewer reads only those. No gate reads the
+working tier (.abcd/work/); the docs-currency reviewer reads none of the design record
+(.abcd/development/) but its releases/ and release-gate/; the brief cross-check reads
+neither docs/ nor the cut's own outputs (the changelog, the release page, the archived
+release pages, the release digest, the catalog and the surface snapshot); any other gate
+reads every path but the working tier. A receipt already naming HEAD is never replaced.
+
+**Flags:**
+
+```
+      --carry string   the full sha the receipts name: move each gate's receipt to HEAD when nothing that gate reads changed since
+```
 
 **Example:**
 
@@ -6004,7 +6026,7 @@ abcd launch scaffold
 
 Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.
 
-**Usage:** `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] [flags]`
+**Usage:** `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]`
 
 Cut a release from HEAD, deriving its version and changelog from the records that shipped
 since the last tag. A fresh cut runs the pre-flight gates before it writes anything.
@@ -6028,6 +6050,14 @@ the release workflow makes after it. Nothing is written: no pre-flight report, n
 record, no archive pin and no staged payload. It reads the parity baseline already in the
 checkout, so --fetch-baseline is refused beside it.
 
+A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the
+reservation was made, noted in that copy's local tier. The emit step names it and the time since
+it was taken. With --changelog-json, the practice run included, the cut's base on the default
+branch (HEAD's merge base with it) must be the freeze commit, or the ship is refused before it
+writes anything; a noted freeze that cannot be read or judged is refused the same way, naming the
+way past it. --refreeze <reason> cuts past either, and the report carries the reason. A copy that
+holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.
+
 **Flags:**
 
 ```
@@ -6036,6 +6066,7 @@ checkout, so --fetch-baseline is refused beside it.
       --dry-run[=true|false]          check the input and report what would be written; write nothing
       --fetch-baseline[=true|false]   read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
       --payload-dir string            stage the versioned release payload in this directory (must be empty and outside the repository)
+      --refreeze string               cut from a base past the freeze the release's reservation noted, or past one that cannot be judged, saying why; the report carries the reason
       --route stringArray             route one agent for this run: <agent>=<tier>[@<connection>][?k=v,...], tier one of local | economy | frontier | host-decides (one per agent this invocation dispatches, and each invocation dispatches one; wins over every accepted routing table for this run alone, and the receipt records it verbatim)
 ```
 
