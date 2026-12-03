@@ -93,8 +93,9 @@ type Refusal struct {
 	// one written for the drive or for a host session (drivestate.go).
 	personAct bool
 	// driverUnjudged marks a claim's refusal over a recorded driver that no reading of
-	// the process table judged (claimDriverMade): a driver that was not judged is not
-	// taken for gone, so the claim recorded nothing. A step goes on past it, never
+	// the process table judged, or over a run whose control record could not be read
+	// to say whether it names one (claimDriverMade): a driver that was not judged is
+	// not taken for gone, so the claim recorded nothing. A step goes on past it, never
 	// stopped by the machine's process listing (claimRun); a take-over stops on it
 	// (takeRun).
 	driverUnjudged bool

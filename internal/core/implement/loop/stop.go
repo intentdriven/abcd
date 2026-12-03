@@ -163,7 +163,7 @@ func runControl(repoRoot, runID string) (control, error) {
 	if !ValidRunID(runID) {
 		return control{}, nil
 	}
-	root, err := os.OpenRoot(repoRoot)
+	root, err := openRunRoot(repoRoot)
 	if err != nil {
 		return control{}, nil
 	}

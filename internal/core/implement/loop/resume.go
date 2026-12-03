@@ -540,6 +540,17 @@ func TakeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 	return safeTake(res), err
 }
 
+// takeOnceTableReads is the way on from a take-over refused because no reading of the
+// process table judged the run's driver. Where the table does not read at all the same
+// take-over is refused every time, so the remedy names the table as what stood in the
+// way and what a reading of it needs on each platform, ahead of the command.
+func takeOnceTableReads(runID string) string {
+	return "the process table could not be read, and a take-over needs one reading of it to judge the driver: " +
+		"on Linux, check that /proc is mounted and that this account may read the stat and status of every process it lists; " +
+		"on macOS, check that /bin/ps runs to its end, which a machine under heavy load may not let it. " +
+		"Then run `abcd implement resume --take " + runID + "` again"
+}
+
 func takeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 	mine, err := runControl(repoRoot, runID)
 	if err != nil {
@@ -581,14 +592,15 @@ func takeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 		return TakeResult{}, err
 	}
 	var seen *sessionname.Table
-	if tab, err := readProcs(); err == nil {
+	tab, tabErr := readProcs()
+	if tabErr == nil {
 		seen = &tab
 	}
 	if seen == nil && prev.Driver != nil {
 		// A take-over resets worktrees: a driver that cannot be judged is not
 		// taken for gone.
-		return TakeResult{}, contend(StageDriver, "", "", fmt.Sprintf("the process table cannot be read, so whether %s still drives %s cannot be told, and nothing was changed",
-			driverName(*prev.Driver), runID), "run `abcd implement resume --take "+runID+"` again")
+		return TakeResult{}, contend(StageDriver, "", "", fmt.Sprintf("the process table cannot be read, so whether %s still drives %s cannot be told, and nothing was changed%s",
+			driverName(*prev.Driver), runID, tableSaid(tabErr)), takeOnceTableReads(runID))
 	}
 	if err := claimDriver(repoRoot, runID, o, true); err != nil {
 		// The claim judges the driver again under the run's lock, where one that claimed
@@ -596,7 +608,7 @@ func takeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 		// either: nothing has been changed, and the way on is this take-over again.
 		if r, ok := AsRefusal(err); ok && r.driverUnjudged {
 			again := *r
-			again.Remedy = "run `abcd implement resume --take " + runID + "` again"
+			again.Remedy = takeOnceTableReads(runID)
 			return TakeResult{}, &again
 		}
 		return TakeResult{}, err

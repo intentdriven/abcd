@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -762,6 +763,179 @@ func TestAClaimWithNoTableJudgesNoDriver(t *testing.T) {
 	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.Session != "session-one" {
 		t.Fatalf("the driver: %+v", c.Driver)
 	}
+}
+
+// noRootOpens has every open of a checkout's root for a lockless read of a run's control
+// record fail once failing says so; it returns the count of the opens it failed.
+func noRootOpens(t *testing.T, failing func() bool) *int {
+	t.Helper()
+	old := openRunRoot
+	t.Cleanup(func() { openRunRoot = old })
+	failed := 0
+	openRunRoot = func(dir string) (*os.Root, error) {
+		if !failing() {
+			return old(dir)
+		}
+		failed++
+		return nil, &os.PathError{Op: "open", Path: dir, Err: syscall.EMFILE}
+	}
+	return &failed
+}
+
+// TestAClaimWithNoTableSaysWhenTheControlWasNotRead: with no process table, only a control
+// record that was read and names no driver says the run has none. Where the checkout's
+// root cannot be opened to read it, or the record does not read, the run may name a driver
+// nothing judged: the claim a take-over makes says so, naming both reads, and records
+// nothing, and a step goes on past it.
+func TestAClaimWithNoTableSaysWhenTheControlWasNotRead(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	home, _ := stopWorld(t, false)
+	o := Options{stopHome: home}
+	procsOf(t, hostOne, hostOne)
+	if err := ClaimDriver(repo.Root(), runID, Options{stopHome: home, Session: "session-one"}); err != nil {
+		t.Fatal(err)
+	}
+	readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, errors.New("no process table") }
+	wantUnjudged := func(t *testing.T, err error, wants ...string) {
+		t.Helper()
+		r, ok := AsRefusal(err)
+		if !ok || r.Stage != StageDriver || !r.Contention || !r.driverUnjudged {
+			t.Fatalf("the claim a take-over makes: %v", err)
+		}
+		for _, want := range append(wants, "the process table could not be read, and neither could the run's control record",
+			"whether a driver still holds "+runID+" cannot be told", "nothing was changed", "the read of the process table failed with: no process table") {
+			if !strings.Contains(r.Reason, want) {
+				t.Fatalf("the reason %q lacks %q", r.Reason, want)
+			}
+		}
+	}
+
+	t.Run("the root cannot be opened", func(t *testing.T) {
+		failed := noRootOpens(t, func() bool { return true })
+		wantUnjudged(t, claimDriver(repo.Root(), runID, o, true), "too many open files")
+		if *failed == 0 {
+			t.Fatal("the claim opened no root to read the control record")
+		}
+		if err := ClaimDriver(repo.Root(), runID, o); err != nil {
+			t.Fatalf("the step's claim: %v", err)
+		}
+	})
+	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != hostOne || c.Driver.Session != "session-one" {
+		t.Fatalf("a claim that judged nothing changed the driver: %+v", c.Driver)
+	}
+
+	t.Run("the record does not parse", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(repo.Root(), filepath.FromSlash(controlRel(runID))), []byte("{\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wantUnjudged(t, claimDriver(repo.Root(), runID, o, true), "does not parse as this abcd's control record")
+	})
+}
+
+// TestATakeOverStopsWhenItsClaimReadsNeitherTheTableNorTheControl: a take-over whose own
+// reading of the process table was made, and whose claim then reads neither the table nor
+// the run's control record, has judged no driver under the run's lock and cannot say the
+// run names none. It stops with the run as it stood: the driver recorded, nothing added to
+// the record, and the lane's work where it was.
+func TestATakeOverStopsWhenItsClaimReadsNeitherTheTableNorTheControl(t *testing.T) {
+	repo, runID, l, dir, _ := deadLane(t)
+	home, _ := stopWorld(t, false)
+	procsOf(t, hostOne, hostOne, hostTwo)
+	if err := ClaimDriver(repo.Root(), runID, Options{stopHome: home, Session: "session-one"}); err != nil {
+		t.Fatal(err)
+	}
+	entries := len(entriesOf(t, repo.Root(), runID))
+	procsOf(t, hostTwo, hostTwo)
+	gone, err := readProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The take-over's own reading shows the driver gone; every later one fails, and
+	// from then on so does every open of the root for the control record.
+	reads := 0
+	readProcs = func() (sessionname.Table, error) {
+		if reads++; reads == 1 {
+			return gone, nil
+		}
+		return sessionname.Table{}, errors.New("no process table")
+	}
+	failed := noRootOpens(t, func() bool { return reads > 1 })
+
+	_, err = TakeRun(repo.Root(), runID, Options{stopHome: home, Session: "session-two"})
+	if reads < 2 || *failed == 0 {
+		t.Fatalf("the take-over made %d readings of the table and failed %d opens of the root: the claim's own reads were not reached", reads, *failed)
+	}
+	r, ok := AsRefusal(err)
+	if !ok || r.Stage != StageDriver || !r.Contention {
+		t.Fatalf("with no driver judged by its claim: %v", err)
+	}
+	for _, want := range []string{"neither could the run's control record", "too many open files", "cannot be told", "nothing was changed"} {
+		if !strings.Contains(r.Reason, want) {
+			t.Fatalf("the reason %q lacks %q", r.Reason, want)
+		}
+	}
+	if want := "implement resume --take " + runID; !strings.Contains(r.Remedy, want) {
+		t.Fatalf("the remedy %q lacks %q", r.Remedy, want)
+	}
+	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != hostOne || c.Driver.Session != "session-one" {
+		t.Fatalf("the run was taken from a driver its claim did not judge: %+v", c.Driver)
+	}
+	if got := len(entriesOf(t, repo.Root(), runID)); got != entries {
+		t.Fatalf("the refused take-over added %d entries to the run's record", got-entries)
+	}
+	noAside(t, dir)
+	editsIntact(t, repo, l)
+}
+
+// TestARefusedTakeOverNamesTheTableAndWhatToCheck: where the process table does not read,
+// a take-over of a run that names a driver is refused each time it is run, so its refusal
+// says more than to run it again. The reason carries what the failed read said, and the
+// remedy names the table as what stood in the way and what a reading of it needs on each
+// platform, ahead of the command. Both refusals say so: the one made on the take-over's
+// own reading, and the one its claim makes under the run's lock.
+func TestARefusedTakeOverNamesTheTableAndWhatToCheck(t *testing.T) {
+	said := func(t *testing.T, err error, runID, cause string) {
+		t.Helper()
+		r, ok := AsRefusal(err)
+		if !ok || r.Stage != StageDriver || !r.Contention {
+			t.Fatalf("the take-over: %v", err)
+		}
+		for _, want := range []string{"session gone-session", "cannot be told", "nothing was changed", "the read of the process table failed with: " + cause} {
+			if !strings.Contains(r.Reason, want) {
+				t.Fatalf("the reason %q lacks %q", r.Reason, want)
+			}
+		}
+		for _, want := range []string{"the process table could not be read", "/proc is mounted", "the stat and status of every process it lists",
+			"/bin/ps runs to its end", "Then run `abcd implement resume --take " + runID + "` again"} {
+			if !strings.Contains(r.Remedy, want) {
+				t.Fatalf("the remedy %q lacks %q", r.Remedy, want)
+			}
+		}
+	}
+	t.Run("on its own reading", func(t *testing.T) {
+		repo, runID, _, _, _ := deadLane(t)
+		home, _ := stopWorld(t, false)
+		driverGone(t, repo.Root(), runID, home)
+		const cause = "could not read the process table (/proc/7/stat: open 7/stat: permission denied)"
+		readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, errors.New(cause) }
+		_, err := TakeRun(repo.Root(), runID, Options{stopHome: home})
+		said(t, err, runID, cause)
+	})
+	t.Run("on its claim's reading under the run's lock", func(t *testing.T) {
+		repo, runID, _, _, _ := deadLane(t)
+		home, _ := stopWorld(t, false)
+		driverGone(t, repo.Root(), runID, home)
+		outside, err := readProcs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		underLock := failingUnderTheLock(t, repo.Root(), outside)
+		_, err = TakeRun(repo.Root(), runID, Options{stopHome: home})
+		if *underLock == 0 {
+			t.Fatal("the take-over read no table under the run's lock")
+		}
+		said(t, err, runID, "no process table")
+	})
 }
 
 // TestATakeOverTakesNoGitStepOverAChangedConfiguration: saving a lane runs git in

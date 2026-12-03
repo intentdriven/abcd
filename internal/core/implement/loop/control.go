@@ -238,13 +238,59 @@ func claimRun(repoRoot, runID string, o Options) (claimMade, error) {
 }
 
 // driverUnjudged is the refusal of a claim over d, the run's recorded driver, where no
-// reading of the process table judged it, for why none did: the claim recorded nothing.
-// The remedy is the claim's own; a caller that stops on it names its own way on.
-func driverUnjudged(runID string, d LiveDriver, why string) *Refusal {
-	r := contend(StageDriver, "", "", fmt.Sprintf("%s, so whether %s still drives %s cannot be told, and nothing was changed",
-		why, driverName(d), runID), "run it again once the process table can be read")
+// reading of the process table judged it, for why none did and what the failed read
+// said: the claim recorded nothing. The remedy is the claim's own; a caller that stops
+// on it names its own way on.
+func driverUnjudged(runID string, d LiveDriver, why string, tableErr error) *Refusal {
+	return unjudged(why, driverName(d)+" still drives "+runID, tableErr)
+}
+
+// controlUnjudged is driverUnjudged where the run's control record could not be read
+// either, for controlErr, so the claim cannot say whether the run names a driver at all.
+// It is not a run that names none: only a record that was read says that.
+func controlUnjudged(runID string, tableErr, controlErr error) *Refusal {
+	return unjudged(fmt.Sprintf("the process table could not be read, and neither could the run's control record (%s)", safeCause(refusalReason(controlErr))),
+		"a driver still holds "+termsafe.Sanitize(runID), tableErr)
+}
+
+// unjudged builds the refusal driverUnjudged and controlUnjudged give.
+func unjudged(why, whether string, tableErr error) *Refusal {
+	r := contend(StageDriver, "", "", fmt.Sprintf("%s, so whether %s cannot be told, and nothing was changed%s", why, whether, tableSaid(tableErr)),
+		"run it again once the process table can be read")
 	r.driverUnjudged = true
 	return r
+}
+
+// tableSaid ends a refusal's reason with what the failed read of the process table said,
+// which is what tells a table that did not read this once from one that cannot.
+func tableSaid(err error) string {
+	return "; the read of the process table failed with: " + safeCause(err.Error())
+}
+
+// safeCause is a failed read's own words as a refusal may carry them: the home folder
+// left out, and nothing a terminal would act on.
+func safeCause(said string) string {
+	return termsafe.Sanitize(fsutil.RedactHome(said))
+}
+
+// openRunRoot opens a checkout's root for a read of a run's control record made without
+// the run's lock (runControl, controlRead); a test stands one in.
+var openRunRoot = os.OpenRoot
+
+// controlRead is the run's control record as a read made now finds it, for a caller that
+// must not take a record it could not read for one that names nothing: an id that names
+// no run, a root that cannot be opened and a record that cannot be read are each an
+// error. A run with no record yet is read, and names nothing (readControl).
+func controlRead(repoRoot, runID string) (control, error) {
+	if !ValidRunID(runID) {
+		return control{}, errors.New("its id names no run")
+	}
+	root, err := openRunRoot(repoRoot)
+	if err != nil {
+		return control{}, err
+	}
+	defer root.Close()
+	return readControl(root, runID)
 }
 
 // hereSelf is this process; a test stands one in.
@@ -290,17 +336,24 @@ func claimDriver(repoRoot, runID string, o Options, overHalted bool) error {
 // replaced only once a reading of the process table has judged it: one whose reading
 // failed is not judged, so it is not taken for gone, and the claim records nothing and
 // answers driverUnjudged. A take-over stops on that (takeRun) and a step goes on past it
-// (claimRun). A run that names no driver has none to judge.
+// (claimRun). A run that names no driver has none to judge, and only its control record,
+// read, says it names none: where neither the table nor the record could be read the
+// answer is the same refusal (controlUnjudged).
 func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made claimMade, err error) {
 	tab, err := readProcs()
 	if err != nil {
 		// With no table this call cannot name its own process, so it claims nothing;
-		// what is left to say is whether the run names a driver nothing judged.
-		c, err := runControl(repoRoot, runID)
-		if err != nil || c.Driver == nil {
-			return claimMade{}, err
+		// what is left to say is whether the run names a driver nothing judged. Only
+		// a control record that was read and names none says it does not: one that
+		// could not be read may name a driver, which is then unjudged too.
+		c, cerr := controlRead(repoRoot, runID)
+		switch {
+		case cerr != nil:
+			return claimMade{}, controlUnjudged(runID, err, cerr)
+		case c.Driver == nil:
+			return claimMade{}, nil
 		}
-		return claimMade{}, driverUnjudged(runID, *c.Driver, "the process table could not be read")
+		return claimMade{}, driverUnjudged(runID, *c.Driver, "the process table could not be read", err)
 	}
 	home := o.stopHomeOf()
 	here, marked, hostErr := o.driverHere(tab)
@@ -332,7 +385,7 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 				// made under the lock, and not judged where that reading fails.
 				fresh, err := readProcs()
 				if err != nil {
-					return false, driverUnjudged(st.RunID, *d, "the process table could not be read again under the run's lock")
+					return false, driverUnjudged(st.RunID, *d, "the process table could not be read again under the run's lock", err)
 				}
 				alive = fresh.Alive(d.host())
 			}
