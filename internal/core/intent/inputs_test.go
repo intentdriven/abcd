@@ -93,13 +93,13 @@ func TestInputChecksRefuseWhatTheIngestRefuses(t *testing.T) {
 }
 
 // TestConsistencyFindingsRefuseAStrayCloserAfterTheDocument: a valid findings
-// payload followed by a stray '}' or ']', and anything after it, is more than
-// one value, not the payload alone.
+// payload followed by a stray '}' or ']', or by a second document, is refused
+// as carrying content after its one value, not checked as the payload alone.
 func TestConsistencyFindingsRefuseAStrayCloserAfterTheDocument(t *testing.T) {
-	for _, tail := range []string{`}`, `]`, "}\n" + `{"findings":[]}`} {
+	for _, tail := range []string{`}`, `]`, "}\n" + `{"findings":[]}`, "\n" + `{"findings":[]}`} {
 		err := CheckConsistencyFindings(t.TempDir(), []byte(ConsistencyFindingsExample+tail))
-		if err == nil || !strings.Contains(err.Error(), "more than one value") {
-			t.Errorf("findings followed by %q: err = %v, want it refused as more than one value", tail, err)
+		if err == nil || !strings.Contains(err.Error(), "content after its one value") {
+			t.Errorf("findings followed by %q: err = %v, want it refused as carrying content after its one value", tail, err)
 		}
 	}
 	if err := CheckConsistencyFindings(t.TempDir(), []byte(ConsistencyFindingsExample+"\n\t ")); err != nil {

@@ -571,13 +571,13 @@ func TestStatusLineMalformedSettingsIsRefused(t *testing.T) {
 }
 
 // TestHarnessSettingsWithContentAfterTheObjectAreRefused: a settings file that
-// is one object followed by a stray '}' or ']' is not exactly one object, so it
-// is refused as one holding more than one value rather than read, and later
-// rewritten, as the object alone.
+// is one object followed by a stray '}' or ']', or by a second object, is not
+// exactly one object, so it is refused as one with content after its value
+// rather than read, and later rewritten, as the object alone.
 func TestHarnessSettingsWithContentAfterTheObjectAreRefused(t *testing.T) {
-	for _, raw := range []string{`{"model":"m"}}`, `{"model":"m"}] {"statusLine":{}}`, `{"model":"m"}}` + "\n"} {
-		if _, err := decodeJSONObject([]byte(raw)); err == nil || !strings.Contains(err.Error(), "more than one JSON value") {
-			t.Errorf("decodeJSONObject(%q) = %v, want it refused as more than one JSON value", raw, err)
+	for _, raw := range []string{`{"model":"m"}}`, `{"model":"m"}] {"statusLine":{}}`, `{"model":"m"}}` + "\n", `{"model":"m"} {"statusLine":{}}`} {
+		if _, err := decodeJSONObject([]byte(raw)); err == nil || !strings.Contains(err.Error(), "content follows its one JSON value") {
+			t.Errorf("decodeJSONObject(%q) = %v, want it refused as content following its one JSON value", raw, err)
 		}
 	}
 	if doc, err := decodeJSONObject([]byte("{\"model\":\"m\"}\n\t ")); err != nil || doc["model"] != "m" {

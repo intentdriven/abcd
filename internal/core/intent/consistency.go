@@ -1638,7 +1638,7 @@ func decodeConsistencyPayload(repoRoot string, raw []byte) (consistencyPayload, 
 		return consistencyPayload{}, fmt.Errorf("intent: malformed findings JSON: %s; refusing to ingest", redactRefused(repoRoot, err.Error()))
 	}
 	if jsonstrict.NoTrailing(dec) != nil {
-		return consistencyPayload{}, fmt.Errorf("intent: findings JSON carries more than one value; refusing to ingest")
+		return consistencyPayload{}, fmt.Errorf("intent: findings JSON carries content after its one value; refusing to ingest")
 	}
 	if err := unversionedSchemaGate("intent: the findings", p.SchemaVersion, ConsistencySchemaVersion); err != nil {
 		return consistencyPayload{}, fmt.Errorf("%w; refusing to ingest", err)

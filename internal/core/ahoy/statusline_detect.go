@@ -197,7 +197,7 @@ func decodeJSONObject(raw []byte) (map[string]any, error) {
 		return nil, &ahoyError{"it is not valid JSON (" + err.Error() + ")"}
 	}
 	if jsonstrict.NoTrailing(dec) != nil {
-		return nil, &ahoyError{"it holds more than one JSON value"}
+		return nil, &ahoyError{"content follows its one JSON value"}
 	}
 	doc, ok := v.(map[string]any)
 	if !ok {
