@@ -432,34 +432,42 @@ func TestBanlistExitCodesAgreeOnTheSameError(t *testing.T) {
 	}
 }
 
-// TestBanlistRendersControlCharactersSafely pins that every field of the public
-// render is termsafe: a severity carrying an escape sequence is committed config a
-// contributor could add, and rendering it raw hands the terminal control of the
-// screen. The pattern and id were already sanitised; severity was not.
+// TestBanlistRendersControlCharactersSafely pins that no escape sequence in the
+// public config reaches the terminal: it is committed config a contributor could
+// add, and rendering it raw hands the terminal control of the screen. A severity
+// carrying one is a config docs-lint's own parse refuses, so the listing refuses
+// it, and the refusal, which carries docs-lint's words, reaches the terminal
+// without the raw escape. An id carrying one is a config docs-lint loads, so the
+// listing renders it, sanitised.
 func TestBanlistRendersControlCharactersSafely(t *testing.T) {
-	repo := t.TempDir()
-	p := filepath.Join(repo, filepath.FromSlash(banlist.PublicConfigRelPath))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	body := `{
-  "roots": ["docs"],
-  "banned_tokens": [
-    {"id":"harness/x","pattern":"(?i)x","severity":"blocker\u001b[2J","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"}
-  ]
-}
-`
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(repo)
+	const allow = `"successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"`
+	for _, tc := range []struct {
+		name, entry string
+		wantCode    int
+	}{
+		{"a severity carrying an escape", `{"id":"harness/x","pattern":"(?i)x","severity":"blocker\u001b[2J",` + allow + `}`, 2},
+		{"an id carrying an escape", `{"id":"harness/x\u001b[2J","pattern":"(?i)x","severity":"blocker",` + allow + `}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := t.TempDir()
+			p := filepath.Join(repo, filepath.FromSlash(banlist.PublicConfigRelPath))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			body := "{\n  \"roots\": [\"docs\"],\n  \"banned_tokens\": [\n    " + tc.entry + "\n  ]\n}\n"
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(repo)
 
-	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"banlist", "list", "--public"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("exit = %d: %s", code, stderr.String())
-	}
-	if strings.Contains(stdout.String(), "\x1b") {
-		t.Errorf("an escape sequence from the config reached the terminal: %q", stdout.String())
+			var stdout, stderr bytes.Buffer
+			if code := Run([]string{"banlist", "list", "--public"}, &stdout, &stderr); code != tc.wantCode {
+				t.Fatalf("exit = %d, want %d: %s", code, tc.wantCode, stderr.String())
+			}
+			if strings.Contains(stdout.String(), "\x1b") || strings.Contains(stderr.String(), "\x1b") {
+				t.Errorf("an escape sequence from the config reached the terminal: stdout %q, stderr %q", stdout.String(), stderr.String())
+			}
+		})
 	}
 }
 
