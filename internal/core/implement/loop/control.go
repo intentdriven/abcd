@@ -135,6 +135,16 @@ type control struct {
 
 func controlRel(runID string) string { return runRel(runID) + "/" + ControlFileName }
 
+// removingControl is what a remedy says of removing a control record that cannot be
+// read. A run with no record reads as one that names nothing (readControl), so the
+// remedy for a record that does not read is to restore it, and a remedy that names
+// removing it says what the run then reads as and when that is safe.
+const removingControl = "Removing it instead makes the run read as one that names no driver, no stop's mark and no folder its stop is read from, " +
+	"so remove it only once no session or drive is at work on the run and no stop is meant to hold it"
+
+// controlRemedy is the remedy for a control record that cannot be read.
+const controlRemedy = "the loop is the file's only writer; restore it as the loop last wrote it. " + removingControl
+
 // readControl reads the run's control record; a run with none has an empty one.
 func readControl(root *os.Root, runID string) (control, error) {
 	rel := controlRel(runID)
@@ -146,13 +156,11 @@ func readControl(root *os.Root, runID string) (control, error) {
 		return control{SchemaVersion: controlVersion}, nil
 	}
 	if err != nil {
-		return control{}, refuse("state", "", "", fmt.Sprintf("%s cannot be read: %s", rel, fsutil.RedactHome(err.Error())),
-			"the loop is the file's only writer; restore it or remove it")
+		return control{}, refuse("state", "", "", fmt.Sprintf("%s cannot be read: %s", rel, fsutil.RedactHome(err.Error())), controlRemedy)
 	}
 	var c control
 	if err := json.Unmarshal(data, &c); err != nil || c.SchemaVersion != controlVersion {
-		return control{}, refuse("state", "", "", rel+" does not parse as this abcd's control record",
-			"the loop is the file's only writer; restore it or remove it")
+		return control{}, refuse("state", "", "", rel+" does not parse as this abcd's control record", controlRemedy)
 	}
 	return c, nil
 }
@@ -654,7 +662,7 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		remedy = "nothing is needed here: the run's driver saves it at its next step"
 	case err != nil:
 		why = "its control record cannot be read, so whether this session drives it cannot be told"
-		remedy = "restore " + controlRel(id) + ", which the loop alone writes, or remove it; then " + takeUp
+		remedy = "restore " + controlRel(id) + ", which the loop alone writes, as the loop last wrote it; then " + takeUp + ". " + removingControl
 	case c.Driver == nil:
 		why = "its control record names no driver, and this session has not claimed it"
 		remedy = takeUp

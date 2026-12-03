@@ -666,3 +666,58 @@ func TestALetGosOwnFailedReadKeepsTheHoldOfAMarkedRun(t *testing.T) {
 		})
 	}
 }
+
+// TestTheRemedyForAControlRecordThatDoesNotReadIsToRestoreIt: a run with no control record
+// reads as one that names no driver, no stop's mark and no folder its stop is read from,
+// so the remedy for a record that does not read is to restore it. Removing it is named
+// only with what the run then reads as, and for a run no session or drive is at work on
+// and no stop is meant to hold: the read's own refusal says so, and so does the refusal
+// of a save over a run whose file states another version.
+func TestTheRemedyForAControlRecordThatDoesNotReadIsToRestoreIt(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	record := filepath.Join(repo.Root(), filepath.FromSlash(controlRel(runID)))
+	wantRestore := func(t *testing.T, r *Refusal) {
+		t.Helper()
+		for _, want := range []string{
+			"as the loop last wrote it",
+			"Removing it instead makes the run read as one that names no driver, no stop's mark and no folder its stop is read from",
+			"remove it only once no session or drive is at work on the run and no stop is meant to hold it",
+		} {
+			if !strings.Contains(r.Remedy, want) {
+				t.Fatalf("the remedy %q lacks %q", r.Remedy, want)
+			}
+		}
+		if strings.Contains(r.Remedy, "restore it or remove it") || strings.Contains(r.Remedy, "or remove it;") {
+			t.Fatalf("the remedy offers removing the record as it offers restoring it: %q", r.Remedy)
+		}
+	}
+	for name, body := range map[string][]byte{
+		"a record that does not parse": []byte("{\n"),
+		"a record past its size":       []byte(strings.Repeat(" ", maxControlBytes+1)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(record, body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := readControl(root, runID)
+			r := mustRefusal(t, err)
+			if !strings.HasPrefix(r.Remedy, "the loop is the file's only writer; restore it") {
+				t.Fatalf("the read's remedy: %q", r.Remedy)
+			}
+			wantRestore(t, r)
+
+			_, err = mayWholeSave(root, runID, schemaVersionPrevious, Options{})
+			r = mustRefusal(t, err)
+			if !strings.Contains(r.Reason, "its control record cannot be read") || !strings.HasPrefix(r.Remedy, "restore "+controlRel(runID)) ||
+				!strings.Contains(r.Remedy, "`abcd implement step --run "+runID+"`") {
+				t.Fatalf("the refusal of a save over a run whose control record does not read: %+v", r)
+			}
+			wantRestore(t, r)
+		})
+	}
+}
