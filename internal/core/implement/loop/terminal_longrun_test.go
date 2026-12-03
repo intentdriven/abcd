@@ -964,6 +964,9 @@ func TestAJudgeThatCannotRunHoldsNothingBackUnderABound(t *testing.T) {
 			if bad == "late" {
 				o.Drain.JudgeTimeout = hangLimit
 			}
+			// An hour a look still asks each issue's judge past the asks that hold an
+			// issue back, all the way to the bound.
+			w.waitFloor(terminalRenewEvery)
 			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 			if err != nil {
 				t.Fatal(err)
@@ -1209,12 +1212,21 @@ func TestASilentLaunchCountsOnlyIfAProbeAnswers(t *testing.T) {
 // judgeRun drives judges of turn under a bound, and answers what came of it.
 func judgeRun(t *testing.T, turn string, probe func(*int) func(context.Context, string, string) (bool, *runner.Failure)) (*terminalWorld, TerminalResult, int) {
 	t.Helper()
+	return judgeRunWith(t, turn, probe, nil)
+}
+
+// judgeRunWith is judgeRun, with prep given the world and the options before the run.
+func judgeRunWith(t *testing.T, turn string, probe func(*int) func(context.Context, string, string) (bool, *runner.Failure), prep func(*terminalWorld, *TerminalOptions)) (*terminalWorld, TerminalResult, int) {
+	t.Helper()
 	w := newTerminalWorld(t, repeated(turn, 40)...)
 	o := w.bounded(t, 10*time.Hour)
 	o.Drain.JudgeTimeout = ordinaryLaunchLimit
 	probes := 0
 	if probe != nil {
 		o.Probe = probe(&probes)
+	}
+	if prep != nil {
+		prep(w, &o)
 	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
@@ -1238,19 +1250,38 @@ func TestAJudgeThatSpentCountsIfAProbeAnswersOrAtTheCeiling(t *testing.T) {
 // TestAnAccountWideJudgeFailureDoesNotEmptyTheDrain: exit 0 and nothing spent: while
 // no probe answers nothing is held back, and when one does the fault is the issue's.
 func TestAnAccountWideJudgeFailureDoesNotEmptyTheDrain(t *testing.T) {
-	w, res, _ := judgeRun(t, "accountfails", noProbeAnswers)
+	w, res, _ := judgeRunWith(t, "accountfails", noProbeAnswers, hourlyLooks)
 	if res.Ended != TerminalUntil || strings.Contains(w.said(), "holding") {
 		t.Fatalf("the drain waits and holds nothing back: %+v\n%s", res, w.said())
 	}
-	w, _, probes := judgeRun(t, "accountfails", probeAnswers)
+	w, _, probes := judgeRunWith(t, "accountfails", probeAnswers, stopAtHolding)
 	if !strings.Contains(w.said(), "holding") || probes == 0 {
 		t.Fatalf("a probe answering holds it back: %d probes\n%s", probes, w.said())
 	}
 }
 
+// hourlyLooks is a judge run whose waits move the clock an hour at least: the
+// subject is that nothing is held back all the way to the bound, which an hour a
+// look still asks each issue's judge well past the asks that would hold it back.
+func hourlyLooks(w *terminalWorld, _ *TerminalOptions) { w.waitFloor(terminalRenewEvery) }
+
+// stopAtHolding is a judge run that stops once it holds an issue back, the event
+// its test asserts: what the run would do with the other issues afterwards is no
+// part of it.
+func stopAtHolding(w *terminalWorld, o *TerminalOptions) {
+	say, stopped := o.Say, false
+	o.Say = func(s string) {
+		say(s)
+		if !stopped && strings.Contains(s, "holding") {
+			stopped = true
+			close(w.stop)
+		}
+	}
+}
+
 // TestAJudgeStuckRetryingHoldsNothingBack: an outage, with nothing to ask.
 func TestAJudgeStuckRetryingHoldsNothingBack(t *testing.T) {
-	w, res, probes := judgeRun(t, "retries", probeAnswers)
+	w, res, probes := judgeRunWith(t, "retries", probeAnswers, hourlyLooks)
 	if res.Ended != TerminalUntil || strings.Contains(w.said(), "holding") || probes != 0 {
 		t.Fatalf("%+v, %d probes\n%s", res, probes, w.said())
 	}
@@ -2064,6 +2095,10 @@ func TestANetworkReadingThatOriginAnswersGoesBack(t *testing.T) {
 			})
 			o := w.bounded(t, 30*24*time.Hour)
 			o.Options.NetworkProbe = func() (bool, string) { return true, "origin answered" }
+			// Looks at least terminalIdleCap apart, the cap the wait backs off to anyway
+			// and the tolerance of the check below: a lane sent back before two hours is
+			// still caught, in a quarter of the looks.
+			w.waitFloor(terminalIdleCap)
 			if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 				t.Fatal(err)
 			}
@@ -2086,6 +2121,9 @@ func TestANetworkReadingWithOriginDownKeepsWaiting(t *testing.T) {
 	w.landFails("ssh: connect to host github.com port 22: Connection refused", &fails)
 	o := w.bounded(t, pastTheOutageLimit)
 	o.Options.NetworkProbe = func() (bool, string) { return false, "no answer" }
+	// The subject is the whole wait, past the two hours that send an answered act
+	// back and past the outage limit, to the bound: an hour a look reaches it.
+	w.waitFloor(terminalRenewEvery)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)

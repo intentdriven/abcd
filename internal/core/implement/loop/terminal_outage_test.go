@@ -145,6 +145,27 @@ func (w *terminalWorld) guardSleeps(t *testing.T, o *TerminalOptions) {
 	}
 }
 
+// waitFloor moves the test's clock at least d at every wait the loop asks for, as a
+// sleep that overran would, so a run that waits for hours takes fewer looks to get
+// there. Each look is a real step, with its git processes and often an agent's
+// launch, and the long waits under a bound cost tests minutes where their subject is
+// what holds across the wait, not how often the loop looks (iss-2612031237052170).
+// The loop reads how long it waited from the clock, as it does after any sleep, and
+// w.sleeps keeps each wait as asked. d is at most terminalRenewEvery, the longest the
+// loop itself lets a wait go before it renews what it holds, so no hold lapses that a
+// real wait would have kept.
+func (w *terminalWorld) waitFloor(d time.Duration) {
+	asleep := w.onSleep
+	w.onSleep = func(asked time.Duration) {
+		if asleep != nil {
+			asleep(asked)
+		}
+		if asked < d {
+			w.clock.t = w.clock.t.Add(d - asked)
+		}
+	}
+}
+
 // realWorktree has lanes cut a real worktree and write their receipts in their
 // own directories, so a rate limit can save the work aside.
 func (w *terminalWorld) realWorktree() {
