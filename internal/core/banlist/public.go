@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -418,9 +419,18 @@ type arraySpan struct {
 // editor finds the first, so the linter would enforce one array while the verb edited
 // another — a ban reported as written and enforced by nobody. Neither reading is
 // safe to prefer, so a human resolves it.
+//
+// Both walks stop early, the locator once the array closes and the count at the
+// first token it cannot read, so neither judges the document whole. That is
+// judged first, by wholeDocument: a config docs-lint refuses to load is refused
+// here too, before any walk, rather than listed, classified as present, or
+// edited and refused later as a fault of the edit.
 func locateBannedTokens(data []byte) (arraySpan, error) {
 	malformed := func(detail string) (arraySpan, error) {
 		return arraySpan{}, fmt.Errorf("%w: %s %s", ErrMalformedStore, PublicConfigRelPath, detail)
+	}
+	if err := wholeDocument(data); err != nil {
+		return arraySpan{}, err
 	}
 	switch n := countBannedTokensKeys(data); {
 	case n == 0:
@@ -463,9 +473,26 @@ func locateBannedTokens(data []byte) (arraySpan, error) {
 	}
 }
 
-// countBannedTokensKeys counts the top-level banned_tokens OBJECT KEYS. A document
-// the decoder cannot finish reading counts what it saw: locateBannedTokens reports
-// the parse failure itself.
+// wholeDocument judges data as exactly one valid JSON value, the reading
+// docs-lint's own loader makes of the file: a document that does not parse to
+// its end is not valid JSON, and content after it (a stray '}' or ']', text, a
+// second document) is refused as content following its one JSON value.
+// Whitespace after the document is not content.
+func wholeDocument(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var doc json.RawMessage
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("%w: %s is not valid JSON", ErrMalformedStore, PublicConfigRelPath)
+	}
+	if jsonstrict.NoTrailing(dec) != nil {
+		return fmt.Errorf("%w: %s: content follows its one JSON value", ErrMalformedStore, PublicConfigRelPath)
+	}
+	return nil
+}
+
+// countBannedTokensKeys counts the top-level banned_tokens OBJECT KEYS. It runs
+// only on a document wholeDocument admitted, so its walk stops at the document's
+// end; a document it could not finish would count what it saw.
 func countBannedTokensKeys(data []byte) int {
 	walker := keyWalker{dec: json.NewDecoder(bytes.NewReader(data))}
 	n := 0

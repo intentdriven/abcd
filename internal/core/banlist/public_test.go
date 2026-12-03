@@ -553,6 +553,107 @@ func TestPublicRefusesDuplicateBannedTokensKeys(t *testing.T) {
 	}
 }
 
+// oneEntryConfig is a docs-lint config holding one banned_tokens entry, with
+// nothing after its closing brace.
+const oneEntryConfig = `{
+  "roots": ["docs"],
+  "banned_tokens": [
+    {"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"}
+  ]
+}`
+
+// contentAfterTheConfig is what may follow the one document in a docs-lint
+// config and is not whitespace: a stray closer, text, and a second document,
+// with and without its own banned_tokens key.
+var contentAfterTheConfig = []string{
+	`}`,
+	`]`,
+	"\n}\n",
+	" and some text\n",
+	"\n" + `{"roots":["other"]}` + "\n",
+	"\n" + oneEntryConfig + "\n",
+}
+
+// TestListPublicRefusesContentAfterTheOneDocument: a docs-lint config that is
+// one document followed by anything but whitespace is not that document alone,
+// and docs-lint's own loader refuses it. The listing refuses it too, in the
+// banlist's own form, naming the file and saying content follows its one JSON
+// value, so `banlist list` and ahoy's classification never report a family CI
+// cannot load. Whitespace after the document is not content: such a file lists.
+func TestListPublicRefusesContentAfterTheOneDocument(t *testing.T) {
+	for _, tail := range []string{"", "\n", "\n\t \r\n"} {
+		root := writeConfig(t, oneEntryConfig+tail)
+		if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err != nil {
+			t.Fatalf("precondition: docs-lint refuses the config followed by %q: %v", tail, err)
+		}
+		rep, err := ListPublic(root)
+		if err != nil {
+			t.Errorf("the config followed by %q: ListPublic: %v, want it listed", tail, err)
+			continue
+		}
+		if len(rep.Entries) != 1 || rep.Entries[0].ID != "names/first" {
+			t.Errorf("the config followed by %q: entries = %+v, want the one entry", tail, rep.Entries)
+		}
+	}
+	for _, tail := range contentAfterTheConfig {
+		root := writeConfig(t, oneEntryConfig+tail)
+		if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err == nil {
+			t.Fatalf("precondition: docs-lint loads the config followed by %q", tail)
+		}
+		_, err := ListPublic(root)
+		if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath) ||
+			!strings.Contains(err.Error(), "content follows its one JSON value") {
+			t.Errorf("the config followed by %q: ListPublic err = %v, want ErrMalformedStore naming %s and the content after its one JSON value",
+				tail, err, PublicConfigRelPath)
+		}
+	}
+}
+
+// TestPublicWritersRefuseContentAfterTheOneDocumentAsTheFile: both writers
+// refuse a config with content after its one document where they read it, as a
+// fault of the file, never of the edit they would have made, and leave the file
+// exactly as it was.
+func TestPublicWritersRefuseContentAfterTheOneDocumentAsTheFile(t *testing.T) {
+	for _, tail := range contentAfterTheConfig {
+		root := writeConfig(t, oneEntryConfig+tail)
+		writes := map[string]func() error{
+			"AddPublic": func() error {
+				_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+				return err
+			},
+			"RemovePublic": func() error {
+				_, err := RemovePublic(root, "first")
+				return err
+			},
+		}
+		for name, write := range writes {
+			err := write()
+			if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath) ||
+				!strings.Contains(err.Error(), "content follows its one JSON value") || strings.Contains(err.Error(), "the edit") {
+				t.Errorf("the config followed by %q: %s err = %v, want ErrMalformedStore naming %s and the content after its one JSON value, not the edit",
+					tail, name, err, PublicConfigRelPath)
+			}
+			if got := readConfig(t, root); string(got) != oneEntryConfig+tail {
+				t.Errorf("the config followed by %q: a refused %s wrote to the config", tail, name)
+			}
+		}
+	}
+}
+
+// TestPublicRefusesAConfigCutShort: a config that ends after its banned_tokens
+// array, before the document closes, is no document docs-lint loads, so the
+// listing refuses it as not valid JSON rather than listing the array it found.
+func TestPublicRefusesAConfigCutShort(t *testing.T) {
+	cut := strings.TrimSuffix(oneEntryConfig, "}")
+	root := writeConfig(t, cut)
+	if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err == nil {
+		t.Fatal("precondition: docs-lint loads a config cut short")
+	}
+	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is not valid JSON") {
+		t.Errorf("ListPublic err = %v, want ErrMalformedStore saying %s is not valid JSON", err, PublicConfigRelPath)
+	}
+}
+
 // TestPublicLocatesTheKeyNotAStringValue pins that the locator reads object KEYS.
 // A depth-1 string VALUE that happens to spell banned_tokens is ordinary config
 // data, and mistaking it for the key aims the whole editor at the wrong offset.

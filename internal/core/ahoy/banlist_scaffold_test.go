@@ -542,6 +542,45 @@ func TestPublicFamilyUnderPublicVisibility(t *testing.T) {
 	})
 }
 
+// TestPublicFamilyWithContentAfterTheConfigIsUnusable: a docs-lint config that is
+// one document followed by a stray closer, text or a second document is one
+// docs-lint refuses to load, so it carries no family CI can enforce and is
+// classified unusable, never present. Whitespace after the document is not
+// content: such a config is present.
+func TestPublicFamilyWithContentAfterTheConfigIsUnusable(t *testing.T) {
+	const doc = "{\n  \"banned_tokens\": []\n}"
+	cases := []struct {
+		tail string
+		want PublicFamilyState
+	}{
+		{"\n", PublicFamilyPresent},
+		{"\n\t \r\n", PublicFamilyPresent},
+		{"}", PublicFamilyUnusable},
+		{"]", PublicFamilyUnusable},
+		{" and some text\n", PublicFamilyUnusable},
+		{"\n{\"roots\": [\"other\"]}\n", PublicFamilyUnusable},
+	}
+	for _, tc := range cases {
+		dir := t.TempDir()
+		cfg := filepath.Join(dir, filepath.FromSlash(banlist.PublicConfigRelPath))
+		if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cfg, []byte(doc+tc.tail), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := classifyPublicFamily(dir, root, false)
+		_ = root.Close()
+		if got != tc.want {
+			t.Errorf("the config followed by %q: public family = %q, want %q", tc.tail, got, tc.want)
+		}
+	}
+}
+
 // TestStorePathFailsClosedWhenGitCannotAnswer is minor 1. gitutil.InRepo is false
 // for three different worlds: a plain directory, a repo whose git is missing from
 // PATH, and a corrupt .git. Only the first is safe to treat as "nothing can be
