@@ -199,6 +199,10 @@ func TestAFreshDriveCarriesOnTheCountOfConsumedReceipts(t *testing.T) {
 			}
 			o = w.refusingOptions(t, bound)
 			o.Stop = make(chan struct{})
+			if bound {
+				// A bounded drive waits on the empty ledger the lane leaves.
+				stopAtEmptyLook(&o, make(chan struct{}))
+			}
 			o.MaxLanes = 0
 			w.othersSkipped(t, &o)
 			res, err = RunTerminal(context.Background(), w.repo.Root(), o)
@@ -271,6 +275,10 @@ func TestAStandingReceiptThatBringsTheLaneToTheBoundStartsNoFurtherLaunch(t *tes
 			}
 			o = w.refusingOptions(t, bound)
 			o.Stop = make(chan struct{})
+			if bound {
+				// A bounded drive waits on the empty ledger the lane leaves.
+				stopAtEmptyLook(&o, make(chan struct{}))
+			}
 			o.MaxLanes = 0
 			w.othersSkipped(t, &o)
 			if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {

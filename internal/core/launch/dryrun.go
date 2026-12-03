@@ -48,6 +48,11 @@ type DryRunRequest struct {
 	// is: reading them needs the intent store, which sits above this package.
 	// The preview lists them and refuses nothing on them.
 	Targets []TargetedIntent
+	// MacOSSuite is the macOS suite's latest verdict on the default branch,
+	// READ by the caller from what the scheduled refresh kept: the reader is
+	// the reservation package's, which reaches this one through the changelog.
+	// Nil reports the row not measured.
+	MacOSSuite *MacOSSuitePreflight
 }
 
 // GateSummary records one gate's disposition.
@@ -158,7 +163,7 @@ func DryRun(req DryRunRequest) (DryRunReport, error) {
 	// refusing default: a dirty tree is reported as what a cut would refuse on.
 	suite := runGateSuite(suiteRequest{
 		RepoRoot: req.RepoRoot, Bundle: bundle, Dirty: DirtyRefuse,
-		DocAudit: req.DocAudit, Policy: policy, Kind: art.Kind,
+		DocAudit: req.DocAudit, Policy: policy, Kind: art.Kind, MacOS: req.MacOSSuite,
 	})
 
 	report.Gates = append([]GateSummary{

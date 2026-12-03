@@ -14,9 +14,12 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 
 Decide whether a shell command is safe to run, using abcd's hazard registry —
 the bundled hazard entries merged with this repo's `.abcd/guard.json`. The
-check writes no abcd state; for a line holding a merge command it fetches
-origin's default branch to read `facilitator.mode` (below), which adds objects
-to the repository and can move its remote-tracking branch. The hook writes the record of a branch the
+check writes no abcd state: proving a delete (below) reads the reservations as
+this checkout last fetched them and keeps nothing in its local tier, and for a
+line holding a merge command it fetches origin's default branch to read
+`facilitator.mode` (below), which adds objects to the repository and can move
+its remote-tracking branch. The hook proves a delete the same way, keeping
+nothing for it. The hook writes the record of a branch the
 session creates (below), and refuses nothing for it; when it admits abcd's own
 question where the badge shows, it also writes the waiting-on mode and the
 marker saying a question is open (below), and when it judges a sub-agent's write

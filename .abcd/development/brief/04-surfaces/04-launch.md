@@ -432,6 +432,48 @@ The **hard-fail** gates refuse the release:
   committed pin reports it `not_armed` too: it reproduces that pin and cuts
   nothing, and the commit it renders is the one pushed, which a merge armed
   since cannot change.
+- **The macOS suite** (iss-2612021227080192), row `macos-suite`: the macOS jobs
+  of the latest completed run (by when it was created) of the repository's
+  `status.scheduled_workflow` on the default branch that a schedule started or a
+  person dispatched, as `39-status.md` ("The latest scheduled verdict") keeps
+  them. The suite runs
+  nightly and in the release workflow, and before this row a cut learned of a
+  red only after its release pull request had merged: on v0.17.0 the nightly was
+  red for three days before the cut, and the failed release run then sat unseen
+  for 14.8 hours. The row reads only what `abcd status` and the prompt hook's
+  refresh kept, and asks the forge nothing itself
+  ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)). A
+  macOS job that failed or timed out on its runner refuses the cut, whatever its
+  siblings did, and so does one cancelled on its runner with no shard lost
+  beside it, since a shard past its `timeout-minutes`, or one stopped by hand,
+  arrives cancelled; that line names dispatching the workflow again or re-running
+  the job. Such a red under two days old stands until a run that passed on
+  `HEAD`'s line comes after it, through later runs with no macOS verdict, through
+  later greens off `HEAD`'s line, and through a later ask that failed; once any
+  green after it passed on `HEAD`'s line, a later green off it does not bring the
+  red back. A green passes only on a commit that is `HEAD` or an ancestor of it,
+  read from an ask of the forge under six hours old, with no newer run still going,
+  and the row names the run, the commit and the run's age. Everything else is a
+  warning that refuses nothing, even under `strict_warnings`, since it says the
+  verdict is not known rather than that the code is wrong: red only from jobs no
+  runner ever took (GitHub could not give one, or the run was cancelled first,
+  and the siblings fail-fast cancelled), jobs that ended with no verdict (skipped
+  or neutral), a run that did not succeed with no job on a macOS runner, a green on
+  another line of history or naming no commit, a pass asked for over six hours
+  before, a run newer than the latest completed one still queued or in progress
+  when the forge was asked (as a run whose failed jobs are re-run is: the line
+  names it and says the verdict waits for it), no such run in the last 48 hours,
+  jobs the forge did not list, and a kept reading that
+  is missing, more than two days old, does not read back, or stands after a
+  refresh that failed. Every line says how long ago the forge was asked and names
+  `abcd status`, which asks again, and the cut prints the warning as well as
+  keeping it in its pre-flight report. The row is `not_armed` where the
+  repository names no scheduled workflow or the latest run succeeded with no job
+  on a macOS runner. The reading is the reservation package's, which
+  this package cannot import, so the front door reads it and hands it in; the
+  render after the cut's writes does not, and reports the row `not_measured`,
+  so a verdict that changed mid-cut never refuses after the release record is
+  written.
 - **The installability smoke** at its light tier, and at its deep tier on the
   cut and on a preview that asks for it (below).
 - **The payload parity diff**, which refuses only when its baseline cannot be

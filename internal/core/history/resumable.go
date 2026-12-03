@@ -84,8 +84,9 @@ package history
 // staged bytes or the record itself. Every directory on the way to a part is
 // proved a real directory, with the store's own primitives
 // (fsutil.EnsureRealDirAll to create, fsutil.ProbeRealDirAll to read,
-// fsutil.OpenRealDir to pin), before anything in it is read, written or
-// removed.
+// fsutil.OpenRealDirIn to pin, by a walk down from the staging directory those
+// proofs start at, which follows no link at any level), before anything in it
+// is read, written or removed.
 //
 // WHERE A PART MAY END. The scanner's detection is line-local, and redaction is
 // too with one exception: a PEM private-key header consumes the body-shaped
@@ -386,7 +387,7 @@ func openParts(sdir, name string, create bool) (*os.Root, error) {
 	} else if ok, err := fsutil.ProbeRealDirAll(sdir, rel); !ok {
 		return nil, err
 	}
-	return fsutil.OpenRealDir(filepath.Join(sdir, progressDirName, name))
+	return fsutil.OpenRealDirIn(sdir, rel)
 }
 
 // openProgress opens sdir's progress directory after proving sdir and it real
@@ -395,7 +396,7 @@ func openProgress(sdir string) (*os.Root, error) {
 	if ok, err := fsutil.ProbeRealDirAll(sdir, progressDirName); !ok {
 		return nil, err
 	}
-	return fsutil.OpenRealDir(filepath.Join(sdir, progressDirName))
+	return fsutil.OpenRealDirIn(sdir, progressDirName)
 }
 
 func partName(start int) string { return fmt.Sprintf("%016d%s", start, partSuffix) }
