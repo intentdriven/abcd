@@ -115,7 +115,10 @@ func newLandingsCommand(asJSON *bool) *cobra.Command {
 			"read included (those rows are unattended and the forge note says how many);\n" +
 			"exit 1 when history, the tags or the repository cannot be read, but for the\n" +
 			"reads named below; exit 2 outside a git checkout, with no default branch,\n" +
-			"with no range, with both filters, or with a commit named that names none.\n" +
+			"with no range, with a --since that is not a tag at a commit or a real date,\n" +
+			"with both filters, with a commit named that names none, with more than one\n" +
+			"commit named, or with a commit named beside --since, --unattended or\n" +
+			"--reverted.\n" +
 			"A lookup of the default branch that failed is reported as no default branch,\n" +
 			"at exit 2, because the shared lookup gives one answer for both. Answers git\n" +
 			"gives without failing are taken as git's answer: a tag ref git's listing\n" +

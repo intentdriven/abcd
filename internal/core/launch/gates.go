@@ -44,7 +44,8 @@ const (
 	gateDirtyTree     = "dirty-tree"
 	gateDocAuditor    = "documentation-auditor"
 	gateHookCompliant = "hook-compliance"
-	// gateMergeHold, the release hold's launch check, is named in mergehold.go.
+	// gateMergeHold, the release hold's launch check, is named in mergehold.go,
+	// and gateMacOSSuite, the macOS suite's verdict, in macos.go.
 )
 
 // GateFinding is one concern a gate raised, located where it can be fixed.
@@ -169,6 +170,9 @@ type suiteRequest struct {
 	// caller that predates the declaration assumes; any other kind reports the
 	// rows that judge a plugin payload as not armed.
 	Kind ArtefactKind
+	// MacOS is the macOS suite's latest verdict, read by the caller; nil
+	// reports the row not measured on this path (macos.go).
+	MacOS *MacOSSuitePreflight
 }
 
 // suiteResult is everything the suite found, collected before anything decides.
@@ -249,6 +253,21 @@ func runGateSuite(req suiteRequest) suiteResult {
 	}
 	if lost != nil {
 		warn(*lost)
+	}
+
+	// The macOS suite's latest verdict (macos.go): a failing test refuses; a
+	// doubt warns and is never made strict, being no finding on the code.
+	mac, refuses := macOSSuiteRow(req.MacOS)
+	switch {
+	case refuses:
+		hard(gateMacOSSuite, mac.Detail, mac.Findings, ErrMacOSSuiteFailed)
+	default:
+		res.Gates = append(res.Gates, mac)
+		if mac.Tier == TierWarn {
+			for _, f := range mac.Findings {
+				res.Warnings = append(res.Warnings, gateMacOSSuite+": "+f.String())
+			}
+		}
 	}
 
 	warn(docAuditGate(req.DocAudit))

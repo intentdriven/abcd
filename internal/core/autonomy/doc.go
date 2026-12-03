@@ -207,6 +207,40 @@
 // checkout does not hold, and a share git cannot read are each a note, and
 // the arming stays owed.
 //
+// The arming of an own pull request a merge queue guards (its "arm it") is
+// owed nothing while a release another copy is cutting holds its merge
+// (iss-2612021123210747): `abcd land` arms and queues nothing then. Only the
+// arming waits: a push, a merge-in, the fixes for failing checks and a
+// conflict stay owed, since a branch may still be pushed during a cut. The
+// hold is land's own judgement (claim.MergeHolds), made read-only under the
+// check's ctx (claim.MergeHoldsContext) from the reservations as last
+// fetched, with no network, and only while an arming is owed. land judges it
+// for the checkout it runs in, so the arming waits only while it holds this
+// copy and, for a branch checked out in another worktree, that worktree too:
+// an arming the cutting copy may make stays owed. The armings left out are
+// named in one note that names three pull requests at most, each branch cut
+// short, and says next when the reservations were fetched and `abcd peers` to
+// fetch them again, then each release holding, its holder, until when and
+// what ends it. The view is dated by the newest fetch stamp of this copy and
+// each worktree judged, read before any reservation; a stamp dated ahead of
+// the clock counts as none. A view older than two hours, or one no such copy
+// stamped, is not trusted and no reservation is read. More than sixteen
+// release reservations as last fetched are not judged, an arming checked out
+// in a worktree past the three other worktrees judged is not judged, and a
+// hold that cannot be read is not judged. The judgement keeps no first
+// sighting in any worktree, so a release dated ahead of this clock that the
+// copy judged has not sighted holds nothing here; once it has read a sighting
+// a copy keeps of a release, it asks git once whether it tracks a file in the
+// folder the sightings are kept in, and when git does, or cannot say, that
+// copy judges no hold, as a release counted from its own date in place of its
+// sighting could look held while land finds it lapsed (with no sighting kept
+// there of a release it reads, git is not asked and the hold is judged as
+// usual); and it lists no worktree:
+// a release of the person's own cut from another copy is named as another
+// copy of theirs. Each of these leaves the arming owed, said in a note. Every
+// git the judgement starts runs under the check's ctx, so a deadline that
+// ends during it stops it and the reading is marked cut short.
+//
 // A branch is the session's own when this copy's HEAD reflog has checked it
 // out, the copy's created-branch list holds it, or it is checked out now in a
 // worktree of the machine-scoped store whose start record names a branch that

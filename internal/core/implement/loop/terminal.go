@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
@@ -249,6 +250,15 @@ type TerminalOptions struct {
 	// either moves, so a re-execution can pass them on. Nil is called with
 	// nothing.
 	Counted func(opened, drain int)
+	// Carried is the counts of the drains this drive went on past before this
+	// process, and Folded is called with the drive's such counts each time a
+	// drain it goes on past adds to them: a re-execution passes them on, so the
+	// drive's end and its state count every drain it worked. Only the counts
+	// are carried; the pull-request list and the unread lanes are this
+	// process's (dcn-2611291045341738). Carried is zero at a start a person
+	// typed, and nil Folded is called with nothing.
+	Carried DrainCounts
+	Folded  func(DrainCounts)
 }
 
 // errRunStateChanged is a run whose state changed while nothing of the driver's
@@ -332,7 +342,16 @@ type terminal struct {
 	// boundaryDue is a move made since the last boundary: the first move of a run
 	// has none before it, since its start has just proved what it runs.
 	boundaryDue bool
-	outage      terminalOutageClock
+	// ffDue is a move made since the drive last asked whether its checkout
+	// can be fast-forwarded (boundaryFastForward): set with boundaryDue after
+	// every move, and taken at the next pass with nothing in hand, whether or
+	// not a release is looked for there.
+	ffDue bool
+	// held is what the drive holds, as the check it registers with gitutil
+	// reads it: the start's reading, swapped with Options.remote where a
+	// boundary's fast-forward moved the checkout (setHold).
+	held   atomic.Pointer[remoteIdentity]
+	outage terminalOutageClock
 	// limit is the outage's schedule run for a rate limit.
 	limit terminalOutageClock
 	last  DrainResult
@@ -470,6 +489,16 @@ type terminal struct {
 	// series counts the lanes the drive opens across its drains, against its
 	// own cap, and numbers the drain it works (drive_series.go).
 	series driveSeries
+	// beganOwed is the drain that worked and then found nothing eligible,
+	// whose successor's line is owed to the move that next opens a lane or
+	// asks a judgement (sayBeganOwed); nil when none is owed.
+	beganOwed *DrainResult
+	// endedCounts are the counts of the drains the drive went on past, and
+	// lastFolded whether last's are among them: the drive's totals are these
+	// and the drain it works (driveCounts), so a drive whose last drain found
+	// nothing still reports what it did.
+	endedCounts DrainCounts
+	lastFolded  bool
 }
 
 // laneBlock is where a lane waits on what the drive cannot end, and since when.
@@ -492,8 +521,9 @@ type terminalCall struct {
 	since, said time.Time
 }
 
-// RunTerminal drives the drain from here until its cap, an empty ledger, the
-// outage limit or a stop. An error is a refusal the run cannot go past.
+// RunTerminal drives the drain from here until its cap, an empty ledger (only
+// without an end time: with one it waits and looks again), the outage limit
+// or a stop. An error is a refusal the run cannot go past.
 func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (TerminalResult, error) {
 	if o.Stages == nil {
 		o.Stages = DefaultStages()
@@ -510,6 +540,9 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 		return TerminalResult{}, refuse(StageDrain, "", "", fmt.Sprintf("a drive caps the lanes it opens across its drains, and a drain it begins has no cap of its own; Drain.Max %d names one", o.Drain.Max),
 			"give the drive's cap as MaxLanes")
 	}
+	if !carriedCounts(o.Carried) {
+		return TerminalResult{}, refuse(StageDrain, "", "", "the counts a drive carried from its drains before this process are not all counts", "give each as zero or more")
+	}
 	if o.MaxLanes < 0 || o.Opened < 0 || o.DrainNumber < 0 {
 		return TerminalResult{}, refuse(StageDrain, "", "", fmt.Sprintf("a drive's cap, its lanes opened and its drain's number are counts; %d, %d and %d are not all counts", o.MaxLanes, o.Opened, o.DrainNumber),
 			"give each as zero or more")
@@ -518,8 +551,72 @@ func RunTerminal(ctx context.Context, repoRoot string, o TerminalOptions) (Termi
 	// --no-follow-tags (claim.DrivePushes), as the landing push does
 	// (landPushArgs), so no tag a lane made is sent with either.
 	defer claim.DrivePushes()()
-	return newTerminal(repoRoot, o).run(ctx)
+	// The drive holds driveAliveLockRel from before it writes its first state
+	// to its end, so a move from another terminal knows from the kernel
+	// alone, with no gap and no process table, that a drive is alive here
+	// (drainMove's kept skip list).
+	if err := fsutil.EnsureRealDirAll(repoRoot, RunRelDir, 0o700); err != nil {
+		return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot make the folder of its lock: "+err.Error(), "make the checkout's local tier writable")
+	}
+	// The marker an earlier drive left names a drain this one does not carry:
+	// it goes before this drive takes its lock, so no move reads it over this
+	// drive, and a move holding the drain's lock is waited out, not refused.
+	// A start whose retire found a drive alive left that drive's marker; if it
+	// then wins the drive's lock, that drive has ended since, so it lets the
+	// lock go and retires again: a drive runs only after a retire of its own
+	// found no drive alive.
+	for tries := 0; ; tries++ {
+		ended, left, err := retireDrainKept(ctx, repoRoot, o)
+		if err != nil {
+			return TerminalResult{}, err
+		}
+		var res TerminalResult
+		ran, again := false, false
+		err = fsutil.WithFileLock(filepath.Join(repoRoot, filepath.FromSlash(driveAliveLockRel)), lockTimeout, func() error {
+			ran = true
+			t := newTerminal(repoRoot, o)
+			// A start the wait ended ends as a drive does: what it carried
+			// on from an earlier process is let go and its counts reported.
+			if ended != "" {
+				t.ctx = ctx
+				res = t.ended(ended)
+				return nil
+			}
+			if left {
+				again = true
+				return nil
+			}
+			var err error
+			res, err = t.run(ctx)
+			return err
+		})
+		if !ran {
+			if errors.Is(err, fsutil.ErrLockContention) {
+				// The drive alive here holds what this start carried.
+				if ended != "" {
+					return TerminalResult{Ended: ended}, nil
+				}
+				return TerminalResult{}, contend(StageDrain, "", "", "another drive holds this checkout", "let it end, or run this one in another checkout")
+			}
+			remedy := "make the checkout's local tier writable"
+			if errors.Is(err, fsutil.ErrLockPathUnsafe) {
+				remedy = unsafeLockRemedy(driveAliveLockRel)
+			}
+			return TerminalResult{}, refuse(StageDrain, "", "", "the drive cannot take its lock: "+err.Error(), remedy)
+		}
+		if !again {
+			return res, err
+		}
+		if tries >= startRetireTries {
+			return TerminalResult{}, contend(StageDrain, "", "", "drives kept starting and ending in this checkout while this one started", "let them end, then start this one again")
+		}
+	}
 }
+
+// startRetireTries bounds how often a start retires the marker again after
+// it found a drive alive that then ended: each try is a drive that took the
+// checkout and let it go within the start's wait for its lock.
+const startRetireTries = 3
 
 // newTerminal is one run, not yet started.
 func newTerminal(repoRoot string, o TerminalOptions) *terminal {
@@ -549,6 +646,9 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	}
 	t.waited = terminalRenewEvery
 	t.series = newDriveSeries(o.MaxLanes, o.Opened)
+	// The drains a drive went on past before this process count as its own.
+	t.endedCounts = o.Carried
+	t.endedCounts.Spend.Unread, t.endedCounts.HandBacksByPR = nil, nil
 	if o.DrainNumber > 1 {
 		t.series.drain = o.DrainNumber
 	}
@@ -561,6 +661,7 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	t.o.Drain.paceNewOnly = o.Resumed
 	if t.bounded() {
 		t.o.Drain.KeepWaiting = true
+		t.o.Drain.waitsOnEmpty = true
 		t.outage.noLimit, t.limit.noLimit = true, true
 	}
 	return t
@@ -898,6 +999,7 @@ const (
 	driveOnProof    = "the live check"
 	driveOnStart    = "the drive's start"
 	driveOnJudge    = "the drain's judgement"
+	driveOnEmpty    = "an empty queue"
 )
 
 // driveStateMargin is how far past the end of a stretch or a tick the drive's next write
@@ -906,7 +1008,7 @@ const (
 const driveStateMargin = 2 * time.Minute
 
 // waitFor names what the next sleep waits on, for the drive's state: on what, its named
-// end (zero for none: decisions 6 and 9 name the only three) and its act.
+// end (zero for none: driveWait names the only four) and its act.
 func (t *terminal) waitFor(on string, until time.Time, act driveAct) {
 	t.wait = driveWait{On: on, Until: until, Act: act}
 }
@@ -1003,9 +1105,68 @@ func (t *terminal) showEnded(res TerminalResult) {
 
 // lanes counts the drive's lanes from the last move and the lanes set aside.
 func (t *terminal) lanes() DriveLanes {
-	c := t.last.Counts
+	c := t.driveCounts()
 	aside := len(t.setAside)
 	return DriveLanes{Done: c.PullRequests, InFlight: max(c.InProgress-aside, 0), SetAside: aside, HandedBack: c.LanesHandedBack}
+}
+
+// driveCounts are the drive's counts across the drains it worked: those it
+// went on past and the one it works. What a drain counts once, its lanes,
+// pull requests, hand-backs, judgements and spend, is summed; what each move
+// reads afresh from the ledger, the rule's flags and the issues passed over,
+// is the last move's.
+func (t *terminal) driveCounts() DrainCounts {
+	if t.lastFolded {
+		c := t.endedCounts
+		c.RuleFlags, c.Passed = t.last.Counts.RuleFlags, t.last.Counts.Passed
+		return c
+	}
+	return addDrainCounts(t.endedCounts, t.last.Counts)
+}
+
+// foldLast adds the counts of the drain the last move ended to the drive's
+// totals, once, as the drive goes on past it.
+func (t *terminal) foldLast() {
+	if t.lastFolded {
+		return
+	}
+	t.endedCounts, t.lastFolded = addDrainCounts(t.endedCounts, t.last.Counts), true
+	if t.o.Folded != nil {
+		t.o.Folded(t.endedCounts)
+	}
+}
+
+// carriedCounts reports whether c, the counts a drive carried across a
+// re-execution, are all counts: none below zero.
+func carriedCounts(c DrainCounts) bool {
+	for _, n := range []int{c.LanesOpened, c.InProgress, c.PullRequests, c.LanesHandedBack, c.Promotions, c.DecisionRecords, c.Homes,
+		c.RuleFlags, c.Judgements, c.Passed, c.Spend.AgentRuns, c.Spend.Implementers, c.Spend.Validators, c.HandBacksNoPR} {
+		if n < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// addDrainCounts is a's counts and b's, b being the later: summed where a
+// drain counts a thing once, b's where each move reads it afresh.
+func addDrainCounts(a, b DrainCounts) DrainCounts {
+	c := b
+	c.LanesOpened += a.LanesOpened
+	c.InProgress += a.InProgress
+	c.PullRequests += a.PullRequests
+	c.LanesHandedBack += a.LanesHandedBack
+	c.Promotions += a.Promotions
+	c.DecisionRecords += a.DecisionRecords
+	c.Homes += a.Homes
+	c.Judgements += a.Judgements
+	c.Spend.AgentRuns += a.Spend.AgentRuns
+	c.Spend.Implementers += a.Spend.Implementers
+	c.Spend.Validators += a.Spend.Validators
+	c.Spend.Unread = append(slices.Clone(a.Spend.Unread), b.Spend.Unread...)
+	c.HandBacksByPR = append(slices.Clone(a.HandBacksByPR), b.HandBacksByPR...)
+	c.HandBacksNoPR += a.HandBacksNoPR
+	return c
 }
 
 // process is the drive's own process as a run's driver record names it (selfDriver),
@@ -1175,7 +1336,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			return t.ended(ended), nil
 		}
 	}
-	t.o.Options.remote = id
+	t.setHold(id)
 	// From here every git command of the drive that runs the repository's
 	// hooks, merge drivers or content filters, or reaches the network, first
 	// compares what the drive holds (heldBeforeGitIn: heldBeforeGit, reading
@@ -1186,9 +1347,12 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 	// a step (the lane's add, commit, merge and reset, the landing push) or
 	// outside one (a move's reservation, a renewal while an agent runs, the
 	// network probe) never runs under a setting or hook changed since the
-	// drive started; it fails instead, naming the difference. One drive runs
-	// in a process: a check already set refuses the start.
-	unset, err := gitutil.SetBeforeHookedGitAt(func(dir string, args []string) error { return heldBeforeGitIn(t.repoRoot, id, dir, args) })
+	// drive started; it fails instead, naming the difference. The check reads
+	// the hold through the terminal (held), so a boundary that fast-forwarded
+	// the checkout and read the hold again compares against the new reading
+	// from then on. One drive runs in a process: a check already set refuses
+	// the start.
+	unset, err := gitutil.SetBeforeHookedGitAt(t.holdCheck)
 	if err != nil {
 		t.leaveSharedRun()
 		t.showEnded(TerminalResult{Ended: TerminalRefused})
@@ -1213,6 +1377,20 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		// starts, rather than have each git command of the pass refused.
 		if err := heldBeforeGit(t.repoRoot, t.o.Options.remote); err != nil {
 			return t.ended(TerminalRefused), err
+		}
+		// Between lanes, with nothing in hand, the drive fast-forwards its
+		// checkout to origin's tip where that is safe (boundaryFastForward),
+		// before it looks for a release, so a drive that starts itself again
+		// for one starts from the checkout as it now stands.
+		if t.ffDue && !t.inHand {
+			t.ffDue = false
+			ended, err := t.boundaryFastForward(ctx)
+			if err != nil {
+				return t.ended(TerminalRefused), err
+			}
+			if ended != "" {
+				return t.ended(ended), nil
+			}
 		}
 		if t.boundaryDue && t.o.AtBoundary != nil && !t.boundaryHeld() {
 			t.boundaryDue = false
@@ -1259,7 +1437,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			}
 			return t.ended(TerminalRefused), err
 		}
-		t.last = res
+		t.last, t.lastFolded = res, false
 		if t.o.Moved != nil {
 			t.o.Moved()
 		}
@@ -1272,7 +1450,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			}
 			t.say("passed over %s for the rest of this drive, as a bundle's lead whose start was refused: %s", p.ID, p.Reason)
 		}
-		t.boundaryDue = true
+		t.boundaryDue, t.ffDue = true, true
 		t.inHand = res.Judging != nil
 		// What was given once is taken once: the skips. The pace flags are
 		// kept for each drain the drive begins, and given to no drain in
@@ -1282,6 +1460,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if res.Started {
 			t.o.Drain.carrySkips = false
 		}
+		t.sayBeganOwed(res)
 		if t.series.count(res) {
 			t.o.Drain.driveCapped = t.series.capReached()
 			t.counted()
@@ -1291,6 +1470,9 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			ended, goOn := t.drainEnded(res)
 			if !goOn {
 				return t.ended(ended), nil
+			}
+			if res.Stopped == DrainStoppedEmpty {
+				t.awaitEmpty(ctx)
 			}
 			continue
 		}
@@ -1392,11 +1574,18 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 // begins the next itself (spc-2611251810508418 step 4) after a drain that
 // ended at its own cap while the drive's is not reached: it says which drain
 // it began, and the next pass's move begins it and takes the ended drain's
-// skip list. Any other end, the drive's own cap among them, ends the drive: it
+// skip list. A drive with an end time goes on past a drain that found nothing
+// eligible as well (step 5): its caller waits a look's interval
+// (awaitEmpty), and the next pass's move begins a drain that reads origin
+// afresh. Any other end, the drive's own cap among them, ends the drive: it
 // returns why and false. A bounded drive's move waits out an outage and origin
 // inside the drain (DrainOptions.KeepWaiting), so no drain it works ends on
-// either, and an unbounded one ends with it (dcn-2611282046227426).
+// either, and an unbounded one ends with it, and on an empty ledger, as before
+// (dcn-2611282046227426).
 func (t *terminal) drainEnded(res DrainResult) (string, bool) {
+	if res.Stopped == DrainStoppedEmpty && t.bounded() {
+		return t.emptyEnded(res)
+	}
 	if res.Stopped != DrainStoppedCap {
 		return res.Stopped, false
 	}
@@ -1406,12 +1595,78 @@ func (t *terminal) drainEnded(res DrainResult) (string, bool) {
 	t.series.nextDrain()
 	t.counted()
 	t.say("%s", t.series.beganLine(res))
+	t.foldLast()
 	t.o.Drain.carrySkips = true
 	// No release is taken between two drains: a re-executed start goes on
 	// only with a drain in progress, so the boundary waits for the next
 	// drain's first move.
 	t.boundaryDue = false
 	return "", true
+}
+
+// emptyEnded is drainEnded for a drain that found nothing eligible under the
+// drive's end time: the drive goes on, unless its own cap is reached. A drain
+// that found nothing takes no number and says no line, so a quiet night is not
+// ninety-six drains; where the drain that ended had worked, the line that the
+// next one began is owed to the drain that next opens a lane or asks a
+// judgement (sayBeganOwed). The next drain takes the ended drain's skip list,
+// and no release is taken between them, as at a cap.
+func (t *terminal) emptyEnded(res DrainResult) (string, bool) {
+	if t.series.capReached() {
+		return TerminalCap, false
+	}
+	if drainWorked(res) {
+		ended := res
+		t.beganOwed = &ended
+	}
+	t.foldLast()
+	t.o.Drain.carrySkips = true
+	t.boundaryDue = false
+	return "", true
+}
+
+// drainWorked reports whether the drain res reads did anything: opened a
+// lane, handed an issue back or took a judgement.
+func drainWorked(res DrainResult) bool {
+	return len(res.Lanes) > 0 || len(res.HandBacks) > 0 || len(res.Judgements) > 0
+}
+
+// sayBeganOwed says the line owed since a drain that had worked ended with
+// nothing eligible, at the move that opens the next lane or asks the next
+// judgement: the drain that move works is the drive's next, and takes its
+// number.
+func (t *terminal) sayBeganOwed(res DrainResult) {
+	if t.beganOwed == nil || (res.Judging == nil && (res.Start == nil || res.Lane == nil)) {
+		return
+	}
+	t.series.nextDrain()
+	t.counted()
+	t.say("%s", t.series.beganLine(*t.beganOwed))
+	t.beganOwed = nil
+}
+
+// awaitEmpty is the wait after a drain that found nothing eligible: one look's
+// interval, the one a drain waits at its cap and on held work
+// (drainWaitMinutes), said once and cut at the end time as every wait is. Its
+// state reads waiting on an empty queue, its Until the next look: a named end,
+// so the empty ledger alone never makes a drive read stalled; lanes handed back
+// in a row still do (handBackStreak.over).
+func (t *terminal) awaitEmpty(ctx context.Context) {
+	// A move that ended at or past the end time leaves nothing to wait for:
+	// the next pass ends the drive, and no wait is written with its end
+	// already behind it.
+	if !t.now().Before(t.o.Until) {
+		return
+	}
+	d := drainWaitMinutes * time.Minute
+	look := t.now().Add(d)
+	why := "nothing is eligible; looking again at " + stamp(look)
+	if t.o.Until.Before(look) {
+		look = t.o.Until
+		why = "nothing is eligible; the drive ends at " + stamp(look) + ", before it would look again"
+	}
+	t.waitFor(driveOnEmpty, look, driveAct{})
+	t.sleep(ctx, d, why)
 }
 
 // counted hands the lanes the drive has opened and its drain's number to
@@ -1452,7 +1707,9 @@ func (t *terminal) boundEnded(ctx context.Context) string {
 // fast-forwards the checkout to that tip where that is safe
 // (startFastForward), reading the hold again where it moved; and proves the
 // checkout's hooks against the same tip (proveCheckoutHooks), naming what
-// declined the fast-forward where the checkout stays behind. The person's yes
+// declined the fast-forward where the checkout stays behind, and where it
+// moved brings the runs parked on their pull requests up to the move
+// (rebaseParked). The person's yes
 // came before all of it, in the front door.
 func (t *terminal) startHold() (*remoteIdentity, error) {
 	id, err := readRemoteIdentity(t.repoRoot)
@@ -1464,16 +1721,20 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	st, err := askStartTip(t.repoRoot, id, g)
-	blocked, moved := "", ""
+	blocked, moved, from := "", "", ""
 	if err == nil {
-		var ok bool
-		id, blocked, ok, err = t.startFastForward(id, st)
-		if ok {
+		id, blocked, from, err = t.startFastForward(id, st)
+		if from != "" {
 			moved = st.tip
 		}
 	}
 	if err == nil {
 		err = proveCheckoutHooks(t.repoRoot, id, st, blocked)
+	}
+	if err == nil && from != "" {
+		if err := rebaseParked(t.repoRoot, st, from); err != nil {
+			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
+		}
 	}
 	err = movedRefusal(t.repoRoot, moved, err)
 	g.record()
@@ -1518,26 +1779,28 @@ func movedRefusal(repoRoot, moved string, err error) error {
 // proved against the same tip. A declined fast-forward, or a judgement that
 // could not be read, never ends the start: it is said once while its reason
 // stands (sayFF), and its clause is returned for the hooks' refusal to name.
-// moved is whether the checkout moved, so a refusal after the move, the hold
-// read again included, says so (movedRefusal).
-func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, bool, error) {
+// from is the HEAD the checkout moved from, "" where it did not move, so a
+// refusal after the move, the hold read again included, says so
+// (movedRefusal), and the runs parked on their pull requests are brought up
+// to the move (rebaseParked).
+func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, string, error) {
 	if st.tip == "" {
 		if st.why != "" {
 			t.sayFF(st.why, "this checkout was not fast-forwarded: "+st.why)
 		}
-		return id, "", false, nil
+		return id, "", "", nil
 	}
 	lanes, err := ffLanesInProgress(t.repoRoot)
 	if err != nil {
 		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, false, nil
+		return id, why, "", nil
 	}
 	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, false, nil
+		return id, why, "", nil
 	}
 	var held error
 	res, err := actCheckoutFF(j, func() error {
@@ -1548,9 +1811,9 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
-			return nil, "", false, &named
+			return nil, "", "", &named
 		}
-		return nil, "", false, held
+		return nil, "", "", held
 	}
 	if err != nil {
 		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
@@ -1558,7 +1821,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, "", false, refuse(StageDrain, "", "",
+		return nil, "", "", refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
@@ -1568,15 +1831,210 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		t.say("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
-			return nil, "", true, err
+			return nil, "", res.From, err
 		}
-		return now, "", true, nil
+		return now, "", res.From, nil
 	case ffDeclined:
 		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
-		return id, ffBlocked(t.repoRoot, res), false, nil
+		return id, ffBlocked(t.repoRoot, res), "", nil
 	}
 	t.ffNoted = ""
-	return id, "", false, nil
+	return id, "", "", nil
+}
+
+// holdCheck is the check the drive registers with gitutil
+// (SetBeforeHookedGitAt): the comparison of what the drive holds now (held)
+// for a git about to run in dir with args (heldBeforeGitIn).
+func (t *terminal) holdCheck(dir string, args []string) error {
+	return heldBeforeGitIn(t.repoRoot, t.held.Load(), dir, args)
+}
+
+// setHold makes id what the drive holds: what each pass compares
+// (Options.remote) and what the check registered with gitutil compares
+// before each hooked git (held).
+func (t *terminal) setHold(id *remoteIdentity) {
+	t.o.Options.remote = id
+	t.held.Store(id)
+}
+
+// boundaryFastForward is the drive's fast-forward of its checkout between
+// lanes (spc-2611251808377435, step 5; decision 3), called at the top of a
+// pass once heldBeforeGit has passed, with a move made since the last one and
+// nothing in hand, whether or not a release is looked for there. It asks
+// origin for its default branch's tip once (boundaryTip) and fast-forwards
+// the checkout to that answer as the start does (checkoutff.go), never to a
+// ref in the repository; a lane in progress in any run of the checkout, one
+// set aside, passed over or another session's, declines it. The merge runs
+// through the gitutil runner that asks the drive's check first, so the hold
+// is compared immediately before it, and a difference there ends the drive.
+// A lost network, a tip the repository still does not hold once fetched, or
+// an outage record that cannot be read makes no fast-forward and holds
+// nothing: the pass goes on and the next boundary asks again
+// (dcn-2611291703259429). A declined fast-forward, or
+// a judgement that could not be read, is said once while its reason stands
+// (sayFF) and holds nothing. A fast-forward that moved says so on one line,
+// and the drive reads its hold again (holdAgain) before anything else runs.
+// It returns why the drive ended, or the refusal that ends it.
+func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
+	st, err := t.boundaryTip()
+	if err != nil || st.tip == "" {
+		return "", err
+	}
+	lanes, err := ffLanesInProgress(t.repoRoot)
+	if err != nil {
+		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
+		return "", nil
+	}
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	if err != nil {
+		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
+		return "", nil
+	}
+	res, err := actCheckoutFF(j, nil)
+	if err != nil {
+		if gitNotRun(err) {
+			if r, ok := heldStopOf(err); ok {
+				named := *r
+				named.Reason = "before it fast-forwarded the checkout between lanes, " + r.Reason
+				return "", &named
+			}
+			return "", err
+		}
+		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
+		var stopped *ffStoppedError
+		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
+			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
+		}
+		return "", refuse(StageDrain, "", "",
+			"the drive stops: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" between lanes did not finish: "+named,
+			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
+	}
+	switch res.Outcome {
+	case ffMoved:
+		t.ffNoted = ""
+		t.say("%s", ffMovedLine(res))
+		if ended, err := t.holdAgain(ctx, st, res.From); ended != "" || err != nil {
+			return ended, err
+		}
+		if err := rebaseParked(t.repoRoot, st, res.From); err != nil {
+			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
+		}
+		return "", nil
+	case ffDeclined:
+		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
+		return "", nil
+	}
+	t.ffNoted = ""
+	return "", nil
+}
+
+// boundaryTip is a boundary's one ask of origin for its default branch's tip,
+// made through the run's shared outage (outageFor): while the outage has the
+// network down it is not made. A tip the repository does not hold yet is
+// fetched once, as the start fetches it (fetchUnheldTip): the move that would
+// fetch it comes after the boundary, so without it the fast-forward would
+// fall a lane behind origin (dcn-2611291703251232). A tip is "" where
+// there is no origin, the outage record or the remotes cannot be read, the
+// ask or the fetch fails (a lost network among them), or the tip is still not
+// held. The only error is the drive's own comparison refusing a git of the
+// ask or the fetch.
+func (t *terminal) boundaryTip() (startTip, error) {
+	var st startTip
+	g, err := outageFor(t.repoRoot, "", t.o.Options)
+	if err != nil || g.down(implement.ServiceNetwork) {
+		return st, nil
+	}
+	if has, err := claim.HasOrigin(t.repoRoot); err != nil || !has {
+		return st, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), originAskTimeout)
+	defer cancel()
+	branch, tip, err := remoteHeadTip(ctx, nil, t.repoRoot, Remote)
+	if err != nil {
+		if gitNotRun(err) {
+			if r, ok := heldStopOf(err); ok {
+				return st, r
+			}
+			return st, err
+		}
+		return st, nil
+	}
+	if !gitutil.IsFullSHA(tip) {
+		return st, nil
+	}
+	if !tipHeld(t.repoRoot, tip) {
+		held, err := fetchUnheldTip(t.repoRoot, branch, tip)
+		if err != nil && gitNotRun(err) {
+			if r, ok := heldStopOf(err); ok {
+				return st, r
+			}
+			return st, err
+		}
+		if err != nil || !held {
+			return st, nil
+		}
+	}
+	st.branch, st.tip, st.origin = branch, tip, true
+	return st, nil
+}
+
+// holdAgain reads what the drive holds once a boundary's fast-forward moved
+// the checkout from from to st.tip (boundaryHold) and makes it the drive's
+// hold (setHold). No agent runs between the comparison before the merge and
+// this reading: the loop's own goroutine makes both, with nothing in hand. A
+// reading that waits (a contention refusal) waits as the start's does, within
+// the drive's bounds and its idle wait, and is made again; one that refuses
+// ends the drive, saying the checkout was fast-forwarded.
+func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (string, error) {
+	for {
+		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from)
+		if err == nil {
+			t.setHold(now)
+			return "", nil
+		}
+		if r, ok := AsRefusal(err); !ok || !r.Contention {
+			return "", boundaryMovedRefusal(t.repoRoot, st.tip, err)
+		}
+		r, _ := AsRefusal(err)
+		if ended := t.boundEnded(ctx); ended != "" {
+			return ended, nil
+		}
+		t.waitFor(driveOnHeld, time.Time{}, driveAct{})
+		if t.idle(ctx, TerminalWaitFloor, r.Reason) {
+			return TerminalWaited, nil
+		}
+		if ended := t.boundEnded(ctx); ended != "" {
+			return ended, nil
+		}
+	}
+}
+
+// parkedNotRebasedLine is what the drive says, on one line naming each, when
+// runs parked on their pull requests could not have their configuration
+// fingerprints brought up to a fast-forward (rebaseParked): the drive goes
+// on, and each such run's next step may stop at its configuration check,
+// naming the files the fast-forward changed.
+func parkedNotRebasedLine(repoRoot string, err error) string {
+	return "the configuration a run parked on its pull request recorded was not brought up to the fast-forward (" +
+		nameChanges(repoRoot, []string{fsutil.RedactHome(strings.ReplaceAll(err.Error(), "\n", "; "))})[0] +
+		"); its next step may stop at the configuration check over the files the fast-forward changed"
+}
+
+// boundaryMovedRefusal is err, the refusal of the hold read again after a
+// boundary's fast-forward moved the checkout to moved, worded as the drive's
+// stop: it says the checkout was fast-forwarded, not that nothing was made.
+func boundaryMovedRefusal(repoRoot, moved string, err error) error {
+	err = startRefusal(repoRoot, err)
+	r, ok := AsRefusal(err)
+	if !ok {
+		return err
+	}
+	named := *r
+	named.Reason = "the drive stops: once it fast-forwarded the checkout to " + moved[:12] + " between lanes, " + strings.TrimPrefix(r.Reason, "the drive cannot start: ")
+	named.Remedy = strings.Replace(r.Remedy, "nothing was made", "the drive had fast-forwarded the checkout to "+moved[:12]+"; nothing else was made", 1)
+	return &named
 }
 
 // sayFF says line, why the checkout was not fast-forwarded, unless the
@@ -4410,6 +4868,13 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 		t.letGo()
 	}
 	res = TerminalResult{Ended: why, Last: t.last, HeldBack: t.heldBack, PassedOver: t.passedOver, PassedLanes: t.passedLanes, SetAside: t.setAside}
+	// The end reports the drive's counts across its drains, not its last
+	// drain's alone.
+	res.Last.Counts = t.driveCounts()
+	// The skip list a drive kept across its drains clears as it ends.
+	if err := clearKeptSkips(t.repoRoot); err != nil {
+		t.say("the skip list this drive kept was not cleared: %v", err)
+	}
 	// A drive that ends, other than killed, halted on a check or stopped by
 	// a person, sweeps on its own once, after it has let its lanes go
 	// (autosweep.go); the line is the drive's end's to print (Swept). A
