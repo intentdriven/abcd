@@ -220,8 +220,8 @@ this order:
   where the check found something to do (`where`); `already fine here:` says
   what the check found clean; `nothing to check here:` says why there was
   nothing it could check (a change that asks nothing of any file, or a place
-  abcd does not read, such as a link); `abcd could not read` names what it
-  could not check, and the release line counts that one as to check
+  abcd does not read, such as a link); a line saying abcd could not read a
+  file names what it could not check, and the release line counts that one as to check
   yourself. Each item carries its `release`, `records`, `state`
   (`needs-you`, `fine-here`, `nothing-to-check` or `unchecked`) and
   `action`. The checks read only abcd's home `config.json`, the repository's
