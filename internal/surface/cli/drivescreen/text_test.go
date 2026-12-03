@@ -204,9 +204,12 @@ func TestAFewMarksOnALetterTakeNoColumn(t *testing.T) {
 func TestARunOfMarksIsCutAtTheRoom(t *testing.T) {
 	s := "x" + strings.Repeat("\u0301", 400000)
 	for _, f := range []Frame{{Cols: 50, UTF8: true}, {Cols: 50, UTF8: true, AmbiguousWide: true}} {
-		for _, got := range []string{f.Cut(s, 40), f.Fit(s)} {
-			if n := f.Columns(got); n > 40+9 || len(got) > 200 {
-				t.Errorf("%+v: a cut takes %d columns in %d bytes", f, n, len(got))
+		for _, c := range []struct {
+			got   string
+			width int
+		}{{f.Cut(s, 40), 40}, {f.Fit(s), f.Room()}} {
+			if n := f.Columns(c.got); n > c.width || len(c.got) > 200 {
+				t.Errorf("%+v: a cut to %d takes %d columns in %d bytes", f, c.width, n, len(c.got))
 			}
 		}
 		head, cols := f.take(s, 40)

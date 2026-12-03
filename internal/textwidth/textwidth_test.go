@@ -179,6 +179,30 @@ func TestFitAndBreakKeepAMarkWithItsLetter(t *testing.T) {
 	}
 }
 
+// TestThePictographicTableIsSortedAndDisjoint: emojiBase finds a rune by a
+// binary search, which answers wrongly over rows out of order or overlapping.
+func TestThePictographicTableIsSortedAndDisjoint(t *testing.T) {
+	for i, r := range pictographic {
+		if r.lo > r.hi {
+			t.Errorf("row %d: %#x > %#x", i, r.lo, r.hi)
+		}
+		if i > 0 && r.lo <= pictographic[i-1].hi+1 {
+			t.Errorf("row %d starts at %#x, not past row %d's end %#x and its next rune", i, r.lo, i-1, pictographic[i-1].hi)
+		}
+	}
+	for _, c := range []struct {
+		r    rune
+		want bool
+	}{
+		{0x00A9, true}, {0x00AA, false}, {0x2764, true}, {0x1F600, true},
+		{0x1FFFD, true}, {0x1FFFE, false}, {'a', false}, {'7', true}, {'#', true},
+	} {
+		if got := emojiBase(c.r); got != c.want {
+			t.Errorf("emojiBase(%#x) = %v, want %v", c.r, got, c.want)
+		}
+	}
+}
+
 // TestWideColumnsCountsAnAmbiguousRuneAsTwo pins the measure for a terminal
 // that draws East Asian ambiguous runes wide: such a rune takes two columns,
 // a mark still none, and every other rune what Columns gives it.

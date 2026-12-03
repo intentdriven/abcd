@@ -13,9 +13,26 @@ func emojiBase(r rune) bool {
 	return i < len(pictographic) && pictographic[i].lo <= r
 }
 
-// pictographic are the Extended_Pictographic runes as closed ranges, sorted and
-// merged where contiguous: the property of Unicode's emoji-data.txt, version
-// 15.0, which neither the standard library nor golang.org/x/text exposes.
+// pictographic are the Extended_Pictographic runes as closed ranges, sorted,
+// disjoint and merged where contiguous, which neither the standard library nor
+// golang.org/x/text exposes.
+//
+// Source: Unicode's emoji data, version 15.0.0,
+// https://unicode.org/Public/15.0.0/ucd/emoji/emoji-data.txt (Unicode, Inc.,
+// Unicode License v3, https://www.unicode.org/license.txt). The table is that
+// file's Extended_Pictographic property and nothing else.
+//
+// To regenerate it for a later version: take every line of that version's
+// emoji-data.txt whose property is Extended_Pictographic, read each code point
+// or range, sort them by their first code point, merge each range into the one
+// before it where it starts at that one's end plus one, and write one row per
+// merged range. emojiBase's binary search needs the rows sorted and disjoint,
+// which TestThePictographicTableIsSortedAndDisjoint holds.
+//
+// These rows were read from the generated grapheme property table of
+// rivo/uniseg v0.4.7 (Oliver Kuederle, MIT), which is taken from the same
+// Unicode 15.0.0 file, and checked against it range for range: 78 merged
+// ranges each side, identical. uniseg is not a dependency.
 var pictographic = [...]struct{ lo, hi rune }{
 	{0x00A9, 0x00A9},
 	{0x00AE, 0x00AE},
