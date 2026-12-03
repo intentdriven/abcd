@@ -280,7 +280,8 @@ func TestTheConfigurationAndMachineChecks(t *testing.T) {
 // through a variable is read as running abcd, in each of the three forms; a
 // variable of another name is not, so a $(GO) version is no retired spelling.
 func TestAVariableNamedForAbcdIsReadAsAbcd(t *testing.T) {
-	for _, line := range []string{"\t$ABCD capture resolve iss-1", "\t${ABCD_BIN} spec close spc-1", "\t$(abcd) sweep --apply"} {
+	for _, line := range []string{"\t$ABCD capture resolve iss-1", "\t${ABCD_BIN} spec close spc-1", "\t$(abcd) sweep --apply",
+		"\t\"$ABCD\" spec close \"$spc\"", "\t\"${ABCD}\" capture resolve iss-1", "\t'$ABCD' capture wontfix iss-1", "\t\"$(ABCD)\" sweep --apply"} {
 		t.Run(line, func(t *testing.T) {
 			w := actWorld(t)
 			writeIn(t, filepath.Join(w.repo, "Makefile"), "tidy:\n"+line+"\n")

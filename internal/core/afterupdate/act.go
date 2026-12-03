@@ -130,9 +130,9 @@ var (
 // abcdCall is the start of a command line that runs abcd: the binary under
 // any name that begins with abcd (abcd, abcd.sh, a quoted plugin-root path),
 // or a variable whose name holds abcd in any case ($ABCD, ${ABCD_BIN},
-// $(ABCD) in a Makefile). A variable of any other name is not read as abcd,
+// $(ABCD) in a Makefile), quoted or not ("$ABCD"). A variable of any other name is not read as abcd,
 // so a $(GO) version is never taken for abcd's retired spelling.
-const abcdCall = `(?:^|[\s/"'(;|&\x60])(?:abcd\S*|\$(?:` + abcdVar + `|\{` + abcdVar + `\}|\(` + abcdVar + `\)))\s+`
+const abcdCall = `(?:^|[\s/"'(;|&\x60])(?:abcd\S*|\$(?:` + abcdVar + `|\{` + abcdVar + `\}|\(` + abcdVar + `\)))["']?\s+`
 
 // abcdVar is a variable name holding abcd in any case.
 const abcdVar = `\w*(?i:abcd)\w*`
