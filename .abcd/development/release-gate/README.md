@@ -92,10 +92,11 @@ it starts the release again.
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
 which queues every waiting run in order, up to GitHub's limit of 100, and cancels neither. A cut's
-shard waits for every shard ahead of it in its group: the nightly suite's, and that
-of a suite started by hand on `ci.yml`, which runs the same shards. Each takes about
-45 minutes when healthy and up to its 160-minute ceiling when hung, so a cut behind
-a running nightly shard and a queued hand-started one can wait up to 320 minutes.
+shard waits for every shard ahead of it in its group: the nightly suite's, that of a
+suite started by hand on `ci.yml`, and that of a rehearsal of `release.yml`, all of
+which run the same shards. Each takes about 45 minutes when healthy and up to its
+160-minute ceiling when hung, so a cut behind one running shard and one queued
+shard can wait up to 320 minutes, and longer for each further shard queued ahead.
 Cancelling the waiting release shard and re-running it puts it at the back of the
 group's queue. To hurry a cut, cancel the runs whose shards are ahead of it, the one
 running and every one queued before it; the release shard starts once it is first.

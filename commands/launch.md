@@ -323,7 +323,7 @@ do, described above.
 
 **If the banner does not appear**, the run has not reached that job yet. The
 jobs before it build, test and lint the commit the tag will name (`verify`,
-and in abcd's own workflow the four macOS suite shards `macos-gate` collects),
+and in abcd's own workflow the five macOS suite shards `macos-gate` collects),
 then `tag` tags it. Wait for each job before `release` to go green.
 
 **The install window.** From the moment the release PR merges, the catalog on
