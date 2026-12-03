@@ -100,12 +100,13 @@ func claudeActivity(line []byte) (kind ActivityKind, ok bool) {
 
 // Bounds on the tap. A line longer than activityMaxLine (a write of a large
 // file) is passed over; at most activityQueue activities wait for a callback
-// that is slow, the oldest dropped first; and Close waits at most
-// activityDrain for the callback to take what is waiting.
+// that is slow, the oldest dropped first; and Close gives up on one call of
+// the callback that has run for activityDrain, looking every activityLook.
 const (
 	activityMaxLine = 4 << 20
 	activityQueue   = 64
 	activityDrain   = time.Second
+	activityLook    = 20 * time.Millisecond
 )
 
 // activityTap reads a claude launch's stdout as it is written, line by line,
@@ -121,8 +122,11 @@ type activityTap struct {
 	mu       sync.Mutex
 	queue    []Activity
 	stopping bool
-	wake     chan struct{}
-	done     chan struct{}
+	// calling is when the call of the callback in progress began, by the
+	// wall clock; the zero time when none is.
+	calling time.Time
+	wake    chan struct{}
+	done    chan struct{}
 }
 
 // newActivityTap is a tap handing on's activities, timed by now; nil when on
@@ -211,15 +215,30 @@ func (t *activityTap) deliver() {
 		}
 		a := t.queue[0]
 		t.queue = t.queue[1:]
+		t.calling = time.Now()
 		t.mu.Unlock()
-		t.on(a)
+		t.call(a)
+		t.mu.Lock()
+		t.calling = time.Time{}
+		t.mu.Unlock()
 	}
 }
 
-// Close reads a last line the stream did not end, then waits at most
-// activityDrain for the callback to take what is waiting, and drops the rest:
-// once Close has returned, the only activity the callback may still be handed
-// is one already taken from the queue. A nil tap's Close does nothing.
+// call hands one activity to the callback. A panic in it is recovered and
+// that activity dropped, so a bug in the consumer never ends the process the
+// run belongs to (a drive, with its harnesses' groups still running); the
+// activities after it are still handed on.
+func (t *activityTap) call(a Activity) {
+	defer func() { _ = recover() }()
+	t.on(a)
+}
+
+// Close reads a last line the stream did not end, then waits for the callback
+// to take everything waiting. It gives up only on a call of the callback that
+// has run for activityDrain, dropping whatever still waits, so a callback that
+// blocks holds the run's end that long at most. No call begins after Close has
+// returned, but the one it gave up on may still be running and return after
+// it. A nil tap's Close does nothing.
 func (t *activityTap) Close() {
 	if t == nil {
 		return
@@ -232,13 +251,24 @@ func (t *activityTap) Close() {
 	case t.wake <- struct{}{}:
 	default:
 	}
-	timer := time.NewTimer(activityDrain)
-	defer timer.Stop()
-	select {
-	case <-t.done:
-	case <-timer.C:
-		t.mu.Lock()
-		t.queue = nil
-		t.mu.Unlock()
+	look := time.NewTicker(activityLook)
+	defer look.Stop()
+	for {
+		select {
+		case <-t.done:
+			return
+		case <-look.C:
+			t.mu.Lock()
+			stuck := !t.calling.IsZero() && time.Since(t.calling) >= activityDrain
+			if stuck {
+				// Dropped while the call is in progress, so the deliverer
+				// finds nothing when it returns, and ends.
+				t.queue = nil
+			}
+			t.mu.Unlock()
+			if stuck {
+				return
+			}
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -81,17 +82,18 @@ func TestActivityCarriesNoWordOfTheAgent(t *testing.T) {
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash\u001b[2J\u001b[H","input":{"command":"cat /etc/passwd"}}]}}`,
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read; rm -rf /","input":{"file_path":"/home/someone/.ssh/id_ed25519"}}]}}`,
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"` + secret + `","input":{}}]}}`,
-		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit‮","input":{"file_path":"/repo/x"}}]}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit` + bidiOverride + `","input":{"file_path":"/repo/x"}}]}}`,
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"/usr/bin/env","input":{}}]}}`,
 		`{"type":"assistant","message":{"content":[{"type":"text","text":"\u001b]0;owned\u0007 ` + secret + ` /etc/shadow"}]}}`,
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo ` + secret + `\u001b[31m"}}]}}`,
 	}
-	var got []Activity
-	tap := newActivityTap(func(a Activity) { got = append(got, a) }, fixedClock(time.Unix(1_800_000_000, 0)))
+	rec := &activityRecorder{}
+	tap := newActivityTap(rec.on, fixedClock(time.Unix(1_800_000_000, 0)))
 	for _, line := range hostile {
 		_, _ = tap.Write([]byte(line + "\n"))
 	}
 	tap.Close()
+	got := rec.all()
 	if len(got) != len(hostile) {
 		t.Fatalf("got %d activities for %d events that name a tool or reply", len(got), len(hostile))
 	}
@@ -137,13 +139,8 @@ func TestActivityTapReadsTheStreamAsItArrives(t *testing.T) {
 		}
 	}
 	at := time.Date(2026, 12, 2, 20, 0, 0, 0, time.UTC)
-	var mu sync.Mutex
-	var got []Activity
-	tap := newActivityTap(func(a Activity) {
-		mu.Lock()
-		defer mu.Unlock()
-		got = append(got, a)
-	}, fixedClock(at))
+	rec := &activityRecorder{}
+	tap := newActivityTap(rec.on, fixedClock(at))
 	raw := []byte(stream.String())
 	for len(raw) > 0 {
 		n := min(7, len(raw))
@@ -153,10 +150,8 @@ func TestActivityTapReadsTheStreamAsItArrives(t *testing.T) {
 		raw = raw[n:]
 	}
 	tap.Close()
-	mu.Lock()
-	defer mu.Unlock()
 	var kinds []ActivityKind
-	for _, a := range got {
+	for _, a := range rec.all() {
 		kinds = append(kinds, a.Kind)
 		if !a.At.Equal(at) {
 			t.Errorf("activity %q is timed %v, want the time it was read, %v", a.Kind, a.At, at)
@@ -170,26 +165,28 @@ func TestActivityTapReadsTheStreamAsItArrives(t *testing.T) {
 // TestActivityTapSkipsALineTooLongToHold: a line past the bound yields
 // nothing, and the next line is read as itself.
 func TestActivityTapSkipsALineTooLongToHold(t *testing.T) {
-	var got []ActivityKind
-	tap := newActivityTap(func(a Activity) { got = append(got, a.Kind) }, time.Now)
+	rec := &activityRecorder{}
+	tap := newActivityTap(rec.on, time.Now)
 	huge := `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"content":"` +
 		strings.Repeat("x", activityMaxLine) + `"}}]}}`
 	_, _ = tap.Write([]byte(huge + "\n"))
 	_, _ = tap.Write([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{}}]}}` + "\n"))
 	tap.Close()
-	if !slices.Equal(got, []ActivityKind{ActivityRead}) {
+	if got := rec.kinds(); !slices.Equal(got, []ActivityKind{ActivityRead}) {
 		t.Errorf("activities %q, want only the read after the overlong line", got)
 	}
 }
 
 // TestActivityBlockingCallbackDoesNotHoldTheRead: a callback that never
-// returns holds neither a write of the stream nor the tap's close past its
-// bound.
+// returns holds neither a write of the stream nor the tap's close, and no
+// call begins once Close has returned. The guards below are failure limits
+// only; nothing waits on the wall clock to pass.
 func TestActivityBlockingCallbackDoesNotHoldTheRead(t *testing.T) {
 	release := make(chan struct{})
-	defer close(release)
 	entered := make(chan struct{}, 1)
+	var calls atomic.Int32
 	tap := newActivityTap(func(Activity) {
+		calls.Add(1)
 		select {
 		case entered <- struct{}{}:
 		default:
@@ -197,27 +194,48 @@ func TestActivityBlockingCallbackDoesNotHoldTheRead(t *testing.T) {
 		<-release
 	}, time.Now)
 	line := []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}` + "\n")
-	done := make(chan struct{})
+	wrote := make(chan struct{})
 	go func() {
-		defer close(done)
+		defer close(wrote)
 		for range 10 * activityQueue {
 			_, _ = tap.Write(line)
 		}
 	}()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("writing the stream waited on a callback that blocks")
+	within(t, wrote, "writing the stream waited on a callback that blocks")
+	within(t, entered, "the callback was never called")
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		tap.Close()
+	}()
+	within(t, closed, "Close waited on a callback that blocks")
+	// Close returned with the callback still blocked; once it returns, the
+	// deliverer ends without beginning another call.
+	close(release)
+	within(t, tap.done, "the deliverer did not end once the blocked call returned")
+	if n := calls.Load(); n != 1 {
+		t.Errorf("the callback was called %d times; no call may begin once Close has returned", n)
 	}
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the callback was never called")
+}
+
+// TestActivityCallbackPanicIsRecovered: a panic in the callback costs only the
+// activity it was handed; the process lives and the later ones arrive.
+func TestActivityCallbackPanicIsRecovered(t *testing.T) {
+	rec := &activityRecorder{}
+	first := true // touched only by the tap's deliverer, one call at a time
+	tap := newActivityTap(func(a Activity) {
+		if first {
+			first = false
+			panic("a bug in the consumer")
+		}
+		rec.on(a)
+	}, time.Now)
+	for _, name := range []string{"Bash", "Read", "Edit"} {
+		_, _ = tap.Write([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"` + name + `","input":{}}]}}` + "\n"))
 	}
-	start := time.Now()
 	tap.Close()
-	if took := time.Since(start); took > activityDrain+2*time.Second {
-		t.Errorf("Close waited %v on a blocked callback, past its bound of %v", took, activityDrain)
+	if got := rec.kinds(); !slices.Equal(got, []ActivityKind{ActivityRead, ActivityEdit}) {
+		t.Errorf("after a panic on the first, got %q, want the read and the edit", got)
 	}
 }
 
@@ -252,14 +270,9 @@ func TestActivityReachesOnActivityFromAClaudeRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(fakeStreamEnv, p)
-	var mu sync.Mutex
-	var got []ActivityKind
+	rec := &activityRecorder{}
 	req := f.request("implementer")
-	req.OnActivity = func(a Activity) {
-		mu.Lock()
-		defer mu.Unlock()
-		got = append(got, a.Kind)
-	}
+	req.OnActivity = rec.on
 	ans, transcript, err := newClaude("").Run(context.Background(), req)
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -267,10 +280,52 @@ func TestActivityReachesOnActivityFromAClaudeRun(t *testing.T) {
 	if ans.Text != "done" || string(transcript) != stream.String() {
 		t.Errorf("answer %+v or transcript changed under OnActivity", ans)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !slices.Equal(got, want) {
+	// Run's close waited for the deliverer, which a callback that returns
+	// never makes give up, so every activity is in before Run returned.
+	if got := rec.kinds(); !slices.Equal(got, want) {
 		t.Errorf("OnActivity got %q, want %q", got, want)
+	}
+}
+
+// bidiOverride is the right-to-left override, built from its code point so no
+// literal one sits in this source.
+var bidiOverride = string(rune(0x202e))
+
+// activityRecorder keeps the activities a tap hands on, under a lock, for a
+// test to read from its own goroutine.
+type activityRecorder struct {
+	mu  sync.Mutex
+	got []Activity
+}
+
+func (r *activityRecorder) on(a Activity) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.got = append(r.got, a)
+}
+
+func (r *activityRecorder) all() []Activity {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.got)
+}
+
+func (r *activityRecorder) kinds() []ActivityKind {
+	var k []ActivityKind
+	for _, a := range r.all() {
+		k = append(k, a.Kind)
+	}
+	return k
+}
+
+// within fails the test when ch has not closed or sent within a generous
+// limit: a failure guard, never a wait the test relies on.
+func within(t *testing.T, ch <-chan struct{}, failure string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(30 * time.Second):
+		t.Fatal(failure)
 	}
 }
 
