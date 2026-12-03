@@ -4084,13 +4084,20 @@ func (t *terminal) letGo() {
 				continue
 			}
 			// A stop that could not settle the lane holds its claims with its work.
-			if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+			c, cerr := runControl(t.repoRoot, runID)
+			if cerr == nil && c.Stop != nil {
 				continue
 			}
 			// So does a run the signal's stop could not be applied to, which no mark
 			// stands on: its reservations are left to lapse with their leases.
 			if t.unstoppedRun(runID) {
 				t.sayKept(run, drainLists(st, runID), t.keepUnstopped(runID), now)
+				continue
+			}
+			// And so does a run whose control record cannot be read, which may carry
+			// such a mark or name a driver at work on it elsewhere.
+			if cerr != nil {
+				t.sayUnread(run, cerr, now)
 				continue
 			}
 			t.releaseRun(run, now)
@@ -4220,13 +4227,20 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 		if err != nil || !run.holdsAny() || letGoByDrive(run) {
 			continue
 		}
-		if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+		c, cerr := runControl(t.repoRoot, runID)
+		if cerr == nil && c.Stop != nil {
 			continue
 		}
 		// A run the signal's stop could not be applied to keeps its holds on purpose, so
 		// it is named as kept, not as a release to make by hand, and left to lapse.
 		if t.unstoppedRun(runID) {
 			t.sayKept(run, drainLists(st, runID), t.keepUnstopped(runID), now)
+			continue
+		}
+		// A run whose control record cannot be read is named as kept for that, as the
+		// let-go names it (letGo).
+		if cerr != nil {
+			t.sayUnread(run, cerr, now)
 			continue
 		}
 		for _, id := range run.reservedIssues() {
@@ -4262,8 +4276,9 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 // and reports whether it left them to lapse: a run a live driver other than this drive
 // holds is being worked, so its holds keep that driver's renewals and no note is written;
 // any other run is no one's work once the drive ends, and its holds are left to lapse
-// (leaveToLapse). A process table that cannot be read is read as a live driver, since a
-// hold lost under a working session costs more than one kept a lease too long.
+// (leaveToLapse). A process table that cannot be read is read as a live driver, and so is
+// a control record that cannot be read, since a hold lost under a working session costs
+// more than one kept a lease too long.
 func (t *terminal) keepUnstopped(runID string) bool {
 	if t.drivenElsewhere(runID) {
 		return false
@@ -4272,11 +4287,16 @@ func (t *terminal) keepUnstopped(runID string) bool {
 	return all
 }
 
-// drivenElsewhere reports whether the control of runID names a driver other than this
-// drive that is alive, or whose life cannot be read.
+// drivenElsewhere reports whether a driver other than this drive may be at work on runID:
+// its control record names one that is alive or whose life cannot be read, or the record
+// itself cannot be read (controlRead). Only a record that was read and names no driver, or
+// names this drive or one that is gone, says the run is no one else's.
 func (t *terminal) drivenElsewhere(runID string) bool {
-	c, err := runControl(t.repoRoot, runID)
-	if err != nil || c.Driver == nil {
+	c, err := controlRead(t.repoRoot, runID)
+	if err != nil {
+		return true
+	}
+	if c.Driver == nil {
 		return false
 	}
 	tab, err := readProcs()
@@ -4292,6 +4312,27 @@ func (t *terminal) drivenElsewhere(runID string) bool {
 // unstoppedRun reports whether a signal's stop could not be applied to runID (haltOnSignal).
 func (t *terminal) unstoppedRun(runID string) bool {
 	return slices.Contains(t.unstopped, runID)
+}
+
+// sayUnread names each issue run holds, the lead's and every member's, as kept because the
+// run's control record could not be read, for err, the read's failure: a stop's mark may
+// stand on the run, which holds its claims with its work, or a driver elsewhere may be at
+// work on it, so nothing it holds is released or left to lapse on a read that failed. Each
+// hold keeps the renewals of where its run stands (keptRenewers), and the release a person
+// makes by hand is named. It reads only.
+func (t *terminal) sayUnread(run State, err error, now time.Time) {
+	snap, verr := claim.View(t.repoRoot, now)
+	read := verr == nil
+	runID := termsafe.Sanitize(run.RunID)
+	for _, id := range run.reservedIssues() {
+		var r claim.Reservation
+		if read {
+			r, _ = snap.Lookup(id)
+		}
+		key := termsafe.Sanitize(id)
+		t.say("%s: its reservation is kept, since the control record of run %s could not be read (%s), so whether a stop marks the run or another driver works it cannot be told, and %s; `abcd reserve %s --release` releases it by hand",
+			key, runID, safeCause(err.Error()), lapsesUnless(r, read, keptRenewers(t.repoRoot, run, snap, read)), key)
+	}
 }
 
 // sayKept names each issue run holds, the lead's and every member's, as kept for the stop

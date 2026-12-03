@@ -450,3 +450,89 @@ func TestAMarkIsNotSettledOnAControlRecordThatWasNotRead(t *testing.T) {
 		wantUnreadNote(t, why, run.RunID, "why the mark did not settle")
 	})
 }
+
+// TestAHoldIsKeptWhenItsControlRecordWasNotRead is the drive's end over a run whose record
+// it cannot read. A run the signal's stop could not be applied to, which another live
+// driver works, keeps that driver's renewals: its hold is neither released nor left to
+// lapse, whether the checkout cannot be opened or the record does not parse. A run the
+// start took up is not let go either, and a run a stop's mark holds with its work keeps
+// its reservation, named as kept for the read that failed. Where the drive may not push,
+// the list of what it did not release names such a hold as kept for that read, never as
+// a release to make by hand.
+func TestAHoldIsKeptWhenItsControlRecordWasNotRead(t *testing.T) {
+	plain := func(w *terminalWorld) *terminal {
+		return newTerminal(w.repo.Root(), TerminalOptions{Options: Options{Now: w.clock.now}, Say: func(s string) { w.lines = append(w.lines, s) }})
+	}
+	unparsed := func(t *testing.T, root, runID string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(controlRel(runID))), []byte("{\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keptUnread := func(run State) string {
+		return run.Key + ": its reservation is kept, since the control record of run " + run.RunID + " could not be read"
+	}
+	wantKept := func(t *testing.T, w *terminalWorld, run State) {
+		t.Helper()
+		kept := tipOf(t, w.bare, run.Key)
+		if kept.released || claim.LeftToLapse(w.repo.Root(), run.Key, kept.commit) {
+			t.Fatalf("the hold of a run whose control record was not read is released, or left to lapse: %+v\n%s", kept, w.said())
+		}
+	}
+	for name, unread := range map[string]func(*testing.T, string, string){
+		"the checkout cannot be opened": func(t *testing.T, _, _ string) { noControlRead(t) },
+		"the record does not parse":     unparsed,
+	} {
+		t.Run("a stop that could not be applied, where "+name, func(t *testing.T) {
+			w, run, _ := stopUnclaimable(t, schemaVersionPrevious)
+			tm := plain(w)
+			tm.haltOnSignal()
+			if !tm.unstoppedRun(run.RunID) {
+				t.Fatalf("premise: the signal's stop could not be applied to the run:\n%s", w.said())
+			}
+			unread(t, w.repo.Root(), run.RunID)
+			tm.letGo()
+			wantKept(t, w, run)
+		})
+		t.Run("a run the start took up, where "+name, func(t *testing.T) {
+			w, run, _ := stopUnclaimable(t, schemaVersionPrevious)
+			tm := plain(w)
+			unread(t, w.repo.Root(), run.RunID)
+			tm.letGoTakenUp(run.RunID)
+			wantKept(t, w, run)
+		})
+		t.Run("a run a stop's mark holds, where "+name, func(t *testing.T) {
+			w, run, _ := stopKilled(t)
+			now := w.clock.now()
+			markRun(t, w.repo.Root(), run.RunID, RunStop{SetBy: "someone", SetAt: now, NotedAt: now, FromFile: true})
+			tm := plain(w)
+			tm.letGo()
+			if tipOf(t, w.bare, run.Key).released {
+				t.Fatalf("premise: a mark that has not settled holds the run's reservation:\n%s", w.said())
+			}
+			unread(t, w.repo.Root(), run.RunID)
+			tm.letGo()
+			wantKept(t, w, run)
+			if !strings.Contains(w.said(), keptUnread(run)) {
+				t.Fatalf("the drive's end does not name the hold it kept for the read that failed:\n%s", w.said())
+			}
+		})
+		t.Run("a let-go the drive may not push, where "+name, func(t *testing.T) {
+			w, run, _ := stopKilled(t)
+			tm := plain(w)
+			stopped := errors.New("what the drive holds is not as it should be")
+			byHand := run.Key + ": its reservation was not released and"
+			tm.leftHeld(stopped, w.clock.now())
+			if !strings.Contains(w.said(), byHand) {
+				t.Fatalf("premise: a hold the let-go would have released is named as one to release by hand:\n%s", w.said())
+			}
+			w.lines = nil
+			unread(t, w.repo.Root(), run.RunID)
+			tm.leftHeld(stopped, w.clock.now())
+			wantKept(t, w, run)
+			if strings.Contains(w.said(), byHand) || !strings.Contains(w.said(), keptUnread(run)) {
+				t.Fatalf("the hold of a run whose control record was not read is not named as kept for that read:\n%s", w.said())
+			}
+		})
+	}
+}
