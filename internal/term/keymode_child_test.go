@@ -50,7 +50,7 @@ func keysChild(c string) int {
 		return childInterrupt()
 	case "resize":
 		return childResize()
-	case "suspend":
+	case "suspend", "suspend-bg-fg":
 		return childSuspend()
 	case "background-read":
 		return childReadInBackground()
@@ -240,12 +240,25 @@ func childSuspend() int {
 // childReadInBackground enters key mode in the foreground, waits until the
 // shell has taken the foreground (descriptor 3 says so), then reads: the
 // read is an error, not a stop, and ending the session from the background
-// does not stop the process either.
+// does not stop the process either; Restore says it could not write.
+//
+// The read alone cannot prove the session ignored SIGTTIN: the test binary's
+// own sessions ignore it for good, and this child inherits that disposition
+// whatever order the tests ran in. signal.Ignored answers only for an Ignore
+// made in this process, so the case asserts it before and after StartKeys.
 func childReadInBackground() int {
 	gone := os.NewFile(3, "gone")
+	if signal.Ignored(syscall.SIGTTIN) {
+		say("ERROR SIGTTIN reads as ignored before the session")
+		return 3
+	}
 	s, err := StartKeys(os.Stdin, Hooks{})
 	if err != nil {
 		say("ERROR %v", err)
+		return 3
+	}
+	if !signal.Ignored(syscall.SIGTTIN) {
+		say("ERROR the session did not ignore SIGTTIN")
 		return 3
 	}
 	say("READY")
@@ -257,8 +270,8 @@ func childReadInBackground() int {
 		say("ERROR a read from the background succeeded")
 		return 3
 	}
-	if err := s.Restore(); err != nil {
-		say("ERROR %v", err)
+	if err := s.Restore(); !errors.Is(err, ErrLeftInKeyMode) {
+		say("ERROR Restore from the background answered %v, want ErrLeftInKeyMode", err)
 		return 3
 	}
 	say("READ REFUSED")
@@ -309,7 +322,7 @@ func childShell(inner string) int {
 			return 3
 		}
 		_, _ = goneW.Write([]byte{1})
-	case "suspend":
+	case "suspend", "suspend-bg-fg":
 		var ws syscall.WaitStatus
 		if _, err := syscall.Wait4(pid, &ws, syscall.WUNTRACED, nil); err != nil {
 			say("ERROR %v", err)
@@ -325,7 +338,36 @@ func childShell(inner string) int {
 			return 3
 		}
 		say("STOPPED RESTORED")
+		if inner == "suspend" {
+			_ = syscall.Kill(pid, syscall.SIGCONT)
+			break
+		}
+		// bg: take the terminal, then continue the job in the background.
+		if err := setForeground(os.Stdin, syscall.Getpgrp()); err != nil {
+			say("ERROR taking the foreground: %v", err)
+			kill()
+			return 3
+		}
 		_ = syscall.Kill(pid, syscall.SIGCONT)
+		time.Sleep(500 * time.Millisecond)
+		if got, _ := syscall.Wait4(pid, &ws, syscall.WNOHANG|syscall.WUNTRACED, nil); got != 0 {
+			say("ERROR the job did not run on in the background: wait status %v", ws)
+			kill()
+			return 3
+		}
+		if now, _ := ptytest.Attrs(os.Stdin); !ptytest.Same(now, orig) {
+			say("ERROR the job wrote the terminal from the background")
+			kill()
+			return 3
+		}
+		say("RUNNING IN BACKGROUND")
+		// fg on a running job: the terminal is handed back with no signal,
+		// as bash and zsh do.
+		if err := setForeground(os.Stdin, pid); err != nil {
+			say("ERROR handing the foreground back: %v", err)
+			kill()
+			return 3
+		}
 	}
 
 	var ws syscall.WaitStatus
@@ -475,6 +517,22 @@ func TestKeyModeSuspendRestoresAndEntersAgain(t *testing.T) {
 	r.p.Type(t, "\x1a")
 	out := r.ended(t, "exit 0")
 	for _, want := range []string{"STOPPED RESTORED", "CONTINUED ONCE"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q; the terminal shows:\n%q", want, out)
+		}
+	}
+}
+
+// TestKeyModeForegroundRegainedWithoutASignal holds Ctrl-Z, bg, fg: the
+// continue arrives while the shell holds the terminal, so nothing is
+// written then; fg on a running job hands the terminal back with no signal,
+// and the session must notice, enter key mode again and call Continued once.
+func TestKeyModeForegroundRegainedWithoutASignal(t *testing.T) {
+	r := startKeysChild(t, "suspend-bg-fg")
+	r.p.WaitFor(t, 0, "READY", 20*time.Second)
+	r.p.Type(t, "\x1a")
+	out := r.ended(t, "exit 0")
+	for _, want := range []string{"STOPPED RESTORED", "RUNNING IN BACKGROUND", "CONTINUED ONCE"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q; the terminal shows:\n%q", want, out)
 		}

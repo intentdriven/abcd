@@ -20,7 +20,10 @@ import (
 // mode, and OPOST, so the program's writers and any child that inherits the
 // terminal print as before.
 //
-// The terminal is put back exactly as found on every way out:
+// The terminal is put back exactly as found on every way out. The caller
+// must restore on every way out it takes itself, os.Exit included: no
+// deferred Guard runs on os.Exit, so the program's one exit path calls
+// Restore first.
 //
 //   - a return: the caller's deferred Guard, or its call to Restore.
 //     Restore is idempotent (sync.Once) and only the first call writes;
@@ -35,15 +38,20 @@ import (
 //     One the process was started ignoring stays ignored;
 //   - Ctrl-Z (SIGTSTP): the session restores, stops the process, and on
 //     SIGCONT enters key mode again and calls Continued. A SIGCONT after a
-//     stop from outside enters key mode again too. Once os/signal has
+//     stop from outside enters key mode again too. A continue taken in the
+//     background (the shell's bg) enters nothing, and since the shell's fg
+//     hands a running job the terminal with no signal, the session then
+//     looks for the foreground every foregroundPoll and, on regaining it,
+//     enters key mode and calls Continued once. Once os/signal has
 //     handled SIGTSTP the Go runtime keeps its handler for it and drops a
 //     SIGTSTP no channel wants, so the first session hands SIGTSTP to one
 //     watcher kept for the life of the process (claimStops), which, with no
 //     session standing, stops the process as the default action would.
 //
 // The session enters only when this process's group is the terminal's
-// foreground group. The first session ignores SIGTTIN for the life of the
-// process, so a session moved to the background gets an error from its read
+// foreground group. The first session to enter key mode ignores SIGTTIN for
+// the life of the process, so a session moved to the background gets an
+// error from its read
 // rather than a stop. It stays ignored after the session ends because
 // os/signal has no way back to the default action: Reset leaves an ignored
 // signal ignored, and a Notify then Stop leaves the runtime's handler, under
@@ -52,12 +60,16 @@ import (
 // terminal is written only while this process's group holds the foreground,
 // so a session ended or continued in the background never stops on SIGTTOU
 // and never overwrites the attributes of the group that holds the terminal
-// (a shell's job control keeps its own). A process ended by SIGKILL, or by
-// a crash the runtime does not let a deferred call see (a fatal error, a
-// panic on a goroutine with no recover), cannot restore anything.
+// (a shell's job control keeps its own); a Restore that finds the terminal
+// in key mode and another group holding it answers ErrLeftInKeyMode. A
+// process ended by SIGKILL, or by a crash the runtime does not let a
+// deferred call see (a fatal error, a panic on a goroutine with no
+// recover), cannot restore anything.
 //
 // Resized (SIGWINCH) and Continued run on the session's signal goroutine, so
-// a caller that draws from a hook serialises the drawing itself.
+// a caller that draws from a hook serialises the drawing itself. A
+// KeySession and a RawSession never stand at once: both act on a stop and
+// its continue, and their writes after it land in no fixed order.
 type KeySession struct {
 	f     *os.File
 	hooks Hooks
@@ -66,12 +78,20 @@ type KeySession struct {
 	mu        sync.Mutex
 	closed    bool
 	suspended bool
+	inKeys    bool // the terminal holds key mode, as far as this session wrote it
+	waiting   bool // key mode is wanted, and another group holds the foreground
 
 	once sync.Once
 	sigs chan os.Signal
 	tstp chan struct{}
 	done chan struct{}
 }
+
+// ErrLeftInKeyMode is Restore's answer when the terminal was in key mode and
+// another process group held its foreground, so the attributes could not be
+// written back without stopping this process on SIGTTOU. The terminal may
+// still be in key mode; the caller tells the person how to reset it.
+var ErrLeftInKeyMode = errors.New("the terminal was left in key mode: another process group holds it")
 
 // errNotForeground refuses a session to a process whose group the terminal
 // does not hold in its foreground.
@@ -97,7 +117,14 @@ var inForeground = func(fd int) (bool, error) {
 // goroutine.
 //
 // The signals are registered before key mode is entered, so no stop can find
-// the terminal changed and unwatched.
+// the terminal changed and unwatched. So a first write that fails, after
+// them, ends the session and leaves one thing: the process-wide SIGTSTP
+// watcher (claimStops). It must stay, because the runtime keeps the handler
+// Notify installed and would drop every later SIGTSTP; with no session
+// standing it stops the process as the default action does. The other
+// registrations are stopped, and the runtime handlers left for them act as
+// those signals' default actions do. SIGTTIN is ignored only once key mode
+// is entered, so a refused write leaves it as found.
 func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
 	if f == nil {
 		return nil, errors.New("no terminal to enter key mode on")
@@ -138,28 +165,44 @@ func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
 	if !signal.Ignored(syscall.SIGTSTP) {
 		claimStops(s.tstp)
 	}
-	signal.Ignore(syscall.SIGTTIN)
 	go s.watch()
-	if _, err := s.put(keyAttrs(s.orig)); err != nil {
+	wrote, err := s.put(keyAttrs(s.orig))
+	if err == nil && !wrote {
+		err = errNotForeground // the foreground moved since the check
+	}
+	if err != nil {
 		s.once.Do(s.end)
 		return nil, fmt.Errorf("key mode: %w", err)
 	}
+	s.inKeys = true
+	signal.Ignore(syscall.SIGTTIN)
 	return s, nil
 }
 
 // Restore puts the terminal back as StartKeys found it and ends the session:
 // its signal registration is stopped, SIGTSTP goes back to the default stop,
-// and the signal goroutine is told to end. Only the first call does anything; every later
-// one returns nil, so a late call never undoes a change made after the
-// session ended. Called while another group holds the terminal's foreground,
-// it ends the session and leaves the terminal to that group.
+// and the signal goroutine is told to end. The write comes first, so a
+// Ctrl-\ or Ctrl-Z landing before the watching ends still finds a watcher.
+// Only the first call does anything; every later one returns nil, so a late
+// call never undoes a change made after the session ended. Called while
+// another group holds the terminal's foreground, it writes nothing, which
+// would stop this process on SIGTTOU, and leaves the terminal to that group;
+// it answers ErrLeftInKeyMode when this session had left the terminal in key
+// mode, and nil when a stop had already restored it.
 func (s *KeySession) Restore() error {
 	var err error
 	s.once.Do(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		wrote, perr := s.put(s.orig)
+		switch {
+		case perr != nil:
+			err = perr
+		case !wrote && s.inKeys:
+			err = ErrLeftInKeyMode
+		}
+		s.inKeys = false
 		s.end()
-		_, err = s.put(s.orig)
 	})
 	return err
 }
@@ -216,20 +259,22 @@ func (s *KeySession) stop() {
 		s.mu.Unlock()
 		return
 	}
-	_, _ = s.put(s.orig)
+	if wrote, _ := s.put(s.orig); wrote {
+		s.inKeys = false
+	}
 	s.suspended = true
+	s.waiting = false
 	s.mu.Unlock()
 	if !stopDiscarded() {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
 	}
 }
 
-// resume enters key mode again after a stop, ours or one from outside. It
-// reports whether Continued should run: a continue arrived, the session
-// stands, and key mode was entered again. In the background it enters
-// nothing, and the continue that brings the process back to the foreground
-// enters it.
-func (s *KeySession) resume(continued bool) bool {
+// resume enters key mode again after a stop, ours or one from outside, or
+// on regaining the foreground. It reports whether it entered key mode. In
+// the background it enters nothing and marks the session waiting, so watch
+// looks for the foreground until it is back.
+func (s *KeySession) resume() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -243,8 +288,25 @@ func (s *KeySession) resume(continued bool) bool {
 		}
 	}
 	wrote, err := s.put(keyAttrs(s.orig))
-	return continued && wrote && err == nil
+	s.waiting = err == nil && !wrote
+	if wrote {
+		s.inKeys = true
+	}
+	return wrote
 }
+
+// awaitingForeground reports whether the session stands waiting to enter
+// key mode until its group holds the foreground again.
+func (s *KeySession) awaitingForeground() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.closed && s.waiting
+}
+
+// foregroundPoll is how often a session waiting outside key mode asks
+// whether its group holds the foreground again: one ioctl, only while a
+// job continued in the background runs on.
+const foregroundPoll = 250 * time.Millisecond
 
 // stops is the process's one SIGTSTP watcher, started by the first session
 // and kept for the life of the process: it hands each SIGTSTP to the
@@ -328,19 +390,38 @@ func (s *KeySession) watch() {
 			panic(r)
 		}
 	}()
-	var wake <-chan time.Time
+	var wake, poll <-chan time.Time
+	// again looks for the foreground while the session waits for it.
+	again := func() {
+		poll = nil
+		if s.awaitingForeground() {
+			poll = time.After(foregroundPoll)
+		}
+	}
+	// back enters key mode again and, when it did, calls Continued.
+	back := func() {
+		if s.resume() && s.hooks.Continued != nil {
+			s.hooks.Continued()
+		}
+		again()
+	}
 	for {
 		select {
 		case <-s.done:
 			s.drain()
 			return
 		case <-s.tstp:
+			poll = nil
 			s.stop()
 			wake = time.After(suspendWait)
 		case <-wake:
-			// No continue followed the stop: the kernel discarded it.
+			// No continue followed the stop: the kernel discarded it, and
+			// nothing else wrote the terminal, so Continued does not run.
 			wake = nil
-			s.resume(false)
+			s.resume()
+			again()
+		case <-poll:
+			back()
 		case sig := <-s.sigs:
 			switch sig {
 			case syscall.SIGWINCH:
@@ -349,9 +430,7 @@ func (s *KeySession) watch() {
 				}
 			case syscall.SIGCONT:
 				wake = nil
-				if s.resume(true) && s.hooks.Continued != nil {
-					s.hooks.Continued()
-				}
+				back()
 			default:
 				s.relay(sig)
 				return
