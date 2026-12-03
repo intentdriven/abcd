@@ -2192,8 +2192,13 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	if ffLetGoStands(r.run) {
 		return true
 	}
+	type held struct {
+		issue, clause string
+		lapse         *claim.Reservation
+	}
 	line := r.why
 	var gone []letGone
+	var holds []held
 	if run := r.run; run.holdsAny() && !letItsReservationGo(run) && !letGoByDrive(run) {
 		now := t.now()
 		snap, err := claim.View(t.repoRoot, now)
@@ -2203,40 +2208,76 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 			for _, issue := range run.reservedIssues() {
 				h, found := snap.Lookup(issue)
 				release, why := ffHoldFor(h, found, r.moved)
-				if !release {
-					line += "; " + issue + ": " + why + t.ffLeaveToLapse(issue, h, found, r.moved)
-					continue
+				hd := held{issue: issue, clause: why}
+				if release {
+					clause, failed := releaseReservationAt(t.repoRoot, issue, h.Commit, "", now)
+					gone = append(gone, letGone{id: issue, clause: clause, failed: failed})
+					hd.clause, release = clause, !failed
 				}
-				clause, failed := releaseReservationAt(t.repoRoot, issue, h.Commit, "", now)
-				gone = append(gone, letGone{id: issue, clause: clause, failed: failed})
-				if failed {
-					clause += t.ffLeaveToLapse(issue, h, found, r.moved)
+				if !release && ffMayLapse(h, found, r.moved) {
+					hd.lapse = &h
 				}
-				line += "; " + issue + ": " + clause
+				holds = append(holds, hd)
 			}
 		}
 	}
-	t.recordReleases(r.run.RunID, gone, t.now(), false)
+	// The mark is saved before any hold is left to lapse, so a run never
+	// carries a note without the mark that keeps every take-up off it.
+	saved := t.recordReleases(r.run.RunID, gone, t.now(), false)
+	for _, hd := range holds {
+		if hd.lapse != nil && saved == nil {
+			hd.clause += t.ffLeaveToLapse(hd.issue, *hd.lapse)
+		}
+		line += "; " + hd.issue + ": " + hd.clause
+	}
+	if saved != nil {
+		line += "; the let-go could not be written to the run's record, so each hold of it is left as it was and nothing marks the run let go: " + termsafe.Sanitize(fsutil.RedactHome(saved.Error()))
+	} else {
+		line += "; " + t.ffWhoseNext(r)
+	}
 	t.say("%s", line)
 	return false
 }
 
+// ffWhoseNext is what becomes of r, a run let go for the fast-forward, after
+// the let-go, by whose the run is (dcn-2612031056281133): the let-go
+// frees the checkout and no more. A run a drain lists is this drive's own
+// work, taken up again as its lane comes to hand, reserved again with a live
+// driver; a run carrying a stop's mark is taken over by a drive's start once
+// the person's stop is lifted, as the stop's own rule says; any other run
+// stays let go, taken up by no drive and renewed by nothing, until a person
+// steps it or takes it over.
+func (t *terminal) ffWhoseNext(r ffRun) string {
+	id := termsafe.Sanitize(r.run.RunID)
+	if st, _, err := readDrain(t.repoRoot); err == nil && slices.ContainsFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == r.run.RunID }) {
+		return "the drain lists its lane, so this drive takes it up again as the lane comes to hand"
+	}
+	if r.stop {
+		return "it carries a stop's mark, so a drive's start takes it over once the person's stop is lifted"
+	}
+	return "no drive takes it up again until a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
+}
+
+// ffMayLapse reports whether h, the hold on an issue of a run let go for the
+// fast-forward that was not released, can still be the run's own and so is
+// left to lapse (ffLeaveToLapse): this copy's, live or lapsed, and claimed or
+// renewed no later than the run last moved (moved).
+func ffMayLapse(h claim.Reservation, found bool, moved time.Time) bool {
+	return found && h.Copy == claim.CopyThis && (h.State == claim.StateLive || h.State == claim.StateExpired) && !h.ClaimedAt.After(moved)
+}
+
 // ffLeaveToLapse leaves h, the hold on issue of a run let go for the
 // fast-forward, to lapse at its lease (claim.LeaveToLapse), as a lane set
-// aside leaves its hold (leaveToLapse), where h can still be the run's own:
-// this copy's, live or lapsed, and claimed or renewed no later than the run
-// last moved (moved). The renewals that read the run, the drive's own, an
+// aside leaves its hold (leaveToLapse), where ffMayLapse finds h can still be
+// the run's own, and only once the run's let-go mark is saved. The renewals that read the run, the drive's own, an
 // `abcd implement status` call's and the drain's, are kept off it by its let-go
 // mark (ffLetGoStands); the note keeps off a load-gate waiter's renewal of this
 // copy's own reservations (claim.RenewDue), which reads no run, so no hold of
 // no one's work is revived on origin. It is never the sign to take the run up:
 // while the mark stands, keptToLapse reads no note on the run. Any reservation
 // pushed for issue since ends the note with nothing to undo. It returns the
-// clause the let-go line takes, "" where h is not such a hold.
-func (t *terminal) ffLeaveToLapse(issue string, h claim.Reservation, found bool, moved time.Time) string {
-	if !found || h.Copy != claim.CopyThis || (h.State != claim.StateLive && h.State != claim.StateExpired) || h.ClaimedAt.After(moved) {
-		return ""
-	}
+// clause the let-go line takes.
+func (t *terminal) ffLeaveToLapse(issue string, h claim.Reservation) string {
 	if err := claim.LeaveToLapse(t.repoRoot, issue, h.Commit); err != nil {
 		return ", and it could not be left to lapse, so a renewal in this copy may revive it: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 	}
@@ -3729,10 +3770,11 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 		case t.pastBound():
 			return TerminalUntil, nil
 		}
-		// A run a drive let go for its fast-forward, unmoved since, is no one's
-		// work, as the let-go line said (ffLetGoStands): no start takes it up or
-		// over.
-		if run.Complete() || driveStopped(run.RunID) || t.passedLane(run.RunID) || ffLetGoStands(run) {
+		// A run a drive let go for its fast-forward is judged here by whose it
+		// is (ffWhoseNext): one the drain lists is the drain's, and one a stop's
+		// mark stands on is taken over as any such run; only a run no drain lists
+		// and no mark stands on stays let go (letGoUnlisted).
+		if run.Complete() || driveStopped(run.RunID) || t.passedLane(run.RunID) {
 			continue
 		}
 		c, err := runControl(t.repoRoot, run.RunID)
@@ -4798,7 +4840,7 @@ func (t *terminal) releaseRun(run State, now time.Time) {
 		t.say("%s: %s", id, clause)
 		gone = append(gone, letGone{id: id, clause: clause, failed: failed})
 	}
-	t.recordReleases(run.RunID, gone, now, true)
+	_ = t.recordReleases(run.RunID, gone, now, true)
 }
 
 // letGone is what releasing one issue a run holds came to.
@@ -4813,9 +4855,10 @@ type letGone struct {
 // the note of the record it released over, and dates the save even with
 // nothing released; a fast-forward's let-go writes a plain release line for
 // each, failed or not, then its own mark (StageFFLetGo), and leaves the run's
-// date as it was.
-func (t *terminal) recordReleases(runID string, gone []letGone, now time.Time, drive bool) {
-	_ = mutateReservation(t.repoRoot, runID, func(st *State) (bool, error) {
+// date as it was. It returns the save's error, which a fast-forward's let-go
+// says and writes no lapse note after.
+func (t *terminal) recordReleases(runID string, gone []letGone, now time.Time, drive bool) error {
+	return mutateReservation(t.repoRoot, runID, func(st *State) (bool, error) {
 		for _, g := range gone {
 			if !drive {
 				stage := StageReservationReleased

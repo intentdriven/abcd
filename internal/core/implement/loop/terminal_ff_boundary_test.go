@@ -20,10 +20,12 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -543,6 +545,151 @@ func TestARunNoDriverHasMovedForDaysDoesNotHoldTheBoundaryBack(t *testing.T) {
 			ffAtBoundary(t, tm, said, repo, bare, runID)
 		})
 	}
+}
+
+// TestADrainsLaneLetGoAtTheStartIsTakenUpByThatDrive: the fast-forward's
+// let-go frees the checkout and no more, so a run whose lane the drain lists
+// is the drive's own work: the let-go line says the drive takes it up again,
+// the start's take-up of what an interrupt left leaves it to the drain, and
+// the drive's own step of the lane reserves it once and steps it once.
+// Watched failing: the line said nothing of whose the run was.
+func TestADrainsLaneLetGoAtTheStartIsTakenUpByThatDrive(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	procsAre(t, terminalProcs(time.Now()))
+	peerPushes(t, repo, bare)
+	runID := staleLane(t, repo, &LiveDriver{PID: 4242, StartUnix: time.Now().Add(-100 * time.Hour).Unix()})
+	reserveStale(t, repo, runID, time.Now().Add(-73*time.Hour))
+	opened := time.Now().Add(-73 * time.Hour).UTC()
+	if err := writeDrain(repo.Root(), DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: opened, UpdatedAt: opened,
+		Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: opened, Outcome: DrainLaneInProgress}}}); err != nil {
+		t.Fatal(err)
+	}
+	tm, said := boundaryTerminal(t, repo)
+	if !slices.ContainsFunc(*said, func(l string) bool {
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "the drain lists its lane, so this drive takes it up again")
+	}) {
+		t.Fatalf("the let-go line says the drive takes the drain's lane up again: %q", *said)
+	}
+	ref := claim.RefPrefix + staleIssue
+	before := gitIn(t, bare, "rev-list", "--count", ref)
+	ctx, steps := stubStages(t, tm)
+	if ended, err := tm.takeEarlier(ctx); err != nil || ended != "" || *steps != 0 {
+		t.Fatalf("the start leaves the drain's lane to the drain: %q %v, %d steps", ended, err, *steps)
+	}
+	if _, err := tm.driveLane(ctx, runID); err != nil {
+		t.Fatalf("the drive takes its lane up: %v\n%s", err, strings.Join(*said, "\n"))
+	}
+	after := gitIn(t, bare, "rev-list", "--count", ref)
+	if *steps != 1 {
+		t.Fatalf("the lane is stepped once, not %d times:\n%s", *steps, strings.Join(*said, "\n"))
+	}
+	if b, err := strconv.Atoi(before); err != nil || after != strconv.Itoa(b+1) {
+		t.Fatalf("the take-up reserves the run once: %s reservation commits then %s", before, after)
+	}
+}
+
+// TestAStopMarkedRunLetGoAtTheStartIsTakenOver: a run a person's stop halted
+// days ago, the stop since lifted, is let go for the fast-forward and then
+// taken over by the same start, as the stop's own rule says: the let-go line
+// says so, and the take-over is said. Watched failing: the start passed over
+// every run it had let go, so the lifted stop's run stayed halted.
+func TestAStopMarkedRunLetGoAtTheStartIsTakenOver(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	procsAre(t, terminalProcs(time.Now()))
+	asPat(t, repo)
+	// The run's issue is open in the ledger, so the take-over can reserve it.
+	if _, err := capture.Capture(capture.CaptureRequest{RepoRoot: repo.Root(), Text: "The page misses a flag (" + staleIssue + ")",
+		Severity: capture.SeverityMinor, Category: capture.Category("tech-debt"), Source: "manual-test", Slug: "flag",
+		FoundDuring: "the loop's tests", FoundAt: "AGENTS.md", ForceID: staleIssue, Remedy: "Name the flag on the page."}); err != nil {
+		t.Fatal(err)
+	}
+	repo.Commit("file " + staleIssue)
+	repo.Git("push", "-q", "origin", "main")
+	peerPushes(t, repo, bare)
+	runID := staleLane(t, repo, nil)
+	days := time.Now().Add(-72 * time.Hour).UTC()
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := readControl(root, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Stop = &RunStop{SetBy: "Pat Example", SetAt: days, NotedAt: days, HaltedAt: &days, Released: "released", FromFile: true}
+	if err := writeControl(root, runID, c); err != nil {
+		t.Fatal(err)
+	}
+	root.Close()
+	tm, said := boundaryTerminal(t, repo)
+	tm.o.Options.stopHome = t.TempDir()
+	ctx, _ := stubStages(t, tm)
+	if _, err := tm.takeEarlier(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(*said, "took over "+staleIssue+", run "+runID+": its reservation is held again") {
+		t.Fatalf("the start takes the lifted stop's run over:\n%s", strings.Join(*said, "\n"))
+	}
+	if !slices.ContainsFunc(*said, func(l string) bool {
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "it carries a stop's mark, so a drive's start takes it over")
+	}) {
+		t.Fatalf("the let-go line says a drive's start takes the run over: %q", *said)
+	}
+}
+
+// TestAFailedLetGoSaveLeavesNoLapseNote: where the run's let-go mark cannot be
+// saved, no hold of the run is left to lapse, so the run carries no note
+// without the mark that keeps every take-up off it, and the line says the
+// let-go was not written. Watched failing: the note was written before the
+// mark, and the mark's failed save was dropped in silence.
+func TestAFailedLetGoSaveLeavesNoLapseNote(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	procsAre(t, terminalProcs(time.Now()))
+	peerPushes(t, repo, bare)
+	runID := staleLane(t, repo, &LiveDriver{PID: 4242, StartUnix: time.Now().Add(-100 * time.Hour).Unix()})
+	reserveStale(t, repo, runID, time.Now().Add(-73*time.Hour))
+	dir := filepath.Join(repo.Root(), RunRelDir, runID)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	_, said := boundaryTerminal(t, repo)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := claim.View(repo.Root(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := snap.Lookup(staleIssue); !ok || claim.LeftToLapse(repo.Root(), staleIssue, h.Commit) {
+		t.Fatalf("no lapse note stands without the mark: %+v %v", h, ok)
+	}
+	if !slices.ContainsFunc(*said, func(l string) bool {
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "the let-go could not be written to the run's record")
+	}) {
+		t.Fatalf("the line says the let-go was not written: %q", *said)
+	}
+	if stages, _ := stagesOf(t, repo, runID); slices.Contains(stages, StageFFLetGo) {
+		t.Fatalf("no mark was written: %q", stages)
+	}
+}
+
+// stubStages has every stage of tm count its call and end the returned
+// context, so a step of a lane stops after one stage; it returns that context
+// and the count.
+func stubStages(t *testing.T, tm *terminal) (context.Context, *int) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	n := 0
+	for i := range tm.o.Stages {
+		tm.o.Stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+			n++
+			cancel()
+			return Outcome{}, errors.New("a stage ran")
+		}
+	}
+	return ctx, &n
 }
 
 // releasedMember adds member to runID's run as a member reserved at claimed,

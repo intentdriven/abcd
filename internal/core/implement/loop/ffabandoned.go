@@ -44,6 +44,9 @@ type ffRun struct {
 	gone  bool
 	why   string
 	moved time.Time
+	// stop is whether a stop's mark stands on a run let go, which a drive's
+	// start takes over once the person's stop is lifted (ffWhoseNext).
+	stop bool
 }
 
 // judgeFFRuns judges each of runs, all with a lane in progress, as of now.
@@ -104,7 +107,7 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 		return held("run %s has no live driver but last moved at %s, within the day a run's lease can hold: a drive lets it go once %s passes with no movement, or its driver steps it on to its pull request (`abcd implement step --run %s`)",
 			id, stamp(moved), stamp(moved.Add(ffRunLease)), id)
 	}
-	return ffRun{run: run, gone: true, moved: moved, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane are left as they are, and %s ends it for good",
+	return ffRun{run: run, gone: true, moved: moved, stop: c.Stop != nil, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane are left as they are, and %s ends it for good",
 		run.Key, id, stamp(moved), ffEndsFor(run)))}
 }
 
