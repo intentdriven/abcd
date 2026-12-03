@@ -502,6 +502,9 @@ func modifiers(fields [][]int) (drivekeys.Mod, bool) {
 	if len(fields) < 2 {
 		return 0, true
 	}
+	if len(fields[1]) > 2 { // the modifiers and the event type, for every final
+		return 0, false
+	}
 	m := fields[1][0]
 	if m < 1 || m-1 > 255 {
 		return 0, false
@@ -540,7 +543,8 @@ var shifted = map[rune]rune{
 // base alternates (three sub-fields), the modifiers with the event type (two),
 // and one code point of text. Nothing reads a field past those, so a key padded
 // with them is dropped rather than taken: the longest key the stream takes is
-// 50 bytes (drivekeys.MinRead holds a read to more than that).
+// 50 bytes (a legacy key, its modifier field capped the same way by
+// modifiers, is at most 26), and drivekeys.MinRead holds a read to more.
 func protocolShape(fields [][]int) bool {
 	limits := [...]int{3, 2, 1}
 	if len(fields) > len(limits) {

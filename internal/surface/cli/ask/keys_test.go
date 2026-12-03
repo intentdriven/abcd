@@ -170,12 +170,21 @@ func TestStreamKeysBoundsAProtocolKey(t *testing.T) {
 			t.Errorf("%q decoded %+v, want q", in, got)
 		}
 	}
+	// The longest legacy key is shorter still.
+	legacy := "\x1b[0000005;0000001:0000001~"
+	if got := streamAll([]byte(legacy)); !reflect.DeepEqual(got, []drivekeys.Key{{Kind: drivekeys.PageUp}}) || len(legacy) >= len(longest) {
+		t.Errorf("%q (%d bytes) decoded %+v, want pgup under %d bytes", legacy, len(legacy), got, len(longest))
+	}
 	for _, in := range []string{
 		"\x1b[113;1;0:0:0u",
 		"\x1b[113;1;0;0u",
 		"\x1b[113:113:113:113;1u",
 		"\x1b[113;1:1:1u",
 		"\x1b[113;1;113:113u",
+		// The legacy keys' modifier field has the same two sub-fields.
+		"\x1b[5;1:1:0:0~",
+		"\x1b[1;1:1:0A",
+		"\x1b[1;1:1:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0H",
 	} {
 		s := NewKeyStream()
 		if got := s.Decode([]byte(in)); len(got) != 0 || s.Dropped() != uint64(len(in)) {
