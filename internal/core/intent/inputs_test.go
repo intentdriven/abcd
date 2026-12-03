@@ -91,3 +91,18 @@ func TestInputChecksRefuseWhatTheIngestRefuses(t *testing.T) {
 		t.Error("CheckConsistencyFindings accepted a blank verifier id")
 	}
 }
+
+// TestConsistencyFindingsRefuseAStrayCloserAfterTheDocument: a valid findings
+// payload followed by a stray '}' or ']', and anything after it, is more than
+// one value, not the payload alone.
+func TestConsistencyFindingsRefuseAStrayCloserAfterTheDocument(t *testing.T) {
+	for _, tail := range []string{`}`, `]`, "}\n" + `{"findings":[]}`} {
+		err := CheckConsistencyFindings(t.TempDir(), []byte(ConsistencyFindingsExample+tail))
+		if err == nil || !strings.Contains(err.Error(), "more than one value") {
+			t.Errorf("findings followed by %q: err = %v, want it refused as more than one value", tail, err)
+		}
+	}
+	if err := CheckConsistencyFindings(t.TempDir(), []byte(ConsistencyFindingsExample+"\n\t ")); err != nil {
+		t.Errorf("findings followed by whitespace: %v", err)
+	}
+}
