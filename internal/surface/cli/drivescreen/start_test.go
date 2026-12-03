@@ -240,7 +240,7 @@ func TestPlanLinesInPlainOutputAreTheLabelledLinesWhole(t *testing.T) {
 // UTF-8 nothing of the start, the plan, the header or the log's path carries a
 // byte past ASCII, a foreign label of the plan included.
 func TestAnASCIIFrameStartWritesNoByteAboveASCII(t *testing.T) {
-	const foreign = "Zoë’s «route» 東京"
+	const foreign = "Zoë\u2019s «route» 東京"
 	p := longestPlan()
 	p.Profile, p.Runner, p.EndSource, p.Reviewers = foreign, foreign, foreign, []string{foreign}
 	p.Rows = append(p.Rows, Row{"route", foreign}, Row{foreign, "a label past ASCII"})
