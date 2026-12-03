@@ -97,6 +97,51 @@ func TestNoDuplicateKeysNamesTheRepeatAndWhereItSits(t *testing.T) {
 	}
 }
 
+// TestNoDuplicateKeysJudgesEveryNumberAJSONNumberReads: every number json.Valid
+// accepts is a token the walk reads, as a decoder with UseNumber reads it, a
+// number beyond a float64's range among them, so a repeat anywhere in such a
+// document is found, and the document with no repeat is admitted.
+func TestNoDuplicateKeysJudgesEveryNumberAJSONNumberReads(t *testing.T) {
+	for _, doc := range []string{
+		`{"n":1e400,"k":1,"k":2}`,
+		`{"o":{"n":-1e400},"k":1,"K":2}`,
+		`[1e400,{"k":1,"k":2}]`,
+	} {
+		if !json.Valid([]byte(doc)) {
+			t.Fatalf("precondition: %s is not valid JSON", doc)
+		}
+		var v any
+		dec := json.NewDecoder(strings.NewReader(doc))
+		dec.UseNumber()
+		if err := dec.Decode(&v); err != nil {
+			t.Fatalf("precondition: a decoder with UseNumber does not read %s: %v", doc, err)
+		}
+		var dk *DuplicateKeyError
+		if err := NoDuplicateKeys([]byte(doc)); !errors.As(err, &dk) || fold(dk.Key) != fold("k") {
+			t.Errorf("NoDuplicateKeys(%s) = %v, want the repeated k named", doc, err)
+		}
+	}
+	if err := NoDuplicateKeys([]byte(`{"n":1e400,"k":1,"j":[2e400]}`)); err != nil {
+		t.Errorf("a document with no repeat and numbers beyond a float64: %v, want it admitted", err)
+	}
+}
+
+// TestTheKeyWalkAnswersAnErrorWhenItCannotReadOn: a walk whose decoder cannot
+// read the next token answers an error, never nil, so a document it did not
+// read through is never judged free of repeats.
+func TestTheKeyWalkAnswersAnErrorWhenItCannotReadOn(t *testing.T) {
+	for _, cut := range []string{`{"a":`, `{"a":1,`, `[1,`, `{"a":[1,2`, `{"a":{"b":1}`} {
+		dec := json.NewDecoder(strings.NewReader(cut))
+		tok, err := dec.Token()
+		if err != nil {
+			t.Fatalf("precondition: %s has no first token: %v", cut, err)
+		}
+		if err := checkValue(dec, tok, nil); err == nil {
+			t.Errorf("the walk of %s, cut short, answered nil", cut)
+		}
+	}
+}
+
 // TestFoldingMatchesEncodingJSONAndEqualFold holds the fold to the decoder it
 // guards: every case twin the refusal names is one encoding/json really binds to
 // the same field, last-wins, and the fold agrees with strings.EqualFold, the

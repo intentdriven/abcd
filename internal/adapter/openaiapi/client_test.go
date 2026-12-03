@@ -617,12 +617,14 @@ func TestAnAnswerWithContentAfterItsDocumentIsScrubbedWhole(t *testing.T) {
 
 // TestAnAnswerWhoseMemberNamesRepeatIsJudgedInItsTextForm: an answer in which
 // an object names one member twice is judged in its text form, every byte of
-// it, so no form of the key reaches the result.
+// it, so no form of the key reaches the result, whatever numbers the answer
+// holds besides.
 func TestAnAnswerWhoseMemberNamesRepeatIsJudgedInItsTextForm(t *testing.T) {
 	every := jsonEscapeEveryRune(awkwardKey)
 	for _, tc := range []struct{ name, content string }{
 		{"a repeated top-level member", `{"verdict":"` + every + `","verdict":"keep"}`},
 		{"a repeated nested member", `{"verdict":"keep","note":{"text":"` + every + `","text":"x"}}`},
+		{"a repeated member after a number beyond a float64", `{"n":1e400,"verdict":"` + every + `","verdict":"keep"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t, ok("vendor/m", tc.content))

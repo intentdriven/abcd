@@ -44,6 +44,11 @@ func (e *DuplicateKeyError) Error() string {
 // not JSON at all.
 var ErrTrailing = errors.New("content after the one JSON document")
 
+// ErrUnwalked is NoDuplicateKeys' answer for a document json.Valid accepts but
+// its walk cannot read through to the end: such a document is not judged free
+// of repeated keys.
+var ErrUnwalked = errors.New("the JSON document could not be read through to judge its keys")
+
 // NoTrailing judges a decoder that has just decoded its one document: it
 // answers ErrTrailing unless the next token is io.EOF, the check Decode makes,
 // for a reader that decodes with options of its own. Whitespace after the
@@ -93,24 +98,29 @@ func Decode(data []byte, v any) error {
 // is illegible to the reader the refusal protects.
 //
 // A malformed document answers nil and is left for the unmarshal to report with
-// its position. The stdlib decoder enforces a max nesting depth, so no separate
-// depth guard is needed.
+// its position. A document json.Valid accepts is walked to its end, its numbers
+// read as json.Number, the form the callers decode them in, so the walk reads
+// every token the callers read; a walk that cannot read on answers ErrUnwalked,
+// never nil, so no valid document is left part-judged. The stdlib decoder enforces a max
+// nesting depth, so no separate depth guard is needed.
 func NoDuplicateKeys(data []byte) error {
 	if !json.Valid(data) {
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	tok, err := dec.Token()
 	if err != nil {
-		return nil
+		return ErrUnwalked
 	}
 	return checkValue(dec, tok, nil)
 }
 
 // checkValue recursively verifies the value whose opening token is tok, at path.
 // For an object it tracks the folded keys seen at that level; for an array it
-// descends into each element. Scalars terminate. Any read error is swallowed as
-// nil so the richer json.Unmarshal error remains the one the caller surfaces.
+// descends into each element. Scalars terminate. It is called only on a document
+// json.Valid accepted, so a read error, or a key that is not a string, is a
+// walk that cannot read on, and answers ErrUnwalked.
 func checkValue(dec *json.Decoder, tok json.Token, path []string) error {
 	delim, ok := tok.(json.Delim)
 	if !ok {
@@ -122,11 +132,11 @@ func checkValue(dec *json.Decoder, tok json.Token, path []string) error {
 		for dec.More() {
 			kt, err := dec.Token()
 			if err != nil {
-				return nil
+				return ErrUnwalked
 			}
 			key, ok := kt.(string)
 			if !ok {
-				return nil
+				return ErrUnwalked
 			}
 			folded := fold(key)
 			if first, dup := seen[folded]; dup {
@@ -135,27 +145,27 @@ func checkValue(dec *json.Decoder, tok json.Token, path []string) error {
 			seen[folded] = key
 			vt, err := dec.Token()
 			if err != nil {
-				return nil
+				return ErrUnwalked
 			}
 			if err := checkValue(dec, vt, append(path, key)); err != nil {
 				return err
 			}
 		}
 		if _, err := dec.Token(); err != nil { // closing '}'
-			return nil
+			return ErrUnwalked
 		}
 	case '[':
 		for dec.More() {
 			vt, err := dec.Token()
 			if err != nil {
-				return nil
+				return ErrUnwalked
 			}
 			if err := checkValue(dec, vt, append(path, "[]")); err != nil {
 				return err
 			}
 		}
 		if _, err := dec.Token(); err != nil { // closing ']'
-			return nil
+			return ErrUnwalked
 		}
 	}
 	return nil
