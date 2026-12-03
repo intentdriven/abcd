@@ -30,19 +30,36 @@ exactly the commit a release cuts, because the queue merges the commit it
 tested, and its required `smoke` check ran beside it. Running them again cost 55
 to 85 Linux minutes a release attempt, and the only `verify` failures in a month
 were flaky tests on trees the queue had passed (iss-2612031238180751). Gate 1
-reads that check instead, in one GraphQL call with the job token's `checks:
-read` and `actions: read`, and admits the commit only when a check run named
-`check (ubuntu-latest)`, in its latest attempt, completed with success, made by
-GitHub Actions, in a check suite of this repository at the released commit,
-owned by a workflow run of `.github/workflows/ci.yml` that the `merge_group`
-event started. A pull-request or dispatched run, another workflow file, another
-repository or commit, a check that failed, was skipped or has not finished, a
-read that fails, and a commit with no such run all refuse, before anything is
-checked out. A commit that never went through the queue is the last case: a
-rehearsal dispatched on a branch head is refused here by design, and one
-dispatched on the default branch's tip, which the queue tested, passes. The
-refusal tags nothing; land the change through the queue, and its push starts
-the release again.
+reads that check instead, with the job token's `checks: read` and `actions:
+read`, and admits the commit only when a check run named `check (ubuntu-latest)`,
+in its latest attempt, completed with success, made by GitHub Actions, in a
+check suite of this repository at the released commit, owned by a workflow run
+of `.github/workflows/ci.yml` that the `merge_group` event started — and only
+when that run's own latest jobs list a job of that name, on that commit,
+completed with success, whose check run is that same check run. The second read
+is the binding: any token holding `checks: write`, which a workflow pushed on a
+branch can grant itself, can create a check run of that name and outcome on the
+commit, but a check run made through the Checks API is never a job of the run.
+A pull-request or dispatched run, another workflow file, another repository or
+commit, a check or job that failed, was skipped or has not finished, a check run
+no job of the run stands behind, a read that fails, and a commit with no such
+run all refuse, before anything is checked out. A commit that never went
+through the queue is the last case: a rehearsal dispatched on a branch head is
+refused here by design, and one dispatched on the default branch's tip, which
+the queue tested, passes. The refusal tags nothing; land the change through the
+queue, and its push starts the release again.
+
+Gate 1 also refuses a commit carrying more than 100 GitHub Actions check suites,
+more than its one read lists, rather than guess at the rest. It fails closed, so
+the cost is availability: nightly and dispatched runs pile up on a default-branch
+tip that does not move, so a late re-release of an old tag can meet it.
+
+Gate 1 reads `check (ubuntu-latest)` alone. That smoke ran on the released
+commit rests on the ruleset, not on this gate: the queue merges a commit only
+once every required check passed, and `smoke` is one of them
+(`.abcd/work/rulesets/main-protection.json`). A ruleset change that drops `smoke`
+from the required list, or adds a bypass actor, would let a commit whose smoke
+never passed reach a release with nothing here noticing.
 
 Gate 6 runs on a real release only too: it refuses unless the release tag is
 `v` plus the version `record-lint --released-version` reads from the released

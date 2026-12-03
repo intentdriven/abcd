@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -101,12 +102,35 @@ func TestReleaseVerifyTrustsTheMergeQueueCheck(t *testing.T) {
 	}
 }
 
-// fakeQueueGH answers `gh api graphql` from $FAKE_DIR/response.json, applying
-// the step's own --jq filter, and refuses a read that does not ask for the
-// released commit in the repository the run belongs to.
+// fakeQueueGH answers the two reads the step makes. `gh api graphql` is served
+// from $FAKE_DIR/response.json, and refused unless it asks for the released
+// commit in the repository the run belongs to. `gh api` of a run's latest jobs
+// is served from $FAKE_DIR/jobs-<run id>.json, and records that it was read in
+// $FAKE_DIR/jobs-read. Each applies the step's own --jq filter.
 const fakeQueueGH = `set -euo pipefail
-[ "$1 $2" = "api graphql" ] || { echo "fake gh: $1 $2 is not faked" >&2; exit 99; }
-shift 2
+[ "$1" = api ] || { echo "fake gh: $1 is not faked" >&2; exit 99; }
+shift
+if [ "$1" != graphql ]; then
+  path="$1"; shift; expr=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --jq) expr="$2"; shift 2 ;;
+      --paginate) shift ;;
+      *) echo "fake gh: unexpected argument $1" >&2; exit 96 ;;
+    esac
+  done
+  case "$path" in
+    "repos/$GITHUB_REPOSITORY/actions/runs/"*"/jobs?filter=latest&per_page=100") ;;
+    *) echo "fake gh: unexpected path $path" >&2; exit 95 ;;
+  esac
+  run="${path#repos/$GITHUB_REPOSITORY/actions/runs/}"; run="${run%%/*}"
+  : >"$FAKE_DIR/jobs-read"
+  if [ -f "$FAKE_DIR/jobs-fail" ]; then echo "gh: HTTP 502: Server Error" >&2; exit 1; fi
+  [ -f "$FAKE_DIR/jobs-$run.json" ] || { echo "gh: HTTP 404: Not Found" >&2; exit 1; }
+  jq -r "$expr" "$FAKE_DIR/jobs-$run.json"
+  exit 0
+fi
+shift
 expr=""; owner=""; name=""; sha=""; query=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -153,18 +177,23 @@ func TestReleaseQueueGateAdmitsOnlyTheQueuesOwnCheck(t *testing.T) {
 		repo  = "intentdriven/abcd"
 		sha   = "0123456789abcdef0123456789abcdef01234567"
 		other = "89abcdef0123456789abcdef0123456789abcdef"
+		runID = "4709"   // the merge_group run of ci.yml
+		jobID = "144199" // its check (ubuntu-latest) job, which is also that job's check run
+		apiID = "144777" // a check run made through the Checks API: no job of the run
 	)
-	// suite is one check suite as the GraphQL read returns it.
+	// suite is one check suite as the GraphQL read returns it, with the id of
+	// its workflow run and of the check run it holds.
 	type suite struct {
 		app, repo, oid, event, path, check, status, conclusion string
+		run, checkRun                                          string
 		noRun                                                  bool // a suite no workflow run owns
 	}
 	good := suite{app: "15368", repo: repo, oid: sha, event: "merge_group", path: ".github/workflows/ci.yml",
-		check: "check (ubuntu-latest)", status: "COMPLETED", conclusion: "SUCCESS"}
+		check: "check (ubuntu-latest)", status: "COMPLETED", conclusion: "SUCCESS", run: runID, checkRun: jobID}
 	render := func(total string, suites []suite) string {
 		var nodes []string
 		for _, s := range suites {
-			run := `{"event":"` + s.event + `","file":{"path":"` + s.path + `"},"url":"https://example.invalid/run"}`
+			run := `{"databaseId":` + s.run + `,"event":"` + s.event + `","file":{"path":"` + s.path + `"},"url":"https://example.invalid/run"}`
 			if s.noRun {
 				run = "null"
 			}
@@ -174,47 +203,95 @@ func TestReleaseQueueGateAdmitsOnlyTheQueuesOwnCheck(t *testing.T) {
 			}
 			nodes = append(nodes, `{"app":{"databaseId":`+s.app+`},"repository":{"nameWithOwner":"`+s.repo+
 				`"},"commit":{"oid":"`+s.oid+`"},"workflowRun":`+run+
-				`,"checkRuns":{"nodes":[{"name":"`+s.check+`","status":"`+s.status+`","conclusion":`+conclusion+`}]}}`)
+				`,"checkRuns":{"nodes":[{"databaseId":`+s.checkRun+`,"name":"`+s.check+`","status":"`+s.status+`","conclusion":`+conclusion+`}]}}`)
 		}
 		return `{"data":{"repository":{"object":{"checkSuites":{"totalCount":` + total +
 			`,"nodes":[` + strings.Join(nodes, ",") + `]}}}}}`
 	}
 	with := func(f func(*suite)) suite { s := good; f(&s); return s }
 
+	// job is one entry of the run's latest jobs, as the Actions API lists it.
+	type job struct{ id, name, run, sha, status, conclusion, checkRunURL string }
+	goodJob := job{id: jobID, name: "check (ubuntu-latest)", run: runID, sha: sha, status: "completed", conclusion: "success",
+		checkRunURL: "https://api.github.com/repos/" + repo + "/check-runs/" + jobID}
+	withJob := func(f func(*job)) job { j := goodJob; f(&j); return j }
+	jobs := func(js ...job) string {
+		var out []string
+		for _, j := range js {
+			out = append(out, `{"id":`+j.id+`,"run_id":`+j.run+`,"name":"`+j.name+`","head_sha":"`+j.sha+
+				`","status":"`+j.status+`","conclusion":"`+j.conclusion+`","check_run_url":"`+j.checkRunURL+`"}`)
+		}
+		return `{"total_count":` + strconv.Itoa(len(js)) + `,"jobs":[` + strings.Join(out, ",") + `]}`
+	}
+	ciJobs := jobs(job{id: "144198", name: "changes", run: runID, sha: sha, status: "completed", conclusion: "success",
+		checkRunURL: "https://api.github.com/repos/" + repo + "/check-runs/144198"}, goodJob)
+	// The forgery: a check run of the right name and outcome, made through the
+	// Checks API into the merge_group suite, while the run's own job failed.
+	forged := with(func(s *suite) { s.checkRun = apiID })
+	failedJob := jobs(withJob(func(j *job) { j.conclusion = "failure" }))
+
 	cases := []struct {
-		name     string
-		response string // "" with fails set: the read errors
-		commit   string
-		fails    bool
-		admit    bool
+		name      string
+		response  string // "" with fails set: the read errors
+		jobs      string // the run's latest jobs; "" serves none (a 404)
+		commit    string
+		fails     bool
+		jobsFail  bool
+		admit     bool
+		readsJobs bool // the step must have read the run's jobs
 	}{
-		{name: "the queue's check passed", response: render("2", []suite{with(func(s *suite) { s.event = "push" }), good}), admit: true},
+		{name: "the queue's check passed", response: render("2", []suite{with(func(s *suite) { s.event = "push" }), good}), jobs: ciJobs, admit: true, readsJobs: true},
+		{name: "a job-matched check run is admitted", response: render("1", []suite{good}), jobs: jobs(goodJob), admit: true, readsJobs: true},
+		{name: "an API-made check run with no matching job", response: render("1", []suite{forged}), jobs: failedJob, readsJobs: true},
+		{name: "an API-made check run beside the job's own success", response: render("1", []suite{forged}), jobs: ciJobs, readsJobs: true},
+		{name: "the run's job failed", response: render("1", []suite{good}), jobs: failedJob},
+		{name: "the run's job is still running", response: render("1", []suite{good}), jobs: jobs(withJob(func(j *job) { j.status = "in_progress"; j.conclusion = "" }))},
+		{name: "the run has no job of that name", response: render("1", []suite{good}), jobs: jobs(withJob(func(j *job) { j.name = "check (macos-latest)" }))},
+		{name: "the job belongs to another run", response: render("1", []suite{good}), jobs: jobs(withJob(func(j *job) { j.run = "999" }))},
+		{name: "the job ran on another commit", response: render("1", []suite{good}), jobs: jobs(withJob(func(j *job) { j.sha = other }))},
+		{name: "the job names another check run", response: render("1", []suite{good}), jobs: jobs(withJob(func(j *job) {
+			j.checkRunURL = "https://api.github.com/repos/" + repo + "/check-runs/" + apiID
+		}))},
+		{name: "the job's check run is another repository's", response: render("1", []suite{good}), jobs: jobs(withJob(func(j *job) {
+			j.checkRunURL = "https://api.github.com/repos/someone/abcd/check-runs/" + jobID
+		}))},
+		{name: "the run's jobs cannot be read", response: render("1", []suite{good}), jobs: ciJobs, jobsFail: true},
+		{name: "the run's jobs are not found", response: render("1", []suite{good})},
 		{name: "no check suite at all (a commit the queue never tested)", response: render("0", nil)},
 		{name: "the commit is not in the repository", response: `{"data":{"repository":{"object":null}}}`},
-		{name: "the check came from a pull_request run", response: render("1", []suite{with(func(s *suite) { s.event = "pull_request" })})},
-		{name: "the check came from a dispatched run", response: render("1", []suite{with(func(s *suite) { s.event = "workflow_dispatch" })})},
-		{name: "the check came from another workflow file", response: render("1", []suite{with(func(s *suite) { s.path = ".github/workflows/other.yml" })})},
-		{name: "the check came from another repository", response: render("1", []suite{with(func(s *suite) { s.repo = "someone/abcd" })})},
-		{name: "the check ran on another commit", response: render("1", []suite{with(func(s *suite) { s.oid = other })})},
-		{name: "the check came from another app", response: render("1", []suite{with(func(s *suite) { s.app = "99" })})},
-		{name: "the suite belongs to no workflow run", response: render("1", []suite{with(func(s *suite) { s.noRun = true })})},
-		{name: "another check of that suite", response: render("1", []suite{with(func(s *suite) { s.check = "check (macos-latest)" })})},
-		{name: "the check failed", response: render("1", []suite{with(func(s *suite) { s.conclusion = "FAILURE" })})},
-		{name: "the check was skipped", response: render("1", []suite{with(func(s *suite) { s.conclusion = "SKIPPED" })})},
-		{name: "the check is still running", response: render("1", []suite{with(func(s *suite) { s.status = "IN_PROGRESS"; s.conclusion = "" })})},
-		{name: "more suites than one read lists", response: render("101", []suite{good})},
+		{name: "the check came from a pull_request run", response: render("1", []suite{with(func(s *suite) { s.event = "pull_request" })}), jobs: ciJobs},
+		{name: "the check came from a dispatched run", response: render("1", []suite{with(func(s *suite) { s.event = "workflow_dispatch" })}), jobs: ciJobs},
+		{name: "the check came from another workflow file", response: render("1", []suite{with(func(s *suite) { s.path = ".github/workflows/other.yml" })}), jobs: ciJobs},
+		{name: "the check came from another repository", response: render("1", []suite{with(func(s *suite) { s.repo = "someone/abcd" })}), jobs: ciJobs},
+		{name: "the check ran on another commit", response: render("1", []suite{with(func(s *suite) { s.oid = other })}), jobs: ciJobs},
+		{name: "the check came from another app", response: render("1", []suite{with(func(s *suite) { s.app = "99" })}), jobs: ciJobs},
+		{name: "the suite belongs to no workflow run", response: render("1", []suite{with(func(s *suite) { s.noRun = true })}), jobs: ciJobs},
+		{name: "another check of that suite", response: render("1", []suite{with(func(s *suite) { s.check = "check (macos-latest)" })}), jobs: ciJobs},
+		{name: "the check failed", response: render("1", []suite{with(func(s *suite) { s.conclusion = "FAILURE" })}), jobs: ciJobs},
+		{name: "the check was skipped", response: render("1", []suite{with(func(s *suite) { s.conclusion = "SKIPPED" })}), jobs: ciJobs},
+		{name: "the check is still running", response: render("1", []suite{with(func(s *suite) { s.status = "IN_PROGRESS"; s.conclusion = "" })}), jobs: ciJobs},
+		{name: "more suites than one read lists", response: render("101", []suite{good}), jobs: ciJobs},
 		{name: "the read fails", fails: true},
-		{name: "the released commit is not a full sha", commit: "0123456", response: render("1", []suite{good})},
+		{name: "the released commit is not a full sha", commit: "0123456", response: render("1", []suite{good}), jobs: ciJobs},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			fake := t.TempDir()
-			if c.fails {
-				if err := os.WriteFile(filepath.Join(fake, "fails"), nil, 0o644); err != nil {
+			write := func(name, body string) {
+				if err := os.WriteFile(filepath.Join(fake, name), []byte(body), 0o644); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := os.WriteFile(filepath.Join(fake, "response.json"), []byte(c.response), 0o644); err != nil {
-				t.Fatal(err)
+			}
+			if c.fails {
+				write("fails", "")
+			} else {
+				write("response.json", c.response)
+			}
+			if c.jobs != "" {
+				write("jobs-"+runID+".json", c.jobs)
+			}
+			if c.jobsFail {
+				write("jobs-fail", "")
 			}
 			bin := t.TempDir()
 			fakeTool(t, bin, "gh", fakeQueueGH)
@@ -224,11 +301,14 @@ func TestReleaseQueueGateAdmitsOnlyTheQueuesOwnCheck(t *testing.T) {
 				commit = c.commit
 			}
 			out, code := runScript(t, script, t.TempDir(), bin, map[string]string{
-				"FAKE_DIR": fake, "GH_TOKEN": "fake", "GITHUB_REPOSITORY": repo,
+				"FAKE_DIR": fake, "GH_TOKEN": "fake", "GITHUB_REPOSITORY": repo, "GITHUB_API_URL": "https://api.github.com",
 				"GATED_COMMIT": commit, "TAG": "v1.2.3", "GITHUB_STEP_SUMMARY": summary,
 			})
 			if strings.Contains(out, "fake gh:") {
 				t.Fatalf("the step's read was not what the fake accepts:\n%s", out)
+			}
+			if _, err := os.Stat(filepath.Join(fake, "jobs-read")); c.readsJobs && err != nil {
+				t.Errorf("the step never read the run's jobs, so nothing tied the check run to a job of that run:\n%s", out)
 			}
 			if c.admit && code != 0 {
 				t.Fatalf("the step refused a commit the queue's check passed (exit %d):\n%s", code, out)
