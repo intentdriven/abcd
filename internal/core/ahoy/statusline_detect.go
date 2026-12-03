@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/statusline"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -195,7 +196,7 @@ func decodeJSONObject(raw []byte) (map[string]any, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, &ahoyError{"it is not valid JSON (" + err.Error() + ")"}
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return nil, &ahoyError{"it holds more than one JSON value"}
 	}
 	doc, ok := v.(map[string]any)

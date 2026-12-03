@@ -570,6 +570,21 @@ func TestStatusLineMalformedSettingsIsRefused(t *testing.T) {
 	}
 }
 
+// TestHarnessSettingsWithContentAfterTheObjectAreRefused: a settings file that
+// is one object followed by a stray '}' or ']' is not exactly one object, so it
+// is refused as one holding more than one value rather than read, and later
+// rewritten, as the object alone.
+func TestHarnessSettingsWithContentAfterTheObjectAreRefused(t *testing.T) {
+	for _, raw := range []string{`{"model":"m"}}`, `{"model":"m"}] {"statusLine":{}}`, `{"model":"m"}}` + "\n"} {
+		if _, err := decodeJSONObject([]byte(raw)); err == nil || !strings.Contains(err.Error(), "more than one JSON value") {
+			t.Errorf("decodeJSONObject(%q) = %v, want it refused as more than one JSON value", raw, err)
+		}
+	}
+	if doc, err := decodeJSONObject([]byte("{\"model\":\"m\"}\n\t ")); err != nil || doc["model"] != "m" {
+		t.Errorf("decodeJSONObject of one object and whitespace = %v, %v; want it read", doc, err)
+	}
+}
+
 // TestStatusLineExistingSettingIsLeftAlone: a user-level setting that already
 // exists is the user's configuration; the wiring only fills an empty
 // previous_command and rewrites nothing else.
