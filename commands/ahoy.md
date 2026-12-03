@@ -131,7 +131,13 @@ Then summarise the JSON for the user:
   often a `CLAUDE.md` retired after it was listed: the documentation check
   refuses to run while it is there, so none of its rules, the banned names
   included, checks anything. Its `fix_hint` names the entry to take out of
-  that file (or the file to create). Never tell the user `/abcd:ahoy install` closes
+  that file (or the file to create). A `source.main_checkout_behind` gap,
+  listed only in a source checkout of abcd and only by bare `ahoy`, `install`
+  and `doctor`, never by a hook, names the repository's main checkout when it
+  is more than a day behind origin's default branch as last fetched: how far,
+  and that `scripts/abcd.sh` run there builds an abcd that old. Its `fix_hint`
+  names the way on, an up-to-date worktree; abcd never brings the checkout up
+  to date itself. Never tell the user `/abcd:ahoy install` closes
   a report-only gap.
 
 If there are actionable gaps, tell the user to run `/abcd:ahoy install` to apply
