@@ -13,30 +13,44 @@ Design of record: [`../plans/2026-07-11-iss35-semantic-release-gate.md`](../plan
 ## Deterministic gates (CI-enforced)
 
 The [`release.yml`](../../../.github/workflows/release.yml) `verify` job runs
-these, in order, on Linux (`ubuntu-latest`); `ci.yml`'s `check` job gates the
-merge on Linux as well. `release.yml` is authoritative; this list is the
-human-readable mirror. The macOS suite runs beside `verify` on the same commit
-(see *The macOS gate* below).
+these, in order, on Linux (`ubuntu-latest`). `release.yml` is authoritative;
+this list is the human-readable mirror. The macOS suite runs beside `verify` on
+the same commit (see *The macOS gate* below).
 
-1. Format (gofmt)
-2. Build
-3. Vet
-4. Test
-5. Test (race, internal)
-6. Record-lint (design-record drift gate)
-7. Docs-lint (docs-currency gate)
-8. Reviews-charter discipline (RD001-RD004)
-9. Smoke every command (self-discovering harness)
-10. Plugin archive reproduces the committed pin (fail-closed)
-11. The release tag names the released CHANGELOG version (fail-closed)
+1. Merge queue check passed on the released commit (fail-closed)
+2. Record-lint (design-record drift gate)
+3. Docs-lint (docs-currency gate)
+4. Reviews-charter discipline (RD001-RD004)
+5. Plugin archive reproduces the committed pin (fail-closed)
+6. The release tag names the released CHANGELOG version (fail-closed)
 
-Gate 11 runs on a real release only too: it refuses unless the release tag is
+`verify` runs no Linux test of its own. The merge queue already ran `ci.yml`'s
+`check (ubuntu-latest)` job (format, build, vet, the plain and race passes) on
+exactly the commit a release cuts, because the queue merges the commit it
+tested, and its required `smoke` check ran beside it. Running them again cost 55
+to 85 Linux minutes a release attempt, and the only `verify` failures in a month
+were flaky tests on trees the queue had passed (iss-2612031238180751). Gate 1
+reads that check instead, in one GraphQL call with the job token's `checks:
+read` and `actions: read`, and admits the commit only when a check run named
+`check (ubuntu-latest)`, in its latest attempt, completed with success, made by
+GitHub Actions, in a check suite of this repository at the released commit,
+owned by a workflow run of `.github/workflows/ci.yml` that the `merge_group`
+event started. A pull-request or dispatched run, another workflow file, another
+repository or commit, a check that failed, was skipped or has not finished, a
+read that fails, and a commit with no such run all refuse, before anything is
+checked out. A commit that never went through the queue is the last case: a
+rehearsal dispatched on a branch head is refused here by design, and one
+dispatched on the default branch's tip, which the queue tested, passes. The
+refusal tags nothing; land the change through the queue, and its push starts
+the release again.
+
+Gate 6 runs on a real release only too: it refuses unless the release tag is
 `v` plus the version `record-lint --released-version` reads from the released
-tree, the reader the semantic receipts are bound with. Gate 10 refuses such a
-tag first on this repository's own release; gate 11 is the check a scaffolded
+tree, the reader the semantic receipts are bound with. Gate 5 refuses such a
+tag first on this repository's own release; gate 6 is the check a scaffolded
 repository, which has no archive gate, relies on (iss-2609251945586202).
 
-Gate 10 runs on a real release only (a rehearsal has no release tag to bind). It
+Gate 5 runs on a real release only (a rehearsal has no release tag to bind). It
 re-renders the release's plugin archive from the tagged commit and refuses unless
 its SHA-256 is the one the ship pinned in `.claude-plugin/marketplace.json`
 ([adr-2609231048308186](../decisions/adrs/2609231048308186-the-catalog-pins-the-latest-release-s.md)).
@@ -108,7 +122,8 @@ repository pays for each macOS minute.
 
 ## Enforced at merge only
 
-`verify` is a subset of what CI enforces at merge, not a substitute for it: the
+`verify` reads one of the merge gate's checks and does not repeat it, and the
+rest of what CI enforces at merge it does not re-check at all: the
 merge gate additionally runs the issue-resolution gate (RS001-RS003 plus its
 cases), the site-render gate, secret scanning, the workflow audit, dependency
 review, `govulncheck`, the attribution gate and the external review. The macOS

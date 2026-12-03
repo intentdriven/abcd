@@ -1,11 +1,13 @@
 name: <% if .Gate %>abcd-release-gate<% else %>release<% end %>
 <% if .Abcd %>
 # Releases are made by auto-release from main: a merge that rolls a new dated
-# CHANGELOG version calls this workflow, which first re-runs the deterministic,
-# Linux-only verify gate (gofmt, build, vet, the race leg, and the
-# record/docs/reviews gates — a subset of the merge gate, which is the
-# authority; see the release-gate runbook for what gates the merge alone)
-# against the commit being released; only if that gate is green does it tag
+# CHANGELOG version calls this workflow, which first runs the verify gate
+# against the commit being released: it requires the merge queue's own Linux
+# check (check (ubuntu-latest), from a merge_group run of ci.yml) to have passed
+# on that commit, in place of running the tests again, and then runs the steps
+# particular to a release (the record/docs/reviews gates, the plugin archive
+# pin, the tag's version, the semantic receipts; see the release-gate runbook
+# for what gates the merge alone); only if that gate is green does it tag
 # that commit, cross-compile the four binaries FROM THAT SAME COMMIT, generate a
 # checksums.txt manifest over them, and create the GitHub Release with the
 # binaries + checksums.txt attached (plus their SLSA build-provenance
@@ -158,14 +160,17 @@ jobs:
 <%- end %>
 <%- if .Abcd %>
 
-  # Gate the release on the pushed commit: the deterministic, Linux-only re-run
-  # of the build and record gates (gofmt, build, vet, test, the race leg, the
-  # record/docs drift gates, the reviews-charter discipline, smoke) — a subset
-  # of ci.yml's merge gate, not a substitute for it. A red step here aborts
-  # before anything is built
-  # or published. Checked out at github.sha — the commit the pushed tag pointed at,
-  # never the default-branch tip or the re-resolvable tag name — so the gate
-  # exercises exactly the commit whose binaries will ship.
+  # Gate the release on the pushed commit. The merge queue already ran ci.yml's
+  # check (ubuntu-latest) on exactly this commit (gofmt, build, vet, the plain
+  # and race passes), and the queue's required checks ran smoke beside it, so
+  # verify does not run them again (iss-2612031238180751): its first step
+  # requires that check's success, read from GitHub, and the rest are the steps
+  # particular to a release (the record/docs drift gates, the reviews-charter
+  # discipline, the plugin archive pin, the tag's version, the semantic
+  # receipts). A red step here aborts before anything is built or published.
+  # Checked out at github.sha — the commit the pushed tag pointed at, never the
+  # default-branch tip or the re-resolvable tag name — so the gate exercises
+  # exactly the commit whose binaries will ship.
 <%- else %>
 <%- if .RefusesPushedTag %>
 <% end %>
@@ -201,19 +206,21 @@ jobs:
     if: github.event_name != 'push' || github.ref_type != 'tag'
 <%- end %>
 <%- if .Abcd %>
-    # Each go test step's own -timeout must fire before this does, or a hang
-    # reads as a cancelled job with no goroutine dump. The smoke step fits too:
-    # 40m for Test, 70m for the race step (sized in ci.yml), its own 8m, and
-    # three minutes for the untimed steps, 121 in all (evallanebudget_test.go). A
-    # limit here only frees a stuck runner and does not judge speed, so a slow runner
-    # does not fail a cut with no failing test (dcn-2611062222587959).
-    timeout-minutes: 125
+    # No test runs here: one API read, the record and docs lints, the reviews
+    # charter and the archive render, each compiling on a runner with no cache.
+    # A limit here only frees a stuck runner and does not judge speed
+    # (TestReleaseVerifyTrustsTheMergeQueueCheck).
+    timeout-minutes: 20
 <%- else %>
     timeout-minutes: 15
 <%- end %>
     runs-on: ubuntu-latest
     permissions:
       contents: read
+<%- if .Abcd %>
+      checks: read    # the merge-queue step: the commit's check suites and their check runs
+      actions: read   # the merge-queue step: the workflow run that owns each suite (its event and file)
+<%- end %>
 <%- if .SemanticGates %>
     # The reviewed content commit the semantic gate below admitted, handed to
     # the release job so it signs the receipts of exactly the commit that was
@@ -223,6 +230,101 @@ jobs:
       content_sha: ${{ steps.receipts.outputs.content_sha }}
 <%- end %>
     steps:
+<%- if .Abcd %>
+      # --- The merge queue tested this commit (iss-2612031238180751) ---------
+      # Admit the commit only if GitHub records a check run named
+      # check (ubuntu-latest) whose latest attempt completed with success, made
+      # by GitHub Actions (app 15368, the integration the ruleset requires the
+      # context from), in a check suite of THIS repository at THIS commit, owned
+      # by a workflow run of .github/workflows/ci.yml started by the merge_group
+      # event. Each of these facts is compared in the script below, and a
+      # pull_request run, a dispatched run, another workflow file, another
+      # repository, another commit, a skipped or failed or unfinished check, or
+      # no such run at all (a commit that never went through the queue: a
+      # rehearsal on a branch head) refuses the release before anything is
+      # checked out. It is one GraphQL read, with the job token's checks: read
+      # and actions: read; no workflow here grants checks: write, so no job's
+      # token can create a check run to pose as ci.yml's. GATED_COMMIT is the
+      # commit the rest of this run gates, tags and builds, and every value
+      # reaches the script through env (injection-safe). A read that fails, or a
+      # commit with more check suites than one read lists, refuses rather than
+      # guesses.
+      - name: Merge queue check passed on the released commit (fail-closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATED_COMMIT: ${{ inputs.ref || github.sha }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            printf "refusing to release '%s': %s\n" "$TAG" "$1" >&2
+            echo "::error title=The merge queue's check is not on record for this commit::$1"
+            printf '### The merge queue check stopped this release\n\n%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          sha_re='^[0-9a-f]{40}([0-9a-f]{24})?$'
+          if [[ ! $GATED_COMMIT =~ $sha_re ]]; then
+            refuse "the released commit '${GATED_COMMIT}' is not a full commit sha"
+          fi
+          want_app=15368
+          want_event=merge_group
+          want_path=.github/workflows/ci.yml
+          want_check='check (ubuntu-latest)'
+          query='query($owner: String!, $name: String!, $sha: GitObjectID!) {
+            repository(owner: $owner, name: $name) {
+              object(oid: $sha) {
+                ... on Commit {
+                  checkSuites(first: 100, filterBy: {appId: 15368}) {
+                    totalCount
+                    nodes {
+                      app { databaseId }
+                      repository { nameWithOwner }
+                      commit { oid }
+                      workflowRun { event file { path } url }
+                      checkRuns(first: 10, filterBy: {checkName: "check (ubuntu-latest)", checkType: LATEST}) {
+                        nodes { name status conclusion }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }'
+          # First line: the suite count ("none" when the repository holds no
+          # such commit). Then one line per check run of that name, each with
+          # the facts of the suite that holds it.
+          filter='.data.repository.object.checkSuites as $cs
+            | (($cs.totalCount // "none") | tostring),
+              (($cs.nodes // [])[] as $s
+                | ($s.checkRuns.nodes // [])[]
+                | [(($s.app.databaseId // "") | tostring), ($s.repository.nameWithOwner // ""),
+                   ($s.commit.oid // ""), ($s.workflowRun.event // ""), ($s.workflowRun.file.path // ""),
+                   (.name // ""), (.status // ""), (.conclusion // ""), ($s.workflowRun.url // "")]
+                | @tsv)'
+          if ! rows="$(gh api graphql -f query="$query" -f owner="${GITHUB_REPOSITORY%%/*}" \
+              -f name="${GITHUB_REPOSITORY#*/}" -f sha="$GATED_COMMIT" --jq "$filter")"; then
+            refuse "cannot read the check runs of ${GATED_COMMIT} in ${GITHUB_REPOSITORY}"
+          fi
+          total="${rows%%$'\n'*}"
+          if [[ ! $total =~ ^[0-9]+$ ]]; then
+            refuse "${GITHUB_REPOSITORY} holds no commit ${GATED_COMMIT}"
+          fi
+          if [ "$total" -gt 100 ]; then
+            refuse "${GATED_COMMIT} carries ${total} check suites, more than one read lists"
+          fi
+          admitted=""
+          while IFS=$'\t' read -r app repo oid event path check status conclusion url; do
+            echo "check run: app=${app} repository=${repo} commit=${oid} event=${event} workflow=${path} name=${check} status=${status} conclusion=${conclusion} ${url}"
+            if [ "$app" = "$want_app" ] && [ "$repo" = "$GITHUB_REPOSITORY" ] && [ "$oid" = "$GATED_COMMIT" ] \
+                && [ "$event" = "$want_event" ] && [ "$path" = "$want_path" ] && [ "$check" = "$want_check" ] \
+                && [ "$status" = COMPLETED ] && [ "$conclusion" = SUCCESS ]; then
+              admitted="$url"
+            fi
+          done < <(tail -n +2 <<<"$rows")
+          if [ -z "$admitted" ]; then
+            refuse "no successful '${want_check}' from a ${want_event} run of ${want_path} in ${GITHUB_REPOSITORY} is on record for ${GATED_COMMIT}. A release cuts only a commit the merge queue tested; land the change through the queue, and its push starts the release again"
+          fi
+          echo "the merge queue's ${want_check} passed on ${GATED_COMMIT}: ${admitted}"
+<% end %>
       - name: Check out the pushed commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -253,15 +355,9 @@ jobs:
           # cache: false — this workflow is tag-triggered; module caching in a
           # release-triggering workflow is a cache-poisoning vector (zizmor).
           cache: false
+<%- if not .Abcd %>
 
       - name: Format (gofmt)
-<%- if .Abcd %>
-        # One definition of the gate, INVOKED rather than restated: the Makefile
-        # target resolves gofmt from the toolchain go.mod declares, so the release
-        # lane, the merge lane and the developer's pre-push run are one gate judged
-        # by one binary (.abcd/development/principles/one-canonical-primitive.md).
-        run: make fmt-check
-<%- else %>
         # The gofmt inside the GOROOT this module's own toolchain resolves to, never
         # whichever one PATH offers. gofmt's rules move between releases, so a runner
         # whose preinstalled Go is newer than the go directive names files unformatted
@@ -280,32 +376,12 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
-<%- end %>
 
       - name: Build
         run: go build ./...
 
       - name: Vet
         run: go vet ./...
-<%- if .Abcd %>
-
-      # Past this limit a package fails with no test failing, after the merge queue
-      # passed it, so it holds about twice the slowest package here, with room for
-      # its growth (dcn-2611062222587959). Both test steps carry the check job's
-      # switches, so a cut tests the longest packages the way the merge gate does
-      # (TestCIRacePassesShardLikePreflight).
-      - name: Test
-        env:
-          ABCD_TEST_SKIP_FLUSH: "1"
-          ABCD_TEST_SHARDS: "3"
-        run: go test -count=1 -timeout 40m ./...
-
-      - name: Test (race, internal)
-        env:
-          ABCD_TEST_SKIP_FLUSH: "1"
-          ABCD_TEST_SHARDS: "3"
-        run: go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
-<%- else %>
 
       - name: Test
         run: go test -count=1 ./...

@@ -101,25 +101,23 @@ Run zizmor, or the workflow auditor this repository already uses, over
 
 The `<% .ReleaseWorkflow %>` `verify` job runs these, in order, on the released commit.
 `<% .ReleaseWorkflow %>` is authoritative; this list is the human-readable mirror.
-<% if .GoModule %>
+<% if .Abcd %>
+1. Merge queue check passed on the released commit (fail-closed)
+<%- else if .GoModule %>
 1. Format (gofmt)
 2. Build
 3. Vet
 4. Test
-<%- if .Abcd %>
-5. Test (race, internal)
-<%- else %>
 5. Test (race)
-<%- end %>
 <%- end %>
 <%- range $i, $g := .ExtraGates %>
 <% add $i $.ExtraBase %>. <% $g.Name %>
 <%- end %>
 <%- if .Abcd %>
-<% add (len .ExtraGates) 6 %>. Plugin archive reproduces the committed pin (fail-closed)
+<% add (len .ExtraGates) .ExtraBase %>. Plugin archive reproduces the committed pin (fail-closed)
 <%- end %>
 <%- if .SemanticGates %>
-<% if .Abcd %><% add (len .ExtraGates) 7 %><% else %><% add (len .ExtraGates) .ExtraBase %><% end %>. The release tag names the released CHANGELOG version (fail-closed)
+<% if .Abcd %><% add (len .ExtraGates) (add .ExtraBase 1) %><% else %><% add (len .ExtraGates) .ExtraBase %><% end %>. The release tag names the released CHANGELOG version (fail-closed)
 <%- end %>
 <%- if .Abcd %>
 

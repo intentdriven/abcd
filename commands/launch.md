@@ -291,9 +291,10 @@ Click it, tick the **release** environment, optionally leave a comment, and clic
 do, described above.
 
 **If the banner does not appear**, the run has not reached that job yet. The
-jobs before it build, test and lint the commit the tag will name (`verify`,
-and in abcd's own workflow the four macOS suite shards `macos-gate` collects),
-then `tag` tags it. Wait for each job before `release` to go green.
+jobs before it check the commit the tag will name (`verify`, which in abcd's
+own workflow reads the merge queue's Linux check on that commit instead of
+running the tests again, and there the five macOS suite shards `macos-gate`
+collects), then `tag` tags it. Wait for each job before `release` to go green.
 
 **The install window.** From the moment the release PR merges, the catalog on
 `main` names this release's archive, and the archive is downloadable only once
