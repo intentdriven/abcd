@@ -243,7 +243,9 @@ func firstFetched(g viewGit, root, commit string, at time.Time, keep bool) time.
 // false when none is kept. With keep, a kept time more than lease.Skew after
 // at, kept while this copy's clock ran fast, is kept again as at and answered
 // as at, so it holds no longer than one kept now would. Its tracked check
-// runs through g.
+// runs through g: for the stop check's view (g.sightings), once per call of
+// MergeHoldsContext, shared by every sighting it reads
+// (viewGit.sightingsUntracked).
 func keptFetch(g viewGit, root, commit string, at time.Time, keep bool) (time.Time, bool) {
 	at = at.UTC().Truncate(time.Second)
 	if !gitutil.IsFullSHA(commit) {
@@ -255,9 +257,14 @@ func keptFetch(g viewGit, root, commit string, at time.Time, keep bool) (time.Ti
 	}
 	defer r.Close()
 	var data []byte
-	if g.bound() {
+	switch {
+	case g.sightings != nil:
+		if data, err = fsutil.ReadGuardedInRoot(r, undatedRelDir+"/"+commit, 64); err == nil {
+			err = g.sightingsUntracked(root)
+		}
+	case g.bound():
 		data, err = localtier.ReadInRootContext(g.ctx, r, undatedRelDir+"/"+commit, 64)
-	} else {
+	default:
 		data, err = localtier.ReadInRoot(r, undatedRelDir+"/"+commit, 64)
 	}
 	if err != nil {

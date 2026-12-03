@@ -161,6 +161,29 @@ fast-forward can change a hook or a setting after your yes; the drive holds
 them from that point on. A checkout with no hooks in its tree that cannot
 reach `origin` is not fast-forwarded and starts as it stands.
 
+Between lanes, whenever a lane has ended and nothing is in hand, the drive
+asks `origin` for its default branch's tip again and fast-forwards this
+checkout to it under the same rules and with the same lines, whether or not
+it looks for a new release there, and before it does. A lane in progress in
+any run of the checkout (one set aside, one passed over, another session's)
+declines it. A tip this repository does not hold yet is fetched first; a lost
+network makes no fast-forward and says nothing, and the next boundary asks
+again. A
+declined fast-forward never ends the drive and never holds a lane. After a
+fast-forward that moved, the drive reads what it holds again and proves the
+checkout's in-tree hooks against the tip it moved to, so a hook or a setting
+a commit of the default branch changed is taken in and the next lane runs
+under it. The new reading may differ from the old only in a file the
+incoming commits change, and that file must hold what the tip holds there:
+any other difference, a setting of your git configuration, a hook outside
+the tree (even one that links to a file the commits change), or other bytes
+at a file the commits change, ends the drive with
+the refusal of a held value that changed, and so does a held value changed
+before the boundary, with no fast-forward made. A run parked on its pull
+request keeps its place: the configuration it recorded is brought up to the
+files the fast-forward changed, so its next step is not stopped over them,
+at the start's fast-forward as at a boundary's.
+
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
 `drain:` line, the runner and the route, and asks once; `--yes` is
@@ -200,7 +223,8 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 --discard <lane>`) or restore its state and remove the stop the message names.
 
 It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
-at its own cap, when nothing is eligible, at the bound below, or on a stop.
+at its own cap, at the bound below, or on a stop; a drive with no bound also ends
+when nothing is eligible.
 
 **One drive, many drains.** `--max <n>` is the drive's own cap: the lanes it opens
 across every drain it works, counted each time a move opens one, with none by default,
@@ -228,6 +252,25 @@ the clock is the first to go, and nothing reads a copy back. No release is taken
 between two drains. The start's `drain:` line, and one line after the yes, name the
 drain it finds: one in progress with when it began and last moved, the lanes it has
 opened, its pace and its cap, or an ended one as ended, after which a new drain begins.
+
+**An empty ledger is waited on.** Under the bound a drain that finds nothing eligible,
+held or not, ends without ending the drive. The drive says `nothing is eligible; looking
+again at <time>` once per wait, waits fifteen minutes, and its next move begins a drain,
+which reads origin afresh, so an issue another machine captures, or one put back in the
+queue, is taken at the next look. A look that finds nothing reserves and pushes nothing,
+keeps the skip list for the next drain, and leaves no copy under `run/drains/`; it is
+no drain of the drive's, so no `began drain` line names it, and the line is said when a
+drain after a quiet spell opens its first lane or asks its first judgement. The drive's
+state reads `waiting` on an empty queue with its `until` at the next look, so the empty
+ledger never makes it `stalled`, however long it stays empty; lanes handed back in a row
+still read `stalled`, since they ask for a look. The wait ends at the end time, on a
+stop, and the drive's own cap still ends it. A drain a session steps still stops as
+`empty`. While the drive waits, the ended drain's state holds the drive's skip list, empty
+or not: a `--skip` or `--unskip` from another terminal changes that list and begins no
+drain, a bare `abcd drain` there begins one that keeps the list, and the drive clears it as
+it ends. A list a drive left by dying is no one's, and the next drain begins without it.
+The drive's end counts its lanes across every drain it worked, a re-execution onto a
+release included.
 
 **A lane it may not save.** A lane the drive let go, or halted on a signal, and comes back to,
 whose run's file states another schema version than this abcd's and that this drive may not
@@ -293,7 +336,8 @@ with the same cap, bound, skips and profile, asking nothing and printing
 `abcd updated from <old> to <new>`. The skips the state holds are not given again, so a <!-- facts-lint: historical -->
 change made to them since the start stands; the drive's cap, written as `--max`, and the
 pace flags are, and the hidden `--opened <n>` and `--drain-number <n>` carry its count of
-lanes and its drain's number on, so neither begins again. A re-execution that names no
+lanes and its drain's number on, so neither begins again, as the hidden `--drive-counts`
+carries the counts of the drains it went on past. A re-execution that names no
 count, as an earlier release composes it, takes the cap of the drain in progress as the
 drive's and that drain's lanes as its count, and is refused over a drain with no cap.
 The pace flags reach only a drain the drive begins, so a change made to the pace of the
@@ -340,9 +384,10 @@ drive to an account is the supported shape while a drive may take a release
 (dcn-2611070019463013), and a start that may take one says so in a line. A second drive on another checkout is not
 refused. `--after-update` and
 `--update-refused` are the drive's own, passed when it re-executes itself, as are
-`--opened` and `--drain-number`; they appear in no help text. `--opened` and
-`--drain-number` are refused on a start a person typed, so nothing but the drive's own
-re-execution sets its count. `--after-update` and `--update-refused` are refused outside a drive, with no drain in progress, in an agent's own
+`--opened`, `--drain-number` and `--drive-counts`; they appear in no help text. All three
+are refused on a start a person typed, so nothing but the drive's own re-execution sets its
+count, and `--drive-counts` takes only the counts a drive writes, each once and at most a
+million. `--after-update` and `--update-refused` are refused outside a drive, with no drain in progress, in an agent's own
 session and on a build that never self-updates. `--after-update` is honoured only for the
 release the running build claims. An attempt after a failed one proves itself, and the kept
 copy is verified before it is restored and proves itself in one live launch.
@@ -381,7 +426,7 @@ bound and keeps the eight-hour endings below.
 
 The bound is a time, not a limit on what the run spends: the yes's estimate is what
 the work costs if nothing fails, and retries and probes add to it. Under a bound
-nothing but the bound, the cap, an empty ledger or a stop ends the run:
+nothing but the bound, the cap or a stop ends the run:
 
 - **A limit or an outage at the live check.** A limit met by the check before the
   first move is no failed check, nor is a launch that came to no verdict on any check.
@@ -1263,7 +1308,8 @@ one path (a package a fix is in flight in), hold it back with a reason:
 ```
 
 The move adds the entry to the drain's skip list (beginning a drain when none
-is in progress) and then moves as usual; every move that takes up the eligible
+is in progress) and then moves as usual, except over an ended drain whose list a
+drive keeps, where it changes that list and begins nothing; every move that takes up the eligible
 issues passes a held-back issue over before anything is pushed or asked, in `passed` with check `skipped` and
 the reason. `--skip` may be repeated, all with the one `--reason`; a target
 already listed takes the new reason; `--unskip` takes an entry off. The list

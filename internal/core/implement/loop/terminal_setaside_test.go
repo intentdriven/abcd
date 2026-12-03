@@ -197,6 +197,8 @@ func TestARunItsOwnTerminalHoldsWithAProcessBesideTheDriveIsSetAside(t *testing.
 func TestABlockThatClearsJustAfterTheSetAsideLands(t *testing.T) {
 	w, run, home := setAsideBlockedByOther(t)
 	res, _ := setAsideUntil(t, w, home, 4, func(o *TerminalOptions) {
+		// The bounded drive waits on the empty ledger the lanes leave.
+		stopAtEmptyLook(o, make(chan struct{}))
 		say := o.Say
 		o.Say = func(s string) {
 			say(s)
@@ -209,9 +211,9 @@ func TestABlockThatClearsJustAfterTheSetAsideLands(t *testing.T) {
 		t.Fatalf("the lane set aside lands once its block clears: %v\n%s", done, w.said())
 	}
 	// The lane set aside is not one this drive opened, so the ledger empties
-	// before the drive's cap of three counts its third.
-	if len(res.SetAside) != 0 || res.Ended != DrainStoppedEmpty {
-		t.Fatalf("nothing is left set aside, and the drive ends with nothing eligible: %+v\n%s", res, w.said())
+	// before the drive's cap of three counts its third, and the drive waits.
+	if len(res.SetAside) != 0 || res.Ended != TerminalStopped || len(emptyLooks(w.lines)) != 1 {
+		t.Fatalf("nothing is left set aside, and the drive waits with nothing eligible: %+v\n%s", res, w.said())
 	}
 	tip := tipOf(t, w.bare, run.Key)
 	if claim.LeftToLapse(w.repo.Root(), run.Key, tip.commit) {
@@ -239,6 +241,8 @@ func TestATryAfterTheLeaseLapsedReservesAgain(t *testing.T) {
 				}
 			}
 			res, _ := setAsideUntil(t, w, home, 8, func(o *TerminalOptions) {
+				// The bounded drive waits on the empty ledger the lanes leave.
+				stopAtEmptyLook(o, make(chan struct{}))
 				say := o.Say
 				o.Say = func(s string) {
 					say(s)
