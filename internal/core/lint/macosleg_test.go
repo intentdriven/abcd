@@ -351,11 +351,22 @@ func macOSShards(t *testing.T, suite string) []int {
 	return shards
 }
 
-// macOSShardCount is how many shards the suite runs: three that share most of the
-// module, and one that holds internal/core/implement/loop alone. One run's four fit
-// the account's five macOS runners (the comment on the macos-suite job in ci.yml
-// has the sums).
-const macOSShardCount = 4
+// macOSShardCount is how many shards the suite runs: two that share the module
+// but one package, and three that each hold a part of internal/core/implement/loop's
+// tests alone (iss-2612021244212147). One run's five take all of the account's five
+// macOS runners (the comment on the macos-suite job in ci.yml has the sums).
+const macOSShardCount = 5
+
+// macOSSplitPackage is the package whose tests the last shards split between them,
+// and macOSSplitParts how many parts it is split into, as cmd/ci-shard assigns it.
+const (
+	macOSSplitPackage = modulePackagePrefix + "internal/core/implement/loop"
+	macOSSplitParts   = 3
+)
+
+// macOSPartEnv is the variable the race step hands internal/testshard a shard's
+// part in.
+const macOSPartEnv = "ABCD_TEST_PART"
 
 // macOSRaceStepScript returns the shard race step's job step, its env values held
 // to what asks cmd/ci-shard for this shard of as many as its caller names
@@ -383,10 +394,22 @@ func macOSRaceStepScript(t *testing.T, suite string) jobStep {
 	return jobStep{}
 }
 
+// macOSShardAssign and macOSPartAssign are the lines of the race step that ask
+// cmd/ci-shard for the shard's packages and for its part, each its own assignment
+// under the shell's -e, and macOSPartExport the line that hands the part to the
+// test processes: `export VAR=$(...)` would read export's status, not the helper's.
+const (
+	macOSShardAssign = `pkgs=$(go run ./cmd/ci-shard -shard "$ABCD_CI_SHARD" -of "$ABCD_CI_SHARDS")`
+	macOSPartAssign  = macOSPartEnv + `=$(go run ./cmd/ci-shard -shard "$ABCD_CI_SHARD" -of "$ABCD_CI_SHARDS" -part)`
+	macOSPartExport  = "export " + macOSPartEnv
+)
+
 // TestMacOSSuiteShardsCoverTheModule runs what the workflow itself asks for, shard
 // by shard from its own matrix, and holds the union to the module's packages and
-// the shards to disjoint (iss-2610181757540736). cmd/ci-shard's own tests hold its
-// assignment; this one holds the matrix and the step to asking for all of it.
+// the shards to disjoint (iss-2610181757540736), but for the one package whose
+// tests the last shards split, a part each, which together are the whole of it
+// (iss-2612021244212147). cmd/ci-shard's own tests hold its assignment; this one
+// holds the matrix and the step to asking for all of it.
 func TestMacOSSuiteShardsCoverTheModule(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	suite, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), macOSSuiteJob)
@@ -395,9 +418,18 @@ func TestMacOSSuiteShardsCoverTheModule(t *testing.T) {
 	}
 	shards := macOSShards(t, suite)
 	step := macOSRaceStepScript(t, macOSShardBlock(t, root))
-	const assign = `pkgs=$(go run ./cmd/ci-shard -shard "$ABCD_CI_SHARD" -of "$ABCD_CI_SHARDS")`
-	if !strings.Contains(step.script(), assign) {
-		t.Fatalf("step %q does not read %s:\n%s", macOSRaceStep, assign, step.script())
+	lines := strings.Split(step.script(), "\n")
+	at := func(line string) int {
+		return slices.IndexFunc(lines, func(l string) bool { return strings.TrimSpace(l) == line })
+	}
+	order := []string{macOSShardAssign, macOSPartAssign, macOSPartExport, "go test -race -count=1 -timeout 150m " + macOSShardPackages}
+	for i, line := range order {
+		if at(line) < 0 {
+			t.Fatalf("step %q has no line %s:\n%s", macOSRaceStep, line, step.script())
+		}
+		if i > 0 && at(line) < at(order[i-1]) {
+			t.Errorf("step %q runs %s before %s", macOSRaceStep, line, order[i-1])
+		}
 	}
 
 	// The packages as a shard's go test -race resolves them.
@@ -408,33 +440,54 @@ func TestMacOSSuiteShardsCoverTheModule(t *testing.T) {
 		t.Fatalf("go list: %v", err)
 	}
 	want := strings.Fields(string(out))
-	seen := map[string]int{}
-	var last []string
-	for _, shard := range shards {
-		cmd := exec.Command("go", "run", "./cmd/ci-shard", "-shard", strconv.Itoa(shard), "-of", strconv.Itoa(len(shards)))
+	ask := func(shard int, extra ...string) string {
+		args := append([]string{"run", "./cmd/ci-shard", "-shard", strconv.Itoa(shard), "-of", strconv.Itoa(len(shards))}, extra...)
+		cmd := exec.Command("go", args...)
 		cmd.Dir = root
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("shard %d: %v", shard, err)
+			t.Fatalf("shard %d %q: %v", shard, extra, err)
 		}
-		got := strings.Fields(string(out))
+		return string(out)
+	}
+	seen := map[string]int{}
+	var parts []string
+	for _, shard := range shards {
+		got := strings.Fields(ask(shard))
+		part := strings.TrimSpace(ask(shard, "-part"))
 		if len(got) == 0 {
 			t.Errorf("shard %d names no packages", shard)
 		}
 		for _, p := range got {
 			seen[p]++
 		}
-		last = got
+		// The split package's parts are on the last shards, a part on each and
+		// nothing beside it: a part narrows every package in its shard that opts in
+		// to internal/testshard. The first shard also runs the build, vet and the
+		// plain-only guards, so it holds none of them.
+		last := shard > len(shards)-macOSSplitParts
+		if wantPart := fmt.Sprintf("%d/%d", shard-(len(shards)-macOSSplitParts), macOSSplitParts); last && part != wantPart {
+			t.Errorf("shard %d holds part %q; want %q", shard, part, wantPart)
+		} else if !last && part != "" {
+			t.Errorf("shard %d holds part %q; want none, since it shares", shard, part)
+		}
+		if last && !slices.Equal(got, []string{macOSSplitPackage}) {
+			t.Errorf("shard %d names %q; want %s alone", shard, got, macOSSplitPackage)
+		}
+		if part != "" {
+			parts = append(parts, part)
+		}
 	}
-	// The loop package has a shard to itself, under the count the workflow really
-	// asks for. The first shard also runs the build, vet and the plain-only guards,
-	// so it cannot be this one.
-	if wantLast := []string{modulePackagePrefix + "internal/core/implement/loop"}; !slices.Equal(last, wantLast) {
-		t.Errorf("the last shard names %q; want %q alone", last, wantLast)
+	if len(parts) != macOSSplitParts {
+		t.Errorf("the shards hold the parts %q; want %d", parts, macOSSplitParts)
 	}
 	for _, p := range want {
-		if seen[p] != 1 {
-			t.Errorf("%s is in %d shards; want exactly one", p, seen[p])
+		wantSeen := 1
+		if p == macOSSplitPackage {
+			wantSeen = macOSSplitParts
+		}
+		if seen[p] != wantSeen {
+			t.Errorf("%s is in %d shards; want %d", p, seen[p], wantSeen)
 		}
 	}
 	for p := range seen {
@@ -444,16 +497,182 @@ func TestMacOSSuiteShardsCoverTheModule(t *testing.T) {
 	}
 }
 
+// TestPreflightAndPrecheckTestEveryPartOfAPackage holds the Makefile's checks to
+// whole packages whatever the shell holds. A shell left with `export
+// ABCD_TEST_PART=2/3`, the form cmd/ci-shard documents for a macOS shard, would
+// make every package that opts in to internal/testshard run a third of its tests
+// under make preflight, which would still pass and mint the push receipt. So
+// every target whose recipe mints a receipt, and precheck, which a lane runs in
+// a preflight's place, exports the variable empty, which testshard reads as the
+// whole package. It is never cleared with a target-specific `unexport`: GNU make
+// 3.81, the make macOS ships, reads `target: unexport VAR` as a prerequisite
+// named unexport and refuses the target.
+func TestPreflightAndPrecheckTestEveryPartOfAPackage(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	lines := strings.Split(readRepoFile(t, root, "Makefile"), "\n")
+
+	cleared := map[string]bool{}
+	clear := regexp.MustCompile(`^([A-Za-z][A-Za-z0-9 -]*): export ` + macOSPartEnv + ` :=\s*$`)
+	unexport := regexp.MustCompile(`^[A-Za-z][^:=#]*:\s*unexport\b`)
+	rule := regexp.MustCompile(`^([A-Za-z][A-Za-z0-9-]*):(?:[^=]|$)`)
+	mints := map[string]bool{"precheck": true}
+	target := ""
+	for i, l := range lines {
+		if m := clear.FindStringSubmatch(l); m != nil {
+			for _, name := range strings.Fields(m[1]) {
+				cleared[name] = true
+			}
+		} else if strings.Contains(l, macOSPartEnv) && !strings.HasPrefix(l, "#") {
+			t.Errorf("Makefile line %d sets %s otherwise than empty: %q", i+1, macOSPartEnv, l)
+		}
+		if unexport.MatchString(l) {
+			t.Errorf("Makefile line %d is a target-specific unexport (%q), which GNU make 3.81 reads as a "+
+				"prerequisite named unexport", i+1, l)
+		}
+		if m := rule.FindStringSubmatch(l); m != nil && !strings.Contains(l, ": export ") {
+			target = m[1]
+		}
+		if strings.HasPrefix(l, "\t") && strings.Contains(l, "preflight-receipt.sh mint") {
+			mints[target] = true
+		}
+	}
+	if !mints["preflight"] {
+		t.Fatalf("no recipe under a preflight rule mints a receipt; the rule reader has lost the Makefile's shape (%v)", mints)
+	}
+	for name := range mints {
+		if !cleared[name] {
+			t.Errorf("make %s runs with whatever %s the shell holds; want `%s: export %s :=`, so a shell left "+
+				"holding a macOS shard's part cannot make it test a part of a package and pass", name, macOSPartEnv, name, macOSPartEnv)
+		}
+	}
+}
+
+// macOSAccountRunners is how many macOS jobs the account runs at once (GitHub
+// Free); a job that gets no runner for about 15 minutes is cancelled as "not
+// acquired by Runner", which fails the run that holds it.
+const macOSAccountRunners = 5
+
+// macOSShardGroup is the concurrency group shard n of the macOS suite waits in,
+// whichever workflow called it: it names the shard and nothing about the caller.
+const macOSShardGroup = "macos-shard-${{ inputs.shard }}"
+
+// TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare holds the macOS suite to
+// the account's five runners across ci.yml's nightly suite and release.yml's
+// cut, and holds a shard that must wait to wait in GitHub's concurrency queue,
+// never in the runner queue, where it is cancelled after about 15 minutes and
+// fails the gate it belongs to (iss-2612021244212147).
+//
+// The shard job of macos-suite.yml, which both callers run, is in the group
+// macos-shard-<n>, so shard n of a nightly run and shard n of a release cut run
+// one at a time: at most one job in progress per group, and one group per shard
+// number, so both suites together hold at most macOSShardCount macOS jobs. With
+// `queue: max` a waiting shard waits in first-in-first-out order and is never
+// cancelled by a later one; under the default `queue: single`, GitHub cancels a
+// pending job when a newer one joins its group, so a release shard waiting
+// behind a nightly one would be cancelled by a dispatched run or a re-run of the
+// nightly's failed jobs. cancel-in-progress is false, which `queue: max`
+// requires, so no shard ends another's run either. No caller sets a group of its
+// own on the job that calls the suite, the release template included, and no
+// other workflow takes a macOS runner, so these groups are every macOS job this
+// repository runs.
+func TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	blocks, err := concurrencyBlocks(macOSShardBlock(t, root))
+	if err != nil {
+		t.Fatalf("%s job %s: %v", macOSSuiteWorkflow, macOSShardJob, err)
+	}
+	if len(blocks) != 1 {
+		t.Fatalf("%s job %s holds %d concurrency blocks; want one, so a shard waits for the same shard of "+
+			"the other suite rather than for a runner", macOSSuiteWorkflow, macOSShardJob, len(blocks))
+	}
+	b := blocks[0]
+	for _, c := range []struct{ key, got, want, why string }{
+		{"group", b.group, macOSShardGroup, "the same group for shard n of either suite, and one per shard"},
+		{"cancel-in-progress", b.cancel, "false", "a shard never ends another suite's shard"},
+		{"queue", b.queue, "max", "a waiting shard is never cancelled by one that joins its group later"},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s job %s: concurrency %s is %q; want %q: %s", macOSSuiteWorkflow, macOSShardJob, c.key, c.got, c.want, c.why)
+		}
+	}
+	if macOSShardCount > macOSAccountRunners {
+		t.Errorf("the suite runs %d shards, one group each; the account runs %d macOS jobs at once", macOSShardCount, macOSAccountRunners)
+	}
+
+	// Each caller asks for shards 1 to macOSShardCount, so the groups coincide, and
+	// sets no group of its own around the call.
+	ci := readRepoFile(t, root, ".github/workflows/ci.yml")
+	suite, ok := workflowJobBlock(ci, macOSSuiteJob)
+	if !ok {
+		t.Fatalf("ci.yml has no %s job", macOSSuiteJob)
+	}
+	macOSShards(t, suite)
+	callers := map[string]string{"ci.yml job " + macOSSuiteJob: suite}
+	tmplRel := "internal/core/launch/scaffold/templates/release.yml.tmpl"
+	for _, file := range []string{releaseWorkflowFile, tmplRel} {
+		wf := readRepoFile(t, root, file)
+		for n := 1; n <= macOSShardCount; n++ {
+			job, ok := workflowJobBlock(wf, releaseMacOSShardJob(n))
+			if !ok {
+				t.Errorf("%s has no %s job", file, releaseMacOSShardJob(n))
+				continue
+			}
+			if got, _ := regexpFirst(job, `(?m)^      shard: (.+?)\s*$`); got != strconv.Itoa(n) {
+				t.Errorf("%s job %s passes shard: %q; want %d, so it waits in %s's group", file, releaseMacOSShardJob(n), got, n, strings.Replace(macOSShardGroup, "${{ inputs.shard }}", strconv.Itoa(n), 1))
+			}
+			callers[file+" job "+releaseMacOSShardJob(n)] = job
+		}
+	}
+	for where, job := range callers {
+		if own, err := concurrencyBlocks(job); err != nil || len(own) != 0 {
+			t.Errorf("%s carries a concurrency block of its own (%v): the call would wait in a group the "+
+				"other suite does not share", where, err)
+		}
+	}
+
+	// No other workflow takes a macOS runner, or joins a shard's group under
+	// rules of its own.
+	paths, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no workflows: %v", err)
+	}
+	runsOnMacOS := regexp.MustCompile(`(?m)^\s+runs-on:.*macos`)
+	for _, p := range paths {
+		rel := ".github/workflows/" + filepath.Base(p)
+		if rel == macOSSuiteWorkflow {
+			continue
+		}
+		wf := readRepoFile(t, root, rel)
+		if runsOnMacOS.MatchString(wf) {
+			t.Errorf("%s takes a macOS runner outside %s, so it waits in no shard's group", rel, macOSSuiteWorkflow)
+		}
+		blocks, err := concurrencyBlocks(wf)
+		if err != nil {
+			t.Errorf("%s: %v", rel, err)
+		}
+		for _, b := range blocks {
+			if strings.Contains(b.group, "macos-shard") {
+				t.Errorf("%s line %d joins a shard's group (%s); only %s's shard job may", rel, b.line, b.group, macOSSuiteWorkflow)
+			}
+		}
+	}
+}
+
 // TestAShardThatCannotReadItsPackagesFails runs the race step's own script against
-// a stub go: a helper that failed must fail the step before go test runs, because
-// go test with no packages tests the working directory and reports success. On the
-// other side, the packages it printed must reach go test as separate words.
+// a stub go: a helper that failed, asked for the packages or for the part, must fail
+// the step before go test runs, because go test with no packages tests the working
+// directory and reports success, and a part lost on the way would run a whole
+// package on a shard sized for a third of it. On the other side, the packages it
+// printed must reach go test as separate words, and the part must reach its
+// environment.
 func TestAShardThatCannotReadItsPackagesFails(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	script := macOSRaceStepScript(t, macOSShardBlock(t, root)).script()
 	dir := t.TempDir()
-	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$STUB_LOG\"\n" +
-		"[ \"$1\" = run ] || exit 0\n[ -z \"$STUB_FAIL\" ] || exit 1\nprintf 'p/a\\np/b\\n'\n"
+	stub := "#!/bin/sh\nprintf '%s " + macOSPartEnv + "=%s\\n' \"$*\" \"$" + macOSPartEnv + "\" >>\"$STUB_LOG\"\n" +
+		"[ \"$1\" = run ] || exit 0\n" +
+		"case \" $* \" in *\" -part \"*) [ \"$STUB_FAIL\" != part ] || exit 1; printf '2/3\\n'; exit 0;; esac\n" +
+		"[ \"$STUB_FAIL\" != pkgs ] || exit 1\nprintf 'p/a\\np/b\\n'\n"
 	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -462,22 +681,26 @@ func TestAShardThatCannotReadItsPackagesFails(t *testing.T) {
 		// The flags the step's own shell gives bash, ci-watchdog aside.
 		cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script)
 		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
-			"STUB_LOG="+log, "STUB_FAIL="+fail, "ABCD_CI_SHARD=1", "ABCD_CI_SHARDS="+strconv.Itoa(macOSShardCount))
+			"STUB_LOG="+log, "STUB_FAIL="+fail, "ABCD_CI_SHARD=1", "ABCD_CI_SHARDS="+strconv.Itoa(macOSShardCount),
+			macOSPartEnv+"=")
 		err := cmd.Run()
 		got, _ := os.ReadFile(log)
 		return string(got), err
 	}
-	if log, err := run("yes"); err == nil {
-		t.Errorf("the step passed with cmd/ci-shard failing; it ran:\n%s", log)
-	} else if strings.Contains(log, "test") {
-		t.Errorf("the step ran go test with cmd/ci-shard failing:\n%s", log)
+	ranTest := regexp.MustCompile(`(?m)^test `)
+	for _, fail := range []string{"pkgs", "part"} {
+		if log, err := run(fail); err == nil {
+			t.Errorf("the step passed with cmd/ci-shard failing on the %s; it ran:\n%s", fail, log)
+		} else if ranTest.MatchString(log) {
+			t.Errorf("the step ran go test with cmd/ci-shard failing on the %s:\n%s", fail, log)
+		}
 	}
 	log, err := run("")
 	if err != nil {
 		t.Fatalf("the step failed with a working cmd/ci-shard: %v\n%s", err, log)
 	}
-	if !strings.Contains(log, "test -race -count=1 -timeout 150m p/a p/b\n") {
-		t.Errorf("the step did not hand go test the shard's packages as separate words:\n%s", log)
+	if !strings.Contains(log, "\ntest -race -count=1 -timeout 150m p/a p/b "+macOSPartEnv+"=2/3\n") {
+		t.Errorf("the step did not hand go test the shard's packages as separate words and its part in %s:\n%s", macOSPartEnv, log)
 	}
 }
 

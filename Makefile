@@ -672,6 +672,19 @@ endif
 # t.Parallel, so each process keeps to about one core.
 preflight: export ABCD_TEST_SHARDS := 3
 
+# The macOS suite runs internal/core/implement/loop as parts, one on each of its
+# last shards, through ABCD_TEST_PART=i/k (cmd/ci-shard), which narrows every
+# package that opts in to internal/testshard to that round-robin part of its
+# tests. A shell left holding one would make a preflight test a part of each and
+# still pass and mint its receipt, so the two targets that stand for a whole run
+# export it empty, which testshard reads as the whole package; a bad value would
+# also refuse each of those packages, -run or not. It is cleared this way, not
+# with a target-specific `unexport`, which GNU make 3.81, the make macOS ships,
+# reads as a prerequisite named unexport. A variable exported for preflight
+# reaches its stages through the environment of the make the load gate starts.
+# TestPreflightAndPrecheckTestEveryPartOfAPackage holds it.
+preflight precheck: export ABCD_TEST_PART :=
+
 # Every Go step preflight makes — its own recipe lines and every go run and go
 # test its prerequisites make — runs on the toolchain go.mod declares, the one
 # CI's setup-go installs, never the go on PATH (iss-2609261850045839). A test

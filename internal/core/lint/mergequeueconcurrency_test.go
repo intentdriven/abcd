@@ -199,18 +199,20 @@ var mergeGroupContext = map[string]any{
 }
 
 // concurrency is one parsed `concurrency:` block — workflow-level or job-level.
-// group and cancel hold the RAW value text, evaluated later; "" means the key
-// is absent from the block.
+// group, cancel and queue hold the RAW value text, evaluated later; "" means the
+// key is absent from the block.
 type concurrency struct {
 	line   int // 1-based, for the failure message
 	group  string
 	cancel string
+	queue  string
 }
 
 var (
 	concurrencyKeyRe = regexp.MustCompile(`^(\s*)concurrency:\s*(.*)$`)
 	groupKeyRe       = regexp.MustCompile(`^\s*group:\s*(.*)$`)
 	cancelKeyRe      = regexp.MustCompile(`^\s*cancel-in-progress:\s*(.*)$`)
+	queueKeyRe       = regexp.MustCompile(`^\s*queue:\s*(.*)$`)
 )
 
 // concurrencyBlocks returns every concurrency block in a workflow, at any
@@ -258,6 +260,10 @@ func concurrencyBlocks(workflow string) ([]concurrency, error) {
 					return nil, fmt.Errorf("line %d: cancel-in-progress: %w", j+1, err)
 				}
 				block.cancel = v
+				continue
+			}
+			if q := queueKeyRe.FindStringSubmatch(line); q != nil {
+				block.queue = stripComment(q[1])
 			}
 		}
 		out = append(out, block)
