@@ -140,12 +140,15 @@ func ListPublic(repoRoot string) (PublicReport, error) {
 	return rep, nil
 }
 
-// readFamily locates the banned_tokens array in the config's bytes and reads
-// every entry in it, refusing the file when an entry does not read as a banned
-// token. The listing and both writers read the family through it, so a writer
-// refuses, before any edit and in the listing's own words, every file the
-// listing refuses, and never reports a fault the file already had as a fault
-// of its edit.
+// readFamily locates the banned_tokens array in the config's bytes, reads every
+// entry in it, and judges the whole file as docs-lint's own parse judges it,
+// refusing the file when an entry does not read as a banned token or when
+// docs-lint would refuse to load it, with docs-lint's words carried in the
+// refusal. The listing, both writers and ahoy's classification read the family
+// through it, so a writer refuses, before any edit and in the listing's own
+// words, every file the listing refuses, the listing refuses every file
+// docs-lint refuses, and a writer never reports a fault the file already had
+// as a fault of its edit.
 func readFamily(data []byte) (arraySpan, []lint.BannedToken, error) {
 	span, err := locateBannedTokens(data)
 	if err != nil {
@@ -158,6 +161,9 @@ func readFamily(data []byte) (arraySpan, []lint.BannedToken, error) {
 			return arraySpan{}, nil, fmt.Errorf("%w: %s has an unreadable banned_tokens entry", ErrMalformedStore, PublicConfigRelPath)
 		}
 		toks = append(toks, tok)
+	}
+	if _, err := lint.ParseConfig(data); err != nil {
+		return arraySpan{}, nil, fmt.Errorf("%w: %s does not load as a docs-lint config: %v", ErrMalformedStore, PublicConfigRelPath, err)
 	}
 	return span, toks, nil
 }
@@ -370,10 +376,11 @@ func withPublicLock(repoRoot string, fn func() error) error {
 
 // writePublic validates the edited bytes and commits them atomically. Validation
 // before the write is the point: the config gates CI, so an edit that would leave
-// it unloadable must fail with the file untouched.
+// it unloadable must fail with the file untouched. It is judged by docs-lint's own
+// parse, the one readFamily judged the file by before the edit, so a refusal here
+// is the edit's fault alone.
 func writePublic(repoRoot string, data []byte) error {
-	var probe lint.Config
-	if err := json.Unmarshal(data, &probe); err != nil {
+	if _, err := lint.ParseConfig(data); err != nil {
 		return fmt.Errorf("%w: the edit would leave %s unparseable", ErrMalformedStore, PublicConfigRelPath)
 	}
 	return fsutil.WriteFileAtomicPreserveMode(publicPath(repoRoot), data)
@@ -440,9 +447,10 @@ type arraySpan struct {
 //
 // Both walks stop early, the locator once the array closes and the count at the
 // first token it cannot read, so neither judges the document whole. That is
-// judged first, by wholeDocument: a config docs-lint refuses to load is refused
-// here too, before any walk, rather than listed, classified as present, or
-// edited and refused later as a fault of the edit.
+// judged first, by wholeDocument: data that is not exactly one JSON value is
+// refused here, before any walk, rather than listed, classified as present, or
+// edited and refused later as a fault of the edit. readFamily judges the rest of
+// what docs-lint's own parse judges once the array is found.
 func locateBannedTokens(data []byte) (arraySpan, error) {
 	malformed := func(detail string) (arraySpan, error) {
 		return arraySpan{}, fmt.Errorf("%w: %s %s", ErrMalformedStore, PublicConfigRelPath, detail)

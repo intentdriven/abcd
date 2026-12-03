@@ -590,20 +590,24 @@ func classifyConfigBody(t *testing.T, body string) PublicFamilyState {
 
 // TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray: a config can be
 // unusable while it carries its banned_tokens array, with entries in it: content
-// follows the document, the document is cut short, or the array is declared
-// twice. The gap for every such file names the fault where `abcd banlist list
-// --public` reads it out, and neither its detail nor its remedy says the array
-// is missing or tells the person to add one, which for the repeated key would
-// produce the very fault refused.
+// follows the document, the document is cut short, the array is declared twice,
+// or a field beside the family is one docs-lint's own parse refuses. The gap for
+// every such file says it does not load as a docs-lint config with one such
+// array, names the fault where `abcd banlist list --public` reads it out, and
+// neither its detail nor its remedy says the array is missing or tells the
+// person to add one, which for the repeated key would produce the very fault
+// refused.
 func TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray(t *testing.T) {
 	const entry = `{"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"}`
 	doc := "{\n  \"banned_tokens\": [\n    " + entry + "\n  ]\n}"
 	bodies := map[string]string{
-		"followed by a stray closer": doc + "}",
-		"followed by text":           doc + " and some text\n",
-		"cut short":                  strings.TrimSuffix(doc, "}"),
-		"declaring the array twice":  "{\n  \"banned_tokens\": [" + entry + "],\n  \"banned_tokens\": [" + entry + "]\n}\n",
+		"followed by a stray closer":     doc + "}",
+		"followed by text":               doc + " and some text\n",
+		"cut short":                      strings.TrimSuffix(doc, "}"),
+		"declaring the array twice":      "{\n  \"banned_tokens\": [" + entry + "],\n  \"banned_tokens\": [" + entry + "]\n}\n",
+		"with a field docs-lint refuses": "{\n  \"roots\": \"docs\",\n  \"banned_tokens\": [" + entry + "]\n}\n",
 	}
+	detail := banlist.PublicConfigRelPath + " does not load as a docs-lint config with one top-level banned_tokens array of readable entries"
 	saysMissing := regexp.MustCompile(`(?i)\bno\b[^.]*banned_tokens"? array`)
 	saysAdd := regexp.MustCompile(`(?i)\badd\b[^.]*\barray\b`)
 	for name, body := range bodies {
@@ -632,6 +636,9 @@ func TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray(t *testing.T) {
 		}
 		if !strings.Contains(gap.FixHint, "`abcd banlist list --public`") {
 			t.Errorf("a config %s: the fix hint does not send the person to `abcd banlist list --public` for the fault: %q", name, gap.FixHint)
+		}
+		if !strings.Contains(gap.Detail, detail) {
+			t.Errorf("a config %s: the gap's detail %q does not say %q", name, gap.Detail, detail)
 		}
 	}
 }

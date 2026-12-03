@@ -275,10 +275,11 @@ const (
 	PublicFamilyPresent PublicFamilyState = "present"
 	// PublicFamilyAbsent is no docs-lint config at all — scaffolding writes one.
 	PublicFamilyAbsent PublicFamilyState = "absent"
-	// PublicFamilyUnusable is a config the banlist does not read as one JSON
-	// document with one top-level banned_tokens array of readable entries: the
+	// PublicFamilyUnusable is a config the banlist does not load as a docs-lint
+	// config with one top-level banned_tokens array of readable entries: the
 	// array missing or declared twice, content after the document, a document
-	// that is not valid JSON, an entry that does not read. A config that has its
+	// that is not valid JSON, an entry that does not read, a field docs-lint's own
+	// parse refuses, a file larger than the banlist reads. A config that has its
 	// array is among them, so the remedy is never to add one.
 	// abcd must not rewrite it: the config gates CI and a contributor owns it.
 	PublicFamilyUnusable PublicFamilyState = "unusable"
@@ -739,10 +740,10 @@ func publicFamilyGaps(h BanlistHealth) []Gap {
 		return []Gap{{
 			ID: "banlist.public_family_unusable", Category: ConfigChange, Scope: "repo",
 			Title: "public banned-names family is not readable",
-			Detail: banlist.PublicConfigRelPath + " does not read as one JSON document with one top-level banned_tokens array " +
+			Detail: banlist.PublicConfigRelPath + " does not load as a docs-lint config with one top-level banned_tokens array " +
 				"of readable entries, so `abcd banlist add --public` cannot write to it.",
 			FixHint: "run `abcd banlist list --public`, which names the fault, and correct " + banlist.PublicConfigRelPath +
-				" so it reads as one JSON document with one top-level \"banned_tokens\" array of readable entries.",
+				" so it loads as a docs-lint config with one top-level \"banned_tokens\" array of readable entries.",
 			Required:   false,
 			Resolvable: false,
 		}}

@@ -732,6 +732,59 @@ func TestPublicWritersRefuseAnUnreadableEntryAsTheListingDoes(t *testing.T) {
 	}
 }
 
+// TestPublicRefusesAConfigDocsLintRefuses: the banlist judges the docs-lint
+// config as docs-lint's own parse judges it, so a file docs-lint refuses for a
+// fault outside the family, a field of the wrong type, is refused by the
+// listing and both writers in one set of words that carry docs-lint's own,
+// before any edit, never as a fault of the edit, and with the file left byte
+// for byte as it was. A config docs-lint loads, with fields beside the family,
+// still lists and takes an edit that docs-lint then loads.
+func TestPublicRefusesAConfigDocsLintRefuses(t *testing.T) {
+	body := strings.Replace(oneEntryConfig, `"roots": ["docs"]`, `"roots": "docs"`, 1) + "\n"
+	root := writeConfig(t, body)
+	_, lintErr := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath)))
+	if lintErr == nil {
+		t.Fatal("precondition: docs-lint loads a config whose roots is a string")
+	}
+	calls := map[string]func() error{
+		"ListPublic": func() error { _, err := ListPublic(root); return err },
+		"AddPublic": func() error {
+			_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+			return err
+		},
+		"RemovePublic": func() error { _, err := RemovePublic(root, "first"); return err },
+	}
+	said := map[string]string{}
+	for name, call := range calls {
+		err := call()
+		if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath) ||
+			!strings.Contains(err.Error(), lintErr.Error()) || strings.Contains(err.Error(), "the edit") {
+			t.Errorf("%s err = %v, want ErrMalformedStore naming %s and carrying docs-lint's %q, not blaming the edit",
+				name, err, PublicConfigRelPath, lintErr)
+		}
+		if err != nil {
+			said[name] = err.Error()
+		}
+		if got := readConfig(t, root); string(got) != body {
+			t.Errorf("a refused %s wrote to the config", name)
+		}
+	}
+	if said["AddPublic"] != said["ListPublic"] || said["RemovePublic"] != said["ListPublic"] {
+		t.Errorf("the listing and the writers refuse the file in different words: %q", said)
+	}
+
+	good, _ := realConfig(t)
+	if _, err := ListPublic(good); err != nil {
+		t.Fatalf("this repository's own config: ListPublic: %v", err)
+	}
+	if _, err := AddPublic(AddPublicRequest{RepoRoot: good, Key: "widgetworks", Pattern: `(?i)\bwidgetworks\b`}); err != nil {
+		t.Fatalf("this repository's own config: AddPublic: %v", err)
+	}
+	if _, err := lint.LoadConfig(filepath.Join(good, filepath.FromSlash(PublicConfigRelPath))); err != nil {
+		t.Fatalf("the edited config does not load in docs-lint: %v", err)
+	}
+}
+
 // TestPublicLocatesTheKeyNotAStringValue pins that the locator reads object KEYS.
 // A depth-1 string VALUE that happens to spell banned_tokens is ordinary config
 // data, and mistaking it for the key aims the whole editor at the wrong offset.

@@ -210,16 +210,16 @@ func TestBanlistLineDistinguishesPublicFamilyFaults(t *testing.T) {
 // TestBanlistLineSaysWhatAnUnusableConfigIsNot: a docs-lint config is unusable
 // in more ways than a missing banned_tokens array (the array declared twice,
 // content after the document, a document that is not valid JSON, an entry that
-// does not read), and most of those files carry their array. The board says
-// what ahoy's unusable gap says, that the file does not read as one JSON
-// document with one top-level banned_tokens array of readable entries, never
-// that the array is missing.
+// does not read, a field docs-lint's own parse refuses), and most of those
+// files carry their array. The board says what ahoy's unusable gap says, that
+// the file does not load as a docs-lint config with one top-level
+// banned_tokens array of readable entries, never that the array is missing.
 func TestBanlistLineSaysWhatAnUnusableConfigIsNot(t *testing.T) {
 	line := strings.Join(banlistHealthLines(ahoy.BanlistHealth{PublicFamily: ahoy.PublicFamilyUnusable}), " ")
 	if regexp.MustCompile(`(?i)\bno\b[^.;)]*banned_tokens"? array`).MatchString(line) {
 		t.Errorf("the line says the banned_tokens array is missing, which an unusable config need not be: %q", line)
 	}
-	want := banlist.PublicConfigRelPath + " does not read as one JSON document with one top-level banned_tokens array of readable entries"
+	want := banlist.PublicConfigRelPath + " does not load as a docs-lint config with one top-level banned_tokens array of readable entries"
 	if !strings.Contains(line, want) {
 		t.Errorf("the line %q does not say what the unusable gap says: %q", line, want)
 	}

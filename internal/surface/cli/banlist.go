@@ -481,7 +481,7 @@ func publicFamilyPhrase(state ahoy.PublicFamilyState) string {
 		return "public family present"
 	case ahoy.PublicFamilyUnusable:
 		return "public family unusable (" + banlist.PublicConfigRelPath +
-			" does not read as one JSON document with one top-level banned_tokens array of readable entries)"
+			" does not load as a docs-lint config with one top-level banned_tokens array of readable entries)"
 	case ahoy.PublicFamilyUnreadable:
 		return "public family unreadable (" + banlist.PublicConfigRelPath + " cannot be opened)"
 	case ahoy.PublicFamilyIgnored:

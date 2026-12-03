@@ -624,6 +624,14 @@ func loadConfigAt(root, commit, rel string) (Config, error) {
 	return parseConfig(data)
 }
 
+// ParseConfig decodes and validates a lint config's bytes exactly as
+// LoadConfig does once it has read them, for a reader that already holds the
+// bytes: the banlist reads the same file and refuses every config this parse
+// refuses, so it calls the parse rather than copying its rules.
+func ParseConfig(data []byte) (Config, error) {
+	return parseConfig(data)
+}
+
 // parseConfig decodes and validates a lint config's bytes. It is the shared
 // body of LoadConfig and LoadConfigInRoot, so the two read paths cannot drift
 // in what they accept.
