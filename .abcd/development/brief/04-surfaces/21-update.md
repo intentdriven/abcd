@@ -290,6 +290,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--answer` | string |
+| `--change` | string |
 | `--full` | bool |
 | `--seen` | bool |
 

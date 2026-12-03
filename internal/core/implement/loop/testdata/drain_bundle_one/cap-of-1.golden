@@ -103,7 +103,7 @@ drive iss-2609300000000103's lane, run <RUN>: run `abcd implement step` to take 
     "fix_rounds": {
       "layer": "bundled",
       "origin": "bundled",
-      "value": 3
+      "value": 5
     },
     "pause_minutes": {
       "layer": "bundled",
@@ -151,7 +151,7 @@ drive iss-2609300000000103's lane, run <RUN>: run `abcd implement step` to take 
     "fix_rounds": {
       "layer": "bundled",
       "origin": "bundled",
-      "value": 3
+      "value": 5
     },
     "pause_minutes": {
       "layer": "bundled",
@@ -179,7 +179,7 @@ drive iss-2609300000000103's lane, run <RUN>: run `abcd implement step` to take 
     },
     {
       "at": "<TIME>",
-      "note": "pace 120/0 minutes, 2 sub-agents (bundled); 3 fix rounds before a lane is handed back (bundled); the first window opens now",
+      "note": "pace 120/0 minutes, 2 sub-agents (bundled); 5 fix rounds, then a lane is handed back only on a security or major finding and otherwise files what is left as issues and lands (bundled); the first window opens now",
       "stage": "pace"
     },
     {

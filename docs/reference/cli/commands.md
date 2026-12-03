@@ -615,21 +615,23 @@ intent is not counted as a peer's. A session that has not joined is refused. Wit
 the run holds no claim, and the result says so.
 
 A new run is paced: a working window, a pause after it, a ceiling on the run's lanes and
-validators alive at once, and the fix rounds a lane may take before it is handed back. The
+validators alive at once, and the fix rounds a lane may take before its cap is judged. The
 four numbers are read once, when the run starts: --pace <work-minutes>/<pause-minutes>,
 --sub-agents <n> and --fix-rounds <n> for this run, else pace.work_minutes, pace.pause_minutes,
 pace.sub_agents and pace.fix_rounds in the repository's .abcd/config.json, else in
-~/.abcd.noindex/config.json, else the bundled 120/0 (no pause) with 2 sub-agents and 3 fix rounds. The result and the run
+~/.abcd.noindex/config.json, else the bundled 120/0 (no pause) with 2 sub-agents and 5 fix rounds. The result and the run
 record name each number's layer. A malformed pace or ceiling, typed or configured, is
 refused naming the value and the accepted form, and writes nothing. Starting again keeps
 the run's pace; a flag naming another is refused. The window, the pause and the ceiling
 bind through `abcd implement step`, which hands out work only while a slot under the
 ceiling is free. A lane whose validators still do not pass after its fix rounds is
-handed back: it stops as unachievable with the last round's findings, the run starts nothing
-further for it, and `abcd implement step` refuses naming the hand-back.
+handed back while a security finding, or a major or critical one, stands: it stops as
+unachievable with the last round's findings, the run starts nothing further for it, and
+`abcd implement step` refuses naming the hand-back. Otherwise every finding left is minor
+or nitpick, and the lane lands with each filed as an open issue in its records commit.
 
 A new run reads its review set once, too: review.reviewers (one or two model classes per
-code-review role, for both roles or per role; bundled: research and default), review.judge
+code-review role, for both roles or per role; bundled: research alone), review.judge
 (a class; bundled: top, which waits until a judge agent clears itd-81's calibration gate,
 fixed at the run's start, and a judge a file names is refused until then) and, from
 ~/.abcd.noindex/config.json alone, review.max_reviewers (1 or 2, bundled 2) and the class map
@@ -713,7 +715,7 @@ Exit 2 on a refusal, exit 3 when a peer holds the intent or the run state is loc
 
 ```
       --auto-plan[=true|false]   plan a draft intent with no person present, after two plan reviews, on adr-2610310235000654's substitute for the sign-off
-      --fix-rounds string        the fix rounds a lane of this run may take before it is handed back, a whole number from 0 (bundled: 3); wins over every configured layer
+      --fix-rounds string        the fix rounds a lane of this run may take before its cap is judged, a whole number from 0 (bundled: 5); wins over every configured layer
       --pace string              this run's working window and pause, <work-minutes>/<pause-minutes> (e.g. 90/240); wins over every configured layer
       --release[=true|false]     push the tombstone over this copy's reservation on the key, changing nothing in the run's state
       --session string           the host session's id in the shared run state; a new run claims the intent for it
@@ -791,7 +793,7 @@ state or the series is locked.
 **Flags:**
 
 ```
-      --fix-rounds string          the fix rounds a lane of the new run may take before it is handed back; wins over every configured layer
+      --fix-rounds string          the fix rounds a lane of the new run may take before its cap is judged; wins over every configured layer
       --max int                    how many picks to make, one at a time under the pace rule; above 1 begins a series (default one pick)
       --pace string                the new run's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer
       --session string             the host session's id in the shared run state; the new run claims the picked intent for it
@@ -1868,9 +1870,17 @@ newest twenty are kept); a --max below zero is refused before the question. A dr
 that finds nothing eligible does not end a drive with an end time: it says "nothing
 is eligible; looking again at <time>", waits fifteen minutes and begins a drain that
 reads origin afresh, reading waiting rather than stalled however long the ledger stays
-empty; a drive with no end time, and a
-drain a session steps, still stop as empty. It ends at its own cap, on a stop,
-or at its end time. With no --until that is seven
+empty; where the next look would fall after the end time, it says "nothing is
+eligible; the drive ends at <time>, before it would look again" instead and waits
+only until the end time, where the drive ends. A drive with no end time, and a
+drain a session steps, still stop as empty. It ends at its own cap, on a stop, at its
+end time, on a move refused in a way it cannot go past, when a check made before a
+stage does not hold, or when the only lanes left in progress are ones it passed over,
+since it may not save them; where one of those is a lane it set aside, having waited
+on it as long as pace.stuck_minutes, it waits instead and tries that lane again once
+an hour. One with no end time also ends on a wait that runs, or
+would run, past eight hours, and when a run gives up on a lost connection or the
+drain gives up waiting on origin. With no --until the end time is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
 day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and
@@ -2088,7 +2098,8 @@ which it changes and begins nothing) and every move that takes up the eligible i
 passes it over before anything is pushed or asked, named in passed with check "skipped" and the reason. --skip may be
 given more than once, all with the one --reason; --unskip takes an entry off. The
 list clears when the drain ends, except that a drive carries it into each next drain
-it begins, and it clears when the drive ends.
+it begins and clears it as the drive ends over an ended drain; a drive that ends with
+a drain still in progress leaves the list on that drain until that drain ends.
 
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
 session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,
@@ -2109,9 +2120,9 @@ passes that issue over as held.
 **Flags:**
 
 ```
-      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
+      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
-      --fix-rounds string             the fix rounds a lane may take before it is handed back; wins over every configured layer
+      --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)
       --judgement string              the host's answer to the judgement the drain awaits, at the path its request names
       --max int                       cap the lanes this drain opens, or with --drive the lanes the drive opens across the drains it works; the default is all
@@ -4360,7 +4371,10 @@ round's routes with the failing gate output; a role on a runner, a review the re
 route takes, one pointed at a provider, a host-decides row and the implementer name no
 tier and do not move. A round
 that does not pass once the lane
-has taken the run's fix rounds (--fix-rounds, bundled 3) hands the lane back instead: it
+has taken the run's fix rounds (--fix-rounds, bundled 5) goes to its landing when every
+finding it leaves is minor or nitpick (a security reviewer's failing verdict, an
+intent-auditor's, and an untagged finding count as more), and the records commit files
+each finding as an open issue; otherwise it hands the lane back instead: it
 stops as unachievable, the result and the run record name the last round's findings, and
 the run starts nothing further for it. Its sibling lanes finish: no new lane opens, no
 lane closes the spec, and a sibling whose round passes is held before its push, or before
@@ -8118,12 +8132,13 @@ Say what changed since the update, and offer the setup that waits: Writes only a
 
 **Usage:** `abcd update news [flags]`
 
-After an abcd update, print what the agent relays at the start of its first reply: one line per release this computer has not been shown, saying how many changes it made and which need the person to act, and, where the update brings this repository setup it never answered, the offer to run setup again. It prints nothing when there is nothing to say. --full prints every change of the releases since the last update, those that need action first, each with the record it cites, and what waits here. Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer for this repository and release, once, and --seen records that the news was read where no offer was made, both in abcd's home folder. On yes, run abcd ahoy install --only-waiting. The text comes only from the binary's own digest and checked release numbers, and nothing is fetched.
+After an abcd update, print what the agent relays at the start of its first reply: one line per release this computer has not been shown, saying how many changes it made and which need the person to act, and, where the update brings this repository setup it never answered, the offer to run setup again. It prints nothing when there is nothing to say. --full prints the releases since the last update for a person: per release, what needs them, then the headline changes, then the rest as new or fixed, one line per change with the record it cites, in colour at a terminal and plain elsewhere, then what waits here; --change <record-id> prints the whole text of the change citing that record. Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer for this repository and release, once, and --seen records that the news was read where no offer was made, both in abcd's home folder. On yes, run abcd ahoy install --only-waiting. The text comes only from the binary's own digest and checked release numbers, and nothing is fetched.
 
 **Flags:**
 
 ```
       --answer string       record the person's reply to the offer, yes | not-now, once for this repository and release; run it only with their reply
+      --change string       print the whole text of the change citing this record id (itd-N or iss-N) in the releases since the last update; writes nothing
       --full[=true|false]   print the full summary of the releases since the last update and what waits here; writes nothing
       --seen[=true|false]   record that the person read the news where no offer was made; run it only after they were shown it
 ```

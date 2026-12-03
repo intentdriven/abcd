@@ -55,20 +55,37 @@ func newPrePushCaseIn(t *testing.T, format string) *prePushCase {
 	root := prePushSourceRoot(t)
 	if format != "" {
 		base := t.TempDir()
-		c := &prePushCase{t: t, dir: filepath.Join(base, "work"), origin: filepath.Join(base, "origin.git"), env: gittest.Env(t)}
+		c := &prePushCase{t: t, dir: filepath.Join(base, "work"), origin: filepath.Join(base, "origin.git"), env: withoutPreflightClock(gittest.Env(t))}
 		c.seed(root, format)
 		return c
 	}
 	return prePushCaseFromTemplate(t, "pre-push", gittest.Env(t), func(c *prePushCase) { c.seed(root, "") })
 }
 
+// preflightClockEnv names make preflight's clock (internal/testreuse.ClockEnv),
+// which the receipt script's mint reads for the run's time lines.
+const preflightClockEnv = "ABCD_PREFLIGHT_CLOCK"
+
+// withoutPreflightClock is env less a clock it inherited. make preflight exports
+// its clock to every step, and the records-only rule runs this package's named
+// tests straight under it, so a case's mint would read that run's clock and
+// write its times into the fixture's receipt (iss-2612030911418988). A test that
+// wants a clock names its own (mintTimed).
+func withoutPreflightClock(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		return strings.HasPrefix(kv, preflightClockEnv+"=")
+	})
+}
+
 // prePushCaseFromTemplate is a case under a new temporary directory, laid out
 // by seed: with git the first time key is asked for, and from then on copied
 // from that one (fixture_template_test.go), its clone's origin set to its own
 // origin and a fetch made again so git's note of it names that origin too.
-// With a stand-in git on PATH, or none, seed lays every case out itself.
+// With a stand-in git on PATH, or none, seed lays every case out itself. The
+// case's environment is env without an inherited clock (withoutPreflightClock).
 func prePushCaseFromTemplate(t *testing.T, key string, env []string, seed func(c *prePushCase)) *prePushCase {
 	t.Helper()
+	env = withoutPreflightClock(env)
 	at := func(base string) *prePushCase {
 		return &prePushCase{t: t, dir: filepath.Join(base, "work"), origin: filepath.Join(base, "origin.git"), env: env}
 	}
@@ -846,7 +863,7 @@ func (c *prePushCase) mintTimed(notes string, reports bool, scope ...string) str
 		c.t.Fatal(err)
 	}
 	saved := c.env
-	c.env = append(slices.Clone(c.env), "ABCD_PREFLIGHT_CLOCK="+clock)
+	c.env = append(slices.Clone(c.env), preflightClockEnv+"="+clock)
 	defer func() { c.env = saved }()
 	out, err := c.receipt(c.dir, append([]string{"mint", strings.TrimSpace(began)}, scope...)...)
 	if err != nil {

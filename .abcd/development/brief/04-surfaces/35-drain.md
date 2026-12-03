@@ -397,8 +397,10 @@ pace and bundle cap again, holds the drive's one lane in work, takes the start's
 flags (`DrainOptions.paceNewOnly`: a typed start's first move also gives them to a
 drain in progress it finds, as a bare move does; after that move, and on a
 re-execution, they go only to the drains the drive begins), keeps the pending hand-backs and
-takes the ended drain's skip list as its state left it (`carrySkips`), the list
-clearing when the drive ends. An ended drain that opened a lane, asked or took a
+takes the ended drain's skip list as its state left it (`carrySkips`). The drive clears
+the list as it ends only where its drain has ended; a drive that ends with a drain still in
+progress leaves the list on that drain, to clear as that drain ends (`clearKeptSkips`
+passes over a live drain). An ended drain that opened a lane, asked or took a
 judgement, or handed an issue back is copied to `.abcd/.work.local/run/drains/` as
 the new one is first written (one that did none of these is not), named by the move's
 clock, the newest twenty kept, and no copy is added to a folder holding more than
@@ -411,8 +413,12 @@ so neither begins again. A bounded drive waits on an empty ledger (spc-261125181
 step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes`
 (`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
 the next move begins a drain that reads origin afresh and takes the ended drain's skip list
-(`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). The wait's state reads
-`waiting` on "an empty queue" with its `Until` at the next look, one of the four named
+(`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). Where the next look would
+fall after the end time, the wait is said as "nothing is eligible; the drive ends at
+<time>, before it would look again", is cut at the end time, and the drive ends there
+with `TerminalUntil`. The wait's state reads
+`waiting` on "an empty queue" with its `Until` at the next look, or at the end time in
+that last wait, one of the four named
 ends `driveWait` lists, so the empty ledger alone never makes it read `stalled`; a streak
 of lanes handed back still does (`handBackStreak.over`). A drain that found nothing takes no
 number and no copy under `run/drains/`; the "began drain" line after one that worked is
@@ -424,8 +430,8 @@ that drain under the drain's lock (`drainKeptRel`). A drain so named, while the 
 held (`driveAlive`), left its skip list, empty or not, to that drive, whatever word the
 drive's state shows: a move that only adds or removes a skip over it
 changes the list and begins no drain (`keptSkipMove`), a drain begun over it takes the list
-and keeps it if it ends in the same move, and the drive clears it as it ends
-(`clearKeptSkips`). A list a drive left by dying is no one's, and a move over it begins a
+and keeps it if it ends in the same move, and the drive clears it as it ends where the
+drain holding it has ended (`clearKeptSkips`). A list a drive left by dying is no one's, and a move over it begins a
 drain without it. The drive's end and its state's lane counts sum every drain it worked
 (`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
 (`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
@@ -1486,7 +1492,7 @@ The drain then routes each hand-back:
 | `user-visible` | the issue is promoted to an intent draft by the capture verb's promotion | the draft, and the issue's `related_intents` naming it; nothing else |
 | `trust-rule` | flagged as needing a decision record, the lane's reason as the question | `decision_needed:` on the open issue, holding the question; nothing else; no record is minted |
 | `design-finding`, `second-package` | flagged with the home the lane names | nothing |
-| a lane stopped after its fix rounds | flagged, the issue staying open with the last findings | nothing |
+| a lane stopped after its fix rounds (a security, major or critical finding left; one leaving only minor or nitpick findings lands and files each as an open issue, by the ruling of 2 December 2026) | flagged, the issue staying open with the last findings | nothing |
 | a lane handed back as stuck (`stuck`) | flagged, the issue staying open, naming the discard of its run | nothing |
 | a lane whose pull request closed unmerged (`closed`) | flagged, the issue staying open, naming the discard of its run | nothing |
 
@@ -1547,11 +1553,13 @@ naming it among the passed issues with the check `skipped`, the entry and its
 reason. Several targets may be held back at once, all with the one reason; a
 target already on the list takes the new reason; an entry can be taken off
 again. The list is the drain's, not the ledger's: nothing is written onto the
-issue, and the list clears when the drain ends, so a hold for now never
-outlives the drain it was given to. A drain left with only held-back issues has
+issue, and the list clears when the drain ends, so a hold for now outlives the
+drain it was given to only where a drive carries it on. A drain left with only held-back issues has
 nothing eligible to take and ends, clearing the list, unless a drive goes on past
 it, at the drain's own cap or, under an end time, on the empty ledger, when the next
-drain the drive begins takes the list (`drainGoesOn`). A target that is neither
+drain the drive begins takes the list (`drainGoesOn`). The drive clears a list it
+carries as it ends where its drain has ended; a drain still in progress at the
+drive's end keeps the list until it ends (`clearKeptSkips`). A target that is neither
 an issue id nor a clean repository-relative path, a hold without a reason or a
 reason without a hold, and a list past sixty-four entries are refused with
 nothing written.

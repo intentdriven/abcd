@@ -396,7 +396,7 @@ func TestADevBuildHoldsNothing(t *testing.T) {
 
 // TestFullShowsEveryChangeActionFirstAndAgain: the full summary lists each
 // release in the range, its breaking entries first, every entry with the
-// record ids it cites, then what waits here; it is the same after the news
+// record ids it cites, then the way to read one whole and what waits here; it is the same after the news
 // was seen and the offer answered, and an explicit start is honoured.
 func TestFullShowsEveryChangeActionFirstAndAgain(t *testing.T) {
 	w := newWorld(t)
@@ -406,12 +406,15 @@ func TestFullShowsEveryChangeActionFirstAndAgain(t *testing.T) {
 	}
 	want := []string{
 		"abcd v0.16.0 (after v0.15.0): 9 changes",
-		"  - needs you to act: The bare verb no longer mints a record. (itd-2610161616086564)",
+		"  Needs you (1)",
+		"    ! The bare verb no longer mints a record. (itd-2610161616086564)",
+		"  New (8)",
 	}
 	for i := 1; i <= 8; i++ {
-		want = append(want, fmt.Sprintf("  - Added change %d. (iss-%d)", i, 100+i))
+		want = append(want, fmt.Sprintf("    - Added change %d. (iss-%d)", i, 100+i))
 	}
 	want = append(want,
+		"The whole text of one change: "+ChangeCommand,
 		"Waiting in this repository:",
 		"  - setup question: the README question is not answered",
 		"  - setup question: no drain eligibility record in this repository",

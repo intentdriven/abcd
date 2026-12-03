@@ -620,7 +620,7 @@ ceiling, and writes a fix brief only once every validator of the round has
 returned; it records each verdict from the validator's own return; the fidelity audit passes only
 when every criterion is met, so an undecided (`INCONCLUSIVE`) criterion sends
 the lane to a fresh implementer as a not-met one does. Each reviewer role runs
-the reviewers the run's review set names for it (`commands/build.md`, two by
+the reviewers the run's review set names for it (`commands/build.md`, one by
 default), handed out in consecutive steps on the round's one head, each taking
 a slot: the role's reviewer 0 at `validate/round-<n>/<role>/` and reviewer 1 at
 `validate/round-<n>/<role>.1/`, each with its own brief and return, the two
@@ -934,7 +934,11 @@ the host. A routing table or provider configuration `step` cannot read is
 refused at `routing`, and its non-fatal reports are said on stderr; nothing is
 written by a refusal. A round's `routes` is state schema
 version 16's. A lane that has taken
-the run's fix rounds (`build --fix-rounds`, bundled 3) and still does not pass
+the run's fix rounds (`build --fix-rounds`, bundled 5) and still does not pass
+lands when every finding the round leaves is minor or nitpick: the step goes to
+`land`, and the records commit files each finding as an open issue (a failing
+security reviewer or intent-auditor, a finding tagged `[major]` or
+`[critical]`, and an untagged one count as more). Otherwise it
 is handed back: the result's `hand_back` names the verdict `unachievable` and
 the last findings, and the loop starts nothing further for it. Its sibling
 lanes finish under the same ceiling, window and fix rounds; no new lane opens,

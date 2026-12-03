@@ -24,8 +24,11 @@ package loop
 // again, fresh, so no verdict stands over a head it did not read and a rejection
 // is judged by the validator it answers. How many fix rounds a lane may take is
 // the run's cap, set beside its pace (ruling DR1, 2026-09-29; itd-50's
-// criterion 2): a round that does not pass once the lane has taken that many
-// hands the lane back to the person instead (handback.go).
+// criterion 2), five when nothing sets it (the ruling of 2 December 2026): a
+// round that does not pass once the lane has taken that many hands the lane
+// back to the person (handback.go) while a security, major or critical finding
+// stands, and otherwise sends it to its landing, which files each finding left
+// as an open issue (capdefer.go).
 //
 // The fidelity audit passes only when it judges every criterion met: a
 // criterion it could not decide (INCONCLUSIVE) fails the round exactly as a
@@ -223,6 +226,13 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			failing = append(failing, v)
 		}
 	}
+	if len(failing) > 0 && lane.readsRecords(*cur) && lane.capRound() != nil {
+		// The records commit files what the cap round left: a round over it that
+		// does not pass hands the lane back with nothing pushed, so no filed record
+		// reaches the forge unread (capdefer.go).
+		return capHandBackOutcome(c.State, *cur, fmt.Sprintf("round %d read the landing's records commit at %s, which files what the fix-round cap left, and did not pass (%s), so nothing is pushed",
+			cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur))), nil
+	}
 	if len(failing) > 0 && lane.readsRecords(*cur) {
 		// No fix round: the landing goes on to its pull request and leaves it open,
 		// naming the finding (recordOwnReview), for a person to see.
@@ -230,15 +240,28 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 	}
 	if len(failing) > 0 {
 		if taken, limit := lane.fixRoundsTaken(), c.State.FixRoundCap(); taken >= limit {
-			hb := HandBack{Verdict: VerdictUnachievable, Round: cur.Round, FixRounds: limit, Verdicts: verdictsLine(*cur)}
-			for _, v := range failing {
-				hb.Findings = append(hb.Findings, v.Return)
-				if v.Audit != nil {
-					hb.NotMet = append(hb.NotMet, v.Audit.NotMet...)
-					hb.Undecided = append(hb.Undecided, v.Audit.Inconclusive...)
-				}
+			// At the cap the lane lands with what it leaves filed as open
+			// issues, unless a security, major or critical finding stands
+			// (capdefer.go).
+			if lane.capRoundBefore(*cur) {
+				// One round's findings are filed, never another's in their place.
+				return capHandBackOutcome(c.State, *cur, fmt.Sprintf("round %d, which the landing's sync opened over a merged default branch, did not pass after the round the lane went to its landing from at the cap, "+
+					"and the cap files one round's findings, not one round's in place of another's", cur.Round)), nil
 			}
-			return Outcome{HandBack: &hb}, nil
+			filing, why, err := capFilingFor(c, *lane, *cur)
+			if err != nil {
+				return Outcome{}, err
+			}
+			if filing != nil {
+				// Only the loop writes a verdict, on this route to the landing too.
+				if err := reportsCarryNoVerdict(c, *lane); err != nil {
+					return Outcome{}, err
+				}
+				return Outcome{Note: fmt.Sprintf("round %d did not pass at %s (%s) after %s, the run's cap, and every finding it leaves is minor or nitpick, "+
+					"so the lane goes to its landing, which files %s as open issues", cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur),
+					fixRoundsPhrase(limit), filedPhrase(len(filing.findings)))}, nil
+			}
+			return capHandBackOutcome(c.State, *cur, why), nil
 		}
 		// Where a role's reviewers disagree and the run's judge is active, the
 		// judge rules before the fix round, and strikes only (judge.go).
@@ -638,6 +661,7 @@ func writeValidatorBrief(c Context, lane Lane, r ValidationRound, v *ValidatorRu
 	}
 	if lane.readsRecords(r) {
 		p("\n%s", recordsRoundScope(lane.recordsBase(r), r.HeadSHA))
+		p("%s", capFilingScope(lane))
 	}
 	if s := resolutionsSection(lane, r); s != "" {
 		p("\n%s", s)
@@ -665,6 +689,9 @@ func writeValidatorBrief(c Context, lane Lane, r ValidationRound, v *ValidatorRu
 		p("## What you hand back\n\n")
 		p("%s\n\n", reviewedHeadLine(r.HeadSHA))
 		p("%s\n\n", reviewerModelLine)
+		if v.Role == RoleRuthless {
+			p("%s\n\n", findingSeverityLine)
+		}
 		p("Write your whole return, in your agent definition's shape, to:\n\n`%s`\n\n", abs(c.RepoRoot, v.Return))
 		p("%s\n", oneVerdictLine)
 		p("%s The loop reads that\n", namesTheHeadLine(reviewerVerdicts[v.Role], r.HeadSHA))
@@ -2090,6 +2117,7 @@ func reviewRequest(repoRoot, runID, laneID string, aw Await, agentPrompt func(st
 	p("- the branch: `%s`, its own changes `%s..%s` below\n\n", lane.Branch, base, r.HeadSHA)
 	if lane.readsRecords(r) {
 		p("%s", recordsRoundScope(base, r.HeadSHA))
+		p("%s", capFilingScope(lane))
 	}
 	p("%s", resolutionsSection(lane, r))
 	p("## The record: the lane's brief\n\n%s\n\n", fenced("markdown", string(brief)))
@@ -2100,6 +2128,9 @@ func reviewRequest(repoRoot, runID, laneID string, aw Await, agentPrompt func(st
 	p("## What you answer\n\n")
 	p("%s\n\n", reviewedHeadLine(r.HeadSHA))
 	p("%s\n\n", reviewerModelLine)
+	if aw.Role == RoleRuthless {
+		p("%s\n\n", findingSeverityLine)
+	}
 	p("Answer with your whole return, in your agent definition's shape.\n")
 	p("%s\n", oneVerdictLine)
 	p("%s The loop writes your answer to the review's return and\n", namesTheHeadLine(reviewerVerdicts[aw.Role], r.HeadSHA))

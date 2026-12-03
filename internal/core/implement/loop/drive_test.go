@@ -58,11 +58,22 @@ const (
 	loopFakeReceiptModel = "claude-opus-5-5"
 )
 
+// shippedReviewers is BundledReviewers as the binary ships it, kept before
+// TestMain gives the package's fixtures the pair.
+var shippedReviewers []string
+
 func TestMain(m *testing.M) {
 	if mode := os.Getenv(loopFakeEnv); mode != "" {
 		os.Exit(loopFakeHarness(mode))
 	}
 	announceBeforePush = noAnnouncement
+	// The package's fixtures run two reviewers per role, the pair abcd's own
+	// repository configures in review.reviewers: the judge, the disagreement
+	// and the two-out step tests need a pair, and the bundled default is one
+	// (iss-2612021707229946). The test of the bundled set puts the shipped
+	// list back for its own run.
+	shippedReviewers = BundledReviewers
+	BundledReviewers = []string{ClassResearch, ClassDefault}
 	// A stop on the machine running the tests stops no test: a test of the stop
 	// names its own fixture home (stop_test.go).
 	defaultStopHome = func() string { return "" }

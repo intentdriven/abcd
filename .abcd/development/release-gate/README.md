@@ -70,9 +70,10 @@ Each release cut runs its own macOS suite on the commit it is about to tag,
 whatever the nightly run said
 ([dcn-2611042202509334](../../work/decisions/dcn-2611042202509334-the-product-thinker-ruled-on-2026-11-04.md)).
 The merge queue tests on Linux, so nothing else tests that commit on macOS before
-it ships. `release.yml` runs four jobs, `macos-suite-1` to `macos-suite-4`, beside
+it ships. `release.yml` runs five jobs, `macos-suite-1` to `macos-suite-5`, beside
 `verify`. Each calls `macos-suite.yml`, the workflow `ci.yml`'s nightly suite calls,
-so a shard runs the same steps, over what `cmd/ci-shard` assigns it, under the same
+so a shard runs the same steps, over what `cmd/ci-shard` assigns it (the last
+three each a part of `internal/core/implement/loop`'s tests), under the same
 ceiling, the `timeout-minutes` of `macos-suite.yml`'s shard job (160 minutes,
 dcn-2611170900489974), except that the release path restores and saves no Go cache.
 A shard still running past an hour is a slow runner, not a stuck one, until that
@@ -87,6 +88,15 @@ point, and on a fresh cut the version stays free. **Re-run the failed jobs of th
 <run-id> --failed`): the green jobs keep their results, and the tag and publish jobs
 run once the gate passes. If a test fails again, land its fix; the push that lands
 it starts the release again.
+
+The five shards take every macOS runner the account has, so shard n of a cut and
+shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
+which queues them first in first out and cancels neither. A cut that meets a
+nightly shard running waits for it before its own starts: about 45 minutes for a
+healthy shard, and up to that shard's 160-minute ceiling for a hung one. Cancelling
+the waiting release shard and re-running it puts it at the back of the group's
+queue. To hurry a cut past a hung nightly shard, cancel the nightly run instead, and
+the waiting release shard starts.
 
 A job's `timeout-minutes` starts when a runner takes it, so the wait for a macOS
 runner has no ceiling of its own. While a run waits, a later push to `main` queues

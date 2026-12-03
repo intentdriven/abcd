@@ -5232,6 +5232,13 @@
           "hidden": false
         },
         {
+          "name": "change",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "full",
           "shorthand": "",
           "type": "bool",
