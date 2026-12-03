@@ -424,10 +424,12 @@ func hookedCommand(ctx context.Context, dir string, network bool, args []string)
 	return hookedCommandAs(ctx, dir, network, !network, args)
 }
 
-// hookedCommandAs is hookedCommand with narrow saying whether the narrowing
-// SetHookedEnv set applies: LocalGit's is narrowed, PersonLocalGit's and a
-// networked command's are not.
-func hookedCommandAs(ctx context.Context, dir string, network, narrow bool, args []string) *exec.Cmd {
+// hookedCommandNoSSH is hookedCommandAs less the ssh command a networked
+// command is given (netSSHCommand), and so less the read of core.sshCommand
+// that composes it: the command line and every other variable are the same.
+// It is for a command that reaches no remote (NetAskContext), which no ssh
+// command can change.
+func hookedCommandNoSSH(ctx context.Context, dir string, network, narrow bool, args []string) *exec.Cmd {
 	full := []string{"-c", "core.quotePath=false"}
 	if network {
 		full = append(full, "-c", "http.lowSpeedLimit="+netLowSpeedLimit, "-c", "http.lowSpeedTime="+netLowSpeedTime)
@@ -441,6 +443,16 @@ func hookedCommandAs(ctx context.Context, dir string, network, narrow bool, args
 	}
 	if network {
 		cmd.Env = netEnv(cmd.Env)
+	}
+	return cmd
+}
+
+// hookedCommandAs is hookedCommand with narrow saying whether the narrowing
+// SetHookedEnv set applies: LocalGit's is narrowed, PersonLocalGit's and a
+// networked command's are not.
+func hookedCommandAs(ctx context.Context, dir string, network, narrow bool, args []string) *exec.Cmd {
+	cmd := hookedCommandNoSSH(ctx, dir, network, narrow, args)
+	if network {
 		ssh, err := netSSHCommand(ctx, dir)
 		if err != nil {
 			cmd.Err = &NotRunError{Verb: gitVerb(args), Err: err}
@@ -472,23 +484,20 @@ func fetchRecursionOff(args []string) []string {
 
 // NetAskContext runs one git command that reads and writes nothing (a
 // `config` listing, `var`, `rev-parse --git-path`) in exactly the
-// environment Net, NetEach and NetInputContext give git: the person's own home,
-// configuration and credentials, the repository's hooks not pinned off. It
-// is for a caller that must know what that environment reads (the settings,
-// the hooks directory a push runs, the attributes files), never for a
-// command that runs a hook or reaches a remote. It is bound to ctx, git is
+// environment Net, NetEach and NetInputContext give git, less the ssh command
+// they compose (NetEnviron): the person's own home, configuration and
+// credentials, the repository's hooks not pinned off. It is for a caller that
+// must know what that environment reads (the settings, the hooks directory a
+// push runs, the attributes files), never for a command that runs a hook or
+// reaches a remote; and since such a command starts no ssh, it composes none,
+// so it costs no read of core.sshCommand of its own (iss-2612031247307145), a
+// git start for every ask a drive's comparison makes. It is bound to ctx, git is
 // killed when ctx ends, and its output past limit bytes is an error. The
 // error of a git that ran and failed wraps its *exec.ExitError, so the
 // caller can read the exit status; its stderr is bounded and scrubbed of
 // credentials.
 func NetAskContext(ctx context.Context, dir string, limit int, args ...string) (string, error) {
-	cmd := hookedCommand(ctx, dir, true, args)
-	if cmd.Err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return "", fmt.Errorf("git %s: %w", gitVerb(args), ctxErr)
-		}
-		return "", notStarted(args, cmd.Err)
-	}
+	cmd := hookedCommandNoSSH(ctx, dir, true, false, args)
 	cmd.WaitDelay = netContextWaitDelay
 	out := &capWriter{remaining: limit}
 	errOut := &capWriter{remaining: netStderrCap}

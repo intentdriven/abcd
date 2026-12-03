@@ -80,11 +80,11 @@ func TestNetsSSHNeverPrompts(t *testing.T) {
 	}
 }
 
-// TestTheSSHCommandsReadEndsWithItsContext: NetAskContext gives git the ssh
+// TestTheSSHCommandsReadEndsWithItsContext: NetContext gives git the ssh
 // command Net composes, reading core.sshCommand first; that read runs under
-// the ask's own context, so a git that hangs on it holds the ask no longer
-// than its deadline. Watched failing before: the read ran unbounded, and the
-// ask returned only once the stand-in's ten seconds were up.
+// the command's own context, so a git that hangs on it holds the command no
+// longer than its deadline. Watched failing before: the read ran unbounded,
+// and the command returned only once the stand-in's ten seconds were up.
 func TestTheSSHCommandsReadEndsWithItsContext(t *testing.T) {
 	gittest.Env(t)
 	for _, k := range []string{"GIT_SSH_COMMAND", "GIT_SSH"} {
@@ -107,9 +107,9 @@ func TestTheSSHCommandsReadEndsWithItsContext(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	_, err = gitutil.NetAskContext(ctx, r.Root(), 4096, "var", "GIT_ATTR_GLOBAL")
+	_, err = gitutil.NetContext(ctx, r.Root(), "var", "GIT_ATTR_GLOBAL")
 	if took := time.Since(began); err == nil || took > 5*time.Second {
-		t.Fatalf("the ask ends at its deadline, its read of core.sshCommand with it (%s): %v", took.Round(time.Millisecond), err)
+		t.Fatalf("the command ends at its deadline, its read of core.sshCommand with it (%s): %v", took.Round(time.Millisecond), err)
 	}
 }
 
@@ -157,7 +157,7 @@ func TestTheSSHCommandIsComposedOnlyOnGitsAnswerOfNone(t *testing.T) {
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			_, err := gitutil.NetAskContext(ctx, r.Root(), 4096, "var", "GIT_ATTR_GLOBAL")
+			_, err := gitutil.NetContext(ctx, r.Root(), "var", "GIT_ATTR_GLOBAL")
 			got, readErr := os.ReadFile(record)
 			if !tc.runs {
 				var nr *gitutil.NotRunError
@@ -178,5 +178,42 @@ func TestTheSSHCommandIsComposedOnlyOnGitsAnswerOfNone(t *testing.T) {
 				t.Fatalf("the networked git was given GIT_SSH_COMMAND %q, want %q", strings.TrimSpace(string(got)), tc.want)
 			}
 		})
+	}
+}
+
+// TestAnAskComposesNoSSHCommand: NetAskContext reaches no remote, so it
+// composes no ssh command and starts no read of core.sshCommand for one: with
+// that read failing, the ask still answers, and git is given no
+// GIT_SSH_COMMAND (iss-2612031247307145). Watched failing before: the ask was
+// not run, its error naming the read of core.sshCommand.
+func TestAnAskComposesNoSSHCommand(t *testing.T) {
+	gittest.Env(t)
+	for _, k := range []string{"GIT_SSH_COMMAND", "GIT_SSH"} {
+		t.Setenv(k, "")
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := gittest.NewRepo(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	record := filepath.Join(dir, "ran")
+	script := "#!/bin/sh\ncase \"$*\" in *core.sshCommand*) echo 'fatal: bad config line 1' >&2; exit 3 ;; esac\n" +
+		"printf '%s\\n' \"${GIT_SSH_COMMAND-unset}\" > '" + record + "'\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := gitutil.NetAskContext(ctx, r.Root(), 4096, "rev-parse", "--git-path", "hooks"); err != nil {
+		t.Fatalf("the ask answers whatever a read of core.sshCommand would: %v", err)
+	}
+	got, err := os.ReadFile(record)
+	if err != nil || strings.TrimSpace(string(got)) != "unset" {
+		t.Fatalf("the ask's git is given no GIT_SSH_COMMAND: %q %v", got, err)
 	}
 }

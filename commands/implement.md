@@ -1822,12 +1822,19 @@ run up where a drain lists it; a run no drain lists is stepped on with
 `abcd implement step --run <run-id>`, as the drive's line says. What changes
 between a comparison and git's own run of the command is not seen.
 
-One comparison is about a dozen reads of git (in each of the three
-environments, its settings listing and its two attributes files, then any
-include paths; and the hooks directory of each environment whose commands
-run hooks, and the common git directory), made side by side, so it usually
-takes about as long as one read, or two where an include path is set. It is
-bounded as a whole at one minute, each
+One comparison is four reads of git made side by side: the settings
+listing in each of the three environments, and one read of where the common
+git directory and the sparse-checkout patterns file are. What follows from a
+listing (the two attributes files git names, any include paths, whether git
+reads a worktree's own settings, and the hooks directory of each environment
+whose commands run hooks) is asked of git again only where no earlier
+comparison of the drive, or its start, had it under the same listing byte for
+byte, the same environment variables and the same git program, and, for the
+hooks directory, the same common git directory and patterns file; so a
+setting changed at any scope, or HEAD moved onto a branch a conditional
+include names, has them all asked again, and an answer asked while a setting
+changed is not kept. A comparison usually takes about as long as one read of
+git, or two after such a change. It is bounded as a whole at one minute, each
 read inside it keeping its own bound; at that bound every read still going
 is stopped and the comparison waits for each to end, a few seconds at most,
 so no read of git is left running (a walk of a hooks directory or the
@@ -1840,7 +1847,7 @@ minute, steps stop there rather than run on an answer not had. For a
 figure: a lane that lands, in abcd's own tests, compares about twenty times
 (once for each of its fifteen or so git commands that compare, four before
 the landing and eleven in it, and once for each step of the loop), so some
-two hundred and fifty reads of git; a renewal made while an agent runs
+eighty reads of git; a renewal made while an agent runs
 compares twice, for its fetch and its push. The release as a drive ends
 compares once before it takes the drain's lock, so a difference found then is
 met without the lock; each push of that release, inside the lock, compares
