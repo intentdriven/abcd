@@ -432,6 +432,9 @@ func csiKey(seq []byte) (drivekeys.Key, bool) {
 	}
 	switch final {
 	case 'u':
+		if !protocolShape(fields) {
+			return drivekeys.Key{}, false
+		}
 		return protocolKey(fields, mod)
 	case '~':
 		if len(fields) != 2 || len(fields[0]) != 1 {
@@ -530,6 +533,25 @@ var shifted = map[rune]rune{
 	'1':  '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^',
 	'7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{',
 	']': '}', '\\': '|', ';': ':', '\'': '"', ',': '<', '.': '>', '/': '?',
+}
+
+// protocolShape reports whether a CSI u key's parameters keep to the
+// protocol's shape: at most three fields, the key code with its shifted and
+// base alternates (three sub-fields), the modifiers with the event type (two),
+// and one code point of text. Nothing reads a field past those, so a key padded
+// with them is dropped rather than taken: the longest key the stream takes is
+// 50 bytes (drivekeys.MinRead holds a read to more than that).
+func protocolShape(fields [][]int) bool {
+	limits := [...]int{3, 2, 1}
+	if len(fields) > len(limits) {
+		return false
+	}
+	for i, f := range fields {
+		if len(f) > limits[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // protocolKey is the key a CSI u sequence names: Esc whatever its modifiers,

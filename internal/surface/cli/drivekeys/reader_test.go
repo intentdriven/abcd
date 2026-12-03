@@ -125,7 +125,7 @@ func TestKeysTheStopChord(t *testing.T) {
 		if got := r.Feed([]byte("\x18"), t0); len(got.Keys) != 0 || r.Prefix() != "C-x-" {
 			t.Fatalf("C-x came to %q with prefix %q, want nothing and C-x-", got.Keys, r.Prefix())
 		}
-		if got := r.Feed([]byte(cc), t0.Add(ms)); !slices.Equal(got.Keys, []string{drivekeys.StopChord}) || got.Several || r.Prefix() != "" {
+		if got := r.Feed([]byte(cc), t0.Add(100*ms)); !slices.Equal(got.Keys, []string{drivekeys.StopChord}) || got.Several || r.Prefix() != "" {
 			t.Errorf("C-x then %q came to %q prefix %q, want %q", cc, got.Keys, r.Prefix(), drivekeys.StopChord)
 		}
 	}
@@ -280,6 +280,31 @@ func TestKeysAPaddedPasteIsFlaggedReadByRead(t *testing.T) {
 	}
 	if got := r.Feed([]byte("n"), t0.Add(200*ms)); got.Several || got.Unclean {
 		t.Errorf("n after the quiet: %+v, want it clean", got)
+	}
+}
+
+// TestKeysAReadSoonAfterAKeyIsFlagged: bytes a terminal splits across reads
+// arrive closer together than EscWait, and keys a person types do not, so a
+// read within EscWait of any earlier read that held a key or dropped a byte
+// is flagged, even when both hold one clean key: a two-key paste delivered in
+// two segments never reads as two presses.
+func TestKeysAReadSoonAfterAKeyIsFlagged(t *testing.T) {
+	r := newReader()
+	if got := r.Feed([]byte("q"), t0); got.Several {
+		t.Fatalf("the first q: %+v, want it clean", got)
+	}
+	if got := r.Feed([]byte("n"), t0.Add(ms)); !got.Several || !got.Unclean {
+		t.Errorf("n 1ms after q: %+v, want flagged", got)
+	}
+	r = newReader()
+	r.Feed([]byte("\x1b[?1;2c"), t0) // dropped bytes and no key
+	if got := r.Feed([]byte("n"), t0.Add(10*ms)); !got.Several || !got.Unclean {
+		t.Errorf("n 10ms after a dropped answer: %+v, want flagged", got)
+	}
+	r = newReader()
+	r.Feed([]byte("q"), t0)
+	if got := r.Feed([]byte("n"), t0.Add(drivekeys.EscWait)); got.Several || got.Unclean {
+		t.Errorf("n EscWait after q: %+v, want it clean", got)
 	}
 }
 

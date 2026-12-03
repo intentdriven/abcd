@@ -151,6 +151,39 @@ func TestStreamKeysExpireDecidesWhatWasHeld(t *testing.T) {
 	}
 }
 
+// TestStreamKeysBoundsAProtocolKey: a CSI u key has at most the fields and
+// sub-fields the protocol defines (three fields; three sub-fields in the
+// first, two in the second, one in the third), so the longest key the stream
+// takes is 50 bytes, and a key padded past that, with fields nothing reads,
+// is dropped and counted, which flags its read.
+func TestStreamKeysBoundsAProtocolKey(t *testing.T) {
+	longest := "\x1b[0000113:0000113:0000113;0000001:0000001;0000113u"
+	if len(longest) != 50 {
+		t.Fatalf("the longest form is %d bytes, want 50", len(longest))
+	}
+	if len(longest) >= drivekeys.MinRead {
+		t.Errorf("drivekeys.MinRead is %d, not more than the longest key's %d bytes", drivekeys.MinRead, len(longest))
+	}
+	q := []drivekeys.Key{{Kind: drivekeys.Char, Rune: 'q'}}
+	for _, in := range []string{longest, "\x1b[113;1;113u", "\x1b[113u"} {
+		if got := streamAll([]byte(in)); !reflect.DeepEqual(got, q) {
+			t.Errorf("%q decoded %+v, want q", in, got)
+		}
+	}
+	for _, in := range []string{
+		"\x1b[113;1;0:0:0u",
+		"\x1b[113;1;0;0u",
+		"\x1b[113:113:113:113;1u",
+		"\x1b[113;1:1:1u",
+		"\x1b[113;1;113:113u",
+	} {
+		s := NewKeyStream()
+		if got := s.Decode([]byte(in)); len(got) != 0 || s.Dropped() != uint64(len(in)) {
+			t.Errorf("%q decoded %+v dropping %d, want nothing and every byte dropped", in, got, s.Dropped())
+		}
+	}
+}
+
 // TestStreamKeysCountsWhatItDrops: every byte that comes to no key is
 // counted, so a reader can tell a read of one key from a read of one key and
 // a sequence dropped beside it; a key, or bytes held for the next read, are

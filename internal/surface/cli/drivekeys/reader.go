@@ -8,9 +8,10 @@ import (
 // EscWait is how long the reader waits after a read that left part of a
 // sequence unfinished, a lone Esc byte above all, before deciding what it was:
 // a terminal sends an arrow key's sequence in one write, so whatever has not
-// come by then is not coming. It is also how close to a flagged read a read
-// must come to be flagged with it: bytes a terminal splits across reads arrive
-// closer together than that, and keys a person types do not.
+// come by then is not coming. It is also how close to an earlier read that held
+// a key, dropped a byte or was flagged a read must come to be flagged: bytes a
+// terminal splits across reads arrive closer together than that, and keys a
+// person types do not.
 const EscWait = 50 * time.Millisecond
 
 // PasteQuiet ends a bracketed paste whose end marker never came, once the
@@ -24,6 +25,11 @@ const PrefixWait = 5 * time.Second
 
 // MaxPaste is the most of a paste's printable characters a Paste carries.
 const MaxPaste = 4096
+
+// MinRead is the smallest buffer a caller reads the terminal into: more than
+// the longest key the decoder takes (a protocol key with every field, 50
+// bytes), so a full read always holds more than one key's bytes.
+const MinRead = 64
 
 // Decoder is the byte decoder the reader reads through (ask.NewKeyStream). It
 // takes a terminal it does not trust: an unfinished sequence or character at
@@ -62,10 +68,10 @@ type Read struct {
 	Several bool
 	// Unclean is set when the read held more than its keys: bytes that came to
 	// no key, a sequence open at its start or its end, any part of a paste, a
-	// chord whose C-x came in a flagged read; or it came within EscWait of a
-	// flagged read. A read that is Several but not Unclean held keys alone, so
-	// a caller can tell the same key pressed twice in one read from bytes that
-	// arrived together.
+	// chord whose C-x came in a flagged read; or it came within EscWait of an
+	// earlier read that held a key, dropped a byte or was flagged. A read that
+	// is Several but not Unclean held keys alone, so a caller can tell the same
+	// key pressed twice in one read from bytes that arrived together.
 	Unclean bool
 	// Pastes are the pastes that ended in this read.
 	Pastes []Paste
@@ -77,15 +83,15 @@ type Read struct {
 
 // Reader turns a terminal's reads into key names. It holds the little state
 // there is: what the decoder holds, the C-x prefix, a paste in progress and
-// whether the last read was flagged. It keeps no clock of its own: the caller
+// when a read last held a key, dropped a byte or was flagged. It keeps no clock of its own: the caller
 // passes the time of each read and calls Expire once Deadline has passed (a
 // Feed after the deadline decides it first). It is not safe for concurrent
 // use.
 type Reader struct {
 	dec         Decoder
 	last        time.Time // when the last read came
-	flaggedAt   time.Time // when the last flagged read came
-	flagged     bool      // some read has been flagged
+	busyAt      time.Time // when the last read that held a key, dropped a byte or was flagged came
+	busy        bool      // some read has done so
 	prefix      bool      // C-x was read and its second key not yet
 	prefixAt    time.Time // when C-x was read
 	prefixDirty bool      // C-x came in a flagged read
@@ -99,6 +105,11 @@ func NewReader(d Decoder) *Reader { return &Reader{dec: d} }
 
 // Feed takes one read, b, that came at now. A wait whose deadline has passed
 // is decided first and reported as the read's Overdue.
+//
+// The caller reads into a buffer of at least MinRead bytes, so a read that
+// fills its buffer can never be one key alone: the flag then holds even for
+// a paste of padded keys delivered one buffer at a time. ask's answer loop
+// reads 256 bytes at a time (ask/loop.go), which meets it.
 func (r *Reader) Feed(b []byte, now time.Time) Read {
 	var overdue *Read
 	if at, ok := r.Deadline(); ok && !now.Before(at) {
@@ -106,14 +117,18 @@ func (r *Reader) Feed(b []byte, now time.Time) Read {
 			overdue = &o
 		}
 	}
-	soon := r.flagged && now.Sub(r.flaggedAt) < EscWait
+	soon := r.busy && now.Sub(r.busyAt) < EscWait
 	began := r.dec.Waiting() || r.pasting
 	dropped := r.dec.Dropped()
 	r.last = now
-	out, armed := r.take(r.dec.Decode(b))
+	keys := r.dec.Decode(b)
+	out, armed := r.take(keys)
 	out.At, out.Overdue = now, overdue
 	if soon || began || r.dec.Waiting() || r.pasting || r.dec.Dropped() != dropped {
 		out.Unclean = true
+	}
+	if len(keys) > 0 || r.dec.Dropped() != dropped {
+		r.busy, r.busyAt = true, now
 	}
 	r.settle(&out, armed)
 	return out
@@ -178,7 +193,7 @@ func (r *Reader) settle(out *Read, armed bool) {
 		out.Several = true
 	}
 	if out.Several {
-		r.flagged, r.flaggedAt = true, r.last
+		r.busy, r.busyAt = true, r.last
 		if armed {
 			r.prefixDirty = true
 		}
