@@ -1056,28 +1056,14 @@ func ffWords(root, s string) string {
 	return s
 }
 
-// ffLanesInProgress names the run of each lane in progress in the checkout,
-// read from the runs' state on disk (Runs), for judgeCheckoutFF: a lane at a
-// stage with a body (worktree to land) in any run, one the drive set aside or
-// passed over, or another session's, included. A lane parked on its pull
-// request (parkedAtLand) does not count, nor does a run a newer run of its
-// issue followed (superseded), nor a lane handed back, held or discarded,
-// which runs nothing until a person acts.
-func ffLanesInProgress(repoRoot string) ([]string, error) {
-	runs, err := ffRunsInProgress(repoRoot)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(runs))
-	for _, run := range runs {
-		out = append(out, run.RunID)
-	}
-	return out, nil
-}
-
-// ffRunsInProgress is the run of each lane in progress ffLanesInProgress
-// names, read whole, for the start's judgement of which of them hold its
-// fast-forward back (judgeFFRuns).
+// ffRunsInProgress is the run of each lane in progress in the checkout, read
+// whole from the runs' state on disk (Runs), for judgeFFRuns to judge which of
+// them hold a drive's fast-forward back: a lane at a stage with a body
+// (worktree to land) in any run, one the drive set aside or passed over, or
+// another session's, included. A lane parked on its pull request
+// (parkedAtLand) does not count, nor does a run a newer run of its issue
+// followed (superseded), nor a lane handed back, held or discarded, which
+// runs nothing until a person acts.
 func ffRunsInProgress(repoRoot string) ([]State, error) {
 	runs, err := Runs(repoRoot)
 	if err != nil {

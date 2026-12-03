@@ -469,6 +469,66 @@ func TestALaneParkedOnItsPullRequestDoesNotHoldTheBoundaryBack(t *testing.T) {
 	})
 }
 
+// TestARunNoDriverHasMovedForDaysDoesNotHoldTheBoundaryBack
+// (iss-2612022203551074): a run whose driver is gone and whose state has not
+// moved for days is judged at a boundary as the start judges it. One the
+// start let go stays let go and is named no more, and one first met at a
+// boundary is let go there on one line; either way the boundary brings the
+// checkout up to origin's new tip. Watched failing: the boundary listed every
+// lane in progress, so the run the start had just let go declined each
+// boundary's fast-forward, naming a lane of it in progress.
+func TestARunNoDriverHasMovedForDaysDoesNotHoldTheBoundaryBack(t *testing.T) {
+	for name, atStart := range map[string]bool{"let go at the start": true, "first met at a boundary": false} {
+		t.Run(name, func(t *testing.T) {
+			repo, bare, _ := hookedOrigin(t)
+			procsAre(t, terminalProcs(time.Now()))
+			dead := &LiveDriver{PID: 4242, StartUnix: time.Now().Add(-100 * time.Hour).Unix()}
+			if atStart {
+				// The checkout starts behind origin, so the start judges
+				// the runs and lets the dead one go as it fast-forwards.
+				tip := peerPushes(t, repo, bare)
+				runID := staleLane(t, repo, dead)
+				tm, said := boundaryTerminal(t, repo)
+				headIs(t, repo, tip, "the start fast-forwards past the dead run")
+				ffAtBoundary(t, tm, said, repo, bare, runID)
+				return
+			}
+			tm, said := boundaryTerminal(t, repo)
+			ffAtBoundary(t, tm, said, repo, bare, staleLane(t, repo, dead))
+		})
+	}
+}
+
+// ffAtBoundary has origin move, runs two boundaries, and fails the test unless
+// the checkout came up to origin's tip, no decline was said, and runID was
+// said let go on exactly one line.
+func ffAtBoundary(t *testing.T, tm *terminal, said *[]string, repo *gittest.Repo, bare, runID string) {
+	t.Helper()
+	tip := peerPushes(t, repo, bare)
+	for range 2 {
+		if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+			t.Fatalf("the boundary goes on: %q %v\n%s", ended, err, strings.Join(*said, "\n"))
+		}
+	}
+	headIs(t, repo, tip, "a run no driver has moved for days does not hold the boundary back")
+	lines := strings.Join(*said, "\n")
+	if strings.Contains(lines, "was not fast-forwarded") || strings.Contains(lines, "is in progress") {
+		t.Fatalf("no decline is said over the run let go: %q", *said)
+	}
+	n := 0
+	for _, l := range *said {
+		if strings.Contains(l, "run "+runID) && strings.Contains(l, "lets it go") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the run is said let go on one line, not %d: %q", n, *said)
+	}
+	if !slices.Contains(*said, movedLine(tip, 1)) {
+		t.Fatalf("the boundary's fast-forward is said: %q", *said)
+	}
+}
+
 // TestALaneSetAsideDeclinesTheBoundaryFastForward: a lane the drive set aside
 // is a lane in progress, so once origin moves the boundaries after it decline
 // the fast-forward, said once, naming its run, while the other lanes land.

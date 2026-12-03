@@ -1806,26 +1806,12 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		}
 		return id, ffHold{}, "", nil
 	}
-	runs, err := ffRunsInProgress(t.repoRoot)
-	if err != nil {
-		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+	runs, why := t.ffRunsFor(st.tip)
+	if why != "" {
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
 		return id, ffHold{clause: why}, "", nil
 	}
-	var lanes, frees []string
-	var gone []ffRun
-	if !ffMayBeBehind(t.repoRoot, st.tip) {
-		runs = nil
-	}
-	for _, r := range judgeFFRuns(t.repoRoot, runs, t.now()) {
-		if r.gone {
-			gone = append(gone, r)
-			continue
-		}
-		lanes = append(lanes, r.run.RunID)
-		frees = append(frees, r.why)
-	}
-	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, runs.lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
@@ -1836,16 +1822,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if held = heldBeforeGit(t.repoRoot, id); held != nil {
 			return held
 		}
-		earlier := 0
-		for _, r := range gone {
-			if t.letGoForFF(r) {
-				earlier++
-			}
-		}
-		if earlier > 0 && !t.ffEarlierSaid {
-			t.ffEarlierSaid = true
-			t.say("%d %s an earlier start let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
-		}
+		t.letGoAllForFF(runs.gone)
 		return nil
 	})
 	if held != nil {
@@ -1876,17 +1853,80 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		}
 		return now, ffHold{}, res.From, nil
 	case ffDeclined:
-		hold := ffHold{clause: ffBlocked(t.repoRoot, res)}
-		lines := []string{ffDeclinedLine(t.repoRoot, st.branch, res)}
-		if res.Kind == ffLaneInProgress {
-			hold.frees = frees
-			lines = append(lines, frees...)
-		}
-		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00")+"\x00"+strings.Join(hold.frees, "\x00"), lines...)
-		return id, hold, "", nil
+		return id, t.sayFFDeclined(st.branch, res, runs.frees), "", nil
 	}
 	t.ffNoted = ""
 	return id, ffHold{}, "", nil
+}
+
+// ffRuns is what the runs with a lane in progress in the checkout make of a
+// fast-forward, judged alike at the start and at each boundary (ffRunsFor):
+// lanes names the run of each lane something still holds, for
+// judgeCheckoutFF; frees is the act that frees each, for the decline to name
+// (sayFFDeclined); gone is each run nothing holds, let go just before the
+// merge (letGoAllForFF) and never listed in lanes.
+type ffRuns struct {
+	lanes, frees []string
+	gone         []ffRun
+}
+
+// ffRunsFor judges the runs with a lane in progress in the checkout
+// (ffRunsInProgress, judgeFFRuns) for a fast-forward to tip, or none where the
+// checkout cannot be behind tip (ffMayBeBehind), so no run is let go for a
+// fast-forward that will not be made. why is "" where the runs could be read,
+// and otherwise why it is not known whether a lane is in progress, which
+// declines the fast-forward.
+func (t *terminal) ffRunsFor(tip string) (ffRuns, string) {
+	runs, err := ffRunsInProgress(t.repoRoot)
+	if err != nil {
+		return ffRuns{}, "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+	}
+	if !ffMayBeBehind(t.repoRoot, tip) {
+		return ffRuns{}, ""
+	}
+	var out ffRuns
+	for _, r := range judgeFFRuns(t.repoRoot, runs, t.now()) {
+		if r.gone {
+			out.gone = append(out.gone, r)
+			continue
+		}
+		out.lanes = append(out.lanes, r.run.RunID)
+		out.frees = append(out.frees, r.why)
+	}
+	return out, ""
+}
+
+// letGoAllForFF lets go each of gone for the fast-forward about to be made
+// (letGoForFF), and says once in a drive, on one line, how many an earlier
+// drive had let go already. Its caller has judged the fast-forward clear and
+// the comparison of what the drive holds has passed just before.
+func (t *terminal) letGoAllForFF(gone []ffRun) {
+	earlier := 0
+	for _, r := range gone {
+		if t.letGoForFF(r) {
+			earlier++
+		}
+	}
+	if earlier > 0 && !t.ffEarlierSaid {
+		t.ffEarlierSaid = true
+		t.say("%d %s an earlier start let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
+	}
+}
+
+// sayFFDeclined says res, a declined fast-forward of the checkout to branch's
+// tip, once while its reason stands (sayFF), the start's and a boundary's
+// alike under one key: a lane in progress is followed by frees, the act that
+// frees each run holding it, one to a line. It returns what declined it, for
+// the hooks' refusal at the start to name (behindRemedy).
+func (t *terminal) sayFFDeclined(branch string, res ffResult, frees []string) ffHold {
+	hold := ffHold{clause: ffBlocked(t.repoRoot, res)}
+	lines := []string{ffDeclinedLine(t.repoRoot, branch, res)}
+	if res.Kind == ffLaneInProgress {
+		hold.frees = frees
+		lines = append(lines, frees...)
+	}
+	t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00")+"\x00"+strings.Join(hold.frees, "\x00"), lines...)
+	return hold
 }
 
 // holdCheck is the check the drive registers with gitutil
@@ -1911,7 +1951,11 @@ func (t *terminal) setHold(id *remoteIdentity) {
 // origin for its default branch's tip once (boundaryTip) and fast-forwards
 // the checkout to that answer as the start does (checkoutff.go), never to a
 // ref in the repository; a lane in progress in any run of the checkout, one
-// set aside, passed over or another session's, declines it. The merge runs
+// set aside, passed over or another session's, declines it while its run is
+// held, judged as the start judges it (ffRunsFor): a run nothing holds is let
+// go just before the merge (letGoAllForFF), one the start let go already
+// named no more, and only once the judgement found nothing else in the way
+// (iss-2612022203551074). The merge runs
 // through the gitutil runner that asks the drive's check first, so the hold
 // is compared immediately before it, and a difference there ends the drive.
 // A lost network, a tip the repository still does not hold once fetched, or
@@ -1927,19 +1971,21 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 	if err != nil || st.tip == "" {
 		return "", err
 	}
-	lanes, err := ffLanesInProgress(t.repoRoot)
-	if err != nil {
-		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+	runs, why := t.ffRunsFor(st.tip)
+	if why != "" {
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
 		return "", nil
 	}
-	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, runs.lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
 		return "", nil
 	}
-	res, err := actCheckoutFF(j, nil)
+	res, err := actCheckoutFF(j, func() error {
+		t.letGoAllForFF(runs.gone)
+		return nil
+	})
 	if err != nil {
 		if gitNotRun(err) {
 			if r, ok := heldStopOf(err); ok {
@@ -1970,7 +2016,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 		}
 		return "", nil
 	case ffDeclined:
-		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
+		t.sayFFDeclined(st.branch, res, runs.frees)
 		return "", nil
 	}
 	t.ffNoted = ""

@@ -2,7 +2,7 @@ package loop
 
 // ffabandoned.go is which runs with a lane in progress hold a drive's
 // fast-forward of its checkout back (iss-2612022203551074). A lane in
-// progress declines the fast-forward (ffLanesInProgress), but a run whose
+// progress declines the fast-forward (ffRunsInProgress), but a run whose
 // driver is gone and whose state has not moved within the longest lease a run
 // can take is no one's work: the reservation system already reads a hold idle
 // that long as lapsed, so such a run is let go for the fast-forward, said on
@@ -90,7 +90,7 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 			return held("run %s: the process table cannot be read, so whether its driver or an agent of it lives cannot be told; start the drive again once it can be read", id)
 		}
 		if d := c.Driver; d != nil && tab.Alive(d.host()) {
-			return held("run %s is driven by %s, alive since it took the run at %s: the fast-forward waits until that driver ends, and once that driver ends a drive's start lets the run go if it has not moved within a day",
+			return held("run %s is driven by %s, alive since it took the run at %s: the fast-forward waits until that driver ends, and once that driver ends a drive lets the run go if it has not moved within a day",
 				id, driverName(*d), stamp(d.At))
 		}
 		for _, l := range c.Launches {
@@ -101,7 +101,7 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 	}
 	moved := ffLastMoved(run, c)
 	if now.Sub(moved) < ffRunLease {
-		return held("run %s has no live driver but last moved at %s, within the day a run's lease can hold: a drive's start lets it go once %s passes with no movement, or its driver steps it on to its pull request (`abcd implement step --run %s`)",
+		return held("run %s has no live driver but last moved at %s, within the day a run's lease can hold: a drive lets it go once %s passes with no movement, or its driver steps it on to its pull request (`abcd implement step --run %s`)",
 			id, stamp(moved), stamp(moved.Add(ffRunLease)), id)
 	}
 	return ffRun{run: run, gone: true, moved: moved, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane are left as they are, and %s ends it for good",
