@@ -191,6 +191,39 @@ func TestDecodeRefusesWhatAStrictReaderMustNotRead(t *testing.T) {
 	}
 }
 
+// TestNoTrailingRefusesAnythingAfterTheDocument: after a decoder's one Decode,
+// NoTrailing admits whitespace and nothing else. A stray '}' or ']' is
+// content, the case json.Decoder.More reads as the end.
+func TestNoTrailingRefusesAnythingAfterTheDocument(t *testing.T) {
+	cases := []struct {
+		name, doc string
+		want      error
+	}{
+		{"nothing", `{"name":"a"}`, nil},
+		{"whitespace", "{\"name\":\"a\"}\n\t \r\n", nil},
+		{"a stray closing brace", `{"name":"a"}}`, ErrTrailing},
+		{"a stray closing brace and more", `{"name":"a"}} {"name":"b"}`, ErrTrailing},
+		{"a stray closing bracket", `{"name":"a"}]`, ErrTrailing},
+		{"a stray closing bracket after an array", `["a"]]`, ErrTrailing},
+		{"a stray closing brace after an array", `["a"]}`, ErrTrailing},
+		{"a second document", `{"name":"a"} {}`, ErrTrailing},
+		{"bytes that are not JSON", `{"name":"a"} x`, ErrTrailing},
+		{"a stray comma", `{"name":"a"},`, ErrTrailing},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dec := json.NewDecoder(strings.NewReader(tc.doc))
+			var v any
+			if err := dec.Decode(&v); err != nil {
+				t.Fatalf("Decode(%s): %v", tc.doc, err)
+			}
+			if err := NoTrailing(dec); !errors.Is(err, tc.want) {
+				t.Fatalf("NoTrailing after %q = %v, want %v", tc.doc, err, tc.want)
+			}
+		})
+	}
+}
+
 // TestDecodeReadsOneStrictDocument: a document that names only known fields,
 // once each, decodes, trailing whitespace included.
 func TestDecodeReadsOneStrictDocument(t *testing.T) {

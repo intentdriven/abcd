@@ -39,9 +39,24 @@ func (e *DuplicateKeyError) Error() string {
 		"the two to one field case-insensitively (last-wins is silent — refusing)", e.Key, where, e.First)
 }
 
-// ErrTrailing is Decode's answer for data that carries anything after its one
-// JSON document: a second document, or bytes that are not JSON at all.
+// ErrTrailing is Decode's and NoTrailing's answer for data that carries
+// anything after its one JSON document: a second document, or bytes that are
+// not JSON at all.
 var ErrTrailing = errors.New("content after the one JSON document")
+
+// NoTrailing judges a decoder that has just decoded its one document: it
+// answers ErrTrailing unless the next token is io.EOF, the check Decode makes,
+// for a reader that decodes with options of its own. Whitespace after the
+// document is not content. json.Decoder.More cannot make this judgement: it
+// answers false when the next byte is a '}' or ']', so a document followed by
+// a stray closer, and anything after that, reads as a document followed by
+// nothing.
+func NoTrailing(dec *json.Decoder) error {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return ErrTrailing
+	}
+	return nil
+}
 
 // Decode is the strict decode a trust-boundary reader makes: data is exactly
 // one JSON document, no object in it repeats a key (a *DuplicateKeyError, judged
