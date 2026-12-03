@@ -115,6 +115,28 @@ func TestLaunchReceiptsNamesEachMissingReceiptAndTheCommit(t *testing.T) {
 	}
 }
 
+// TestLaunchReceiptsJudgesTheRepositoryFromASubdirectory runs the check from a
+// directory below the root of a repository whose workflow arms the gate and
+// whose roll has no receipts: it refuses as it does at the root, naming the
+// roll, rather than finding no workflow below the root and passing.
+func TestLaunchReceiptsJudgesTheRepositoryFromASubdirectory(t *testing.T) {
+	r, roll := receiptsRepo(t)
+	sub := filepath.Join(r.Root(), ".abcd", "development")
+
+	t.Chdir(sub)
+	out, err := runCLIErr(t, "launch", "receipts", "--json")
+	if code := exitCodeOf(err); code != 1 {
+		t.Fatalf("exit = %d, want 1 (the gate the root's workflow arms refuses)\n%s", code, out)
+	}
+	var check lint.ReceiptCheck
+	if err := json.Unmarshal(out, &check); err != nil {
+		t.Fatalf("--json: %v\n%s", err, out)
+	}
+	if check.Pass || !check.Gate.Armed || check.Commit != roll {
+		t.Errorf("want the root's armed gate refusing the roll %s, got %+v", roll, check)
+	}
+}
+
 // TestLaunchReceiptsFailsIdenticallyToTheReleaseJobsGate is itd-93 AC7's
 // second half. It runs the release job's receipt step itself — the run script
 // lifted verbatim out of this repository's committed release.yml, against a

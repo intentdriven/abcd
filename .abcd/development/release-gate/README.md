@@ -492,12 +492,15 @@ holds that is an ancestor of HEAD.
 
 `abcd launch receipts`, run without `--carry`, holds the receipts to HEAD the
 same way: a gate whose reads changed between the commit its receipt names and
-HEAD is refused, naming the paths and the carry, so a fix committed over the
-receipts and never carried cannot reach the merge
+HEAD is refused, naming the paths and the carry
 ([dcn-2612030049218475](../../work/decisions/dcn-2612030049218475-abcd-launch-receipts-refuses-a-release.md)).
-The release job cannot make that check: its released commit is the merge
-queue's batch tip, which can carry other pull requests past the release's own
-merge.
+It judges the repository at the checkout's root, wherever in the checkout it
+runs. That check is the only one: a fix committed over the receipts and never
+carried is kept from the merge only when the cutter runs `abcd launch receipts`
+on the release branch and merges on its exit 0. Nothing after the merge
+refuses it. The release job cannot make that check: its released commit is the
+merge queue's batch tip, which can carry other pull requests past the release's
+own merge, so it admits such a fix.
 
 What each gate reads ([dcn-2612022235231317](../../work/decisions/dcn-2612022235231317-fix-iss-2612022218233502-by-carrying.md)):
 

@@ -28,7 +28,7 @@ func frozenShipRepo(t *testing.T) (*gittest.Repo, string) {
 	if err := os.WriteFile(filepath.Join(r.Root(), ".git", "info", "exclude"), []byte(".abcd/.work.local/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := release.NoteFreeze(r.Root(), "v0.4.1", time.Now().Add(-3*time.Hour)); err != nil {
+	if _, _, err := release.NoteFreeze(r.Root(), "v0.4.1", time.Now().Add(-3*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	return r, frozen
@@ -115,6 +115,56 @@ func TestLaunchShipNamesTheFreezeItCutsFrom(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "freeze:     "+frozen[:12]) {
 		t.Errorf("the roll names the freeze it cut from:\n%s", out)
+	}
+}
+
+// TestLaunchShipNamesTheBranchsCommitItJudgedAgainst: nothing in the cut
+// fetches, so the emit and the roll's refusal name the commit the freeze's
+// branch held as this copy last fetched it (`tip` in --json), and the refusal
+// names a fetch as a way past a stale read (dcn-2612030049145636).
+func TestLaunchShipNamesTheBranchsCommitItJudgedAgainst(t *testing.T) {
+	r, frozen := frozenShipRepo(t)
+	r.Git("switch", "-q", "-c", "release")
+	r.Write("docs/fix.md", "a fix\n")
+	r.Commit("a fix on the release branch")
+
+	out, err := shipIn(t, r, "launch", "ship")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("emit: exit = %d\n%s", code, shipOutput(out, err))
+	}
+	if want := "judged against origin/main at " + frozen[:12] + ", as this copy last fetched it"; !strings.Contains(string(out), want) {
+		t.Errorf("the emit does not name the commit it judged against (%q):\n%s", want, out)
+	}
+	out, err = shipIn(t, r, "launch", "ship", "--json")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("emit --json: exit = %d\n%s", code, shipOutput(out, err))
+	}
+	var got struct {
+		Freeze *release.FreezeCheck `json:"freeze"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil || got.Freeze == nil || got.Freeze.Tip != frozen {
+		t.Errorf("--json carries the commit judged against as tip %s; got %+v, %v\n%s", frozen, got.Freeze, err, out)
+	}
+
+	// The default branch moves, the cut takes it, and the refusal names the
+	// commit it judged against and a fetch.
+	r.Git("switch", "-q", "-")
+	r.Write("docs/late.md", "late\n")
+	r.Commit("a docs pull request merged after the freeze")
+	later := r.Git("rev-parse", "HEAD")
+	r.Git("update-ref", "refs/remotes/origin/main", later)
+	r.Git("switch", "-q", "release")
+	r.Git("merge", "--no-edit", "-q", later)
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	out, err = shipIn(t, r, "launch", "ship", "--changelog-json", payload)
+	text := shipOutput(out, err)
+	if code := exitCodeOf(err); code != 2 {
+		t.Fatalf("exit = %d, want 2 for a cut past its freeze\n%s", code, text)
+	}
+	for _, want := range []string{"judged against origin/main at " + later[:12], "fetch origin first"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the refusal does not name %q:\n%s", want, text)
+		}
 	}
 }
 

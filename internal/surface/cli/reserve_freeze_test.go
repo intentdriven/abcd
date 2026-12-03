@@ -2,8 +2,11 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/release"
 )
@@ -31,7 +34,7 @@ func TestReserveReleaseNotesTheFreeze(t *testing.T) {
 	}
 
 	code, out, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0")
-	if code != 0 || !strings.Contains(out, "freeze: "+main[:12]+", origin/main as of ") || !strings.Contains(out, "--refreeze <reason>") {
+	if code != 0 || !strings.Contains(out, "freeze: "+main[:12]+", origin/main, kept, noted at ") || !strings.Contains(out, "--refreeze <reason>") {
 		t.Fatalf("a renewal names the freeze it keeps: exit %d\n%s%s", code, out, errOut)
 	}
 	if f, ok, err := release.ReadFreeze(p, "v0.16.0"); err != nil || !ok || f.Commit != main {
@@ -50,6 +53,93 @@ func TestReserveReleaseNotesTheFreeze(t *testing.T) {
 	}
 	if _, ok, err := release.ReadFreeze(p, "v0.16.0"); ok || err != nil {
 		t.Fatalf("a released cut keeps no freeze: %v, %v", ok, err)
+	}
+}
+
+// TestReserveReleaseSaysWhetherItsFreezeWasNotedNowOrKept: a freeze the
+// reservation takes reads as noted now; one already in this copy, left by an
+// earlier act, reads as kept with the time it was noted, in the render and in
+// --json, whether the act is a fresh reservation or a renewal.
+func TestReserveReleaseSaysWhetherItsFreezeWasNotedNowOrKept(t *testing.T) {
+	w := newReserveWorld(t)
+	p := w.clone(t, "p", octoMail)
+	main := gitCmd(t, p, "rev-parse", "refs/remotes/origin/main")
+
+	code, out, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0")
+	if code != 0 || !strings.Contains(out, "freeze: "+main[:12]+", origin/main, noted now, at ") {
+		t.Fatalf("a freeze taken by this reservation reads as noted now: exit %d\n%s%s", code, out, errOut)
+	}
+	if code, out, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0", "--release"); code != 0 {
+		t.Fatalf("releasing the release: exit %d\n%s%s", code, out, errOut)
+	}
+
+	// A note an earlier act left in this copy stands through a fresh
+	// reservation, which says it kept it.
+	const at = "2026-12-01T01:00:00Z"
+	note := filepath.Join(p, filepath.FromSlash(release.FreezeNotePath("v0.16.0")))
+	if err := os.MkdirAll(filepath.Dir(note), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(note, []byte(`{"release":"v0.16.0","commit":"`+main+`","branch":"refs/remotes/origin/main","at":"`+at+`"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, raw, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0", "--json")
+	if code != 0 {
+		t.Fatalf("reserving the release again: exit %d\n%s%s", code, raw, errOut)
+	}
+	var got struct {
+		Act    string          `json:"act"`
+		Freeze *release.Freeze `json:"freeze"`
+		Kept   bool            `json:"freeze_kept"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("--json: %v\n%s", err, raw)
+	}
+	if got.Act != "reserved" || got.Freeze == nil || got.Freeze.At.Format(time.RFC3339) != at || !got.Kept {
+		t.Fatalf("a fresh reservation over a note this copy holds keeps it and says so; got %+v\n%s", got, raw)
+	}
+	code, out, errOut = reserveRun(t, p, "reserve", "rel-v0.16.0")
+	if code != 0 || !strings.Contains(out, "freeze: "+main[:12]+", origin/main, kept, noted at "+at) {
+		t.Fatalf("a renewal names the freeze it keeps and when it was noted: exit %d\n%s%s", code, out, errOut)
+	}
+}
+
+// TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze: a renewal is
+// made from the copy that reserved the release, so when that copy holds no
+// note there is none to copy across; the renewal names the way to a fresh
+// freeze, a release and a new reservation, not a copy of a note.
+func TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze(t *testing.T) {
+	w := newReserveWorld(t)
+	p := w.clone(t, "p", octoMail)
+	if code, out, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0"); code != 0 {
+		t.Fatalf("reserving the release: exit %d\n%s%s", code, out, errOut)
+	}
+	if err := release.ForgetFreeze(p, "v0.16.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	code, raw, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0", "--json")
+	if code != 0 {
+		t.Fatalf("the renewal: exit %d\n%s%s", code, raw, errOut)
+	}
+	var got struct {
+		Act     string          `json:"act"`
+		Freeze  *release.Freeze `json:"freeze"`
+		Unnoted string          `json:"freeze_unnoted"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("--json: %v\n%s", err, raw)
+	}
+	if got.Act != "renewed" || got.Freeze != nil {
+		t.Fatalf("a renewal in a copy with no note keeps no freeze; got %+v", got)
+	}
+	for _, want := range []string{"abcd reserve rel-v0.16.0 --release", "reserve it again"} {
+		if !strings.Contains(got.Unnoted, want) {
+			t.Errorf("the renewal does not name %q as the way to a fresh freeze: %q", want, got.Unnoted)
+		}
+	}
+	if strings.Contains(got.Unnoted, "copy that note here") {
+		t.Errorf("the copy that reserved the release holds no note to copy, yet the renewal says to copy one: %q", got.Unnoted)
 	}
 }
 

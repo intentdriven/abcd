@@ -47,19 +47,19 @@ func TestNoteFreezeTakesOriginsDefaultBranchAndKeepsItUntilReleased(t *testing.T
 	r, frozen, branch := freezeRepo(t)
 	at := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
 
-	f, err := release.NoteFreeze(r.Root(), "v1.0.0", at)
+	f, kept, err := release.NoteFreeze(r.Root(), "v1.0.0", at)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Release != "v1.0.0" || f.Commit != frozen || !f.At.Equal(at) || f.Branch != "refs/remotes/origin/main" {
-		t.Fatalf("a reservation freezes origin's default branch %s at %s, got %+v", frozen, at, f)
+	if f.Release != "v1.0.0" || f.Commit != frozen || !f.At.Equal(at) || f.Branch != "refs/remotes/origin/main" || kept {
+		t.Fatalf("a reservation freezes origin's default branch %s at %s, noted now; got %+v, kept %v", frozen, at, f, kept)
 	}
 
 	// A renewal, a take-over or a cut resumed after its lease lapsed keeps
-	// the freeze it finds (dcn-2612022305274369).
+	// the freeze it finds (dcn-2612022305274369), and says it was kept.
 	later := mergeOnOrigin(t, r, branch, "b.txt")
-	if g, err := release.NoteFreeze(r.Root(), "v1.0.0", at.Add(25*time.Hour)); err != nil || g.Commit != frozen || !g.At.Equal(at) {
-		t.Errorf("a later reservation keeps the freeze it found (%s at %s), got %+v, %v", frozen, at, g, err)
+	if g, kept, err := release.NoteFreeze(r.Root(), "v1.0.0", at.Add(25*time.Hour)); err != nil || g.Commit != frozen || !g.At.Equal(at) || !kept {
+		t.Errorf("a later reservation keeps the freeze it found (%s at %s) and says so, got %+v, kept %v, %v", frozen, at, g, kept, err)
 	}
 	got, ok, err := release.ReadFreeze(r.Root(), "v1.0.0")
 	if err != nil || !ok || got.Commit != frozen {
@@ -73,8 +73,8 @@ func TestNoteFreezeTakesOriginsDefaultBranchAndKeepsItUntilReleased(t *testing.T
 	if err := release.ForgetFreeze(r.Root(), "v1.0.0"); err != nil {
 		t.Errorf("clearing a freeze already cleared is no error, got %v", err)
 	}
-	if h, err := release.NoteFreeze(r.Root(), "v1.0.0", at.Add(26*time.Hour)); err != nil || h.Commit != later {
-		t.Errorf("a reservation after a release takes a new freeze at %s, got %+v, %v", later, h, err)
+	if h, kept, err := release.NoteFreeze(r.Root(), "v1.0.0", at.Add(26*time.Hour)); err != nil || h.Commit != later || kept {
+		t.Errorf("a reservation after a release takes a new freeze at %s, got %+v, kept %v, %v", later, h, kept, err)
 	}
 	if _, ok, err := release.ReadFreeze(r.Root(), "v1.0.1"); ok || err != nil {
 		t.Errorf("another release has no freeze, got %v, %v", ok, err)
@@ -88,7 +88,7 @@ func TestNoteFreezeRefusesACloneWithNoDefaultBranch(t *testing.T) {
 	r := gittest.NewRepo(t)
 	r.Write("a.txt", "a\n")
 	r.Commit("base")
-	if _, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now()); err == nil || !strings.Contains(err.Error(), "default branch") {
+	if _, _, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now()); err == nil || !strings.Contains(err.Error(), "default branch") {
 		t.Errorf("with no origin default branch there is nothing to freeze; got %v", err)
 	}
 }
@@ -96,7 +96,7 @@ func TestNoteFreezeRefusesACloneWithNoDefaultBranch(t *testing.T) {
 func TestJudgeFreezeHoldsTheFreezeAndNamesALaterBase(t *testing.T) {
 	r, frozen, branch := freezeRepo(t)
 	at := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
-	f, err := release.NoteFreeze(r.Root(), "v1.0.0", at)
+	f, _, err := release.NoteFreeze(r.Root(), "v1.0.0", at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestJudgeFreezeNamesABaseOlderThanTheFreeze(t *testing.T) {
 	r.Git("switch", "-c", "old")
 	r.Git("switch", branch)
 	frozen = mergeOnOrigin(t, r, branch, "c.txt")
-	f, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now())
+	f, _, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now())
 	if err != nil || f.Commit != frozen {
 		t.Fatalf("freeze at %s, got %+v, %v", frozen, f, err)
 	}
@@ -151,12 +151,71 @@ func TestJudgeFreezeNamesABaseOlderThanTheFreeze(t *testing.T) {
 	}
 }
 
+// TestJudgeFreezeNamesTheBranchsCommitItJudgedAgainst: the judgement never
+// fetches, so it names the commit the freeze's branch held as this copy last
+// fetched it. It pins what a stale read does (dcn-2612030049145636): it passes
+// a cut that took later default-branch commits by a route that left the
+// tracking branch at the freeze, and refuses a cut on the freeze in a copy
+// whose tracking branch predates the freeze. The named commit shows both, and
+// a fetch ends both.
+func TestJudgeFreezeNamesTheBranchsCommitItJudgedAgainst(t *testing.T) {
+	r, before, branch := freezeRepo(t)
+	frozen := mergeOnOrigin(t, r, branch, "f.txt")
+	at := time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC)
+	f, _, err := release.NoteFreeze(r.Root(), "v1.0.0", at)
+	if err != nil || f.Commit != frozen {
+		t.Fatalf("freeze at %s, got %+v, %v", frozen, f, err)
+	}
+	r.Git("switch", "-c", "release")
+
+	// A pull request lands on the default branch after the freeze, and the
+	// cut takes it by merging a local branch: the tracking branch, last
+	// fetched at the freeze, does not hold it.
+	r.Git("switch", branch)
+	r.Write("pr.md", "pr\n")
+	r.Commit("a pull request merged after the freeze")
+	landed := r.Git("rev-parse", "HEAD")
+	r.Git("switch", "release")
+	r.Git("merge", "--no-edit", "-q", branch)
+	c, err := release.JudgeFreeze(r.Root(), f, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Held || c.Tip != frozen || !strings.Contains(c.Line(), "judged against origin/main at "+frozen[:12]+", as this copy last fetched it") {
+		t.Errorf("read stale, the branch passes a cut past the freeze, and the line names the commit judged against, %s; got %+v\n%s", frozen, c, c.Line())
+	}
+
+	// A fetch moves the tracking branch, and the same cut reads as past it.
+	r.Git("update-ref", "refs/remotes/origin/main", landed)
+	if c, err = release.JudgeFreeze(r.Root(), f, at); err != nil {
+		t.Fatal(err)
+	}
+	if c.Held || c.Base != landed || c.Later != 1 || c.Tip != landed || !strings.Contains(c.Line(), "origin/main at "+landed[:12]) {
+		t.Errorf("fetched, the cut is one commit past the freeze, judged against %s; got %+v\n%s", landed, c, c.Line())
+	}
+
+	// A copy whose tracking branch was last fetched before the freeze, holding
+	// a note copied in from the copy that took it, refuses a cut on the freeze.
+	r.Git("reset", "--hard", "-q", frozen)
+	r.Git("update-ref", "refs/remotes/origin/main", before)
+	if c, err = release.JudgeFreeze(r.Root(), f, at); err != nil {
+		t.Fatal(err)
+	}
+	if c.Held || c.Base != before || c.Tip != before || !strings.Contains(c.Line(), "origin/main at "+before[:12]) {
+		t.Errorf("a branch read before the freeze puts a cut on it before it, judged against %s; got %+v\n%s", before, c, c.Line())
+	}
+	r.Git("update-ref", "refs/remotes/origin/main", landed)
+	if c, err = release.JudgeFreeze(r.Root(), f, at); err != nil || !c.Held || c.Tip != landed {
+		t.Errorf("fetched, the cut on the freeze holds it; got %+v, %v", c, err)
+	}
+}
+
 // A note's branch is handed to git as a positional argument, so a note that
 // names a revision expression or an option instead of a plain
 // remote-tracking branch is refused, never judged.
 func TestReadFreezeRefusesABranchThatIsNotAPlainName(t *testing.T) {
 	r, frozen, _ := freezeRepo(t)
-	if _, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now()); err != nil {
+	if _, _, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	const note = ".abcd/.work.local/release/freeze/v1.0.0.json"

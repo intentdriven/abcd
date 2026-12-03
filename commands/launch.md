@@ -196,11 +196,13 @@ below then refuses the cut while that pull request is still armed.
 
 **The reservation is the freeze.** It notes the commit `origin`'s default
 branch names as its own fetch left it (`freeze` in `--json`, a `freeze:`
-line), in this copy's local tier. Only a reservation made afresh takes one: a
+line, which says whether the freeze was noted now or kept from an earlier act),
+in this copy's local tier. Only a reservation made afresh takes one: a
 renewal, a take-over or a cut resumed after its lease lapsed keeps the note its
 copy holds, and a take-over into a copy that holds none takes none, so a cut
 resumed there is never refused for the branch it was already cut from
-(dcn-2612030049145636). `--release` clears the note, and so does a `--release`
+(dcn-2612030049145636). A renewal that finds no note names the way to a fresh
+freeze: `--release`, then reserve again. `--release` clears the note, and so does a `--release`
 that finds the reservation already released. Cut the release branch
 from that commit, not from a default branch that moved since. `launch ship`
 names the freeze and the time since it, and
@@ -625,11 +627,16 @@ tag reads as the push and the tag send it.
 
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
-`--json`: `commit`, `branch`, `at`, `base`, `held`, `later`,
-`waited_seconds`) names its commit, when it was taken and how long ago, and
-whether the cut's base on the default branch (the merge base of HEAD and the
-branch the freeze read) is the freeze; a base past it says the roll refuses it
-without `--refreeze <reason>`. The emit refuses nothing on it. A copy with no
+`--json`: `commit`, `branch`, `at`, `tip`, `base`, `held`, `later`,
+`waited_seconds`) names its commit, when it was taken and how long ago, the
+commit the freeze's branch names as this copy last fetched it (`tip`), and
+whether the cut's base on the default branch (the merge base of HEAD and that
+commit) is the freeze; a base past it says the roll refuses it
+without `--refreeze <reason>`. The emit refuses nothing on it. Nothing in the
+cut fetches, so run `git fetch origin` before the roll: a tracking branch read
+stale can pass a cut that took later default-branch commits by a route that
+left the branch where it was, and, in a copy that last fetched before the
+freeze, refuse a cut on the freeze. `tip` shows either (dcn-2612030049145636). A copy with no
 note for the release says so on a `freeze:     NONE RECORDED` line
 (`freeze_unrecorded`) and judges the cut against none: the freeze stays in the
 copy that reserved the release, and copying its note here judges the cut
@@ -937,7 +944,8 @@ With `--json` the result carries the usual fields plus `"dry_run": true`,
 payload's `next_tag` (`abcd reserve rel-<tag>`; *Before step 1* above), the
 ingest and its practice run judge the cut's base on the default branch against
 it before anything else is read. A base that is any other commit is refused
-(exit 2, nothing written), naming the freeze, the base, how many commits the
+(exit 2, nothing written), naming the freeze, the branch's commit it was judged
+against as this copy last fetched it, the base, how many commits the
 default branch moved past the freeze and how long the cut has waited since it;
 `--refreeze <reason>` takes the later base, and the report's `freeze` carries
 the reason. A noted freeze that cannot be read or judged (a note that does not
@@ -1255,7 +1263,8 @@ fix. So run the same gate on the release branch first, while nothing has merged:
 It is the release job's receipt gate, not a model of it: it reads the
 required-gate names from the committed `release.yml` (which owns that list), derives
 the content commit from the receipts directory the way the release job does, and
-runs the release job's own check over it. It reads the working tree, so it
+runs the release job's own check over it. It judges the repository at the
+checkout's root, wherever in the checkout it runs. It reads the working tree, so it
 refuses on an uncommitted receipt or capture — the release job reads the
 committed tree and would not see it. A file git ignores or one marked
 skip-worktree is beyond what it can see, and a clone with no release tags, while
@@ -1272,8 +1281,9 @@ Exit codes:
   receipt names and HEAD, naming the paths and the carry below: a fix committed
   over the receipts is content no reviewer read, which the release job, judging
   a receipt by the commit it names, would admit
-  (dcn-2612030049218475). Relay `problems`, fix the receipts commit, and run it
-  again. It costs an amend; nothing has merged.
+  (dcn-2612030049218475). Nothing after the merge refuses such a fix, so this
+  check is the only one: merge only on its exit 0. Relay `problems`, fix the
+  receipts commit, and run it again. It costs an amend; nothing has merged.
 - **2** — a structural fault (the repository or its workflow could not be read).
 
 ### Carry the receipts instead of reviewing again

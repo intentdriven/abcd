@@ -228,7 +228,11 @@ both reviews again, become one roll and a review of what changed. The local
 check holds the receipts to HEAD as the carry does: a gate whose reads changed
 between the commit its receipt names and HEAD is refused, naming the paths and
 the carry, since the release job judges a receipt by the commit it names and
-its released commit can be a merge-queue batch tip (dcn-2612030049218475).
+its released commit can be a merge-queue batch tip (dcn-2612030049218475). That
+local check is the only one: nothing after the merge refuses a fix never
+carried, so it is kept from the merge only when the cutter runs the check and
+merges on its pass. The check judges the repository at the checkout's root,
+wherever in the checkout it runs.
 
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The
@@ -955,7 +959,12 @@ copy holds none and judges the cut against none, and its roll, the practice run
 included, refuses a cut whose base on the default branch (the merge base of HEAD
 and the branch the freeze read) is any other commit, and a noted freeze it
 cannot read or judge, unless the operator refreezes the cut and says why; the
-report carries the reason (dcn-2612030049215303). A note's branch must be a
+report carries the reason (dcn-2612030049215303). The judgement never fetches:
+it reads the branch as this copy last fetched it and names that commit. Read
+stale, the branch can pass a cut that took later default-branch commits by a
+route that left the tracking branch where it was, and can refuse a cut on the
+freeze only in a copy that last fetched before the freeze; a fetch before the
+roll ends both, and the named commit shows either (dcn-2612030049145636). A note's branch must be a
 plain remote-tracking branch name, never a revision expression. The v0.18.0 cut
 set for 01:00 waited until 04:07 for two pull requests because nothing named
 the commit it was cut from: with the freeze, a pull

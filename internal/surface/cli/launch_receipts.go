@@ -71,11 +71,14 @@ func newLaunchReceiptsCommand(asJSON *bool) *cobra.Command {
 			if cmd.Flags().Changed("carry") {
 				return runReceiptsCarry(cmd, cwd, carry, *asJSON)
 			}
-			check, err := lint.CheckReleaseReceipts(cwd, func(commit string) ([]string, error) {
-				root, err := gitutil.CheckoutRoot(cwd, "the release receipts")
-				if err != nil {
-					return nil, err
-				}
+			// The check reads the workflow, the config and the receipts at the
+			// repository's root, so a run from a subdirectory judges the same
+			// repository as one from the root, never a directory that arms nothing.
+			root, err := gitutil.CheckoutRoot(cwd, "the release receipts")
+			if err != nil {
+				return &exitError{Code: 2, Msg: "abcd launch receipts: " + scrubPaths(err)}
+			}
+			check, err := lint.CheckReleaseReceipts(root, func(commit string) ([]string, error) {
 				return release.CutOutputsAt(root, commit)
 			})
 			if err != nil {

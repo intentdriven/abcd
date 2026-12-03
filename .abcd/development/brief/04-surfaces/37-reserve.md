@@ -572,7 +572,10 @@ stands until the cutting copy releases the reservation or finds it released
 take-over or a cut resumed after its lease lapsed keeps the note its copy
 holds, and a take-over into a copy that holds none takes none and says why, so
 a cut resumed there is never refused for the branch it was already cut from
-(dcn-2612030049145636). The note is not pushed, because every peer's binary
+(dcn-2612030049145636). A renewal comes from the copy that reserved the release,
+so one that finds no note there names the way to a fresh freeze: release the
+reservation and reserve it again. The reservation says whether its freeze was
+noted now or kept from an earlier act, with the time it was noted. The note is not pushed, because every peer's binary
 reads the reservation and a field an older one does not know risks reading as
 unreadable, which holds every merge. It differs from a record's reservation in four ways:
 

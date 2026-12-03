@@ -57,8 +57,13 @@ type Freeze struct {
 // FreezeCheck is a cut's base judged against its freeze.
 type FreezeCheck struct {
 	Freeze Freeze `json:"freeze"`
+	// Tip is the commit the freeze's branch named when the cut was judged:
+	// origin's default branch as this copy last fetched it. No judgement
+	// fetches, so a tip behind origin's own shows the read is stale
+	// (dcn-2612030049145636 says what a stale read can and cannot do).
+	Tip string `json:"tip"`
 	// Base is the cut's base on the default branch: HEAD's merge base with
-	// the freeze's branch as last fetched.
+	// Tip.
 	Base string `json:"base"`
 	// Held reports that Base is the freeze commit.
 	Held bool `json:"held"`
@@ -85,44 +90,46 @@ func FreezeNotePath(tag string) string { return freezeRelDir + "/" + tag + ".jso
 // judged against a later default branch than the one it was cut from
 // (dcn-2612030049145636). A note already kept for the release stands, so a
 // cut resumed by reserving again keeps its freeze; only a release
-// (ForgetFreeze) clears it. It returns the note now kept. A clone that names
-// no default branch of origin has nothing to freeze, and that is an error.
-func NoteFreeze(root, tag string, at time.Time) (Freeze, error) {
+// (ForgetFreeze) clears it. It returns the note now kept, and kept reports
+// that the note was already there, so a surface says it was kept from its
+// own time rather than taken now. A clone that names no default branch of
+// origin has nothing to freeze, and that is an error.
+func NoteFreeze(root, tag string, at time.Time) (f Freeze, kept bool, err error) {
 	if !freezeTagRe.MatchString(tag) {
-		return Freeze{}, fmt.Errorf("release %q is not vX.Y.Z", tag)
+		return Freeze{}, false, fmt.Errorf("release %q is not vX.Y.Z", tag)
 	}
 	if f, ok, err := ReadFreeze(root, tag); err == nil && ok {
-		return f, nil
+		return f, true, nil
 	}
 	ref := gitutil.TrackedDefaultBranch(root, "origin")
 	if ref == "" {
-		return Freeze{}, errors.New("this clone names no default branch of origin, so there is no freeze to note")
+		return Freeze{}, false, errors.New("this clone names no default branch of origin, so there is no freeze to note")
 	}
 	if !plainRemoteBranch(ref) {
-		return Freeze{}, fmt.Errorf("origin's default branch reads as %q, which is not a plain remote-tracking branch name, so no freeze is noted", ref)
+		return Freeze{}, false, fmt.Errorf("origin's default branch reads as %q, which is not a plain remote-tracking branch name, so no freeze is noted", ref)
 	}
 	commit, err := gitutil.RunCappedAsStored(root, 4096, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
-		return Freeze{}, fmt.Errorf("reading %s: %w", ref, err)
+		return Freeze{}, false, fmt.Errorf("reading %s: %w", ref, err)
 	}
-	f := Freeze{Release: tag, Commit: commit, Branch: ref, At: at.UTC().Truncate(time.Second)}
+	f = Freeze{Release: tag, Commit: commit, Branch: ref, At: at.UTC().Truncate(time.Second)}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
-		return Freeze{}, err
+		return Freeze{}, false, err
 	}
 	rel := freezeRelDir + "/" + tag + ".json"
 	if err := localtier.Untracked(root, rel); err != nil {
-		return Freeze{}, err
+		return Freeze{}, false, err
 	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
-		return Freeze{}, err
+		return Freeze{}, false, err
 	}
 	defer r.Close()
 	if err := fsutil.WriteFileAtomicInRoot(r, rel, append(data, '\n'), 0o600); err != nil {
-		return Freeze{}, err
+		return Freeze{}, false, err
 	}
-	return f, nil
+	return f, false, nil
 }
 
 // ForgetFreeze removes the freeze noted for release tag, as releasing the
@@ -210,6 +217,14 @@ func plainRemoteBranch(ref string) bool {
 // A commit the release branch carries that the default branch does not, a
 // fix on the branch, moves no base; a merge or rebase onto a later default
 // branch does, and Later counts the commits it took.
+//
+// It never fetches. Read stale, the branch can pass a wrong base: default
+// branch commits the cut took by a route that leaves the tracking branch
+// where it was are not on it, so they move no base. It refuses a correct
+// base only in a copy whose tracking branch predates the freeze, one holding
+// a note copied in from the copy that took it. Tip names the commit judged
+// against, so either shows, and a fetch of origin before the roll ends both
+// (dcn-2612030049145636).
 func JudgeFreeze(root string, f Freeze, now time.Time) (FreezeCheck, error) {
 	c := FreezeCheck{Freeze: f, Waited: now.Sub(f.At).Truncate(time.Second)}
 	if c.Waited < 0 {
@@ -219,7 +234,12 @@ func JudgeFreeze(root string, f Freeze, now time.Time) (FreezeCheck, error) {
 	if !plainRemoteBranch(f.Branch) || !gitutil.IsFullSHA(f.Commit) {
 		return c, fmt.Errorf("the freeze of %s names %q at %q, which is not a plain remote-tracking branch and a full commit sha", f.Release, f.Branch, f.Commit)
 	}
-	base, err := gitutil.RunCappedAsStored(root, 4096, "merge-base", "HEAD", f.Branch)
+	tip, err := gitutil.RunCappedAsStored(root, 4096, "rev-parse", "--verify", f.Branch+"^{commit}")
+	if err != nil {
+		return c, fmt.Errorf("reading %s as this copy last fetched it: %w", f.Branch, err)
+	}
+	c.Tip = tip
+	base, err := gitutil.RunCappedAsStored(root, 4096, "merge-base", "HEAD", tip)
 	if err != nil {
 		return c, fmt.Errorf("reading the cut's base on %s: %w", f.Branch, err)
 	}
@@ -245,11 +265,13 @@ func JudgeFreeze(root string, f Freeze, now time.Time) (FreezeCheck, error) {
 }
 
 // Line is the sentence a surface names the freeze by: the commit, the
-// reservation that took it, the wait since, and whether the cut holds it.
+// reservation that took it, the wait since, the branch's commit the cut was
+// judged against, so a stale read shows, and whether the cut holds it.
 func (c FreezeCheck) Line() string {
-	s := fmt.Sprintf("%s, %s when rel-%s was reserved at %s, %s ago", short(c.Freeze.Commit),
-		strings.TrimPrefix(c.Freeze.Branch, "refs/remotes/"), c.Freeze.Release,
-		c.Freeze.At.UTC().Format(time.RFC3339), c.Waited)
+	branch := strings.TrimPrefix(c.Freeze.Branch, "refs/remotes/")
+	s := fmt.Sprintf("%s, %s when rel-%s was reserved at %s, %s ago; judged against %s at %s, as this copy last fetched it",
+		short(c.Freeze.Commit), branch, c.Freeze.Release, c.Freeze.At.UTC().Format(time.RFC3339), c.Waited,
+		branch, short(c.Tip))
 	switch {
 	case c.Held:
 		return s + "; the cut's base is the freeze"

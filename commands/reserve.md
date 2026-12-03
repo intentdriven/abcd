@@ -165,13 +165,18 @@ to hold.
 Reserving the release also takes its **freeze**: the commit `origin`'s
 default branch names as the reservation's own fetch left it, noted in this
 copy's local tier (`.abcd/.work.local/release/freeze/vX.Y.Z.json`) and reported
-as `freeze` (`release`, `commit`, `branch`, `at`) and a `freeze:` line. Only a
+as `freeze` (`release`, `commit`, `branch`, `at`) and a `freeze:` line, which
+says `noted now` for a freeze taken by this act and `kept, noted at <time>` for
+one already in this copy (`freeze_kept` in `--json`). Only a
 reservation made afresh takes a freeze, and a note already kept for the release
 stands. A renewal, a take-over, or a cut resumed by reserving again after its
 lease lapsed keeps the note its copy holds and takes none of its own: a
 take-over into a copy that holds none reports why in `freeze_unnoted`, and the
 cut there is judged against no freeze unless the note of the copy that reserved
-it is copied across (dcn-2612030049145636). `--release` from this copy clears
+it is copied across (dcn-2612030049145636). A renewal is made from the copy that
+reserved the release, so one that finds no note there says so in
+`freeze_unnoted` and names the way to a fresh freeze: `--release`, then reserve
+the release again. `--release` from this copy clears
 the note, so does one that finds the reservation already released, and the next
 reservation takes a freeze of its own (dcn-2612022305274369). `abcd launch ship` cuts from it: it names the freeze and the time since, and its roll
 refuses a cut whose base on the default branch is any other commit unless

@@ -177,7 +177,8 @@ func judgeShipFreeze(root string, raw []byte, refreeze string) (cutFreeze, error
 	case cf.Freeze != nil && !cf.Freeze.Held:
 		if refreeze == "" {
 			return cutFreeze{}, &exitError{Code: 2, Msg: "abcd launch ship: the cut is not on its freeze: " + termsafe.Sanitize(cf.Freeze.Line()) +
-				"; cut from the freeze commit, or pass --refreeze <reason> to cut from this base (nothing was written)"}
+				"; cut from the freeze commit, fetch origin first when the branch's commit named is behind origin's, " +
+				"or pass --refreeze <reason> to cut from this base (nothing was written)"}
 		}
 		cf.Freeze.Refreeze = termsafe.Sanitize(refreeze)
 	}

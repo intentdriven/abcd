@@ -162,8 +162,11 @@ type reserveOutput struct {
 	// tier (iss-2612022218224985): origin's default branch when the release
 	// was reserved afresh, kept by a renewal or a take-over in a copy that
 	// holds it. `abcd launch ship` judges the cut's base against it.
-	// FreezeUnnoted is why this copy holds none.
+	// FreezeKept reports that the note was already in this copy, kept from
+	// the time it names rather than taken now. FreezeUnnoted is why this
+	// copy holds none.
 	Freeze        *release.Freeze `json:"freeze,omitempty"`
+	FreezeKept    bool            `json:"freeze_kept,omitempty"`
 	FreezeUnnoted string          `json:"freeze_unnoted,omitempty"`
 	note          string
 	warnings      []string
@@ -175,7 +178,9 @@ type reserveOutput struct {
 // when the act released the reservation or found it released already
 // (dcn-2612022305274369, dcn-2612030049145636). A take-over into a copy that
 // holds no note takes none, so a cut resumed there is never judged against a
-// later default branch than the one it was cut from. A note that cannot be
+// later default branch than the one it was cut from; a renewal is made from
+// the copy that reserved the release, so one that finds no note names the way
+// to a fresh freeze, a release and a new reservation. A note that cannot be
 // made never undoes the reservation, which is already pushed; the act says
 // why instead.
 func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
@@ -190,23 +195,29 @@ func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
 	}
 	switch res.Act {
 	case claim.ActReserved:
-		f, err := release.NoteFreeze(root, tag, time.Now())
+		f, kept, err := release.NoteFreeze(root, tag, time.Now())
 		if err != nil {
 			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
 			return
 		}
-		out.Freeze = &f
+		out.Freeze, out.FreezeKept = &f, kept
 	case claim.ActRenewed, claim.ActTakenOver:
-		f, kept, err := release.ReadFreeze(root, tag)
+		f, noted, err := release.ReadFreeze(root, tag)
 		switch {
 		case err != nil:
 			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
-		case !kept:
-			unnoted("a renewal or a take-over keeps the freeze the release was reserved with, which stays in the copy " +
+		case !noted && res.Act == claim.ActRenewed:
+			// The copy that reserved the release holds no note (it was
+			// removed, or never made), so no other copy holds one either.
+			unnoted("a renewal keeps the freeze the release was reserved with and takes none of its own, and this copy, " +
+				"which reserved it, holds no note (" + release.FreezeNotePath(tag) + "); release it with `abcd reserve rel-" +
+				tag + " --release` and reserve it again to take a freeze now")
+		case !noted:
+			unnoted("a take-over keeps the freeze the release was reserved with, which stays in the copy " +
 				"that reserved it (" + release.FreezeNotePath(tag) + " there), and takes none of its own; copy that note here " +
 				"to judge the cut against it")
 		default:
-			out.Freeze = &f
+			out.Freeze, out.FreezeKept = &f, true
 		}
 	case claim.ActReleased, claim.ActAlreadyReleased:
 		if err := release.ForgetFreeze(root, tag); err != nil {
@@ -805,8 +816,12 @@ func renderReserve(w io.Writer, out reserveOutput) {
 		fmt.Fprintf(w, "  %s\n", claim.GeneratedUnreadLine(out.GeneratedUnread))
 	}
 	if f := out.Freeze; f != nil {
-		fmt.Fprintf(w, "  freeze: %s, %s as of %s; `abcd launch ship` cuts from it and refuses a later default branch without --refreeze <reason>\n",
-			shortCommit(f.Commit), strings.TrimPrefix(f.Branch, "refs/remotes/"), rfc3339(f.At))
+		when := "noted now, at " + rfc3339(f.At)
+		if out.FreezeKept {
+			when = "kept, noted at " + rfc3339(f.At)
+		}
+		fmt.Fprintf(w, "  freeze: %s, %s, %s; `abcd launch ship` cuts from it and refuses a later default branch without --refreeze <reason>\n",
+			shortCommit(f.Commit), strings.TrimPrefix(f.Branch, "refs/remotes/"), when)
 	}
 }
 
