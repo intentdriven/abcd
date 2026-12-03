@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -231,5 +232,41 @@ func TestChangeShowsOneChangeWhole(t *testing.T) {
 	}
 	if _, err := Change("", "drop table"); !errors.Is(err, ErrNotRecordID) {
 		t.Errorf("a word that is no record id: %v", err)
+	}
+}
+
+// TestFullDegradesInANarrowWindow: in a window too narrow for a summary and
+// its record id beside it, a change's line drops the id and is cut, so it
+// still fits the window.
+func TestFullDegradesInANarrowWindow(t *testing.T) {
+	richWorld(t)
+	f, err := Full("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []int{12, 20, 28} {
+		for _, l := range plainOf(RenderFull(f, Style{Colour: true, Width: width})) {
+			if strings.HasPrefix(l, "    ") && textwidth.Columns(l) > width {
+				t.Errorf("width %d: a change line of %d columns: %q", width, textwidth.Columns(l), l)
+			}
+		}
+	}
+}
+
+// TestInlineIsLinearInStrongEmphasis: reading a line with many ** pairs
+// before a code span does not copy the rest of the line at each opener, so
+// its cost stays in line with the line's length.
+func TestInlineIsLinearInStrongEmphasis(t *testing.T) {
+	line := strings.Repeat("**a**b", 10000) + " `x`"
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	spans := inline(line)
+	runtime.ReadMemStats(&after)
+	if len(spans) != 20001 || !spans[0].bold || spans[1].bold || !spans[20000].code {
+		t.Fatalf("read %d spans, first %+v", len(spans), spans[:min(2, len(spans))])
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 32<<20 {
+		t.Fatalf("reading a %d-byte line allocated %d bytes", len(line), got)
 	}
 }

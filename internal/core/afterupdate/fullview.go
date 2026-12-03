@@ -150,7 +150,8 @@ func inline(line string) []span {
 		}
 	}
 	// text reads the stretch between code spans for ** pairs; a ** with no
-	// partner later in the line is text.
+	// partner later in the line is text. The stretch and the rest of the line
+	// are searched apart, so no opener copies the line.
 	text := func(t string, rest string) {
 		for {
 			i := strings.Index(t, "**")
@@ -158,7 +159,7 @@ func inline(line string) []span {
 				add(t, false)
 				return
 			}
-			if !bold && !strings.Contains(t[i+2:]+rest, "**") {
+			if !bold && !strings.Contains(t[i+2:], "**") && !strings.Contains(rest, "**") {
 				add(t, false)
 				return
 			}
@@ -280,17 +281,28 @@ func ids(e releasedigest.Entry) string {
 	return "(" + s + ")"
 }
 
+// minSummaryColumns is the narrowest a change's summary is drawn beside its
+// record id; a window with less room drops the id.
+const minSummaryColumns = 10
+
 // changeLine is one change on one line: the mark, its one-line form fitted to
-// the window, and its record id.
+// the window, and its record id. A window too narrow for the id beside a
+// readable summary drops the id, and the summary is cut to what is left.
 func (d drawer) changeLine(mark string, markCodes []string, e releasedigest.Entry) string {
 	const indent = "    "
 	tail := ids(e)
 	room := 0
 	if d.st.Width > 0 {
-		room = max(d.st.Width-len(indent)-len(mark)-2-textwidth.Columns(tail), 10)
+		lead := len(indent) + len(mark) + 1
+		if room = d.st.Width - lead - 1 - textwidth.Columns(tail); room < minSummaryColumns {
+			tail, room = "", max(d.st.Width-lead, 1)
+		}
 	}
-	body := d.fit(headline(inline(e.Line)), room)
-	return indent + d.paint(mark, markCodes...) + " " + d.draw(body) + " " + d.paint(tail, sgrDim)
+	line := indent + d.paint(mark, markCodes...) + " " + d.draw(d.fit(headline(inline(e.Line)), room))
+	if tail != "" {
+		line += " " + d.paint(tail, sgrDim)
+	}
+	return line
 }
 
 // isHeadline reports whether a change opens with a bold lead, the changelog's
