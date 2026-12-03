@@ -10,6 +10,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -197,7 +198,8 @@ func parseAuxvClkTck(raw []byte, wordSize int, order binary.ByteOrder) int {
 // here without a build tag so an fstest.MapFS exercises it on every platform.
 //
 // A process that exits between the listing and the read is skipped, not an
-// error, and so is a zombie. The effective uid comes from the `Uid:` line of
+// error, and so is a zombie; a listed process that cannot be read fails the
+// table (readProcPID). The effective uid comes from the `Uid:` line of
 // status, because the owner of /proc/<pid> is root for a non-dumpable process.
 func readProcFS(proc, cpu fs.FS, wordSize int, order binary.ByteOrder) (Snapshot, error) {
 	var snap Snapshot
@@ -259,7 +261,10 @@ func readProcTable(proc fs.FS, wordSize int, order binary.ByteOrder) ([]Proc, er
 		if err != nil || pid <= 0 {
 			continue
 		}
-		p, ok := readProcPID(proc, e.Name(), pid, uptime, hz)
+		p, ok, err := readProcPID(proc, e.Name(), pid, uptime, hz)
+		if err != nil {
+			return nil, err
+		}
 		if ok {
 			procs = append(procs, p)
 		}
@@ -267,24 +272,47 @@ func readProcTable(proc fs.FS, wordSize int, order binary.ByteOrder) ([]Proc, er
 	return procs, nil
 }
 
-// readProcPID reads one process, or reports it gone (exited, a zombie, or a
-// file that no longer parses because the pid was reused mid-read).
-func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (Proc, bool) {
+// procEnded reports whether err, from reading a file of /proc/<pid>, says the
+// process has ended: the file is no longer there (ENOENT), or the kernel no
+// longer holds the process the open file named (ESRCH).
+func procEnded(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
+}
+
+// readProcPID reads one listed process. ok is false, with no error, only for a
+// process known to have ended: one that exited between the listing and a read
+// of it (procEnded), and a zombie. A process that is listed and cannot be read
+// for any other reason, or whose stat or status does not parse, is an error
+// and fails the table: a table that left it out would say a running process
+// had ended, and every reader takes the table at its word.
+func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (p Proc, ok bool, err error) {
+	unread := func(file string, err error) (Proc, bool, error) {
+		if procEnded(err) {
+			return Proc{}, false, nil
+		}
+		return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w", dir, file, err)
+	}
+	malformed := func(file string) (Proc, bool, error) {
+		return Proc{}, false, fmt.Errorf("/proc/%s/%s is malformed", dir, file)
+	}
 	stat, err := fs.ReadFile(proc, dir+"/stat")
 	if err != nil {
-		return Proc{}, false
+		return unread("stat", err)
 	}
 	s := string(stat)
 	open, closing := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
 	if open < 0 || closing < open {
-		return Proc{}, false
+		return malformed("stat")
 	}
 	name := s[open+1 : closing]
 	f := strings.Fields(s[closing+1:])
 	// Fields after the name, zero-based: 0 state, 1 ppid, 2 pgrp, 11 utime,
 	// 12 stime, 19 starttime (proc(5) fields 3, 4, 5, 14, 15 and 22).
-	if len(f) < 20 || f[0] == "Z" {
-		return Proc{}, false
+	if len(f) < 20 {
+		return malformed("stat")
+	}
+	if f[0] == "Z" {
+		return Proc{}, false, nil
 	}
 	num := func(i int) (int64, bool) {
 		v, err := strconv.ParseInt(f[i], 10, 64)
@@ -296,15 +324,15 @@ func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (Proc,
 	stime, ok4 := num(12)
 	start, ok5 := num(19)
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
-		return Proc{}, false
+		return malformed("stat")
 	}
 	status, err := fs.ReadFile(proc, dir+"/status")
 	if err != nil {
-		return Proc{}, false
+		return unread("status", err)
 	}
 	uid, ok := effectiveUID(status)
 	if !ok {
-		return Proc{}, false
+		return malformed("status")
 	}
 	ticks := float64(hz)
 	age := uptime - float64(start)/ticks
@@ -320,7 +348,7 @@ func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (Proc,
 		StartTicks: start,
 		CPU:        time.Duration(float64(utime+stime) / ticks * float64(time.Second)),
 		Name:       name,
-	}, true
+	}, true, nil
 }
 
 // effectiveUID reads the second field of status's `Uid:` line (real, effective,

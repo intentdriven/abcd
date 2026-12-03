@@ -2,8 +2,11 @@ package machineload
 
 import (
 	"encoding/binary"
+	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -167,6 +170,112 @@ func TestParseLinuxProc(t *testing.T) {
 	snap, err = readProcFS(proc, cpu, 8, binary.LittleEndian)
 	if err == nil || !snap.HasLoad || snap.HasProcs {
 		t.Fatalf("unreadable table: %+v, %v", snap, err)
+	}
+}
+
+// failingFS is an fs.FS in which opening each named file fails with the error given.
+type failingFS struct {
+	fs.FS
+	fail map[string]error
+}
+
+func (f failingFS) Open(name string) (fs.File, error) {
+	if err, ok := f.fail[name]; ok {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+	}
+	return f.FS.Open(name)
+}
+
+// linuxProcTree is a /proc of three running processes, 100, 200 and 300.
+func linuxProcTree() fstest.MapFS {
+	tree := fstest.MapFS{
+		"loadavg": {Data: []byte("1.50 2.25 3.00 2/345 6789\n")},
+		"uptime":  {Data: []byte("10000.00 50000.00\n")},
+	}
+	for _, pid := range []string{"100", "200", "300"} {
+		n, _ := strconv.Atoi(pid)
+		tree[pid+"/stat"] = &fstest.MapFile{Data: []byte(linuxStat(pid, "host", "S", 1, n, 0, 0, 100*4000))}
+		tree[pid+"/status"] = &fstest.MapFile{Data: []byte("Uid:\t1000\t1000\t1000\t1000\n")}
+	}
+	return tree
+}
+
+// TestALinuxProcessThatEndedIsLeftOutOfTheTable: a process listed in /proc whose stat or
+// status is gone by the time it is read (not found), or whose open file the kernel no
+// longer holds a process for (no such process), exited between the listing and the read.
+// It is left out, and the table is read.
+func TestALinuxProcessThatEndedIsLeftOutOfTheTable(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	for name, tc := range map[string]struct {
+		fail map[string]error
+		want []int
+	}{
+		"its stat is not found":       {map[string]error{"200/stat": fs.ErrNotExist}, []int{100, 300}},
+		"its status is not found":     {map[string]error{"200/status": syscall.ENOENT}, []int{100, 300}},
+		"its stat names no process":   {map[string]error{"200/stat": syscall.ESRCH}, []int{100, 300}},
+		"its status names no process": {map[string]error{"200/status": syscall.ESRCH}, []int{100, 300}},
+		"two ended":                   {map[string]error{"200/stat": syscall.ESRCH, "300/status": fs.ErrNotExist}, []int{100}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snap, err := readProcFS(failingFS{linuxProcTree(), tc.fail}, cpu, 8, binary.LittleEndian)
+			if err != nil || !snap.HasProcs {
+				t.Fatalf("the table: %+v, %v", snap, err)
+			}
+			var got []int
+			for _, p := range snap.Procs {
+				got = append(got, p.PID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("the table holds %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestALinuxProcessThatCannotBeReadFailsTheTable: a process listed in /proc whose stat or
+// status cannot be read for any reason but its having ended, or does not parse, is not
+// known to have ended. A table that left it out would say a running process was gone, so
+// the read of the table fails, naming the file, and still reports the load.
+func TestALinuxProcessThatCannotBeReadFailsTheTable(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	short := "200 (host) S 1 200\n"
+	for name, tc := range map[string]struct {
+		fail    map[string]error
+		replace map[string]string
+		names   string
+	}{
+		"its stat may not be opened":     {fail: map[string]error{"200/stat": fs.ErrPermission}, names: "/proc/200/stat"},
+		"its status may not be opened":   {fail: map[string]error{"200/status": syscall.EACCES}, names: "/proc/200/status"},
+		"its stat fails to read":         {fail: map[string]error{"200/stat": syscall.EIO}, names: "/proc/200/stat"},
+		"no more files can be opened":    {fail: map[string]error{"200/status": syscall.EMFILE}, names: "/proc/200/status"},
+		"its stat has no name":           {replace: map[string]string{"200/stat": "200 host S 1 200\n"}, names: "/proc/200/stat"},
+		"its stat is cut short":          {replace: map[string]string{"200/stat": short}, names: "/proc/200/stat"},
+		"its stat holds no start":        {replace: map[string]string{"200/stat": strings.Replace(linuxStat("200", "host", "S", 1, 200, 0, 0, 77777), "77777", "soon", 1)}, names: "/proc/200/stat"},
+		"its status names no account":    {replace: map[string]string{"200/status": "Name:\thost\n"}, names: "/proc/200/status"},
+		"its status is empty":            {replace: map[string]string{"200/status": ""}, names: "/proc/200/status"},
+		"the last listed cannot be read": {fail: map[string]error{"300/stat": fs.ErrPermission}, names: "/proc/300/stat"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tree := linuxProcTree()
+			for file, data := range tc.replace {
+				tree[file] = &fstest.MapFile{Data: []byte(data)}
+			}
+			snap, err := readProcFS(failingFS{tree, tc.fail}, cpu, 8, binary.LittleEndian)
+			if err == nil {
+				t.Fatalf("the table was read without the process: %+v", snap.Procs)
+			}
+			if snap.HasProcs || len(snap.Procs) != 0 {
+				t.Fatalf("a failed read gave a table: %+v", snap.Procs)
+			}
+			if !snap.HasLoad || snap.Load1 != 1.5 {
+				t.Fatalf("the load was not reported beside the failure: %+v", snap)
+			}
+			for _, want := range []string{"could not read the process table", tc.names} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("the error %q lacks %q", err, want)
+				}
+			}
+		})
 	}
 }
 
