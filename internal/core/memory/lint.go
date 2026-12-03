@@ -660,7 +660,7 @@ func Lint(req LintRequest) (LintResult, error) {
 		"generated_at":   generatedAt,
 		"store_path":     storeDisplay,
 	}
-	if err := writeLintReports(reportDir, marshalIndentNoEscape(reportFields), renderLintReportMD(reportFields)); err != nil {
+	if err := writeLintReports(root, reportDir, marshalIndentNoEscape(reportFields), renderLintReportMD(reportFields)); err != nil {
 		return LintResult{}, err
 	}
 
@@ -695,10 +695,11 @@ func makeLintReportDir(repoRoot string, now time.Time) (string, error) {
 }
 
 // writeLintReports writes both reports through a handle on the run directory
-// makeLintReportDir just created (fsutil.OpenRealDir), so a level swapped for a
-// link after the proof cannot carry the writes elsewhere.
-func writeLintReports(dir, reportJSON, reportMD string) error {
-	root, err := fsutil.OpenRealDir(dir)
+// makeLintReportDir just created under repoRoot, opened by a walk down from
+// repoRoot that follows no link at any level (fsutil.OpenRealDirIn), so a level
+// swapped for a link after the proof cannot carry the writes elsewhere.
+func writeLintReports(repoRoot, dir, reportJSON, reportMD string) error {
+	root, err := fsutil.OpenRealDirIn(repoRoot, lintLogsRelDir+"/"+filepath.Base(dir))
 	if err != nil {
 		return err
 	}

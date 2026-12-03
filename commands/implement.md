@@ -2144,9 +2144,13 @@ least a quarter of them), so one run cannot saturate the machine, and a
 `go test -timeout` of 40 minutes a package, or 80 when the one-minute load
 passes one per core as the stage starts (two values only, since go test's
 cache key holds the timeout), so a package slowed by the load is not killed
-with no test hung. It reads the machine every 15 seconds, prints one line when
-it starts waiting and one when
-it first finds the machine free, and nothing more until it opens, and gives up
+with no test hung. It reads the machine every 15 seconds and, without
+`--json`, prints a waiting line when it starts waiting, at each look whose
+conditions holding the gate shut differ from its last line's, at the first look
+to find the gate shut after a settle line, when the holder of the command hold
+goes quiet, and every ten minutes while those conditions stay the same; a
+settle line when it first finds the machine free and at each free look after a
+waiting line; and a back-off line at each back-off. It gives up
 after `--timeout` (6 hours by default; `make preflight` gives its first gate
 twelve hours and its race gate two), exiting 1 and naming what it still waited
 on (`still`: `load`, `race-run`, `preflight`, `waiter`, `lock`, `memory`,

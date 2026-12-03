@@ -1281,6 +1281,24 @@ func landingsCollidingBlobs(t *testing.T, r *gittest.Repo) string {
 	}
 }
 
+// TestLandingsHelpNamesEveryExitTwo: the help names each exit 2 the page names,
+// the commit operand's among them: one that names no commit, more than one,
+// and one given beside a listing flag (iss-2612020610288691).
+func TestLandingsHelpNamesEveryExitTwo(t *testing.T) {
+	cmd, _, err := NewRootCommand().Find([]string{"landings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	help := strings.Join(strings.Fields(cmd.Long), " ")
+	want := "exit 2 outside a git checkout, with no default branch, with no range, " +
+		"with a --since that is not a tag at a commit or a real date, " +
+		"with both filters, with a commit named that names none, with more than one " +
+		"commit named, or with a commit named beside --since, --unattended or --reverted."
+	if !strings.Contains(help, want) {
+		t.Errorf("the help does not say %q:\n%s", want, help)
+	}
+}
+
 // TestLandingsExitCodes: every exit the help and the page state, at the verb.
 func TestLandingsExitCodes(t *testing.T) {
 	w := newLandingsWorld(t, "auto")

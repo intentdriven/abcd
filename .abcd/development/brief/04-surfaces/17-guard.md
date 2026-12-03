@@ -3,7 +3,9 @@
 A destructive shell command typed by accident costs a person hours: a force
 push that erases a colleague's commits, an `rm -rf` with an unlucky glob, a
 `git clean` over uncommitted work. `/abcd:guard` catches those before they run
-and says what to run instead. It writes nothing but the facts it keeps about a
+and says what to run instead. It writes nothing but the fetch of origin's
+default branch it makes to read `facilitator.mode` for a line holding a merge
+command, the facts it keeps about a
 sub-agent whose write it judges, the record of a branch an agent creates, the one-shot allow a person records in their home folder with
 the guard's allow verb and, where the badge
 shows and the mode store reads, the waiting-on mode an admitted older-form chip sets and the marker saying a question is open, written for abcd's question it admits and, while the mode names somebody, for abcd's question it refuses and for another tool's question (all below),
@@ -688,7 +690,23 @@ session that made it to push it if its standing instruction allows, or, when
 the person has said pushes wait, to queue the push naming the branch. It says
 that otherwise the branch is a peer's and must be left untouched: never
 committed to, merged or pushed. A branch whose creator is recorded keeps the
-usual instruction.
+usual instruction. The arming of the session's own pull request, which
+`abcd land`'s release hold forbids while a copy other than the one that may
+land it cuts a release, waits for the cut: it is left out of the owed work and
+named in a note giving when the reservations were last fetched. It stays owed,
+said in a note, when no fetch is stamped in the session's copy or the worktree
+the branch is checked out in (a stamp dated ahead of the clock counts as
+none), when the newest stamp is more than two hours old, when more than
+sixteen release reservations are listed, when the branch is checked out in a
+worktree past the three the check judges, when a release dated ahead of the
+clock has not been sighted there, since the check reads the hold without
+writing, and when it reads a sighting kept in that copy of a release
+reservation and git tracks a file in the folder the sightings are kept in, or
+cannot say whether it does: the check asks this once, of the whole folder, a
+question stricter than land's of each sighting, so it then trusts no sighting
+there and judges no hold. Where that copy keeps no sighting of a release
+reservation listed, git is not asked and the hold is judged as usual. A push,
+a merge-in, failing checks and a conflict stay owed.
 
 ## The hold on a sub-agent's writes
 

@@ -645,23 +645,28 @@ func gitAbove(dir string) bool {
 }
 
 // reservationsRead reports whether the liveness probe has reservations to
-// read: the options' snapshot, or one this checkout fetched.
+// read: the options' snapshot, or one this checkout fetched. It reads them
+// through claim.ViewHolds, as held does: the proof judges the holds and when
+// they were fetched, never the generated files, which claim.View would also
+// keep in the local tier, so `guard check` and the guard hook, which prove a
+// `git worktree remove` line here, would write there (iss-2612020755476787).
 func (p deleteProver) reservationsRead(root string) bool {
 	if !p.o.Probe.Reservations.FetchedAt.IsZero() {
 		return true
 	}
-	snap, err := claim.View(root, time.Now())
+	snap, err := claim.ViewHolds(root, time.Now())
 	return err == nil && !snap.FetchedAt.IsZero()
 }
 
 // held asks the liveness probe whether anything holds the worktree. Every
 // proof and every failed check holds it; the recent-write hint alone does
 // not, since it proves no holder, and a worktree is most often removed soon
-// after its last write.
+// after its last write. The reservations are read through claim.ViewHolds,
+// which writes nothing (reservationsRead).
 func (p deleteProver) held(root, def, path string) (string, bool) {
 	o := p.o.Probe
 	if o.Reservations.FetchedAt.IsZero() {
-		if snap, err := claim.View(root, time.Now()); err == nil {
+		if snap, err := claim.ViewHolds(root, time.Now()); err == nil {
 			o.Reservations = snap
 		}
 	}
