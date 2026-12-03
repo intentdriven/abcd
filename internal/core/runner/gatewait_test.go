@@ -3,13 +3,16 @@ package runner
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // sleepLauncher is a launcher that runs the system's sleep, asking gate
@@ -29,11 +32,31 @@ func sleepLauncher(t *testing.T, gate func(int) bool) (launcher, string) {
 // the load gate for longer than its bound leaves the gate with its clock
 // stopped, and finishes its work rather than being killed at the bound
 // (iss-2611021751406429).
+//
+// The run's work ends once the gate has opened, not after a fixed time: a
+// sleep of 1.5s behind a 0.8s wait left 0.3s of a 1s bound for starting the
+// process and asking the gate, which a slow runner can spend
+// (iss-2612022218392055). Now the gate waits past the bound, so a run charged
+// for its wait is killed whatever the runner's speed, and once it opens, what
+// is left of the bound and its credit (gateCredit, the bound again), two
+// seconds, is for a shell loop to see one file and exit.
 func TestARunWaitingAtTheLoadGateIsNotKilledForIt(t *testing.T) {
+	const bound, wait = 3 * time.Second, 4 * time.Second
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh on PATH")
+	}
+	// The gate opens on its own clock, not when it is next asked: the run
+	// stops asking once its credit is spent, which comes before the gate
+	// opens.
+	opened := filepath.Join(t.TempDir(), "opened")
 	start := time.Now()
-	l, bin := sleepLauncher(t, func(int) bool { return time.Since(start) < 800*time.Millisecond })
-	if _, err := l.run(context.Background(), Claude, bin, []string{"1.5"}, nil, t.TempDir(), time.Second); err != nil {
-		t.Fatalf("a run that waited 0.8s at the load gate, then worked 0.7s of its 1s bound, failed: %v", err)
+	open := time.AfterFunc(wait, func() { _ = os.WriteFile(opened, nil, 0o600) })
+	t.Cleanup(func() { open.Stop() })
+	l, _ := sleepLauncher(t, func(int) bool { return time.Since(start) < wait })
+	work := "while [ ! -e '" + opened + "' ]; do sleep 0.02; done"
+	if _, err := l.run(context.Background(), Claude, shell, []string{"-c", work}, nil, t.TempDir(), bound); err != nil {
+		t.Fatalf("a run that waited %s at the load gate, past its %s bound, then ended, failed: %v", wait, bound, err)
 	}
 }
 
@@ -54,16 +77,33 @@ func TestARunNotWaitingAtTheGateIsKilledAtItsBound(t *testing.T) {
 
 // TestTheGateCreditIsBounded: a waiter that never opens holds a run open for
 // at most gateCredit past its bound, and the kill says how long it waited.
+//
+// The run is judged against the same run with no wait, killed at its bound,
+// timed beside it: what a slow runner adds to starting and killing the process
+// it adds to both, where a fixed two seconds of slack was a guess at it
+// (iss-2612022218392055). The waited run lasts LongestRun, the bound and the
+// credit, so it may take that many times the reference and half the reference
+// again for the gate's polls; a credit never ended runs the sleep's whole
+// minute, far over it.
 func TestTheGateCreditIsBounded(t *testing.T) {
-	l, bin := sleepLauncher(t, func(int) bool { return true })
+	const bound = 500 * time.Millisecond
+	l, bin := sleepLauncher(t, func(int) bool { return false })
+	began := time.Now()
+	if _, err := l.run(context.Background(), Claude, bin, []string{"60"}, nil, t.TempDir(), bound); !errors.Is(err, ErrKilled) {
+		t.Fatalf("premise: the run with no wait is killed at its bound: %v", err)
+	}
+	reference := time.Since(began)
+
+	l, bin = sleepLauncher(t, func(int) bool { return true })
 	start := time.Now()
-	_, err := l.run(context.Background(), Claude, bin, []string{"10"}, nil, t.TempDir(), 500*time.Millisecond)
+	_, err := l.run(context.Background(), Claude, bin, []string{"60"}, nil, t.TempDir(), bound)
 	took := time.Since(start)
 	if !errors.Is(err, ErrKilled) {
 		t.Fatalf("err = %v, want a kill", err)
 	}
-	if took > LongestRun(500*time.Millisecond)+2*time.Second {
-		t.Errorf("the run lasted %s, past its longest (%s)", took, LongestRun(500*time.Millisecond))
+	longest := testtiming.Bound{Ratio: float64(LongestRun(bound))/float64(bound) + 0.5}
+	if err := longest.Check("the run held at the gate", took, reference); err != nil {
+		t.Errorf("%v: past its longest (%s)", err, LongestRun(bound))
 	}
 	if !strings.Contains(err.Error(), "load gate") {
 		t.Errorf("the kill does not say the run waited at the load gate: %v", err)

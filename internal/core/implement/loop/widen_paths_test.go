@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestPathsTooManyForAReservationAreAGapNamingTheCap: the walled implementer
@@ -52,14 +53,29 @@ func TestAWideningOfVeryManyPathsIsRefusedAtOnce(t *testing.T) {
 	if len(w.added) != 0 || w.footprint != nil {
 		t.Fatalf("nothing is added or held: %+v", w)
 	}
-	if took > 2*time.Second {
-		t.Fatalf("the refusal comes at once, not after comparing every path: %s", took)
-	}
-	if paths, err := widenPaths("lane-1", want); err != nil || len(paths) != len(want) {
+	pass := time.Now()
+	paths, err := widenPaths("lane-1", want)
+	onePass := time.Since(pass)
+	if err != nil || len(paths) != len(want) {
 		t.Fatalf("the paths are deduplicated in one pass: %d, %v", len(paths), err)
 	}
-	if took := time.Since(start); took > 4*time.Second {
-		t.Fatalf("checking and deduplicating the paths takes no more than a pass over them: %s", took)
+	// Both are judged against a pass over a tenth of the paths, timed beside
+	// them, so the race detector and a loaded runner slow the reference as
+	// they slow what is judged; bounds of two and four seconds were set for
+	// one machine and flaked on slower ones (iss-2612022218392055). The
+	// refusal compares no more than maxWidenPaths of the paths, under a tenth
+	// of them; deduplicating all of them is ten such passes and the sort's
+	// share, where comparing each path with every other is ten thousand.
+	tenth := time.Now()
+	if _, err := widenPaths("lane-1", want[:len(want)/10]); err != nil {
+		t.Fatal(err)
+	}
+	reference := time.Since(tenth)
+	if err := (testtiming.Bound{Ratio: 1, Floor: time.Second}).Check("the refusal, which comes at once rather than after comparing every path,", took, reference); err != nil {
+		t.Fatal(err)
+	}
+	if err := (testtiming.Bound{Ratio: 30, Floor: time.Second}).Check("deduplicating the paths, no more than a pass over them,", onePass, reference); err != nil {
+		t.Fatal(err)
 	}
 }
 

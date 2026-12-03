@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestTheStoredLineReadHandsOnEveryLine: a stored read line by line hands on
@@ -35,13 +36,13 @@ func TestTheStoredLineReadHandsOnEveryLine(t *testing.T) {
 // the context ends, and the read answers the context's own error; one whose
 // context has already ended runs no git.
 func TestTheStoredLineReadEndsWithItsContext(t *testing.T) {
-	runs := stubGit(t, "echo first; exec sleep 10")
+	runs := stubGit(t, "echo first; exec sleep 60")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
 	err := gitutil.EachAsStoredContext(ctx, t.TempDir(), 64, func(string) {}, "for-each-ref")
-	if took := time.Since(start); took > 3*time.Second {
-		t.Fatalf("a hanging git held the read %s", took)
+	if err := testtiming.CutShort.Check("the read of a hanging git against a 300ms deadline", time.Since(start), gitHang); err != nil {
+		t.Fatal(err)
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v; want the deadline", err)

@@ -17,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // machine is a fixture computer: a temporary home and a process table the
@@ -686,12 +687,24 @@ func TestNamingNeverFailsASession(t *testing.T) {
 		}, "lock"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// Each failure is judged against a start that names a session,
+			// timed beside it, not against a constant a slow runner can
+			// pass (iss-2612022218392055): it may take twice as long, and
+			// never less than a second, so the held lock's case waiting
+			// out the default two seconds in place of its own tenth of one
+			// is still over it wherever a clean start takes under a second.
+			clean := newMachine(t)
+			began := time.Now()
+			if out := clean.start(100, t.TempDir(), "a"); out.Name == "" {
+				t.Fatalf("premise: a start on a clean machine names its session: %+v", out)
+			}
+			reference := time.Since(began)
 			m := newMachine(t)
 			c.arrange(t, m)
-			began := time.Now()
+			began = time.Now()
 			out := m.start(100, t.TempDir(), "a")
-			if took := time.Since(began); took > 1500*time.Millisecond {
-				t.Fatalf("naming took %s", took)
+			if err := (testtiming.Bound{Ratio: 2, Floor: time.Second}).Check("naming", time.Since(began), reference); err != nil {
+				t.Fatal(err)
 			}
 			if out.Name != "" || len(out.Notes) != 1 {
 				t.Fatalf("Start = %+v, want unnamed with one note", out)

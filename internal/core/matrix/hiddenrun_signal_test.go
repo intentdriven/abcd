@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // A hidden-test run never outlives abcd's stop: a signal abcd catches kills the
@@ -212,14 +214,18 @@ func TestAStopSignalStatusIsTheCopysFailureNotAStall(t *testing.T) {
 	for _, code := range []string{"145", "146", "147", "149", "150", "200"} {
 		hr := newHiddenRun(t, nil)
 		hr.in.Command = sh(`exit ` + code)
-		hr.in.Deadline = 5 * time.Second
+		// Judged against the deadline a stall would run to
+		// (testtiming.CutShort), twenty seconds, so a slow runner has ten
+		// to start and end a shell in, where four seconds of a five-second
+		// deadline left it one (iss-2612022218392055).
+		hr.in.Deadline = 20 * time.Second
 		start := time.Now()
 		out, err := runHiddenTests(context.Background(), hr.in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if took := time.Since(start); took > 4*time.Second {
-			t.Errorf("exit %s returned after %s, stalled toward its deadline", code, took)
+		if err := testtiming.CutShort.Check("exit "+code+", which returns at once and never stalls toward its deadline,", time.Since(start), hr.in.Deadline); err != nil {
+			t.Error(err)
 		}
 		if out.Status != StatusFailed || !strings.Contains(out.Reason, "exited "+code) || strings.Contains(out.Output, "kill") {
 			t.Errorf("exit %s gave %+v; want failed, naming the status, with nothing of the supervisor's output", code, out)
