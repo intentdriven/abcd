@@ -79,12 +79,12 @@ jobs:
   # release shard waiting behind a nightly one is never cancelled by a dispatched
   # run or a re-run that joins after it. cancel-in-progress stays false, as
   # `queue: max` requires, so neither suite ends the other's shard: a release
-  # that meets a running nightly shard waits for it, about 45 minutes for a
-  # healthy one and up to that shard's 160-minute ceiling for a hung one.
-  # Cancelling the shard that waits and re-running it puts it at the back of the
-  # group's queue, so to hurry a release past a hung nightly shard, cancel the
-  # nightly run instead. TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare
-  # holds it.
+  # shard waits for every shard ahead of it in its group, the nightly suite's and
+  # a hand-started ci.yml suite's alike, each about 45 minutes when healthy and
+  # up to its 160-minute ceiling when hung. Cancelling the shard that waits and
+  # re-running it puts it at the back of the group's queue, so to hurry a
+  # release, cancel the runs whose shards are ahead of it instead.
+  # TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare holds it.
   shard:
     concurrency:
       group: macos-shard-${{ inputs.shard }}
