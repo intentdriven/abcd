@@ -4083,21 +4083,23 @@ func (t *terminal) letGo() {
 			if err != nil || !run.holdsAny() || letGoByDrive(run) {
 				continue
 			}
-			// A stop that could not settle the lane holds its claims with its work.
+			// A run whose control record cannot be read may carry a stop's mark or name
+			// a driver at work on it elsewhere, so it keeps what it holds, named for
+			// that. This read decides it before anything else is asked of the run: a
+			// later read that succeeds does not show there was no mark at this one.
 			c, cerr := runControl(t.repoRoot, runID)
-			if cerr == nil && c.Stop != nil {
+			if cerr != nil {
+				t.sayUnread(run, cerr, now)
+				continue
+			}
+			// A stop that could not settle the lane holds its claims with its work.
+			if c.Stop != nil {
 				continue
 			}
 			// So does a run the signal's stop could not be applied to, which no mark
 			// stands on: its reservations are left to lapse with their leases.
 			if t.unstoppedRun(runID) {
 				t.sayKept(run, drainLists(st, runID), t.keepUnstopped(runID), now)
-				continue
-			}
-			// And so does a run whose control record cannot be read, which may carry
-			// such a mark or name a driver at work on it elsewhere.
-			if cerr != nil {
-				t.sayUnread(run, cerr, now)
 				continue
 			}
 			t.releaseRun(run, now)
@@ -4227,20 +4229,20 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 		if err != nil || !run.holdsAny() || letGoByDrive(run) {
 			continue
 		}
+		// A run whose control record cannot be read is named as kept for that, as the
+		// let-go names it and before anything else is asked of the run (letGo).
 		c, cerr := runControl(t.repoRoot, runID)
-		if cerr == nil && c.Stop != nil {
+		if cerr != nil {
+			t.sayUnread(run, cerr, now)
+			continue
+		}
+		if c.Stop != nil {
 			continue
 		}
 		// A run the signal's stop could not be applied to keeps its holds on purpose, so
 		// it is named as kept, not as a release to make by hand, and left to lapse.
 		if t.unstoppedRun(runID) {
 			t.sayKept(run, drainLists(st, runID), t.keepUnstopped(runID), now)
-			continue
-		}
-		// A run whose control record cannot be read is named as kept for that, as the
-		// let-go names it (letGo).
-		if cerr != nil {
-			t.sayUnread(run, cerr, now)
 			continue
 		}
 		for _, id := range run.reservedIssues() {

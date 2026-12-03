@@ -604,3 +604,65 @@ func TestTheListingNamesARunWhoseControlRecordItDidNotRead(t *testing.T) {
 		})
 	}
 }
+
+// TestALetGosOwnFailedReadKeepsTheHoldOfAMarkedRun: the let-go at a drive's end, and the
+// list it prints when it may not push, read a run's control record before anything else is
+// asked of the run, and that read decides. The run here is one the signal's stop could not
+// be applied to, whose driver has gone since and which a stop's mark now stands on, so its
+// claims are held with its work. The let-go's own read of the record fails, and the next
+// read of it, the one that asks whether a driver elsewhere works the run, succeeds and
+// finds none: the run keeps what it holds, named for the read that failed, and is not left
+// to lapse on the word of a later read that never showed there was no mark at the first.
+func TestALetGosOwnFailedReadKeepsTheHoldOfAMarkedRun(t *testing.T) {
+	for name, end := range map[string]func(*terminal, *terminalWorld){
+		"the let-go": func(tm *terminal, _ *terminalWorld) { tm.letGo() },
+		"a let-go the drive may not push": func(tm *terminal, w *terminalWorld) {
+			tm.leftHeld(errors.New("what the drive holds is not as it should be"), w.clock.now())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, run, _ := stopUnclaimable(t, schemaVersionPrevious)
+			tm := newTerminal(w.repo.Root(), TerminalOptions{Options: Options{Now: w.clock.now}, Say: func(s string) { w.lines = append(w.lines, s) }})
+			tm.haltOnSignal()
+			if !tm.unstoppedRun(run.RunID) {
+				t.Fatalf("premise: the signal's stop could not be applied to the run:\n%s", w.said())
+			}
+			claimNextStart(t)
+			root, err := os.OpenRoot(w.repo.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			c, err := readControl(root, run.RunID)
+			if err != nil || c.Driver == nil {
+				t.Fatalf("premise: the run's control record names the driver that has gone: %+v, %v", c, err)
+			}
+			now := w.clock.now()
+			c.Stop = &RunStop{SetBy: "someone", SetAt: now, NotedAt: now, FromFile: true}
+			if err := writeControl(root, run.RunID, c); err != nil {
+				t.Fatal(err)
+			}
+			if tm.drivenElsewhere(run.RunID) {
+				t.Fatalf("premise: a read of the record that succeeds finds no driver at work on the run elsewhere")
+			}
+
+			w.lines = nil
+			opens := 0
+			failed := noRootOpens(t, func() bool { opens++; return opens == 1 })
+			end(tm, w)
+			if *failed != 1 || opens < 1 {
+				t.Fatalf("premise: one read of the control record failed, the first: %d of %d\n%s", *failed, opens, w.said())
+			}
+			kept := tipOf(t, w.bare, run.Key)
+			if kept.released || claim.LeftToLapse(w.repo.Root(), run.Key, kept.commit) {
+				t.Fatalf("a marked run's hold is released, or left to lapse, after the let-go's own read of its control record failed: %+v\n%s", kept, w.said())
+			}
+			if want := run.Key + ": its reservation is kept, since the control record of run " + run.RunID + " could not be read"; !strings.Contains(w.said(), want) {
+				t.Fatalf("the hold is not named as kept for the read that failed:\n%s", w.said())
+			}
+			if strings.Contains(w.said(), "since the stop could not be applied to run") {
+				t.Fatalf("the run is named as one no mark stands on, on a read that failed:\n%s", w.said())
+			}
+		})
+	}
+}
