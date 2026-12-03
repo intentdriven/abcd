@@ -210,22 +210,33 @@ func (t Table) Alive(h Host) bool {
 func SameHost(a, b Host) bool { return sameHost(a, b) }
 
 // sameHost reports whether two readings name one process: the same id, and the
-// same start. It is the one place two readings of a process are compared, and
-// it compares them on one clock.
+// same start. It is the one place two readings of a process are compared.
 //
 // Where both readings hold the start on the boot clock (StartTicks) they name
 // one process when those are equal, and the start times are not consulted: a
-// process's start on the boot clock is the same at every read of it, and a
-// start time is the wall clock's moment of a read less an age the boot clock
-// measured, so setting the wall clock between the two readings moves one start
-// time and not the other, and a live process would read as another.
+// process's start on the boot clock is the same at every read of it. Only a
+// reading of a Linux table holds one, and of the readings kept in a record
+// only these carry it: a run's driver, launch and drive-state records
+// (internal/core/implement/loop) and a session's occupancy marker
+// (internal/core/occupancy), each where the reading it was written from held
+// one. The count is of ticks since the machine booted and names no boot: a
+// record that outlives a restart matches any process given the same id at the
+// same tick after it.
 //
-// Where either holds none (macOS, whose reader measures an age on the clock
-// the read's moment is taken from, and a reading recorded without one) the
-// start times are compared: within startTolerance of each other, widened by
-// each reading's slack on the side it can err. A reading is early by up to its
-// slack and never late, so a may sit below b by up to a's slack, and above it
-// by up to b's.
+// Every other pair is compared by start time: within startTolerance of each
+// other, widened by each reading's slack on the side it can err. A reading is
+// early by up to its slack and never late, so a may sit below b by up to a's
+// slack, and above it by up to b's. That is every pair on macOS, whose reader
+// gives no ticks, and on Linux every pair in which a reading was recorded
+// without them: a session-name register entry, a launch-ledger entry, a
+// load-gate marker, and a driver, launch, drive-state or occupancy record
+// that holds none.
+//
+// The start times of a pair are on one clock on macOS only, where ps measures
+// an age on the clock the read's moment is taken from. On Linux a start time
+// is the wall clock's moment of a read less an age the boot clock measured,
+// so setting the wall clock between the two readings moves one and not the
+// other, and a live process reads as another.
 func sameHost(a, b Host) bool {
 	if a.PID != b.PID {
 		return false

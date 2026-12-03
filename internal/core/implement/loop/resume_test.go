@@ -875,6 +875,80 @@ func TestARecordedDriverIsTheSessionNotItsWrapper(t *testing.T) {
 	}
 }
 
+// TestAWrappedStepStaysItsSessionsOnceTheWallClockIsSet: a host that runs each step under
+// a one-shot program is found as the step's session by its marker, on the clock the run's
+// driver is judged alive on. Where the table gives each start on the boot clock, setting
+// the wall clock between two steps of one session leaves the second the driver's own: it
+// is not refused as a second driver, the record keeps its driver and gains no entry, and a
+// whole save of the run is still that session's to make.
+func TestAWrappedStepStaysItsSessionsOnceTheWallClockIsSet(t *testing.T) {
+	for name, set := range map[string]time.Duration{"forward an hour": time.Hour, "back a day": -24 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, _, _ := awaitingLane(t)
+			home, _ := stopWorld(t, false)
+			o := Options{stopHome: home}
+			const host, hz = 4100, 100
+			// wrapped is the table read at wall once on has passed, by the boot clock,
+			// since the first reading: the host, and the wrapper and shell of one step.
+			wrapped := func(wall time.Time, on time.Duration, wrapper int) sessionname.Table {
+				up := 10000*time.Second + on
+				proc := func(pid, ppid int, name string, age time.Duration) machineload.Proc {
+					return machineload.Proc{PID: pid, PPID: ppid, Name: name, Age: age, StartTicks: int64((up-age)/time.Second) * hz}
+				}
+				return sessionname.Table{ReadAt: wall, Procs: []machineload.Proc{
+					proc(host, 1, "host", time.Hour+on),
+					proc(wrapper, host, "timeout", time.Second),
+					proc(wrapper+shellOf, wrapper, "zsh", time.Second),
+				}}
+			}
+			oldProcs, oldFrom := readProcs, hereFrom
+			t.Cleanup(func() { readProcs, hereFrom = oldProcs, oldFrom })
+			under := func(tab sessionname.Table, wrapper int) {
+				readProcs = func() (sessionname.Table, error) { return tab, nil }
+				hereFrom = func() int { return wrapper + shellOf }
+			}
+
+			first := time.Now()
+			tab := wrapped(first, 0, 4150)
+			h, ok := tab.HostOf(host)
+			if !ok {
+				t.Fatal("the fixture's table holds no host")
+			}
+			if err := occupancy.Note(home, "s-one", repo.Root(), h, tab); err != nil {
+				t.Fatal(err)
+			}
+			under(tab, 4150)
+			if err := ClaimDriver(repo.Root(), runID, o); err != nil {
+				t.Fatal(err)
+			}
+			if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != host || c.Driver.Session != "s-one" {
+				t.Fatalf("the driver: %+v", c.Driver)
+			}
+			entries := len(entriesOf(t, repo.Root(), runID))
+
+			const on = 5 * time.Second
+			under(wrapped(first.Add(set+on), on, 4350), 4350)
+			if err := ClaimDriver(repo.Root(), runID, o); err != nil {
+				t.Fatalf("the session's next step once the wall clock was set: %v", err)
+			}
+			if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != host || c.Driver.Session != "s-one" {
+				t.Fatalf("the driver after it: %+v", c.Driver)
+			}
+			if got := len(entriesOf(t, repo.Root(), runID)); got != entries {
+				t.Fatalf("the run's record gained %d entries over its own driver", got-entries)
+			}
+			root, err := os.OpenRoot(repo.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if _, err := mayWholeSave(root, runID, schemaVersionPrevious, o); err != nil {
+				t.Fatalf("the session's whole save once the wall clock was set: %v", err)
+			}
+		})
+	}
+}
+
 // TestATakeOverChecksTheConfigurationFirst: a take-over runs git from its first move, so
 // a changed configuration refuses it before it collects anything.
 func TestATakeOverChecksTheConfigurationFirst(t *testing.T) {
