@@ -347,16 +347,17 @@ intent's grounds entry is left as written.
 
 A run is paced without being told: a working window, a pause after it, a
 ceiling on the run's lanes and validators alive at once, and the fix rounds a
-lane may take before it is handed back (ruling DR1, 2026-09-29: a per-run value
-set beside the pace, default 3). The four numbers are
+lane may take before its cap is judged (ruling DR1, 2026-09-29: a per-run value
+set beside the pace, default 3, raised to 5 by the product thinker's ruling of 2 December
+2026). The four numbers are
 resolved once, when a new run is created, through the one layered configuration
 reader (`internal/core/layered`), each key on its own, highest layer first:
 the build's own pace, sub-agent and fix-round flags, the pace written as
 `<work-minutes>/<pause-minutes>`; `pace.work_minutes`, `pace.pause_minutes`, `pace.sub_agents` and
 `pace.fix_rounds` in the
 repository's `.abcd/config.json`; the same keys in `~/.abcd.noindex/config.json`; and
-the bundled default, 120 minutes of work, no pause, 2 sub-agents and 3 fix
-rounds (decision 5, the pause removed by the ruling of 2026-10-10, and ruling DR1), held in one set of constants. The files are read through the
+the bundled default, 120 minutes of work, no pause, 2 sub-agents and 5 fix
+rounds (decision 5, the pause removed by the ruling of 2026-10-10, and ruling DR1 as the ruling of 2 December 2026 raised it), held in one set of constants. The files are read through the
 reader's guards (a regular file inside the checkout; on the machine, one the
 caller owns and nobody else can write), and the reader claims the `pace`
 namespace, so a key under it the loop does not read is refused rather than
@@ -1136,9 +1137,32 @@ the work, never closes like a pass). A return the loop cannot read as a verdict
 records nothing and is refused, so it starts no fix round and counts against
 nothing.
 
-**The fix-round bound** (ruling DR1; itd-50, criterion 2). A round that does not
-pass once the lane has taken the run's cap of fix rounds starts no further fix
-round: the lane stops at the `handed-back` stage with a `hand_back` record (the
+**The fix-round bound** (ruling DR1; itd-50, criterion 2; the product thinker's
+ruling of 2 December 2026). A round that does not pass once the lane
+has taken the run's cap of fix rounds starts no further fix round. When every
+finding it leaves is minor or nitpick, the lane goes to its landing, and the
+landing's records commit files each finding as an open issue through the
+ledger's capture: found at the finding's location, with its severity and the
+remedy the reviewer named (or the ledger's machine remedy), and found during a
+line naming the lane, the run, the round and the head it judged, by which a
+killed landing finds what it already filed. A finding carries no severity of its
+own, so the cap reads the narrowest sound one (dcn-2612021257543635): a failing
+security reviewer is a security finding, a failing intent-auditor a major one,
+and a ruthless reviewer's finding carries the tag its bullet gives it after its
+location (`[critical]`, `[major]`, `[minor]` or `[nitpick]`, which its brief
+asks for), an untagged finding, a failing return that locates none, and any
+bullet under Findings that does not lead with its `file:line` reading as major,
+and two findings at one location keeping the worse tag; a ruthless finding
+tagged `[security]` or worded on security holds the lane as a security finding
+does and is never filed in public; a finding naming no file the lane's worktree
+holds, or a reviewer whose model the records commit cannot disclose, holds the
+lane too. A round a landing's sync opens that passes withdraws nothing the cap
+round left, and one that fails hands the lane back. The records commit that
+files the findings goes to a review round of its own in every facilitator mode
+and is pushed only once that round passes; a round of it that does not pass
+hands the lane back with nothing pushed. A capture refusal that would recur
+hands the lane back at its landing with nothing committed. Otherwise the
+lane stops at the `handed-back` stage with a `hand_back` record (the
 verdict `unachievable`, the round, the cap, the last round's verdicts, the
 returns of the validators that did not pass, and the criteria the audit judged
 not met or could not decide). The step's result carries it and says so first;

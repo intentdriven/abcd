@@ -483,7 +483,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().IntVar(&inWork, "in-work", 0, "the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)")
 	cmd.Flags().StringVar(&pace, "pace", "", "the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer")
 	cmd.Flags().StringVar(&subAgents, "sub-agents", "", "the ceiling on lanes and validators alive at once; wins over every configured layer")
-	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane may take before it is handed back; wins over every configured layer")
+	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane may take before its cap is judged; wins over every configured layer")
 	cmd.Flags().StringVar(&judgement, "judgement", "", "the host's answer to the judgement the drain awaits, at the path its request names")
 	cmd.Flags().BoolVar(&takeOver, "take-over", false, "move your own live reservation of each issue this move reaches from another copy to this one; never another person's")
 	cmd.Flags().StringArrayVar(&skip, "skip", nil, "hold an issue (iss-N), or every issue whose found_at lies in a path, back for now; needs --reason; cleared when the drain ends")
