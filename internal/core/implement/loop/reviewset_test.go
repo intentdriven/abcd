@@ -52,56 +52,74 @@ func reviewRecord(t *testing.T, st State) string {
 	return ""
 }
 
-// TestTheBundledReviewSetIsTwoReviewersPerRole: with no review set in any
-// layer, each reviewer role runs twice, at the research class and the default
-// class (itd-2611101419006280 decision 4), each class named with the model the
-// bundled map holds for it, the judge is the top class and waits on
-// calibration, and the payload, the state and the record name the bundled
-// layer.
-func TestTheBundledReviewSetIsTwoReviewersPerRole(t *testing.T) {
+// TestTheBundledReviewSetIsOneReviewerPerRole: with no review set in any
+// layer, each reviewer role runs once, at the research class
+// (iss-2612021707229946, narrowing itd-2611101419006280 decision 4; a second
+// reviewer is review.reviewers' to ask for), named with the model the bundled
+// map holds for it, the judge is the top class and waits on calibration, and
+// the payload, the state and the record name the bundled layer. The package's
+// fixtures run the pair abcd's own repository configures (TestMain), so this
+// test puts the shipped list back for its own run.
+func TestTheBundledReviewSetIsOneReviewerPerRole(t *testing.T) {
+	fixture := BundledReviewers
+	BundledReviewers = shippedReviewers
+	t.Cleanup(func() { BundledReviewers = fixture })
 	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
-	res, err := startedOnce(t, repo, "itd-10")
+	res, err := Start(repo.Root(), "itd-10", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rs := range []*ReviewSet{res.Review} {
-		for _, role := range []string{RoleRuthless, RoleSecurity} {
-			r := reviewRole(t, rs, role)
-			if got := strings.Join(classesOf(r), ","); got != "research,default" || r.Layer != "bundled" || r.Origin != "bundled" {
-				t.Fatalf("%s = %+v, want research,default from the bundled layer", role, r)
-			}
-			if r.Reviewers[0].Model != BundledClasses[ClassResearch] || r.Reviewers[1].Model != BundledClasses[ClassDefault] ||
-				r.Reviewers[0].MapLayer != "bundled" {
-				t.Fatalf("each class names the model the bundled map holds: %+v", r.Reviewers)
-			}
+	for _, role := range []string{RoleRuthless, RoleSecurity} {
+		r := reviewRole(t, res.Review, role)
+		if got := strings.Join(classesOf(r), ","); got != "research" || r.Layer != "bundled" || r.Origin != "bundled" {
+			t.Fatalf("%s = %+v, want research alone from the bundled layer", role, r)
 		}
-		j := rs.Judge
-		if j == nil || j.Class != ClassTop || j.Model != BundledClasses[ClassTop] || j.Layer != "bundled" || j.Status != JudgeWaiting || j.Active() {
-			t.Fatalf("the bundled judge is top, waiting: %+v", j)
+		if r.Reviewers[0].Model != BundledClasses[ClassResearch] || r.Reviewers[0].MapLayer != "bundled" {
+			t.Fatalf("the class names the model the bundled map holds: %+v", r.Reviewers)
 		}
-		if rs.MaxReviewers.Value != 2 || rs.MaxReviewers.Layer != "bundled" {
-			t.Fatalf("a ceiling of two by default: %+v", *rs)
-		}
+	}
+	j := res.Review.Judge
+	if j == nil || j.Class != ClassTop || j.Model != BundledClasses[ClassTop] || j.Layer != "bundled" || j.Status != JudgeWaiting || j.Active() {
+		t.Fatalf("the bundled judge is top, waiting: %+v", j)
+	}
+	if res.Review.MaxReviewers.Value != 2 || res.Review.MaxReviewers.Layer != "bundled" {
+		t.Fatalf("the ceiling stays two, so a configured pair still fits: %+v", *res.Review)
 	}
 	st, err := ReadState(repo.Root(), res.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(classesOf(reviewRole(t, st.Review, RoleSecurity)), ","); got != "research,default" {
+	if got := strings.Join(classesOf(reviewRole(t, st.Review, RoleSecurity)), ","); got != "research" {
 		t.Fatalf("the state keeps the set: %s", got)
 	}
 	if st.Review.Judge == nil || st.Review.Judge.Status != JudgeWaiting {
 		t.Fatalf("the state keeps the judge waiting: %+v", st.Review.Judge)
 	}
 	note := reviewRecord(t, st)
-	for _, want := range []string{"research (" + BundledClasses[ClassResearch], "default (" + BundledClasses[ClassDefault], "bundled",
-		"judge top (" + BundledClasses[ClassTop]} {
+	for _, want := range []string{"research (" + BundledClasses[ClassResearch], "bundled", "judge top (" + BundledClasses[ClassTop]} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("the record names %q: %q", want, note)
 		}
 	}
+	if strings.Contains(note, "default (") {
+		t.Fatalf("the record names no second reviewer: %q", note)
+	}
 	if len(res.Diagnostics) != 0 {
 		t.Fatalf("the bundled set says nothing on stderr: %q", res.Diagnostics)
+	}
+
+	// review.reviewers stays the way to run two: abcd's own repository names
+	// both classes, and each role runs the pair from the repository's layer.
+	os.RemoveAll(filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir)))
+	repoConfig(t, repo, `{"review": {"reviewers": ["research", "default"]}}`)
+	res, err = Start(repo.Root(), "itd-10", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{RoleRuthless, RoleSecurity} {
+		if r := reviewRole(t, res.Review, role); strings.Join(classesOf(r), ",") != "research,default" || r.Layer != "repo" || r.Clamped != 0 {
+			t.Fatalf("%s runs the configured pair: %+v", role, r)
+		}
 	}
 }
 

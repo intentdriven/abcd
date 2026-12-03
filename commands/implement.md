@@ -620,7 +620,7 @@ ceiling, and writes a fix brief only once every validator of the round has
 returned; it records each verdict from the validator's own return; the fidelity audit passes only
 when every criterion is met, so an undecided (`INCONCLUSIVE`) criterion sends
 the lane to a fresh implementer as a not-met one does. Each reviewer role runs
-the reviewers the run's review set names for it (`commands/build.md`, two by
+the reviewers the run's review set names for it (`commands/build.md`, one by
 default), handed out in consecutive steps on the round's one head, each taking
 a slot: the role's reviewer 0 at `validate/round-<n>/<role>/` and reviewer 1 at
 `validate/round-<n>/<role>.1/`, each with its own brief and return, the two

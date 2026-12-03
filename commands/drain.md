@@ -70,7 +70,8 @@ naming the model. Map a class to it in `models.classes` and start the drive agai
 runner settings, each `oracle.api.<provider>` block and the `oracle.denylist` are read once, at
 the drive's start, and hold until the drive ends: a change to one of those takes effect at the
 next start, and the start says so. The review set (`review.*` and `models.effort`) is read
-again as each run starts, as the class map is. A review set with a reviewer
+again as each run starts, as the class map is. By default it is one reviewer per review
+role, at the `research` class; `review.reviewers` runs two (`commands/build.md`). A review set with a reviewer
 no route on this machine can launch refuses the start, before anything is reserved, naming
 the role, the model and what to set: the denylist entry or `models.classes` for a model an
 entry refuses, `oracle.api.<provider>` otherwise.
