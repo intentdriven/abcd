@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -31,7 +32,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/livery"
 	"github.com/intentdriven/abcd/internal/procgroup"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
+	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -102,6 +106,87 @@ const (
 
 // driveTerminal is loop.RunTerminal, a seam the tests replace.
 var driveTerminal = loop.RunTerminal
+
+// driveWindow reports the window the drive's lines are drawn for, and whether
+// a region may be redrawn in it (spc-2611251805244246, "Terminal or plain"):
+// the columns of w where it is a terminal, 0 where it is not, and live only
+// at a terminal whose TERM is set and is not dumb, 20 columns or more.
+// NO_COLOR is not read: colour is no part of the region. Tests pin it, in the
+// pattern of boardWidth.
+var driveWindow = func(w io.Writer, getenv func(string) string) (cols int, live bool) {
+	f, ok := streamOf(w).(*os.File)
+	if !ok || !term.IsTerminal(f) {
+		return 0, false
+	}
+	cols, _ = term.Size(f, getenv)
+	t := getenv("TERM")
+	return cols, cols >= drivescreen.MinWidth && t != "" && t != "dumb"
+}
+
+// driveFrame is the frame the drive's lines to w are drawn in: its window's
+// columns where a region may be redrawn there, none (plain output) where it
+// may not, the locale's glyphs, and the colour rung NO_COLOR and TERM give.
+func driveFrame(w io.Writer) drivescreen.Frame {
+	cols, live := driveWindow(w, os.Getenv)
+	if !live {
+		cols = 0
+	}
+	return drivescreen.Frame{Cols: cols, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
+}
+
+// driveLogFrame is the frame the drive's log is written in: plain lines, as
+// for a pipe, with text past ASCII kept, since the log is no terminal.
+var driveLogFrame = drivescreen.Frame{Look: drivescreen.LookPlain, UTF8: true}
+
+// driveEligible is the count of issues the drain counts eligible, as its next
+// move would plan them from origin's default branch as last fetched
+// (loop.DrainDryRun, which fetches and writes nothing); the header after the
+// yes names it. A seam the tests replace.
+var driveEligible = func(repoRoot string, now time.Time) (int, error) {
+	pv, err := loop.DrainDryRun(repoRoot, now)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, v := range pv.Dispositions {
+		if v.Outcome == capture.DrainEligible {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// driveLogoName is what stands beside the logo after the yes.
+const driveLogoName = "abcd drain"
+
+// driveLogo is the logo the bare abcd prints (bannerLines), with abcd drain
+// beside its first row, where f draws one: at a terminal, in a look that is
+// not plain, under a UTF-8 locale, and in a window wide enough for the logo
+// and the name; nil elsewhere. The colour rungs draw the half-block logo and
+// the mono rung its shade-block art, as the banner does.
+func driveLogo(f drivescreen.Frame) []string {
+	if f.Plain() || f.ASCII() {
+		return nil
+	}
+	logo := bannerLogoAsset()
+	cols := len(logo.Grid[0])
+	var rows []string
+	accent, reset := "", ""
+	if f.Color == term.Mono {
+		rows, cols = livery.RenderShade(logo), 2*cols
+		// The shade art drops its trailing blanks, so the name is set at the
+		// logo's whole width.
+		rows[0] += strings.Repeat(" ", max(0, cols-f.Columns(rows[0])))
+	} else {
+		rows = livery.RenderHalfBlock(logo, f.Color)
+		accent, reset = livery.FG('o', f.Color), livery.Reset
+	}
+	if cols+2+len(driveLogoName) > f.Room() {
+		return nil
+	}
+	rows[0] += "  " + accent + driveLogoName + reset
+	return rows
+}
 
 // driveLanesElsewhere is loop.LanesOnAnotherProfile, a seam the tests replace.
 var driveLanesElsewhere = loop.LanesOnAnotherProfile
@@ -276,8 +361,11 @@ type driveFlags struct {
 	// with none, the default end its consent fixed (drive_bound.go). Only a
 	// resuming start given none has a zero one, and reads no default.
 	until time.Time
-	// plan is the full plan the consent showed, which heads the drive's log.
-	plan []string
+	// plan is the full plan the consent showed, which heads the drive's log; nil on a
+	// resuming start, which asks nothing.
+	plan *drivescreen.Plan
+	// log is the drive's one log in this process, which runDrive holds and closes.
+	log *driveLogHolder
 	// noSelfUpdate is --no-self-update.
 	noSelfUpdate bool
 	// afterUpdate is the hidden --after-update <from>=<to> a drive's own re-execution
@@ -453,61 +541,89 @@ func driveBeforeStage(sig *driveSignals, repoRoot string, p runner.Profile, o lo
 	}
 }
 
-// driveConsent shows what the drive will do and asks once; --yes is the
-// scripted answer, and with no terminal nothing else answers. b is the end the
-// start fixed, note why no repository figure for it was read ("" when one
-// was), and holds the full plan's holds line. It returns the plan it showed,
-// line for line, for the head of the drive's log.
-func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review string, p runner.Profile, b driveBound, note, holds, found string) (bool, []string, error) {
+// driveConsent shows what the drive will do and asks; --yes is the scripted
+// answer, and with no terminal nothing else answers. The start is six short
+// lines and the question (drivescreen.StartLines), and `?` shows the full
+// plan, wrapped to the window, and asks again (itd-2611141610192096 criterion
+// 1). b is the end the start fixed, note why no repository figure for it was
+// read ("" when one was), and holds the full plan's holds line. It returns
+// the full plan for the head of the drive's log, whichever way the drive was
+// started.
+func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string) (bool, *drivescreen.Plan, error) {
 	if !f.yes && !connectIsTerminal(cmd.InOrStdin()) {
 		return false, nil, driveRefusal("there is no terminal to ask at; `abcd drain --drive --yes` is the scripted yes")
 	}
-	plan := []string{
-		"abcd drain --drive works through this repository's issues with no further input:",
-		"  cap:      " + driveCapLine(f.maxLanes),
-		"  estimate: " + driveEstimateLine(f.maxLanes, runs),
-		"  bound:    ends " + b.endsPlanLine() + "; a time, not a limit on what it spends",
-		"  drain:    " + strings.TrimPrefix(found, "drain: "),
+	rows := []drivescreen.Row{
+		{Label: "cap", Text: driveCapLine(f.maxLanes)},
+		{Label: "estimate", Text: driveEstimateLine(f.maxLanes, runs)},
+		{Label: "bound", Text: "ends " + b.endsPlanLine() + "; a time, not a limit on what it spends"},
+		{Label: "drain", Text: strings.TrimPrefix(found, "drain: ")},
 	}
 	if note != "" {
-		plan = append(plan, "  default:  "+note)
+		rows = append(rows, drivescreen.Row{Label: "default", Text: note})
 	}
-	plan = append(plan,
-		"  restart:  "+b.restartLine(f.profile, f.maxLanes),
-		"  holds:    "+holds,
-		// The pair each review runs, with each class's model and effort, so what
-		// a review round costs is named before the yes (itd-2611101419006280).
-		"  review:   "+termsafe.Sanitize(review),
-		"  runner: claude")
 	name := termsafe.Sanitize(p.Name())
-	plan = append(plan,
-		"  route:    the subscription logged in there, on the separate login "+abcdhome.Display("profiles", name),
-		"  profile:  "+name+", a separate login and settings on this one account; a stage's shell reads what this account can",
-		"  gates:    a change to the Makefile, scripts/ or the hooks is not a drive's: it needs a person's own session",
-		"  first:    one short live launch checks the tools, the guard and the shell, on the same subscription",
+	rows = append(rows,
+		drivescreen.Row{Label: "restart", Text: b.restartLine(f.profile, f.maxLanes)},
+		drivescreen.Row{Label: "holds", Text: holds},
+		// The pair each review runs, with each class's model and effort, so what
+		// a review round costs is one key away before the yes, and in the log
+		// (itd-2611101419006280; itd-2611141610192096 decision 4).
+		drivescreen.Row{Label: "review", Text: termsafe.Sanitize(review.Pair())},
+		drivescreen.Row{Label: "runner", Text: "claude"},
+		drivescreen.Row{Label: "route", Text: "the subscription logged in there, on the separate login " + abcdhome.Display("profiles", name)},
+		drivescreen.Row{Label: "profile", Text: name + ", a separate login and settings on this one account; a stage's shell reads what this account can"},
+		drivescreen.Row{Label: "gates", Text: "a change to the Makefile, scripts/ or the hooks is not a drive's: it needs a person's own session"},
+		drivescreen.Row{Label: "first", Text: "one short live launch checks the tools, the guard and the shell, on the same subscription"},
 		// What a change to the machine's configuration reaches during the drive
 		// (iss-2611110527425474): the runner settings, the provider blocks and the
 		// denylist are read once, before this text; the class map and the review
 		// set are read again as each run starts.
-		"  settings: this machine's runner settings, provider blocks and denylist are read now and hold until the drive ends; the class map and the review set are read again as each run starts",
-		"  updates:  a harness update during the run carries on only where the new file has the same signing team and passes one more such launch; elsewhere the run stops",
-		"  releases: "+fsutil.RedactHome(driveReleaseLine(f)))
+		drivescreen.Row{Label: "settings", Text: "this machine's runner settings, provider blocks and denylist are read now and hold until the drive ends; the class map and the review set are read again as each run starts"},
+		drivescreen.Row{Label: "updates", Text: "a harness update during the run carries on only where the new file has the same signing team and passes one more such launch; elsewhere the run stops"},
+		drivescreen.Row{Label: "releases", Text: fsutil.RedactHome(driveReleaseLine(f))})
 	if !f.noSelfUpdate && f.self.Refusal == nil {
-		plan = append(plan, "  others:   any other drive on this account ends when this one moves to a new release, whatever flags it has")
+		rows = append(rows, drivescreen.Row{Label: "others", Text: "any other drive on this account ends when this one moves to a new release, whatever flags it has"})
 	}
-	for _, l := range plan {
+	roles := make([]string, 0, len(review.Roles))
+	for _, r := range review.Roles {
+		roles = append(roles, r.Role)
+	}
+	plan := drivescreen.Plan{Cap: f.maxLanes, Runs: runs, End: b.end.In(time.Local), EndSource: b.sourceWord(),
+		Runner: "claude", Profile: name, Reviewers: roles, Rows: rows}
+	full := &plan
+	frame := driveFrame(w)
+	start := drivescreen.StartLines(plan, frame)
+	question := start[len(start)-1]
+	for _, l := range start[:len(start)-1] {
 		fmt.Fprintln(w, l)
 	}
 	if f.yes {
-		return true, plan, nil
+		return true, full, nil
 	}
-	fmt.Fprint(w, "Start? [y/N] ")
-	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, nil, err
+	// One reader serves every answer, so one typed ahead of the plan is kept.
+	in := bufio.NewReader(cmd.InOrStdin())
+	for {
+		fmt.Fprint(w, question+" ")
+		line, err := in.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return false, nil, err
+		}
+		switch a := strings.ToLower(strings.TrimSpace(line)); a {
+		case "?":
+			for _, l := range drivescreen.PlanLines(plan, frame) {
+				fmt.Fprintln(w, l)
+			}
+			if err != nil {
+				// The input ended on the `?`: nothing more answers.
+				return false, full, nil
+			}
+		case "y", "yes":
+			return true, full, nil
+		default:
+			return false, full, nil
+		}
 	}
-	a := strings.ToLower(strings.TrimSpace(line))
-	return a == "y" || a == "yes", plan, nil
 }
 
 // driveCapLine is the full plan's `cap` line after its label: the drive's own
@@ -555,9 +671,12 @@ var driveClock = time.Now
 
 // writeDrivePlan writes the plan the consent showed at the head of a log the start
 // opens, each line stamped, so a drive nobody watched start says what its yes covered.
-func writeDrivePlan(log io.Writer, plan []string) {
+func writeDrivePlan(log io.Writer, plan *drivescreen.Plan) {
+	if plan == nil {
+		return
+	}
 	stamp := time.Now().UTC().Format(time.RFC3339)
-	for _, l := range plan {
+	for _, l := range drivescreen.PlanLines(*plan, driveLogFrame) {
 		fmt.Fprintln(log, stamp+" "+l)
 	}
 }
@@ -573,6 +692,8 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
+	f.log = &driveLogHolder{}
+	defer f.log.close()
 	if f.resuming() {
 		f.startedOn = driveFileDigest(f.self.Path)
 		runner.PinPrograms(repoRoot, drivePrograms...)
@@ -756,7 +877,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if starting.Err() != nil {
 			return &exitError{Code: driveKilledExit, Msg: driveLine + "interrupted before the question (nothing started, nothing reserved)"}
 		}
-		yes, plan, err := driveConsent(cmd, asked, f, runs, review.Pair(), p, b, note, driveHoldsLine(ceiling, layer), found)
+		yes, plan, err := driveConsent(cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found)
 		if err != nil {
 			return err
 		}
@@ -807,8 +928,11 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	}
 	// Only a yes writes anything: another drive on this login reads these files.
 	lines, err := driveWalls.static(sig.ctx, p)
+	said := make([]string, 0, len(lines))
 	for _, l := range lines {
-		fmt.Fprintln(errw, "abcd drain --drive: "+termsafe.Sanitize(fsutil.RedactHome(l)))
+		l = "abcd drain --drive: " + termsafe.Sanitize(fsutil.RedactHome(l))
+		said = append(said, l)
+		fmt.Fprintln(errw, l)
 	}
 	if err != nil {
 		if sig.ctx.Err() != nil {
@@ -820,6 +944,19 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		}
 		return driveRefusal("%s", err.Error())
 	}
+	// The drive's one log (itd-2611141610192096 criterion 4), opened once the start's own
+	// checks hold, unless an earlier attempt's wait opened it, and handed to the proof's
+	// wait and to the run, its path said once (driveLogHolder). It opens on the plan the
+	// yes covered, then what the start said before it opened.
+	out := cmd.OutOrStdout()
+	if asJSON {
+		out = errw
+	}
+	lg := f.log.on(repoRoot, out, f.plan)
+	stamp := time.Now().UTC().Format(time.RFC3339)
+	for _, l := range said {
+		fmt.Fprintln(lg.detail, stamp+" "+l)
+	}
 	// A release moved onto passed the live proof moments ago, from the file now installed.
 	// A kept copy going on after a refused start did not, and proves itself: it is rare and
 	// costs one launch. Nor did an attempt after a wait, whose harness may have changed in it.
@@ -828,7 +965,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if f.resuming() && sig.stopAsked() {
 			return driveStoppedStarting()
 		}
-		ended, err := driveProve(sig, cmd, asJSON, repoRoot, p, o, f)
+		ended, err := driveProve(sig, cmd, repoRoot, p, o, f, lg)
 		if err != nil {
 			return err
 		}
@@ -842,7 +979,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		Skip: f.skips.skip, SkipReason: f.skips.reason, Unskip: f.skips.unskip}
 	// A drive's hand-back records stay outside the checkout (drain_notes.go).
 	d.RecordsOutside = true
-	return driveRun(sig, cmd, asJSON, repoRoot, roots, p, o, d, f, lines)
+	return driveRun(sig, cmd, asJSON, repoRoot, roots, p, o, d, f, lg)
 }
 
 // driveProve runs the live proof. A limit it meets is no failed check, and nor is a
@@ -850,24 +987,18 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 // (driveFixEnd), so it waits on the schedule any limit or outage does and proves again.
 // A resuming start has nobody at the terminal to run it again, so a limit waits there
 // even with no bound given. Only a verdict, or the harness's absence, is refused then.
-// It reports true when the wait ended the drive cleanly, before anything started.
-func driveProve(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot string, p runner.Profile, o loop.Options, f driveFlags) (bool, error) {
+// Its wait says its lines through the drive's one log, lg. It reports true when the
+// wait ended the drive cleanly, before anything started.
+func driveProve(sig *driveSignals, cmd *cobra.Command, repoRoot string, p runner.Profile, o loop.Options, f driveFlags, lg driveLogged) (bool, error) {
 	killed := &exitError{Code: driveKilledExit, Msg: "abcd drain --drive: killed during the proof (nothing started, nothing reserved)"}
 	err := driveWalls.live(sig.ctx, p)
 	var limit *runner.LimitError
 	var none *runner.NoVerdictError
 	isLimit := errors.As(err, &limit)
 	if ((isLimit && f.resuming()) || ((isLimit || errors.As(err, &none)) && !f.until.IsZero())) && sig.ctx.Err() == nil {
-		lines := cmd.OutOrStdout()
-		if asJSON {
-			lines = cmd.ErrOrStderr()
-		}
-		say, detail, closeLog := driveLog(repoRoot, lines)
-		defer closeLog()
-		writeDrivePlan(detail, f.plan)
 		o.Now = driveProofWait.now
 		var ended string
-		ended, err = loop.WaitOutProof(sig.ctx, repoRoot, loop.TerminalOptions{Options: o, Until: f.until, Stop: sig.stop, Say: say,
+		ended, err = loop.WaitOutProof(sig.ctx, repoRoot, loop.TerminalOptions{Options: o, Until: f.until, Stop: sig.stop, Say: lg.say,
 			Sleep: driveProofWait.sleep, Probe: o.Runners.ProbeLimit, BeforeStage: func() error { return driveWalls.settings(p) }},
 			err, func(ctx context.Context) error { return driveWalls.live(ctx, p) })
 		switch ended {
@@ -898,8 +1029,9 @@ func driveProve(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot str
 	return false, nil
 }
 
-// driveRun runs the terminal loop and says how it ended.
-func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, p runner.Profile, o loop.Options, d loop.DrainOptions, f driveFlags, startLines []string) error {
+// driveRun runs the terminal loop and says how it ended, its lines through the drive's
+// one log, lg.
+func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, p runner.Profile, o loop.Options, d loop.DrainOptions, f driveFlags, lg driveLogged) error {
 	until := f.until
 	review, err := loop.LoadReviewRoute(roots, agentPrompt)
 	if err != nil {
@@ -913,18 +1045,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(line)))
 	}
 	o.Tiers = tiers
-	lines := cmd.OutOrStdout()
-	if asJSON {
-		lines = cmd.ErrOrStderr()
-	}
-	say, detail, closeLog := driveLog(repoRoot, lines)
-	defer closeLog()
-	// What the start said came before the log opened; someone reading it later needs it,
-	// the plan its yes covered first.
-	writeDrivePlan(detail, f.plan)
-	for _, l := range startLines {
-		fmt.Fprintln(detail, time.Now().UTC().Format(time.RFC3339)+" abcd drain --drive: "+termsafe.Sanitize(fsutil.RedactHome(l)))
-	}
+	say, detail := lg.say, lg.detail
 	noticeUnattended(cmd, "abcd drain")
 	switch {
 	case *f.said:
@@ -1024,35 +1145,151 @@ func driveHeldBackExit(held []string) *exitError {
 	return &exitError{Code: 3, Msg: "abcd drain --drive: stopped short: it held back " + termsafe.Sanitize(strings.Join(held, ", "))}
 }
 
-// driveLog is where a drive's lines go: the terminal, one line per step, and a
-// log under the local tier, stamped, which also takes the detail, a preflight's
-// output. A log that cannot be opened is said and the lines still print.
-func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer, closeLog func()) {
-	const dir = ".abcd/.work.local/logs"
-	var mu sync.Mutex
-	var log *os.File
-	if err := fsutil.EnsureRealDirAll(repoRoot, dir, 0o700); err == nil {
-		name := "drain-drive-" + time.Now().UTC().Format("20060102T150405Z") + ".log"
-		log, _ = os.OpenFile(filepath.Join(repoRoot, filepath.FromSlash(dir), name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+// driveLogDir is the local tier's folder the drive's logs are kept in.
+const driveLogDir = ".abcd/.work.local/logs"
+
+// driveLogClock names a drive's log by the instant it opens, a seam the tests pin.
+var driveLogClock = time.Now
+
+// driveLogOpening, when set, runs between the drive's proof of its log folder and
+// the folder's open. It is a test seam, nil outside tests: it lets a test swap a
+// level for a link in the window a racer would.
+var driveLogOpening func()
+
+// driveLogUnopened says a drive's log could not be opened.
+const driveLogUnopened = "abcd drain --drive: the drive's log could not be opened under " + driveLogDir + "; its lines print here alone"
+
+// driveLogNames is how many names a drive's log tries after its first, -001 to -099,
+// where another file or a link already holds one.
+const driveLogNames = 99
+
+// driveLogged is the drive's one log as said on one output: say writes a line to the
+// output and, stamped, to the log; detail is the log alone.
+type driveLogged struct {
+	say    func(string)
+	detail io.Writer
+}
+
+// driveLogHolder is the drive's one log for the life of its process
+// (itd-2611141610192096 criterion 4): opened by whichever needs it first, the start
+// once its own checks hold, a start tried again or the way back to a kept copy, its
+// path said then and only then, and handed to every attempt, the live proof's wait and
+// the run after; runDrive closes it. A re-executed drive is a new process with a log of
+// its own, and says that log's path.
+type driveLogHolder struct {
+	opened bool
+	file   *os.File
+}
+
+// on is the drive's log said on w: opened the first time, with plan at its head, and
+// the same log after.
+func (h *driveLogHolder) on(repoRoot string, w io.Writer, plan *drivescreen.Plan) driveLogged {
+	if !h.opened {
+		h.file, h.opened = openDriveLog(repoRoot, w, plan), true
 	}
+	say, detail := driveLogWriters(h.file, w)
+	return driveLogged{say: say, detail: detail}
+}
+
+// close closes the log, where one was opened.
+func (h *driveLogHolder) close() {
+	if h.file != nil {
+		_ = h.file.Close()
+		h.file = nil
+	}
+}
+
+// openDriveLog opens the drive's one log and heads w with the drive's start: the logo
+// where the window draws it (driveLogo), the header with the issues the drain counts
+// eligible and the start's clock, and the log's path, once, in one line where it fits
+// and two where it does not (drivescreen.LogLines). It writes plan, the full plan the
+// yes covered, and the header at the log's head. Where no log can be opened it says so,
+// wrapped to the window and never cut, and prints the full plan on w instead, so what
+// the yes covered is kept where the person reads it; it returns nil then.
+func openDriveLog(repoRoot string, w io.Writer, plan *drivescreen.Plan) *os.File {
+	at := driveLogClock()
+	log, rel := driveLogFile(repoRoot, at)
+	frame := driveFrame(w)
+	issues, err := driveEligible(repoRoot, at)
+	if err != nil {
+		issues = -1
+	}
+	for _, l := range driveLogo(frame) {
+		fmt.Fprintln(w, l)
+	}
+	fmt.Fprintln(w, drivescreen.HeaderLine(frame, issues, at))
 	if log == nil {
-		fmt.Fprintln(w, "abcd drain --drive: the drive's log could not be opened under "+dir+"; its lines print here alone")
-		detail = io.Discard
-	} else {
+		for _, l := range frame.Fold(driveLogUnopened, frame.Room()) {
+			fmt.Fprintln(w, l)
+		}
+		if plan != nil {
+			for _, l := range drivescreen.PlanLines(*plan, frame) {
+				fmt.Fprintln(w, l)
+			}
+		}
+		return nil
+	}
+	for _, l := range drivescreen.LogLines(frame, rel) {
+		fmt.Fprintln(w, l)
+	}
+	writeDrivePlan(log, plan)
+	fmt.Fprintln(log, at.UTC().Format(time.RFC3339)+" "+drivescreen.HeaderLine(driveLogFrame, issues, at))
+	return log
+}
+
+// driveLogFile makes a new drive log under the local tier, returning it and its path in
+// the checkout, or nil where none can be made. The folder is opened by a walk down from
+// the checkout's root that follows no link at any level, so it is a real directory under
+// real directories when the file is made, and the file is created in it, never opened
+// (O_EXCL, O_NOFOLLOW): a name another file or a link already holds is passed over for
+// the next, -001 and on, so a log is never written through a link or into a file the
+// drive did not make.
+func driveLogFile(repoRoot string, at time.Time) (*os.File, string) {
+	if err := fsutil.EnsureRealDirAll(repoRoot, driveLogDir, 0o700); err != nil {
+		return nil, ""
+	}
+	if driveLogOpening != nil {
+		driveLogOpening()
+	}
+	dir, err := fsutil.OpenRealDirIn(repoRoot, driveLogDir)
+	if err != nil {
+		return nil, ""
+	}
+	defer dir.Close()
+	stem := "drain-drive-" + at.UTC().Format("20060102T150405Z")
+	for n := 0; n <= driveLogNames; n++ {
+		name := stem + ".log"
+		if n > 0 {
+			name = fmt.Sprintf("%s-%03d.log", stem, n)
+		}
+		log, err := dir.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+		if err == nil {
+			return log, driveLogDir + "/" + name
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, ""
+		}
+	}
+	return nil, ""
+}
+
+// driveLogWriters are a drive's writers over log, nil where none could be opened: say
+// writes a line to w and, stamped, to the log; detail is the log alone, which also takes
+// a preflight's output.
+func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Writer) {
+	var mu sync.Mutex
+	detail = io.Discard
+	if log != nil {
 		detail = log
 	}
 	return func(line string) {
-			mu.Lock()
-			defer mu.Unlock()
-			fmt.Fprintln(w, line)
-			if log != nil {
-				fmt.Fprintln(log, time.Now().UTC().Format(time.RFC3339)+" "+line)
-			}
-		}, detail, func() {
-			if log != nil {
-				_ = log.Close()
-			}
+		mu.Lock()
+		defer mu.Unlock()
+		fmt.Fprintln(w, line)
+		if log != nil {
+			fmt.Fprintln(log, time.Now().UTC().Format(time.RFC3339)+" "+line)
 		}
+	}, detail
 }
 
 // drivePreflight runs the repository's preflight in checkout, the drive's own

@@ -538,10 +538,8 @@ func driveWaitToStartAgain(w io.Writer, repoRoot string, f driveFlags, cause err
 	}
 	ctx, stop := drainSignalContext()
 	defer stop()
-	say, _, closeLog := driveLog(repoRoot, w)
-	say(fmt.Sprintf("%s%s could not start: %s; trying again in %s, try %d of %d", driveLine, who,
+	f.log.on(repoRoot, w, nil).say(fmt.Sprintf("%s%s could not start: %s; trying again in %s, try %d of %d", driveLine, who,
 		termsafe.Sanitize(fsutil.RedactHome(cause.Error())), wait, try+2, len(driveStartRetries)+1))
-	closeLog()
 	if driveStartWait(ctx, wait) != nil {
 		return &exitError{Code: driveKilledExit, Msg: driveLine + "stopped before the start was tried again"}
 	}
@@ -550,13 +548,11 @@ func driveWaitToStartAgain(w io.Writer, repoRoot string, f driveFlags, cause err
 
 // driveWaitToVerifyAgain says why the kept copy has no answer yet and waits out wait,
 // returning the killed exit if a signal comes first, with nothing restored.
-func driveWaitToVerifyAgain(w io.Writer, repoRoot, from string, cause error, wait time.Duration, try int) error {
+func driveWaitToVerifyAgain(w io.Writer, repoRoot string, lg *driveLogHolder, from string, cause error, wait time.Duration, try int) error {
 	ctx, stop := drainSignalContext()
 	defer stop()
-	say, _, closeLog := driveLog(repoRoot, w)
-	say(fmt.Sprintf("%sthe kept copy of %s has no answer yet: %s; asking again in %s, try %d of %d", driveLine, from,
+	lg.on(repoRoot, w, nil).say(fmt.Sprintf("%sthe kept copy of %s has no answer yet: %s; asking again in %s, try %d of %d", driveLine, from,
 		termsafe.Sanitize(fsutil.RedactHome(cause.Error())), wait, try+2, len(driveVerifyRetries)+1))
-	closeLog()
 	if driveStartWait(ctx, wait) != nil {
 		return &exitError{Code: driveKilledExit, Msg: driveLine + "stopped before the kept copy was verified again, so nothing was restored"}
 	}
@@ -770,7 +766,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 		if err != nil || !errors.As(unverified, &none) || try == len(driveVerifyRetries) {
 			break
 		}
-		if werr := driveWaitToVerifyAgain(w, repoRoot, from, unverified, driveVerifyRetries[try], try); werr != nil {
+		if werr := driveWaitToVerifyAgain(w, repoRoot, f.log, from, unverified, driveVerifyRetries[try], try); werr != nil {
 			return werr
 		}
 	}
@@ -784,9 +780,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome(to+" could not start ("+why+"), and the abcd it replaced could not be restored from its kept copy at "+keep+": "+err.Error()+"; run abcd update "+from+", then abcd drain --drive again"))}
 	}
 	ahoy.RefreshPathEntryDigest(target, digest)
-	say, _, closeLog := driveLog(repoRoot, w)
-	say(driveLine + to + " could not start: " + why + "; " + from + " is restored from the kept copy and the drive goes on with it, and " + to + " is not tried again in this run")
-	closeLog()
+	f.log.on(repoRoot, w, nil).say(driveLine + to + " could not start: " + why + "; " + from + " is restored from the kept copy and the drive goes on with it, and " + to + " is not tried again in this run")
 	args := append(withUntil(withoutFlag(driveArgs(), driveAfterUpdateFlag), f.until), driveUpdateRefusedFlag, to)
 	err = driveCheckInstalled(target, digest)
 	if err == nil {

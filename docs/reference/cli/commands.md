@@ -1836,10 +1836,14 @@ wall does not hold or no git identity resolves, when a credential variable the h
 (a drive runs on a subscription alone, for now), when the judge is routed
 to opencode, when a role is pinned to the host, when a reviewer's model in the review set is
 one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an
-agent's own session. It shows its cap (none unless --max names one), an estimate
-of the agent runs (a lane's, with no cap), the drain it finds with when that began and
-last moved, the runner and the route, and asks once; --yes is the scripted
-answer, and with no terminal nothing else answers. A profile is a separate login and
+agent's own session. Its start is at most seven short lines, cut to fit a window of
+50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
+runs (a lane's, with no cap), when it ends, what it runs on, the review and the first
+check, then the question. ? there shows the full plan, wrapped at word breaks to the
+window, with the drain it finds, when that began and last moved, the runner and the
+route, and the models and efforts the review runs, and asks again; --yes is the
+scripted answer, shows the short lines and asks nothing, and with no terminal nothing
+else answers. A profile is a separate login and
 settings on this one account, not a boundary: a stage's shell reads what this account
 can. With one directory there it runs on that one. With several it refuses, naming them,
 until --profile <name> names the one to run on: letters and digits, with '.', '_' or '-'
@@ -1851,8 +1855,9 @@ from one profile to another. It then judges each eligible issue,
 drives each lane to its landing, every role on that separate login, and runs each
 landing's preflight behind the load gate, in a checkout of the lane's head the drive
 makes itself and removes after, never in the lane's worktree, printing one line per
-step and logging them
-under .abcd/.work.local/logs/. A lane that changes the Makefile, scripts/, the active
+step and logging them in one log under .abcd/.work.local/logs/, whose path it says
+once after the yes, under a header naming the issues the drain counts eligible and
+the time it started. A lane that changes the Makefile, scripts/, the active
 hooks, the forge's workflow folder (.github/) or abcd's configuration, receipts or
 approvals is handed back at its landing, and an issue that names one is passed over,
 whatever the case of the name: that change needs a person's own session. The driver's
@@ -1869,11 +1874,12 @@ its own cap, when nothing is eligible, on a stop,
 or at its end time. With no --until that is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
-day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and
-its source, and the one command that carries the drive on to it after a reboot, a logout
+day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and
+its source, and the full plan the one command that carries the drive on to it after a reboot, a logout
 or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>
-when the drive has a cap, printed again
-after the yes; the whole plan heads the drive's log. Until the end the run waits through
+when the drive has a cap, printed once
+after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes
+where no log can be opened. Until the end the run waits through
 limits, outages and stuck queues at a capped interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
 call finishing that call first. The bound is a time, not a limit on what the run spends.
@@ -1907,10 +1913,10 @@ again, with one line each time. A release that starts and cannot go on is tried 
 about three minutes, and if it still cannot, before its first move, it goes back
 to the kept copy, which carries on and does not try that release again. --no-self-update
 turns all of this off. A source build, a plugin root's binary, a package manager's and
-the track-latest shim never self-update, and the question says so. A drive still
+the track-latest shim never self-update, and the full plan says so. A drive still
 compares the binary and the settings with what it started on before every stage, so a
-swap ends any other drive on this account, whatever flags that other drive has, and a
-start that may take a release says so in a line.
+swap ends any other drive on this account, whatever flags that other drive has, and the
+full plan of a start that may take a release says so in a line.
 
 --take-over moves your own live reservation of an issue from another copy to this one
 as the move reaches it, as `abcd build --take-over` does: a hosted session that

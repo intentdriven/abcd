@@ -248,13 +248,15 @@ func TestNoSelfUpdateMakesNoRequest(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes", "--no-self-update"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	if !strings.Contains(out.String(), "releases: none (--no-self-update)") {
-		t.Fatalf("the consent line says none:\n%s", out.String())
+	// The full plan, which a drive started with --yes keeps in its log.
+	logged := driveLogText(t, w.repo)
+	if !strings.Contains(logged, "releases: none (--no-self-update)") {
+		t.Fatalf("the consent line says none:\n%s", logged)
 	}
 	// The start says what a later change to the machine's configuration
 	// reaches (iss-2611110527425474).
-	if !strings.Contains(out.String(), "settings: this machine's runner settings, provider blocks and denylist are read now and hold until the drive ends; the class map and the review set are read again as each run starts") {
-		t.Fatalf("the start does not say when the settings are read:\n%s", out.String())
+	if !strings.Contains(logged, "settings: this machine's runner settings, provider blocks and denylist are read now and hold until the drive ends; the class map and the review set are read again as each run starts") {
+		t.Fatalf("the start does not say when the settings are read:\n%s", logged)
 	}
 	if w.terminalCalls != 1 {
 		t.Fatalf("the loop runs: %d", w.terminalCalls)
@@ -282,9 +284,11 @@ func TestAnAdmittedBuildsConsentNamesTheCheck(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
+	// The full plan, which a drive started with --yes keeps in its log.
+	logged := driveLogText(t, w.repo)
 	for _, want := range []string{"releases:", "release origin", "about once an hour", "--no-self-update"} {
-		if !strings.Contains(out.String(), want) {
-			t.Fatalf("the consent lacks %q:\n%s", want, out.String())
+		if !strings.Contains(logged, want) {
+			t.Fatalf("the consent lacks %q:\n%s", want, logged)
 		}
 	}
 }
@@ -310,8 +314,9 @@ func TestABuildThatNeverSelfUpdatesSaysWhy(t *testing.T) {
 			if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 				t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 			}
-			if !strings.Contains(out.String(), "releases: none: "+c.detail) {
-				t.Fatalf("the consent line says why:\n%s", out.String())
+			// The full plan, which a drive started with --yes keeps in its log.
+			if logged := driveLogText(t, w.repo); !strings.Contains(logged, "releases: none: "+c.detail) {
+				t.Fatalf("the consent line says why:\n%s", logged)
 			}
 			if w.terminal.AtBoundary != nil {
 				t.Fatal("a run that takes no release has no check at a boundary")
@@ -777,7 +782,7 @@ func TestAResumedDriveGoesOnFromTheDrainsState(t *testing.T) {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
 	text := out.String() + errb.String()
-	if strings.Contains(text, "works through this repository") || strings.Contains(text, "Start?") {
+	if strings.Contains(text, "works through the issues") || strings.Contains(text, "Start?") {
 		t.Fatalf("the consent screen showed:\n%s", text)
 	}
 	if got := strings.Count(text, "abcd drain --drive: abcd updated from "+updFrom+" to "+updTo); got != 1 {
@@ -1035,7 +1040,7 @@ func TestTheKeptCopyCarriesOnAndDoesNotTryThatVersion(t *testing.T) {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
 	text := out.String() + errb.String()
-	if strings.Contains(text, "works through this repository") || !proved {
+	if strings.Contains(text, "works through the issues") || !proved {
 		t.Fatalf("proved %v, consent shown:\n%s", proved, text)
 	}
 	if w.terminalCalls != 1 || w.terminal.AtBoundary == nil {

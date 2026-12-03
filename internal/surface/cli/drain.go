@@ -100,10 +100,14 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"(a drive runs on a subscription alone, for now), when the judge is routed\n" +
 			"to opencode, when a role is pinned to the host, when a reviewer's model in the review set is\n" +
 			"one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an\n" +
-			"agent's own session. It shows its cap (none unless --max names one), an estimate\n" +
-			"of the agent runs (a lane's, with no cap), the drain it finds with when that began and\n" +
-			"last moved, the runner and the route, and asks once; --yes is the scripted\n" +
-			"answer, and with no terminal nothing else answers. A profile is a separate login and\n" +
+			"agent's own session. Its start is at most seven short lines, cut to fit a window of\n" +
+			"50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent\n" +
+			"runs (a lane's, with no cap), when it ends, what it runs on, the review and the first\n" +
+			"check, then the question. ? there shows the full plan, wrapped at word breaks to the\n" +
+			"window, with the drain it finds, when that began and last moved, the runner and the\n" +
+			"route, and the models and efforts the review runs, and asks again; --yes is the\n" +
+			"scripted answer, shows the short lines and asks nothing, and with no terminal nothing\n" +
+			"else answers. A profile is a separate login and\n" +
 			"settings on this one account, not a boundary: a stage's shell reads what this account\n" +
 			"can. With one directory there it runs on that one. With several it refuses, naming them,\n" +
 			"until --profile <name> names the one to run on: letters and digits, with '.', '_' or '-'\n" +
@@ -115,8 +119,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"drives each lane to its landing, every role on that separate login, and runs each\n" +
 			"landing's preflight behind the load gate, in a checkout of the lane's head the drive\n" +
 			"makes itself and removes after, never in the lane's worktree, printing one line per\n" +
-			"step and logging them\n" +
-			"under .abcd/.work.local/logs/. A lane that changes the Makefile, scripts/, the active\n" +
+			"step and logging them in one log under .abcd/.work.local/logs/, whose path it says\n" +
+			"once after the yes, under a header naming the issues the drain counts eligible and\n" +
+			"the time it started. A lane that changes the Makefile, scripts/, the active\n" +
 			"hooks, the forge's workflow folder (.github/) or abcd's configuration, receipts or\n" +
 			"approvals is handed back at its landing, and an issue that names one is passed over,\n" +
 			"whatever the case of the name: that change needs a person's own session. The driver's\n" +
@@ -133,11 +138,12 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"or at its end time. With no --until that is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
-			"day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and\n" +
-			"its source, and the one command that carries the drive on to it after a reboot, a logout\n" +
+			"day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and\n" +
+			"its source, and the full plan the one command that carries the drive on to it after a reboot, a logout\n" +
 			"or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>\n" +
-			"when the drive has a cap, printed again\n" +
-			"after the yes; the whole plan heads the drive's log. Until the end the run waits through\n" +
+			"when the drive has a cap, printed once\n" +
+			"after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes\n" +
+			"where no log can be opened. Until the end the run waits through\n" +
 			"limits, outages and stuck queues at a capped interval, says what it waits on, keeps\n" +
 			"renewing what it holds, and at that time ends with the lane on its branch, an agent in a\n" +
 			"call finishing that call first. The bound is a time, not a limit on what the run spends.\n" +
@@ -170,10 +176,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"about three minutes, and if it still cannot, before its first move, it goes back\n" +
 			"to the kept copy, which carries on and does not try that release again. --no-self-update\n" +
 			"turns all of this off. A source build, a plugin root's binary, a package manager's and\n" +
-			"the track-latest shim never self-update, and the question says so. A drive still\n" +
+			"the track-latest shim never self-update, and the full plan says so. A drive still\n" +
 			"compares the binary and the settings with what it started on before every stage, so a\n" +
-			"swap ends any other drive on this account, whatever flags that other drive has, and a\n" +
-			"start that may take a release says so in a line.\n\n" +
+			"swap ends any other drive on this account, whatever flags that other drive has, and the\n" +
+			"full plan of a start that may take a release says so in a line.\n\n" +
 			"--take-over moves your own live reservation of an issue from another copy to this one\n" +
 			"as the move reaches it, as `abcd build --take-over` does: a hosted session that\n" +
 			"restarted lost its local tier, so its new copy reads its own reservations as another\n" +

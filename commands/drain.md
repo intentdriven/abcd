@@ -164,10 +164,22 @@ request keeps its place: the configuration it recorded is brought up to the
 files the fast-forward changed, so its next step is not stopped over them,
 at the start's fast-forward as at a boundary's.
 
-Before its first move it shows its cap (none unless `--max` names one), an
-estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
-`drain:` line, the runner and the route, and asks once; `--yes` is
-the scripted answer, and with no terminal nothing else answers. One short live
+Before its first move it shows a start of at most seven short lines, each cut to fit
+a window of 50 columns (in a narrower window they are whole, and the window wraps
+them), and asks: a heading, `works through the issues`; `lanes`, its cap
+(`no cap` unless `--max` names one) and an estimate of the agent runs (one lane's, when it
+has no cap); `ends`, the end and its source in one word, as a local date and time at a
+terminal and in UTC elsewhere; `runs on`, the runner and the
+login; `review`, the reviewers by name (`ruthless and security reviewers`); `first`, the
+one short live check of the login; and the question,
+`Start? [y/N, ? shows the full plan]`. `?` at the question shows the full plan,
+wrapped at word breaks to the window, and asks again: its cap and estimate in full, the
+end, the drain it finds on its `drain:` line, the runner and the route, the models and
+efforts the review runs, and the rest of what the yes covers. `y` or `yes` starts, and
+any other answer is a no. `--yes` is the scripted answer: it shows the short lines and
+asks nothing, and with no terminal nothing else answers. Every start writes the full
+plan at the head of the drive's log, `--yes` included, or, where no log can be
+opened, prints it after the yes instead. One short live
 launch then checks the tools, the guard and the shell, naming any wall that does not
 hold. A profile is a separate login and settings on this one account, not a boundary: a
 stage's shell reads what this account can. Each stage's agent holds only the file and
@@ -202,7 +214,24 @@ changed, or could not be read, after an agent's call does not carry on from it: 
 hand-in refuses that run until you discard its lanes (`abcd implement step --run <run-id>
 --discard <lane>`) or restore its state and remove the stop the message names.
 
-It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
+It prints one line per step and logs them in one log under `.abcd/.work.local/logs/`,
+opened after the yes. It then says, once, a header naming the issues the drain counts
+eligible and the time it started, and the log's path, in one line where the window holds
+it and in two in a window of 50 columns:
+
+```text
+abcd drain --drive · 9 issues · started 09:00
+log .abcd/.work.local/logs/
+    drain-drive-20261112T090000Z.log
+```
+
+At a terminal with a UTF-8 locale and room for it, the logo the bare `abcd` prints
+stands above the header, with `abcd drain` beside it. Output that is not a terminal gets
+no logo, and the header gives the time in UTC with its zone. The full plan and the
+header head the log.
+
+A wait at the live proof writes to the same log, and a drive that moves itself onto a
+new release is a new process with a log of its own, whose path it says once. It ends
 at its own cap, when nothing is eligible, at the bound below, or on a stop.
 
 **One drive, many drains.** `--max <n>` is the drive's own cap: the lanes it opens
@@ -280,7 +309,7 @@ never `working`. With no file there, as in a checkout no drive has run in, they 
 line and say nothing; a file that cannot be read, comes from a newer abcd or holds a
 control code shows no line either, and they say why on stderr.
 
-**A new release during the run.** The yes covers one more thing, and the question says so
+**A new release during the run.** The yes covers one more thing, and the full plan says so
 on a line of its own: about once an hour, at a lane boundary and never during a stage, the
 drive asks the release origin for its latest release. A lane still in progress after a refused
 step, and a judgement still in hand, put the check off until they have ended, for an hour at
@@ -357,26 +386,29 @@ origin names as its default branch's tip, never from the working tree; the machi
 `config.json` does not hold it, and a value outside 1 to 31, or one in the machine's
 file, refuses the start naming the file. Where no repository figure can be read (no
 remote named `origin`, origin cannot be asked, or it names no default branch) the
-seven days apply, and a `default:` line before the question, and the log, say why.
+seven days apply, and a `default:` line in the full plan, and the log, say why.
 `--until <date>` sets an end of the person's own instead, held to no default and not
 to 31 days: either a date, read as the end of that day on this machine's clock, or an
-RFC 3339 instant. The yes names the end on its `bound:` line with its source, at that
+RFC 3339 instant. The start names the end on its `ends` line with its source in one
+word, `(default)`, `(repository)` or `(--until)`, and the full plan on its `bound:` line
+with its source in full. At that
 time the run ends with the lane on its branch and its reservation released, and exits 0,
 since that is what was asked. An agent in a call finishes that call first, and
 `abcd drain --drive`, on the same profile, takes the lane up later.
 
 **Carrying on.** Nothing starts a drive again after a reboot, a logout or a crash. The
-start's `restart:` line says so and names the one command that carries the drive on
+full plan's `restart:` line says so and names the one command that carries the drive on
 to the same end, `abcd drain --drive --until <the end as an RFC 3339 instant>`, with
 `--max <n>` when the drive has a cap and `--profile <name>` when one was typed, and after the yes the drive prints that command
-once more. Its `holds:` line names the one lane a drive holds in work and one person's
+once. Its `holds:` line names the one lane a drive holds in work and one person's
 ceiling on reservations, with the layer that set it, as this checkout last fetched it from
 origin: each act that adds a reservation asks origin itself. A first interrupt while
 the start reads origin for the default, or anywhere before its question, ends the start
 with nothing started, exit 130, whatever `--yes` says. The command is an ordinary start:
 it asks its one question and ends at the time it names; an end already past is refused
 as any `--until` is. It is also the end's `to resume:` line, while the end is still
-ahead. The whole plan the start showed heads the drive's log, `--yes` included. A
+ahead. The full plan heads the drive's log, `--yes` included, or prints where no log
+can be opened. A
 drive's own re-execution onto a new release, and the way back to the kept copy, pass
 the end as an explicit `--until`, so a resuming start reads no default and nothing read
 later moves its end; one given no `--until`, from a release before this, runs with no
