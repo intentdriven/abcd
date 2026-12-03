@@ -251,6 +251,11 @@ stopped on its runner, dispatch again or re-run the job; for a shard that never
 got a runner, re-run that run's failed jobs (`gh run rerun <run-id> --failed`), then
 `abcd status` again. The cut's own pre-flight (step 3 of *Ship* below) refuses on
 the same failure before it writes anything.
+A fix landed after the reservation moves the default branch past its freeze, and
+a release branch cut from the freeze never sees the green on the fix, so the red
+keeps refusing there. Cut the release branch from the fix instead, and pass
+`launch ship` `--refreeze <reason>` naming the fix, or release the reservation
+and reserve again to note a new freeze.
 
 ### Step 3 — merging, and the one hazard
 
