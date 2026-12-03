@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -198,10 +199,12 @@ func parseAuxvClkTck(raw []byte, wordSize int, order binary.ByteOrder) int {
 // here without a build tag so an fstest.MapFS exercises it on every platform.
 //
 // A process that exits between the listing and the read is skipped, not an
-// error, and so are a zombie and a process this account is not permitted to
-// read; a listed process that cannot be read for any other reason fails the
-// table (readProcPID). The effective uid comes from the `Uid:` line of
-// status, because the owner of /proc/<pid> is root for a non-dumpable process.
+// error, and so are a zombie and another account's process whose files this
+// account is refused; a listed process that cannot be read for any other
+// reason, a refused one this account owns among them, fails the table
+// (readProcPID). The effective uid comes from the `Uid:` line of status. The
+// owner of /proc/<pid> is that uid too, and is asked only where the files
+// beneath it are refused (procOwner).
 func readProcFS(proc, cpu fs.FS, wordSize int, order binary.ByteOrder) (Snapshot, error) {
 	var snap Snapshot
 	raw, err := fs.ReadFile(proc, "loadavg")
@@ -283,33 +286,72 @@ func procEnded(err error) bool {
 // procNotPermitted reports whether err, from reading a file of /proc/<pid>,
 // says this account is not permitted to read the process (EACCES or EPERM). A
 // /proc mounted hidepid=1, or a unit run under ProtectProc=noaccess, lists
-// every other account's process and refuses each of its files so.
+// every other account's process and refuses each of its files so. It refuses
+// some of this account's own processes the same way (readProcPID).
 func procNotPermitted(err error) bool {
 	return errors.Is(err, fs.ErrPermission)
 }
 
+// procOwner is the uid that owns the listed process dir: the owner of
+// /proc/<dir> itself. The kernel reports the process's effective uid there,
+// whether or not the process is dumpable, and answers the stat where it refuses
+// every file beneath (hidepid=1). An owner the platform's stat does not carry
+// is an error.
+func procOwner(proc fs.FS, dir string) (uint32, error) {
+	info, err := fs.Stat(proc, dir)
+	if err != nil {
+		return 0, err
+	}
+	uid, ok := ownerUID(info)
+	if !ok {
+		return 0, fmt.Errorf("/proc/%s: its owner is not reported", dir)
+	}
+	return uid, nil
+}
+
 // readProcPID reads one listed process. ok is false, with no error, for a
 // process known to have ended: one that exited between the listing and a read
-// of it (procEnded), and a zombie. It is false too for a process this account
-// is not permitted to read (procNotPermitted). A table that failed on one
-// would never be read where /proc refuses other accounts' processes, and the
-// process is none a reader of this account's table asks after: a session, a
-// run's driver and a run's agent are this account's own processes, which it
-// can read, so a recorded process whose pid now names one it may not read has
-// ended. A /proc mounted hidepid=2 leaves such a process out of the listing
-// itself. Under either, a process of this account's own that is not dumpable
-// refuses its files as another account's does, and is left out with them.
+// of it (procEnded), and a zombie. It is false too for another account's
+// process whose files this account is refused (procNotPermitted). A table that
+// failed on one would never be read where /proc refuses other accounts'
+// processes, and a session, a run's driver and a run's agent, the processes a
+// reader of this account's table asks after, run as this account. Whose a
+// refused process is, the owner of /proc/<pid> says (procOwner); one gone by
+// the time its owner is asked has ended.
+//
+// A refused process this account owns fails the table, and so does one whose
+// owner cannot be told. The kernel refuses an account some of its own
+// processes too: one running under another group (a session started from a
+// newgrp or sg shell), one that is not dumpable, and one the host's access
+// policy (SELinux, AppArmor) denies. Any of them may be the live driver a
+// reader asks after, and a table that left it out would say it had ended. A
+// /proc mounted hidepid=2 does not list a process it refuses, so there such a
+// process is absent from the table and reads as ended: nothing in /proc tells
+// it from one that has.
 //
 // A process that is listed and cannot be read for any other reason, or whose
-// stat or status does not parse, is an error and fails the table: a table that
-// left it out would say a running process had ended, and every reader takes
-// the table at its word.
+// stat or status does not parse, is an error and fails the table as well: a
+// table that left it out would say a running process had ended, and every
+// reader takes the table at its word.
 func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (p Proc, ok bool, err error) {
 	unread := func(file string, err error) (Proc, bool, error) {
-		if procEnded(err) || procNotPermitted(err) {
+		if procEnded(err) {
 			return Proc{}, false, nil
 		}
-		return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w", dir, file, err)
+		if !procNotPermitted(err) {
+			return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w", dir, file, err)
+		}
+		owner, ownerErr := procOwner(proc, dir)
+		switch {
+		case ownerErr == nil && owner != uint32(os.Geteuid()):
+			return Proc{}, false, nil
+		case ownerErr == nil:
+			return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w (the process is this account's own, so it is not passed over)", dir, file, err)
+		case procEnded(ownerErr):
+			return Proc{}, false, nil
+		default:
+			return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w (whose process it is could not be told: %v)", dir, file, err, ownerErr)
+		}
 	}
 	malformed := func(file string) (Proc, bool, error) {
 		return Proc{}, false, fmt.Errorf("/proc/%s/%s is malformed", dir, file)
