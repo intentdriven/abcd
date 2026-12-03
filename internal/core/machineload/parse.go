@@ -198,7 +198,8 @@ func parseAuxvClkTck(raw []byte, wordSize int, order binary.ByteOrder) int {
 // here without a build tag so an fstest.MapFS exercises it on every platform.
 //
 // A process that exits between the listing and the read is skipped, not an
-// error, and so is a zombie; a listed process that cannot be read fails the
+// error, and so are a zombie and a process this account is not permitted to
+// read; a listed process that cannot be read for any other reason fails the
 // table (readProcPID). The effective uid comes from the `Uid:` line of
 // status, because the owner of /proc/<pid> is root for a non-dumpable process.
 func readProcFS(proc, cpu fs.FS, wordSize int, order binary.ByteOrder) (Snapshot, error) {
@@ -279,15 +280,33 @@ func procEnded(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
 }
 
-// readProcPID reads one listed process. ok is false, with no error, only for a
+// procNotPermitted reports whether err, from reading a file of /proc/<pid>,
+// says this account is not permitted to read the process (EACCES or EPERM). A
+// /proc mounted hidepid=1, or a unit run under ProtectProc=noaccess, lists
+// every other account's process and refuses each of its files so.
+func procNotPermitted(err error) bool {
+	return errors.Is(err, fs.ErrPermission)
+}
+
+// readProcPID reads one listed process. ok is false, with no error, for a
 // process known to have ended: one that exited between the listing and a read
-// of it (procEnded), and a zombie. A process that is listed and cannot be read
-// for any other reason, or whose stat or status does not parse, is an error
-// and fails the table: a table that left it out would say a running process
-// had ended, and every reader takes the table at its word.
+// of it (procEnded), and a zombie. It is false too for a process this account
+// is not permitted to read (procNotPermitted). A table that failed on one
+// would never be read where /proc refuses other accounts' processes, and the
+// process is none a reader of this account's table asks after: a session, a
+// run's driver and a run's agent are this account's own processes, which it
+// can read, so a recorded process whose pid now names one it may not read has
+// ended. A /proc mounted hidepid=2 leaves such a process out of the listing
+// itself. Under either, a process of this account's own that is not dumpable
+// refuses its files as another account's does, and is left out with them.
+//
+// A process that is listed and cannot be read for any other reason, or whose
+// stat or status does not parse, is an error and fails the table: a table that
+// left it out would say a running process had ended, and every reader takes
+// the table at its word.
 func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (p Proc, ok bool, err error) {
 	unread := func(file string, err error) (Proc, bool, error) {
-		if procEnded(err) {
+		if procEnded(err) || procNotPermitted(err) {
 			return Proc{}, false, nil
 		}
 		return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w", dir, file, err)

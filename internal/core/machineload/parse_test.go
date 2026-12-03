@@ -232,10 +232,83 @@ func TestALinuxProcessThatEndedIsLeftOutOfTheTable(t *testing.T) {
 	}
 }
 
+// TestALinuxProcessThisAccountMayNotReadIsLeftOutOfTheTable: a /proc mounted hidepid=1
+// lists every other account's process and refuses its stat and status (operation not
+// permitted, or permission denied). Such a process is another account's, so none this
+// account's table is asked about: it is left out, as one that ended is, and the table is
+// read with the processes this account can read.
+func TestALinuxProcessThisAccountMayNotReadIsLeftOutOfTheTable(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	for name, tc := range map[string]struct {
+		fail map[string]error
+		want []int
+	}{
+		"its stat is not permitted":        {map[string]error{"200/stat": syscall.EPERM}, []int{100, 300}},
+		"its stat is denied":               {map[string]error{"200/stat": syscall.EACCES}, []int{100, 300}},
+		"its status is not permitted":      {map[string]error{"200/status": syscall.EPERM}, []int{100, 300}},
+		"its status is denied":             {map[string]error{"200/status": syscall.EACCES}, []int{100, 300}},
+		"the last listed is not permitted": {map[string]error{"300/stat": fs.ErrPermission}, []int{100, 200}},
+		"every other account's is refused": {map[string]error{"100/stat": syscall.EPERM, "300/stat": syscall.EPERM, "300/status": syscall.EPERM}, []int{200}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snap, err := readProcFS(failingFS{linuxProcTree(), tc.fail}, cpu, 8, binary.LittleEndian)
+			if err != nil || !snap.HasProcs {
+				t.Fatalf("the table was not read past a process this account may not read: %+v, %v", snap, err)
+			}
+			var got []int
+			for _, p := range snap.Procs {
+				got = append(got, p.PID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("the table holds %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAFailedReadStillFailsTheTableBesideAProcessNotPermitted: leaving out a process this
+// account may not read leaves every other failure as it was. A process listed after one,
+// whose stat or status fails to read for another reason or does not parse, is not known
+// to have ended and is not known to be another account's, so the read of the table
+// fails and names that file.
+func TestAFailedReadStillFailsTheTableBesideAProcessNotPermitted(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	for name, tc := range map[string]struct {
+		fail    map[string]error
+		replace map[string]string
+		names   string
+	}{
+		"its stat fails to read":      {fail: map[string]error{"200/stat": syscall.EPERM, "300/stat": syscall.EIO}, names: "/proc/300/stat"},
+		"its status fails to read":    {fail: map[string]error{"200/status": syscall.EACCES, "300/status": syscall.EIO}, names: "/proc/300/status"},
+		"no more files can be opened": {fail: map[string]error{"100/stat": syscall.EPERM, "200/stat": syscall.EMFILE}, names: "/proc/200/stat"},
+		"its stat does not parse":     {fail: map[string]error{"200/stat": syscall.EPERM}, replace: map[string]string{"300/stat": "300 host S 1 300\n"}, names: "/proc/300/stat"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tree := linuxProcTree()
+			for file, data := range tc.replace {
+				tree[file] = &fstest.MapFile{Data: []byte(data)}
+			}
+			snap, err := readProcFS(failingFS{tree, tc.fail}, cpu, 8, binary.LittleEndian)
+			if err == nil || snap.HasProcs || len(snap.Procs) != 0 {
+				t.Fatalf("the table was read without a process that failed to read: %+v, %v", snap.Procs, err)
+			}
+			if !snap.HasLoad || snap.Load1 != 1.5 {
+				t.Fatalf("the load was not reported beside the failure: %+v", snap)
+			}
+			for _, want := range []string{"could not read the process table", tc.names} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("the error %q lacks %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 // TestALinuxProcessThatCannotBeReadFailsTheTable: a process listed in /proc whose stat or
-// status cannot be read for any reason but its having ended, or does not parse, is not
-// known to have ended. A table that left it out would say a running process was gone, so
-// the read of the table fails, naming the file, and still reports the load.
+// status cannot be read, for any reason but its having ended or this account not being
+// permitted to read it, or does not parse, is not known to have ended. A table that left
+// it out would say a running process was gone, so the read of the table fails, naming
+// the file, and still reports the load.
 func TestALinuxProcessThatCannotBeReadFailsTheTable(t *testing.T) {
 	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
 	short := "200 (host) S 1 200\n"
@@ -244,8 +317,6 @@ func TestALinuxProcessThatCannotBeReadFailsTheTable(t *testing.T) {
 		replace map[string]string
 		names   string
 	}{
-		"its stat may not be opened":     {fail: map[string]error{"200/stat": fs.ErrPermission}, names: "/proc/200/stat"},
-		"its status may not be opened":   {fail: map[string]error{"200/status": syscall.EACCES}, names: "/proc/200/status"},
 		"its stat fails to read":         {fail: map[string]error{"200/stat": syscall.EIO}, names: "/proc/200/stat"},
 		"no more files can be opened":    {fail: map[string]error{"200/status": syscall.EMFILE}, names: "/proc/200/status"},
 		"its stat has no name":           {replace: map[string]string{"200/stat": "200 host S 1 200\n"}, names: "/proc/200/stat"},
@@ -253,7 +324,7 @@ func TestALinuxProcessThatCannotBeReadFailsTheTable(t *testing.T) {
 		"its stat holds no start":        {replace: map[string]string{"200/stat": strings.Replace(linuxStat("200", "host", "S", 1, 200, 0, 0, 77777), "77777", "soon", 1)}, names: "/proc/200/stat"},
 		"its status names no account":    {replace: map[string]string{"200/status": "Name:\thost\n"}, names: "/proc/200/status"},
 		"its status is empty":            {replace: map[string]string{"200/status": ""}, names: "/proc/200/status"},
-		"the last listed cannot be read": {fail: map[string]error{"300/stat": fs.ErrPermission}, names: "/proc/300/stat"},
+		"the last listed cannot be read": {fail: map[string]error{"300/stat": syscall.EIO}, names: "/proc/300/stat"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tree := linuxProcTree()
