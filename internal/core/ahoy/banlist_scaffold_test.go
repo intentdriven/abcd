@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -561,22 +562,76 @@ func TestPublicFamilyWithContentAfterTheConfigIsUnusable(t *testing.T) {
 		{"\n{\"roots\": [\"other\"]}\n", PublicFamilyUnusable},
 	}
 	for _, tc := range cases {
-		dir := t.TempDir()
-		cfg := filepath.Join(dir, filepath.FromSlash(banlist.PublicConfigRelPath))
-		if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(cfg, []byte(doc+tc.tail), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		root, err := os.OpenRoot(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := classifyPublicFamily(dir, root, false)
-		_ = root.Close()
-		if got != tc.want {
+		if got := classifyConfigBody(t, doc+tc.tail); got != tc.want {
 			t.Errorf("the config followed by %q: public family = %q, want %q", tc.tail, got, tc.want)
+		}
+	}
+}
+
+// classifyConfigBody writes body as the docs-lint config of a fresh directory
+// and classifies its public family there, as git reporting it not ignored.
+func classifyConfigBody(t *testing.T, body string) PublicFamilyState {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, filepath.FromSlash(banlist.PublicConfigRelPath))
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	return classifyPublicFamily(dir, root, false)
+}
+
+// TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray: a config can be
+// unusable while it carries its banned_tokens array, with entries in it: content
+// follows the document, the document is cut short, or the array is declared
+// twice. The gap for every such file names the fault where `abcd banlist list
+// --public` reads it out, and neither its detail nor its remedy says the array
+// is missing or tells the person to add one, which for the repeated key would
+// produce the very fault refused.
+func TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray(t *testing.T) {
+	const entry = `{"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"}`
+	doc := "{\n  \"banned_tokens\": [\n    " + entry + "\n  ]\n}"
+	bodies := map[string]string{
+		"followed by a stray closer": doc + "}",
+		"followed by text":           doc + " and some text\n",
+		"cut short":                  strings.TrimSuffix(doc, "}"),
+		"declaring the array twice":  "{\n  \"banned_tokens\": [" + entry + "],\n  \"banned_tokens\": [" + entry + "]\n}\n",
+	}
+	saysMissing := regexp.MustCompile(`(?i)\bno\b[^.]*banned_tokens"? array`)
+	saysAdd := regexp.MustCompile(`(?i)\badd\b[^.]*\barray\b`)
+	for name, body := range bodies {
+		state := classifyConfigBody(t, body)
+		if state != PublicFamilyUnusable {
+			t.Errorf("a config %s: public family = %q, want %q", name, state, PublicFamilyUnusable)
+			continue
+		}
+		gap := findGap(publicFamilyGaps(BanlistHealth{PublicFamily: state}), "banlist.public_family_unusable")
+		if gap == nil {
+			t.Fatalf("a config %s: no banlist.public_family_unusable gap", name)
+		}
+		for field, text := range map[string]string{"detail": gap.Detail, "fix hint": gap.FixHint} {
+			if saysMissing.MatchString(text) {
+				t.Errorf("a config %s: the gap's %s says the array is missing: %q", name, field, text)
+			}
+			if saysAdd.MatchString(text) {
+				t.Errorf("a config %s: the gap's %s tells the person to add an array: %q", name, field, text)
+			}
+			if !strings.Contains(text, banlist.PublicConfigRelPath) {
+				t.Errorf("a config %s: the gap's %s does not name %s: %q", name, field, banlist.PublicConfigRelPath, text)
+			}
+			if strings.Contains(text, "—") {
+				t.Errorf("a config %s: the gap's %s carries an em dash: %q", name, field, text)
+			}
+		}
+		if !strings.Contains(gap.FixHint, "`abcd banlist list --public`") {
+			t.Errorf("a config %s: the fix hint does not send the person to `abcd banlist list --public` for the fault: %q", name, gap.FixHint)
 		}
 	}
 }
