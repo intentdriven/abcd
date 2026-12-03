@@ -2859,7 +2859,7 @@ abcd guard check --command 'git push --force origin main'
 
 #### `abcd guard hook`
 
-Fetch origin, then judge a tool call: Writes branch records, modes, facts and a logged removal of a used allow; refuses a hazard, bad question or held write.
+Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.
 
 **Usage:** `abcd guard hook`
 
