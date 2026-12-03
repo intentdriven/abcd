@@ -45,6 +45,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -433,6 +434,9 @@ func decodeReview(abs string, raw []byte) (ReviewArtefact, error) {
 	if err := dec.Decode(&in); err != nil {
 		// The decoder names an undeclared field by the payload's own key:
 		// redacted, never raw (iss-2609290218032954).
+		return ReviewArtefact{}, fmt.Errorf("malformed review JSON: %s", scanner.RedactRefusal(abs, err.Error()))
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return ReviewArtefact{}, fmt.Errorf("malformed review JSON: %s", scanner.RedactRefusal(abs, err.Error()))
 	}
 	// Three-branch schema gate (mirrors IngestLessons).
