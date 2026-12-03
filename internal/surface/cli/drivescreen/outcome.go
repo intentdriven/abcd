@@ -9,8 +9,9 @@ package drivescreen
 // Each line is cut at the right to one column less than the window. Where the
 // window is narrow, a landing's second line gives up its retry count, then its
 // time, before it is cut. A landing's, a set-aside's and a pass-over's second
-// line is dim; a hand-back's and a hold's say what is asked of the person, and
-// what a person must read to act is never dim. The high-contrast look dims
+// line is dim; a hand-back's and a hold's say, after the drive's own word for
+// it, what is asked of the person, and what a person must read to act is
+// never dim. The high-contrast look dims
 // nothing (Frame.Paint).
 
 import (

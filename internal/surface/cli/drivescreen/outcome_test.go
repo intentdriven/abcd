@@ -46,8 +46,8 @@ func TestOutcomeLinesOfEachKind(t *testing.T) {
 		{OutcomeLanded, "↻ " + title, "  PR #1701: landed in 31m, 1 retry", true, false},
 		{OutcomeMerged, "↻ " + title, "  PR #1701: landed in 31m, 1 retry", true, false},
 		{OutcomeLanded, "✓ " + title, "  PR #1701: landed in 31m", true, true},
-		{OutcomeHandedBack, "! " + title, "  decide which name the setting keeps", false, false},
-		{OutcomeHeld, "! " + title, "  decide which name the setting keeps", false, false},
+		{OutcomeHandedBack, "! " + title, "  handed back: decide which name the setting keeps", false, false},
+		{OutcomeHeld, "! " + title, "  held: decide which name the setting keeps", false, false},
 		{OutcomeSetAside, "⋯ " + title, "  set aside: another drive holds the lane", true, false},
 		{OutcomePassedOver, "◦ " + title, "  passed over: another drive holds the lane", true, false},
 	} {

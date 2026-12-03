@@ -1,6 +1,6 @@
 === 50 columns
 ! Pick one name for the retry budget setting
-  decide which name the retry budget setting…
+  handed back: decide which name the retry…
 -- card at handed-back-at-judgement
 --
 -- card at first-lane-implementing
@@ -54,13 +54,13 @@ then validate, land
 then validate, land
 --
 ! Two reviewers disagree on the bundle size limit
-  read the two failed reviews and say which…
+  handed back: read the two failed reviews and…
 ! Which folder should the drive's yours file…
-  answer the implementer's question on where the…
+  handed back: answer the implementer's question…
 -- card at question
 --
 ! The guard lets a delete through a linked folder
-  fix it or defer it: it is a major issue
+  held: fix it or defer it: it is a major issue
 -- card at held
 --
 ⋯ The lab index rejects a probe with no pin
@@ -71,7 +71,7 @@ then validate, land
 --
 === 80 columns
 ! Pick one name for the retry budget setting
-  decide which name the retry budget setting keeps
+  handed back: decide which name the retry budget setting keeps
 -- card at handed-back-at-judgement
 --
 -- card at first-lane-implementing
@@ -125,13 +125,13 @@ then validate, land
 then validate, land
 --
 ! Two reviewers disagree on the bundle size limit
-  read the two failed reviews and say which limit holds
+  handed back: read the two failed reviews and say which limit holds
 ! Which folder should the drive's yours file live in
-  answer the implementer's question on where the file lives
+  handed back: answer the implementer's question on where the file lives
 -- card at question
 --
 ! The guard lets a delete through a linked folder
-  fix it or defer it: it is a major issue
+  held: fix it or defer it: it is a major issue
 -- card at held
 --
 ⋯ The lab index rejects a probe with no pin
@@ -142,7 +142,7 @@ then validate, land
 --
 === 120 columns
 ! Pick one name for the retry budget setting
-  decide which name the retry budget setting keeps
+  handed back: decide which name the retry budget setting keeps
 -- card at handed-back-at-judgement
 --
 -- card at first-lane-implementing
@@ -196,13 +196,13 @@ then validate, land
 then validate, land
 --
 ! Two reviewers disagree on the bundle size limit
-  read the two failed reviews and say which limit holds
+  handed back: read the two failed reviews and say which limit holds
 ! Which folder should the drive's yours file live in
-  answer the implementer's question on where the file lives
+  handed back: answer the implementer's question on where the file lives
 -- card at question
 --
 ! The guard lets a delete through a linked folder
-  fix it or defer it: it is a major issue
+  held: fix it or defer it: it is a major issue
 -- card at held
 --
 ⋯ The lab index rejects a probe with no pin
@@ -213,7 +213,7 @@ then validate, land
 --
 === 80 columns, high contrast
 ! yours Pick one name for the retry budget setting
-        decide which name the retry budget setting keeps
+        handed back: decide which name the retry budget setting keeps
 -- card at handed-back-at-judgement
 --
 -- card at first-lane-implementing
@@ -267,13 +267,13 @@ then validate, land
 then validate, land
 --
 ! yours Two reviewers disagree on the bundle size limit
-        read the two failed reviews and say which limit holds
+        handed back: read the two failed reviews and say which limit holds
 ! yours Which folder should the drive's yours file live in
-        answer the implementer's question on where the file lives
+        handed back: answer the implementer's question on where the file lives
 -- card at question
 --
 ! yours The guard lets a delete through a linked folder
-        fix it or defer it: it is a major issue
+        held: fix it or defer it: it is a major issue
 -- card at held
 --
 ⋯ waiting The lab index rejects a probe with no pin
@@ -284,7 +284,7 @@ then validate, land
 --
 === 50 columns, ASCII
 ! yours Pick one name for the retry budget...
-        decide which name the retry budget...
+        handed back: decide which name the...
 -- card at handed-back-at-judgement
 --
 -- card at first-lane-implementing
@@ -338,13 +338,13 @@ x failed validate round 2 failed, 1 failed bef...
 then validate, land
 --
 ! yours Two reviewers disagree on the bundle...
-        read the two failed reviews and say...
+        handed back: read the two failed...
 ! yours Which folder should the drive's yours...
-        answer the implementer's question on...
+        handed back: answer the implementer's...
 -- card at question
 --
 ! yours The guard lets a delete through a...
-        fix it or defer it: it is a major issue
+        held: fix it or defer it: it is a...
 -- card at held
 --
 .. waiting The lab index rejects a probe with...

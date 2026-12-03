@@ -476,6 +476,11 @@ type Model struct {
 	// IDs are the issue ids the drive has shown, so their short forms are
 	// told apart (dcn-2612021739040334). A run id is never shortened.
 	IDs IDs
+	// leads is each run id's lead: the run first seen with that id, which an
+	// event naming only the run id is filed under. It is pinned when the id
+	// is first seen, so a later opening of the same bundle at the same
+	// instant, which may sort before it, never takes the lead from it.
+	leads map[string]*Run
 }
 
 // Change is what one event changed: the run it was applied to (nil for the
@@ -549,6 +554,7 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 		}
 		if e.Run != "" {
 			r.Run = e.Run
+			m.pin(r)
 		}
 		if e.Lane != "" {
 			r.Lane = e.Lane
@@ -564,6 +570,7 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	}
 	if e.Run != "" && r.Run == "" {
 		r.Run = e.Run
+		m.pin(r)
 	}
 	if e.Lane != "" && r.Lane == "" {
 		r.Lane = e.Lane
@@ -603,18 +610,24 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 }
 
 // end gives r the outcome o from e, and reports whether r had none before:
-// a merge after a landing changes the outcome and is not said again.
+// a merge after a landing changes the outcome and is not said again. A
+// hand-back or a hold always takes e's ask, command, cause and sentence.
 func (r *Run) end(e Event, o Outcome) bool {
 	first := r.InHand()
 	r.Outcome = o
 	if e.PR != 0 {
 		r.PR = e.PR
 	}
+	if first || o == OutcomeHandedBack || o == OutcomeHeld {
+		// A hand-back or a hold says what is asked now, whatever outcome
+		// came before it and whatever run id it came under, so no earlier
+		// ask or command outlives it.
+		r.Ask, r.Command, r.Cause, r.Sentence = e.Ask, e.Command, e.Cause, e.Sentence
+	}
 	if !first {
 		return false
 	}
 	r.Ended, r.Wait = e.At, nil
-	r.Ask, r.Command, r.Cause, r.Sentence = e.Ask, e.Command, e.Cause, e.Sentence
 	for _, s := range r.Stages {
 		if l := s.last(); l != nil && l.State == RoundRunning {
 			l.End, l.State = e.At, RoundStopped
@@ -642,6 +655,9 @@ func (m *Model) find(e Event) *Run {
 			}
 		}
 	case e.Run != "":
+		if r := m.leads[e.Run]; r != nil {
+			return r
+		}
 		for _, r := range m.Runs {
 			if r.Run == e.Run {
 				return r
@@ -658,8 +674,20 @@ func (m *Model) find(e Event) *Run {
 	}
 	r := &Run{Issue: e.Issue, Run: e.Run, Lane: e.Lane, First: e.At}
 	m.Runs = append(m.Runs, r)
+	m.pin(r)
 	m.order()
 	return r
+}
+
+// pin makes r its run id's lead where that id has none yet.
+func (m *Model) pin(r *Run) {
+	if r.Run == "" || m.leads[r.Run] != nil {
+		return
+	}
+	if m.leads == nil {
+		m.leads = map[string]*Run{}
+	}
+	m.leads[r.Run] = r
 }
 
 // order keeps the runs ordered by their first event, and runs first seen at
@@ -726,8 +754,9 @@ func (m *Model) Find(issue string) *Run {
 }
 
 // Current is the lane in hand, the card's run: the latest run in hand that
-// has opened a lane, or, where it shares its run id with earlier runs in hand
-// (a bundle), the first of them, its lead. Nil between lanes.
+// has opened a lane, or, where it shares its run id with other runs in hand
+// (a bundle), its lead: the run first seen with that id while it is in hand,
+// else the first of them. Nil between lanes.
 func (m *Model) Current() *Run {
 	for i := len(m.Runs) - 1; i >= 0; i-- {
 		r := m.Runs[i]
@@ -735,6 +764,9 @@ func (m *Model) Current() *Run {
 			continue
 		}
 		if r.Run != "" {
+			if lead := m.leads[r.Run]; lead != nil && lead.InHand() {
+				return lead
+			}
 			for _, lead := range m.Runs[:i] {
 				if lead.InHand() && lead.Run == r.Run {
 					return lead

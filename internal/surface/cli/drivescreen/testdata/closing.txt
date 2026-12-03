@@ -2,7 +2,7 @@
 ✓ stopped after 3h59m|
   5 landed, 3 handed back, 1 held, 1 set aside|
   ! Pick one name for the retry budget setting|
-    decide which name the retry budget setting k…|
+    handed back: decide which name the retry bud…|
   ✓ The board drops its last row when the list i…|
     PR #1902: landed in 24m|
   ↻ A blank profile name crashes the start|
@@ -14,11 +14,11 @@
   ✓ The inbox lists a report twice after a retry|
     PR #1925: landed in 1h38m|
   ! Two reviewers disagree on the bundle size li…|
-    read the two failed reviews and say which li…|
+    handed back: read the two failed reviews and…|
   ! Which folder should the drive's yours file l…|
-    answer the implementer's question on where t…|
+    handed back: answer the implementer's questi…|
   ! The guard lets a delete through a linked fol…|
-    fix it or defer it: it is a major issue|
+    held: fix it or defer it: it is a major issue|
   ⋯ The lab index rejects a probe with no pin|
     set aside: its worktree failed to start twic…|
 yours, to decide or to fix:|
@@ -41,7 +41,7 @@ yours, to decide or to fix:|
 ✓ stopped after 3h59m|
   5 landed, 3 handed back, 1 held, 1 set aside|
   ! Pick one name for the retry budget setting|
-    decide which name the retry budget setting keeps|
+    handed back: decide which name the retry budget setting keeps|
   ✓ The board drops its last row when the list is exactly full|
     PR #1902: landed in 24m|
   ↻ A blank profile name crashes the start|
@@ -53,11 +53,11 @@ yours, to decide or to fix:|
   ✓ The inbox lists a report twice after a retry|
     PR #1925: landed in 1h38m|
   ! Two reviewers disagree on the bundle size limit|
-    read the two failed reviews and say which limit holds|
+    handed back: read the two failed reviews and say which limit holds|
   ! Which folder should the drive's yours file live in|
-    answer the implementer's question on where the file lives|
+    handed back: answer the implementer's question on where the file lives|
   ! The guard lets a delete through a linked folder|
-    fix it or defer it: it is a major issue|
+    held: fix it or defer it: it is a major issue|
   ⋯ The lab index rejects a probe with no pin|
     set aside: its worktree failed to start twice; tried again within the hour|
 yours, to decide or to fix:|
@@ -77,7 +77,7 @@ yours, to decide or to fix:|
 ✓ stopped after 3h59m|
   5 landed, 3 handed back, 1 held, 1 set aside|
   ! Pick one name for the retry budget setting|
-    decide which name the retry budget setting keeps|
+    handed back: decide which name the retry budget setting keeps|
   ✓ The board drops its last row when the list is exactly full|
     PR #1902: landed in 24m|
   ↻ A blank profile name crashes the start|
@@ -89,11 +89,11 @@ yours, to decide or to fix:|
   ✓ The inbox lists a report twice after a retry|
     PR #1925: landed in 1h38m|
   ! Two reviewers disagree on the bundle size limit|
-    read the two failed reviews and say which limit holds|
+    handed back: read the two failed reviews and say which limit holds|
   ! Which folder should the drive's yours file live in|
-    answer the implementer's question on where the file lives|
+    handed back: answer the implementer's question on where the file lives|
   ! The guard lets a delete through a linked folder|
-    fix it or defer it: it is a major issue|
+    held: fix it or defer it: it is a major issue|
   ⋯ The lab index rejects a probe with no pin|
     set aside: its worktree failed to start twice; tried again within the hour|
 yours, to decide or to fix:|
@@ -113,7 +113,7 @@ yours, to decide or to fix:|
 ok stopped after 3h59m|
   5 landed, 3 handed back, 1 held, 1 set aside|
   ! yours Pick one name for the retry budget setting|
-          decide which name the retry budget setting keeps|
+          handed back: decide which name the retry budget setting keeps|
   ok done The board drops its last row when the list is exactly full|
           PR #1902: landed in 24m|
   r retried A blank profile name crashes the start|
@@ -125,11 +125,11 @@ ok stopped after 3h59m|
   ok done The inbox lists a report twice after a retry|
           PR #1925: landed in 1h38m|
   ! yours Two reviewers disagree on the bundle size limit|
-          read the two failed reviews and say which limit holds|
+          handed back: read the two failed reviews and say which limit holds|
   ! yours Which folder should the drive's yours file live in|
-          answer the implementer's question on where the file lives|
+          handed back: answer the implementer's question on where the file lives|
   ! yours The guard lets a delete through a linked folder|
-          fix it or defer it: it is a major issue|
+          held: fix it or defer it: it is a major issue|
   .. waiting The lab index rejects a probe with no pin|
              set aside: its worktree failed to start twice; tried again within the hour|
 yours, to decide or to fix:|

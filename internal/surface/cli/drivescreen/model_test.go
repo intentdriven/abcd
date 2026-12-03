@@ -143,6 +143,52 @@ func TestModelBreaksTiesOfTimeTheSameWayInEitherOrder(t *testing.T) {
 	if !reflect.DeepEqual(o3, o4) || o3[0] != "iss-0" {
 		t.Errorf("runs first seen at one instant are ordered %v one way and %v the other", o3, o4)
 	}
+
+	// A bundle's lead is the issue first seen with its run id: a later
+	// opening of the same run at the same instant sorts before it but takes
+	// nothing from it, so a stage and an outcome naming only the run id are
+	// the lead's.
+	var bm Model
+	bm.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-5", Run: "run-1", Lane: "lane-1"})
+	bm.Apply(Event{At: at.Add(time.Second), Kind: KindStageStarted, Run: "run-1", Stage: "implement", Round: 1})
+	bm.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-2", Run: "run-1", Lane: "lane-1"})
+	if bm.Runs[0].Issue != "iss-2" {
+		t.Fatalf("the runs are ordered %s, %s: the same-instant opening did not sort first", bm.Runs[0].Issue, bm.Runs[1].Issue)
+	}
+	if lead := bm.Current(); lead == nil || lead.Issue != "iss-5" || bm.More(lead) != 1 {
+		t.Errorf("the bundle's lead is %+v", lead)
+	}
+	bm.Apply(Event{At: at.Add(2 * time.Second), Kind: KindRoundFailed, Run: "run-1", Stage: "implement", Round: 1, Cause: "c"})
+	ch := bm.Apply(Event{At: at.Add(3 * time.Second), Kind: KindLanded, Run: "run-1", PR: 4})
+	five, two := bm.Find("iss-5"), bm.Find("iss-2")
+	if ch.Run != five || five.Outcome != OutcomeLanded || len(five.Stages) != 1 || len(two.Stages) != 0 || two.Outcome != OutcomeNone {
+		t.Errorf("the run's events went astray: iss-5 %v with %d stages, iss-2 %v with %d stages", five.Outcome, len(five.Stages), two.Outcome, len(two.Stages))
+	}
+}
+
+// A hand-back or a hold says what is asked now: a lane reopened with the same
+// run id, or none, and held keeps no earlier ask, command or cause.
+func TestModelAHandBackOrHoldRefreshesItsAskWhateverTheRunID(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	for _, reopen := range []string{"run-1", ""} {
+		var m Model
+		m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+		m.Apply(Event{At: at.Add(time.Minute), Kind: KindHandedBack, Issue: "iss-1", Ask: "ask A", Command: "abcd a", Cause: "cause A", Sentence: "s A"})
+		m.Apply(Event{At: at.Add(2 * time.Minute), Kind: KindOpened, Issue: "iss-1", Run: reopen, Lane: "lane-1"})
+		m.Apply(Event{At: at.Add(3 * time.Minute), Kind: KindHeldBack, Issue: "iss-1", Ask: "ask B", Command: "abcd b", Cause: "cause B", Sentence: "s B"})
+		r := m.Runs[0]
+		if r.Outcome != OutcomeHeld || r.Ask != "ask B" || r.Command != "abcd b" || r.Cause != "cause B" || r.Sentence != "s B" {
+			t.Errorf("reopened with run id %q and held: %v, ask %q, command %q, cause %q", reopen, r.Outcome, r.Ask, r.Command, r.Cause)
+		}
+	}
+	// A merge after a landing is not a new ask: it keeps the landing's cause.
+	var m Model
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1"})
+	m.Apply(Event{At: at.Add(time.Minute), Kind: KindLanded, Issue: "iss-1", PR: 3, Cause: "landed"})
+	m.Apply(Event{At: at.Add(2 * time.Minute), Kind: KindMerged, Issue: "iss-1", PR: 3, Cause: "merged"})
+	if r := m.Runs[0]; r.Cause != "landed" {
+		t.Errorf("a merge after its landing changed the cause to %q", r.Cause)
+	}
 }
 
 // replayToMoments applies steps to a new model and returns the model as
