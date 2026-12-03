@@ -41,9 +41,12 @@ const cutLeast = 12
 var laneStages = []string{"worktree", "brief", "implement", "validate", "land"}
 
 // Card is the lane card for m at now in f: the lane in hand (Model.Current)
-// as five lines at most, none wider than f.Room(). spin is the spinner's
-// frame. It is empty between lanes and in plain output, which has no card.
-func (f Frame) Card(m *Model, now time.Time, spin int) []Line {
+// as five lines at most, none wider than f.Room(), each with how soon it
+// leaves a region too short for it (Region): what follows first, then the
+// failed round, then the stages done, then the header and the stage line
+// together. spin is the spinner's frame. It is empty between lanes and in
+// plain output, which has no card.
+func (f Frame) Card(m *Model, now time.Time, spin int) []RegionLine {
 	if m == nil || f.Plain() {
 		return nil
 	}
@@ -52,16 +55,16 @@ func (f Frame) Card(m *Model, now time.Time, spin int) []Line {
 		return nil
 	}
 	room := f.Room()
-	out := []Line{f.cardHeader(m, r, now, room)}
+	out := []RegionLine{{f.cardHeader(m, r, now, room), DropWithCard}}
 	if l := f.cardDone(r, room); l != nil {
-		out = append(out, l)
+		out = append(out, RegionLine{l, DropDone})
 	}
 	if l := f.cardFailed(r, room); l != nil {
-		out = append(out, l)
+		out = append(out, RegionLine{l, DropFailed})
 	}
-	out = append(out, f.cardStage(r, now, spin, room))
+	out = append(out, RegionLine{f.cardStage(r, now, spin, room), DropWithCard})
 	if l := f.cardThen(r, room); l != nil {
-		out = append(out, l)
+		out = append(out, RegionLine{l, DropNext})
 	}
 	return out
 }

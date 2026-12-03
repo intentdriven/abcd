@@ -59,6 +59,15 @@ func fixtureAtMoments(t testing.TB, at func(name string, m *Model), outcome func
 	}
 }
 
+// cardLines is the card's lines without their drops.
+func (f Frame) cardLines(m *Model, now time.Time, spin int) []Line {
+	var out []Line
+	for _, l := range f.Card(m, now, spin) {
+		out = append(out, l.Line)
+	}
+	return out
+}
+
 // lineTexts is ls as the text each line draws.
 func lineTexts(ls []Line) []string {
 	out := make([]string, len(ls))
@@ -97,7 +106,7 @@ func TestCardAtEveryMomentAndWidthIsFiveLinesAtMostAndFitsTheRoom(t *testing.T) 
 	fixtureAtMoments(t, func(name string, m *Model) {
 		for cols := MinWidth; cols <= 200; cols++ {
 			for _, f := range cardFrames(cols) {
-				ls := f.Card(m, m.Last, cols)
+				ls := f.cardLines(m, m.Last, cols)
 				if len(ls) > 5 {
 					t.Errorf("%s at %d columns: the card is %d lines", name, cols, len(ls))
 				}
@@ -126,7 +135,7 @@ func TestCardAfterEveryStepOfTheFixtureFits(t *testing.T) {
 		}
 		for _, cols := range []int{50, 80, 120} {
 			for _, f := range cardFrames(cols) {
-				ls := f.Card(m, m.Last, i)
+				ls := f.cardLines(m, m.Last, i)
 				if len(ls) > 5 {
 					t.Errorf("step %d at %d columns: the card is %d lines", i, cols, len(ls))
 				}
@@ -144,7 +153,7 @@ func drawFixture(t testing.TB, f Frame) string {
 	var b strings.Builder
 	fixtureAtMoments(t, func(name string, m *Model) {
 		fmt.Fprintf(&b, "-- card at %s\n", name)
-		for _, l := range lineTexts(f.Card(m, m.Last, 0)) {
+		for _, l := range lineTexts(f.cardLines(m, m.Last, 0)) {
 			b.WriteString(l + "\n")
 		}
 		b.WriteString("--\n")
@@ -231,7 +240,7 @@ func modelAt(t *testing.T, moment string) *Model {
 func TestCardKeepsTheLatestFailedRoundAndCountsTheEarlierOnes(t *testing.T) {
 	m := modelAt(t, "second-review-failed")
 	f := Frame{Cols: 120, UTF8: true}
-	ls := lineTexts(f.Card(m, m.Last, 0))
+	ls := lineTexts(f.cardLines(m, m.Last, 0))
 	failed := ""
 	for _, l := range ls {
 		if strings.HasPrefix(l, "✗ ") {
@@ -246,13 +255,13 @@ func TestCardKeepsTheLatestFailedRoundAndCountsTheEarlierOnes(t *testing.T) {
 	at := m.Last.Add(30 * time.Second)
 	m.Apply(Event{At: at, Kind: KindStageStarted, Issue: fxG, Stage: "implement", Round: 3})
 	m.Apply(Event{At: at.Add(time.Minute), Kind: KindActivity, Issue: fxG, Stage: "implement", Activity: "edited a file"})
-	ls = lineTexts(f.Card(m, at.Add(2*time.Minute), 0))
+	ls = lineTexts(f.cardLines(m, at.Add(2*time.Minute), 0))
 	if len(ls) != 5 || ls[2] != failed || !strings.Contains(ls[3], "implement round 3 2m") || ls[4] != "then validate, land" {
 		t.Errorf("with the rework running the card is %q", ls)
 	}
 	// A run with one failed round counts none before it.
 	c := modelAt(t, "review-failed")
-	for _, l := range lineTexts(f.Card(c, c.Last, 0)) {
+	for _, l := range lineTexts(f.cardLines(c, c.Last, 0)) {
 		if strings.HasPrefix(l, "✗ ") && (strings.Contains(l, "before") || !strings.HasPrefix(l, "✗ validate round 1 failed: ")) {
 			t.Errorf("one failed round reads %q", l)
 		}
@@ -315,7 +324,7 @@ func TestCardRunningLineShowsTheActivityAndSaysQuietAfterFourMinutes(t *testing.
 	act := start.Add(time.Minute)
 	m := cardRun(start, act)
 	line := func(now time.Time) Line {
-		card := f.Card(m, now, 3)
+		card := f.cardLines(m, now, 3)
 		return nth(t, card, -2)
 	}
 	l := line(act.Add(QuietAfter - time.Second))
@@ -337,7 +346,7 @@ func TestCardRunningLineShowsTheActivityAndSaysQuietAfterFourMinutes(t *testing.
 	// No activity, or only one from before the round began: the part is left
 	// out.
 	for _, m := range []*Model{cardRun(start, time.Time{}), cardRun(start, start.Add(-30*time.Second))} {
-		card := f.Card(m, start.Add(10*time.Minute), 0)
+		card := f.cardLines(m, start.Add(10*time.Minute), 0)
 		if got := nth(t, card, -2).text(); got != spinner[0]+" implement 10m" {
 			t.Errorf("with no activity of the round the line is %q", got)
 		}
@@ -345,12 +354,12 @@ func TestCardRunningLineShowsTheActivityAndSaysQuietAfterFourMinutes(t *testing.
 	// High contrast writes the running word beside its spinner, and where the
 	// frame does not animate the running mark stands for the spinner.
 	hc := Frame{Cols: 80, UTF8: true, Look: LookHighContrast}
-	card := hc.Card(m, act.Add(time.Minute), 3)
+	card := hc.cardLines(m, act.Add(time.Minute), 3)
 	if got := nth(t, card, -2).text(); !strings.HasPrefix(got, spinner[3]+" running implement 2m · ") {
 		t.Errorf("in high contrast the running line is %q", got)
 	}
 	ascii := Frame{Cols: 80}
-	card = ascii.Card(m, act.Add(time.Minute), 3)
+	card = ascii.cardLines(m, act.Add(time.Minute), 3)
 	if got := nth(t, card, -2).text(); !strings.HasPrefix(got, "> running implement 2m - ") {
 		t.Errorf("under the ASCII glyphs the running line is %q", got)
 	}
@@ -361,13 +370,13 @@ func TestCardRunningLineShowsTheActivityAndSaysQuietAfterFourMinutes(t *testing.
 func TestCardWaitShowsItsMarkItsEndAndItsReason(t *testing.T) {
 	f := Frame{Cols: 120, UTF8: true}
 	m := modelAt(t, "limit-wait")
-	ls := lineTexts(f.Card(m, m.Last, 0))
+	ls := lineTexts(f.cardLines(m, m.Last, 0))
 	want := "⋯ implement · resumes about 09:41 · the provider's rate limit resets at a named time"
 	if len(ls) < 2 || ls[len(ls)-2] != want || !strings.HasPrefix(ls[0], "⋯ ") {
 		t.Errorf("in the limit's wait the card is %q, want a waiting header and %q", ls, want)
 	}
 	m = modelAt(t, "stalled")
-	ls = lineTexts(f.Card(m, m.Last, 0))
+	ls = lineTexts(f.cardLines(m, m.Last, 0))
 	want = "⋯ implement · the provider is not answering"
 	if len(ls) < 2 || ls[len(ls)-2] != want {
 		t.Errorf("in a wait with no named end the card is %q, want %q", ls, want)
@@ -375,7 +384,7 @@ func TestCardWaitShowsItsMarkItsEndAndItsReason(t *testing.T) {
 	// The end stays when the reason is cut.
 	narrow := Frame{Cols: 50, UTF8: true}
 	m = modelAt(t, "limit-wait")
-	ls = lineTexts(narrow.Card(m, m.Last, 0))
+	ls = lineTexts(narrow.cardLines(m, m.Last, 0))
 	if l := nthText(t, ls, -2); !strings.Contains(l, "resumes about 09:41") || !strings.HasSuffix(l, "…") {
 		t.Errorf("at 50 columns the wait reads %q", l)
 	}
@@ -391,7 +400,7 @@ func TestCardCutsTheTitleBeforeItDropsTheLane(t *testing.T) {
 	lastWithLane, firstCut := 0, 0
 	for cols := 200; cols >= MinWidth; cols-- {
 		f := Frame{Cols: cols, UTF8: true}
-		h := nth(t, f.Card(m, at.Add(5*time.Minute), 0), 0).text()
+		h := nth(t, f.cardLines(m, at.Add(5*time.Minute), 0), 0).text()
 		hasLane := strings.Contains(h, "lane-12")
 		cut := !strings.Contains(h, title)
 		if cut && firstCut == 0 {
@@ -419,7 +428,7 @@ func TestCardNamesTheLeadOfABundleAndHowManyMore(t *testing.T) {
 	for i, iss := range []string{"iss-2611280000001111", "iss-2611280000002222", "iss-2611280000003333"} {
 		m.Apply(Event{At: at.Add(time.Duration(i) * time.Second), Kind: KindOpened, Issue: iss, Run: "run-1", Lane: "lane-1", Title: "Title " + iss[len(iss)-1:]})
 	}
-	h := nth(t, (Frame{Cols: 80, UTF8: true}).Card(m, at.Add(time.Minute), 0), 0).text()
+	h := nth(t, (Frame{Cols: 80, UTF8: true}).cardLines(m, at.Add(time.Minute), 0), 0).text()
 	if h != "▸ 1111 Title 1 +2 more · lane-1 · 1m" {
 		t.Errorf("the bundle's header is %q", h)
 	}
@@ -428,19 +437,19 @@ func TestCardNamesTheLeadOfABundleAndHowManyMore(t *testing.T) {
 // Between lanes, and in plain output, there is no card.
 func TestCardIsEmptyBetweenLanesAndInPlainOutput(t *testing.T) {
 	m := modelAt(t, "first-landed")
-	if ls := (Frame{Cols: 80, UTF8: true}).Card(m, m.Last, 0); ls != nil {
+	if ls := (Frame{Cols: 80, UTF8: true}).cardLines(m, m.Last, 0); ls != nil {
 		t.Errorf("between lanes the card is %q", lineTexts(ls))
 	}
 	m = modelAt(t, "first-lane-implementing")
 	for _, f := range []Frame{{}, {Cols: 80, UTF8: true, Look: LookPlain}, {Cols: MinWidth - 1, UTF8: true}} {
-		if ls := f.Card(m, m.Last, 0); ls != nil {
+		if ls := f.cardLines(m, m.Last, 0); ls != nil {
 			t.Errorf("in %+v the card is %q", f, lineTexts(ls))
 		}
 	}
-	if ls := (Frame{Cols: 80, UTF8: true}).Card(m, m.Last, 0); len(ls) == 0 {
+	if ls := (Frame{Cols: 80, UTF8: true}).cardLines(m, m.Last, 0); len(ls) == 0 {
 		t.Error("a lane in hand drew no card")
 	}
-	if ls := (Frame{Cols: 80}).Card(nil, time.Time{}, 0); ls != nil {
+	if ls := (Frame{Cols: 80}).cardLines(nil, time.Time{}, 0); ls != nil {
 		t.Error("no model drew a card")
 	}
 }
@@ -475,13 +484,56 @@ func TestCardDrawsHostileTextWithNoControlByte(t *testing.T) {
 			m := hostileModel(h, wait)
 			for cols := MinWidth; cols <= 120; cols++ {
 				for _, f := range cardFrames(cols) {
-					ls := f.Card(m, m.Last.Add(5*time.Minute), 0)
+					ls := f.cardLines(m, m.Last.Add(5*time.Minute), 0)
 					if len(ls) == 0 || len(ls) > 5 {
 						t.Fatalf("%q at %d columns: the card is %d lines", h, cols, len(ls))
 					}
 					checkLines(t, fmt.Sprintf("%q", h), f, ls)
 				}
 			}
+		}
+	}
+}
+
+// Each card line carries its drop, so a window too short for the region sheds
+// what follows, then the failed round, then the stages done, then the card
+// whole, and keeps the key bar and the status bar.
+func TestCardShedsInTheRegionInTheOrderTheSpecNames(t *testing.T) {
+	m := modelAt(t, "second-review-failed")
+	at := m.Last.Add(30 * time.Second)
+	m.Apply(Event{At: at, Kind: KindStageStarted, Issue: fxG, Stage: "implement", Round: 3})
+	full := Frame{Cols: 80, UTF8: true}
+	card := full.Card(m, at.Add(time.Minute), 0)
+	want := []Drop{DropWithCard, DropDone, DropFailed, DropWithCard, DropNext}
+	if len(card) != len(want) {
+		t.Fatalf("the card is %q, want five lines", lineTexts(full.cardLines(m, at.Add(time.Minute), 0)))
+	}
+	for i, l := range card {
+		if l.Drop != want[i] {
+			t.Errorf("line %d %q drops at %d, want %d", i+1, l.Line.text(), l.Drop, want[i])
+		}
+	}
+	keys, status := Line{{"C-c stop", Style{}}}, Line{{"status", Reverse}}
+	header, done, failed, stage, then := card[0].Line.text(), card[1].Line.text(), card[2].Line.text(), card[3].Line.text(), card[4].Line.text()
+	for _, c := range []struct {
+		rows int
+		want []string
+	}{
+		{8, []string{header, done, failed, stage, then, "C-c stop", "status"}},
+		{7, []string{header, done, failed, stage, "C-c stop", "status"}},
+		{6, []string{header, done, stage, "C-c stop", "status"}},
+		{5, []string{header, stage, "C-c stop", "status"}},
+		{4, []string{"C-c stop", "status"}},
+		{2, []string{"status"}},
+	} {
+		f := full
+		f.Rows = c.rows
+		var got []string
+		for _, l := range f.Region(Region{Card: card, Keys: keys, Status: status}) {
+			got = append(got, l.text())
+		}
+		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+			t.Errorf("in %d rows the region is %q, want %q", c.rows, got, c.want)
 		}
 	}
 }
