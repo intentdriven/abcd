@@ -615,6 +615,29 @@ func TestAnAnswerWithContentAfterItsDocumentIsScrubbedWhole(t *testing.T) {
 	}
 }
 
+// TestAnAnswerWhoseMemberNamesRepeatIsJudgedInItsTextForm: an answer in which
+// an object names one member twice is judged in its text form, every byte of
+// it, so no form of the key reaches the result.
+func TestAnAnswerWhoseMemberNamesRepeatIsJudgedInItsTextForm(t *testing.T) {
+	every := jsonEscapeEveryRune(awkwardKey)
+	for _, tc := range []struct{ name, content string }{
+		{"a repeated top-level member", `{"verdict":"` + every + `","verdict":"keep"}`},
+		{"a repeated nested member", `{"verdict":"keep","note":{"text":"` + every + `","text":"x"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, ok("vendor/m", tc.content))
+			res, err := mustClient(t, f.base(), awkwardKey).Complete(context.Background(), request(), nil)
+			if err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			assertNoKeyForm(t, "the answer", string(res.Content))
+			if strings.Contains(unescapeJSONText(string(res.Content)), awkwardKey) {
+				t.Fatalf("the answer read with its escapes undone carries the key: %s", res.Content)
+			}
+		})
+	}
+}
+
 // TestABodyWithContentAfterItsDocumentIsNotDecoded: a body that is a JSON
 // document followed by a stray '}' or ']' is not a JSON document, so it is
 // returned as it is, every byte kept, rather than rendered again from the
