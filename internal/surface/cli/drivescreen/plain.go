@@ -186,8 +186,8 @@ func joinWords(words ...string) string {
 // PlainOutcome is r's outcome as its two plain lines: the ASCII mark, its
 // word and the run's name; then, starting beneath the name, what became of
 // the issue: for a landing its pull request, how long it took and how many
-// rounds were repeated; for a hand-back or a hold what is asked; for a lane
-// set aside or passed over why. Both are masked whole and never cut.
+// rounds were repeated; for a hand-back or a hold the drive's word for it and
+// what is asked; for a lane set aside or passed over why. Both are masked whole and never cut.
 func (f Frame) PlainOutcome(r *Run) []string {
 	f = plainFrame(f)
 	var mark strings.Builder
@@ -223,13 +223,16 @@ func outcomeWhat(r *Run) string {
 		}
 		return s
 	case OutcomeHandedBack, OutcomeHeld:
-		switch {
-		case r.Ask != "":
-			return r.Ask
-		case r.Outcome == OutcomeHeld:
-			return with("held back", r.Cause)
+		// The drive's own word leads, so text it did not write never stands
+		// alone under the title, where it could pass for the drive's.
+		word := "handed back"
+		if r.Outcome == OutcomeHeld {
+			word = "held"
 		}
-		return with("handed back", r.Cause)
+		if r.Ask != "" {
+			return word + ": " + r.Ask
+		}
+		return with(word, r.Cause)
 	case OutcomeSetAside:
 		return with("set aside", r.Cause)
 	case OutcomePassedOver:

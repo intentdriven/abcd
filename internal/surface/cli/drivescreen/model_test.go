@@ -1,6 +1,7 @@
 package drivescreen
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -39,13 +40,155 @@ func loadDriveFixture(t testing.TB) []fixtureStep {
 	if err != nil {
 		t.Fatal(err)
 	}
+	steps, err := decodeDriveFixture(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return steps
+}
+
+// decodeDriveFixture reads a fixture's steps strictly: a key no field takes
+// fails the read, so a mistyped key cannot silently leave its field zero, and
+// so does anything after the fixture's one value.
+func decodeDriveFixture(data []byte) ([]fixtureStep, error) {
 	var f struct {
 		Steps []fixtureStep `json:"steps"`
 	}
-	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatal(err)
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return nil, err
 	}
-	return f.Steps
+	if dec.More() {
+		return nil, fmt.Errorf("the fixture holds more than one value")
+	}
+	return f.Steps, nil
+}
+
+func TestModelFixtureLoaderRefusesAnUnknownKey(t *testing.T) {
+	for _, bad := range []string{
+		`{"steps": [{"event": {"at": "2026-11-28T08:00:00Z", "kidn": "judged"}}]}`,
+		`{"steps": [{"state": {"state": "working", "lanes": {"done": 1, "in_fligth": 1}}}]}`,
+		`{"steps": [{"momnet": "x"}]}`,
+		`{"stpes": []}`,
+		`{"steps": []} {"steps": []}`,
+	} {
+		if _, err := decodeDriveFixture([]byte(bad)); err == nil {
+			t.Errorf("the loader took %s", bad)
+		}
+	}
+	good := `{"steps": [{"event": {"at": "2026-11-28T08:00:00Z", "kind": "judged", "eligible": 3}}, {"moment": "m"}]}`
+	steps, err := decodeDriveFixture([]byte(good))
+	if err != nil || len(steps) != 2 || steps[0].Event.Eligible != 3 || steps[1].Moment != "m" {
+		t.Errorf("the loader read %+v, %v", steps, err)
+	}
+}
+
+// A lane set aside, handed back or landed that a new run opens again keeps
+// nothing of the outcome it had: no pull request, no ask, no command, no
+// cause and no sentence.
+func TestModelReopenClearsTheOutcomesFields(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	var m Model
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	m.Apply(Event{At: at.Add(time.Minute), Kind: KindHandedBack, Issue: "iss-1", Cause: "c", Ask: "an ask",
+		Command: "abcd x", Sentence: "s"})
+	m.Apply(Event{At: at.Add(2 * time.Minute), Kind: KindOpened, Issue: "iss-1", Run: "run-2", Lane: "lane-1"})
+	r := m.Runs[0]
+	if r.Ask != "" || r.Command != "" || r.Cause != "" || r.Sentence != "" || r.PR != 0 || !r.InHand() {
+		t.Errorf("after the reopen: %+v", r)
+	}
+	m.Apply(Event{At: at.Add(3 * time.Minute), Kind: KindLanded, Issue: "iss-1", PR: 5})
+	m.Apply(Event{At: at.Add(4 * time.Minute), Kind: KindOpened, Issue: "iss-1", Run: "run-3", Lane: "lane-1"})
+	m.Apply(Event{At: at.Add(5 * time.Minute), Kind: KindSetAside, Issue: "iss-1", Cause: "why"})
+	if r.PR != 0 || r.Cause != "why" {
+		t.Errorf("a reopened run set aside keeps PR #%d, cause %q", r.PR, r.Cause)
+	}
+}
+
+// Two activities at the same instant, or two runs first seen at the same
+// instant, give the same model whichever came first.
+func TestModelBreaksTiesOfTimeTheSameWayInEitherOrder(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	open := Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"}
+	a := Event{At: at.Add(time.Minute), Kind: KindActivity, Issue: "iss-1", Stage: "implement", Activity: "read a file"}
+	b := Event{At: at.Add(time.Minute), Kind: KindActivity, Issue: "iss-1", Stage: "implement", Activity: "edited a file"}
+	var m1, m2 Model
+	for _, e := range []Event{open, a, b} {
+		m1.Apply(e)
+	}
+	for _, e := range []Event{open, b, a} {
+		m2.Apply(e)
+	}
+	if m1.Runs[0].Activity != m2.Runs[0].Activity {
+		t.Errorf("the activity at one instant is %+v one way and %+v the other", m1.Runs[0].Activity, m2.Runs[0].Activity)
+	}
+	x := Event{At: at, Kind: KindOpened, Issue: "iss-2", Run: "run-2", Lane: "lane-2"}
+	y := Event{At: at, Kind: KindOpened, Issue: "iss-3", Run: "run-3", Lane: "lane-3"}
+	// A run first seen by its run id alone takes its place by its issue once
+	// an event names it.
+	z := Event{At: at, Kind: KindStageStarted, Run: "run-4", Lane: "lane-4", Stage: "worktree"}
+	zi := Event{At: at.Add(time.Second), Kind: KindOpened, Issue: "iss-0", Run: "run-4", Lane: "lane-4"}
+	var m3, m4 Model
+	for _, e := range []Event{x, y, z, zi} {
+		m3.Apply(e)
+	}
+	for _, e := range []Event{z, y, x, zi} {
+		m4.Apply(e)
+	}
+	var o3, o4 []string
+	for i := range m3.Runs {
+		o3, o4 = append(o3, m3.Runs[i].Issue), append(o4, m4.Runs[i].Issue)
+	}
+	if !reflect.DeepEqual(o3, o4) || o3[0] != "iss-0" {
+		t.Errorf("runs first seen at one instant are ordered %v one way and %v the other", o3, o4)
+	}
+
+	// A bundle's lead is the issue first seen with its run id: a later
+	// opening of the same run at the same instant sorts before it but takes
+	// nothing from it, so a stage and an outcome naming only the run id are
+	// the lead's.
+	var bm Model
+	bm.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-5", Run: "run-1", Lane: "lane-1"})
+	bm.Apply(Event{At: at.Add(time.Second), Kind: KindStageStarted, Run: "run-1", Stage: "implement", Round: 1})
+	bm.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-2", Run: "run-1", Lane: "lane-1"})
+	if bm.Runs[0].Issue != "iss-2" {
+		t.Fatalf("the runs are ordered %s, %s: the same-instant opening did not sort first", bm.Runs[0].Issue, bm.Runs[1].Issue)
+	}
+	if lead := bm.Current(); lead == nil || lead.Issue != "iss-5" || bm.More(lead) != 1 {
+		t.Errorf("the bundle's lead is %+v", lead)
+	}
+	bm.Apply(Event{At: at.Add(2 * time.Second), Kind: KindRoundFailed, Run: "run-1", Stage: "implement", Round: 1, Cause: "c"})
+	ch := bm.Apply(Event{At: at.Add(3 * time.Second), Kind: KindLanded, Run: "run-1", PR: 4})
+	five, two := bm.Find("iss-5"), bm.Find("iss-2")
+	if ch.Run != five || five.Outcome != OutcomeLanded || len(five.Stages) != 1 || len(two.Stages) != 0 || two.Outcome != OutcomeNone {
+		t.Errorf("the run's events went astray: iss-5 %v with %d stages, iss-2 %v with %d stages", five.Outcome, len(five.Stages), two.Outcome, len(two.Stages))
+	}
+}
+
+// A hand-back or a hold says what is asked now: a lane reopened with the same
+// run id, or none, and held keeps no earlier ask, command or cause.
+func TestModelAHandBackOrHoldRefreshesItsAskWhateverTheRunID(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	for _, reopen := range []string{"run-1", ""} {
+		var m Model
+		m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+		m.Apply(Event{At: at.Add(time.Minute), Kind: KindHandedBack, Issue: "iss-1", Ask: "ask A", Command: "abcd a", Cause: "cause A", Sentence: "s A"})
+		m.Apply(Event{At: at.Add(2 * time.Minute), Kind: KindOpened, Issue: "iss-1", Run: reopen, Lane: "lane-1"})
+		m.Apply(Event{At: at.Add(3 * time.Minute), Kind: KindHeldBack, Issue: "iss-1", Ask: "ask B", Command: "abcd b", Cause: "cause B", Sentence: "s B"})
+		r := m.Runs[0]
+		if r.Outcome != OutcomeHeld || r.Ask != "ask B" || r.Command != "abcd b" || r.Cause != "cause B" || r.Sentence != "s B" {
+			t.Errorf("reopened with run id %q and held: %v, ask %q, command %q, cause %q", reopen, r.Outcome, r.Ask, r.Command, r.Cause)
+		}
+	}
+	// A merge after a landing is not a new ask: it keeps the landing's cause.
+	var m Model
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1"})
+	m.Apply(Event{At: at.Add(time.Minute), Kind: KindLanded, Issue: "iss-1", PR: 3, Cause: "landed"})
+	m.Apply(Event{At: at.Add(2 * time.Minute), Kind: KindMerged, Issue: "iss-1", PR: 3, Cause: "merged"})
+	if r := m.Runs[0]; r.Cause != "landed" {
+		t.Errorf("a merge after its landing changed the cause to %q", r.Cause)
+	}
 }
 
 // replayToMoments applies steps to a new model and returns the model as

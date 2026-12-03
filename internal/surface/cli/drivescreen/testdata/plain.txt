@@ -2,7 +2,7 @@
 2026-11-28T08:00:04Z judged: 10 eligible
 2026-11-28T08:00:05Z iss-2611201130458812 handed back: the issue needs a decision before a lane can open
 ! yours Pick one name for the retry budget setting
-        decide which name the retry budget setting keeps
+        handed back: decide which name the retry budget setting keeps
 2026-11-28T08:00:20Z iss-2611261007224410 lane-1 opened, run-2611280800202981: The board drops its last row when the list is exactly full
 2026-11-28T08:00:20Z state: working 0m - on iss-2611261007224410 - you: nothing to do
 2026-11-28T08:00:20Z iss-2611261007224410 worktree round 1 started
@@ -120,7 +120,7 @@ ok done The inbox lists a report twice after a retry
 2026-11-28T11:54:40Z iss-2611250918330417 validate round 2 failed: a reviewer found the limit still applied twice on a merge
 2026-11-28T11:54:41Z iss-2611250918330417 handed back: validate failed twice
 ! yours Two reviewers disagree on the bundle size limit
-        read the two failed reviews and say which limit holds
+        handed back: read the two failed reviews and say which limit holds
 2026-11-28T11:54:50Z iss-2611211455306671 lane-7 opened, run-2611281154507734: Which folder should the drive's yours file live in
 2026-11-28T11:56:00Z iss-2611220630447729 merged: pull request #1925
 2026-11-28T11:56:10Z state: working 35m - on iss-2611211455306671 - you: nothing to do
@@ -131,10 +131,10 @@ ok done The inbox lists a report twice after a retry
 2026-11-28T11:56:35Z iss-2611211455306671 implement round 1 started
 2026-11-28T11:58:00Z iss-2611211455306671 handed back: the implementer asked a question it cannot settle
 ! yours Which folder should the drive's yours file live in
-        answer the implementer's question on where the file lives
+        handed back: answer the implementer's question on where the file lives
 2026-11-28T11:58:10Z iss-2611190802254493 held back: a major issue is not worked unattended
 ! yours The guard lets a delete through a linked folder
-        fix it or defer it: it is a major issue
+        held: fix it or defer it: it is a major issue
 2026-11-28T11:58:20Z iss-2611180911402268 lane-8 opened, run-2611281158207905: The lab index rejects a probe with no pin
 2026-11-28T11:58:20Z state: working 37m - on iss-2611180911402268 - you: nothing to do
 2026-11-28T11:58:20Z iss-2611180911402268 worktree round 1 started

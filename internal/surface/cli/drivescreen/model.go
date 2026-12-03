@@ -252,6 +252,19 @@ type Activity struct {
 	Kind  string
 }
 
+// later reports whether a is later than b: by its time, and of two at one
+// instant by its stage, then its kind, so which of the two is kept does not
+// depend on which came first.
+func (a Activity) later(b Activity) bool {
+	if !a.At.Equal(b.At) {
+		return a.At.After(b.At)
+	}
+	if a.Stage != b.Stage {
+		return a.Stage > b.Stage
+	}
+	return a.Kind > b.Kind
+}
+
 // Wait is a wait the drive is in: since At, until its named end where it has
 // one, else for how long the loop said, and why.
 type Wait struct {
@@ -453,7 +466,7 @@ type Model struct {
 	// state the model was handed.
 	Start, Last time.Time
 	// Runs are the issues the drive has touched, ordered by their first
-	// event.
+	// event, and those first seen at one instant by their issue id.
 	Runs []*Run
 	// Events are the drive's own events, about no run (a judgement, a note,
 	// a stop, a wait of the whole drive), in time order.
@@ -463,6 +476,11 @@ type Model struct {
 	// IDs are the issue ids the drive has shown, so their short forms are
 	// told apart (dcn-2612021739040334). A run id is never shortened.
 	IDs IDs
+	// leads is each run id's lead: the run first seen with that id, which an
+	// event naming only the run id is filed under. It is pinned when the id
+	// is first seen, so a later opening of the same bundle at the same
+	// instant, which may sort before it, never takes the lead from it.
+	leads map[string]*Run
 }
 
 // Change is what one event changed: the run it was applied to (nil for the
@@ -499,15 +517,21 @@ func (m *Model) Apply(e Event) Change {
 		m.order()
 	}
 	if e.Issue != "" {
-		r.Issue = e.Issue
 		m.IDs.Add(e.Issue)
+		if e.Issue != r.Issue {
+			r.Issue = e.Issue
+			// The issue is the order's tie-break among runs first seen at
+			// one instant, so a run that learns its issue takes its place by
+			// it.
+			m.order()
+		}
 	}
 	if e.Title != "" {
 		r.Title = e.Title
 	}
 	if e.Kind == KindActivity {
-		if e.At.After(r.Activity.At) || r.Activity.At.IsZero() {
-			r.Activity = Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}
+		if a := (Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}); r.Activity.At.IsZero() || a.later(r.Activity) {
+			r.Activity = a
 		}
 		return Change{Run: r}
 	}
@@ -522,12 +546,15 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	case KindOpened, KindTook:
 		if e.Run != "" && r.Run != "" && e.Run != r.Run && !r.InHand() {
 			// A lane set aside or passed over is opened again: a new run of
-			// the same issue starts afresh.
+			// the same issue starts afresh, keeping nothing of the outcome
+			// it had but its events.
 			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity = OutcomeNone, time.Time{}, nil, nil, Activity{}
-			r.Opened = time.Time{}
+			r.Opened, r.PR = time.Time{}, 0
+			r.Ask, r.Command, r.Cause, r.Sentence = "", "", "", ""
 		}
 		if e.Run != "" {
 			r.Run = e.Run
+			m.pin(r)
 		}
 		if e.Lane != "" {
 			r.Lane = e.Lane
@@ -543,6 +570,7 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	}
 	if e.Run != "" && r.Run == "" {
 		r.Run = e.Run
+		m.pin(r)
 	}
 	if e.Lane != "" && r.Lane == "" {
 		r.Lane = e.Lane
@@ -582,18 +610,24 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 }
 
 // end gives r the outcome o from e, and reports whether r had none before:
-// a merge after a landing changes the outcome and is not said again.
+// a merge after a landing changes the outcome and is not said again. A
+// hand-back or a hold always takes e's ask, command, cause and sentence.
 func (r *Run) end(e Event, o Outcome) bool {
 	first := r.InHand()
 	r.Outcome = o
 	if e.PR != 0 {
 		r.PR = e.PR
 	}
+	if first || o == OutcomeHandedBack || o == OutcomeHeld {
+		// A hand-back or a hold says what is asked now, whatever outcome
+		// came before it and whatever run id it came under, so no earlier
+		// ask or command outlives it.
+		r.Ask, r.Command, r.Cause, r.Sentence = e.Ask, e.Command, e.Cause, e.Sentence
+	}
 	if !first {
 		return false
 	}
 	r.Ended, r.Wait = e.At, nil
-	r.Ask, r.Command, r.Cause, r.Sentence = e.Ask, e.Command, e.Cause, e.Sentence
 	for _, s := range r.Stages {
 		if l := s.last(); l != nil && l.State == RoundRunning {
 			l.End, l.State = e.At, RoundStopped
@@ -621,6 +655,9 @@ func (m *Model) find(e Event) *Run {
 			}
 		}
 	case e.Run != "":
+		if r := m.leads[e.Run]; r != nil {
+			return r
+		}
 		for _, r := range m.Runs {
 			if r.Run == e.Run {
 				return r
@@ -637,14 +674,39 @@ func (m *Model) find(e Event) *Run {
 	}
 	r := &Run{Issue: e.Issue, Run: e.Run, Lane: e.Lane, First: e.At}
 	m.Runs = append(m.Runs, r)
+	m.pin(r)
 	m.order()
 	return r
 }
 
-// order keeps the runs ordered by their first event, ties in the order they
-// were opened.
+// pin makes r its run id's lead where that id has none yet.
+func (m *Model) pin(r *Run) {
+	if r.Run == "" || m.leads[r.Run] != nil {
+		return
+	}
+	if m.leads == nil {
+		m.leads = map[string]*Run{}
+	}
+	m.leads[r.Run] = r
+}
+
+// order keeps the runs ordered by their first event, and runs first seen at
+// one instant by their issue, then their run id, then their lane, so the
+// order does not depend on which event came first.
 func (m *Model) order() {
-	sort.SliceStable(m.Runs, func(i, j int) bool { return m.Runs[i].First.Before(m.Runs[j].First) })
+	sort.SliceStable(m.Runs, func(i, j int) bool {
+		a, b := m.Runs[i], m.Runs[j]
+		if !a.First.Equal(b.First) {
+			return a.First.Before(b.First)
+		}
+		if a.Issue != b.Issue {
+			return a.Issue < b.Issue
+		}
+		if a.Run != b.Run {
+			return a.Run < b.Run
+		}
+		return a.Lane < b.Lane
+	})
 }
 
 // insertEvent is es with e after every event not later than it.
@@ -692,8 +754,9 @@ func (m *Model) Find(issue string) *Run {
 }
 
 // Current is the lane in hand, the card's run: the latest run in hand that
-// has opened a lane, or, where it shares its run id with earlier runs in hand
-// (a bundle), the first of them, its lead. Nil between lanes.
+// has opened a lane, or, where it shares its run id with other runs in hand
+// (a bundle), its lead: the run first seen with that id while it is in hand,
+// else the first of them. Nil between lanes.
 func (m *Model) Current() *Run {
 	for i := len(m.Runs) - 1; i >= 0; i-- {
 		r := m.Runs[i]
@@ -701,6 +764,9 @@ func (m *Model) Current() *Run {
 			continue
 		}
 		if r.Run != "" {
+			if lead := m.leads[r.Run]; lead != nil && lead.InHand() {
+				return lead
+			}
 			for _, lead := range m.Runs[:i] {
 				if lead.InHand() && lead.Run == r.Run {
 					return lead
