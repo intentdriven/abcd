@@ -689,6 +689,26 @@ func TestMalformedMessagesAreRefused(t *testing.T) {
 	}
 }
 
+// TestAControlMessageWithContentAfterItIsRefused: a control message that is
+// one object followed by a stray '}' or ']', and anything after it, is not one
+// JSON object, and is refused as malformed rather than read as the object
+// alone. Whitespace after the object is not content.
+func TestAControlMessageWithContentAfterItIsRefused(t *testing.T) {
+	h := newHarness(t, nil)
+	p := &fakePeer{}
+	c := h.connect(t, p, "192.0.2.1")
+	for _, raw := range []string{`{"type":"dance"}}`, `{"type":"dance"}]`, `{"type":"dance"}} {"type":"dance"}`, "{\"type\":\"dance\"}\n "} {
+		c.Receive(context.Background(), Frame{Data: []byte(raw)})
+	}
+	var codes []string
+	for _, m := range p.texts(t) {
+		codes = append(codes, m["code"].(string))
+	}
+	if strings.Join(codes, ",") != "bad-message,bad-message,bad-message,unknown-message" {
+		t.Fatalf("codes = %v, want the three messages with content after them refused as bad-message", codes)
+	}
+}
+
 func TestSlowPeerIsDropped(t *testing.T) {
 	h := newHarness(t, nil)
 	host, _, code := h.host(t, "tok-ada")
