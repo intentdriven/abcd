@@ -447,7 +447,8 @@ func (snap *peerSnapshot) judgedHere(key string) string {
 // checkout with no remote named origin, or with no drain rule the plan can be
 // read under (the check refuses it naming the rule), is left as it is. ctx
 // bounds the plan's release-tag listing and the view's read of when origin
-// was fetched (originViewOf).
+// was fetched (originViewOf). A build's start check passes none
+// (context.Background), so there the start bound alone holds them.
 func readIssueLedger(ctx context.Context, repoRoot string, snap *peerSnapshot) error {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil || !has {

@@ -170,9 +170,11 @@ type Options struct {
 	// sweepCtx and sweepStop bound the sweep a landing runs on its own
 	// (autosweep.go): sweepCtx is the caller's context (Drive's, so the
 	// step's, and inside a drive the drive's), nil for none; sweepStop is a
-	// drive's stop (TerminalOptions.Stop), nil outside one. sweepCtx also
-	// bounds a build's read of its issue's ledger from origin
-	// (readIssueLedger). Held in memory alone, never written.
+	// drive's stop (TerminalOptions.Stop), nil outside one. Only Drive sets
+	// sweepCtx, for the drive's own reads, and no run's start sees it: a
+	// build's read of its issue's ledger from origin (readIssueLedger) runs
+	// under no context, so procgroup.RunToEOF's start bound alone holds the
+	// git it starts through RunToEOF. Held in memory alone, never written.
 	sweepCtx  context.Context
 	sweepStop <-chan struct{}
 	// drain marks a lane start the drain makes: a reservation it pushes backs
@@ -833,11 +835,13 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	// after a fetch, as the drain's move does (readIssueLedger). The fetch is
 	// made before the peers are read, so the listing, the claims and the
 	// reservations judged are never older than it, as a drain's lane reads
-	// them after its move's fetch.
+	// them after its move's fetch. A build holds no context, so the read runs
+	// under none: procgroup.RunToEOF's start bound alone holds the git it
+	// starts through RunToEOF.
 	var ledger *peerSnapshot
 	if o.plan == nil && validIssueKey(key) {
 		ledger = &peerSnapshot{now: o.now()}
-		if err := readIssueLedger(ctxOr(o.sweepCtx), repoRoot, ledger); err != nil {
+		if err := readIssueLedger(context.Background(), repoRoot, ledger); err != nil {
 			return StartResult{}, err
 		}
 	}

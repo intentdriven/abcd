@@ -12,15 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
 // The drain's context reaches its plan's release-tag listing
 // (iss-2612022354309162): an interrupt while that listing's start hangs ends
 // the plan at once, not at procgroup.RunToEOF's start bound. Each test here
-// defers a record on origin, so the plan from origin's view lists the tags,
-// stalls only that listing's start, and ends the context from inside it, as
-// an interrupt would.
+// defers a record in the ledger the plan reads (origin's, or the checkout's
+// own where there is no origin), so the plan lists the tags, stalls only that
+// listing's start, and ends the context from inside it, as an interrupt would.
 
 // isReleaseTagListing reports whether args are the release-tag listing's.
 func isReleaseTagListing(args []string) bool {
@@ -71,27 +72,32 @@ func answerAfterTheListing(t *testing.T, entered <-chan struct{}, call func() er
 	}
 }
 
-// deferOnOrigin gives id's open record on origin's main a deferral past
+// deferIn gives id's open record in the checkout at dir a deferral past
 // after, the pair `capture defer` writes.
+func deferIn(t *testing.T, dir, id, after string) {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(dir, ".abcd", "work", "issues", "open", id+"-*.md"))
+	if len(matches) != 1 {
+		t.Fatalf("%s holds no open record of %s", dir, id)
+	}
+	raw, err := os.ReadFile(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(raw), "\nslug: ", "\ndeferred_after: \""+after+"\"\ndeferral_reason: a person's reason\nslug: ", 1)
+	if s == string(raw) {
+		t.Fatalf("%s's record has no slug line to write the deferral before", id)
+	}
+	if err := os.WriteFile(matches[0], []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// deferOnOrigin gives id's open record on origin's main a deferral past
+// after (deferIn), pushed from another copy.
 func deferOnOrigin(t *testing.T, bare, id, after string) {
 	t.Helper()
-	pushFromOtherCopy(t, bare, "defer "+id, func(dir string) {
-		matches, _ := filepath.Glob(filepath.Join(dir, ".abcd", "work", "issues", "open", id+"-*.md"))
-		if len(matches) != 1 {
-			t.Fatalf("origin holds no open record of %s", id)
-		}
-		raw, err := os.ReadFile(matches[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		s := strings.Replace(string(raw), "\nslug: ", "\ndeferred_after: \""+after+"\"\ndeferral_reason: a person's reason\nslug: ", 1)
-		if s == string(raw) {
-			t.Fatalf("%s's record has no slug line to write the deferral before", id)
-		}
-		if err := os.WriteFile(matches[0], []byte(s), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	})
+	pushFromOtherCopy(t, bare, "defer "+id, func(dir string) { deferIn(t, dir, id, after) })
 }
 
 // TestADrainMoveEndsAStalledTagListingAtItsContextsEnd: a drain move plans
@@ -112,12 +118,37 @@ func TestADrainMoveEndsAStalledTagListingAtItsContextsEnd(t *testing.T) {
 	}
 }
 
-// TestABuildsLedgerReadEndsAStalledTagListingAtItsContextsEnd: a build's start
-// check reads the ledger from origin's view under its context
-// (readIssueLedger), so the plan's release-tag listing ends with that
-// context: an interrupt while the listing's start hangs ends the read at
-// once, answering the context's end.
-func TestABuildsLedgerReadEndsAStalledTagListingAtItsContextsEnd(t *testing.T) {
+// TestADrainMoveWithNoOriginEndsAStalledTagListingAtItsContextsEnd: in a
+// checkout with no remote named origin, a drain move plans from the
+// checkout's own ledger under the drain's context (movePlan's no-origin
+// plan), so the plan's release-tag listing ends with that context: an
+// interrupt while the listing's start hangs ends the move at once, answering
+// the context's end.
+func TestADrainMoveWithNoOriginEndsAStalledTagListingAtItsContextsEnd(t *testing.T) {
+	repo := drainRepo(t)
+	if has, err := claim.HasOrigin(repo.Root()); err != nil || has {
+		t.Fatalf("the fixture names a remote called origin (%v, %v); this test is of a checkout with none", has, err)
+	}
+	deferIn(t, repo.Root(), eligibleIssue, "v0.1.0")
+	repo.Commit("defer " + eligibleIssue)
+	ctx, entered := cancelledAtTagListing(t)
+	err := answerAfterTheListing(t, entered, func() error {
+		_, err := Drain(repo.Root(), Options{}, DrainOptions{Context: ctx})
+		return err
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Drain = %v; want the end of the drain's context (context.Canceled)", err)
+	}
+}
+
+// TestReadIssueLedgerEndsAStalledTagListingAtItsContextsEnd: readIssueLedger
+// plans from origin's view under the context it is given, so the plan's
+// release-tag listing ends with that context: an interrupt while the
+// listing's start hangs ends the read at once, answering the context's end.
+// It holds the wiring from readIssueLedger's context to the listing; no
+// production caller gives it one yet (a build's start check passes
+// context.Background, so there the start bound alone holds the listing).
+func TestReadIssueLedgerEndsAStalledTagListingAtItsContextsEnd(t *testing.T) {
 	repo, bare := reservingDrainRepo(t, "commands/drain.md")
 	deferOnOrigin(t, bare, eligibleIssue, "v0.1.0")
 	ctx, entered := cancelledAtTagListing(t)
