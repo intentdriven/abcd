@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -241,7 +242,12 @@ func newLaunchSmokePagesCommand() *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd launch smoke-pages: " + scrubPaths(err)}
 			}
 			var pages []launch.PageRef
-			if err := json.NewDecoder(io.LimitReader(cmd.InOrStdin(), maxSmokePagesOutput)).Decode(&pages); err != nil {
+			dec := json.NewDecoder(io.LimitReader(cmd.InOrStdin(), maxSmokePagesOutput))
+			err = dec.Decode(&pages)
+			if err == nil {
+				err = jsonstrict.NoTrailing(dec)
+			}
+			if err != nil {
 				return &exitError{Code: 2, Msg: "abcd launch smoke-pages: the page list on stdin is not readable: " + scrubPaths(err)}
 			}
 			out := smokePagesOutput{Root: cwd, Pages: make([]launch.PageHelp, 0, len(pages))}
