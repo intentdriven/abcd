@@ -8,11 +8,17 @@ package loop
 // that long as lapsed, so such a run is let go for the fast-forward, said on
 // one line naming it and why, and only the runs something still holds keep
 // the checkout where it is, each named with the act that frees it. Letting a
-// run go here touches no worktree, branch or lane of it: the sweep owns those.
+// run go here touches no worktree, branch or lane of it: the sweep keeps the
+// worktrees of a run not complete, so the line names the discard of each of
+// its lanes in progress, which ends it for good (ffEndsFor).
 
 import (
 	"fmt"
+	"os"
+	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/claim"
 
 	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
@@ -31,10 +37,13 @@ const ffRunLease = lease.Max
 // ffRun is one run with a lane in progress, judged for the fast-forward:
 // gone where it is let go, and why, the reason it is let go or, for a run
 // that holds the fast-forward back, what holds it and the act that frees it.
+// moved is when a run let go last moved (ffLastMoved), which bounds the holds
+// its let-go may release (ffHoldFor).
 type ffRun struct {
-	run  State
-	gone bool
-	why  string
+	run   State
+	gone  bool
+	why   string
+	moved time.Time
 }
 
 // judgeFFRuns judges each of runs, all with a lane in progress, as of now.
@@ -61,7 +70,8 @@ func judgeFFRuns(repoRoot string, runs []State, now time.Time) []ffRun {
 }
 
 // judgeFFRun judges run: held while its control record cannot be read, while
-// the driver or an agent's launch it names is alive or cannot be judged
+// the driver it names, or the process that recorded an agent's launch, is
+// alive or cannot be judged
 // because the process table cannot be read, and while it last moved within
 // ffRunLease of now (a movement dated ahead of now included); let go
 // otherwise.
@@ -70,7 +80,7 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 	held := func(format string, a ...any) ffRun {
 		return ffRun{run: run, why: termsafe.Sanitize(fsutil.RedactHome(fmt.Sprintf(format, a...)))}
 	}
-	c, err := runControl(repoRoot, run.RunID)
+	c, err := ffControl(repoRoot, run.RunID)
 	if err != nil {
 		return held("run %s: its control record cannot be read, so whether a driver holds it cannot be told (%s); `abcd implement status --run %s` names what is wrong with it", id, refusalReason(err), id)
 	}
@@ -85,7 +95,7 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 		}
 		for _, l := range c.Launches {
 			if l.PID != 0 && tab.Alive(l.host()) {
-				return held("run %s has an agent in its call, process %d, launched at %s: the fast-forward waits until that agent ends", id, l.PID, stamp(l.At))
+				return held("run %s: the process that recorded an agent's launch at %s, process %d, is alive: the fast-forward waits until that process ends", id, stamp(l.At), l.PID)
 			}
 		}
 	}
@@ -94,8 +104,22 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 		return held("run %s has no live driver but last moved at %s, within the day a run's lease can hold: a drive's start lets it go once %s passes with no movement, or its driver steps it on to its pull request (`abcd implement step --run %s`)",
 			id, stamp(moved), stamp(moved.Add(ffRunLease)), id)
 	}
-	return ffRun{run: run, gone: true, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane stay as they are for `abcd sweep`",
-		run.Key, id, stamp(moved)))}
+	return ffRun{run: run, gone: true, moved: moved, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane are left as they are, and %s ends it for good",
+		run.Key, id, stamp(moved), ffEndsFor(run)))}
+}
+
+// ffEndsFor is the act that ends run for good: the discard of each of its
+// lanes in progress (`abcd implement step --run <run> --discard <lane>`, which
+// removes the lane's worktree and branch), the commands joined with "then".
+func ffEndsFor(run State) string {
+	var acts []string
+	for _, l := range run.Lanes {
+		switch l.Stage {
+		case StageWorktree, StageBrief, StageImplement, StageValidate, StageLand:
+			acts = append(acts, "`abcd implement step --run "+run.RunID+" --discard "+l.ID+"`")
+		}
+	}
+	return strings.Join(acts, " then ")
 }
 
 // ffLastMoved is when run last moved: the latest of its state's own date, its
@@ -149,4 +173,47 @@ func ffMayBeBehind(root, tip string) bool {
 	}
 	ahead, err := ffIsAncestor(root, tip, head)
 	return err != nil || !ahead
+}
+
+// ffControl reads the control record of runID for judgeFFRun. Unlike
+// runControl, which answers an empty record where the checkout cannot be
+// opened or the id is not a run's, every such read is an error here, so a
+// run whose control record cannot be read is held rather than read as naming
+// no driver.
+func ffControl(repoRoot, runID string) (control, error) {
+	if !ValidRunID(runID) {
+		return control{}, fmt.Errorf("%q is not a run's id", runID)
+	}
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return control{}, fmt.Errorf("opening the checkout to read the run's control record: %w", err)
+	}
+	defer root.Close()
+	return readControl(root, runID)
+}
+
+// ffHoldFor says what letting a run go does with its hold on one issue, as
+// this checkout's view of origin shows it (r, found), where the run last
+// moved at moved: release it only where it can still be the run's own and
+// still blocks someone, that is this copy's, inside its lease, and claimed or
+// renewed no later than moved; otherwise why it is left, which pushes
+// nothing. A hold past its lease blocks no one; one claimed or renewed after
+// the run last moved is a later hold, a hand reservation or the run stepped
+// again, and is left standing.
+func ffHoldFor(r claim.Reservation, found bool, moved time.Time) (bool, string) {
+	switch {
+	case !found:
+		return false, "no reservation of it stands on origin as this checkout last fetched it, so nothing is pushed"
+	case r.State == claim.StateReleased:
+		return false, "its reservation is already released, so nothing is pushed"
+	case r.State == claim.StateExpired:
+		return false, fmt.Sprintf("its hold had lapsed at %s and blocks no one, so nothing is pushed", stamp(r.EffectiveExpiry))
+	case r.State != claim.StateLive:
+		return false, "its reservation cannot be read, so it is left as it stands and nothing is pushed"
+	case r.Copy != claim.CopyThis:
+		return false, "its reservation is not this copy's, so it is left as it stands and nothing is pushed"
+	case r.ClaimedAt.After(moved):
+		return false, fmt.Sprintf("its reservation was claimed or renewed at %s, after the run last moved, so it is a later hold and is left standing", stamp(r.ClaimedAt))
+	}
+	return true, ""
 }

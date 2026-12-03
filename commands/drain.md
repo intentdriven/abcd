@@ -123,16 +123,25 @@ discarded aside) each decline it, with
 nothing in the checkout changed and one line, said once while the reason
 stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
 fast-forwarded: `<why>`". A run whose lane is in progress holds the
-fast-forward back only while something holds the run: a live driver, an
-agent of it still in its call, or a movement of its state within a day, the
-longest lease a run's reservation takes. In a checkout behind the tip, a
-run with none of those, a drive killed weeks ago among them, is let go for the fast-forward, on one line
-naming the run and why ("`<issue>`, run `<run>`, has no live driver and has
-not moved since `<when>`, ... so the fast-forward lets it go"); any
-reservation it still records is released, and its worktree, branch and lane
-stay as they are for `abcd sweep`. A run that does hold it is named on a
-line of its own with the act that frees it: the driver ending, the agent
-ending, or the time after which a start lets it go. A declined fast-forward does not stop the start,
+fast-forward back only while something holds the run: a live driver, a
+live process that recorded one of its agents' launches, or a movement of its
+state within a day, the longest lease a run's reservation takes. In a
+checkout behind the tip, once nothing else declines the fast-forward, a run
+with none of those, a drive killed weeks ago among them, is let go for it,
+on one line naming the run and why ("`<issue>`, run `<run>`, has no live
+driver and has not moved since `<when>`, ... so the fast-forward lets it
+go"). The line names the act that ends the run for good, `abcd implement
+step --run <run> --discard <lane>` for each lane in progress, and says what
+became of each reservation the run records: a hold idle that long has
+lapsed and blocks no one ("its hold had lapsed"), so nothing is pushed; a
+hold claimed or renewed after the run last moved, a hand reservation or the
+run stepped again, is left standing; only a hold of this copy's still
+inside its lease and older than the run's last movement is released. The
+run's worktree, branch and lane are left as they are, and a later start
+names a run already let go no more, counting such runs on one line. A run
+that does hold it is named on a line of its own with the act that frees it:
+the driver ending, that process ending, or the time after which a start
+lets it go. A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
 before `git pull --ff-only`, and, for each run that holds it, that run and

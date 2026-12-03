@@ -12,9 +12,13 @@ package loop
 
 import (
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/claim"
 
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/gittest"
@@ -126,5 +130,169 @@ func TestAStartIsHeldByARunALiveDriverHolds(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(*said, "\n"), "lets it go") {
 		t.Fatalf("a run a live driver holds is not let go: %q", *said)
+	}
+}
+
+// staleIssue is the issue staleLane's run is for.
+const staleIssue = "iss-2612020000000001"
+
+// reserveStale reserves staleIssue from repo's copy as at claimed, and marks
+// runID's state as holding it from then.
+func reserveStale(t *testing.T, repo *gittest.Repo, runID string, claimed time.Time) {
+	t.Helper()
+	asPat(t, repo)
+	if _, err := claim.Reserve(repo.Root(), claim.Request{Record: staleIssue, Footprint: []string{".githooks"}},
+		claim.Options{Now: func() time.Time { return claimed }}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := claim.Fetch(repo.Root(), claim.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := claimed.UTC()
+	st.ReservedAt = &at
+	if err := writeState(root, st); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reservationRefs is every reservation ref origin holds, with its commit.
+func reservationRefs(t *testing.T, repo *gittest.Repo) string {
+	t.Helper()
+	return repo.Git("ls-remote", originOf(repo))
+}
+
+// stagesOf are the stages of runID's record.
+func stagesOf(t *testing.T, repo *gittest.Repo, runID string) ([]string, State) {
+	t.Helper()
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range st.Record {
+		out = append(out, e.Stage)
+	}
+	return out, st
+}
+
+// TestAStartDeclinedForAnotherReasonLetsNothingGo: a stale run that would be
+// let go is not, where something else in the checkout declines the
+// fast-forward: nothing is said of it and nothing is written to its record.
+func TestAStartDeclinedForAnotherReasonLetsNothingGo(t *testing.T) {
+	repo, first, _ := behindWithNotes(t)
+	runID := staleLane(t, repo, nil)
+	repo.Write("notes/a.md", "mine\n")
+	tm, err, said := startSaying(t, repo)
+	startRefused(t, tm, err, "the checkout is behind origin's tip")
+	headIs(t, repo, first, "nothing moved")
+	if strings.Contains(strings.Join(*said, "\n"), "lets it go") {
+		t.Fatalf("a start declined for a dirty path lets no run go: %q", *said)
+	}
+	if stages, _ := stagesOf(t, repo, runID); slices.Contains(stages, StageFFLetGo) {
+		t.Fatalf("nothing is written to the run: %q", stages)
+	}
+}
+
+// TestAnUnreadableControlRecordHoldsTheFastForward: a run whose control record
+// cannot be read, its checkout not even opened, is held, never read as naming
+// no driver, however long ago it moved.
+func TestAnUnreadableControlRecordHoldsTheFastForward(t *testing.T) {
+	run := State{RunID: "run-2612020000000001", Key: staleIssue, UpdatedAt: time.Now().Add(-72 * time.Hour),
+		Lanes: []Lane{{ID: "lane-1", Stage: StageImplement}}}
+	got := judgeFFRun(filepath.Join(t.TempDir(), "gone"), run, time.Now(), readProcs)
+	if got.gone || !strings.Contains(got.why, "control record cannot be read") {
+		t.Fatalf("an unreadable control record holds: %+v", got)
+	}
+}
+
+// TestAStartLetsGoAReservedStaleRunWithoutAPushAndOnce: a stale run whose
+// hold had lapsed is let go with nothing pushed, the line saying so and
+// naming the discard that ends it; the save keeps the run's date and writes no
+// drive's mark, so no later start takes it up; and a later start behind
+// origin again names it no more, counting it on one line.
+func TestAStartLetsGoAReservedStaleRunWithoutAPushAndOnce(t *testing.T) {
+	repo, merged := behindCheckout(t)
+	bare := originOf(repo)
+	runID := staleLane(t, repo, nil)
+	reserveStale(t, repo, runID, time.Now().Add(-73*time.Hour))
+	_, before := stagesOf(t, repo, runID)
+	refs := reservationRefs(t, repo)
+	tm, err, said := startSaying(t, repo)
+	if err != nil || tm.o.Options.remote == nil {
+		t.Fatalf("the drive lets the run go and starts: %v\n%s", err, strings.Join(*said, "\n"))
+	}
+	headIs(t, repo, merged, "the checkout is fast-forwarded")
+	lines := strings.Join(*said, "\n")
+	if !strings.Contains(lines, staleIssue+": its hold had lapsed") || !strings.Contains(lines, "`abcd implement step --run "+runID+" --discard lane-1`") {
+		t.Fatalf("the line says the hold had lapsed and names the discard: %q", *said)
+	}
+	if got := reservationRefs(t, repo); got != refs {
+		t.Fatalf("nothing is pushed for a lapsed hold:\n%s\nthen\n%s", refs, got)
+	}
+	stages, after := stagesOf(t, repo, runID)
+	if !after.UpdatedAt.Equal(before.UpdatedAt) || slices.Contains(stages, StageDriveReleased) || !slices.Contains(stages, StageFFLetGo) {
+		t.Fatalf("the save keeps the date, writes the let-go mark and no drive's mark: %v then %v, %q", before.UpdatedAt, after.UpdatedAt, stages)
+	}
+	peerPushes(t, repo, bare)
+	tm, err, said = startSaying(t, repo)
+	if err != nil || tm.o.Options.remote == nil {
+		t.Fatalf("the second start starts: %v\n%s", err, strings.Join(*said, "\n"))
+	}
+	lines = strings.Join(*said, "\n")
+	if strings.Contains(lines, "run "+runID) || !strings.Contains(lines, "1 run an earlier start let go stays let go") {
+		t.Fatalf("a later start names the run no more and counts it: %q", *said)
+	}
+}
+
+// TestALetGoReleasesOnlyAHoldThatCanBeTheRuns: the let-go releases, fenced, a
+// hold of this copy's still inside its lease and claimed before the run last
+// moved, as a plain release with the run's date kept; it leaves standing a
+// hold claimed after the run last moved, and pushes nothing for one that had
+// lapsed.
+func TestALetGoReleasesOnlyAHoldThatCanBeTheRuns(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name           string
+		claimed, moved time.Time
+		state, says    string
+	}{
+		{name: "live, claimed before the run moved", claimed: now.Add(-time.Minute), moved: now, state: claim.StateReleased, says: staleIssue + ": "},
+		{name: "claimed after the run moved", claimed: now.Add(-time.Minute), moved: now.Add(-time.Hour), state: claim.StateLive, says: "after the run last moved"},
+		{name: "lapsed", claimed: now.Add(-30 * time.Hour), moved: now.Add(-29 * time.Hour), state: claim.StateExpired, says: "its hold had lapsed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, _, _ := hookedOrigin(t)
+			runID := staleLane(t, repo, nil)
+			reserveStale(t, repo, runID, tc.claimed)
+			_, before := stagesOf(t, repo, runID)
+			refs := reservationRefs(t, repo)
+			var said []string
+			tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: func(s string) { said = append(said, s) }})
+			tm.letGoForFF(ffRun{run: before, gone: true, why: "let go", moved: tc.moved})
+			if len(said) != 1 || !strings.Contains(said[0], tc.says) {
+				t.Fatalf("one line says what became of the hold, %q: %q", tc.says, said)
+			}
+			if r := reservationOfRoot(t, repo.Root(), staleIssue, time.Now()); r.State != tc.state {
+				t.Fatalf("the hold is %s, want %s", r.State, tc.state)
+			}
+			stages, after := stagesOf(t, repo, runID)
+			released := slices.Contains(stages, StageReservationReleased)
+			if released != (tc.state == claim.StateReleased) || slices.Contains(stages, StageDriveReleased) || !after.UpdatedAt.Equal(before.UpdatedAt) {
+				t.Fatalf("a plain release line only for a release, no drive's mark, the date kept: %q, %v then %v", stages, before.UpdatedAt, after.UpdatedAt)
+			}
+			if tc.state != claim.StateReleased && reservationRefs(t, repo) != refs {
+				t.Fatal("nothing is pushed for a hold left as it stands")
+			}
+		})
 	}
 }
