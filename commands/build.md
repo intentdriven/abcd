@@ -681,8 +681,10 @@ intent-auditor as a major one, and a ruthless reviewer's finding carries the
 severity its tag gives it (`[minor]`, `[nitpick]`, `[major]`, `[critical]`),
 an untagged one, or a bullet that does not lead with its `file:line`, counting
 as major. A ruthless finding tagged `[security]` or worded on security holds
-the lane as a security finding does and is never filed. Tell the user both
-rules when a run starts.
+the lane as a security finding does and is never filed. The records commit
+that files the findings is reviewed in a round of its own before anything is
+pushed, and a round of it that does not pass hands the lane back. Tell the user
+both rules when a run starts.
 
 The payload's `pace` carries each number as `value`, `layer` (`flag`, `repo`,
 `machine` or `bundled`) and `origin` (the flag as typed, or the file), and the

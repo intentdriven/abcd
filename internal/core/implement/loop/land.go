@@ -335,6 +335,21 @@ func landStage(c Context, lane *Lane) (Outcome, error) {
 	switch {
 	case !ld.RecordsDone:
 		return landRecords(c, lane)
+	case ld.Pushed == "" && lane.capRound() != nil:
+		// A records commit that files what the fix-round cap left goes to a round
+		// of its own in every facilitator mode, and is pushed only once that round
+		// passed: a filed record never reaches the forge unread.
+		if r := lane.Validation[len(lane.Validation)-1]; lane.readsRecords(r) &&
+			slices.ContainsFunc(r.Validators, func(v ValidatorRun) bool { return v.Verdict != "" && !v.Pass }) {
+			return capHandBackOutcome(c.State, r, fmt.Sprintf("round %d read the landing's records commit, which files what the fix-round cap left, and did not pass, so nothing is pushed", r.Round)), nil
+		}
+		if lane.recordsRoundDue() {
+			if why := recordsParked(c, *lane); why != "" {
+				return capHandBackOutcome(c.State, *lane.capRound(), "the landing's records commit files what the fix-round cap left, and it would go to a person's pull request unread: "+why), nil
+			}
+			return Outcome{Goto: StageValidate, LandLeft: true, Note: "the landing's records commit " + shortSHA(lane.HeadSHA) + " files what the fix-round cap left, so it goes to a review round of its own, before anything is pushed"}, nil
+		}
+		return landPush(c, lane)
 	case ld.Pushed == "":
 		due, err := recordsRoundWanted(c, *lane)
 		if err != nil {

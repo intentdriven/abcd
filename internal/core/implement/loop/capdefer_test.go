@@ -203,7 +203,12 @@ func TestALandingAtTheCapFilesEachFindingAsAnOpenIssue(t *testing.T) {
 // findings, to the first step of its landing, and returns the head judged.
 func capLandingAt(t *testing.T, findings string) (*landFixture, string) {
 	t.Helper()
-	f := newLandFixture(t, queueRuleset("MERGE"))
+	return capLandingIn(t, newLandFixture(t, queueRuleset("MERGE")), findings)
+}
+
+// capLandingIn is capLandingAt on the land fixture f.
+func capLandingIn(t *testing.T, f *landFixture, findings string) (*landFixture, string) {
+	t.Helper()
 	repo, id := f.repo, f.runID
 	// No fix round allowed: the first round that does not pass is at the cap.
 	path := filepath.Join(repo.Root(), filepath.FromSlash(StateRelPath(id)))
@@ -268,13 +273,18 @@ func handedBackAtTheCap(t *testing.T, findings string) (*gittest.Repo, string) {
 // would, rather than being passed over.
 func TestAtTheCapAFindingBulletTheCapCannotReadHoldsTheLane(t *testing.T) {
 	for name, extra := range map[string]string{
-		"no location":  "- [critical] nothing calls the new check.\n",
-		"tag first":    "- [major] **one.txt:3** — the file is truncated.\n",
-		"directory":    "- **internal/x/** [critical] — the verb is never wired.\n",
-		"no line":      "- **one.txt** [critical] — the file is truncated.\n",
-		"indented":     "\n  - **one.txt:3** [critical] — the file is truncated.\n",
-		"indented tag": "  - [critical] the file is truncated.\n",
-		"open fence":   "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
+		"no location":     "- [critical] nothing calls the new check.\n",
+		"tag first":       "- [major] **one.txt:3** — the file is truncated.\n",
+		"directory":       "- **internal/x/** [critical] — the verb is never wired.\n",
+		"no line":         "- **one.txt** [critical] — the file is truncated.\n",
+		"indented":        "\n  - **one.txt:3** [critical] — the file is truncated.\n",
+		"indented tag":    "  - [critical] the file is truncated.\n",
+		"paragraph":       "\nThe file is also truncated.\n",
+		"sub-heading":     "#### One more\n",
+		"continued tag":   "- **one.txt:2** [minor] — a word\n[critical] the file is lost.\n",
+		"refenced nested": "- **one.txt:2** [nitpick] — x.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is lost.\n  ```go\n  z\n  ```\n",
+		"refenced top":    "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- **one.txt:3** [critical] — the file is lost.\n```go\nz\n```\n",
+		"open fence":      "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
 	} {
 		t.Run(name, func(t *testing.T) { handedBackAtTheCap(t, minorFinding+extra) })
 	}
@@ -301,8 +311,10 @@ func TestAtTheCapARuthlessFindingOnSecurityHoldsTheLane(t *testing.T) {
 	cases := map[string]string{
 		"tagged":       "- **one.txt:1** [security] — see the analysis.\n",
 		"nested words": "- **one.txt:1** [minor] — see below.\n  - *Failure scenario:* a credential reaches the log.\n",
+		"wrapped line": "- **one.txt:1** [minor] — the name is joined unchecked,\nso a crafted one is a traversal out of the root.\n",
 	}
-	for _, word := range []string{"security", "vulnerab", "injection", "traversal", "secret", "credential", "token", "privilege", "bypass", "CWE"} {
+	for _, word := range []string{"security", "vulnerab", "injection", "traversal", "secret", "credential", "token", "privilege", "bypass", "CWE",
+		"attacker", "exploit", "leak", "symlink", "untrusted", "sanitiz", "escape", "overflow", "password", "auth"} {
 		cases["word "+word] = fmt.Sprintf("- **one.txt:1** [minor] — the line reads %s here.\n", strings.ToUpper(word[:1])+word[1:])
 	}
 	for name, findings := range cases {
@@ -325,11 +337,19 @@ func TestAtTheCapAFindingCitingNoRecordHoldsTheLane(t *testing.T) {
 	handedBackAtTheCap(t, "- **one.txt:1** [minor] — the line repeats iss-1.\n  - *Remedy:* drop it.\n")
 }
 
-// TestAPassingSyncRoundAfterTheCapStillFilesItsFindings: a lane that went to
-// its landing at the cap and whose landing's sync merged a moved default
-// branch, the fresh round over the merge head passing, still files what the
-// cap round left: the sync changed none of the lane's own work.
-func TestAPassingSyncRoundAfterTheCapStillFilesItsFindings(t *testing.T) {
+// capSynced is a sync fixture whose lane went to its landing at the cap and
+// whose landing's sync merged a moved default branch, the fresh round over the
+// merge head yet to be judged, and the head the cap round judged.
+type capSynced struct {
+	*landFixture
+	judged string
+}
+
+// capSyncFixture walks a sync fixture with no fix round allowed through a cap
+// round leaving one minor finding, to its landing's sync over a moved default
+// branch.
+func capSyncFixture(t *testing.T) capSynced {
+	t.Helper()
 	f := syncFixture(t)
 	repo := f.repo
 	path := filepath.Join(repo.Root(), filepath.FromSlash(StateRelPath(f.runID)))
@@ -369,8 +389,18 @@ func TestAPassingSyncRoundAfterTheCapStillFilesItsFindings(t *testing.T) {
 	if l := currentLane(t, repo, f.runID); l.Stage != StageValidate || len(l.Syncs) != 1 {
 		t.Fatalf("the sync merges the default branch and sends the lane to a fresh round: %+v", l)
 	}
+	return capSynced{f, judged}
+}
+
+// TestAPassingSyncRoundAfterTheCapStillFilesItsFindings: a lane that went to
+// its landing at the cap and whose landing's sync merged a moved default
+// branch, the fresh round over the merge head passing, still files what the
+// cap round left: the sync changed none of the lane's own work.
+func TestAPassingSyncRoundAfterTheCapStillFilesItsFindings(t *testing.T) {
+	f := capSyncFixture(t)
+	repo, judged := f.repo, f.judged
 	passRound(t, repo, f.runID, f.stages, RoleRuthless, RoleSecurity)
-	l = stepTo(t, repo, f.runID, f.stages, StageLand)
+	l := stepTo(t, repo, f.runID, f.stages, StageLand)
 	if r := l.capRound(); r == nil || r.HeadSHA != judged {
 		t.Fatalf("the cap round still names what the landing files after a passing sync round: %+v", r)
 	}
@@ -481,5 +511,87 @@ func TestAClosedFenceUnderAFindingLeavesItReadable(t *testing.T) {
 	open := minorFinding + "  ```go\n  x := 1\n- **one.txt:2** [critical] — the file is lost.\n"
 	if _, unread := readCapFindings(capReturn("FIX FIRST", open), t.TempDir()); unread == "" {
 		t.Fatal("a fence left open is read as hiding what follows it")
+	}
+}
+
+// TestTheCapReadsItsLabelsAndWrappedLines: the FIX-FIRST and NOTES labels a
+// ruthless return writes between its findings hold nothing, and a bullet
+// wrapped onto a line at column 0 is read as one finding.
+func TestTheCapReadsItsLabelsAndWrappedLines(t *testing.T) {
+	text := "FIX-FIRST\n\n- **one.txt:1** [minor] — the line ends\nwithout a newline.\n  - *Remedy:* end it.\n\nNOTES\n\n- **one.txt:2** [nitpick] — a word.\n"
+	found, unread := readCapFindings(capReturn("FIX FIRST", text), t.TempDir())
+	if unread != "" || len(found) != 2 || found[0].severity != "minor" || found[0].remedy != "end it." {
+		t.Fatalf("labels hold nothing and a wrapped line is its bullet's: %q %+v", unread, found)
+	}
+}
+
+// TestACitedRecordResolvesByItsFileName: a finding's citation of an ADR, filed
+// under its number alone, names a record; an id no file carries does not.
+func TestACitedRecordResolvesByItsFileName(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{".abcd/development/decisions/adrs/2610031751065746-the-worktree-store.md", ".abcd/work/issues/open/iss-2611111111111111-a.md"} {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if id := unresolvedID(root, "see adr-2610031751065746 and iss-2611111111111111"); id != "" {
+		t.Fatalf("both ids name a record: %s", id)
+	}
+	if id := unresolvedID(root, "see adr-2610031751065747"); id != "adr-2610031751065747" {
+		t.Fatalf("an ADR no file carries is named: %q", id)
+	}
+}
+
+// TestARecordsRoundFailingOverACapFilingHandsTheLaneBack: a lane whose landing
+// filed findings at the cap sends its records commit to a round of its own in
+// every facilitator mode, and a round of it that does not pass hands the lane
+// back with nothing pushed, so a filed record never reaches the forge unread.
+func TestARecordsRoundFailingOverACapFilingHandsTheLaneBack(t *testing.T) {
+	for name, fixture := range map[string]func(*testing.T) *landFixture{
+		"auto":     autoFixture,
+		"approval": func(t *testing.T) *landFixture { return newLandFixture(t, queueRuleset("MERGE")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := capLandingIn(t, fixture(t), minorFinding)
+			f.step(t)
+			f.step(t)
+			if l := currentLane(t, f.repo, f.runID); l.Landing == nil || !l.Landing.RecordsDone {
+				t.Fatalf("the records are committed: %+v", l.Landing)
+			}
+			// The step sends the records commit to its round, before any push.
+			f.recordsRound(t, "SHIP", "BLOCK")
+			res, err := advance(f.repo.Root(), f.runID, f.stages, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.HandBack == nil || res.Stage != StageHandedBack {
+				t.Fatalf("a records round that does not pass over a cap filing hands the lane back: %+v", res)
+			}
+			l := currentLane(t, f.repo, f.runID)
+			if f.remoteBranch(t, l.Branch) != "" || l.Landing.Pushed != "" {
+				t.Fatalf("nothing is pushed: %+v", l.Landing)
+			}
+		})
+	}
+}
+
+// TestAFailingSyncRoundAfterTheCapRoundHandsTheLaneBack: a lane that went to
+// its landing at the cap and whose sync round then fails, even on findings
+// below major, is handed back rather than filing the later round's findings
+// in place of the cap round's.
+func TestAFailingSyncRoundAfterTheCapRoundHandsTheLaneBack(t *testing.T) {
+	f := capSyncFixture(t)
+	handBack(t, f.repo, f.runID, f.stages, RoleRuthless, capReturn("FIX FIRST", "- **fix.txt:1** [nitpick] — another word.\n  - *Remedy:* fix it.\n"))
+	passRound(t, f.repo, f.runID, f.stages, RoleSecurity)
+	res, err := advance(f.repo.Root(), f.runID, f.stages, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.HandBack == nil || res.Stage != StageHandedBack {
+		t.Fatalf("a failing sync round after the cap round hands the lane back: %+v", res)
 	}
 }

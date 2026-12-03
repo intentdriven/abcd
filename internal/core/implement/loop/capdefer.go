@@ -71,7 +71,12 @@ const severitySecurity = "security"
 // securityWordsRe is the wording that makes a ruthless reviewer's finding read
 // as bearing on security, wherever in its bullet or the lines nested under it
 // (the facilitator's rule of 2 December 2026, dcn-2612021257543635).
-var securityWordsRe = regexp.MustCompile(`(?i)security|vulnerab|injection|traversal|secret|credential|token|privilege|bypass|\bcwe`)
+var securityWordsRe = regexp.MustCompile(`(?i)security|vulnerab|injection|traversal|secret|credential|token|privilege|bypass|\bcwe|` +
+	`attacker|exploit|leak|symlink|untrusted|sanitiz|escape|overflow|password|auth`)
+
+// capLabelRe is a label a return writes between its findings, as a line or a
+// sub-heading, which names no finding of its own.
+var capLabelRe = regexp.MustCompile(`(?i)^[ \t]*(?:#{1,6}[ \t]+)?[*_]*[ \t]*(?:fix[- ]first|notes?|non[- ]blocking|blocking)[ \t]*[*_]*[ \t]*:?[ \t]*[*_]*[ \t]*$`)
 
 // severityRank orders the severities a location may carry, so the worst tag
 // read at one location is the one it keeps; an untagged finding ranks as the
@@ -85,6 +90,34 @@ var nestedItemRe = regexp.MustCompile(`^(?:[ \t]{2,}|\t)(?:[-*+]|[0-9]{1,9}[.)])
 // recordIDRe is a record id written in prose, which record-lint holds to name a
 // record the repository has.
 var recordIDRe = regexp.MustCompile(`\b(?:iss|itd|spc|adr|dcn)-[0-9]+\b`)
+
+// eachCapFindingsLine is eachFindingsLine with the lines a code fence or an
+// HTML comment masks handed over too, marked masked, so the cap can see a
+// finding bullet a mis-paired fence hides anywhere in the section.
+func eachCapFindingsLine(text string, fn func(ln string, masked bool)) {
+	lines := strings.Split(text, "\n")
+	mask := mdrecord.Read(lines, mdrecord.ListNested).Mask
+	depth := 0
+	for i, ln := range lines {
+		if mask[i]&(mdrecord.MaskFence|mdrecord.MaskComment) != 0 {
+			if depth > 0 {
+				fn(ln, true)
+			}
+			continue
+		}
+		d := headingDepth(ln)
+		switch {
+		case d > 0 && findingsHeading.MatchString(ln):
+			if depth == 0 || d < depth {
+				depth = d
+			}
+		case d > 0 && d <= depth:
+			depth = 0
+		case depth > 0:
+			fn(ln, false)
+		}
+	}
+}
 
 // remedyLineRe is a nested line of a finding bullet naming its remedy:
 // `- *Remedy:* ...`, `**Remedy**: ...` or `Remedy: ...`.
@@ -148,6 +181,30 @@ func (l Lane) capRound() *ValidationRound {
 		}
 	}
 	return nil
+}
+
+// capRoundBefore reports whether round r, which a sync of the lane opened,
+// follows a round the lane went to its landing from at the fix-round cap: the
+// lane's latest round before it over its own change, past any other passing
+// round a sync opened, did not pass.
+func (l Lane) capRoundBefore(r ValidationRound) bool {
+	if !l.opensAfterSync(r) {
+		return false
+	}
+	at := slices.IndexFunc(l.Validation, func(v ValidationRound) bool { return v.Round == r.Round })
+	for i := at - 1; i >= 0; i-- {
+		p := l.Validation[i]
+		if l.readsRecords(p) {
+			continue
+		}
+		if slices.ContainsFunc(p.Validators, func(v ValidatorRun) bool { return v.Verdict != "" && !v.Pass }) {
+			return true
+		}
+		if !l.opensAfterSync(p) {
+			return false
+		}
+	}
+	return false
 }
 
 // opensAfterSync reports whether a sync of the lane opened round r.
@@ -284,10 +341,14 @@ func fileHeld(worktree, rel string) bool {
 // as recordFindings reads their locations: the severity its tag gives, or
 // severitySecurity where its words bear on security, the statement after it,
 // and the remedy a nested line names. A location cited twice keeps the worst
-// severity read at it. It also says what of the section it cannot read, ""
-// when it reads all of it: a top-level list item that does not lead with a
-// `file:line`, or an indented one nested under no located finding or opening
-// with a severity tag, either of which may be a finding of any severity.
+// severity read at it and both statements. It also says what of the section it
+// cannot read, "" when it reads all of it. Every line of the section is read:
+// a line at column 0 straight after a finding continues it, its tag and words
+// read with it; a label (FIX-FIRST, NOTES) names no finding. What holds is a
+// top-level list item that does not lead with a `file:line`, an indented one
+// nested under no located finding or opening with a tag or a location, a
+// sub-heading or a paragraph attached to no finding, and a finding bullet a
+// code fence or comment hides, wherever in the section it opens or closes.
 func readCapFindings(text, worktree string) ([]capFinding, string) {
 	var out []capFinding
 	index := map[location]int{}
@@ -298,11 +359,29 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 			unread = why
 		}
 	}
-	eachFindingsLine(relativeTo(text, worktree), func(ln string) {
+	// blank is whether the line before was blank, which ends a paragraph: a line
+	// at column 0 after it continues nothing.
+	blank := false
+	eachCapFindingsLine(relativeTo(text, worktree), func(ln string, masked bool) {
+		if masked {
+			if hiddenFinding(ln) {
+				hold("a finding bullet a code fence or comment hides")
+			}
+			blank = false
+			return
+		}
 		if strings.TrimSpace(ln) == "" {
+			blank = true
+			return
+		}
+		wasBlank := blank
+		blank = false
+		if capLabelRe.MatchString(ln) {
+			cur = -1
 			return
 		}
 		if headingDepth(ln) > 0 {
+			hold("a sub-heading under Findings that is not a label")
 			cur = -1
 			return
 		}
@@ -314,6 +393,9 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 			if i, seen := index[at]; seen {
 				if severityRank[sev] > severityRank[out[i].severity] {
 					out[i].severity = sev
+				}
+				if statement != "" {
+					out[i].statement = strings.TrimSpace(out[i].statement + "; " + statement)
 				}
 				cur = i
 				return
@@ -329,24 +411,35 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 			return
 		}
 		if ln[0] != ' ' && ln[0] != '\t' {
-			// A line of prose between findings, such as a FIX-FIRST or NOTES label.
-			cur = -1
+			if cur < 0 || wasBlank {
+				hold("a paragraph under Findings attached to no finding")
+				cur = -1
+				return
+			}
+			// The finding's own text, wrapped onto a line at column 0.
+			line := strings.TrimSpace(ln)
+			if m := severityTagRe.FindStringSubmatch(strings.TrimLeft(line, "*_`")); m != nil {
+				if sev := strings.ToLower(m[1]); severityRank[sev] > severityRank[out[cur].severity] {
+					out[cur].severity = sev
+				}
+			}
+			if securityWordsRe.MatchString(line) {
+				out[cur].severity = severitySecurity
+			}
+			out[cur].statement = strings.TrimSpace(out[cur].statement + " " + line)
+			return
+		}
+		if cur < 0 {
+			hold("an indented line under Findings attached to no finding")
 			return
 		}
 		if m := nestedItemRe.FindStringIndex(ln); m != nil {
-			if cur < 0 {
-				hold("an indented finding bullet under no located finding")
-				return
-			}
 			item := ln[m[1]:]
 			if bare := strings.TrimLeft(item, "*_`(<\"' \t"); severityTagRe.MatchString(bare) ||
 				leadCitationRe.MatchString(strings.TrimLeft(bare, "[")) {
 				hold("an indented finding bullet under another finding")
 				return
 			}
-		}
-		if cur < 0 {
-			return
 		}
 		if securityWordsRe.MatchString(ln) {
 			out[cur].severity = severitySecurity
@@ -359,6 +452,22 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 		unread = "a code fence or comment left open, which hides every line after it"
 	}
 	return out, unread
+}
+
+// hiddenFinding reports whether a line a fence or comment masks would read, at
+// any indent, as a finding bullet: a list item leading with a `file:line`, or
+// one opening with a severity tag.
+func hiddenFinding(ln string) bool {
+	t := " " + strings.TrimLeft(ln, " \t")
+	if _, _, ok := leadBullet(t); ok {
+		return true
+	}
+	m := nestedItemRe.FindStringIndex(" " + t)
+	if m == nil {
+		return false
+	}
+	// The marks a location stands behind go; a tag keeps its own bracket.
+	return severityTagRe.MatchString(strings.TrimLeft((" " + t)[m[1]:], "*_`(<\"' \t"))
 }
 
 // unclosedBlock reports whether text ends inside a fenced code block or an HTML
@@ -385,7 +494,14 @@ func unresolvedID(worktree, text string) string {
 		return nil
 	})
 	for _, id := range ids {
-		if !slices.ContainsFunc(names, func(n string) bool { return n == id+".md" || strings.HasPrefix(n, id+"-") }) {
+		// An ADR's file carries its number alone, with no adr- prefix.
+		keys := []string{id}
+		if num, ok := strings.CutPrefix(id, "adr-"); ok {
+			keys = append(keys, num)
+		}
+		if !slices.ContainsFunc(names, func(n string) bool {
+			return slices.ContainsFunc(keys, func(k string) bool { return n == k+".md" || strings.HasPrefix(n, k+"-") })
+		}) {
 			return id
 		}
 	}
@@ -516,6 +632,8 @@ func fileAtCap(st State, lane Lane, filing *capFiling) (capFiled, error) {
 		if i := filing.match(string(data), taken); i >= 0 {
 			taken[i] = true
 			done.found++
+			// A record a killed call filed is taken back out with this call's own.
+			done.paths = append(done.paths, name)
 		}
 	}
 	for i, x := range filing.findings {

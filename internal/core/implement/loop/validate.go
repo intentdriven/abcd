@@ -226,6 +226,13 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			failing = append(failing, v)
 		}
 	}
+	if len(failing) > 0 && lane.readsRecords(*cur) && lane.capRound() != nil {
+		// The records commit files what the cap round left: a round over it that
+		// does not pass hands the lane back with nothing pushed, so no filed record
+		// reaches the forge unread (capdefer.go).
+		return capHandBackOutcome(c.State, *cur, fmt.Sprintf("round %d read the landing's records commit at %s, which files what the fix-round cap left, and did not pass (%s), so nothing is pushed",
+			cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur))), nil
+	}
 	if len(failing) > 0 && lane.readsRecords(*cur) {
 		// No fix round: the landing goes on to its pull request and leaves it open,
 		// naming the finding (recordOwnReview), for a person to see.
@@ -236,6 +243,11 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 			// At the cap the lane lands with what it leaves filed as open
 			// issues, unless a security, major or critical finding stands
 			// (capdefer.go).
+			if lane.capRoundBefore(*cur) {
+				// One round's findings are filed, never another's in their place.
+				return capHandBackOutcome(c.State, *cur, fmt.Sprintf("round %d, which the landing's sync opened over a merged default branch, did not pass after the round the lane went to its landing from at the cap, "+
+					"and the cap files one round's findings, not one round's in place of another's", cur.Round)), nil
+			}
 			filing, why, err := capFilingFor(c, *lane, *cur)
 			if err != nil {
 				return Outcome{}, err

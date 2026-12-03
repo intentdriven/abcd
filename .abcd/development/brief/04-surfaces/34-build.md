@@ -1157,8 +1157,11 @@ tagged `[security]` or worded on security holds the lane as a security finding
 does and is never filed in public; a finding naming no file the lane's worktree
 holds, or a reviewer whose model the records commit cannot disclose, holds the
 lane too. A round a landing's sync opens that passes withdraws nothing the cap
-round left, and a capture refusal that would recur hands the lane back at its
-landing with nothing committed. Otherwise the
+round left, and one that fails hands the lane back. The records commit that
+files the findings goes to a review round of its own in every facilitator mode
+and is pushed only once that round passes; a round of it that does not pass
+hands the lane back with nothing pushed. A capture refusal that would recur
+hands the lane back at its landing with nothing committed. Otherwise the
 lane stops at the `handed-back` stage with a `hand_back` record (the
 verdict `unachievable`, the round, the cap, the last round's verdicts, the
 returns of the validators that did not pass, and the criteria the audit judged
