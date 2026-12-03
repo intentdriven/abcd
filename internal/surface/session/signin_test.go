@@ -415,6 +415,46 @@ func TestADeviceSignInThePageStopsIsEnded(t *testing.T) {
 	}
 }
 
+// TestADeviceStopWithContentAfterItsBodyIsRefused: a stop whose body is one
+// object followed by a stray '}' or ']', or by a second object, is refused as
+// a bad request before it ends anything, so the sign-in keeps its place.
+func TestADeviceStopWithContentAfterItsBodyIsRefused(t *testing.T) {
+	f, _ := deviceFixture(t, func(c *Config) { c.BehindProxy = true })
+	start := func() (*http.Response, string) {
+		req, _ := http.NewRequest(http.MethodPost, f.http.URL+"/auth/device", strings.NewReader(`{}`))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("X-Forwarded-For", "198.51.100.7")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(resp.Body)
+		return resp, string(data)
+	}
+	var handles []string
+	for i := 0; i < maxDeviceLoginsPerAddr; i++ {
+		resp, body := start()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("start %d: %d %s", i+1, resp.StatusCode, body)
+		}
+		h, _ := decode(t, body)["handle"].(string)
+		handles = append(handles, h)
+	}
+	stop := `{"handle":"` + handles[0] + `"}`
+	for _, tail := range []string{`}`, `]`, "\n" + stop} {
+		if resp, body := post(t, f.http.URL+"/auth/device/cancel", origin, stop+tail); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "bad-request") {
+			t.Errorf("a stop followed by %q: %d %s, want 400 bad-request", tail, resp.StatusCode, body)
+		}
+	}
+	if resp, _ := start(); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("after the refused stops: %d, want 429, the sign-in still holding its place", resp.StatusCode)
+	}
+	if resp, body := post(t, f.http.URL+"/auth/device/cancel", origin, stop+"\n"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("a stop followed by a newline: %d %s, want it ended", resp.StatusCode, body)
+	}
+}
+
 // TestTheDeviceHoldSaysHowLongItLasts: an address refused for holding its
 // share of device sign-ins is told to come back when its first one ends, not
 // after the exchange window.
