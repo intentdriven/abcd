@@ -130,18 +130,36 @@ func ListPublic(repoRoot string) (PublicReport, error) {
 		return PublicReport{}, err
 	}
 	rep.Present = true
-	span, err := locateBannedTokens(data)
+	_, toks, err := readFamily(data)
 	if err != nil {
 		return PublicReport{}, err
 	}
-	for _, el := range span.elems {
-		var tok lint.BannedToken
-		if err := json.Unmarshal(el.raw, &tok); err != nil {
-			return PublicReport{}, fmt.Errorf("%w: %s has an unreadable banned_tokens entry", ErrMalformedStore, PublicConfigRelPath)
-		}
+	for _, tok := range toks {
 		rep.Entries = append(rep.Entries, publicEntry(tok))
 	}
 	return rep, nil
+}
+
+// readFamily locates the banned_tokens array in the config's bytes and reads
+// every entry in it, refusing the file when an entry does not read as a banned
+// token. The listing and both writers read the family through it, so a writer
+// refuses, before any edit and in the listing's own words, every file the
+// listing refuses, and never reports a fault the file already had as a fault
+// of its edit.
+func readFamily(data []byte) (arraySpan, []lint.BannedToken, error) {
+	span, err := locateBannedTokens(data)
+	if err != nil {
+		return arraySpan{}, nil, err
+	}
+	toks := make([]lint.BannedToken, 0, len(span.elems))
+	for _, el := range span.elems {
+		var tok lint.BannedToken
+		if err := json.Unmarshal(el.raw, &tok); err != nil {
+			return arraySpan{}, nil, fmt.Errorf("%w: %s has an unreadable banned_tokens entry", ErrMalformedStore, PublicConfigRelPath)
+		}
+		toks = append(toks, tok)
+	}
+	return span, toks, nil
 }
 
 // publicEntry renders one loaded token as a reportable entry.
@@ -183,13 +201,12 @@ func AddPublic(req AddPublicRequest) (PublicResult, error) {
 		if err != nil {
 			return err
 		}
-		span, err := locateBannedTokens(data)
+		span, toks, err := readFamily(data)
 		if err != nil {
 			return err
 		}
-		for _, el := range span.elems {
-			var tok lint.BannedToken
-			if err := json.Unmarshal(el.raw, &tok); err == nil && tok.ID == id {
+		for _, tok := range toks {
+			if tok.ID == id {
 				return fmt.Errorf("%w: %q", ErrDuplicateKey, req.Key)
 			}
 		}
@@ -250,17 +267,13 @@ func RemovePublic(repoRoot, key string) (PublicResult, error) {
 		if err != nil {
 			return err
 		}
-		span, err := locateBannedTokens(data)
+		_, toks, err := readFamily(data)
 		if err != nil {
 			return err
 		}
 
 		matched, sawBareKey := false, false
-		for _, el := range span.elems {
-			var tok lint.BannedToken
-			if err := json.Unmarshal(el.raw, &tok); err != nil {
-				continue
-			}
+		for _, tok := range toks {
 			switch {
 			case tok.ID == id:
 				matched, removed = true, tok

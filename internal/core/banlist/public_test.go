@@ -696,6 +696,42 @@ func TestPublicNamesTheLimitOfAConfigTooLargeToRead(t *testing.T) {
 	}
 }
 
+// TestPublicWritersRefuseAnUnreadableEntryAsTheListingDoes: an entry that does
+// not read as a banned token is a fault the file already has. The listing
+// refuses it, and both writers refuse it the same way before any edit, never
+// as a fault of the edit they would have made, and write nothing.
+func TestPublicWritersRefuseAnUnreadableEntryAsTheListingDoes(t *testing.T) {
+	body := `{
+  "roots": ["docs"],
+  "banned_tokens": [
+    {"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"},
+    "not an entry"
+  ]
+}
+`
+	root := writeConfig(t, body)
+	want := PublicConfigRelPath + " has an unreadable banned_tokens entry"
+	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("precondition: ListPublic err = %v, want ErrMalformedStore saying %q", err, want)
+	}
+	writes := map[string]func() error{
+		"AddPublic": func() error {
+			_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+			return err
+		},
+		"RemovePublic": func() error { _, err := RemovePublic(root, "first"); return err },
+	}
+	for name, write := range writes {
+		err := write()
+		if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "the edit") {
+			t.Errorf("%s err = %v, want ErrMalformedStore saying %q, not blaming the edit", name, err, want)
+		}
+		if got := readConfig(t, root); string(got) != body {
+			t.Errorf("a refused %s wrote to the config", name)
+		}
+	}
+}
+
 // TestPublicLocatesTheKeyNotAStringValue pins that the locator reads object KEYS.
 // A depth-1 string VALUE that happens to spell banned_tokens is ordinary config
 // data, and mistaking it for the key aims the whole editor at the wrong offset.
