@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -139,39 +140,45 @@ func shipFreeze(root, tag string) cutFreeze {
 	return cutFreeze{Freeze: &c}
 }
 
-// payloadNextTag is the release a composed payload names, read only to find
-// the freeze noted for it before anything is written: "" when the payload
-// names none in the release spelling. The ingest judges the payload itself,
-// and refuses one whose tag is not the cut's.
-func payloadNextTag(raw []byte) string {
-	var p struct {
-		NextTag string `json:"next_tag"`
-	}
-	if json.Unmarshal(raw, &p) != nil || !releaseTagRe.MatchString(p.NextTag) {
-		return ""
-	}
-	return p.NextTag
-}
-
 // releaseTagRe is a release's one spelling, vX.Y.Z with plain numbers.
 var releaseTagRe = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
 // judgeShipFreeze is the roll's freeze gate: the cut's base against the
-// freeze noted for the release the payload names. A base that is not the
-// freeze commit, or a noted freeze that cannot be read or judged, is refused
-// before anything is written, unless refreeze says why the cut goes ahead,
-// which the report then carries (dcn-2612030049215303). A copy that holds no
-// note cuts, and says so.
-func judgeShipFreeze(root string, raw []byte, refreeze string) (cutFreeze, error) {
-	tag := payloadNextTag(raw)
+// freeze noted for the release the cut derives. The tag is the one the
+// ingest derives and holds the payload to (emitCut, release.Emit), never one
+// read out of the payload, whose bytes a front door does not judge. A cut
+// the derivation refuses has no tag, and the ingest writes nothing for it,
+// so its own refusal is the one shown; a derivation that fails, or a cut
+// that would roll with no release tag, is refused here
+// (dcn-2612030358585337). A base that is not
+// the freeze commit, or a noted freeze that cannot be read or judged, is
+// refused before anything is written, unless refreeze says why the cut goes
+// ahead, which the report then carries (dcn-2612030049215303). A copy that
+// holds no note cuts, and says so.
+func judgeShipFreeze(root, refreeze string) (cutFreeze, error) {
+	cut, err := emitCut(root)
+	if err != nil {
+		return cutFreeze{}, &exitError{Code: 2, Msg: "abcd launch ship: the cut could not be derived to judge its freeze: " +
+			scrubPaths(err) + " (nothing was written)"}
+	}
+	if !cut.Ready {
+		return cutFreeze{}, nil
+	}
+	tag := cut.NextTag
+	if !releaseTagRe.MatchString(tag) {
+		return cutFreeze{}, &exitError{Code: 2, Msg: "abcd launch ship: the cut derives no release tag to judge its freeze for (" +
+			termsafe.Sanitize(strconv.Quote(tag)) + "), so it is not rolled (nothing was written)"}
+	}
 	cf := shipFreeze(root, tag)
 	switch {
 	case cf.FreezeUnjudged != "":
 		if refreeze == "" {
 			return cutFreeze{}, &exitError{Code: 2, Msg: "abcd launch ship: the cut's freeze cannot be judged: " +
 				termsafe.Sanitize(cf.FreezeUnjudged) + "; pass --refreeze <reason> to cut without judging it, fetch origin " +
-				"when the branch the freeze names no longer resolves, or release rel-" + tag + " from this copy and reserve it " +
-				"again for a fresh freeze when the note itself is unreadable (nothing was written)"}
+				"when the branch the freeze names no longer resolves, or, when the note itself is unreadable, release rel-" + tag +
+				" from this copy and reserve it again, which takes a new freeze at the default branch as it stands then, " +
+				"after the release has re-armed the merges it withdrew, and drops the old one with no reason recorded " +
+				"(nothing was written)"}
 		}
 		cf.Refreeze = termsafe.Sanitize(refreeze)
 	case cf.Freeze != nil && !cf.Freeze.Held:
@@ -712,7 +719,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	// The freeze is judged first, before the pre-flight writes its report:
 	// a cut on a later default branch than the one its release was reserved
 	// on is refused with nothing written (iss-2612022218224985).
-	freeze, err := judgeShipFreeze(cwd, raw, refreeze)
+	freeze, err := judgeShipFreeze(cwd, refreeze)
 	if err != nil {
 		return err
 	}

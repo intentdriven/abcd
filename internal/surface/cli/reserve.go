@@ -190,16 +190,32 @@ func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
 	if !ok {
 		return
 	}
+	// The two warnings say what `abcd launch ship` does here: with no note it
+	// cuts and says none is recorded; with a note it cannot read, its roll
+	// refuses a freeze it cannot judge until --refreeze says why.
 	unnoted := func(why string) {
 		out.FreezeUnnoted = why
 		out.warnings = append(out.warnings, "no freeze is noted for "+tag+" in this copy: "+why+
 			"; `abcd launch ship` here judges the cut against none, and says so")
 	}
+	unreadable := func(why string) {
+		out.FreezeUnnoted = why
+		out.warnings = append(out.warnings, "the freeze noted for "+tag+" in this copy cannot be read: "+why+
+			"; `abcd launch ship` here refuses to roll the cut (exit 2, nothing written) until --refreeze <reason> says why it "+
+			"cuts without judging the freeze")
+	}
+	scrubbed := func(err error) string { return termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))) }
 	switch res.Act {
 	case claim.ActReserved:
 		f, kept, err := release.NoteFreeze(root, tag, time.Now())
 		if err != nil {
-			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
+			// A note already here that cannot be read is replaced by a fresh
+			// one, so one left after a failure is unreadable still.
+			if _, _, rerr := release.ReadFreeze(root, tag); rerr != nil {
+				unreadable(scrubbed(rerr) + ", and no fresh freeze could be taken over it: " + scrubbed(err))
+				return
+			}
+			unnoted(scrubbed(err))
 			return
 		}
 		out.Freeze, out.FreezeKept = &f, kept
@@ -207,7 +223,7 @@ func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
 		f, noted, err := release.ReadFreeze(root, tag)
 		switch {
 		case err != nil:
-			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
+			unreadable(scrubbed(err))
 		case !noted:
 			// A take-over stamps this copy on the reservation, so a later
 			// renewal here reads the same as one in the copy that reserved

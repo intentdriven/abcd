@@ -185,7 +185,11 @@ reservation takes a freeze of its own (dcn-2612022305274369). `abcd launch ship`
 refuses a cut whose base on the default branch is any other commit unless
 `--refreeze <reason>` says why, so a cut does not wait at the freeze for pull
 requests to merge. A clone that names no default branch of `origin` notes no
-freeze and says why in `freeze_unnoted`; the reservation stands either way.
+freeze and says why in `freeze_unnoted`; the reservation stands either way. A
+note this copy holds that cannot be read is named in `freeze_unnoted` too, with
+a warning that `abcd launch ship` here refuses to roll the cut (exit 2, nothing
+written) until `--refreeze <reason>` says why it cuts without judging the
+freeze; it does not cut against no freeze.
 `/abcd:peers` shows the line "release
 v0.16.0 being cut by h_0123456789abcdef0123456789abcdef (claimed): merges are
 held; the hold lapses at <time> unless the cut renews it" (the holder's full

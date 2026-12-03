@@ -959,7 +959,12 @@ copy holds none and judges the cut against none, and its roll, the practice run
 included, refuses a cut whose base on the default branch (the merge base of HEAD
 and the branch the freeze read) is any other commit, and a noted freeze it
 cannot read or judge, unless the operator refreezes the cut and says why; the
-report carries the reason (dcn-2612030049215303). The judgement never fetches:
+report carries the reason (dcn-2612030049215303). The freeze judged is the one
+noted for the release the cut derives, the tag the ingest holds the composed
+payload to, never a tag read out of the payload; a cut the derivation cannot
+make is refused before anything is written. Releasing and reserving again,
+offered for a note that cannot be read, takes a new freeze at the default branch
+as it stands then and drops the old one with no reason recorded. The judgement never fetches:
 it reads the branch as this copy last fetched it and names that commit. Read
 stale, the branch can pass a cut that took later default-branch commits by a
 route that left the tracking branch where it was, and can refuse a cut on the

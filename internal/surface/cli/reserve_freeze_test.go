@@ -141,6 +141,35 @@ func TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze(t *testing.T) 
 	}
 }
 
+// TestReserveReleaseSaysTheRollRefusesANoteItCannotRead: a renewal that finds
+// a note it cannot read warns that `abcd launch ship` refuses to roll the cut
+// until --refreeze says why, which is what the roll does with a freeze it
+// cannot judge, and never that the cut is judged against no freeze.
+func TestReserveReleaseSaysTheRollRefusesANoteItCannotRead(t *testing.T) {
+	w := newReserveWorld(t)
+	p := w.clone(t, "p", octoMail)
+	if code, out, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0"); code != 0 {
+		t.Fatalf("reserving the release: exit %d\n%s%s", code, out, errOut)
+	}
+	note := filepath.Join(p, filepath.FromSlash(release.FreezeNotePath("v0.16.0")))
+	if err := os.WriteFile(note, []byte("not a freeze\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errOut := reserveRun(t, p, "reserve", "rel-v0.16.0")
+	if code != 0 {
+		t.Fatalf("the renewal: exit %d\n%s%s", code, out, errOut)
+	}
+	for _, want := range []string{"cannot be read", "refuses to roll the cut (exit 2, nothing written) until --refreeze <reason>"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("the renewal's warning does not say %q:\n%s", want, errOut)
+		}
+	}
+	if strings.Contains(errOut, "judges the cut against none") {
+		t.Errorf("the renewal's warning says the cut is judged against no freeze, but the roll refuses a note it cannot read:\n%s", errOut)
+	}
+}
+
 // TestReserveReleaseTakeOverKeepsTheFreezeInItsCopy: a take-over into another
 // copy keeps the freeze in the copy that reserved the release and takes none
 // of its own, so the cut resumed there is never judged against a later

@@ -955,8 +955,14 @@ the reason. A noted freeze that cannot be read or judged (a note that does not
 read as a freeze, or a branch it names that no longer resolves) is refused the
 same way, naming the ways past it: `--refreeze <reason>`, which cuts without
 judging it and reports `freeze_unjudged` beside the reason as `refreeze`;
-fetching `origin`; or releasing the release from this copy and reserving it
-again for a fresh freeze (dcn-2612030049215303). `--refreeze` with an empty
+fetching `origin`; or, when the note itself is unreadable, releasing the
+release from this copy and reserving it again, which takes a new freeze at the
+default branch as it stands then, after the release has re-armed the merges it
+withdrew, and drops the old one with no reason recorded
+(dcn-2612030049215303). The freeze is judged for the release the cut derives,
+the tag the ingest holds the payload to, never for a tag read out of the
+payload; a cut the derivation refuses is refused by its own reasons, and one it
+cannot derive is refused (exit 2, nothing written). `--refreeze` with an empty
 reason, or on an emit step that rolls nothing, is an operand error (exit 2). A
 copy with no note cuts and says so (`freeze_unrecorded`): a take-over or a
 renewal takes no freeze of its own, so a cut moved to another copy is judged

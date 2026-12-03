@@ -92,6 +92,44 @@ func TestLaunchShipRefusesACutPastItsFreeze(t *testing.T) {
 	}
 }
 
+// TestLaunchShipJudgesTheFreezeOfTheTagTheCutDerives: the freeze is judged
+// for the release the cut derives, whatever the payload's bytes look like.
+// A payload with a stray `}` after its document is refused at the freeze,
+// with nothing written, as a clean one is.
+func TestLaunchShipJudgesTheFreezeOfTheTagTheCutDerives(t *testing.T) {
+	r, frozen := frozenShipRepo(t)
+	r.Write("docs/late.md", "late\n")
+	r.Commit("a docs pull request merged after the freeze")
+	later := r.Git("rev-parse", "HEAD")
+	r.Git("update-ref", "refs/remotes/origin/main", later)
+	before, err := os.ReadFile(filepath.Join(r.Root(), "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean, err := os.ReadFile(composedPayload(t, t.TempDir(), "v0.4.1", "itd-73"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	if err := os.WriteFile(payload, append(clean, '}'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload)
+	text := shipOutput(out, err)
+	if code := exitCodeOf(err); code != 2 {
+		t.Fatalf("exit = %d, want 2 for a cut past its freeze\n%s", code, text)
+	}
+	for _, want := range []string{"not on its freeze", frozen[:12], later[:12], "nothing was written"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the refusal does not name %q:\n%s", want, text)
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(r.Root(), "CHANGELOG.md")); string(after) != string(before) {
+		t.Fatalf("a refused cut wrote the changelog")
+	}
+}
+
 func TestLaunchShipNamesTheFreezeItCutsFrom(t *testing.T) {
 	r, frozen := frozenShipRepo(t)
 	// A fix on the release branch moves no base.
@@ -220,7 +258,8 @@ func TestLaunchShipNamesTheWayPastAFreezeItCannotJudge(t *testing.T) {
 	if code := exitCodeOf(err); code != 2 {
 		t.Fatalf("exit = %d, want 2 for a freeze that cannot be judged\n%s", code, text)
 	}
-	for _, want := range []string{"cannot be judged", "--refreeze <reason>", "fetch origin", "nothing was written"} {
+	for _, want := range []string{"cannot be judged", "--refreeze <reason>", "fetch origin", "nothing was written",
+		"takes a new freeze at the default branch as it stands then", "drops the old one with no reason recorded"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the refusal does not name %q:\n%s", want, text)
 		}
