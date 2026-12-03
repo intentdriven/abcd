@@ -314,8 +314,9 @@ func procOwner(proc fs.FS, dir string) (uint32, error) {
 // of it (procEnded), and a zombie. It is false too for another account's
 // process whose files this account is refused (procNotPermitted). A table that
 // failed on one would never be read where /proc refuses other accounts'
-// processes, and a session, a run's driver and a run's agent, the processes a
-// reader of this account's table asks after, run as this account. Whose a
+// processes. The readers that judge one process's liveness (a session, a run's
+// driver, a run's agent) ask after this account's own; the load gate also
+// counts other accounts' runs, and on such a host it does not see them. Whose a
 // refused process is, the owner of /proc/<pid> says (procOwner); one gone by
 // the time its owner is asked has ended.
 //
@@ -325,9 +326,9 @@ func procOwner(proc fs.FS, dir string) (uint32, error) {
 // newgrp or sg shell), one that is not dumpable, and one the host's access
 // policy (SELinux, AppArmor) denies. Any of them may be the live driver a
 // reader asks after, and a table that left it out would say it had ended. A
-// /proc mounted hidepid=2 does not list a process it refuses, so there such a
-// process is absent from the table and reads as ended: nothing in /proc tells
-// it from one that has.
+// /proc mounted hidepid=2 or hidepid=4 (ptraceable) does not list a process it
+// refuses, so there such a process is absent from the table and reads as ended:
+// nothing in /proc tells it from one that has.
 //
 // A process that is listed and cannot be read for any other reason, or whose
 // stat or status does not parse, is an error and fails the table as well: a
