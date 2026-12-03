@@ -71,14 +71,14 @@ const severitySecurity = "security"
 // securityWordsRe is the wording that makes a ruthless reviewer's finding read
 // as bearing on security, wherever in its bullet or the lines nested under it
 // (the rule the run's coordinator set for the facilitator in auto mode,
-// dcn-2612021257543635). Each is a word stem with a leading word boundary that
-// takes any ending (bypassed, leaking, symlinked), and privileg, sanitiz, escap
-// and auth an un- prefix too; auth takes only its own forms (authn, authz,
-// authentication, authorisation), so author is not read as bearing on security.
-// An escaped string reads as one, the false hold the rule accepts.
-var securityWordsRe = regexp.MustCompile(`(?i)\b(?:security\w*|vulnerab\w*|inject\w*|traversal\w*|secret\w*|credential\w*|token\w*|` +
-	`(?:un)?privileg\w*|bypass\w*|cwe\w*|attacker\w*|exploit\w*|leak\w*|symlink\w*|untrusted|(?:un)?sanitiz\w*|(?:un)?escap\w*|` +
-	`overflow\w*|password\w*|(?:un)?auth(?:n|z|enticat\w*|ori[sz]\w*)?)\b`)
+// dcn-2612021257543635). Each stem matches anywhere, in any case, inside an
+// identifier too (access_token, api_secret, oauth, unsanitized), with two
+// exceptions: cwe and leak only at the start of a word, and auth not where or
+// follows it (author, authored, authority) unless authoris or authoriz does
+// (authorization, unauthorized). The false holds this brings, an escaped
+// string or a tokenizer, are the cost the rule accepts.
+var securityWordsRe = regexp.MustCompile(`(?i)security|vulnerab|inject|traversal|secret|credential|token|privileg|bypass|\bcwe|` +
+	`attacker|exploit|\bleak|symlink|untrusted|sanitiz|escap|overflow|password|auth(?:$|[^o]|o(?:$|[^r])|ori[sz])`)
 
 // capLabelRe is a label a return writes between its findings, as a line or a
 // sub-heading, which names no finding of its own.

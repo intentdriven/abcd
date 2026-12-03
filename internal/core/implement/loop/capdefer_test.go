@@ -322,7 +322,8 @@ func TestAtTheCapARuthlessFindingOnSecurityHoldsTheLane(t *testing.T) {
 	for _, word := range []string{"security", "vulnerab", "injection", "traversal", "secret", "credential", "token", "privilege", "bypass", "CWE",
 		"attacker", "exploit", "leak", "symlink", "untrusted", "sanitiz", "escape", "overflow", "password", "auth",
 		"authentication", "authorization", "unauthenticated", "unauthorized", "bypassed", "leaked", "leaking", "privileged", "unprivileged",
-		"injected", "symlinked", "escapes", "unescaped", "unsanitized"} {
+		"injected", "symlinked", "escapes", "unescaped", "unsanitized",
+		"access_token", "auth_token", "api_secret", "user_password", "accessToken", "oauth"} {
 		cases["word "+word] = fmt.Sprintf("- **one.txt:1** [minor] — the line reads %s here.\n", strings.ToUpper(word[:1])+word[1:])
 	}
 	for name, findings := range cases {
@@ -586,11 +587,14 @@ func landsAtTheCap(t *testing.T, findings string) {
 	}
 }
 
-// TestTheSecurityWordsAreWholeWords: a word that only begins like one of the
-// security words (author) leaves a minor finding minor.
+// TestTheSecurityWordsAreWholeWords: auth followed by or (author, authored,
+// authority) is not read as bearing on security, so a minor finding stays
+// minor.
 func TestTheSecurityWordsAreWholeWords(t *testing.T) {
 	for name, findings := range map[string]string{
-		"author": "- **one.txt:1** [minor] — the author line is blank.\n  - *Remedy:* fill it.\n",
+		"author":    "- **one.txt:1** [minor] — the author line is blank.\n  - *Remedy:* fill it.\n",
+		"authored":  "- **one.txt:1** [minor] — the line authored last is blank.\n  - *Remedy:* fill it.\n",
+		"authority": "- **one.txt:1** [minor] — the authority field is blank.\n  - *Remedy:* fill it.\n",
 	} {
 		t.Run(name, func(t *testing.T) { landsAtTheCap(t, findings) })
 	}
