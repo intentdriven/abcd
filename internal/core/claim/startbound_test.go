@@ -17,7 +17,7 @@ import (
 // (iss-2612022354309162).
 func TestPersonalGitAbandonsAStalledStart(t *testing.T) {
 	repo := gittest.NewRepo(t)
-	release := procgroup.StallStartsForTest(100 * time.Millisecond)
+	release := procgroup.StallStartsForTest(100*time.Millisecond, nil)
 	t.Cleanup(release)
 	type answer struct {
 		code int

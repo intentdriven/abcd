@@ -43,18 +43,24 @@ var abandonedStarts atomic.Int64
 // released: it started nothing.
 var errStallReleased = errors.New("a stalled start was released and started nothing")
 
-// StallStartsForTest makes every start RunToEOF waits for one that does not
-// return until the returned release is called, and lowers the start bound to
-// bound, so a test can prove a caller's start is bounded without a fork whose
-// child never reaches exec, which a test cannot provoke. release lets each
-// stalled start return errStallReleased, starting nothing, and restores the
-// start and the bound. It is exported because the starts it proves bounded are
-// made in other packages (gitutil, claim). Tests only: never called in
-// production code, and never safe to call from a parallel test.
-func StallStartsForTest(bound time.Duration) (release func()) {
+// StallStartsForTest makes each start RunToEOF waits for that stalls reports
+// true for (every start when stalls is nil) one that does not return until the
+// returned release is called, and sets the start bound to bound, so a test can
+// prove a caller's start is bounded without a fork whose child never reaches
+// exec, which a test cannot provoke. Any other start runs as it would, so a
+// test stalls only the start it is about, never a probe that runs first under
+// the same bound. release lets each stalled start return errStallReleased,
+// starting nothing, and restores the start and the bound. It is exported
+// because the starts it proves bounded are made in other packages (gitutil,
+// claim). Tests only: never called in production code, and never safe to call
+// from a parallel test.
+func StallStartsForTest(bound time.Duration, stalls func(*exec.Cmd) bool) (release func()) {
 	gate := make(chan struct{})
 	prevStart, prevBound := start, startBound
-	start = func(*exec.Cmd) error {
+	start = func(c *exec.Cmd) error {
+		if stalls != nil && !stalls(c) {
+			return prevStart(c)
+		}
 		<-gate
 		return errStallReleased
 	}

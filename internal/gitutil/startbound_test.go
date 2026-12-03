@@ -2,6 +2,8 @@ package gitutil_test
 
 import (
 	"errors"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,13 +13,19 @@ import (
 	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
-// stalledAnswer is call's answer while every bounded start stalls under a
-// 100ms start bound (procgroup.StallStartsForTest), failing the test when it
-// has not answered within 5s: a call whose git start is not bounded waits on
-// a stalled start, and one that starts git some other way answers as git did.
-func stalledAnswer(t *testing.T, call func() error) error {
+// stalledAnswer is call's answer while each git start whose arguments hold
+// the word sub stalls under a 2s start bound (procgroup.StallStartsForTest),
+// failing the test when it has not answered within 15s. Only that start
+// stalls: the lazy-fetch guard's probe, which isolatedGit runs first through
+// the bounded start, starts as it would, so the answer is the call's own
+// start's. A call whose own start is not bounded never meets the stall and
+// answers as git did. The bound leaves a real start on a loaded machine time
+// to return.
+func stalledAnswer(t *testing.T, sub string, call func() error) error {
 	t.Helper()
-	release := procgroup.StallStartsForTest(100 * time.Millisecond)
+	release := procgroup.StallStartsForTest(2*time.Second, func(c *exec.Cmd) bool {
+		return slices.Contains(c.Args, sub)
+	})
 	t.Cleanup(release)
 	answer := make(chan error, 1)
 	go func() { answer <- call() }()
@@ -25,9 +33,9 @@ func stalledAnswer(t *testing.T, call func() error) error {
 	case err := <-answer:
 		release()
 		return err
-	case <-time.After(5 * time.Second):
+	case <-time.After(15 * time.Second):
 		release()
-		t.Fatal("the call had not returned 5s after its git start stalled")
+		t.Fatal("the call had not returned 15s after its git start stalled")
 		return nil
 	}
 }
@@ -40,7 +48,7 @@ func TestCatFileBatchAbandonsAStalledStart(t *testing.T) {
 	repo := gittest.NewRepo(t)
 	repo.Write("a.txt", "a\n")
 	a := strings.TrimSpace(repo.Git("hash-object", "-w", "--", "a.txt"))
-	err := stalledAnswer(t, func() error {
+	err := stalledAnswer(t, "cat-file", func() error {
 		_, err := gitutil.CatFileBatch(repo.Root(), []string{a}, 1<<10)
 		return err
 	})
@@ -55,7 +63,7 @@ func TestCatFileBatchAbandonsAStalledStart(t *testing.T) {
 // procgroup.ErrStartStalled rather than waited on.
 func TestRunAbandonsAStalledStart(t *testing.T) {
 	repo := gittest.NewRepo(t)
-	err := stalledAnswer(t, func() error {
+	err := stalledAnswer(t, "tag", func() error {
 		_, err := gitutil.Run(repo.Root(), "tag", "--list", "v*")
 		return err
 	})
