@@ -1868,7 +1868,9 @@ newest twenty are kept); a --max below zero is refused before the question. A dr
 that finds nothing eligible does not end a drive with an end time: it says "nothing
 is eligible; looking again at <time>", waits fifteen minutes and begins a drain that
 reads origin afresh, reading waiting rather than stalled however long the ledger stays
-empty; a drive with no end time, and a
+empty; where the next look would fall after the end time, it says "nothing is
+eligible; the drive ends at <time>, before it would look again" instead and waits
+only until the end time, where the drive ends. A drive with no end time, and a
 drain a session steps, still stop as empty. It ends at its own cap, on a stop,
 or at its end time. With no --until that is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at

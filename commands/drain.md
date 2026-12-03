@@ -237,24 +237,26 @@ opened, its pace and its cap, or an ended one as ended, after which a new drain 
 
 **An empty ledger is waited on.** Under the bound a drain that finds nothing eligible,
 held or not, ends without ending the drive. The drive says `nothing is eligible; looking
-again at <time>` once per wait, or, in the last wait before its end time, `nothing is
-eligible; the drive ends at <time>, before it would look again`, waits fifteen minutes,
-and its next move begins a drain, which reads origin afresh, so an issue another machine
-captures, or one put back in the queue, is taken at the next look. A look that finds
+again at <time>` once per wait, waits fifteen minutes, and its next move begins a drain,
+which reads origin afresh, so an issue another machine captures, or one put back in the
+queue, is taken at the next look. Where the next look would fall after its end time, the
+drive says `nothing is eligible; the drive ends at <time>, before it would look again`
+instead, waits until its end time, and ends there with no further look. A look that finds
 nothing reserves nothing. What it pushes is what every move pushes before it looks: each
 pending hand-back (one a `yes` routed and could not publish) whose issue's release on
 `origin` it can now be published over (`pending_hand_backs`, below). It keeps the skip
 list for the next drain, and leaves no copy under `run/drains/`; it is
 no drain of the drive's, so no `began drain` line names it, and the line is said when a
 drain after a quiet spell opens its first lane or asks its first judgement. The drive's
-state reads `waiting` on an empty queue with its `until` at the next look, so the empty
+state reads `waiting` on an empty queue with its `until` at the next look, or at the end
+time in the last wait, so the empty
 ledger never makes it `stalled`, however long it stays empty; lanes handed back in a row
 still read `stalled`, since they ask for a look. The wait ends at the end time, on a
 stop, and the drive's own cap still ends it. A drain a session steps still stops as
 `empty`. While the drive waits, the ended drain's state holds the drive's skip list, empty
 or not: a `--skip` or `--unskip` from another terminal changes that list and begins no
 drain, a bare `abcd drain` there begins one that keeps the list, and the drive clears it as
-it ends. A list a drive left by dying is no one's, and the next drain begins without it.
+it ends where the drain holding it has ended. A list a drive left by dying is no one's, and the next drain begins without it.
 The drive's end counts its lanes across every drain it worked, a re-execution onto a
 release included.
 
