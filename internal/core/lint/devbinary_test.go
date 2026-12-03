@@ -557,6 +557,20 @@ func TestTheCheckoutsAbcdReadsOriginsBranchWithNoOriginHEAD(t *testing.T) {
 		}
 	}
 
+	// A local upstream is the branch config's text as written; one that is
+	// not a ref name is no upstream, never an option to git log.
+	out := filepath.Join(t.TempDir(), "written")
+	git("config", "branch.main.remote", ".")
+	git("config", "branch.main.merge", "--output="+out)
+	if got := runDevBinary(t, root, nil, "status"); got.code != 0 || !strings.Contains(got.stderr, "4 days behind origin/main") {
+		t.Errorf("an upstream that is not a ref name: exit %d, stderr:\n%s", got.code, got.stderr)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Errorf("an upstream read as an option: git log wrote %s", out)
+	}
+	git("config", "--unset", "branch.main.remote")
+	git("config", "--unset", "branch.main.merge")
+
 	tip := git("rev-parse", "refs/remotes/origin/main")
 	git("update-ref", "-d", "refs/remotes/origin/main")
 	git("update-ref", "refs/remotes/origin/master", tip)

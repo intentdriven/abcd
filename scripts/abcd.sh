@@ -101,12 +101,14 @@ behind_note() {
 	while read -r ref ref_up; do
 		[ -z "$branch" ] || [ "$ref" != "$branch" ] || up="$ref_up"
 	done <<<"$refs"
+	# A local upstream is the branch config's text as written, so only a ref
+	# name is passed to git log, never what could read as an option.
+	case $up in refs/*) ;; *) up="" ;; esac
 	for name in HEAD main master trunk develop; do
-		case $'\n'$refs$'\n' in *$'\n'"refs/remotes/origin/$name "*)
-			def="refs/remotes/origin/$name"
-			break
-			;;
-		esac
+		while read -r ref ref_up; do
+			[ "$ref" != "refs/remotes/origin/$name" ] || def="$ref"
+		done <<<"$refs"
+		[ -z "$def" ] || break
 	done
 	[ -n "$def$up" ] || return 0
 	out="$(git -C "$root" log --no-show-signature --ignore-missing --first-parent --format='%ct %S' '^HEAD' ${def:+"$def"} ${up:+"$up"} -- 2>/dev/null)" || return 0
