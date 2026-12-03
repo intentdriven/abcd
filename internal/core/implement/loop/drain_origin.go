@@ -271,7 +271,7 @@ func planFromOrigin(ctx context.Context, repoRoot string, v originView, now time
 	if err != nil {
 		return capture.DrainPlan{}, nil, err
 	}
-	plan, err := capture.PlanDrain(capture.DrainPlanRequest{RepoRoot: repoRoot, Ledger: ledger, Spread: spread, Files: treeFiles(repoRoot, v)})
+	plan, err := capture.PlanDrainContext(ctx, capture.DrainPlanRequest{RepoRoot: repoRoot, Ledger: ledger, Spread: spread, Files: treeFiles(repoRoot, v)})
 	if err != nil {
 		return capture.DrainPlan{}, nil, err
 	}
@@ -477,7 +477,7 @@ func movePlan(ctx context.Context, repoRoot string, st *DrainState, rule drainru
 		return plan, nil, "", "", false, err
 	}
 	if !has {
-		plan, err = capture.PlanDrain(capture.DrainPlanRequest{RepoRoot: repoRoot})
+		plan, err = capture.PlanDrainContext(ctx, capture.DrainPlanRequest{RepoRoot: repoRoot})
 		return plan, nil, "", "", false, err
 	}
 	if w := st.OriginWait; w != nil && now.Before(w.NextProbeAt) {

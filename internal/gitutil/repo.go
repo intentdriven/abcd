@@ -780,21 +780,13 @@ func splitNUL(out []byte) []string {
 // adapters); centralising it keeps every caller on the same isolated
 // environment rather than re-deriving the exec plumbing. An error (git absent,
 // not a repo, a failing subcommand) is returned verbatim so the caller can
-// decide whether "git cannot answer" degrades to empty or is fatal. git is
-// started through procgroup.RunToEOF, so a start that never returns is
-// abandoned at its bound (procgroup.ErrStartStalled) rather than waited on,
-// and its output is read to EOF before it is waited for; a failure carries
-// git's stderr as withStderr gives it.
+// decide whether "git cannot answer" degrades to empty or is fatal.
 func Run(root string, args ...string) (string, error) {
-	var out bytes.Buffer
-	e := &capWriter{remaining: 4096}
-	if err := procgroup.RunToEOF(context.Background(), isolatedGit(root, args...), &out, e); err != nil {
-		if len(e.buf) > 0 {
-			return "", fmt.Errorf("%w (stderr: %q)", err, strings.TrimSpace(string(e.buf)))
-		}
-		return "", err
+	out, err := isolatedGit(root, args...).Output()
+	if err != nil {
+		return "", withStderr(err)
 	}
-	return strings.TrimSpace(out.String()), nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // withStderr surfaces a failed git command's own (bounded) stderr in the

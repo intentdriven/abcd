@@ -1,6 +1,7 @@
 package changelog
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -60,6 +61,27 @@ func LatestReleaseTag(root string) (launch.Semver, bool, error) {
 	if err != nil {
 		return launch.Semver{}, false, err
 	}
+	newest, found := newestRelease(tags)
+	return newest, found, nil
+}
+
+// LatestReleaseTagContext is LatestReleaseTag bound to ctx, for a caller that
+// holds one (the drain's plan, iss-2612022354309162): the tags are listed by
+// launch.GitExistingTagsContext, so the listing ends at ctx's end, and a start
+// that never returns is abandoned at procgroup.RunToEOF's start bound rather
+// than waited on.
+func LatestReleaseTagContext(ctx context.Context, root string) (launch.Semver, bool, error) {
+	tags, err := launch.GitExistingTagsContext(ctx, root)
+	if err != nil {
+		return launch.Semver{}, false, err
+	}
+	newest, found := newestRelease(tags)
+	return newest, found, nil
+}
+
+// newestRelease is the newest of tags by launch.CoreGreater, and whether
+// tags held one.
+func newestRelease(tags []launch.Semver) (launch.Semver, bool) {
 	var newest launch.Semver
 	found := false
 	for _, tag := range tags {
@@ -67,7 +89,7 @@ func LatestReleaseTag(root string) (launch.Semver, bool, error) {
 			newest, found = tag, true
 		}
 	}
-	return newest, found, nil
+	return newest, found
 }
 
 // DatedRelease is one dated release heading: the version it names and the date

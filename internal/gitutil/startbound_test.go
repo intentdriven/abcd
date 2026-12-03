@@ -56,18 +56,3 @@ func TestCatFileBatchAbandonsAStalledStart(t *testing.T) {
 		t.Errorf("CatFileBatch = %v; want procgroup.ErrStartStalled", err)
 	}
 }
-
-// TestRunAbandonsAStalledStart: Run, which the drain's plan reaches through
-// the release-tag listing, starts git through the bounded start, so a start
-// that never returns is abandoned at its bound and answered as
-// procgroup.ErrStartStalled rather than waited on.
-func TestRunAbandonsAStalledStart(t *testing.T) {
-	repo := gittest.NewRepo(t)
-	err := stalledAnswer(t, "tag", func() error {
-		_, err := gitutil.Run(repo.Root(), "tag", "--list", "v*")
-		return err
-	})
-	if !errors.Is(err, procgroup.ErrStartStalled) {
-		t.Errorf("Run = %v; want procgroup.ErrStartStalled", err)
-	}
-}

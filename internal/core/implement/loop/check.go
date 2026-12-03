@@ -477,7 +477,7 @@ func readIssueLedger(ctx context.Context, repoRoot string, snap *peerSnapshot) e
 		return err
 	}
 	req := capture.DrainPlanRequest{RepoRoot: repoRoot, Ledger: ledger, Files: treeFiles(repoRoot, v)}
-	plan, err := capture.PlanDrain(req)
+	plan, err := capture.PlanDrainContext(ctx, req)
 	if err != nil {
 		return err
 	}

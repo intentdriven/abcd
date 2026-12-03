@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"sort"
 	"strings"
 
@@ -115,6 +116,30 @@ func GitExistingTags(repoRoot string) ([]Semver, error) {
 	if err != nil {
 		return nil, err
 	}
+	return releaseCores(out), nil
+}
+
+// releaseTagListCap bounds GitExistingTagsContext's listing at 4 MiB, room
+// for hundreds of thousands of tags of the length a release tag runs to.
+const releaseTagListCap = 4 << 20
+
+// GitExistingTagsContext is GitExistingTags bound to ctx, for a caller that
+// holds one (the drain's plan, iss-2612022354309162). The listing runs through
+// gitutil.RunCappedContext, isolated and guarded as gitutil.Run's is, so it
+// ends at ctx's end, and a start that never returns is abandoned at
+// procgroup.RunToEOF's start bound rather than waited on. A listing past
+// releaseTagListCap is an error, never a part of the tags read as all of them.
+func GitExistingTagsContext(ctx context.Context, repoRoot string) ([]Semver, error) {
+	out, err := gitutil.RunCappedContext(ctx, repoRoot, releaseTagListCap, "tag", "--list", "v*")
+	if err != nil {
+		return nil, err
+	}
+	return releaseCores(out), nil
+}
+
+// releaseCores is the strict-SemVer release cores a `git tag --list v*`
+// answer names, as GitExistingTags keeps them.
+func releaseCores(out string) []Semver {
 	var vers []Semver
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
@@ -131,5 +156,5 @@ func GitExistingTags(repoRoot string) ([]Semver, error) {
 			vers = append(vers, v)
 		}
 	}
-	return vers, nil
+	return vers
 }
