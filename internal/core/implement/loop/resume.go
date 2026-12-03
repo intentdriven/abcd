@@ -231,11 +231,15 @@ type Listing struct {
 // worktrees and each checkout a driver noted. It changes nothing and uses no
 // network. One naming run keeps to that run.
 //
-// What it could not read it names (Listing.Unreadable), and never passes over: a
-// checkout that cannot be opened, a run or a drain whose record does not read. A
-// listing that left one out would say the machine holds nothing unfinished where it
-// only read nothing, and a run asked for by name that is in none of what was read
-// is not said to be nowhere while a checkout went unread.
+// Among the checkouts it is given (machineCheckouts) it names what it could not read
+// (Listing.Unreadable): a checkout that cannot be opened, a run or a drain whose
+// record does not read. A listing that left one of those out would say the checkout
+// holds nothing unfinished where it only read nothing, and a run asked for by name
+// that is in none of what was read is not said to be nowhere while one of them went
+// unread. A checkout that never reaches it is not named, and a run in one is said to
+// be nowhere: a path that is not a directory of its own (gone, out of reach, or a
+// link), every worktree where git's listing of them fails, and every noted checkout
+// where the account's list does not read.
 func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 	home := o.stopHomeOf()
 	r := o.stopRead(nil)
