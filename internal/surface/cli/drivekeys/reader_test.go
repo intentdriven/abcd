@@ -125,7 +125,7 @@ func TestKeysTheStopChord(t *testing.T) {
 		if got := r.Feed([]byte("\x18"), t0); len(got.Keys) != 0 || r.Prefix() != "C-x-" {
 			t.Fatalf("C-x came to %q with prefix %q, want nothing and C-x-", got.Keys, r.Prefix())
 		}
-		if got := r.Feed([]byte(cc), t0.Add(ms)); !slices.Equal(got.Keys, []string{drivekeys.StopChord}) || r.Prefix() != "" {
+		if got := r.Feed([]byte(cc), t0.Add(ms)); !slices.Equal(got.Keys, []string{drivekeys.StopChord}) || got.Several || r.Prefix() != "" {
 			t.Errorf("C-x then %q came to %q prefix %q, want %q", cc, got.Keys, r.Prefix(), drivekeys.StopChord)
 		}
 	}
@@ -179,7 +179,7 @@ func TestKeysAMarkedPasteIsDroppedWhole(t *testing.T) {
 	if len(keys) != 0 || len(pastes) != 1 || pastes[0].Text != "qqaa" {
 		t.Errorf("a paste in five reads: keys %q pastes %+v", keys, pastes)
 	}
-	if got := r.Feed([]byte("q"), t0.Add(10*ms)); !slices.Equal(got.Keys, []string{"q"}) || got.Several {
+	if got := r.Feed([]byte("q"), t0.Add(100*ms)); !slices.Equal(got.Keys, []string{"q"}) || got.Several {
 		t.Errorf("after the paste, q came to %+v", got)
 	}
 
@@ -211,23 +211,141 @@ func TestKeysAMarkedPasteIsDroppedWhole(t *testing.T) {
 }
 
 // TestKeysAReadOfSeveralKeysIsFlagged: a caller refuses to act on a stop for
-// a read that holds more than one key, so a typed run of keys or a pasted
-// chord never stops the drive; one key alone is not flagged.
+// a read that holds more than one key, or anything beside its one key, so a
+// typed run of keys, a pasted chord or a key padded with dropped sequences
+// never stops the drive; one key alone in its read is not flagged. Unclean
+// says the read held more than keys, so a caller can tell the same key
+// twice in one read from a read padded or cut.
 func TestKeysAReadOfSeveralKeysIsFlagged(t *testing.T) {
-	for b, several := range map[string]bool{
-		"q":            false,
-		"\x1b[A":       false,
-		"\x1b[99;5u":   false,
-		"qa":           true,
-		"\x1b[A\x1b[A": true,
-		"\x18\x03":     true,
-		"n\x1b[1;5A":   true, // a key outside the vocabulary still counts
-		"\x1b[?62;1c":  false,
+	type flags struct{ several, unclean bool }
+	for b, want := range map[string]flags{
+		"q":             {false, false},
+		"\x1b[A":        {false, false},
+		"\x1b[99;5u":    {false, false},
+		"qa":            {true, false},
+		"qq":            {true, false},
+		"\x1b[A\x1b[A":  {true, false},
+		"\x18\x03":      {true, false},
+		"n\x1b[1;5A":    {true, false}, // a key outside the vocabulary still counts
+		"\x1b[?62;1c":   {true, true},
+		"\x1b[?1;2cq":   {true, true}, // a dropped answer beside one key
+		"q\x1b]0;x\x07": {true, true}, // a dropped control string beside one key
+		"\x00q":         {true, true}, // a dropped control byte
+		"q\x1b":         {true, true}, // the read ends holding
+		"q\x1b[1":       {true, true},
+		"\x1b[200~q":    {true, true},
+		"\x1b[12\x1b[A": {true, true}, // a cut sequence beside one key
 	} {
 		r := newReader()
-		if got := r.Feed([]byte(b), t0); got.Several != several {
-			t.Errorf("%q: Several %v, want %v (keys %q)", b, got.Several, several, got.Keys)
+		got := r.Feed([]byte(b), t0)
+		if got.Several != want.several || got.Unclean != want.unclean {
+			t.Errorf("%q: Several %v Unclean %v, want %v %v (keys %q)", b, got.Several, got.Unclean, want.several, want.unclean, got.Keys)
 		}
+		if !got.At.Equal(t0) {
+			t.Errorf("%q: At %v, want the read's time", b, got.At)
+		}
+	}
+	// A read that begins with the decoder holding part of a sequence is
+	// flagged, though it completes one key.
+	r := newReader()
+	r.Feed([]byte("\x1b["), t0)
+	if got := r.Feed([]byte("A"), t0.Add(5*ms)); !slices.Equal(got.Keys, []string{"up"}) || !got.Unclean {
+		t.Errorf("the end of a split arrow: %+v, want up, flagged", got)
+	}
+}
+
+// TestKeysAPaddedPasteIsFlaggedReadByRead: a paste with no marker of its own,
+// or one that faked its end marker, padded with sequences the reader drops so
+// each read holds one live key, is flagged in every read: each holds dropped
+// bytes, and each comes within EscWait of a flagged read.
+func TestKeysAPaddedPasteIsFlaggedReadByRead(t *testing.T) {
+	pad := strings.Repeat("\x1b[?1;2c", 30)
+	r := newReader()
+	reads := []string{"\x1b[200~x\x1b[201~" + pad, pad + "q", pad + "n"}
+	for i, b := range reads {
+		got := r.Feed([]byte(b), t0.Add(time.Duration(i)*ms))
+		if !got.Several || !got.Unclean {
+			t.Errorf("read %d of the padded paste came to %q, Several %v Unclean %v, want flagged", i, got.Keys, got.Several, got.Unclean)
+		}
+	}
+	// A clean single key soon after a flagged read is flagged too, and the
+	// rule chains; once EscWait has passed with nothing, a key is itself.
+	r = newReader()
+	r.Feed([]byte("abc"), t0)
+	if got := r.Feed([]byte("q"), t0.Add(20*ms)); !got.Several || !got.Unclean {
+		t.Errorf("q 20ms after a flagged read: %+v, want flagged", got)
+	}
+	if got := r.Feed([]byte("n"), t0.Add(60*ms)); !got.Several {
+		t.Errorf("n 40ms after a flagged q: %+v, want flagged", got)
+	}
+	if got := r.Feed([]byte("n"), t0.Add(200*ms)); got.Several || got.Unclean {
+		t.Errorf("n after the quiet: %+v, want it clean", got)
+	}
+}
+
+// TestKeysAChordArmedInAFlaggedReadIsFlagged: C-x in a flagged read carries
+// the flag onto the chord, however late its C-c comes; and the C-x prefix
+// lapses after PrefixWait through Deadline and Expire, so a paste ending in
+// C-x never swallows the person's next key.
+func TestKeysAChordArmedInAFlaggedReadIsFlagged(t *testing.T) {
+	r := newReader()
+	r.Feed([]byte("abc\x18"), t0)
+	got := r.Feed([]byte("\x03"), t0.Add(200*ms))
+	if !slices.Equal(got.Keys, []string{drivekeys.StopChord}) || !got.Several || !got.Unclean {
+		t.Errorf("a chord whose C-x came in a flagged read: %+v, want it flagged", got)
+	}
+
+	r = newReader()
+	r.Feed([]byte("\x18"), t0)
+	at, ok := r.Deadline()
+	if !ok || !at.Equal(t0.Add(drivekeys.PrefixWait)) {
+		t.Fatalf("the prefix's deadline %v %v, want %v", at, ok, t0.Add(drivekeys.PrefixWait))
+	}
+	r.Expire(at.Add(-ms))
+	if r.Prefix() != "C-x-" {
+		t.Fatal("the prefix lapsed before its deadline")
+	}
+	r.Expire(at)
+	if r.Prefix() != "" {
+		t.Fatal("the prefix outlived its deadline")
+	}
+	if got := r.Feed([]byte("\x03"), at.Add(ms)); !slices.Equal(got.Keys, []string{"C-c"}) {
+		t.Errorf("C-c after the prefix lapsed came to %q, want C-c", got.Keys)
+	}
+	// A Feed past the deadline lapses it first.
+	r = newReader()
+	r.Feed([]byte("\x18"), t0)
+	if got := r.Feed([]byte("\x03"), t0.Add(drivekeys.PrefixWait)); !slices.Equal(got.Keys, []string{"C-c"}) {
+		t.Errorf("C-c fed at the prefix's deadline came to %q, want C-c", got.Keys)
+	}
+}
+
+// TestKeysFeedDecidesAnOverdueWaitFirst: a Feed that comes after the reader's
+// deadline decides what it waited on before it decodes the new bytes, so an
+// Esc followed seconds later by v stays ESC then v, never M-v, whether or not
+// the caller called Expire in time. The decided key is reported apart, as an
+// earlier read with its own time, and does not flag the new one.
+func TestKeysFeedDecidesAnOverdueWaitFirst(t *testing.T) {
+	r := newReader()
+	r.Feed([]byte("\x1b"), t0)
+	got := r.Feed([]byte("v"), t0.Add(5*time.Second))
+	if got.Overdue == nil || !slices.Equal(got.Overdue.Keys, []string{"ESC"}) || !got.Overdue.At.Equal(t0) {
+		t.Fatalf("the overdue Esc: %+v, want ESC at %v", got.Overdue, t0)
+	}
+	if !slices.Equal(got.Keys, []string{"v"}) || got.Several || !got.At.Equal(t0.Add(5*time.Second)) {
+		t.Errorf("v after the overdue Esc: %+v, want v alone and clean", got)
+	}
+	// Inside the wait, the two are still one Meta key.
+	r = newReader()
+	r.Feed([]byte("\x1b"), t0)
+	if got := r.Feed([]byte("v"), t0.Add(49*ms)); got.Overdue != nil || !slices.Equal(got.Keys, []string{"M-v"}) {
+		t.Errorf("v inside the wait: %+v, want M-v", got)
+	}
+	// An Expire read carries the time of the read that held its key.
+	r = newReader()
+	r.Feed([]byte("\x1b"), t0)
+	if got := r.Expire(t0.Add(50 * ms)); !got.At.Equal(t0) || got.Several || got.Unclean {
+		t.Errorf("the expired Esc: %+v, want At %v and clean", got, t0)
 	}
 }
 
@@ -254,6 +372,7 @@ func TestKeysAnUnknownSequenceIsDroppedWhole(t *testing.T) {
 		"\x1b[3~", "\x1b[15~", "\x1bOP",
 		"\x1b[57399u", "\x1b[97;9u", "\x1b[1;5A", "\x1b[99999999999u",
 		"\x1b[u", "\x1b[;5u", "\x1b[0;5u", "\x1b[1114112u", "\x1b[55296u",
+		"\x1b[Z", "\x1b[9;2u", // Shift-Tab is in no view's vocabulary, in either form
 		"\xc2\x9b", "\xff", "\x00", "\x1c",
 	} {
 		if got := keysOf(seq + "x"); !slices.Equal(got, []string{"x"}) {

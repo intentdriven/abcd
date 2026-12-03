@@ -47,11 +47,23 @@ func TestStreamKeysDecodesTheProtocolsForm(t *testing.T) {
 		"\x1b[97;7u":    {{Kind: drivekeys.Ctrl, Rune: 'a', Mod: drivekeys.ModMeta}},
 		"\x1b[97;9u":    nil,
 		"\x1b[97;17u":   nil,
-		"\x1b[57399u":   nil,
-		"\x1b[1;5A":     {{Kind: drivekeys.Up, Mod: drivekeys.ModCtrl}},
-		"\x1b[5;3~":     {{Kind: drivekeys.PageUp, Mod: drivekeys.ModMeta}},
-		"\x1b[200~":     {{Kind: drivekeys.PasteStart}},
-		"\x1b[201~":     {{Kind: drivekeys.PasteEnd}},
+		"\x1b[99;5:1u":  {{Kind: drivekeys.Ctrl, Rune: 'c'}},
+		"\x1b[106;1:2u": {{Kind: drivekeys.Char, Rune: 'j'}},
+		"\x1b[99;5:3u":  nil, // a release is not a press
+		"\x1b[99;5:4u":  nil,
+		"\x1b[113;257u": nil, // a modifier bit the protocol does not have
+		"\x1b[113;1u":   {{Kind: drivekeys.Char, Rune: 'q'}},
+		// Shift-Tab is the same key in either form, and code 8 is the byte
+		// 0x08's C-h.
+		"\x1b[Z":      {{Kind: drivekeys.Tab, Mod: drivekeys.ModShift}},
+		"\x1b[9;2u":   {{Kind: drivekeys.Tab, Mod: drivekeys.ModShift}},
+		"\x1b[8u":     {{Kind: drivekeys.Ctrl, Rune: 'h'}},
+		"\x08":        {{Kind: drivekeys.Ctrl, Rune: 'h'}},
+		"\x1b[57399u": nil,
+		"\x1b[1;5A":   {{Kind: drivekeys.Up, Mod: drivekeys.ModCtrl}},
+		"\x1b[5;3~":   {{Kind: drivekeys.PageUp, Mod: drivekeys.ModMeta}},
+		"\x1b[200~":   {{Kind: drivekeys.PasteStart}},
+		"\x1b[201~":   {{Kind: drivekeys.PasteEnd}},
 	}
 	for in, want := range cases {
 		if got := streamAll([]byte(in)); !reflect.DeepEqual(got, want) {
@@ -74,6 +86,16 @@ func TestStreamKeysDecodeTheSameHoweverTheReadsFall(t *testing.T) {
 		got := append(s.Decode(b[:cut]), s.Decode(b[cut:])...)
 		if !reflect.DeepEqual(got, whole) {
 			t.Fatalf("cut at %d (%q | %q): %+v, want %+v", cut, b[max(0, cut-8):cut], b[cut:min(len(b), cut+8)], got, whole)
+		}
+	}
+	// Three reads: every pair of cut points.
+	for i := 1; i < len(b); i++ {
+		for j := i + 1; j < len(b); j++ {
+			s := NewKeyStream()
+			got := append(append(s.Decode(b[:i]), s.Decode(b[i:j])...), s.Decode(b[j:])...)
+			if !reflect.DeepEqual(got, whole) {
+				t.Fatalf("cut at %d and %d: %+v, want %+v", i, j, got, whole)
+			}
 		}
 	}
 }
@@ -126,6 +148,46 @@ func TestStreamKeysExpireDecidesWhatWasHeld(t *testing.T) {
 		if got := s.Decode([]byte("q")); !reflect.DeepEqual(got, []drivekeys.Key{{Kind: drivekeys.Char, Rune: 'q'}}) {
 			t.Errorf("%q: q after Expire decoded %+v", held, got)
 		}
+	}
+}
+
+// TestStreamKeysCountsWhatItDrops: every byte that comes to no key is
+// counted, so a reader can tell a read of one key from a read of one key and
+// a sequence dropped beside it; a key, or bytes held for the next read, are
+// not counted.
+func TestStreamKeysCountsWhatItDrops(t *testing.T) {
+	for in, want := range map[string]uint64{
+		"q":                                      0,
+		"\x1b[A":                                 0,
+		"\x1b[99;5u":                             0,
+		"\x1b":                                   0, // held, not dropped
+		"\x1b[12":                                0,
+		"\x1b[?1;2cq":                            7,
+		"q\x1b]0;x\x07":                          6,
+		"\x1b[1;\x03":                            4,
+		"\x1b[5\x18q":                            4,
+		"\x00\x1c\xff\xc2\x9b":                   5,
+		"\x1bOP":                                 3,
+		"\x1b[" + strings.Repeat("1", 200) + "~": 203,
+	} {
+		s := NewKeyStream()
+		s.Decode([]byte(in))
+		if got := s.Dropped(); got != want {
+			t.Errorf("%q: dropped %d, want %d", in, got, want)
+		}
+	}
+	// What Expire drops is counted; a lone Esc it decides is not.
+	s := NewKeyStream()
+	s.Decode([]byte("\x1b[1;5"))
+	s.Expire()
+	if got := s.Dropped(); got != 5 {
+		t.Errorf("an expired unfinished sequence: dropped %d, want 5", got)
+	}
+	s = NewKeyStream()
+	s.Decode([]byte("\x1b"))
+	s.Expire()
+	if got := s.Dropped(); got != 0 {
+		t.Errorf("an expired lone Esc: dropped %d, want 0", got)
 	}
 }
 

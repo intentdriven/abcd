@@ -180,8 +180,9 @@ const maxSequence = 128
 // whole, never read as the keys of its bytes. Its keys are the same however
 // the reads fall. It is not safe for concurrent use.
 type KeyStream struct {
-	held []byte    // the unfinished tail of the last read
-	skip skipState // the rest of a sequence being dropped
+	held    []byte    // the unfinished tail of the last read
+	skip    skipState // the rest of a sequence being dropped
+	dropped uint64    // bytes that came to no key
 }
 
 // skipState is what a KeyStream is dropping across reads.
@@ -200,6 +201,13 @@ func NewKeyStream() *KeyStream { return &KeyStream{} }
 // or is dropping a sequence: the caller waits, then calls Expire.
 func (s *KeyStream) Waiting() bool { return len(s.held) > 0 || s.skip != skipNone }
 
+// Dropped is how many bytes the stream has dropped since it was made: bytes
+// that came to no key (a sequence dropped whole or cut, a control string, a
+// control byte or a byte of no character, and what Expire drops). A reader
+// compares it before and after a read to tell a read of one key from one
+// key padded with what was dropped.
+func (s *KeyStream) Dropped() uint64 { return s.dropped }
+
 // Expire decides what is held once the caller's wait is over: a lone Esc is
 // Escape; Esc and one byte that opens a sequence ([, O, ], P, _, ^, X) are that
 // byte with Meta; anything else held is an unfinished sequence or character
@@ -209,12 +217,14 @@ func (s *KeyStream) Expire() []drivekeys.Key {
 	s.held, s.skip = nil, skipNone
 	switch {
 	case skip != skipNone:
+		s.dropped += uint64(len(held))
 		return nil
 	case len(held) == 1 && held[0] == esc:
 		return []drivekeys.Key{{Kind: drivekeys.Escape}}
 	case len(held) == 2 && held[0] == esc && held[1] >= 0x20 && held[1] < 0x7f:
 		return []drivekeys.Key{{Kind: drivekeys.Char, Rune: rune(held[1]), Mod: drivekeys.ModMeta}}
 	}
+	s.dropped += uint64(len(held))
 	return nil
 }
 
@@ -228,15 +238,18 @@ func (s *KeyStream) Decode(b []byte) []drivekeys.Key {
 	var keys []drivekeys.Key
 	for i := 0; i < len(b); {
 		var n int
+		var k []drivekeys.Key
 		switch s.skip {
 		case skipCSI:
 			n = s.dropCSI(b[i:])
 		case skipString:
 			n = s.dropString(b[i:])
 		default:
-			var k []drivekeys.Key
 			k, n = s.next(b[i:])
 			keys = append(keys, k...)
+		}
+		if len(k) == 0 && n > 0 { // bytes taken that came to no key
+			s.dropped += uint64(n)
 		}
 		if n < 0 { // unfinished: hold the rest
 			s.held = append([]byte(nil), b[i:]...)
@@ -402,6 +415,8 @@ func csiKey(seq []byte) (drivekeys.Key, bool) {
 		return drivekeys.Key{Kind: drivekeys.PasteStart}, true
 	case "\x1b[201~":
 		return drivekeys.Key{Kind: drivekeys.PasteEnd}, true
+	case "\x1b[Z": // Shift-Tab: the interviews read it as Left, the stream as itself
+		return drivekeys.Key{Kind: drivekeys.Tab, Mod: drivekeys.ModShift}, true
 	}
 	if k, ok := csiKeys[string(seq)]; ok {
 		return streamKey(Key{Kind: k}), true
@@ -476,14 +491,19 @@ func csiFields(p []byte) ([][]int, bool) {
 // modifiers reads the modifier field, the second, as the protocol and xterm
 // write it: one more than a bit set of Shift 1, Alt 2, Ctrl 4, Super 8,
 // Hyper 16, Meta 32, Caps Lock 64 and Num Lock 128. The locks change no key;
-// Alt and Meta are both Meta; a key with Super or Hyper is not one the drive
-// reads.
+// Alt and Meta are both Meta; a key with Super or Hyper, or a bit past those
+// eight, is not one the drive reads. The field's second sub-field is the
+// protocol's event type: a press (1) or a repeat (2) is read, a release (3)
+// or anything else is not a press.
 func modifiers(fields [][]int) (drivekeys.Mod, bool) {
 	if len(fields) < 2 {
 		return 0, true
 	}
 	m := fields[1][0]
-	if m < 1 {
+	if m < 1 || m-1 > 255 {
+		return 0, false
+	}
+	if len(fields[1]) > 1 && fields[1][1] != 1 && fields[1][1] != 2 {
 		return 0, false
 	}
 	bits := (m - 1) &^ (64 | 128)
@@ -507,7 +527,7 @@ func modifiers(fields [][]int) (drivekeys.Mod, bool) {
 // for a protocol key that does not report its shifted character itself.
 var shifted = map[rune]rune{
 	0x60: '~', // the grave accent, by number: termsafe's audit holds its literal to code-span pairing
-	'1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^',
+	'1':  '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^',
 	'7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{',
 	']': '}', '\\': '|', ';': ':', '\'': '"', ',': '<', '.': '>', '/': '?',
 }
@@ -525,8 +545,10 @@ func protocolKey(fields [][]int, mod drivekeys.Mod) (drivekeys.Key, bool) {
 		return drivekeys.Key{Kind: drivekeys.Enter, Mod: mod}, true
 	case 9:
 		return drivekeys.Key{Kind: drivekeys.Tab, Mod: mod}, true
-	case 127, 8:
+	case 127:
 		return drivekeys.Key{Kind: drivekeys.Backspace, Mod: mod}, true
+	case 8: // the byte 0x08, which the stream reads as C-h
+		return drivekeys.Key{Kind: drivekeys.Ctrl, Rune: 'h', Mod: mod &^ drivekeys.ModCtrl}, true
 	}
 	if code < 0x20 || code >= 0x7f && code < 0xa0 || code >= 0xe000 && code <= 0xf8ff || !utf8.ValidRune(rune(code)) {
 		return drivekeys.Key{}, false

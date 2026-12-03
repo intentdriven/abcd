@@ -65,6 +65,9 @@ func TestEveryKeyNameComesFromItsBytes(t *testing.T) {
 	for c := 'a'; c <= 'z'; c++ {
 		name := "C-" + string(c)
 		f := forms{protocol: []string{"\x1b[" + strconv.Itoa(int(c)) + ";5u", "\x1b[" + strconv.Itoa(int(c)) + ";69u"}}
+		if c == 'h' {
+			f.protocol = append(f.protocol, "\x1b[8u") // the protocol's code for the byte 0x08
+		}
 		if c != 'i' && c != 'j' && c != 'm' {
 			f.plain = []string{string(rune(c - 'a' + 1))}
 		}
