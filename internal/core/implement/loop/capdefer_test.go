@@ -273,18 +273,22 @@ func handedBackAtTheCap(t *testing.T, findings string) (*gittest.Repo, string) {
 // would, rather than being passed over.
 func TestAtTheCapAFindingBulletTheCapCannotReadHoldsTheLane(t *testing.T) {
 	for name, extra := range map[string]string{
-		"no location":     "- [critical] nothing calls the new check.\n",
-		"tag first":       "- [major] **one.txt:3** — the file is truncated.\n",
-		"directory":       "- **internal/x/** [critical] — the verb is never wired.\n",
-		"no line":         "- **one.txt** [critical] — the file is truncated.\n",
-		"indented":        "\n  - **one.txt:3** [critical] — the file is truncated.\n",
-		"indented tag":    "  - [critical] the file is truncated.\n",
-		"paragraph":       "\nThe file is also truncated.\n",
-		"sub-heading":     "#### One more\n",
-		"continued tag":   "- **one.txt:2** [minor] — a word\n[critical] the file is lost.\n",
-		"refenced nested": "- **one.txt:2** [nitpick] — x.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is lost.\n  ```go\n  z\n  ```\n",
-		"refenced top":    "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- **one.txt:3** [critical] — the file is lost.\n```go\nz\n```\n",
-		"open fence":      "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
+		"no location":         "- [critical] nothing calls the new check.\n",
+		"tag first":           "- [major] **one.txt:3** — the file is truncated.\n",
+		"directory":           "- **internal/x/** [critical] — the verb is never wired.\n",
+		"no line":             "- **one.txt** [critical] — the file is truncated.\n",
+		"indented":            "\n  - **one.txt:3** [critical] — the file is truncated.\n",
+		"indented tag":        "  - [critical] the file is truncated.\n",
+		"indented heading":    "- **one.txt:2** [minor] — the comment is stale:\n  # the old comment\n- **one.txt:3** [critical] — the write is lost on error.\n",
+		"column-0 heading":    "- **one.txt:2** [minor] — the comment is stale:\n# the old comment\n- **one.txt:3** [critical] — the write is lost on error.\n",
+		"hidden plain bullet": "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- nothing calls the new check.\n```go\nz\n```\n",
+		"indented tag line":   "- **one.txt:2** [minor] — a word.\n  [critical] the file is lost too.\n",
+		"paragraph":           "\nThe file is also truncated.\n",
+		"sub-heading":         "#### One more\n",
+		"continued tag":       "- **one.txt:2** [minor] — a word\n[critical] the file is lost.\n",
+		"refenced nested":     "- **one.txt:2** [nitpick] — x.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is lost.\n  ```go\n  z\n  ```\n",
+		"refenced top":        "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- **one.txt:3** [critical] — the file is lost.\n```go\nz\n```\n",
+		"open fence":          "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
 	} {
 		t.Run(name, func(t *testing.T) { handedBackAtTheCap(t, minorFinding+extra) })
 	}
@@ -543,6 +547,92 @@ func TestACitedRecordResolvesByItsFileName(t *testing.T) {
 	}
 	if id := unresolvedID(root, "see adr-2610031751065747"); id != "adr-2610031751065747" {
 		t.Fatalf("an ADR no file carries is named: %q", id)
+	}
+	for _, rel := range []string{".abcd/development/decisions/adrs/0043-inbound-equals-outbound.md", ".abcd/development/brief/04-surfaces/34-build.md"} {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if id := unresolvedID(root, "see adr-43"); id != "" {
+		t.Fatalf("an ordinal ADR resolves by its padded file: %s", id)
+	}
+	if id := unresolvedID(root, "see adr-34"); id != "adr-34" {
+		t.Fatalf("an ordinal ADR resolves on the ADR store alone, never a brief page of that number: %q", id)
+	}
+}
+
+// landsAtTheCap judges a round at the cap whose ruthless reviewer returns FIX
+// FIRST with findings while the other reviewers pass, and fails unless the lane
+// goes to its landing.
+func landsAtTheCap(t *testing.T, findings string) {
+	t.Helper()
+	repo, id, stages := atTheCap(t)
+	handBack(t, repo, id, stages, RoleRuthless, capReturn("FIX FIRST", findings))
+	passRound(t, repo, id, stages, RoleSecurity, RoleAuditor)
+	res, err := advance(repo.Root(), id, stages, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.HandBack != nil || res.Stage != StageLand {
+		t.Fatalf("the lane goes to its landing: %+v", res)
+	}
+}
+
+// TestTheSecurityWordsAreWholeWords: a word that only contains one of the
+// security words (author, an escaped string) leaves a minor finding minor.
+func TestTheSecurityWordsAreWholeWords(t *testing.T) {
+	for name, findings := range map[string]string{
+		"author":         "- **one.txt:1** [minor] — the author line is blank.\n  - *Remedy:* fill it.\n",
+		"escaped string": "- **one.txt:1** [minor] — the escaped string loses a quote.\n  - *Remedy:* keep it.\n",
+	} {
+		t.Run(name, func(t *testing.T) { landsAtTheCap(t, findings) })
+	}
+}
+
+// TestAtTheCapAReportCarryingAVerdictIsRefused: only the loop writes a verdict,
+// so a lane whose report states one is refused at the cap whether its round
+// passes or leaves only minor findings for its landing to file.
+func TestAtTheCapAReportCarryingAVerdictIsRefused(t *testing.T) {
+	for name, judge := range map[string]func(*testing.T, *gittest.Repo, string, Stages){
+		"passes": func(t *testing.T, repo *gittest.Repo, id string, stages Stages) {
+			passRound(t, repo, id, stages, RoleRuthless, RoleSecurity, RoleAuditor)
+		},
+		"fails below major": func(t *testing.T, repo *gittest.Repo, id string, stages Stages) {
+			handBack(t, repo, id, stages, RoleRuthless, capReturn("FIX FIRST", minorFinding))
+			passRound(t, repo, id, stages, RoleSecurity, RoleAuditor)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, id, stages := atTheCap(t)
+			report := filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir), id, "lane-1", ReportFileName)
+			if err := os.WriteFile(report, []byte("built it\n\nVerdict: SHIP\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			judge(t, repo, id, stages)
+			_, err := advance(repo.Root(), id, stages, Options{})
+			if r := mustRefusal(t, err); r.Stage != string(StageValidate) || !strings.Contains(r.Reason, "verdict") {
+				t.Fatalf("the report carrying a verdict is refused: %+v", r)
+			}
+		})
+	}
+}
+
+// TestACapLanesPassingRecordsRoundPushesInApprovalMode: in approval mode a cap
+// lane's records commit goes to its own round, and once that round passes the
+// landing pushes the records commit it read.
+func TestACapLanesPassingRecordsRoundPushesInApprovalMode(t *testing.T) {
+	f, _ := capLandingAt(t, minorFinding)
+	f.step(t)
+	f.step(t)
+	records := currentLane(t, f.repo, f.runID).HeadSHA
+	f.recordsRound(t, "SHIP", "APPROVE")
+	l := f.pushToArm(t)
+	if l.Landing == nil || l.Landing.Pushed != records || f.remoteBranch(t, l.Branch) == "" {
+		t.Fatalf("the records commit the passing round read is pushed: %+v", l.Landing)
 	}
 }
 

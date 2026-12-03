@@ -71,8 +71,11 @@ const severitySecurity = "security"
 // securityWordsRe is the wording that makes a ruthless reviewer's finding read
 // as bearing on security, wherever in its bullet or the lines nested under it
 // (the facilitator's rule of 2 December 2026, dcn-2612021257543635).
-var securityWordsRe = regexp.MustCompile(`(?i)security|vulnerab|injection|traversal|secret|credential|token|privilege|bypass|\bcwe|` +
-	`attacker|exploit|leak|symlink|untrusted|sanitiz|escape|overflow|password|auth`)
+// Each is a whole word: a stem (vulnerab, sanitiz, exploit) takes any ending,
+// a noun its plural, and auth, escape and the rest no more, so author and an
+// escaped string are not read as bearing on security.
+var securityWordsRe = regexp.MustCompile(`(?i)\b(?:security|vulnerab\w*|injections?|traversals?|secrets?|credentials?|tokens?|privileges?|bypass(?:es)?|cwe|` +
+	`attackers?|exploit\w*|leaks?|symlinks?|untrusted|sanitiz\w*|escape|overflows?|passwords?|auth)\b`)
 
 // capLabelRe is a label a return writes between its findings, as a line or a
 // sub-heading, which names no finding of its own.
@@ -91,17 +94,27 @@ var nestedItemRe = regexp.MustCompile(`^(?:[ \t]{2,}|\t)(?:[-*+]|[0-9]{1,9}[.)])
 // record the repository has.
 var recordIDRe = regexp.MustCompile(`\b(?:iss|itd|spc|adr|dcn)-[0-9]+\b`)
 
-// eachCapFindingsLine is eachFindingsLine with the lines a code fence or an
-// HTML comment masks handed over too, marked masked, so the cap can see a
-// finding bullet a mis-paired fence hides anywhere in the section.
-func eachCapFindingsLine(text string, fn func(ln string, masked bool)) {
+// The kinds of line eachCapFindingsLine hands over.
+const (
+	capLineSection = iota // a line of a Findings section
+	capLineMasked         // one a code fence or HTML comment masks there
+	capLineAfter          // one after a heading ended a Findings section
+)
+
+// eachCapFindingsLine is eachFindingsLine with more handed over, so the cap
+// reads every line a finding could hide in: the lines a code fence or an HTML
+// comment masks inside a Findings section, a heading indented one to three
+// columns there (as inside a list item) as a line of the section rather than
+// its end, and every line after a column-0 heading ended a section, where a
+// finding bullet stands outside any section.
+func eachCapFindingsLine(text string, fn func(ln string, kind int)) {
 	lines := strings.Split(text, "\n")
 	mask := mdrecord.Read(lines, mdrecord.ListNested).Mask
-	depth := 0
+	depth, ended := 0, false
 	for i, ln := range lines {
 		if mask[i]&(mdrecord.MaskFence|mdrecord.MaskComment) != 0 {
 			if depth > 0 {
-				fn(ln, true)
+				fn(ln, capLineMasked)
 			}
 			continue
 		}
@@ -111,13 +124,21 @@ func eachCapFindingsLine(text string, fn func(ln string, masked bool)) {
 			if depth == 0 || d < depth {
 				depth = d
 			}
-		case d > 0 && d <= depth:
-			depth = 0
+		case d > 0 && depth > 0 && (d > depth || ln[0] == ' ' || ln[0] == '\t'):
+			fn(ln, capLineSection)
+		case d > 0 && depth > 0:
+			depth, ended = 0, true
 		case depth > 0:
-			fn(ln, false)
+			fn(ln, capLineSection)
+		case ended:
+			fn(ln, capLineAfter)
 		}
 	}
 }
+
+// outsideFindingRe is a list item outside any Findings section that reads as
+// a finding bullet: one leading with a bold location, or with a severity tag.
+var outsideFindingRe = regexp.MustCompile("^[ \t]{0,3}(?:[-*+]|[0-9]{1,9}[.)])[ \t]+(?:(?:\\*\\*|__)`?/?[A-Za-z0-9_.][A-Za-z0-9_./+@-]*:[0-9]|[*_`]*\\[(?i:security|critical|major|minor|nitpick)\\])")
 
 // remedyLineRe is a nested line of a finding bullet naming its remedy:
 // `- *Remedy:* ...`, `**Remedy**: ...` or `Remedy: ...`.
@@ -362,8 +383,14 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 	// blank is whether the line before was blank, which ends a paragraph: a line
 	// at column 0 after it continues nothing.
 	blank := false
-	eachCapFindingsLine(relativeTo(text, worktree), func(ln string, masked bool) {
-		if masked {
+	eachCapFindingsLine(relativeTo(text, worktree), func(ln string, kind int) {
+		switch kind {
+		case capLineAfter:
+			if outsideFindingRe.MatchString(ln) {
+				hold("a finding bullet after a heading that ended the Findings section")
+			}
+			return
+		case capLineMasked:
 			if hiddenFinding(ln) {
 				hold("a finding bullet a code fence or comment hides")
 			}
@@ -441,6 +468,15 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 				return
 			}
 		}
+		if nestedItemRe.FindStringIndex(ln) == nil {
+			// An indented line of the finding's own text: a tag it opens with is
+			// the finding's too.
+			if m := severityTagRe.FindStringSubmatch(strings.TrimLeft(ln, " \t*_`")); m != nil {
+				if sev := strings.ToLower(m[1]); severityRank[sev] > severityRank[out[cur].severity] {
+					out[cur].severity = sev
+				}
+			}
+		}
 		if securityWordsRe.MatchString(ln) {
 			out[cur].severity = severitySecurity
 		}
@@ -454,10 +490,16 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 	return out, unread
 }
 
-// hiddenFinding reports whether a line a fence or comment masks would read, at
-// any indent, as a finding bullet: a list item leading with a `file:line`, or
-// one opening with a severity tag.
+// hiddenFinding reports whether a line a fence or comment masks would read as a
+// finding bullet: any list item at the top level, and at any indent one leading
+// with a `file:line` or opening with a severity tag. A list quoted at the top
+// level of an evidence fence holds the lane too, the cost of the rule.
 func hiddenFinding(ln string) bool {
+	// A list item at the top level holds whatever it says: a fence closed in the
+	// wrong place may hide any finding, located or not.
+	if leadRe.MatchString(ln) {
+		return true
+	}
 	t := " " + strings.TrimLeft(ln, " \t")
 	if _, _, ok := leadBullet(t); ok {
 		return true
@@ -486,22 +528,33 @@ func unresolvedID(worktree, text string) string {
 	if len(ids) == 0 {
 		return ""
 	}
-	var names []string
-	_ = filepath.WalkDir(filepath.Join(worktree, ".abcd"), func(_ string, d os.DirEntry, err error) error {
+	var names, adrs []string
+	adrDir := filepath.Join(worktree, ".abcd", "development", "decisions", "adrs")
+	_ = filepath.WalkDir(filepath.Join(worktree, ".abcd"), func(path string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ".md") {
 			names = append(names, d.Name())
+			if filepath.Dir(path) == adrDir {
+				adrs = append(adrs, d.Name())
+			}
 		}
 		return nil
 	})
+	named := func(in []string, key string) bool {
+		return slices.ContainsFunc(in, func(n string) bool { return n == key+".md" || strings.HasPrefix(n, key+"-") })
+	}
 	for _, id := range ids {
-		// An ADR's file carries its number alone, with no adr- prefix.
-		keys := []string{id}
 		if num, ok := strings.CutPrefix(id, "adr-"); ok {
-			keys = append(keys, num)
+			// An ADR's file in the ADR store carries its number alone, an ordinal
+			// padded to four digits (adr-43 is 0043-...), and no adr- prefix.
+			if len(num) < 4 {
+				num = strings.Repeat("0", 4-len(num)) + num
+			}
+			if !named(adrs, num) {
+				return id
+			}
+			continue
 		}
-		if !slices.ContainsFunc(names, func(n string) bool {
-			return slices.ContainsFunc(keys, func(k string) bool { return n == k+".md" || strings.HasPrefix(n, k+"-") })
-		}) {
+		if !named(names, id) {
 			return id
 		}
 	}

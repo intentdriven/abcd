@@ -253,6 +253,10 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 				return Outcome{}, err
 			}
 			if filing != nil {
+				// Only the loop writes a verdict, on this route to the landing too.
+				if err := reportsCarryNoVerdict(c, *lane); err != nil {
+					return Outcome{}, err
+				}
 				return Outcome{Note: fmt.Sprintf("round %d did not pass at %s (%s) after %s, the run's cap, and every finding it leaves is minor or nitpick, "+
 					"so the lane goes to its landing, which files %s as open issues", cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur),
 					fixRoundsPhrase(limit), filedPhrase(len(filing.findings)))}, nil
