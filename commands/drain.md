@@ -139,13 +139,15 @@ last moved, a hand reservation or the run stepped again, is left standing;
 only a hold of this copy's still inside its lease and older than the run's
 last movement is released; a hold is left to lapse only once the run's
 record marks the let-go, and where that mark cannot be written the line
-says so and every hold is left as it was. The let-go frees the checkout
-and decides nothing more: the line ends by saying what becomes of the run,
-which turns on whose it is. A run whose lane the drain lists is the drive's
-own work, and the drive takes it up again as the lane comes to hand,
-reserving it again. A run a stop's mark stands on is taken over by a
-drive's start once the person's stop is lifted, as below. Any other run
-stays let go: until a person steps it (`abcd implement step --run <run>`)
+says so, nothing is left to lapse, and only a release already made stands.
+The let-go frees the checkout and decides nothing more: the line ends by
+saying what becomes of the run, which turns on whose it is. A run whose
+lane the drain has in progress, or halted, and the drive has not passed
+over is the drive's own work, and the drive takes it up again as the lane
+comes to hand, reserving it again. An issue's run a stop's mark stands on
+is taken over by a drive's start as soon as no stop of the person's holds
+over it, as below. Any other run, a lane taken over or passed over and an
+intent's build among them, stays let go: until a person steps it (`abcd implement step --run <run>`)
 or takes it over (`abcd implement resume --take <run>`), no drive takes it
 up, and no renewal in this copy, a drive's, an `abcd implement status`
 call's or a load-gate waiter's, revives a hold of it, logs on it or dates

@@ -566,7 +566,7 @@ func TestADrainsLaneLetGoAtTheStartIsTakenUpByThatDrive(t *testing.T) {
 	}
 	tm, said := boundaryTerminal(t, repo)
 	if !slices.ContainsFunc(*said, func(l string) bool {
-		return strings.Contains(l, "run "+runID) && strings.Contains(l, "the drain lists its lane, so this drive takes it up again")
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "the drain has its lane in progress, so this drive takes it up again")
 	}) {
 		t.Fatalf("the let-go line says the drive takes the drain's lane up again: %q", *said)
 	}
@@ -586,6 +586,31 @@ func TestADrainsLaneLetGoAtTheStartIsTakenUpByThatDrive(t *testing.T) {
 	if b, err := strconv.Atoi(before); err != nil || after != strconv.Itoa(b+1) {
 		t.Fatalf("the take-up reserves the run once: %s reservation commits then %s", before, after)
 	}
+}
+
+// TestATakenOverDrainLaneLetGoStaysLetGo: a run whose lane the drain lists
+// but no longer has in progress, one a person took over, is not handed out by
+// the drain again, so its let-go line names the person's acts, as for a run
+// no drain lists, and the start's take-up of what an interrupt left leaves it
+// as it stands. Watched failing: the line said the drive takes it up again.
+func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
+	repo, bare, _ := hookedOrigin(t)
+	procsAre(t, terminalProcs(time.Now()))
+	peerPushes(t, repo, bare)
+	runID := staleLane(t, repo, &LiveDriver{PID: 4242, StartUnix: time.Now().Add(-100 * time.Hour).Unix()})
+	reserveStale(t, repo, runID, time.Now().Add(-73*time.Hour))
+	opened := time.Now().Add(-73 * time.Hour).UTC()
+	if err := writeDrain(repo.Root(), DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: opened, UpdatedAt: opened,
+		Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: opened, Outcome: DrainLaneTakenOver}}}); err != nil {
+		t.Fatal(err)
+	}
+	tm, said := boundaryTerminal(t, repo)
+	if !slices.ContainsFunc(*said, func(l string) bool {
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "no drive takes it up again until a person steps it")
+	}) {
+		t.Fatalf("the let-go line names the person's acts for a lane the drain no longer has in progress: %q", *said)
+	}
+	takesNothingUp(t, tm, repo, runID, true)
 }
 
 // TestAStopMarkedRunLetGoAtTheStartIsTakenOver: a run a person's stop halted
