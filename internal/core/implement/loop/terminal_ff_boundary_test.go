@@ -613,6 +613,63 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 	takesNothingUp(t, tm, repo, runID, true)
 }
 
+// TestAStoppedDrainLaneLetGoIsPromisedOnlyWhatTakesItUp: the let-go line
+// promises a take-up only where the same drive's code takes the run up. A
+// stopped run whose lane the drain lists as halted is readmitted only once no
+// stop of the person's holds over it, so the line gives the stop's wording,
+// never that this drive takes it up; one whose lane the drain lists as taken
+// over is skipped by the start whatever its mark, so the line names the
+// person's acts, and the start's take-up leaves it as it stands. Watched
+// failing: the halted lane was told this drive takes it up again, and the
+// taken-over one that a drive's start takes it over.
+func TestAStoppedDrainLaneLetGoIsPromisedOnlyWhatTakesItUp(t *testing.T) {
+	for _, tc := range []struct {
+		outcome, want string
+	}{
+		{outcome: DrainLaneHalted, want: "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"},
+		{outcome: DrainLaneTakenOver, want: "no drive takes it up again until a person steps it"},
+	} {
+		t.Run(tc.outcome, func(t *testing.T) {
+			repo, bare, _ := hookedOrigin(t)
+			procsAre(t, terminalProcs(time.Now()))
+			peerPushes(t, repo, bare)
+			runID := staleLane(t, repo, nil)
+			days := time.Now().Add(-72 * time.Hour).UTC()
+			root, err := os.OpenRoot(repo.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, err := readControl(root, runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Stop = &RunStop{SetBy: "Pat Example", SetAt: days, NotedAt: days, HaltedAt: &days, Released: "released", FromFile: true}
+			if err := writeControl(root, runID, c); err != nil {
+				t.Fatal(err)
+			}
+			root.Close()
+			if err := writeDrain(repo.Root(), DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: days, UpdatedAt: days,
+				Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: days, Outcome: tc.outcome}}}); err != nil {
+				t.Fatal(err)
+			}
+			tm, said := boundaryTerminal(t, repo)
+			var line string
+			for _, l := range *said {
+				if strings.Contains(l, "run "+runID) && strings.Contains(l, "lets it go") {
+					line = l
+				}
+			}
+			if !strings.Contains(line, tc.want) || strings.Contains(line, "this drive takes it up again") {
+				t.Fatalf("the let-go line promises only what takes the run up, %q: %q", tc.want, line)
+			}
+			if tc.outcome == DrainLaneTakenOver {
+				tm.o.Options.stopHome = t.TempDir()
+				takesNothingUp(t, tm, repo, runID, false)
+			}
+		})
+	}
+}
+
 // TestAStopMarkedRunLetGoAtTheStartIsTakenOver: a run a person's stop halted
 // days ago, the stop since lifted, is let go for the fast-forward and then
 // taken over by the same start, as the stop's own rule says: the let-go line
@@ -656,7 +713,7 @@ func TestAStopMarkedRunLetGoAtTheStartIsTakenOver(t *testing.T) {
 		t.Fatalf("the start takes the lifted stop's run over:\n%s", strings.Join(*said, "\n"))
 	}
 	if !slices.ContainsFunc(*said, func(l string) bool {
-		return strings.Contains(l, "run "+runID) && strings.Contains(l, "it carries a stop's mark, so a drive's start takes it over")
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "it carries a stop's mark, so a drive takes it over")
 	}) {
 		t.Fatalf("the let-go line says a drive's start takes the run over: %q", *said)
 	}

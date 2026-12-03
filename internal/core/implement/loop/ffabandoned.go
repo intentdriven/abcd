@@ -44,9 +44,9 @@ type ffRun struct {
 	gone  bool
 	why   string
 	moved time.Time
-	// stop is whether a stop's mark stands on a run let go, which a drive's
-	// start takes over, for an issue's run, as soon as no stop of the
-	// person's holds over it (ffWhoseNext).
+	// stop is whether a stop's mark stands on a run let go, which a drive
+	// takes over, for an issue's run it still hands out, as soon as no stop
+	// of the person's holds over it (ffWhoseNext).
 	stop bool
 }
 

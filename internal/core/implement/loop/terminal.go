@@ -2244,24 +2244,35 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 }
 
 // ffWhoseNext is what becomes of r, a run let go for the fast-forward, after
-// the let-go, by whose the run is (dcn-2612031056281133): the let-go
-// frees the checkout and no more. A run whose lane the drain has in progress,
-// or halted (which the start readmits), and this drive has not passed over is
-// this drive's own work, taken up again as its lane comes to hand, reserved
-// again with a live driver; an issue's run carrying a stop's mark is taken
-// over by a drive's start as soon as no stop of the person's holds over it,
-// as the stop's own rule says; any other run, a lane taken over or passed
-// over and an intent's build among them, stays let go, taken up by no drive
-// and renewed by nothing, until a person steps it or takes it over.
+// the let-go, by whose the run is (dcn-2612031056281133): the let-go frees the
+// checkout and no more, and the line promises a take-up only where this
+// drive's own path takes the run up. A run this drive passed over, or whose
+// lane the drain lists as anything but in progress or halted (taken over,
+// passed over), is skipped by the start's take-up (takeEarlier) and not handed
+// out by the drain, whatever mark it carries. An issue's run carrying a stop's
+// mark, unlisted or whose lane is in progress or halted, is taken over, at the
+// start or as its lane comes to hand, as soon as no stop of the person's holds
+// over it (stopOver, readmitHalted, takeUp). A run whose lane the drain has in
+// progress and that carries no mark is this drive's own work, taken up again
+// as the lane comes to hand, reserved again with a live driver. Any other run,
+// a halted lane with no mark and an intent's build among them, stays let go,
+// taken up by no drive and renewed by nothing, until a person steps it or
+// takes it over.
 func (t *terminal) ffWhoseNext(r ffRun) string {
 	id := termsafe.Sanitize(r.run.RunID)
-	if st, _, err := readDrain(t.repoRoot); err == nil && !t.passedLane(r.run.RunID) && slices.ContainsFunc(st.Lanes, func(l DrainLane) bool {
-		return l.RunID == r.run.RunID && (l.Outcome == DrainLaneInProgress || l.Outcome == DrainLaneHalted)
-	}) {
-		return "the drain has its lane in progress, so this drive takes it up again as the lane comes to hand"
+	outcome, listed := "", false
+	if st, _, err := readDrain(t.repoRoot); err == nil {
+		if i := slices.IndexFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == r.run.RunID }); i >= 0 {
+			outcome, listed = st.Lanes[i].Outcome, true
+		}
 	}
-	if r.stop && r.run.Issue() != "" {
-		return "it carries a stop's mark, so a drive's start takes it over as soon as no stop of the person's holds over it"
+	handedOut := !listed || outcome == DrainLaneInProgress || outcome == DrainLaneHalted
+	switch {
+	case t.passedLane(r.run.RunID) || !handedOut:
+	case r.stop && r.run.Issue() != "":
+		return "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"
+	case listed && outcome == DrainLaneInProgress:
+		return "the drain has its lane in progress, so this drive takes it up again as the lane comes to hand"
 	}
 	return "no drive takes it up again until a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
 }
