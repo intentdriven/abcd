@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -139,6 +140,21 @@ func TestGuardQuestionExitsTwoNamingTheShape(t *testing.T) {
 	}
 	if len(over) != maxHookStdinBytes+1 {
 		t.Fatalf("the over-bound draft is %d bytes", len(over))
+	}
+}
+
+// TestAnAskDraftWithContentAfterItIsRefused: a structured draft followed by a
+// stray '}' or ']', and anything after it, is not abcd's structured question
+// type, and is refused naming it rather than read as the draft alone.
+func TestAnAskDraftWithContentAfterItIsRefused(t *testing.T) {
+	draft := structuredDraft("the label names the role")
+	if _, _, _, _, err := decodeQuestionDraft([]byte(draft+"\n\t "), true); err != nil {
+		t.Fatalf("precondition: the draft followed by whitespace was refused: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "}\n" + draft} {
+		if _, _, _, _, err := decodeQuestionDraft([]byte(draft+tail), true); !errors.Is(err, errQuestionAskShape) {
+			t.Errorf("the draft followed by %q: err = %v, want it refused as not the structured question type", tail, err)
+		}
 	}
 }
 
