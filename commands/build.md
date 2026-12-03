@@ -708,8 +708,10 @@ The four classes are named for what each is for, strongest first: `research`,
 - `review.reviewers`: a list of one or two classes for both roles, or an object
   naming a list per role (`{"security-reviewer": ["default"]}`); each role takes
   the highest layer that sets it (the repository's `.abcd/config.json`, then
-  `~/.abcd.noindex/config.json`), else the bundled pair, `research` and
-  `default`.
+  `~/.abcd.noindex/config.json`), else one reviewer by default, at the bundled
+  `research` class. Two reviewers per role are this key's to ask for:
+  `{"review": {"reviewers": ["research", "default"]}}` runs the research and
+  default classes side by side, the widest spread between two.
 - `review.judge`: one class, else the bundled `top`. A judge runs only once its
   agent has cleared itd-81's calibration gate, and none has yet. The bundled
   judge is stored with a status fixed when the run starts: `waiting` until an
@@ -758,15 +760,15 @@ that sets `top` sets `research` as well. A review list naming `top`,
 while no configuration file names `research`, `default` or `small`, resolves,
 with one line on stderr saying which model `top` now stands for.
 
-Every review round of every lane asks the strongest class once per review role,
-at `high` effort, so the bundled pair costs more than a pair of smaller
-classes. On a subscription the classes share one usage window, and an
+With nothing configured, every review round of every lane asks the strongest
+class once per review role, at `high` effort, and a configured pair asks it
+beside the second class. On a subscription the classes share one usage window, and an
 unattended run reaches its limit sooner and waits there. The one line that sets
 a cheaper review, in `~/.abcd.noindex/config.json` or the repository's
 `.abcd/config.json`:
 
 ```json
-{"review": {"reviewers": ["default", "small"]}}
+{"review": {"reviewers": ["default"]}}
 ```
 
 A class map for a second provider points each class at that provider's models
@@ -823,7 +825,7 @@ compared).
 Last, once every other check passes, the budget check asks each runner a role
 of the run is routed to (below) for its remaining quota, in agent runs, and
 compares the run's estimate on it: per step to build, one implementer and one
-round of the two reviewers, and the fidelity audit once for an intent. An
+round of each review role's reviewers, and the fidelity audit once for an intent. An
 estimate over a runner's quota is refused with exit 2 at the check `budget`,
 naming both numbers, and nothing is written. A runner that reports no quota,
 the host included, is named and the check is skipped out loud; neither shipped

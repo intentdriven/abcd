@@ -631,7 +631,7 @@ unachievable with the last round's findings, the run starts nothing further for 
 or nitpick, and the lane lands with each filed as an open issue in its records commit.
 
 A new run reads its review set once, too: review.reviewers (one or two model classes per
-code-review role, for both roles or per role; bundled: research and default), review.judge
+code-review role, for both roles or per role; bundled: research alone), review.judge
 (a class; bundled: top, which waits until a judge agent clears itd-81's calibration gate,
 fixed at the run's start, and a judge a file names is refused until then) and, from
 ~/.abcd.noindex/config.json alone, review.max_reviewers (1 or 2, bundled 2) and the class map

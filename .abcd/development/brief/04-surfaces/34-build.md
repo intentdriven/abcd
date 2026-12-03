@@ -1092,7 +1092,9 @@ layered reader, how many reviewers each code-review role runs, at which model
 class and at which effort, and keeps what it read whatever the files say later.
 The four classes are `research`, `top`, `default` and `small`, strongest first.
 `review.reviewers` is one or two classes for both roles or a list per role,
-each role taking the highest layer that sets it, else the bundled `research`
+each role taking the highest layer that sets it, else one reviewer by default,
+at the bundled `research` class (iss-2612021707229946); a second reviewer is
+the list's to ask for, as abcd's own `.abcd/config.json` does with `research`
 and `default`; `review.max_reviewers` is the machine's ceiling, 1 or 2 and 2
 when unset, which clamps a longer list, with one line on stderr naming both
 files where the list is a repository's;

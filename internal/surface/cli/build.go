@@ -181,7 +181,7 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"`abcd implement step` refuses naming the hand-back. Otherwise every finding left is minor\n" +
 			"or nitpick, and the lane lands with each filed as an open issue in its records commit.\n\n" +
 			"A new run reads its review set once, too: review.reviewers (one or two model classes per\n" +
-			"code-review role, for both roles or per role; bundled: research and default), review.judge\n" +
+			"code-review role, for both roles or per role; bundled: research alone), review.judge\n" +
 			"(a class; bundled: top, which waits until a judge agent clears itd-81's calibration gate,\n" +
 			"fixed at the run's start, and a judge a file names is refused until then) and, from\n" +
 			abcdhome.Display("config.json") + " alone, review.max_reviewers (1 or 2, bundled 2) and the class map\n" +
