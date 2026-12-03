@@ -70,12 +70,15 @@ const severitySecurity = "security"
 
 // securityWordsRe is the wording that makes a ruthless reviewer's finding read
 // as bearing on security, wherever in its bullet or the lines nested under it
-// (the facilitator's rule of 2 December 2026, dcn-2612021257543635).
-// Each is a whole word: a stem (vulnerab, sanitiz, exploit) takes any ending,
-// a noun its plural, and auth, escape and the rest no more, so author and an
-// escaped string are not read as bearing on security.
-var securityWordsRe = regexp.MustCompile(`(?i)\b(?:security|vulnerab\w*|injections?|traversals?|secrets?|credentials?|tokens?|privileges?|bypass(?:es)?|cwe|` +
-	`attackers?|exploit\w*|leaks?|symlinks?|untrusted|sanitiz\w*|escape|overflows?|passwords?|auth)\b`)
+// (the rule the run's coordinator set for the facilitator in auto mode,
+// dcn-2612021257543635). Each is a word stem with a leading word boundary that
+// takes any ending (bypassed, leaking, symlinked), and privileg, sanitiz, escap
+// and auth an un- prefix too; auth takes only its own forms (authn, authz,
+// authentication, authorisation), so author is not read as bearing on security.
+// An escaped string reads as one, the false hold the rule accepts.
+var securityWordsRe = regexp.MustCompile(`(?i)\b(?:security\w*|vulnerab\w*|inject\w*|traversal\w*|secret\w*|credential\w*|token\w*|` +
+	`(?:un)?privileg\w*|bypass\w*|cwe\w*|attacker\w*|exploit\w*|leak\w*|symlink\w*|untrusted|(?:un)?sanitiz\w*|(?:un)?escap\w*|` +
+	`overflow\w*|password\w*|(?:un)?auth(?:n|z|enticat\w*|ori[sz]\w*)?)\b`)
 
 // capLabelRe is a label a return writes between its findings, as a line or a
 // sub-heading, which names no finding of its own.
@@ -386,7 +389,7 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 	eachCapFindingsLine(relativeTo(text, worktree), func(ln string, kind int) {
 		switch kind {
 		case capLineAfter:
-			if outsideFindingRe.MatchString(ln) {
+			if outsideFindingRe.MatchString(ln) || locatedAndTagged(ln) {
 				hold("a finding bullet after a heading that ended the Findings section")
 			}
 			return
@@ -488,6 +491,18 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 		unread = "a code fence or comment left open, which hides every line after it"
 	}
 	return out, unread
+}
+
+// locatedAndTagged reports whether a list item leads with a `file:line`, in
+// whatever marks, followed by a severity tag: a finding's shape, never a
+// verdict's line.
+func locatedAndTagged(ln string) bool {
+	_, rest, ok := leadBullet(ln)
+	if !ok {
+		return false
+	}
+	sev, _ := severityOf(rest)
+	return sev != ""
 }
 
 // hiddenFinding reports whether a line a fence or comment masks would read as a

@@ -273,22 +273,24 @@ func handedBackAtTheCap(t *testing.T, findings string) (*gittest.Repo, string) {
 // would, rather than being passed over.
 func TestAtTheCapAFindingBulletTheCapCannotReadHoldsTheLane(t *testing.T) {
 	for name, extra := range map[string]string{
-		"no location":         "- [critical] nothing calls the new check.\n",
-		"tag first":           "- [major] **one.txt:3** — the file is truncated.\n",
-		"directory":           "- **internal/x/** [critical] — the verb is never wired.\n",
-		"no line":             "- **one.txt** [critical] — the file is truncated.\n",
-		"indented":            "\n  - **one.txt:3** [critical] — the file is truncated.\n",
-		"indented tag":        "  - [critical] the file is truncated.\n",
-		"indented heading":    "- **one.txt:2** [minor] — the comment is stale:\n  # the old comment\n- **one.txt:3** [critical] — the write is lost on error.\n",
-		"column-0 heading":    "- **one.txt:2** [minor] — the comment is stale:\n# the old comment\n- **one.txt:3** [critical] — the write is lost on error.\n",
-		"hidden plain bullet": "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- nothing calls the new check.\n```go\nz\n```\n",
-		"indented tag line":   "- **one.txt:2** [minor] — a word.\n  [critical] the file is lost too.\n",
-		"paragraph":           "\nThe file is also truncated.\n",
-		"sub-heading":         "#### One more\n",
-		"continued tag":       "- **one.txt:2** [minor] — a word\n[critical] the file is lost.\n",
-		"refenced nested":     "- **one.txt:2** [nitpick] — x.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is lost.\n  ```go\n  z\n  ```\n",
-		"refenced top":        "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- **one.txt:3** [critical] — the file is lost.\n```go\nz\n```\n",
-		"open fence":          "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
+		"no location":                       "- [critical] nothing calls the new check.\n",
+		"tag first":                         "- [major] **one.txt:3** — the file is truncated.\n",
+		"directory":                         "- **internal/x/** [critical] — the verb is never wired.\n",
+		"no line":                           "- **one.txt** [critical] — the file is truncated.\n",
+		"indented":                          "\n  - **one.txt:3** [critical] — the file is truncated.\n",
+		"indented tag":                      "  - [critical] the file is truncated.\n",
+		"indented heading":                  "- **one.txt:2** [minor] — the comment is stale:\n  # the old comment\n- **one.txt:3** [critical] — the write is lost on error.\n",
+		"plain location after a heading":    "- **one.txt:2** [minor] — x.\n# the old comment\n- one.txt:3 [critical] — the write is lost on error.\n",
+		"backtick location after a heading": "- **one.txt:2** [minor] — x.\n# the old comment\n- `one.txt:3` [critical] — the write is lost on error.\n",
+		"column-0 heading":                  "- **one.txt:2** [minor] — the comment is stale:\n# the old comment\n- **one.txt:3** [critical] — the write is lost on error.\n",
+		"hidden plain bullet":               "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- nothing calls the new check.\n```go\nz\n```\n",
+		"indented tag line":                 "- **one.txt:2** [minor] — a word.\n  [critical] the file is lost too.\n",
+		"paragraph":                         "\nThe file is also truncated.\n",
+		"sub-heading":                       "#### One more\n",
+		"continued tag":                     "- **one.txt:2** [minor] — a word\n[critical] the file is lost.\n",
+		"refenced nested":                   "- **one.txt:2** [nitpick] — x.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is lost.\n  ```go\n  z\n  ```\n",
+		"refenced top":                      "- **one.txt:2** [nitpick] — x.\n```\nquoted\n- **one.txt:3** [critical] — the file is lost.\n```go\nz\n```\n",
+		"open fence":                        "- **one.txt:2** [nitpick] — a word.\n  ```\n  quoted\n- **one.txt:3** [critical] — the file is truncated.\n",
 	} {
 		t.Run(name, func(t *testing.T) { handedBackAtTheCap(t, minorFinding+extra) })
 	}
@@ -318,7 +320,9 @@ func TestAtTheCapARuthlessFindingOnSecurityHoldsTheLane(t *testing.T) {
 		"wrapped line": "- **one.txt:1** [minor] — the name is joined unchecked,\nso a crafted one is a traversal out of the root.\n",
 	}
 	for _, word := range []string{"security", "vulnerab", "injection", "traversal", "secret", "credential", "token", "privilege", "bypass", "CWE",
-		"attacker", "exploit", "leak", "symlink", "untrusted", "sanitiz", "escape", "overflow", "password", "auth"} {
+		"attacker", "exploit", "leak", "symlink", "untrusted", "sanitiz", "escape", "overflow", "password", "auth",
+		"authentication", "authorization", "unauthenticated", "unauthorized", "bypassed", "leaked", "leaking", "privileged", "unprivileged",
+		"injected", "symlinked", "escapes", "unescaped", "unsanitized"} {
 		cases["word "+word] = fmt.Sprintf("- **one.txt:1** [minor] — the line reads %s here.\n", strings.ToUpper(word[:1])+word[1:])
 	}
 	for name, findings := range cases {
@@ -582,12 +586,11 @@ func landsAtTheCap(t *testing.T, findings string) {
 	}
 }
 
-// TestTheSecurityWordsAreWholeWords: a word that only contains one of the
-// security words (author, an escaped string) leaves a minor finding minor.
+// TestTheSecurityWordsAreWholeWords: a word that only begins like one of the
+// security words (author) leaves a minor finding minor.
 func TestTheSecurityWordsAreWholeWords(t *testing.T) {
 	for name, findings := range map[string]string{
-		"author":         "- **one.txt:1** [minor] — the author line is blank.\n  - *Remedy:* fill it.\n",
-		"escaped string": "- **one.txt:1** [minor] — the escaped string loses a quote.\n  - *Remedy:* keep it.\n",
+		"author": "- **one.txt:1** [minor] — the author line is blank.\n  - *Remedy:* fill it.\n",
 	} {
 		t.Run(name, func(t *testing.T) { landsAtTheCap(t, findings) })
 	}
