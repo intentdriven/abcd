@@ -80,6 +80,10 @@ type shipResult struct {
 	// Preflight is the repo-relative directory of the cut's pre-flight report,
 	// written whenever the ship runs the gate suite (it renders a payload).
 	Preflight string `json:"preflight_report,omitempty"`
+	// MacOSSuiteWarning is the macos-suite row's warning, when the macOS suite's
+	// verdict is not known: said at the cut, not only in the pre-flight report,
+	// since it means nobody knows whether the suite passes on what ships.
+	MacOSSuiteWarning string `json:"macos_suite_warning,omitempty"`
 	// AllowedDirty is every uncommitted path --allow-dirty carried into the cut.
 	AllowedDirty []string `json:"allowed_dirty,omitempty"`
 	// Parity is the payload's file-level diff against the anchor release's, and
@@ -635,7 +639,11 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir string
 		if err != nil {
 			return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
 		}
-		opts := launch.PrecheckOptions{DocAudit: docAuditPreflight(cwd), Parity: parity, DeepSmoke: subprocessPageRunner}
+		// The cut reads the macOS suite's latest verdict here too, from what
+		// `abcd status` kept: a failing macOS test refuses before anything is
+		// written, and a doubt is kept in the pre-flight report.
+		opts := launch.PrecheckOptions{DocAudit: docAuditPreflight(cwd), Parity: parity, DeepSmoke: subprocessPageRunner,
+			MacOSSuite: launchMacOSSuite(cwd)}
 		if allowDirty {
 			opts.Dirty = launch.DirtyAllow
 		}
@@ -658,6 +666,11 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir string
 				preflightNote = "; the pre-flight report was not written: " + failure
 			}
 			res.Preflight = preflightDir
+		}
+		for _, w := range pre.Warnings {
+			if strings.HasPrefix(w, "macos-suite: ") {
+				res.MacOSSuiteWarning = w
+			}
 		}
 		if perr != nil {
 			return &exitError{Code: 2, Msg: "abcd launch ship: " + launchPayloadRefusal(perr) + preflightNote}
@@ -819,6 +832,7 @@ func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryru
 		if res.ArchiveUnpinned != "" {
 			fmt.Fprintf(w, "  archive:    would not be pinned — %s\n", res.ArchiveUnpinned)
 		}
+		renderMacOSSuiteWarning(w, res.MacOSSuiteWarning)
 		renderDeepSmoke(w, res.DeepSmoke)
 		renderParity(w, res.Parity)
 		renderReceiptLine(w, route, raw)
@@ -934,6 +948,13 @@ func renderPageSet(w io.Writer, cut release.Cut) {
 // The cut is rendered FIRST and unchanged, so the two halves of one verb read
 // identically — an operator comparing a dry preview with the ship that followed
 // is comparing the same lines, not two dialects of the same report.
+// renderMacOSSuiteWarning prints the cut's macos-suite warning, if any.
+func renderMacOSSuiteWarning(w io.Writer, warning string) {
+	if warning != "" {
+		fmt.Fprintf(w, "  warning:    %s\n", termsafe.Sanitize(warning))
+	}
+}
+
 func renderIngest(w io.Writer, res shipResult) {
 	renderCut(w, "abcd launch ship", res.Cut)
 	if res.PayloadRefusal != nil {
@@ -976,6 +997,7 @@ func renderIngest(w io.Writer, res shipResult) {
 	if res.Preflight != "" {
 		fmt.Fprintf(w, "  preflight:  %s\n", termsafe.Sanitize(res.Preflight))
 	}
+	renderMacOSSuiteWarning(w, res.MacOSSuiteWarning)
 	if len(res.AllowedDirty) > 0 {
 		fmt.Fprintf(w, "  allowed:    %d uncommitted path(s) carried by --allow-dirty: %s\n",
 			len(res.AllowedDirty), termsafe.Sanitize(strings.Join(res.AllowedDirty, ", ")))

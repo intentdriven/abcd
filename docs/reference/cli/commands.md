@@ -7870,9 +7870,17 @@ A repository that names a workflow a schedule runs on its default branch
 (status.scheduled_workflow in the .abcd/config.json at that branch's tip, the
 file's name, such as nightly.yml) has that workflow's latest scheduled verdict
 read too: after a fetch that succeeded it asks the forge (gh api) within five
-seconds for the latest completed scheduled runs and keeps what they say in the
+seconds for the latest runs a schedule or a person (workflow_dispatch) started,
+newest created first, with no status filter, so a run still going (one whose
+failed jobs are re-run among them) is seen; then, within five more, for the
+jobs of the newest run that completed and of older ones under two days old
+while none reached a macOS verdict, at most four; and keeps what they say in the
 machine's store for the repository, which every checkout of it reads; the
-prompt hook does the same in the background when that answer is an hour old. A
+prompt hook does the same in the background when that answer is an hour old.
+Of the jobs only the counts of those on a macOS runner are kept, in a file of
+their own beside the answer, which `abcd launch` reads as the macOS suite's
+verdict (its macos-suite row); jobs that could not be read are said in one
+line, and the counts kept for the same run stand. A
 run that concluded failure, timed_out or startup_failure is named in one line
 with its URL and age, here and once to each session at a prompt, until a run
 that succeeds replaces it. A latest run that concluded cancelled, skipped or
