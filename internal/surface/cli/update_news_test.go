@@ -75,14 +75,18 @@ func pathsUnder(t *testing.T, root string) string {
 }
 
 var (
-	aliceNewsLine  = regexp.MustCompile(`\Aabcd v0\.15\.0: \d+ changes(, \d+ needs? you to act \([a-z0-9, -]+\))?\. Ask for details: abcd update news --full\z`)
+	aliceNewsLine  = regexp.MustCompile(`\Aabcd v0\.15\.0: \d+ changes, none needs you here\. Ask for details: abcd update news --full\z`)
+	aliceFineLine  = regexp.MustCompile(`\A  - already fine here: [^:]+: .+ \((?:itd|iss)-[0-9]+(?:, (?:itd|iss)-[0-9]+)*\)\z`)
 	aliceOfferLine = regexp.MustCompile(`\Aabcd was updated from v0\.14\.2 to v0\.15\.0 since this repository was set up; \d+ setup questions? waits? here\. Run setup now\? \(yes / not now\)\z`)
 )
 
 // TestUpdateNewsRelaysTheMomentAndWritesNothing: bare, the verb prints
 // the moment the agent relays, the news line for v0.15.0 from the binary's
-// digest and then the offer; --json carries the same lines; and neither
-// writes anything in the repository or the home.
+// digest, a line for each of its three changes that can need the person,
+// each checked here and fine in a repository they do not touch
+// (iss-2612021704499060), and then the offer; --json carries the same lines
+// and the checked items; and neither writes anything in the repository or the
+// home.
 func TestUpdateNewsRelaysTheMomentAndWritesNothing(t *testing.T) {
 	repo, home, _ := afterUpdateRepo(t)
 	before := pathsUnder(t, home) + pathsUnder(t, repo)
@@ -92,8 +96,13 @@ func TestUpdateNewsRelaysTheMomentAndWritesNothing(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	if len(lines) != 2 || !aliceNewsLine.MatchString(lines[0]) || !aliceOfferLine.MatchString(lines[1]) {
-		t.Fatalf("the moment is the news line, then the offer:\n%s", stdout)
+	if len(lines) != 5 || !aliceNewsLine.MatchString(lines[0]) || !aliceOfferLine.MatchString(lines[4]) {
+		t.Fatalf("the moment is the news line, its three checked changes, then the offer:\n%s", stdout)
+	}
+	for _, l := range lines[1:4] {
+		if !aliceFineLine.MatchString(l) {
+			t.Fatalf("a change that does not apply here is not reported as fine: %q", l)
+		}
 	}
 
 	jsonOut, _, code := runUpdateNews("--json")
@@ -102,6 +111,10 @@ func TestUpdateNewsRelaysTheMomentAndWritesNothing(t *testing.T) {
 	}
 	var m struct {
 		Lines []string `json:"lines"`
+		Act   []struct {
+			State  string `json:"state"`
+			Action string `json:"action"`
+		} `json:"act"`
 		Offer *struct {
 			From string `json:"from"`
 			To   string `json:"to"`
@@ -109,6 +122,9 @@ func TestUpdateNewsRelaysTheMomentAndWritesNothing(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(jsonOut), &m); err != nil {
 		t.Fatalf("--json: %v\n%s", err, jsonOut)
+	}
+	if len(m.Act) != 3 || m.Act[0].State != "fine-here" || m.Act[0].Action == "" {
+		t.Fatalf("--json does not carry the checked changes: %s", jsonOut)
 	}
 	if strings.Join(m.Lines, "\n") != strings.Join(lines, "\n") || m.Offer == nil || m.Offer.From != "v0.14.2" || m.Offer.To != "v0.15.0" {
 		t.Fatalf("--json does not carry the moment: %s", jsonOut)
