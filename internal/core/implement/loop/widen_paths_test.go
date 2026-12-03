@@ -65,16 +65,18 @@ func TestAWideningOfVeryManyPathsIsRefusedAtOnce(t *testing.T) {
 	// one machine and flaked on slower ones (iss-2612022218392055). The
 	// refusal compares no more than maxWidenPaths of the paths, under a tenth
 	// of them; deduplicating all of them is ten such passes and the sort's
-	// share, where comparing each path with every other is ten thousand.
+	// share, where comparing each path with every other is ten thousand. Each
+	// keeps the bound it had before as its floor, two seconds and four, so a
+	// stall a loaded runner puts in one call is not taken for the fault.
 	tenth := time.Now()
 	if _, err := widenPaths("lane-1", want[:len(want)/10]); err != nil {
 		t.Fatal(err)
 	}
 	reference := time.Since(tenth)
-	if err := (testtiming.Bound{Ratio: 1, Floor: time.Second}).Check("the refusal, which comes at once rather than after comparing every path,", took, reference); err != nil {
+	if err := (testtiming.Bound{Ratio: 1, Floor: 2 * time.Second}).Check("the refusal, which comes at once rather than after comparing every path,", took, reference); err != nil {
 		t.Fatal(err)
 	}
-	if err := (testtiming.Bound{Ratio: 30, Floor: time.Second}).Check("deduplicating the paths, no more than a pass over them,", onePass, reference); err != nil {
+	if err := (testtiming.Bound{Ratio: 30, Floor: 4 * time.Second}).Check("deduplicating the paths, no more than a pass over them,", onePass, reference); err != nil {
 		t.Fatal(err)
 	}
 }

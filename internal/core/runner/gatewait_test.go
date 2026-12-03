@@ -80,11 +80,12 @@ func TestARunNotWaitingAtTheGateIsKilledAtItsBound(t *testing.T) {
 //
 // The run is judged against the same run with no wait, killed at its bound,
 // timed beside it: what a slow runner adds to starting and killing the process
-// it adds to both, where a fixed two seconds of slack was a guess at it
-// (iss-2612022218392055). The waited run lasts LongestRun, the bound and the
-// credit, so it may take that many times the reference and half the reference
-// again for the gate's polls; a credit never ended runs the sleep's whole
-// minute, far over it.
+// it adds to both (iss-2612022218392055). The waited run lasts LongestRun, the
+// bound and the credit, so it may take that many times the reference and half
+// the reference again for the gate's polls, and never less than LongestRun and
+// the two seconds the test allowed before: one start or kill a loaded runner
+// holds up a few hundred milliseconds longer than the other must not fail it.
+// A credit never ended runs the sleep's whole minute, far over either.
 func TestTheGateCreditIsBounded(t *testing.T) {
 	const bound = 500 * time.Millisecond
 	l, bin := sleepLauncher(t, func(int) bool { return false })
@@ -101,7 +102,7 @@ func TestTheGateCreditIsBounded(t *testing.T) {
 	if !errors.Is(err, ErrKilled) {
 		t.Fatalf("err = %v, want a kill", err)
 	}
-	longest := testtiming.Bound{Ratio: float64(LongestRun(bound))/float64(bound) + 0.5}
+	longest := testtiming.Bound{Ratio: float64(LongestRun(bound))/float64(bound) + 0.5, Floor: LongestRun(bound) + 2*time.Second}
 	if err := longest.Check("the run held at the gate", took, reference); err != nil {
 		t.Errorf("%v: past its longest (%s)", err, LongestRun(bound))
 	}

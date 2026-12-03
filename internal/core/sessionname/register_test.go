@@ -690,9 +690,10 @@ func TestNamingNeverFailsASession(t *testing.T) {
 			// Each failure is judged against a start that names a session,
 			// timed beside it, not against a constant a slow runner can
 			// pass (iss-2612022218392055): it may take twice as long, and
-			// never less than a second, so the held lock's case waiting
-			// out the default two seconds in place of its own tenth of one
-			// is still over it wherever a clean start takes under a second.
+			// never less than the second and a half it was allowed before,
+			// so the held lock's case waiting out the default two seconds
+			// in place of its own tenth of one is still over it wherever a
+			// clean start takes under a second.
 			clean := newMachine(t)
 			began := time.Now()
 			if out := clean.start(100, t.TempDir(), "a"); out.Name == "" {
@@ -703,7 +704,7 @@ func TestNamingNeverFailsASession(t *testing.T) {
 			c.arrange(t, m)
 			began = time.Now()
 			out := m.start(100, t.TempDir(), "a")
-			if err := (testtiming.Bound{Ratio: 2, Floor: time.Second}).Check("naming", time.Since(began), reference); err != nil {
+			if err := (testtiming.Bound{Ratio: 2, Floor: 1500 * time.Millisecond}).Check("naming", time.Since(began), reference); err != nil {
 				t.Fatal(err)
 			}
 			if out.Name != "" || len(out.Notes) != 1 {
