@@ -99,8 +99,8 @@ func Decode(data []byte, v any) error {
 //
 // A malformed document answers nil and is left for the unmarshal to report with
 // its position. A document json.Valid accepts is walked to its end, its numbers
-// read as json.Number, the form the callers decode them in, so the walk reads
-// every token the callers read; a walk that cannot read on answers ErrUnwalked,
+// read as json.Number, a token that cannot fail to convert however large the
+// number, so the walk reads every token; a walk that cannot read on answers ErrUnwalked,
 // never nil, so no valid document is left part-judged. The stdlib decoder enforces a max
 // nesting depth, so no separate depth guard is needed.
 func NoDuplicateKeys(data []byte) error {
