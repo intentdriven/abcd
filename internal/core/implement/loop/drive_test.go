@@ -77,7 +77,7 @@ func TestMain(m *testing.M) {
 	runstop.WellKnownFolder = func() string { return "" }
 	// The package is too long for one test process under the preflight's
 	// package budget (iss-2610251004378066).
-	if code, ok := testshard.Shard(); ok {
+	if code, ok := testshard.ShardBy(loopShardWeights); ok {
 		os.Exit(code)
 	}
 	// Nor does a test reach the machine's own GitHub login, which CI lacks.
