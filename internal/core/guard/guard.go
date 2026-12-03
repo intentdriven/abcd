@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"sort"
 	"strings"
@@ -325,7 +326,7 @@ func parse(data []byte) (Registry, error) {
 	if err := dec.Decode(&r); err != nil {
 		return Registry{}, fmt.Errorf("%w: %v", ErrMalformedConfig, err)
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return Registry{}, fmt.Errorf("%w: trailing content after the JSON object", ErrMalformedConfig)
 	}
 	for id, e := range r.Entries {
