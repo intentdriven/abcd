@@ -566,6 +566,10 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				// The targeted intents live in the intent store, which also
 				// sits above launch: read here, handed in as data.
 				Targets: launchTargets(cwd, cmd.ErrOrStderr()),
+				// The macOS suite's latest verdict, from what `abcd status`
+				// kept of the forge's answer: the reader is the reservation
+				// package's, which sits above launch. It asks the forge nothing.
+				MacOSSuite: launchMacOSSuite(cwd),
 			})
 			if err != nil {
 				return errors.New("abcd launch --dry-run: " + launchPayloadRefusal(err))
@@ -587,6 +591,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				for _, g := range rep.Gates {
 					if g.Name == "citation-baseline" && g.Status == "ran" {
 						fmt.Fprintf(w, "  citations:      %s\n", termsafe.Sanitize(g.Detail))
+					}
+					// A passing macOS suite names its run, commit and ages here;
+					// a failure or a doubt is among the refusals or warnings below.
+					if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
+						fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.Sanitize(g.Detail))
 					}
 				}
 				// Every row that did not run — host-run, not_armed,
@@ -4729,6 +4738,10 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 						// Report-only too: the check the file failed and its
 						// repair (iss-2610091920437492).
 						fmt.Fprintf(w, "  filters:     %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+					case ahoy.MainCheckoutBehindGapID:
+						// Report-only: how far behind the main checkout is,
+						// and the way on (iss-2612022220481334).
+						fmt.Fprintf(w, "  checkout:    %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
 					}
 				}
 				if res.FolderKind != ahoy.UnmanagedFolder {
@@ -5112,7 +5125,7 @@ func unresolvableGapStep(g ahoy.Gap) string {
 func ahoyGapStepPrintedBelow(g ahoy.Gap) bool {
 	switch g.ID {
 	case ahoy.StatusLineUntrustedGapID, ahoy.StoreWorktreeUnlinkedGapID,
-		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID:
+		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID, ahoy.MainCheckoutBehindGapID:
 		return true
 	}
 	return strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".")

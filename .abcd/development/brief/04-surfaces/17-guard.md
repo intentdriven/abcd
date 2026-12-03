@@ -921,6 +921,29 @@ does. A `git-<sub>` program in command position, at any path, is also read as
 for: `remote.<name>.push`, `remote.<name>.mirror`, and on a gc `gc.pruneExpire`
 and the reflog expiries.
 
+A workflow run is not cancelled (iss-2612022221042267). A cancelled job reruns
+from its start, so a release cut loses a cancelled long job's whole round, and
+an agent judged a release's loop shard stuck at 94 minutes on a stale estimate
+when the same shard had taken 88, 115, 124 and 124 minutes in the nightly runs
+of 26 to 29 Nov. The guard reads no network and no line says whose run an id is
+or how long its jobs have run, so four bundled blockers refuse every cancel
+made through `gh` (one sent by another HTTP client or through a `gh` alias is
+not read):
+`gh run cancel` (`gh-run-cancel`); a `gh api` call whose endpoint is
+`actions/runs/<id>/cancel` or `…/force-cancel`, whatever its method, or a path
+partly unfixed whose last segment is one of those and whose fixed segments
+before its first variable and after its last can still begin and end that
+route, a route word between two variables ruling nothing out
+(`gh-api-run-cancel`, the `forge-run-cancel-path` shape); and a call to a path
+whose last segment the line does not fix (`forge-run-cancel-open-path`) that is
+a `POST`, by a `POST` or unfixed method (`gh-api-run-cancel-unread`) or, with no
+method written, by a field other than a GraphQL `query` or a body from the file
+gh's input option names, which gh sends as one (`gh-api-run-cancel-unread-field`). The successor says how to measure the job
+(elapsed, the same job's median and maximum over recent successful runs, its
+`timeout-minutes`) and leaves the cancel to the person; the refusal names no
+measured numbers, as abcd keeps none, and is not allowable once
+(dcn-2612022305576019, which also says how to reverse it).
+
 The hazard entries are bundled in the binary and merged with a repo's
 `.abcd/guard.json`. That file is dedicated rather than a rules-loader domain, so
 a rules kill switch can never silently disable a safety guard, and it must

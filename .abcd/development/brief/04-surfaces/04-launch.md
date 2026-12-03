@@ -180,11 +180,16 @@ gate, and an uncommitted change refuses the render.
 
 **The emit step ends with the receipts protocol.** After the cut's report, the
 render closes with a numbered checklist, composed in the core and carried in
-the machine-readable report too: commit the roll, run each semantic gate the
-release workflow requires against that commit, key every receipt to it, commit
-the receipts on top of the roll, disposition every finding as fixed, invalid or
-deferred and commit one open issue record per deferred finding after the
-receipts, then prove the gate locally. The gate names come from the committed `release.yml`, the list the
+the machine-readable report too: run each semantic gate the release workflow
+requires before the roll, the changelog review reading the composed payload
+itself, whose prose the roll writes word for word, with the practice run
+checking it against the cut, and commit the fixes first, a prose fix in the
+payload, so the roll happens once and leaves no revert (iss-2611060603323399);
+key each receipt to the commit its reviewer read; roll; carry the receipts to
+the roll and review again only what the carry names; commit the receipts on top
+of the roll; disposition every finding as fixed, invalid or deferred, with one
+open issue record per deferred finding committed before the roll or after the
+receipts; then prove the gate locally. The gate names come from the committed `release.yml`, the list the
 release job enforces, so the checklist cannot ask for a gate the release does not
 require. A workflow that arms no semantic gate gets a checklist that says no
 receipt is required.
@@ -205,6 +210,34 @@ of the release names (itd-2610141956319695). It refuses on an uncommitted
 receipt or issue-ledger change, because the release job reads the committed
 tree. It exits 0 when the gate would
 admit (or nothing is armed), 1 when it would refuse, and 2 on a structural fault.
+
+**A receipt is carried, not reviewed again, over reads that did not change.**
+The receipts sub-verb's carry, given the commit the receipts name, moves each
+required gate's receipt from the commit its reviewer read to HEAD when no path that gate reads differs between
+the two commits as git stores them, rewriting its subject to HEAD and naming the
+commit read in `carriedFrom`; a gate whose reads changed keeps its receipt where
+it was, and the report names each changed path for its reviewer to read
+(iss-2612022218233502, dcn-2612022235231317). No gate reads the working tier;
+the docs-currency reviewer reads none of the design record but the archived
+release pages and the release-gate manifest; the brief cross-check reads
+neither `docs/` nor the cut's own outputs; any other gate reads every path but
+the working tier. What each gate reads is decided by HEAD's tree (the release
+workflow, the record-lint config and the declared release digest), never by an
+uncommitted edit, and a submodule bumped between the two commits counts as a
+change whatever its ignore setting says. A receipt already naming HEAD is never
+replaced, by one exclusive create. It exits 0 when every receipt was carried, 1
+when any was left, and 2 when the sha is not a commit this clone holds that is
+an ancestor of HEAD. The release job is unchanged: a carried receipt names the
+content commit like any other, so the v0.18.0 cut's four rolls, each running
+both reviews again, become one roll and a review of what changed. The local
+check holds the receipts to HEAD as the carry does: a gate whose reads changed
+between the commit its receipt names and HEAD is refused, naming the paths and
+the carry, since the release job judges a receipt by the commit it names and
+its released commit can be a merge-queue batch tip (dcn-2612030049218475). That
+local check is the only one: nothing after the merge refuses a fix never
+carried, so it is kept from the merge only when the cutter runs the check and
+merges on its pass. The check judges the repository at the checkout's root,
+wherever in the checkout it runs.
 
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The
@@ -404,6 +437,48 @@ The **hard-fail** gates refuse the release:
   committed pin reports it `not_armed` too: it reproduces that pin and cuts
   nothing, and the commit it renders is the one pushed, which a merge armed
   since cannot change.
+- **The macOS suite** (iss-2612021227080192), row `macos-suite`: the macOS jobs
+  of the latest completed run (by when it was created) of the repository's
+  `status.scheduled_workflow` on the default branch that a schedule started or a
+  person dispatched, as `39-status.md` ("The latest scheduled verdict") keeps
+  them. The suite runs
+  nightly and in the release workflow, and before this row a cut learned of a
+  red only after its release pull request had merged: on v0.17.0 the nightly was
+  red for three days before the cut, and the failed release run then sat unseen
+  for 14.8 hours. The row reads only what `abcd status` and the prompt hook's
+  refresh kept, and asks the forge nothing itself
+  ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)). A
+  macOS job that failed or timed out on its runner refuses the cut, whatever its
+  siblings did, and so does one cancelled on its runner with no shard lost
+  beside it, since a shard past its `timeout-minutes`, or one stopped by hand,
+  arrives cancelled; that line names dispatching the workflow again or re-running
+  the job. Such a red under two days old stands until a run that passed on
+  `HEAD`'s line comes after it, through later runs with no macOS verdict, through
+  later greens off `HEAD`'s line, and through a later ask that failed; once any
+  green after it passed on `HEAD`'s line, a later green off it does not bring the
+  red back. A green passes only on a commit that is `HEAD` or an ancestor of it,
+  read from an ask of the forge under six hours old, with no newer run still going,
+  and the row names the run, the commit and the run's age. Everything else is a
+  warning that refuses nothing, even under `strict_warnings`, since it says the
+  verdict is not known rather than that the code is wrong: red only from jobs no
+  runner ever took (GitHub could not give one, or the run was cancelled first,
+  and the siblings fail-fast cancelled), jobs that ended with no verdict (skipped
+  or neutral), a run that did not succeed with no job on a macOS runner, a green on
+  another line of history or naming no commit, a pass asked for over six hours
+  before, a run newer than the latest completed one still queued or in progress
+  when the forge was asked (as a run whose failed jobs are re-run is: the line
+  names it and says the verdict waits for it), no such run in the last 48 hours,
+  jobs the forge did not list, and a kept reading that
+  is missing, more than two days old, does not read back, or stands after a
+  refresh that failed. Every line says how long ago the forge was asked and names
+  `abcd status`, which asks again, and the cut prints the warning as well as
+  keeping it in its pre-flight report. The row is `not_armed` where the
+  repository names no scheduled workflow or the latest run succeeded with no job
+  on a macOS runner. The reading is the reservation package's, which
+  this package cannot import, so the front door reads it and hands it in; the
+  render after the cut's writes does not, and reports the row `not_measured`,
+  so a verdict that changed mid-cut never refuses after the release record is
+  written.
 - **The installability smoke** at its light tier, and at its deep tier on the
   cut and on a preview that asks for it (below).
 - **The payload parity diff**, which refuses only when its baseline cannot be
@@ -918,6 +993,39 @@ account for is armed, so the cut's runbook (`commands/launch.md`) has the
 cutting session run the preview again just before it merges the release pull
 request, and tell people working in the repository by hand to hold.
 
+The reservation is also the cut's freeze (iss-2612022218224985,
+dcn-2612022235359298, dcn-2612022305274369). It notes in the cutting copy's
+local tier the commit origin's default branch names as its own fetch left it,
+which stands until the cutting copy releases the reservation or finds it
+released. Only a reservation made afresh takes one: a renewal, a take-over or a
+cut resumed after its lease lapsed keeps the note its copy holds, and a
+take-over into a copy that holds none takes none, so a cut resumed there is
+never refused for the branch it was already cut from (dcn-2612030049145636).
+The ship sub-verb names the freeze and the time since it, or says that this
+copy holds none and judges the cut against none, and its roll, the practice run
+included, refuses a cut whose base on the default branch (the merge base of HEAD
+and the branch the freeze read) is any other commit, and a noted freeze it
+cannot read or judge, unless the operator refreezes the cut and says why; the
+report carries the reason (dcn-2612030049215303). The freeze judged is the one
+noted for the release the cut derives, the tag the ingest holds the composed
+payload to, never a tag read out of the payload; a cut the derivation cannot
+make is refused before anything is written. Releasing and reserving again,
+offered for a note that cannot be read, takes a new freeze at the default branch
+as it stands then and drops the old one with no reason recorded. The judgement never fetches:
+it reads the branch as this copy last fetched it and names that commit. Read
+stale, the branch can pass a cut that took later default-branch commits by a
+route that left the tracking branch where it was, and can refuse a cut on the
+freeze only in a copy that last fetched before the freeze; a fetch before the
+roll ends both, and the named commit shows either (dcn-2612030049145636). A note's branch must be a
+plain remote-tracking branch name, never a revision expression. The v0.18.0 cut
+set for 01:00 waited until 04:07 for two pull requests because nothing named
+the commit it was cut from: with the freeze, a pull
+request open at the freeze waits for the next release, and a cut that takes it
+says so. The emit step refuses nothing on it, so the cut it previews stays
+readable, and a copy with no note cuts as before, since the note is this copy's
+alone and a pushed field an older peer's binary does not know risks the
+reservation reading as unreadable, which holds every merge.
+
 The hosted release run reuses no test result: its test steps pass `-count=1` on the
 tree being tagged.
 
@@ -1145,7 +1253,9 @@ Sub-verbs: none.
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--carry` | string |
 
 ### `abcd launch reland`
 
@@ -1175,6 +1285,7 @@ Sub-verbs: none.
 | `--dry-run` | bool |
 | `--fetch-baseline` | bool |
 | `--payload-dir` | string |
+| `--refreeze` | string |
 | `--route` | stringArray |
 
 ### `abcd launch smoke-pages`

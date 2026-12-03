@@ -4,7 +4,8 @@ package cli
 // (spc-2610170635097509, step 7): `abcd update news` prints what the agent
 // relays at the start of its first reply, the one line per release saying
 // what changed and the offer to run setup again; --full prints the full
-// summary; --answer records the person's answer to the offer and --seen that
+// summary, drawn for a person at a terminal (afterupdate.RenderFull), and
+// --change one change whole; --answer records the person's answer to the offer and --seen that
 // the news was read. Bare and --full write nothing. The words are core's
 // (internal/core/afterupdate): numbers, checked release tags, core's titles
 // and the digest inside the binary, never the repository's text.
@@ -23,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/afterupdate"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -37,7 +39,7 @@ type newsRecorded struct {
 
 func newUpdateNewsCommand(asJSON *bool) *cobra.Command {
 	var full, seen bool
-	var answer string
+	var answer, change string
 	cmd := &cobra.Command{
 		Use:  "news",
 		Args: cobra.NoArgs,
@@ -46,15 +48,19 @@ func newUpdateNewsCommand(asJSON *bool) *cobra.Command {
 			"then a line for each change that can need them, after a check of this machine and this repository: needs you, with the one thing to do " +
 			"and the file or command it concerns, only where the check finds something to do, and already fine here otherwise; " +
 			"and, where the update brings this repository setup it never answered, the offer to run setup again. " +
-			"It prints nothing when there is nothing to say. --full prints every change of the releases since the last update, " +
-			"those that need action first, each with the record it cites, and what waits here. " +
+			"It prints nothing when there is nothing to say. --full prints the releases since the last update for a person: " +
+			"per release, what needs them, then the headline changes, then the rest as new or fixed, one line per change with the record it cites, " +
+			"in colour at a terminal and plain elsewhere, then what waits here; --change <record-id> prints the whole text of the change citing that record. " +
 			"Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer " +
 			"for this repository and release, once, and --seen records that the news was read where no offer was made, both in " +
 			"abcd's home folder. On yes, run " + onlyWaitingCommand + ". The text comes only from the binary's own digest and " +
 			"checked release numbers, and nothing is fetched.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			answered := cmd.Flags().Changed("answer")
+			changed := cmd.Flags().Changed("change")
 			switch {
+			case changed && (answered || seen):
+				return &exitError{Code: 2, Msg: "abcd update news: --change shows one change and writes nothing, so it takes neither --answer nor --seen; nothing was written"}
 			case answered && (full || seen):
 				return &exitError{Code: 2, Msg: "abcd update news: --answer records the reply to the offer and takes neither --full nor --seen; nothing was written"}
 			case full && seen:
@@ -71,12 +77,22 @@ func newUpdateNewsCommand(asJSON *bool) *cobra.Command {
 				return runUpdateNewsAnswer(cmd, cwd, answer, *asJSON)
 			case seen:
 				return runUpdateNewsSeen(cmd, *asJSON)
+			case changed:
+				c, err := afterupdate.Change(cwd, change)
+				if err != nil {
+					return updateNewsRefusal(err)
+				}
+				return render(cmd.OutOrStdout(), *asJSON, c, func(w io.Writer) {
+					printNewsView(w, c.Lines, func(st afterupdate.Style) []string { return afterupdate.RenderChange(c, st) })
+				})
 			case full:
 				f, err := afterupdate.Full(cwd, "")
 				if err != nil {
 					return updateNewsRefusal(err)
 				}
-				return render(cmd.OutOrStdout(), *asJSON, f, func(w io.Writer) { printUpdateNewsLines(w, f.Lines) })
+				return render(cmd.OutOrStdout(), *asJSON, f, func(w io.Writer) {
+					printNewsView(w, f.Lines, func(st afterupdate.Style) []string { return afterupdate.RenderFull(f, st) })
+				})
 			}
 			m, err := afterupdate.Moment(cwd)
 			if err != nil {
@@ -86,6 +102,7 @@ func newUpdateNewsCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&full, "full", false, "print the full summary of the releases since the last update and what waits here; writes nothing")
+	cmd.Flags().StringVar(&change, "change", "", "print the whole text of the change citing this record id (itd-N or iss-N) in the releases since the last update; writes nothing")
 	enumFlag(cmd.Flags(), &answer, "answer", "", "record the person's reply to the offer, ", afterupdate.Answers(),
 		", once for this repository and release; run it only with their reply")
 	cmd.Flags().BoolVar(&seen, "seen", false, "record that the person read the news where no offer was made; run it only after they were shown it")
@@ -164,7 +181,8 @@ func updateNewsSessionStart(w io.Writer, cwd string, det ahoy.DetectionResult) [
 // updateNewsRefusal turns core's refusals into exit 2, naming that nothing
 // was written; any other error is returned as it is.
 func updateNewsRefusal(err error) error {
-	for _, refusal := range []error{afterupdate.ErrNotRelease, afterupdate.ErrNoOffer, afterupdate.ErrAlreadyAnswered, afterupdate.ErrBadAnswer} {
+	for _, refusal := range []error{afterupdate.ErrNotRelease, afterupdate.ErrNoOffer, afterupdate.ErrAlreadyAnswered, afterupdate.ErrBadAnswer,
+		afterupdate.ErrNotRecordID, afterupdate.ErrNoSuchChange} {
 		if errors.Is(err, refusal) {
 			return &exitError{Code: 2, Msg: "abcd update news: " + err.Error() + "; nothing was written"}
 		}
@@ -176,5 +194,30 @@ func updateNewsRefusal(err error) error {
 func printUpdateNewsLines(w io.Writer, lines []string) {
 	for _, l := range lines {
 		fmt.Fprintln(w, termsafe.Sanitize(l))
+	}
+}
+
+// printNewsView writes the full summary or one change: off a terminal its
+// plain lines, sanitised as every news line is; at one, the drawing for a
+// person, in colour unless NO_COLOR or the terminal says otherwise, fitted to
+// the window. The drawing masks every changelog line before it composes its
+// own styling, so its lines are written as drawn.
+func printNewsView(w io.Writer, plain []string, draw func(afterupdate.Style) []string) {
+	if !bannerTTY(w) {
+		printUpdateNewsLines(w, plain)
+		return
+	}
+	var f *os.File
+	if file, ok := streamOf(w).(*os.File); ok {
+		f = file
+	}
+	cols, _ := term.Size(f, os.Getenv)
+	st := afterupdate.Style{
+		Colour: term.ResolveColorMode(os.Getenv, false) != term.Mono,
+		Width:  cols,
+		ASCII:  !term.UTF8Locale(os.Getenv),
+	}
+	for _, l := range draw(st) {
+		fmt.Fprintln(w, l)
 	}
 }

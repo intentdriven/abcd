@@ -5,7 +5,10 @@ package loop
 // found_at falls in one path, for the drain in progress, each with a reason.
 // A held-back issue is passed over before anything is pushed or asked, named
 // in the move's passed entries with the reason, and the list clears when the
-// drain ends, so a hold for now never outlives the drain it was given to.
+// drain ends, so a hold for now never outlives the drain it was given to,
+// except where a drive goes on past that end (drainGoesOn): the drive's next
+// drain takes the list, which the drive clears as it ends, unless that drain is
+// still in progress, when the list clears as that drain ends (clearKeptSkips).
 
 import (
 	"fmt"
@@ -25,6 +28,13 @@ const CheckSkipped = "skipped"
 
 // CheckNeedsPerson is the pass-over of an issue a drive may not work.
 const CheckNeedsPerson = "needs-a-person"
+
+// skipListClears is when the skip list clears, after "the skip list clears", as
+// a move that holds an issue back and a pass-over say it: at the drain's end;
+// for a list a drive goes on past that end with (drainGoesOn), at the drive's,
+// unless the drive ends with its drain still in progress, whose list
+// clearKeptSkips leaves to clear as that drain ends.
+const skipListClears = "as the drain ends; a drive that goes on past that end carries it into its next drain and clears it as the drive ends, unless that drain is still in progress, when it clears as that drain ends"
 
 // maxDrainSkips caps the skip list, and maxSkipReasonBytes one entry's reason.
 const (
@@ -138,7 +148,7 @@ func applySkips(st *DrainState, d DrainOptions, now time.Time) (string, error) {
 			"hold back a path that covers several issues, or --unskip entries no longer needed")
 	}
 	if len(added) > 0 {
-		clauses = append(clauses, "held back for now: "+strings.Join(added, ", ")+" ("+reason+"); the skip list clears when this drain ends")
+		clauses = append(clauses, "held back for now: "+strings.Join(added, ", ")+" ("+reason+"); the skip list clears "+skipListClears)
 	}
 	return strings.Join(clauses, "; "), nil
 }
@@ -170,8 +180,8 @@ func skipPassed(id string, s DrainSkip) Excluded {
 	if s.Target != id {
 		by = "its found_at path, in " + s.Target + ","
 	}
-	return Excluded{ID: id, Check: CheckSkipped, Reason: fmt.Sprintf("held back for now: %s is on the drain's skip list since %s: %s; passed over with nothing pushed and no judgement asked, until `abcd drain --unskip %s` or the drain ends",
-		by, stamp(s.At), s.Reason, s.Target)}
+	return Excluded{ID: id, Check: CheckSkipped, Reason: fmt.Sprintf("held back for now: %s is on the drain's skip list since %s: %s; passed over with nothing pushed and no judgement asked, until `abcd drain --unskip %s` or the skip list clears %s",
+		by, stamp(s.At), s.Reason, s.Target, skipListClears)}
 }
 
 // skipsWritten reports whether every skip-list entry is one the drain writes.

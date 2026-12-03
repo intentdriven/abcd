@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/releasedigest"
+	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
 // afterUpdateRepo is Alice's repository at the CLI: a git repository with one
@@ -302,5 +305,94 @@ func TestUpdateRefusesAWordThatIsNeitherATagNorASubverb(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatalf("a mistyped sub-verb constructed the updater %d times", calls)
+	}
+}
+
+// aliceChangeID is a record a change of v0.15.0 cites in the binary's digest.
+func aliceChangeID(t *testing.T) string {
+	t.Helper()
+	sum, err := releasedigest.Range("", "v0.15.0")
+	if err != nil || len(sum.Releases) == 0 || len(sum.Releases[0].Entries) == 0 {
+		t.Fatalf("the digest describes no v0.15.0: %+v, %v", sum, err)
+	}
+	return sum.Releases[0].Entries[0].Records[0].ID
+}
+
+// TestUpdateNewsFullIsReadableOffATerminal: off a terminal --full keeps the
+// person's structure (a summary, then the changes by area, one line each)
+// with no colour and no markdown printed raw, and names the way to read one
+// change whole; at a terminal the same lines are drawn with colour.
+func TestUpdateNewsFullIsReadableOffATerminal(t *testing.T) {
+	afterUpdateRepo(t)
+	plain, stderr, code := runUpdateNews("--full")
+	if code != 0 {
+		t.Fatalf("--full exit %d, stderr %q", code, stderr)
+	}
+	if strings.Contains(plain, "\x1b") || strings.Contains(plain, "**") {
+		t.Fatalf("--full off a terminal carries colour or raw markdown:\n%s", plain)
+	}
+	if !strings.Contains(plain, "\n  New (") && !strings.Contains(plain, "\n  Fixed (") {
+		t.Fatalf("--full is not grouped by area:\n%s", plain)
+	}
+	if !strings.Contains(plain, "\nThe whole text of one change: abcd update news --change <record-id>\n") {
+		t.Fatalf("--full does not name the way to read one change whole:\n%s", plain)
+	}
+	for _, l := range strings.Split(plain, "\n") {
+		if strings.HasPrefix(l, "    ") && !regexp.MustCompile(`\((itd|iss)-[0-9]+( and [0-9]+ more)?\)\z`).MatchString(l) {
+			t.Errorf("a change line without its record id: %q", l)
+		}
+	}
+
+	prev := bannerTTY
+	bannerTTY = func(io.Writer) bool { return true }
+	t.Cleanup(func() { bannerTTY = prev })
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("COLUMNS", "72")
+	coloured, _, code := runUpdateNews("--full")
+	if code != 0 || !strings.Contains(coloured, "\x1b[1mabcd v0.15.0") || strings.Contains(coloured, "**") {
+		t.Fatalf("--full at a terminal is not drawn with colour (exit %d):\n%q", code, coloured)
+	}
+	for _, l := range strings.Split(regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(coloured, ""), "\n") {
+		if strings.HasPrefix(l, "    ") && textwidth.Columns(l) > 72 {
+			t.Errorf("a change line wider than the window: %q", l)
+		}
+	}
+}
+
+// TestUpdateNewsChangeShowsOneChangeWhole: --change prints the whole text of
+// the change citing the named record, and writes nothing; a word that is no
+// record id is refused without being repeated, as is a mixed request.
+func TestUpdateNewsChangeShowsOneChangeWhole(t *testing.T) {
+	repo, home, _ := afterUpdateRepo(t)
+	before := pathsUnder(t, home) + pathsUnder(t, repo)
+	id := aliceChangeID(t)
+	out, stderr, code := runUpdateNews("--change", id)
+	if code != 0 || !strings.HasPrefix(out, "abcd v0.15.0: "+id+" (") {
+		t.Fatalf("--change %s: exit %d, stderr %q:\n%s", id, code, stderr, out)
+	}
+	jsonOut, _, code := runUpdateNews("--change", id, "--json")
+	var c struct {
+		ID    string   `json:"id"`
+		Lines []string `json:"lines"`
+	}
+	if code != 0 || json.Unmarshal([]byte(jsonOut), &c) != nil || c.ID != id || strings.Join(c.Lines, "\n")+"\n" != out {
+		t.Fatalf("--change --json does not carry the change: %s", jsonOut)
+	}
+	for _, args := range [][]string{
+		{"--change", "nope-planted"},
+		{"--change", "iss-1", "--seen"},
+		{"--change", "iss-1", "--answer", "yes"},
+	} {
+		_, stderr, code := runUpdateNews(args...)
+		if code != 2 || !strings.Contains(stderr, "abcd update news: ") || strings.Contains(stderr, "planted") {
+			t.Errorf("%v: exit %d, stderr %q; want the verb's usage error, the value not repeated", args, code, stderr)
+		}
+	}
+	if _, stderr, code := runUpdateNews("--change", "iss-1"); code != 2 || !strings.Contains(stderr, "iss-1") {
+		t.Errorf("a record no change cites: exit %d, stderr %q", code, stderr)
+	}
+	if after := pathsUnder(t, home) + pathsUnder(t, repo); after != before {
+		t.Fatalf("--change wrote:\n%s", after)
 	}
 }

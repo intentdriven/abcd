@@ -284,12 +284,18 @@ person's, and a mark written there would hide the news and the offer from the
 person's next session.
 
 **On request.** When the person asks for details, run
-`"${CLAUDE_PLUGIN_ROOT}/abcd" update news --full` and relay it: every
-change of the releases since the last update, those that need action first,
-each with the record it cites, then what waits in this repository. It writes
-nothing, so it can be shown again at any time, and it is the way to see the
-summary on a host that runs no session-start hook. `--answer` takes neither
-`--full` nor `--seen`.
+`"${CLAUDE_PLUGIN_ROOT}/abcd" update news --full` and relay it: per
+release, what needs the person first, then the few headline changes, then
+the rest as new or fixed, one line per change with the record it cites, then
+what waits in this repository. At a terminal it is drawn in colour and fitted
+to the window; elsewhere the same lines come plain. When the person asks
+about one change, run
+`"${CLAUDE_PLUGIN_ROOT}/abcd" update news --change <record-id>` with the
+record its line names, which prints that change's whole text. Neither writes
+anything, so either can be shown again at any time, and `--full` is the way
+to see the summary on a host that runs no session-start hook. `--answer`
+takes neither `--full` nor `--seen`, and `--change` takes neither `--answer`
+nor `--seen`.
 
 <!-- generated: command-facts -->
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain update` from the running binary disagree, follow the binary.

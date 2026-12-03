@@ -257,6 +257,46 @@ func TestAnIssueFiledOnOriginBetweenLooksIsTakenAtTheNext(t *testing.T) {
 	}
 }
 
+// TestADriveThatEndsMidDrainLeavesTheListToThatDrain: a drive carries its skip
+// list from a drain that ended on an empty look into the next drain it begins,
+// and, ending at its bound while that drain is still in progress, leaves the list
+// on it, to clear as that drain ends (clearKeptSkips): the drive's end clears
+// only an ended drain's list, as the pass-over's words say (skipListClears).
+func TestADriveThatEndsMidDrainLeavesTheListToThatDrain(t *testing.T) {
+	w := newTerminalWorld(t, append([]string{"shape"}, repeated("none", 60)...)...)
+	o := w.bounded(t, 2*time.Hour)
+	skipped := []string{eligibleIssue, secondIssue, thirdIssue}
+	o.Drain.Skip, o.Drain.SkipReason = skipped, "not this drive"
+	filed := false
+	w.onSleep = func(d time.Duration) {
+		if filed || d != drainWaitMinutes*time.Minute {
+			return
+		}
+		filed = true
+		pushFromOtherCopy(t, w.bare, "file "+originIssue, func(dir string) { fileIssueAtRoot(t, dir, originIssue) })
+	}
+	seen := watchDrains(t, w.repo.Root(), &o)
+
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if res.Ended != TerminalUntil || !filed || len(seen.starts) < 2 {
+		t.Fatalf("the drive ended %q after an empty look %v and %d drain(s), want its end time after a look began a second drain\n%s",
+			res.Ended, filed, len(seen.starts), w.said())
+	}
+	st, live, err := readDrain(w.repo.Root())
+	if err != nil || !live || !st.StartedAt.Equal(seen.starts[len(seen.starts)-1]) || !slices.Equal(drainLaneIssues(st), []string{originIssue}) {
+		t.Fatalf("the drain is live %v with lanes %v (%v), want the drain begun after the look still in progress over %s\n%s",
+			live, drainLaneIssues(st), err, originIssue, w.said())
+	}
+	// skipTargets sorts what it reads, so it is held against the list in that order.
+	if want := slices.Sorted(slices.Values(skipped)); !slices.Equal(skipTargets(st), want) {
+		t.Fatalf("the drive ended leaving skips %v on the drain in progress, want the list it carried, %v, left to clear as that drain ends",
+			skipTargets(st), want)
+	}
+}
+
 // TestTheDrainAfterAQuietSpellSaysItBegan: a drain that opens a lane and then
 // finds nothing is followed by empty looks that say no drain began; the drain
 // that opens the next lane says, once, that it began drain 2, naming the

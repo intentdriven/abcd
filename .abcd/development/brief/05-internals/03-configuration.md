@@ -347,10 +347,13 @@ readers claim it from one list that names the one layer holding each key, so
 a key the person's machine holds there later is never mistaken for this one.
 
 There is no separate `.abcd/meta.json` at repo scope: setup metadata is the `meta`
-block. This repository's own config carries ten of these blocks — `docs`,
-`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `sessions` and `status`. All
-but `facilitator`, `release` and `status`, which this repository sets by hand for its own
-merging, release cuts and scheduled workflow, are what an unremarkable managed repo carries.
+block. This repository's own config carries eleven of these blocks — `docs`,
+`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
+and `status`. All but `facilitator`, `release`, `review` and `status`, which this repository
+sets by hand for its own merging, release cuts, review pair and scheduled workflow, are what an
+unremarkable managed repo carries; `review` holds `review.reviewers` naming the `research` and
+`default` classes, so this repository runs two reviewers per role where the bundled set runs
+one (iss-2612021707229946).
 
 ### The provider adapter's keys
 
@@ -2528,7 +2531,7 @@ abcd/
 │   ├── precheck-audits/                #   runs `make precheck`'s tree-auditing tests in the packages it does not already cover
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
-│   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`
+│   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)

@@ -563,7 +563,28 @@ renewal and that from five minutes after the lapse any copy reserves the
 release again, to resume the cut or, followed by a release, to withdraw it
 (`lapsed_releases`, iss-2610241104098581), so no session waits on a holder
 that is gone. The subject is `rel-v` and three plain numbers,
-with no leading zero and no suffix, so one release never makes two branches. It differs from a record's reservation in four ways:
+with no leading zero and no suffix, so one release never makes two branches.
+A release reservation notes its freeze in the cutting copy's local tier:
+origin's default branch as the reservation's own fetch left it, which the launch
+verb's ship step cuts from (iss-2612022218224985, dcn-2612022235359298). The note
+stands until the cutting copy releases the reservation or finds it released
+(dcn-2612022305274369). Only a reservation made afresh takes one: a renewal, a
+take-over or a cut resumed after its lease lapsed keeps the note its copy
+holds, and a take-over into a copy that holds none takes none and says why, so
+a cut resumed there is never refused for the branch it was already cut from
+(dcn-2612030049145636). A take-over stamps the taking copy on the reservation,
+so a later renewal there reads like one in the copy that first reserved the
+release, and the reservation records no difference. A renewal or a take-over
+that finds no note therefore names both ways on: the note of the copy that
+first reserved the release, copied across, keeps the freeze, while releasing
+the reservation and reserving it again takes a new freeze at the default branch
+as it then stands and drops the old one. The reservation says whether its freeze was
+noted now or kept from an earlier act, with the time it was noted. A note the
+copy holds but cannot read is named, and the reservation warns that the launch
+verb's roll refuses the cut until the operator refreezes it with a reason,
+never that the cut goes ahead against no freeze. The note is not pushed, because every peer's binary
+reads the reservation and a field an older one does not know risks reading as
+unreadable, which holds every merge. It differs from a record's reservation in four ways:
 
 - It takes no footprint, and refuses one: it holds every merge, not some
   files.

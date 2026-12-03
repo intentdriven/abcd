@@ -33,7 +33,9 @@ func TestBuildPageCarriesTheModelSet(t *testing.T) {
 		"`top` is now `research`, `middle` is `top`, `below` is `default` and `smallest` is `small`",
 		"`models.effort`",
 		"`low`, `medium`, `high`, `xhigh` and `max`",
-		`{"review": {"reviewers": ["default", "small"]}}`,
+		// The cheaper review is the default class alone, now that the bundled
+		// set is one reviewer per role (iss-2612021707229946).
+		`{"review": {"reviewers": ["default"]}}`,
 		"A class map for a second provider",
 		`"research": "openrouter/`,
 		`"small": "openrouter/`,

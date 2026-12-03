@@ -307,8 +307,12 @@ func message(pr PullRequest, def, base, bound, assisted string) string {
 }
 
 // nameOnlyDiff lists the paths that differ between two commits or trees.
+// --ignore-submodules=none overrides an ignore setting in .gitmodules or the
+// config, which would otherwise leave a submodule bumped between the two out
+// of the list the reach check compares.
 func nameOnlyDiff(root, a, b string) ([]string, error) {
-	out, err := gitutil.RunCappedAsStored(root, gitCap, "diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", a, b)
+	out, err := gitutil.RunCappedAsStored(root, gitCap, "diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv",
+		"--ignore-submodules=none", a, b)
 	if err != nil {
 		return nil, err
 	}

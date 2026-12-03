@@ -102,6 +102,17 @@ func (w *rrWorld) lose(name string) {
 	w.jobs = append(w.jobs, rrJob{name: name, conclusion: "cancelled", annotations: notAcquiredAnnotations, runner: "none"})
 }
 
+// job is the world's job by name, so a case changes the job it means whatever
+// place the suite's shard count gives it in the listing.
+func (w *rrWorld) job(name string) *rrJob {
+	for i := range w.jobs {
+		if w.jobs[i].name == name {
+			return &w.jobs[i]
+		}
+	}
+	panic("the world lists no job " + name)
+}
+
 // withRuns lists the triggering run as the newest of its workflow on its branch,
 // beside a newer run on another branch and an older one on its own.
 func withRuns(w rrWorld) rrWorld {
@@ -277,27 +288,33 @@ func TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner(t *testing.T) {
 		}, say: []string{"release run"}, quiet: true},
 		{name: "a shard cancelled another way is left for a person", world: func() rrWorld {
 			w := nightlyWorld()
-			w.jobs[3].conclusion, w.jobs[3].annotations = "cancelled", cancelledAnnotations
+			shard := w.job(ciShardName(1))
+			shard.conclusion, shard.annotations = "cancelled", cancelledAnnotations
 			return w
 		}, say: []string{ciShardName(1)}},
+		{name: "a shard the listing shows no runner took is left for a person when its annotations do not say so", world: func() rrWorld {
+			w := nightlyWorld()
+			w.job(ciShardName(macOSShardCount)).annotations = cancelledAnnotations
+			return w
+		}, say: []string{ciShardName(macOSShardCount)}},
 		{name: "a shard whose tests failed is left for a person", world: func() rrWorld {
 			w := releaseWorld()
-			w.jobs[2].conclusion = "failure"
+			w.job(releaseShardName(1)).conclusion = "failure"
 			return w
 		}, say: []string{releaseShardName(1)}},
 		{name: "a shard that timed out is left for a person", world: func() rrWorld {
 			w := nightlyWorld()
-			w.jobs[3].conclusion = "timed_out"
+			w.job(ciShardName(1)).conclusion = "timed_out"
 			return w
 		}, say: []string{ciShardName(1)}},
 		{name: "a Linux failure beside the shard is left for a person", world: func() rrWorld {
 			w := nightlyWorld()
-			w.jobs[1].conclusion = "failure"
+			w.job("check (ubuntu-latest)").conclusion = "failure"
 			return w
 		}, say: []string{"check (ubuntu-latest)"}},
 		{name: "a job that never finished is left for a person", world: func() rrWorld {
 			w := releaseWorld()
-			w.jobs[1].conclusion = ""
+			w.job(autoReleaseCallerJob + " / verify").conclusion = ""
 			return w
 		}, say: []string{autoReleaseCallerJob + " / verify"}},
 		{name: "a failure on the listing's second page is read", world: func() rrWorld {
@@ -322,22 +339,22 @@ func TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner(t *testing.T) {
 		}, say: []string{releaseShardName(1)}},
 		{name: "a shard that failed is left for a person, though its annotation says no runner took it", world: func() rrWorld {
 			w := nightlyWorld()
-			w.jobs[6].conclusion = "failure"
+			w.job(ciShardName(macOSShardCount)).conclusion = "failure"
 			return w
 		}, say: []string{ciShardName(macOSShardCount)}},
 		{name: "an annotation a shard that had a runner wrote proves nothing", world: func() rrWorld {
 			w := releaseWorld()
-			w.jobs[3].runner = ""
+			w.job(releaseShardName(2)).runner = ""
 			return w
 		}, say: []string{releaseShardName(2)}},
 		{name: "a shard listed with no runner_id is not taken for one no runner took", world: func() rrWorld {
 			w := nightlyWorld()
-			w.jobs[6].runner = "missing"
+			w.job(ciShardName(macOSShardCount)).runner = "missing"
 			return w
 		}, say: []string{ciShardName(macOSShardCount)}},
 		{name: "a shard listed with runner_id 0 beside a step it ran is not taken for one no runner took", world: func() rrWorld {
 			w := nightlyWorld()
-			w.jobs[6].runner = "stepped"
+			w.job(ciShardName(macOSShardCount)).runner = "stepped"
 			return w
 		}, say: []string{ciShardName(macOSShardCount)}},
 		{name: "release run 46863809645's first attempt is left for a person", world: release46863809645,
@@ -359,7 +376,7 @@ func TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner(t *testing.T) {
 		}, say: []string{"annotations", releaseShardName(2), releaseShardName(3), "could not be read", "gh run rerun 46863809645 --failed"}},
 		{name: "a failure beside annotations that cannot be read is named instead", world: func() rrWorld {
 			w := releaseWorld()
-			w.jobs[2].conclusion = "failure"
+			w.job(releaseShardName(1)).conclusion = "failure"
 			w.fail = "GET repos/*/check-runs/*/annotations*"
 			return w
 		}, say: []string{releaseShardName(1)}},
@@ -385,7 +402,7 @@ func TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner(t *testing.T) {
 		}, say: []string{fmt.Sprint(rrRunNumber + 100)}},
 		{name: "a gate that failed with no shard lost is left for a person", world: func() rrWorld {
 			w := releaseWorld()
-			w.jobs[3].conclusion, w.jobs[4].conclusion = "success", "success"
+			w.job(releaseShardName(2)).conclusion, w.job(releaseShardName(3)).conclusion = "success", "success"
 			return w
 		}, say: []string{releaseGateName}},
 		{name: "a run that has moved on to its next attempt is not asked again", world: func() rrWorld {
