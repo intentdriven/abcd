@@ -98,12 +98,20 @@ func publicPath(repoRoot string) string {
 	return filepath.Join(repoRoot, filepath.FromSlash(PublicConfigRelPath))
 }
 
-// readPublic returns the config's bytes, or ErrNoStore when it does not exist. A
-// config larger than the banlist reads is refused naming that limit, apart from
-// every other read fault, so the listing a person is sent to for the fault says
-// what it is.
+// readPublic returns the config's bytes, or ErrNoStore when it does not exist. The
+// file is read inside the checkout, through an os.Root opened at repoRoot, as
+// ahoy reads it and as the writers make their lock, so a linked .abcd, or any
+// other path component, that leads out of the checkout is refused as unreadable
+// rather than followed. A config larger than the banlist reads is refused naming that limit,
+// apart from every other read fault, so the listing a person is sent to for the
+// fault says what it is.
 func readPublic(repoRoot string) ([]byte, error) {
-	data, err := fsutil.ReadGuarded(publicPath(repoRoot), maxStoreBytes)
+	root, err := os.OpenRoot(repoRoot)
+	var data []byte
+	if err == nil {
+		data, err = fsutil.ReadGuardedInRoot(root, PublicConfigRelPath, maxStoreBytes)
+		_ = root.Close()
+	}
 	switch {
 	case err == nil:
 		return data, nil

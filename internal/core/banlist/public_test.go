@@ -785,6 +785,35 @@ func TestPublicRefusesAConfigDocsLintRefuses(t *testing.T) {
 	}
 }
 
+// TestPublicReadsTheConfigInsideTheCheckout: the config is read inside the
+// checkout, as ahoy reads it, so a .abcd that is a link
+// to a directory outside the checkout is not followed. The listing refuses the
+// file as unreadable rather than listing a config found at the link's target,
+// and the writers refuse too and leave that config as it was.
+func TestPublicReadsTheConfigInsideTheCheckout(t *testing.T) {
+	elsewhere := writeConfig(t, oneEntryConfig+"\n")
+	if _, err := ListPublic(elsewhere); err != nil {
+		t.Fatalf("precondition: the config at the link's target does not list where it is: %v", err)
+	}
+	root := t.TempDir()
+	if err := os.Symlink(filepath.Join(elsewhere, ".abcd"), filepath.Join(root, ".abcd")); err != nil {
+		t.Skipf("cannot make a symlink here: %v", err)
+	}
+	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is unreadable") {
+		t.Errorf("a .abcd linked out of the checkout: ListPublic err = %v, want ErrMalformedStore saying %s is unreadable",
+			err, PublicConfigRelPath)
+	}
+	if _, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"}); err == nil {
+		t.Error("a .abcd linked out of the checkout: AddPublic wrote through the link")
+	}
+	if _, err := RemovePublic(root, "first"); err == nil {
+		t.Error("a .abcd linked out of the checkout: RemovePublic wrote through the link")
+	}
+	if got := readConfig(t, elsewhere); string(got) != oneEntryConfig+"\n" {
+		t.Error("the config at the link's target was changed")
+	}
+}
+
 // TestPublicLocatesTheKeyNotAStringValue pins that the locator reads object KEYS.
 // A depth-1 string VALUE that happens to spell banned_tokens is ordinary config
 // data, and mistaking it for the key aims the whole editor at the wrong offset.

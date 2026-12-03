@@ -643,6 +643,32 @@ func TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray(t *testing.T) {
 	}
 }
 
+// TestPublicFamilyBehindALinkedAbcdIsUnreadable: a .abcd that is a link to a
+// directory outside the checkout is not followed to the config at its target;
+// the family is classified unreadable, never present.
+func TestPublicFamilyBehindALinkedAbcdIsUnreadable(t *testing.T) {
+	elsewhere := t.TempDir()
+	cfg := filepath.Join(elsewhere, filepath.FromSlash(banlist.PublicConfigRelPath))
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("{\n  \"banned_tokens\": []\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Dir(cfg), filepath.Join(dir, ".abcd")); err != nil {
+		t.Skipf("cannot make a symlink here: %v", err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if got := classifyPublicFamily(dir, root, false); got != PublicFamilyUnreadable {
+		t.Errorf("a .abcd linked out of the checkout: public family = %q, want %q", got, PublicFamilyUnreadable)
+	}
+}
+
 // TestStorePathFailsClosedWhenGitCannotAnswer is minor 1. gitutil.InRepo is false
 // for three different worlds: a plain directory, a repo whose git is missing from
 // PATH, and a corrupt .git. Only the first is safe to treat as "nothing can be
