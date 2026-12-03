@@ -536,3 +536,71 @@ func TestAHoldIsKeptWhenItsControlRecordWasNotRead(t *testing.T) {
 		})
 	}
 }
+
+// TestTheListingNamesARunWhoseControlRecordItDidNotRead: the listing takes a run's driver,
+// the stop that marks it and its agents' launches from its control record. A run whose
+// record does not read is named as unread, with its key and what the read said, and is
+// given no account: one made without the record lists it as a run nobody drives, to take
+// over. The run beside it keeps its account, whichever of the two is read first, and a
+// listing asked for the unread run alone names it the same way.
+func TestTheListingNamesARunWhoseControlRecordItDidNotRead(t *testing.T) {
+	const halted = "run-2601010000000004"
+	for name, unreadIsHalted := range map[string]bool{"the run a gone driver left": false, "the run a stop halted": true} {
+		t.Run(name, func(t *testing.T) {
+			repo, left, _, _, _ := deadLane(t)
+			home, _ := stopWorld(t, false)
+			driverGone(t, repo.Root(), left, home)
+			plantLaneRun(t, repo.Root(), repo.Root(), left, halted, time.Now().Add(-2*time.Hour))
+			o := Options{stopHome: home}
+			account := func(l Listing, runID string) string {
+				t.Helper()
+				r := theRun(t, l, runID)
+				if runID == halted {
+					if r.Stop == nil || r.Stop.HaltedAt == nil || !strings.Contains(r.Next, "--take "+halted) {
+						t.Fatalf("the run a stop halted is listed without its stop: %+v", r)
+					}
+				} else if r.Driver == nil || r.Driver.State != "gone" || !strings.Contains(r.Next, "--take "+left) {
+					t.Fatalf("the run a gone driver left is listed without its driver: %+v", r)
+				}
+				return r.Key
+			}
+			both, err := ListRuns(repo.Root(), "", o)
+			if err != nil || len(both.Unreadable) != 0 {
+				t.Fatalf("premise: both runs read: %q, %v", both.Unreadable, err)
+			}
+			account(both, left)
+			account(both, halted)
+
+			unread, read := left, halted
+			if unreadIsHalted {
+				unread, read = halted, left
+			}
+			key := account(both, unread)
+			if err := os.WriteFile(filepath.Join(repo.Root(), filepath.FromSlash(controlRel(unread))), []byte("{\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, only := range []string{"", unread} {
+				l, err := ListRuns(repo.Root(), only, o)
+				if err != nil {
+					t.Fatalf("the listing asked for %q: %v", only, err)
+				}
+				if i := slices.IndexFunc(l.Runs, func(r ListedRun) bool { return r.RunID == unread }); i >= 0 {
+					t.Fatalf("the listing asked for %q gives an account of a run whose control record it did not read: %+v", only, l.Runs[i])
+				}
+				if len(l.Unreadable) != 1 {
+					t.Fatalf("the listing asked for %q names as unread: %q", only, l.Unreadable)
+				}
+				for _, want := range []string{unread + " (" + key + ") in ", "its control record could not be read", "does not parse as this abcd's control record"} {
+					if !strings.Contains(l.Unreadable[0], want) {
+						t.Fatalf("the listing asked for %q names the unread run as %q, which lacks %q", only, l.Unreadable[0], want)
+					}
+				}
+				if only == "" {
+					account(l, read)
+				} else if len(l.Runs) != 0 {
+					t.Fatalf("the listing asked for %q lists another run: %+v", only, l.Runs)
+				}
+			}
+		})
+	}
+}

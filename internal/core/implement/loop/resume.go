@@ -218,7 +218,8 @@ type Listing struct {
 	// Stop is the stop in force; Refused names each file the read refused.
 	Stop    *runstop.Stop `json:"stop,omitempty"`
 	Refused []string      `json:"refused,omitempty"`
-	// Unreadable names each run state that could not be read, and why.
+	// Unreadable names each run whose state or control record could not be read, and
+	// why. A run named here is not among Runs.
 	Unreadable []string `json:"unreadable,omitempty"`
 	// Notices names each stop another account left, which is not honoured here.
 	Notices []string `json:"notices,omitempty"`
@@ -273,13 +274,22 @@ func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 			if st.Complete() {
 				continue
 			}
-			c, _ := readControl(root, id)
+			// The control record holds the run's driver, the stop that marks it, its
+			// agents' launches and the folder its stop is read from. A run whose
+			// record was not read is named as unread and given no account: one made
+			// without the record reads as a run nobody drives, to take over.
+			c, err := readControl(root, id)
+			if err != nil {
+				out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s (%s) in %s: its control record could not be read, so its driver, its stop and its lanes are not listed: %s",
+					id, termsafe.Sanitize(st.Key), termsafe.Sanitize(fsutil.RedactHome(checkout)), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+				continue
+			}
 			pinned := o.stopRead(c.Shared)
 			notice(pinned.Foreign)
 			if out.Stop == nil {
 				out.Stop = pinned.Stop
 			}
-			out.Runs = append(out.Runs, listRun(checkout, o, root, st, seen, procs, r.Stop != nil || pinned.Stop != nil, now))
+			out.Runs = append(out.Runs, listRun(checkout, o, root, st, c, seen, procs, r.Stop != nil || pinned.Stop != nil, now))
 		}
 		root.Close()
 		if only == "" {
@@ -304,13 +314,10 @@ func listDrain(checkout string, d DrainState) ListedDrain {
 	return l
 }
 
-// listRun is one run's whole account.
-func listRun(checkout string, o Options, root *os.Root, st State, tab *sessionname.Table, procs *agentProcs, stopHolds bool, now time.Time) ListedRun {
+// listRun is one run's whole account, from its state and the control record c the
+// caller read for it: the account is never made from a record that was not read.
+func listRun(checkout string, o Options, root *os.Root, st State, c control, tab *sessionname.Table, procs *agentProcs, stopHolds bool, now time.Time) ListedRun {
 	out := ListedRun{Checkout: termsafe.Sanitize(fsutil.RedactHome(checkout)), RunID: termsafe.Sanitize(st.RunID), Key: termsafe.Sanitize(st.Key), Profile: termsafe.Sanitize(st.Profile), Reserved: st.ReservedAt != nil && !letGoByDrive(st), ReleaseFailed: letGoByDrive(st) && failedReleaseTip(st) != "", Lanes: []ListedLane{}}
-	c, err := readControl(root, st.RunID)
-	if err != nil {
-		c = control{}
-	}
 	out.Stop = safeStop(c.Stop)
 	held := o.stopRead(c.Shared).Held
 	alive := false
