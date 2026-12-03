@@ -192,6 +192,22 @@ func TestAnUnknownKeyIsStillRefusedAndNothingIsAdded(t *testing.T) {
 	}
 }
 
+// A ui.json that is the allowlist followed by a stray '}' or ']', and anything
+// after it, is not the allowlist alone: LoadUI refuses it as invalid, naming
+// the content after the document.
+func TestAUIFileWithContentAfterItIsRefused(t *testing.T) {
+	full := bundledUI(t)
+	if _, err := LoadUI(writeUI(t, full+"\n\t "), "site-src/ui.json"); err != nil {
+		t.Fatalf("precondition: the bundled file followed by whitespace does not load: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "}\n" + full} {
+		_, err := LoadUI(writeUI(t, full+tail), "site-src/ui.json")
+		if !errors.Is(err, ErrUIInvalid) || !strings.Contains(err.Error(), "content after the one JSON document") {
+			t.Errorf("the file followed by %q: err = %v, want ErrUIInvalid naming the content after the document", tail, err)
+		}
+	}
+}
+
 // The adder reads the file the way the site's other reads do: a symlinked or
 // non-regular ui.json is refused and nothing is written through it.
 func TestASymlinkedOrNonRegularUIIsRefused(t *testing.T) {
