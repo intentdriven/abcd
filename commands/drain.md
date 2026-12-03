@@ -203,8 +203,11 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 --discard <lane>`) or restore its state and remove the stop the message names.
 
 It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
-at its own cap, at the bound below, or on a stop; a drive with no bound also ends
-when nothing is eligible.
+at its own cap, at the bound below, on a stop, on a refusal it cannot go past, on a
+check that no longer holds, or with only lanes it passed over left in progress (**A
+lane it may not save**, below); a drive with no bound also ends when nothing is
+eligible, and on the eight-hour endings and the drain's stops on an outage or on
+origin that the bound turns into waits (below).
 
 **One drive, many drains.** `--max <n>` is the drive's own cap: the lanes it opens
 across every drain it works, counted each time a move opens one, with none by default,

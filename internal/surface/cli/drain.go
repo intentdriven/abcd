@@ -136,8 +136,12 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"empty; where the next look would fall after the end time, it says \"nothing is\n" +
 			"eligible; the drive ends at <time>, before it would look again\" instead and waits\n" +
 			"only until the end time, where the drive ends. A drive with no end time, and a\n" +
-			"drain a session steps, still stop as empty. It ends at its own cap, on a stop,\n" +
-			"or at its end time. With no --until that is seven\n" +
+			"drain a session steps, still stop as empty. It ends at its own cap, on a stop, at its\n" +
+			"end time, on a move refused in a way it cannot go past, when a check made before a\n" +
+			"stage does not hold, or when the only lanes left in progress are ones it passed over,\n" +
+			"since it may not save them. One with no end time also ends on a wait that runs, or\n" +
+			"would run, past eight hours, and when a run gives up on a lost connection or the\n" +
+			"drain gives up waiting on origin. With no --until the end time is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
 			"day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and\n" +
@@ -466,7 +470,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)")
+	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
 	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")

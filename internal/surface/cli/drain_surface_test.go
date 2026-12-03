@@ -787,6 +787,34 @@ func TestDrainHelpStatesItsClausesPrecisely(t *testing.T) {
 	}
 }
 
+// TestDrainHelpNamesEveryWayADriveEnds: the drive's help names each way a drive
+// ends, those a bounded drive meets and those only a drive with no end time
+// meets, so its list never reads as whole while it leaves one out. A stop
+// stands for TerminalStopped, TerminalHalted and TerminalKilled.
+func TestDrainHelpNamesEveryWayADriveEnds(t *testing.T) {
+	var asJSON bool
+	long := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
+	const pastEightHours = "One with no end time also ends on a wait that runs, or would run, past eight hours"
+	for ending, want := range map[string]string{
+		loop.TerminalCap:         "It ends at its own cap",
+		loop.TerminalStopped:     "on a stop",
+		loop.TerminalUntil:       "at its end time",
+		loop.TerminalRefused:     "on a move refused in a way it cannot go past",
+		loop.TerminalWall:        "when a check made before a stage does not hold",
+		loop.TerminalPassedLanes: "when the only lanes left in progress are ones it passed over",
+		loop.DrainStoppedEmpty:   "A drive with no end time, and a drain a session steps, still stop as empty",
+		loop.TerminalOutage:      pastEightHours,
+		loop.TerminalLimited:     pastEightHours,
+		loop.TerminalWaited:      pastEightHours,
+		loop.DrainStoppedOutage:  "when a run gives up on a lost connection",
+		loop.DrainStoppedOrigin:  "the drain gives up waiting on origin",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the drive's help does not name the %q ending: want %q in\n%s", ending, want, long)
+		}
+	}
+}
+
 // TestDrainListsTakeOverInItsHelpAndTheReference: `--take-over` is a drain
 // flag (spc-2610161044461448 step 15), listed in its help and in the
 // generated CLI reference, and the dry run refuses it.
