@@ -810,7 +810,7 @@ compared).
 Last, once every other check passes, the budget check asks each runner a role
 of the run is routed to (below) for its remaining quota, in agent runs, and
 compares the run's estimate on it: per step to build, one implementer and one
-round of the two reviewers, and the fidelity audit once for an intent. An
+round of each review role's reviewers, and the fidelity audit once for an intent. An
 estimate over a runner's quota is refused with exit 2 at the check `budget`,
 naming both numbers, and nothing is written. A runner that reports no quota,
 the host included, is named and the check is skipped out loud; neither shipped
