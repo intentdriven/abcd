@@ -100,8 +100,13 @@
     {
       "path": "abcd launch receipts",
       "sentence": "Run the release job's semantic-receipt gate locally, before the merge: Writes nothing; refuses with exit 1 when the release job would refuse the receipts.",
-      "usage": "abcd launch receipts [flags]",
-      "flags": [],
+      "usage": "abcd launch receipts [--carry <sha>] [flags]",
+      "flags": [
+        {
+          "name": "carry",
+          "type": "string"
+        }
+      ],
       "inputs": [],
       "example": "abcd launch receipts",
       "next": [

@@ -1,7 +1,7 @@
 ---
 name: launch
 description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run."
-argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
+argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
 
@@ -634,12 +634,20 @@ refused cut derives no version and lists no move. The ingest moves exactly
 this list, so relay it as what the write will change.
 
 The emit render ends with the **receipts protocol**, a numbered checklist the
-binary composes from the committed `release.yml`: commit the roll, run each
-semantic gate the release job requires against that commit, key every receipt
-to its full sha, commit the receipts on top so the branch is the roll and then
-the receipts naming it, disposition every finding a receipt records as fixed,
-invalid or deferred and commit one open issue record per deferred finding after
-the receipts, then run `launch receipts`. `--json` carries it as `receipts_protocol`
+binary composes from the committed `release.yml`: run each semantic gate the
+release job requires before the roll, the changelog review reading the composed
+payload itself, whose `entries` and `press_release` the roll writes word for
+word, with the practice run (`launch ship --changelog-json <file> --dry-run`)
+checking it against the cut, and commit the fixes first, a prose fix in the
+payload, so the roll happens once; key each
+receipt to the full sha of the commit its reviewer read and commit it before
+the roll, whose pre-flight refuses uncommitted changes; roll; carry the
+receipts to the roll with `launch receipts --carry <sha>` and review again only
+the paths it names; commit the receipts on top so the branch is the roll and
+then the receipts naming it; disposition every finding a receipt records as
+fixed, invalid or deferred, with one open issue record per deferred finding
+committed before the roll or after the receipts; then run `launch receipts`.
+`--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.
 
@@ -1214,6 +1222,43 @@ Exit codes:
   an amend; nothing has merged.
 - **2** — a structural fault (the repository or its workflow could not be read).
 
+### Carry the receipts instead of reviewing again
+
+A fix a review asks for, or the roll itself after a review before it, makes a new
+content commit, and every receipt still names the commit its reviewer read.
+Carry them rather than run every review again:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch receipts --carry <sha> --json
+```
+
+`<sha>` is the full sha the receipts name, the directory under
+`.abcd/work/reviews/`. Each required gate's receipt moves to HEAD's directory
+when no path that gate reads differs between `<sha>` and HEAD as git stores
+them: its `subject.digest.gitCommit` becomes HEAD, `carriedFrom` names the
+commit its reviewer read, and nothing else in it changes. A gate whose reads
+changed keeps its receipt where it was, and its entry in `gates` names each
+changed path (`changed`, then `more_changed` past fifty); have that gate's
+reviewer read only those paths and record its receipt for HEAD. A receipt
+already naming HEAD is never replaced. No gate reads the working tier
+(`.abcd/work/`); the docs-currency reviewer reads none of the design record
+(`.abcd/development/`) but its `releases/` and `release-gate/`; the brief
+cross-check reads neither `docs/` nor the cut's own outputs (the changelog, the
+release page, the archived release pages, the release digest, the catalog and
+the surface snapshot); any other gate reads every path but the working tier.
+The release job reads a carried receipt as it reads any receipt naming the
+content commit; nothing about the gate changes.
+
+Exit codes:
+
+- **0** — every required gate's receipt now names HEAD (or `release.yml` arms no
+  semantic gate). Commit the receipts and run `launch receipts`.
+- **1** — a gate's receipt was left: `reason` says why. Relay the paths to
+  review again, or the receipt to fix.
+- **2** — `<sha>` is not the full sha of a commit this clone holds, is HEAD
+  itself, or the repository, its workflow or the record-lint config could not be
+  read. Nothing was moved.
+
 ## Archive — the release's pinned plugin archive
 
 `archive` renders the plugin archive of the release the newest dated CHANGELOG
@@ -1502,7 +1547,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd launch manifests --tree public`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.
-- `abcd launch receipts [flags]`
+- `abcd launch receipts [--carry <sha>] [flags]`
   - An example call is `abcd launch receipts`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.

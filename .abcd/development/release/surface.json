@@ -3833,7 +3833,15 @@
       "path": "abcd launch receipts",
       "hidden": false,
       "sentence": "Run the release job's semantic-receipt gate locally, before the merge: Writes nothing; refuses with exit 1 when the release job would refuse the receipts.",
-      "flags": []
+      "flags": [
+        {
+          "name": "carry",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd launch reland",

@@ -175,11 +175,16 @@ gate, and an uncommitted change refuses the render.
 
 **The emit step ends with the receipts protocol.** After the cut's report, the
 render closes with a numbered checklist, composed in the core and carried in
-the machine-readable report too: commit the roll, run each semantic gate the
-release workflow requires against that commit, key every receipt to it, commit
-the receipts on top of the roll, disposition every finding as fixed, invalid or
-deferred and commit one open issue record per deferred finding after the
-receipts, then prove the gate locally. The gate names come from the committed `release.yml`, the list the
+the machine-readable report too: run each semantic gate the release workflow
+requires before the roll, the changelog review reading the composed payload
+itself, whose prose the roll writes word for word, with the practice run
+checking it against the cut, and commit the fixes first, a prose fix in the
+payload, so the roll happens once and leaves no revert (iss-2611060603323399);
+key each receipt to the commit its reviewer read; roll; carry the receipts to
+the roll and review again only what the carry names; commit the receipts on top
+of the roll; disposition every finding as fixed, invalid or deferred, with one
+open issue record per deferred finding committed before the roll or after the
+receipts; then prove the gate locally. The gate names come from the committed `release.yml`, the list the
 release job enforces, so the checklist cannot ask for a gate the release does not
 require. A workflow that arms no semantic gate gets a checklist that says no
 receipt is required.
@@ -200,6 +205,23 @@ of the release names (itd-2610141956319695). It refuses on an uncommitted
 receipt or issue-ledger change, because the release job reads the committed
 tree. It exits 0 when the gate would
 admit (or nothing is armed), 1 when it would refuse, and 2 on a structural fault.
+
+**A receipt is carried, not reviewed again, over reads that did not change.**
+The receipts sub-verb's carry, given the commit the receipts name, moves each
+required gate's receipt from the commit its reviewer read to HEAD when no path that gate reads differs between
+the two commits as git stores them, rewriting its subject to HEAD and naming the
+commit read in `carriedFrom`; a gate whose reads changed keeps its receipt where
+it was, and the report names each changed path for its reviewer to read
+(iss-2612022218233502, dcn-2612022235231317). No gate reads the working tier;
+the docs-currency reviewer reads none of the design record but the archived
+release pages and the release-gate manifest; the brief cross-check reads
+neither `docs/` nor the cut's own outputs; any other gate reads every path but
+the working tier. A receipt already naming HEAD is never replaced. It exits 0
+when every receipt was carried, 1 when any was left, and 2 when the sha is not
+an earlier commit this clone holds. The release job is unchanged: a carried
+receipt names the content commit like any other, so the v0.18.0 cut's four
+rolls, each running both reviews again, become one roll and a review of what
+changed.
 
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The
@@ -1140,7 +1162,9 @@ Sub-verbs: none.
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--carry` | string |
 
 ### `abcd launch reland`
 
