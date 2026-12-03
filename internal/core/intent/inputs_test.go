@@ -106,3 +106,19 @@ func TestConsistencyFindingsRefuseAStrayCloserAfterTheDocument(t *testing.T) {
 		t.Errorf("findings followed by whitespace: %v", err)
 	}
 }
+
+// TestCheckVerdictRefusesContentAfterTheDocument: a valid audit verdict
+// followed by a stray '}' or ']', or by a second document, is refused as
+// malformed, as the ingest refuses it, rather than checked as the verdict
+// alone. Whitespace after the verdict is not content.
+func TestCheckVerdictRefusesContentAfterTheDocument(t *testing.T) {
+	if err := CheckVerdict([]byte(VerdictExample + "\n\t ")); err != nil {
+		t.Fatalf("precondition: the verdict followed by whitespace was refused: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "\n" + VerdictExample} {
+		err := CheckVerdict([]byte(VerdictExample + tail))
+		if err == nil || !strings.Contains(err.Error(), "malformed verdict JSON") || !strings.Contains(err.Error(), "content after the one JSON document") {
+			t.Errorf("the verdict followed by %q: err = %v, want it refused as malformed, naming the content after the document", tail, err)
+		}
+	}
+}

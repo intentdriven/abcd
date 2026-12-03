@@ -17,6 +17,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/condition"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/spec"
@@ -1473,6 +1474,9 @@ func decodeVerdict(raw []byte) (verdict, error) {
 	dec.DisallowUnknownFields() // reject smuggled extra fields
 	var v verdict
 	if err := dec.Decode(&v); err != nil {
+		return verdict{}, fmt.Errorf("malformed verdict JSON: %v", err)
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return verdict{}, fmt.Errorf("malformed verdict JSON: %v", err)
 	}
 	if err := unversionedSchemaGate("verdict", v.SchemaVersion, VerdictSchemaVersion); err != nil {
