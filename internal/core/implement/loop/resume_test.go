@@ -1767,3 +1767,116 @@ func TestEachForgeStateIsNamed(t *testing.T) {
 		t.Errorf("a lane with no pull request: %+v", got)
 	}
 }
+
+// TestTheListingNamesWhatItCouldNotRead: a checkout that cannot be opened may hold
+// unfinished runs, and a drain whose state does not read may be in progress. The listing
+// names each as unread and goes on with what it can read. It never passes one over: a
+// listing that did would say the machine holds nothing unfinished where it only read
+// nothing. A run asked for by name that is in no checkout the listing read is not said to
+// be nowhere while a checkout went unread; with every checkout read, it is.
+func TestTheListingNamesWhatItCouldNotRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens a directory no account is permitted to open")
+	}
+	repo, runID, _, _, _ := deadLane(t)
+	home, _ := stopWorld(t, false)
+	driverGone(t, repo.Root(), runID, home)
+	other := t.TempDir()
+	noteRunCheckout(home, other)
+	o := Options{stopHome: home}
+	const nowhere = "run-2601010000000009"
+
+	all, err := ListRuns(repo.Root(), "", o)
+	if err != nil || len(all.Unreadable) != 0 {
+		t.Fatalf("premise: every checkout reads: %q, %v", all.Unreadable, err)
+	}
+	theRun(t, all, runID)
+	// A refusal describes the id it was given and never repeats it.
+	if _, err := ListRuns(repo.Root(), nowhere, o); err == nil || !strings.HasPrefix(mustRefusal(t, err).Reason, "no run ") || !strings.HasSuffix(mustRefusal(t, err).Reason, " on this machine") {
+		t.Fatalf("with every checkout read, a run that is in none of them: %v", err)
+	}
+
+	// closed takes every permission from dir for the subtest, so no open of it succeeds.
+	closed := func(t *testing.T, dir string) {
+		t.Helper()
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, fi.Mode().Perm()) })
+	}
+	// unread is the one line the listing names as unread, which names dir and says what.
+	unread := func(t *testing.T, l Listing, dir string, what ...string) {
+		t.Helper()
+		if len(l.Unreadable) != 1 {
+			t.Fatalf("the listing names as unread: %q", l.Unreadable)
+		}
+		for _, want := range append([]string{filepath.Base(dir)}, what...) {
+			if !strings.Contains(l.Unreadable[0], want) {
+				t.Fatalf("the listing names what it could not read as %q, which lacks %q", l.Unreadable[0], want)
+			}
+		}
+	}
+	unopened := []string{"the checkout could not be opened, so the runs and any drain in it are not listed", "permission denied"}
+	mayBeUnread := func(t *testing.T, err error, dir string) {
+		t.Helper()
+		r := mustRefusal(t, err)
+		if strings.HasPrefix(r.Reason, "no run ") {
+			t.Fatalf("the run is said to be nowhere while a checkout went unread: %q", r.Reason)
+		}
+		for _, want := range []string{"is in none of the checkouts that were read on this machine, and may be in one that was not", filepath.Base(dir), "the checkout could not be opened"} {
+			if !strings.Contains(r.Reason, want) {
+				t.Fatalf("a run asked for by name over a checkout that went unread: %q lacks %q", r.Reason, want)
+			}
+		}
+	}
+
+	t.Run("a checkout beside the one whose run is listed", func(t *testing.T) {
+		closed(t, other)
+		l, err := ListRuns(repo.Root(), "", o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unread(t, l, other, unopened...)
+		if r := theRun(t, l, runID); r.Driver == nil || r.Driver.State != "gone" {
+			t.Fatalf("the run in the checkout that reads is not listed as before: %+v", r)
+		}
+		if one, err := ListRuns(repo.Root(), runID, o); err != nil || len(one.Runs) != 1 {
+			t.Fatalf("a run asked for by name in a checkout that reads: %+v, %v", one, err)
+		}
+		_, err = ListRuns(repo.Root(), nowhere, o)
+		mayBeUnread(t, err, other)
+	})
+	t.Run("the checkout that holds the run", func(t *testing.T) {
+		closed(t, repo.Root())
+		l, err := ListRuns(repo.Root(), "", o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unread(t, l, repo.Root(), unopened...)
+		if len(l.Runs) != 0 {
+			t.Fatalf("a run is listed from a checkout that could not be opened: %+v", l.Runs)
+		}
+		_, err = ListRuns(repo.Root(), runID, o)
+		mayBeUnread(t, err, repo.Root())
+	})
+	t.Run("a drain's state that does not read", func(t *testing.T) {
+		state := filepath.Join(repo.Root(), filepath.FromSlash(DrainStateRel))
+		if err := os.WriteFile(state, []byte("{\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove(state) })
+		l, err := ListRuns(repo.Root(), "", o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unread(t, l, repo.Root(), "its drain's state could not be read, so a drain in progress there is not listed")
+		if len(l.Drains) != 0 {
+			t.Fatalf("a drain is listed from a state that does not read: %+v", l.Drains)
+		}
+		theRun(t, l, runID)
+	})
+}

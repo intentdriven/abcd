@@ -218,8 +218,10 @@ type Listing struct {
 	// Stop is the stop in force; Refused names each file the read refused.
 	Stop    *runstop.Stop `json:"stop,omitempty"`
 	Refused []string      `json:"refused,omitempty"`
-	// Unreadable names each run whose state or control record could not be read, and
-	// why. A run named here is not among Runs.
+	// Unreadable names what could not be read, and why: a checkout that could not be
+	// opened or whose runs could not be listed, a run whose state or control record
+	// could not be read, and a checkout's drain state. A run named here is not among
+	// Runs, and a checkout named here may hold runs or a drain that are not listed.
 	Unreadable []string `json:"unreadable,omitempty"`
 	// Notices names each stop another account left, which is not honoured here.
 	Notices []string `json:"notices,omitempty"`
@@ -228,6 +230,12 @@ type Listing struct {
 // ListRuns reads every run this account can on the machine: this repository's
 // worktrees and each checkout a driver noted. It changes nothing and uses no
 // network. One naming run keeps to that run.
+//
+// What it could not read it names (Listing.Unreadable), and never passes over: a
+// checkout that cannot be opened, a run or a drain whose record does not read. A
+// listing that left one out would say the machine holds nothing unfinished where it
+// only read nothing, and a run asked for by name that is in none of what was read
+// is not said to be nowhere while a checkout went unread.
 func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 	home := o.stopHomeOf()
 	r := o.stopRead(nil)
@@ -250,14 +258,21 @@ func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 	now := o.now()
 	found := false
 	procs := ledgerOf(o, runner.LedgerQuery{All: true})
+	// unlisted counts the checkouts whose runs were not listed at all, any of which
+	// may hold the run asked for by name.
+	unlisted := 0
 	for _, checkout := range machineCheckouts(repoRoot, home) {
 		root, err := os.OpenRoot(checkout)
 		if err != nil {
+			out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s: the checkout could not be opened, so the runs and any drain in it are not listed: %s",
+				termsafe.Sanitize(fsutil.RedactHome(checkout)), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+			unlisted++
 			continue
 		}
 		ids, err := runIDs(root)
 		if err != nil {
 			out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s: %s", fsutil.RedactHome(checkout), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+			unlisted++
 			root.Close()
 			continue
 		}
@@ -293,12 +308,20 @@ func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 		}
 		root.Close()
 		if only == "" {
-			if d, live, err := readDrain(checkout); err == nil && live {
+			switch d, live, err := readDrain(checkout); {
+			case err != nil:
+				out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s: its drain's state could not be read, so a drain in progress there is not listed: %s",
+					termsafe.Sanitize(fsutil.RedactHome(checkout)), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+			case live:
 				out.Drains = append(out.Drains, listDrain(checkout, d))
 			}
 		}
 	}
 	if only != "" && !found {
+		if unlisted > 0 {
+			return Listing{}, refuse(StageResume, "", "", "the run asked for ("+termsafe.DescribeRefused(only)+") is in none of the checkouts that were read on this machine, and may be in one that was not: "+strings.Join(out.Unreadable, "; "),
+				"make each checkout named readable, then run `abcd implement resume` again")
+		}
 		return Listing{}, refuse(StageResume, "", "", "no run "+termsafe.DescribeRefused(only)+" on this machine",
 			"name a run `abcd implement resume` lists")
 	}
