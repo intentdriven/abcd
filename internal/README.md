@@ -483,8 +483,9 @@ plugin surface, and a future MCP server share one engine.
   context-bound runners, the forge clients, lsof, tailscale and the status
   line's previous command read through it.
 - **`textwidth/`** — the one display-width measure, word wrap, fit to width
-  and break by width (East Asian wide runes count two, a nonspacing or
-  enclosing mark none, every other rune one; `WideColumns` counts an ambiguous
+  and break by width (East Asian wide runes count two, the first two marks on
+  a rune none and any other mark one, every other rune one, and the emoji
+  selector the column an emoji picture adds; `WideColumns` counts an ambiguous
   rune two, for a terminal that draws them wide), a pure leaf with no
   terminal I/O. It sits outside
   `core/` and `term/` so the banner and the core's question row estimate measure

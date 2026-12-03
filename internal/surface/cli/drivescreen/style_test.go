@@ -38,9 +38,9 @@ func sgrParams(s string) []int {
 // allStyles is every hue with every set of attributes.
 func allStyles() []Style {
 	var out []Style
-	for hue := Style(0); hue <= Magenta; hue++ {
-		for attrs := Style(0); attrs < 1<<5; attrs++ {
-			out = append(out, hue|attrs<<3)
+	for h := noHue; int(h) < len(hueColour); h++ {
+		for a := attrs(0); a < 1<<5; a++ {
+			out = append(out, Style{hue: h, attrs: a})
 		}
 	}
 	return out
@@ -75,10 +75,10 @@ func TestEachLookPaintsEachStyleWithItsCodes(t *testing.T) {
 		style Style
 		want  string
 	}{
-		{"std none", std, 0, "x"},
+		{"std none", std, Style{}, "x"},
 		{"std bold", std, Bold, "\x1b[0;1mx\x1b[0m"},
 		{"std dim", std, Dim, "\x1b[0;2mx\x1b[0m"},
-		{"std bold drops dim", std, Bold | Dim, "\x1b[0;1mx\x1b[0m"},
+		{"std bold drops dim", std, Bold.And(Dim), "\x1b[0;1mx\x1b[0m"},
 		{"std underline", std, Underline, "\x1b[0;4mx\x1b[0m"},
 		{"std reverse", std, Reverse, "\x1b[0;7mx\x1b[0m"},
 		{"std strong is plain weight", std, Strong, "x"},
@@ -88,7 +88,9 @@ func TestEachLookPaintsEachStyleWithItsCodes(t *testing.T) {
 		{"std cyan", std, Cyan, "\x1b[0;36mx\x1b[0m"},
 		{"std magenta", std, Magenta, "\x1b[0;35mx\x1b[0m"},
 		{"std mark", std, MarkDone.Style(), "\x1b[0;1;32mx\x1b[0m"},
-		{"std bar", std, Reverse | Bold | Cyan, "\x1b[0;1;7;36mx\x1b[0m"},
+		{"std bar", std, Reverse.And(Bold, Cyan), "\x1b[0;1;7;36mx\x1b[0m"},
+		{"the last hue named wins", std, Yellow.And(Cyan), "\x1b[0;36mx\x1b[0m"},
+		{"the zero style", std, Style{}, "x"},
 		{"hc dim is normal", hc, Dim, "x"},
 		{"hc strong is bold", hc, Strong, "\x1b[0;1mx\x1b[0m"},
 		{"hc green is bright", hc, Green, "\x1b[0;92mx\x1b[0m"},
@@ -96,10 +98,10 @@ func TestEachLookPaintsEachStyleWithItsCodes(t *testing.T) {
 		{"hc mark", hc, MarkFailed.Style(), "\x1b[0;1;91mx\x1b[0m"},
 		{"mono green", mono, Green, "x"},
 		{"mono mark", mono, MarkRunning.Style(), "\x1b[0;1mx\x1b[0m"},
-		{"mono bar keeps reverse", mono, Reverse | Cyan, "\x1b[0;7mx\x1b[0m"},
+		{"mono bar keeps reverse", mono, Reverse.And(Cyan), "\x1b[0;7mx\x1b[0m"},
 		{"mono dim", mono, Dim, "\x1b[0;2mx\x1b[0m"},
 		{"mono hc mark", monoHC, MarkYours.Style(), "\x1b[0;1mx\x1b[0m"},
-		{"plain bar", plain, Reverse | Bold | Cyan, "x"},
+		{"plain bar", plain, Reverse.And(Bold, Cyan), "x"},
 	} {
 		if got := c.f.Paint(Line{{"x", c.style}}); got != c.want {
 			t.Errorf("%s: Paint = %q, want %q", c.name, got, c.want)
@@ -113,7 +115,7 @@ func TestHighContrastWritesNoDimCode(t *testing.T) {
 		for _, s := range allStyles() {
 			for _, p := range sgrParams(f.Paint(Line{{"x", s}})) {
 				if p == 2 {
-					t.Errorf("colour %v: style %#x paints dim", mode, s)
+					t.Errorf("colour %v: style %+v paints dim", mode, s)
 				}
 			}
 		}
@@ -125,8 +127,8 @@ func TestThePlainLookWritesNoEscapeByte(t *testing.T) {
 		for _, utf8 := range []bool{false, true} {
 			f := Frame{Cols: 80, UTF8: utf8, Color: mode, Look: LookPlain}
 			for _, s := range allStyles() {
-				if got := f.Paint(Line{{"x", s}, {"\x1b[2J", s}, {"y", 0}}); strings.ContainsRune(got, 0x1b) {
-					t.Errorf("colour %v: style %#x writes an escape: %q", mode, s, got)
+				if got := f.Paint(Line{{"x", s}, {"\x1b[2J", s}, {"y", Style{}}}); strings.ContainsRune(got, 0x1b) {
+					t.Errorf("colour %v: style %+v writes an escape: %q", mode, s, got)
 				}
 			}
 		}
@@ -142,7 +144,7 @@ func TestColourOffWritesNoColourCode(t *testing.T) {
 		for _, s := range allStyles() {
 			for _, p := range sgrParams(f.Paint(Line{{"x", s}})) {
 				if (p >= 30 && p <= 37) || (p >= 90 && p <= 97) {
-					t.Errorf("look %v: style %#x paints colour %d", look, s, p)
+					t.Errorf("look %v: style %+v paints colour %d", look, s, p)
 				}
 			}
 		}
@@ -151,7 +153,7 @@ func TestColourOffWritesNoColourCode(t *testing.T) {
 
 func TestPaintResetsAtEachChangeAndAtTheEnd(t *testing.T) {
 	f := Frame{Cols: 80, UTF8: true, Color: term.Ansi16}
-	got := f.Paint(Line{{"a", Bold}, {"b", Bold}, {"", Red}, {"c", 0}, {"d", Green}})
+	got := f.Paint(Line{{"a", Bold}, {"b", Bold}, {"", Red}, {"c", Style{}}, {"d", Green}})
 	if want := "\x1b[0;1mab\x1b[0mc\x1b[0;32md\x1b[0m"; got != want {
 		t.Errorf("Paint = %q, want %q", got, want)
 	}
@@ -160,7 +162,7 @@ func TestPaintResetsAtEachChangeAndAtTheEnd(t *testing.T) {
 func TestPaintMasksEverySpan(t *testing.T) {
 	f := Frame{Cols: 80, UTF8: true, Color: term.Ansi16}
 	for _, s := range hostileTitles {
-		got := stripSGR(f.Paint(Line{{s, Bold | Red}, {s, 0}}))
+		got := stripSGR(f.Paint(Line{{s, Bold.And(Red)}, {s, Style{}}}))
 		if r, ok := controlFree(got); !ok {
 			t.Errorf("Paint(%q) leaves %U once its own codes are taken out: %q", s, r, got)
 		}
@@ -195,7 +197,7 @@ func TestEveryTwoStatesDifferWithColourStripped(t *testing.T) {
 			}
 			seen[drawn] = m
 			for _, s := range f.MarkSpans(m) {
-				if s.Style&Dim != 0 {
+				if s.Style.has(dim) {
 					t.Errorf("%+v: the state %s is drawn dim", f, m.Word())
 				}
 			}
@@ -222,13 +224,13 @@ func TestHighContrastAndPlainPutAWordBesideEveryMark(t *testing.T) {
 			continue
 		}
 		for _, m := range Marks() {
-			if got := f.MarkSpans(m).Text(); got != f.Glyph(m)+" "+m.Word() {
+			if got := f.MarkSpans(m).text(); got != f.Glyph(m)+" "+m.Word() {
 				t.Errorf("%+v: %s reads %q", f, m.Word(), got)
 			}
 		}
 	}
 	// The standard look under the Unicode glyphs draws the glyph alone.
-	if got := uni.MarkSpans(MarkDone).Text(); got != "✓" {
+	if got := uni.MarkSpans(MarkDone).text(); got != "✓" {
 		t.Errorf("standard: %q", got)
 	}
 }
@@ -294,16 +296,16 @@ func TestTheASCIIGlyphsAreTakenWhereTheRulingSays(t *testing.T) {
 }
 
 func TestFitLineCutsInTheStyleOfTheSpanItCuts(t *testing.T) {
-	l := Line{{"✓", Bold | Green}, {" ", 0}, {"The renderer panics on an empty list", Dim}, {" 31m", Yellow}}
+	l := Line{{"✓", Bold.And(Green)}, {" ", Style{}}, {"The renderer panics on an empty list", Dim}, {" 31m", Yellow}}
 	for _, f := range []Frame{uni, ascii, amb} {
 		for width := 0; width <= 50; width++ {
 			got := f.FitLine(l, width)
 			if w := f.Width(got); w > width {
-				t.Errorf("%+v: FitLine at %d is %d columns: %q", f, width, w, got.Text())
+				t.Errorf("%+v: FitLine at %d is %d columns: %q", f, width, w, got.text())
 			}
 			if width >= f.Width(l) {
-				if got.Text() != f.Mask(l.Text()) {
-					t.Errorf("%+v: a line that fits at %d is changed: %q", f, width, got.Text())
+				if got.text() != f.Mask(l.text()) {
+					t.Errorf("%+v: a line that fits at %d is changed: %q", f, width, got.text())
 				}
 				continue
 			}
@@ -316,8 +318,24 @@ func TestFitLineCutsInTheStyleOfTheSpanItCuts(t *testing.T) {
 		}
 	}
 	got := uni.FitLine(l, 12)
-	if want := (Line{{"✓", Bold | Green}, {" ", 0}, {"The rende", Dim}, {"…", Dim}}); !equalLines(got, want) {
+	if want := (Line{{"✓", Bold.And(Green)}, {" ", Style{}}, {"The rende", Dim}, {"…", Dim}}); !equalLines(got, want) {
 		t.Errorf("FitLine = %+v, want %+v", got, want)
+	}
+}
+
+// TestFitLineDropsTheBlankBeforeACutAtASpansStart: where the cut lands at the
+// start of a span, the blank ending the span before it does not stand before
+// the ellipsis.
+func TestFitLineDropsTheBlankBeforeACutAtASpansStart(t *testing.T) {
+	got := ascii.FitLine(Line{{"abcd ", Bold}, {"efghij", Red}}, 8)
+	want := Line{{"abcd", Bold}, {"...", Red}}
+	if !equalLines(got, want) {
+		t.Errorf("FitLine = %+v, want %+v", got, want)
+	}
+	got = ascii.FitLine(Line{{"ab", Bold}, {"  ", Style{}}, {"efghij", Red}}, 7)
+	want = Line{{"ab", Bold}, {"...", Red}}
+	if !equalLines(got, want) {
+		t.Errorf("FitLine over a span of blanks = %+v, want %+v", got, want)
 	}
 }
 

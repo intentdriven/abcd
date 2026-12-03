@@ -51,43 +51,79 @@ func LookNames() []string { return append([]string(nil), looks[:]...) }
 
 // Style is how a span of a line is painted: at most one hue and any of the
 // attributes. A hue is a second channel and never the only one: every state
-// is also a mark and a word in the same place.
-type Style uint16
+// is also a mark and a word in the same place. Its fields are unexported, so
+// the only styles there are the ones below and their combinations by And: no
+// hue the painter does not know can be written. The zero Style is unstyled.
+type Style struct {
+	hue   hue
+	attrs attrs
+}
 
-// The hues, one per kind of state (F-5 of lab-261121165511-eb3da77).
+// hue is one of the five colours, or none.
+type hue uint8
+
 const (
-	// Green is done.
-	Green Style = iota + 1
-	// Red is failed.
-	Red
-	// Yellow is waiting or retried.
-	Yellow
-	// Cyan is running.
-	Cyan
-	// Magenta is the person's.
-	Magenta
-
-	hueMask Style = 0x7
+	noHue hue = iota
+	green
+	red
+	yellow
+	cyan
+	magenta
 )
 
-// The attributes.
+// attrs are the attributes as bits.
+type attrs uint8
+
 const (
+	bold attrs = 1 << iota
+	dim
+	underline
+	reverse
+	strong
+)
+
+// The hues, one per kind of state (F-5 of lab-261121165511-eb3da77), and the
+// attributes. They are never assigned.
+var (
+	// Green is done.
+	Green = Style{hue: green}
+	// Red is failed.
+	Red = Style{hue: red}
+	// Yellow is waiting or retried.
+	Yellow = Style{hue: yellow}
+	// Cyan is running.
+	Cyan = Style{hue: cyan}
+	// Magenta is the person's.
+	Magenta = Style{hue: magenta}
+
 	// Bold is bold in every look but plain.
-	Bold Style = 1 << (iota + 3)
+	Bold = Style{attrs: bold}
 	// Dim is secondary text: dim in the standard look and normal in high
 	// contrast. It is never set on a state or on what a person must read to
 	// act.
-	Dim
+	Dim = Style{attrs: dim}
 	// Underline underlines.
-	Underline
+	Underline = Style{attrs: underline}
 	// Reverse is reverse video: a bar or a selection.
-	Reverse
+	Reverse = Style{attrs: reverse}
 	// Strong is a mark: bold in high contrast and normal in the standard look.
-	Strong
+	Strong = Style{attrs: strong}
 )
 
-// hue is s's hue, or 0.
-func (s Style) hue() Style { return s & hueMask }
+// And is s with every attribute of more added, and the hue of the last of
+// more that has one.
+func (s Style) And(more ...Style) Style {
+	for _, m := range more {
+		s.attrs |= m.attrs
+		if m.hue != noHue {
+			s.hue = m.hue
+		}
+	}
+	return s
+}
+
+// has reports whether s carries the attribute a.
+func (s Style) has(a attrs) bool { return s.attrs&a != 0 }
 
 // Span is a run of a line in one style.
 type Span struct {
@@ -100,8 +136,9 @@ type Span struct {
 // terminal as a control code, but it cuts nothing.
 type Line []Span
 
-// Text is l's text with no style.
-func (l Line) Text() string {
+// text is l's text with no style and no mask, for measuring and for tests; it
+// is never written: Paint is the one way a line reaches the terminal.
+func (l Line) text() string {
 	var b strings.Builder
 	for _, s := range l {
 		b.WriteString(s.Text)
@@ -147,8 +184,19 @@ func (f Frame) FitLine(l Line, width int) Line {
 		keep = strings.TrimRight(keep, " ")
 		if keep != "" {
 			out = append(out, Span{keep, s.Style})
-			used += f.Columns(keep)
+		} else {
+			// The cut lands at this span's start: a blank ending the spans
+			// before it would stand before the ellipsis, so it goes too.
+			for len(out) > 0 {
+				last := &out[len(out)-1]
+				last.Text = strings.TrimRight(last.Text, " ")
+				if last.Text != "" {
+					break
+				}
+				out = out[:len(out)-1]
+			}
 		}
+		used = f.Width(out)
 		if e, _ := f.take(ell, width-used); e != "" {
 			out = append(out, Span{e, s.Style})
 		}
@@ -174,30 +222,31 @@ func (f Frame) sgr(s Style) string {
 	}
 	hc := f.Look == LookHighContrast
 	var codes []string
-	if s&Bold != 0 || (hc && s&Strong != 0) {
+	if s.has(bold) || (hc && s.has(strong)) {
 		codes = append(codes, "1")
 	}
-	if !hc && s&Dim != 0 && s&Bold == 0 {
+	if !hc && s.has(dim) && !s.has(bold) {
 		codes = append(codes, "2")
 	}
-	if s&Underline != 0 {
+	if s.has(underline) {
 		codes = append(codes, "4")
 	}
-	if s&Reverse != 0 {
+	if s.has(reverse) {
 		codes = append(codes, "7")
 	}
-	if h := s.hue(); h != 0 && f.Color != term.Mono {
+	if s.hue != noHue && f.Color != term.Mono {
 		base := 30
 		if hc {
 			base = 90
 		}
-		codes = append(codes, strconv.Itoa(base+hueColour[h]))
+		codes = append(codes, strconv.Itoa(base+hueColour[s.hue]))
 	}
 	return strings.Join(codes, ";")
 }
 
-// hueColour is each hue's offset among the eight ANSI colours.
-var hueColour = [...]int{Green: 2, Red: 1, Yellow: 3, Cyan: 6, Magenta: 5}
+// hueColour is each hue's offset among the eight ANSI colours, one entry for
+// every value the hue type has.
+var hueColour = [...]int{noHue: 0, green: 2, red: 1, yellow: 3, cyan: 6, magenta: 5}
 
 // Paint is l as f writes it. Each change of style opens with a full reset
 // (CSI 0;…m) and a styled line ends with one, so no style leaks into the next
@@ -265,8 +314,8 @@ var marks = [markCount]struct {
 	MarkWaiting:    {"⋯", "..", "waiting", Yellow},
 	MarkRunning:    {"▸", ">", "running", Cyan},
 	MarkYours:      {"!", "!", "yours", Magenta},
-	MarkNotStarted: {"◦", "-", "not started", 0},
-	MarkKept:       {"–", "-", "kept", 0},
+	MarkNotStarted: {"◦", "-", "not started", Style{}},
+	MarkKept:       {"–", "-", "kept", Style{}},
 }
 
 // Marks are every state, for a legend and for tests.
@@ -291,7 +340,7 @@ func (m Mark) Word() string { return marks[m].word }
 
 // Style is the style m's glyph is painted in: bold, a mark's weight, and its
 // hue.
-func (m Mark) Style() Style { return Bold | Strong | marks[m].hue }
+func (m Mark) Style() Style { return Bold.And(Strong, marks[m].hue) }
 
 // Wordy reports whether f writes a word beside every mark: in high contrast,
 // in plain, and wherever the ASCII glyphs are drawn, whose two dashes would

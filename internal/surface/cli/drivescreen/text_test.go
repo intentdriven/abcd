@@ -94,6 +94,8 @@ func TestCutEndsACutLineWithTheEllipsis(t *testing.T) {
 		{uni, 30, "The renderer panics on an…"},
 		{uni, 2, "T…"},
 		{ascii, 2, ".."},
+		{ascii, 1, "."},
+		{uni, 1, "…"}, // the Unicode ellipsis fits one column alone
 	} {
 		if got := c.f.Cut(s, c.width); got != c.want {
 			t.Errorf("%+v: Cut(%q, %d) = %q, want %q", c.f, s, c.width, got, c.want)
@@ -185,14 +187,41 @@ func TestAHostileTitleIsMaskedBeforeItIsMeasured(t *testing.T) {
 	}
 }
 
-func TestOneLetterUnderFiftyMarksIsOneColumn(t *testing.T) {
-	letter := "a" + strings.Repeat("́", 50)
+func TestAFewMarksOnALetterTakeNoColumn(t *testing.T) {
+	letter := "a\u0301\u0302"
 	if got := uni.Columns(letter); got != 1 {
 		t.Errorf("Columns = %d, want 1", got)
 	}
 	title := letter + " title"
 	if got := (Frame{Cols: 20, UTF8: true}).Fit(title); got != title {
 		t.Errorf("a title of seven columns is cut: %q", got)
+	}
+}
+
+// TestARunOfMarksIsCutAtTheRoom: a title of one letter under 400,000 marks is
+// measured, so every cut stops it at the room in a handful of bytes, on every
+// glyph set (dcn-2612021739058762).
+func TestARunOfMarksIsCutAtTheRoom(t *testing.T) {
+	s := "x" + strings.Repeat("\u0301", 400000)
+	for _, f := range []Frame{{Cols: 50, UTF8: true}, {Cols: 50, UTF8: true, AmbiguousWide: true}} {
+		for _, got := range []string{f.Cut(s, 40), f.Fit(s)} {
+			if n := f.Columns(got); n > 40+9 || len(got) > 200 {
+				t.Errorf("%+v: a cut takes %d columns in %d bytes", f, n, len(got))
+			}
+		}
+		head, cols := f.take(s, 40)
+		if cols > 40 || len(head) > 200 {
+			t.Errorf("%+v: take gives %d columns in %d bytes", f, cols, len(head))
+		}
+		line := f.FitLine(Line{{"x", Bold}, {s, Style{}}}, 40)
+		if f.Width(line) > 40 || len(line.text()) > 200 {
+			t.Errorf("%+v: FitLine gives %d columns in %d bytes", f, f.Width(line), len(line.text()))
+		}
+	}
+	// A title that starts with a mark has no letter to draw it on, so the mark
+	// takes a column of its own.
+	if got := uni.Columns("\u20dd title"); got != 7 {
+		t.Errorf("a leading mark counts %d columns with its title, want 7", got)
 	}
 }
 
@@ -351,7 +380,7 @@ func TestAnASCIILocaleWritesNoByteAboveASCII(t *testing.T) {
 			f := Frame{Cols: cols, Look: look, Color: term.Ansi16}
 			lines := []string{f.Fit(foreign), f.Cut(foreign, 12), f.ShortID(&ids, issue), f.Pad(f.Fit(foreign), 40)}
 			lines = append(lines, f.Wrap(foreign, 6)...)
-			l := Line{{f.Spinner(3), Bold}, {f.Sep(), Dim}, {foreign, 0}, {f.Ellipsis(), 0}}
+			l := Line{{f.Spinner(3), Bold}, {f.Sep(), Dim}, {foreign, Style{}}, {f.Ellipsis(), Style{}}}
 			for _, m := range Marks() {
 				l = append(l, f.MarkSpans(m)...)
 			}

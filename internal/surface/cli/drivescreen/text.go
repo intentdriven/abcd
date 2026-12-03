@@ -74,11 +74,14 @@ func (f Frame) Room() int { return f.Cols - 1 }
 // glyphs textwidth.WideColumns, so an ambiguous rune of foreign text counts
 // two. Every rune the drive itself writes under those glyphs is ASCII and
 // counts one either way.
-func (f Frame) Columns(s string) int {
-	if f.ASCII() {
-		return textwidth.WideColumns(s)
-	}
-	return textwidth.Columns(s)
+func (f Frame) Columns(s string) int { return f.measure().Columns(s) }
+
+// measure is the repository's one measure, cut and fill as f counts: ambiguous
+// runes two under the ASCII glyphs. Every cut and fill of the package goes
+// through it, so the drive cuts by the same primitives as every other caller
+// of internal/textwidth.
+func (f Frame) measure() textwidth.Measure {
+	return textwidth.Measure{AmbiguousWide: f.ASCII()}
 }
 
 // Fit is s as one line of f: masked, and cut to the room at a terminal, or
@@ -90,12 +93,12 @@ func (f Frame) Fit(s string) string {
 	return f.Cut(s, f.Room())
 }
 
-// Cut is s masked and cut to at most width columns. A line that fits is left
-// alone. A longer one keeps its head and ends with the ellipsis; where the cut
-// lands inside a word and a space stands a little before it, the cut moves
-// back to the space, so a title is not left on a stub of a word, and a blank
-// or a clause's punctuation left before the ellipsis is dropped. A wide rune
-// is never split and a mark stays on its letter.
+// Cut is s masked and cut to at most width columns by textwidth's FitWords: a
+// line that fits is left alone; a longer one keeps its head and ends with the
+// glyph set's ellipsis, stepping back to a near space so a title is not left
+// on a stub of a word. A wide rune is never split and a mark stays on its
+// letter. Where the width cannot hold the whole ellipsis (the ASCII one at one
+// or two columns) the head of the ellipsis still says the line was cut.
 func (f Frame) Cut(s string, width int) string {
 	s = f.Mask(s)
 	if f.Columns(s) <= width {
@@ -105,73 +108,44 @@ func (f Frame) Cut(s string, width int) string {
 		return ""
 	}
 	ell := f.Ellipsis()
-	room := width - f.Columns(ell)
-	if room <= 0 {
-		// Only the ASCII ellipsis can be wider than the room asked for.
-		return strings.Repeat(".", width)
+	if f.Columns(ell) > width {
+		head, _ := f.take(ell, width)
+		return head
 	}
-	head, cols := f.take(s, room)
-	rest := s[len(head):]
-	if !strings.HasPrefix(rest, " ") {
-		if sp := strings.LastIndexByte(head, ' '); sp > 0 {
-			if back := cols - f.Columns(head[:sp]); back <= wordBack && 2*f.Columns(head[:sp]) >= cols {
-				head = head[:sp]
-			}
-		}
-	}
-	return strings.TrimRight(head, " ,;:") + ell
+	return f.measure().FitWords(s, width, ell)
 }
 
-// wordBack is how many columns a cut moves back at most to end on a space.
-const wordBack = 10
-
-// take is the longest head of s no wider than width columns, and its width.
+// take is the longest head of s no wider than width columns, and its width,
+// measured as f.Columns measures s, so a run of marks stops at the width.
 func (f Frame) take(s string, width int) (string, int) {
-	cols := 0
-	for i, r := range s {
-		w := f.Columns(string(r))
-		if cols+w > width {
-			return s[:i], cols
-		}
-		cols += w
-	}
-	return s, cols
+	return f.measure().Take(s, width)
 }
 
-// Wrap is s masked and laid into lines of at most width columns, broken only
-// at spaces; a word wider than the width stands on a line of its own, whole.
-// A width below one leaves s on one line.
+// Wrap is s masked and laid into lines of at most width columns by textwidth's
+// greedy fill, broken only at spaces; a word wider than the width stands on a
+// line of its own, whole. A width below one leaves s on one line, and an empty
+// text is one empty line.
 func (f Frame) Wrap(s string, width int) []string {
 	s = f.Mask(s)
 	if width < 1 {
 		return []string{s}
 	}
-	var lines []string
-	line, cols := "", 0
+	var words []string
 	for _, w := range strings.Split(s, " ") {
-		if w == "" {
-			continue
-		}
-		wc := f.Columns(w)
-		switch {
-		case line == "":
-			line, cols = w, wc
-		case cols+1+wc <= width:
-			line, cols = line+" "+w, cols+1+wc
-		default:
-			lines = append(lines, line)
-			line, cols = w, wc
+		if w != "" {
+			words = append(words, w)
 		}
 	}
-	if line != "" || len(lines) == 0 {
-		lines = append(lines, line)
+	if lines := f.measure().Greedy(words, width); len(lines) > 0 {
+		return lines
 	}
-	return lines
+	return []string{""}
 }
 
-// Pad is s with spaces after it to width columns; s wider than that comes back
-// as it is. It measures and does not mask: s is a line f already fitted.
+// Pad is s masked, with spaces after it to width columns; s wider than that is
+// masked and not cut.
 func (f Frame) Pad(s string, width int) string {
+	s = f.Mask(s)
 	return s + strings.Repeat(" ", max(0, width-f.Columns(s)))
 }
 
