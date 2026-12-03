@@ -617,7 +617,7 @@ func finish(cfg Config, g goTestArgs, tally *Tally, mode, why, head, tree string
 	fmt.Fprintf(cfg.Stdout, "check-tests: %s stage reused %d of %d packages (%d with no test run, %d with only their always-rerun tests run); %d ran\n",
 		cfg.Stage, c.Reused, c.Packages, c.Whole, c.Reused-c.Whole, len(c.Ran))
 	for _, name := range c.Ran {
-		fmt.Fprintf(cfg.Stdout, "check-tests:   ran %s: %s\n", name, ranWhy(plan, name, mode))
+		fmt.Fprintf(cfg.Stdout, "check-tests:   ran %s: %s\n", name, ranWhy(plan, name, mode, tally.cacheablePart(name)))
 	}
 	cfg.clock.report(cfg, g.race && cfg.RaceGate != nil)
 	if head != "" {
@@ -633,8 +633,26 @@ func finish(cfg Config, g goTestArgs, tally *Tally, mode, why, head, tree string
 	return 0
 }
 
-// ranWhy says why a package ran.
-func ranWhy(plan *Plan, name, mode string) string {
+// The two answers cacheablePart gives of a split package's cacheable part.
+const (
+	partReused = "reused"
+	partReran  = "reran"
+)
+
+// cacheablePart says whether the package's result was replayed on this stage,
+// partReused, or not, partReran: for a split package, whether its cacheable
+// part was reused or ran again beside its always-rerun tests.
+func (t *Tally) cacheablePart(name string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if o := t.pkgs[name]; o != nil && o.cached && !o.failed {
+		return partReused
+	}
+	return partReran
+}
+
+// ranWhy says why a package ran. part is cacheablePart's answer for it.
+func ranWhy(plan *Plan, name, mode, part string) string {
 	if plan == nil {
 		return "nothing is reused on this run (" + mode + ")"
 	}
@@ -645,8 +663,15 @@ func ranWhy(plan *Plan, name, mode string) string {
 	}
 	for _, route := range plan.Split {
 		if route.Path == name {
+			// The reason says what the cacheable part did, so a split package
+			// whose cacheable part reran in full does not read as one that ran
+			// only its always-rerun tests (iss-2611202032159749).
 			names := route.testNames()
-			return fmt.Sprintf("%d always-rerun tests, as %s %s", len(names), names[0], route.Tests[names[0]])
+			rerun := fmt.Sprintf("%d always-rerun tests, as %s %s", len(names), names[0], route.Tests[names[0]])
+			if part == partReused {
+				return "its cacheable part was reused; it ran its " + rerun
+			}
+			return "its cacheable part reran, its result not replayed (its inputs changed, this stage has no result for them yet, or it holds no test but those), beside its " + rerun
 		}
 	}
 	return "its inputs changed, or this stage has no result for them yet"

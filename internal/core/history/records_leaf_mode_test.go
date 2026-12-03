@@ -136,7 +136,7 @@ func TestNarrowRecordsLeafNeverFollowsASymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := narrowRecordsLeaf(link)
+	_, err := narrowRecordsLeaf(scratch, recordsDirName)
 	var spe *StorePathError
 	if !errors.As(err, &spe) {
 		t.Fatalf("narrowRecordsLeaf over a symlink: got %v, want a *StorePathError", err)

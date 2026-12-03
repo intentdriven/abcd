@@ -784,6 +784,31 @@ func TestImplementLoadHelpNamesTheNarrowGate(t *testing.T) {
 	}
 }
 
+// TestImplementLoadHelpNamesEachLineTheWaiterSays: the help names every line
+// the waiter says while the gate is shut, as WaitLoad says them (OnWait,
+// OnQuiet, OnSettle, OnBackoff): not one line at the start and one at the
+// first settle and nothing more (iss-2612020631442138). It reads the long
+// help off the command tree, so nothing runs and no home is touched.
+func TestImplementLoadHelpNamesEachLineTheWaiterSays(t *testing.T) {
+	cmd, _, err := NewRootCommand().Find([]string{"implement", "load"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	help := strings.Join(strings.Fields(cmd.Long), " ")
+	want := "It reads the machine every " + implement.WaitPollInterval.String() + " and, without --json, " +
+		"prints a waiting line when it starts waiting, at each look whose conditions holding the gate " +
+		"shut differ from its last line's, at the first look to find the gate shut after a settle line, " +
+		"when the holder of the command hold goes quiet, and every " + implement.QuietSpan.String() +
+		" while those conditions stay the same; a settle line when it first finds the machine free and " +
+		"at each free look after a waiting line; and a back-off line at each back-off."
+	if !strings.Contains(help, want) {
+		t.Errorf("help lacks %q", want)
+	}
+	if strings.Contains(help, "nothing more until it opens") {
+		t.Errorf("help still says the waiter says nothing more until it opens")
+	}
+}
+
 // TestImplementLoadHelpSaysWhatTheVerbDoes: the help names the reservation
 // renewals among what it writes, scopes "never waits" to the load check alone
 // (--race-gate waits, and an unknown --site or a stray --timeout is refused),

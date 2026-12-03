@@ -274,7 +274,9 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 		limit = DefaultBlockCap
 	}
 	if next.Blocks > limit {
-		row, body := v.Row, strings.TrimPrefix(v.Reason, "abcd: ")
+		// The person's line keeps the owed reason, less the line addressed to
+		// the agent alone.
+		row, body := v.Row, strings.Replace(strings.TrimPrefix(v.Reason, "abcd: "), " "+DeclinedCallLine(), "", 1)
 		if row == 1 && owed.Empty() && wake {
 			// Nothing owed and a qualifying wake: the question is let go
 			// as row 6 lets a stop go, waiting on that look, with nothing
@@ -350,6 +352,17 @@ func questionReason() string {
 	return "abcd: your last message ends on a question, and the person is away, so no one will answer it. Do not ask it.\n" + QuestionRoute()
 }
 
+// DeclinedCallLine is the one line the stop's owed-work note and the away
+// block both carry (iss-2612022221066637): a tool call the person or a hook
+// declined stays declined until the person says otherwise, and is not to be
+// reached by another route, but it never stops the rest of the work, so a
+// session told work is owed takes other work rather than holding every lane.
+// The judge does not know which item a declined call served, so the line
+// never sends the session to the next item it names, which may be that one.
+func DeclinedCallLine() string {
+	return "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
+}
+
 func owedReason(rec *Record, owed Owed, tail string) string {
 	item, _ := owed.Next()
 	var b strings.Builder
@@ -363,6 +376,7 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 	if tail != "" {
 		b.WriteString(" " + tail)
 	}
+	b.WriteString(" " + DeclinedCallLine())
 	for _, n := range owed.Notes {
 		b.WriteString(" " + termsafe.CleanProseLine(n, maxReasonNote))
 	}

@@ -44,6 +44,7 @@ func awayBlock(rec *autonomy.Record) string {
 	b.WriteString("Never ask the person a question while they are away.\n")
 	b.WriteString(autonomy.QuestionRoute() + "\n")
 	b.WriteString("An intent's open planning question is never a reason to stop: settle it " + intent.OpenQuestionsAwayRoute + " (iss-2611260602175153).\n")
+	b.WriteString(autonomy.DeclinedCallLine() + "\n")
 	b.WriteString("\nRun `abcd mode back` only on the person's word in this session.\n")
 	return b.String()
 }

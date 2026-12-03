@@ -214,7 +214,7 @@ func TestTheLandingReceiptIsReadUnderTheDeadline(t *testing.T) {
 // asks for a reflog, the reservations as last fetched not read, the live
 // sessions not read, the merge queue's rules and its armed pull requests not
 // read, what a behind one shares with those and the default branch's head
-// on the forge not read, and the whole test runs not looked for (at their first look at the
+// on the forge not read, the release holds not asked, and the whole test runs not looked for (at their first look at the
 // deadline; their table read and worktree listing are held by
 // TestLiveWorkDeadlineInTheTableRead and
 // TestLiveWorkDeadlineBeforeTheWorktreeListing). These are the reads named
@@ -274,6 +274,17 @@ func TestEachOwedReadMarksASpentDeadline(t *testing.T) {
 			r.away = true
 			r.items = []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "main", Head: f.head("main")}}
 			r.readLiveWork()
+		},
+		"the release holds": func(r *owedReader) {
+			r.addArming(OwedItem{Kind: OwedBehind, Capped: true, Branch: "main", PR: 1, Head: f.head("main")})
+			r.mergeHold = func(context.Context, string, time.Time) (claim.MergeHold, error) {
+				t.Error("the release holds were asked once the deadline had ended")
+				return claim.MergeHold{}, nil
+			}
+			r.waitForCut()
+			if len(r.items) != 1 {
+				t.Errorf("an arming the deadline left unjudged stays owed: %+v", r.items)
+			}
 		},
 	}
 	for name, read := range reads {

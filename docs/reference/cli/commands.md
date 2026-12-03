@@ -1864,8 +1864,12 @@ begins has none of its own: when a drain ends at a cap of its own (one begun by 
 session or an earlier release), the drive says "began drain
 <n> of this drive" and begins the next itself, taking the ended drain's skip list as
 its state left it and copying that state under .abcd/.work.local/run/drains/ (the
-newest twenty are kept); a --max below zero is refused before the question. It ends at
-its own cap, when nothing is eligible, on a stop,
+newest twenty are kept); a --max below zero is refused before the question. A drain
+that finds nothing eligible does not end a drive with an end time: it says "nothing
+is eligible; looking again at <time>", waits fifteen minutes and begins a drain that
+reads origin afresh, reading waiting rather than stalled however long the ledger stays
+empty; a drive with no end time, and a
+drain a session steps, still stop as empty. It ends at its own cap, on a stop,
 or at its end time. With no --until that is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
@@ -2079,10 +2083,12 @@ opened; the next `abcd drain`, once the outage is cleared, begins a new one.
 
 --skip <iss-N|path> --reason <why> holds one issue, or every issue whose found_at
 lies in that path, back for now: the move adds it to the drain's skip list (beginning
-a drain when none is in progress) and every move that takes up the eligible issues
+a drain when none is in progress, except over an ended drain whose list a drive keeps,
+which it changes and begins nothing) and every move that takes up the eligible issues
 passes it over before anything is pushed or asked, named in passed with check "skipped" and the reason. --skip may be
 given more than once, all with the one --reason; --unskip takes an entry off. The
-list clears when the drain ends.
+list clears when the drain ends, except that a drive carries it into each next drain
+it begins, and it clears when the drive ends.
 
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
 session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,
@@ -2103,7 +2109,7 @@ passes that issue over as held.
 **Flags:**
 
 ```
-      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, an empty ledger or a stop
+      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
       --fix-rounds string             the fix rounds a lane may take before it is handed back; wins over every configured layer
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)
@@ -2701,7 +2707,7 @@ abcd guard approve --dir /work/example-repo --base 0123456789abcdef0123456789abc
 
 #### `abcd guard check`
 
-Judge one shell command against the hazard registry: Writes nothing; refuses a hazard with exit 1 and a command it cannot parse with exit 2.
+Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.
 
 **Usage:** `abcd guard check [flags]`
 
@@ -3626,10 +3632,15 @@ preflight a make whose goals name preflight, and a waiter an abcd running
 `implement load --wait`, each read from its arguments, never from a pattern over a
 command line, and the waiter's own process and ancestors are never one: a
 hand-written `pgrep -f "go test -race"` matched its own shell and never opened.
-It reads the machine every 15s, prints one line when it starts waiting and
-one when it first finds the machine free, and nothing more until it opens, and
-gives up after --timeout (6h0m0s by default), exiting 1 and naming what it
-was still waiting on. --json reports what it waited on and for how long.
+It reads the machine every 15s and, without --json, prints a waiting line
+when it starts waiting, at each look whose conditions holding the gate shut
+differ from its last line's, at the first look to find the gate shut after a
+settle line, when the holder of the command hold goes quiet, and every 10m0s
+while those conditions stay the same; a settle line when it first finds the
+machine free and at each free look after a waiting line; and a back-off line at
+each back-off. It gives up after --timeout (6h0m0s by default), exiting 1 and
+naming what it was still waiting on. --json reports what it waited on and for
+how long.
 
 With --race-gate in place of --wait it waits at the race gate, which `make
 preflight` runs before its race stage. It takes no command after `--`: it gates
@@ -5791,7 +5802,10 @@ Exit 0 with the listing or the trace, a listing whose forge answers were not
 read included (those rows are unattended and the forge note says how many);
 exit 1 when history, the tags or the repository cannot be read, but for the
 reads named below; exit 2 outside a git checkout, with no default branch,
-with no range, with both filters, or with a commit named that names none.
+with no range, with a --since that is not a tag at a commit or a real date,
+with both filters, with a commit named that names none, with more than one
+commit named, or with a commit named beside --since, --unattended or
+--reverted.
 A lookup of the default branch that failed is reported as no default branch,
 at exit 2, because the shared lookup gives one answer for both. Answers git
 gives without failing are taken as git's answer: a tag ref git's listing
@@ -7856,9 +7870,17 @@ A repository that names a workflow a schedule runs on its default branch
 (status.scheduled_workflow in the .abcd/config.json at that branch's tip, the
 file's name, such as nightly.yml) has that workflow's latest scheduled verdict
 read too: after a fetch that succeeded it asks the forge (gh api) within five
-seconds for the latest completed scheduled runs and keeps what they say in the
+seconds for the latest runs a schedule or a person (workflow_dispatch) started,
+newest created first, with no status filter, so a run still going (one whose
+failed jobs are re-run among them) is seen; then, within five more, for the
+jobs of the newest run that completed and of older ones under two days old
+while none reached a macOS verdict, at most four; and keeps what they say in the
 machine's store for the repository, which every checkout of it reads; the
-prompt hook does the same in the background when that answer is an hour old. A
+prompt hook does the same in the background when that answer is an hour old.
+Of the jobs only the counts of those on a macOS runner are kept, in a file of
+their own beside the answer, which `abcd launch` reads as the macOS suite's
+verdict (its macos-suite row); jobs that could not be read are said in one
+line, and the counts kept for the same run stand. A
 run that concluded failure, timed_out or startup_failure is named in one line
 with its URL and age, here and once to each session at a prompt, until a run
 that succeeds replaces it. A latest run that concluded cancelled, skipped or
@@ -8065,12 +8087,13 @@ Say what changed since the update, and offer the setup that waits: Writes only a
 
 **Usage:** `abcd update news [flags]`
 
-After an abcd update, print what the agent relays at the start of its first reply: one line per release this computer has not been shown, saying how many changes it made and which need the person to act, and, where the update brings this repository setup it never answered, the offer to run setup again. It prints nothing when there is nothing to say. --full prints every change of the releases since the last update, those that need action first, each with the record it cites, and what waits here. Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer for this repository and release, once, and --seen records that the news was read where no offer was made, both in abcd's home folder. On yes, run abcd ahoy install --only-waiting. The text comes only from the binary's own digest and checked release numbers, and nothing is fetched.
+After an abcd update, print what the agent relays at the start of its first reply: one line per release this computer has not been shown, saying how many changes it made and which need the person to act, and, where the update brings this repository setup it never answered, the offer to run setup again. It prints nothing when there is nothing to say. --full prints the releases since the last update for a person: per release, what needs them, then the headline changes, then the rest as new or fixed, one line per change with the record it cites, in colour at a terminal and plain elsewhere, then what waits here; --change <record-id> prints the whole text of the change citing that record. Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer for this repository and release, once, and --seen records that the news was read where no offer was made, both in abcd's home folder. On yes, run abcd ahoy install --only-waiting. The text comes only from the binary's own digest and checked release numbers, and nothing is fetched.
 
 **Flags:**
 
 ```
       --answer string       record the person's reply to the offer, yes | not-now, once for this repository and release; run it only with their reply
+      --change string       print the whole text of the change citing this record id (itd-N or iss-N) in the releases since the last update; writes nothing
       --full[=true|false]   print the full summary of the releases since the last update and what waits here; writes nothing
       --seen[=true|false]   record that the person read the news where no offer was made; run it only after they were shown it
 ```

@@ -221,6 +221,19 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 			want: ErrInvalidEntry,
 		},
 		{
+			// An absent-flag group naming no flag stands nothing down, and one
+			// naming a plain word would stand the entry down on any line that
+			// holds it.
+			name: "absent flag group that names no flag",
+			body: `{"schema_version":1,"entries":{"git-clean":{"pattern":{"absent_flags":["|"]}}}}`,
+			want: ErrInvalidEntry,
+		},
+		{
+			name: "absent flag that is not a flag",
+			body: `{"schema_version":1,"entries":{"git-clean":{"pattern":{"absent_flags":["-n|clean"]}}}}`,
+			want: ErrInvalidEntry,
+		},
+		{
 			// The command is compared against a token's basename, so a path or a
 			// phrase could never be satisfied — the same silent defang as an
 			// empty flag group.

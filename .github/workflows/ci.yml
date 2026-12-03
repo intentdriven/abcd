@@ -628,14 +628,25 @@ jobs:
   # minutes to about 27 of testing in a shard, and about 30 with its set-up and the
   # compiling a single job shared.
   #
-  # Why four. internal/core/implement/loop runs as three test processes, each with
-  # the whole of -timeout, and on a slow runner all three reached that limit in
-  # ordinary tests, with no test failing (run 42197788864). cmd/ci-shard gives it the
-  # last shard alone, which is meant to give it more of the runner's cores; its time
-  # alone is not yet measured. The other three shards share the rest. macOS is the
-  # scarcest runner this account has, five jobs at once: one run's four shards leave
-  # one free and a fifth would leave none, and what decides a run is the last shard
-  # to get a runner.
+  # Why five. internal/core/implement/loop is too long for one runner: on a shard
+  # of its own, as three test processes that already keep the runner's three cores
+  # busy, it took a median 1h29m (1h37m on success, at most 2h04m) over the 15
+  # nightly runs of 17 Nov to 1 Dec 2026, against 16 to 31 minutes for the shards
+  # that shared the rest (iss-2612021244212147). More processes on that runner
+  # would share the same cores, so cmd/ci-shard splits its tests across the last
+  # three shards, a part on each (internal/testshard), about 46 minutes of testing
+  # each by its 8231 seconds in the release run of 2 Dec 2026, and the first two
+  # share the rest of the module, about 42 each by the nightly medians. Four shards
+  # cannot hold it: the suite's work, about 235 runner-minutes with set-up, is past 50 a shard
+  # even if dealt perfectly. Five is also the most: the package's time is rising,
+  # and a sixth shard would have no runner, so a further split is within the five
+  # (cmd/ci-shard's ownLegParts). macOS is the scarcest runner this account has,
+  # five jobs at once, so one run's five shards take all of them. A nightly run
+  # and a release cut that overlap therefore take turns, shard by shard: each
+  # shard waits in a concurrency group it shares with the same shard of the other
+  # suite (macos-suite.yml) rather than in the runner queue, where GitHub cancels
+  # a job that gets no runner for about 15 minutes. What decides a run is still
+  # the last shard to get a runner.
   #
   # It runs nightly and by hand: on every event that is neither a pull request nor
   # a merge-queue entry (dcn-2611042202509334). The pre-push hook refuses a
@@ -667,7 +678,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     uses: ./.github/workflows/macos-suite.yml
     with:
       shard: ${{ matrix.shard }}

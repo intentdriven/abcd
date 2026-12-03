@@ -24,12 +24,25 @@
 // without the variable. Each shard runs the TestMain again, as a shard, and
 // so makes the set-up its share needs.
 //
+// PartEnv narrows a run to one part of the package's tests, for a package too
+// long for one runner (iss-2612021244212147): set to i/k, Shard deals the
+// package's test list round-robin into k parts, the deal it shares out its
+// processes by, and runs only the i-th, as the processes ShardsEnv asks for, or
+// as one. The k runs of a package, one per part, run each of its tests once
+// between them. A part that is not i/k with 1 <= i <= k is refused, exit 2, before
+// any test runs. Where Shard would run the package as one process anyway, for a
+// flag it cannot repeat or a list it cannot read, the part runs the whole
+// package: a part never runs fewer tests than it was dealt.
+//
 // make preflight exports the variable, and so do CI's race passes and its plain
 // pass on an inert change (ci.yml), with the same count (iss-2610290720087336,
-// iss-2610302058222905).
-// The merged test log names the variable, so go test's cache keys a sharded
-// result to the shard count and never replays it for a run as one process,
-// which could hide a test that passes only after another in the same process.
+// iss-2610302058222905). The macOS suite's race step exports the part
+// cmd/ci-shard gives its shard, and only a shard that holds the one package
+// cmd/ci-shard splits, alone, has one.
+// The merged test log names both variables, so go test's cache keys a sharded
+// result to the shard count and the part, and never replays it for a run as one
+// process, which could hide a test that passes only after another in the same
+// process, or for another part.
 package testshard
 
 import (
@@ -49,37 +62,81 @@ import (
 // ShardsEnv is the number of test processes a package that opts in runs as.
 const ShardsEnv = "ABCD_TEST_SHARDS"
 
+// PartEnv is the part of a package's tests a run tests, as i/k: the i-th of k
+// parts. Unset or empty, the run tests the whole package.
+const PartEnv = "ABCD_TEST_PART"
+
 // childEnv marks a process Shard started, which runs its share as one.
 const childEnv = "ABCD_TEST_SHARD_CHILD"
 
-// Shard runs the test binary's tests as several processes when the
-// environment asks for shards (see the package comment), returning their exit
-// code and true; otherwise it returns false and the caller runs its tests.
+// Shard runs the test binary's tests as several processes, or one part of
+// them, when the environment asks (see the package comment), returning their
+// exit code and true; otherwise it returns false and the caller runs its tests.
 func Shard() (int, bool) {
-	n, ok := shards(os.Getenv, os.Args[1:])
+	p, ok, err := planFor(os.Getenv, os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "testshard: %v\n", err)
+		return 2, true
+	}
 	if !ok {
 		return 0, false
 	}
-	return runShards(os.Args[0], os.Args[1:], n, os.Stdout, os.Stderr), true
+	return runShards(os.Args[0], os.Args[1:], p, os.Stdout, os.Stderr), true
 }
 
-// shards reports how many processes to run as, and whether to shard at all:
-// only for a count above one, outside a shard, over the whole package and
-// with only the flags safe to repeat in every process.
-func shards(getenv func(string) string, args []string) (int, bool) {
+// plan is how Shard runs a package: its part of parts of the tests (1 of 1 for
+// all of them), as procs processes.
+type plan struct {
+	procs, part, parts int
+}
+
+// planFor reports how to run the package, and whether Shard runs it at all:
+// only outside a shard, with only the flags safe to repeat in every process, and
+// for a count above one or a part of the package. An error is a part that cannot
+// be read, which is refused wherever it is set.
+func planFor(getenv func(string) string, args []string) (plan, bool, error) {
 	if getenv(childEnv) != "" {
-		return 0, false
+		return plan{}, false, nil
+	}
+	part, parts, err := readPart(getenv(PartEnv))
+	if err != nil {
+		return plan{}, false, err
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(getenv(ShardsEnv)))
 	if err != nil || n < 2 {
-		return 0, false
+		n = 1
+	}
+	if n == 1 && parts == 1 {
+		return plan{}, false, nil
 	}
 	for _, a := range args {
 		if !repeatable(a) {
-			return 0, false
+			return plan{}, false, nil
 		}
 	}
-	return n, true
+	return plan{procs: n, part: part, parts: parts}, true, nil
+}
+
+// partRe is a part as PartEnv carries it.
+var partRe = regexp.MustCompile(`^([1-9][0-9]{0,3})/([1-9][0-9]{0,3})$`)
+
+// readPart reads PartEnv's value: 1 of 1 for none, and an error for anything that
+// is not i/k with 1 <= i <= k.
+func readPart(v string) (int, int, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 1, 1, nil
+	}
+	m := partRe.FindStringSubmatch(v)
+	if m == nil {
+		return 0, 0, fmt.Errorf("%s is %q; want i/k, the i-th of k parts of the package's tests", PartEnv, v)
+	}
+	part, _ := strconv.Atoi(m[1])
+	parts, _ := strconv.Atoi(m[2])
+	if part > parts {
+		return 0, 0, fmt.Errorf("%s is %q; part %d of %d does not exist", PartEnv, v, part, parts)
+	}
+	return part, parts, nil
 }
 
 // repeatable reports whether a test binary flag means the same in every
@@ -95,32 +152,44 @@ func repeatable(arg string) bool {
 	return false
 }
 
-// deal splits names round-robin into at most n non-empty shares, each a
-// -test.run pattern matching exactly its names.
-func deal(names []string, n int) []string {
+// split deals names round-robin into at most n non-empty shares, in order: the
+// partition both a package's parts and a part's processes are dealt by.
+func split(names []string, n int) [][]string {
 	if n > len(names) {
 		n = len(names)
 	}
 	shares := make([][]string, n)
 	for i, name := range names {
-		shares[i%n] = append(shares[i%n], regexp.QuoteMeta(name))
+		shares[i%n] = append(shares[i%n], name)
 	}
-	patterns := make([]string, n)
+	return shares
+}
+
+// deal splits names round-robin into at most n non-empty shares, each a
+// -test.run pattern matching exactly its names.
+func deal(names []string, n int) []string {
+	shares := split(names, n)
+	patterns := make([]string, len(shares))
 	for i, s := range shares {
-		patterns[i] = "^(" + strings.Join(s, "|") + ")$"
+		quoted := make([]string, len(s))
+		for j, name := range s {
+			quoted[j] = regexp.QuoteMeta(name)
+		}
+		patterns[i] = "^(" + strings.Join(quoted, "|") + ")$"
 	}
 	return patterns
 }
 
-// runShards lists bin's tests, runs n copies of it at once over a share each,
-// and writes their output in order once every copy has ended.
-func runShards(bin string, args []string, n int, stdout, stderr io.Writer) int {
+// runShards lists bin's tests, keeps p's part of them, runs p.procs copies of
+// it at once over a share each, and writes their output in order once every
+// copy has ended.
+func runShards(bin string, args []string, p plan, stdout, stderr io.Writer) int {
 	env := append(os.Environ(), childEnv+"=1")
 	list := exec.Command(bin, "-test.list", ".")
 	list.Env = env
 	out, err := list.Output()
 	if err != nil {
-		fmt.Fprintf(stderr, "testshard: listing the tests failed (%v); running them as one process\n", err)
+		fmt.Fprintf(stderr, "testshard: listing the tests failed (%v); running all of them as one process\n", err)
 		return single(bin, args, env, stdout, stderr)
 	}
 	var names []string
@@ -132,13 +201,23 @@ func runShards(bin string, args []string, n int, stdout, stderr io.Writer) int {
 	if len(names) == 0 {
 		return single(bin, args, env, stdout, stderr)
 	}
-	patterns := deal(names, n)
+	label := ""
+	if p.parts > 1 {
+		label = fmt.Sprintf("part %d of %d, ", p.part, p.parts)
+		all := names
+		names = nil
+		if shares := split(all, p.parts); p.part <= len(shares) {
+			names = shares[p.part-1]
+		}
+		fmt.Fprintf(stdout, "testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), len(all))
+	}
+	patterns := deal(names, p.procs)
 	logfile, rest := testlogArg(args)
 
 	cmds := make([]*exec.Cmd, len(patterns))
 	outs := make([]bytes.Buffer, len(patterns))
-	for i, p := range patterns {
-		a := append(append([]string{}, rest...), "-test.run="+p)
+	for i, pattern := range patterns {
+		a := append(append([]string{}, rest...), "-test.run="+pattern)
 		if logfile != "" {
 			a = append(a, "-test.testlogfile="+shardLog(logfile, i))
 		}
@@ -189,7 +268,7 @@ func runShards(bin string, args []string, n int, stdout, stderr io.Writer) int {
 	code := 0
 	var failed []string
 	for i := range cmds {
-		fmt.Fprintf(stdout, "=== testshard: shard %d of %d\n", i+1, len(cmds))
+		fmt.Fprintf(stdout, "=== testshard: %sshard %d of %d\n", label, i+1, len(cmds))
 		_, _ = stdout.Write(outs[i].Bytes())
 		if codes[i] != 0 {
 			code = 1
@@ -197,7 +276,7 @@ func runShards(bin string, args []string, n int, stdout, stderr io.Writer) int {
 		}
 	}
 	if code != 0 {
-		fmt.Fprintf(stdout, "testshard: shard %s of %d failed\n", strings.Join(failed, ", "), len(cmds))
+		fmt.Fprintf(stdout, "testshard: %sshard %s of %d failed\n", label, strings.Join(failed, ", "), len(cmds))
 	}
 	return code
 }
@@ -225,7 +304,8 @@ func shardLog(file string, i int) string { return file + ".shard" + strconv.Itoa
 const testlogMagic = "# test log\n"
 
 // mergeLogs writes the n shards' test logs into file as one log: ShardsEnv
-// first, which no shard logs since each reads it before its tests start, then
+// and PartEnv first, which no shard logs since each reads them before its tests
+// start, then
 // each shard's inputs after a chdir back to the package directory every shard
 // started in, so the relative paths in each resolve as they did. It removes
 // the shards' own. A shard that wrote no log adds nothing: it failed, and go
@@ -238,6 +318,7 @@ func mergeLogs(file string, n int) error {
 	var b strings.Builder
 	b.WriteString(testlogMagic)
 	b.WriteString("getenv " + ShardsEnv + "\n")
+	b.WriteString("getenv " + PartEnv + "\n")
 	for i := range n {
 		data, err := os.ReadFile(shardLog(file, i))
 		if err != nil {
