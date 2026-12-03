@@ -254,8 +254,13 @@ the same failure before it writes anything.
 A fix landed after the reservation moves the default branch past its freeze, and
 a release branch cut from the freeze never sees the green on the fix, so the red
 keeps refusing there. Cut the release branch from the fix instead, and pass
-`launch ship` `--refreeze <reason>` naming the fix, or release the reservation
-and reserve again to note a new freeze.
+`launch ship` `--refreeze <reason>`: the hold stays on and the report carries
+the reason. First list what that later base takes in, with
+`git log --oneline <freeze>..<fix>` (the freeze commit is the one the `freeze:`
+line names), since a merge made by hand on the forge can land after the freeze
+too, and let the reason name each commit it lists. Releasing the reservation to
+take a new freeze is no way past here: the release ends the hold and re-arms
+every pull request it withdrew before the new freeze is taken.
 
 ### Step 3 — merging, and the one hazard
 
