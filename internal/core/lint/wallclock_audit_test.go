@@ -23,21 +23,24 @@ import (
 // elapsed wall-clock time (time.Since or time.Now().Sub, or a variable given
 // one by `:=`, `=` or `var`) against a constant duration: one built of unit
 // literals, time.Duration conversions, the package's own constants and its
-// variables declared with a constant duration (which a test may set to another
-// and put back), either of them read bare or, from an external test package,
-// through the package's name, and the constants and constant-only variables
-// the function declares itself (withLocalConsts). The bounds written before the
-// audit are wallClockBaseline, by file and function; a new one, or one more in
-// a listed function, fails here, and a listed one fixed fails here until the
-// baseline drops it, so the list only shrinks.
+// variables declared with a constant duration or from another such variable,
+// whichever file declares it (which a test may set to another and put back),
+// either of them read bare or, from an external test package, through the
+// package's name; and the constants the function declares itself, and the
+// variables and struct fields it sets only to constant durations
+// (`cfg.Timeout = 2 * time.Second`), read in withLocalConsts. The bounds
+// written before the audit are wallClockBaseline, by file and function; a new
+// one, or one more in a listed function, fails here, and a listed one fixed
+// fails here until the baseline drops it, so the list only shrinks.
 //
 // It does not read, and a reviewer must catch (dcn-2612022337510454):
 //   - a constant or variable of another package (`took > other.Grace`);
-//   - a bound held to a struct field, a parameter or a function's result
-//     (a `slack(d)`);
-//   - a variable the function also gives anything but a constant duration, a
-//     value put back through a function's parameter included, or a package
-//     variable declared with anything else;
+//   - a bound held to a parameter, a function's result (a `slack(d)`), or a
+//     struct field the function does not set itself (one set elsewhere, in a
+//     helper or a fixture's constructor);
+//   - a variable or field the function also gives anything but a constant
+//     duration, a value put back through a function's parameter included, or
+//     a package variable declared with anything else;
 //   - an elapsed time taken any other way, such as end.Sub(start) of two
 //     readings, which syntax does not tell from a fake clock's difference;
 //   - a bound read off the CPU clock, which load does not inflate, by design;
@@ -50,60 +53,61 @@ import (
 // is a candidate for testtiming too, most of them a generous bound on a call a
 // short context ends; none may be added.
 var wallClockBaseline = map[string]int{
-	"cmd/precheck-audits/main_test.go TestAFailingAuditRunStopsTheWholeRun":                                 1,
-	"internal/adapter/openaiapi/client_test.go TestATimeoutIsRefused":                                       1,
-	"internal/adapter/openaiapi/local_test.go TestTheProbeIsBounded":                                        1,
-	"internal/adapter/openaiapi/models_test.go TestListModelsBoundsTimeAndSize":                             1,
-	"internal/adapter/openaiapi/routing_test.go TestTheGenerationRecordIsWaitedForWithinItsBound":           1,
-	"internal/core/ahoy/readme_derive_test.go TestHeadingTextStaysLinear":                                   1,
-	"internal/core/autonomy/owedread_test.go TestBehindInMergeQueueRepository":                              1,
-	"internal/core/autonomy/owedread_test.go TestForgeListingDeadline":                                      1,
-	"internal/core/autonomy/owedread_test.go TestReadOwedHonoursDeadline":                                   1,
-	"internal/core/autonomy/session_tracked_test.go TestACreatedBranchStoreTheDeadlineEndsIsMarkedCutShort": 1,
-	"internal/core/autonomy/session_tracked_test.go TestAReservationsReadTheDeadlineEndsIsMarkedCutShort":   1,
-	"internal/core/cite/fetch_test.go TestCheckTimesOutAsAnOutcome":                                         1,
-	"internal/core/claim/generatedcache_test.go TestAKeptReadWithNoContextIsBounded":                        1,
-	"internal/core/claim/remote_test.go TestTheSpotcheckFetchEndsAtItsBound":                                1,
-	"internal/core/claim/spotcheck_push_test.go TestPushHonoursCallerContext":                               1,
-	"internal/core/claim/status_pushers_test.go TestEachForgeLookupEndsAtTheBudget":                         1,
-	"internal/core/claim/viewctx_test.go TestABoundTipReadOnItsOwnStopsAHungGit":                            1,
-	"internal/core/claim/viewctx_test.go TestATipReadItsDeadlineEndsIsNoObjectTooBig":                       1,
-	"internal/core/claim/viewctx_test.go TestViewContextStopsAHungGitOnEveryRoute":                          1,
-	"internal/core/dogfood/dogfood_routes_test.go TestResolveNeverReadsTheNetwork":                          1,
-	"internal/core/findings/list_test.go TestACancelledCallDoesNotWaitForTheLock":                           1,
-	"internal/core/findings/list_test.go TestAPutWaitsNoLongerThanItsCaller":                                1,
-	"internal/core/findings/list_test.go TestTheLockWaitIsBounded":                                          1,
-	"internal/core/github/activity_test.go TestPushersEndsAtItsCallersDeadline":                             1,
-	"internal/core/guard/landing_test.go TestAGitAliasReadThatDoesNotAnswerIsRefusedWithinItsBudget":        1,
-	"internal/core/implement/loop/lanehooks_test.go TestALaneCheckoutHasItsOwnBound":                        1,
-	"internal/core/implement/loop/pickgit_deadline_test.go TestALaneResetStoppedAtItsBoundIsNamedAsAReset":  1,
-	"internal/core/implement/loop/pickgit_deadline_test.go assertStopped":                                   1,
-	"internal/core/implement/loop/renewruns_test.go TestTheWaiterPassesOverARunWhoseLockIsHeld":             1,
-	"internal/core/implement/loop/sync_stall_test.go TestASyncMergeStoppedAtItsDeadlineIsUndone":            1,
-	"internal/core/landing/gate_test.go TestAPreflightPastItsBoundIsKilledWithItsGroup":                     1,
-	"internal/core/landing/receipt_context_test.go TestTheReceiptReadEndsAtItsDeadlineWhileGitHangs":        1,
-	"internal/core/machineload/read_context_darwin_test.go TestReadContextEndingStopsPS":                    1,
-	"internal/core/matrix/hiddenrun_test.go TestATestRunPastItsDeadlineIsUnexaminedNeverFailed":             1,
-	"internal/core/matrix/scrub_test.go TestTheScrubIsLinearOnAdversarialText":                              1,
-	"internal/core/runner/exec_test.go TestExecNamesTheStageThatFailed":                                     1,
-	"internal/core/runner/proc_held_test.go TestAStageThatLeavesAProcessHoldingItsOutputIsMarked":           1,
-	"internal/core/spotcheck/store_test.go writeCutOff":                                                     1,
-	"internal/core/sweep/liveness_test.go TestTheLsofProbeFailsClosed":                                      1,
-	"internal/core/sweep/liveness_test.go TestTheLsofProbeFailsClosedOnAChildHoldingItsOutput":              1,
-	"internal/core/tools/runargv_regroup_test.go TestRunArgvBoundHoldsAgainstAReGroupedDescendant":          1,
-	"internal/core/tools/tools_test.go TestRunArgvKillsItsOwnGroupOnTimeout":                                1,
-	"internal/gitutil/bounded_unix_test.go TestAStoppedCommitLeavesNoChildGitStartsAfterTheSnapshot":        1,
-	"internal/gitutil/net_ssh_test.go TestTheSSHCommandsReadEndsWithItsContext":                             1,
-	"internal/gitutil/waitdelay_test.go TestRootCommitContextEndsAtItsDeadlineWhileTheOutputStaysOpen":      1,
-	"internal/procgroup/run_test.go TestRunToEOFDrainsAndReportsAWriterThatFails":                           1,
-	"internal/procgroup/run_test.go TestRunToEOFEndsAtTheContextWhileAPipeIsHeld":                           1,
-	"internal/procgroup/run_test.go TestRunToEOFStopsACommandThatHangs":                                     1,
-	"internal/surface/cli/ahoy_worktree_test.go TestAhoyWorktreeAddStopsACheckoutPastItsBound":              1,
-	"internal/surface/cli/drain_drive_update_test.go TestTheRehearsalRunsTheCandidateReadOnlyWithABound":    1,
-	"internal/surface/cli/hook_stop_test.go TestHookStopBudgetFailsOpen":                                    1,
-	"internal/surface/cli/status_hook_test.go TestThePromptHookReturnsInsideItsSecond":                      2,
-	"internal/surface/session/server_bounds_test.go TestAClosedConnectionStopsItsReplay":                    1,
-	"internal/surface/session/server_bounds_test.go TestAReplayHasATimeBound":                               1,
+	"cmd/precheck-audits/main_test.go TestAFailingAuditRunStopsTheWholeRun":                                     1,
+	"internal/adapter/openaiapi/client_test.go TestATimeoutIsRefused":                                           1,
+	"internal/adapter/openaiapi/local_test.go TestTheProbeIsBounded":                                            1,
+	"internal/adapter/openaiapi/models_test.go TestListModelsBoundsTimeAndSize":                                 1,
+	"internal/adapter/openaiapi/routing_test.go TestTheGenerationRecordIsWaitedForWithinItsBound":               1,
+	"internal/core/ahoy/readme_derive_test.go TestHeadingTextStaysLinear":                                       1,
+	"internal/core/autonomy/owedread_test.go TestBehindInMergeQueueRepository":                                  1,
+	"internal/core/autonomy/owedread_test.go TestForgeListingDeadline":                                          1,
+	"internal/core/autonomy/owedread_test.go TestReadOwedHonoursDeadline":                                       1,
+	"internal/core/autonomy/session_tracked_test.go TestACreatedBranchStoreTheDeadlineEndsIsMarkedCutShort":     1,
+	"internal/core/autonomy/session_tracked_test.go TestAReservationsReadTheDeadlineEndsIsMarkedCutShort":       1,
+	"internal/core/cite/fetch_test.go TestCheckTimesOutAsAnOutcome":                                             1,
+	"internal/core/claim/generatedcache_test.go TestAKeptReadWithNoContextIsBounded":                            1,
+	"internal/core/claim/remote_test.go TestTheSpotcheckFetchEndsAtItsBound":                                    1,
+	"internal/core/claim/spotcheck_push_test.go TestPushHonoursCallerContext":                                   1,
+	"internal/core/claim/status_pushers_test.go TestEachForgeLookupEndsAtTheBudget":                             1,
+	"internal/core/claim/viewctx_test.go TestABoundTipReadOnItsOwnStopsAHungGit":                                1,
+	"internal/core/claim/viewctx_test.go TestATipReadItsDeadlineEndsIsNoObjectTooBig":                           1,
+	"internal/core/claim/viewctx_test.go TestViewContextStopsAHungGitOnEveryRoute":                              1,
+	"internal/core/dogfood/dogfood_routes_test.go TestResolveNeverReadsTheNetwork":                              1,
+	"internal/core/findings/list_test.go TestACancelledCallDoesNotWaitForTheLock":                               1,
+	"internal/core/findings/list_test.go TestAPutWaitsNoLongerThanItsCaller":                                    1,
+	"internal/core/findings/list_test.go TestTheLockWaitIsBounded":                                              1,
+	"internal/core/github/activity_test.go TestPushersEndsAtItsCallersDeadline":                                 1,
+	"internal/core/guard/landing_test.go TestAGitAliasReadThatDoesNotAnswerIsRefusedWithinItsBudget":            1,
+	"internal/core/implement/loop/lanehooks_test.go TestALaneCheckoutHasItsOwnBound":                            1,
+	"internal/core/implement/loop/pickgit_deadline_test.go TestALaneResetStoppedAtItsBoundIsNamedAsAReset":      1,
+	"internal/core/implement/loop/pickgit_deadline_test.go assertStopped":                                       1,
+	"internal/core/implement/loop/remoteid_bounded_test.go TestAComparisonSlowOnEveryReadEndsAtItsOverallBound": 1,
+	"internal/core/implement/loop/renewruns_test.go TestTheWaiterPassesOverARunWhoseLockIsHeld":                 1,
+	"internal/core/implement/loop/sync_stall_test.go TestASyncMergeStoppedAtItsDeadlineIsUndone":                1,
+	"internal/core/landing/gate_test.go TestAPreflightPastItsBoundIsKilledWithItsGroup":                         1,
+	"internal/core/landing/receipt_context_test.go TestTheReceiptReadEndsAtItsDeadlineWhileGitHangs":            1,
+	"internal/core/machineload/read_context_darwin_test.go TestReadContextEndingStopsPS":                        1,
+	"internal/core/matrix/hiddenrun_test.go TestATestRunPastItsDeadlineIsUnexaminedNeverFailed":                 1,
+	"internal/core/matrix/scrub_test.go TestTheScrubIsLinearOnAdversarialText":                                  1,
+	"internal/core/runner/exec_test.go TestExecNamesTheStageThatFailed":                                         1,
+	"internal/core/runner/proc_held_test.go TestAStageThatLeavesAProcessHoldingItsOutputIsMarked":               1,
+	"internal/core/spotcheck/store_test.go writeCutOff":                                                         1,
+	"internal/core/sweep/liveness_test.go TestTheLsofProbeFailsClosed":                                          1,
+	"internal/core/sweep/liveness_test.go TestTheLsofProbeFailsClosedOnAChildHoldingItsOutput":                  1,
+	"internal/core/tools/runargv_regroup_test.go TestRunArgvBoundHoldsAgainstAReGroupedDescendant":              1,
+	"internal/core/tools/tools_test.go TestRunArgvKillsItsOwnGroupOnTimeout":                                    1,
+	"internal/gitutil/bounded_unix_test.go TestAStoppedCommitLeavesNoChildGitStartsAfterTheSnapshot":            1,
+	"internal/gitutil/net_ssh_test.go TestTheSSHCommandsReadEndsWithItsContext":                                 1,
+	"internal/gitutil/waitdelay_test.go TestRootCommitContextEndsAtItsDeadlineWhileTheOutputStaysOpen":          1,
+	"internal/procgroup/run_test.go TestRunToEOFDrainsAndReportsAWriterThatFails":                               1,
+	"internal/procgroup/run_test.go TestRunToEOFEndsAtTheContextWhileAPipeIsHeld":                               1,
+	"internal/procgroup/run_test.go TestRunToEOFStopsACommandThatHangs":                                         1,
+	"internal/surface/cli/ahoy_worktree_test.go TestAhoyWorktreeAddStopsACheckoutPastItsBound":                  1,
+	"internal/surface/cli/drain_drive_update_test.go TestTheRehearsalRunsTheCandidateReadOnlyWithABound":        1,
+	"internal/surface/cli/hook_stop_test.go TestHookStopBudgetFailsOpen":                                        1,
+	"internal/surface/cli/status_hook_test.go TestThePromptHookReturnsInsideItsSecond":                          2,
+	"internal/surface/session/server_bounds_test.go TestAClosedConnectionStopsItsReplay":                        1,
+	"internal/surface/session/server_bounds_test.go TestAReplayHasATimeBound":                                   1,
 }
 
 // timeUnits are the time package's duration constants.
@@ -113,9 +117,10 @@ var timeUnits = map[string]bool{"Nanosecond": true, "Microsecond": true, "Millis
 // package directory dir, as "<rel>/<file> <func>" keys with their counts.
 //
 // The package's constants count, and so does each package variable declared
-// with a constant duration, which a test function may set to another and put
-// back (withLocalConsts drops it from a function that gives it anything
-// else). An external test package reads both through the package's name, so
+// with a constant duration or from another such variable, in whichever file,
+// which a test function may set to another and put back (withLocalConsts drops
+// it from a function that gives it anything else). An external test package
+// reads both through the package's name, so
 // `<package>.<Name>` counts for each of them declared in the package itself,
 // its export_test files included.
 func wallClockBounds(t *testing.T, dir, rel string) map[string]int {
@@ -164,11 +169,18 @@ func wallClockBounds(t *testing.T, dir, rel string) map[string]int {
 			}
 		}
 	}
-	for _, f := range files {
-		for _, s := range topSpecs(f, token.VAR) {
-			for i, n := range s.Names {
-				if len(s.Values) == len(s.Names) && isConstDuration(s.Values[i], consts) {
-					declare(f, n.Name)
+	// A variable may be declared from one a later file declares, so the pass
+	// repeats until it declares nothing new: what it finds does not hang on
+	// the order of the file names.
+	for grew := true; grew; {
+		grew = false
+		for _, f := range files {
+			for _, s := range topSpecs(f, token.VAR) {
+				for i, n := range s.Names {
+					if !consts[n.Name] && len(s.Values) == len(s.Names) && isConstDuration(s.Values[i], consts) {
+						declare(f, n.Name)
+						grew = true
+					}
 				}
 			}
 		}
@@ -248,8 +260,9 @@ func boundsIn(body *ast.BlockStmt, consts map[string]bool) []*ast.BinaryExpr {
 
 // withLocalConsts is consts and the names body holds constant itself: each name
 // a const declaration in it declares, and each variable, its own or the
-// package's, whose every assignment in it keeps it a constant duration, read in
-// the order they are written so that one built from another counts. A `:=`,
+// package's, and each struct field it sets (`cfg.Timeout`), whose every
+// assignment in it keeps it a constant duration, read in the order they are
+// written so that one built from another counts. A `:=`,
 // `=` or `var` of a constant duration keeps it so, as does a `var` with no
 // value (the zero duration) and a step by a constant (`limit *= 5`, `n++`);
 // so does putting back a value saved from it while it was constant. A bound
@@ -330,9 +343,10 @@ func withLocalConsts(body *ast.BlockStmt, consts map[string]bool) map[string]boo
 	return all
 }
 
-// valueName is the name an assignment to e sets: an identifier, or
-// `<package>.<Name>` for a value an external test package sets through the
-// package's name; "" for anything else.
+// valueName is the name an assignment to e sets: an identifier, or `<x>.<Name>`
+// for a selector on one, a value an external test package sets through the
+// package's name or a field of a local struct (`cfg.Timeout`); "" for anything
+// else.
 func valueName(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -428,13 +442,14 @@ func isPkgSel(sel *ast.SelectorExpr, pkg, name string) bool {
 // time.Since itself, on a variable taken from it by `:=` or `var` and on
 // time.Now().Sub, written either way round, against a unit literal, a
 // constant and a conversion; against a constant the function declares, a
-// variable it gives only constant durations, stepped by a constant or
-// declared with no value first; against a package variable declared with a
-// constant duration, set to another and put back; and, from an external test
-// package, against the package's constant or such a variable through the
-// package's name. It passes a bound held through a helper, one read off
-// another clock, one against a measured value, a variable also given a
-// measured value or put back through a parameter, a package variable no
+// variable or a struct field it gives only constant durations, stepped by a
+// constant or declared with no value first; against a package variable
+// declared with a constant duration, set to another and put back, or declared
+// from one a later file declares; and, from an external test package, against
+// the package's constant or such a variable through the package's name. It
+// passes a bound held through a helper, one read off another clock, one
+// against a measured value, a variable also given a measured value or put
+// back through a parameter, a field set elsewhere, a package variable no
 // syntax shows constant, another package's constant, and a lower bound
 // (wallClockFixture).
 func TestTheWallClockAuditReadsEachShape(t *testing.T) {

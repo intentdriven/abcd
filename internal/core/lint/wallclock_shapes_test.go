@@ -23,8 +23,9 @@ func wallClockFixtureDir(t *testing.T) string {
 // TestFlagged function's bounds, and nothing in a TestPassed one.
 var wallClockFixtureWant = map[string]int{
 	"x/x_test.go TestFlagged":            4,
-	"x/x_test.go TestFlaggedLocally":     3,
+	"x/x_test.go TestFlaggedLocally":     4,
 	"x/x_test.go TestFlaggedStepped":     3,
+	"x/x_test.go TestFlaggedLater":       1,
 	"x/x_ext_test.go TestFlaggedOutside": 2,
 }
 
@@ -45,7 +46,17 @@ var Wait = 2 * time.Second
 // Measured is a variable whose value no syntax shows constant.
 var Measured = measure()
 
+// Held is declared from a variable a file that sorts after this one declares.
+var Held = Ask
+
 func measure() time.Duration { return 0 }
+`,
+	"y.go": `package x
+
+import "time"
+
+// Ask is a variable declared with a constant duration, after Held's file.
+var Ask = time.Minute
 `,
 	"x_test.go": `package x
 
@@ -80,6 +91,17 @@ func TestFlaggedLocally(t *testing.T) {
 	if took > twice {
 	}
 	if stall/2 < time.Since(start) {
+	}
+	var cfg struct{ Timeout time.Duration }
+	cfg.Timeout = 2 * time.Second
+	if took > cfg.Timeout {
+	}
+}
+
+func TestFlaggedLater(t *testing.T) {
+	start := time.Now()
+	took := time.Since(start)
+	if took >= Held/2 {
 	}
 }
 
@@ -128,10 +150,16 @@ func TestPassed(t *testing.T) {
 	}
 	if took > Measured {
 	}
+	c := config()
+	if took > c.Timeout {
+	}
 }
 
 func clock() time.Duration { return 0 }
 func limit(d time.Duration) time.Duration { return d }
+func config() struct{ Timeout time.Duration } {
+	return struct{ Timeout time.Duration }{2 * time.Second}
+}
 `,
 	"x_ext_test.go": `package x_test
 
