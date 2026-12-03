@@ -112,11 +112,18 @@ func GitExistingTags(repoRoot string) ([]Semver, error) {
 	// depend on; and a repository's tag.sort can make the listing read the
 	// tagged objects, so in a partial clone on a git below the lazy-fetch
 	// floor the listing is refused rather than fetched (iss-2610090821527948).
-	out, err := gitutil.Run(repoRoot, "tag", "--list", "v*")
+	out, err := gitutil.Run(repoRoot, releaseTagList()...)
 	if err != nil {
 		return nil, err
 	}
 	return releaseCores(out), nil
+}
+
+// releaseTagList is the git command line both tag readers run, GitExistingTags
+// and GitExistingTagsContext: a change to the listing is made here, so the two
+// never list different tags.
+func releaseTagList() []string {
+	return []string{"tag", "--list", "v*"}
 }
 
 // releaseTagListCap bounds GitExistingTagsContext's listing at 4 MiB, room
@@ -124,13 +131,15 @@ func GitExistingTags(repoRoot string) ([]Semver, error) {
 const releaseTagListCap = 4 << 20
 
 // GitExistingTagsContext is GitExistingTags bound to ctx, for a caller that
-// holds one (the drain's plan, iss-2612022354309162). The listing runs through
-// gitutil.RunCappedContext, isolated and guarded as gitutil.Run's is, so it
-// ends at ctx's end, and a start that never returns is abandoned at
-// procgroup.RunToEOF's start bound rather than waited on. A listing past
-// releaseTagListCap is an error, never a part of the tags read as all of them.
+// holds one (the drain's plan, iss-2612022354309162). It runs the same listing
+// (releaseTagList) and keeps the same release cores (releaseCores); only the
+// runner differs. The listing runs through gitutil.RunCappedContext, isolated
+// and guarded as gitutil.Run's is, so it ends at ctx's end, and a start that
+// never returns is abandoned at procgroup.RunToEOF's start bound rather than
+// waited on. A listing past releaseTagListCap is an error, never a part of
+// the tags read as all of them.
 func GitExistingTagsContext(ctx context.Context, repoRoot string) ([]Semver, error) {
-	out, err := gitutil.RunCappedContext(ctx, repoRoot, releaseTagListCap, "tag", "--list", "v*")
+	out, err := gitutil.RunCappedContext(ctx, repoRoot, releaseTagListCap, releaseTagList()...)
 	if err != nil {
 		return nil, err
 	}

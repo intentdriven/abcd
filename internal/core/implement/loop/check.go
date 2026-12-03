@@ -446,7 +446,8 @@ func (snap *peerSnapshot) judgedHere(key string) string {
 // the check judges the checkout's own ledger, as a build always did. A
 // checkout with no remote named origin, or with no drain rule the plan can be
 // read under (the check refuses it naming the rule), is left as it is. ctx
-// bounds the view's read of when origin was fetched (originViewOf).
+// bounds the plan's release-tag listing and the view's read of when origin
+// was fetched (originViewOf).
 func readIssueLedger(ctx context.Context, repoRoot string, snap *peerSnapshot) error {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil || !has {

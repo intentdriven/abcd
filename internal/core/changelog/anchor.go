@@ -48,10 +48,11 @@ func IsDatedHeading(line string) bool {
 // in that window would compute the cut against a base that does not exist yet.
 // The tag is the only immutable anchor.
 //
-// Tag listing and strictness are delegated to launch.GitExistingTags, the
-// repo's one tag reader: it keeps only strict `v`-prefixed SemVer release cores,
-// dropping prereleases (whose core would be a phantom release) and anything
-// else. Ordering is launch.CoreGreater, the repo's one version comparison, so
+// Tag listing and strictness are delegated to launch.GitExistingTags, and
+// LatestReleaseTagContext's to launch.GitExistingTagsContext: the two run the
+// same listing and keep the same tags, only strict `v`-prefixed SemVer release
+// cores, dropping prereleases (whose core would be a phantom release) and
+// anything else; only the git runner differs. Ordering is launch.CoreGreater, the repo's one version comparison, so
 // v0.10.0 wins over v0.9.0 where a lexical maximum would not.
 //
 // A repo with no release tag returns found=false and no error: an absent anchor

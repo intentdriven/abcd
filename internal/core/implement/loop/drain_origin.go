@@ -178,10 +178,12 @@ func DrainDryRun(repoRoot string, now time.Time) (DrainPreview, error) {
 				spread = drainSpread(repoRoot, key)
 			}
 			// The dry run holds no context: the front door passes none. Every
-			// git it starts, the ledger's cat-file batch, the reader's
-			// identity and the release-tag listing among them, goes through
-			// procgroup.RunToEOF, so a start that never returns is abandoned
-			// at RunToEOF's start bound (iss-2612022354309162).
+			// git its plan from origin's view starts, the ledger's cat-file
+			// batch, the reader's identity and the release-tag listing among
+			// them, goes through procgroup.RunToEOF, so a start that never
+			// returns is abandoned at RunToEOF's start bound
+			// (iss-2612022354309162). The plan over the checkout's own ledger,
+			// below, reaches a config read that does not (dcn-2612030404540158).
 			plan, origin, err := planFromOrigin(context.Background(), repoRoot, v, now, spread)
 			if err != nil {
 				return DrainPreview{}, err
@@ -264,8 +266,8 @@ func treeFiles(repoRoot string, v originView) func([]string) (map[string]bool, e
 }
 
 // planFromOrigin plans the drain from the ledger v's commit holds, each group
-// in spread's order, and describes the view at now, its read of when origin
-// was last fetched bound to ctx (originViewOf).
+// in spread's order, and describes the view at now, its release-tag listing
+// and its read of when origin was last fetched bound to ctx (originViewOf).
 func planFromOrigin(ctx context.Context, repoRoot string, v originView, now time.Time, spread string) (capture.DrainPlan, *DrainOrigin, error) {
 	ledger, err := treeLedger(repoRoot, v)
 	if err != nil {
@@ -467,10 +469,11 @@ func openHere(repoRoot string) []string {
 // move before the next probe is due fetches nothing). probed reports whether
 // st changed. A move that reads origin clears the wait, and recovered says so.
 // keepWaiting never gives up on origin: the caller has a bound of its own.
-// ctx is the drain's, and bounds the plan's read of when origin was fetched.
-// Every git the plan starts goes through procgroup.RunToEOF's start bound, as
-// the dry run's do; the fetch before it (claim.Fetch) does not
-// (dcn-2612030404540158).
+// ctx is the drain's, and bounds the plan's release-tag listing and its read
+// of when origin was fetched. Every git the plan from origin's view starts
+// goes through procgroup.RunToEOF's start bound, as the dry run's does; the
+// fetch before it (claim.Fetch) does not, nor does the config read the plan
+// over the checkout's own ledger reaches (dcn-2612030404540158).
 func movePlan(ctx context.Context, repoRoot string, st *DrainState, rule drainrule.Rule, now time.Time, keepWaiting bool) (plan capture.DrainPlan, origin *DrainOrigin, wait, recovered string, probed bool, err error) {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil {
