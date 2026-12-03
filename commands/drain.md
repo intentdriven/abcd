@@ -143,7 +143,9 @@ says so, nothing is left to lapse, and only a release already made stands.
 The let-go frees the checkout and decides nothing more: the line ends by
 saying what becomes of the run, which turns on whose it is, and promises a
 take-up only where a drive takes the run up. Where the drain's state
-cannot be read, the line says this drive takes nothing up. A run whose
+cannot be read, the line says this drive takes nothing up. A drain that
+has ended, an outage or a cap having stopped it, hands nothing out, so a
+lane it still lists counts as unlisted. A run whose
 lane the drain has in progress and that carries no stop's mark is the
 drive's own work: the drive takes it up again as the lane comes to hand,
 reserving it again, or, where the drive passed the lane over, the next

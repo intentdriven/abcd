@@ -2248,8 +2248,11 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 // checkout and no more, and the line promises a take-up only where a drive's
 // own path takes the run up. Where the drain's state cannot be read, the
 // start's take-up (takeEarlier) takes nothing and the first move refuses on
-// the same read, so this drive takes nothing up. A run whose lane the drain
-// lists as anything but in progress or halted (taken over, handed back) is
+// the same read, so this drive takes nothing up. An ended drain (readDrain's
+// live false, a drain an outage or a cap stopped) hands nothing out, since the
+// first move begins a new drain with no lanes, so its lanes, like a missing
+// state's, are read as unlisted. A run whose lane the live drain lists as
+// anything but in progress or halted (taken over, handed back) is
 // skipped by takeEarlier and not handed out, whatever mark it carries. An
 // issue's run carrying a stop's mark, unlisted or whose lane is in progress or
 // halted, is taken over as soon as no stop of the person's holds over it, at a
@@ -2263,13 +2266,13 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 func (t *terminal) ffWhoseNext(r ffRun) string {
 	id := termsafe.Sanitize(r.run.RunID)
 	acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
-	st, _, err := readDrain(t.repoRoot)
+	st, live, err := readDrain(t.repoRoot)
 	if err != nil {
 		return "the drain's state could not be read, so this drive takes nothing up; once it can be read a drive judges the run again, or " + acts
 	}
 	outcome, listed := "", false
 	if i := slices.IndexFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == r.run.RunID }); i >= 0 {
-		outcome, listed = st.Lanes[i].Outcome, true
+		outcome, listed = st.Lanes[i].Outcome, live
 	}
 	switch {
 	case listed && outcome != DrainLaneInProgress && outcome != DrainLaneHalted:

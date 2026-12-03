@@ -615,8 +615,10 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 
 // TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo (dcn-2612031056281133):
 // the sentence that ends a let-go line (ffWhoseNext), over every input it
-// reads: the drain's state listing the run's lane, unreadable or not listing
-// it; the lane's outcome; whether this drive passed the lane over; whether a
+// reads: the drain's state (readDrain: its read error, whether the file
+// stands, whether the drain is live, and its lanes) live and listing the
+// run's lane, live and not listing it, ended (stopped) and listing it,
+// absent, or unreadable; the lane's outcome; whether this drive passed the lane over; whether a
 // stop's mark stands on the run, with the person's stop still set or lifted;
 // and whether the run is an issue's or an intent's. Each row names what the
 // drive's own paths do with that same input, and the sentence must say that
@@ -624,6 +626,9 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 //   - an unreadable drain: the start's take-up (takeEarlier) takes nothing
 //     and the first move refuses on the same read, so this drive takes
 //     nothing up;
+//   - an ended drain hands nothing out: the first move begins a new drain
+//     with no lanes, so a lane the ended drain lists is read as unlisted,
+//     which the next start takes up only where a stop's mark stands;
 //   - a lane listed as anything but in progress or halted: takeEarlier skips
 //     it as the drain's and the drain hands out only lanes in progress, so it
 //     waits on a person, whatever its mark;
@@ -650,7 +655,7 @@ func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
 		person  = "no drive takes it up again until a person steps it"
 	)
 	type row struct {
-		drain   string // "listed", "unreadable" or "unlisted"
+		drain   string // "listed", "ended", "unlisted", "absent" or "unreadable"
 		outcome string
 		passed  bool
 		stop    string // "set", "lifted" or "none"
@@ -666,7 +671,17 @@ func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
 			if marked && !intent {
 				want = stopped
 			}
-			rows = append(rows, row{drain: "unlisted", stop: stop, intent: intent, want: want})
+			rows = append(rows, row{drain: "unlisted", stop: stop, intent: intent, want: want},
+				row{drain: "absent", stop: stop, intent: intent, want: want})
+		}
+		for _, passed := range []bool{false, true} {
+			for _, outcome := range []string{DrainLaneInProgress, DrainLaneHalted, DrainLaneTakenOver, DrainLaneHandedBack} {
+				want := person
+				if marked {
+					want = stopped
+				}
+				rows = append(rows, row{drain: "ended", outcome: outcome, passed: passed, stop: stop, want: want})
+			}
 		}
 		for _, passed := range []bool{false, true} {
 			for _, outcome := range []string{DrainLaneInProgress, DrainLaneHalted, DrainLaneTakenOver, DrainLaneHandedBack} {
@@ -698,10 +713,17 @@ func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
 				if err := os.WriteFile(rel, []byte("{not the drain's state"), 0o644); err != nil {
 					t.Fatal(err)
 				}
-			case "listed":
+			case "listed", "ended", "unlisted":
 				now := time.Now().UTC()
-				if err := writeDrain(repo.Root(), DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: now, UpdatedAt: now,
-					Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: now, Outcome: r.outcome}}}); err != nil {
+				st := DrainState{SchemaVersion: DrainSchemaVersion, StartedAt: now, UpdatedAt: now,
+					Lanes: []DrainLane{{Issue: staleIssue, RunID: runID, OpenedAt: now, Outcome: r.outcome}}}
+				switch r.drain {
+				case "ended":
+					st.Stopped, st.EndedAt = "outage", &now
+				case "unlisted":
+					st.Lanes = []DrainLane{{Issue: "iss-2612020000000009", RunID: "run-2612030000000009", OpenedAt: now, Outcome: DrainLaneInProgress}}
+				}
+				if err := writeDrain(repo.Root(), st); err != nil {
 					t.Fatal(err)
 				}
 			}
