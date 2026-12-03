@@ -252,6 +252,19 @@ type Activity struct {
 	Kind  string
 }
 
+// later reports whether a is later than b: by its time, and of two at one
+// instant by its stage, then its kind, so which of the two is kept does not
+// depend on which came first.
+func (a Activity) later(b Activity) bool {
+	if !a.At.Equal(b.At) {
+		return a.At.After(b.At)
+	}
+	if a.Stage != b.Stage {
+		return a.Stage > b.Stage
+	}
+	return a.Kind > b.Kind
+}
+
 // Wait is a wait the drive is in: since At, until its named end where it has
 // one, else for how long the loop said, and why.
 type Wait struct {
@@ -453,7 +466,7 @@ type Model struct {
 	// state the model was handed.
 	Start, Last time.Time
 	// Runs are the issues the drive has touched, ordered by their first
-	// event.
+	// event, and those first seen at one instant by their issue id.
 	Runs []*Run
 	// Events are the drive's own events, about no run (a judgement, a note,
 	// a stop, a wait of the whole drive), in time order.
@@ -499,15 +512,21 @@ func (m *Model) Apply(e Event) Change {
 		m.order()
 	}
 	if e.Issue != "" {
-		r.Issue = e.Issue
 		m.IDs.Add(e.Issue)
+		if e.Issue != r.Issue {
+			r.Issue = e.Issue
+			// The issue is the order's tie-break among runs first seen at
+			// one instant, so a run that learns its issue takes its place by
+			// it.
+			m.order()
+		}
 	}
 	if e.Title != "" {
 		r.Title = e.Title
 	}
 	if e.Kind == KindActivity {
-		if e.At.After(r.Activity.At) || r.Activity.At.IsZero() {
-			r.Activity = Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}
+		if a := (Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}); r.Activity.At.IsZero() || a.later(r.Activity) {
+			r.Activity = a
 		}
 		return Change{Run: r}
 	}
@@ -522,9 +541,11 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	case KindOpened, KindTook:
 		if e.Run != "" && r.Run != "" && e.Run != r.Run && !r.InHand() {
 			// A lane set aside or passed over is opened again: a new run of
-			// the same issue starts afresh.
+			// the same issue starts afresh, keeping nothing of the outcome
+			// it had but its events.
 			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity = OutcomeNone, time.Time{}, nil, nil, Activity{}
-			r.Opened = time.Time{}
+			r.Opened, r.PR = time.Time{}, 0
+			r.Ask, r.Command, r.Cause, r.Sentence = "", "", "", ""
 		}
 		if e.Run != "" {
 			r.Run = e.Run
@@ -641,10 +662,23 @@ func (m *Model) find(e Event) *Run {
 	return r
 }
 
-// order keeps the runs ordered by their first event, ties in the order they
-// were opened.
+// order keeps the runs ordered by their first event, and runs first seen at
+// one instant by their issue, then their run id, then their lane, so the
+// order does not depend on which event came first.
 func (m *Model) order() {
-	sort.SliceStable(m.Runs, func(i, j int) bool { return m.Runs[i].First.Before(m.Runs[j].First) })
+	sort.SliceStable(m.Runs, func(i, j int) bool {
+		a, b := m.Runs[i], m.Runs[j]
+		if !a.First.Equal(b.First) {
+			return a.First.Before(b.First)
+		}
+		if a.Issue != b.Issue {
+			return a.Issue < b.Issue
+		}
+		if a.Run != b.Run {
+			return a.Run < b.Run
+		}
+		return a.Lane < b.Lane
+	})
 }
 
 // insertEvent is es with e after every event not later than it.
