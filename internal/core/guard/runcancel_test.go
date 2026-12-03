@@ -69,13 +69,15 @@ func TestARunCancelIsRefused(t *testing.T) {
 			}
 		}
 	}
-	// A method a substitution may write, or that may be the value of a flag a
-	// substitution may write, stands the field entry down nowhere; such a line
-	// also matches entries about other methods, whose lesson may lead.
+	// A method a substitution may write, or any word after a flag a
+	// substitution may write that can take a value, stands the field entry
+	// down nowhere; such a line also matches entries about other methods,
+	// whose lesson may lead.
 	for _, line := range []string{
 		`gh api "$EP" -f x=1 -$M GET`,
 		`gh api "$EP" -f x=1 -X"$M"`,
 		`gh api "$EP" -f x=1 -$F -X GET`,
+		`gh api "$EP" -f x=1 --header"$E" -H -X:y`,
 	} {
 		d, err := r.Check(line)
 		if err != nil {
@@ -101,6 +103,7 @@ func TestARunCancelIsRefused(t *testing.T) {
 		// A field with a method written sends that method; a written POST is
 		// the rule above.
 		`gh api -X GET "repos/$R/actions/runs/$ID" -f x=1`,
+		`gh api "$URL" -X GET -f x=1`,
 		`gh api --method=get "repos/$R/actions/runs/$ID" -f x=1`,
 		`gh api -XPATCH "repos/$R/actions/runs/$ID" -f x=1`,
 		`gh api --method PATCH "repos/$R/actions/runs/$ID" -f x=1`,

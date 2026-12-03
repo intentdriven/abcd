@@ -3287,16 +3287,25 @@ func acceptsValue(values []string, got string, glob bool) bool {
 
 // writesAbsent reports whether the line, before the stop, writes one of the
 // entry's absent_flags as text it fixes. A word a substitution helps to write
-// writes none, and every word that can take the next as its value, an unknown
-// dash-word that can become a value flag among them, takes it, so that the
-// value is never read as a flag (`-H -X`, `-$F -X`).
+// writes none. A value flag the line fixes takes the next word, which is never
+// read as a flag (`-H -X`). The walk ends, writing nothing, at a word a
+// substitution helps to write that can take a value (`-$F`, `--header"$E"`):
+// whether it takes the next word is not known, so no later word can be placed
+// as a flag or a value, and the entry stays in force.
 func (m entryMatcher) writesAbsent(start, stop int) bool {
 	for i := start; i < stop; i++ {
 		tok := m.tokens[i]
-		if !unfixed(tok) && flagWritten(m.absentAlts, tok) {
+		takes := readWord(tok, m.valueFlags).takes
+		if unfixed(tok) {
+			if takes {
+				return false
+			}
+			continue
+		}
+		if flagWritten(m.absentAlts, tok) {
 			return true
 		}
-		if readWord(tok, m.valueFlags).takes {
+		if takes {
 			i++
 		}
 	}
