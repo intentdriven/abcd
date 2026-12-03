@@ -7,6 +7,7 @@ package loop
 // sees the whole picture rather than the first failure.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -444,8 +445,9 @@ func (snap *peerSnapshot) judgedHere(key string) string {
 // none) it does not wait as the drain does: snap.originUnread says why, and
 // the check judges the checkout's own ledger, as a build always did. A
 // checkout with no remote named origin, or with no drain rule the plan can be
-// read under (the check refuses it naming the rule), is left as it is.
-func readIssueLedger(repoRoot string, snap *peerSnapshot) error {
+// read under (the check refuses it naming the rule), is left as it is. ctx
+// bounds the view's read of when origin was fetched (originViewOf).
+func readIssueLedger(ctx context.Context, repoRoot string, snap *peerSnapshot) error {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil || !has {
 		return err
@@ -479,7 +481,7 @@ func readIssueLedger(repoRoot string, snap *peerSnapshot) error {
 	if err != nil {
 		return err
 	}
-	snap.plan, snap.origin = &plan, originViewOf(repoRoot, v, ledger, now)
+	snap.plan, snap.origin = &plan, originViewOf(ctx, repoRoot, v, ledger, now)
 	snap.aside = func() (capture.DrainPlan, error) {
 		r := req
 		r.SetAsidePromoted = true

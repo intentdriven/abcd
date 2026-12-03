@@ -10,7 +10,104 @@ import (
 	"path/filepath"
 	"reflect"
 	"sync"
+	"sync/atomic"
+	"time"
 )
+
+// ErrStartStalled is what a command's start answers when it had not returned
+// within its bound (startBounded): the command was abandoned, and is never
+// read or waited for by the caller.
+var ErrStartStalled = errors.New("start abandoned")
+
+// startBound bounds the wait for a command's start where the context does not
+// end sooner. A fork and exec returns in milliseconds, but a child that never
+// reaches exec holds its parent inside os.StartProcess, reading the child's
+// status pipe, and exec.Cmd watches its context only once Start has returned:
+// on 2 Dec one git start held a drain test 70 minutes there
+// (iss-2612022354309162). Two minutes is far past any start that will return,
+// and short of any test's timeout. A var so a test can lower it.
+var startBound = 2 * time.Minute
+
+// start is the start startBounded waits for, (*exec.Cmd).Start: a var so a
+// test can stand one that never returns in its place.
+var start = (*exec.Cmd).Start
+
+// abandonedEnded is called once an abandoned start has returned and what it
+// started was stopped and reaped: a var so a test can tell when.
+var abandonedEnded = func(*exec.Cmd) {}
+
+// abandonedStarts counts the starts startBounded abandoned.
+var abandonedStarts atomic.Int64
+
+// AbandonedStarts is how many command starts this process abandoned
+// (ErrStartStalled) since it began.
+func AbandonedStarts() int64 { return abandonedStarts.Load() }
+
+// startBounded starts cmd and waits for the start until ctx ends or startBound
+// passes, whichever comes first. A start still running then is abandoned: it
+// is counted, and ErrStartStalled is returned, wrapping ctx's error when ctx
+// ended the wait. From then on cmd belongs to the goroutine running the start,
+// and the caller must not touch it: should the start succeed after all, that
+// goroutine kills the group the command leads (Kill), or the command alone
+// when it leads none, through cmd's own handle, and waits for it, so nothing
+// it started is left running or unreaped.
+//
+// A context that has already ended does not end the wait: exec refuses at
+// once to start a command whose context has ended, and that refusal is the
+// answer, as it was before the start was bounded.
+func startBounded(ctx context.Context, cmd *exec.Cmd) error {
+	run, ended, limit, name := start, abandonedEnded, startBound, filepath.Base(cmd.Path)
+	started := make(chan error)
+	abandon := make(chan struct{})
+	go func() {
+		err := run(cmd)
+		select {
+		case started <- err:
+		case <-abandon:
+			if err == nil {
+				stopAbandoned(cmd)
+			}
+			ended(cmd)
+		}
+	}()
+	var ctxEnd <-chan struct{}
+	if ctx.Err() == nil {
+		ctxEnd = ctx.Done()
+	}
+	bound := time.NewTimer(limit)
+	defer bound.Stop()
+	var why error
+	select {
+	case err := <-started:
+		return err
+	case <-ctxEnd:
+		why = ctx.Err()
+	case <-bound.C:
+	}
+	// A start that returned as the wait ended is answered, not abandoned.
+	select {
+	case err := <-started:
+		return err
+	default:
+	}
+	close(abandon)
+	abandonedStarts.Add(1)
+	if why != nil {
+		return fmt.Errorf("%s: %w: its context ended first: %w", name, ErrStartStalled, why)
+	}
+	return fmt.Errorf("%s: %w: it had not returned after %s", name, ErrStartStalled, limit)
+}
+
+// stopAbandoned kills what an abandoned start started, the group it leads or
+// the command alone, and waits for it.
+func stopAbandoned(cmd *exec.Cmd) {
+	if a := cmd.SysProcAttr; a != nil && a.Setpgid && a.Pgid == 0 {
+		_ = Kill(cmd)
+	} else {
+		_ = cmd.Process.Kill()
+	}
+	_ = cmd.Wait()
+}
 
 // RunToEOF runs cmd, built with exec.CommandContext(ctx, …), and copies its
 // standard output to stdout and its standard error to stderr, reading each
@@ -41,6 +138,12 @@ import (
 // once stopped. Output cut short by ctx is never answered as the command's,
 // nor is a failure Wait reports once ctx has ended, however the read ended:
 // the error then wraps ctx's own, with what Wait said in its text.
+//
+// The start itself is bounded (startBounded), since exec watches ctx only
+// once Start has returned: a start that has not returned when ctx ends or the
+// start bound passes, a fork whose child never reached exec, is abandoned and
+// answered as ErrStartStalled, and a command it starts late is stopped and
+// reaped there, never read (iss-2612022354309162).
 func RunToEOF(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) error {
 	var reads []func() error
 	pipe := func(w io.Writer, set *io.Writer, open func() (io.ReadCloser, error)) error {
@@ -84,7 +187,7 @@ func RunToEOF(ctx context.Context, cmd *exec.Cmd, stdout, stderr io.Writer) erro
 			feed = func() { _, _ = io.Copy(w, in); _ = w.Close() }
 		}
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startBounded(ctx, cmd); err != nil {
 		return err
 	}
 	fed := make(chan struct{})

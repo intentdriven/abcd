@@ -170,8 +170,9 @@ type Options struct {
 	// sweepCtx and sweepStop bound the sweep a landing runs on its own
 	// (autosweep.go): sweepCtx is the caller's context (Drive's, so the
 	// step's, and inside a drive the drive's), nil for none; sweepStop is a
-	// drive's stop (TerminalOptions.Stop), nil outside one. Held in memory
-	// alone, never written.
+	// drive's stop (TerminalOptions.Stop), nil outside one. sweepCtx also
+	// bounds a build's read of its issue's ledger from origin
+	// (readIssueLedger). Held in memory alone, never written.
 	sweepCtx  context.Context
 	sweepStop <-chan struct{}
 	// drain marks a lane start the drain makes: a reservation it pushes backs
@@ -836,7 +837,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	var ledger *peerSnapshot
 	if o.plan == nil && validIssueKey(key) {
 		ledger = &peerSnapshot{now: o.now()}
-		if err := readIssueLedger(repoRoot, ledger); err != nil {
+		if err := readIssueLedger(ctxOr(o.sweepCtx), repoRoot, ledger); err != nil {
 			return StartResult{}, err
 		}
 	}

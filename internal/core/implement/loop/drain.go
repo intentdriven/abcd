@@ -817,7 +817,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// The ledger as origin's default branch holds it, fetched now, before any
 	// judgement or reservation: a move that cannot read it plans nothing and
 	// waits (drain_origin.go).
-	plan, origin, wait, recovered, probed, err := movePlan(repoRoot, &st, rule, now, d.KeepWaiting)
+	plan, origin, wait, recovered, probed, err := movePlan(ctxOr(d.Context), repoRoot, &st, rule, now, d.KeepWaiting)
 	if err != nil {
 		return DrainResult{}, err
 	}

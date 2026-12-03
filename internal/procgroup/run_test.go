@@ -6,9 +6,136 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
+
+var errNeverStarted = errors.New("never started")
+
+// stallStarts stands a start that waits to be released in place of
+// (*exec.Cmd).Start, and sets the start bound to bound. Released, the start
+// returns errNeverStarted, or, with late, starts the command after all.
+// ended receives the command an abandoned start has finished with. The
+// cleanup releases the start, so no goroutine is left waiting on it.
+func stallStarts(t *testing.T, bound time.Duration, late bool) (release func(), ended <-chan *exec.Cmd) {
+	t.Helper()
+	gate := make(chan struct{})
+	done := make(chan *exec.Cmd, 1)
+	prevStart, prevBound, prevEnded := start, startBound, abandonedEnded
+	start = func(c *exec.Cmd) error {
+		<-gate
+		if late {
+			return c.Start()
+		}
+		return errNeverStarted
+	}
+	startBound = bound
+	abandonedEnded = func(c *exec.Cmd) {
+		select {
+		case done <- c:
+		default:
+		}
+	}
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(func() {
+		release()
+		start, startBound, abandonedEnded = prevStart, prevBound, prevEnded
+	})
+	return release, done
+}
+
+// runWithin is RunToEOF's answer, failing the test when it has not answered
+// within limit.
+func runWithin(t *testing.T, ctx context.Context, cmd *exec.Cmd, limit time.Duration) error {
+	t.Helper()
+	answer := make(chan error, 1)
+	go func() { answer <- RunToEOF(ctx, cmd, &bytes.Buffer{}, nil) }()
+	select {
+	case err := <-answer:
+		return err
+	case <-time.After(limit):
+		t.Fatalf("RunToEOF had not returned after %s, its start still waited on", limit)
+		return nil
+	}
+}
+
+// TestRunToEOFAbandonsAStartThatNeverReturns: a start that never returns, as
+// a fork whose child never reaches exec, is abandoned at the start bound and
+// answered as ErrStartStalled, and counted, rather than holding its caller as
+// one held a drain test 70 minutes (iss-2612022354309162).
+func TestRunToEOFAbandonsAStartThatNeverReturns(t *testing.T) {
+	stallStarts(t, 100*time.Millisecond, false)
+	before := AbandonedStarts()
+	err := runWithin(t, context.Background(), shCommand(t, context.Background(), `exit 0`), 5*time.Second)
+	if !errors.Is(err, ErrStartStalled) {
+		t.Errorf("RunToEOF = %v; want ErrStartStalled", err)
+	}
+	if got := AbandonedStarts() - before; got != 1 {
+		t.Errorf("AbandonedStarts rose by %d; want 1", got)
+	}
+}
+
+// TestRunToEOFStopsAndReapsAStartThatReturnsAfterItWasAbandoned: a start
+// that returns after it was abandoned started a command no one reads: the
+// group it leads is killed and the command waited for, so neither it nor a
+// process it started is left running or unreaped.
+func TestRunToEOFStopsAndReapsAStartThatReturnsAfterItWasAbandoned(t *testing.T) {
+	release, ended := stallStarts(t, 100*time.Millisecond, true)
+	// Cancelled before the start is released by the cleanup, so a run whose
+	// start was never abandoned starts nothing then.
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	cmd := shCommand(t, ctx, `sleep 30 & exec sleep 30`)
+	Bound(cmd, time.Second)
+	if err := runWithin(t, ctx, cmd, 5*time.Second); !errors.Is(err, ErrStartStalled) {
+		t.Fatalf("RunToEOF = %v; want ErrStartStalled", err)
+	}
+	release()
+	var c *exec.Cmd
+	select {
+	case c = <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the abandoned start had not ended 10s after it returned")
+	}
+	t.Cleanup(func() {
+		if c.ProcessState == nil {
+			_ = Kill(c)
+			_ = c.Wait()
+		}
+	})
+	if c.ProcessState == nil {
+		t.Fatal("the command an abandoned start started was left unreaped")
+	}
+	if ws, ok := c.ProcessState.Sys().(syscall.WaitStatus); !ok || !ws.Signaled() || ws.Signal() != syscall.SIGKILL {
+		t.Errorf("the command ended as %v; want killed", c.ProcessState)
+	}
+	group := c.Process.Pid
+	for deadline := time.Now().Add(10 * time.Second); syscall.Kill(-group, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the group %d the command led still had a member 10s after it was stopped", group)
+		}
+	}
+}
+
+// TestRunToEOFAbandonsAStartAtAnEarlierContextDeadline: a context whose
+// deadline comes before the start bound ends the wait for the start at that
+// deadline, answered as ErrStartStalled wrapping the context's own error.
+func TestRunToEOFAbandonsAStartAtAnEarlierContextDeadline(t *testing.T) {
+	stallStarts(t, time.Hour, false)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	before := AbandonedStarts()
+	err := runWithin(t, ctx, shCommand(t, ctx, `exit 0`), 5*time.Second)
+	if !errors.Is(err, ErrStartStalled) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("RunToEOF = %v; want ErrStartStalled wrapping context.DeadlineExceeded", err)
+	}
+	if got := AbandonedStarts() - before; got != 1 {
+		t.Errorf("AbandonedStarts rose by %d; want 1", got)
+	}
+}
 
 // shCommand is sh -c script under ctx with the short WaitDelay a
 // context-bound git runs under, so a wait exec times from the command's exit

@@ -24,6 +24,7 @@ package loop
 // behind it, and which issues open here origin has already finished.
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -176,7 +177,10 @@ func DrainDryRun(repoRoot string, now time.Time) (DrainPreview, error) {
 			if key := claim.OwnCopyKey(repoRoot); key != "" {
 				spread = drainSpread(repoRoot, key)
 			}
-			plan, origin, err := planFromOrigin(repoRoot, v, now, spread)
+			// The dry run holds no context: the front door passes none, and
+			// each git it starts is bounded where it is started
+			// (procgroup.RunToEOF's start bound).
+			plan, origin, err := planFromOrigin(context.Background(), repoRoot, v, now, spread)
 			if err != nil {
 				return DrainPreview{}, err
 			}
@@ -258,8 +262,9 @@ func treeFiles(repoRoot string, v originView) func([]string) (map[string]bool, e
 }
 
 // planFromOrigin plans the drain from the ledger v's commit holds, each group
-// in spread's order, and describes the view at now.
-func planFromOrigin(repoRoot string, v originView, now time.Time, spread string) (capture.DrainPlan, *DrainOrigin, error) {
+// in spread's order, and describes the view at now, its read of when origin
+// was last fetched bound to ctx (originViewOf).
+func planFromOrigin(ctx context.Context, repoRoot string, v originView, now time.Time, spread string) (capture.DrainPlan, *DrainOrigin, error) {
 	ledger, err := treeLedger(repoRoot, v)
 	if err != nil {
 		return capture.DrainPlan{}, nil, err
@@ -268,16 +273,18 @@ func planFromOrigin(repoRoot string, v originView, now time.Time, spread string)
 	if err != nil {
 		return capture.DrainPlan{}, nil, err
 	}
-	return plan, originViewOf(repoRoot, v, ledger, now), nil
+	return plan, originViewOf(ctx, repoRoot, v, ledger, now), nil
 }
 
 // originViewOf is the view v at now, whose ledger is the one read out of
 // its commit: when it was fetched, how many commits this checkout is behind
 // it, counted in history as stored (gitutil.RunCappedAsStored), and the
-// issues open here that it holds finished.
-func originViewOf(repoRoot string, v originView, ledger *capture.TreeLedger, now time.Time) *DrainOrigin {
+// issues open here that it holds finished. When it was fetched is read under
+// ctx (claim.LastFetchedContext), and a read that ctx or the start bound ends
+// answers it as unknown (iss-2612022354309162).
+func originViewOf(ctx context.Context, repoRoot string, v originView, ledger *capture.TreeLedger, now time.Time) *DrainOrigin {
 	o := &DrainOrigin{Ref: gitutil.ShortRef(v.ref), Commit: v.commit, Finished: []string{}}
-	if at := claim.LastFetched(repoRoot); !at.IsZero() {
+	if at := claim.LastFetchedContext(ctx, repoRoot); !at.IsZero() {
 		o.FetchedAt = &at
 		if age := now.Sub(at); age > 0 {
 			o.AgeMinutes = int(age / time.Minute)
@@ -458,7 +465,8 @@ func openHere(repoRoot string) []string {
 // move before the next probe is due fetches nothing). probed reports whether
 // st changed. A move that reads origin clears the wait, and recovered says so.
 // keepWaiting never gives up on origin: the caller has a bound of its own.
-func movePlan(repoRoot string, st *DrainState, rule drainrule.Rule, now time.Time, keepWaiting bool) (plan capture.DrainPlan, origin *DrainOrigin, wait, recovered string, probed bool, err error) {
+// ctx is the drain's, and bounds the plan's read of when origin was fetched.
+func movePlan(ctx context.Context, repoRoot string, st *DrainState, rule drainrule.Rule, now time.Time, keepWaiting bool) (plan capture.DrainPlan, origin *DrainOrigin, wait, recovered string, probed bool, err error) {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil {
 		return plan, nil, "", "", false, err
@@ -518,7 +526,7 @@ func movePlan(repoRoot string, st *DrainState, rule drainrule.Rule, now time.Tim
 	if err != nil {
 		return plan, nil, "", "", false, err
 	}
-	if plan, origin, err = planFromOrigin(repoRoot, v, now, drainSpread(repoRoot, key)); err != nil {
+	if plan, origin, err = planFromOrigin(ctx, repoRoot, v, now, drainSpread(repoRoot, key)); err != nil {
 		return plan, nil, "", "", false, err
 	}
 	if w := st.OriginWait; w != nil {
