@@ -30,6 +30,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/releasedigest"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -124,7 +125,7 @@ var (
 	}
 	automationNames = "Makefile, scripts/, .github/workflows/ or .githooks/"
 	automationReads = []string{"Makefile", "scripts/", ".github/workflows/", ".githooks/"}
-	recordPlaces    = []string{".abcd/work/issues", ".abcd/development/intents"}
+	recordPlaces    = []string{recordid.IssuesRelDir, ".abcd/development/intents"}
 )
 
 // abcdCall is the start of a command line that runs abcd: the binary under
