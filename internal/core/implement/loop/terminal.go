@@ -161,9 +161,23 @@ const TerminalResumeCommand = "abcd drain --drive"
 // go as it ended, which the drive that takes the lane up reserves again.
 const StageDriveReleased = "drive_released"
 
-// StageFFLetGo is the run record's stage for a drive's start letting the run go
-// for its fast-forward (letGoForFF): no later start names the run again.
+// StageFFLetGo is the run record's stage for a drive letting the run go for
+// its fast-forward, at its start or between lanes (letGoForFF): while it is the
+// run's last entry (ffLetGoStands), no later drive names the run again.
 const StageFFLetGo = "ff_let_go"
+
+// ffLetGoStands reports whether st's last record entry is a drive's let-go
+// for its fast-forward (StageFFLetGo), so nothing has moved the run since a
+// drive said it was no one's work: the one sign every path honours. No
+// drive's start takes such a run up or over (takeEarlier, letGoUnlisted), no
+// take-up works a hold of it again (keptToLapse, takeUp), and no renewal of a
+// run renews, re-dates or logs on it (renewsWhereItWaits, renewable), so it
+// never reads as moved and holds no later fast-forward back. A step, the
+// person's own act, appends an entry and ends it.
+func ffLetGoStands(st State) bool {
+	n := len(st.Record)
+	return n > 0 && st.Record[n-1].Stage == StageFFLetGo
+}
 
 // StageReleasedOver is the run record's stage for the record a drive's release let go
 // of: its note is that record's blob on origin's default branch and nothing else, so
@@ -2157,22 +2171,25 @@ func (t *terminal) sayFF(key string, lines ...string) {
 // no one and pushes nothing, and one claimed or renewed after the run last
 // moved is someone's later work and is left standing. A hold that can still be
 // the run's own and is not released, one that had lapsed or whose release
-// failed, is left to lapse (ffLeaveToLapse), so no renewal in this copy revives
-// it or dates the run as moved. A release is written to
+// failed, is left to lapse (ffLeaveToLapse), so a load-gate waiter's renewal
+// does not revive it; the mark below keeps every renewal of the run off it. A
+// release is written to
 // the run's record as a plain release and leaves the run's date alone
 // (recordReleases): the drive's own let-go mark would have a later start take
 // the run up and step it (letGoUnlisted), and a new date would read as
 // movement within its lease. Nothing of the run's worktree, branch or lane is
 // touched; the line names the discard that ends the run for good (ffEndsFor).
 // The let-go is marked on the run's record (StageFFLetGo), its date again
-// left alone, so a later drive that lets the run go again names it no more:
-// it reports true, for the caller to count such runs on one line.
+// left alone, so a later drive that lets the run go again names it no more
+// while that mark is the run's last entry (ffLetGoStands): it reports true, for
+// the caller to count such runs on one line. The mark, not the lapse note, is
+// what keeps every take-up and renewal off the run.
 func (t *terminal) letGoForFF(r ffRun) bool {
 	if slices.Contains(t.ffLetGo, r.run.RunID) {
 		return false
 	}
 	t.ffLetGo = append(t.ffLetGo, r.run.RunID)
-	if slices.ContainsFunc(r.run.Record, func(e Entry) bool { return e.Stage == StageFFLetGo }) {
+	if ffLetGoStands(r.run) {
 		return true
 	}
 	line := r.why
@@ -2208,13 +2225,14 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 // fast-forward, to lapse at its lease (claim.LeaveToLapse), as a lane set
 // aside leaves its hold (leaveToLapse), where h can still be the run's own:
 // this copy's, live or lapsed, and claimed or renewed no later than the run
-// last moved (moved). Without it the drive's own renewal at its waits and
-// agent calls (renewHeld), an `abcd implement status` call or a load-gate
-// waiter would revive a lapsed hold, or keep one whose release failed, for a
-// run the drive has just said is no one's work, and date that run as moved,
-// so it held every later fast-forward back. Any reservation pushed for issue
-// since ends the note with nothing to undo. It returns the clause the let-go
-// line takes, "" where h is not such a hold.
+// last moved (moved). The renewals that read the run, the drive's own, an
+// `abcd implement status` call's and the drain's, are kept off it by its let-go
+// mark (ffLetGoStands); the note keeps off a load-gate waiter's renewal of this
+// copy's own reservations (claim.RenewDue), which reads no run, so no hold of
+// no one's work is revived on origin. It is never the sign to take the run up:
+// while the mark stands, keptToLapse reads no note on the run. Any reservation
+// pushed for issue since ends the note with nothing to undo. It returns the
+// clause the let-go line takes, "" where h is not such a hold.
 func (t *terminal) ffLeaveToLapse(issue string, h claim.Reservation, found bool, moved time.Time) string {
 	if !found || h.Copy != claim.CopyThis || (h.State != claim.StateLive && h.State != claim.StateExpired) || h.ClaimedAt.After(moved) {
 		return ""
@@ -3379,8 +3397,10 @@ func (t *terminal) takeUp(ctx context.Context, runID string) (bool, string) {
 	// A hold a drive left to lapse, a lane it set aside or the kept hold of a stop that
 	// could not be applied, is worked again from here (resumeKept); so is a lane set aside
 	// and now tried again whose tip is no longer the one left to lapse, a peer's push
-	// among them, so it is reserved again or dropped before it is stepped.
-	if _, again := t.retried[run.RunID]; again || t.keptToLapse(run) {
+	// among them, so it is reserved again or dropped before it is stepped. A run a
+	// drive let go for its fast-forward is not worked again from here while that
+	// let-go stands (ffLetGoStands).
+	if _, again := t.retried[run.RunID]; (again && !ffLetGoStands(run)) || t.keptToLapse(run) {
 		return t.resumeKept(ctx, run)
 	}
 	if !letGoByDrive(run) {
@@ -3709,7 +3729,10 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 		case t.pastBound():
 			return TerminalUntil, nil
 		}
-		if run.Complete() || driveStopped(run.RunID) || t.passedLane(run.RunID) {
+		// A run a drive let go for its fast-forward, unmoved since, is no one's
+		// work, as the let-go line said (ffLetGoStands): no start takes it up or
+		// over.
+		if run.Complete() || driveStopped(run.RunID) || t.passedLane(run.RunID) || ffLetGoStands(run) {
 			continue
 		}
 		c, err := runControl(t.repoRoot, run.RunID)
@@ -3802,9 +3825,11 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 // lane of the drain lists: the drain's own lanes are taken up as they come to hand
 // (takeUp), a parked run keeps its holds, an intent's build is the person's, and a run
 // whose lane was handed back or dropped since (a take-up that backed off) has nothing to
-// take up. A run reserved with no such sign, one a kill left, is not one a start takes.
+// take up. A run reserved with no such sign, one a kill left, is not one a start takes,
+// nor is one a drive let go for its fast-forward and nothing has moved since
+// (ffLetGoStands), whatever other sign it carries.
 func (t *terminal) letGoUnlisted(run State, listed func(string) (string, bool)) bool {
-	if run.Issue() == "" || parkedAtLand(run) >= 0 || !(letGoByDrive(run) || t.keptToLapse(run)) {
+	if run.Issue() == "" || parkedAtLand(run) >= 0 || ffLetGoStands(run) || !(letGoByDrive(run) || t.keptToLapse(run)) {
 		return false
 	}
 	if outcome, _, _ := laneOutcome(run); outcome != DrainLaneInProgress {
@@ -4305,10 +4330,12 @@ func (t *terminal) leaveToLapse(runID string) (bool, []SetAsideHold) {
 
 // keptToLapse reports whether a hold of run is one a drive left to lapse at its tip
 // (leaveToLapse): a lane it set aside, or the kept hold of a stop that could not be
-// applied. A view that cannot be read is no such sign.
+// applied. A view that cannot be read is no such sign, and neither is the note a
+// drive's fast-forward left on a run it let go (ffLeaveToLapse): while that let-go
+// stands (ffLetGoStands), the run is no one's to take up.
 func (t *terminal) keptToLapse(run State) bool {
 	ids := run.reservedIssues()
-	if len(ids) == 0 {
+	if len(ids) == 0 || ffLetGoStands(run) {
 		return false
 	}
 	snap, err := claim.View(t.repoRoot, t.now())

@@ -134,13 +134,16 @@ go"). The line names the act that ends the run for good, `abcd implement
 step --run <run> --discard <lane>` for each lane in progress, and says what
 became of each reservation the run records: a hold idle that long has
 lapsed and blocks no one ("its hold had lapsed"), so nothing is pushed,
-and this copy leaves it to lapse, so no renewal here revives it or dates
-the run as moved; a hold claimed or renewed after the run last moved, a
-hand reservation or the run stepped again, is left standing; only a hold of
-this copy's still inside its lease and older than the run's last movement
-is released. The run's worktree, branch and lane are left as they are, and
-a later drive, at its start or between lanes, names a run already let go no
-more, counting such runs on one line. A run that does hold it is named on a
+and this copy leaves it to lapse; a hold claimed or renewed after the run
+last moved, a hand reservation or the run stepped again, is left standing;
+only a hold of this copy's still inside its lease and older than the run's
+last movement is released. The run's record marks the let-go, and until
+something steps the run again no drive takes it up or over, and no renewal
+in this copy, a drive's, an `abcd implement status` call's or a load-gate
+waiter's, revives a hold of it, logs on it or dates it as moved, whoever
+holds its issue now. The run's worktree, branch and lane are left as they
+are, and a later drive, at its start or between lanes, names a run already
+let go no more, counting such runs on one line. A run that does hold it is named on a
 line of its own with the act that frees it: the driver ending, that process
 ending, or the time after which a drive lets it go. A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the

@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -474,21 +475,33 @@ func TestALaneParkedOnItsPullRequestDoesNotHoldTheBoundaryBack(t *testing.T) {
 // moved for days is judged at a boundary as the start judges it. One the
 // start let go stays let go and is named no more, and one first met at a
 // boundary is let go there on one line; either way the boundary brings the
-// checkout up to origin's new tip. A run let go whose reservation had lapsed
-// is left to lapse, so the drive's own renewal, made at its waits and agent
-// calls, neither revives that hold nor dates the run as moved. Watched
-// failing: the boundary listed every lane in progress, so the run the start
-// had just let go declined each boundary's fast-forward, naming a lane of it
-// in progress; and, once that was fixed, the renewal revived the lapsed hold
-// of a reserved run and dated it now, which held each boundary again.
+// checkout up to origin's new tip. A reserved run let go stays no one's work:
+// the start's take-up of what an interrupt left neither reserves it again nor
+// steps it, and the drive's own renewal, made at its waits and agent calls,
+// neither revives a hold of it nor dates it as moved, whether its hold had
+// lapsed in this copy, is now another copy's, or is one of members of which
+// one is released. Watched failing: the boundary listed every lane in
+// progress, so the run the start had just let go declined each boundary's
+// fast-forward; then the renewal revived the lapsed hold and dated the run
+// now; then the start's take-up read the lapse note as a hold to work again,
+// reserving and stepping the run, and the renewal still logged a hold found
+// another copy's, or revived a lead beside a released member, dating the run.
 func TestARunNoDriverHasMovedForDaysDoesNotHoldTheBoundaryBack(t *testing.T) {
+	const member = "iss-2612020000000002"
 	for _, tc := range []struct {
-		name              string
-		atStart, reserved bool
+		name    string
+		atStart bool
+		// hold is the reservation the run records: "" for none, "lapsed" for
+		// this copy's lapsed hold, "another copy's" for that hold taken since
+		// by another copy, "member released" for a lapsed lead beside a
+		// released member.
+		hold string
 	}{
 		{name: "let go at the start", atStart: true},
 		{name: "first met at a boundary"},
-		{name: "reserved, let go at the start and renewed", atStart: true, reserved: true},
+		{name: "reserved, let go at the start and renewed", atStart: true, hold: "lapsed"},
+		{name: "reserved, its hold now another copy's", atStart: true, hold: "another copy's"},
+		{name: "reserved with members, one released", atStart: true, hold: "member released"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, bare, _ := hookedOrigin(t)
@@ -503,17 +516,101 @@ func TestARunNoDriverHasMovedForDaysDoesNotHoldTheBoundaryBack(t *testing.T) {
 			// runs and lets the dead one go as it fast-forwards.
 			tip := peerPushes(t, repo, bare)
 			runID := staleLane(t, repo, dead)
-			if tc.reserved {
-				reserveStale(t, repo, runID, time.Now().Add(-73*time.Hour))
+			claimed := time.Now().Add(-73 * time.Hour)
+			switch tc.hold {
+			case "lapsed":
+				reserveStale(t, repo, runID, claimed)
+			case "another copy's":
+				reserveStale(t, repo, runID, claimed)
+				q := otherCopy(t, bare, quinnEmail)
+				if _, err := claim.Reserve(q, claim.Request{Record: staleIssue, Footprint: []string{"AGENTS.md"}}, as(t, q, claim.Options{})); err != nil {
+					t.Fatalf("another copy reserves the lapsed issue: %v", err)
+				}
+				if _, err := claim.Fetch(repo.Root(), claim.Options{}); err != nil {
+					t.Fatal(err)
+				}
+			case "member released":
+				reserveStale(t, repo, runID, claimed)
+				releasedMember(t, repo, runID, member, claimed)
 			}
 			tm, said := boundaryTerminal(t, repo)
 			headIs(t, repo, tip, "the start fast-forwards past the dead run")
-			if tc.reserved {
+			if tc.hold != "" {
+				takesNothingUp(t, tm, repo, runID, tc.hold == "lapsed")
 				// The drive's first wait renews what it holds.
 				tm.renewHeld()
 			}
 			ffAtBoundary(t, tm, said, repo, bare, runID)
 		})
+	}
+}
+
+// releasedMember adds member to runID's run as a member reserved at claimed,
+// its reservation released on origin a minute later and fetched here.
+func releasedMember(t *testing.T, repo *gittest.Repo, runID, member string, claimed time.Time) {
+	t.Helper()
+	for i, req := range []claim.Request{{Record: member, Footprint: []string{"notes"}}, {Record: member, Release: true}} {
+		at := claimed.Add(time.Duration(i) * time.Minute)
+		if _, err := claim.Reserve(repo.Root(), req, claim.Options{Now: func() time.Time { return at }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := claim.Fetch(repo.Root(), claim.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := claimed.UTC()
+	st.Bundle = append(st.Bundle, Member{Issue: member, Footprint: []string{"notes"}, ReservedAt: &at})
+	if err := writeState(root, st); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// takesNothingUp runs the start's take-up of what an interrupt left
+// (takeEarlier) once the start has let runID go, and fails the test unless no
+// reservation on origin moved, nothing was written to the run, no stage of it
+// ran, and, where noted, the note leaving its hold to lapse still stands.
+func takesNothingUp(t *testing.T, tm *terminal, repo *gittest.Repo, runID string, noted bool) {
+	t.Helper()
+	refs := reservationRefs(t, repo)
+	before, _ := stagesOf(t, repo, runID)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ran := false
+	stub := func(c Context, l *Lane) (Outcome, error) {
+		ran = true
+		cancel()
+		return Outcome{}, errors.New("a stage of the run let go ran")
+	}
+	for i := range tm.o.Stages {
+		tm.o.Stages[i].Run = stub
+	}
+	if ended, err := tm.takeEarlier(ctx); err != nil || ended != "" {
+		t.Fatalf("the take-up goes on: %q %v", ended, err)
+	}
+	if got := reservationRefs(t, repo); got != refs {
+		t.Fatalf("no reservation is pushed for the run let go:\n%s\nthen\n%s", refs, got)
+	}
+	if after, _ := stagesOf(t, repo, runID); ran || !slices.Equal(after, before) {
+		t.Fatalf("the run let go is neither stepped nor written: ran %v, %q then %q", ran, before, after)
+	}
+	if !noted {
+		return
+	}
+	snap, err := claim.View(repo.Root(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := snap.Lookup(staleIssue); !ok || !claim.LeftToLapse(repo.Root(), staleIssue, h.Commit) {
+		t.Fatalf("the note leaving the hold to lapse still stands: %+v %v", h, ok)
 	}
 }
 
