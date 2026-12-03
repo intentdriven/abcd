@@ -347,10 +347,13 @@ readers claim it from one list that names the one layer holding each key, so
 a key the person's machine holds there later is never mistaken for this one.
 
 There is no separate `.abcd/meta.json` at repo scope: setup metadata is the `meta`
-block. This repository's own config carries ten of these blocks — `docs`,
-`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `sessions` and `status`. All
-but `facilitator`, `release` and `status`, which this repository sets by hand for its own
-merging, release cuts and scheduled workflow, are what an unremarkable managed repo carries.
+block. This repository's own config carries eleven of these blocks — `docs`,
+`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
+and `status`. All but `facilitator`, `release`, `review` and `status`, which this repository
+sets by hand for its own merging, release cuts, review pair and scheduled workflow, are what an
+unremarkable managed repo carries; `review` holds `review.reviewers` naming the `research` and
+`default` classes, so this repository runs two reviewers per role where the bundled set runs
+one (iss-2612021707229946).
 
 ### The provider adapter's keys
 
