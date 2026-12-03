@@ -132,6 +132,22 @@ func TestParseArtefactRefusesRepeatedAndCaseFoldedKeys(t *testing.T) {
 	}
 }
 
+// TestParseArtefactRefusesAStrayCloserAfterTheObject: a declaration that is one
+// object followed by a stray '}' or ']', and anything after it, is not a JSON
+// object, and is refused rather than read as the object alone.
+func TestParseArtefactRefusesAStrayCloserAfterTheObject(t *testing.T) {
+	const decl = `{"kind": "binary", "site": true}`
+	for _, tail := range []string{`}`, `]`, "}\n" + `{"kind": "plugin"}`} {
+		art, err := ParseArtefact([]byte(decl + tail))
+		if err == nil || !strings.Contains(err.Error(), "not a JSON object") {
+			t.Errorf("the declaration followed by %q: %+v, %v; want it refused as not a JSON object", tail, art, err)
+		}
+	}
+	if art, err := ParseArtefact([]byte(decl + "\n\t ")); err != nil || !art.Site {
+		t.Errorf("the declaration followed by whitespace: %+v, %v; want it read", art, err)
+	}
+}
+
 // TestLoadArtefactRefusesADeclarationBehindALinkedConfigDirectory: a
 // declaration reached through a .abcd/config that links out of the repository
 // is refused as unreadable, not read and not taken as absent.
