@@ -1,0 +1,6 @@
+---
+id: dcn-2612030318176122
+slug: the-drive-display-s-model-keeps-an-agent
+date: 2026-12-03
+---
+2026-12-03 — The drive display's model keeps an agent's activity as its run's last one, and every other event in time order, for itd-2611141610192096 and step 5 of spc-2611251805244246. An activity event replaces the run's activity only where it is later than the one held, and is not kept in the run's events; every other event of a run, or of the drive where it names no issue, run or lane, is inserted after every event not later than it; runs are ordered by their first event. So quiet events handed over in another order leave the same model, which the step proves by moving every quiet event to the end of its stretch of the fixture. An event of a run the model does not know opens one: by issue, then by the run id of a run no event has yet named an issue for, then by the lane in hand. Grounds: an agent's activities arrive every few seconds, and keeping each would grow a run's timeline by thousands of rows in a long drive while the card shows only the last. Alternative and its cost: keep every activity, which costs memory and a full-screen timeline crowded with them. Cost: the full-screen view of spc-2611251808081374 cannot list an agent's activities one by one. To reverse: that view asking for them.
