@@ -161,6 +161,19 @@ this copy's own landings are not held. It also withdraws every merge armed or
 queued before it (**Withdrawn merges** below). The hold binds sessions, not
 people, so the cutting session tells people working in the repository by hand
 to hold.
+
+Reserving the release also takes its **freeze**: the commit `origin`'s
+default branch names as the reservation's own fetch left it, noted in this
+copy's local tier (`.abcd/.work.local/release/freeze/vX.Y.Z.json`) and reported
+as `freeze` (`release`, `commit`, `branch`, `at`) and a `freeze:` line. A note
+already kept for the release stands, so a renewal, a take-over, or a cut
+resumed by reserving again after its lease lapsed keeps its freeze; `--release`
+from this copy clears it, and the next reservation takes a freeze of its own
+(dcn-2612022305274369). `abcd launch ship` cuts from it: it names the freeze and the time since, and its roll
+refuses a cut whose base on the default branch is any other commit unless
+`--refreeze <reason>` says why, so a cut does not wait at the freeze for pull
+requests to merge. A clone that names no default branch of `origin` notes no
+freeze and says why in `freeze_unnoted`; the reservation stands either way.
 `/abcd:peers` shows the line "release
 v0.16.0 being cut by h_0123456789abcdef0123456789abcdef (claimed): merges are
 held; the hold lapses at <time> unless the cut renews it" (the holder's full

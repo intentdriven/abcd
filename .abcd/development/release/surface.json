@@ -3919,6 +3919,13 @@
           "hidden": false
         },
         {
+          "name": "refreeze",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "route",
           "shorthand": "",
           "type": "stringArray",

@@ -6004,7 +6004,7 @@ abcd launch scaffold
 
 Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.
 
-**Usage:** `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] [flags]`
+**Usage:** `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]`
 
 Cut a release from HEAD, deriving its version and changelog from the records that shipped
 since the last tag. A fresh cut runs the pre-flight gates before it writes anything.
@@ -6028,15 +6028,23 @@ the release workflow makes after it. Nothing is written: no pre-flight report, n
 record, no archive pin and no staged payload. It reads the parity baseline already in the
 checkout, so --fetch-baseline is refused beside it.
 
+A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the
+reservation was made, noted in this copy's local tier. The emit step names it and the time since
+it was taken. With --changelog-json, the practice run included, the cut's base on the default
+branch (HEAD's merge base with it) must be the freeze commit, or the ship is refused before it
+writes anything; --refreeze <reason> cuts from the later base and the report carries the reason.
+A release with no freeze noted is judged against none.
+
 **Flags:**
 
 ```
-      --allow-dirty[=true|false]      cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried (waives the dirty-tree gate only — never lockstep, the archive pin's clean-payload refusal, the cut's uncommitted-records refusal, or the findings gate's refusal of an uncommitted open/ issue record)
-      --changelog-json string         path to the host-composed changelog JSON (or - for stdin); absent runs the deterministic emit step
-      --dry-run[=true|false]          check the input and report what would be written; write nothing
-      --fetch-baseline[=true|false]   read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
-      --payload-dir string            stage the versioned release payload in this directory (must be empty and outside the repository)
-      --route stringArray             route one agent for this run: <agent>=<tier>[@<connection>][?k=v,...], tier one of local | economy | frontier | host-decides (one per agent this invocation dispatches, and each invocation dispatches one; wins over every accepted routing table for this run alone, and the receipt records it verbatim)
+      --allow-dirty[=true|false]          cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried (waives the dirty-tree gate only — never lockstep, the archive pin's clean-payload refusal, the cut's uncommitted-records refusal, or the findings gate's refusal of an uncommitted open/ issue record)
+      --changelog-json string             path to the host-composed changelog JSON (or - for stdin); absent runs the deterministic emit step
+      --dry-run[=true|false]              check the input and report what would be written; write nothing
+      --fetch-baseline[=true|false]       read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
+      --payload-dir string                stage the versioned release payload in this directory (must be empty and outside the repository)
+      --refreeze abcd reserve rel-<tag>   cut from a base past the freeze abcd reserve rel-<tag> noted, saying why; the report carries the reason
+      --route stringArray                 route one agent for this run: <agent>=<tier>[@<connection>][?k=v,...], tier one of local | economy | frontier | host-decides (one per agent this invocation dispatches, and each invocation dispatches one; wins over every accepted routing table for this run alone, and the receipt records it verbatim)
 ```
 
 **Example:**

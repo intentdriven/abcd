@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -91,6 +92,65 @@ type shipResult struct {
 	// for the release is owed, and the command that writes it (itd-24 criterion
 	// 8, decision 1). It is said once, here, and gates nothing.
 	RetrospectiveOwed string `json:"retrospective_owed,omitempty"`
+	// Freeze is the cut's base judged against the freeze `abcd reserve
+	// rel-<tag>` noted (iss-2612022218224985), absent when none is noted for
+	// the release the payload names. The ingest refuses a base that is not the
+	// freeze commit unless --refreeze gave the reason it carries.
+	Freeze *release.FreezeCheck `json:"freeze,omitempty"`
+}
+
+// shipFreeze judges the cut's base against the freeze noted for release tag
+// (release.JudgeFreeze); nil when tag names no release or none is noted.
+func shipFreeze(root, tag string) (*release.FreezeCheck, error) {
+	if tag == "" {
+		return nil, nil
+	}
+	f, ok, err := release.ReadFreeze(root, tag)
+	if err != nil || !ok {
+		return nil, err
+	}
+	c, err := release.JudgeFreeze(root, f, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// payloadNextTag is the release a composed payload names, read only to find
+// the freeze noted for it before anything is written: "" when the payload
+// names none in the release spelling. The ingest judges the payload itself,
+// and refuses one whose tag is not the cut's.
+func payloadNextTag(raw []byte) string {
+	var p struct {
+		NextTag string `json:"next_tag"`
+	}
+	if json.Unmarshal(raw, &p) != nil || !releaseTagRe.MatchString(p.NextTag) {
+		return ""
+	}
+	return p.NextTag
+}
+
+// releaseTagRe is a release's one spelling, vX.Y.Z with plain numbers.
+var releaseTagRe = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+
+// judgeShipFreeze is the roll's freeze gate: the cut's base against the
+// freeze noted for the release the payload names. A base that is not the
+// freeze commit is refused before anything is written, unless refreeze says
+// why the cut takes it, which the report then carries.
+func judgeShipFreeze(root string, raw []byte, refreeze string) (*release.FreezeCheck, error) {
+	fc, err := shipFreeze(root, payloadNextTag(raw))
+	if err != nil {
+		return nil, &exitError{Code: 2, Msg: "abcd launch ship: judging the cut's freeze: " + termsafe.Sanitize(scrubPaths(err)) + " (nothing was written)"}
+	}
+	if fc == nil || fc.Held {
+		return fc, nil
+	}
+	if refreeze == "" {
+		return nil, &exitError{Code: 2, Msg: "abcd launch ship: the cut is not on its freeze: " + termsafe.Sanitize(fc.Line()) +
+			"; cut from the freeze commit, or pass --refreeze <reason> to cut from this base (nothing was written)"}
+	}
+	fc.Refreeze = termsafe.Sanitize(refreeze)
+	return fc, nil
 }
 
 // shipArchive is the archive half of a ship's report: the archive the release
@@ -368,10 +428,11 @@ func bumpReason(cut release.Cut) string {
 func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 	var changelogJSON string
 	var payloadDir string
+	var refreeze string
 	var allowDirty, fetchBaseline, dryRun bool
 	var shipRoute *routeFlag
 	cmd := &cobra.Command{
-		Use: "ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run]",
+		Use: "ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run]",
 		Long: "Cut a release from HEAD, deriving its version and changelog from the records that shipped\n" +
 			"since the last tag. A fresh cut runs the pre-flight gates before it writes anything.\n\n" +
 			"The dirty-tree gate, the check for uncommitted records, and the check that the plugin\n" +
@@ -389,7 +450,13 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"payload, and the report names every file the cut would write and the tag, push and release\n" +
 			"the release workflow makes after it. Nothing is written: no pre-flight report, no release\n" +
 			"record, no archive pin and no staged payload. It reads the parity baseline already in the\n" +
-			"checkout, so --fetch-baseline is refused beside it.",
+			"checkout, so --fetch-baseline is refused beside it.\n\n" +
+			"A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the\n" +
+			"reservation was made, noted in this copy's local tier. The emit step names it and the time since\n" +
+			"it was taken. With --changelog-json, the practice run included, the cut's base on the default\n" +
+			"branch (HEAD's merge base with it) must be the freeze commit, or the ship is refused before it\n" +
+			"writes anything; --refreeze <reason> cuts from the later base and the report carries the reason.\n" +
+			"A release with no freeze noted is judged against none.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
@@ -432,6 +499,10 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			}
 			// A fetch lays the downloaded baseline on disk, and a practice run
 			// writes nothing: it reads the baseline already in the checkout.
+			if cmd.Flags().Changed("refreeze") && strings.TrimSpace(refreeze) == "" {
+				return &exitError{Code: 2, Msg: "abcd launch ship: --refreeze takes the reason the cut leaves its freeze, " +
+					"which the report carries (nothing was written)"}
+			}
 			if dryRun && fetchBaseline {
 				return &exitError{Code: 2, Msg: "abcd launch ship: --fetch-baseline downloads the parity baseline, and a practice " +
 					"run writes nothing; --dry-run reads the baseline already in the checkout, so drop --fetch-baseline " +
@@ -444,6 +515,12 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			route, err := shipRoute.resolve(cmd, "abcd launch ship", changelogAgent)
 			if err != nil {
 				return err
+			}
+			// --refreeze admits a base at the roll, which only an ingest makes:
+			// one from --changelog-json, or from a composer on a provider.
+			if cmd.Flags().Changed("refreeze") && changelogJSON == "" && (route == nil || !route.OnProvider()) {
+				return &exitError{Code: 2, Msg: "abcd launch ship: --refreeze admits a base past the freeze at the roll, and the " +
+					"deterministic emit step refuses no base; pass it with --changelog-json <file|->"}
 			}
 			if changelogJSON != "" {
 				if err := hostPayloadOnProvider("abcd launch ship", route,
@@ -466,7 +543,7 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
 			}
 			if raw != nil {
-				return runShipIngest(cmd, root, raw, payloadDir, allowDirty, fetchBaseline, dryRun, *asJSON, route, nil)
+				return runShipIngest(cmd, root, raw, payloadDir, refreeze, allowDirty, fetchBaseline, dryRun, *asJSON, route, nil)
 			}
 			if err := shipRoute.admit("abcd launch ship", route); err != nil {
 				return err
@@ -504,12 +581,20 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 					return err
 				}
 				if d != nil {
-					return runShipIngest(cmd, root, d.payload, "", false, false, false, *asJSON, route, d)
+					return runShipIngest(cmd, root, d.payload, "", refreeze, false, false, false, *asJSON, route, d)
 				}
 				route = fell
 			}
+			// The freeze is judged for the render, after any dispatch: it is
+			// the operator's, never sent to a composer.
+			if fc, ferr := shipFreeze(root, cut.NextTag); ferr != nil {
+				emitted.FreezeUnjudged = fsutil.RedactHome(scrubPaths(ferr))
+			} else {
+				emitted.Freeze = fc
+			}
 			if rerr := render(cmd.OutOrStdout(), *asJSON, withRequest(emitted, route), func(w io.Writer) {
 				renderCut(w, "abcd launch ship", cut)
+				renderFreeze(w, emitted.Freeze, emitted.FreezeUnjudged, false)
 				renderRequestLine(w, route)
 				renderReceiptsProtocol(w, proto)
 			}); rerr != nil {
@@ -533,6 +618,8 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 		"read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt "+
 			"(a network fetch; default: a fresh render at the tag)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, dryRunFlagUsage)
+	cmd.Flags().StringVar(&refreeze, "refreeze", "",
+		"cut from a base past the freeze `abcd reserve rel-<tag>` noted, saying why; the report carries the reason")
 	shipRoute = addRouteFlag(cmd, changelogAgent)
 	return cmd
 }
@@ -543,6 +630,25 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 type shipEmit struct {
 	release.Cut
 	ReceiptsProtocol release.ReceiptsProtocol `json:"receipts_protocol"`
+	// Freeze is the cut's base judged against the freeze `abcd reserve
+	// rel-<tag>` noted for the release (iss-2612022218224985), absent when
+	// none is noted; FreezeUnjudged says why a noted one could not be judged.
+	// The emit step refuses nothing on it: the roll does.
+	Freeze         *release.FreezeCheck `json:"freeze,omitempty"`
+	FreezeUnjudged string               `json:"freeze_unjudged,omitempty"`
+}
+
+// renderFreeze is the freeze line of a cut's render, when one is noted.
+func renderFreeze(w io.Writer, fc *release.FreezeCheck, unjudged string, roll bool) {
+	switch {
+	case unjudged != "":
+		fmt.Fprintf(w, "  freeze:     not judged: %s\n", termsafe.Sanitize(unjudged))
+	case fc == nil:
+	case !fc.Held && fc.Refreeze == "" && !roll:
+		fmt.Fprintf(w, "  freeze:     %s; the roll refuses this base without --refreeze <reason>\n", termsafe.Sanitize(fc.Line()))
+	default:
+		fmt.Fprintf(w, "  freeze:     %s\n", termsafe.Sanitize(fc.Line()))
+	}
 }
 
 // runShipIngest is the ingest step of `abcd launch ship`: validate the composed
@@ -563,10 +669,17 @@ type shipEmit struct {
 // every write — the pre-flight report, the release record, the archive pin and
 // the staged payload — is reported instead of made. A refusal is the real
 // run's, rendered by the same code.
-func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir string, allowDirty, fetchBaseline, dryRun, asJSON bool, route *oracle.Route, d *dispatched) error {
+func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refreeze string, allowDirty, fetchBaseline, dryRun, asJSON bool, route *oracle.Route, d *dispatched) error {
 	archive, err := launch.DeclaresPluginArchive(cwd)
 	if err != nil {
 		return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
+	}
+	// The freeze is judged first, before the pre-flight writes its report:
+	// a cut on a later default branch than the one its release was reserved
+	// on is refused with nothing written (iss-2612022218224985).
+	freeze, err := judgeShipFreeze(cwd, raw, refreeze)
+	if err != nil {
+		return err
 	}
 	stage := archive || payloadDir != ""
 	// The dirty-tree gate is part of the pre-flight suite, which runs on the
@@ -603,6 +716,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir string
 	// name --baseline, a flag this verb does not take (iss-2609252117203691). The
 	// ingest below refuses without writing, so skipping the pre-flight keeps
 	// nothing from a cut that could have landed.
+	res.Freeze = freeze
 	precheck := stage
 	if stage {
 		inFlight, _, err := changelog.ReleaseInFlight(cwd)
@@ -816,6 +930,7 @@ func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryru
 	}
 	if err := renderDryRun(cmd.OutOrStdout(), asJSON, "abcd launch ship", withReceipt(res, route, raw), plan, func(w io.Writer) {
 		renderCut(w, "abcd launch ship", res.Cut)
+		renderFreeze(w, res.Freeze, "", true)
 		if res.ArchiveUnpinned != "" {
 			fmt.Fprintf(w, "  archive:    would not be pinned — %s\n", res.ArchiveUnpinned)
 		}
@@ -936,6 +1051,7 @@ func renderPageSet(w io.Writer, cut release.Cut) {
 // is comparing the same lines, not two dialects of the same report.
 func renderIngest(w io.Writer, res shipResult) {
 	renderCut(w, "abcd launch ship", res.Cut)
+	renderFreeze(w, res.Freeze, "", true)
 	if res.PayloadRefusal != nil {
 		fmt.Fprintf(w, "  payload refused: %d reason(s) — nothing was written; recompose against them\n",
 			len(res.PayloadRefusal.Reasons))

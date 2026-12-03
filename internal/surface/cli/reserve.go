@@ -16,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/refusal"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
@@ -157,8 +158,45 @@ type reserveOutput struct {
 	// (iss-2610290507512835): none is held now, and the text form warns of
 	// them on stderr.
 	DroppedFootprint []string `json:"dropped_footprint,omitempty"`
-	note             string
-	warnings         []string
+	// Freeze is the freeze a release reservation noted in this copy's local
+	// tier (iss-2612022218224985): origin's default branch when the release
+	// was reserved afresh, kept by a renewal. `abcd launch ship` judges the
+	// cut's base against it. FreezeUnnoted is why none was noted.
+	Freeze        *release.Freeze `json:"freeze,omitempty"`
+	FreezeUnnoted string          `json:"freeze_unnoted,omitempty"`
+	note          string
+	warnings      []string
+}
+
+// noteReleaseFreeze notes the freeze of a release this act reserved, renewed
+// or took over (release.NoteFreeze), keeping one already noted, and clears it
+// when the act released the reservation (dcn-2612022305274369). A note that
+// cannot be made never undoes the reservation, which is already pushed; the
+// act says why instead.
+func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
+	tag, ok := strings.CutPrefix(res.Record, "rel-")
+	if !ok {
+		return
+	}
+	switch res.Act {
+	case claim.ActReserved, claim.ActRenewed, claim.ActTakenOver:
+	case claim.ActReleased:
+		if err := release.ForgetFreeze(root, tag); err != nil {
+			out.warnings = append(out.warnings, "the freeze noted for "+tag+" was not cleared: "+
+				termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err)))+"; the next reservation of it keeps that freeze")
+		}
+		return
+	default:
+		return
+	}
+	f, err := release.NoteFreeze(root, tag, time.Now())
+	if err != nil {
+		out.FreezeUnnoted = termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err)))
+		out.warnings = append(out.warnings, "no freeze was noted for "+tag+": "+out.FreezeUnnoted+
+			"; `abcd launch ship` judges no freeze for this cut")
+		return
+	}
+	out.Freeze = &f
 }
 
 // reserveDirectory is a footprint path naming a directory: the tracked files
@@ -480,6 +518,7 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 				return reserveRefusal(err)
 			}
 			out := reserveView(res)
+			noteReleaseFreeze(root, res, &out)
 			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderReserve(w, out) }); err != nil {
 				return err
 			}
@@ -747,6 +786,10 @@ func renderReserve(w io.Writer, out reserveOutput) {
 	}
 	if out.GeneratedUnread != "" {
 		fmt.Fprintf(w, "  %s\n", claim.GeneratedUnreadLine(out.GeneratedUnread))
+	}
+	if f := out.Freeze; f != nil {
+		fmt.Fprintf(w, "  freeze: %s, %s as of %s; `abcd launch ship` cuts from it and refuses a later default branch without --refreeze <reason>\n",
+			shortCommit(f.Commit), strings.TrimPrefix(f.Branch, "refs/remotes/"), rfc3339(f.At))
 	}
 }
 

@@ -1,7 +1,7 @@
 ---
 name: launch
 description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run."
-argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
+argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
 
@@ -193,6 +193,19 @@ and reason (`forge_failures`, and a `warning:` line on stderr) and the
 reservation stands, recording it `kept`: reserving the release again from this
 copy tries the withdrawal again. Pass every such line on to the user. The launch check
 below then refuses the cut while that pull request is still armed.
+
+**The reservation is the freeze.** It notes the commit `origin`'s default
+branch names as its own fetch left it (`freeze` in `--json`, a `freeze:`
+line), in this copy's local tier; a renewal, a take-over or a cut resumed after
+its lease lapsed keeps it, and `--release` clears it. Cut the release branch
+from that commit, not from a default branch that moved since. `launch ship`
+names the freeze and the time since it, and
+the roll refuses (exit 2, nothing written) a cut whose base on the default
+branch is any other commit, naming both and how many commits the default
+branch moved, unless `--refreeze <reason>` says why the cut takes the later
+base; the report carries the reason. A pull request still open at the freeze
+waits for the next release rather than holding this one
+(iss-2612022218224985).
 
 ### Step 3 — merging, and the one hazard
 
@@ -606,6 +619,16 @@ guardrails reads objects as git stores them, with no replace ref, graft file or
 commit-graph in force, so a record, a tree or which tags lie behind the base
 tag reads as the push and the tag send it.
 
+**The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
+noted a freeze in this copy, the render's `freeze:` line (`freeze` in
+`--json`: `commit`, `branch`, `at`, `base`, `held`, `later`,
+`waited_seconds`) names its commit, when it was taken and how long ago, and
+whether the cut's base on the default branch (the merge base of HEAD and the
+branch the freeze read) is the freeze; a base past it says the roll refuses it
+without `--refreeze <reason>`. The emit refuses nothing on it, and a copy with
+no note for the release shows no line; `freeze_unjudged` says why a noted
+freeze could not be judged.
+
 **The cut is read from HEAD, so an uncommitted record move refuses it.** The
 record set comes out of git at HEAD, never the working tree, so a spec close or
 an issue resolve made and not yet committed would be missing from a cut that
@@ -901,6 +924,18 @@ needs `--fetch-baseline`. `--dry-run` without `--changelog-json` is refused too:
 the emit step writes nothing already.
 With `--json` the result carries the usual fields plus `"dry_run": true`,
 `would_write` and `would_do`.
+
+**The roll cuts from the freeze.** When this copy noted a freeze for the
+payload's `next_tag` (`abcd reserve rel-<tag>`; *Before step 1* above), the
+ingest and its practice run judge the cut's base on the default branch against
+it before anything else is read. A base that is any other commit is refused
+(exit 2, nothing written), naming the freeze, the base, how many commits the
+default branch moved past the freeze and how long the cut has waited since it;
+`--refreeze <reason>` takes the later base, and the report's `freeze` carries
+the reason. `--refreeze` with an empty reason, or on an emit step that rolls
+nothing, is an operand error (exit 2). A copy with no note cuts as before: the
+freeze is this copy's, so a cut moved to another copy reserves the release
+there to take one.
 
 In a repository whose version-location contract
 (`.abcd/config/version-location.json`) declares `"publishes_plugin_archive": true`
@@ -1560,7 +1595,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd launch scaffold --confirm`, only when the person says yes to what a practice run listed.
     - `abcd launch --dry-run`, to preview the release gates it scaffolded.
-- `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] [flags]`
+- `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]`
   - Reads `--changelog-json`, the composed changelog, at schema_version 2; `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch ship --input changelog-json` prints its shape.
   - An example call is `abcd launch ship --dry-run`.
   - What usually follows:

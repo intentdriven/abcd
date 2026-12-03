@@ -935,6 +935,23 @@ account for is armed, so the cut's runbook (`commands/launch.md`) has the
 cutting session run the preview again just before it merges the release pull
 request, and tell people working in the repository by hand to hold.
 
+The reservation is also the cut's freeze (iss-2612022218224985,
+dcn-2612022235359298, dcn-2612022305274369). It notes in the cutting copy's
+local tier the commit origin's default branch names as its own fetch left it,
+which stands until the cutting copy releases the reservation, so a renewal, a
+take-over or a cut resumed after its lease lapsed keeps its freeze. The ship
+sub-verb names the freeze and the time since it, and its roll, the practice run
+included, refuses a cut whose base on the default branch (the merge base of HEAD
+and the branch the freeze read) is any other commit, unless the operator
+refreezes the cut and says why; the report carries the reason. The v0.18.0 cut
+set for 01:00 waited until 04:07 for two pull requests because nothing named
+the commit it was cut from: with the freeze, a pull
+request open at the freeze waits for the next release, and a cut that takes it
+says so. The emit step refuses nothing on it, so the cut it previews stays
+readable, and a copy with no note cuts as before, since the note is this copy's
+alone and a pushed field an older peer's binary does not know risks the
+reservation reading as unreadable, which holds every merge.
+
 The hosted release run reuses no test result: its test steps pass `-count=1` on the
 tree being tagged.
 
@@ -1194,6 +1211,7 @@ Sub-verbs: none.
 | `--dry-run` | bool |
 | `--fetch-baseline` | bool |
 | `--payload-dir` | string |
+| `--refreeze` | string |
 | `--route` | stringArray |
 
 ### `abcd launch smoke-pages`

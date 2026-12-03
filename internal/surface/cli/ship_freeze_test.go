@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/release"
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// The cut's freeze (iss-2612022218224985): the v0.18.0 cut set for 01:00
+// waited until 04:07 for two pull requests. `abcd reserve rel-<tag>` notes
+// origin's default branch as the freeze, and `abcd launch ship` cuts from it.
+
+// frozenShipRepo is a ship-ready clone whose origin's default branch, as last
+// fetched, is its HEAD, with the freeze of v0.4.1 noted there three hours
+// ago, as `abcd reserve rel-v0.4.1` notes it. It returns the freeze commit.
+func frozenShipRepo(t *testing.T) (*gittest.Repo, string) {
+	t.Helper()
+	r := shipReadyRepo(t)
+	frozen := r.Git("rev-parse", "HEAD")
+	r.Git("update-ref", "refs/remotes/origin/main", frozen)
+	r.Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	if err := os.WriteFile(filepath.Join(r.Root(), ".git", "info", "exclude"), []byte(".abcd/.work.local/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := release.NoteFreeze(r.Root(), "v0.4.1", time.Now().Add(-3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	return r, frozen
+}
+
+// shipOutput is a run's stdout and its error's message.
+func shipOutput(out []byte, err error) string {
+	if err != nil {
+		return string(out) + err.Error()
+	}
+	return string(out)
+}
+
+func TestLaunchShipRefusesACutPastItsFreeze(t *testing.T) {
+	r, frozen := frozenShipRepo(t)
+	// A docs pull request merges after the freeze, and the cut takes it.
+	r.Write("docs/late.md", "late\n")
+	r.Commit("a docs pull request merged after the freeze")
+	later := r.Git("rev-parse", "HEAD")
+	r.Git("update-ref", "refs/remotes/origin/main", later)
+	before, err := os.ReadFile(filepath.Join(r.Root(), "CHANGELOG.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+
+	for _, args := range [][]string{
+		{"launch", "ship", "--changelog-json", payload},
+		{"launch", "ship", "--changelog-json", payload, "--dry-run"},
+	} {
+		out, err := shipIn(t, r, args...)
+		text := shipOutput(out, err)
+		if code := exitCodeOf(err); code != 2 {
+			t.Fatalf("%v: exit = %d, want 2 for a cut past its freeze\n%s", args, code, text)
+		}
+		for _, want := range []string{"not on its freeze", frozen[:12], later[:12], "--refreeze <reason>", "nothing was written"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%v: the refusal does not name %q:\n%s", args, want, text)
+			}
+		}
+		if after, _ := os.ReadFile(filepath.Join(r.Root(), "CHANGELOG.md")); string(after) != string(before) {
+			t.Fatalf("%v: a refused cut wrote the changelog", args)
+		}
+	}
+
+	reason := "the two docs fixes the cut must carry"
+	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload, "--refreeze", reason, "--json")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("--refreeze: exit = %d, want 0\n%s", code, shipOutput(out, err))
+	}
+	var got struct {
+		Written bool                 `json:"written"`
+		Freeze  *release.FreezeCheck `json:"freeze"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("--json: %v\n%s", err, out)
+	}
+	if !got.Written || got.Freeze == nil || got.Freeze.Held || got.Freeze.Refreeze != reason ||
+		got.Freeze.Base != later || got.Freeze.Later != 1 || got.Freeze.Freeze.Commit != frozen || got.Freeze.WaitedSeconds < 3*3600 {
+		t.Errorf("a refrozen cut reports its freeze, its later base and the reason; got %+v", got.Freeze)
+	}
+}
+
+func TestLaunchShipNamesTheFreezeItCutsFrom(t *testing.T) {
+	r, frozen := frozenShipRepo(t)
+	// A fix on the release branch moves no base.
+	r.Git("switch", "-q", "-c", "release")
+	r.Write("docs/fix.md", "a fix\n")
+	r.Commit("a fix on the release branch")
+
+	out, err := shipIn(t, r, "launch", "ship")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("emit: exit = %d\n%s", code, shipOutput(out, err))
+	}
+	if want := "freeze:     " + frozen[:12] + ", origin/main when rel-v0.4.1 was reserved at "; !strings.Contains(string(out), want) ||
+		!strings.Contains(string(out), "Z, 3h") || !strings.Contains(string(out), "the cut's base is the freeze") {
+		t.Errorf("the emit step names the freeze, the wait since it and that the cut holds it:\n%s", out)
+	}
+
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	out, err = shipIn(t, r, "launch", "ship", "--changelog-json", payload)
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("ingest: exit = %d\n%s", code, shipOutput(out, err))
+	}
+	if !strings.Contains(string(out), "freeze:     "+frozen[:12]) {
+		t.Errorf("the roll names the freeze it cut from:\n%s", out)
+	}
+}
+
+func TestLaunchShipRefreezeNeedsAPayloadAndAReason(t *testing.T) {
+	r, _ := frozenShipRepo(t)
+	for _, args := range [][]string{
+		{"launch", "ship", "--refreeze", "a reason"},
+		{"launch", "ship", "--changelog-json", composedPayload(t, t.TempDir(), "v0.4.1", "itd-73"), "--refreeze", " "},
+	} {
+		out, err := shipIn(t, r, args...)
+		if code := exitCodeOf(err); code != 2 || !strings.Contains(shipOutput(out, err), "--refreeze") {
+			t.Errorf("%v: exit = %d, want 2 naming --refreeze\n%s", args, code, shipOutput(out, err))
+		}
+	}
+}
