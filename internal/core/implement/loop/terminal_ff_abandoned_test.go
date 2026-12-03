@@ -296,3 +296,21 @@ func TestALetGoReleasesOnlyAHoldThatCanBeTheRuns(t *testing.T) {
 		})
 	}
 }
+
+// TestTheLetGoNamesADiscardOnlyForALaneIdItCanHoldTo: a lane id hand-edited
+// into the state with shell words is never put in a command to paste; the
+// line says plainly that the lane's id is not one the loop gives, and a valid
+// lane beside it is still named with its discard.
+func TestTheLetGoNamesADiscardOnlyForALaneIdItCanHoldTo(t *testing.T) {
+	run := State{RunID: "run-2612020000000001", Lanes: []Lane{
+		{ID: "lane-1; rm -rf ~", Stage: StageImplement},
+		{ID: "lane-2", Stage: StageImplement},
+	}}
+	got := ffEndsFor(run)
+	if strings.Contains(got, "rm -rf") || strings.Contains(got, "--discard lane-1") {
+		t.Fatalf("no command carries the hand-edited lane id: %q", got)
+	}
+	if !strings.Contains(got, "`abcd implement step --run run-2612020000000001 --discard lane-2`") || !strings.Contains(got, "not one the loop gives") {
+		t.Fatalf("the valid lane is named with its discard and the other said plainly: %q", got)
+	}
+}

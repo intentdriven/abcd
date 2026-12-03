@@ -110,14 +110,25 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 
 // ffEndsFor is the act that ends run for good: the discard of each of its
 // lanes in progress (`abcd implement step --run <run> --discard <lane>`, which
-// removes the lane's worktree and branch), the commands joined with "then".
+// removes the lane's worktree and branch), the commands joined with "then". A
+// lane id read from the state file is put in a command only when it is one
+// the loop gives (ValidLaneID); any other is said plainly, with no command.
 func ffEndsFor(run State) string {
 	var acts []string
+	odd := 0
 	for _, l := range run.Lanes {
 		switch l.Stage {
 		case StageWorktree, StageBrief, StageImplement, StageValidate, StageLand:
+			if !ValidLaneID(l.ID) {
+				odd++
+				continue
+			}
 			acts = append(acts, "`abcd implement step --run "+run.RunID+" --discard "+l.ID+"`")
 		}
+	}
+	if odd > 0 {
+		acts = append(acts, fmt.Sprintf("a look at the state by hand for %d %s whose id is not one the loop gives, so no command is named for %s",
+			odd, plural(odd, "lane", "lanes"), plural(odd, "it", "them")))
 	}
 	return strings.Join(acts, " then ")
 }
