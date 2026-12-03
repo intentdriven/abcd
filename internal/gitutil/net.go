@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -498,11 +499,11 @@ func fetchRecursionOff(args []string) []string {
 // caller can read the exit status; its stderr is bounded and scrubbed of
 // credentials.
 //
-// That contract is enforced, not left to its callers: a command line whose
-// subcommand is not one of askSubcommands (config, var, rev-parse), or a
-// config that would start an editor (-e, --edit), is refused before any git
-// starts, so a caller cannot use it to reach a remote with the plain ssh it
-// no longer composes.
+// That contract is enforced, not left to its callers: only the read forms
+// askOnly names run (a config that reads, var of one name, rev-parse
+// --git-path), and every other command line is refused before any git
+// starts, so a caller cannot use it to write a setting, start an editor, or
+// reach a remote with the plain ssh it no longer composes.
 func NetAskContext(ctx context.Context, dir string, limit int, args ...string) (string, error) {
 	if err := askOnly(args); err != nil {
 		return "", err
@@ -524,22 +525,119 @@ func NetAskContext(ctx context.Context, dir string, limit int, args ...string) (
 	return string(out.buf), nil
 }
 
-// askSubcommands are the subcommands NetAskContext runs: each reads what the
-// environment tells git and reaches no remote, runs no hook and starts no
-// ssh.
-var askSubcommands = []string{"config", "var", "rev-parse"}
-
-// askOnly refuses a command line NetAskContext does not run (askSubcommands;
-// a config that starts an editor).
+// askOnly refuses every command line NetAskContext does not run. It runs
+// the read forms its callers pass and nothing else, each word checked
+// whole, so no spelling git also accepts (an abbreviated long option, a
+// bundle of short ones, a subcommand form) gets past it:
+//
+//   - git config that reads: one of --get, --get-all, --get-regexp, --list
+//     or -l (or the get and list subcommands), with --null or -z,
+//     --show-origin, --show-scope, a scope (--local, --global, --system,
+//     --worktree, --file <path>), --includes or --no-includes, --type=<path,
+//     bool, int or bool-or-int> and --default=<value>, and the names a read
+//     takes. Never a write (set, --unset, --add, --replace-all, a bare name
+//     and value), an editor (edit, --edit, -e), or a blob (--blob, which
+//     can need an object a partial clone fetches);
+//   - git var of one name;
+//   - git rev-parse --git-path <path>, once or more: a path git names, never
+//     an object, which a partial clone can fetch from its promisor remote.
+//
+// No option comes before the subcommand. The callers are the drive's reads
+// in the person's environment (loop.personAsk): the settings listing, the
+// attributes files, the hooks directory, core.hooksPath, and an include's
+// path.
 func askOnly(args []string) error {
-	verb := Subcommand(args)
-	if !slices.Contains(askSubcommands, verb) {
-		return fmt.Errorf("git %s: NetAskContext runs only git config, var and rev-parse, which reach no remote and run no hook", gitVerb(args))
+	refuse := func(why string) error {
+		return fmt.Errorf("git %s: NetAskContext runs only git config's reads, var of one name and rev-parse --git-path, which reach no remote, write nothing and run no hook: %s", gitVerb(args), why)
 	}
-	if verb == "config" && (slices.Contains(args, "-e") || slices.Contains(args, "--edit")) {
-		return fmt.Errorf("git config: NetAskContext does not run git config --edit, which starts an editor")
+	if len(args) == 0 {
+		return refuse("no subcommand")
 	}
-	return nil
+	switch rest := args[1:]; args[0] {
+	case "config":
+		if why := configRead(rest); why != "" {
+			return refuse(why)
+		}
+		return nil
+	case "var":
+		if len(rest) != 1 || !askVarName.MatchString(rest[0]) {
+			return refuse("var takes one name")
+		}
+		return nil
+	case "rev-parse":
+		if len(rest) == 0 || len(rest)%2 != 0 {
+			return refuse("rev-parse takes --git-path <path>")
+		}
+		for i := 0; i < len(rest); i += 2 {
+			if rest[i] != "--git-path" || strings.HasPrefix(rest[i+1], "-") {
+				return refuse("rev-parse takes --git-path <path>, never " + strconv.Quote(rest[i]))
+			}
+		}
+		return nil
+	}
+	return refuse("not a subcommand it runs")
+}
+
+// askVarName is a name git var prints.
+var askVarName = regexp.MustCompile(`^[A-Z][A-Z_]*$`)
+
+// configReadFlags are the words a git config read takes that change only
+// what it reads or how it prints it.
+var configReadFlags = []string{"--null", "-z", "--show-origin", "--show-scope", "--local", "--global", "--system", "--worktree", "--includes", "--no-includes"}
+
+// configReadTypes are the --type values a git config read takes.
+var configReadTypes = []string{"path", "bool", "int", "bool-or-int"}
+
+// configRead is why words, git config's arguments, are not a read askOnly
+// runs; "" where they are.
+func configRead(words []string) string {
+	mode := ""
+	var names []string
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		switch {
+		case slices.Contains(configReadFlags, w):
+		case w == "--get" || w == "--get-all" || w == "--get-regexp" || w == "--list" || w == "-l":
+			if mode != "" {
+				return "two modes, " + mode + " and " + w
+			}
+			mode = w
+		case w == "--file":
+			if i+1 == len(words) {
+				return "--file without its path"
+			}
+			i++
+		case strings.HasPrefix(w, "--type="):
+			if !slices.Contains(configReadTypes, strings.TrimPrefix(w, "--type=")) {
+				return "the type " + strconv.Quote(w)
+			}
+		case strings.HasPrefix(w, "--default="):
+		case strings.HasPrefix(w, "-"):
+			return "the option " + strconv.Quote(w)
+		default:
+			names = append(names, w)
+		}
+	}
+	if mode == "" && len(names) > 0 && (names[0] == "get" || names[0] == "list") {
+		mode, names = names[0], names[1:]
+	}
+	switch mode {
+	case "--list", "-l", "list":
+		if len(names) == 0 {
+			return ""
+		}
+	case "--get", "--get-all", "--get-regexp":
+		if len(names) == 1 || len(names) == 2 {
+			return ""
+		}
+	case "get":
+		if len(names) == 1 {
+			return ""
+		}
+	default:
+		return "no read: config without --get, --get-all, --get-regexp, --list, get or list"
+	}
+	return "the names " + strconv.Quote(strings.Join(names, " ")) + " for " + mode
 }
 
 // NetEnviron is the environment NetAskContext, Net, NetEach and NetInputContext

@@ -219,11 +219,16 @@ func TestAnAskComposesNoSSHCommand(t *testing.T) {
 }
 
 // TestAnAskRunsOnlyWhatReachesNoRemote: NetAskContext composes no ssh
-// command, so it refuses, before any git starts, a command line whose
-// subcommand could reach a remote or run a hook (anything but config, var
-// and rev-parse), and a config that would start an editor; the three it
-// runs still answer. A stand-in git first on PATH records every start.
-// Watched failing before: the ask ran git ls-remote.
+// command, so it refuses, before any git starts, every command line but the
+// read forms its callers pass: a subcommand that could reach a remote or run
+// a hook, a config that would start an editor in any spelling git accepts
+// (edit, a prefix of --edit, a bundle of short options holding e) or write a
+// setting, a var that lists, and a rev-parse of anything but a --git-path
+// (an object named in a partial clone can be fetched from its promisor
+// remote); the forms its callers pass still answer. A stand-in git first on
+// PATH records every start. Watched failing before: the ask ran git
+// ls-remote; and at c025b554c, config edit, --ed, -ze, set, --unset, --add,
+// --replace-all and rev-parse of HEAD all ran.
 func TestAnAskRunsOnlyWhatReachesNoRemote(t *testing.T) {
 	gittest.Env(t)
 	r := gittest.NewRepo(t)
@@ -246,6 +251,22 @@ func TestAnAskRunsOnlyWhatReachesNoRemote(t *testing.T) {
 		{"-c", "core.editor=true", "push", "origin", "HEAD"},
 		{"config", "--edit"},
 		{"config", "-e"},
+		{"config", "edit"},
+		{"config", "--ed"},
+		{"config", "-ze"},
+		{"config", "set", "core.editor", "true"},
+		{"config", "core.editor", "true"},
+		{"config", "--unset", "core.editor"},
+		{"config", "--add", "core.editor", "true"},
+		{"config", "--replace-all", "core.editor", "true"},
+		{"config", "--blob=HEAD:.gitmodules", "--list"},
+		{"config"},
+		{"var", "-l"},
+		{"var"},
+		{"rev-parse", "HEAD"},
+		{"rev-parse", "--verify", "HEAD^{commit}"},
+		{"rev-parse", "--git-path"},
+		{"-c", "core.pager=true", "config", "--list"},
 		{},
 	} {
 		if _, err := gitutil.NetAskContext(ctx, r.Root(), 4096, args...); err == nil || !strings.Contains(err.Error(), "NetAskContext") {
@@ -256,11 +277,19 @@ func TestAnAskRunsOnlyWhatReachesNoRemote(t *testing.T) {
 		t.Fatalf("no git starts for a refused ask: %s", b)
 	}
 	for _, args := range [][]string{
-		{"config", "--null", "--list"},
+		{"config", "--null", "--list", "--show-scope", "--show-origin"},
+		{"config", "--type=path", "--get", "core.attributesFile"},
+		{"config", "-z", "--type=path", "--get-all", "core.hooksPath"},
+		{"config", "--file", os.DevNull, "--type=path", "--default=~/inc.cfg", "--get", "abcd.include"},
+		{"config", "--local", "--get-regexp", "^core\\."},
+		{"config", "get", "core.bare"},
+		{"config", "list"},
 		{"var", "GIT_ATTR_SYSTEM"},
 		{"rev-parse", "--git-path", "hooks"},
 	} {
-		if _, err := gitutil.NetAskContext(ctx, r.Root(), 1<<16, args...); err != nil {
+		// git config exits 1 for a setting that is not there: git ran.
+		var exit *exec.ExitError
+		if _, err := gitutil.NetAskContext(ctx, r.Root(), 1<<16, args...); err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
 			t.Errorf("the ask runs %q: %v", args, err)
 		}
 	}
