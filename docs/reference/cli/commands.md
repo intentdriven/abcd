@@ -8087,12 +8087,13 @@ Say what changed since the update, and offer the setup that waits: Writes only a
 
 **Usage:** `abcd update news [flags]`
 
-After an abcd update, print what the agent relays at the start of its first reply: one line per release this computer has not been shown, saying how many changes it made and which need the person to act, and, where the update brings this repository setup it never answered, the offer to run setup again. It prints nothing when there is nothing to say. --full prints every change of the releases since the last update, those that need action first, each with the record it cites, and what waits here. Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer for this repository and release, once, and --seen records that the news was read where no offer was made, both in abcd's home folder. On yes, run abcd ahoy install --only-waiting. The text comes only from the binary's own digest and checked release numbers, and nothing is fetched.
+After an abcd update, print what the agent relays at the start of its first reply: one line per release this computer has not been shown, saying how many changes it made and which need the person to act, and, where the update brings this repository setup it never answered, the offer to run setup again. It prints nothing when there is nothing to say. --full prints the releases since the last update for a person: per release, what needs them, then the headline changes, then the rest as new or fixed, one line per change with the record it cites, in colour at a terminal and plain elsewhere, then what waits here; --change <record-id> prints the whole text of the change citing that record. Neither writes anything. Only a person's reply is recorded: --answer yes|not-now records the answer to the offer for this repository and release, once, and --seen records that the news was read where no offer was made, both in abcd's home folder. On yes, run abcd ahoy install --only-waiting. The text comes only from the binary's own digest and checked release numbers, and nothing is fetched.
 
 **Flags:**
 
 ```
       --answer string       record the person's reply to the offer, yes | not-now, once for this repository and release; run it only with their reply
+      --change string       print the whole text of the change citing this record id (itd-N or iss-N) in the releases since the last update; writes nothing
       --full[=true|false]   print the full summary of the releases since the last update and what waits here; writes nothing
       --seen[=true|false]   record that the person read the news where no offer was made; run it only after they were shown it
 ```

@@ -67,6 +67,10 @@ const (
 // recordIDRe is a cited record id: the grammar the cut's bijection reads.
 var recordIDRe = regexp.MustCompile(`\A(?:itd|iss)-[0-9]+\z`)
 
+// IsRecordID reports whether s is a record id a line may cite: itd-N or iss-N,
+// within the cap the cut holds an id to.
+func IsRecordID(s string) bool { return len(s) <= maxRecordIDBytes && recordIDRe.MatchString(s) }
+
 // ErrNotReleaseTag is Range's refusal of a version that is not exactly a
 // release tag; a dev build takes no part.
 var ErrNotReleaseTag = errors.New("not a release tag of the form vMAJOR.MINOR.PATCH")

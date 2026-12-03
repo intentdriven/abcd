@@ -205,16 +205,7 @@ func Moment(cwd string) (MomentLines, error) {
 // the repository's setup version, else the running release alone. What
 // waits is listed where the repository's setup version is an older release.
 func Full(cwd, from string) (FullSummary, error) {
-	running, ok := release(runningVersion())
-	if !ok {
-		return FullSummary{}, ErrNotRelease
-	}
-	if from == "" {
-		from = firstRelease(func() (string, bool) { return previousTag(cwd) }, func() (string, bool) { return setupVersion(cwd) })
-	} else if _, err := launch.ParseReleaseTag(from); err != nil {
-		return FullSummary{}, releasedigest.ErrNotReleaseTag
-	}
-	sum, err := digestRange(from, running)
+	running, sum, err := fullRange(cwd, from)
 	if err != nil {
 		return FullSummary{}, err
 	}
@@ -228,8 +219,25 @@ func Full(cwd, from string) (FullSummary, error) {
 			return FullSummary{}, err
 		}
 	}
-	f.Lines = fullLines(sum, f.Waiting)
+	f.Lines = RenderFull(f, Style{})
 	return f, nil
+}
+
+// fullRange is the running release and the range the full summary covers:
+// after from, or where from is "" after the binary record's previous release,
+// else the repository's setup version, else the running release alone.
+func fullRange(cwd, from string) (string, releasedigest.Summary, error) {
+	running, ok := release(runningVersion())
+	if !ok {
+		return "", releasedigest.Summary{}, ErrNotRelease
+	}
+	if from == "" {
+		from = firstRelease(func() (string, bool) { return previousTag(cwd) }, func() (string, bool) { return setupVersion(cwd) })
+	} else if _, err := launch.ParseReleaseTag(from); err != nil {
+		return "", releasedigest.Summary{}, releasedigest.ErrNotReleaseTag
+	}
+	sum, err := digestRange(from, running)
+	return running, sum, err
 }
 
 // Record records the person's answer to the offer for the repository at cwd
@@ -555,45 +563,4 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
-}
-
-// fullLines renders the full summary: each release, its entries needing
-// action first, each with the records it cites; the releases not described;
-// then what waits here.
-func fullLines(sum releasedigest.Summary, w ahoy.WaitingSet) []string {
-	out := []string{}
-	if len(sum.Releases) == 0 && sum.Gap == nil {
-		out = append(out, "abcd "+sum.To+": no release to describe after "+sum.From+".")
-	}
-	for _, r := range sum.Releases {
-		head := "abcd " + r.Tag
-		if r.BaseTag != "" {
-			head += " (after " + r.BaseTag + ")"
-		}
-		out = append(out, head+": "+plural(len(r.Entries), "change", "changes"))
-		for _, e := range r.Entries {
-			ids := make([]string, len(e.Records))
-			for i, rec := range e.Records {
-				ids[i] = rec.ID
-			}
-			mark := "  - "
-			if e.NeedsAction() {
-				mark = "  - needs you to act: "
-			}
-			out = append(out, mark+e.Line+" ("+strings.Join(ids, ", ")+")")
-		}
-	}
-	if sum.Gap != nil {
-		out = append(out, gapLine(*sum.Gap))
-	}
-	if len(w.Questions)+len(w.Defaults) > 0 {
-		out = append(out, "Waiting in this repository:")
-		for _, q := range w.Questions {
-			out = append(out, "  - setup question: "+q.Title)
-		}
-		for _, d := range w.Defaults {
-			out = append(out, "  - changed default: "+d.Title)
-		}
-	}
-	return out
 }
