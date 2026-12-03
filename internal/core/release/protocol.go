@@ -78,16 +78,18 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"paths that changed. That gate's reviewer reads only those paths and records its receipt for the " +
 				"content commit (`git rev-parse HEAD`) — never the tag, and never the merge.",
 			"Commit the receipts on top: the release branch is the roll, then the receipts naming it. A fix " +
-				"after this is a commit on top of them, which becomes the content commit; carry the receipts to " +
-				"it with `--carry` and the sha they name, and only a gate whose reads the fix changed is " +
-				"reviewed again.",
+				"after this changes what the gates read past the commit the receipts name, and `abcd launch " +
+				"receipts` refuses it, naming the paths, until the receipts are carried to the fix with `--carry` " +
+				"and the sha they name; only a gate whose reads the fix changed is reviewed again, and the " +
+				"receipts committed on top then name the fix.",
 			"Disposition every finding a receipt records as fixed, invalid or deferred. Capture each deferred " +
 				"finding as its own open issue record (`abcd capture`), name it in the finding's `record` field, " +
 				"and commit each capture before the roll, beside the fixes, or, for a finding made after the " +
 				"roll, after the receipts, so the merged tree holds it. No gate reads a capture, so committing " +
 				"one never stops a receipt being carried.",
 			"Run `abcd launch receipts` on the release branch. It runs the release job's receipt gate locally " +
-				"and names each missing or non-PROMOTE receipt; merge only when it exits 0.",
+				"and names each missing or non-PROMOTE receipt, and each gate whose reads changed between the " +
+				"commit its receipt names and HEAD; merge only when it exits 0.",
 		}
 	}
 	return p, nil

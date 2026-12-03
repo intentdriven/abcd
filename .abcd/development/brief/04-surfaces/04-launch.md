@@ -216,12 +216,19 @@ it was, and the report names each changed path for its reviewer to read
 the docs-currency reviewer reads none of the design record but the archived
 release pages and the release-gate manifest; the brief cross-check reads
 neither `docs/` nor the cut's own outputs; any other gate reads every path but
-the working tier. A receipt already naming HEAD is never replaced. It exits 0
-when every receipt was carried, 1 when any was left, and 2 when the sha is not
-an earlier commit this clone holds. The release job is unchanged: a carried
-receipt names the content commit like any other, so the v0.18.0 cut's four
-rolls, each running both reviews again, become one roll and a review of what
-changed.
+the working tier. What each gate reads is decided by HEAD's tree (the release
+workflow, the record-lint config and the declared release digest), never by an
+uncommitted edit, and a submodule bumped between the two commits counts as a
+change whatever its ignore setting says. A receipt already naming HEAD is never
+replaced, by one exclusive create. It exits 0 when every receipt was carried, 1
+when any was left, and 2 when the sha is not a commit this clone holds that is
+an ancestor of HEAD. The release job is unchanged: a carried receipt names the
+content commit like any other, so the v0.18.0 cut's four rolls, each running
+both reviews again, become one roll and a review of what changed. The local
+check holds the receipts to HEAD as the carry does: a gate whose reads changed
+between the commit its receipt names and HEAD is refused, naming the paths and
+the carry, since the release job judges a receipt by the commit it names and
+its released commit can be a merge-queue batch tip (dcn-2612030049218475).
 
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The

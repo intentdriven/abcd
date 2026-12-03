@@ -22,9 +22,11 @@ const (
 	crossGate = "iss35-brief-surface-crosscheck"
 )
 
-// carryCutOutputs are the paths a fixture's cut writes, as the front door
-// passes them.
-var carryCutOutputs = []string{"CHANGELOG.md", "RELEASE.md", ".abcd/development/releases/", ".claude-plugin/marketplace.json"}
+// carryCutOutputs names the paths a fixture's cut writes, as the front door
+// names them.
+func carryCutOutputs(string) ([]string, error) {
+	return []string{"CHANGELOG.md", "RELEASE.md", ".abcd/development/releases/", ".claude-plugin/marketplace.json"}, nil
+}
 
 // carryFixture is a release branch whose tip, the reviewed commit, carries a
 // user page, code, a brief chapter and the cut's outputs, with a PROMOTE for
@@ -210,7 +212,7 @@ func TestCarryReceiptsCarriesBothOverTheWorkingTierAndThenPasses(t *testing.T) {
 		t.Errorf("the emptied receipts directory of %s must go with its receipts", reviewed)
 	}
 	r.Commit("receipts")
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), carryCutOutputs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,5 +268,153 @@ func TestCarryReceiptsRefusesAFromThatIsNotAnEarlierCommit(t *testing.T) {
 	}
 	if _, err := lint.CarryReceipts(r.Root(), reviewed, carryCutOutputs); err == nil {
 		t.Errorf("carry from HEAD itself must refuse: there is nothing to carry")
+	}
+}
+
+// A carry moves a review forward along one line: a commit off HEAD's history
+// is no earlier commit, whatever its receipts say, and nothing is moved.
+func TestCarryReceiptsRefusesAFromOffHEADsHistory(t *testing.T) {
+	r, _ := carryFixture(t)
+	r.Git("switch", "-q", "-c", "side")
+	side := advance(t, r, "docs/guide.md")
+	writeReceipts(r, side)
+	r.Git("switch", "-q", "release")
+	advance(t, r, ".abcd/development/brief/04-surfaces/01-a.md")
+
+	_, err := lint.CarryReceipts(r.Root(), side, carryCutOutputs)
+	if err == nil || !strings.Contains(err.Error(), "not an ancestor of HEAD") {
+		t.Fatalf("carry from %s, off HEAD's history, must refuse naming it no ancestor of HEAD, got %v", side, err)
+	}
+	for _, gate := range []string{docsGate, crossGate} {
+		if !exists(t, r, ".abcd/work/reviews/"+side+"/"+gate+".json") {
+			t.Errorf("a refused carry moves nothing: the %s receipt for %s is gone", gate, side)
+		}
+	}
+}
+
+// A submodule bumped between the two commits is a change every gate reads,
+// even when .gitmodules tells git to ignore it, so neither receipt carries.
+func TestCarryReceiptsLeavesBothGatesOverASubmoduleItsConfigIgnores(t *testing.T) {
+	r, _ := releaseFixture(t)
+	base := r.Git("rev-parse", "HEAD")
+	r.Write("docs/guide.md", "a guide\n")
+	r.Write(".gitmodules", "[submodule \"mod\"]\n\tpath = vendor/mod\n\turl = ./mod\n\tignore = all\n")
+	r.Git("add", "--", "docs/guide.md", ".gitmodules")
+	r.Git("update-index", "--add", "--cacheinfo", "160000,"+base+",vendor/mod")
+	r.Git("commit", "-m", "reviewed")
+	reviewed := r.Git("rev-parse", "HEAD")
+	writeReceipts(r, reviewed)
+	r.Git("update-index", "--cacheinfo", "160000,"+reviewed+",vendor/mod")
+	r.Git("commit", "-m", "bump the submodule")
+
+	c, err := lint.CarryReceipts(r.Root(), reviewed, carryCutOutputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gate := range []string{docsGate, crossGate} {
+		if g := gateCarry(t, c, gate); g.Carried || !reflect.DeepEqual(g.Changed, []string{"vendor/mod"}) {
+			t.Errorf("the submodule bump is a change %s reads: want it left naming vendor/mod, got %+v", gate, g)
+		}
+	}
+}
+
+// What each gate reads is decided by HEAD's tree: an uncommitted workflow that
+// drops a gate, or an uncommitted record-lint config, changes nothing the
+// carry compares.
+func TestCarryReceiptsReadsTheGatesAndTheConfigFromHEAD(t *testing.T) {
+	r, reviewed := carryFixture(t)
+	advance(t, r, "docs/guide.md")
+	r.Write(lint.ReleaseWorkflowPath, strings.Replace(armedWorkflow, "--require-gate docs-currency-reviewer \\\n", "", 1))
+	r.Write(".abcd/record-lint.json", "{ not the committed config\n")
+
+	c, err := lint.CarryReceipts(r.Root(), reviewed, carryCutOutputs)
+	if err != nil {
+		t.Fatalf("the carry reads HEAD's workflow and config, never the working tree's: %v", err)
+	}
+	var gates []string
+	for _, g := range c.Gates {
+		gates = append(gates, g.Gate)
+	}
+	if !reflect.DeepEqual(gates, []string{docsGate, crossGate}) {
+		t.Fatalf("the gates are HEAD's workflow's, got %v", gates)
+	}
+	if g := gateCarry(t, c, docsGate); g.Carried {
+		t.Errorf("the docs review reads the page that changed and must be left, got %+v", g)
+	}
+}
+
+// The carry's check and its write are one act: a receipt that appears for
+// HEAD between the decision and the write stands, and the carry leaves its
+// own receipt where it was.
+func TestCarryReceiptsNeverReplacesAReceiptWrittenDuringTheCarry(t *testing.T) {
+	r, reviewed := carryFixture(t)
+	head := advance(t, r, "docs/guide.md")
+	dst := ".abcd/work/reviews/" + head + "/" + crossGate + ".json"
+	own := strings.Replace(promote(crossGate, head), "claude-opus-4-8", "claude-opus-4-9", 1)
+	defer lint.SetBeforeCarryWriteForTest(func(rel string) {
+		if rel == dst {
+			r.Write(dst, own)
+		}
+	})()
+
+	c, err := lint.CarryReceipts(r.Root(), reviewed, carryCutOutputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := gateCarry(t, c, crossGate); g.Carried || !strings.Contains(g.Reason, "already") {
+		t.Errorf("a receipt written for %s during the carry must stand, got %+v", head, g)
+	}
+	if data, _ := os.ReadFile(filepath.Join(r.Root(), filepath.FromSlash(dst))); string(data) != own {
+		t.Errorf("the receipt written during the carry was replaced:\n%s", data)
+	}
+	if !exists(t, r, ".abcd/work/reviews/"+reviewed+"/"+crossGate+".json") {
+		t.Errorf("a receipt that was not carried must stay where it was")
+	}
+}
+
+// The local check holds the receipts to the commit being released: a fix
+// committed over them without a carry is content no reviewer read, refused for
+// each gate that reads it, naming the paths and the carry.
+func TestCheckReleaseReceiptsRefusesAChangeCommittedOverTheReceipts(t *testing.T) {
+	r, reviewed := carryFixture(t)
+	r.Commit("receipts")
+	r.Write(".abcd/work/decisions/dcn-2612020000000002-a.md", "a decision\n")
+	r.Commit("a decision after the receipts")
+	if check, err := lint.CheckReleaseReceipts(r.Root(), carryCutOutputs); err != nil || !check.Pass {
+		t.Fatalf("a commit to the working tier only reads as reviewed, got %+v, %v", check, err)
+	}
+
+	advance(t, r, "docs/guide.md")
+	check, err := lint.CheckReleaseReceipts(r.Root(), carryCutOutputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check.Pass {
+		t.Fatalf("a docs fix committed over the receipts must refuse, got %+v", check)
+	}
+	named := map[string]string{}
+	for _, p := range check.Problems {
+		named[p.Gate] = p.Message
+	}
+	docs := named[docsGate]
+	for _, want := range []string{"docs/guide.md", reviewed, "abcd launch receipts --carry " + reviewed} {
+		if !strings.Contains(docs, want) {
+			t.Errorf("the docs review's refusal must name %q, got %q", want, docs)
+		}
+	}
+	if m, ok := named[crossGate]; ok {
+		t.Errorf("the cross-check reads no user page, so a docs fix leaves its receipt standing, got %q", m)
+	}
+
+	advance(t, r, "internal/a/a.go")
+	check, err = lint.CheckReleaseReceipts(r.Root(), carryCutOutputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range check.Problems {
+		named[p.Gate] = p.Message
+	}
+	if !strings.Contains(named[crossGate], "internal/a/a.go") {
+		t.Errorf("a code fix is read by the cross-check too, got %+v", check.Problems)
 	}
 }

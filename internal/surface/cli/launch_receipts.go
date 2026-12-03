@@ -31,24 +31,28 @@ import (
 //     workflow arms no receipt gate (nothing is required).
 //   - 1 — it refuses; the report names each missing or non-PROMOTE receipt and
 //     the commit it must name, each finding whose disposition the release gate
-//     refuses, and each uncommitted receipt or capture.
+//     refuses, each uncommitted receipt or capture, and each gate whose reads
+//     changed between the commit its receipt names and HEAD.
 //   - 2 — a structural fault (the repository or its workflow could not be read).
 //
 // With --carry <sha> it carries the receipts instead (iss-2612022218233502):
 // each required gate's receipt naming <sha> moves to HEAD when nothing that
 // gate reads differs between the two commits (lint.CarryReceipts). It exits 0
 // when every gate's receipt was carried, 1 when any was left, naming the paths
-// its reviewer reads again, and 2 on a structural fault or a <sha> that is no
-// earlier commit.
+// its reviewer reads again, and 2 on a structural fault or a <sha> that is not
+// an ancestor of HEAD.
 func newLaunchReceiptsCommand(asJSON *bool) *cobra.Command {
 	var carry string
 	cmd := &cobra.Command{
 		Use: "receipts [--carry <sha>]",
-		Long: "Run the release job's receipt gate on this branch before the merge.\n\n" +
+		Long: "Run the release job's receipt gate on this branch before the merge. It also refuses a\n" +
+			"gate whose reads changed between the commit its receipt names and HEAD, naming the paths\n" +
+			"and the carry, since the release job judges a receipt by the commit it names.\n\n" +
 			"With --carry <sha>, carry the receipts instead: each required gate's receipt under\n" +
 			".abcd/work/reviews/<sha>/ moves to HEAD, its subject rewritten to HEAD and carriedFrom\n" +
 			"naming the commit its reviewer read, when no path that gate reads differs between <sha>\n" +
-			"and HEAD as git stores them. A gate whose reads changed keeps its receipt where it was, and\n" +
+			"and HEAD as git stores them. <sha> must be an ancestor of HEAD, and what each gate reads is\n" +
+			"read from HEAD's tree. A gate whose reads changed keeps its receipt where it was, and\n" +
 			"the report names each changed path, so its reviewer reads only those. No gate reads the\n" +
 			"working tier (.abcd/work/); the docs-currency reviewer reads none of the design record\n" +
 			"(.abcd/development/) but its releases/ and release-gate/; the brief cross-check reads\n" +
@@ -67,7 +71,13 @@ func newLaunchReceiptsCommand(asJSON *bool) *cobra.Command {
 			if cmd.Flags().Changed("carry") {
 				return runReceiptsCarry(cmd, cwd, carry, *asJSON)
 			}
-			check, err := lint.CheckReleaseReceipts(cwd)
+			check, err := lint.CheckReleaseReceipts(cwd, func(commit string) ([]string, error) {
+				root, err := gitutil.CheckoutRoot(cwd, "the release receipts")
+				if err != nil {
+					return nil, err
+				}
+				return release.CutOutputsAt(root, commit)
+			})
 			if err != nil {
 				return &exitError{Code: 2, Msg: "abcd launch receipts: " + scrubPaths(err)}
 			}
@@ -94,11 +104,9 @@ func runReceiptsCarry(cmd *cobra.Command, cwd, from string, asJSON bool) error {
 	if err != nil {
 		return &exitError{Code: 2, Msg: "abcd launch receipts: " + scrubPaths(err)}
 	}
-	outputs, err := release.CutOutputs(root)
-	if err != nil {
-		return &exitError{Code: 2, Msg: "abcd launch receipts: " + scrubPaths(err)}
-	}
-	c, err := lint.CarryReceipts(root, from, outputs)
+	c, err := lint.CarryReceipts(root, from, func(commit string) ([]string, error) {
+		return release.CutOutputsAt(root, commit)
+	})
 	if err != nil {
 		return &exitError{Code: 2, Msg: "abcd launch receipts: --carry: " + termsafe.Sanitize(scrubPaths(err)) + " (nothing was moved)"}
 	}

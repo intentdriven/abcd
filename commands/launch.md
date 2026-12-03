@@ -667,7 +667,8 @@ receipt to the full sha of the commit its reviewer read and commit it before
 the roll, whose pre-flight refuses uncommitted changes; roll; carry the
 receipts to the roll with `launch receipts --carry <sha>` and review again only
 the paths it names; commit the receipts on top so the branch is the roll and
-then the receipts naming it; disposition every finding a receipt records as
+then the receipts naming it, and carry them again to any fix committed after,
+which `launch receipts` refuses until they are; disposition every finding a receipt records as
 fixed, invalid or deferred, with one open issue record per deferred finding
 committed before the roll or after the receipts; then run `launch receipts`.
 `--json` carries it as `receipts_protocol`
@@ -1253,8 +1254,12 @@ Exit codes:
 - **1** — it would refuse. The report names each missing or non-PROMOTE receipt
   and the full sha of the commit it must name (`commit`; `derived` says whether it
   came from the receipts directory or is the roll at `HEAD`, before any receipt
-  exists). Relay `problems`, fix the receipts commit, and run it again. It costs
-  an amend; nothing has merged.
+  exists). It also refuses each gate whose reads changed between the commit its
+  receipt names and HEAD, naming the paths and the carry below: a fix committed
+  over the receipts is content no reviewer read, which the release job, judging
+  a receipt by the commit it names, would admit
+  (dcn-2612030049218475). Relay `problems`, fix the receipts commit, and run it
+  again. It costs an amend; nothing has merged.
 - **2** — a structural fault (the repository or its workflow could not be read).
 
 ### Carry the receipts instead of reviewing again
@@ -1268,14 +1273,19 @@ Carry them rather than run every review again:
 ```
 
 `<sha>` is the full sha the receipts name, the directory under
-`.abcd/work/reviews/`. Each required gate's receipt moves to HEAD's directory
-when no path that gate reads differs between `<sha>` and HEAD as git stores
-them: its `subject.digest.gitCommit` becomes HEAD, `carriedFrom` names the
-commit its reviewer read, and nothing else in it changes. A gate whose reads
-changed keeps its receipt where it was, and its entry in `gates` names each
-changed path (`changed`, then `more_changed` past fifty); have that gate's
-reviewer read only those paths and record its receipt for HEAD. A receipt
-already naming HEAD is never replaced. No gate reads the working tier
+`.abcd/work/reviews/`, and must be an ancestor of HEAD: a carry moves a review
+forward along one line, never across to another. Each required gate's receipt
+moves to HEAD's directory when no path that gate reads differs between `<sha>`
+and HEAD as git stores them, a submodule bumped between them included whatever
+its `ignore` setting says: its `subject.digest.gitCommit` becomes HEAD,
+`carriedFrom` names the commit its reviewer read, and nothing else in it
+changes. A gate whose reads changed keeps its receipt where it was, and its
+entry in `gates` names each changed path (`changed`, then `more_changed` past
+fifty); have that gate's reviewer read only those paths and record its receipt
+for HEAD. A receipt already naming HEAD is never replaced: the carried one is
+written by one exclusive create. Which gates are required, where the receipts
+live and which release digest is declared are read from HEAD's tree, never from
+an uncommitted edit. No gate reads the working tier
 (`.abcd/work/`); the docs-currency reviewer reads none of the design record
 (`.abcd/development/`) but its `releases/` and `release-gate/`; the brief
 cross-check reads neither `docs/` nor the cut's own outputs (the changelog, the
@@ -1291,8 +1301,8 @@ Exit codes:
 - **1** — a gate's receipt was left: `reason` says why. Relay the paths to
   review again, or the receipt to fix.
 - **2** — `<sha>` is not the full sha of a commit this clone holds, is HEAD
-  itself, or the repository, its workflow or the record-lint config could not be
-  read. Nothing was moved.
+  itself or is not an ancestor of HEAD, or the repository, its workflow or the
+  record-lint config could not be read. Nothing was moved.
 
 ## Archive — the release's pinned plugin archive
 

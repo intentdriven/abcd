@@ -607,6 +607,23 @@ func LoadConfigInRoot(root *os.Root, rel string) (Config, error) {
 	return parseConfig(data)
 }
 
+// loadConfigAt reads and validates the lint config at rel in commit's tree,
+// as stored, rather than in the working tree: for a reader that compares
+// commits, so an uncommitted edit cannot change what it compares. The blob is
+// held to the cap LoadConfig holds the file to, and a symlink, a submodule or
+// a directory at rel is refused. A commit that carries no config returns an
+// error satisfying os.IsNotExist, as LoadConfig's absent file does.
+func loadConfigAt(root, commit, rel string) (Config, error) {
+	data, ok, err := committedBlob(root, commit, rel, maxLintConfigBytes)
+	if err != nil {
+		return Config{}, err
+	}
+	if !ok {
+		return Config{}, &os.PathError{Op: "read at " + commit, Path: rel, Err: os.ErrNotExist}
+	}
+	return parseConfig(data)
+}
+
 // parseConfig decodes and validates a lint config's bytes. It is the shared
 // body of LoadConfig and LoadConfigInRoot, so the two read paths cannot drift
 // in what they accept.

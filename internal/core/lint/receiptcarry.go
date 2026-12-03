@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -150,22 +151,32 @@ func gateReads(gate, receiptsDir string, cutOutputs []string) func(string) bool 
 	return anyGate
 }
 
+// CutOutputsAt names the paths the release cut writes as commit's tree
+// declares them (release.CutOutputsAt), a trailing slash naming a directory:
+// the cross-check reads none of them. A nil CutOutputsAt names none, so the
+// cross-check is held to every path but the working tier.
+type CutOutputsAt func(commit string) ([]string, error)
+
 // CarryReceipts carries the receipts naming from to HEAD in root, gate by gate
-// (see the file comment). cutOutputs are the paths the release cut writes
-// (release.CutOutputs), which the cross-check does not read.
+// (see the file comment). cutOutputs names the paths the release cut writes,
+// which the cross-check does not read.
+//
+// Everything that decides which paths a gate reads is read from HEAD's tree,
+// the commit the carried receipts will name, never from the working tree: the
+// release workflow's required gates, the record-lint config's receipts
+// directory and the release digest .abcd/config.json declares. The
+// comparison is between two commits, so an uncommitted edit to any of them
+// cannot narrow what a gate is held to.
 //
 // It returns an error, moving nothing, when from is not the full sha of a
-// commit this clone holds, when from is HEAD itself, or when the workflow,
-// the record-lint config or git cannot be read. A gate whose receipt is
-// absent, unreadable, names another commit or another gate, whose reads
-// changed, or for which a receipt naming HEAD already exists, is left and
-// says why; the carry never replaces a receipt.
-func CarryReceipts(root, from string, cutOutputs []string) (ReceiptCarry, error) {
-	gate, err := ReadReleaseGate(root)
-	if err != nil {
-		return ReceiptCarry{}, err
-	}
-	c := ReceiptCarry{Gate: gate, Gates: []GateCarry{}}
+// commit this clone holds, when from is HEAD itself or not on HEAD's history
+// (a carry moves a review forward along one line, never across to another),
+// or when the workflow, the record-lint config or git cannot be read. A gate
+// whose receipt is absent, unreadable, names another commit or another gate,
+// whose reads changed, or for which a receipt naming HEAD already exists, is
+// left and says why; the carry never replaces a receipt.
+func CarryReceipts(root, from string, cutOutputs CutOutputsAt) (ReceiptCarry, error) {
+	c := ReceiptCarry{Gates: []GateCarry{}}
 	if !receiptShaRe.MatchString(from) {
 		return c, fmt.Errorf("%q is not a full commit sha; carry from the sha the receipts name, the directory under %s", from, reviewsSubdir)
 	}
@@ -179,24 +190,35 @@ func CarryReceipts(root, from string, cutOutputs []string) (ReceiptCarry, error)
 	if head == from {
 		return c, fmt.Errorf("HEAD is %s, which the receipts already name; there is nothing to carry", from)
 	}
-	c.From, c.To = from, head
+	earlier, err := gitutil.IsAncestorAsStored(root, from, head)
+	if err != nil {
+		return c, fmt.Errorf("reading whether %s is an ancestor of HEAD: %w", from, err)
+	}
+	if !earlier {
+		return c, fmt.Errorf("%s is not an ancestor of HEAD (%s): a carry moves a review forward to a later commit on the same line, "+
+			"never across to another; carry from the commit the receipts name on HEAD's own history", from, head)
+	}
+	gate, err := readReleaseGateAt(root, head)
+	if err != nil {
+		return c, err
+	}
+	c.Gate, c.From, c.To = gate, from, head
 	if !gate.Armed {
 		return c, nil
 	}
-	cfg, err := LoadConfig(filepath.Join(root, filepath.FromSlash(recordLintConfigPath)))
+	cfg, err := loadConfigAt(root, head, recordLintConfigPath)
 	if err != nil {
 		return c, errors.New(ErrReceiptConfig.Error() + ": " + pathFree(err))
 	}
-	dir := ArmReceiptGate(cfg, head, gate.Gates).Rules["receipt_gate"].ReceiptsDir
-	if dir == "" {
-		dir = reviewsSubdir
+	dir, err := receiptsDirOf(root, ArmReceiptGate(cfg, head, gate.Gates).Rules["receipt_gate"])
+	if err != nil {
+		return c, err
 	}
-	dir = path.Clean(filepath.ToSlash(dir))
-	if err := containedRepoPath(dir); err != nil {
-		return c, fmt.Errorf("receipt_gate receipts_dir %s %s", quote(dir), err.Error())
-	}
-	if err := resolvedInsideRoot(root, filepath.Join(root, filepath.FromSlash(dir))); err != nil {
-		return c, fmt.Errorf("receipt_gate receipts_dir %s %s", quote(dir), err.Error())
+	var outputs []string
+	if cutOutputs != nil {
+		if outputs, err = cutOutputs(head); err != nil {
+			return c, err
+		}
 	}
 	changed, err := changedBetween(root, from, head)
 	if err != nil {
@@ -208,17 +230,37 @@ func CarryReceipts(root, from string, cutOutputs []string) (ReceiptCarry, error)
 	}
 	defer r.Close()
 	for _, g := range gate.Gates {
-		c.Gates = append(c.Gates, carryGate(r, dir, g, from, head, changed, gateReads(g, dir, cutOutputs)))
+		c.Gates = append(c.Gates, carryGate(r, dir, g, from, head, changed, gateReads(g, dir, outputs)))
 	}
 	return c, nil
+}
+
+// receiptsDirOf is the armed gate's receipts directory, slash-separated and
+// clean, refused when it would leave root.
+func receiptsDirOf(root string, rc RuleConfig) (string, error) {
+	dir := rc.ReceiptsDir
+	if dir == "" {
+		dir = reviewsSubdir
+	}
+	dir = path.Clean(filepath.ToSlash(dir))
+	if err := containedRepoPath(dir); err != nil {
+		return "", fmt.Errorf("receipt_gate receipts_dir %s %s", quote(dir), err.Error())
+	}
+	if err := resolvedInsideRoot(root, filepath.Join(root, filepath.FromSlash(dir))); err != nil {
+		return "", fmt.Errorf("receipt_gate receipts_dir %s %s", quote(dir), err.Error())
+	}
+	return dir, nil
 }
 
 // changedBetween is every path that differs between the trees of from and to,
 // read as git stores them, in git's order. Renames are two paths, the old and
 // the new, so a moved file a gate reads is named on either side.
+// --ignore-submodules=none overrides an ignore setting in .gitmodules or the
+// config, which would otherwise drop a submodule bumped between the two from
+// the list.
 func changedBetween(root, from, to string) ([]string, error) {
 	out, err := gitutil.RunCappedAsStored(root, maxReceiptStatusBytes,
-		"diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", from, to, "--")
+		"diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", from, to, "--")
 	if err != nil {
 		return nil, fmt.Errorf("comparing %s with HEAD: %w", from, err)
 	}
@@ -230,6 +272,10 @@ func changedBetween(root, from, to string) ([]string, error) {
 	}
 	return paths, nil
 }
+
+// beforeCarryWrite, when set by a test, runs between a carry's decision to
+// write dst and the write.
+var beforeCarryWrite func(dst string)
 
 // carryGate carries one gate's receipt, or says why it was left.
 func carryGate(r *os.Root, dir, gate, from, to string, changed []string, reads func(string) bool) GateCarry {
@@ -264,19 +310,26 @@ func carryGate(r *os.Root, dir, gate, from, to string, changed []string, reads f
 			"; its reviewer reads them and records its receipt for " + to
 		return out
 	}
-	if _, err := r.Lstat(dst); err == nil {
-		out.Reason = "a receipt already names " + to + " at " + dst + ", and a carry never replaces one"
-		return out
-	} else if !os.IsNotExist(err) {
-		out.Reason = dst + " cannot be checked (" + bareCause(err) + ")"
-		return out
-	}
 	carried, err := carriedReceipt(data, gate, from, to)
 	if err != nil {
 		out.Reason = "the receipt at " + src + " " + err.Error()
 		return out
 	}
-	if err := fsutil.WriteFileAtomicInRoot(r, dst, carried, 0o644); err != nil {
+	if err := r.MkdirAll(path.Dir(dst), 0o755); err != nil {
+		out.Reason = "creating " + path.Dir(dst) + ": " + bareCause(err)
+		return out
+	}
+	if beforeCarryWrite != nil {
+		beforeCarryWrite(dst)
+	}
+	// One exclusive create: the name appears only whole, and never over a
+	// receipt that is there, whenever that one was written, so the check and
+	// the write cannot be split by another writer.
+	if err := fsutil.CreateExclusiveIn(r, dst, carried, 0o644); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			out.Reason = "a receipt already names " + to + " at " + dst + ", and a carry never replaces one"
+			return out
+		}
 		out.Reason = "writing " + dst + ": " + bareCause(err)
 		return out
 	}

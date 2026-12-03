@@ -480,9 +480,24 @@ commits. The carried receipt names HEAD in `subject.digest.gitCommit` and the
 commit its reviewer read in `carriedFrom`; everything else in it is kept. A
 gate whose reads changed keeps its receipt where it was, and the report names
 each changed path, so its reviewer reads only those and records its receipt for
-HEAD. A receipt already naming HEAD is never replaced. It exits 0 when every
-gate's receipt was carried, 1 when any was left, and 2 when `<sha>` is not the
-full sha of an earlier commit this clone holds.
+HEAD. A receipt already naming HEAD is never replaced: the carried receipt is
+written by one exclusive create, so a receipt that appears for HEAD while the
+carry runs stands too. What each gate reads is decided by HEAD's tree — the
+release workflow's required gates, the record-lint config's receipts directory
+and the release digest `.abcd/config.json` declares — never by an uncommitted
+edit, and a submodule bumped between the two commits is a change whatever its
+`ignore` setting says. It exits 0 when every gate's receipt was carried, 1 when
+any was left, and 2 when `<sha>` is not the full sha of a commit this clone
+holds that is an ancestor of HEAD.
+
+`abcd launch receipts`, run without `--carry`, holds the receipts to HEAD the
+same way: a gate whose reads changed between the commit its receipt names and
+HEAD is refused, naming the paths and the carry, so a fix committed over the
+receipts and never carried cannot reach the merge
+([dcn-2612030049218475](../../work/decisions/dcn-2612030049218475-abcd-launch-receipts-refuses-a-release.md)).
+The release job cannot make that check: its released commit is the merge
+queue's batch tip, which can carry other pull requests past the release's own
+merge.
 
 What each gate reads ([dcn-2612022235231317](../../work/decisions/dcn-2612022235231317-fix-iss-2612022218233502-by-carrying.md)):
 
@@ -534,11 +549,15 @@ still leaves its receipt behind.
    reads those few files again, as written, against the payload it read in the
    practice run; the cross-check's is carried.
 6. **Commit the carried receipts** on top of R, then the capture of any finding
-   made after the roll, so the merge tree holds it. A fix after this is a commit
-   on top, which becomes the content commit: carry the receipts to it the same
-   way.
+   made after the roll, so the merge tree holds it. The receipts still name R,
+   and the release job derives R from them. A fix after this changes what the
+   gates read past R, and step 7 refuses it, naming the paths, until the
+   receipts are carried: run `abcd launch receipts --carry <R>` at the fix, have
+   each gate it leaves reviewed again over the paths it names, and commit the
+   receipts on top, which then name the fix.
 7. **Run `abcd launch receipts`** on the release branch: the release job's
-   receipt gate, run locally. Merge only when it exits 0.
+   receipt gate, run locally, which also refuses a gate whose reads changed
+   between the commit its receipt names and HEAD. Merge only when it exits 0.
 8. **Open the pull request and enter the merge queue.** `ci.yml`'s required
    checks gate the merge.
 9. **Auto-release tags after `verify` passes.** On the merge, `auto-release.yml`

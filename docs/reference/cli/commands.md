@@ -5912,12 +5912,15 @@ Run the release job's semantic-receipt gate locally, before the merge: Writes no
 
 **Usage:** `abcd launch receipts [--carry <sha>] [flags]`
 
-Run the release job's receipt gate on this branch before the merge.
+Run the release job's receipt gate on this branch before the merge. It also refuses a
+gate whose reads changed between the commit its receipt names and HEAD, naming the paths
+and the carry, since the release job judges a receipt by the commit it names.
 
 With --carry <sha>, carry the receipts instead: each required gate's receipt under
 .abcd/work/reviews/<sha>/ moves to HEAD, its subject rewritten to HEAD and carriedFrom
 naming the commit its reviewer read, when no path that gate reads differs between <sha>
-and HEAD as git stores them. A gate whose reads changed keeps its receipt where it was, and
+and HEAD as git stores them. <sha> must be an ancestor of HEAD, and what each gate reads is
+read from HEAD's tree. A gate whose reads changed keeps its receipt where it was, and
 the report names each changed path, so its reviewer reads only those. No gate reads the
 working tier (.abcd/work/); the docs-currency reviewer reads none of the design record
 (.abcd/development/) but its releases/ and release-gate/; the brief cross-check reads
