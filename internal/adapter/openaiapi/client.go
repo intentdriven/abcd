@@ -61,6 +61,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -866,7 +867,7 @@ func (c *Client) scrubAnswer(s string) string {
 	dec := json.NewDecoder(strings.NewReader(s))
 	dec.UseNumber()
 	var v any
-	if dec.Decode(&v) != nil || dec.More() {
+	if dec.Decode(&v) != nil || jsonstrict.NoTrailing(dec) != nil {
 		out, revealed := clean(unescapeJSONText(s))
 		if !revealed {
 			return s
@@ -984,7 +985,7 @@ func decodedBody(raw []byte) (text string, decoded bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
-	if dec.Decode(&v) != nil || dec.More() {
+	if dec.Decode(&v) != nil || jsonstrict.NoTrailing(dec) != nil {
 		return string(raw), false
 	}
 	var b bytes.Buffer
