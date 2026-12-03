@@ -397,7 +397,8 @@ func TestADevBuildHoldsNothing(t *testing.T) {
 }
 
 // TestFullShowsEveryChangeActionFirstAndAgain: the full summary lists each
-// release in the range, its breaking entries first, every entry with the
+// release in the range, its checked breaking entries first (here one abcd has
+// no check for, so it is the person's to check), every entry with the
 // record ids it cites, then the way to read one whole and what waits here; it is the same after the news
 // was seen and the offer answered, and an explicit start is honoured.
 func TestFullShowsEveryChangeActionFirstAndAgain(t *testing.T) {
@@ -408,8 +409,8 @@ func TestFullShowsEveryChangeActionFirstAndAgain(t *testing.T) {
 	}
 	want := []string{
 		"abcd v0.16.0 (after v0.15.0): 9 changes",
-		"  Needs you (1)",
-		"    ! The bare verb no longer mints a record. (itd-2610161616086564)",
+		"  To check yourself (1)",
+		"    ? The bare verb no longer mints a record. (itd-2610161616086564)",
 		"  New (8)",
 	}
 	for i := 1; i <= 8; i++ {
