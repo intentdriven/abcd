@@ -22,14 +22,18 @@ import (
 // each test file under internal/ and cmd/ and finds every upper bound on an
 // elapsed wall-clock time (time.Since, time.Now().Sub, or a variable assigned
 // from one) that is a constant duration (unit literals, constants and
-// time.Duration conversions of them). The bounds written before the audit are
-// wallClockBaseline, by file and function; a new one, or one more in a listed
-// function, fails here, and a listed one fixed fails here until the baseline
-// drops it, so the list only shrinks.
+// time.Duration conversions of them, the constants and constant-valued
+// variables declared inside the function included). The bounds written before
+// the audit are wallClockBaseline, by file and function; a new one, or one more
+// in a listed function, fails here, and a listed one fixed fails here until the
+// baseline drops it, so the list only shrinks.
 //
 // It does not see a constant passed through a helper (a `slack(d)`), a bound
-// read off the CPU clock, which load does not inflate, or a fixed sleep used as
-// a hand-off; those stay a reviewer's to catch.
+// read off the CPU clock, which load does not inflate, a fixed sleep used as a
+// hand-off, or a fixed budget a test waits out rather than measures: a select
+// on time.After(<constant>), or a poll loop until time.Now().Add(<constant>).
+// Those stay a reviewer's to catch (dcn-2612022337510454 says why the last two
+// are not audited).
 
 // wallClockBaseline is how many wall-clock bounds each function held when the
 // audit came in, after the census's ten worst were moved to testtiming. Each
@@ -49,6 +53,7 @@ var wallClockBaseline = map[string]int{
 	"internal/core/autonomy/session_tracked_test.go TestAReservationsReadTheDeadlineEndsIsMarkedCutShort":   1,
 	"internal/core/cite/fetch_test.go TestCheckTimesOutAsAnOutcome":                                         1,
 	"internal/core/claim/generatedcache_test.go TestAKeptReadWithNoContextIsBounded":                        1,
+	"internal/core/claim/spotcheck_push_test.go TestPushHonoursCallerContext":                               1,
 	"internal/core/claim/status_pushers_test.go TestEachForgeLookupEndsAtTheBudget":                         1,
 	"internal/core/claim/viewctx_test.go TestABoundTipReadOnItsOwnStopsAHungGit":                            1,
 	"internal/core/claim/viewctx_test.go TestATipReadItsDeadlineEndsIsNoObjectTooBig":                       1,
@@ -64,11 +69,13 @@ var wallClockBaseline = map[string]int{
 	"internal/core/implement/loop/pickgit_deadline_test.go assertStopped":                                   1,
 	"internal/core/implement/loop/sync_stall_test.go TestASyncMergeStoppedAtItsDeadlineIsUndone":            1,
 	"internal/core/landing/gate_test.go TestAPreflightPastItsBoundIsKilledWithItsGroup":                     1,
+	"internal/core/landing/receipt_context_test.go TestTheReceiptReadEndsAtItsDeadlineWhileGitHangs":        1,
 	"internal/core/machineload/read_context_darwin_test.go TestReadContextEndingStopsPS":                    1,
 	"internal/core/matrix/hiddenrun_test.go TestATestRunPastItsDeadlineIsUnexaminedNeverFailed":             1,
 	"internal/core/matrix/scrub_test.go TestTheScrubIsLinearOnAdversarialText":                              1,
 	"internal/core/runner/exec_test.go TestExecNamesTheStageThatFailed":                                     1,
 	"internal/core/runner/proc_held_test.go TestAStageThatLeavesAProcessHoldingItsOutputIsMarked":           1,
+	"internal/core/spotcheck/store_test.go writeCutOff":                                                     1,
 	"internal/core/sweep/liveness_test.go TestTheLsofProbeFailsClosed":                                      1,
 	"internal/core/sweep/liveness_test.go TestTheLsofProbeFailsClosedOnAChildHoldingItsOutput":              1,
 	"internal/core/tools/runargv_regroup_test.go TestRunArgvBoundHoldsAgainstAReGroupedDescendant":          1,
@@ -81,7 +88,7 @@ var wallClockBaseline = map[string]int{
 	"internal/surface/cli/ahoy_worktree_test.go TestAhoyWorktreeAddStopsACheckoutPastItsBound":              1,
 	"internal/surface/cli/drain_drive_update_test.go TestTheRehearsalRunsTheCandidateReadOnlyWithABound":    1,
 	"internal/surface/cli/hook_stop_test.go TestHookStopBudgetFailsOpen":                                    1,
-	"internal/surface/cli/status_hook_test.go TestThePromptHookReturnsInsideItsSecond":                      1,
+	"internal/surface/cli/status_hook_test.go TestThePromptHookReturnsInsideItsSecond":                      2,
 	"internal/surface/session/server_bounds_test.go TestAClosedConnectionStopsItsReplay":                    1,
 	"internal/surface/session/server_bounds_test.go TestAReplayHasATimeBound":                               1,
 }
@@ -138,8 +145,10 @@ func wallClockBounds(t *testing.T, dir, rel string) map[string]int {
 }
 
 // boundsIn returns each comparison in body of an elapsed wall-clock time with a
-// constant duration.
+// constant duration, the constants body declares for itself among them
+// (withLocalConsts).
 func boundsIn(body *ast.BlockStmt, consts map[string]bool) []*ast.BinaryExpr {
+	consts = withLocalConsts(body, consts)
 	elapsed := map[string]bool{}
 	ast.Inspect(body, func(n ast.Node) bool {
 		if a, ok := n.(*ast.AssignStmt); ok && len(a.Lhs) == len(a.Rhs) {
@@ -167,6 +176,77 @@ func boundsIn(body *ast.BlockStmt, consts map[string]bool) []*ast.BinaryExpr {
 		return true
 	})
 	return out
+}
+
+// withLocalConsts is consts and the names body holds constant itself: each name
+// a const declaration in it declares, and each variable whose every assignment
+// in it, `:=`, `=` or `var`, is a constant duration, read in the order they are
+// written so that one built from another counts. A bound held to a constant
+// declared inside its function is the same bound as one declared beside it, and
+// moving the constant in must not take it off the baseline. A variable also
+// assigned anything else, stepped, or ranged over is not constant.
+func withLocalConsts(body *ast.BlockStmt, consts map[string]bool) map[string]bool {
+	all := make(map[string]bool, len(consts))
+	for k := range consts {
+		all[k] = true
+	}
+	declared, varied := map[string]bool{}, map[string]bool{}
+	assign := func(e ast.Expr, rhs ast.Expr) {
+		id, ok := e.(*ast.Ident)
+		if !ok || id.Name == "_" {
+			return
+		}
+		if rhs != nil && isConstDuration(rhs, all) {
+			all[id.Name] = true
+		} else {
+			varied[id.Name] = true
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch s := n.(type) {
+		case *ast.GenDecl:
+			for _, spec := range s.Specs {
+				v, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, name := range v.Names {
+					switch {
+					case s.Tok == token.CONST:
+						all[name.Name], declared[name.Name] = true, true
+					case len(v.Values) == len(v.Names):
+						assign(name, v.Values[i])
+					default:
+						assign(name, nil)
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			for i, l := range s.Lhs {
+				if (s.Tok == token.DEFINE || s.Tok == token.ASSIGN) && len(s.Lhs) == len(s.Rhs) {
+					assign(l, s.Rhs[i])
+				} else {
+					assign(l, nil)
+				}
+			}
+		case *ast.IncDecStmt:
+			assign(s.X, nil)
+		case *ast.RangeStmt:
+			if s.Key != nil {
+				assign(s.Key, nil)
+			}
+			if s.Value != nil {
+				assign(s.Value, nil)
+			}
+		}
+		return true
+	})
+	for name := range varied {
+		if !declared[name] {
+			delete(all, name)
+		}
+	}
+	return all
 }
 
 // isElapsed reports whether e is a wall-clock time since a moment: a call of
@@ -233,11 +313,25 @@ func isPkgSel(sel *ast.SelectorExpr, pkg, name string) bool {
 // TestTheWallClockAuditReadsEachShape: the scan finds an upper bound on
 // time.Since itself, on a variable taken from it and on time.Now().Sub,
 // against a unit literal, a constant and a conversion, written either way
-// round; and it passes a bound held through a helper, one read off another
-// clock, one against a measured value and a lower bound.
+// round, and against a constant or a constant-valued variable the function
+// declares itself; and it passes a bound held through a helper, one read off
+// another clock, one against a measured value, one against a variable that
+// is also given a measured value, and a lower bound.
 func TestTheWallClockAuditReadsEachShape(t *testing.T) {
 	dir := t.TempDir()
-	src := `package x
+	if err := os.WriteFile(filepath.Join(dir, "x_test.go"), []byte(wallClockShapes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := wallClockBounds(t, dir, "x")
+	want := map[string]int{"x/x_test.go TestFlagged": 4, "x/x_test.go TestFlaggedLocally": 3}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("the scan found %v, want %v", got, want)
+	}
+}
+
+// wallClockShapes is TestTheWallClockAuditReadsEachShape's package: each shape
+// the audit flags, and each it passes.
+const wallClockShapes = `package x
 
 import (
 	"testing"
@@ -259,6 +353,20 @@ func TestFlagged(t *testing.T) {
 	}
 }
 
+func TestFlaggedLocally(t *testing.T) {
+	const ceiling = time.Second
+	twice := 2 * ceiling
+	var stall = time.Minute
+	start := time.Now()
+	took := time.Since(start)
+	if took >= ceiling {
+	}
+	if took > twice {
+	}
+	if stall/2 < time.Since(start) {
+	}
+}
+
 func TestPassed(t *testing.T) {
 	start := time.Now()
 	took := time.Since(start)
@@ -274,20 +382,17 @@ func TestPassed(t *testing.T) {
 	}
 	if 300*time.Millisecond > time.Since(start) {
 	}
+	allowed := 2 * time.Second
+	if reference > allowed {
+		allowed = 2 * reference
+	}
+	if took > allowed {
+	}
 }
 
 func clock() time.Duration { return 0 }
 func limit(d time.Duration) time.Duration { return d }
 `
-	if err := os.WriteFile(filepath.Join(dir, "x_test.go"), []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got := wallClockBounds(t, dir, "x")
-	want := map[string]int{"x/x_test.go TestFlagged": 4}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("the scan found %v, want %v", got, want)
-	}
-}
 
 // TestNoNewWallClockBound: no test outside internal/testtiming holds a
 // wall-clock time to a constant beyond the bounds wallClockBaseline lists, and
