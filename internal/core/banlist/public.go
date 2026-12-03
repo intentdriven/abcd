@@ -98,7 +98,10 @@ func publicPath(repoRoot string) string {
 	return filepath.Join(repoRoot, filepath.FromSlash(PublicConfigRelPath))
 }
 
-// readPublic returns the config's bytes, or ErrNoStore when it does not exist.
+// readPublic returns the config's bytes, or ErrNoStore when it does not exist. A
+// config larger than the banlist reads is refused naming that limit, apart from
+// every other read fault, so the listing a person is sent to for the fault says
+// what it is.
 func readPublic(repoRoot string) ([]byte, error) {
 	data, err := fsutil.ReadGuarded(publicPath(repoRoot), maxStoreBytes)
 	switch {
@@ -106,6 +109,8 @@ func readPublic(repoRoot string) ([]byte, error) {
 		return data, nil
 	case os.IsNotExist(err):
 		return nil, fmt.Errorf("%w: %s", ErrNoStore, PublicConfigRelPath)
+	case errors.Is(err, fsutil.ErrTooBig):
+		return nil, fmt.Errorf("%w: %s is larger than the %d KiB the banlist reads", ErrMalformedStore, PublicConfigRelPath, maxStoreBytes>>10)
 	default:
 		return nil, fmt.Errorf("%w: %s is unreadable", ErrMalformedStore, PublicConfigRelPath)
 	}

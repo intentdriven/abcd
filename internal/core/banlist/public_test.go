@@ -3,6 +3,7 @@ package banlist
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -651,6 +652,47 @@ func TestPublicRefusesAConfigCutShort(t *testing.T) {
 	}
 	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is not valid JSON") {
 		t.Errorf("ListPublic err = %v, want ErrMalformedStore saying %s is not valid JSON", err, PublicConfigRelPath)
+	}
+}
+
+// TestPublicNamesTheLimitOfAConfigTooLargeToRead: a config larger than the
+// banlist reads, which docs-lint's own loader refuses at the same size, is
+// refused naming that limit, so the listing ahoy's unusable gap sends a person
+// to says what is wrong with the file, and the writers refuse it the same way
+// and write nothing. A config the banlist cannot read for another reason is
+// still refused as unreadable, with no size named.
+func TestPublicNamesTheLimitOfAConfigTooLargeToRead(t *testing.T) {
+	big := "{\n  \"roots\": [\"docs\"],\n  \"banned_tokens\": []" + strings.Repeat(" ", maxStoreBytes) + "\n}\n"
+	root := writeConfig(t, big)
+	if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err == nil || !strings.Contains(err.Error(), "cap") {
+		t.Fatalf("precondition: docs-lint loads the large config, or refuses it for something other than its size: %v", err)
+	}
+	want := fmt.Sprintf("%s is larger than the %d KiB the banlist reads", PublicConfigRelPath, maxStoreBytes>>10)
+	refusals := map[string]func() error{
+		"ListPublic": func() error { _, err := ListPublic(root); return err },
+		"AddPublic": func() error {
+			_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+			return err
+		},
+		"RemovePublic": func() error { _, err := RemovePublic(root, "first"); return err },
+	}
+	for name, call := range refusals {
+		if err := call(); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s err = %v, want ErrMalformedStore saying %q", name, err, want)
+		}
+	}
+	if got := readConfig(t, root); string(got) != big {
+		t.Error("a refused writer wrote to the large config")
+	}
+
+	other := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(other, filepath.FromSlash(PublicConfigRelPath)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ListPublic(other)
+	if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is unreadable") || strings.Contains(err.Error(), "larger than") {
+		t.Errorf("a directory at the config's path: ListPublic err = %v, want ErrMalformedStore saying %s is unreadable and naming no size",
+			err, PublicConfigRelPath)
 	}
 }
 
