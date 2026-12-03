@@ -196,8 +196,12 @@ below then refuses the cut while that pull request is still armed.
 
 **The reservation is the freeze.** It notes the commit `origin`'s default
 branch names as its own fetch left it (`freeze` in `--json`, a `freeze:`
-line), in this copy's local tier; a renewal, a take-over or a cut resumed after
-its lease lapsed keeps it, and `--release` clears it. Cut the release branch
+line), in this copy's local tier. Only a reservation made afresh takes one: a
+renewal, a take-over or a cut resumed after its lease lapsed keeps the note its
+copy holds, and a take-over into a copy that holds none takes none, so a cut
+resumed there is never refused for the branch it was already cut from
+(dcn-2612030049145636). `--release` clears the note, and so does a `--release`
+that finds the reservation already released. Cut the release branch
 from that commit, not from a default branch that moved since. `launch ship`
 names the freeze and the time since it, and
 the roll refuses (exit 2, nothing written) a cut whose base on the default
@@ -625,9 +629,12 @@ noted a freeze in this copy, the render's `freeze:` line (`freeze` in
 `waited_seconds`) names its commit, when it was taken and how long ago, and
 whether the cut's base on the default branch (the merge base of HEAD and the
 branch the freeze read) is the freeze; a base past it says the roll refuses it
-without `--refreeze <reason>`. The emit refuses nothing on it, and a copy with
-no note for the release shows no line; `freeze_unjudged` says why a noted
-freeze could not be judged.
+without `--refreeze <reason>`. The emit refuses nothing on it. A copy with no
+note for the release says so on a `freeze:     NONE RECORDED` line
+(`freeze_unrecorded`) and judges the cut against none: the freeze stays in the
+copy that reserved the release, and copying its note here judges the cut
+against it. `freeze_unjudged` says why a noted freeze could not be read or
+judged.
 
 **The cut is read from HEAD, so an uncommitted record move refuses it.** The
 record set comes out of git at HEAD, never the working tree, so a spec close or
@@ -933,10 +940,17 @@ it before anything else is read. A base that is any other commit is refused
 (exit 2, nothing written), naming the freeze, the base, how many commits the
 default branch moved past the freeze and how long the cut has waited since it;
 `--refreeze <reason>` takes the later base, and the report's `freeze` carries
-the reason. `--refreeze` with an empty reason, or on an emit step that rolls
-nothing, is an operand error (exit 2). A copy with no note cuts as before: the
-freeze is this copy's, so a cut moved to another copy reserves the release
-there to take one.
+the reason. A noted freeze that cannot be read or judged (a note that does not
+read as a freeze, or a branch it names that no longer resolves) is refused the
+same way, naming the ways past it: `--refreeze <reason>`, which cuts without
+judging it and reports `freeze_unjudged` beside the reason as `refreeze`;
+fetching `origin`; or releasing the release from this copy and reserving it
+again for a fresh freeze (dcn-2612030049215303). `--refreeze` with an empty
+reason, or on an emit step that rolls nothing, is an operand error (exit 2). A
+copy with no note cuts and says so (`freeze_unrecorded`): a take-over or a
+renewal takes no freeze of its own, so a cut moved to another copy is judged
+against none there unless the note of the copy that reserved it is copied
+across.
 
 In a repository whose version-location contract
 (`.abcd/config/version-location.json`) declares `"publishes_plugin_archive": true`

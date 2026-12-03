@@ -567,9 +567,12 @@ with no leading zero and no suffix, so one release never makes two branches.
 A release reservation notes its freeze in the cutting copy's local tier:
 origin's default branch as the reservation's own fetch left it, which the launch
 verb's ship step cuts from (iss-2612022218224985, dcn-2612022235359298). The note
-stands until the cutting copy releases the reservation, so a renewal, a
-take-over or a cut resumed after its lease lapsed keeps its freeze
-(dcn-2612022305274369). The note is not pushed, because every peer's binary
+stands until the cutting copy releases the reservation or finds it released
+(dcn-2612022305274369). Only a reservation made afresh takes one: a renewal, a
+take-over or a cut resumed after its lease lapsed keeps the note its copy
+holds, and a take-over into a copy that holds none takes none and says why, so
+a cut resumed there is never refused for the branch it was already cut from
+(dcn-2612030049145636). The note is not pushed, because every peer's binary
 reads the reservation and a field an older one does not know risks reading as
 unreadable, which holds every merge. It differs from a record's reservation in four ways:
 

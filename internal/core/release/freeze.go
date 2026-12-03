@@ -73,13 +73,20 @@ type FreezeCheck struct {
 	Refreeze string `json:"refreeze,omitempty"`
 }
 
+// FreezeNotePath is the repository-relative path of the note kept for
+// release tag.
+func FreezeNotePath(tag string) string { return freezeRelDir + "/" + tag + ".json" }
+
 // NoteFreeze notes the freeze of release tag in root's local tier: the commit
 // origin's default branch names now, read at its remote-tracking ref, which
-// the reservation's fetch has just moved. A note already kept for the release
-// stands, so a renewal, a take-over, or a cut resumed after its lease lapsed
-// does not move its freeze; only a release (ForgetFreeze) clears it. It
-// returns the note now kept. A clone that names no default branch of origin
-// has nothing to freeze, and that is an error.
+// the reservation's fetch has just moved. Only a reservation made afresh
+// notes one: a renewal or a take-over keeps the note its copy holds and, in a
+// copy that holds none, takes none, so a cut resumed in another copy is never
+// judged against a later default branch than the one it was cut from
+// (dcn-2612030049145636). A note already kept for the release stands, so a
+// cut resumed by reserving again keeps its freeze; only a release
+// (ForgetFreeze) clears it. It returns the note now kept. A clone that names
+// no default branch of origin has nothing to freeze, and that is an error.
 func NoteFreeze(root, tag string, at time.Time) (Freeze, error) {
 	if !freezeTagRe.MatchString(tag) {
 		return Freeze{}, fmt.Errorf("release %q is not vX.Y.Z", tag)
@@ -90,6 +97,9 @@ func NoteFreeze(root, tag string, at time.Time) (Freeze, error) {
 	ref := gitutil.TrackedDefaultBranch(root, "origin")
 	if ref == "" {
 		return Freeze{}, errors.New("this clone names no default branch of origin, so there is no freeze to note")
+	}
+	if !plainRemoteBranch(ref) {
+		return Freeze{}, fmt.Errorf("origin's default branch reads as %q, which is not a plain remote-tracking branch name, so no freeze is noted", ref)
 	}
 	commit, err := gitutil.RunCappedAsStored(root, 4096, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
@@ -157,10 +167,41 @@ func ReadFreeze(root, tag string) (Freeze, bool, error) {
 	if err := json.Unmarshal(data, &f); err != nil {
 		return Freeze{}, false, fmt.Errorf("%s does not read as a freeze: %w", rel, err)
 	}
-	if f.Release != tag || !gitutil.IsFullSHA(f.Commit) || !strings.HasPrefix(f.Branch, "refs/remotes/") || f.At.IsZero() {
+	if f.Release != tag || !gitutil.IsFullSHA(f.Commit) || f.At.IsZero() {
 		return Freeze{}, false, fmt.Errorf("%s does not read as a freeze of %s", rel, tag)
 	}
+	if !plainRemoteBranch(f.Branch) {
+		return Freeze{}, false, fmt.Errorf("%s does not read as a freeze of %s: its branch is not a plain remote-tracking branch name", rel, tag)
+	}
 	return f, true, nil
+}
+
+// remoteBranchRe is the plain spelling of a remote-tracking branch: under
+// refs/remotes/, in the characters a branch name is spelt with. It leaves out
+// every character of git's revision syntax: `@{`, `^`, `~` and `:`.
+var remoteBranchRe = regexp.MustCompile(`^refs/remotes/[A-Za-z0-9._/+-]+$`)
+
+// plainRemoteBranch reports whether ref names a remote-tracking branch and
+// nothing else, so a note handed to git as a positional argument is a branch
+// and never a revision expression or an option: safe to pass as one
+// (gitutil.RefIsSafe), in remoteBranchRe's characters, with no `..`, and no
+// component that is empty, starts with "." or "-", or ends with "." or
+// ".lock".
+func plainRemoteBranch(ref string) bool {
+	if !gitutil.RefIsSafe(ref) || !remoteBranchRe.MatchString(ref) || strings.Contains(ref, "..") {
+		return false
+	}
+	parts := strings.Split(ref, "/")
+	if len(parts) < 4 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasPrefix(part, "-") ||
+			strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }
 
 // JudgeFreeze judges root's HEAD against freeze f at now: the cut's base on
@@ -175,6 +216,9 @@ func JudgeFreeze(root string, f Freeze, now time.Time) (FreezeCheck, error) {
 		c.Waited = 0
 	}
 	c.WaitedSeconds = int64(c.Waited / time.Second)
+	if !plainRemoteBranch(f.Branch) || !gitutil.IsFullSHA(f.Commit) {
+		return c, fmt.Errorf("the freeze of %s names %q at %q, which is not a plain remote-tracking branch and a full commit sha", f.Release, f.Branch, f.Commit)
+	}
 	base, err := gitutil.RunCappedAsStored(root, 4096, "merge-base", "HEAD", f.Branch)
 	if err != nil {
 		return c, fmt.Errorf("reading the cut's base on %s: %w", f.Branch, err)

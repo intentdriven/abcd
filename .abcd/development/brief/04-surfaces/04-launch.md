@@ -945,12 +945,18 @@ request, and tell people working in the repository by hand to hold.
 The reservation is also the cut's freeze (iss-2612022218224985,
 dcn-2612022235359298, dcn-2612022305274369). It notes in the cutting copy's
 local tier the commit origin's default branch names as its own fetch left it,
-which stands until the cutting copy releases the reservation, so a renewal, a
-take-over or a cut resumed after its lease lapsed keeps its freeze. The ship
-sub-verb names the freeze and the time since it, and its roll, the practice run
+which stands until the cutting copy releases the reservation or finds it
+released. Only a reservation made afresh takes one: a renewal, a take-over or a
+cut resumed after its lease lapsed keeps the note its copy holds, and a
+take-over into a copy that holds none takes none, so a cut resumed there is
+never refused for the branch it was already cut from (dcn-2612030049145636).
+The ship sub-verb names the freeze and the time since it, or says that this
+copy holds none and judges the cut against none, and its roll, the practice run
 included, refuses a cut whose base on the default branch (the merge base of HEAD
-and the branch the freeze read) is any other commit, unless the operator
-refreezes the cut and says why; the report carries the reason. The v0.18.0 cut
+and the branch the freeze read) is any other commit, and a noted freeze it
+cannot read or judge, unless the operator refreezes the cut and says why; the
+report carries the reason (dcn-2612030049215303). A note's branch must be a
+plain remote-tracking branch name, never a revision expression. The v0.18.0 cut
 set for 01:00 waited until 04:07 for two pull requests because nothing named
 the commit it was cut from: with the freeze, a pull
 request open at the freeze waits for the next release, and a cut that takes it

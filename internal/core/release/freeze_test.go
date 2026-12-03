@@ -150,3 +150,33 @@ func TestJudgeFreezeNamesABaseOlderThanTheFreeze(t *testing.T) {
 		t.Errorf("a branch cut before the freeze does not hold it, got %+v", c)
 	}
 }
+
+// A note's branch is handed to git as a positional argument, so a note that
+// names a revision expression or an option instead of a plain
+// remote-tracking branch is refused, never judged.
+func TestReadFreezeRefusesABranchThatIsNotAPlainName(t *testing.T) {
+	r, frozen, _ := freezeRepo(t)
+	if _, err := release.NoteFreeze(r.Root(), "v1.0.0", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	const note = ".abcd/.work.local/release/freeze/v1.0.0.json"
+	for _, branch := range []string{
+		"refs/remotes/origin/main~1",
+		"refs/remotes/origin/main^",
+		"refs/remotes/origin/main@{1}",
+		"refs/remotes/origin/main..HEAD",
+		"refs/remotes/origin/main:a.txt",
+		"refs/remotes/origin/-main",
+		"-refs/remotes/origin/main",
+		"--output=refs/remotes/origin/main",
+	} {
+		r.Write(note, `{"release":"v1.0.0","commit":"`+frozen+`","branch":"`+branch+`","at":"2026-12-03T01:00:00Z"}`+"\n")
+		if f, ok, err := release.ReadFreeze(r.Root(), "v1.0.0"); err == nil || ok {
+			t.Errorf("a note naming %q must be refused, got %+v, %v, %v", branch, f, ok, err)
+		}
+		f := release.Freeze{Release: "v1.0.0", Commit: frozen, Branch: branch, At: time.Now()}
+		if _, err := release.JudgeFreeze(r.Root(), f, time.Now()); err == nil {
+			t.Errorf("a freeze naming %q must not be judged", branch)
+		}
+	}
+}

@@ -118,6 +118,91 @@ func TestLaunchShipNamesTheFreezeItCutsFrom(t *testing.T) {
 	}
 }
 
+// A copy that holds no freeze for the release says so, in the render and in
+// --json, at the emit and at the roll, and judges the cut against none.
+func TestLaunchShipSaysWhenNoFreezeIsRecorded(t *testing.T) {
+	r := shipReadyRepo(t)
+	const want = "no freeze is recorded in this copy for rel-v0.4.1"
+
+	out, err := shipIn(t, r, "launch", "ship")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("emit: exit = %d\n%s", code, shipOutput(out, err))
+	}
+	if !strings.Contains(string(out), "freeze:     NONE RECORDED: "+want) {
+		t.Errorf("the emit says no freeze is recorded in this copy:\n%s", out)
+	}
+
+	var got struct {
+		Written    bool   `json:"written"`
+		Unrecorded string `json:"freeze_unrecorded"`
+	}
+	out, err = shipIn(t, r, "launch", "ship", "--json")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("emit --json: exit = %d\n%s", code, shipOutput(out, err))
+	}
+	if err := json.Unmarshal(out, &got); err != nil || !strings.Contains(got.Unrecorded, want) {
+		t.Errorf("the emit's --json says no freeze is recorded (freeze_unrecorded), got %+v, %v\n%s", got, err, out)
+	}
+
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	out, err = shipIn(t, r, "launch", "ship", "--changelog-json", payload, "--json")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("roll: exit = %d, want 0: a copy with no freeze cuts\n%s", code, shipOutput(out, err))
+	}
+	got.Unrecorded = ""
+	if err := json.Unmarshal(out, &got); err != nil || !got.Written || !strings.Contains(got.Unrecorded, want) {
+		t.Errorf("the roll's --json says no freeze is recorded (freeze_unrecorded), got %+v, %v\n%s", got, err, out)
+	}
+}
+
+// A noted freeze that cannot be judged refuses the roll, naming the way past
+// it, and --refreeze <reason> is that way: the report carries the reason
+// beside why the freeze was not judged (dcn-2612030049215303).
+func TestLaunchShipNamesTheWayPastAFreezeItCannotJudge(t *testing.T) {
+	r, _ := frozenShipRepo(t)
+	// The branch the freeze names no longer resolves in this clone.
+	r.Git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+	r.Git("update-ref", "-d", "refs/remotes/origin/main")
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+
+	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload)
+	text := shipOutput(out, err)
+	if code := exitCodeOf(err); code != 2 {
+		t.Fatalf("exit = %d, want 2 for a freeze that cannot be judged\n%s", code, text)
+	}
+	for _, want := range []string{"cannot be judged", "--refreeze <reason>", "fetch origin", "nothing was written"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the refusal does not name %q:\n%s", want, text)
+		}
+	}
+
+	reason := "origin's tracking ref was pruned; the cut is on the freeze"
+	out, err = shipIn(t, r, "launch", "ship", "--changelog-json", payload, "--refreeze", reason, "--json")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("--refreeze past a freeze that cannot be judged: exit = %d, want 0\n%s", code, shipOutput(out, err))
+	}
+	var got struct {
+		Written  bool   `json:"written"`
+		Unjudged string `json:"freeze_unjudged"`
+		Refreeze string `json:"refreeze"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil || !got.Written || got.Unjudged == "" || got.Refreeze != reason {
+		t.Errorf("the report carries why the freeze was not judged and the reason, got %+v, %v\n%s", got, err, out)
+	}
+}
+
+// The flag's usage names its value as a string: a backquoted word in it would
+// stand in for the value's name and drop out of the prose.
+func TestLaunchShipRefreezeUsageRendersAStringPlaceholder(t *testing.T) {
+	out, err := runCLIErr(t, "launch", "ship", "--help")
+	if err != nil {
+		t.Fatalf("launch ship --help: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "--refreeze string") {
+		t.Errorf("launch ship --help renders no `--refreeze string` placeholder:\n%s", out)
+	}
+}
+
 func TestLaunchShipRefreezeNeedsAPayloadAndAReason(t *testing.T) {
 	r, _ := frozenShipRepo(t)
 	for _, args := range [][]string{

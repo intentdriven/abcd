@@ -160,43 +160,60 @@ type reserveOutput struct {
 	DroppedFootprint []string `json:"dropped_footprint,omitempty"`
 	// Freeze is the freeze a release reservation noted in this copy's local
 	// tier (iss-2612022218224985): origin's default branch when the release
-	// was reserved afresh, kept by a renewal. `abcd launch ship` judges the
-	// cut's base against it. FreezeUnnoted is why none was noted.
+	// was reserved afresh, kept by a renewal or a take-over in a copy that
+	// holds it. `abcd launch ship` judges the cut's base against it.
+	// FreezeUnnoted is why this copy holds none.
 	Freeze        *release.Freeze `json:"freeze,omitempty"`
 	FreezeUnnoted string          `json:"freeze_unnoted,omitempty"`
 	note          string
 	warnings      []string
 }
 
-// noteReleaseFreeze notes the freeze of a release this act reserved, renewed
-// or took over (release.NoteFreeze), keeping one already noted, and clears it
-// when the act released the reservation (dcn-2612022305274369). A note that
-// cannot be made never undoes the reservation, which is already pushed; the
-// act says why instead.
+// noteReleaseFreeze notes the freeze of a release this act reserved afresh
+// (release.NoteFreeze), keeping one already noted; keeps, without noting
+// one, the freeze of a release this act renewed or took over; and clears it
+// when the act released the reservation or found it released already
+// (dcn-2612022305274369, dcn-2612030049145636). A take-over into a copy that
+// holds no note takes none, so a cut resumed there is never judged against a
+// later default branch than the one it was cut from. A note that cannot be
+// made never undoes the reservation, which is already pushed; the act says
+// why instead.
 func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
 	tag, ok := strings.CutPrefix(res.Record, "rel-")
 	if !ok {
 		return
 	}
+	unnoted := func(why string) {
+		out.FreezeUnnoted = why
+		out.warnings = append(out.warnings, "no freeze is noted for "+tag+" in this copy: "+why+
+			"; `abcd launch ship` here judges the cut against none, and says so")
+	}
 	switch res.Act {
-	case claim.ActReserved, claim.ActRenewed, claim.ActTakenOver:
-	case claim.ActReleased:
+	case claim.ActReserved:
+		f, err := release.NoteFreeze(root, tag, time.Now())
+		if err != nil {
+			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
+			return
+		}
+		out.Freeze = &f
+	case claim.ActRenewed, claim.ActTakenOver:
+		f, kept, err := release.ReadFreeze(root, tag)
+		switch {
+		case err != nil:
+			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
+		case !kept:
+			unnoted("a renewal or a take-over keeps the freeze the release was reserved with, which stays in the copy " +
+				"that reserved it (" + release.FreezeNotePath(tag) + " there), and takes none of its own; copy that note here " +
+				"to judge the cut against it")
+		default:
+			out.Freeze = &f
+		}
+	case claim.ActReleased, claim.ActAlreadyReleased:
 		if err := release.ForgetFreeze(root, tag); err != nil {
 			out.warnings = append(out.warnings, "the freeze noted for "+tag+" was not cleared: "+
 				termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err)))+"; the next reservation of it keeps that freeze")
 		}
-		return
-	default:
-		return
 	}
-	f, err := release.NoteFreeze(root, tag, time.Now())
-	if err != nil {
-		out.FreezeUnnoted = termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err)))
-		out.warnings = append(out.warnings, "no freeze was noted for "+tag+": "+out.FreezeUnnoted+
-			"; `abcd launch ship` judges no freeze for this cut")
-		return
-	}
-	out.Freeze = &f
 }
 
 // reserveDirectory is a footprint path naming a directory: the tracked files

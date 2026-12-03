@@ -52,3 +52,55 @@ func TestReserveReleaseNotesTheFreeze(t *testing.T) {
 		t.Fatalf("a released cut keeps no freeze: %v, %v", ok, err)
 	}
 }
+
+// TestReserveReleaseTakeOverKeepsTheFreezeInItsCopy: a take-over into another
+// copy keeps the freeze in the copy that reserved the release and takes none
+// of its own, so the cut resumed there is never judged against a later
+// default branch than the one it was cut from (dcn-2612030049145636). A
+// release that copy then finds already released clears the note it kept.
+func TestReserveReleaseTakeOverKeepsTheFreezeInItsCopy(t *testing.T) {
+	w := newReserveWorld(t)
+	laptop := w.clone(t, "laptop", octoMail)
+	cloud := w.clone(t, "cloud", octoMail)
+
+	if code, out, errOut := reserveRun(t, laptop, "reserve", "rel-v0.16.0"); code != 0 {
+		t.Fatalf("the laptop's reservation: exit %d\n%s%s", code, out, errOut)
+	}
+	frozen, ok, err := release.ReadFreeze(laptop, "v0.16.0")
+	if err != nil || !ok {
+		t.Fatalf("the laptop notes the freeze: %v, %v", ok, err)
+	}
+
+	code, raw, errOut := reserveRun(t, cloud, "reserve", "rel-v0.16.0", "--take-over", "--json")
+	if code != 0 {
+		t.Fatalf("the cloud copy's take-over: exit %d\n%s%s", code, raw, errOut)
+	}
+	var got struct {
+		Act     string          `json:"act"`
+		Freeze  *release.Freeze `json:"freeze"`
+		Unnoted string          `json:"freeze_unnoted"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("--json: %v\n%s", err, raw)
+	}
+	if got.Act != "taken_over" || got.Freeze != nil || !strings.Contains(got.Unnoted, "takes none of its own") {
+		t.Fatalf("a take-over into another copy takes no freeze of its own and says why; got %+v", got)
+	}
+	if f, ok, err := release.ReadFreeze(cloud, "v0.16.0"); ok || err != nil {
+		t.Fatalf("the cloud copy holds no note after the take-over, got %+v, %v, %v", f, ok, err)
+	}
+	if f, ok, err := release.ReadFreeze(laptop, "v0.16.0"); err != nil || !ok || f != frozen {
+		t.Fatalf("the laptop's freeze stands through the take-over: %+v, %v, %v; want %+v", f, ok, err, frozen)
+	}
+
+	if code, out, errOut := reserveRun(t, cloud, "reserve", "rel-v0.16.0", "--release"); code != 0 {
+		t.Fatalf("the cloud copy's release: exit %d\n%s%s", code, out, errOut)
+	}
+	code, raw, errOut = reserveRun(t, laptop, "reserve", "rel-v0.16.0", "--release", "--json")
+	if code != 0 || !strings.Contains(raw, "already_released") {
+		t.Fatalf("the laptop finds the release already released: exit %d\n%s%s", code, raw, errOut)
+	}
+	if f, ok, err := release.ReadFreeze(laptop, "v0.16.0"); ok || err != nil {
+		t.Fatalf("a release found already released clears the note this copy kept, got %+v, %v, %v", f, ok, err)
+	}
+}
