@@ -292,6 +292,11 @@ func TestRunnerRetryReRunsOnlyShardsThatNeverGotARunner(t *testing.T) {
 			shard.conclusion, shard.annotations = "cancelled", cancelledAnnotations
 			return w
 		}, say: []string{ciShardName(1)}},
+		{name: "a shard the listing shows no runner took is left for a person when its annotations do not say so", world: func() rrWorld {
+			w := nightlyWorld()
+			w.job(ciShardName(macOSShardCount)).annotations = cancelledAnnotations
+			return w
+		}, say: []string{ciShardName(macOSShardCount)}},
 		{name: "a shard whose tests failed is left for a person", world: func() rrWorld {
 			w := releaseWorld()
 			w.job(releaseShardName(1)).conclusion = "failure"
