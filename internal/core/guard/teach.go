@@ -317,6 +317,9 @@ func (p Pattern) Describe() string {
 	for _, group := range p.NotFlags {
 		b.WriteString(", unless it carries " + orList(alternatives(group)))
 	}
+	for _, group := range p.AbsentFlags {
+		b.WriteString(", where it writes no " + orList(alternatives(group)))
+	}
 
 	if len(p.ArgsFrom) > 0 {
 		var sources []string
@@ -387,5 +390,6 @@ var flagValueShapeTaught = map[string]string{
 	ShapeRefUpdateQuery:          "a query naming a ref update",
 	ShapeForceField:              "a field setting force",
 	ShapeRefForceField:           "a field setting force to anything but false",
+	ShapeRESTBodyField:           "a body that is not a GraphQL query",
 	ShapeSettingsUnchecked:       "settings that turn the permission checks off or grant permission rules",
 }

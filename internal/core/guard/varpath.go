@@ -450,16 +450,59 @@ func runCancelSegments(op string) (string, []string) {
 	return p, strings.Split(p, "/")
 }
 
-// runCancelLeadCouldBe reports whether the segments before a path's last can
-// lead to a run's cancel route: none the line fixes names a REST route other
-// than actions (`repos/o/r/pulls/$N` cannot).
-func runCancelLeadCouldBe(segs []string) bool {
-	for _, seg := range segs {
-		if !isUnknown(seg) && seg != "actions" && forgeOtherRoutes[seg] {
+// runCancelCouldFit reports whether a path partly unfixed can still be a
+// run's cancel route, `repos/<owner>/<repo>/actions/runs/<id>/cancel`, by
+// where its fixed segments stand. A substitution may print any number of
+// segments, so only two places are known: the segments before the first one
+// it writes, counted from the start, and those after the last, counted from
+// the end. Each must fit the route there; a route word anywhere else rules
+// nothing out, since an owner or repository may be named like one
+// (`repos/acme/pages/$P/cancel` can be `…/pages/actions/runs/1/cancel`).
+func runCancelCouldFit(segs []string) bool {
+	first, last := -1, -1
+	for i, seg := range segs {
+		if isUnknown(seg) {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 {
+		return false
+	}
+	// From the end: <id> and the cancel word stand anywhere, runs and actions
+	// three and four places back.
+	tail := segs[last+1:]
+	for k, want := range map[int]string{3: "runs", 4: "actions"} {
+		if k <= len(tail) && tail[len(tail)-k] != want {
 			return false
 		}
 	}
-	return true
+	lead := append(append([]string(nil), segs[:first]...), knownLead(segs[first]))
+	if len(lead) > 2 && lead[0] == "api" && lead[1] == "v3" {
+		lead = lead[2:]
+	}
+	fits := func(i int, want string) bool {
+		switch {
+		case i >= len(lead):
+			return true
+		case i == len(lead)-1:
+			return strings.HasPrefix(want, lead[i])
+		}
+		return lead[i] == want
+	}
+	switch {
+	case len(lead) == 1:
+		return strings.HasPrefix("repos", lead[0]) || strings.HasPrefix("repositories", lead[0]) || strings.HasPrefix("api", lead[0])
+	case lead[0] == "repos":
+		return fits(3, "actions") && fits(4, "runs")
+	case lead[0] == "repositories":
+		return fits(2, "actions") && fits(3, "runs")
+	case lead[0] == "api":
+		return fits(1, "v3")
+	}
+	return false
 }
 
 // forgeRunCancelPathCouldBe reports whether an operand is a forge API path
@@ -477,10 +520,7 @@ func forgeRunCancelPathCouldBe(op string) bool {
 	if isUnknown(last) || last != "cancel" && last != "force-cancel" {
 		return false
 	}
-	if runsSpelled(p) {
-		return true
-	}
-	return runCancelLeadCouldBe(segs[:len(segs)-1])
+	return runsSpelled(p) || runCancelCouldFit(segs)
 }
 
 // runsSpelled reports whether a path's fixed text holds `actions/runs/`, so
@@ -492,18 +532,16 @@ func runsSpelled(p string) bool { return strings.Contains(knownText(p), "actions
 
 // forgeRunCancelOpenPathCouldBe reports whether an operand's last segment is
 // text the line does not fix, so that the path can still end in a run's cancel
-// route (`"$EP"`, `"repos/$R/actions/runs/$ID"`), unless a fixed segment
-// before it names another route. The entry that names this shape asks for a
-// method that can be POST as well, as a read of such a path cancels nothing.
+// route (`"$EP"`, `"repos/$R/actions/runs/$ID"`), unless the segments before
+// the first part it leaves unfixed cannot begin one (`repos/o/r/pulls/$N`).
+// The entries that name this shape ask for a method that can be POST as
+// well, as a read of such a path cancels nothing.
 func forgeRunCancelOpenPathCouldBe(op string) bool {
 	p, segs := runCancelSegments(op)
 	if !isUnknown(p) || !isUnknown(segs[len(segs)-1]) {
 		return false
 	}
-	if runsSpelled(p) {
-		return true
-	}
-	return runCancelLeadCouldBe(segs[:len(segs)-1])
+	return runsSpelled(p) || runCancelCouldFit(segs)
 }
 
 // forgeRefWords are the words a path to a ref holds, whichever of them a
@@ -561,6 +599,10 @@ const (
 	ShapeRefUpdateQuery          = "graphql-ref-update"
 	ShapeForceField              = "graphql-force-field"
 	ShapeRefForceField           = "rest-ref-force-field"
+	// ShapeRESTBodyField is a field setting that is not a GraphQL query
+	// (`query=…`), or any `--input`: a REST call's body, which makes `gh api`
+	// send a POST where no method is written.
+	ShapeRESTBodyField = "rest-body-field"
 )
 
 // ShapeSettingsUnchecked is a claude settings value that turns its permission
@@ -579,6 +621,7 @@ var flagValueShapes = map[string]bool{
 	ShapeForceField:              true,
 	ShapeRefForceField:           true,
 	ShapeSettingsUnchecked:       true,
+	ShapeRESTBodyField:           true,
 }
 
 // flagValueShapeHolds reports whether a setting's fixed text has the shape. The
@@ -604,6 +647,9 @@ func flagValueShapeHolds(shape, got string, glob bool) bool {
 		key, value, ok := strings.Cut(text, "=")
 		key = strings.ToLower(key)
 		return ok && (key == "force" || strings.HasSuffix(key, "[force]")) && !gitBoolFalse(value)
+	case ShapeRESTBodyField:
+		key, _, _ := strings.Cut(got, "=")
+		return isUnknown(key) || key != "query"
 	}
 	return false
 }

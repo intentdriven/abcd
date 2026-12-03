@@ -34,6 +34,27 @@ func TestARunCancelIsRefused(t *testing.T) {
 		{`gh api repos/$O/pages/actions/runs/1/cancel -X POST`, "gh-api-run-cancel"},
 		{`gh api -X POST "repos/issues/$R/actions/runs/1/force-cancel"`, "gh-api-run-cancel"},
 		{`gh api -X POST "repos/$O/releases/actions/runs/$ID"`, "gh-api-run-cancel-unread"},
+		// An owner or repository named like a route, fixed, with actions/runs
+		// inside a variable after it; and a repository a variable may name
+		// "pulls".
+		{`gh api -X POST "repos/acme/pages/$P/cancel"`, "gh-api-run-cancel"},
+		{`gh api -X POST "api/$REST/cancel"`, "gh-api-run-cancel"},
+		{`gh api -X POST "repositories/7/$P/cancel"`, "gh-api-run-cancel"},
+		{`gh api -X POST "repos/$REPO/pulls/$N/cancel"`, "gh-api-run-cancel"},
+		{`gh api -X POST "repos/$O/$R/pulls/$N"`, "gh-api-run-cancel-unread"},
+		// A field with no method written is a POST, whatever its key unless it
+		// is a GraphQL query; a method a substitution may write is not one.
+		{`gh api "repos/$R/actions/runs/$ID" -f x=1`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" -f -X`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" -f "$K=1"`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" -F query=@q.graphql -f x=1`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" --input body.json`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" --input query=x`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" --input=query=x`, "gh-api-run-cancel-unread-field"},
+		{`gh api "$EP" -f x=1 -$M GET`, "gh-api-run-cancel-unread-field"},
+		// A value flag's value is not a method, though it is spelled as one.
+		{`gh api --preview -X "$EP" -f x=1`, "gh-api-run-cancel-unread-field"},
+		{`gh api -H -X "$EP" -f x=1`, "gh-api-run-cancel-unread-field"},
 	} {
 		d, err := r.Check(tc.line)
 		if err != nil {
@@ -56,10 +77,19 @@ func TestARunCancelIsRefused(t *testing.T) {
 		`gh api repos/owner/repo/actions/runs/12345/jobs`,
 		`gh api "repos/$REPO/actions/runs/$ID"`,
 		`gh api "$ENDPOINT"`,
-		`gh api -X POST "repos/$REPO/pulls/$N/cancel"`,
 		`gh api -X POST "repos/owner/repo/pulls/$N/cancel"`,
-		`gh api -X POST "repos/$O/$R/pulls/$N"`,
+		`gh api -X POST "repos/$R/pulls/1/cancel"`,
+		`gh api -X POST "api/v2/$P/cancel"`,
+		`gh api -X POST "repositories/7/pulls/$N/cancel"`,
+		`gh api -X POST "repos/owner/repo/pulls/$N"`,
 		`gh api -X POST repos/owner/repo/actions/runs/12345/rerun`,
+		// A field with a method written sends that method; a written POST is
+		// the rule above.
+		`gh api -X GET "repos/$R/actions/runs/$ID" -f x=1`,
+		`gh api --method=get "repos/$R/actions/runs/$ID" -f x=1`,
+		`gh api -XPATCH "repos/$R/actions/runs/$ID" -f x=1`,
+		`gh api --method PATCH "repos/$R/actions/runs/$ID" -f x=1`,
+		`gh api -X PATCH repos/o/r/pul$N --input body.json`,
 	} {
 		d, err := r.Check(line)
 		if err != nil {

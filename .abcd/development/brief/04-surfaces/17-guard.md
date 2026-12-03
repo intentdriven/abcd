@@ -913,12 +913,14 @@ made through `gh` (one sent by another HTTP client or through a `gh` alias is
 not read):
 `gh run cancel` (`gh-run-cancel`); a `gh api` call whose endpoint is
 `actions/runs/<id>/cancel` or `…/force-cancel`, whatever its method, or a path
-partly unfixed whose last segment is one of those and whose fixed segments name
-no other route (`gh-api-run-cancel`, the `forge-run-cancel-path` shape); and a
-call to a path whose last segment the line does not fix
-(`forge-run-cancel-open-path`) that is a `POST`, by a `POST` or unfixed method
-(`gh-api-run-cancel-unread`) or by a field or `--input`, which gh sends as one
-(`gh-api-run-cancel-unread-field`). The successor says how to measure the job
+partly unfixed whose last segment is one of those and whose fixed segments
+before its first variable and after its last can still begin and end that
+route, a route word between two variables ruling nothing out
+(`gh-api-run-cancel`, the `forge-run-cancel-path` shape); and a call to a path
+whose last segment the line does not fix (`forge-run-cancel-open-path`) that is
+a `POST`, by a `POST` or unfixed method (`gh-api-run-cancel-unread`) or, with no
+method written, by `--input` or a field other than a GraphQL `query`, which gh
+sends as one (`gh-api-run-cancel-unread-field`). The successor says how to measure the job
 (elapsed, the same job's median and maximum over recent successful runs, its
 `timeout-minutes`) and leaves the cancel to the person; the refusal names no
 measured numbers, as abcd keeps none, and is not allowable once

@@ -1059,8 +1059,22 @@ request) or through a `gh` alias is not read. Through `gh`, it refuses:
   front or not, whatever its method (`gh-api-run-cancel`);
 - a `POST`, or a method the line does not fix, to a path whose end the line
   does not fix (`"$EP"`, `"repos/$R/actions/runs/$ID"`), which can still be one
-  (`gh-api-run-cancel-unread`), and a call to such a path carrying a field or
-  `--input`, which gh sends as a `POST` (`gh-api-run-cancel-unread-field`).
+  (`gh-api-run-cancel-unread`), and a call to such a path that writes no method
+  and carries `--input` or a field other than a GraphQL `query`, which gh sends
+  as a `POST` (`gh-api-run-cancel-unread-field`).
+
+A path the line fixes only in part is read by where its fixed segments stand,
+since a variable can write any number of segments: those before the first
+variable must be able to begin `repos/<owner>/<repo>/actions/runs`, and those
+after the last must be able to end `runs/<id>/cancel`. A route word between two
+variables rules nothing out, as an owner or repository can be named like one:
+`"repos/acme/pages/$P/cancel"` and `"repos/$REPO/pulls/$N/cancel"` are refused,
+while `"repos/owner/repo/pulls/$N/cancel"` and `"repos/$R/pulls/1/cancel"` pass.
+A field beside a method the line writes (`-X GET`, `-XPATCH`) is sent with that
+method and passes; a written `POST` is refused as above. A field keyed `query`
+is read as a GraphQL query and left to the merge rules, so one sent with no
+method to a path the line does not end is not read as a cancel
+(dcn-2612030017439523 records why).
 
 Reading a run, rerunning one and listing a workflow's runs pass. The refusal
 names no measured times, since abcd keeps none: it says how to measure the job

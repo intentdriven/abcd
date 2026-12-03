@@ -77,6 +77,14 @@ type Pattern struct {
 	// included. A line with a word a substitution helps to write among its
 	// arguments, or with `--no-<flag>` among them, is not stood down (standsDown).
 	NotFlags []string `json:"not_flags,omitempty"`
+	// AbsentFlags hold the entry to lines that write none of the listed flags:
+	// each element is an alternation group as Flags are, and a typed argument
+	// the line fixes that is one of its alternatives (`-X`, `-XGET`,
+	// `--method=PUT`) stands the entry down. `gh api` with a field sends a
+	// POST only where no method is written. Unlike NotFlags, a word a
+	// substitution writes elsewhere on the line does not keep the entry
+	// standing, and a flag a substitution may write does not stand it down.
+	AbsentFlags []string `json:"absent_flags,omitempty"`
 	// FlagValues constrain what a flag is SET TO, not merely that it is present.
 	// `gh api -X DELETE repos/owner/repo` deletes the repository and
 	// `gh api -X GET repos/owner/repo` reads it, so an entry that could only ask
@@ -506,6 +514,18 @@ func validatePattern(id string, p Pattern) error {
 		}
 		if fv.Shape == "" && !hasAnyValue(fv.Values) {
 			return fmt.Errorf("%w: entry %s flag-value constraint %d accepts no value and could never match", ErrInvalidEntry, id, i)
+		}
+	}
+	for i, group := range p.AbsentFlags {
+		if !hasAlternative(group) {
+			return fmt.Errorf("%w: entry %s absent_flags group %d names no flag and could never stand the entry down", ErrInvalidEntry, id, i)
+		}
+		// An alternative that is not a flag would let a plain word stand the
+		// entry down, the silent defang an empty flag group is.
+		for _, alt := range strings.Split(group, "|") {
+			if alt != "" && (!strings.HasPrefix(alt, "-") || alt == "-" || alt == "--") {
+				return fmt.Errorf("%w: entry %s absent_flags group %d holds %q, which is not a flag, so a plain word would stand the entry down", ErrInvalidEntry, id, i, alt)
+			}
 		}
 	}
 	for i, group := range p.NotFlags {
@@ -1231,6 +1251,7 @@ func clonePattern(p Pattern) Pattern {
 	out.ArgShapes = append([]string(nil), p.ArgShapes...)
 	out.ArgPaths = append([]PathArg(nil), p.ArgPaths...)
 	out.FlagValues = cloneFlagValues(p.FlagValues)
+	out.AbsentFlags = append([]string(nil), p.AbsentFlags...)
 	out.ArgsFrom = clonePatterns(p.ArgsFrom)
 	out.Env = append([]string(nil), p.Env...)
 	if p.ArgPrefixesLiteral != nil {

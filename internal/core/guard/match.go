@@ -2512,6 +2512,9 @@ type entryMatcher struct {
 	// tokens, valueFlags, notAlts and opts are what standsDown reads; notAlts is
 	// empty for an entry that declares no not_flags.
 	tokens, valueFlags, notAlts, opts []string
+	// absentAlts are the entry's absent_flags alternatives: one written as
+	// text the line fixes, before the stop, stands the entry down.
+	absentAlts []string
 	// nextSig[i] is the first index at or after i holding a word the command
 	// reads as its signal (signalWordCommands), or len(tokens); nil for a
 	// command that reads none.
@@ -2565,6 +2568,9 @@ func newEntryMatcher(p Pattern, tokens []string, spelled map[int][]string, varLe
 		m.notAlts = append(m.notAlts, strings.Split(group, "|")...)
 	}
 	m.tokens, m.valueFlags, m.opts = tokens, p.ValueFlags, opts
+	for _, group := range p.AbsentFlags {
+		m.absentAlts = append(m.absentAlts, strings.Split(group, "|")...)
+	}
 	if signalWordCommands[strings.ToLower(p.Command)] && len(p.Flags) > 0 {
 		m.nextSig = next(func(i int) bool { return isSignalWord(tokens[i]) })
 	}
@@ -2586,6 +2592,15 @@ func (m entryMatcher) matchesAfter(site int) bool {
 	stop := m.nextStop[start]
 	if len(m.notAlts) > 0 && m.standsDown(start, stop) {
 		return false
+	}
+	for i := start; i < stop && len(m.absentAlts) > 0; i++ {
+		if flagWritten(m.absentAlts, m.tokens[i]) {
+			return false
+		}
+		// A value flag's value is never itself a flag.
+		if containsString(m.valueFlags, m.tokens[i]) {
+			i++
+		}
 	}
 	for c, nh := range m.nextHit {
 		h := nh[start]
@@ -3178,8 +3193,13 @@ func flagValueHit(fv FlagValue, tokens []string, i int, glob func(int) bool) boo
 	if arg == "--" {
 		return false
 	}
+	var cur string // the alternative being read
 	accepts := func(got string, glob bool) bool {
 		switch {
+		case fv.Shape == ShapeRESTBodyField && cur == "--input":
+			// `--input` names the body's file, a REST body whatever the
+			// file is called.
+			return true
 		case fv.Shape != "":
 			return flagValueShapeHolds(fv.Shape, got, glob)
 		}
@@ -3189,6 +3209,7 @@ func flagValueHit(fv FlagValue, tokens []string, i int, glob func(int) bool) boo
 		if alt == "" {
 			continue
 		}
+		cur = alt
 		// An unknown word is read as unknown.go says: by its known text,
 		// and, written with a dash, as any flag it can still become —
 		// which, with its value attached, is a setting the constraint
@@ -3197,7 +3218,7 @@ func flagValueHit(fv FlagValue, tokens []string, i int, glob func(int) bool) boo
 			// A shape is about the setting's text, and an unknown dash-word is
 			// on every line that has one, so the setting is still read. A field's
 			// setting can be attached to the dash-word itself, whatever it holds.
-			if fv.Shape == "" || fv.Shape == ShapeRefForceField {
+			if fv.Shape == "" || fv.Shape == ShapeRefForceField || fv.Shape == ShapeRESTBodyField {
 				return true
 			}
 			if accepts(arg, false) || (i+1 < len(tokens) && accepts(tokens[i+1], glob(i+1))) {
@@ -3272,6 +3293,26 @@ func acceptsValue(values []string, got string, glob bool) bool {
 
 // isShortFlag reports whether an alternative is a single-letter short flag
 // (`-X`), the only shape that can carry an attached value.
+// flagWritten reports whether tok, as text the line fixes, is one of the
+// alternatives: the flag alone (`-X`), with its value attached (`-XGET`,
+// `--method=PUT`). A word a substitution helps to write is never one, so it
+// stands no entry down.
+func flagWritten(alts []string, tok string) bool {
+	if unfixed(tok) {
+		return false
+	}
+	for _, alt := range alts {
+		switch {
+		case alt == "":
+		case tok == alt, strings.HasPrefix(tok, alt+"="):
+			return true
+		case isShortFlag(alt) && strings.HasPrefix(tok, alt):
+			return true
+		}
+	}
+	return false
+}
+
 func isShortFlag(alt string) bool {
 	return len(alt) == 2 && alt[0] == '-' && alt[1] != '-'
 }
