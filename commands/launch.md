@@ -201,8 +201,10 @@ in this copy's local tier. Only a reservation made afresh takes one: a
 renewal, a take-over or a cut resumed after its lease lapsed keeps the note its
 copy holds, and a take-over into a copy that holds none takes none, so a cut
 resumed there is never refused for the branch it was already cut from
-(dcn-2612030049145636). A renewal that finds no note names the way to a fresh
-freeze: `--release`, then reserve again. `--release` clears the note, and so does a `--release`
+(dcn-2612030049145636). A renewal or a take-over that finds no note names both
+ways on, since a renewal after a take-over reads like one in the copy that first
+reserved the release: that copy's note, copied here, keeps the freeze, and
+`--release` then reserving again takes a new freeze and drops the old one. `--release` clears the note, and so does a `--release`
 that finds the reservation already released. Cut the release branch
 from that commit, not from a default branch that moved since. `launch ship`
 names the freeze and the time since it, and
@@ -627,8 +629,9 @@ tag reads as the push and the tag send it.
 
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
-`--json`: `commit`, `branch`, `at`, `tip`, `base`, `held`, `later`,
-`waited_seconds`) names its commit, when it was taken and how long ago, the
+`--json`: the note itself under `freeze.freeze`, with `release`, `commit`,
+`branch` and `at`, beside `tip`, `base`, `held`, `later` (left out at 0),
+`waited_seconds` and, on a refrozen roll, `refreeze`) names its commit, when it was taken and how long ago, the
 commit the freeze's branch names as this copy last fetched it (`tip`), and
 whether the cut's base on the default branch (the merge base of HEAD and that
 commit) is the freeze; a base past it says the roll refuses it

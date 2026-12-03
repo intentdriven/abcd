@@ -178,9 +178,11 @@ type reserveOutput struct {
 // when the act released the reservation or found it released already
 // (dcn-2612022305274369, dcn-2612030049145636). A take-over into a copy that
 // holds no note takes none, so a cut resumed there is never judged against a
-// later default branch than the one it was cut from; a renewal is made from
-// the copy that reserved the release, so one that finds no note names the way
-// to a fresh freeze, a release and a new reservation. A note that cannot be
+// later default branch than the one it was cut from. A renewal or a take-over
+// that finds no note names both ways on, since a renewal after a take-over
+// cannot tell this copy from the one that first reserved the release: that
+// copy's note, copied here, or a release and a new reservation, which takes a
+// new freeze and drops the old. A note that cannot be
 // made never undoes the reservation, which is already pushed; the act says
 // why instead.
 func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
@@ -206,16 +208,16 @@ func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
 		switch {
 		case err != nil:
 			unnoted(termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))))
-		case !noted && res.Act == claim.ActRenewed:
-			// The copy that reserved the release holds no note (it was
-			// removed, or never made), so no other copy holds one either.
-			unnoted("a renewal keeps the freeze the release was reserved with and takes none of its own, and this copy, " +
-				"which reserved it, holds no note (" + release.FreezeNotePath(tag) + "); release it with `abcd reserve rel-" +
-				tag + " --release` and reserve it again to take a freeze now")
 		case !noted:
-			unnoted("a take-over keeps the freeze the release was reserved with, which stays in the copy " +
-				"that reserved it (" + release.FreezeNotePath(tag) + " there), and takes none of its own; copy that note here " +
-				"to judge the cut against it")
+			// A take-over stamps this copy on the reservation, so a later
+			// renewal here reads the same as one in the copy that reserved
+			// the release first, and the reservation records no difference.
+			// The words hold for both: the freeze may be in another copy.
+			unnoted("a renewal or a take-over keeps the freeze the release was reserved with and takes none of its own, " +
+				"and this copy holds no note (" + release.FreezeNotePath(tag) + "); when another copy first reserved the " +
+				"release, the freeze is in that copy's note: copy that note here to judge the cut against it; " +
+				"releasing it with `abcd reserve rel-" + tag + " --release` and reserving it again instead takes a new " +
+				"freeze at the default branch as it then stands, and drops the old one")
 		default:
 			out.Freeze, out.FreezeKept = &f, true
 		}

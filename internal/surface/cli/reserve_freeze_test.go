@@ -104,10 +104,11 @@ func TestReserveReleaseSaysWhetherItsFreezeWasNotedNowOrKept(t *testing.T) {
 	}
 }
 
-// TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze: a renewal is
-// made from the copy that reserved the release, so when that copy holds no
-// note there is none to copy across; the renewal names the way to a fresh
-// freeze, a release and a new reservation, not a copy of a note.
+// TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze: a renewal in
+// a copy that holds no note cannot tell whether this copy reserved the
+// release or took it over, since a take-over stamps the copy too, so it names
+// both ways on: the note of the copy that first reserved it, copied here, and
+// a release and a new reservation, which takes a new freeze and drops the old.
 func TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze(t *testing.T) {
 	w := newReserveWorld(t)
 	p := w.clone(t, "p", octoMail)
@@ -133,13 +134,10 @@ func TestReserveReleaseRenewalWithNoNoteNamesTheWayToAFreshFreeze(t *testing.T) 
 	if got.Act != "renewed" || got.Freeze != nil {
 		t.Fatalf("a renewal in a copy with no note keeps no freeze; got %+v", got)
 	}
-	for _, want := range []string{"abcd reserve rel-v0.16.0 --release", "reserve it again"} {
+	for _, want := range []string{"abcd reserve rel-v0.16.0 --release", "reserving it again", "takes a new freeze", "drops the old one"} {
 		if !strings.Contains(got.Unnoted, want) {
-			t.Errorf("the renewal does not name %q as the way to a fresh freeze: %q", want, got.Unnoted)
+			t.Errorf("the renewal does not name %q as the way to a fresh freeze and what it costs: %q", want, got.Unnoted)
 		}
-	}
-	if strings.Contains(got.Unnoted, "copy that note here") {
-		t.Errorf("the copy that reserved the release holds no note to copy, yet the renewal says to copy one: %q", got.Unnoted)
 	}
 }
 
@@ -181,6 +179,35 @@ func TestReserveReleaseTakeOverKeepsTheFreezeInItsCopy(t *testing.T) {
 	}
 	if f, ok, err := release.ReadFreeze(laptop, "v0.16.0"); err != nil || !ok || f != frozen {
 		t.Fatalf("the laptop's freeze stands through the take-over: %+v, %v, %v; want %+v", f, ok, err, frozen)
+	}
+
+	// The take-over stamped the cloud copy on the reservation, so its next
+	// reservation is a renewal. The freeze is still in the laptop: the
+	// renewal says where it may be, and never that this copy reserved the
+	// release or that a release and a new reservation keep the freeze.
+	code, raw, errOut = reserveRun(t, cloud, "reserve", "rel-v0.16.0", "--json")
+	if code != 0 {
+		t.Fatalf("the cloud copy's renewal: exit %d\n%s%s", code, raw, errOut)
+	}
+	got.Act, got.Freeze, got.Unnoted = "", nil, ""
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatalf("--json: %v\n%s", err, raw)
+	}
+	if got.Act != "renewed" || got.Freeze != nil {
+		t.Fatalf("a renewal after a take-over keeps no freeze of its own; got %+v", got)
+	}
+	for _, refused := range []string{"which reserved it", "to take a freeze now"} {
+		if strings.Contains(got.Unnoted, refused) {
+			t.Errorf("a renewal after a take-over says %q, which is not true of this copy: %q", refused, got.Unnoted)
+		}
+	}
+	for _, want := range []string{"first reserved the release", "copy that note here", "drops the old one"} {
+		if !strings.Contains(got.Unnoted, want) {
+			t.Errorf("a renewal after a take-over does not say %q: %q", want, got.Unnoted)
+		}
+	}
+	if f, ok, err := release.ReadFreeze(laptop, "v0.16.0"); err != nil || !ok || f != frozen {
+		t.Fatalf("the laptop's freeze stands through the renewal: %+v, %v, %v; want %+v", f, ok, err, frozen)
 	}
 
 	if code, out, errOut := reserveRun(t, cloud, "reserve", "rel-v0.16.0", "--release"); code != 0 {
