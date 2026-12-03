@@ -45,6 +45,53 @@ func TestACheckPassesWithinTheLimitAndNamesEveryFigureOverIt(t *testing.T) {
 	}
 }
 
+// TestPatienceEndsBeforeTheDeadlineAndGrowsWithIt: a wait ends before the
+// binary's own deadline, so it fails with its own message, and is at least
+// half the time left, so a slow run's longer deadline lengthens it.
+func TestPatienceEndsBeforeTheDeadlineAndGrowsWithIt(t *testing.T) {
+	dl, ok := t.Deadline()
+	if !ok {
+		if got := Patience(t); got != NoDeadlinePatience {
+			t.Fatalf("with no deadline the wait is %v, want %v", got, NoDeadlinePatience)
+		}
+		return
+	}
+	got := Patience(t)
+	if end := time.Now().Add(got); !end.Before(dl) {
+		t.Errorf("a wait of %v ends %v past the deadline", got, end.Sub(dl))
+	}
+	if left := time.Until(dl); got < left/2 {
+		t.Errorf("a wait of %v with %v left; want at least half", got, left)
+	}
+}
+
+// TestAwaitReturnsOnTheSignAndAsksUntilIt: Await returns as soon as the sign
+// shows, however many asks that takes, and asks no more after it.
+func TestAwaitReturnsOnTheSignAndAsksUntilIt(t *testing.T) {
+	asks := 0
+	if !Await(t, time.Millisecond, func() bool { asks++; return asks == 3 }) {
+		t.Fatal("Await gave up on a sign that showed")
+	}
+	if asks != 3 {
+		t.Errorf("Await asked %d times, want 3: it stops at the sign", asks)
+	}
+}
+
+// TestAwaitWithinGivesUpAtItsLimit: a sign that never shows is given up on
+// once the limit has passed, and not before, so a wait bounded by the
+// alternative a fault would also end in fails rather than outlasting it.
+func TestAwaitWithinGivesUpAtItsLimit(t *testing.T) {
+	const limit = 50 * time.Millisecond
+	start := time.Now()
+	if AwaitWithin(limit, time.Millisecond, func() bool { return false }) {
+		t.Fatal("AwaitWithin reported a sign that never showed")
+	}
+	// A lower bound: a slow runner only lengthens the wait.
+	if took := time.Since(start); took < limit {
+		t.Errorf("AwaitWithin gave up after %v, before its limit of %v", took, limit)
+	}
+}
+
 // TestCPUDoesNotChargeWaiting: the clock a cost is read off charges work, not
 // waiting. A wall-clock ceiling charged the time a loaded machine kept a scan
 // off a core, so a gate run could fail on linear code with nothing wrong

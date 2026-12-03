@@ -19,13 +19,16 @@
 // fail a run whose reference was a few milliseconds. CPU is the clock for a
 // cost: it does not charge the time a loaded machine keeps the process off a
 // core. A test that waits for another goroutine or process to reach a point
-// waits for a sign that it did, never for a fixed sleep, and a fake clock is
-// the only clock a fixture built on it reads.
+// waits for a sign that it did, never for a fixed sleep: Await asks for the
+// sign for as long as Patience allows, a share of the time the test binary has
+// left rather than a constant. A fake clock is the only clock a fixture built
+// on it reads.
 package testtiming
 
 import (
 	"fmt"
 	"syscall"
+	"testing"
 	"time"
 )
 
@@ -59,6 +62,54 @@ func (b Bound) Check(what string, took, reference time.Duration) error {
 			what, took, limit, b.Ratio, reference, b.Floor)
 	}
 	return nil
+}
+
+// Patience is how long a test waits for something an idle machine does in a
+// second or two, another goroutine's or process's work it has no sign of but
+// what that work leaves behind: three quarters of the time the test binary has
+// left (t.Deadline), so a loaded runner, given the longer deadline a slow run
+// is given, slows the test without failing it, and a wait that runs out still
+// fails the test with its own message before the binary's timeout panic, with
+// a quarter left to report and clean up (iss-2610102020447522). A fixed wait of
+// five seconds ran out on a hosted runner while the work it waited for was
+// still going (iss-2612022218392055). With no deadline (-timeout 0) it is
+// NoDeadlinePatience.
+func Patience(t *testing.T) time.Duration {
+	t.Helper()
+	dl, ok := t.Deadline()
+	if !ok {
+		return NoDeadlinePatience
+	}
+	return time.Until(dl) * 3 / 4
+}
+
+// NoDeadlinePatience is Patience for a run given no deadline: long enough for
+// any loaded runner, and a bound on a hang all the same.
+const NoDeadlinePatience = 10 * time.Minute
+
+// Await asks done every poll until it reports true, for at most Patience, and
+// reports whether it did. It is the wait for a sign that work elsewhere has
+// reached a point, never a sleep the work is assumed to finish within; the
+// caller fails with what it was waiting for.
+func Await(t *testing.T, poll time.Duration, done func() bool) bool {
+	t.Helper()
+	return AwaitWithin(Patience(t), poll, done)
+}
+
+// AwaitWithin is Await for at most limit, for a sign that the work it waits
+// for would also give, later, were it wrong: a process killed with its group
+// is gone, as one that escaped the kill is once its own minute runs out. Such
+// a wait is bounded by the alternative (CutShort.Limit of it), never by
+// Patience, which could outlast it and pass the escape.
+func AwaitWithin(limit, poll time.Duration, done func() bool) bool {
+	for deadline := time.Now().Add(limit); ; time.Sleep(poll) {
+		if done() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
 }
 
 // CPU is the CPU time this process has used, user and system, across every
