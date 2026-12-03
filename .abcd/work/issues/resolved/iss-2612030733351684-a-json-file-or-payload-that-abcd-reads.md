@@ -14,4 +14,4 @@ resolution: "Fixed in this change: the readers that decode one JSON document che
 impact: fix
 ---
 
-A JSON file or payload that abcd reads as one document, followed by a stray '}' or ']' and anything after that, loaded as the document alone. It is now refused as content after the one JSON document, so that what is read is exactly the one document written, never a part of the file. A committed .abcd/guard.json that ends that way is now read as malformed, and the guard falls back to the bundled defaults until the stray content is removed.
+A JSON file, payload, request body or answer that abcd reads as one document is refused when anything follows that document: a second document, a stray '}' or ']', or any other text. Whitespace after the document is not content. Such input used to load as its first document alone; what is read now is exactly the one document written, never a part of it. A committed .abcd/guard.json with content after its document is read as malformed, and the guard falls back to the bundled defaults until that content is removed.
