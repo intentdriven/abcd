@@ -4871,7 +4871,8 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// The end reports the drive's counts across its drains, not its last
 	// drain's alone.
 	res.Last.Counts = t.driveCounts()
-	// The skip list a drive kept across its drains clears as it ends.
+	// The skip list a drive kept across its drains clears as it ends, where
+	// its drain has ended; a drain still in progress keeps it until it ends.
 	if err := clearKeptSkips(t.repoRoot); err != nil {
 		t.say("the skip list this drive kept was not cleared: %v", err)
 	}

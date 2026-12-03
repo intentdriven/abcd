@@ -1870,9 +1870,17 @@ newest twenty are kept); a --max below zero is refused before the question. A dr
 that finds nothing eligible does not end a drive with an end time: it says "nothing
 is eligible; looking again at <time>", waits fifteen minutes and begins a drain that
 reads origin afresh, reading waiting rather than stalled however long the ledger stays
-empty; a drive with no end time, and a
-drain a session steps, still stop as empty. It ends at its own cap, on a stop,
-or at its end time. With no --until that is seven
+empty; where the next look would fall after the end time, it says "nothing is
+eligible; the drive ends at <time>, before it would look again" instead and waits
+only until the end time, where the drive ends. A drive with no end time, and a
+drain a session steps, still stop as empty. It ends at its own cap, on a stop, at its
+end time, on a move refused in a way it cannot go past, when a check made before a
+stage does not hold, or when the only lanes left in progress are ones it passed over,
+since it may not save them; where one of those is a lane it set aside, having waited
+on it as long as pace.stuck_minutes, it waits instead and tries that lane again once
+an hour. One with no end time also ends on a wait that runs, or
+would run, past eight hours, and when a run gives up on a lost connection or the
+drain gives up waiting on origin. With no --until the end time is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
 day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and
@@ -2090,7 +2098,8 @@ which it changes and begins nothing) and every move that takes up the eligible i
 passes it over before anything is pushed or asked, named in passed with check "skipped" and the reason. --skip may be
 given more than once, all with the one --reason; --unskip takes an entry off. The
 list clears when the drain ends, except that a drive carries it into each next drain
-it begins, and it clears when the drive ends.
+it begins and clears it as the drive ends over an ended drain; a drive that ends with
+a drain still in progress leaves the list on that drain until that drain ends.
 
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
 session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,
@@ -2111,7 +2120,7 @@ passes that issue over as held.
 **Flags:**
 
 ```
-      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
+      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)

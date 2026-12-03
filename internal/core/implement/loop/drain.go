@@ -220,7 +220,8 @@ type DrainState struct {
 	WaitingUntil *time.Time `json:"waiting_until,omitempty"`
 	Waiting      string     `json:"waiting,omitempty"`
 	// Skips are the issues and paths a person holds back for now, each with
-	// its reason; the list clears when the drain ends (drain_skip.go).
+	// its reason; the list clears when the drain ends, unless a drive carries
+	// it into its next drain (drain_skip.go, drainGoesOn).
 	Skips []DrainSkip `json:"skips,omitempty"`
 	// BundleMax is drain.bundle_max as the drain started with it, the layer
 	// and origin it came from: the most issues one lane takes. A running
@@ -865,7 +866,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// (drainKeptRel, written under this lock in that same move), while that
 	// drive is alive (driveAlive: it holds its lock), left its skip list,
 	// whatever the list holds, to the drive: the drive begins the next drain
-	// itself, takes the list, and clears it as it ends (clearKeptSkips). A
+	// itself, takes the list, and clears it as it ends, unless that drain is
+	// still in progress, when the list clears as that drain ends
+	// (clearKeptSkips). A
 	// --skip or --unskip from another terminal changes that list and begins
 	// no drain, so the drive's next drain takes the whole of it
 	// (keptSkipMove). Neither read is the drive's state, so neither depends

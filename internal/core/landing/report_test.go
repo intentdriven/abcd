@@ -247,3 +247,35 @@ func TestAFailedGateKeepsNoReport(t *testing.T) {
 		})
 	}
 }
+
+// TestALandingRefusedOverOriginsURLsKeepsNoReport: a preflight that passes and
+// mints its receipt, but rewrites origin's URLs as it runs (a push URL, a
+// pushInsteadOf), refuses the landing before the push, and a landing refused
+// there keeps no report: the gate's checks include origin's URLs as they were
+// checked, so the receipt is kept only once they are read again unchanged.
+func TestALandingRefusedOverOriginsURLsKeepsNoReport(t *testing.T) {
+	for name, rewrite := range map[string]func(f *fixture){
+		"a push URL": func(f *fixture) {
+			f.repo.Git("remote", "set-url", "--add", "--push", "origin", "https://example.com/someone-else/r")
+		},
+		"a pushInsteadOf": func(f *fixture) {
+			f.repo.Git("config", "url.https://example.com/someone-else/.pushInsteadOf", f.bare)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, "")
+			f.gate = func(dir string) error {
+				rewrite(f)
+				return f.mint(dir)
+			}
+			_, err := f.land(f.options())
+			wantRefusal(t, err, "while the preflight ran")
+			if len(f.pushes()) != 0 {
+				t.Fatalf("pushed %v", f.pushes())
+			}
+			if _, err := os.Lstat(abcdhome.Path(f.home, reportsLeaf)); !os.IsNotExist(err) {
+				t.Errorf("a landing refused over origin's URLs made the report store: %v", err)
+			}
+		})
+	}
+}
