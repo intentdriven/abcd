@@ -944,7 +944,7 @@ With `--json` the result carries the usual fields plus `"dry_run": true`,
 `would_write` and `would_do`.
 
 **The roll cuts from the freeze.** When this copy noted a freeze for the
-payload's `next_tag` (`abcd reserve rel-<tag>`; *Before step 1* above), the
+release the cut derives (`abcd reserve rel-<tag>`; *Before step 1* above), the
 ingest and its practice run judge the cut's base on the default branch against
 it before anything else is read. A base that is any other commit is refused
 (exit 2, nothing written), naming the freeze, the branch's commit it was judged

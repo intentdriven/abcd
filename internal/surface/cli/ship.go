@@ -95,7 +95,8 @@ type shipResult struct {
 	RetrospectiveOwed string `json:"retrospective_owed,omitempty"`
 	// cutFreeze is the cut's base judged against the freeze `abcd reserve
 	// rel-<tag>` noted in this copy (iss-2612022218224985) for the release
-	// the payload names, or why there is none. The ingest refuses a base that
+	// the cut derives, or why there is none; a payload naming another tag is
+	// refused at the ingest. The ingest refuses a base that
 	// is not the freeze commit, and a freeze it cannot judge, unless
 	// --refreeze gave the reason it carries.
 	cutFreeze
