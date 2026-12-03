@@ -204,8 +204,9 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 
 It prints one line per step and logs them under `.abcd/.work.local/logs/`. It ends
 at its own cap, at the bound below, on a stop, on a refusal it cannot go past, on a
-check that no longer holds, or with only lanes it passed over left in progress (**A
-lane it may not save**, below); a drive with no bound also ends when nothing is
+check that no longer holds, or with only lanes it passed over left in progress, none
+of them one it set aside, which it waits on and tries again once an hour instead (**A
+lane it may not save** and **A lane it sets aside**, below); a drive with no bound also ends when nothing is
 eligible, and on the eight-hour endings and the drain's stops on an outage or on
 origin that the bound turns into waits (below).
 
@@ -421,8 +422,9 @@ the work costs if nothing fails, and retries and probes add to it. Under a bound
 none of what follows ends the run, and an empty ledger is waited on. The run ends at the
 bound, at the cap or on a stop, and otherwise only on a check that no longer holds, on a
 refusal it cannot go past (the refusal of a held value that changed, at a boundary or before
-it, among them), or with only lanes it passed over left in progress (**A lane it may not
-save**, above):
+it, among them), or with only lanes it passed over left in progress, none of them one it
+set aside, which it waits on and tries again once an hour until the bound (**A lane it may
+not save** and **A lane it sets aside**, above):
 
 - **A limit or an outage at the live check.** A limit met by the check before the
   first move is no failed check, nor is a launch that came to no verdict on any check.

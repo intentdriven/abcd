@@ -801,7 +801,7 @@ func TestDrainHelpNamesEveryWayADriveEnds(t *testing.T) {
 		loop.TerminalUntil:       "at its end time",
 		loop.TerminalRefused:     "on a move refused in a way it cannot go past",
 		loop.TerminalWall:        "when a check made before a stage does not hold",
-		loop.TerminalPassedLanes: "when the only lanes left in progress are ones it passed over",
+		loop.TerminalPassedLanes: "when the only lanes left in progress are ones it passed over, since it may not save them; where one of those is a lane it set aside, having waited on it as long as pace.stuck_minutes, it waits instead and tries that lane again once an hour",
 		loop.DrainStoppedEmpty:   "A drive with no end time, and a drain a session steps, still stop as empty",
 		loop.TerminalOutage:      pastEightHours,
 		loop.TerminalLimited:     pastEightHours,

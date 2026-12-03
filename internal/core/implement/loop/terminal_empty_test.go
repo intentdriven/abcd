@@ -290,9 +290,10 @@ func TestADriveThatEndsMidDrainLeavesTheListToThatDrain(t *testing.T) {
 		t.Fatalf("the drain is live %v with lanes %v (%v), want the drain begun after the look still in progress over %s\n%s",
 			live, drainLaneIssues(st), err, originIssue, w.said())
 	}
-	if !slices.Equal(skipTargets(st), skipped) {
+	// skipTargets sorts what it reads, so it is held against the list in that order.
+	if want := slices.Sorted(slices.Values(skipped)); !slices.Equal(skipTargets(st), want) {
 		t.Fatalf("the drive ended leaving skips %v on the drain in progress, want the list it carried, %v, left to clear as that drain ends",
-			skipTargets(st), skipped)
+			skipTargets(st), want)
 	}
 }
 

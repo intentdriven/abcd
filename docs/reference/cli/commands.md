@@ -1874,7 +1874,9 @@ only until the end time, where the drive ends. A drive with no end time, and a
 drain a session steps, still stop as empty. It ends at its own cap, on a stop, at its
 end time, on a move refused in a way it cannot go past, when a check made before a
 stage does not hold, or when the only lanes left in progress are ones it passed over,
-since it may not save them. One with no end time also ends on a wait that runs, or
+since it may not save them; where one of those is a lane it set aside, having waited
+on it as long as pace.stuck_minutes, it waits instead and tries that lane again once
+an hour. One with no end time also ends on a wait that runs, or
 would run, past eight hours, and when a run gives up on a lost connection or the
 drain gives up waiting on origin. With no --until the end time is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
