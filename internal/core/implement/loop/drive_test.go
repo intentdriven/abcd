@@ -97,6 +97,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	cleanup()
 	removeFixtureWorlds()
+	removeBuiltAbcd()
 	_ = os.RemoveAll(checkoutHome)
 	os.Exit(code)
 }
