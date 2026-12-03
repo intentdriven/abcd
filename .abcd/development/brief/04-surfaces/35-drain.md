@@ -645,7 +645,19 @@ merge would not), any value of the default branch's `mergeOptions` in any of the
 drive cannot read one as git does; `merge.verifySignatures` stays git's to apply), and a lane in progress in any run of the checkout (one parked on its pull
 request, handed back, held or discarded aside) each decline it with nothing run, and a
 refusal git makes in the gap is declined the same way; a declined fast-forward is one
-line, said once while its reason stands, and never ends the start. A fast-forward that
+line, said once while its reason stands, and never ends the start. A run's lane in
+progress declines it only while the run is held (`ffabandoned.go`, iss-2612022203551074):
+its control record names a driver or an agent's launch the process table reads as alive
+(a table that cannot be read counts as alive), or the run last moved (its state's date,
+its driver's claim, a launch, its stop) within `lease.Max`, a day, the longest lease a
+run's reservation takes, since the state does not record the term its own took. Where
+the checkout is behind the tip, a run held by none of those is let go for the
+fast-forward on one line naming it and why, once in a drive; any reservation it still records is released as the drive's end releases
+one, written to the run's record as a plain release and with its date left alone, so no
+later start takes the run up and the run still reads as idle, and its worktree, branch
+and lane are left for the sweep. Each run that holds it is named on a line of its own with
+the act that frees it, and the hooks' refusal names the same in its remedy in place of a
+bare "settle that". A fast-forward that
 moved says so on one line, and the drive reads its hold again and proves the checkout's
 in-tree hooks against the same answer, so a pull request merged between two asks cannot
 refuse a start that has just caught up. Where the fast-forward was declined and the

@@ -1064,11 +1064,26 @@ func ffWords(root, s string) string {
 // issue followed (superseded), nor a lane handed back, held or discarded,
 // which runs nothing until a person acts.
 func ffLanesInProgress(repoRoot string) ([]string, error) {
+	runs, err := ffRunsInProgress(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(runs))
+	for _, run := range runs {
+		out = append(out, run.RunID)
+	}
+	return out, nil
+}
+
+// ffRunsInProgress is the run of each lane in progress ffLanesInProgress
+// names, read whole, for the start's judgement of which of them hold its
+// fast-forward back (judgeFFRuns).
+func ffRunsInProgress(repoRoot string) ([]State, error) {
 	runs, err := Runs(repoRoot)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []State
 	for i, run := range runs {
 		if superseded(runs, i) || parkedAtLand(run) >= 0 {
 			continue
@@ -1080,7 +1095,7 @@ func ffLanesInProgress(repoRoot string) ([]string, error) {
 			}
 			return false
 		}) {
-			out = append(out, run.RunID)
+			out = append(out, run)
 		}
 	}
 	return out, nil

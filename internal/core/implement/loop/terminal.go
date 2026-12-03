@@ -375,6 +375,9 @@ type terminal struct {
 	// said once while its reason stands; a fast-forward that moved, or a
 	// checkout found level, clears it.
 	ffNoted string
+	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
+	// is said once.
+	ffLetGo []string
 	// laneInHand is the run the lane counts below are of.
 	laneInHand string
 	// startedAgent says this step started an agent, which is movement of a kind.
@@ -1464,7 +1467,8 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	st, err := askStartTip(t.repoRoot, id, g)
-	blocked, moved := "", ""
+	var blocked ffHold
+	moved := ""
 	if err == nil {
 		var ok bool
 		id, blocked, ok, err = t.startFastForward(id, st)
@@ -1507,8 +1511,10 @@ func movedRefusal(repoRoot, moved string, err error) error {
 // startFastForward is the start's fast-forward of the checkout to the tip
 // origin answered its one ask with (st; checkoutff.go). Where st holds no
 // tip, nothing is run, and why one was not taken is said. A lane in progress
-// in any run of the checkout (ffLanesInProgress) declines it, and so does
-// runs' state that cannot be read. The start has registered no check with
+// in any run of the checkout (ffRunsInProgress) declines it while its run is
+// held (judgeFFRuns), each such run said on a line of its own with the act
+// that frees it; a run nothing holds is let go for it (letGoForFF). Runs'
+// state that cannot be read declines it too. The start has registered no check with
 // gitutil yet, so the comparison of what the drive holds with the reading
 // the start has just made (heldBeforeGit) is asked immediately before the
 // merge, and a difference refuses the start with nothing run. A merge that
@@ -1520,24 +1526,36 @@ func movedRefusal(repoRoot, moved string, err error) error {
 // stands (sayFF), and its clause is returned for the hooks' refusal to name.
 // moved is whether the checkout moved, so a refusal after the move, the hold
 // read again included, says so (movedRefusal).
-func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, bool, error) {
+func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, ffHold, bool, error) {
 	if st.tip == "" {
 		if st.why != "" {
 			t.sayFF(st.why, "this checkout was not fast-forwarded: "+st.why)
 		}
-		return id, "", false, nil
+		return id, ffHold{}, false, nil
 	}
-	lanes, err := ffLanesInProgress(t.repoRoot)
+	runs, err := ffRunsInProgress(t.repoRoot)
 	if err != nil {
 		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, false, nil
+		return id, ffHold{clause: why}, false, nil
+	}
+	var lanes, frees []string
+	if !ffMayBeBehind(t.repoRoot, st.tip) {
+		runs = nil
+	}
+	for _, r := range judgeFFRuns(t.repoRoot, runs, t.now()) {
+		if r.gone {
+			t.letGoForFF(r, id)
+			continue
+		}
+		lanes = append(lanes, r.run.RunID)
+		frees = append(frees, r.why)
 	}
 	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, false, nil
+		return id, ffHold{clause: why}, false, nil
 	}
 	var held error
 	res, err := actCheckoutFF(j, func() error {
@@ -1548,9 +1566,9 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
-			return nil, "", false, &named
+			return nil, ffHold{}, false, &named
 		}
-		return nil, "", false, held
+		return nil, ffHold{}, false, held
 	}
 	if err != nil {
 		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
@@ -1558,7 +1576,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, "", false, refuse(StageDrain, "", "",
+		return nil, ffHold{}, false, refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
@@ -1568,24 +1586,61 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		t.say("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
-			return nil, "", true, err
+			return nil, ffHold{}, true, err
 		}
-		return now, "", true, nil
+		return now, ffHold{}, true, nil
 	case ffDeclined:
-		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
-		return id, ffBlocked(t.repoRoot, res), false, nil
+		hold := ffHold{clause: ffBlocked(t.repoRoot, res)}
+		lines := []string{ffDeclinedLine(t.repoRoot, st.branch, res)}
+		if res.Kind == ffLaneInProgress {
+			hold.frees = frees
+			lines = append(lines, frees...)
+		}
+		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00")+"\x00"+strings.Join(hold.frees, "\x00"), lines...)
+		return id, hold, false, nil
 	}
 	t.ffNoted = ""
-	return id, "", false, nil
+	return id, ffHold{}, false, nil
 }
 
-// sayFF says line, why the checkout was not fast-forwarded, unless the
-// reason key is the one last said.
-func (t *terminal) sayFF(key, line string) {
+// sayFF says lines, why the checkout was not fast-forwarded, each on its own,
+// unless the reason key is the one last said.
+func (t *terminal) sayFF(key string, lines ...string) {
 	if key == t.ffNoted {
 		return
 	}
 	t.ffNoted = key
+	for _, line := range lines {
+		t.say("%s", line)
+	}
+}
+
+// letGoForFF says, once in a drive, that its fast-forward lets go r, a run no
+// live driver holds that has not moved within a run's lease (judgeFFRun), and
+// releases each reservation the run still records, as the drive's end releases
+// a run's (releaseHolds), each clause on the same line. The release is written
+// to the run's record as a plain release and leaves the run's date alone: the
+// drive's own let-go mark would have a later start take the run up and step
+// it (letGoUnlisted), and a new date would read as movement within its lease.
+// A release is a push, so it waits on the comparison of what the drive holds
+// (heldBeforeGit), and one that differs releases nothing; the fast-forward
+// then refuses on the same comparison. Nothing of the run's worktree, branch
+// or lane is touched: the sweep owns those.
+func (t *terminal) letGoForFF(r ffRun, id *remoteIdentity) {
+	if slices.Contains(t.ffLetGo, r.run.RunID) {
+		return
+	}
+	t.ffLetGo = append(t.ffLetGo, r.run.RunID)
+	line := r.why
+	if run := r.run; run.holdsAny() && !letItsReservationGo(run) && !letGoByDrive(run) {
+		if err := heldBeforeGit(t.repoRoot, id); err != nil {
+			line += "; its reservation is not released, since releasing is a push and the drive runs none while what it holds differs, so it lapses with its lease"
+		} else {
+			for _, g := range t.releaseHolds(run, t.now(), false) {
+				line += "; " + g.id + ": " + g.clause
+			}
+		}
+	}
 	t.say("%s", line)
 }
 
@@ -4129,24 +4184,48 @@ func (t *terminal) letGo() {
 // records the let-go on the run, so a later start takes it up (letGoUnlisted). Lines go in
 // the run's record alone: its file keeps the version it states.
 func (t *terminal) releaseRun(run State, now time.Time) {
-	type letGone struct {
-		id, clause string
-		failed     bool
+	for _, g := range t.releaseHolds(run, now, true) {
+		t.say("%s: %s", g.id, g.clause)
 	}
+}
+
+// letGone is what releasing one issue a run holds came to.
+type letGone struct {
+	id, clause string
+	failed     bool
+}
+
+// releaseHolds releases every issue run holds, the lead's and each member's,
+// each plainly, and records each release in the run's record alone, its file
+// keeping the version it states. A drive's let-go (drive) writes the drive's
+// mark, which a later start takes the run up from, beside the note of the
+// record it released over, and dates the save; any other writes a plain
+// release line, failed or not, and leaves the run's date as it was.
+func (t *terminal) releaseHolds(run State, now time.Time, drive bool) []letGone {
 	var gone []letGone
 	for _, id := range run.reservedIssues() {
 		clause, failed := releaseReservation(t.repoRoot, id, "", now)
-		t.say("%s: %s", id, clause)
 		gone = append(gone, letGone{id: id, clause: clause, failed: failed})
 	}
 	_ = mutateReservation(t.repoRoot, run.RunID, func(st *State) (bool, error) {
 		for _, g := range gone {
+			if !drive {
+				stage := StageReservationReleased
+				if g.failed {
+					stage = StageReservationReleaseFailed
+				}
+				st.Record = append(st.Record, Entry{At: now, Stage: stage, Note: g.clause, Issue: st.issueOn(g.id)})
+				continue
+			}
 			noteRecordReleasedFor(t.repoRoot, st, g.id, g.failed, now)
 			st.Record = append(st.Record, Entry{At: now, Stage: StageDriveReleased, Note: g.clause, Issue: st.issueOn(g.id)})
 		}
-		st.UpdatedAt = now
-		return true, nil
+		if drive {
+			st.UpdatedAt = now
+		}
+		return len(gone) > 0 || drive, nil
 	})
+	return gone
 }
 
 // letGoTakenUp lets go a run no drain lists that the start took up (takeEarlier) and that

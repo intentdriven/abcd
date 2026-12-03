@@ -122,10 +122,21 @@ of this checkout (one parked on its pull request, handed back, held or
 discarded aside) each decline it, with
 nothing in the checkout changed and one line, said once while the reason
 stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
-fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
+fast-forwarded: `<why>`". A run whose lane is in progress holds the
+fast-forward back only while something holds the run: a live driver, an
+agent of it still in its call, or a movement of its state within a day, the
+longest lease a run's reservation takes. In a checkout behind the tip, a
+run with none of those, a drive killed weeks ago among them, is let go for the fast-forward, on one line
+naming the run and why ("`<issue>`, run `<run>`, has no live driver and has
+not moved since `<when>`, ... so the fast-forward lets it go"); any
+reservation it still records is released, and its worktree, branch and lane
+stay as they are for `abcd sweep`. A run that does hold it is named on a
+line of its own with the act that frees it: the driver ending, the agent
+ending, or the time after which a start lets it go. A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
-before `git pull --ff-only`. The fast-forward reads and runs with your own
+before `git pull --ff-only`, and, for each run that holds it, that run and
+the act that frees it. The fast-forward reads and runs with your own
 git configuration, as your own pull does: your home, your global and system
 files and the repository's, not the narrowed set the drive gives its lanes.
 The merge runs with the repository's hooks off, so no `post-merge` hook runs,
