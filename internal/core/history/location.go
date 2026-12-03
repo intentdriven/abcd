@@ -169,7 +169,11 @@ func Resolve(repoRoot, rootSHA string) (Resolution, error) {
 	// The chain is created and checked top-down, so a level that is a symlink is
 	// refused BEFORE anything is created beneath it.
 	var chain []string
+	// boundary and storeRel are where the chain is proved from and the store's
+	// path below it, from which the records leaf is opened.
+	boundary, storeRel := home, userStoreRelPath
 	if local {
+		boundary, storeRel = repoRoot, LocalStoreRelPath
 		res.Local = true
 		res.Base = filepath.Join(repoRoot, filepath.FromSlash(LocalStoreRelPath))
 		chain = []string{
@@ -195,7 +199,7 @@ func Resolve(repoRoot, rootSHA string) (Resolution, error) {
 			return Resolution{}, storeDirFault(d, err)
 		}
 	}
-	leafNote, err := narrowRecordsLeaf(res.Records)
+	leafNote, err := narrowRecordsLeaf(boundary, storeRel+"/"+rootSHA+"/"+recordsDirName)
 	if err != nil {
 		return Resolution{}, err
 	}
@@ -229,17 +233,20 @@ const storeDirPerm = abcdhome.DirMode
 // directory other accounts cannot search.
 //
 // The change is made on a descriptor, the shape of fsutil's tightenLock: the
-// directory is opened through fsutil.OpenRealDir, which refuses a symlink or a
-// non-directory, and the open descriptor is checked against a fresh Lstat of the
-// path, so a leaf swapped for a link between the proof and the open is refused
-// rather than followed. The owner comes from fstat on that descriptor. A leaf
+// directory, rel below base (the store's trust boundary, the checkout's root or
+// the caller's home), is opened through fsutil.OpenRealDirIn, a walk down from
+// base that refuses a symlink or a non-directory at any level and follows none,
+// and the open descriptor is checked against a fresh Lstat of the path, so the
+// leaf or a level above it swapped for a link after the proof is refused rather
+// than followed. The owner comes from fstat on that descriptor. A leaf
 // another account owns, or whose owner cannot be read, is refused and never
 // changed: its owner can read it whatever its mode, so the store's privacy
 // cannot hold there. A failed fchmod on a leaf this account owns is reported as
 // a note rather than refused, the way tightenLock is best-effort, because
 // refusing would stop capture on a filesystem that has no modes to narrow.
-func narrowRecordsLeaf(dir string) (string, error) {
-	root, err := fsutil.OpenRealDir(dir)
+func narrowRecordsLeaf(base, rel string) (string, error) {
+	dir := filepath.Join(base, filepath.FromSlash(rel))
+	root, err := fsutil.OpenRealDirIn(base, rel)
 	if err != nil {
 		return "", storeDirFault(dir, err)
 	}
