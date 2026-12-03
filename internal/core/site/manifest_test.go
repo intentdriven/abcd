@@ -1,6 +1,7 @@
 package site
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -202,6 +203,59 @@ func TestManifestRefusesQuoteSourcesOutsideTheirRoots(t *testing.T) {
 				t.Fatalf("the manifest refused %s: %v", c.name, err)
 			}
 		})
+	}
+}
+
+// TestTheManifestRefusesContentAfterTheDocument: the composition manifest
+// followed by a stray '}' is refused as ErrManifestInvalid, naming the file and
+// the content after the document; followed by whitespace it loads.
+func TestTheManifestRefusesContentAfterTheDocument(t *testing.T) {
+	f := newFixture(t)
+	manifest := filepath.Join(f.Root(), filepath.FromSlash(ManifestRelPath))
+	original, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, append(append([]byte(nil), original...), "\n\t "...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadManifest(f.Root()); err != nil {
+		t.Fatalf("the manifest followed by whitespace was refused: %v", err)
+	}
+	if err := os.WriteFile(manifest, append(append([]byte(nil), original...), '}'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = LoadManifest(f.Root())
+	if !errors.Is(err, ErrManifestInvalid) || !strings.Contains(err.Error(), ManifestRelPath) ||
+		!strings.Contains(err.Error(), "content after the one JSON document") {
+		t.Fatalf("the manifest followed by a stray '}': err = %v, want ErrManifestInvalid naming the file and the content after the document", err)
+	}
+}
+
+// TestTheReferenceBaselineRefusesContentAfterTheDocument: the unresolved
+// reference baseline followed by a stray '}' is refused as ErrBaselineInvalid,
+// naming the file and the content after the document; followed by whitespace
+// it loads.
+func TestTheReferenceBaselineRefusesContentAfterTheDocument(t *testing.T) {
+	const doc = `{"schema_version": 1, "unresolved_references": [{"from":"adr-1","to":"adr-2"}]}`
+	root := t.TempDir()
+	path := filepath.Join(root, filepath.FromSlash(BaselineRelPath))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(doc+"\n\t "), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok, err := LoadBaseline(root, ""); err != nil || !ok || len(b.UnresolvedReferences) != 1 {
+		t.Fatalf("the baseline followed by whitespace: %+v, %v, %v; want it loaded", b, ok, err)
+	}
+	if err := os.WriteFile(path, []byte(doc+"}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := LoadBaseline(root, "")
+	if !errors.Is(err, ErrBaselineInvalid) || ok || !strings.Contains(err.Error(), BaselineRelPath) ||
+		!strings.Contains(err.Error(), "content after the one JSON document") {
+		t.Fatalf("the baseline followed by a stray '}': ok=%v err=%v, want ErrBaselineInvalid naming the file and the content after the document", ok, err)
 	}
 }
 

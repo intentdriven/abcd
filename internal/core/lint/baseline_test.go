@@ -101,6 +101,29 @@ func TestBaselineRejectsUnknownTopLevelField(t *testing.T) {
 	}
 }
 
+// TestBaselineRefusesContentAfterTheDocument: a baseline followed by a stray
+// '}' is refused as not valid, a *BaselineError naming the content after the
+// document; the same baseline followed by whitespace, as SaveBaseline writes
+// it, loads.
+func TestBaselineRefusesContentAfterTheDocument(t *testing.T) {
+	saved := filepath.Join(t.TempDir(), "citations-baseline.json")
+	if err := SaveBaseline(saved, Baseline{SchemaVersion: BaselineSchemaVersion, Entries: map[string]BaselineEntry{}}); err != nil {
+		t.Fatalf("SaveBaseline: %v", err)
+	}
+	data, err := os.ReadFile(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadBaseline(writeBaselineFile(t, string(data)+"\n\t ")); err != nil {
+		t.Fatalf("the saved baseline followed by whitespace was refused: %v", err)
+	}
+	_, err = LoadBaseline(writeBaselineFile(t, string(data)+"}"))
+	var be *BaselineError
+	if !errors.As(err, &be) || !strings.Contains(err.Error(), "citation baseline is not valid") || !strings.Contains(err.Error(), "content after the one JSON document") {
+		t.Fatalf("the saved baseline followed by a stray '}': err = %v, want a *BaselineError naming the content after the document", err)
+	}
+}
+
 // TestBaselineDeclaredKeyTolerance pins the guard-reviewer lesson: an entry MAY
 // restate its own map key in a url field (a human-readable, diffable record),
 // and that is accepted; a MISMATCH between the declared url and the map key is
