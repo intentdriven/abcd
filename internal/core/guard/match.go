@@ -3291,8 +3291,6 @@ func acceptsValue(values []string, got string, glob bool) bool {
 	return false
 }
 
-// isShortFlag reports whether an alternative is a single-letter short flag
-// (`-X`), the only shape that can carry an attached value.
 // flagWritten reports whether tok, as text the line fixes, is one of the
 // alternatives: the flag alone (`-X`), with its value attached (`-XGET`,
 // `--method=PUT`). A word a substitution helps to write is never one, so it
@@ -3313,6 +3311,8 @@ func flagWritten(alts []string, tok string) bool {
 	return false
 }
 
+// isShortFlag reports whether an alternative is a single-letter short flag
+// (`-X`), the only shape that can carry an attached value.
 func isShortFlag(alt string) bool {
 	return len(alt) == 2 && alt[0] == '-' && alt[1] != '-'
 }
