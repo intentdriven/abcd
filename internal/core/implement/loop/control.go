@@ -274,12 +274,12 @@ func safeCause(said string) string {
 }
 
 // openRunRoot opens a checkout's root for a read of a run's control record made without
-// the run's lock (runControl, controlRead); a test stands one in.
+// the run's lock (controlRead, and runControl through it); a test stands one in.
 var openRunRoot = os.OpenRoot
 
-// controlRead is the run's control record as a read made now finds it, for a caller that
-// must not take a record it could not read for one that names nothing: an id that names
-// no run, a root that cannot be opened and a record that cannot be read are each an
+// controlRead is the run's control record as a read made now, without the run's lock,
+// finds it. A record that could not be read is never one that names nothing: an id that
+// names no run, a root that cannot be opened and a record that cannot be read are each an
 // error. A run with no record yet is read, and names nothing (readControl).
 func controlRead(repoRoot, runID string) (control, error) {
 	if !ValidRunID(runID) {
@@ -287,7 +287,7 @@ func controlRead(repoRoot, runID string) (control, error) {
 	}
 	root, err := openRunRoot(repoRoot)
 	if err != nil {
-		return control{}, err
+		return control{}, fmt.Errorf("the checkout could not be opened to read the control record of run %s: %w", runID, err)
 	}
 	defer root.Close()
 	return readControl(root, runID)

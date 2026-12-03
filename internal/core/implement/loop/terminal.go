@@ -2714,7 +2714,18 @@ func (t *terminal) takeUp(ctx context.Context, runID string) (bool, string) {
 	// a mark not yet settled takes the check first (settleMark), and the take-over
 	// reserves the run again and clears the mark in that order. A run the drive may not
 	// take is named and passed over, and the drain goes on to other work.
-	if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+	//
+	// A control record that cannot be read may carry a mark, so nothing is reserved on
+	// it either: the lane waits, and its next look reads the record again.
+	c, err := runControl(t.repoRoot, runID)
+	if err != nil {
+		t.waitFor(run.Key+"'s control record, which could not be read", time.Time{}, driveAct{})
+		if t.idle(ctx, TerminalWaitFloor, controlUnread(runID, err)) {
+			return true, TerminalWaited
+		}
+		return true, ""
+	}
+	if c.Stop != nil {
 		if t.stopHolds() {
 			_, checked := stopCheck(t.repoRoot, runID, t.o.Stages, t.o.Options)
 			if t.haltedBy(checked) {
@@ -3078,7 +3089,7 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 		}
 		c, err := runControl(t.repoRoot, run.RunID)
 		if err != nil {
-			t.notePassedOver(Excluded{ID: run.Key, Check: CheckNeedsPerson, Reason: waitsForItsTakeOver(t.repoRoot, run.RunID, true)})
+			t.notePassedOver(Excluded{ID: run.Key, Check: CheckNeedsPerson, Reason: controlUnread(run.RunID, err)})
 			continue
 		}
 		if c.Stop == nil {
@@ -3328,12 +3339,14 @@ func (t *terminal) lapsed(run State) bool {
 // the run whole, which a file stating another version allows its driver alone, so the
 // drive claims the run first, over the driver mayTake has judged it may replace. A mark
 // that stays unsettled is said as the check said it, with then, what takes it up after.
+// A control record that cannot be read is said as the read that failed said it, never
+// from a second read, which could find no mark and so pass for a mark that settled.
 func (t *terminal) settleMark(runID, then string) (why string, gone bool) {
 	id := termsafe.Sanitize(runID)
 	c, err := runControl(t.repoRoot, runID)
 	switch {
 	case err != nil:
-		return waitsForItsTakeOver(t.repoRoot, runID, true), false
+		return controlUnread(runID, err), false
 	case c.Stop == nil:
 		return "", true
 	case c.Stop.HaltedAt != nil:
@@ -3346,7 +3359,7 @@ func (t *terminal) settleMark(runID, then string) (why string, gone bool) {
 	c, err = runControl(t.repoRoot, runID)
 	switch {
 	case err != nil:
-		return waitsForItsTakeOver(t.repoRoot, runID, true), false
+		return controlUnread(runID, err), false
 	case c.Stop == nil:
 		return "", true
 	case c.Stop.HaltedAt != nil:

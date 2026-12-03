@@ -786,7 +786,8 @@ func noRootOpens(t *testing.T, failing func() bool) *int {
 // record that was read and names no driver says the run has none. Where the checkout's
 // root cannot be opened to read it, or the record does not read, the run may name a driver
 // nothing judged: the claim a take-over makes says so, naming both reads, and records
-// nothing, and a step goes on past it.
+// nothing. A step whose own read of the record was made goes on past such a claim; one
+// whose own read failed is refused before it claims (control_unread_test.go).
 func TestAClaimWithNoTableSaysWhenTheControlWasNotRead(t *testing.T) {
 	repo, runID, _, _ := awaitingLane(t)
 	home, _ := stopWorld(t, false)
@@ -816,8 +817,17 @@ func TestAClaimWithNoTableSaysWhenTheControlWasNotRead(t *testing.T) {
 		if *failed == 0 {
 			t.Fatal("the claim opened no root to read the control record")
 		}
+	})
+	t.Run("a step goes on past a claim that judged nothing", func(t *testing.T) {
+		// The step's own read of the record is made; the claim's, under the run's
+		// lock, is the one that fails.
+		opens := 0
+		failed := noRootOpens(t, func() bool { opens++; return opens > 1 })
 		if err := ClaimDriver(repo.Root(), runID, o); err != nil {
 			t.Fatalf("the step's claim: %v", err)
+		}
+		if *failed == 0 {
+			t.Fatal("the step's claim opened no root to read the control record")
 		}
 	})
 	if c := controlOf(t, repo.Root(), runID); c.Driver == nil || c.Driver.PID != hostOne || c.Driver.Session != "session-one" {

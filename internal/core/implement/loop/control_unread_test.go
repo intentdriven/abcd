@@ -1,0 +1,452 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/core/runstop"
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// A run's control record names the folder the run reads a stop from, the stop that marks
+// it and the driver that holds it. Each test here has the read of it fail, at the open of
+// the checkout's root unless the test says otherwise, and holds one reader of the record
+// to what it does with a record it did not read: it refuses, waits or keeps what the run
+// holds, and never goes on as it would for a run that names nothing.
+
+// noControlRead has every read of a control record made without the run's lock fail at
+// the open of its checkout's root; it returns the count of the opens it failed.
+func noControlRead(t *testing.T) *int {
+	t.Helper()
+	return noRootOpens(t, func() bool { return true })
+}
+
+// wantUnopened fails the test unless err is the failed open of the checkout's root, as
+// the read of a control record reports it.
+func wantUnopened(t *testing.T, err error, what string) {
+	t.Helper()
+	if err == nil || !errors.Is(err, syscall.EMFILE) || !strings.Contains(err.Error(), "the checkout could not be opened to read the control record of run") {
+		t.Fatalf("%s: %v", what, err)
+	}
+}
+
+// wantUnreadNote fails the test unless note says the run's control record could not be
+// read, with what the failed open said.
+func wantUnreadNote(t *testing.T, note, runID, what string) {
+	t.Helper()
+	for _, want := range []string{"the control record of run " + runID + " cannot be read, so nothing is done for it", "too many open files"} {
+		if !strings.Contains(note, want) {
+			t.Fatalf("%s: %q lacks %q", what, note, want)
+		}
+	}
+}
+
+// pinnedStop is a run that pinned the folder it started under, where the person's stop
+// now stands, the account's setting gone since: only the run's control record says where
+// its stop is read from.
+func pinnedStop(t *testing.T) (*gittest.Repo, string, Options) {
+	t.Helper()
+	repo, runID, _, _, _ := deadLane(t)
+	home, _ := stopWorld(t, true)
+	o := Options{stopHome: home}
+	if err := checkOnce(repo.Root(), runID, o); err != nil {
+		t.Fatal(err)
+	}
+	if c := controlOf(t, repo.Root(), runID); c.Shared == nil || c.Shared.Folder == "" {
+		t.Fatalf("premise: the run pinned its folder: %+v", c)
+	}
+	if _, err := runstop.Set(home, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(settingOf(home)); err != nil {
+		t.Fatal(err)
+	}
+	return repo, runID, o
+}
+
+// haltedRun is a run a person's stop halted, the stop lifted since: it waits for a
+// take-over, which only the mark in its control record says.
+func haltedRun(t *testing.T) (*gittest.Repo, string, Options) {
+	t.Helper()
+	repo, runID, _, _, _ := deadLane(t)
+	home, _ := stopWorld(t, false)
+	markHalted(t, repo.Root(), runID, true)
+	return repo, runID, Options{stopHome: home}
+}
+
+// markRun writes mark as the stop's mark of runID, leaving the run's state as it is.
+func markRun(t *testing.T, repoRoot, runID string, mark RunStop) {
+	t.Helper()
+	if err := mutate(repoRoot, runID, func(root *os.Root, _ *State) (bool, error) {
+		c, err := readControl(root, runID)
+		if err != nil {
+			return false, err
+		}
+		c.Stop = &mark
+		return false, writeControl(root, runID, c)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAnUnopenedCheckoutIsNoEmptyControlRecord: the read every caller below makes. A run
+// with no record yet reads as one that names nothing, and so does an id that names no
+// run; a checkout whose root cannot be opened is an error that names the run and carries
+// what the open said.
+func TestAnUnopenedCheckoutIsNoEmptyControlRecord(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	if err := os.Remove(filepath.Join(repo.Root(), filepath.FromSlash(controlRel(runID)))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if c, err := runControl(repo.Root(), runID); err != nil || c.Driver != nil || c.Stop != nil || c.Shared != nil {
+		t.Fatalf("a run with no record: %+v, %v", c, err)
+	}
+	failed := noControlRead(t)
+	c, err := runControl(repo.Root(), runID)
+	wantUnopened(t, err, "the read of a record whose checkout cannot be opened")
+	if !strings.Contains(err.Error(), runID) || *failed != 1 {
+		t.Fatalf("the error names the run and one open failed: %v, %d", err, *failed)
+	}
+	if c.Driver != nil || c.Stop != nil || c.Shared != nil {
+		t.Fatalf("a failed read returned a record: %+v", c)
+	}
+	if c, err := runControl(repo.Root(), "../"+runID); err != nil || c.Stop != nil {
+		t.Fatalf("an id that names no run: %+v, %v", c, err)
+	}
+}
+
+// TestAMoveIsRefusedWhenItsControlRecordWasNotRead: the check every move makes reads the
+// run's stop from the folder its record pins and the mark its record carries. With the
+// record not read, a stop standing in the pinned folder and a halt that waits for a
+// take-over are each unseen, so the move is refused and nothing is written.
+func TestAMoveIsRefusedWhenItsControlRecordWasNotRead(t *testing.T) {
+	t.Run("a stop stands in the folder the run pinned", func(t *testing.T) {
+		repo, runID, o := pinnedStop(t)
+		noControlRead(t)
+		wantUnopened(t, checkOnce(repo.Root(), runID, o), "a move under a stop its run's record places")
+		if c := controlOf(t, repo.Root(), runID); c.Stop != nil {
+			t.Fatalf("the refused move wrote a mark: %+v", c.Stop)
+		}
+	})
+	t.Run("the run waits for a take-over", func(t *testing.T) {
+		repo, runID, o := haltedRun(t)
+		wantStopRefusal(t, checkOnce(repo.Root(), runID, o))
+		noControlRead(t)
+		wantUnopened(t, checkOnce(repo.Root(), runID, o), "a move of a run a stop halted")
+	})
+}
+
+// TestAStepClaimsNothingWhenItsControlRecordWasNotRead: a step claims nothing under a
+// stop, nor a run a stop halted. With the record that places the stop not read, the claim
+// is refused and records no driver.
+func TestAStepClaimsNothingWhenItsControlRecordWasNotRead(t *testing.T) {
+	repo, runID, o := pinnedStop(t)
+	o.Session = "session-one"
+	procsOf(t, hostOne, hostOne)
+	if c := controlOf(t, repo.Root(), runID); c.Driver != nil {
+		t.Fatalf("premise: the run names no driver: %+v", c.Driver)
+	}
+	noControlRead(t)
+	wantUnopened(t, ClaimDriver(repo.Root(), runID, o), "a step's claim under a stop its run's record places")
+	if c := controlOf(t, repo.Root(), runID); c.Driver != nil {
+		t.Fatalf("the refused claim recorded a driver: %+v", c.Driver)
+	}
+}
+
+// TestATakeOverIsRefusedWhenItsControlRecordWasNotRead: nothing is taken over while a stop
+// holds, which a run reads from the folder its record pins. With that record not read the
+// take-over is refused before it changes anything.
+func TestATakeOverIsRefusedWhenItsControlRecordWasNotRead(t *testing.T) {
+	repo, runID, o := pinnedStop(t)
+	procsOf(t, hostOne, hostOne)
+	entries := len(entriesOf(t, repo.Root(), runID))
+	noControlRead(t)
+	_, err := TakeRun(repo.Root(), runID, o)
+	wantUnopened(t, err, "a take-over under a stop the run's record places")
+	if c := controlOf(t, repo.Root(), runID); c.Driver != nil || c.Stop != nil {
+		t.Fatalf("the refused take-over changed the control record: %+v %+v", c.Driver, c.Stop)
+	}
+	if got := len(entriesOf(t, repo.Root(), runID)); got != entries {
+		t.Fatalf("the refused take-over added %d entries to the run's record", got-entries)
+	}
+}
+
+// TestADrainIsRefusedWhenARunsControlRecordWasNotRead: a drain reads each run's stop from
+// the folder that run pinned. With one run's record not read, the drain's own check is
+// refused, and it opens nothing on the chance that no stop stands there.
+func TestADrainIsRefusedWhenARunsControlRecordWasNotRead(t *testing.T) {
+	repo, _, o := pinnedStop(t)
+	noControlRead(t)
+	_, err := drainStop(repo.Root(), &DrainState{}, o, nil)
+	wantUnopened(t, err, "a drain's check under a stop a run's record places")
+}
+
+// TestAStopMarkNoteSaysWhenTheControlRecordWasNotRead: what a run waits for is read from
+// its mark, and a drain finishes a parked run only where that note is empty. A record
+// that was not read is said, in each note, and is never the empty note of a run no stop
+// marks; the second read a note makes says so as the first does.
+func TestAStopMarkNoteSaysWhenTheControlRecordWasNotRead(t *testing.T) {
+	repo, runID, o := haltedRun(t)
+	if note := waitsForItsTakeOver(repo.Root(), runID, false); !strings.Contains(note, "implement resume --take "+runID) {
+		t.Fatalf("premise: the run waits for its take-over: %q", note)
+	}
+	t.Run("what the run waits for", func(t *testing.T) {
+		noControlRead(t)
+		wantUnreadNote(t, waitsForItsTakeOver(repo.Root(), runID, false), runID, "what a halted run waits for")
+	})
+	t.Run("why nothing is done for it", func(t *testing.T) {
+		noControlRead(t)
+		wantUnreadNote(t, stopMarkNoteTo(repo.Root(), runID, false), runID, "the note of a marked run")
+	})
+	t.Run("a parked run", func(t *testing.T) {
+		noControlRead(t)
+		note, err := parkedStopNote(repo.Root(), runID, false, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantUnreadNote(t, note, runID, "the note of a parked run")
+	})
+	t.Run("the second read of a mark that has not settled", func(t *testing.T) {
+		now := time.Now().UTC()
+		markRun(t, repo.Root(), runID, RunStop{SetBy: "someone", SetAt: now, NotedAt: now, FromFile: true})
+		if note := stopMarkNoteTo(repo.Root(), runID, false); !strings.Contains(note, "has not settled") {
+			t.Fatalf("premise: the mark has not settled: %q", note)
+		}
+		opens := 0
+		noRootOpens(t, func() bool { opens++; return opens > 1 })
+		wantUnreadNote(t, stopMarkNoteTo(repo.Root(), runID, false), runID, "the note of a run whose mark the second read did not reach")
+	})
+}
+
+// TestALaneAtLandIsNotDiscardableWhenItsControlRecordWasNotRead: a lane waiting at land on
+// a reservation its run let go may be discarded only with no stop's mark standing, since a
+// halted run's answer is its take-over. A record that was not read does not say no mark
+// stands.
+func TestALaneAtLandIsNotDiscardableWhenItsControlRecordWasNotRead(t *testing.T) {
+	repo, runID, _ := haltedRun(t)
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Lanes[0].Stage = StageLand
+	if letGoAtLand(repo.Root(), st, st.Lanes[0]) {
+		t.Fatal("premise: a halted run's lane at land waits for the take-over")
+	}
+	// With no mark the same lane is one its run let go at land, so the mark alone
+	// is what the answer above read.
+	halted := *controlOf(t, repo.Root(), runID).Stop
+	if err := mutate(repo.Root(), runID, func(root *os.Root, _ *State) (bool, error) {
+		c, err := readControl(root, runID)
+		if err != nil {
+			return false, err
+		}
+		c.Stop = nil
+		return false, writeControl(root, runID, c)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !letGoAtLand(repo.Root(), st, st.Lanes[0]) {
+		t.Fatal("premise: with no mark standing the lane is one its run let go at land")
+	}
+	markRun(t, repo.Root(), runID, halted)
+	noControlRead(t)
+	if letGoAtLand(repo.Root(), st, st.Lanes[0]) {
+		t.Fatal("a lane of a halted run reads as let go at land on a control record that was not read")
+	}
+}
+
+// TestTheFenceRefusesWhenTheControlRecordWasNotRead: a run that holds no reservation is
+// judged at the land fence by its stop's mark first. With the record not read, a run a
+// stop halted that never reserved does not arm on the chance that no mark stands.
+func TestTheFenceRefusesWhenTheControlRecordWasNotRead(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	f.toArmOnce(t)
+	now := time.Now().UTC()
+	markRun(t, f.repo.Root(), f.runID, RunStop{SetBy: "someone", SetAt: now, NotedAt: now, HaltedAt: &now, FromFile: true, Released: noReservationHeld})
+	st, err := ReadState(f.repo.Root(), f.runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Context{RepoRoot: f.repo.Root(), State: st, Now: now}
+	if _, _, err := fence(c, st.Lanes[0], fenceLease, fenceQueue); err == nil || !strings.Contains(refusalReason(err), "let its reservation") {
+		t.Fatalf("premise: the fence refuses a run a stop halted: %v", err)
+	}
+	noControlRead(t)
+	_, _, err = fence(c, st.Lanes[0], fenceLease, fenceQueue)
+	if r, ok := AsRefusal(err); !ok || !r.Contention || !strings.Contains(r.Reason, "cannot be read") {
+		t.Fatalf("the fence does not say the control record was not read: %v", err)
+	}
+}
+
+// TestAStopEndsNoRenewalWhenTheControlRecordWasNotRead: under a stop a run keeps its
+// reservation renewed while a lane holds work a save could not take, which the stop's
+// mark says. With the record not read the renewal is not ended, so the claim over that
+// work does not lapse on a failed read.
+func TestAStopEndsNoRenewalWhenTheControlRecordWasNotRead(t *testing.T) {
+	repo, runID, l, _, _ := deadLane(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	gonePastItsLease(t, repo, runID, now)
+	home, _ := stopWorld(t, true)
+	if _, err := runstop.Set(home, now); err != nil {
+		t.Fatal(err)
+	}
+	stopHomeIs(t, home)
+	markRun(t, repo.Root(), runID, RunStop{SetBy: "someone", SetAt: now, NotedAt: now, FromFile: true,
+		Left: []StopLeft{{Lane: l.ID, Stage: StageImplement, Note: "its uncommitted work could not be saved"}}})
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopEndsRenewal(repo.Root(), st, now) {
+		t.Fatal("premise: work a save could not take keeps the run's renewal")
+	}
+	failed := noControlRead(t)
+	if stopEndsRenewal(repo.Root(), st, now) {
+		t.Fatal("a stop ended the renewal of a run whose control record was not read")
+	}
+	if *failed == 0 {
+		t.Fatal("the renewal read no control record")
+	}
+}
+
+// directTerminal is a drive over w's checkout, not started, reading its stop from home.
+func directTerminal(t *testing.T, w *terminalWorld, home string) *terminal {
+	t.Helper()
+	w.stop = make(chan struct{})
+	w.lines, w.sleeps = nil, nil
+	o := w.options(t)
+	o.Options.stopHome = home
+	return newTerminal(w.repo.Root(), o)
+}
+
+// TestAHaltedLaneStaysHaltedWhenItsControlRecordWasNotRead: a drain's lane passed over for
+// its take-over reads as halted while its run is, and as taken over once the run's mark is
+// gone. A move whose read of the record failed does not write the lane as taken over.
+func TestAHaltedLaneStaysHaltedWhenItsControlRecordWasNotRead(t *testing.T) {
+	w, run, home := claimInterrupted(t)
+	root := w.repo.Root()
+	claimLaneOutcome(t, root, run.RunID, DrainLaneHalted)
+	claimNextStart(t)
+	tm := directTerminal(t, w, home)
+	failed := noControlRead(t)
+	_, _ = Drain(root, tm.o.Options, tm.o.Drain)
+	if *failed == 0 {
+		t.Fatal("the move read no control record")
+	}
+	st, _, err := readDrain(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == run.RunID })
+	if i < 0 || st.Lanes[i].Outcome != DrainLaneHalted {
+		t.Fatalf("the halted lane after a move that did not read its run's control record: %+v", st.Lanes)
+	}
+	if c := controlOf(t, root, run.RunID); c.Stop == nil {
+		t.Fatal("the run's mark is gone")
+	}
+}
+
+// TestADriveReservesNothingOnAControlRecordItDidNotRead: nothing reserves while a stop's
+// mark stands, and a lane whose record was not read may carry one. The drive waits and
+// looks again: the lane does not go on, the run's reservation is not taken again and its
+// mark stands.
+func TestADriveReservesNothingOnAControlRecordItDidNotRead(t *testing.T) {
+	w, run, home := claimInterrupted(t)
+	root := w.repo.Root()
+	claimNextStart(t)
+	tm := directTerminal(t, w, home)
+	failed := noControlRead(t)
+	done, ended := tm.takeUp(context.Background(), run.RunID)
+	if !done || ended != "" || *failed == 0 {
+		t.Fatalf("a lane whose control record was not read went on: done %v, ended %q, %d opens failed\n%s", done, ended, *failed, w.said())
+	}
+	if !strings.Contains(w.said(), "the control record of run "+run.RunID+" cannot be read") || len(w.sleeps) == 0 {
+		t.Fatalf("the drive does not wait on the record it could not read: %v\n%s", w.sleeps, w.said())
+	}
+	if r := reservationOf(t, root, run.Key, w.clock.t); r.State != claim.StateReleased {
+		t.Fatalf("the run's reservation was taken again: %+v\n%s", r, w.said())
+	}
+	if c := controlOf(t, root, run.RunID); c.Stop == nil || c.Stop.HaltedAt == nil {
+		t.Fatalf("the run's mark: %+v", c.Stop)
+	}
+}
+
+// TestAStartNamesARunWhoseControlRecordItDidNotRead: a drive's start takes over the runs a
+// stop marked that it may take. One whose record it could not read is passed over and
+// named, with what the read said, and is neither taken over nor stepped.
+func TestAStartNamesARunWhoseControlRecordItDidNotRead(t *testing.T) {
+	w, run, home := claimInterrupted(t)
+	root := w.repo.Root()
+	claimNextStart(t)
+	tm := directTerminal(t, w, home)
+	noControlRead(t)
+	ended, err := tm.takeEarlier(context.Background())
+	if err != nil || ended != "" {
+		t.Fatalf("the start's look at earlier runs: %q, %v", ended, err)
+	}
+	i := slices.IndexFunc(tm.passedOver, func(p Excluded) bool { return p.ID == run.Key })
+	if i < 0 || tm.passedOver[i].Check != CheckNeedsPerson {
+		t.Fatalf("the start does not name the run whose record it could not read: %+v\n%s", tm.passedOver, w.said())
+	}
+	wantUnreadNote(t, tm.passedOver[i].Reason, run.RunID, "why the run was passed over")
+	if c := controlOf(t, root, run.RunID); c.Stop == nil || c.Stop.HaltedAt == nil {
+		t.Fatalf("the run's mark: %+v", c.Stop)
+	}
+	if len(tm.stepped) != 0 {
+		t.Fatalf("the start stepped a run whose record it could not read: %v", tm.stepped)
+	}
+}
+
+// TestAMarkIsNotSettledOnAControlRecordThatWasNotRead: a mark that went with the check lets
+// its run go on, and one that settled lets it be taken over. A record that was not read
+// says neither: the drive says the read failed, at the read before the check and at the
+// read after it.
+func TestAMarkIsNotSettledOnAControlRecordThatWasNotRead(t *testing.T) {
+	t.Run("before the check", func(t *testing.T) {
+		w, run, home := claimInterrupted(t)
+		claimNextStart(t)
+		tm := directTerminal(t, w, home)
+		if why, gone := tm.settleMark(run.RunID, "then"); why != "" || gone {
+			t.Fatalf("premise: a settled mark is one to take over: %q, %v", why, gone)
+		}
+		noControlRead(t)
+		why, gone := tm.settleMark(run.RunID, "then")
+		if gone {
+			t.Fatal("a mark on a record that was not read reads as gone")
+		}
+		wantUnreadNote(t, why, run.RunID, "why the mark did not settle")
+	})
+	t.Run("after the check", func(t *testing.T) {
+		w, run, home := claimInterrupted(t)
+		root := w.repo.Root()
+		claimUnsettled(t, root, run.RunID)
+		claimNextStart(t)
+		tm := directTerminal(t, w, home)
+		// Every read fails from the moment the check has settled the mark.
+		failed := noRootOpens(t, func() bool {
+			r, err := os.OpenRoot(root)
+			if err != nil {
+				return false
+			}
+			defer r.Close()
+			c, err := readControl(r, run.RunID)
+			return err == nil && c.Stop != nil && c.Stop.HaltedAt != nil
+		})
+		why, gone := tm.settleMark(run.RunID, "then")
+		if *failed == 0 {
+			t.Fatalf("premise: the check settles the mark, and the read after it fails: %q, %v\n%s", why, gone, w.said())
+		}
+		if gone {
+			t.Fatal("a mark on a record that was not read reads as gone")
+		}
+		wantUnreadNote(t, why, run.RunID, "why the mark did not settle")
+	})
+}
