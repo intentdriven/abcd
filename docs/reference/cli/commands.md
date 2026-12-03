@@ -1864,8 +1864,12 @@ begins has none of its own: when a drain ends at a cap of its own (one begun by 
 session or an earlier release), the drive says "began drain
 <n> of this drive" and begins the next itself, taking the ended drain's skip list as
 its state left it and copying that state under .abcd/.work.local/run/drains/ (the
-newest twenty are kept); a --max below zero is refused before the question. It ends at
-its own cap, when nothing is eligible, on a stop,
+newest twenty are kept); a --max below zero is refused before the question. A drain
+that finds nothing eligible does not end a drive with an end time: it says "nothing
+is eligible; looking again at <time>", waits fifteen minutes and begins a drain that
+reads origin afresh, reading waiting rather than stalled however long the ledger stays
+empty; a drive with no end time, and a
+drain a session steps, still stop as empty. It ends at its own cap, on a stop,
 or at its end time. With no --until that is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
@@ -2079,10 +2083,12 @@ opened; the next `abcd drain`, once the outage is cleared, begins a new one.
 
 --skip <iss-N|path> --reason <why> holds one issue, or every issue whose found_at
 lies in that path, back for now: the move adds it to the drain's skip list (beginning
-a drain when none is in progress) and every move that takes up the eligible issues
+a drain when none is in progress, except over an ended drain whose list a drive keeps,
+which it changes and begins nothing) and every move that takes up the eligible issues
 passes it over before anything is pushed or asked, named in passed with check "skipped" and the reason. --skip may be
 given more than once, all with the one --reason; --unskip takes an entry off. The
-list clears when the drain ends.
+list clears when the drain ends, except that a drive carries it into each next drain
+it begins, and it clears when the drive ends.
 
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
 session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,
@@ -2103,7 +2109,7 @@ passes that issue over as held.
 **Flags:**
 
 ```
-      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, an empty ledger or a stop
+      --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
       --fix-rounds string             the fix rounds a lane may take before it is handed back; wins over every configured layer
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)

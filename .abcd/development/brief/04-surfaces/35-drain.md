@@ -407,7 +407,28 @@ clock, the newest twenty kept, and no copy is added to a folder holding more tha
 is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
 re-execution passes on the drive's cap and the pace flags it was given, and, in two
 hidden flags a typed start refuses, its count of lanes opened and its drain's number,
-so neither begins again. The
+so neither begins again. A bounded drive waits on an empty ledger (spc-2611251810508418
+step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes`
+(`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
+the next move begins a drain that reads origin afresh and takes the ended drain's skip list
+(`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). The wait's state reads
+`waiting` on "an empty queue" with its `Until` at the next look, one of the four named
+ends `driveWait` lists, so the empty ledger alone never makes it read `stalled`; a streak
+of lanes handed back still does (`handBackStreak.over`). A drain that found nothing takes no
+number and no copy under `run/drains/`; the "began drain" line after one that worked is
+said at the next lane or judgement (`sayBeganOwed`). An unbounded drive, and a drain a
+session steps, still stop as `empty`. The drive holds a lock of its own from before it
+writes its first state to its end (`driveAliveLockRel`), which the kernel lets go however
+the process ends, and the move that ends a drain with its list kept for the drive names
+that drain under the drain's lock (`drainKeptRel`). A drain so named, while the lock is
+held (`driveAlive`), left its skip list, empty or not, to that drive, whatever word the
+drive's state shows: a move that only adds or removes a skip over it
+changes the list and begins no drain (`keptSkipMove`), a drain begun over it takes the list
+and keeps it if it ends in the same move, and the drive clears it as it ends
+(`clearKeptSkips`). A list a drive left by dying is no one's, and a move over it begins a
+drain without it. The drive's end and its state's lane counts sum every drain it worked
+(`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
+(`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
 start names the drain it finds, with its age (`loop.DrainAgeLine`). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
@@ -1519,7 +1540,8 @@ A person holds one issue, or every issue whose `found_at` path lies in a path
 or contains it, back from the drain in progress, with a reason
 (iss-2610090642385898): a peer's fix in flight in one package, or an issue a
 person means to take themselves. The move adds the entry to the drain's skip
-list in its state, beginning a drain when none is in progress, and every move
+list in its state, beginning a drain when none is in progress (over an ended drain
+whose list a drive keeps it changes that list and begins nothing), and every move
 that takes up the eligible issues passes a held-back issue over before anything is pushed or asked over it,
 naming it among the passed issues with the check `skipped`, the entry and its
 reason. Several targets may be held back at once, all with the one reason; a
@@ -1527,7 +1549,9 @@ target already on the list takes the new reason; an entry can be taken off
 again. The list is the drain's, not the ledger's: nothing is written onto the
 issue, and the list clears when the drain ends, so a hold for now never
 outlives the drain it was given to. A drain left with only held-back issues has
-nothing eligible to take and ends, clearing the list. A target that is neither
+nothing eligible to take and ends, clearing the list, unless a drive goes on past
+it, at the drain's own cap or, under an end time, on the empty ledger, when the next
+drain the drive begins takes the list (`drainGoesOn`). A target that is neither
 an issue id nor a clean repository-relative path, a hold without a reason or a
 reason without a hold, and a list past sixty-four entries are refused with
 nothing written.
@@ -1752,6 +1776,7 @@ Sub-verbs: none.
 | `--after-update` (hidden) | string |
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |
+| `--drive-counts` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
 | `--in-work` | int |

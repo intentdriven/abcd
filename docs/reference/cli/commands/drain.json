@@ -21,6 +21,11 @@
           "type": "bool"
         },
         {
+          "name": "drive-counts",
+          "type": "string",
+          "hidden": true
+        },
+        {
           "name": "dry-run",
           "type": "bool"
         },
