@@ -51,10 +51,9 @@ func TestARunCancelIsRefused(t *testing.T) {
 		{`gh api "$EP" --input body.json`, "gh-api-run-cancel-unread-field"},
 		{`gh api "$EP" --input query=x`, "gh-api-run-cancel-unread-field"},
 		{`gh api "$EP" --input=query=x`, "gh-api-run-cancel-unread-field"},
-		{`gh api "$EP" -f x=1 -$M GET`, "gh-api-run-cancel-unread-field"},
 		// A value flag's value is not a method, though it is spelled as one.
 		{`gh api --preview -X "$EP" -f x=1`, "gh-api-run-cancel-unread-field"},
-		{`gh api -H -X "$EP" -f x=1`, "gh-api-run-cancel-unread-field"},
+		{`gh api -H -X -f x=1 "$EP"`, "gh-api-run-cancel-unread-field"},
 	} {
 		d, err := r.Check(tc.line)
 		if err != nil {
@@ -68,6 +67,22 @@ func TestARunCancelIsRefused(t *testing.T) {
 			if !strings.Contains(d.Successor, want) {
 				t.Errorf("%s: the successor lacks %q: %s", tc.line, want, d.Successor)
 			}
+		}
+	}
+	// A method a substitution may write, or that may be the value of a flag a
+	// substitution may write, stands the field entry down nowhere; such a line
+	// also matches entries about other methods, whose lesson may lead.
+	for _, line := range []string{
+		`gh api "$EP" -f x=1 -$M GET`,
+		`gh api "$EP" -f x=1 -X"$M"`,
+		`gh api "$EP" -f x=1 -$F -X GET`,
+	} {
+		d, err := r.Check(line)
+		if err != nil {
+			t.Fatalf("%s: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || !slices.Contains(d.Matches, "gh-api-run-cancel-unread-field") {
+			t.Errorf("%s: want a block among which is gh-api-run-cancel-unread-field, got %s %v", line, d.Verdict, d.Matches)
 		}
 	}
 	for _, line := range []string{

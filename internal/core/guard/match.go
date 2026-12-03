@@ -2593,14 +2593,8 @@ func (m entryMatcher) matchesAfter(site int) bool {
 	if len(m.notAlts) > 0 && m.standsDown(start, stop) {
 		return false
 	}
-	for i := start; i < stop && len(m.absentAlts) > 0; i++ {
-		if flagWritten(m.absentAlts, m.tokens[i]) {
-			return false
-		}
-		// A value flag's value is never itself a flag.
-		if containsString(m.valueFlags, m.tokens[i]) {
-			i++
-		}
+	if len(m.absentAlts) > 0 && m.writesAbsent(start, stop) {
+		return false
 	}
 	for c, nh := range m.nextHit {
 		h := nh[start]
@@ -3291,14 +3285,28 @@ func acceptsValue(values []string, got string, glob bool) bool {
 	return false
 }
 
-// flagWritten reports whether tok, as text the line fixes, is one of the
-// alternatives: the flag alone (`-X`), with its value attached (`-XGET`,
-// `--method=PUT`). A word a substitution helps to write is never one, so it
-// stands no entry down.
-func flagWritten(alts []string, tok string) bool {
-	if unfixed(tok) {
-		return false
+// writesAbsent reports whether the line, before the stop, writes one of the
+// entry's absent_flags as text it fixes. A word a substitution helps to write
+// writes none, and every word that can take the next as its value, an unknown
+// dash-word that can become a value flag among them, takes it, so that the
+// value is never read as a flag (`-H -X`, `-$F -X`).
+func (m entryMatcher) writesAbsent(start, stop int) bool {
+	for i := start; i < stop; i++ {
+		tok := m.tokens[i]
+		if !unfixed(tok) && flagWritten(m.absentAlts, tok) {
+			return true
+		}
+		if readWord(tok, m.valueFlags).takes {
+			i++
+		}
 	}
+	return false
+}
+
+// flagWritten reports whether tok is one of the alternatives: the flag alone
+// (`-X`), or with its value attached (`-XGET`, `--method=PUT`).
+// writesAbsent hands it only words the line fixes.
+func flagWritten(alts []string, tok string) bool {
 	for _, alt := range alts {
 		switch {
 		case alt == "":
