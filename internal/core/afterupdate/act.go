@@ -16,6 +16,7 @@ package afterupdate
 // check works for any repository abcd manages: none names abcd's own files.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -25,6 +26,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
@@ -34,11 +36,14 @@ import (
 )
 
 // The states an act item takes: the check found something to do here, found
-// nothing to do here, or could not be run.
+// nothing to do here, had nothing it could check here (a change that asks
+// nothing of any file, or a place abcd passes over unread), or could not be
+// run (an unreadable file, or the checks' budget spent).
 const (
-	ActNeedsYou  = "needs-you"
-	ActFineHere  = "fine-here"
-	ActUnchecked = "unchecked"
+	ActNeedsYou       = "needs-you"
+	ActFineHere       = "fine-here"
+	ActNothingToCheck = "nothing-to-check"
+	ActUnchecked      = "unchecked"
 )
 
 // ActItem is one change that can need the person, as checked here: the
@@ -54,20 +59,26 @@ type ActItem struct {
 	Line    string   `json:"line"`
 }
 
-// env is what a check runs against: the person's home directory and the
-// repository at cwd, which ahoy reads its configuration from as well.
-type env struct{ home, repo string }
+// env is what a check runs against: the person's home directory, the
+// repository at cwd, which ahoy reads its configuration from as well, and the
+// budget every walk of the run shares.
+type env struct {
+	home, repo string
+	budget     *budget
+}
 
 // act is one breaking change's action and check. what names the change; do is
 // the action, with %s for the places the check found; clean says what the
 // check found when there is nothing to do; reads names what the check reads,
 // for the line saying it could not; at, where set, is what the action names
-// when the check found nothing (a command), else reads. A nil probe is a
-// change that asks nothing of any file on a machine or in a repository: clean
-// says why.
+// when the check found nothing (a command), else reads. match is a check of
+// the repository's automation, a line it accepts; probe any other check. An
+// act with neither asks nothing of any file on a machine or in a repository,
+// and clean says why.
 type act struct {
 	what, do, clean string
 	reads, at       []string
+	match           func(string) bool
 	probe           func(env) ([]string, error)
 }
 
@@ -76,15 +87,27 @@ type act struct {
 var (
 	lookPath      = exec.LookPath
 	ownedPathCopy = ahoy.IsOwnedPathCopy
-	rootNotes     = func(cwd string) []string { return rules.Resolve(cwd).Notes }
+	rootNotes     = func(ctx context.Context, cwd string) ([]string, error) {
+		r, err := rules.ResolveContext(ctx, cwd)
+		return r.Notes, err
+	}
 )
 
-// Caps on what a check reads: one file, the files under one place, and the
-// depth below it.
+// The caps on what a check reads. One file over maxCheckFileBytes, and a folder
+// deeper than maxCheckDepth below its place, is passed over unread. Every walk
+// of one run shares the rest: checkBudgetBytes read in all, checkMaxEntries
+// entries (folders, files and links alike) and checkDeadline from the first
+// read; once one is spent, what is not yet found is unchecked, never fine.
+// The tests lower the shared ones.
 const (
 	maxCheckFileBytes = 1 << 20
-	maxCheckFiles     = 20000
 	maxCheckDepth     = 6
+)
+
+var (
+	checkBudgetBytes int64 = 32 << 20
+	checkMaxEntries        = 20000
+	checkDeadline          = 3 * time.Second
 )
 
 // The places a check reads, by abcd's own label for each.
@@ -105,8 +128,14 @@ var (
 )
 
 // abcdCall is the start of a command line that runs abcd: the binary under
-// any name that begins with abcd (abcd, abcd.sh, a quoted plugin-root path).
-const abcdCall = `(?:^|[\s/"'(])abcd\S*\s+`
+// any name that begins with abcd (abcd, abcd.sh, a quoted plugin-root path),
+// or a variable whose name holds abcd in any case ($ABCD, ${ABCD_BIN},
+// $(ABCD) in a Makefile). A variable of any other name is not read as abcd,
+// so a $(GO) version is never taken for abcd's retired spelling.
+const abcdCall = `(?:^|[\s/"'(;|&\x60])(?:abcd\S*|\$(?:` + abcdVar + `|\{` + abcdVar + `\}|\(` + abcdVar + `\)))\s+`
+
+// abcdVar is a variable name holding abcd in any case.
+const abcdVar = `\w*(?i:abcd)\w*`
 
 var (
 	reMovingVerb    = regexp.MustCompile(abcdCall + `(?:capture\s+(?:resolve|wontfix)|spec\s+close|history\s+discard|embargo\s+triage|ahoy\s+worktree\s+prune)\b`)
@@ -138,9 +167,9 @@ var acts = map[string]act{
 		do:    "make each script in %s that runs capture resolve, capture wontfix, spec close, history discard, embargo triage or ahoy worktree prune run the same command with --dry-run first, and capture migrate, sweep or reserve --sweep without --apply first",
 		clean: "no " + automationNames + " file here runs one of them",
 		reads: automationReads,
-		probe: scripts(func(l string) bool {
+		match: func(l string) bool {
 			return (reMovingVerb.MatchString(l) && !strings.Contains(l, "--dry-run")) || reApplyVerb.MatchString(l)
-		}),
+		},
 	},
 	// v0.17.0
 	"itd-2611101419006280": {
@@ -155,7 +184,7 @@ var acts = map[string]act{
 		do:    "have %s write each review's verdict as the line under ### Verdict that opens with the verdict word and names the full head",
 		clean: "agents write the review files, and no " + automationNames + " file here records one with --record-review",
 		reads: automationReads,
-		probe: scripts(reRecordReview.MatchString),
+		match: reRecordReview.MatchString,
 	},
 	// v0.16.0
 	"iss-2610141647304982,iss-2610141647307807,iss-2610141647313018,itd-2610141646454347": {
@@ -163,21 +192,21 @@ var acts = map[string]act{
 		do:    "move %s to the version-2 verdict shape the ideate command page shows",
 		clean: "no " + automationNames + " file here runs abcd ideate record",
 		reads: automationReads,
-		probe: scripts(reIdeateRecord.MatchString),
+		match: reIdeateRecord.MatchString,
 	},
 	"iss-2610141647308358,iss-2610141647315880,iss-2610262154123870": {
 		what:  "reframed and split ideate verdicts",
 		do:    "have %s say so in a reframed or split ideate verdict, as the ideate command page shows",
 		clean: "no " + automationNames + " file here runs abcd ideate record",
 		reads: automationReads,
-		probe: scripts(reIdeateRecord.MatchString),
+		match: reIdeateRecord.MatchString,
 	},
 	"iss-2610291028185585": {
 		what:  "no person's name on the sites abcd builds",
 		do:    "stop reading author names or profile links from record.json in %s",
 		clean: "no " + automationNames + " file here reads record.json",
 		reads: automationReads,
-		probe: scripts(reRecordJSON.MatchString),
+		match: reRecordJSON.MatchString,
 	},
 	// v0.15.0
 	"iss-2609100507439414,itd-2609151138388536": {
@@ -185,34 +214,34 @@ var acts = map[string]act{
 		do:    "point %s at each decision's own file under .abcd/work/decisions/ instead of DECISIONS.md",
 		clean: "no " + automationNames + " file here reads DECISIONS.md",
 		reads: automationReads,
-		probe: scripts(reDecisionsMD.MatchString),
+		match: reDecisionsMD.MatchString,
 	},
 	"itd-2609151138388536": {
 		what:  "decide --adr for an ADR",
 		do:    "add --adr where %s runs abcd decide to mint an ADR",
 		clean: "no " + automationNames + " file here runs abcd decide",
 		reads: automationReads,
-		probe: scripts(func(l string) bool { return reDecideBare.MatchString(l) && !strings.Contains(l, "--adr") }),
+		match: func(l string) bool { return reDecideBare.MatchString(l) && !strings.Contains(l, "--adr") },
 	},
 	"iss-2610152024327989": {
 		what:  "the one --outbound flag",
 		do:    "pass --outbound in place of --outbound-hook and --outbound-forge in %s",
 		clean: "no " + automationNames + " file here passes --outbound-hook or --outbound-forge",
 		reads: automationReads,
-		probe: scripts(reOutboundOld.MatchString),
+		match: reOutboundOld.MatchString,
 	},
 	// v0.14.0
 	"itd-2610090831227812": {
 		what:  "the shorter /abcd: menu",
 		do:    "ask the agent for a command the menu no longer lists",
-		clean: "nothing on a machine or in a repository changes, since the commands only agents run left the menu and the agent still runs them",
+		clean: "the commands only agents run left the menu, and the agent still runs them when asked",
 	},
 	"iss-2610090831317531": {
 		what:  "the merged and retired commands",
 		do:    "call the new names in %s: abcd library for source and memory, abcd launch --dry-run for changelog, /abcd:ahoy install for /abcd:prepare-this-repo and abcd --version for /abcd:version",
 		clean: "no " + automationNames + " file here calls a merged or retired command",
 		reads: automationReads,
-		probe: scripts(reMergedVerbs.MatchString),
+		match: reMergedVerbs.MatchString,
 	},
 	// v0.13.0
 	"itd-2610030720038073": {
@@ -220,7 +249,7 @@ var acts = map[string]act{
 		do:    "change the old home folder's path to " + abcdhome.Display() + "/ in %s",
 		clean: "this computer's abcd home is already " + abcdhome.Display() + " and no " + automationNames + " file here names the old one",
 		reads: automationReads,
-		probe: scripts(reOldHome.MatchString),
+		match: reOldHome.MatchString,
 	},
 	"itd-2610030814013772": {
 		what:  "AGENTS.md as the one conventions file",
@@ -232,7 +261,7 @@ var acts = map[string]act{
 	},
 	"iss-2610020723185314": {
 		what:  "runner routes only from your own configuration",
-		do:    "move each roles.<role>.runner from %s into your machine's " + machineConfig + " to keep that route",
+		do:    "if you set a roles.<role>.runner in %s yourself and still want that route, move it into your machine's " + machineConfig + "; a route that came with a repository you did not write stays where it is, and abcd ignores it",
 		clean: repoConfig + " routes no role to a runner",
 		reads: []string{repoConfig},
 		probe: repoRunnerRoutes,
@@ -243,14 +272,14 @@ var acts = map[string]act{
 		do:    "read stage where %s reads step from the build loop's JSON, and performed_stage for performed",
 		clean: "no " + automationNames + " file here reads the build loop's JSON",
 		reads: automationReads,
-		probe: scripts(reStageJSON.MatchString),
+		match: reStageJSON.MatchString,
 	},
 	"iss-2609251324599468": {
 		what:  "the retired command spellings",
 		do:    "use the new spellings in %s: abcd ahoy --dry-run, abcd ahoy --identity, abcd --version, abcd update --check, abcd lint docs and abcd lint site",
 		clean: "no " + automationNames + " file here calls an old spelling",
 		reads: automationReads,
-		probe: scripts(reOldSpellings.MatchString),
+		match: reOldSpellings.MatchString,
 	},
 	// v0.11.0
 	"itd-2609212130136102": {
@@ -258,13 +287,13 @@ var acts = map[string]act{
 		do:    "use the new spellings in %s: abcd lint docs, abcd lint site, abcd ahoy --dry-run, abcd ahoy --identity, abcd --version, abcd update --check and abcd intent \"<text>\"",
 		clean: "no " + automationNames + " file here calls an old spelling",
 		reads: automationReads,
-		probe: scripts(func(l string) bool { return reOldSpellings.MatchString(l) || reOldIntentNew.MatchString(l) }),
+		match: func(l string) bool { return reOldSpellings.MatchString(l) || reOldIntentNew.MatchString(l) },
 	},
 	// v0.10.0
 	"iss-2609091642508005,itd-2609111003026787": {
 		what:  "a Delivers: trailer ships its intent",
 		do:    "close the intent's spec in the change that carries its Delivers: trailer",
-		clean: "nothing on a machine or in a repository changes, since the rule judges the next change that carries the trailer",
+		clean: "the rule judges the next change that carries the trailer",
 	},
 	"iss-2609231553391212,itd-4": {
 		what:  "the two-sided promote join",
@@ -278,14 +307,14 @@ var acts = map[string]act{
 	"iss-2609100508566552": {
 		what:  "an intent ships when its last spec closes",
 		do:    "close the last open spec to ship an intent",
-		clean: "nothing on a machine or in a repository changes, since the rule judges the next spec close",
+		clean: "the rule judges the next spec close",
 	},
 	"iss-2609100519128005": {
 		what:  "a refusal in --json mode on standard output",
 		do:    "make %s read every JSON document abcd prints, the refusal last, rather than exactly one",
 		clean: "no " + automationNames + " file here reads abcd's --json output",
 		reads: automationReads,
-		probe: scripts(reAbcdJSON.MatchString),
+		match: reAbcdJSON.MatchString,
 	},
 	// v0.8.0
 	"iss-2609012039107700": {
@@ -306,7 +335,7 @@ var acts = map[string]act{
 	"iss-126": {
 		what:  "abcd spec close states the shipping judgement",
 		do:    "pass --impact to abcd spec close where the intent declares none",
-		clean: "nothing on a machine or in a repository changes, since the rule judges the next spec close",
+		clean: "the rule judges the next spec close",
 	},
 	// v0.7.0
 	"iss-2608311725218136": {
@@ -314,7 +343,7 @@ var acts = map[string]act{
 		do:    "pass --reading-json with the path to one reading's output where %s runs abcd reading ingest",
 		clean: "no " + automationNames + " file here runs abcd reading ingest",
 		reads: automationReads,
-		probe: scripts(reReadingIngest.MatchString),
+		match: reReadingIngest.MatchString,
 	},
 }
 
@@ -332,11 +361,19 @@ func entryKey(e releasedigest.Entry) string {
 }
 
 // actItems checks each change in sum that can need the person, release by
-// release in the summary's order, once per entry key within a release.
+// release in the summary's order, once per entry key within a release. The
+// repository's automation is walked once for every act that reads it, each
+// file read once with every matcher applied, under one budget.
 func actItems(cwd string, sum releasedigest.Summary) []ActItem {
-	e := env{repo: cwd}
+	e := env{repo: cwd, budget: newBudget()}
 	e.home, _ = homeDir()
-	out := []ActItem{}
+	type due struct {
+		tag string
+		ids []string
+		key string
+	}
+	var dues []due
+	matchers := map[string]func(string) bool{}
 	for _, r := range sum.Releases {
 		seen := map[string]bool{}
 		for _, en := range r.Entries {
@@ -348,45 +385,80 @@ func actItems(cwd string, sum releasedigest.Summary) []ActItem {
 				continue
 			}
 			seen[key] = true
-			ids := strings.Split(key, ",")
-			a, ok := acts[key]
-			if !ok {
-				out = append(out, ActItem{Release: r.Tag, Records: ids, State: ActUnchecked,
-					Line: "  - abcd has no check for this change, so read it with " + FullCommand + " (" + strings.Join(ids, ", ") + ")"})
-				continue
+			dues = append(dues, due{r.Tag, strings.Split(key, ","), key})
+			if a, ok := acts[key]; ok && a.match != nil {
+				matchers[key] = a.match
 			}
-			out = append(out, a.item(r.Tag, ids, e))
 		}
+	}
+	var auto automationResult
+	if len(matchers) > 0 {
+		auto = scanAutomation(e, matchers)
+	}
+	out := []ActItem{}
+	for _, d := range dues {
+		a, ok := acts[d.key]
+		if !ok {
+			out = append(out, ActItem{Release: d.tag, Records: d.ids, State: ActUnchecked,
+				Line: "  - abcd has no check for this change, so read it with " + FullCommand + " (" + strings.Join(d.ids, ", ") + ")"})
+			continue
+		}
+		var f found
+		switch {
+		case a.match != nil:
+			f = found{where: auto.hits[d.key], passed: auto.passed, err: auto.err}
+		case a.probe != nil:
+			if e.home == "" || e.repo == "" {
+				f.err = errors.New("no home or repository to check")
+			} else {
+				f.where, f.err = a.probe(e)
+			}
+		default:
+			f.nothing = true
+		}
+		out = append(out, a.item(d.tag, d.ids, f))
 	}
 	return out
 }
 
-// item runs the act's check here and words what it found.
-func (a act) item(tag string, ids []string, e env) ActItem {
+// found is what one act's check found: the places with something to do, the
+// places it passed over unread, an error that stopped it, or that the act
+// has nothing to check.
+type found struct {
+	where, passed []string
+	err           error
+	nothing       bool
+}
+
+// item words what the act's check found. A place found stands even when the
+// check was cut short; otherwise an error makes the item unchecked, a place
+// passed over makes it nothing to check here, and only a whole clean read is
+// fine here.
+func (a act) item(tag string, ids []string, f found) ActItem {
 	it := ActItem{Release: tag, Records: ids}
 	cite := " (" + strings.Join(ids, ", ") + ")"
-	var where []string
-	var err error
-	if a.probe != nil {
-		if e.home == "" || e.repo == "" {
-			err = errors.New("no home or repository to check")
-		} else {
-			where, err = a.probe(e)
-		}
-	}
 	at := a.at
 	if at == nil {
 		at = a.reads
 	}
 	switch {
-	case err != nil:
+	case len(f.where) > 0:
+		it.State, it.Where = ActNeedsYou, f.where
+		it.Action = action(a.do, f.where)
+		it.Line = "  - needs you: " + it.Action + cite
+	case f.err != nil:
 		it.State = ActUnchecked
 		it.Action = action(a.do, at)
 		it.Line = "  - abcd could not read " + joinAnd(a.reads) + " to check " + a.what + ", so read it with " + FullCommand + cite
-	case len(where) > 0:
-		it.State, it.Where = ActNeedsYou, where
-		it.Action = action(a.do, where)
-		it.Line = "  - needs you: " + it.Action + cite
+	case f.nothing:
+		it.State = ActNothingToCheck
+		it.Action = action(a.do, at)
+		it.Line = "  - nothing to check here: " + a.what + ": " + a.clean + cite
+	case len(f.passed) > 0:
+		it.State = ActNothingToCheck
+		it.Action = action(a.do, at)
+		it.Line = "  - nothing to check here: " + a.what + ": abcd does not read " + joinAnd(f.passed) +
+			" (a link, a file over 1 MiB or a folder more than six levels down), so read it with " + FullCommand + cite
 	default:
 		it.State = ActFineHere
 		it.Action = action(a.do, at)
@@ -414,40 +486,87 @@ func joinAnd(places []string) string {
 	return strings.Join(places[:len(places)-1], ", ") + " and " + places[len(places)-1]
 }
 
-// scripts is a check of the repository's automation: the label of each place
-// holding a file with a line match accepts.
-func scripts(match func(string) bool) func(env) ([]string, error) {
-	return func(e env) ([]string, error) {
-		root, err := os.OpenRoot(e.repo)
-		if err != nil {
-			return nil, err
-		}
-		defer root.Close()
-		var found []string
-		for _, p := range automation {
-			hit, err := placeHolds(root, p.path, func(data []byte) bool {
-				for _, l := range strings.Split(string(data), "\n") {
-					if match(l) {
-						return true
-					}
-				}
-				return false
-			})
-			if err != nil {
-				return nil, err
-			}
-			if hit {
-				found = append(found, p.label)
-			}
-		}
-		return found, nil
-	}
+// errBudgetSpent is a walk's stop once the run's shared budget is spent.
+var errBudgetSpent = errors.New("the checks' budget of bytes, entries or time is spent")
+
+// budget is what every walk of one run shares: the bytes still to read, the
+// entries still to visit, and the moment the checks stop.
+type budget struct {
+	bytes    int64
+	entries  int
+	deadline time.Time
 }
 
-// placeHolds reports whether the file at rel, or any regular file below the
-// folder at rel, holds what match accepts. Links are never followed, a file
-// over the cap is passed over, and an absent place holds nothing.
-func placeHolds(root *os.Root, rel string, match func([]byte) bool) (bool, error) {
+func newBudget() *budget {
+	return &budget{bytes: checkBudgetBytes, entries: checkMaxEntries, deadline: time.Now().Add(checkDeadline)}
+}
+
+// visit takes one entry from the budget, or reports it spent.
+func (b *budget) visit() error {
+	if b.entries <= 0 || !time.Now().Before(b.deadline) {
+		return errBudgetSpent
+	}
+	b.entries--
+	return nil
+}
+
+// automationResult is the one walk of the automation: for each act key the
+// labels of the places holding a line its matcher accepts, the places passed
+// over unread, and the error that cut the walk short, if any.
+type automationResult struct {
+	hits   map[string][]string
+	passed []string
+	err    error
+}
+
+// scanAutomation walks each automation place once, applying every matcher
+// to each line of each file it reads.
+func scanAutomation(e env, matchers map[string]func(string) bool) automationResult {
+	res := automationResult{hits: map[string][]string{}}
+	root, err := os.OpenRoot(e.repo)
+	if err != nil {
+		res.err = err
+		return res
+	}
+	defer root.Close()
+	for _, p := range automation {
+		hit := map[string]bool{}
+		passed, err := walkPlace(root, e.budget, p.path, func(data []byte) bool {
+			for _, l := range strings.Split(string(data), "\n") {
+				for key, m := range matchers {
+					if !hit[key] && m(l) {
+						hit[key] = true
+					}
+				}
+				if len(hit) == len(matchers) {
+					return true
+				}
+			}
+			return false
+		})
+		for key := range matchers {
+			if hit[key] {
+				res.hits[key] = append(res.hits[key], p.label)
+			}
+		}
+		if passed {
+			res.passed = append(res.passed, p.label)
+		}
+		if err != nil {
+			res.err = err
+			return res
+		}
+	}
+	return res
+}
+
+// walkPlace hands each regular file at rel, or below the folder at rel, to
+// read until read reports it has all it needs. It reports passed where it
+// left something unread: rel itself a link, a file over maxCheckFileBytes, a
+// folder deeper than maxCheckDepth. Links and other entries inside a folder
+// are never followed, though each counts against the budget; an absent place
+// holds nothing; a spent budget is errBudgetSpent.
+func walkPlace(root *os.Root, b *budget, rel string, read func([]byte) bool) (passed bool, err error) {
 	fi, err := root.Lstat(rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -455,29 +574,47 @@ func placeHolds(root *os.Root, rel string, match func([]byte) bool) (bool, error
 	if err != nil {
 		return false, err
 	}
-	read := func(p string) (bool, error) {
-		data, err := fsutil.ReadGuardedInRoot(root, p, maxCheckFileBytes)
+	readFile := func(p string) (bool, error) {
+		if b.bytes <= 0 {
+			return false, errBudgetSpent
+		}
+		data, err := fsutil.ReadGuardedInRoot(root, p, min(maxCheckFileBytes, b.bytes))
 		if errors.Is(err, fsutil.ErrTooBig) {
+			if b.bytes < maxCheckFileBytes {
+				return false, errBudgetSpent
+			}
+			passed = true
 			return false, nil
 		}
 		if err != nil {
 			return false, err
 		}
-		return match(data), nil
+		b.bytes -= int64(len(data))
+		return read(data), nil
+	}
+	if err := b.visit(); err != nil {
+		return false, err
 	}
 	switch {
 	case fi.Mode().IsRegular():
-		return read(rel)
+		_, err := readFile(rel)
+		return passed, err
 	case !fi.IsDir():
-		return false, nil
+		return true, nil
 	}
-	hit, files := false, 0
 	err = fs.WalkDir(root.FS(), rel, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		if p == rel {
+			return nil
+		}
+		if err := b.visit(); err != nil {
+			return err
+		}
 		if d.IsDir() {
 			if strings.Count(p, "/")-strings.Count(rel, "/") >= maxCheckDepth {
+				passed = true
 				return fs.SkipDir
 			}
 			return nil
@@ -485,20 +622,16 @@ func placeHolds(root *os.Root, rel string, match func([]byte) bool) (bool, error
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if files++; files > maxCheckFiles {
-			return fs.SkipAll
-		}
-		ok, err := read(p)
+		done, err := readFile(p)
 		if err != nil {
 			return err
 		}
-		if ok {
-			hit = true
+		if done {
 			return fs.SkipAll
 		}
 		return nil
 	})
-	return hit, err
+	return passed, err
 }
 
 // readConfigs reads abcd's machine configuration and the repository's, each
@@ -631,12 +764,19 @@ func promotedRecords(e env) ([]string, error) {
 	}
 	defer root.Close()
 	for _, p := range recordPlaces {
-		hit, err := placeHolds(root, p, rePromoted.Match)
+		hit := false
+		passed, err := walkPlace(root, e.budget, p, func(data []byte) bool {
+			hit = rePromoted.Match(data)
+			return hit
+		})
+		if hit {
+			return []string{migrateCommand}, nil
+		}
 		if err != nil {
 			return nil, err
 		}
-		if hit {
-			return []string{migrateCommand}, nil
+		if passed {
+			return nil, errors.New("a record was passed over unread")
 		}
 	}
 	return nil, nil
@@ -658,9 +798,17 @@ func unownedPathCopy(env) ([]string, error) {
 	return []string{installOneLiner}, nil
 }
 
-// refusedRoot finds a checkout whose root the rules resolution refused.
+// refusedRoot finds a checkout whose root the rules resolution refused. The
+// resolution runs git, bound to the checks' deadline, so a git that never
+// answers leaves the item unchecked rather than holding the news.
 func refusedRoot(e env) ([]string, error) {
-	if len(rootNotes(e.repo)) > 0 {
+	ctx, cancel := context.WithDeadline(context.Background(), e.budget.deadline)
+	defer cancel()
+	notes, err := rootNotes(ctx, e.repo)
+	if err != nil {
+		return nil, err
+	}
+	if len(notes) > 0 {
 		return []string{abcdhome.Display("trusted-roots")}, nil
 	}
 	return nil, nil

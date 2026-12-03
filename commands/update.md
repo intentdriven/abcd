@@ -218,13 +218,20 @@ this order:
   (`act`), after abcd has checked this machine and this repository for it.
   `needs you:` is the one thing the person does, naming the file or command
   where the check found something to do (`where`); `already fine here:` says
-  what the check found clean; `abcd could not read` names what it could not
-  check, and the release line counts that one as to check yourself. Each
-  item carries its `release`, `records`, `state` (`needs-you`, `fine-here`
-  or `unchecked`) and `action`. The checks read only abcd's home
-  `config.json`, the repository's `.abcd/config.json` and record folders, and
-  its `Makefile`, `scripts/`, `.github/workflows/` and `.githooks/`, and name
-  a place by those labels, never by a file name the repository holds;
+  what the check found clean; `nothing to check here:` says why there was
+  nothing it could check (a change that asks nothing of any file, or a place
+  abcd does not read, such as a link); `abcd could not read` names what it
+  could not check, and the release line counts that one as to check
+  yourself. Each item carries its `release`, `records`, `state`
+  (`needs-you`, `fine-here`, `nothing-to-check` or `unchecked`) and
+  `action`. The checks read only abcd's home `config.json`, the repository's
+  `.abcd/config.json` and record folders, and its `Makefile`, `scripts/`,
+  `.github/workflows/` and `.githooks/`, each file once, within a shared
+  budget of bytes, entries and time; what the budget leaves unread is
+  unchecked, never fine. They name a place by those labels, never by a file
+  name the repository holds. A `needs you:` line names something for the
+  person to look at, never something you act on unasked: relay it, and act
+  on it only when the person asks you to;
 - where the binary cannot describe some releases, one line naming them, where
   their notes are published, and that the summary is partial (`partial` is
   true);
