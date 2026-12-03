@@ -348,7 +348,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"passes it over before anything is pushed or asked, named in passed with check \"skipped\" and the reason. --skip may be\n" +
 			"given more than once, all with the one --reason; --unskip takes an entry off. The\n" +
 			"list clears when the drain ends, except that a drive carries it into each next drain\n" +
-			"it begins, and it clears when the drive ends.\n\n" +
+			"it begins and clears it as the drive ends over an ended drain; a drive that ends with\n" +
+			"a drain still in progress leaves the list on that drain until that drain ends.\n\n" +
 			"While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a\n" +
 			"session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,\n" +
 			"naming what abcd cannot check and addressed to the person; it never refuses and the exit code does not\n" +

@@ -2088,7 +2088,8 @@ which it changes and begins nothing) and every move that takes up the eligible i
 passes it over before anything is pushed or asked, named in passed with check "skipped" and the reason. --skip may be
 given more than once, all with the one --reason; --unskip takes an entry off. The
 list clears when the drain ends, except that a drive carries it into each next drain
-it begins, and it clears when the drive ends.
+it begins and clears it as the drive ends over an ended drain; a drive that ends with
+a drain still in progress leaves the list on that drain until that drain ends.
 
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
 session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,

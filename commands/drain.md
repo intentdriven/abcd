@@ -221,8 +221,10 @@ typed start's first move also gives them to a drain in progress it finds, as a b
 move does; after that move, and on the drive's own re-execution, they go only to the
 drains it begins), keeps the pending
 hand-backs, and takes the ended drain's skip list as that drain's state left it, so a
-`--skip` or `--unskip` made from another terminal mid-drive carries on, and the list
-clears when the drive ends. Before the new drain's state is written over the old,
+`--skip` or `--unskip` made from another terminal mid-drive carries on. As the drive
+ends it clears the list of an ended drain; a drive that ends while a drain is still in
+progress, at its bound with a lane in progress or on a stop or a refusal mid-drain, leaves
+the list on that drain until that drain ends. Before the new drain's state is written over the old,
 the ended one, where it opened a lane, asked or took a judgement or handed an issue
 back, is copied to `.abcd/.work.local/run/drains/drain-<UTC time>.json`,
 named by the move's own clock and never by a time the state carries, the newest twenty
@@ -235,10 +237,14 @@ opened, its pace and its cap, or an ended one as ended, after which a new drain 
 
 **An empty ledger is waited on.** Under the bound a drain that finds nothing eligible,
 held or not, ends without ending the drive. The drive says `nothing is eligible; looking
-again at <time>` once per wait, waits fifteen minutes, and its next move begins a drain,
-which reads origin afresh, so an issue another machine captures, or one put back in the
-queue, is taken at the next look. A look that finds nothing reserves and pushes nothing,
-keeps the skip list for the next drain, and leaves no copy under `run/drains/`; it is
+again at <time>` once per wait, or, in the last wait before its end time, `nothing is
+eligible; the drive ends at <time>, before it would look again`, waits fifteen minutes,
+and its next move begins a drain, which reads origin afresh, so an issue another machine
+captures, or one put back in the queue, is taken at the next look. A look that finds
+nothing reserves nothing. What it pushes is what every move pushes before it looks: each
+pending hand-back (one a `yes` routed and could not publish) whose issue's release on
+`origin` it can now be published over (`pending_hand_backs`, below). It keeps the skip
+list for the next drain, and leaves no copy under `run/drains/`; it is
 no drain of the drive's, so no `began drain` line names it, and the line is said when a
 drain after a quiet spell opens its first lane or asks its first judgement. The drive's
 state reads `waiting` on an empty queue with its `until` at the next look, so the empty
@@ -261,12 +267,13 @@ as a process table that could not be read, among them. For the rest of the run t
 nothing for that lane: no save, no claim, no reservation pushed or renewed, no line in its
 record, and no agent starts for it. Each move leaves the lane, the drive's waits leave a passed
 lane's reservation and record alone, and its halts and its release at the end pass it by. Where
-the drive would have ended at the cap or with nothing eligible left and such a lane is still in
-progress, the drain stays open, and the drive ends instead on an ending of its own, at exit 3,
-naming each lane it passed over with why and the command to resume with. Where a lane it set
+the drain would have stopped, at a cap or with nothing eligible left, and such a lane is still in
+progress, the drain stays open, and the drive ends on an ending of its own, at exit 3,
+naming each lane it passed over with why and the command to resume with. A drive with an end
+time ends so too, where an empty ledger alone is waited on. Where a lane it set
 aside is among them, it waits instead and tries that lane again once an hour, until its
-bound. The drain's other
-stops, on a connection a run gave up on and on origin it cannot read, end it as before. A
+bound. Without a bound the drain's other stops, on a connection a run gave up on and on
+origin it cannot read, end the drive; under a bound the move waits both out inside the drain. A
 passed lane another session finishes still counts as in progress, so it keeps the drain open
 until a later drive routes it. A later drive comes to the lane again, where its own claim and
 the same judge decide whether it may take it up. The drive keeps the lanes it passed over in
@@ -406,7 +413,11 @@ bound and keeps the eight-hour endings below.
 
 The bound is a time, not a limit on what the run spends: the yes's estimate is what
 the work costs if nothing fails, and retries and probes add to it. Under a bound
-nothing but the bound, the cap or a stop ends the run:
+none of what follows ends the run, and an empty ledger is waited on. The run ends at the
+bound, at the cap or on a stop, and otherwise only on a check that no longer holds, on a
+refusal it cannot go past (the refusal of a held value that changed, at a boundary or before
+it, among them), or with only lanes it passed over left in progress (**A lane it may not
+save**, above):
 
 - **A limit or an outage at the live check.** A limit met by the check before the
   first move is no failed check, nor is a launch that came to no verdict on any check.
@@ -1293,8 +1304,14 @@ drive keeps, where it changes that list and begins nothing; every move that take
 issues passes a held-back issue over before anything is pushed or asked, in `passed` with check `skipped` and
 the reason. `--skip` may be repeated, all with the one `--reason`; a target
 already listed takes the new reason; `--unskip` takes an entry off. The list
-lives in the drain's state, writes nothing onto the issue, and clears when the
-drain ends; a drain left with only held-back issues ends, clearing it.
+lives in the drain's state and writes nothing onto the issue. It clears when the
+drain ends, unless a drive goes on past that end: a drain the drive works that
+ends at a cap of its own, or `empty` under the drive's end time, keeps its list,
+and the drive's next drain takes it. A drain left with only held-back issues
+ends `empty`, clearing its list, unless a drive with an end time goes on past
+it: then the list is kept, and the issue stays held back at every look until
+`--unskip` takes it off or the list clears (**One drive, many drains** says
+when).
 
 ### The hand-back, by kind
 
@@ -1393,8 +1410,8 @@ for an answer over an issue that left the eligible set before it was taken,
 `hold` the reservation it was asked on, and `route` the runner that answered
 (`asked`, `ran`, `model`) when the judge is routed, absent for yours;
 `skips` is the drain's skip list (`target`, an issue id or a path; `reason`;
-`at`), empty once the drain has ended, which the text form lists as
-`held back:` lines;
+`at`), which the text form lists as `held back:` lines, empty once the drain has
+ended unless a drive keeps it for the next drain it begins;
 `pending_hand_backs` are the hand-backs routed and not yet published on
 `origin` (`issue`, `kind`, `blob`, `why`, `at`), which the text form lists as
 `hand-back pending:` lines;
