@@ -34,6 +34,13 @@ part is one judgement: whether the repository should change a setting to keep wo
 forge's new rule. Asking them anything more, or leaving the work stopped until someone notices, is
 the cost this intent removes.
 
+A lab of the release pipeline on 3 December read the forge's record of the stop: eleven runs of the
+workflow that ended before starting since 1 November, every one inside the forge's announced
+brownout windows or between enforcement and the policy, and none anywhere else in 33 days. It also
+found the policy that restored the work mirrored nowhere in the repository: neither the committed
+ruleset mirror nor the remote-settings file records it, so a repository set up from them would stop
+the same way.
+
 The decision to keep `external-review` on `pull_request_target` is recorded in the workflow's own
 header: the event runs the base repository's copy of the check, which a pull request cannot
 rewrite, and the workflow checks out no code.
