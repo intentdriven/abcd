@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // livework_test.go: the owed reading marks a capped item with the live work
@@ -118,7 +119,9 @@ func TestLiveWholeRunMarksTheItem(t *testing.T) {
 	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
 	f.plantMarker(livePID, start, f.root)
 	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	before := time.Now()
 	it := liveItem(t, f.readLive(tb))
+	reading := time.Since(before)
 	if it.Live == nil {
 		t.Fatal("a whole run live for the item's head did not mark it")
 	}
@@ -126,8 +129,14 @@ func TestLiveWholeRunMarksTheItem(t *testing.T) {
 		!strings.Contains(it.Live.What, "commit its stages test is not known") {
 		t.Errorf("Live.What = %q, want the process and the commit it was queued or started at named, and the stages' commit said unknown", it.Live.What)
 	}
-	if d := it.Live.Since.Sub(start); d < -3*time.Second || d > 3*time.Second {
-		t.Errorf("Live.Since = %s, want about %s, the process's start", it.Live.Since, start)
+	// The table ages the process to the moment it is read, inside the
+	// reading, while the reader dates the table from just before it asked:
+	// the start it gives is early by the time between the two, which the
+	// reading's own length bounds however slow the runner, and never late. A
+	// second either way is the wall clock's own adjustments.
+	early := it.Live.Since.Sub(start)
+	if err := (testtiming.Bound{Ratio: 1, Floor: time.Second}).Check("how early Live.Since is", -early, reading); err != nil || early > time.Second {
+		t.Errorf("Live.Since = %s, want %s, the process's start, or earlier by at most the reading's %s: %v", it.Live.Since, start, reading, err)
 	}
 	if tb.reads != 1 {
 		t.Errorf("the process table was read %d times, want once", tb.reads)
