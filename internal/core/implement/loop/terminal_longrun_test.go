@@ -964,9 +964,11 @@ func TestAJudgeThatCannotRunHoldsNothingBackUnderABound(t *testing.T) {
 			if bad == "late" {
 				o.Drain.JudgeTimeout = hangLimit
 			}
-			// An hour a look still asks each issue's judge past the asks that hold an
-			// issue back, all the way to the bound.
-			w.waitFloor(terminalRenewEvery)
+			// Half an hour a look still asks each of the three issues' judges the
+			// terminalJudgeAsks times that would hold it back if a judge that could
+			// not run counted, nine launches before the bound; an hour a look asks
+			// only six, and would pass with that fault in the loop.
+			w.waitFloor(30 * time.Minute)
 			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 			if err != nil {
 				t.Fatal(err)
@@ -2119,10 +2121,14 @@ func TestANetworkReadingWithOriginDownKeepsWaiting(t *testing.T) {
 	w := newTerminalWorld(t)
 	fails := 0
 	w.landFails("ssh: connect to host github.com port 22: Connection refused", &fails)
-	o := w.bounded(t, pastTheOutageLimit)
-	o.Options.NetworkProbe = func() (bool, string) { return false, "no answer" }
 	// The subject is the whole wait, past the two hours that send an answered act
-	// back and past the outage limit, to the bound: an hour a look reaches it.
+	// back and past eight idle hours, the outage limit, to the bound. An hour a look
+	// stretches the first hours of the network's own waits, so the bound is four
+	// hours past the limit, which keeps eight idle hours inside it with room: at
+	// pastTheOutageLimit the run met the bound first, and passed with an idle limit
+	// under a bound in the loop.
+	o := w.bounded(t, terminalOutageLimit+4*time.Hour)
+	o.Options.NetworkProbe = func() (bool, string) { return false, "no answer" }
 	w.waitFloor(terminalRenewEvery)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {

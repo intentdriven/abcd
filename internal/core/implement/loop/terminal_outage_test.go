@@ -153,7 +153,10 @@ func (w *terminalWorld) guardSleeps(t *testing.T, o *TerminalOptions) {
 // The loop reads how long it waited from the clock, as it does after any sleep, and
 // w.sleeps keeps each wait as asked. d is at most terminalRenewEvery, the longest the
 // loop itself lets a wait go before it renews what it holds, so no hold lapses that a
-// real wait would have kept.
+// real wait would have kept. Fewer looks are also fewer asks and a later idle start,
+// so a test that takes a floor must still reach the state it observes before its
+// bound: each one here was checked by breaking the code it guards and watching it
+// fail.
 func (w *terminalWorld) waitFloor(d time.Duration) {
 	asleep := w.onSleep
 	w.onSleep = func(asked time.Duration) {

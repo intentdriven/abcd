@@ -177,14 +177,25 @@ var outboundAbcd struct {
 }
 
 // builtAbcd is that binary, built on first use from root before any fixture moves
-// HOME (and the build cache with it); TestMain removes it.
+// HOME (and the build cache with it). It goes in a directory of this process's own
+// beside the test binary, which under go test is the go command's work directory:
+// TestMain removes it at a normal exit, and the go command removes the work
+// directory however this process ends, a timeout or a crash included, when no Go
+// code here runs to do it. Where that directory cannot be written, the system's
+// temporary directory takes it, removed by TestMain alone.
 func builtAbcd(t *testing.T, root string) string {
 	t.Helper()
 	outboundAbcd.once.Do(func() {
-		dir, err := os.MkdirTemp("", "loop-abcd-")
-		if err != nil {
-			outboundAbcd.err = err
-			return
+		var dir string
+		var err error
+		if exe, xerr := os.Executable(); xerr == nil {
+			dir, err = os.MkdirTemp(filepath.Dir(exe), "loop-abcd-")
+		}
+		if dir == "" {
+			if dir, err = os.MkdirTemp("", "loop-abcd-"); err != nil {
+				outboundAbcd.err = err
+				return
+			}
 		}
 		outboundAbcd.dir, outboundAbcd.bin = dir, filepath.Join(dir, "abcd")
 		// -buildvcs=false as the hook builds it: nothing it judges reads the stamp.
