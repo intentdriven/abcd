@@ -192,6 +192,8 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	person := func(why string) error {
 		return refused(2, refusal.DecidePersonOnly, verb+": marking a decision reviewed is a person's act, typed at a terminal, and "+why+" (nothing written)")
 	}
+	// A checkout with no commit has no key for the away store, so no away
+	// record can hold for it; that one error is not a read that failed.
 	_, holds, err := autonomy.AwayAt(root, autonomy.Options{})
 	switch {
 	case err != nil && !errors.Is(err, autonomy.ErrNoRootCommit):
@@ -207,6 +209,9 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	}
 	if !connectIsTerminal(cmd.InOrStdin()) || !connectIsTerminal(cmd.OutOrStdout()) {
 		return person("standard input and standard output are not both a terminal; run it yourself in your own terminal, with neither piped")
+	}
+	if asJSON && !connectIsTerminal(cmd.ErrOrStderr()) {
+		return person("beside --json the decision's line is shown on standard error, which is not a terminal; run it with standard error at your terminal, or without --json")
 	}
 	if err := refuseSharedMainCheckout(cmd, verb, root); err != nil {
 		return err
@@ -239,12 +244,12 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	switch {
 	case err != nil:
 		return exitWith(1, refusal.None, verb+": reading the answer: "+termsafe.Sanitize(err.Error())+" (nothing written)")
-	case ended && typed == "":
-		return person("the input ended before an id was typed")
+	case ended:
+		return person("the input ended before an id was typed and Enter pressed")
 	case typed != d.ID:
 		return person("what was typed is not the decision's id")
 	}
-	marked, err := decisions.MarkReviewed(root, d.ID, who.Name, time.Now().UTC())
+	marked, err := decisions.MarkReviewed(root, d.ID, d.Text, who.Name, time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, decisions.ErrAlreadyReviewed):
@@ -256,7 +261,12 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 		}
 		return exitWith(1, refusal.None, verb+": "+termsafe.Sanitize(scrubPaths(err)))
 	}
-	return render(cmd.OutOrStdout(), asJSON, marked, func(w io.Writer) {
+	// Standard output is a terminal here, and JSON escapes only C0 controls:
+	// every recorded text in the document is made inert as the text form is.
+	shown := marked
+	shown.Text, shown.Reverse, shown.ReviewedBy = termsafe.Sanitize(marked.Text), termsafe.Sanitize(marked.Reverse), termsafe.Sanitize(marked.ReviewedBy)
+	shown.Files = termsafe.SanitizeAll(marked.Files)
+	return render(cmd.OutOrStdout(), asJSON, shown, func(w io.Writer) {
 		fmt.Fprintf(w, "decision marked reviewed — %s\n", marked.ID)
 		fmt.Fprintf(w, "  record:      %s\n", marked.Path)
 		fmt.Fprintf(w, "  reviewed by: %s\n", termsafe.Sanitize(marked.ReviewedBy))

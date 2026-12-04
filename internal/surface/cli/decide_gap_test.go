@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -144,13 +145,15 @@ func TestDecideFileTakesRepositoryPathsOnly(t *testing.T) {
 		t.Fatalf("files = %q, want the two paths, cleaned", d.Files)
 	}
 	before := folderState(t, root)
-	for _, bad := range []string{filepath.Join(t.TempDir(), "a.go"), "../outside.go", "a/../../b.go", "..", "a,b.go", "a\x1b.go"} {
+	token := "ghp_" + strings.Repeat("a", 36)
+	for _, bad := range []string{filepath.Join(t.TempDir(), "a.go"), "../outside.go", "a/../../b.go", "..", "a,b.go", "a\x1b.go",
+		"https://example.invalid/x", "file:///x", "javascript:alert(1)", "~/secret", "~other/x", "-rf", "docs/" + token + "/x.md"} {
 		code, env, out := codedRefusal(t, "decide", "Move the writer", "--file", bad)
 		if code != 2 || env.Code != "usage/invalid-flag-value" {
 			t.Errorf("--file %q: exit %d code %q, want 2 and usage/invalid-flag-value:\n%s", bad, code, env.Code, out)
 		}
-		if strings.Contains(out, t.TempDir()) {
-			t.Errorf("the refusal repeats the path it refused:\n%s", out)
+		if strings.Contains(out, bad) {
+			t.Errorf("the refusal of --file %q repeats the path it refused:\n%s", bad, out)
 		}
 	}
 	if after := folderState(t, root); !sameFolder(before, after) {
@@ -261,6 +264,13 @@ func TestDecideHoldsAOneWayDoorOnAuto(t *testing.T) {
 // outTTY.
 func atPersonsTerminal(t *testing.T, inTTY, outTTY bool) {
 	t.Helper()
+	terminals(t, inTTY, outTTY, true)
+}
+
+// terminals is atPersonsTerminal with standard error told apart: reviewRun
+// hands the verb a *bytes.Buffer for it alone.
+func terminals(t *testing.T, inTTY, outTTY, errTTY bool) {
+	t.Helper()
 	for _, k := range owedSessionMarkers {
 		t.Setenv(k, "")
 	}
@@ -272,6 +282,9 @@ func atPersonsTerminal(t *testing.T, inTTY, outTTY bool) {
 		if _, ok := s.(*strings.Reader); ok {
 			return inTTY
 		}
+		if _, ok := s.(*bytes.Buffer); ok {
+			return errTTY
+		}
 		return outTTY
 	}
 }
@@ -280,7 +293,8 @@ func atPersonsTerminal(t *testing.T, inTTY, outTTY bool) {
 // output and the error stream.
 func reviewRun(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
-	var stdout, stderr strings.Builder
+	var stdout strings.Builder
+	var stderr bytes.Buffer
 	code := run(args, strings.NewReader(stdin), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
@@ -355,6 +369,7 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 		marker    bool
 		stageVar  string
 		awayHolds bool
+		errNotTTY bool
 	}{
 		{name: "a host session with the away record holding and no live run", marker: true, awayHolds: true, inTTY: true, outTTY: true, mentions: "abcd mode back"},
 		{name: "the away record holding at a terminal with no marker", awayHolds: true, inTTY: true, outTTY: true, mentions: "abcd mode back"},
@@ -382,6 +397,8 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 		{name: "the id typed wrong", inTTY: true, outTTY: true, typed: func(string) string { return "dcn-2601010101010101\n" }, mentions: "not the decision's id"},
 		{name: "the id typed empty", inTTY: true, outTTY: true, typed: func(string) string { return "\n" }, mentions: "not the decision's id"},
 		{name: "input ended", inTTY: true, outTTY: true, typed: func(string) string { return "" }, mentions: "ended"},
+		{name: "input ended after the id, with no newline", inTTY: true, outTTY: true, typed: func(id string) string { return id }, mentions: "ended"},
+		{name: "standard error not a terminal beside --json, where the line is shown", inTTY: true, outTTY: true, errNotTTY: true, mentions: "standard error"},
 		{name: "a --yes flag", inTTY: true, outTTY: true, args: []string{"--yes"}, code: "usage/unknown-flag"},
 	}
 	for _, c := range cases {
@@ -389,7 +406,7 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 			root := gapRepo(t)
 			d := decideJSON(t, "Keep the reader strict")
 			t.Setenv("GIT_AUTHOR_NAME", "Ada Example")
-			atPersonsTerminal(t, c.inTTY, c.outTTY)
+			terminals(t, c.inTTY, c.outTTY, !c.errNotTTY)
 			if c.marker {
 				t.Setenv("CLAUDECODE", "1")
 			}
@@ -438,6 +455,31 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 		}
 		if strings.ContainsRune(out, '\x1b') || !strings.Contains(out, "reader strict") {
 			t.Errorf("the line was not printed with its control sequence made inert:\n%q", out)
+		}
+	})
+
+	t.Run("a C1 control or a bidi override in a record written by hand reaches no terminal raw", func(t *testing.T) {
+		root := gapRepo(t)
+		const id = "dcn-2612040000000009"
+		body := "---\nid: " + id + "\nslug: a-hand-written-decision\ndate: 2026-12-04\nreverse: \"undo \u202eit\"\n---\n2026-12-04 — Keep the \u009b2J\u202ereader strict\n"
+		dir := filepath.Join(root, filepath.FromSlash(decisions.RelDir))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+"-a-hand-written-decision.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("GIT_AUTHOR_NAME", "Ada Example")
+		atPersonsTerminal(t, true, true)
+		code, out, errOut := reviewRun(t, id+"\n", "decide", "--reviewed", id, "--json")
+		if code != 0 {
+			t.Fatalf("exit %d:\n%s%s", code, out, errOut)
+		}
+		if strings.IndexFunc(out+errOut, func(r rune) bool { return (r >= 0x80 && r <= 0x9f) || r == '\u202e' }) >= 0 {
+			t.Errorf("a C1 control or a bidi override reached the terminal raw:\n%q", out+errOut)
+		}
+		if !strings.Contains(out, "reader strict") {
+			t.Errorf("the marked record is not in the output:\n%s", out)
 		}
 	})
 

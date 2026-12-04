@@ -1,10 +1,13 @@
 package decisions
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // fields_test.go — the optional fields a decision record may carry
@@ -27,7 +30,7 @@ func TestReadListingAcceptsTheOlderShape(t *testing.T) {
 		"door: one-way\nrisk: high\nreverse: \"git revert the change\"\nfiles: [\"internal/a.go\", \"docs/b.md\"]\n" +
 		"run: run-2612040000000003\nagent: lane-1\nintent: itd-10\non_auto: true\nheld_for: facilitator\n" +
 		"reviewed_by: \"Ada Example\"\nreviewed_at: 2026-12-04T09:00:00Z\n---\n2026-12-04 — A newer decision\n"
-	odd := "---\nid: dcn-2612040000000004\nslug: an-odd-decision\ndate: 2026-12-04\ndoor: sideways\nrisk: medium\non_auto: maybe\nheld_for: someone\n---\n2026-12-04 — An odd decision\n"
+	odd := "---\nid: dcn-2612040000000004\nslug: an-odd-decision\ndate: 2026-12-04\ndoor: sideways\nrisk: medium\non_auto: maybe\nheld_for: someone\nreverse: \"undo \u202eit\"\nreviewed_by: \"Ada \u202eExample\"\n---\n2026-12-04 — An odd decision\n"
 	for name, body := range map[string]string{
 		"dcn-2610110000000001-an-older-decision.md": older,
 		"dcn-2612040000000002-a-newer-decision.md":  newer,
@@ -61,7 +64,7 @@ func TestReadListingAcceptsTheOlderShape(t *testing.T) {
 		t.Errorf("the newer record did not read back every field: %+v", n)
 	}
 	d := byID["dcn-2612040000000004"]
-	if d.Door != "" || d.Risk != "" || d.OnAuto || d.HeldFor != "" {
+	if d.Door != "" || d.Risk != "" || d.OnAuto || d.HeldFor != "" || d.Reverse != "" || d.ReviewedBy != "" {
 		t.Errorf("a value outside its closed set was read as one: %+v", d)
 	}
 }
@@ -118,9 +121,64 @@ func TestValidFileRefusesWhatLeavesTheRepository(t *testing.T) {
 			t.Errorf("ValidFile(%q) = %q, %v; want %q", ok.in, got, err, ok.want)
 		}
 	}
-	for _, bad := range []string{"", filepath.Join(t.TempDir(), "f"), "../outside", "a/../../b", "..", ".", `..\b`, `a\b`, "a,b", `a"b`, "a\x1bb", "a\nb", "x\u202eb"} {
+	for _, bad := range []string{"https://example.invalid/x", "file:///x", "javascript:alert(1)", "a:b/c", "~/secret", "~other/x", "-rf", "-",
+		"", filepath.Join(t.TempDir(), "f"), "../outside", "a/../../b", "..", ".", `..\b`, `a\b`, "a,b", `a"b`, "a\x1bb", "a\nb", "x\u202eb"} {
 		if got, err := ValidFile(bad); err == nil {
 			t.Errorf("ValidFile(%q) = %q, want a refusal", bad, got)
 		}
+	}
+}
+
+// TestRecordWithRefusesAFileTheScannerFlags: a file's path is committed prose
+// too, so one the canonical scanner flags is refused, never redacted into a
+// path that names nothing.
+func TestRecordWithRefusesAFileTheScannerFlags(t *testing.T) {
+	root := sharedTierRepo(t)
+	token := "ghp_" + strings.Repeat("a", 36)
+	if d, err := RecordWith(root, "Move the reader", Meta{Files: []string{"docs/" + token + "/x.md"}}); !errors.Is(err, ErrInvalidField) {
+		t.Fatalf("RecordWith = %+v, %v; want ErrInvalidField", d, err)
+	}
+	if l, err := ReadListing(root); err != nil || len(l.Decisions) != 0 {
+		t.Errorf("a refused file wrote a record: %v %+v", err, l.Decisions)
+	}
+}
+
+// TestRecordWithDropsAStampOutOfShape: a run, agent or intent stamp that is not
+// its shape is left off the record rather than refusing it, since the one
+// recording cannot correct a stamp it did not give.
+func TestRecordWithDropsAStampOutOfShape(t *testing.T) {
+	root := sharedTierRepo(t)
+	d, err := RecordWith(root, "Keep the reader strict", Meta{Run: "run-1", Agent: "a lane with spaces", Intent: "itd-x", Door: DoorTwoWay})
+	if err != nil {
+		t.Fatalf("RecordWith: %v", err)
+	}
+	if d.Run != "" || d.Agent != "" || d.Intent != "" || d.Door != DoorTwoWay {
+		t.Errorf("a stamp out of shape was kept, or the rest lost: %+v", d)
+	}
+}
+
+// TestMarkReviewedRefusesARecordChangedSinceItWasShown: the mark is bound to
+// the line the person was shown; a record whose line changed in between is not
+// marked, and nothing is written.
+func TestMarkReviewedRefusesARecordChangedSinceItWasShown(t *testing.T) {
+	root := sharedTierRepo(t)
+	d, err := Record(root, "Keep the reader strict")
+	if err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.Join(root, filepath.FromSlash(d.Path))
+	before, err := os.ReadFile(abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MarkReviewed(root, d.ID, d.Date+" — Keep the writer strict", "Ada Example", time.Now()); !errors.Is(err, ErrUnknownDecision) {
+		t.Fatalf("MarkReviewed over another line = %v, want ErrUnknownDecision", err)
+	}
+	if after, _ := os.ReadFile(abs); string(after) != string(before) {
+		t.Errorf("a refused mark wrote the record:\n%s", after)
+	}
+	m, err := MarkReviewed(root, d.ID, d.Text, "Ada Example", time.Now())
+	if err != nil || m.ReviewedBy != "Ada Example" {
+		t.Errorf("MarkReviewed over the line shown = %+v, %v", m, err)
 	}
 }

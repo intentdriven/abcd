@@ -117,8 +117,10 @@ type Meta struct {
 // ValidFile is p as a decision names a file: a path relative to the
 // repository's root, slash-separated and cleaned. It refuses an empty path, an
 // absolute one, one that climbs out of the repository, a backslash (a climb on
-// another system), and a byte the record's list cannot carry: a control or
-// hidden rune, a comma, a quote or a bracket. The refusal never repeats p.
+// another system), a first segment that holds a colon (a scheme or a drive),
+// opens with a tilde (a home) or with a hyphen (an option, to a tool handed
+// it), and a byte the record's list cannot carry: a control or hidden rune, a
+// comma, a quote or a bracket. The refusal never repeats p.
 func ValidFile(p string) (string, error) {
 	switch {
 	case p == "" || strings.TrimSpace(p) != p:
@@ -129,6 +131,12 @@ func ValidFile(p string) (string, error) {
 		return "", fmt.Errorf("%w: a file's path holds a comma, a quote, a bracket or a backslash, which the record's list cannot carry", ErrInvalidField)
 	case strings.HasPrefix(p, "/") || filepath.IsAbs(p) || volumeRe.MatchString(p):
 		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and an absolute path was given", ErrInvalidField)
+	case strings.Contains(strings.SplitN(p, "/", 2)[0], ":"):
+		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a scheme or a drive", ErrInvalidField)
+	case strings.HasPrefix(p, "~"):
+		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a home", ErrInvalidField)
+	case strings.HasPrefix(p, "-"):
+		return "", fmt.Errorf("%w: a file's path opens with a hyphen, which a tool handed it reads as an option", ErrInvalidField)
 	}
 	c := path.Clean(p)
 	switch {
@@ -156,14 +164,17 @@ func (m Meta) normalise(root string) (Meta, error) {
 	if m.HeldFor != "" && m.HeldFor != HeldForFacilitator {
 		return Meta{}, fmt.Errorf("%w: a decision is held only for the %s", ErrInvalidField, HeldForFacilitator)
 	}
-	if m.Run != "" && !runRe.MatchString(m.Run) {
-		return Meta{}, fmt.Errorf("%w: the run is run-<16 digits>", ErrInvalidField)
+	// A stamp is what the checkout said of the moment, not what the recorder
+	// typed, so one out of its shape is left off rather than refusing a
+	// recording that cannot correct it.
+	if !runRe.MatchString(m.Run) {
+		out.Run = ""
 	}
-	if m.Agent != "" && !agentRe.MatchString(m.Agent) {
-		return Meta{}, fmt.Errorf("%w: the agent is a name of letters, digits and . _ / -", ErrInvalidField)
+	if !agentRe.MatchString(m.Agent) {
+		out.Agent = ""
 	}
-	if m.Intent != "" && !intentRe.MatchString(m.Intent) {
-		return Meta{}, fmt.Errorf("%w: the intent is itd-<digits>", ErrInvalidField)
+	if !intentRe.MatchString(m.Intent) {
+		out.Intent = ""
 	}
 	out.Reverse = strings.Join(strings.Fields(m.Reverse), " ")
 	if out.Reverse != "" {
@@ -184,6 +195,16 @@ func (m Meta) normalise(root string) (Meta, error) {
 		c, err := ValidFile(f)
 		if err != nil {
 			return Meta{}, err
+		}
+		// A path is committed prose as the line is, so it passes the same
+		// scanner; one it flags is refused, since a redacted path names
+		// nothing.
+		red, err := redactText(root, c)
+		if err != nil {
+			return Meta{}, err
+		}
+		if red != c {
+			return Meta{}, fmt.Errorf("%w: the secret scanner flags a file's path, so it is not committed", ErrInvalidField)
 		}
 		if !slices.Contains(out.Files, c) {
 			out.Files = append(out.Files, c)
@@ -237,7 +258,7 @@ func (m Meta) apply(d *Decision) {
 func readFields(d *Decision, fields map[string]frontmatter.Field) {
 	scalar := func(k string) string {
 		v, ok := frontmatter.ScalarString(fields[k].Value)
-		if !ok || strings.IndexFunc(v, func(r rune) bool { return unicode.IsControl(r) }) >= 0 {
+		if !ok || strings.IndexFunc(v, func(r rune) bool { return unicode.IsControl(r) || termsafe.IsHidden(r) }) >= 0 {
 			return ""
 		}
 		return v
@@ -307,14 +328,16 @@ func Find(dir, id string) (Decision, error) {
 }
 
 // MarkReviewed stamps the decision id names reviewed by by at at, as two lines
-// before its frontmatter closes, and returns the record as read back. It
-// refuses a record already marked (ErrAlreadyReviewed), so a mark is never
-// overwritten, an unknown id (ErrUnknownDecision) and a blank name
-// (ErrNoReviewer); nothing is written on any refusal.
+// before its frontmatter closes, and returns the record as read back. shown is
+// the line the person was shown: the mark is bound to it, and a record whose
+// line is no longer shown is refused (ErrUnknownDecision). It refuses a record
+// already marked (ErrAlreadyReviewed), so a mark is never overwritten, an
+// unknown id (ErrUnknownDecision) and a blank name (ErrNoReviewer); nothing is
+// written on any refusal.
 //
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this, and by is the name it resolved.
-func MarkReviewed(dir, id, by string, at time.Time) (Decision, error) {
+func MarkReviewed(dir, id, shown, by string, at time.Time) (Decision, error) {
 	who := strings.Join(strings.Fields(by), " ")
 	if who == "" || strings.IndexFunc(by, func(r rune) bool { return (unicode.IsControl(r) && r != ' ' && r != '\t') || termsafe.IsHidden(r) }) >= 0 {
 		return Decision{}, fmt.Errorf("%w: the reviewer's name is blank or carries a control character", ErrNoReviewer)
@@ -342,6 +365,9 @@ func MarkReviewed(dir, id, by string, at time.Time) (Decision, error) {
 		cur, err := Parse(d.Path, raw)
 		if err != nil || cur.ID != id {
 			return fmt.Errorf("%w: %s cannot be read as the decision record it was", ErrUnknownDecision, d.Path)
+		}
+		if cur.Text != shown {
+			return fmt.Errorf("%w: %s changed after its line was shown, so the mark is not written; run it again to see the line it holds now", ErrUnknownDecision, id)
 		}
 		lines := strings.Split(string(raw), "\n")
 		fields := frontmatter.Fields(lines)
