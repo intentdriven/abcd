@@ -33,15 +33,16 @@ import (
 // command and fails naming the verb and the defect when a sentence is missing,
 // is not of the form, runs past the cap, or differs between those places.
 
-// verbHelpTemplate is cobra's help template with one change: the sentence
+// verbHelpTemplate is cobra's help template with two changes: the sentence
 // opens the help and the long help follows it, where cobra prints the long help
-// INSTEAD of the short line whenever there is one. The root's help is
-// renderRootHelp, which opens the same way.
-const verbHelpTemplate = `{{with .Short}}{{. | trimTrailingWhitespaces}}
+// INSTEAD of the short line whenever there is one; and every part is folded
+// within helpWidth columns (wrapHelp), the flag and command lists under their
+// descriptions. The root's help is renderRootHelp, which opens the same way.
+const verbHelpTemplate = `{{with .Short}}{{. | trimTrailingWhitespaces | wrapHelp}}
 
-{{end}}{{with .Long}}{{. | trimTrailingWhitespaces}}
+{{end}}{{with .Long}}{{. | trimTrailingWhitespaces | wrapHelp}}
 
-{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString}}{{end}}`
+{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString | wrapHelp}}{{end}}`
 
 // applySentences sets every command's Short from the manifest and installs the
 // help template that opens each verb's help with it. A command the manifest has
@@ -58,6 +59,7 @@ func applySentences(root *cobra.Command, lookup func(path string) (string, bool)
 		}
 	}
 	walk(root)
+	cobra.AddTemplateFunc("wrapHelp", wrapHelp)
 	root.SetHelpTemplate(verbHelpTemplate)
 }
 
