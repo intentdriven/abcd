@@ -1089,26 +1089,28 @@ func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer,
 // runs, and a checkout whose build reads nothing from the module cache, or has
 // no root go.mod, is said to have had nothing verified. The verification runs
 // before the load gate, which the preflight program itself waits at, as a
-// process of its own. The programs the preflight's make target and scripts
-// start by name (runner.PreflightPrograms), each by content, the names in
-// every directory on the PATH the preflight is given, and, where repoRoot has a
-// go.mod, every file under the Go root its go selects there and every link
-// there by its text, asked with nothing forced (runner.PreflightTools), are held to the reading tools took
-// as the drive began in this process, before any stage ran (driveTools); the
-// drive's own binary and the names a move writes beside it are left out. Just before
-// the module check, whose go is one of them, any difference stops the
-// preflight before any of it runs, naming what changed and where, and the lane
-// is refused as a failed preflight is. It is a check, not a fence: a change
-// made between the check and the start of a program is not seen, nor one in
-// place to a program held only by its directory's names. Nothing else is
-// read: not a Go root the preflight selects otherwise (a lane's go.mod, a
-// Makefile's own GOTOOLCHAIN), a tool installed by version, what a link under
-// that Go root reaches outside it, or anything a program loads from outside
-// PATH and that Go root. The records-only check takes its merge base with the
+// process of its own. The records-only check takes its merge base with the
 // tip origin reports for its default branch, read by the drive itself in its
 // own checkout at repoRoot (originDefaultTip) just before the preflight
 // starts, so it does not rest on a local remote-tracking ref; a tip it could
 // not read is passed as not a commit, which is the full run.
+//
+// The programs the preflight's make target and scripts start by name
+// (runner.PreflightPrograms), each by content, the names in every directory on
+// the PATH the preflight is given, and, where repoRoot has a go.mod, every
+// file under the Go root its go selects there and every link there by its
+// text, asked with nothing forced (runner.PreflightTools), are held to the
+// reading tools took as the drive began in this process, before any stage ran
+// (driveTools); the drive's own binary and the names a move writes beside it
+// are left out. Just before the module check, whose go is one of them, any
+// difference stops the preflight before any of it runs, naming what changed
+// and where, and the lane is refused as a failed preflight is. It is a check,
+// not a fence: a change made between the check and the start of a program is
+// not seen, nor one in place to a program held only by its directory's names.
+// Nothing else is read: not a Go root the preflight selects otherwise (a
+// lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
+// what a link under that Go root reaches outside it, or anything a program
+// loads from outside PATH and that Go root.
 func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string) error {
 	return func(ctx context.Context, checkout, head string) error {
 		program, args, err := drivePreflightProgram()
