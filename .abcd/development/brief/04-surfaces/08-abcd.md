@@ -606,8 +606,11 @@ and its commit), read from `internal/core/copies`. When the copies on the
 computer stand at more than one version, one warning line follows, `! Plugin
 copies differ`, with `abcd update` beneath it in grey; a plugin copy at
 project scope for this project adds `! A second plugin copy` with the host
-command that removes it beneath, laid over grey lines at its spaces and never
-run (dcn-2612041814302005). These lines keep to 52 columns. The JSON form
+command that removes it beneath, whole on one grey line so it can be copied in one, and never
+run (dcn-2612041814302005). In the text form the in-use line, the warning and `abcd update` keep to 52 columns; a removal command stands whole on its line, past that width where it must.
+The Markdown form draws each as one list item instead, the in-use line as
+`- abcd v0.17.1 (plugin, user scope)`, the warning with `abcd update` on its
+own item, and each removal command on its gap's item. The JSON form
 carries the same as `in_use`: `version`, `what`, `differ` and `gaps`.
 
 The full answer is a flag on the root, where every tool keeps its version, and

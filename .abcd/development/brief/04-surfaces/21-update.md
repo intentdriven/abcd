@@ -293,6 +293,8 @@ already current, the run reads the host's record of installed plugins
 for each abcd plugin copy at an older release, runs the host's own
 `claude plugin update <plugin> --scope <scope>`, the command the host's
 `plugin update --help` shows, in the project's folder for a project copy.
+Only a copy from abcd's own marketplace (`abcd@abcd-marketplace`) is given
+that command; a copy from another marketplace is levelled in words.
 It runs only on the person's yes: at a terminal the run asks once,
 `Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
 command line is that yes. On the plugin surface that yes is the person's own:
@@ -319,8 +321,10 @@ grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
 could not be read` when a copy's version was not read). A refused update
 levels nothing. `abcd update --check` draws the same lines against the latest
 release and runs none of them, and `abcd --version` adds a `copies:` line
-with one line for each copy beneath it, and `next: abcd update` when they
-differ; its `--json` carries the inventory as `copies`.
+with one line for each copy beneath it, and `next: abcd update, then start a
+new session` when they differ; the line appears only when more than one copy
+was found or they differ, and not under `--check`; its `--json` carries the
+inventory as `copies`.
 
 An old version number is only derivable when a release manifest dated the file it
 replaced. A file swapped under either local proof has no published release naming
