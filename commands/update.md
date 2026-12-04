@@ -95,7 +95,7 @@ one copy was found and they all stand at one release, the receipt says so in
 grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
 could not be read` when a copy's version was not read). A refused update
 levels nothing. `abcd update --check` draws the same lines against the latest
-release and runs none of them, and `abcd --version` adds a `copies:` line
+release, when that release is known and the binary is a stamped release, and runs none of them, and `abcd --version` adds a `copies:` line
 with one line for each copy beneath it, and `next: abcd update, then start a
 new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under `--check`; its `--json` carries the

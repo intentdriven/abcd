@@ -705,10 +705,10 @@ plugin root this session resolves — through the same ladder every other surfac
 uses, which prefers the environment's own plugin-root variable over the
 executable's ancestors — against the plugin root the running binary sits in,
 found by that ladder's own executable-ancestor walk and layout check. When those
-are two different roots, the version flag's report (and the update verb's check,
+are two different roots, the version flag's report (and, under `--json`, the update verb's check,
 which extends it) and bare `ahoy` add a `superseded_root` note naming both roots
 by the commit each was installed from, in the plain render as well as in the
-JSON form. It is a note beside the answer: the reported version, vintage and
+JSON form; the check's plain render, the short form, carries no such note. It is a note beside the answer: the reported version, vintage and
 staleness are unchanged, and nothing refuses.
 
 The two names are directory names read off the disk, so each passes through the
