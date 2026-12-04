@@ -3477,6 +3477,12 @@ An autonomous run's periodic check, in one command:
      numbers (N or #N) named, alone.
   3. Disk: reports the free space against the load gate's disk floor, read as
      abcd implement load reads it.
+  4. Forge listing: lists the repository's open pull requests, drafts included,
+     your own marked, and the merge queue's entries in order with their checks'
+     state, and keeps them with the time the forge answered. A title is anyone's
+     words: each is cut to a fixed length and made safe before it is kept, and only
+     the counts are printed, in the summary and in --json's forge_listing. A listing
+     the forge does not answer is kept as not answered.
 
 It keeps what it read in .abcd/.work.local/heartbeat.json and prints one line when
 nothing changed since the last heartbeat, and otherwise one line for each change: a

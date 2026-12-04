@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/localtier"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // HeartbeatRel is where the last heartbeat's facts are kept, in the
@@ -31,8 +33,10 @@ const HeartbeatRel = ".abcd/.work.local/heartbeat.json"
 // heartbeatSchema is the state file's schema_version.
 const heartbeatSchema = 1
 
-// maxHeartbeatBytes bounds the state file a heartbeat reads back.
-const maxHeartbeatBytes = 64 << 10
+// maxHeartbeatBytes bounds the state file a heartbeat reads back: its facts
+// and its forge listing, whose lists and titles are bounded so that a full
+// listing fits beside the facts.
+const maxHeartbeatBytes = 256 << 10
 
 // The kinds of fact a heartbeat reports.
 const (
@@ -65,11 +69,14 @@ type BeatChange struct {
 	Gone bool   `json:"gone,omitempty"`
 }
 
-// beatFile is the state file's content.
+// beatFile is the state file's content. Forge is the forge listing, under a
+// key of its own outside the items (D38), absent from a file an earlier abcd
+// wrote, which reads as not recorded yet.
 type beatFile struct {
-	SchemaVersion int        `json:"schema_version"`
-	At            time.Time  `json:"at"`
-	Items         []BeatItem `json:"items"`
+	SchemaVersion int           `json:"schema_version"`
+	At            time.Time     `json:"at"`
+	Items         []BeatItem    `json:"items"`
+	Forge         *ForgeListing `json:"forge_listing,omitempty"`
 }
 
 // ErrHeartbeatNoTier is a checkout without its local tier, where the heartbeat
@@ -81,35 +88,70 @@ var ErrHeartbeatNoTier = errors.New("this checkout has no .abcd/.work.local/, so
 // file that cannot be read or does not parse is an error, and the caller
 // judges every fact new.
 func ReadHeartbeat(root string) ([]BeatItem, time.Time, error) {
+	f, _, err := readBeatFile(root)
+	return f.Items, f.At, err
+}
+
+// ReadHeartbeatListing is the forge listing the last heartbeat kept in the
+// checkout at root, read only: recorded is false, with no error, where no
+// heartbeat has run or the file predates the listing. Every value is made
+// safe again as it is read (cleanListing), so a file edited by hand reads
+// with its titles cut and sanitised and its states within their sets. The
+// titles are anyone's words: a caller draws them as text and never prints
+// them into a session (D38).
+func ReadHeartbeatListing(root string) (listing ForgeListing, recorded bool, err error) {
+	f, ok, err := readBeatFile(root)
+	if err != nil || !ok || f.Forge == nil {
+		return ForgeListing{}, false, err
+	}
+	return cleanListing(*f.Forge), true, nil
+}
+
+// readBeatFile reads the heartbeat's file in the checkout at root; ok is
+// false, with no error, when there is none.
+func readBeatFile(root string) (beatFile, bool, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, time.Time{}, err
+		return beatFile{}, false, err
 	}
 	defer r.Close()
 	data, err := localtier.ReadInRoot(r, HeartbeatRel, maxHeartbeatBytes)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, time.Time{}, nil
+		return beatFile{}, false, nil
 	}
 	if err != nil {
-		return nil, time.Time{}, err
+		return beatFile{}, false, err
 	}
 	var f beatFile
 	if json.Unmarshal(data, &f) != nil || f.SchemaVersion != heartbeatSchema {
-		return nil, time.Time{}, fmt.Errorf("%s does not parse as a heartbeat's facts", HeartbeatRel)
+		return beatFile{}, false, fmt.Errorf("%s does not parse as a heartbeat's facts", HeartbeatRel)
 	}
-	return f.Items, f.At, nil
+	return f, true, nil
 }
 
-// WriteHeartbeat keeps items as the heartbeat's facts at at, atomically, in
-// the checkout at root's local tier, which it never creates.
-func WriteHeartbeat(root string, at time.Time, items []BeatItem) error {
+// WriteHeartbeat keeps items as the heartbeat's facts at at, with listing as
+// its forge listing (nil keeps none), atomically, in the checkout at root's
+// local tier, which it never creates. A listing that would carry the file
+// past its bound is kept as not answered, so the facts are always kept.
+func WriteHeartbeat(root string, at time.Time, items []BeatItem, listing *ForgeListing) error {
 	fi, err := os.Lstat(filepath.Join(root, ".abcd", ".work.local"))
 	if err != nil || !fi.IsDir() {
 		return ErrHeartbeatNoTier
 	}
-	data, err := json.MarshalIndent(beatFile{SchemaVersion: heartbeatSchema, At: at.UTC(), Items: items}, "", "  ")
+	f := beatFile{SchemaVersion: heartbeatSchema, At: at.UTC(), Items: items}
+	if listing != nil {
+		l := cleanListing(*listing)
+		f.Forge = &l
+	}
+	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
+	}
+	if len(data) > maxHeartbeatBytes && f.Forge != nil {
+		f.Forge = &ForgeListing{Unread: listingTooLarge, MergeQueue: []QueueEntry{}, PullRequests: []OpenPullRequest{}}
+		if data, err = json.MarshalIndent(f, "", "  "); err != nil {
+			return err
+		}
 	}
 	if len(data) > maxHeartbeatBytes {
 		return fmt.Errorf("the heartbeat's facts would pass %d bytes", maxHeartbeatBytes)
@@ -185,5 +227,162 @@ func TrackedPRs(prev []BeatItem) []int {
 		}
 	}
 	slices.Sort(out)
+	return out
+}
+
+// ForgeTitleRunes is the fixed length, in runes, a pull request's title is
+// cut to before the heartbeat keeps it (D38); a cut title ends in an
+// ellipsis.
+const ForgeTitleRunes = 80
+
+// maxForgeListed bounds each list of the forge listing the heartbeat keeps.
+const maxForgeListed = 100
+
+// maxListingReason bounds the reason a listing was not answered, as read
+// back.
+const maxListingReason = 120
+
+// listingTooLarge is the reason kept for a listing that would carry the
+// heartbeat's file past its bound.
+const listingTooLarge = "the forge's listing was too large to keep"
+
+// listingBranchRe is the shape of a head branch the listing keeps: git's
+// refname characters, never one that could read as a flag.
+var listingBranchRe = regexp.MustCompile(`^[A-Za-z0-9._/+][A-Za-z0-9._/+-]{0,159}$`)
+
+// ForgeListing is the merge queue and the open pull requests as the forge
+// listed them at a heartbeat (spc-2610040741034208 step 5): the source of the
+// dashboard's This branch, Pull requests and merge queue panels. It is kept
+// under a key of its own in the heartbeat's file, outside its items and its
+// changes, and the verb prints only its counts (D38): each title is anyone's
+// words, cut to ForgeTitleRunes and sanitised before it is kept. Answered is
+// false, with Unread a fixed reason and both lists empty, when the forge did
+// not answer; Partial marks a listing that showed fewer than were open.
+type ForgeListing struct {
+	Answered     bool              `json:"answered"`
+	AnsweredAt   time.Time         `json:"answered_at,omitzero"`
+	Unread       string            `json:"unread,omitempty"`
+	Partial      bool              `json:"partial,omitempty"`
+	MergeQueue   []QueueEntry      `json:"merge_queue"`
+	PullRequests []OpenPullRequest `json:"pull_requests"`
+}
+
+// QueueEntry is one entry of the merge queue, in the queue's order: its pull
+// request's number and title, its position, the entry's state (queued,
+// awaiting_checks, mergeable, unmergeable, locked or unknown), the state of
+// the checks on the entry's own commit (landing's Checks words), and whether
+// the pull request is the person's.
+type QueueEntry struct {
+	Number   int    `json:"number"`
+	Position int    `json:"position"`
+	State    string `json:"state"`
+	Checks   string `json:"checks"`
+	Title    string `json:"title"`
+	Mine     bool   `json:"mine,omitempty"`
+}
+
+// OpenPullRequest is one open pull request: its number and title, its head
+// branch when it comes from this repository, its checks' state, and whether
+// it is a draft, the person's, from a fork, or in the merge queue.
+type OpenPullRequest struct {
+	Number  int    `json:"number"`
+	Title   string `json:"title"`
+	Branch  string `json:"branch,omitempty"`
+	Checks  string `json:"checks"`
+	Draft   bool   `json:"draft,omitempty"`
+	Mine    bool   `json:"mine,omitempty"`
+	Fork    bool   `json:"fork,omitempty"`
+	InQueue bool   `json:"in_queue,omitempty"`
+}
+
+// ForgeCounts is all of a forge listing the verb prints (D38): whether the
+// forge answered and when, and how many entries, open pull requests, drafts
+// and the person's own it listed. No title or branch is among them.
+type ForgeCounts struct {
+	Answered     bool   `json:"answered"`
+	AnsweredAt   string `json:"answered_at,omitempty"`
+	Partial      bool   `json:"partial,omitempty"`
+	MergeQueue   int    `json:"merge_queue"`
+	PullRequests int    `json:"pull_requests"`
+	Drafts       int    `json:"drafts"`
+	Yours        int    `json:"yours"`
+}
+
+// Counts is the listing's counts.
+func (l ForgeListing) Counts() ForgeCounts {
+	c := ForgeCounts{Answered: l.Answered, Partial: l.Partial, MergeQueue: len(l.MergeQueue), PullRequests: len(l.PullRequests)}
+	if !l.AnsweredAt.IsZero() {
+		c.AnsweredAt = l.AnsweredAt.UTC().Format(time.RFC3339)
+	}
+	for _, p := range l.PullRequests {
+		if p.Draft {
+			c.Drafts++
+		}
+		if p.Mine {
+			c.Yours++
+		}
+	}
+	return c
+}
+
+// forgeTitle is a title made safe to keep: sanitised as one line, its
+// whitespace runs collapsed, and cut to ForgeTitleRunes.
+func forgeTitle(s string) string {
+	s = strings.Join(strings.Fields(termsafe.SanitizeLine(s)), " ")
+	if r := []rune(s); len(r) > ForgeTitleRunes {
+		s = strings.TrimSpace(string(r[:ForgeTitleRunes])) + "…"
+	}
+	return s
+}
+
+// oneOf is v when it is among allowed, else "unknown".
+func oneOf(v string, allowed ...string) string {
+	if slices.Contains(allowed, v) {
+		return v
+	}
+	return "unknown"
+}
+
+// The words a checks' state and an entry's state are kept as.
+var (
+	checksWords = []string{"passing", "pending", "failing", "none", "unknown"}
+	queueWords  = []string{"queued", "awaiting_checks", "mergeable", "unmergeable", "locked", "unknown"}
+)
+
+// cleanListing is l with every value made safe to keep and to read back:
+// titles cut and sanitised, states within their sets, branches of git's
+// refname shape, each list bounded and never null, the reason bounded, and a
+// listing not answered holding no entries.
+func cleanListing(l ForgeListing) ForgeListing {
+	out := ForgeListing{Answered: l.Answered, Partial: l.Partial, MergeQueue: []QueueEntry{}, PullRequests: []OpenPullRequest{}}
+	if !l.Answered {
+		out.Partial = false
+		out.Unread = termsafe.CleanProseLine(l.Unread, maxListingReason)
+		if out.Unread == "" {
+			out.Unread = "the forge did not answer"
+		}
+		return out
+	}
+	if !l.AnsweredAt.IsZero() {
+		out.AnsweredAt = l.AnsweredAt.UTC()
+	}
+	for _, e := range l.MergeQueue {
+		if e.Number <= 0 || len(out.MergeQueue) == maxForgeListed {
+			continue
+		}
+		out.MergeQueue = append(out.MergeQueue, QueueEntry{Number: e.Number, Position: max(e.Position, 0),
+			State: oneOf(e.State, queueWords...), Checks: oneOf(e.Checks, checksWords...), Title: forgeTitle(e.Title), Mine: e.Mine})
+	}
+	for _, p := range l.PullRequests {
+		if p.Number <= 0 || len(out.PullRequests) == maxForgeListed {
+			continue
+		}
+		branch := p.Branch
+		if p.Fork || !listingBranchRe.MatchString(branch) {
+			branch = ""
+		}
+		out.PullRequests = append(out.PullRequests, OpenPullRequest{Number: p.Number, Title: forgeTitle(p.Title), Branch: branch,
+			Checks: oneOf(p.Checks, checksWords...), Draft: p.Draft, Mine: p.Mine, Fork: p.Fork, InQueue: p.InQueue})
+	}
 	return out
 }

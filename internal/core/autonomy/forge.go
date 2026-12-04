@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -468,4 +469,50 @@ func forgeFailure(ctx context.Context, err error, deadline time.Duration) string
 		return "the forge client `gh` is not installed"
 	}
 	return termsafe.CleanProseLine(gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error())), 200)
+}
+
+// NewForgeListing is the heartbeat's forge listing from one read of the open
+// pull requests (landing.ReadOpenPullRequests) that the forge answered at at:
+// every open pull request by number, and the merge queue's entries in the
+// queue's order (by position, an entry with none after those with one, then
+// by number). A read that failed is a listing not answered, its reason a
+// fixed phrase chosen here from err, never err's own words, so nothing the
+// forge client said is kept. Titles are cut and sanitised as the listing is
+// kept (WriteHeartbeat).
+func NewForgeListing(at time.Time, prs []landing.OpenPullRequest, complete bool, err error) ForgeListing {
+	l := ForgeListing{MergeQueue: []QueueEntry{}, PullRequests: []OpenPullRequest{}}
+	if err != nil {
+		switch {
+		case errors.Is(err, landing.ErrNoForgeClient):
+			l.Unread = "the forge client `gh` is not installed"
+		case errors.Is(err, landing.ErrOpenPullRequestsUnparsed):
+			l.Unread = landing.ErrOpenPullRequestsUnparsed.Error()
+		default:
+			l.Unread = landing.ErrOpenPullRequestsUnread.Error()
+		}
+		return l
+	}
+	l.Answered, l.AnsweredAt, l.Partial = true, at.UTC().Truncate(time.Second), !complete
+	for _, p := range prs {
+		inQueue := p.QueueState != ""
+		l.PullRequests = append(l.PullRequests, OpenPullRequest{Number: p.Number, Title: p.Title, Branch: p.Branch,
+			Checks: p.Checks, Draft: p.Draft, Mine: p.Mine, Fork: p.Fork, InQueue: inQueue})
+		if inQueue {
+			l.MergeQueue = append(l.MergeQueue, QueueEntry{Number: p.Number, Position: p.QueuePosition,
+				State: p.QueueState, Checks: p.QueueChecks, Title: p.Title, Mine: p.Mine})
+		}
+	}
+	slices.SortStableFunc(l.MergeQueue, func(a, b QueueEntry) int {
+		switch {
+		case (a.Position > 0) != (b.Position > 0):
+			if a.Position > 0 {
+				return -1
+			}
+			return 1
+		case a.Position != b.Position:
+			return a.Position - b.Position
+		}
+		return a.Number - b.Number
+	})
+	return l
 }
