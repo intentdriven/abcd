@@ -62,6 +62,58 @@ lead with how many errors and warnings there are. The process exit code is the
 Conftest tri-state — `0` clean, `1` warnings only, `2` any error — so
 `abcd lint` can also gate a repo's CI.
 
+In a terminal, `abcd lint` without `--json` draws a summary: the errors and the
+warnings, each broken into groups by what clears them, largest first, with the
+command that shows or clears each group on a grey line under it, and the one
+command to run next:
+
+```text
+
+  abcd lint
+
+  ✗ Errors    150
+     ├─ Local paths          89
+     │  abcd lint --show local-paths
+     └─ Network addresses    61
+        abcd lint --show addresses
+  ! Warnings   42
+     ├─ Host names           40
+     │  abcd lint --show hostnames
+     └─ Docs wording          2
+        abcd lint docs
+
+  Run abcd lint --show local-paths
+```
+
+The privacy rule's findings are grouped by what the line carries; every other
+rule is one group:
+
+| `--show` | Group | Findings | Command under it |
+|---|---|---|---|
+| `local-paths` | Local paths | `privacy-hygiene`: an absolute local path | `abcd lint --show local-paths` |
+| `addresses` | Network addresses | `privacy-hygiene`: an IPv4, IPv6 or MAC address | `abcd lint --show addresses` |
+| `hostnames` | Host names | `privacy-hygiene`: a LAN or device hostname | `abcd lint --show hostnames` |
+| `secrets` | Secrets | `privacy-hygiene`: a token, key or other secret | `abcd lint --show secrets` |
+| `tool-traces` | Session links, footers | `privacy-hygiene`: a session URL or tool footer | `abcd lint --show tool-traces` |
+| `not-scanned` | Not scanned | `privacy-hygiene`: a file or scanner that could not be read | `abcd lint --show not-scanned` |
+| `docs` | Docs wording | `docs-currency` | `abcd lint docs` |
+| `positioning` | Positioning | `identity-positioning` | `abcd lint identity` |
+| `site` | Site | `site-gates` | `abcd lint site` |
+| `layout` | Folder layout | `three-tier-layout` | `abcd lint --show layout` |
+| `router` | Conventions file | `conventions-router` | `abcd ahoy install` |
+| `decisions` | Decision records | `decision-durability` | `abcd ahoy install` |
+| `other` | Other findings | any other rule | `abcd lint --show other` |
+
+A group counting nothing is left out, and a clean run is one line, `✓ 0
+findings`. `abcd lint --show <group>` lists the `file:line` of each finding in
+one group; `abcd lint --list` prints every finding as `<glyph> [<ruleId>]
+<file>:<line> — <message>` with its fix indented under it, then the rules
+skipped as not applicable and a closing count. The summary is never wider than
+52 columns; with no colour (a pipe, `NO_COLOR`, `TERM=dumb`) it is the same
+text with no escapes. The exit code is the tri-state whichever is asked, and
+`--json` is the same payload with or without `--list`; `--show` with `--json`,
+`--show` with `--list`, and a `--show` naming no group refuse with exit 2.
+
 ## `lint outbound` — judge one piece of outbound text
 
 The sub-verb judges a single artefact rather than the repo: a commit message, a
@@ -356,7 +408,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain lint` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd lint [flags]`
+- `abcd lint [--list | --show <group>] [flags]`
   - An example call is `abcd lint`.
   - What usually follows:
     - `abcd lint docs`, to read the docs findings alone.

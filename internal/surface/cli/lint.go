@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -20,11 +22,29 @@ import (
 // Conftest's tri-state — 0 clean, 1 warnings only, 2 any error — so `abcd lint`
 // can gate a repo's CI.
 func newLintCommand(asJSON *bool) *cobra.Command {
-	var rootDir string
+	var rootDir, show string
+	var list bool
 	cmd := &cobra.Command{
-		Use:  "lint",
-		Args: cobra.NoArgs,
+		Use: "lint [--list | --show <group>]",
+		Long: "Check this repository against the conventions, every target but outbound.\n\n" +
+			"The text counts the errors and the warnings, each broken into groups by what\n" +
+			"clears them, largest first (local paths, network addresses, host names, docs\n" +
+			"wording, ...), with the command that shows or clears each group under it, and the\n" +
+			"command to run next. --show <group> lists the locations of one group's findings;\n" +
+			"--list prints every finding with its rule, location, message and fix, and the\n" +
+			"rules skipped as not applicable. --json carries every finding whichever is asked.\n\n" +
+			"Exit 0 clean, 1 on warnings alone, 2 on any error finding or a rule that cannot run.",
+		Example: "  abcd lint\n  abcd lint --show local-paths\n  abcd lint --list\n  abcd lint --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			switch {
+			case list && cmd.Flags().Changed(lintShowFlag):
+				return &exitError{Code: 2, Msg: "abcd lint: --list shows every finding and --show the findings of one group; give one of them"}
+			case cmd.Flags().Changed(lintShowFlag) && !slices.Contains(lintGroupKeys(), show):
+				return &exitError{Code: 2, Msg: "abcd lint: --show takes " + strings.Join(lintGroupKeys(), ", ") + " (the value given is not repeated here)"}
+			case cmd.Flags().Changed(lintShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd lint: --show narrows the text to one group, and --json already carries every finding; leave one out"}
+			}
 			dir := rootDir
 			if dir == "" {
 				cwd, err := os.Getwd()
@@ -73,7 +93,14 @@ func newLintCommand(asJSON *bool) *cobra.Command {
 					return err
 				}
 			} else {
-				renderLintHuman(cmd.OutOrStdout(), result)
+				switch {
+				case list:
+					renderLintHuman(cmd.OutOrStdout(), result)
+				case cmd.Flags().Changed(lintShowFlag):
+					renderLintShow(cmd.OutOrStdout(), result, show)
+				default:
+					writeSummary(cmd.OutOrStdout(), lintSummary(result), false)
+				}
 			}
 
 			// Tri-state exit: the output is already rendered, so a non-zero code
@@ -85,6 +112,8 @@ func newLintCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&rootDir, "root", "", "repo root to lint (default: current working directory)")
+	cmd.Flags().BoolVar(&list, lintListFlag, false, "print every finding with its rule, location, message and fix, and the rules skipped")
+	cmd.Flags().StringVar(&show, lintShowFlag, "", "list the locations of one group's findings: "+strings.Join(lintGroupKeys(), ", "))
 	// `lint outbound` judges one piece of TEXT the caller hands it rather than
 	// this repository, and it lives here because adr-40's vocabulary puts a verb
 	// that applies rules about form in the lint bucket. See lint_outbound.go for

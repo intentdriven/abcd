@@ -177,9 +177,15 @@ The exit code is the decision, and it is Conftest's tri-state: `0` clean, `1`
 warnings only, `2` any error. That is the shape a CI job can branch on without
 parsing anything.
 
-In its plain form, the verb prints a grouped, doctor-style report: a severity
-glyph, the rule id, `file:line`, the message, and the fix indented under it,
-closing on a count. The JSON form emits `findings` and `skipped`. Each
+In its plain form, the verb prints a summary: the errors and the warnings,
+each broken into groups by what clears them, largest first (the privacy rule's
+findings split by what the line carries: local paths, network addresses, host
+names, secrets, session links and footers, files not scanned; every other rule
+one group), with the command that shows or clears each group under it and the
+one command to run next. `--show <group>` lists one group's `file:line`
+locations; `--list` is the doctor-style report: a severity glyph, the rule id,
+`file:line`, the message, and the fix indented under it, closing on a count.
+The JSON form emits `findings` and `skipped`. Each
 finding carries a stable `ruleId`, a `severity` (`error` or `warn`), a `file`
 (omitted where a `site-gates` finding names no source span), a `message`, a
 `fix`, and a `policyInfo` rationale.
@@ -249,7 +255,9 @@ Sub-verbs: `abcd lint docs`, `abcd lint identity`, `abcd lint outbound`, `abcd l
 
 | Flag | Type |
 |---|---|
+| `--list` | bool |
 | `--root` | string |
+| `--show` | string |
 
 ### `abcd lint docs`
 
