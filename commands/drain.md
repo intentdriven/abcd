@@ -249,9 +249,12 @@ back to the kept copy after a release fails to start hands it the reading the dr
 with, and one whose first reading already differed puts the kept copy back without starting it: any
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
 A change you made yourself, such as a `go install` during the drive, refuses every later
-lane in the same way: check it, then start the drive again, which takes a new reading. It
-is a check, not a fence: a change made between the check and the start of a program is not
-seen, a program started by name that the reading does not hold by content (one the
+lane in the same way: check it, then start the drive again, which takes a new reading. The
+drive's own binary, which each preflight starts first, is held to the digest the drive
+pinned directly before the preflight starts, and a preflight that passed is compared once
+more as it ends, so a change made while it ran and left in place refuses it. It
+is a check, not a fence: a change made between the check and the start of a program and put
+back before the preflight ends is not seen, a program started by name that the reading does not hold by content (one the
 preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile
 adds) is held only by its directory's names, and nothing else is read: not what a link
 under that Go root reaches outside it, not what a program

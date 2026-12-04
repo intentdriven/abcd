@@ -1112,9 +1112,13 @@ func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer,
 // (driveTools); the drive's own binary and the names a move writes beside it
 // are left out. Just before the module check, whose go is one of them, any
 // difference stops the preflight before any of it runs, naming what changed
-// and where, and the lane is refused as a failed preflight is. It is a check,
-// not a fence: a change made between the check and the start of a program is
-// not seen, nor one in place to a program held only by its directory's names.
+// and where, and the lane is refused as a failed preflight is. The drive's own
+// binary, the preflight's first program, is held to the digest the drive
+// pinned (runner.CheckPinnedBinaries) directly before the preflight starts,
+// and a preflight that passed is held to the reading and the pins once more
+// as it ends. It is a check, not a fence: a change made between the check and
+// the start of a program and put back before the preflight ends is not seen,
+// nor one in place to a program held only by its directory's names.
 // Nothing else is read: not a Go root the preflight selects otherwise (a
 // lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
 // what a link under that Go root reaches outside it, or anything a program
@@ -1149,6 +1153,11 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			fmt.Fprintln(w, "abcd drain --drive: "+note)
 		}
 		tip := originDefaultTip(repoRoot)
+		// The drive's own binary, the preflight's first program, is held to the
+		// digest the drive pinned last, directly before it is started.
+		if err := runner.CheckPinnedBinaries(p); err != nil {
+			return err
+		}
 		// #nosec G204 -- program is the running binary; the arguments are fixed.
 		cmd := exec.CommandContext(ctx, program, args...)
 		cmd.Dir = checkout
@@ -1158,7 +1167,15 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		cmd.Cancel = func() error { return procgroup.Kill(cmd) }
 		err = cmd.Run()
 		procgroup.KillLeft(cmd)
-		return err
+		if err != nil {
+			return err
+		}
+		// A preflight that passed is held to the reading and the pins once more, so
+		// a change made while it ran, and left in place, refuses it.
+		if err := tools.check(env); err != nil {
+			return err
+		}
+		return runner.CheckPinnedBinaries(p)
 	}
 }
 

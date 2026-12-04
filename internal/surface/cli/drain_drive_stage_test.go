@@ -407,6 +407,78 @@ func TestAPreflightIsRefusedWhenAProgramItRunsChangedAfterTheDriveBegan(t *testi
 	}
 }
 
+// stagePreflightWorld is a drive's profile with its wall settings written
+// for bin, a preflight program that runs script under /bin/sh, and an empty
+// directory first on PATH, which it returns.
+func stagePreflightWorld(t *testing.T, bin, script string) (runner.Profile, string) {
+	t.Helper()
+	was := drivePreflightProgram
+	t.Cleanup(func() { drivePreflightProgram = was })
+	drivePreflightProgram = func() (string, []string, error) {
+		return "/bin/sh", []string{"-c", script}, nil
+	}
+	w := newDriveWorld(t)
+	p, err := runner.DriveProfile(w.home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Repo = w.repo
+	if _, err := runner.WriteWallSettings(p, bin); err != nil {
+		t.Fatal(err)
+	}
+	ahead := t.TempDir()
+	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return p, ahead
+}
+
+// TestAPreflightIsRefusedWhenTheDrivesBinaryChangedBeforeItStarts: the
+// drive's binary, which the preflight starts first, is held to the digest the
+// drive pinned directly before the preflight starts, so one changed since the
+// turn's own check refuses it and nothing of it runs.
+func TestAPreflightIsRefusedWhenTheDrivesBinaryChangedBeforeItStarts(t *testing.T) {
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	bin := filepath.Join(t.TempDir(), "abcd")
+	if err := os.WriteFile(bin, []byte("pinned"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := stagePreflightWorld(t, bin, ": > '"+ran+"'")
+	preflight := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))
+	if err := os.WriteFile(bin, []byte("changed"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := preflight(context.Background(), dir, "")
+	var wall *runner.WallError
+	if !errors.As(err, &wall) {
+		t.Fatalf("the preflight was not refused after the drive's binary changed: %v", err)
+	}
+	if _, err := os.Lstat(ran); err == nil {
+		t.Fatal("the preflight ran after the drive's binary changed")
+	}
+}
+
+// TestAPreflightIsRefusedWhenAProgramItRunsChangedWhileItRan: the reading is
+// compared again once the preflight ends, so a program placed while it ran,
+// and left there, refuses a preflight that passed.
+func TestAPreflightIsRefusedWhenAProgramItRunsChangedWhileItRan(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(t.TempDir(), "abcd")
+	if err := os.WriteFile(bin, []byte("pinned"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ahead := filepath.Join(t.TempDir(), "ahead")
+	if err := os.Mkdir(ahead, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := stagePreflightWorld(t, bin, "printf '#!/bin/sh\\nexit 0\\n' > '"+filepath.Join(ahead, "make")+"' && chmod +x '"+filepath.Join(ahead, "make")+"'")
+	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
+	err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "")
+	var changed *runner.ToolChangedError
+	if !errors.As(err, &changed) || changed.Dir != ahead {
+		t.Fatalf("a preflight that passed while a program it runs changed was not refused naming %s: %v", ahead, err)
+	}
+}
+
 // TestTheRecordsOnlyBaseReplacesOneTheEnvironmentCarries: whatever the
 // environment a preflight is built from carries, the tip the drive read is
 // the one value stated, and last.
