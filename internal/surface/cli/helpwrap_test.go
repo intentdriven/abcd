@@ -45,6 +45,22 @@ func TestWrapHelpLine(t *testing.T) {
 	}
 }
 
+// TestWrapHelpKeepsExamplesWhole: a worked example is a command to copy, so
+// it is never folded, though the flag lines after it still are.
+func TestWrapHelpKeepsExamplesWhole(t *testing.T) {
+	example := `  abcd capture admit rdi-1 --grounds "` + strings.Repeat("a widened configuration ", 4) + `"`
+	flag := "      --grounds string   " + strings.Repeat("why the proposal is admitted ", 4)
+	got := wrapHelp("Examples:\n" + example + "\n\nFlags:\n" + flag)
+	if !strings.Contains(got, "\n"+example+"\n") {
+		t.Errorf("the example was folded:\n%s", got)
+	}
+	for _, l := range strings.Split(got, "\n") {
+		if l != example && textwidth.Columns(l) > helpWidth {
+			t.Errorf("%q is wider than %d", l, helpWidth)
+		}
+	}
+}
+
 // TestWrapProseReflowsAWideParagraph: a paragraph of prose with a line past
 // 80 columns is reflowed whole, so no word is left alone on a line; one within
 // the width, and an indented or listed block, keep their lines.

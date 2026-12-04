@@ -17,11 +17,22 @@ const helpWidth = 80
 // each continuation indented to where the line's text starts: under an entry's
 // description for a command-list or flag line (a name, two or more spaces,
 // then the text), and under the line's own indent otherwise. A line within the
-// width is left as it is, and a word wider than the room is never split.
+// width is left as it is, and a word wider than the room is never split. The
+// lines under an Examples: heading are left whole whatever their width: each
+// is a command to copy, and folded it would no longer run, as the summary
+// renderer draws a command whole past its table.
 func wrapHelp(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
+	examples := false
 	for _, l := range lines {
+		if l != "" && !strings.HasPrefix(l, " ") {
+			examples = l == "Examples:"
+		}
+		if examples {
+			out = append(out, l)
+			continue
+		}
 		out = append(out, wrapHelpLine(l, helpWidth)...)
 	}
 	return strings.Join(out, "\n")
