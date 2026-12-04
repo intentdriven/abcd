@@ -91,7 +91,20 @@ type checkResult struct {
 	// swappable copy, the host's plugin update for a plugin root, brew for a
 	// Cellar install). Set only when an update is available.
 	NextStep string `json:"next_step,omitempty"`
+	// state is the outcome as update --check's plain output draws it: one of
+	// the checkState values. Never serialised; Verdict is the JSON's.
+	state checkState
 }
+
+// checkState is the outcome of the release check.
+type checkState int
+
+const (
+	checkUnknown checkState = iota
+	checkCurrent
+	checkBehind
+	checkDevBuild
+)
 
 // runVersion prints abcd's version, install mode and vintage — `abcd
 // --version` — and, when check is set, the explicit network check `abcd update
@@ -160,13 +173,16 @@ func runReleaseCheck(currentVersion string) *checkResult {
 	cur := vintage.Current{Revision: currentVersion, Known: currentVersion != "" && currentVersion != "dev"}
 	if !cur.Known {
 		res.Verdict = "latest is " + res.Latest + "; this is an unversioned (dev) build, so there is nothing to compare"
+		res.state = checkDevBuild
 		return res
 	}
 	// Compare through the shared comparator over the tag already fetched, so the
 	// fetch is not repeated.
 	if vintage.Compare(cur, vintage.PinnedVersion(exp.Revision)).Outcome == vintage.Fresh {
 		res.Verdict = "up to date"
+		res.state = checkCurrent
 	} else {
+		res.state = checkBehind
 		res.Verdict = "update available: " + currentVersion + " -> " + res.Latest
 		// The next line is the verb (itd-130): classify the install on disk —
 		// no second fetch — and name the command its shape takes.

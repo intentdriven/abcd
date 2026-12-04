@@ -15,9 +15,16 @@ Complete a chosen update of the PATH-installed binary. The verb's documented
 meaning IS the fetch: it resolves the latest release (or takes an explicit
 tag), verifies the platform binary against the same release's
 `checksums.txt` and against the SLSA build provenance the release workflow
-signed for it, and swaps the PATH copy atomically, printing a receipt that
-opens with `abcd updated from <old> to <new>` and names the path, origin, <!-- facts-lint: historical -->
-digest and the provenance signer. abcd never checks for or
+signed for it, and swaps the PATH copy atomically. Before it asks or fetches
+the binary it compares the installed binary with the release, holding a
+matching file to the same checksums and provenance: a binary already at the
+release is reported up to date and verified, with no question and exit 0.
+The plain output opens with a title, `Current <version>` and a grey checking
+line that the answer replaces at a terminal, then one line and a grey line
+beneath it (`Updated to <new>` over `from <old> · verified`, or `Up to date:
+<release>` over `verified`); `--verbose` adds the path, origin, digest and provenance signer,
+which `--json` always carries. The download's progress is drawn in place on a
+terminal and cleared when it ends. abcd never checks for or
 applies updates on its own, with one exception the person says yes to: a drive
 (`abcd drain --drive`), whose question names the check, asks the origin about
 once an hour and takes a newer stable release after these same checks and a
@@ -51,8 +58,9 @@ is reported current. Any failure refuses before anything is staged, a tag
 whose commit cannot be resolved included. Every address is reached over the
 same pinned transport as the release download.
 
-The same line announces a swap the plugin bootstrap makes. When a hook that
-discards its output made the swap, the next session start shows the line once,
+A swap the plugin bootstrap makes announces itself with `abcd updated from <!-- facts-lint: historical -->
+<old> to <new>`. When a hook that discards its output made the swap, the next
+session start shows that line once,
 and claims that release with an empty file: `update-shown-<new>` in the plugin
 data directory's `cache/`, or `.update-shown-<new>` in the plugin root when there
 is no data directory. That claim is the only thing the session start's update
@@ -91,8 +99,10 @@ To take the update, run:
 ```
 
 The bare form resolves the latest release and the receipt names what it
-resolved (`--yes` skips the terminal confirmation, which cannot be answered
-here). An explicit tag, `abcd update v0.7.0`, pins the release, and naming one
+resolved. At a terminal it asks `Update <old> to <new>? [y/N]` only when a
+swap would happen, after the comparison above; a binary already current, or one
+abcd would refuse to replace, is answered without a question (`--yes` skips the
+terminal confirmation, which cannot be answered here). An explicit tag, `abcd update v0.7.0`, pins the release, and naming one
 is the person's own act: the shell guard refuses it to an agent
 (`abcd-update-tag`). When the person asks for a named release, give them that
 command to run themselves.
