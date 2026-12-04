@@ -62,3 +62,41 @@ func TestTheBoardNamesTheCopyInUseNearItsTop(t *testing.T) {
 		t.Fatalf("agreeing copies drew a warning:\n%s", joined)
 	}
 }
+
+// TestTheCopyInUseNestsUnderTheWholeHeading: in the facilitator's view the
+// copy in use follows the checkout's heading whole, however many lines the
+// heading wraps to, and nests as the heading's rows do in either form.
+func TestTheCopyInUseNestsUnderTheWholeHeading(t *testing.T) {
+	in := Input{
+		Version: core.VersionInfo{Name: "abcd", Version: "v0.17.1"},
+		Dir:     "~/a/long/path/to/a/checkout/whose/name/runs/past/the/window/zzzend",
+		InUse:   &InUse{Version: "v0.17.1", What: "plugin, user scope"},
+		Rows:    []Row{{Label: "git repo", Text: "yes"}},
+	}
+	lines := Render(in, Frame{View: Facilitator, Form: Text, Width: 40})
+	end, use := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "zzzend") {
+			end = i
+		}
+		if strings.Contains(l, "plugin, user scope") {
+			use = i
+		}
+	}
+	if end < 0 || use != end+1 || !strings.HasPrefix(lines[use], "  abcd v0.17.1") {
+		t.Fatalf("the copy in use does not follow the whole heading, indented:\n%s", strings.Join(lines, "\n"))
+	}
+	md := Render(in, Frame{View: Facilitator, Form: Markdown})
+	var item, row string
+	for _, l := range md {
+		if strings.Contains(l, "plugin, user scope") {
+			item = l
+		}
+		if strings.Contains(l, "git repo") {
+			row = l
+		}
+	}
+	if !strings.HasPrefix(item, "  - abcd v0.17.1") || !strings.HasPrefix(row, "  - ") {
+		t.Fatalf("the copy in use does not nest as the rows do:\n%s", strings.Join(md, "\n"))
+	}
+}

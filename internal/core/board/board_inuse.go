@@ -29,9 +29,9 @@ const greySGR = 90
 
 // inUseLines draws the copy in use: one fact line, then for differing copies
 // the warning and the one command that levels them in grey, then each gap and
-// its command. Text lines are fitted to 52 columns with the indent they are
-// laid at, which keeps them off column 0 under the facilitator's heading;
-// markdown is whole.
+// its command. Every line is laid at indent, which nests them under the
+// facilitator's heading as its rows are, in either form; text lines are
+// fitted to 52 columns with that indent, and markdown is whole.
 func inUseLines(u *InUse, f Frame, indent string) []string {
 	if u == nil || u.Version == "" {
 		return nil
@@ -42,12 +42,12 @@ func inUseLines(u *InUse, f Frame, indent string) []string {
 		fact = termsafe.Sanitize("abcd " + u.Version + " - " + u.What)
 	}
 	if f.Form == Markdown {
-		out := []string{"- " + termsafe.Sanitize("abcd "+u.Version+" ("+u.What+")")}
+		out := []string{indent + "- " + termsafe.Sanitize("abcd "+u.Version+" ("+u.What+")")}
 		if u.Differ {
-			out = append(out, "- ! Plugin copies differ: run `abcd update`")
+			out = append(out, indent+"- ! Plugin copies differ: run `abcd update`")
 		}
 		for _, g := range u.Gaps {
-			out = append(out, "- ! A second plugin copy: remove it with `"+termsafe.Sanitize(g)+"`")
+			out = append(out, indent+"- ! A second plugin copy: remove it with `"+termsafe.Sanitize(g)+"`")
 		}
 		return out
 	}

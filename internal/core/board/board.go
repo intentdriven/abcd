@@ -165,17 +165,7 @@ func Render(in Input, f Frame) []string {
 	// the version line stay the only rows at column 0; in the product view
 	// under the label.
 	if f.View == Facilitator {
-		body := facilitator(in, f)
-		indent := ""
-		if f.Form == Text {
-			indent = "  "
-		}
-		if len(body) > 0 {
-			out = append(out, body[0])
-			body = body[1:]
-		}
-		out = append(out, inUseLines(in.InUse, f, indent)...)
-		out = append(out, body...)
+		out = append(out, facilitator(in, f, inUseLines(in.InUse, f, "  "))...)
 	} else {
 		out = append(out, inUseLines(in.InUse, f, "")...)
 		out = append(out, product(in, f)...)
@@ -409,7 +399,7 @@ func driveLine(d *Drive, f Frame, sym symbols) string {
 // facilitator is the full board below its label, in its own order: the
 // directory, each labelled row with its nested lines, then the status block,
 // each Now and Next row carrying its spec and a lane's in-flight mark.
-func facilitator(in Input, f Frame) []string {
+func facilitator(in Input, f Frame, afterHeading []string) []string {
 	es := []entry{{0, "abcd — " + termsafe.Sanitize(in.Dir)}}
 	// Every row is masked here, whoever worded it, so a row can never add a
 	// line or touch the page's fence.
@@ -451,13 +441,18 @@ func facilitator(in Input, f Frame) []string {
 	}
 
 	var out []string
-	for _, e := range es {
+	for i, e := range es {
 		indent := strings.Repeat("  ", e.depth)
 		if f.Form == Markdown {
 			out = append(out, indent+"- "+e.text)
-			continue
+		} else {
+			out = append(out, wrap(indent+e.text, f.Width)...)
 		}
-		out = append(out, wrap(indent+e.text, f.Width)...)
+		// The lines laid under the heading (the copy in use) follow it whole,
+		// however many lines the heading wrapped to.
+		if i == 0 {
+			out = append(out, afterHeading...)
+		}
 	}
 	return out
 }
