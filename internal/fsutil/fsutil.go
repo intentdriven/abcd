@@ -305,7 +305,7 @@ func ReadDeclaration(path string, limit int64) ([]byte, DeclarationRefusal, erro
 // that must judge a link as itself Lstat's and refuses it before calling, as
 // ReadDeclaration does.
 func CallersAlone(path string, fi os.FileInfo) error {
-	return heldBy(path, fi, false)
+	return heldBy(path, fi, false, false)
 }
 
 // CallersOrRootsAlone is CallersAlone for a directory a trusted file is reached
@@ -316,17 +316,34 @@ func CallersAlone(path string, fi os.FileInfo) error {
 // 0775 /usr/local/bin) lets every member of that group choose its contents.
 // The errors are CallersAlone's.
 func CallersOrRootsAlone(path string, fi os.FileInfo) error {
-	return heldBy(path, fi, true)
+	return heldBy(path, fi, true, false)
 }
 
-func heldBy(path string, fi os.FileInfo, rootToo bool) error {
-	if WritableByOthers(fi) {
-		return ErrDeclarationWritable
-	}
+// CallersAloneOrPrivateGroup is CallersAlone that also admits a group write
+// bit when that group's sole member is the path's owner (ownersPrivateGroup):
+// under a user-private-group umask of 002 such a file is writable by its owner
+// alone. That is the ruling ReadHomeDeclaration applies to the directories of a
+// home-scoped path (ErrHomeScopeExposed). Where the group's members cannot be
+// read, darwin among them, or the path carries an access ACL, whose mask the
+// group bits then show, the bit is refused as CallersAlone refuses it.
+func CallersAloneOrPrivateGroup(path string, fi os.FileInfo) error {
+	return heldBy(path, fi, false, true)
+}
+
+// CallersOrRootsAloneOrPrivateGroup is CallersOrRootsAlone with the admission
+// CallersAloneOrPrivateGroup makes.
+func CallersOrRootsAloneOrPrivateGroup(path string, fi os.FileInfo) error {
+	return heldBy(path, fi, true, true)
+}
+
+func heldBy(path string, fi os.FileInfo, rootToo, privateGroup bool) error {
 	// An unreadable owner is refused too: "I could not learn who owns this" and
 	// "I own this" are different answers, and a fail-closed gate must not spell
 	// them the same way.
 	owner, err := ownerUID(path)
+	if WritableByOthers(fi) && !(privateGroup && err == nil && fi.Mode().Perm()&0o002 == 0 && ownersPrivateGroup(path, fi, owner)) {
+		return ErrDeclarationWritable
+	}
 	if err != nil || (owner != uint32(os.Getuid()) && (!rootToo || owner != 0)) {
 		return ErrDeclarationForeignOwner
 	}

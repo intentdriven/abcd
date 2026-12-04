@@ -263,9 +263,14 @@ verify_release() {
 
 # install_binary copies the verified binary $1 into the directory $2. abcd never
 # escalates privileges: a directory it cannot write to is an error, not a prompt
-# for a password.
+# for a password. The directory, and each one it adds above it, is made
+# writable by its owner alone whatever the umask: the hooks run a PATH abcd
+# only from directories no other account can write, and refuse one its group
+# can write, since sh cannot tell who is in a group. go-w is added to the
+# person's umask rather than replacing it, so a stricter one (077) still
+# keeps the folders to their owner.
 install_binary() {
-	mkdir -p "$2" ||
+	(umask go-w && mkdir -p "$2") ||
 		die "cannot create $2. abcd never escalates privileges — pick a directory you own with --bin-dir DIR."
 	install -m 0755 "$1" "$2/abcd" ||
 		die "cannot install into $2. abcd never escalates privileges — pick a directory you own with --bin-dir DIR."

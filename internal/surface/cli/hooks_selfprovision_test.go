@@ -108,6 +108,13 @@ func hookRunIn(t *testing.T, event, root, pathDir, dir string) (string, string, 
 // the ownership rung wants.
 func hookRunHome(t *testing.T, event, root, pathDir, dir, home string) (string, string, int) {
 	t.Helper()
+	return hookRunHomeEnv(t, event, root, pathDir, dir, home, nil)
+}
+
+// hookRunHomeEnv is hookRunHome with extra appended to the hook's
+// environment.
+func hookRunHomeEnv(t *testing.T, event, root, pathDir, dir, home string, extra []string) (string, string, int) {
+	t.Helper()
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("sh unavailable")
 	}
@@ -127,6 +134,7 @@ func hookRunHome(t *testing.T, event, root, pathDir, dir, home string) (string, 
 		"CLAUDE_PLUGIN_ROOT=" + root,
 		"ABCD_CALLS=" + filepath.Join(root, "calls.log"),
 	}
+	cmd.Env = append(cmd.Env, extra...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -646,7 +654,20 @@ var pathRefusalReasons = []string{
 	"it did not resolve to an absolute path",
 	"its directory could not be resolved",
 	"its directory is world-writable",
+	pathRefusalGroupDirectory,
+	pathRefusalUnownedDirectory,
+	pathRefusalUnreadDirectory,
+	pathRefusalOnTheWay,
+	pathRefusalLinkIntoTheTree,
+	pathRefusalTooManyLinks,
+	pathRefusalUnreadLink,
+	pathRefusalUnreadBinary,
+	pathRefusalNotAFile,
 	pathRefusalWritableBinary,
+	pathRefusalGroupBinary,
+	pathRefusalBinaryOwner,
+	pathRefusalACLDirectory,
+	pathRefusalACLBinary,
 	pathRefusalUnowned,
 	pathRefusalUnownedRecord,
 	pathRefusalSymlinkedHome,
