@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // toolsWorld is two directories on a PATH, the second holding a program named
@@ -397,14 +399,22 @@ func TestADeclaredToolchainThatCannotBeFetchedLeavesTheFirstRootAndSaysWhy(t *te
 // toolchain that does not answer, as a slow fetch does, ends with the drive's
 // context, keeping the root already read and saying it was ended.
 func TestADeclaredToolchainAskEndsWithTheDrivesContext(t *testing.T) {
-	script := "#!/bin/sh\n[ \"$GOTOOLCHAIN\" = go1.31.4 ] && exec sleep 30\nprintf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch\n"
+	// The declared ask stalls for stall, the work the drive's context cuts short;
+	// sleep is named by path, since the ask's PATH holds only the test's go.
+	const stall = 30 * time.Second
+	asked := filepath.Join(t.TempDir(), "asked")
+	script := "#!/bin/sh\n[ \"$GOTOOLCHAIN\" = go1.31.4 ] && : > '" + asked + "' && exec /bin/sleep 30\nprintf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch\n"
 	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n")
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		testtiming.Await(t, 10*time.Millisecond, func() bool { _, err := os.Stat(asked); return err == nil })
+		cancel()
+	}()
 	began := time.Now()
 	roots, note := goRootDirs(ctx, env, dir)
-	if took := time.Since(began); took > 15*time.Second {
-		t.Fatalf("the ask held the start for %s past the drive's context", took)
+	if err := testtiming.CutShort.Check("the declared toolchain's ask the drive's context ended", time.Since(began), stall); err != nil {
+		t.Errorf("%v; it ends with the drive's context", err)
 	}
 	if !slices.Equal(roots, []string{"/local/root"}) || !strings.Contains(note, "ended before it answered") {
 		t.Fatalf("an ask ended by the drive's context reads %q and says %q", roots, note)
