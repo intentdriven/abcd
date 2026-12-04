@@ -51,7 +51,10 @@ const trackedIndexCap = 64 << 20
 // signature and its size, which is always zero. A path in the index followed
 // by its padding can hold the same bytes, which costs that index its key and
 // nothing else.
-var sparseIndexMark = []byte("sdir\x00\x00\x00\x00")
+var sparseIndexMark = []byte(sparseIndexMarkText)
+
+// sparseIndexMarkText is sparseIndexMark as a constant, for its length.
+const sparseIndexMarkText = "sdir\x00\x00\x00\x00"
 
 // trackedListings keeps the listings git gave TrackedInTreeContext, one per
 // repository. Each holds a path per tracked file, so few are kept.
@@ -67,9 +70,13 @@ var trackedListings = &kept[repoKey, trackedKey, []string]{
 	},
 }
 
-// trackedListingCap bounds the bytes of path a kept listing holds; a larger
-// listing is answered and not kept, so the store holds at most 16 of this.
+// trackedListingCap bounds a kept listing by the bytes of its paths alone
+// (the slice and string headers beside them are not counted); a larger
+// listing is answered and not kept.
 const trackedListingCap = 8 << 20
+
+// indexPiece is how much of the index hashIndex reads at once.
+const indexPiece = 64 << 10
 
 // trackedKeyOf is top's key, and false where it has none (above).
 func trackedKeyOf(top string) (trackedKey, bool) {
@@ -113,10 +120,13 @@ func hashIndex(path string) (sum [sha256.Size]byte, st fileStat, sparse, ok bool
 		return sum, st, false, false
 	}
 	h := sha256.New()
-	buf := make([]byte, 64<<10)
-	// tail keeps the last bytes of the piece before, so a mark split across
-	// two pieces is found.
-	var tail []byte
+	buf := make([]byte, indexPiece)
+	// seam holds the last m bytes of what was read before (seam[:p]) and then
+	// the first bytes of the next piece, so a mark split across two pieces is
+	// found; each piece is scanned in place.
+	const m = len(sparseIndexMarkText) - 1
+	var seam [2 * m]byte
+	p := 0
 	var n int64
 	for {
 		k, err := f.Read(buf)
@@ -125,12 +135,17 @@ func hashIndex(path string) (sum [sha256.Size]byte, st fileStat, sparse, ok bool
 			if n > trackedIndexCap {
 				return sum, st, false, false
 			}
-			h.Write(buf[:k])
-			joined := append(tail, buf[:k]...)
-			if bytes.Contains(joined, sparseIndexMark) {
+			piece := buf[:k]
+			h.Write(piece)
+			joined := seam[:p+copy(seam[p:], piece)]
+			if bytes.Contains(joined, sparseIndexMark) || bytes.Contains(piece, sparseIndexMark) {
 				sparse = true
 			}
-			tail = append(tail[:0], joined[max(0, len(joined)-len(sparseIndexMark)+1):]...)
+			if k >= m {
+				p = copy(seam[:], piece[k-m:])
+			} else {
+				p = copy(seam[:], joined[max(0, len(joined)-m):])
+			}
 		}
 		if err == io.EOF {
 			break
