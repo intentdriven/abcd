@@ -160,8 +160,8 @@ func levelForUpdate(cmd interface {
 				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(c)))
 			}
 		}
-		fmt.Fprintf(errw, "%sUpdate the plugin at %s scope to %s too? [y/N] ", updateMargin,
-			strings.Join(scopes, " and "), st.bold(tag))
+		fmt.Fprintf(errw, "%sLevel the plugin (%s) to %s? [y/N] ", updateMargin,
+			strings.Join(scopes, ", "), st.bold(tag))
 		line, _ := in.ReadString('\n')
 		a := strings.ToLower(strings.TrimSpace(line))
 		ok = a == "y" || a == "yes"

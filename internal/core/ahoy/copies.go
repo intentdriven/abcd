@@ -36,7 +36,7 @@ func CopySources(cwd string) copies.Sources {
 		RunningRevision: cur.Revision,
 	}
 	if exe, err := osExecutable(); err == nil {
-		src.Executable = resolvePath(exe)
+		src.Executable = resolvePath(copies.ExecutablePath(exe))
 		if startExecutable.path == src.Executable {
 			src.ExecutableInfo = startExecutable.info
 		}
@@ -111,7 +111,7 @@ var startExecutable = func() (s struct {
 	if err != nil {
 		return s
 	}
-	s.path = resolvePath(exe)
+	s.path = resolvePath(copies.ExecutablePath(exe))
 	if fi, err := os.Stat(s.path); err == nil {
 		s.info = fi
 	}

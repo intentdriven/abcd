@@ -73,3 +73,19 @@ func TestOneRootGivesOneStalenessAnswer(t *testing.T) {
 		t.Fatalf("no manifest: source %q outcome %q, want fresh against the download record", v.Source, v.Report.Outcome)
 	}
 }
+
+// TestAnUnlinkedExecutableIsStillTheOneThatStarted: on Linux, once an update
+// has unlinked the file that started the process, os.Executable names it with
+// " (deleted)" appended; the copies still know it as the binary that started.
+func TestAnUnlinkedExecutableIsStillTheOneThatStarted(t *testing.T) {
+	if startExecutable.path == "" || startExecutable.info == nil {
+		t.Skip("this process's own binary could not be read")
+	}
+	saved := osExecutable
+	t.Cleanup(func() { osExecutable = saved })
+	osExecutable = func() (string, error) { return startExecutable.path + " (deleted)", nil }
+	src := CopySources(t.TempDir())
+	if src.Executable != startExecutable.path || src.ExecutableInfo == nil {
+		t.Fatalf("executable = %q, identity kept = %v; want %q and its identity", src.Executable, src.ExecutableInfo != nil, startExecutable.path)
+	}
+}

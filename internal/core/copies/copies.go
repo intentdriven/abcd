@@ -315,6 +315,11 @@ type hostEntry struct {
 	ProjectPath string `json:"projectPath"`
 }
 
+// ExecutablePath is the running binary's path as os.Executable gave it,
+// without the " (deleted)" Linux appends once an update has unlinked the file
+// that started the process.
+func ExecutablePath(p string) string { return strings.TrimSuffix(p, " (deleted)") }
+
 // Read takes the inventory. It writes nothing.
 func Read(src Sources) Inventory {
 	inv := Inventory{Copies: []Copy{}}
@@ -322,6 +327,7 @@ func Read(src Sources) Inventory {
 	if src.RunningRevision != "" && Normalize(src.RunningVersion) != "" {
 		dates.byRevision[src.RunningRevision] = Normalize(src.RunningVersion)
 	}
+	src.Executable = ExecutablePath(src.Executable)
 	if src.ExecutableInfo == nil && src.Executable != "" {
 		if fi, err := os.Stat(src.Executable); err == nil {
 			src.ExecutableInfo = fi

@@ -159,7 +159,7 @@ func runUpdateWithCopiesAt(t *testing.T, userVersion string, userOnly, terminal 
 // levelled, with the project-scope copy named as a gap.
 func TestUpdateLevelsThePluginCopiesOnAYes(t *testing.T) {
 	stdout, stderr, host := runUpdateWithCopies(t, true, "y\n")
-	if !strings.Contains(stderr, "Update the plugin at user scope to v0.18.1 too? [y/N]") {
+	if !strings.Contains(stderr, "\n  Level the plugin (user) to v0.18.1? [y/N] ") {
 		t.Errorf("no question named the scope and the release:\n%s", stderr)
 	}
 	if host != "plugin update abcd@abcd-marketplace --scope user" {

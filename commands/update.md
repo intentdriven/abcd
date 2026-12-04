@@ -74,7 +74,7 @@ for each abcd plugin copy at an older release, runs the host's own
 `claude plugin update <plugin> --scope <scope>`, the command the host's
 `plugin update --help` shows, in the project's folder for a project copy.
 It runs only on the person's yes: at a terminal the run asks once,
-`Update the plugin at user scope to v0.18.1 too? [y/N]`, and `--yes` on the
+`Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
 command line is that yes. abcd passes the host no yes of its own and attaches
 the terminal, so the host asks what it asks. It then reads the record again
 and draws each copy as it stands: `✓ Plugin, user scope: v0.18.1` over a grey
