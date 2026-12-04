@@ -10,8 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
+	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
@@ -193,5 +195,39 @@ func TestUpdateCopiesKeepToTheReceiptsWidth(t *testing.T) {
 		if !strings.Contains(l, "`") && textwidth.Columns(l) > updateWidth {
 			t.Errorf("line runs %d columns: %q", textwidth.Columns(l), l)
 		}
+	}
+}
+
+// TestVersionAndCheckNameTheCopies is step 3 of spc-2612041813091955:
+// `abcd --version` names the copies and abcd update when they differ, and
+// `abcd update --check` draws the plugin copy behind the latest release with
+// the host's command, running none.
+func TestVersionAndCheckNameTheCopies(t *testing.T) {
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	t.Setenv("ABCD_PLUGIN_ROOT", user)
+	out := string(runCLI(t, "--version"))
+	if !strings.Contains(out, "copies:    2, the copies differ; the newest installed is v0.18.1") ||
+		!strings.Contains(out, "next:      abcd update, then start a new session") {
+		t.Errorf("--version does not name the copies:\n%s", out)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(runCLI(t, "--version", "--json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc["copies"]; !ok {
+		t.Errorf("--version --json carries no copies: %v", doc)
+	}
+
+	var calls int32
+	orig := newReleaseFetcher
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&calls, "v0.18.1"} }
+	prevVersion := core.Version
+	core.Version = "v0.18.1"
+	t.Cleanup(func() { newReleaseFetcher = orig; core.Version = prevVersion })
+	out = string(runCLI(t, "update", "--check"))
+	if !strings.Contains(out, "↑ Plugin, user scope: v0.17.1") ||
+		!strings.Contains(out, "claude plugin update abcd@abcd-marketplace --scope user") {
+		t.Errorf("update --check does not draw the plugin copy behind:\n%s", out)
 	}
 }

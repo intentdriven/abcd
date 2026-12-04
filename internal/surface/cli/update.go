@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/term"
@@ -462,6 +463,15 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 		updateSub(w, st, strings.TrimPrefix(res.Verdict, "the latest release "))
 	}
 	updateSub(w, st, "from "+res.Source)
+	// The plugin copies behind the latest release, each with the host's
+	// command that levels it; --check runs none of them.
+	if res.state == checkCurrent || res.state == checkBehind {
+		if cwd, err := os.Getwd(); err == nil {
+			if inv, steps := planLevel(cwd, res.Latest); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
+				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv)})
+			}
+		}
+	}
 	if verbose {
 		cwd, err := os.Getwd()
 		if err != nil {

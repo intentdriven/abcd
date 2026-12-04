@@ -9,6 +9,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -54,6 +55,9 @@ type versionOutput struct {
 	// is unchanged: this is a note beside the answer, never a different answer.
 	SupersededRoot string       `json:"superseded_root,omitempty"`
 	Check          *checkResult `json:"check,omitempty"`
+	// Copies is every copy of abcd on this computer, read from the disk
+	// (itd-2611251834407931); omitted when there is only the one running.
+	Copies *copies.Inventory `json:"copies,omitempty"`
 }
 
 // ahoyOutput is `abcd ahoy`'s bare render: the detection envelope plus the
@@ -129,6 +133,9 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	if check {
 		out.Check = runReleaseCheck(v.Version)
 	}
+	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
+		out.Copies = &inv
+	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
 		fmt.Fprintf(w, "%s %s\n", v.Name, v.Version)
 		if out.InstallMode != "" {
@@ -148,6 +155,12 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 			fmt.Fprintf(w, "  check:     %s\n", out.Check.Verdict)
 			if out.Check.NextStep != "" {
 				fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
+			}
+		}
+		if out.Copies != nil && out.Check == nil {
+			fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), termsafe.Sanitize(copies.Summary(*out.Copies)))
+			if out.Copies.Verdict == copies.Differ {
+				fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
 			}
 		}
 	})
