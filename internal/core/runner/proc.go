@@ -87,6 +87,9 @@ type launcher struct {
 	// grace is how long the output is read once the group is killed; zero is
 	// pipeGrace.
 	grace time.Duration
+	// stdoutTap, when set, is handed stdout as it is read, beside the bounded
+	// buffer; it must never fail or wait (activityTap).
+	stdoutTap io.Writer
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -219,8 +222,12 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		closeAll(outR, errR)
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
+	var outSink io.Writer = ow
+	if l.stdoutTap != nil {
+		outSink = io.MultiWriter(ow, l.stdoutTap)
+	}
 	var reads sync.WaitGroup
-	reads.Go(func() { _, _ = io.Copy(ow, outR) })
+	reads.Go(func() { _, _ = io.Copy(outSink, outR) })
 	reads.Go(func() { _, _ = io.Copy(ew, errR) })
 	read := make(chan struct{})
 	go func() { reads.Wait(); close(read) }()
