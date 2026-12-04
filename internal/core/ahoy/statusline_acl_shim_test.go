@@ -22,6 +22,9 @@ const (
 	shimACLHead = "drwxr-xr-x+ 2 alice  staff  64  4 Dec 16:50 /Users/alice/.local/bin\n"
 )
 
+// shimACLLongEntry is an entry number of 25 digits, past any int.
+const shimACLLongEntry = "1234567890123456789012345"
+
 // shimACLGrantAt is zw for a grant by entry n: its number, a colon, then
 // shimACLGrant; the shims name the number in `chmod -a#`.
 func shimACLGrantAt(n int) string { return strconv.Itoa(n) + ":" + shimACLGrant }
@@ -29,26 +32,35 @@ func shimACLGrantAt(n int) string { return strconv.Itoa(n) + ":" + shimACLGrant 
 // shimACLListings is the table both readers are held to: a listing, what
 // the shims set zw to, and so what aclListWriteGrant returns (unread for
 // shimACLUnread, a grant by entry n for shimACLGrantAt(n), neither for "").
+// goWant, when set, is the Go reader's answer where it differs from the
+// shims'; both answers refuse.
 var shimACLListings = []struct {
 	name    string
 	listing string
 	want    string
+	goWant  string
 }{
-	{"no list", shimACLHead, ""},
-	{"no listing at all", "", shimACLUnread},
-	{"an entry line with too few fields", shimACLHead + " 0: allow list\n", shimACLUnread},
-	{"an entry line not led by its number", shimACLHead + " x user:bob allow list\n", shimACLUnread},
-	{"an entry number that is no number", shimACLHead + " x: user:bob allow write\n", shimACLUnread},
-	{"an entry with no number", shimACLHead + " : user:bob allow write\n", shimACLUnread},
-	{"an unknown kind", shimACLHead + " 0: user:bob permit list\n", shimACLUnread},
-	{"a deny line", shimACLHead + " 0: group:everyone deny add_file\n", ""},
-	{"an allow line with a write right", shimACLHead + " 0: group:everyone allow add_file\n", shimACLGrantAt(0)},
-	{"an allow line after a deny", shimACLHead + " 0: group:everyone deny delete\n 1: user:bob allow delete_child\n", shimACLGrantAt(1)},
-	{"an allow line with reading only", shimACLHead + " 0: group:everyone allow list,search,readattr\n", ""},
-	{"an allow line for the owner", shimACLHead + " 0: user:alice allow add_file,delete_child\n", ""},
-	{"an inherited allow line", shimACLHead + " 0: user:bob inherited allow write\n", shimACLGrantAt(0)},
-	{"a name holding the word deny", shimACLHead + " 0: group:x deny y allow add_file\n", shimACLGrantAt(0)},
-	{"an allow line late in the list", shimACLHead + " 0: user:alice allow write\n 1: group:everyone deny delete\n 2: user:bob allow list\n 12: user:carol allow append\n", shimACLGrantAt(12)},
+	{"no list", shimACLHead, "", ""},
+	{"no listing at all", "", shimACLUnread, ""},
+	{"an entry line with too few fields", shimACLHead + " 0: allow list\n", shimACLUnread, ""},
+	{"an entry line not led by its number", shimACLHead + " x user:bob allow list\n", shimACLUnread, ""},
+	{"an entry number that is no number", shimACLHead + " x: user:bob allow write\n", shimACLUnread, ""},
+	{"an entry with no number", shimACLHead + " : user:bob allow write\n", shimACLUnread, ""},
+	{"a signed entry number", shimACLHead + " +1: user:bob allow write\n", shimACLUnread, ""},
+	{"an entry number with two colons", shimACLHead + " 0:: user:bob allow write\n", shimACLUnread, ""},
+	{"an entry number holding a colon", shimACLHead + " 1:2: user:bob allow write\n", shimACLUnread, ""},
+	// A number too long for an int: the shims, which compare text, name it in
+	// the grant; the Go reader cannot parse it and refuses the listing unread.
+	{"an entry number too long for an int", shimACLHead + " " + shimACLLongEntry + ": user:bob allow write\n", shimACLLongEntry + ":" + shimACLGrant, shimACLUnread},
+	{"an unknown kind", shimACLHead + " 0: user:bob permit list\n", shimACLUnread, ""},
+	{"a deny line", shimACLHead + " 0: group:everyone deny add_file\n", "", ""},
+	{"an allow line with a write right", shimACLHead + " 0: group:everyone allow add_file\n", shimACLGrantAt(0), ""},
+	{"an allow line after a deny", shimACLHead + " 0: group:everyone deny delete\n 1: user:bob allow delete_child\n", shimACLGrantAt(1), ""},
+	{"an allow line with reading only", shimACLHead + " 0: group:everyone allow list,search,readattr\n", "", ""},
+	{"an allow line for the owner", shimACLHead + " 0: user:alice allow add_file,delete_child\n", "", ""},
+	{"an inherited allow line", shimACLHead + " 0: user:bob inherited allow write\n", shimACLGrantAt(0), ""},
+	{"a name holding the word deny", shimACLHead + " 0: group:x deny y allow add_file\n", shimACLGrantAt(0), ""},
+	{"an allow line late in the list", shimACLHead + " 0: user:alice allow write\n 1: group:everyone deny delete\n 2: user:bob allow list\n 12: user:carol allow append\n", shimACLGrantAt(12), ""},
 }
 
 // shimZE is the zE function of hooks/pre-tool-use.sh, by text, with /bin/ls
@@ -134,8 +146,12 @@ func TestShimACLReadingMatchesTheTable(t *testing.T) {
 			case grant:
 				got = shimACLGrantAt(entry)
 			}
-			if got != c.want {
-				t.Errorf("aclListWriteGrant reads %q, want %q as the shims do", got, c.want)
+			want := c.want
+			if c.goWant != "" {
+				want = c.goWant
+			}
+			if got != want {
+				t.Errorf("aclListWriteGrant reads %q, want %q", got, want)
 			}
 		})
 	}
