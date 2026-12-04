@@ -88,7 +88,14 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"at a terminal a bare update asks only when a swap would happen, naming\n" +
 			"both versions. The plain receipt is one line and a grey line beneath;\n" +
 			"--verbose adds the path, origin, digest and provenance signer, which\n" +
-			"--json always carries.",
+			"--json always carries.\n\n" +
+			"With the binary at the release, each plugin copy the host recorded at an\n" +
+			"older release is levelled by the host's own command,\n" +
+			"`claude plugin update <plugin> --scope <scope>`, run only on the person's\n" +
+			"yes (asked at a terminal, or --yes), with the terminal attached and no yes\n" +
+			"of abcd's own passed to the host; the host's record is then read again\n" +
+			"and each copy drawn as it stands. Without a yes the command is printed.\n" +
+			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// --check is the explicit release check (itd-2609212130136102,
@@ -103,6 +110,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				return runUpdateCheck(cmd, *asJSON, verbose)
 			}
 			res := updateResult{Verbose: verbose}
+			in := bufio.NewReader(cmd.InOrStdin())
 			requested := ""
 			if len(args) == 1 {
 				requested = args[0]
@@ -173,7 +181,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 					st := updateStyleFor(errw)
 					fmt.Fprintf(errw, "%sUpdate %s to %s? [y/N] ", updateMargin,
 						st.bold(installedVersion(rep)), st.bold(termsafe.Sanitize(tag)))
-					line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+					line, _ := in.ReadString('\n')
 					if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 						fmt.Fprintf(errw, "\n%sDeclined: nothing was changed.\n\n", updateMargin)
 						return nil
@@ -207,6 +215,11 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			res.Report = rep
 			if rep.Refusal != nil {
 				return refuseUpdate(cmd.OutOrStdout(), *asJSON, res)
+			}
+			// The plugin copies are levelled to the release the binary now
+			// stands at (dcn-2612041806159538), each by the host's own command.
+			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
+				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head)
 			}
 			renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
 			return nil
@@ -307,9 +320,19 @@ func refuseUpdate(w io.Writer, asJSON bool, res updateResult) error {
 type updateResult struct {
 	Report  update.Report
 	Verbose bool
+	// Copies is what the run did about the plugin copies; nil when every
+	// plugin copy already stood at the release.
+	Copies *updateCopies
 	// head is the opening this run wrote (title, Current, checking line); nil
 	// when none was written, and renderUpdateResult then writes the title.
 	head *updateHead
+}
+
+// updateDocument is update's --json receipt: the report's fields, unchanged,
+// and copies when the run had plugin copies to level.
+type updateDocument struct {
+	update.Report
+	Copies *updateCopies `json:"copies,omitempty"`
 }
 
 // installedRelease is the release the file being updated holds, when that is
@@ -352,7 +375,8 @@ func installedVersion(rep update.Report) string {
 // termsafe on the text render: the tag is read off HTTP responses.
 func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 	rep := res.Report
-	_ = render(w, asJSON, rep, func(w io.Writer) {
+	doc := updateDocument{Report: rep, Copies: res.Copies}
+	_ = render(w, asJSON, doc, func(w io.Writer) {
 		st := updateStyleFor(w)
 		if res.head == nil {
 			writeUpdateTitle(w, st, "")
@@ -393,6 +417,7 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 				updateLabelled(w, st, "signed by", rep.AttestedBy)
 			}
 		}
+		drawUpdateCopies(w, st, res.Copies)
 		if rep.Action == update.ActionRefused && rep.Refusal != nil {
 			fmt.Fprintln(w)
 			updatePlain(w, rep.Refusal.Remedy)

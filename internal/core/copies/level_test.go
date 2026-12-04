@@ -172,3 +172,15 @@ func TestApplyRunsEachCommandAndReadsTheRecordAgain(t *testing.T) {
 		t.Fatalf("after = %+v leveled %+v: the host took 0.18.1, not the target 0.19.0", res.After.Verdict, res.Leveled)
 	}
 }
+
+// TestLevelLeavesACopyAtOrPastTheTarget: an update that took an older release
+// on purpose plans no step for a plugin copy already newer, since the host's
+// update moves a copy forward and never back.
+func TestLevelLeavesACopyAtOrPastTheTarget(t *testing.T) {
+	f := newFixture(t)
+	f.split4Dec()
+	inv := Read(f.sources())
+	if steps := Level(inv, "v0.17.1", HostHelp{Found: true, Scoped: true}); len(steps) != 0 {
+		t.Fatalf("steps = %+v, want none: the user copy is at v0.17.1 and the project copy past it", steps)
+	}
+}

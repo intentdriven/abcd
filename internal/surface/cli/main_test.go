@@ -145,6 +145,9 @@ func TestMain(m *testing.M) {
 	// No test runs the machine's own host to read its plugin help: the
 	// copies' steps read this stand-in, the installed host's of 4 Dec 2026.
 	ahoy.SetHostHelpForTest(copies.HostHelp{Found: true, Scoped: true})
+	// No test runs the machine's own host: a test of the leveling stands a fake
+	// host on PATH and puts hostStep back itself.
+	runHostStep = refuseHost
 	// Every install here runs under a fixture home with no harness folder,
 	// some with PATH narrowed past git.
 	ahoy.AssumeSetupBasicsForTest()

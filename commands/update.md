@@ -66,6 +66,31 @@ data directory's `cache/`, or `.update-shown-<new>` in the plugin root when ther
 is no data directory. That claim is the only thing the session start's update
 check writes.
 
+**The plugin copies are levelled too** (dcn-2612041806159538,
+itd-2611251834407931). Once the binary stands at the release, swapped or
+already current, the run reads the host's record of installed plugins
+(`plugins/installed_plugins.json` in the host's configuration folder) and,
+for each abcd plugin copy at an older release, runs the host's own
+`claude plugin update <plugin> --scope <scope>`, the command the host's
+`plugin update --help` shows, in the project's folder for a project copy.
+It runs only on the person's yes: at a terminal the run asks once,
+`Update the plugin at user scope to v0.18.1 too? [y/N]`, and `--yes` on the
+command line is that yes. abcd passes the host no yes of its own and attaches
+the terminal, so the host asks what it asks. It then reads the record again
+and draws each copy as it stands: `✓ Plugin, user scope: v0.18.1` over a grey
+`from v0.17.1 · start a new session to load it`, or `✗ … still v0.17.1` with
+the reason and the command to try again. Without a yes (piped, `--json`
+without `--yes`, or a no) nothing runs, and each copy is drawn `↑` with the
+command that levels it. Where the host's help shows no scoped update command,
+the step is said in words. A copy at or past the release is left alone: the
+host's update moves a copy forward only. A plugin copy at project scope is
+named `! A second plugin copy` with
+`claude plugin uninstall <plugin> --scope project --keep-data`, printed and
+never run, since abcd keeps one copy, at user scope (dcn-2612041814302005).
+`--json` carries the same as `copies`: the target, the steps, whether the
+person declined, what the second read showed, and the gaps. A refused update
+levels nothing.
+
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once
 and swaps nothing:

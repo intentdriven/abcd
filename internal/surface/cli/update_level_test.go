@@ -2,11 +2,23 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/copies"
+	"github.com/intentdriven/abcd/internal/core/update"
+	"github.com/intentdriven/abcd/internal/textwidth"
 )
+
+// refuseHost is the host every test has unless it stands one in.
+func refuseHost(copies.Step, io.Reader, io.Writer) error {
+	return errors.New("a test runs no host unless it stands one in")
+}
 
 // TestLevelingRunsTheHostsScopedCommand is the leveling criterion of
 // itd-2611251834407931 with a fake host: for the user copy one release
@@ -35,6 +47,8 @@ func TestLevelingRunsTheHostsScopedCommand(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
+	runHostStep = hostStep
+	t.Cleanup(func() { runHostStep = refuseHost })
 	cwd, _ := os.Getwd()
 	_, steps := planLevel(cwd, "v0.18.1")
 	if len(steps) != 1 || steps[0].Command() != "claude plugin update abcd@abcd-marketplace --scope user" {
@@ -54,5 +68,130 @@ func TestLevelingRunsTheHostsScopedCommand(t *testing.T) {
 	}
 	if len(got.Leveled) != 1 || !got.Leveled[0].Level || got.After.Verdict != "agree" {
 		t.Fatalf("after leveling: %+v verdict %q", got.Leveled, got.After.Verdict)
+	}
+}
+
+// fakeHost stands a host on PATH that logs its arguments and, on an update,
+// writes the record a levelled host leaves. It returns the log's path.
+func fakeHost(t *testing.T, repo, user string) (bin, log string) {
+	t.Helper()
+	home := os.Getenv("HOME")
+	record := filepath.Join(home, ".claude", "plugins", "installed_plugins.json")
+	project := filepath.Join(filepath.Dir(user), "0.18.1")
+	leveled := filepath.Join(t.TempDir(), "leveled.json")
+	body := `{"version": 2, "plugins": {"abcd@abcd-marketplace": [
+ {"scope": "user", "installPath": "` + project + `", "version": "0.18.1"},
+ {"scope": "project", "projectPath": "` + repo + `", "installPath": "` + project + `", "version": "0.18.1"}]}}`
+	if err := os.WriteFile(leveled, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin = t.TempDir()
+	log = filepath.Join(t.TempDir(), "args")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\ncase \"$*\" in *--help*) exit 0 ;; esac\ncp '" + leveled + "' '" + record + "'\necho 'updated (restart required to apply)'\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, log
+}
+
+// runUpdateWithCopies drives a bare `abcd update` against a fake release that
+// finds the binary current, with the 4 Dec layout of plugin copies (user scope
+// one release behind) and a fake host on PATH. terminal says whether stdin and
+// stderr pass the terminal check.
+func runUpdateWithCopies(t *testing.T, terminal bool, answer string, args ...string) (stdout, stderr, hostArgs string) {
+	t.Helper()
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	home := os.Getenv("HOME")
+	binDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "abcd"), []byte("\x7fELFfake"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	host, log := fakeHost(t, repo, user)
+	t.Setenv("ABCD_PLUGIN_ROOT", "")
+	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+	t.Setenv("ABCD_BIN_TARGET", "")
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+host)
+	prevTTY := isTTY
+	isTTY = func(*os.File) bool { return terminal }
+	t.Cleanup(func() { isTTY = prevTTY })
+	runHostStep = hostStep
+	t.Cleanup(func() { runHostStep = refuseHost })
+	fake := &checkingUpdater{latest: "v0.18.1", settled: true, check: update.Report{
+		Action: update.ActionCurrent, TargetPath: "~/.local/bin/abcd",
+		OldVersion: "v0.18.1", NewVersion: "v0.18.1", Digest: strings.Repeat("cd", 32),
+		Ownership: update.OwnedByManifest,
+	}}
+	orig := newUpdater
+	newUpdater = func() updater { return fake }
+	t.Cleanup(func() { newUpdater = orig })
+	var out, errw bytes.Buffer
+	if code := run(append([]string{"update"}, args...), strings.NewReader(answer), &out, &errw); code != 0 {
+		t.Fatalf("exit = %d; stdout %q stderr %q", code, out.String(), errw.String())
+	}
+	b, _ := os.ReadFile(log)
+	return out.String(), errw.String(), strings.TrimSpace(string(b))
+}
+
+// TestUpdateLevelsThePluginCopiesOnAYes is the leveling criterion end to end:
+// with the binary current and the user-scope plugin one release behind, a bare
+// update at a terminal asks once, naming the scope and the release, runs the
+// host's scoped command on the yes, reads the record again and draws the copy
+// levelled, with the project-scope copy named as a gap.
+func TestUpdateLevelsThePluginCopiesOnAYes(t *testing.T) {
+	stdout, stderr, host := runUpdateWithCopies(t, true, "y\n")
+	if !strings.Contains(stderr, "Update the plugin at user scope to v0.18.1 too? [y/N]") {
+		t.Errorf("no question named the scope and the release:\n%s", stderr)
+	}
+	if host != "plugin update abcd@abcd-marketplace --scope user" {
+		t.Errorf("the host was run as %q", host)
+	}
+	for _, want := range []string{"✓ Up to date: v0.18.1", "✓ Plugin, user scope: v0.18.1",
+		"from v0.17.1 · start a new session to load it", "! A second plugin copy"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+// TestUpdateWithoutAYesRunsNoHost: piped and without --yes, the host is not
+// run; the copy is drawn behind with the command that levels it.
+func TestUpdateWithoutAYesRunsNoHost(t *testing.T) {
+	stdout, _, host := runUpdateWithCopies(t, false, "")
+	if host != "" {
+		t.Fatalf("the host ran with no yes: %q", host)
+	}
+	if !strings.Contains(stdout, "↑ Plugin, user scope: v0.17.1") ||
+		!strings.Contains(stdout, "`claude plugin update abcd@abcd-marketplace --scope user`") {
+		t.Errorf("the copy behind and its command are not drawn:\n%s", stdout)
+	}
+	stdout, _, _ = runUpdateWithCopies(t, false, "", "--json")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("--json: %v\n%s", err, stdout)
+	}
+	if _, ok := doc["copies"]; !ok || doc["action"] != "current" {
+		t.Errorf("--json lacks copies or lost the report's action: %v", doc)
+	}
+}
+
+// TestUpdateCopiesKeepToTheReceiptsWidth: every line of the copies block keeps
+// to update's width, but for a command quoted whole.
+func TestUpdateCopiesKeepToTheReceiptsWidth(t *testing.T) {
+	step := copies.Step{Scope: "user", PluginID: "abcd@abcd-marketplace", From: "v0.17.1", To: "v0.18.1",
+		Argv: []string{"claude", "plugin", "update", "abcd@abcd-marketplace", "--scope", "user"}}
+	var out bytes.Buffer
+	renderUpdateResult(&out, false, updateResult{
+		Report: update.Report{Action: update.ActionCurrent, Tag: "v0.18.1"},
+		Copies: &updateCopies{Target: "v0.18.1", Steps: []copies.Step{step}, Gaps: []copies.Gap{{
+			Command: "claude plugin uninstall abcd@abcd-marketplace --scope project --keep-data", Dir: "~/p"}}},
+	})
+	for _, l := range strings.Split(out.String(), "\n") {
+		if !strings.Contains(l, "`") && textwidth.Columns(l) > updateWidth {
+			t.Errorf("line runs %d columns: %q", textwidth.Columns(l), l)
+		}
 	}
 }

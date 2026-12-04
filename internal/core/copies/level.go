@@ -58,9 +58,11 @@ func (s Step) Command() string {
 }
 
 // Level plans one host command for each plugin copy the host recorded whose
-// release is not target. An empty target levels to the newest installed. A
-// root that differs only from itself, a copy whose version was not read, and
-// every copy that is not a plugin the host recorded get no step.
+// release is older than target. An empty target levels to the newest
+// installed. A copy at or past the target (the host's update moves a copy
+// forward, never back), a root that differs only from itself, a copy whose
+// version was not read, and every copy that is not a plugin the host recorded
+// get no step.
 func Level(inv Inventory, target string, help HostHelp) []Step {
 	if target == "" {
 		target = inv.Newest
@@ -73,7 +75,7 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
 	}
 	var steps []Step
 	for _, c := range inv.Copies {
-		if !c.Kind.Plugin() || c.Version == "" || c.Version == target {
+		if !c.Kind.Plugin() || c.Version == "" || !Older(c.Version, target) {
 			continue
 		}
 		steps = append(steps, stepFor(c, target, help))
