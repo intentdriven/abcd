@@ -26,23 +26,26 @@ const statusStore = "the status"
 const localTierDir = ".abcd/.work.local/"
 
 // statusPushers is the forge adapter `abcd status` asks who pushed each
-// announcement (C17): the activity record of pushes to the branch, under its
-// new name and then its old one (claim's folder.go), answered with
-// claim.ErrPartialRecord beside the pushes when a page came back full.
+// announcement (C17): the activity record of pushes to the branch under its
+// name, and only when that record names no push, under the name an older
+// release wrote (claim's folder.go), answered with claim.ErrPartialRecord
+// beside the pushes when the page came back full. One record is read, never
+// both: a branch copied to the new name carries the old one's commits under
+// one push by whoever copied it, which must not read as theirs where the old
+// record names the real pushers.
 var statusPushers claim.PusherLookup = func(ctx context.Context, root, branch string) ([]claim.Push, error) {
-	var out []claim.Push
-	short := false
-	for _, prefix := range []string{claim.StatusRefPrefix, claim.LegacyStatusRefPrefix} {
-		pushes, partial, err := github.Pushers(ctx, root, prefix+branch)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range pushes {
-			out = append(out, claim.Push{Before: p.Before, After: p.After, Pusher: p.Login, App: p.App})
-		}
-		short = short || partial
+	pushes, partial, err := github.Pushers(ctx, root, claim.StatusRefPrefix+branch)
+	if err == nil && len(pushes) == 0 && !partial {
+		pushes, partial, err = github.Pushers(ctx, root, claim.LegacyStatusRefPrefix+branch)
 	}
-	if short {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]claim.Push, 0, len(pushes))
+	for _, p := range pushes {
+		out = append(out, claim.Push{Before: p.Before, After: p.After, Pusher: p.Login, App: p.App})
+	}
+	if partial {
 		return out, claim.ErrPartialRecord
 	}
 	return out, nil
