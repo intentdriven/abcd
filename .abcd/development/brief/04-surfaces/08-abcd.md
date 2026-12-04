@@ -637,8 +637,11 @@ dropped. The JSON form emits the same facts as `name`, `version`, `vintage` and
 `staleness`, with `install_mode` present only when it resolves, and
 `superseded_root` present only when the answering binary sits in a plugin root
 other than the one this session resolves (see *A superseded plugin root names
-itself* below); the plain render prints that note on a `note:` line. The update
-verb's check prints the same report with a `check` object added.
+itself* below); the plain render prints that note on a `note:` line. When more than one copy of
+abcd was found or they differ, a `copies:` line follows with one line for each
+copy beneath it and, when they differ, `next: abcd update, then start a new
+session`; the JSON form carries the same as `copies`. The update
+verb's check emits the same report with a `check` object added under `--json`; its plain render is the short form [`21-update.md`](21-update.md) describes.
 
 When the online check finds an update, the answer carries the command that takes it,
 so the reader's next move is on screen rather than inferred: `abcd update` for

@@ -2599,7 +2599,9 @@ JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":
 so the host shows the line to the person and the model's context carries no
 version and no command; with nothing to say the stdout is the plain text, as
 before. The line reads the disk (`internal/core/copies`), looks for no
-release, writes nothing, and is shown at each start while the copies differ.
+release, writes nothing, and is shown at each start while either of those two
+conditions holds; copies that differ with the copy answering the newest give no
+line, and none is shown on a stage of a walled launch.
 
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` are the events that reach `bootstrap.sh` at

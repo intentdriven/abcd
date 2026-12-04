@@ -59,10 +59,9 @@ already there, it holds that binary to this verb's own provenance check, for the
 release the cache's record or the copy's build metadata names. Like this verb's,
 that reach is keyed by a release already chosen, so it discovers nothing.
 
-The check is a flag of this verb (itd-2609212130136102): it prints the
-version report [`08-abcd.md`](08-abcd.md#what-the-version-flag-reports) describes, fetches the latest
+The check is a flag of this verb (itd-2609212130136102): under `--json` it emits the version report [`08-abcd.md`](08-abcd.md#what-the-version-flag-reports) describes with a `check` object, and its plain render is the short form described below (install, vintage and staleness under `--verbose`); it fetches the latest
 release's tag once, compares, and names its source, swapping nothing and taking
-no tag. When an update is available, its `next:` line names the command to type,
+no tag. When an update is available, its closing line (`next_step` in `--json`) names the command to type,
 chosen by the same on-disk classification this verb dispatches on, so the check
 never constructs the updater that swaps a binary.
 
@@ -171,7 +170,7 @@ trusted after it. The question is only put where somebody is there
 to answer it: the input the answer is read from and the stream the question is
 written to both have to be a terminal, so a hooked or scripted run is never left
 blocking on a read. Under the invocation the plugin command issues, pre-confirmed
-and in JSON, nothing is emitted until the receipt, so there the resolved tag is
+and in JSON, nothing is written to stdout until the receipt (stderr carries `Running …` for each plugin copy levelled), so there the resolved tag is
 first named in the receipt itself.
 
 The transport is pinned: no proxy or CA overrides from the environment (set ones
@@ -274,8 +273,8 @@ the refusal whole rather than a receipt followed by a second envelope.
 
 The plain render is the CLI's short form (iss-2612041752017561): an empty line,
 the title `abcd update` (with the mode in grey, `check` for `--check`), an empty
-line, `Current <version>` and a grey `Checking for the latest release…` while
-the release is looked up, then one line saying what happened and its context in
+line, `Current <version>` and a grey `Checking for the latest release…`
+(`Checking release <tag>…` for a named release) while the release is looked up, then one line saying what happened and its context in
 grey beneath, within 52 columns, then an empty line. On a terminal the checking
 line is erased when the answer is ready, so the answer takes its place;
 elsewhere it stays as a plain line. The Current line names the running binary
@@ -295,7 +294,8 @@ for each abcd plugin copy at an older release, runs the host's own
 `plugin update --help` shows, in the project's folder for a project copy.
 Only a copy from abcd's own marketplace (`abcd@abcd-marketplace`) is given
 that command; a copy from another marketplace is levelled in words.
-It runs only on the person's yes: at a terminal the run asks once,
+It runs only on the person's yes: at a terminal the run names each command on
+stderr and asks once there,
 `Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
 command line is that yes. On the plugin surface that yes is the person's own:
 the command page runs `update --check --json` first, whose `level` list names
@@ -303,7 +303,7 @@ each plugin copy's host command, puts the plan to the person, and passes
 `--yes` only on their yes (dcn-2612041912499655); under `--yes` each host
 command is printed on stderr, `Running …`, before it runs. abcd passes the
 host no yes of its own and attaches
-the terminal, so the host asks what it asks. It then reads the record again
+the terminal, so the host asks what it asks; the host's output goes to stderr. It then reads the record again
 and draws each copy as it stands: `✓ Plugin, user scope: v0.18.1` over a grey
 `from v0.17.1 · start a new session to load it`, or `✗ … still v0.17.1` with
 the reason and the command to try again. Without a yes (piped, `--json`
@@ -313,14 +313,15 @@ the step is said in words. A copy at or past the release is left alone: the
 host's update moves a copy forward only. A plugin copy at project scope is
 named `! A second plugin copy` with
 `claude plugin uninstall <plugin> --scope project --keep-data`, printed and
-never run, since abcd keeps one copy, at user scope (dcn-2612041814302005).
+never run, since abcd keeps one copy, at user scope (dcn-2612041814302005);
+a copy at local scope is such a gap too, its command naming `--scope local`.
 `--json` carries the same as `copies`: the target, the steps, whether the
 person declined, what the second read showed, and the gaps. When more than
 one copy was found and they all stand at one release, the receipt says so in
 grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
 could not be read` when a copy's version was not read). A refused update
 levels nothing. `abcd update --check` draws the same lines against the latest
-release and runs none of them, and `abcd --version` adds a `copies:` line
+release, when that release is known and the binary is a stamped release, and runs none of them, and `abcd --version` adds a `copies:` line
 with one line for each copy beneath it, and `next: abcd update, then start a
 new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under `--check`; its `--json` carries the

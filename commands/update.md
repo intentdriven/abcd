@@ -73,7 +73,8 @@ already current, the run reads the host's record of installed plugins
 for each abcd plugin copy at an older release, runs the host's own
 `claude plugin update <plugin> --scope <scope>`, the command the host's
 `plugin update --help` shows, in the project's folder for a project copy.
-It runs only on the person's yes: at a terminal the run asks once,
+It runs only on the person's yes: at a terminal the run names each command on
+stderr and asks once there,
 `Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
 command line is that yes. abcd passes the host no yes of its own and attaches
 the terminal, so the host asks what it asks. It then reads the record again
@@ -86,7 +87,8 @@ the step is said in words. A copy at or past the release is left alone: the
 host's update moves a copy forward only. A plugin copy at project scope is
 named `! A second plugin copy` with
 `claude plugin uninstall <plugin> --scope project --keep-data`, printed and
-never run, since abcd keeps one copy, at user scope (dcn-2612041814302005).
+never run, since abcd keeps one copy, at user scope (dcn-2612041814302005);
+a copy at local scope is such a gap too, its command naming `--scope local`.
 `--json` carries the same as `copies`: the target, the steps, whether the
 person declined, what the second read showed, and the gaps. When more than
 one copy was found and they all stand at one release, the receipt says so in
@@ -94,8 +96,10 @@ grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
 could not be read` when a copy's version was not read). A refused update
 levels nothing. `abcd update --check` draws the same lines against the latest
 release and runs none of them, and `abcd --version` adds a `copies:` line
-with one line for each copy beneath it, and `next: abcd update` when they
-differ; its `--json` carries the inventory as `copies`.
+with one line for each copy beneath it, and `next: abcd update, then start a
+new session` when they differ; the line appears only when more than one copy
+was found or they differ, and not under `--check`; its `--json` carries the
+inventory as `copies`.
 
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once
