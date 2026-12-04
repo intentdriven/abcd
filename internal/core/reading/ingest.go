@@ -52,6 +52,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/record/match"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -790,7 +791,7 @@ func decodeOutput(raw []byte, repoRoot string) (Output, error) {
 	if err := dec.Decode(&out); err != nil {
 		return Output{}, fmt.Errorf("reading: the output is malformed: %s", redactRefused(repoRoot, err.Error()))
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return Output{}, errors.New("reading: the output carries trailing content after the document")
 	}
 	return out, nil

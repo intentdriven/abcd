@@ -1,6 +1,6 @@
 ---
 name: guard
-description: "Judge a shell command against the hazard registry: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb."
+description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
 argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
@@ -1046,6 +1046,45 @@ one runs nothing and passes. A setting on the line is read as what it does:
 Each refusal asks for a new commit instead: a revert, or a fix on top. A rebase
 or an amend is not on the list: on a commit not yet pushed it is ordinary work,
 and once the commit is pushed, the force push it would need is what is refused.
+
+## A workflow run is not cancelled
+
+A cancelled job reruns from its start, so a release cut whose long job is
+cancelled loses that job's whole round, and a job that looks stuck is usually
+inside its measured time (iss-2612022221042267). The guard reads no network,
+and nothing on a command line says whose run an id is or how long its jobs have
+run, so it refuses every cancel of a workflow run made through `gh`, whoever's
+run it is. A cancel sent by another HTTP client (`curl`, a script's own
+request) or through a `gh` alias is not read. Through `gh`, it refuses:
+
+- `gh run cancel`, in every form (`gh-run-cancel`);
+- a `gh api` call to `actions/runs/<id>/cancel` or `…/force-cancel`, a host in
+  front or not, whatever its method (`gh-api-run-cancel`);
+- a `POST`, or a method the line does not fix, to a path whose end the line
+  does not fix (`"$EP"`, `"repos/$R/actions/runs/$ID"`), which can still be one
+  (`gh-api-run-cancel-unread`), and a call to such a path that writes no method
+  and carries `--input` or a field other than a GraphQL `query`, which gh sends
+  as a `POST` (`gh-api-run-cancel-unread-field`).
+
+A path the line fixes only in part is read by where its fixed segments stand,
+since a variable can write any number of segments: those before the first
+variable must be able to begin `repos/<owner>/<repo>/actions/runs`, and those
+after the last must be able to end `runs/<id>/cancel`. A route word between two
+variables rules nothing out, as an owner or repository can be named like one:
+`"repos/acme/pages/$P/cancel"` and `"repos/$REPO/pulls/$N/cancel"` are refused,
+while `"repos/owner/repo/pulls/$N/cancel"` and `"repos/$R/pulls/1/cancel"` pass.
+A field beside a method the line writes (`-X GET`, `-XPATCH`) is sent with that
+method and passes; a written `POST` is refused as above. A field keyed `query`
+is read as a GraphQL query and left to the merge rules, so one sent with no
+method to a path the line does not end is not read as a cancel
+(dcn-2612030017439523 records why).
+
+Reading a run, rerunning one and listing a workflow's runs pass. The refusal
+names no measured times, since abcd keeps none: it says how to measure the job
+(its elapsed time from `gh run view <id> --json jobs`, the same job's median and
+maximum over the workflow's recent successful runs, and the `timeout-minutes`
+in the workflow, which ends it anyway) and leaves the cancel to the person, told
+those numbers. It is not allowable once. dcn-2612022305576019 records why.
 
 ## Registry and overrides
 

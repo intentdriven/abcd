@@ -193,13 +193,16 @@ against the exact commit to be tagged:
 
 ## Recording the semantic verdict
 
-**A receipt names the commit its reviewer READ, and lives in a LATER commit** —
-it can never sit in the tree of the commit it names, because adding it would
-change that commit's sha. Under changelog-driven auto-release (adr-37) the
-release branch is therefore the CHANGELOG roll (the release-content commit
-the reviewers read), then the semantic receipts naming it, then, when a review
-defers a finding, the captures: one open issue record per deferred finding,
-committed after the receipts (see *Dispositions* below). On merge, the released tree carries the receipts, and `release.yml` derives
+**A receipt names the commit its reviewer READ, or the commit it was carried
+to over reads that did not change (see *Carrying a receipt* below), and lives
+in a LATER commit** — it can never sit in the tree of the commit it names,
+because adding it would change that commit's sha. Under changelog-driven
+auto-release (adr-37) the release branch is therefore the CHANGELOG roll (the
+release-content commit every receipt names), then the semantic receipts naming
+it, then, when a review
+defers a finding after the roll, its capture: one open issue record per deferred
+finding, committed after the receipts (a finding deferred before the roll is
+captured beside the fixes; see *Dispositions* below). On merge, the released tree carries the receipts, and `release.yml` derives
 the *content* commit from the **receipts directory** it carries — the receipts
 name the commit they gate, so `record-lint --derive-content-sha` reads the
 `.abcd/work/reviews/<sha>/` entry on the released lineage and returns that `<sha>`
@@ -401,12 +404,13 @@ Naming an older open record is correct when that record really is this finding:
 a defect already captured is deferred to the record that holds it, not captured
 twice.
 
-**The captures land after the receipts.** A deferred entry's record is read from
-the tree the release job checks out, so it is committed on the release branch in
-a commit after the receipts commit, and the merge tree holds it. It cannot ride
-in the roll: the reviewers read the roll before any finding exists, and the
-receipts name the roll's sha. `abcd launch receipts` refuses while a capture,
-like a receipt, is still uncommitted.
+**The captures land on the release branch.** A deferred entry's record is read
+from the tree the release job checks out, so it is committed on the release
+branch and the merge tree holds it: before the roll, beside the fixes, when the
+review ran before the roll, and in a commit after the receipts commit for a
+finding made after it. A capture is in the working tier, which no gate reads,
+so committing one never stops a receipt being carried. `abcd launch receipts`
+refuses while a capture, like a receipt, is still uncommitted.
 
 **A record resolved before the merge.** A deferral may name an older open record
 that really is the finding. If a peer pull request, or an entry batched with the
@@ -506,24 +510,103 @@ family + `gh` the binary provenance already uses).
 > away. Full forgery-prevention would need host-side signing at receipt
 > production — a later step if the threat model warrants it.
 
+## Carrying a receipt
+
+A fix a review asks for makes a new content commit, and a receipt names the
+commit its reviewer read, so without a carry every fix leaves every receipt
+naming a commit the release does not end at, and every review runs again: the
+v0.18.0 cut rolled its release commit four times in 72 minutes
+(iss-2612022218233502). `abcd launch receipts --carry <sha>` moves each required
+gate's receipt from `.abcd/work/reviews/<sha>/` to HEAD's directory when no path
+that gate reads differs between `<sha>` and HEAD, as git stores the two
+commits. The carried receipt names HEAD in `subject.digest.gitCommit` and the
+commit its reviewer read in `carriedFrom`; everything else in it is kept. A
+gate whose reads changed keeps its receipt where it was, and the report names
+each changed path, so its reviewer reads only those and records its receipt for
+HEAD. A receipt already naming HEAD is never replaced: the carried receipt is
+written by one exclusive create, so a receipt that appears for HEAD while the
+carry runs stands too. What each gate reads is decided by HEAD's tree — the
+release workflow's required gates, the record-lint config's receipts directory
+and the release digest `.abcd/config.json` declares — never by an uncommitted
+edit, and a submodule bumped between the two commits is a change whatever its
+`ignore` setting says. It exits 0 when every gate's receipt was carried, 1 when
+any was left, and 2 when `<sha>` is not the full sha of a commit this clone
+holds that is an ancestor of HEAD.
+
+`abcd launch receipts`, run without `--carry`, holds the receipts to HEAD the
+same way: a gate whose reads changed between the commit its receipt names and
+HEAD is refused, naming the paths and the carry
+([dcn-2612030049218475](../../work/decisions/dcn-2612030049218475-abcd-launch-receipts-refuses-a-release.md)).
+It judges the repository at the checkout's root, wherever in the checkout it
+runs. That check is the only one: a fix committed over the receipts and never
+carried is kept from the merge only when the cutter runs `abcd launch receipts`
+on the release branch and merges on its exit 0. Nothing after the merge
+refuses it. The release job cannot make that check: its released commit is the
+merge queue's batch tip, which can carry other pull requests past the release's
+own merge, so it admits such a fix.
+
+What each gate reads ([dcn-2612022235231317](../../work/decisions/dcn-2612022235231317-fix-iss-2612022218233502-by-carrying.md)):
+
+- **No gate** reads the working tier, `.abcd/work/` — the receipts, the
+  captures and the decisions a cut writes after the reviews — or the receipts
+  directory.
+- **`docs-currency-reviewer`** reads every other path except the design record,
+  `.abcd/development/`, of which it reads only `releases/` (the archived release
+  pages) and `release-gate/` (the manifest every receipt echoes). A brief fix
+  the cross-check asks for leaves its review standing.
+- **`iss35-brief-surface-crosscheck`** reads every other path except `docs/`
+  and the cut's own outputs: `CHANGELOG.md`, `RELEASE.md`,
+  `.abcd/development/releases/`, the declared release digest, the catalog
+  (`.claude-plugin/marketplace.json`) and the surface snapshot. A docs fix, or a
+  roll that rewrites only the cut's own outputs, leaves its review standing.
+- **Any other gate** reads every path but the working tier and the receipts.
+
+The release job is unchanged: a carried receipt is a receipt naming the content
+commit, which the derivation, `receipt_gate` and the attestation read exactly as
+they read one a reviewer wrote for it, and a change to any path a gate reads
+still leaves its receipt behind.
+
 ## Procedure
 
-1. **Roll the changelog.** On a release branch, `abcd launch ship` composes the
-   dated section from the records that shipped; commit it. That commit is the
-   content commit, R: the commit the reviewers read and every receipt names.
-2. **Review R.** Run the two semantic gates above against R in the harness.
-3. **Capture each deferred finding** as its own open issue record with
+1. **Review before the roll.** On a release branch, `abcd launch ship` emits the
+   cut and the composer writes the changelog payload. Run the two semantic gates
+   above against the commit the branch will roll from. The docs-currency
+   reviewer also reads the composed payload itself: its `entries` and
+   `press_release` are the prose the roll writes word for word. The practice
+   run, `abcd launch ship --changelog-json <file> --dry-run`, checks the payload
+   against the cut and writes nothing. Commit each fix before the roll, and make
+   a prose fix in the payload, so the roll happens once and leaves no revert in
+   the history (iss-2611060603323399).
+2. **Capture each deferred finding** as its own open issue record with
    `abcd capture`, one record per finding, so its id exists before its receipt
-   entry names it.
-4. **Commit the receipts**, keyed to R's full sha at
-   `.abcd/work/reviews/<R>/<gate>.json`, each finding dispositioned `fixed`,
-   `invalid` or `deferred`, a deferred one with its `record`.
-5. **Commit the captures** after the receipts, so the merge tree holds them.
-6. **Run `abcd launch receipts`** on the release branch: the release job's
-   receipt gate, run locally. Merge only when it exits 0.
-7. **Open the pull request and enter the merge queue.** `ci.yml`'s required
+   entry names it, and commit the captures with the fixes before the roll.
+3. **Record the receipts** at `.abcd/work/reviews/<sha>/<gate>.json`, keyed to
+   the full sha of the commit each reviewer read, each finding dispositioned
+   `fixed`, `invalid` or `deferred`, a deferred one with its `record`, and commit
+   them before the roll, whose pre-flight refuses a tree with uncommitted
+   changes.
+4. **Roll the changelog.** `abcd launch ship --changelog-json <file>` writes the
+   dated section from the reviewed payload; commit it. That commit is the
+   content commit, R: the commit every receipt names once carried.
+5. **Carry the receipts to R** with `abcd launch receipts --carry <sha>`. A gate
+   it leaves is reviewed again over the paths it names, and its receipt
+   recorded for R. The roll writes the changelog, the release page and the
+   catalog, which the docs-currency reviewer reads, so its review is left and
+   reads those few files again, as written, against the payload it read in the
+   practice run; the cross-check's is carried.
+6. **Commit the carried receipts** on top of R, then the capture of any finding
+   made after the roll, so the merge tree holds it. The receipts still name R,
+   and the release job derives R from them. A fix after this changes what the
+   gates read past R, and step 7 refuses it, naming the paths, until the
+   receipts are carried: run `abcd launch receipts --carry <R>` at the fix, have
+   each gate it leaves reviewed again over the paths it names, and commit the
+   receipts on top, which then name the fix.
+7. **Run `abcd launch receipts`** on the release branch: the release job's
+   receipt gate, run locally, which also refuses a gate whose reads changed
+   between the commit its receipt names and HEAD. Merge only when it exits 0.
+8. **Open the pull request and enter the merge queue.** `ci.yml`'s required
    checks gate the merge.
-8. **Auto-release tags after `verify` passes.** On the merge, `auto-release.yml`
+9. **Auto-release tags after `verify` passes.** On the merge, `auto-release.yml`
    reads the new dated heading and calls `release.yml`, whose `verify` job arms
    `receipt_gate` fail-closed against R, derived from the receipts directory,
    alongside the deterministic gates, **before the tag** (adr-52). Its `tag`

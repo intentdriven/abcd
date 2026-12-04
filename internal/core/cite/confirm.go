@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -85,6 +86,9 @@ func parseReceipt(data []byte) (Receipt, error) {
 	dec.DisallowUnknownFields()
 	var r Receipt
 	if err := dec.Decode(&r); err != nil {
+		return Receipt{}, &ConfirmError{"citation receipt is not valid: " + err.Error()}
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return Receipt{}, &ConfirmError{"citation receipt is not valid: " + err.Error()}
 	}
 	if r.SchemaVersion != ReceiptSchemaVersion {

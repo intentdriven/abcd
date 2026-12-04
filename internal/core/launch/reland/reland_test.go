@@ -304,3 +304,31 @@ func TestAsFetchedNamesTheBotBranchesThisCheckoutLastFetched(t *testing.T) {
 		t.Fatalf("a checkout with no declaration answered %v", err)
 	}
 }
+
+// The reach check compares the files the bot's commit changed with the files
+// the merge changed, so a submodule bumped between two commits is named even
+// when .gitmodules tells git to ignore it.
+func TestNameOnlyDiffNamesASubmoduleItsConfigIgnores(t *testing.T) {
+	r := gittest.NewRepo(t)
+	r.Write("a.txt", "a\n")
+	r.Commit("base")
+	one := r.Git("rev-parse", "HEAD")
+	r.Write(".gitmodules", "[submodule \"mod\"]\n\tpath = mod\n\turl = ./mod\n\tignore = all\n")
+	r.Git("add", "--", ".gitmodules")
+	r.Git("update-index", "--add", "--cacheinfo", "160000,"+one+",mod")
+	r.Git("commit", "-m", "add the submodule")
+	before := r.Git("rev-parse", "HEAD")
+	r.Write("a.txt", "b\n")
+	r.Git("add", "--", "a.txt")
+	r.Git("commit", "-m", "a change")
+	r.Git("update-index", "--cacheinfo", "160000,"+r.Git("rev-parse", "HEAD")+",mod")
+	r.Git("commit", "-m", "bump the submodule")
+
+	got, err := nameOnlyDiff(r.Root(), before, r.Git("rev-parse", "HEAD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "a.txt,mod" {
+		t.Errorf("a submodule bumped under ignore = all must be listed; got %v", got)
+	}
+}

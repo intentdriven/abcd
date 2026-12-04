@@ -92,8 +92,14 @@ to it.
   (itd-2610161617096084, itd-2610161616086564). Bare, it prints what the agent
   relays at the start of its first reply: one line per release this computer
   has not been shown, from the digest of changes the binary carries
-  (`internal/core/releasedigest`), naming how many changes each made and the
-  records that need the person to act, a line naming any release the digest
+  (`internal/core/releasedigest`), naming how many changes each made and how
+  many need the person here, then, for each change that can need them, one
+  line written for the person after a check of this machine and the
+  repository (`internal/core/afterupdate`, iss-2612021704499060): needs you,
+  naming the file or command, only where the check finds something to do,
+  already fine here where it finds nothing, nothing to check here where there
+  is nothing it can read, and could not read where the check could not run
+  or its shared budget of bytes, entries and time ran out; a line naming any release the digest
   cannot describe with where its notes are, and, where the update brings this
   repository setup it never answered, the offer to run setup again. Its full
   form prints every change, those needing action first, with the record each
@@ -290,6 +296,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--answer` | string |
+| `--change` | string |
 | `--full` | bool |
 | `--seen` | bool |
 

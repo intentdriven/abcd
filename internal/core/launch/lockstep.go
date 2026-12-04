@@ -60,10 +60,14 @@ type LockstepResult struct {
 	ExitCode   int          `json:"exit_code"` // 0 ok, 1 drift, 2 unreadable
 }
 
+// CatalogFile is the plugin catalog: the secondary version location, and the
+// file a cut pins its plugin archive into.
+const CatalogFile = ".claude-plugin/marketplace.json"
+
 // Pinned secondary locations (adr-20 table). The primary is read from
 // version-location.json so an adr-19 relocation is absorbed without edits.
 const (
-	marketplaceFile         = ".claude-plugin/marketplace.json"
+	marketplaceFile         = CatalogFile
 	secondaryVersionPointer = "/plugins/0/version"
 	secondaryChangelogPtr   = "/plugins/0/changelog"
 	changelogVersionPointer = "/plugins/0/changelog/version"

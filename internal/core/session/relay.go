@@ -42,6 +42,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 )
 
 // The binary frame tags: the first byte of every binary frame.
@@ -693,7 +695,7 @@ func (c *Conn) Receive(ctx context.Context, f Frame) {
 	var m inbound
 	dec := json.NewDecoder(strings.NewReader(string(f.Data)))
 	dec.UseNumber()
-	if err := dec.Decode(&m); err != nil || dec.More() {
+	if err := dec.Decode(&m); err != nil || jsonstrict.NoTrailing(dec) != nil {
 		r.mu.Lock()
 		c.fail("bad-message", "a control message is one JSON object")
 		r.mu.Unlock()

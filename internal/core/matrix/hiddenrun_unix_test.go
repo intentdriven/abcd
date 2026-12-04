@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // pidGone waits up to 10s for pid to be no process at all, reaped.
@@ -116,8 +118,8 @@ func TestALeaderThatExitsWhileItsChildHoldsItsOutputIsJudgedAtOnce(t *testing.T)
 	if err != nil || out.Status != StatusPassed || out.Score == nil || out.Score.Passed != 1 || out.Score.Total != 1 {
 		t.Fatalf("outcome %+v, %v; want passed 1 of 1", out, err)
 	}
-	if took > 10*time.Second {
-		t.Errorf("returned after %s; the leader exited at once", took)
+	if err := testtiming.CutShort.Check("the run, whose leader exited at once,", took, hr.in.Deadline); err != nil {
+		t.Error(err)
 	}
 	if !strings.Contains(out.Output, "before") {
 		t.Errorf("the output was not drained: %q", out.Output)
@@ -183,8 +185,8 @@ func TestACopyHoldingAFIFOIsUnexaminedAndNeverWaitedOn(t *testing.T) {
 	if err != nil || out.Status != StatusUnexamined || !strings.Contains(out.Reason, "pipe") {
 		t.Fatalf("outcome %+v, %v; want unexamined naming the FIFO", out, err)
 	}
-	if took := time.Since(start); took > 15*time.Second {
-		t.Errorf("the export waited %s on the FIFO", took)
+	if err := testtiming.CutShort.Check("the export, which never waits on the FIFO,", time.Since(start), hr.in.Deadline); err != nil {
+		t.Error(err)
 	}
 }
 

@@ -198,7 +198,7 @@ func loadCiteConfig(verb, rootDir, configPath string) (string, lint.Config, erro
 				"%s: config not found at %s — run in a prepared repo or pass --config", verb, ref)}
 		}
 		return "", lint.Config{}, &exitError{Code: 2, Msg: fmt.Sprintf(
-			"%s: cannot read config at %s: %s", verb, ref, pathErrorCause(err))}
+			"%s: cannot read config at %s: %s", verb, ref, termsafe.Sanitize(pathErrorCause(err).Error()))}
 	}
 	return root, cfg, nil
 }
@@ -221,14 +221,14 @@ func citationPreflight(repoRoot string) *launch.CitationPreflight {
 		if os.IsNotExist(err) {
 			return nil // no docs-lint config at all: the gate is simply not adopted
 		}
-		return &launch.CitationPreflight{Unreadable: scrubPaths(err)}
+		return &launch.CitationPreflight{Unreadable: termsafe.Sanitize(scrubPaths(err))}
 	}
 	if rc, ok := cfg.Rules["citation_baseline"]; !ok || !rc.Enabled {
 		return nil
 	}
 	sum, err := lint.CitationAgeSummary(cfg, repoRoot)
 	if err != nil {
-		return &launch.CitationPreflight{Unreadable: scrubPaths(err)}
+		return &launch.CitationPreflight{Unreadable: termsafe.Sanitize(scrubPaths(err))}
 	}
 	return &launch.CitationPreflight{
 		Present:         sum.Present,

@@ -633,11 +633,13 @@ func decodeChangelogPayload(root string, raw []byte) (ChangelogPayload, *Payload
 		}
 		return ChangelogPayload{}, refusal(ReasonMalformedJSON, "", "malformed changelog JSON: %s", msg)
 	}
-	// Decode stops at the first complete value. Anything after it means the host
-	// emitted something other than the one document this contract describes, and
-	// the posture beside DisallowUnknownFields is uniform: a surprise in the
-	// document refuses the document.
-	if dec.More() {
+	// Decode stops at the first complete value. Anything after it but JSON
+	// whitespace means the host emitted something other than the one document
+	// this contract describes, and the posture beside DisallowUnknownFields is
+	// uniform: a surprise in the document refuses the document. The bytes are
+	// read directly, because the decoder's More reports false before a lone
+	// `}` or `]`.
+	if len(bytes.TrimLeft(raw[dec.InputOffset():], " \t\r\n")) > 0 {
 		return ChangelogPayload{}, refusal(ReasonTrailingData, "", "the changelog payload carries trailing data after the JSON document")
 	}
 	switch {

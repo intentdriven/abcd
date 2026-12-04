@@ -978,7 +978,10 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 				if errors.As(err, &pe) {
 					detail = pe.Err.Error()
 				}
-				return &exitError{Code: 2, Msg: fmt.Sprintf("lint docs: cannot read config at %s: %s", ref, detail)}
+				// docs-lint's words name the config's own values: keep them to
+				// one line, so a line break in a committed value never starts a
+				// line of its own.
+				return &exitError{Code: 2, Msg: fmt.Sprintf("lint docs: cannot read config at %s: %s", ref, termsafe.Sanitize(detail))}
 			}
 			// --release-gate promotes the citation staleness finding from the
 			// commit gate's warn to a blocker (spc-17: commits are never
@@ -4738,6 +4741,10 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 						// Report-only too: the check the file failed and its
 						// repair (iss-2610091920437492).
 						fmt.Fprintf(w, "  filters:     %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+					case ahoy.MainCheckoutBehindGapID:
+						// Report-only: how far behind the main checkout is,
+						// and the way on (iss-2612022220481334).
+						fmt.Fprintf(w, "  checkout:    %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
 					}
 				}
 				if res.FolderKind != ahoy.UnmanagedFolder {
@@ -5121,7 +5128,7 @@ func unresolvableGapStep(g ahoy.Gap) string {
 func ahoyGapStepPrintedBelow(g ahoy.Gap) bool {
 	switch g.ID {
 	case ahoy.StatusLineUntrustedGapID, ahoy.StoreWorktreeUnlinkedGapID,
-		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID:
+		ahoy.FilterRootsIgnoredGapID, ahoy.ProviderAdapterGapID, ahoy.MainCheckoutBehindGapID:
 		return true
 	}
 	return strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".")

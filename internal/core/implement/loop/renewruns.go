@@ -249,8 +249,10 @@ func renewalRuns(root, runID string) ([]State, []RunRenewal) {
 // (drain_finish.go), as the drain's own renewal leaves it (renewable). A lane
 // handed back that still owes its arming's withdrawal is renewed: its
 // reservation is kept until the forge reports no arming (handedBackIssue).
+// Nor is a run a drive let go for its fast-forward, unmoved since
+// (ffLetGoStands): no renewal revives its hold, re-dates it or logs on it.
 func renewsWhereItWaits(st State) bool {
-	if !st.holdsAny() || st.Complete() || parkedAtLand(st) >= 0 {
+	if !st.holdsAny() || st.Complete() || parkedAtLand(st) >= 0 || ffLetGoStands(st) {
 		return false
 	}
 	return !handedBackIssue(st)

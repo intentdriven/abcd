@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
 // traceGit, when a test sets it, is shown every git command this package runs,
@@ -59,7 +60,10 @@ func personalGit(root, stdin string, env []string, args ...string) (string, int,
 }
 
 // personalGitContext is personalGit under parent as well as its own timeout,
-// for a hook on a deadline: a parent already ended forks no git.
+// for a hook on a deadline: a parent already ended forks no git. git is
+// started through procgroup.RunToEOF, so a start that never returns is
+// abandoned at its bound and answered as procgroup.ErrStartStalled, exit code
+// -1, and its output is read to EOF before it is waited for.
 func personalGitContext(parent context.Context, root, stdin string, env []string, args ...string) (string, int, error) {
 	if err := parent.Err(); err != nil {
 		return "", -1, fmt.Errorf("git %s: %w", args[0], err)
@@ -72,8 +76,7 @@ func personalGitContext(parent context.Context, root, stdin string, env []string
 	cmd.Env = append(append(gitutil.ScrubbedEnv(), "GIT_TERMINAL_PROMPT=0"), env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err := procgroup.RunToEOF(ctx, cmd, &stdout, &stderr)
 	if err != nil {
 		code := -1
 		var ee *exec.ExitError
@@ -84,7 +87,7 @@ func personalGitContext(parent context.Context, root, stdin string, env []string
 		if len(msg) > stderrCap {
 			msg = msg[:stderrCap]
 		}
-		return "", code, fmt.Errorf("git %s: %v (%s)", args[0], err, msg)
+		return "", code, fmt.Errorf("git %s: %w (%s)", args[0], err, msg)
 	}
 	if stdout.Len() > personalOutCap {
 		return "", 0, fmt.Errorf("git %s wrote more than %d bytes", args[0], personalOutCap)
