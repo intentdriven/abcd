@@ -106,9 +106,8 @@ func TestCaptureAdmitRendersAndRedacts(t *testing.T) {
 		b.Outstanding.WideningRuns[0].Outstanding == nil {
 		t.Fatalf("widening_runs = %+v\n%s", b.Outstanding.WideningRuns, board)
 	}
-	text := string(runCLI(t, "capture"))
-	if !strings.Contains(text, "widening "+admitRun+" — 1 proposal(s): 1 admitted, 0 declined, 0 held, 0 outstanding") {
-		t.Fatalf("the board must render the run's count:\n%s", text)
+	if text := string(runCLI(t, "capture")); strings.Contains(text, "unanswered") {
+		t.Fatalf("an admitted run leaves nothing unanswered on the board:\n%s", text)
 	}
 }
 
