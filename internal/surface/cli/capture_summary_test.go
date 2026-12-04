@@ -27,82 +27,116 @@ func labIssues() []capture.Issue {
 	return out
 }
 
-// TestCaptureListOpenIsTheApprovedLayout: `capture list --open` at 52 columns
-// is the approved mock (Design labs, CLI output, capture), at 40 the same
-// lines, and in colour the same text painted.
-func TestCaptureListOpenIsTheApprovedLayout(t *testing.T) {
-	m := captureListSummary(capture.StateOpen, capture.ListResult{Issues: labIssues()})
-	want := []string{
-		"",
-		"  abcd capture open",
-		"",
-		"  1,617 open issues",
-		"     ├─ Major                    83",
-		"     │  abcd capture list --major",
-		"     ├─ Minor                 1,406",
-		"     │  abcd capture list --minor",
-		"     └─ Nitpick                 128",
-		"        abcd capture list --nitpick",
-		"",
-		"  Run abcd drain --dry-run",
-	}
-	got := summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono})
-	sameLines(t, "capture list --open at 52", got, want)
-	sameLines(t, "capture list --open at 40", summary.Render(m, summary.Frame{Width: 40, Mode: term.Mono}), want)
-	colour := summary.Render(m, summary.Frame{Width: 52, Mode: term.Ansi16})
-	if colour[3] != "  \x1b[1m1,617\x1b[0m open issues" || colour[11] != "  \x1b[1mRun\x1b[0m \x1b[36mabcd drain --dry-run\x1b[0m" {
-		t.Errorf("the colour render:\n%q", colour)
+// listedIssues are three open issues in the list's derived-priority order:
+// one with a body, one not committed, one blocked by an open record.
+func listedIssues() []capture.Issue {
+	return []capture.Issue{
+		{ID: "iss-7", Severity: capture.SeverityCritical, Status: capture.StateOpen, Slug: "abcd-launches-autonomous-bug-hunts-for-the-user", Body: "abcd launches autonomous bug hunts for the user"},
+		{ID: "iss-92", Severity: capture.SeverityMajor, Status: capture.StateOpen, Slug: "maintainer-hunch", Uncommitted: true},
+		{ID: "iss-93", Severity: capture.SeverityMinor, Status: capture.StateOpen, Slug: "board-drops-its-last-row", BlockedByOpen: []string{"iss-92"}},
 	}
 }
 
-// TestCaptureListOtherStates: --resolved draws its own tree, each command
-// naming the state; --all counts the three states and breaks the open ones
-// down; a skipped record is a warning, never a row.
-func TestCaptureListOtherStates(t *testing.T) {
-	resolved := []capture.Issue{{ID: "iss-1", Severity: capture.SeverityCritical, Status: capture.StateResolved}, {ID: "iss-2", Severity: capture.SeverityMinor, Status: capture.StateResolved}}
-	got := summary.Render(captureListSummary(capture.StateResolved, capture.ListResult{Issues: resolved, Skipped: []capture.SkipRecord{{Path: "x"}}}), summary.Frame{Width: 52, Mode: term.Mono})
-	sameLines(t, "capture list --resolved", got, []string{
-		"", "  abcd capture resolved", "",
-		"  ! 1 record unreadable", "    abcd lint", "",
-		"  2 resolved issues",
-		"     ├─ Critical                  1",
-		"     │  abcd capture list --resolved --critical",
-		"     └─ Minor                     1",
-		"        abcd capture list --resolved --minor",
-	})
-	all := append(labIssues()[:3], resolved...)
-	got = summary.Render(captureListSummary(capture.StateAll, capture.ListResult{Issues: all}), summary.Frame{Width: 52, Mode: term.Mono})
-	sameLines(t, "capture list --all", got, []string{
-		"", "  abcd capture all", "",
-		"  3 open issues",
-		"     └─ Major                     3",
-		"        abcd capture list --major",
-		"  2 resolved",
-		"  abcd capture list --resolved",
-		"  0 wontfix",
-		"  abcd capture list --wontfix",
+// TestCaptureListOpenListsEveryRow: `capture list --open` lists every open
+// issue, one row each in the list's order: the id, the severity, the slug cut
+// to the width, the markers whole, and the body's first line in grey under
+// it, at 52 and at 40 columns.
+func TestCaptureListOpenListsEveryRow(t *testing.T) {
+	m := captureRowsSummary(capture.StateOpen, nil, capture.ListResult{Issues: listedIssues()})
+	sameLines(t, "capture list --open at 52", summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd capture open", "",
+		"  iss-7   critical  abcd-launches-autonomous-bug-hu…",
+		"                    abcd launches autonomous bug…",
+		"  iss-92  major     maintainer-hunch [uncommitted]",
+		"  iss-93  minor     board-drops… [blocked-by iss-92]",
 		"", "  Run abcd drain --dry-run",
 	})
+	sameLines(t, "capture list --open at 40", summary.Render(m, summary.Frame{Width: 40, Mode: term.Mono}), []string{
+		"", "  abcd capture open", "",
+		"  iss-7   critical  abcd-launches-auton…",
+		"                    abcd launches…",
+		"  iss-92  major     maint… [uncommitted]",
+		"  iss-93  minor     [blocked-by iss-92]",
+		"", "  Run abcd drain --dry-run",
+	})
+	colour := summary.Render(m, summary.Frame{Width: 52, Mode: term.Ansi16})
+	if !strings.Contains(colour[4], "\x1b[2mabcd launches autonomous bug…\x1b[0m") {
+		t.Errorf("the body's first line is not grey: %q", colour[4])
+	}
 }
 
-// TestCaptureRowsSummary: a severity filter lists one short row per issue in
-// the list's order, the id and its body's first line cut at a word, at 52 and
-// at 40.
+// TestCaptureListOtherStates: --all puts each row's state before its
+// severity, and a skipped record is a warning naming the listing of them,
+// never a row; --resolved lists no Run line, and an empty state is counted.
+func TestCaptureListOtherStates(t *testing.T) {
+	all := []capture.Issue{
+		{ID: "iss-1", Severity: capture.SeverityMajor, Status: capture.StateOpen, Slug: "a"},
+		{ID: "iss-2", Severity: capture.SeverityCritical, Status: capture.StateResolved, Slug: "b"},
+	}
+	got := summary.Render(captureRowsSummary(capture.StateAll, nil, capture.ListResult{Issues: all, Skipped: []capture.SkipRecord{{Path: "x"}}}), summary.Frame{Width: 52, Mode: term.Mono})
+	sameLines(t, "capture list --all", got, []string{
+		"", "  abcd capture all", "",
+		"  ! 1 record skipped", "    abcd capture list --skipped", "",
+		"  iss-1  open major         a",
+		"  iss-2  resolved critical  b",
+		"", "  Run abcd drain --dry-run",
+	})
+	got = summary.Render(captureRowsSummary(capture.StateResolved, nil, capture.ListResult{Issues: all[1:]}), summary.Frame{Width: 52, Mode: term.Mono})
+	sameLines(t, "capture list --resolved", got, []string{
+		"", "  abcd capture resolved", "",
+		"  iss-2  critical  b",
+	})
+	got = summary.Render(captureRowsSummary(capture.StateWontfix, nil, capture.ListResult{}), summary.Frame{Width: 52, Mode: term.Mono})
+	sameLines(t, "capture list --wontfix, empty", got, []string{
+		"", "  abcd capture wontfix", "",
+		"  0 wontfix issues",
+	})
+}
+
+// TestCaptureSkippedAndReadingListings: --skipped names each refused record's
+// path, layer and error on one terminal-safe line, and --show reading each
+// outstanding reading item; with none, each says so.
+func TestCaptureSkippedAndReadingListings(t *testing.T) {
+	var b bytes.Buffer
+	writeSkippedRecords(&b, []capture.SkipRecord{{Path: ".abcd/work/issues/open/iss-9-x.md", Layer: "schema", Error: "unknown key forged"}, {Path: "y.md"}})
+	if got := b.String(); got != ".abcd/work/issues/open/iss-9-x.md  refused by the schema layer: unknown key?forged\ny.md  refused by the reader: \n" {
+		t.Errorf("--skipped:\n%q", got)
+	}
+	b.Reset()
+	writeSkippedRecords(&b, nil)
+	if b.String() != "no record skipped\n" {
+		t.Errorf("--skipped, none: %q", b.String())
+	}
+	var o lint.OutstandingReadings
+	o.Undispositioned = []lint.OutstandingItem{{Item: "rdi-3", Run: "rdg-1", Path: "readings/rdg-1/rdi-3.md"}}
+	o.OpenHolds = []lint.OpenHold{{Item: "rdi-4", Disposition: "dsp-2", ExitCondition: "the next cut", Path: "dispositions/dsp-2.md"}}
+	o.Unsafe = []lint.UnsafePath{{Path: "readings/rdg-2", Reason: "a symlink"}}
+	b.Reset()
+	writeReadingItems(&b, o)
+	if got := b.String(); got != "rdi-3  unanswered  run rdg-1  readings/rdg-1/rdi-3.md\n"+
+		"rdi-4  held by dsp-2 until the next cut  dispositions/dsp-2.md\n"+
+		"readings/rdg-2  not read: a symlink\n" {
+		t.Errorf("--show reading:\n%s", got)
+	}
+	b.Reset()
+	writeReadingItems(&b, lint.OutstandingReadings{})
+	if b.String() != "no reading item outstanding\n" {
+		t.Errorf("--show reading, none: %q", b.String())
+	}
+}
+
+// TestCaptureRowsSummary: a severity filter names itself in the title, and a
+// body's markdown marker is taken off its grey line.
 func TestCaptureRowsSummary(t *testing.T) {
 	res := capture.ListResult{Issues: []capture.Issue{
-		{ID: "iss-2608210932052003", Severity: capture.SeverityCritical, Body: "abcd launches autonomous bug hunts for the user"},
-		{ID: "iss-92", Severity: capture.SeverityMajor, Body: "# Maintainer hunch\n\nrecord only; do not implement this one"},
+		{ID: "iss-92", Severity: capture.SeverityMajor, Status: capture.StateOpen, Slug: "hunch", Body: "# Maintainer hunch\n\nrecord only; do not implement this one"},
 	}}
 	m := captureRowsSummary(capture.StateOpen, []capture.Severity{capture.SeverityCritical, capture.SeverityMajor}, res)
 	sameLines(t, "rows at 52", summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono}), []string{
 		"", "  abcd capture open · critical, major", "",
-		"  iss-2608210932052003  abcd launches autonomous…",
-		"  iss-92                Maintainer hunch",
-	})
-	sameLines(t, "rows at 40", summary.Render(m, summary.Frame{Width: 40, Mode: term.Mono}), []string{
-		"", "  abcd capture open · critical, major", "",
-		"  iss-2608210932052003  abcd launches…",
-		"  iss-92                Maintainer hunch",
+		"  iss-92  major  hunch",
+		"                 Maintainer hunch",
+		"", "  Run abcd drain --dry-run",
 	})
 }
 
@@ -116,7 +150,7 @@ func TestCaptureBoardSummary(t *testing.T) {
 	got := summary.Render(captureBoardSummary(b, labIssues()[:3]), summary.Frame{Width: 52, Mode: term.Mono})
 	sameLines(t, "bare capture", got, []string{
 		"", "  abcd capture", "",
-		"  ! 2 records unreadable", "    abcd lint",
+		"  ! 2 records skipped", "    abcd capture list --skipped",
 		"  ! 1 record not committed", "",
 		"  3 open issues",
 		"     └─ Major                     3",
@@ -126,7 +160,7 @@ func TestCaptureBoardSummary(t *testing.T) {
 		"  824 wontfix",
 		"  abcd capture list --wontfix",
 		"  4 reading items unanswered",
-		"  abcd lint",
+		"  abcd capture --show reading",
 		"", "  Run abcd drain --dry-run",
 	})
 }
@@ -170,8 +204,9 @@ func TestMentionsSummaryIsTheApprovedLayout(t *testing.T) {
 
 // TestCaptureListSeverityFront: through the front door a severity alone lists
 // the open issues of it, one row each, narrows --json to them, combines with a
-// state, and a state alone draws the breakdown; mentions refuses --code with
-// --record.
+// state, and a state alone lists its rows in priority order; --skipped and
+// --show reading say when there is nothing to list, and refuse beside a filter,
+// text, another value or --json; mentions refuses --code with --record.
 func TestCaptureListSeverityFront(t *testing.T) {
 	t.Setenv("LC_ALL", "en_GB.UTF-8")
 	t.Setenv("COLUMNS", "")
@@ -191,13 +226,25 @@ func TestCaptureListSeverityFront(t *testing.T) {
 		t.Errorf("--all --minor:\n%s", text)
 	}
 	text = string(runCLI(t, "capture", "list", "--open"))
-	for _, want := range []string{"\n  2 open issues\n", "├─ Major", "│  abcd capture list --major\n", "└─ Minor", "\n  Run abcd drain --dry-run\n"} {
+	for _, want := range []string{"\n  " + major + "  major  ", "\n  " + minor + "  minor  ", "\n  Run abcd drain --dry-run\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("--open lacks %q:\n%s", want, text)
 		}
 	}
-	if strings.Contains(text, major) {
-		t.Errorf("the breakdown lists a row:\n%s", text)
+	if strings.Index(text, major) > strings.Index(text, minor) {
+		t.Errorf("--open does not list the major issue first:\n%s", text)
+	}
+	if got := string(runCLI(t, "capture", "list", "--skipped")); !strings.Contains(got, "no record skipped\n") {
+		t.Errorf("--skipped on a clean ledger: %q", got)
+	}
+	if got := string(runCLI(t, "capture", "--show", "reading")); !strings.Contains(got, "no reading item outstanding\n") {
+		t.Errorf("--show reading on a ledger with no reading: %q", got)
+	}
+	for _, args := range [][]string{{"capture", "list", "--skipped", "--open"}, {"capture", "--show", "reading", "some text"}, {"capture", "--show", "other"}, {"capture", "--show", "reading", "--json"}} {
+		var so, se bytes.Buffer
+		if code := Run(args, &so, &se); code != 2 {
+			t.Errorf("%v exited %d, want 2:\n%s%s", args, code, so.String(), se.String())
+		}
 	}
 	if bare := string(runCLI(t, "capture")); !strings.Contains(bare, "\n  abcd capture\n\n  2 open issues\n") || strings.Contains(bare, "which ledger?") {
 		t.Errorf("bare capture:\n%s", bare)

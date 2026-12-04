@@ -812,6 +812,13 @@
           "hidden": false
         },
         {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "slug",
           "shorthand": "",
           "type": "string",
@@ -988,6 +995,13 @@
         },
         {
           "name": "resolved",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "skipped",
           "shorthand": "",
           "type": "bool",
           "required": false,

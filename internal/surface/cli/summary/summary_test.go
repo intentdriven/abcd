@@ -689,6 +689,24 @@ func TestBodyLinkIsAHyperlinkOnATerminal(t *testing.T) {
 	}
 }
 
+// TestRowsWithAKindAndATail: a row's kind sits in a column of its own and its
+// tail follows the text whole, the text cut at a word to make room; a tail too
+// wide even alone takes the text's place and is cut itself.
+func TestRowsWithAKindAndATail(t *testing.T) {
+	m := Model{Rows: []Row{
+		{ID: "iss-92", Kind: "major", Text: "onboarding-with-a-nonstandard-file-placement", Tail: "[uncommitted]"},
+		{ID: "iss-7", Kind: "nitpick", Text: "short slug"},
+		{ID: "iss-8", Kind: "minor", Text: "a slug", Tail: "[blocked-by iss-2612040543305126,iss-2612040543305127]", Sub: "the first line of its body, long enough to be cut at a word"},
+	}}
+	same(t, "rows with kinds and tails", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{
+		"",
+		"  iss-92  major    onboarding-with-a-… [uncommitted]",
+		"  iss-7   nitpick  short slug",
+		"  iss-8   minor    [blocked-by iss-2612040543305126…",
+		"                   the first line of its body, long…",
+	})
+}
+
 // TestRowsListOneRecordEach: rows put the ids in one column and each text
 // cut at a word to the width, at 52 and at 40 columns.
 func TestRowsListOneRecordEach(t *testing.T) {

@@ -6029,21 +6029,38 @@ func indefiniteArticle(noun string) string {
 // core.
 func newCaptureCommand(asJSON *bool) *cobra.Command {
 	var severity, category, source, slug, foundDuring, foundAt, lapsedAt, remedy, blockedBy, captureProductionMode string
-	var fixed, fixedImpact string
+	var fixed, fixedImpact, captureShow string
 
 	captureCmd := &cobra.Command{
 		Use: "capture [text]",
 		Long: "File an issue from quoted text, or show the ledger bare.\n\n" +
 			"Bare, abcd capture writes nothing: it counts the open issues, by severity, the resolved and\n" +
 			"the wontfix, and the reading items nobody has answered, with a short warning for records the\n" +
-			"reader refused or that are not committed. abcd capture list --major (or --minor, …) lists the\n" +
-			"rows; --json carries every count, recent issue and outstanding item.\n\n" +
+			"reader refused or that are not committed. abcd capture list --open (or --major, …) lists the\n" +
+			"rows, abcd capture list --skipped the refused records, and abcd capture --show reading the\n" +
+			"reading items; --json carries every count, recent issue and outstanding item.\n\n" +
 			ledgerDecisionRule + ideateRoutingRule,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
+			}
+			if cmd.Flags().Changed(captureShowFlag) {
+				switch {
+				case len(args) > 0:
+					return refused(2, refusal.UsageExtraArgument, "capture: --show lists what the bare board counts and files nothing; give it without text")
+				case captureShow != captureShowReading:
+					return refused(2, refusal.UsageInvalidFlagValue, "capture: --show takes "+captureShowReading+" (the value given is not repeated here)")
+				case *asJSON:
+					return refused(2, refusal.UsageFlagConflict, "capture: --show narrows the text to the reading items, and --json already carries every one of them; leave one out")
+				}
+				report, err := lint.ReadReadingOutstanding(repoRoot, capture.LedgerRelPath)
+				if err != nil {
+					return err
+				}
+				writeReadingItems(cmd.OutOrStdout(), report)
+				return nil
 			}
 			if len(args) > 0 {
 				if err := refuseSharedMainCheckout(cmd, "abcd capture", repoRoot); err != nil {
@@ -6211,6 +6228,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	enumFlag(captureCmd.Flags(), &severity, "severity", "", "severity: ", issueschema.Severities, " (default minor)")
 	enumFlag(captureCmd.Flags(), &category, "category", "", "issue category: ", issueschema.Categories, " (default observation)")
 	enumFlag(captureCmd.Flags(), &source, "source", "", "surfacing channel: ", issueschema.Sources, " (default user-observation)")
+	captureCmd.Flags().StringVar(&captureShow, captureShowFlag, "", "bare, list what the board counts: "+captureShowReading+" names each reading item nobody has answered, each held one and each tree not read")
 	captureCmd.Flags().StringVar(&slug, "slug", "", "override the slug derived from the text")
 	captureCmd.Flags().StringVar(&foundDuring, "found-during", "", "session/command context (default manual-capture)")
 	captureCmd.Flags().StringVar(&foundAt, "found-at", "", "optional repo-relative path, which must exist in this checkout, or a conceptual location in words")
@@ -6237,13 +6255,14 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	enumFlag(captureCmd.Flags(), &fixedImpact, "impact", "", "with --fixed, the product impact the resolved record carries: ", changelog.ImpactNames(), "")
 	captureCmd.AddCommand(newCaptureOwedCommand(asJSON))
 
-	// list — the earned SD001 exception: a filter flag is REQUIRED. A state
-	// draws its breakdown by severity; a severity filter (alone it means the
-	// open issues) draws the rows, and narrows --json to them.
-	var lsOpen, lsResolved, lsWontfix, lsAll bool
+	// list — the earned SD001 exception: a filter flag is REQUIRED. A state,
+	// a severity (alone it means the open issues) or both list the matching
+	// rows, and a severity narrows --json to them. --skipped lists the records
+	// the reader refused instead.
+	var lsOpen, lsResolved, lsWontfix, lsAll, lsSkipped bool
 	lsSeverity := map[capture.Severity]*bool{}
 	listCmd := &cobra.Command{
-		Use:  "list (--open | --resolved | --wontfix | --all) [--critical] [--major] [--minor] [--nitpick]",
+		Use:  "list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick]",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
@@ -6255,6 +6274,19 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if *lsSeverity[sv] {
 					severities = append(severities, sv)
 				}
+			}
+			if lsSkipped {
+				if len(severities) > 0 || lsOpen || lsResolved || lsWontfix || lsAll {
+					return refused(2, refusal.UsageFlagConflict, "capture list: --skipped lists the records the reader refused, across every state; give it alone")
+				}
+				res, err := capture.List(capture.ListRequest{RepoRoot: repoRoot, State: capture.StateAll})
+				if err != nil {
+					return err
+				}
+				res = res.Shown()
+				return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
+					writeSkippedRecords(w, res.Skipped)
+				})
 			}
 			if len(severities) > 0 && !lsOpen && !lsResolved && !lsWontfix && !lsAll {
 				lsOpen = true
@@ -6275,18 +6307,15 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
-				if len(severities) > 0 {
-					writeSummary(w, captureRowsSummary(state, severities, res), false)
-					return
-				}
-				writeSummary(w, captureListSummary(state, res), false)
+				writeSummary(w, captureRowsSummary(state, severities, res), false)
 			})
 		},
 	}
-	listCmd.Flags().BoolVar(&lsOpen, "open", false, "issues currently in open/: a count by severity")
-	listCmd.Flags().BoolVar(&lsResolved, "resolved", false, "issues currently in resolved/: a count by severity")
-	listCmd.Flags().BoolVar(&lsWontfix, "wontfix", false, "issues currently in wontfix/: a count by severity")
-	listCmd.Flags().BoolVar(&lsAll, "all", false, "issues across all three states: a count of each")
+	listCmd.Flags().BoolVar(&lsOpen, "open", false, "issues currently in open/, one row each")
+	listCmd.Flags().BoolVar(&lsResolved, "resolved", false, "issues currently in resolved/, one row each")
+	listCmd.Flags().BoolVar(&lsWontfix, "wontfix", false, "issues currently in wontfix/, one row each")
+	listCmd.Flags().BoolVar(&lsAll, "all", false, "issues across all three states, one row each")
+	listCmd.Flags().BoolVar(&lsSkipped, "skipped", false, "the records the reader refused, each with its path, the layer that refused it and the error")
 	for _, sv := range captureSeverities {
 		lsSeverity[sv] = listCmd.Flags().Bool(string(sv), false, "list the "+string(sv)+" issues, one row each (alone: the open ones); combines with the other severities and a state")
 	}

@@ -829,8 +829,9 @@ File an issue from quoted text, or show the ledger bare.
 
 Bare, abcd capture writes nothing: it counts the open issues, by severity, the resolved and
 the wontfix, and the reading items nobody has answered, with a short warning for records the
-reader refused or that are not committed. abcd capture list --major (or --minor, …) lists the
-rows; --json carries every count, recent issue and outstanding item.
+reader refused or that are not committed. abcd capture list --open (or --major, …) lists the
+rows, abcd capture list --skipped the refused records, and abcd capture --show reading the
+reading items; --json carries every count, recent issue and outstanding item.
 
 which ledger? half-formed observation, question, or nitpick -> `abcd capture "…" --remedy "…"`; a user-facing change you want to ship -> `abcd intent "…"`
 a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way
@@ -848,6 +849,7 @@ a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and rec
       --production-mode string       how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: the repo's declared mode, else hand-written)
       --remedy abcd capture remedy   the proposed fix, one line (required); abcd capture remedy rewrites it later
       --severity string              severity: nitpick | minor | major | critical (default minor)
+      --show string                  bare, list what the board counts: reading names each reading item nobody has answered, each held one and each tree not read
       --slug string                  override the slug derived from the text
       --source string                surfacing channel: plan-review | impl-review | manual-test | review-followup | agent-finding | agent-observation | user-observation | drift-detection | memory-curation | managed-repo | security-advisory (default user-observation)
 ```
@@ -942,19 +944,20 @@ abcd capture link iss-2609010000000001 --blocked-by iss-2609010000000002
 
 List the issues in one status folder or all three: Writes nothing; refuses when no status flag is given.
 
-**Usage:** `abcd capture list (--open | --resolved | --wontfix | --all) [--critical] [--major] [--minor] [--nitpick] [flags]`
+**Usage:** `abcd capture list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick] [flags]`
 
 **Flags:**
 
 ```
-      --all[=true|false]        issues across all three states: a count of each
+      --all[=true|false]        issues across all three states, one row each
       --critical[=true|false]   list the critical issues, one row each (alone: the open ones); combines with the other severities and a state
       --major[=true|false]      list the major issues, one row each (alone: the open ones); combines with the other severities and a state
       --minor[=true|false]      list the minor issues, one row each (alone: the open ones); combines with the other severities and a state
       --nitpick[=true|false]    list the nitpick issues, one row each (alone: the open ones); combines with the other severities and a state
-      --open[=true|false]       issues currently in open/: a count by severity
-      --resolved[=true|false]   issues currently in resolved/: a count by severity
-      --wontfix[=true|false]    issues currently in wontfix/: a count by severity
+      --open[=true|false]       issues currently in open/, one row each
+      --resolved[=true|false]   issues currently in resolved/, one row each
+      --skipped[=true|false]    the records the reader refused, each with its path, the layer that refused it and the error
+      --wontfix[=true|false]    issues currently in wontfix/, one row each
 ```
 
 **Example:**

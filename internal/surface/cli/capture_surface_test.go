@@ -271,6 +271,8 @@ func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 	long := "a summary long enough to be clipped " + strings.Repeat("word ", 40)
 	runCLI(t, "capture", long, "--severity", "minor", "--slug", "long-one")
 
+	// The summary is the grey line under its row, cut at a word to the
+	// 52-column table.
 	list := string(runCLI(t, "capture", "list", "--minor"))
 	var row, longRow string
 	for _, l := range strings.Split(list, "\n") {
@@ -281,13 +283,13 @@ func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 			longRow = l
 		}
 	}
-	if !strings.Contains(row, "the parser flakes on a trailing tab") {
+	if !strings.Contains(row, "the parser flakes on") || strings.Contains(row, "parser-tab") {
 		t.Fatalf("the human row carries no one-line summary:\n%s", list)
 	}
 	if strings.Contains(list, "A second paragraph") {
 		t.Fatalf("the human row carries more than the first line of the body:\n%s", list)
 	}
-	if !strings.Contains(longRow, "a summary long enough") || !strings.HasSuffix(longRow, "…") ||
+	if !strings.Contains(longRow, "a summary long") || !strings.HasSuffix(longRow, "…") ||
 		utf8.RuneCountInString(longRow) > 52 {
 		t.Fatalf("a long summary is not clipped to one short line:\n%q", longRow)
 	}
@@ -574,7 +576,7 @@ func TestCaptureStatusBoardCountsWhatItSkippedAndNamesTheLayer(t *testing.T) {
 	}
 
 	board := string(runCLI(t, "capture"))
-	if !strings.Contains(board, "\n  ! 1 record unreadable\n    abcd lint\n") || !strings.Contains(board, "\n  1 open issue\n") {
+	if !strings.Contains(board, "\n  ! 1 record skipped\n    abcd capture list --skipped\n") || !strings.Contains(board, "\n  1 open issue\n") {
 		t.Fatalf("the board must warn of the skipped record beside the totals:\n%s", board)
 	}
 
@@ -590,6 +592,9 @@ func TestCaptureStatusBoardCountsWhatItSkippedAndNamesTheLayer(t *testing.T) {
 	if env.SkippedCount != 1 || len(env.Skipped) != 1 || env.Skipped[0].Layer != "schema" {
 		t.Fatalf("--json must carry skipped_count and each skip's layer, got %+v", env)
 	}
+	if skipped := string(runCLI(t, "capture", "list", "--skipped")); !strings.Contains(skipped, ".abcd/work/issues/open/iss-901-hunted.md  refused by the schema layer: ") {
+		t.Fatalf("--skipped must name the skipped record's path and layer:\n%s", skipped)
+	}
 }
 
 // TestCaptureSaysTheRecordIsUncommitted is the surface half of
@@ -604,6 +609,9 @@ func TestCaptureSaysTheRecordIsUncommitted(t *testing.T) {
 	board := string(runCLI(t, "capture"))
 	if !strings.Contains(board, "\n  ! 1 record not committed\n") {
 		t.Fatalf("the board does not count the uncommitted records:\n%s", board)
+	}
+	if list := string(runCLI(t, "capture", "list", "--open")); !strings.Contains(list, " loose [uncommitted]\n") {
+		t.Fatalf("the list does not mark the uncommitted row:\n%s", list)
 	}
 	var env struct {
 		RecentOpen []struct {

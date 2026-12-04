@@ -78,8 +78,12 @@ the drain's dry run as the command to run next:
 
 It is never wider than 52 columns, nor than the tree it draws; with no colour (a
 pipe, `NO_COLOR`, `TERM=dumb`) it is the same text with no escapes, and without
-a UTF-8 locale the tree is drawn in ASCII. The recent issues, each refused
-record and each outstanding reading item are `--json`'s.
+a UTF-8 locale the tree is drawn in ASCII. A refused record's warning carries
+`abcd capture list --skipped` under it, which lists each one, and the reading
+line carries `abcd capture --show reading`, which lists each reading item
+nobody has answered, each held one with its exit condition and each tree the
+walk declined to read, one terminal-safe line each (`--show` refuses beside
+text, another value or `--json`). The recent issues are `--json`'s.
 
 When `skipped_count` is non-zero, say so: those are files that claim to be
 records and that none of the three totals counts, because the reader refused
@@ -422,32 +426,32 @@ The board's facilitator view gives the list's count and this command, and
 The unfiltered form `abcd capture list` exits 2 with a "choose a filter"
 message; there is no implicit default.
 
-Without `--json`, a state draws a breakdown, not rows: `abcd capture list --open`
-counts the open issues over a tree by severity, each with the command that lists
-its rows in grey beneath (`--resolved`, `--wontfix` the same for theirs, `--all`
-the three states counted):
+Without `--json`, the filter lists every matching issue, one row each under
+the title block, in the JSON list's derived-priority order (below), within 52
+columns: the id, the severity (under `--all` the state before it), the slug cut
+to fit, then `[blocked-by …]` naming the open records still blocking it and
+`[uncommitted]` when git reports the file as not committed, and in grey under
+the row the first line of the record cut at a word:
 
 ```text
 
   abcd capture open
 
-  1,617 open issues
-     ├─ Major                    83
-     │  abcd capture list --major
-     ├─ Minor                 1,406
-     │  abcd capture list --minor
-     └─ Nitpick                 128
-        abcd capture list --nitpick
+  iss-7   critical  abcd-launches-autonomous-bug-hu…
+                    abcd launches autonomous bug…
+  iss-92  major     maintainer-hunch [uncommitted]
+  iss-93  minor     board-drops… [blocked-by iss-92]
 
   Run abcd drain --dry-run
 ```
 
-The rows come behind a severity filter: `--critical`, `--major`, `--minor` and
-`--nitpick` each list the issues of that severity, one short row per issue under
-the title block, in the JSON list's derived-priority order (below): the id, and
-the first line of the record cut at a word to 52 columns. A severity alone lists the open issues; it combines with
-a state (`--resolved --major`) and with the other severities (`--critical
---major`). With a severity, `--json` carries only the issues it lists.
+`--critical`, `--major`, `--minor` and `--nitpick` narrow the rows to that
+severity. A severity alone lists the open issues; it combines with a state
+(`--resolved --major`) and with the other severities (`--critical --major`).
+With a severity, `--json` carries only the issues it lists. A record the reader
+refused is never a row: a warning counts them, and `abcd capture list
+--skipped`, given alone, lists each across every state, its path, the layer
+that refused it and the error, one terminal-safe line each.
 
 **One id, one status folder.** Every read — `list`, the bare `abcd capture`
 board, and `abcd <iss-N>` — refuses when one id is claimed by two record files,
@@ -792,7 +796,7 @@ researcher confirms is cited here.
 `--hold-frame-location` and `--hold-moscow` are **reserved and dormant**: the
 grammars are stated and a populated value is refused until activation is ruled.
 No state means "already covered": an item nobody has answered is reported as
-outstanding by `abcd lint`, never named as a state, and a stored link to a
+outstanding by `abcd capture --show reading` and record-lint, never named as a state, and a stored link to a
 likely repeat is a proposal on the item, not an answer to it.
 
 **At the widening position, characterise first and admit second.** No
@@ -1092,7 +1096,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd capture link iss-2609010000000001 --blocked-by iss-2609010000000002`.
   - What usually follows:
     - `abcd capture list --open`, to see the issue among the others, blocked or not.
-- `abcd capture list (--open | --resolved | --wontfix | --all) [--critical] [--major] [--minor] [--nitpick] [flags]`
+- `abcd capture list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick] [flags]`
   - An example call is `abcd capture list --open`.
   - What usually follows:
     - `abcd <iss-N>`, to see one issue whole and its next move.

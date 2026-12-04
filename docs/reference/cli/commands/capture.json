@@ -78,6 +78,10 @@
           ]
         },
         {
+          "name": "show",
+          "type": "string"
+        },
+        {
           "name": "slug",
           "type": "string"
         },
@@ -245,7 +249,7 @@
     {
       "path": "abcd capture list",
       "sentence": "List the issues in one status folder or all three: Writes nothing; refuses when no status flag is given.",
-      "usage": "abcd capture list (--open | --resolved | --wontfix | --all) [--critical] [--major] [--minor] [--nitpick] [flags]",
+      "usage": "abcd capture list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick] [flags]",
       "flags": [
         {
           "name": "all",
@@ -273,6 +277,10 @@
         },
         {
           "name": "resolved",
+          "type": "bool"
+        },
+        {
+          "name": "skipped",
           "type": "bool"
         },
         {

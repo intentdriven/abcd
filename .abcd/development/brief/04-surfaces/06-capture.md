@@ -158,13 +158,16 @@ or all of them — is required. The unfiltered form is rejected with exit 2 and 
 message naming the four. These filters are the only earned exception to the
 naming discipline under this surface, and each must appear immediately adjacent
 to the list sub-verb's name. There is no implicit default: bare `/abcd:capture` is
-what renders status. The plain form of a status filter is a breakdown, the
-state's count over a tree by severity with the command that lists each; the
-rows come behind a severity filter (critical, major, minor, nitpick, any of
-them together), one short row per issue, the id and the first line of the
-record cut at a word, in derived-priority order. A severity alone means the open
-issues, and with one the machine-readable form carries only the issues it
-lists.
+what renders status. The plain form of a filter lists every matching issue in
+derived-priority order within 52 columns, one row each: the id, the severity,
+the slug cut to fit, the open records still blocking it and whether it is
+uncommitted, with the first line of the record under it cut at a word. A
+severity filter (critical, major, minor, nitpick, any of them together)
+narrows the rows; a severity alone means the open issues, and with one the
+machine-readable form carries only the issues it lists. A skipped-records
+filter, given alone, lists each record the reader refused with its path, the
+layer that refused it and the error, and the bare board's reading line names
+the listing of each outstanding reading item.
 
 **Linking** adds or removes `blocked_by` edges on a record that
 already exists (iss-2609200951237670). The capture-time blocked-by flag can
@@ -746,6 +749,7 @@ Sub-verbs: `abcd capture admit`, `abcd capture defer`, `abcd capture disposition
 | `--production-mode` | string |
 | `--remedy` | string |
 | `--severity` | string |
+| `--show` | string |
 | `--slug` | string |
 | `--source` | string |
 
@@ -802,6 +806,7 @@ Sub-verbs: none.
 | `--nitpick` | bool |
 | `--open` | bool |
 | `--resolved` | bool |
+| `--skipped` | bool |
 | `--wontfix` | bool |
 
 ### `abcd capture mentions`

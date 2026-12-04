@@ -174,11 +174,18 @@ type Verb struct {
 	Command string
 }
 
-// Row is one record in a list: its id, which is acted on, and one short
-// field, cut at a word with an ellipsis to the width.
+// Row is one record in a list: its id, which is acted on, an optional short
+// kind in a column of its own ("major"), one short field cut at a word with
+// an ellipsis to the width, and an optional tail after it, markers the field
+// is cut to make room for ("[blocked-by iss-1] [uncommitted]"); a tail too
+// wide even alone takes the field's place and is cut itself. An optional Sub
+// is a grey line under the field, cut at a word to the width.
 type Row struct {
 	ID   string
+	Kind string
 	Text string
+	Tail string
+	Sub  string
 }
 
 // Line is one line of a body: Text, cut at a word with an ellipsis to the
@@ -643,22 +650,42 @@ func counted(gs []Group) []Group {
 	return out
 }
 
-// rows draws a list of records: the ids in one column, two spaces, and each
-// row's text cut at a word to the width.
+// rows draws a list of records: the ids in one column, the kinds in the next
+// when any row has one, two spaces between, then each row's text cut at a word
+// to leave room for its tail, which follows it whole.
 func (d drawer) rows(rs []Row) []string {
-	idW := 0
+	idW, kindW := 0, 0
 	for _, r := range rs {
 		idW = max(idW, textwidth.Columns(d.text(r.ID)))
+		kindW = max(kindW, textwidth.Columns(d.text(r.Kind)))
 	}
 	idW = min(idW, d.width-len(margin))
 	var out []string
 	for _, r := range rs {
 		id := d.fit(d.text(r.ID), idW)
-		line := margin + id
-		if text := d.fitWords(d.text(r.Text), d.width-len(margin)-idW-headGap); text != "" {
-			line += strings.Repeat(" ", idW-textwidth.Columns(id)+headGap) + text
+		cells := []string{id + strings.Repeat(" ", idW-textwidth.Columns(id))}
+		room := d.width - len(margin) - idW - headGap
+		if kindW > 0 {
+			kind := d.fit(d.text(r.Kind), kindW)
+			cells = append(cells, kind+strings.Repeat(" ", kindW-textwidth.Columns(kind)))
+			room -= kindW + headGap
 		}
-		out = append(out, line)
+		text, tail := d.text(r.Text), d.text(r.Tail)
+		switch {
+		case tail == "":
+			text = d.fitWords(text, room)
+		case text != "" && room-textwidth.Columns(tail)-1 > textwidth.Columns(d.g.ellipsis):
+			text = d.fitWords(text, room-textwidth.Columns(tail)-1) + " " + tail
+		default:
+			text = d.fit(tail, room)
+		}
+		if text != "" {
+			cells = append(cells, text)
+		}
+		out = append(out, strings.TrimRight(margin+strings.Join(cells, strings.Repeat(" ", headGap)), " "))
+		if sub := d.fitWords(d.text(r.Sub), room); sub != "" && room > 0 {
+			out = append(out, d.grey(strings.Repeat(" ", d.width-room), sub))
+		}
 	}
 	return out
 }
