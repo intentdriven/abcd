@@ -233,6 +233,7 @@ func (bj *branchJudge) row(b branchRef) Row {
 	case bj.def == "":
 		return keep("there is no default branch to judge it merged against", Evidence{Kind: KindMerged, Strength: Hint, Detail: "no default branch"})
 	case name == bj.defName:
+		row.Why = WhyProtected
 		return keep("the default branch", Evidence{Kind: KindProtected, Strength: Proven, Detail: "the default branch"})
 	}
 	if pr, bad := branchHazard(bj.def, bj.wts, bj.held, name); bad {
@@ -247,6 +248,7 @@ func (bj *branchJudge) row(b branchRef) Row {
 	}
 	merged, by := store.Merged(bj.root, bj.def, b.ref, b.tip, nil)
 	if !merged {
+		row.Why = WhyUnmerged
 		return keep("unmerged: the sweep cannot show it is merged into "+displayRef(bj.def),
 			Evidence{Kind: KindMerged, Strength: Proven, Detail: "unmerged"})
 	}
@@ -263,6 +265,9 @@ func (bj *branchJudge) row(b branchRef) Row {
 	case err != nil:
 		return keep("merged, judged by "+by+", but whether `git branch -d` would take it could not be read: "+firstLine(err.Error()), mergedEv)
 	case !ok:
+		if against == "HEAD" {
+			row.Why = WhyBehind
+		}
 		return keep(fmt.Sprintf("merged, judged by %s, but not into %s, which `git branch -d` checks, so it would refuse; the sweep never forces a delete",
 			by, displayRef(against)), mergedEv)
 	}
