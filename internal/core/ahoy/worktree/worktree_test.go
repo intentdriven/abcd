@@ -338,11 +338,13 @@ func TestAddRefusesAndWritesNothing(t *testing.T) {
 		opts worktree.AddOptions
 		want string
 	}{
-		"traversal":       {worktree.AddOptions{Name: "../x", Base: base}, "plain path segment"},
-		"option":          {worktree.AddOptions{Name: "-x", Base: base}, "plain path segment"},
-		"branch taken":    {worktree.AddOptions{Name: "taken", Base: base}, "already exists"},
-		"no such branch":  {worktree.AddOptions{Name: "n", Branch: "absent", Existing: true}, "no local branch"},
-		"bad branch name": {worktree.AddOptions{Name: "n", Branch: "a..b", Base: base}, "not a valid branch name"},
+		"traversal":                  {worktree.AddOptions{Name: "../x", Base: base}, "plain path segment"},
+		"option":                     {worktree.AddOptions{Name: "-x", Base: base}, "plain path segment"},
+		"branch taken":               {worktree.AddOptions{Name: "taken", Base: base}, "already exists"},
+		"no such branch":             {worktree.AddOptions{Name: "n", Branch: "absent", Existing: true}, "no local branch"},
+		"bad branch name":            {worktree.AddOptions{Name: "n", Branch: "a..b", Base: base}, "not a valid branch name"},
+		"abcd's folder":              {worktree.AddOptions{Name: "abcd", Base: base}, "abcd/ folder"},
+		"abcd's folder, as a branch": {worktree.AddOptions{Name: "n", Branch: "ABCD", Base: base}, "abcd/ folder"},
 	} {
 		tc.opts.Git = git
 		_, err := worktree.Add(repo.Root(), tc.opts)
@@ -429,13 +431,15 @@ func TestAddRefusesBeforeWritingAnything(t *testing.T) {
 		opts worktree.AddOptions
 		want string
 	}{
-		"traversal":       {worktree.AddOptions{Name: "../x", Base: base}, "plain path segment"},
-		"option":          {worktree.AddOptions{Name: "-x", Base: base}, "plain path segment"},
-		"embargo":         {worktree.AddOptions{Name: storepath.Name, Base: base}, "embargo"},
-		"embargo folded":  {worktree.AddOptions{Name: strings.ToUpper(storepath.Name), Base: base}, "embargo"},
-		"branch taken":    {worktree.AddOptions{Name: "taken", Base: base}, "already exists"},
-		"no such branch":  {worktree.AddOptions{Name: "n", Branch: "absent", Existing: true}, "no local branch"},
-		"bad branch name": {worktree.AddOptions{Name: "n", Branch: "a..b", Base: base}, "not a valid branch name"},
+		"traversal":                  {worktree.AddOptions{Name: "../x", Base: base}, "plain path segment"},
+		"option":                     {worktree.AddOptions{Name: "-x", Base: base}, "plain path segment"},
+		"embargo":                    {worktree.AddOptions{Name: storepath.Name, Base: base}, "embargo"},
+		"embargo folded":             {worktree.AddOptions{Name: strings.ToUpper(storepath.Name), Base: base}, "embargo"},
+		"branch taken":               {worktree.AddOptions{Name: "taken", Base: base}, "already exists"},
+		"no such branch":             {worktree.AddOptions{Name: "n", Branch: "absent", Existing: true}, "no local branch"},
+		"bad branch name":            {worktree.AddOptions{Name: "n", Branch: "a..b", Base: base}, "not a valid branch name"},
+		"abcd's folder":              {worktree.AddOptions{Name: "abcd", Base: base}, "abcd/ folder"},
+		"abcd's folder, as a branch": {worktree.AddOptions{Name: "n", Branch: "ABCD", Base: base}, "abcd/ folder"},
 	} {
 		tc.opts.Git = git
 		_, err := worktree.Add(repo.Root(), tc.opts)

@@ -300,6 +300,9 @@ func Land(cwd string, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	if claim.FolderClash(branch) {
+		return res, refuse(claim.FolderClashReason, "rename the branch (git branch -m <new-name>), then run abcd land again")
+	}
 	o.from = fsutil.RealExistingPath(root)
 	res.Branch, res.Checkout = branch, fsutil.RedactHome(dir)
 	// The default as this checkout last fetched it is only a first reading:

@@ -716,6 +716,19 @@ func TestLandRefusesTheDefaultBranch(t *testing.T) {
 	}
 }
 
+// TestLandRefusesABranchNamedLikeAbcdsFolder: a branch named abcd cannot
+// stand on origin beside abcd's own folder of branches (dcn-2612021307051685),
+// so land refuses it before pushing or gating anything.
+func TestLandRefusesABranchNamedLikeAbcdsFolder(t *testing.T) {
+	f := newFixture(t, "")
+	f.repo.Git("checkout", "-q", "-b", "abcd")
+	_, err := f.land(f.options())
+	wantRefusal(t, err, "abcd/ folder")
+	if len(f.pushes()) != 0 || len(f.gates) != 0 {
+		t.Fatalf("pushed %v, gated %v: want neither", f.pushes(), f.gates)
+	}
+}
+
 func TestLandRefusesADetachedHead(t *testing.T) {
 	f := newFixture(t, "")
 	f.repo.Git("checkout", "-q", "--detach")
