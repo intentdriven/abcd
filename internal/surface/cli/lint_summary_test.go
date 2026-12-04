@@ -2,12 +2,16 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/repolint"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
+	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
 // labLintResult is a result holding the lint lab's real counts (Design labs,
@@ -104,6 +108,72 @@ func TestLintGroupOf(t *testing.T) {
 	} {
 		if got := lintGroupOf(repolint.Finding{RuleID: c.rule, Message: c.msg}); got != c.want {
 			t.Errorf("%s %q is in %q, want %q", c.rule, c.msg, got, c.want)
+		}
+	}
+}
+
+// TestLintGroupOfCoversEveryPrivacyLabel pins lintGroupOf's words against the
+// scanner's own labels: every pattern the privacy rule reads (the network set
+// and the harness-leak class) falls in the group its kind says, so a relabel
+// that drops the word the group is matched on fails here instead of moving
+// its findings to Secrets.
+func TestLintGroupOfCoversEveryPrivacyLabel(t *testing.T) {
+	patterns := append(scanner.NetworkPatterns(), scanner.HarnessLeakPatterns()...)
+	if len(patterns) == 0 {
+		t.Fatal("the scanner reports no pattern for the privacy rule")
+	}
+	for _, p := range patterns {
+		want := "addresses"
+		switch {
+		case scanner.IsHarnessLeakKind(p.Kind):
+			want = "tool-traces"
+		case strings.HasSuffix(p.Kind, "hostname"):
+			want = "hostnames"
+		}
+		msg := "committed file contains a " + p.Label
+		if got := lintGroupOf(repolint.Finding{RuleID: "privacy-hygiene", Message: msg}); got != want {
+			t.Errorf("pattern %s (%s) labelled %q is in %q, want %q", p.Name, p.Kind, p.Label, got, want)
+		}
+	}
+}
+
+// TestLintGroupOfReadsTheRulesRealMessages runs the real privacy rule over a
+// repository holding one specimen of each class, assembled at run time so
+// this file carries none, and holds each finding to its group: the rule's own
+// sentence, not a copy of it, is what lintGroupOf is matched against.
+func TestLintGroupOfReadsTheRulesRealMessages(t *testing.T) {
+	repo := lintRepo(t, true)
+	specimens := map[string]struct{ body, group string }{
+		"path.md":    {"see " + "/ho" + "me/zed/notes.txt for it\n", "local-paths"},
+		"address.md": {"peer reachable at " + strings.Join([]string{"100", "64", "3", "9"}, ".") + "\n", "addresses"},
+		"host.md":    {"ssh into " + strings.Join([]string{"printer", "local"}, ".") + "\n", "hostnames"},
+		"session.md": {"Run recorded at https://agent-host.dev/code/session_" + testsecret.Synthetic(17, 22) + "\n", "tool-traces"},
+		"footer.md":  {"Generated with [Some Tool](https://tool.dev)\n", "tool-traces"},
+	}
+	for name, s := range specimens {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(s.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGitT(t, repo, "add", "-A")
+	res, err := repolint.Evaluate(repolint.DefaultRules(), repolint.Context{RepoRoot: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, f := range res.Findings {
+		s, ok := specimens[f.File]
+		if f.RuleID != "privacy-hygiene" || !ok {
+			continue
+		}
+		seen[f.File] = true
+		if got := lintGroupOf(f); got != s.group {
+			t.Errorf("%s: %q is in %q, want %q", f.File, f.Message, got, s.group)
+		}
+	}
+	for name := range specimens {
+		if !seen[name] {
+			t.Errorf("the privacy rule raised no finding on %s; the specimen no longer matches", name)
 		}
 	}
 }
