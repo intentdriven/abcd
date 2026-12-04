@@ -2549,7 +2549,7 @@ abcd explain ideate record --input verdict-json
 
 ### `abcd guard`
 
-Judge a shell command against the hazard registry: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb.
+Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.
 
 **Usage:** `abcd guard`
 
@@ -2859,7 +2859,7 @@ abcd guard check --command 'git push --force origin main'
 
 #### `abcd guard hook`
 
-Judge a host's pre-tool-use call: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard, a badly built question or a held write.
+Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.
 
 **Usage:** `abcd guard hook`
 
@@ -5936,7 +5936,7 @@ abcd launch manifests --tree public
 
 #### `abcd launch receipts`
 
-Run the release job's semantic-receipt gate locally, before the merge: Writes nothing; refuses with exit 1 when the release job would refuse the receipts.
+Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.
 
 **Usage:** `abcd launch receipts [--carry <sha>] [flags]`
 
