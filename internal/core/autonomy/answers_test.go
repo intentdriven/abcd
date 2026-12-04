@@ -62,7 +62,7 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 			t.Errorf("the log carries the step's words %q:\n%s", w, raw)
 		}
 	}
-	got, err := ReadAnswers(linked)
+	got, err := readAnswers(linked)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +75,11 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 			t.Errorf("entry %d = %+v", i, a)
 		}
 	}
-	keys := map[string]bool{QueuedStepKey(rec.Queue[0]): true, QueuedStepKey(rec.Queue[1]): true}
+	keys := map[string]bool{queuedStepKey(rec.Queue[0]): true, queuedStepKey(rec.Queue[1]): true}
 	if len(keys) != 2 || !keys[got.Entries[0].Subject] || !keys[got.Entries[1].Subject] || got.Entries[0].Subject == got.Entries[1].Subject {
 		t.Errorf("each line names its queued step by the step's own key: %+v, keys %v", got.Entries, keys)
 	}
-	if k := QueuedStepKey(rec.Queue[0]); k != QueuedStepKey(QueuedStep{Step: words[0], At: now.Add(-time.Hour)}) {
+	if k := queuedStepKey(rec.Queue[0]); k != queuedStepKey(QueuedStep{Step: words[0], At: now.Add(-time.Hour)}) {
 		t.Errorf("a queued step's key is not stable: %s", k)
 	}
 	// Nothing ended, nothing handed back: no line.
@@ -148,7 +148,7 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Close()
-	got, err := ReadAnswers(main)
+	got, err := readAnswers(main)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 	if len(cut) > MaxAnswersBytes || !bytes.HasSuffix(cut, []byte("\n")) {
 		t.Fatalf("the log past its cap was not cut to whole lines within it: %d bytes", len(cut))
 	}
-	if got, err := ReadAnswers(main); err != nil || got.Unread != 0 || !got.Entries[0].At.Equal(now.Add(2*time.Minute)) {
+	if got, err := readAnswers(main); err != nil || got.Unread != 0 || !got.Entries[0].At.Equal(now.Add(2*time.Minute)) {
 		t.Errorf("the cut log reads whole, the newest line kept: %v %+v", err, got.Entries[:1])
 	}
 }

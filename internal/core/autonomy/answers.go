@@ -8,8 +8,10 @@ package autonomy
 // A line names what was answered by its record id or a key, the role whose
 // answer it was, when, and the outcome in closed words, a chosen wording by
 // its number alone: it carries no free text, so nothing a person or a model
-// wrote is copied into it. The dashboard reads it, through ReadAnswers, as
-// the source of Answered today.
+// wrote is copied into it. It is the source of the dashboard's Answered
+// today: readAnswers, the read-only reader, and queuedStepKey are exported by
+// the dashboard step that first calls them, since no exported core function
+// may stand unreached (internal/reachaudit).
 
 import (
 	"bufio"
@@ -102,7 +104,7 @@ type Answer struct {
 	// Verb is AnswerVerbModeBack or AnswerVerbDrain.
 	Verb string `json:"verb"`
 	// Subject is what was answered: a record id (an issue's, for a drain) or
-	// a key (QueuedStepKey, for a queued step), never its words.
+	// a key (queuedStepKey, for a queued step), never its words.
 	Subject string `json:"subject"`
 	// Role is whose answer it was: mode.Facilitator or mode.ProductThinker.
 	Role string `json:"role"`
@@ -141,10 +143,10 @@ func (a Answer) valid() bool {
 	return false
 }
 
-// QueuedStepKey is the key the answers log names a queued step by: "step-"
+// queuedStepKey is the key the answers log names a queued step by: "step-"
 // and the first 16 hex digits of the SHA-256 of its time and its words, so
 // the step is matched to its line without the line carrying its words.
-func QueuedStepKey(q QueuedStep) string {
+func queuedStepKey(q QueuedStep) string {
 	sum := sha256.Sum256([]byte(q.At.UTC().Format(time.RFC3339Nano) + "\n" + q.Step))
 	return "step-" + hex.EncodeToString(sum[:8])
 }
@@ -158,16 +160,16 @@ func ModeBackAnswers(res BackResult) []Answer {
 	}
 	out := make([]Answer, 0, len(res.Record.Queue))
 	for _, q := range res.Record.Queue {
-		out = append(out, Answer{Verb: AnswerVerbModeBack, Subject: QueuedStepKey(q), Role: string(mode.Facilitator), Outcome: AnswerHandedBack})
+		out = append(out, Answer{Verb: AnswerVerbModeBack, Subject: queuedStepKey(q), Role: string(mode.Facilitator), Outcome: AnswerHandedBack})
 	}
 	return out
 }
 
-// MainCheckout is the main checkout of the repository whose working copy is
+// mainCheckout is the main checkout of the repository whose working copy is
 // at root: root itself when it is the main checkout, and for a linked
 // worktree the main checkout git confirms from its own side
 // (banlist.PrimaryWorktreeRoot), ErrNoMainCheckout when it does not.
-func MainCheckout(root string) (string, error) {
+func mainCheckout(root string) (string, error) {
 	gitDir, err := gitutil.RevParseAbsPath(root, "--git-dir")
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrNoMainCheckout, err)
@@ -191,7 +193,7 @@ func openAnswersRoot(cwd string) (*os.Root, error) {
 	if err != nil {
 		return nil, err
 	}
-	main, err := MainCheckout(root)
+	main, err := mainCheckout(root)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +207,7 @@ func openAnswersRoot(cwd string) (*os.Root, error) {
 // RecordAnswers appends answers, taken at now, to the answers log of the
 // repository whose working copy is at cwd, one line each. Every answer is
 // checked first, and one outside the closed words is ErrAnswerField with
-// nothing written. The log is the main checkout's (MainCheckout), and is
+// nothing written. The log is the main checkout's (mainCheckout), and is
 // written only into a local tier there that is a plain directory, never
 // creating it (ErrNoLocalTier): a repository abcd does not manage keeps no
 // log. Each line is one O_APPEND write through the checkout's os.Root, the
@@ -296,7 +298,7 @@ func cutAnswers(root *os.Root) error {
 	return fsutil.WriteFileAtomicInRoot(root, AnswersRelPath, tail, 0o600)
 }
 
-// AnswersRead is the answers log as ReadAnswers gives it.
+// AnswersRead is the answers log as readAnswers gives it.
 type AnswersRead struct {
 	// Entries are the lines read, newest first.
 	Entries []Answer
@@ -306,11 +308,11 @@ type AnswersRead struct {
 	Unread int
 }
 
-// ReadAnswers is the answers log of the repository whose working copy is at
+// readAnswers is the answers log of the repository whose working copy is at
 // cwd, read from its main checkout and writing nothing: none when there is
 // no log. A log git tracks, or one that is not a plain file within
 // answersReadCap, is an error.
-func ReadAnswers(cwd string) (AnswersRead, error) {
+func readAnswers(cwd string) (AnswersRead, error) {
 	root, err := openAnswersRoot(cwd)
 	if err != nil {
 		return AnswersRead{}, err
