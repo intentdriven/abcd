@@ -891,7 +891,12 @@ what it did in `next`:
   (below), `from: "judgement"`; the drain then asks about the next eligible
   issue, in that move unless its window gate or its cap stops it first. When the remedy does not let you tell, answer `yes` and say what you
   could not tell. Do not open the lane, edit the record or fix anything while
-  judging.
+  judging. Each answer `--judgement` takes is also one line of the answers
+  log, `.abcd/.work.local/answers.jsonl` in the repository's main checkout:
+  the issue, the facilitator's role, the time and the outcome (`handed-back`,
+  `not-handed-back`, or `decided-nothing` for an issue that left the eligible
+  set), never the reason; a log that cannot be written is named on stderr and
+  changes nothing the move did.
 - **Its judge may be routed to a runner.** When the person's own
   `~/.abcd.noindex/config.json` routes the `drain-judge` role to a runner
   (`roles.drain-judge.runner: "claude"`, the runner enabled under

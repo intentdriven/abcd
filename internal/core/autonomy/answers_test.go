@@ -1,0 +1,179 @@
+package autonomy
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/mode"
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// answersCopies is a managed main checkout and a linked worktree of it, each
+// with its own local tier.
+func answersCopies(t *testing.T) (main, linked string) {
+	t.Helper()
+	main, _ = managedCopy(t)
+	linked = filepath.Join(t.TempDir(), "lane")
+	gittest.OpenRepo(t, main).Git("worktree", "add", "-q", "-b", "lane", linked)
+	linked, err := filepath.EvalSymlinks(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(linked, ".abcd", ".work.local"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return main, linked
+}
+
+// TestAnswersLogRecordsModeBack (spc-2610040741034208 step 8): the queued
+// steps `abcd mode back` hands back are each one line of the answers log in
+// the main checkout's local tier, whichever working copy ends the mode, named
+// by a key and never by the step's words; the reader gives them back,
+// newest first, and writes nothing.
+func TestAnswersLogRecordsModeBack(t *testing.T) {
+	main, linked := answersCopies(t)
+	now := time.Date(2026, 12, 4, 21, 30, 0, 0, time.UTC)
+	words := []string{"push the release branch", "merge the docs pull request"}
+	rec := &Record{Queue: []QueuedStep{{Step: words[0], At: now.Add(-time.Hour)}, {Step: words[1], At: now.Add(-time.Minute)}}}
+	answers := ModeBackAnswers(BackResult{State: "away", Record: rec})
+	if len(answers) != 2 {
+		t.Fatalf("mode back hands back %d answers, want one per queued step: %+v", len(answers), answers)
+	}
+	if err := RecordAnswers(linked, now, answers...); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(main, filepath.FromSlash(AnswersRelPath)))
+	if err != nil {
+		t.Fatalf("the answers log is not in the main checkout's local tier: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(linked, filepath.FromSlash(AnswersRelPath))); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the linked worktree's own tier holds an answers log: %v", err)
+	}
+	if n := bytes.Count(raw, []byte("\n")); n != 2 {
+		t.Fatalf("the log holds %d lines, want 2:\n%s", n, raw)
+	}
+	for _, w := range words {
+		if bytes.Contains(raw, []byte(w)) || bytes.Contains(raw, []byte(strings.Fields(w)[0])) {
+			t.Errorf("the log carries the step's words %q:\n%s", w, raw)
+		}
+	}
+	got, err := ReadAnswers(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Unread != 0 || len(got.Entries) != 2 {
+		t.Fatalf("the reader gives %d entries, %d unread: %+v", len(got.Entries), got.Unread, got)
+	}
+	for i, a := range got.Entries {
+		if a.Verb != AnswerVerbModeBack || a.Role != string(mode.Facilitator) || a.Outcome != AnswerHandedBack ||
+			!a.At.Equal(now) || a.Wording != 0 || !strings.HasPrefix(a.Subject, "step-") {
+			t.Errorf("entry %d = %+v", i, a)
+		}
+	}
+	keys := map[string]bool{QueuedStepKey(rec.Queue[0]): true, QueuedStepKey(rec.Queue[1]): true}
+	if len(keys) != 2 || !keys[got.Entries[0].Subject] || !keys[got.Entries[1].Subject] || got.Entries[0].Subject == got.Entries[1].Subject {
+		t.Errorf("each line names its queued step by the step's own key: %+v, keys %v", got.Entries, keys)
+	}
+	if k := QueuedStepKey(rec.Queue[0]); k != QueuedStepKey(QueuedStep{Step: words[0], At: now.Add(-time.Hour)}) {
+		t.Errorf("a queued step's key is not stable: %s", k)
+	}
+	// Nothing ended, nothing handed back: no line.
+	if a := ModeBackAnswers(BackResult{State: "none", Record: rec}); len(a) != 0 {
+		t.Errorf("a back that ended nothing hands back %d answers", len(a))
+	}
+	after, _ := os.ReadFile(filepath.Join(main, filepath.FromSlash(AnswersRelPath)))
+	if !bytes.Equal(after, raw) {
+		t.Errorf("the reader changed the log")
+	}
+	// A checkout abcd does not manage gets no log and no tier.
+	bare := gittest.NewRepo(t)
+	bare.Commit("seed")
+	if err := RecordAnswers(bare.Root(), now, answers...); !errors.Is(err, ErrNoLocalTier) {
+		t.Errorf("an unmanaged checkout = %v, want ErrNoLocalTier", err)
+	}
+	if _, err := os.Lstat(filepath.Join(bare.Root(), ".abcd")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused log created .abcd/: %v", err)
+	}
+}
+
+// TestAnswersLogRecordsAHandBackAnswer: a drain's answer over a hand-back is
+// one line naming the issue, the role, the time and the outcome in closed
+// words, a chosen wording by its number alone; anything outside the closed
+// words, free text included, is refused with nothing written, and a line the
+// reader cannot vouch for is counted, never shown.
+func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
+	main, _ := answersCopies(t)
+	now := time.Date(2026, 12, 4, 22, 0, 0, 0, time.UTC)
+	const issue = "iss-2612042200001234"
+	handed := Answer{Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack}
+	chose := Answer{Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 2}
+	if err := RecordAnswers(main, now, handed); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordAnswers(main, now.Add(time.Minute), chose); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(main, filepath.FromSlash(AnswersRelPath))
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, bad := range map[string]Answer{
+		"free text as the subject":       {Verb: AnswerVerbDrain, Subject: "use the shorter wording", Role: string(mode.Facilitator), Outcome: AnswerHandedBack},
+		"an unknown role":                {Verb: AnswerVerbDrain, Subject: issue, Role: "reviewer", Outcome: AnswerHandedBack},
+		"an unknown outcome":             {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: "the second one"},
+		"an unknown verb":                {Verb: "dashboard", Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack},
+		"a wording past the cap":         {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: MaxWordingChoices + 1},
+		"a choice with no wording":       {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording},
+		"a wording with another outcome": {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack, Wording: 1},
+		"mode back choosing a wording":   {Verb: AnswerVerbModeBack, Subject: "step-0123456789abcdef", Role: string(mode.Facilitator), Outcome: AnswerChoseWording, Wording: 1},
+	} {
+		if err := RecordAnswers(main, now, handed, bad); !errors.Is(err, ErrAnswerField) {
+			t.Errorf("%s = %v, want ErrAnswerField", name, err)
+		}
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
+		t.Errorf("a refused answer wrote to the log:\n%s", after)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"schema":"` + AnswersSchema + `","at":"2026-12-04T22:05:00Z","verb":"drain","subject":"iss-1","role":"facilitator","outcome":"handed-back","note":"words"}` + "\n" + "not json\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	got, err := ReadAnswers(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Unread != 2 || len(got.Entries) != 2 {
+		t.Fatalf("the reader gives %d entries and %d unread, want 2 and 2: %+v", len(got.Entries), got.Unread, got)
+	}
+	if e := got.Entries[0]; e.Outcome != AnswerChoseWording || e.Wording != 2 || e.Role != string(mode.ProductThinker) || e.Subject != issue || !e.At.Equal(now.Add(time.Minute)) {
+		t.Errorf("the newest entry is the choice, by its number: %+v", e)
+	}
+	if e := got.Entries[1]; e.Outcome != AnswerHandedBack || e.Subject != issue || e.Verb != AnswerVerbDrain {
+		t.Errorf("the older entry is the hand-back: %+v", e)
+	}
+	// A log past its cap keeps its newest whole lines.
+	big := bytes.Repeat(append(bytes.TrimSuffix(before, []byte("\n")), '\n'), MaxAnswersBytes/len(before)+1)
+	if err := os.WriteFile(path, big, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordAnswers(main, now.Add(2*time.Minute), handed); err != nil {
+		t.Fatal(err)
+	}
+	cut, _ := os.ReadFile(path)
+	if len(cut) > MaxAnswersBytes || !bytes.HasSuffix(cut, []byte("\n")) {
+		t.Fatalf("the log past its cap was not cut to whole lines within it: %d bytes", len(cut))
+	}
+	if got, err := ReadAnswers(main); err != nil || got.Unread != 0 || !got.Entries[0].At.Equal(now.Add(2*time.Minute)) {
+		t.Errorf("the cut log reads whole, the newest line kept: %v %+v", err, got.Entries[:1])
+	}
+}
