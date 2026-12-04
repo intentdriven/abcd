@@ -1,13 +1,13 @@
 {
   "subject": {
     "digest": {
-      "gitCommit": "192da4f0242be5cbfc3bfcd9211e832e076a2f1d"
+      "gitCommit": "5894645525ee2fc6ba053d1abc2d9c8e6dd4009e"
     }
   },
   "verifier": {
     "id": "iss35-brief-surface-crosscheck@release"
   },
-  "timeVerified": "2026-12-04T04:14:17Z",
+  "timeVerified": "2026-12-04T04:44:08Z",
   "verificationResult": "PROMOTE",
   "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
   "tier": "full",
@@ -49,7 +49,7 @@
       "where": ".abcd/development/brief/04-surfaces/16-lint.md:87",
       "summary": ".abcd/development/brief/04-surfaces/16-lint.md:87 (raised by opus in a30): the chapter counted four surfaces judging the outbound harness-leak class and called abcd lint outbound the only one that judges text before it is public, but the shell guard's forge-text-outbound rule, the land pull-request body, the release ingest, the claim's forge messages and the implement loop's land step all call scanner.CheckOutbound before they publish.",
       "disposition": "fixed",
-      "note": "Re-verified by the callers of scanner.CheckOutbound, then fixed on the release branch before the roll in 95c48a566a66; the two open issues recording the same claim were resolved in c817ed503."
+      "note": "Re-verified by the callers of scanner.CheckOutbound, then fixed on the release branch before the roll in 95c48a566a66; the release correctness review found the first wording put the implement loop's land step among the pre-publication callers, which it is not (it scrubs before posting and checks the body the forge then holds), corrected in deca81e6d. The three open issues recording the same claim were resolved in c817ed503 and 589464552."
     },
     {
       "id": "x-004",
@@ -61,5 +61,5 @@
       "note": "Re-verified against internal/surface/cli/mode_away.go and internal/core/autonomy/store.go, then fixed on the release branch before the roll in 95c48a566a66."
     }
   ],
-  "_reviewProvenance": "Full tier for an additive release, both directions, the manifest's 55 checkers (Direction A over the 50 brief docs, Direction B over the 5 surfaces), each reading its prompt verbatim from a file holding the manifest's pinned context and direction template filled for its item; the manifest is unchanged since v0.18.0 (same manifestHash and promptHash). Run by hand through the host's agent tool over an exact export of a435fe5cdb76a7f523f1389573d436803b066011 (the frozen base when rel-v0.18.1 was reserved) with the binary built from it. Direction B ran twice, an Opus 5.5 agent and a Sonnet 5.5 agent, and found nothing. Direction A ran in ten groups of five, once each, by Opus 5.5 agents, as recorded in decision dcn-2612040333296460: 36 of the 50 brief chapters were unchanged since v0.18.0's two-model full run. One group stopped without writing and was run again by a fresh Opus agent. This receipt names the content commit 192da4f0242be5cbfc3bfcd9211e832e076a2f1d, which differs from the tree read by: two docs cherry-picks and two summary corrections the docs-currency review asked for, the brief corrections below, two resolved issue records, and CHANGELOG.md, the plugin pin and the release digest (no release page: no user-facing intent shipped). No behaviour changed between the tree read and this commit. Opus raised 4 findings in Direction A and none in Direction B; Sonnet raised none in Direction B. Each of the 4 was re-verified against the code before it was dispositioned, and all 4 were fixed, none invalid and none deferred."
+  "_reviewProvenance": "Full tier for an additive release, both directions, the manifest's 55 checkers (Direction A over the 50 brief docs, Direction B over the 5 surfaces), each reading its prompt verbatim from a file holding the manifest's pinned context and direction template filled for its item; the manifest is unchanged since v0.18.0 (same manifestHash and promptHash). Run by hand through the host's agent tool over an exact export of a435fe5cdb76a7f523f1389573d436803b066011 (the frozen base when rel-v0.18.1 was reserved) with the binary built from it. Direction B ran twice, an Opus 5.5 agent and a Sonnet 5.5 agent, and found nothing. Direction A ran in ten groups of five, once each, by Opus 5.5 agents, as recorded in decision dcn-2612040333296460: 36 of the 50 brief chapters were unchanged since v0.18.0's two-model full run. One group stopped without writing and was run again by a fresh Opus agent. This receipt names 5894645525ee2fc6ba053d1abc2d9c8e6dd4009e, which differs from the tree read by: three decision records, two docs cherry-picks and two summary corrections the docs-currency review asked for, the brief corrections below, two resolved issue records, and CHANGELOG.md, the plugin pin and the release digest (no release page: no user-facing intent shipped). No behaviour changed between the tree read and this commit. Opus raised 4 findings in Direction A and none in Direction B; Sonnet raised none in Direction B. Each of the 4 was re-verified against the code before it was dispositioned, and all 4 were fixed, none invalid and none deferred. After the roll the release correctness review asked for three more chapter corrections (16-lint, 04-launch, 26-mode; deca81e6d) and one more issue resolution; the pinned checkers for those three chapters (a28, a30, a32) were run again by a fresh Opus agent over an exact export of 5894645525ee2fc6ba053d1abc2d9c8e6dd4009e with the binary built from it, and found nothing."
 }

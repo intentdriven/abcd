@@ -1,23 +1,6 @@
 {
-  "subject": {
-    "digest": {
-      "gitCommit": "192da4f0242be5cbfc3bfcd9211e832e076a2f1d"
-    }
-  },
-  "verifier": {
-    "id": "docs-currency-reviewer@release"
-  },
-  "timeVerified": "2026-12-04T04:14:17Z",
-  "verificationResult": "PROMOTE",
-  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
-  "tier": "full",
-  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
-  "policy": {
-    "detector": "docs-currency-reviewer",
-    "version": "1",
-    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
-    "briefVersion": "0.18.1"
-  },
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of the frozen base a435fe5cdb76 (origin/main when rel-v0.18.1 was reserved) with the binary built from it, in two passes, each run twice, by an Opus 5.5 agent and a Sonnet 5.5 agent: (1) every user-facing line changed since v0.18.0 (command pages, docs/, README.md, the generated reference and the reviewer agents); (2) every line of the composed 0.18.1 changelog payload against the records it cites and the code. Opus raised 7 findings (3 pages, 4 payload lines) and Sonnet 2 (both also raised by Opus); deduplicated they are the 7 below, 3 major. Each was re-verified before it was dispositioned and all 7 were fixed on the release branch before or in the roll: two by cherry-picks of docs commits already reviewed on another branch, two by summary corrections in internal/core/surface/sentences.go regenerated into the reference, and four by replacing the payload lines before the roll. This receipt names the content commit 192da4f0242be5cbfc3bfcd9211e832e076a2f1d, which differs from the tree read by those fixes, three decision records, four brief-chapter corrections the cross-check asked for (which this reviewer does not read), two resolved issue records, and the roll's outputs (CHANGELOG.md, the plugin pin and the release digest (no release page: no user-facing intent shipped)). No behaviour changed between the tree read and this commit.",
+  "carriedFrom": "192da4f0242be5cbfc3bfcd9211e832e076a2f1d",
   "categories": {
     "false-claim": 4,
     "stale": 3
@@ -87,5 +70,23 @@
       "note": "The composed line was replaced before the roll; the content commit carries the corrected line."
     }
   ],
-  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of the frozen base a435fe5cdb76 (origin/main when rel-v0.18.1 was reserved) with the binary built from it, in two passes, each run twice, by an Opus 5.5 agent and a Sonnet 5.5 agent: (1) every user-facing line changed since v0.18.0 (command pages, docs/, README.md, the generated reference and the reviewer agents); (2) every line of the composed 0.18.1 changelog payload against the records it cites and the code. Opus raised 7 findings (3 pages, 4 payload lines) and Sonnet 2 (both also raised by Opus); deduplicated they are the 7 below, 3 major. Each was re-verified before it was dispositioned and all 7 were fixed on the release branch before or in the roll: two by cherry-picks of docs commits already reviewed on another branch, two by summary corrections in internal/core/surface/sentences.go regenerated into the reference, and four by replacing the payload lines before the roll. This receipt names the content commit 192da4f0242be5cbfc3bfcd9211e832e076a2f1d, which differs from the tree read by those fixes, four brief-chapter corrections the cross-check asked for (which this reviewer does not read), two resolved issue records, and the roll's outputs (CHANGELOG.md, the plugin pin and the release digest (no release page: no user-facing intent shipped)). No behaviour changed between the tree read and this commit."
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.18.1"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "5894645525ee2fc6ba053d1abc2d9c8e6dd4009e"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-04T04:14:17Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  }
 }
