@@ -1,0 +1,99 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/reviews"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
+	"github.com/intentdriven/abcd/internal/term"
+)
+
+// labBoard is the facilitator's board as the CLI output lab read it: the lab
+// block, 18 model roles from the project's table, auto set by the project,
+// and one consistency review past its threshold.
+func labBoard() (core.StatusInfo, boardOutput) {
+	st := core.StatusInfo{IsGitRepo: true, HasRecord: true}
+	b := boardOutput{Status: labBlock(), Facilitator: &boardFacilitator{Mode: "auto", Layer: "repo"}}
+	b.Status.Now = b.Status.Now[1:]
+	for range 18 {
+		b.Oracle = append(b.Oracle, oracle.BoardRow{Winner: "repo"})
+	}
+	b.Reviews = &reviews.Board{Rows: []reviews.Row{
+		{Entry: reviews.Entry{Kind: "dated", Scope: "consistency"}, Stale: true},
+		{Entry: reviews.Entry{Kind: "dated", Scope: "plan-consistency"}},
+		{Entry: reviews.Entry{Kind: reviews.KindReceipt}, Stale: true},
+	}}
+	return st, b
+}
+
+// TestFacilitatorBoardIsTheMock: the facilitator's text board at 52 is the
+// lab's mock (Design labs, CLI output, board-facilitator), the same lines at
+// 40 with the next intent's title cut, and painted by role in colour.
+func TestFacilitatorBoardIsTheMock(t *testing.T) {
+	st, b := labBoard()
+	m := facilitatorSummary(st, b)
+	want := []string{
+		"",
+		"  abcd facilitator",
+		"",
+		"  ! 1 review out of date",
+		"    abcd intent consistency",
+		"",
+		"  ●    0  building",
+		"  ✓   40  ready to build",
+		"          next: Setting abcd up is short, plain, an…",
+		"  ✗  268  parked",
+		"      18  model roles",
+		"          from the project's table",
+		"    auto  facilitator",
+		"          set by the project",
+		"",
+		"  Run abcd build itd-2610240823055889",
+	}
+	sameLines(t, "the board at 52", summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono}), want)
+	want[8] = "          next: Setting abcd up is s…"
+	sameLines(t, "the board at 40", summary.Render(m, summary.Frame{Width: 40, Mode: term.Mono}), want)
+	c := summary.Render(m, summary.Frame{Width: 52, Mode: term.Ansi16})
+	if c[7] != "  \x1b[32m✓\x1b[0m   \x1b[1m40\x1b[0m  ready to build" || c[9] != "  \x1b[33m✗\x1b[0m  \x1b[1m268\x1b[0m  parked" {
+		t.Errorf("the colour render:\n%q\n%q", c[7], c[9])
+	}
+}
+
+// TestFacilitatorBoardWaitingLines: each thing waiting on someone is a count
+// with the command that clears it, a record not read is a warning, and a
+// board with no head names no command to run.
+func TestFacilitatorBoardWaitingLines(t *testing.T) {
+	st, b := labBoard()
+	b.Status.Now = nil
+	b.Peers = &boardPeersLine{Live: 2, IDs: 3}
+	b.Worktrees = &boardWorktreesLine{Held: 9, Reclaimable: 4}
+	b.Findings = &boardFindingsLine{Open: 2}
+	b.Facilitator.Error = "unreadable"
+	b.Oracle[0].Winner = "machine"
+	m := facilitatorSummary(st, b)
+	var lines []string
+	for _, f := range m.Facts {
+		lines = append(lines, summary.Count(f.Count)+" "+f.Noun+"|"+f.Sub)
+	}
+	for _, want := range []string{"3 records differ at peers|abcd peers", "4 worktrees to clear|abcd ahoy worktree prune", "2 findings owed|abcd capture owed", "18 model roles|from several tables"} {
+		if !strings.Contains(strings.Join(lines, "\n"), want) {
+			t.Errorf("the facts lack %q:\n%s", want, strings.Join(lines, "\n"))
+		}
+	}
+	if m.Run.Command != "" {
+		t.Errorf("a board with no head names %q", m.Run.Command)
+	}
+	var warns []string
+	for _, w := range m.Warnings {
+		warns = append(warns, w.Text)
+	}
+	if strings.Join(warns, "|") != "1 review out of date|Facilitator mode not read" {
+		t.Errorf("the warnings: %v", warns)
+	}
+	if m := facilitatorSummary(core.StatusInfo{IsGitRepo: true}, boardOutput{}); len(m.Warnings) != 1 || m.Warnings[0].Sub != "abcd ahoy install" {
+		t.Errorf("an unmanaged checkout: %+v", m.Warnings)
+	}
+}

@@ -36,7 +36,8 @@ and staleness it reports are unchanged.
 
 ```
       --agent[=true|false]      with --help, list the verbs agents and hosts call as well, each naming the page to read next
-      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged
+      --edit[=true|false]       with a record id, open the record's file in $VISUAL or $EDITOR, in a new terminal window where there is one
+      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows
       --json[=true|false]       emit machine-readable JSON on stdout; a refusal is a {"abcd":"error","error":…,"exit_code":…} object on stdout too, with "code", "hint" and "next" once the refusal is coded (abcd explain <code>), and exits non-zero
       --no-color[=true|false]   render the banner and the board without color
       --version[=true|false]    print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)
@@ -813,6 +814,16 @@ File an issue from quoted text, or render the ledger's status bare: Writes one r
 
 **Usage:** `abcd capture [text] [flags]`
 
+File an issue from quoted text, or show the ledger bare.
+
+Bare, abcd capture writes nothing: it counts the open issues, by severity, the resolved and
+the wontfix, and the reading items nobody has answered, with a short warning for records the
+reader refused or that are not committed. abcd capture list --major (or --minor, …) lists the
+rows; --json carries every count, recent issue and outstanding item.
+
+which ledger? half-formed observation, question, or nitpick -> `abcd capture "…" --remedy "…"`; a user-facing change you want to ship -> `abcd intent "…"`
+a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way
+
 **Flags:**
 
 ```
@@ -920,15 +931,19 @@ abcd capture link iss-2609010000000001 --blocked-by iss-2609010000000002
 
 List the issues in one status folder or all three: Writes nothing; refuses when no status flag is given.
 
-**Usage:** `abcd capture list [flags]`
+**Usage:** `abcd capture list (--open | --resolved | --wontfix | --all) [--critical] [--major] [--minor] [--nitpick] [flags]`
 
 **Flags:**
 
 ```
-      --all[=true|false]        issues across all three states
-      --open[=true|false]       issues currently in open/
-      --resolved[=true|false]   issues currently in resolved/
-      --wontfix[=true|false]    issues currently in wontfix/
+      --all[=true|false]        issues across all three states: a count of each
+      --critical[=true|false]   list the critical issues, one row each (alone: the open ones); combines with the other severities and a state
+      --major[=true|false]      list the major issues, one row each (alone: the open ones); combines with the other severities and a state
+      --minor[=true|false]      list the minor issues, one row each (alone: the open ones); combines with the other severities and a state
+      --nitpick[=true|false]    list the nitpick issues, one row each (alone: the open ones); combines with the other severities and a state
+      --open[=true|false]       issues currently in open/: a count by severity
+      --resolved[=true|false]   issues currently in resolved/: a count by severity
+      --wontfix[=true|false]    issues currently in wontfix/: a count by severity
 ```
 
 **Example:**
@@ -941,12 +956,14 @@ abcd capture list --open
 
 List open issues that default-branch history names with no resolution behind them: Writes nothing; refuses outside a git checkout.
 
-**Usage:** `abcd capture mentions [--ref <branch>] [flags]`
+**Usage:** `abcd capture mentions [--ref <branch>] [--code | --record] [flags]`
 
 **Flags:**
 
 ```
-      --ref string   history to walk (default: the repository's default branch)
+      --code[=true|false]     list the issues a commit named while changing something outside the ledger, one row each
+      --record[=true|false]   list the issues named only by commits that touched the record, one row each
+      --ref string            history to walk (default: the repository's default branch)
 ```
 
 **Example:**
@@ -1449,7 +1466,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" | --adr "<title>"] [flags]`
+**Usage:** `abcd decide ["<text>" | --adr "<title>" | --list] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1458,9 +1475,12 @@ whose id is minted through the shared record-id seam and whose body is `<date> �
 Nothing is appended anywhere, so two branches that each record a decision merge with nothing
 to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` lays.
 
-abcd decide with no operand lists every decision recorded, newest first, read from the folder
-each time: the id, then the decision. Where a frozen .abcd/work/DECISIONS.md also exists, the
-listing ends by naming it as earlier history it does not list. It writes nothing.
+abcd decide with no operand counts the decisions recorded, read from the folder each time, by
+period (this week, this month, last month, earlier), counts the ADRs, and shows the newest
+decision. abcd decide --list lists every decision, newest first, one row each: the id, then the
+decision cut to the width. Where a frozen .abcd/work/DECISIONS.md also exists, the list ends by
+naming it as earlier history it does not list. Neither writes anything, and --json is the
+same listing with or without --list.
 
 abcd decide --adr "<title>" mints an architecture decision record: its id is
 `adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under
@@ -1473,7 +1493,8 @@ date, the filename and the four sections, and states nothing; it lands `proposed
 **Flags:**
 
 ```
-      --adr[=true|false]   mint an architecture decision record from the operand as its title, instead of recording a decision
+      --adr[=true|false]    mint an architecture decision record from the operand as its title, instead of recording a decision
+      --list[=true|false]   list every decision, newest first, one row each; writes nothing
 ```
 
 **Example:**
@@ -4737,6 +4758,16 @@ abcd inbox show rpt-2609010000000001
 File a draft intent from quoted text, or render the intent store's status bare: Writes the draft into drafts/; refuses a lone word.
 
 **Usage:** `abcd intent [text] [flags]`
+
+File a draft intent from quoted text, or show the intent store bare.
+
+Bare, abcd intent writes nothing: it counts the intents ready to build and those parked
+(drafts not yet planned, planned intents not yet ready), each with its share, any a lane is
+building, and the shipped ones with the reviews owed, and names the build of the next intent
+up as the command to run. --json carries the buckets, the links and every intent.
+
+which ledger? half-formed observation, question, or nitpick -> `abcd capture "…" --remedy "…"`; a user-facing change you want to ship -> `abcd intent "…"`
+a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way
 
 **Flags:**
 

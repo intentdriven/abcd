@@ -458,6 +458,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				ASCII: !term.UTF8Locale(os.Getenv),
 			}
 			return render(cmd.OutOrStdout(), asJSON, bo, func(w io.Writer) {
+				// The facilitator's board, its form not named, is a summary
+				// (board_summary.go); `--format text` keeps the full rows, and
+				// the product thinker's view and the markdown form are the
+				// board's own render.
+				if view == board.Facilitator && !cmd.Flags().Changed("format") {
+					writeSummary(w, facilitatorSummary(st, bo), noColor)
+					return
+				}
 				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard()}, frame) {
 					fmt.Fprintln(w, l)
 				}
@@ -477,7 +485,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// the bare invocation (spc-2610031844142274, open question 1).
 	enumFlag(root.Flags(), &viewFlag, "view", "", "the board's view: ", boardViews, " (default product)")
 	enumFlag(root.Flags(), &formatFlag, "format", "", "the board's form: ", boardForms,
-		" (default text); markdown is a list a host session pastes unchanged")
+		" (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows")
 	// Root-local for the same reason: only the root's help has blocks (itd-146).
 	root.Flags().BoolVar(&agentHelp, "agent", false,
 		"with --help, list the verbs agents and hosts call as well, each naming the page to read next")
