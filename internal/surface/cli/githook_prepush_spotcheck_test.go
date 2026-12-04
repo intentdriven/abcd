@@ -20,7 +20,7 @@ import (
 // push to the branch is gated as any branch is, a branch whose name merely
 // begins like it is no branch of the row, and the store is never deleted.
 
-const spotcheckRef = "refs/heads/abcd-spotcheck"
+const spotcheckRef = "refs/heads/abcd/spotcheck"
 
 // storeFile is one file of a store commit: its path, content and mode.
 type storeFile struct {
@@ -248,10 +248,11 @@ func TestPrePushGatesEveryOtherPushToTheStore(t *testing.T) {
 	t.Run("a branch named like the store", func(t *testing.T) {
 		c := newPrePushCase(t)
 		refused(t, c, c.storeCommit("", windowOpen), "refs/heads/abcd-spotcheck-x")
+		refused(t, c, c.storeCommit("", windowOpen), "refs/heads/abcd/spotcheck-x")
 	})
 	for name, del := range map[string][]string{
 		"delete by colon refspec": {"origin", ":" + spotcheckRef},
-		"delete by --delete":      {"--delete", "origin", "abcd-spotcheck"},
+		"delete by --delete":      {"--delete", "origin", "abcd/spotcheck"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newPrePushCase(t)

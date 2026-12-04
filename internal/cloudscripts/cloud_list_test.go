@@ -60,7 +60,7 @@ func (c *cloudCase) reserveOnOrigin(item string, expires time.Time) {
 		"Abcd-Reservation: " + item + "\nAbcd-Holder: octo\nAbcd-Copy: 9f2c41d07be35a6c80e1f4b2a7d39c55\n" +
 		"Abcd-Footprint: one.md\nAbcd-Claimed-At: " + claimed.UTC().Format(time.RFC3339) +
 		"\nAbcd-Expires-At: " + expires.UTC().Format(time.RFC3339) + "\nAssisted-by: abcd:0.0.0\n"
-	gittest.PushEmptyTreeCommit(c.t, c.dir, "refs/heads/abcd-reserved/"+item, msg)
+	gittest.PushEmptyTreeCommit(c.t, c.dir, "refs/heads/abcd/reserve/"+item, msg)
 }
 
 // listRows runs the list and returns its rows by item: branch, state, report.

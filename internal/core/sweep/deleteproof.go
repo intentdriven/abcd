@@ -236,12 +236,18 @@ func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch 
 	switch {
 	case branch == strings.TrimPrefix(def, "refs/remotes/"+claim.Remote+"/"):
 		return unproven("it is the default branch", "Leave the default branch in place."), true
-	case strings.HasPrefix("refs/heads/"+branch, claim.RefPrefix):
+	case strings.HasPrefix("refs/heads/"+branch, claim.RefPrefix), strings.HasPrefix("refs/heads/"+branch, claim.LegacyRefPrefix):
 		return unproven("it is a reservation branch, which says a record is being worked on",
 			"Clear spent reservations with `abcd reserve --sweep`, then `abcd reserve --sweep --apply`, which deletes only the spent ones its dry run listed."), true
-	case strings.HasPrefix("refs/heads/"+branch, claim.StatusRefPrefix):
+	case strings.HasPrefix("refs/heads/"+branch, claim.StatusRefPrefix), strings.HasPrefix("refs/heads/"+branch, claim.LegacyStatusRefPrefix):
 		return unproven("it is a status branch, which holds a person's announcements",
 			"Leave status branches to abcd."), true
+	case branch == claim.SpotcheckBranch, branch == claim.LegacySpotcheckBranch:
+		return unproven("it is the spot-check's store, which is kept for ever",
+			"Leave the spot-check's store to abcd."), true
+	case strings.HasPrefix("refs/heads/"+branch, claim.FolderRefPrefix):
+		return unproven("it is a branch in abcd's own folder, abcd/, which only abcd writes",
+			"Leave abcd's own branches to abcd."), true
 	}
 	for _, wt := range wts {
 		if wt.Branch == "refs/heads/"+branch {

@@ -54,18 +54,28 @@ func receiptlessRows(t *testing.T, hook string) [][]string {
 // there, or "never" for a branch kept for ever; the rows are the reservation
 // prefix and the status prefix (adr-2610150729333337), both checked by the
 // reservation's shape, and the spot-check's store branch
-// (adr-2611251806496719), checked by its own.
+// (adr-2611251806496719), checked by its own, each in abcd's folder abcd/ and
+// then under the name a release before the folder wrote, while a release
+// reads both (dcn-2612021307051685).
 func TestPrePushReceiptlessPrefixesAreDeclaredWithARulingAndAShapeCheck(t *testing.T) {
 	root, hook := committedHook(t)
 	rows := receiptlessRows(t, hook)
-	if len(rows) != 3 || len(rows[0]) != 4 || rows[0][0] != "abcd-reserved/" ||
-		len(rows[1]) != 4 || strings.Join(rows[1], "|") != "abcd-status/|reservation_shape|adr-2610150729333337|never" ||
-		len(rows[2]) != 4 || strings.Join(rows[2], "|") != "abcd-spotcheck|spotcheck_shape|adr-2611251806496719|never" {
-		t.Fatalf("the receipt-less table is %q; want the reservation row, the status row, then the spot-check row, each in four fields", rows)
+	want := []string{
+		"abcd/reserve/", "abcd/status/|reservation_shape|adr-2610150729333337|never", "abcd/spotcheck|spotcheck_shape|adr-2611251806496719|never",
+		"abcd-reserved/", "abcd-status/|reservation_shape|adr-2610150729333337|never", "abcd-spotcheck|spotcheck_shape|adr-2611251806496719|never",
+	}
+	ok := len(rows) == len(want)
+	for i := 0; ok && i < len(rows); i++ {
+		if len(rows[i]) != 4 || (strings.Contains(want[i], "|") && strings.Join(rows[i], "|") != want[i]) || (!strings.Contains(want[i], "|") && rows[i][0] != want[i]) {
+			ok = false
+		}
+	}
+	if !ok {
+		t.Fatalf("the receipt-less table is %q; want the reservation, status and spot-check rows in abcd/, then under their old names, each in four fields", rows)
 	}
 	for _, row := range rows {
 		prefix, shape, ruling := row[0], row[1], row[2]
-		if strings.ContainsAny(prefix, "*?[ ") || (!strings.HasSuffix(prefix, "/") && prefix != "abcd-spotcheck") {
+		if strings.ContainsAny(prefix, "*?[ ") || (!strings.HasSuffix(prefix, "/") && prefix != "abcd/spotcheck" && prefix != "abcd-spotcheck") {
 			t.Errorf("prefix %q is not a plain branch prefix ending in a slash, nor the one branch the store is", prefix)
 		}
 		if shape == "" || !regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(shape)+`\(\) \{`).MatchString(hook) {
@@ -124,6 +134,8 @@ func TestPrePushAnUndeclaredPrefixStillNeedsAReceipt(t *testing.T) {
 	for _, ref := range []string{
 		"refs/heads/claude/abcd-wip/iss-2609020716570699",
 		"refs/heads/abcd-reservedx/iss-2609020716570699",
+		"refs/heads/abcd/reservex/iss-2609020716570699",
+		"refs/heads/abcd/other/iss-2609020716570699",
 		"refs/tags/abcd-reserved/iss-2609020716570699",
 	} {
 		t.Run(ref, func(t *testing.T) {
@@ -134,5 +146,24 @@ func TestPrePushAnUndeclaredPrefixStillNeedsAReceipt(t *testing.T) {
 				t.Fatalf("an empty-tree commit under an undeclared prefix passed without a receipt (err %v)\n%s", err, out)
 			}
 		})
+	}
+}
+
+// TestPrePushTheOldNamesStayReceiptless: while a release reads the names abcd's
+// branches had before its folder (dcn-2612021307051685), an older release's
+// reservation, announcement and spot-check pushes pass the committed hook
+// without a receipt as the new names' do.
+func TestPrePushTheOldNamesStayReceiptless(t *testing.T) {
+	c := newPrePushCase(t)
+	for _, push := range []struct{ ref, subject string }{
+		{"refs/heads/abcd-reserved/iss-2609020716570699", "abcd reservation: iss-2609020716570699"},
+		{"refs/heads/abcd-status/octo", "abcd announcement: merging #7"},
+	} {
+		if out, err := c.push("--porcelain", "origin", c.emptyTreeCommit("", push.subject)+":"+push.ref); err != nil {
+			t.Fatalf("an older release's push to %s asked for a receipt (err %v)\n%s", push.ref, err, out)
+		}
+	}
+	if out, err := c.push("origin", c.storeCommit("", windowOpen)+":refs/heads/abcd-spotcheck"); err != nil {
+		t.Fatalf("an older release's store push asked for a receipt (err %v)\n%s", err, out)
 	}
 }
