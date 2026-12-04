@@ -1,8 +1,8 @@
 ---
 id: itd-2611252117557299
 slug: the-status-line-and-the-bare-board
-spec_id: null
-kind: null
+spec_id: spc-2612041635252159
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2610150602547271]
@@ -31,10 +31,10 @@ We expect a person to know from the row alone which mode the project they stand 
 
 ## Scope Conditions
 
-- Holds where abcd's row renders: a checkout abcd manages, on a host whose status line the person consented to, with neither the row nor the element switched off.
-- Holds for the settings there are: the default branch's committed `facilitator.mode` and the computer's file, resolved as the merge gate resolves them when the row is drawn. It names whose setting decides and describes no order between them, so a change of the order withdraws no word of it.
-- Holds as of the last reading. The row reads the default branch as it was last read on this computer and asks no network; the merge gate fetches and reads for itself.
-- Holds where the host runs abcd's prompt hook, which takes the reading. Where it does not, the row says the mode is not read.
+- Holds where abcd's row renders: a checkout abcd manages, on a host whose status line the person consented to, with neither the row nor the element switched off. <!-- cond: cond-2612041635257292 -->
+- Holds for the settings there are: the default branch's committed `facilitator.mode` and the computer's file, resolved as the merge gate resolves them when the row is drawn. It names whose setting decides and describes no order between them, so a change of the order withdraws no word of it. <!-- cond: cond-2612041635256648 -->
+- Holds as of the last reading. The row reads the default branch as it was last read on this computer and asks no network; the merge gate fetches and reads for itself. <!-- cond: cond-2612041635258982 -->
+- Holds where the host runs abcd's prompt hook, which takes the reading. Where it does not, the row says the mode is not read. <!-- cond: cond-2612041635252271 -->
 
 ## Acceptance Criteria
 
@@ -68,6 +68,7 @@ _None._
 6. The session's, no question put: the row says `not read` and not what an unread mode counts as. What a gate does with a mode it cannot read is the gate's to say, where it says it. To reverse: add the words.
 7. The session's, no question put: the element's key stays `merging`, since a file and a program may name it. The short words for whose setting it is are the builder's, within the criteria; they say whose and not how strongly, so `enforced` and `prevented` are left for itd-2611252049031692.
 8. The session's, while the product thinker is away, for review (dcn-2611252203455379): what planning would have asked, in one record with its grounds and how each answer is reversed: when the row shows the reading's time, what tells one repository's reading from another's, what a refused home and a repository with no commit read, the board's word for a mode not read, and that iss-2610262036211949 stays open. The product thinker has not walked these criteria, confirmed any of them, or run the plan, which the pages keep for them; this draft waits for that act.
+9. The product thinker's, on 2026-12-04 in their own session (dcn-2612041633512920): the intent is signed off as written, its eleven criteria confirmed, and it is planned. The element's mode reading is already on main; its spec closes once each criterion is shown met. The spec text a session prepared for it was not found when it was planned, so the spec carries the plan step's own body.
 
 ## Decomposition
 
