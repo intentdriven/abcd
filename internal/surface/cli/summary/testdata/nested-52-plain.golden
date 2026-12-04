@@ -1,0 +1,8 @@
+
+  ✗ Cannot fix  9
+     ├─ Planned          7
+     │  abcd build <id>
+     │  ├─ Features      4
+     │  └─ Serious       3
+     │     abcd capture resolve <id>
+     └─ Not ready yet    2

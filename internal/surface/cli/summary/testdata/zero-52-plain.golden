@@ -1,0 +1,9 @@
+
+  abcd drain dry run
+
+  ✓ Can fix     12
+    100% of open issues
+  ✗ Cannot fix   0
+    0% of open issues
+
+  Run abcd drain --drive
