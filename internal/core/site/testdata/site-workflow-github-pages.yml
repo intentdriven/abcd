@@ -332,13 +332,17 @@ jobs:
         with:
           path: site
 
+  # The deploy tries once more when Pages refuses it, and the retry gets a
+  # full attempt: deploy-pages waits up to ten minutes for Pages by default,
+  # so two attempts and the wait between them need 25 minutes, where 15 would
+  # cut the retry short after a first attempt that ran its whole time.
   deploy:
     needs: [render, stage]
     if: needs.render.outputs.publish == 'true' && toJSON(github.event.repository.private) == 'false'
     # The visibility is compared as JSON: a loose `== false` reads a missing
     # field as false, which would read as public.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment: github-pages
     permissions:
       contents: read

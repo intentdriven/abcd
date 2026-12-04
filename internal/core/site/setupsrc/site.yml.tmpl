@@ -294,12 +294,16 @@ jobs:
     steps:
 <% template "unpack" . %>
 <% .StageStep %>
+  # The deploy tries once more when Pages refuses it, and the retry gets a
+  # full attempt: deploy-pages waits up to ten minutes for Pages by default,
+  # so two attempts and the wait between them need 25 minutes, where 15 would
+  # cut the retry short after a first attempt that ran its whole time.
   deploy:
     needs: [render, stage]
 <% else %>  deploy:
     needs: render
 <% end %><% template "gate" . %>    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: <% if .StageStep %>25<% else %>15<% end %>
     environment: <% .DeployEnv %>
     permissions:
 <% range .DeployPermissions %>      <% . %>

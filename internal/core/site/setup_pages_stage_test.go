@@ -31,11 +31,12 @@ type workflowStep struct {
 }
 
 type workflowJob struct {
-	Needs       any               `yaml:"needs"`
-	If          string            `yaml:"if"`
-	Environment string            `yaml:"environment"`
-	Permissions map[string]string `yaml:"permissions"`
-	Steps       []workflowStep    `yaml:"steps"`
+	Needs          any               `yaml:"needs"`
+	TimeoutMinutes int               `yaml:"timeout-minutes"`
+	If             string            `yaml:"if"`
+	Environment    string            `yaml:"environment"`
+	Permissions    map[string]string `yaml:"permissions"`
+	Steps          []workflowStep    `yaml:"steps"`
 }
 
 // needs is a job's needs as a list, whether written as one name or a list.
@@ -121,6 +122,11 @@ func checkPagesStaging(t *testing.T, name string, wf []byte) {
 	}
 	if retry.ID == "" || retry.If != "steps.deployment.outcome == 'failure'" || !retry.ContinueOnError {
 		t.Errorf("%s: the retry is %+v, want an id, run only when the first attempt failed, carrying on past a failure", name, retry)
+	}
+	// deploy-pages waits up to ten minutes by default, so the job's timeout
+	// holds two whole attempts and the wait between them.
+	if deploy.TimeoutMinutes < 25 {
+		t.Errorf("%s: the deploy job times out after %d minutes, which cuts the retry short; want at least 25", name, deploy.TimeoutMinutes)
 	}
 	last := deploy.Steps[len(deploy.Steps)-1]
 	wantIf := "steps.deployment.outcome == 'failure' && steps." + retry.ID + ".outcome != 'success'"
