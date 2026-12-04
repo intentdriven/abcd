@@ -42,7 +42,7 @@ func newScribeCommand(asJSON *bool) *cobra.Command {
 			"researcher's supplied text. `assemble` builds it with a manifest of every path passed;\n" +
 			"`ingest` validates the scribe's output and refuses anything the scribe authored.",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareScribe),
 	}
 
 	var run, dispositions, outDir string

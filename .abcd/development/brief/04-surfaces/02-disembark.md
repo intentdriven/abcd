@@ -41,7 +41,7 @@ before writing any of them, refusing the whole pack rather than redacting.
 | `probe` | — | shipped |
 
 
-Bare `/abcd:disembark` prints the sub-verb list and flags, and mutates nothing.
+Bare `/abcd:disembark` lists the sub-verbs, each with one command, and mutates nothing.
 The verbs divide into three jobs.
 
 **Look before you pack.** The probe reports, read-only, which brief sections the

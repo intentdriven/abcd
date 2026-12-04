@@ -123,9 +123,10 @@ in a gate, which is what keeps the lint itself deterministic and offline.
   refuses. The report form is the per-task pass: it states every finding,
   refuses nothing and exits 0.
 
-Bare `abcd docs` prints command usage rather than a status board; the
-[surfaces index](README.md) carries the one enumeration of the exceptions to
-the bare-status convention, and `docs` is on it. The two citation leaves alone
+Bare `abcd docs` renders its state and writes nothing: the citations current
+and owed, each owed group under the command that clears it, and the shipped
+surfaces the brief names, with the saved docs review for HEAD beneath. The two
+citation leaves alone
 accept the `docs-lint.json` to load and the repo to work over; the bare citation
 parent only routes and takes neither, and neither fidelity verb takes them. That
 the leaves load the lint's own configuration is what makes the refresh fetch
