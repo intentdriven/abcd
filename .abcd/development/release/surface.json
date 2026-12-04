@@ -4489,7 +4489,22 @@
       "group": "agents",
       "block": "agents",
       "sentence": "List what peers hold that this checkout lacks, and the reservations: Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd reading",
@@ -5184,7 +5199,15 @@
       "group": "records",
       "block": "people",
       "sentence": "List everyone's announcements, reservations and releases being cut: Writes the fetched status branches and reservations; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd statusline",
@@ -5205,6 +5228,13 @@
           "name": "apply",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }

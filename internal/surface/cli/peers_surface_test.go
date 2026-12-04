@@ -88,7 +88,7 @@ func TestPeersCommandListsASiblingCapture(t *testing.T) {
 	home, repo := peerCheckout(t)
 	addPeer(t, home, repo, "a")
 
-	text := string(runCLI(t, "peers"))
+	text := string(runCLI(t, "peers", "--list"))
 	for _, want := range []string{"feat/a", "~/wt/a", "iss-100", "open there, absent here", "A finding the peer captured"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text output lacks %q:\n%s", want, text)
@@ -133,7 +133,7 @@ func TestPeersCommandListsASiblingCapture(t *testing.T) {
 func TestTheBoardCarriesAPeersLineOnlyWhenPeersHoldSomething(t *testing.T) {
 	home, repo := peerCheckout(t)
 
-	if out := string(runCLI(t, "peers")); !strings.Contains(out, "no peers") {
+	if out := string(runCLI(t, "peers", "--list")); !strings.Contains(out, "no peers") {
 		t.Fatalf("a checkout with no peers must say so:\n%s", out)
 	}
 	if out := string(runCLI(t, "--view", "facilitator")); strings.Contains(out, "peers:") {
@@ -366,7 +366,7 @@ func TestPeersNamesAWorktreeOutsideHomeByItsDirectoryName(t *testing.T) {
 		}
 	}
 
-	noOutsidePath("peers", string(runCLI(t, "peers")))
+	noOutsidePath("peers", string(runCLI(t, "peers", "--list")))
 
 	var stdout, stderr bytes.Buffer
 	if code := Run([]string{"iss-100"}, &stdout, &stderr); code == 0 {
@@ -398,7 +398,7 @@ func TestPeersNamesABrokenGitdirOutsideHomeByItsName(t *testing.T) {
 	if r, err := filepath.EvalSymlinks(outside); err == nil && r != outside {
 		absForms = append(absForms, r)
 	}
-	for _, args := range [][]string{{"peers", "--json"}, {"peers"}} {
+	for _, args := range [][]string{{"peers", "--json"}, {"peers", "--list"}} {
 		out := string(runCLI(t, args...))
 		noHomePath(t, home, out)
 		for _, abs := range absForms {
