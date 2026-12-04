@@ -285,7 +285,7 @@ func TestVerbHelpOpensWithTheSentenceThenTheLongHelp(t *testing.T) {
 	}
 	help := helpOf(t, NewRootCommand, []string{"peers"})
 	cmd := findByPath(NewRootCommand(), []string{"peers"})
-	want := wrapHelp(sentence) + "\n\n" + wrapHelp(strings.TrimSpace(cmd.Long)) + "\n\nUsage:"
+	want := wrapProse(sentence) + "\n\n" + wrapProse(strings.TrimSpace(cmd.Long)) + "\n\nUsage:"
 	if !strings.HasPrefix(help, want) {
 		t.Fatalf("abcd peers --help does not open with the sentence and then the long help:\n%s", help)
 	}
@@ -496,10 +496,10 @@ func TestUseWhenTextNeverReachesTheHelp(t *testing.T) {
 			t.Errorf("abcd --help does not list %s with its bare sentence", page)
 		}
 		own := helpOf(t, NewRootCommand, []string{page})
-		if first, _, _ := strings.Cut(own, "\n"); first != sentence {
+		if first := helpOpening(own); first != sentence {
 			t.Errorf("abcd %s --help opens with %q, not the bare sentence", page, first)
 		}
-		if strings.Contains(rootHelp, when) || strings.Contains(own, when) {
+		if strings.Contains(rootHelp, when) || strings.Contains(strings.Join(strings.Fields(own), " "), when) {
 			t.Errorf("abcd %s: the page's use-when text reached the help", page)
 		}
 	}

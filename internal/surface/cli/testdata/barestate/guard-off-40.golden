@@ -1,0 +1,12 @@
+
+  abcd guard
+
+  ! Guard switched off
+    .abcd/guard.json
+  ! Repo rules dropped
+    .abcd/guard.json
+
+  68 hazards the guard refuses
+  9 hazards it warns about
+
+  Run abcd rules SHELL

@@ -44,3 +44,47 @@ func TestWrapHelpLine(t *testing.T) {
 		}
 	}
 }
+
+// TestWrapHelpKeepsExamplesWhole: a worked example is a command to copy, so
+// it is never folded, though the flag lines after it still are.
+func TestWrapHelpKeepsExamplesWhole(t *testing.T) {
+	example := `  abcd capture admit rdi-1 --grounds "` + strings.Repeat("a widened configuration ", 4) + `"`
+	flag := "      --grounds string   " + strings.Repeat("why the proposal is admitted ", 4)
+	got := wrapHelp("Examples:\n" + example + "\n\nFlags:\n" + flag)
+	if !strings.Contains(got, "\n"+example+"\n") {
+		t.Errorf("the example was folded:\n%s", got)
+	}
+	for _, l := range strings.Split(got, "\n") {
+		if l != example && textwidth.Columns(l) > helpWidth {
+			t.Errorf("%q is wider than %d", l, helpWidth)
+		}
+	}
+}
+
+// TestWrapProseReflowsAWideParagraph: a paragraph of prose with a line past
+// 80 columns is reflowed whole, so no word is left alone on a line; one within
+// the width, and an indented or listed block, keep their lines.
+func TestWrapProseReflowsAWideParagraph(t *testing.T) {
+	wide := strings.Repeat("word ", 15) + "its usage\nline continues here."
+	got := wrapProse(wide)
+	for _, l := range strings.Split(got, "\n") {
+		if textwidth.Columns(l) > helpWidth {
+			t.Errorf("%q is wider than %d", l, helpWidth)
+		}
+		if strings.TrimSpace(l) == "line" {
+			t.Errorf("a word was left alone on a line:\n%s", got)
+		}
+	}
+	if strings.Join(strings.Fields(got), " ") != strings.Join(strings.Fields(wide), " ") {
+		t.Errorf("the reflow changed the words:\n%s", got)
+	}
+	for _, keep := range []string{"short line\nanother", "- " + strings.Repeat("item ", 20)} {
+		if got := wrapProse(keep); strings.Contains(keep, "short") && got != keep {
+			t.Errorf("a block within the width changed: %q", got)
+		}
+	}
+	listed := wrapProse("- " + strings.Repeat("item ", 20) + "\n- next")
+	if !strings.Contains(listed, "\n- next") {
+		t.Errorf("a list was reflowed into one paragraph:\n%s", listed)
+	}
+}

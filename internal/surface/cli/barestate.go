@@ -343,7 +343,7 @@ func scribeModel(st scribeState) summary.Model {
 	if st.OutsideRepo {
 		return unreadable(m, "Not in a checkout")
 	}
-	m.Facts = []summary.Fact{{Count: st.Runs, Noun: "reading runs in the ledger"}}
+	m.Facts = []summary.Fact{{Count: st.Runs, Noun: "reading runs filed in the issue ledger"}}
 	if st.Runs == 0 {
 		m.Facts[0].Sub = "abcd reading"
 		return m
@@ -519,17 +519,18 @@ func identityModel(st identityState) summary.Model {
 		return unreadable(m, "Identity block unreadable")
 	case !st.Recorded:
 		m.Warnings = []summary.Warning{{Text: "No identity block recorded"}}
-		m.Run.Command = "abcd identity init --title <t> --tagline <t>"
+		m.Verbs = identityVerbs
+		m.Run.Command = "abcd identity init"
 		return m
 	}
-	m.Headlines = []summary.Headline{{Mark: summary.MarkPositive, Label: "Surfaces in step", Count: st.InStep}}
+	m.Headlines = []summary.Headline{{Mark: summary.MarkPositive, Label: "In step with the block", Count: st.InStep}}
 	if st.Adrift > 0 {
-		m.Headlines = append(m.Headlines, summary.Headline{Mark: summary.MarkNegative, Label: "Surfaces adrift", Count: st.Adrift,
+		m.Headlines = append(m.Headlines, summary.Headline{Mark: summary.MarkNegative, Label: "Adrift from the block", Count: st.Adrift,
 			Sub: "abcd identity render"})
 		m.Run.Command = "abcd identity render"
 	}
 	if st.Absent > 0 {
-		m.Headlines = append(m.Headlines, summary.Headline{Label: "Surfaces absent", Count: st.Absent})
+		m.Headlines = append(m.Headlines, summary.Headline{Label: "Absent from the repo", Count: st.Absent})
 	}
 	return m
 }

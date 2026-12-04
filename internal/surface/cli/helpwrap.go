@@ -17,14 +17,61 @@ const helpWidth = 80
 // each continuation indented to where the line's text starts: under an entry's
 // description for a command-list or flag line (a name, two or more spaces,
 // then the text), and under the line's own indent otherwise. A line within the
-// width is left as it is, and a word wider than the room is never split.
+// width is left as it is, and a word wider than the room is never split. The
+// lines under an Examples: heading are left whole whatever their width: each
+// is a command to copy, and folded it would no longer run, as the summary
+// renderer draws a command whole past its table.
 func wrapHelp(s string) string {
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))
+	examples := false
 	for _, l := range lines {
+		if l != "" && !strings.HasPrefix(l, " ") {
+			examples = l == "Examples:"
+		}
+		if examples {
+			out = append(out, l)
+			continue
+		}
 		out = append(out, wrapHelpLine(l, helpWidth)...)
 	}
 	return strings.Join(out, "\n")
+}
+
+// wrapProse folds a verb's sentence or long help within helpWidth. A block of
+// plain prose (lines between empty lines, none indented and none a list item)
+// with a line wider than the width is reflowed whole, so a fold never leaves
+// one word stranded on a line of its own; any other block folds line by line
+// as wrapHelp does. A block within the width is left exactly as written.
+func wrapProse(s string) string {
+	blocks := strings.Split(s, "\n\n")
+	for i, b := range blocks {
+		lines := strings.Split(b, "\n")
+		wide, plain := false, true
+		for _, l := range lines {
+			wide = wide || textwidth.Columns(l) > helpWidth
+			t := strings.TrimLeft(l, " ")
+			plain = plain && t == l && !listItem(t)
+		}
+		switch {
+		case !wide:
+		case plain:
+			blocks[i] = strings.Join(wrapHelpLine(strings.Join(strings.Fields(b), " "), helpWidth), "\n")
+		default:
+			blocks[i] = wrapHelp(b)
+		}
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
+// listItem reports whether a line opens a list item: a dash, a star or a
+// number and a point, then a space.
+func listItem(l string) bool {
+	if strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* ") {
+		return true
+	}
+	d := strings.TrimLeft(l, "0123456789")
+	return len(d) < len(l) && strings.HasPrefix(d, ". ")
 }
 
 // wrapHelpLine folds one line within width.
