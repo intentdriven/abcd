@@ -125,8 +125,9 @@ system, so the hooks take the stricter reading, and the line naming the refusal
 gives the `chmod go-w` that clears it. On macOS these checks, like the status
 line's, also read each directory's and the binary's access-control list, and
 refuse one whose allow entry lets anyone but its owner write, add or delete
-there; the line names the `chmod -N` that clears the list, and the deny entries
-macOS puts on a home folder pass. The
+there; the line names the `chmod -a#` that removes that entry by its number,
+and the `chmod -N` that clears the whole list, the deny entries macOS puts on
+a home folder with it; those deny entries pass. The
 [install](#cli) command writes that record, and so does abcd's
 own install verb — whichever entry it leaves on `PATH`: the copy of the
 verified release binary, the track-latest shim `--dev` writes, and a symlink

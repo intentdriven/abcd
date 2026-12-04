@@ -1092,8 +1092,9 @@ following a link unread, so a folder link on the way brings in the directories
 above the link and above its target. On macOS the checks also read each
 directory's and the binary's access-control list, and refuse one whose allow
 entry lets anyone but its owner write, add or delete there; the refusal names
-the `chmod -N` that clears the list, and the deny entries macOS puts on a home
-folder pass. The checks are made when the line is
+the `chmod -a#` that removes that entry by its number, and the `chmod -N` that
+clears the whole list, the deny entries macOS puts on a home folder with it;
+those deny entries pass. The checks are made when the line is
 wired, and again at each health check and each repair; the harness resolves
 `<entry>` itself each time it draws the line. The entry is never the plugin's own
 copy, whose versioned folder a plugin update deletes. A current command that

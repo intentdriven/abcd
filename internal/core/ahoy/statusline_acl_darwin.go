@@ -17,9 +17,9 @@ const aclReadTimeout = 5 * time.Second
 // macOS ships, which needs no cgo, and judges it with aclListWriteGrant. A
 // path whose name holds a line break is not read, since the listing could
 // not be told from its name.
-func readACL(path string) (bool, error) {
+func readACL(path string) (entry int, granted bool, err error) {
 	if strings.ContainsRune(path, '\n') {
-		return false, errACLUnread
+		return 0, false, errACLUnread
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), aclReadTimeout)
 	defer cancel()
@@ -27,7 +27,7 @@ func readACL(path string) (bool, error) {
 	cmd.Env = []string{"LC_ALL=C"}
 	out, err := cmd.Output()
 	if err != nil {
-		return false, errors.Join(errACLUnread, err)
+		return 0, false, errors.Join(errACLUnread, err)
 	}
 	return aclListWriteGrant(string(out))
 }

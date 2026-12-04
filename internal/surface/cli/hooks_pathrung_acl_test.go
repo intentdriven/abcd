@@ -23,7 +23,8 @@ func pathRungACL(t *testing.T, path, entry string) {
 // binary on the way to a PATH abcd is refused when its access-control list
 // carries an allow entry that lets an account other than its owner write,
 // add a file or a folder, or delete one inside it, which its mode bits do
-// not show; the refusal names `chmod -N`, which clears the list. An allow
+// not show; the refusal names the `chmod -a#` that removes the granting
+// entry and the `chmod -N` that clears the whole list. An allow
 // entry naming the owner, one that grants only reading, and a deny entry,
 // such as the one macOS puts on every home folder, are admitted.
 func TestBinaryHooksReadAnAccessControlListOnMacOS(t *testing.T) {
@@ -79,8 +80,9 @@ func TestBinaryHooksReadAnAccessControlListOnMacOS(t *testing.T) {
 							t.Fatalf("%s did not name the directory whose list failed (want %q); stderr: %s", h.event, want, stderr)
 						}
 					}
-					if want := "`chmod -N " + c.remedy(t, pathDir, named) + "`"; !strings.Contains(stderr, want) {
-						t.Fatalf("%s did not name the command that clears the list (want %q); stderr: %s", h.event, want, stderr)
+					shown := c.remedy(t, pathDir, named)
+					if want := "`chmod -a# 0 " + shown + "` removes that entry, or `chmod -N " + shown + "` clears its whole list"; !strings.Contains(stderr, want) {
+						t.Fatalf("%s did not name the commands that remove the entry and clear the list (want %q); stderr: %s", h.event, want, stderr)
 					}
 				})
 			}

@@ -12,7 +12,8 @@ import (
 // TestACLListWriteGrantReadsTheListing: an allow entry that lets an account
 // other than the owner write, add or delete is a grant, whoever it names; an
 // allow entry for the owner, one granting only reading, and a deny entry are
-// not; and a listing it cannot read refuses rather than admits.
+// not; a grant names its entry's number; and a listing it cannot read, an
+// entry number that is not digits among it, refuses rather than admits.
 func TestACLListWriteGrantReadsTheListing(t *testing.T) {
 	const head = "drwxr-xr-x+ 2 alice  staff  64  4 Dec 16:50 /Users/alice/.local/bin\n"
 	cases := []struct {
@@ -37,12 +38,15 @@ func TestACLListWriteGrantReadsTheListing(t *testing.T) {
 		{"a name holding the word deny", head + " 0: group:x deny y allow add_file\n", true, false},
 		{"an entry line with no kind", head + " 0: user:bob inherited add_file\n", false, true},
 		{"an entry line it cannot read", head + " 0: user:bob\n", false, true},
+		{"an entry number that is no number", head + " x: user:bob allow write\n", false, true},
+		{"an entry with no number", head + " : user:bob allow write\n", false, true},
+		{"a signed entry number", head + " +1: user:bob allow write\n", false, true},
 		{"a line that is no entry", head + "second part of a name\n", false, true},
 		{"no listing", "", false, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := aclListWriteGrant(c.listing)
+			entry, got, err := aclListWriteGrant(c.listing)
 			if c.unread {
 				if !errors.Is(err, errACLUnread) {
 					t.Fatalf("aclListWriteGrant = %v, %v; want %v", got, err, errACLUnread)
@@ -51,6 +55,14 @@ func TestACLListWriteGrantReadsTheListing(t *testing.T) {
 			}
 			if err != nil || got != c.want {
 				t.Fatalf("aclListWriteGrant = %v, %v; want %v", got, err, c.want)
+			}
+			// The entry named is the granting one, which `chmod -a#` takes.
+			wantEntry := 0
+			if c.name == "a deny before a grant" {
+				wantEntry = 1
+			}
+			if got && entry != wantEntry {
+				t.Fatalf("aclListWriteGrant names entry %d, want %d", entry, wantEntry)
 			}
 		})
 	}
@@ -76,18 +88,18 @@ func TestStatusLineEntryTrustRefusesAnACLWriteGrant(t *testing.T) {
 			target := resolvePath(p.pick(bin))
 			var asked []string
 			prev := aclWriteGrant
-			aclWriteGrant = func(path string) (bool, error) { asked = append(asked, path); return path == target, nil }
+			aclWriteGrant = func(path string) (int, bool, error) { asked = append(asked, path); return 3, path == target, nil }
 			t.Cleanup(func() { aclWriteGrant = prev })
 			ok, reason := statusLineEntryTrust(bin)
-			if ok || !strings.Contains(reason, p.reason) || !strings.Contains(reason, "`chmod -N`") {
-				t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal saying %q and naming `chmod -N`; lists asked %q", ok, reason, p.reason, asked)
+			if ok || !strings.Contains(reason, p.reason) || !strings.Contains(reason, "`chmod -a# 3`") || !strings.Contains(reason, "`chmod -N`") {
+				t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal saying %q and naming `chmod -a# 3` and `chmod -N`; lists asked %q", ok, reason, p.reason, asked)
 			}
 		})
 	}
 	t.Run("a list that cannot be read", func(t *testing.T) {
 		bin := trustFixture(t)
 		prev := aclWriteGrant
-		aclWriteGrant = func(string) (bool, error) { return false, errACLUnread }
+		aclWriteGrant = func(string) (int, bool, error) { return 0, false, errACLUnread }
 		t.Cleanup(func() { aclWriteGrant = prev })
 		if ok, reason := statusLineEntryTrust(bin); ok || !strings.Contains(reason, "could not be examined") {
 			t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal for the unread list", ok, reason)

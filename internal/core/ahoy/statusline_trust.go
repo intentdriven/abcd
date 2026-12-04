@@ -93,11 +93,11 @@ func statusLineEntryTrust(path string) (ok bool, reason string) {
 		}
 		return false, "it is not owned by you"
 	}
-	switch granted, err := aclWriteGrant(reach.target); {
+	switch entry, granted, err := aclWriteGrant(reach.target); {
 	case err != nil:
 		return false, "the binary's access-control list could not be read (" + errText(err) + ")"
 	case granted:
-		return false, "the binary itself lets another account write to it through its access-control list, so that account could replace it" + aclRemedy
+		return false, "the binary itself lets another account write to it through its access-control list, so that account could replace it" + aclRemedy(entry)
 	}
 	recordShown := abcdhome.Display("path-entry")
 	if userPathEntryPath() == "" {
@@ -283,18 +283,23 @@ const dirRemedy = "; install abcd to ~/.local/bin with `abcd ahoy install`, or, 
 // access-control list of a directory whose owner and mode bits passed: why it
 // fails, or "".
 func statusLineDirACLRefusal(dir, subject string) string {
-	switch granted, err := aclWriteGrant(dir); {
+	switch entry, granted, err := aclWriteGrant(dir); {
 	case err != nil:
 		return subject + " could not be examined (" + errText(err) + ")" + dirRemedy
 	case granted:
-		return subject + " lets another account write to it through its access-control list, so that account could replace the binary" + aclRemedy
+		return subject + " lets another account write to it through its access-control list, so that account could replace the binary" + aclRemedy(entry)
 	}
 	return ""
 }
 
-// aclRemedy ends a refusal for an access-control list: `chmod -N` clears the
-// list, the deny entries macOS puts on a home folder with it.
-const aclRemedy = "; install abcd to ~/.local/bin with `abcd ahoy install`, or, if it is yours, clear its list with `chmod -N`"
+// aclRemedy ends a refusal for an access-control list whose entry number
+// entry grants the write: `chmod -a#` removes that entry alone, and
+// `chmod -N` clears the whole list, the deny entries macOS puts on a home
+// folder with it.
+func aclRemedy(entry int) string {
+	n := strconv.Itoa(entry)
+	return "; install abcd to ~/.local/bin with `abcd ahoy install`, or, if it is yours, remove that entry with `chmod -a# " + n + "`, or clear its whole list with `chmod -N`"
+}
 
 // statusLineWalkCeilings are directories the trust check takes as judged,
 // each with every directory above it. There are none in production, so every
