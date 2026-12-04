@@ -144,9 +144,11 @@ func TestTheDeployJobRunsOnlyForAPublicRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gate := regexp.MustCompile(`(?m)^  deploy:\n    needs: render\n    if: needs\.render\.outputs\.publish == 'true' && toJSON\(github\.event\.repository\.private\) == 'false'\n`)
-	if !gate.Match(wf) {
-		t.Error("the deploy job is not gated on the switch and on a public repository")
+	for _, job := range []string{`stage:\n    needs: render`, `deploy:\n    needs: \[render, stage\]`} {
+		gate := regexp.MustCompile(`(?m)^  ` + job + `\n    if: needs\.render\.outputs\.publish == 'true' && toJSON\(github\.event\.repository\.private\) == 'false'\n`)
+		if !gate.Match(wf) {
+			t.Errorf("the job %s is not gated on the switch and on a public repository", job)
+		}
 	}
 	if !strings.Contains(string(wf), "          REPO_PRIVATE: ${{ github.event.repository.private }}\n") {
 		t.Error("the switch step is not handed the repository's visibility")

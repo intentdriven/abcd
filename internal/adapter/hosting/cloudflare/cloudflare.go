@@ -102,6 +102,9 @@ func (Adapter) Profile(hosting.Site) hosting.Profile {
 	return hosting.Profile{Environment: "site", Permissions: []string{"contents: read"}, BasePath: "/"}
 }
 
+// StageStep is empty: `wrangler deploy` reads ./site in the deploy job itself.
+func (Adapter) StageStep() string { return "" }
+
 // DeployStep runs `wrangler deploy` through the pinned action. `deploy` also
 // asserts the routes wrangler.jsonc declares, so a lost domain attachment is
 // re-claimed by the next release rather than staying lost.

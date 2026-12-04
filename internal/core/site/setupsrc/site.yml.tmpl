@@ -280,12 +280,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  deploy:
+<% if .StageStep %>  # The rendered site reaches the host in a job of its own, which holds no
+  # environment and reads the repository only, and the deploy job starts once
+  # it has finished. The deploy reads back the run's list of artifacts, and the
+  # forge's list can lag an upload made a moment earlier in the same job, which
+  # failed a deploy that found no artifact (iss-2612040724562686).
+  stage:
     needs: render
-<% if .Switched %>    if: needs.render.outputs.publish == 'true' && toJSON(github.event.repository.private) == 'false'
-    # The visibility is compared as JSON: a loose `== false` reads a missing
-    # field as false, which would read as public.
-<% end %>    runs-on: ubuntu-latest
+<% template "gate" . %>    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+<% template "unpack" . %>
+<% .StageStep %>
+  deploy:
+    needs: [render, stage]
+<% else %>  deploy:
+    needs: render
+<% end %><% template "gate" . %>    runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: <% .DeployEnv %>
     permissions:
@@ -300,7 +313,13 @@ jobs:
           ref: refs/heads/<% .DefaultBranch %>
           persist-credentials: false
 
-<% end %>      - name: Collect the rendered site
+<% end %><% if not .StageStep %><% template "unpack" . %>
+<% end %><% .DeployStep -%>
+<%- define "gate" %><% if .Switched %>    if: needs.render.outputs.publish == 'true' && toJSON(github.event.repository.private) == 'false'
+    # The visibility is compared as JSON: a loose `== false` reads a missing
+    # field as false, which would read as public.
+<% end %><% end -%>
+<%- define "unpack" %>      - name: Collect the rendered site
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site-${{ needs.render.outputs.tag }}
@@ -330,5 +349,4 @@ jobs:
           tar -xzf "$archive" -C "$staging"
           cp -R "$staging/." site/
           test -n "$(ls -A site)"
-
-<% .DeployStep -%>
+<% end -%>
