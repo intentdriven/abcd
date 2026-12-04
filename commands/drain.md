@@ -233,7 +233,7 @@ is handed back at its landing too, its preflight not run, since that process may
 running; one that closed its output first is not seen. As the drive
 begins, before any stage, it reads the programs its preflight's make target and scripts
 start by name (`make`, `go`, `git`, `sh`, `bash`, `locale`, the secret scanner and the tools
-they call), each by content, the names in every directory on the preflight's `PATH`, and,
+they call, and the C compiler the race stage's `go` starts, as `cc`, `clang` or `gcc`), each by content, the names in every directory on the preflight's `PATH`, and,
 where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
 under it by path, mode and content, its library source included, and every link there by
 its text), asked as the preflight's

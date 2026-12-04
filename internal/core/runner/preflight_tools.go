@@ -26,8 +26,11 @@ import (
 // programs they start: make, which the load gate starts; go, for the module
 // check and the build; git; sh and bash, for make's recipes and the scripts;
 // and what those scripts start by name, the secret scanner and the tools to
-// fetch and verify it among them. A program started by name beyond these, by a
-// repository's own Makefile or by the preflight's tests, is held only by the
+// fetch and verify it among them; the C compiler go starts by name to build
+// cgo for the race stage, under each name it may take (cc, clang, gcc), since
+// that stage's build cache is new each time; and sleep, which the preflight's
+// tests start by name throughout. A program started by name beyond these, by
+// a repository's own Makefile or by the preflight's tests, is held only by the
 // listing of the directories on PATH (snapshotTools).
 var PreflightPrograms = []string{
 	"make", "go", "git", "sh", "bash", "env",
@@ -35,7 +38,7 @@ var PreflightPrograms = []string{
 	"diff", "cmp", "comm", "paste", "cat", "cp", "mv", "rm", "ln", "mkdir",
 	"mktemp", "touch", "chmod", "ls", "date", "id", "uname", "basename",
 	"dirname", "readlink", "tar", "curl", "shasum", "sha256sum", "gitleaks",
-	"python3", "locale",
+	"python3", "locale", "cc", "clang", "gcc", "sleep",
 }
 
 // toolsShownNames bounds how many entries a ToolChangedError names.

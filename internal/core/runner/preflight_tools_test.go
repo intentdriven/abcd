@@ -366,6 +366,16 @@ func TestTheReadingHoldsLocale(t *testing.T) {
 	}
 }
 
+// TestTheReadingHoldsTheCCompilersAndSleep: the race stage's go starts the C
+// compiler by name to build cgo, and the preflight's tests start sleep.
+func TestTheReadingHoldsTheCCompilersAndSleep(t *testing.T) {
+	for _, name := range []string{"cc", "clang", "gcc", "sleep"} {
+		if !slices.Contains(PreflightPrograms, name) {
+			t.Errorf("%s is not among the programs read by content", name)
+		}
+	}
+}
+
 // TestAReadingCarriedAcrossAMoveIsComparedByItsDigest: a reading's digest
 // matches an unchanged reading taken again and not one taken after a change,
 // and a digest of another scheme is said to be not comparable.
