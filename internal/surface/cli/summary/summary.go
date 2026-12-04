@@ -35,9 +35,11 @@
 //     The title's grey mode ("dry run") is the one thing drawn beside text.
 //   - At most 52 columns (maxWidth) whatever the window, a narrower window
 //     narrowing it further, and no line wider than the table under it (the
-//     facts, the headlines and the tree with their sub-lines): the title, the warnings
-//     and the Run line are fitted within the table's width. A text too long is
-//     cut with an ellipsis, never wrapped, so callers write short text.
+//     facts, the headlines and the tree with their sub-lines): the title and the
+//     warnings are fitted within the table's width. The Run line is fitted
+//     within the frame, since a command cut short cannot be run; a record id in
+//     it is shortened first. A text too long is cut with an ellipsis, never
+//     wrapped, so callers write short text.
 //
 // It is pure: it takes a typed Model and a Frame (the window's width, the
 // colour rung, the locale) and returns lines, so every layout is a golden
@@ -293,9 +295,9 @@ func Render(m Model, f Frame) []string {
 	if f.Width > 0 {
 		d.width = min(f.Width, maxWidth)
 	}
-	// The table is laid out first, within the width; every other line is then
-	// fitted within the table's own width, so none is wider than the block
-	// under it.
+	// The table is laid out first, within the width; every other line but the
+	// Run line is then fitted within the table's own width, so none is wider
+	// than the block under it.
 	table := d.facts(m.Facts)
 	for _, block := range [][]string{d.headlines(m.Headlines), d.rows(m.Rows)} {
 		if len(block) == 0 {
@@ -330,9 +332,12 @@ func Render(m Model, f Frame) []string {
 		lines = append(lines, "")
 	}
 	lines = append(lines, table...)
-	if cmd := outer.text(m.Run.Command); cmd != "" {
+	// The Run line fits the frame, not the table: a command cut short is one
+	// nobody can run, so only a record id in it is shortened, and only when
+	// the frame is too narrow for it.
+	if cmd := d.text(m.Run.Command); cmd != "" {
 		lines = append(lines, "")
-		lines = append(lines, outer.run(cmd, m.Run.Sub)...)
+		lines = append(lines, d.run(cmd, m.Run.Sub)...)
 	}
 	return lines
 }
