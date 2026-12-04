@@ -500,14 +500,20 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	root.AddCommand(newGuardCommand(&asJSON))
 	root.AddCommand(newIdentityCommand(&asJSON))
 
-	var launchDryRun, launchDeepSmoke, launchFetchBaseline bool
-	var launchBaseline string
+	var launchDryRun, launchDeepSmoke, launchFetchBaseline, launchList bool
+	var launchBaseline, launchShow string
 	launchCmd := &cobra.Command{
-		Use: "launch",
+		Use: "launch [--dry-run [--list | --show <part>]]",
 		Long: "Preview the release bundle and run the release gates with --dry-run; nothing is\n" +
 			"published. The preview also renders the release cut the next `launch ship` would\n" +
 			"make: the derived version, the deciding impact, the records, and the guard verdict.\n" +
 			"A refused cut is reported, and changes nothing about the preview's exit.\n\n" +
+			"The text is a summary: a short warning for each gate not run or verdict not known,\n" +
+			"then the secret or PII hits and the other refusals a cut would meet, the checks\n" +
+			"that passed, the stale markers and the records in the next cut, each with the\n" +
+			"command that shows it, and the command to run next. --show <part> lists one part\n" +
+			"(" + strings.Join(launchShowParts, ", ") + "); --list prints the whole bundle\n" +
+			"report and the cut. --json carries everything whichever is asked.\n\n" +
 			"The dirty-tree gate compares the working tree with HEAD byte for byte. The repository's\n" +
 			"content filters (filter.<name>.clean, .smudge and .process) are switched off for that\n" +
 			"comparison, so no program a filter names runs. A filter the repository marks required\n" +
@@ -526,6 +532,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			}
 			if !launchDryRun {
 				return fmt.Errorf("abcd launch: pass --dry-run to preview the bundle (publishing is not wired at this stage)")
+			}
+			switch {
+			case launchList && cmd.Flags().Changed(launchShowFlag):
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --list shows the whole preview and --show one part of it; give one of them"}
+			case cmd.Flags().Changed(launchShowFlag) && !slices.Contains(launchShowParts, launchShow):
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --show takes " + strings.Join(launchShowParts, ", ") + " (the value given is not repeated here)"}
+			case cmd.Flags().Changed(launchShowFlag) && asJSON:
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --show narrows the text to one part, and --json already carries every part; leave one out"}
 			}
 			// The preview carries the release cut, which is a fact about the
 			// repository, so the whole preview reads the checkout root wherever
@@ -583,71 +597,20 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			preview := launchPreview{DryRunReport: rep}
 			preview.Cut, preview.CutError = previewCut(cwd)
 			return render(cmd.OutOrStdout(), asJSON, preview, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", rep.Version)
-				fmt.Fprintf(w, "  artefact kind:  %s\n", rep.Kind)
-				fmt.Fprintf(w, "  scanned tree:   %s\n", rep.ScannedTree)
-				fmt.Fprintf(w, "  files bundled:  %d\n", len(rep.Bundle.Included))
-				fmt.Fprintf(w, "  scan hardfails: %d\n", rep.Scan.HardFails)
-				for _, g := range rep.Gates {
-					if g.Name == "citation-baseline" && g.Status == "ran" {
-						fmt.Fprintf(w, "  citations:      %s\n", termsafe.Sanitize(g.Detail))
-					}
-					// A passing macOS suite names its run, commit and ages here;
-					// a failure or a doubt is among the refusals or warnings below.
-					if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
-						fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.Sanitize(g.Detail))
-					}
+				switch {
+				case launchList:
+					renderLaunchList(w, preview)
+				case cmd.Flags().Changed(launchShowFlag):
+					renderLaunchShow(w, preview, launchShow)
+				default:
+					writeSummary(w, launchSummary(preview), false)
 				}
-				// Every row that did not run — host-run, not_armed,
-				// not_implemented — is staged here with its status and why: a
-				// row only --json shows is invisible to everyone who does not
-				// know to ask (iss-2608231226342272, iss-2609251827290265). The
-				// semantic-receipt row is among them, and is the one a release
-				// fails on most expensively.
-				for _, g := range rep.Gates {
-					if g.Status != "ran" {
-						fmt.Fprintf(w, "  not run:        %s (%s) — %s\n",
-							termsafe.Sanitize(g.Name), termsafe.Sanitize(g.Status), termsafe.Sanitize(g.Detail))
-					}
-				}
-				renderDeepSmoke(w, rep.DeepSmoke)
-				renderParity(w, rep.Parity)
-				// The cut below lists the same targeted intents and says which
-				// it moves, so they are listed here only when it was not read.
-				if preview.Cut == nil {
-					for _, tg := range rep.Targets {
-						fmt.Fprintf(w, "  targeted:       %s\n", targetLine(tg))
-					}
-				}
-				fmt.Fprintf(w, "  would publish:  %v\n", rep.WouldPublish)
-				for _, reason := range rep.WouldRefuseOn {
-					// Each reason embeds a raw repo filename (a control-char-rejected
-					// path carries the offending bytes), so it is untrusted terminal
-					// output and passes through the canonical sanitiser, matching the
-					// citation line above.
-					fmt.Fprintf(w, "  would refuse on: %s\n", termsafe.Sanitize(reason))
-				}
-				// Warn-tier concerns refuse nothing, so they are printed apart
-				// from the refusals — but printed: a warning only --json shows is
-				// one nobody reads.
-				for _, warning := range rep.Warnings {
-					fmt.Fprintf(w, "  warning:        %s\n", termsafe.Sanitize(warning))
-				}
-				if rep.ReportPath != "" {
-					fmt.Fprintf(w, "  report:         %s\n", termsafe.Sanitize(rep.ReportPath))
-				} else {
-					fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.Sanitize(rep.ReportError))
-				}
-				if preview.Cut == nil {
-					fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.Sanitize(preview.CutError))
-					return
-				}
-				fmt.Fprintln(w)
-				renderCut(w, "abcd launch --dry-run", *preview.Cut)
 			})
 		},
 	}
 	launchCmd.Flags().BoolVar(&launchDryRun, "dry-run", false, "preview the launch bundle, its gates and the release cut without publishing")
+	launchCmd.Flags().BoolVar(&launchList, launchListFlag, false, "with --dry-run, print the whole bundle report and the release cut")
+	launchCmd.Flags().StringVar(&launchShow, launchShowFlag, "", "with --dry-run, list one part of the preview: "+strings.Join(launchShowParts, ", "))
 	launchCmd.Flags().BoolVar(&launchDeepSmoke, "deep-smoke", false,
 		"also run the installability smoke's deep tier: render every command, skill and agent page's help in an isolated subprocess (always on in the cut)")
 	launchCmd.Flags().StringVar(&launchBaseline, "baseline", "",
