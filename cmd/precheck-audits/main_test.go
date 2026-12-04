@@ -433,9 +433,18 @@ func gone(t *testing.T, pidFile string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
-		t.Fatalf("process %d is still running (%v)", pid, err)
+	// A killed process answers a signal 0 until it is reaped, and a child
+	// whose leader went first is reaped by the system in its own time: on a
+	// loaded machine that took longer than one look (a preflight at load 19).
+	// So ask until it is gone, for at most Patience; a process that is still
+	// running stays running past it and fails as before.
+	if testtiming.Await(t, 20*time.Millisecond, func() bool {
+		err = syscall.Kill(pid, 0)
+		return errors.Is(err, syscall.ESRCH)
+	}) {
+		return
 	}
+	t.Fatalf("process %d is still running (%v)", pid, err)
 }
 
 // waitForFile waits until path exists, so a stop is tested on a started process.
