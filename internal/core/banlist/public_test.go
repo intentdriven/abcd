@@ -785,6 +785,56 @@ func TestPublicRefusesAConfigDocsLintRefuses(t *testing.T) {
 	}
 }
 
+// TestPublicRefusalKeepsConfigTextOnOneLine: docs-lint's parse names a
+// config's own values in its error, an entry's id among them, so the refusal
+// that carries that error keeps it on one line: a line break or a control
+// character in a committed config never starts a line of its own in abcd's
+// output.
+func TestPublicRefusalKeepsConfigTextOnOneLine(t *testing.T) {
+	body := `{
+  "roots": ["docs"],
+  "banned_tokens": [
+    {"id":"names/x\nabcd: forged line\u001b[2J","pattern":"(?i)first","severity":"blocker","message":"m"}
+  ]
+}
+`
+	root := writeConfig(t, body)
+	_, lintErr := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath)))
+	if lintErr == nil || !strings.Contains(lintErr.Error(), "\n") {
+		t.Fatalf("precondition: docs-lint refuses the config naming the id with its line break; got %v", lintErr)
+	}
+	_, err := ListPublic(root)
+	if !errors.Is(err, ErrMalformedStore) {
+		t.Fatalf("ListPublic err = %v, want ErrMalformedStore", err)
+	}
+	for _, r := range err.Error() {
+		if r < 0x20 || r == 0x7f {
+			t.Fatalf("the refusal carries control character %U from the config: %q", r, err.Error())
+		}
+	}
+	if !strings.Contains(err.Error(), "names/x?abcd: forged line") {
+		t.Errorf("the refusal no longer names the entry: %q", err.Error())
+	}
+}
+
+// TestPublicWriteStaysInsideTheCheckout: the write is made inside the checkout
+// as the read is, so a .abcd that became a link to a directory outside it
+// between the read and the write takes the edit nowhere: the write is refused
+// and the directory outside is left as it was.
+func TestPublicWriteStaysInsideTheCheckout(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, ".abcd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePublic(root, []byte(oneEntryConfig+"\n")); err == nil {
+		t.Fatal("writePublic wrote through a .abcd that links outside the checkout")
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "docs-lint.json")); !os.IsNotExist(err) {
+		t.Fatalf("the write landed outside the checkout (lstat err %v)", err)
+	}
+}
+
 // TestPublicReadsTheConfigInsideTheCheckout: the config is read inside the
 // checkout, as ahoy reads it, so a .abcd that is a link
 // to a directory outside the checkout is not followed. The listing refuses the

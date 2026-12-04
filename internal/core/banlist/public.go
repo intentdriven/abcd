@@ -13,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // docsLintAllowEscape is the per-line escape every entry in the family declares —
@@ -93,11 +94,6 @@ func List(repoRoot string) (Report, error) {
 	return Report{Private: priv, Public: pub, Inherited: inherited}, nil
 }
 
-// publicPath resolves the docs-lint config's absolute path under repoRoot.
-func publicPath(repoRoot string) string {
-	return filepath.Join(repoRoot, filepath.FromSlash(PublicConfigRelPath))
-}
-
 // readPublic returns the config's bytes, or ErrNoStore when it does not exist. The
 // file is read inside the checkout, through an os.Root opened at repoRoot, as
 // ahoy reads it and as the writers make their lock, so a linked .abcd, or any
@@ -172,7 +168,10 @@ func readFamily(data []byte) (arraySpan, []lint.BannedToken, error) {
 		toks = append(toks, tok)
 	}
 	if _, err := lint.ParseConfig(data); err != nil {
-		return arraySpan{}, nil, fmt.Errorf("%w: %s does not load as a docs-lint config: %v", ErrMalformedStore, PublicConfigRelPath, err)
+		// docs-lint's words name the config's own values, so they are kept to
+		// one line: a line break in a committed value never starts a line of
+		// its own in the refusal.
+		return arraySpan{}, nil, fmt.Errorf("%w: %s does not load as a docs-lint config: %s", ErrMalformedStore, PublicConfigRelPath, termsafe.Sanitize(err.Error()))
 	}
 	return span, toks, nil
 }
@@ -387,12 +386,19 @@ func withPublicLock(repoRoot string, fn func() error) error {
 // before the write is the point: the config gates CI, so an edit that would leave
 // it unloadable must fail with the file untouched. It is judged by docs-lint's own
 // parse, the one readFamily judged the file by before the edit, so a refusal here
-// is the edit's fault alone.
+// is the edit's fault alone. The write is made inside the checkout, as the read
+// is, so a .abcd that became a link leading out between the two is refused
+// rather than followed.
 func writePublic(repoRoot string, data []byte) error {
 	if _, err := lint.ParseConfig(data); err != nil {
 		return fmt.Errorf("%w: the edit would leave %s unparseable", ErrMalformedStore, PublicConfigRelPath)
 	}
-	return fsutil.WriteFileAtomicPreserveMode(publicPath(repoRoot), data)
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return fsutil.WriteFileAtomicPreserveModeInRoot(root, PublicConfigRelPath, data)
 }
 
 // encodeEntry renders one banned-token entry as a single compact line, matching
