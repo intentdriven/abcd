@@ -815,12 +815,6 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 			return err
 		}
 	}
-	// The programs the preflight runs are read before anything else runs, the
-	// proof's agent among them.
-	if f.tools == nil {
-		f.tools = &driveTools{}
-	}
-	f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
 	// Only a yes writes anything: another drive on this login reads these files.
 	lines, err := driveWalls.static(sig.ctx, p)
 	for _, l := range lines {
@@ -835,6 +829,17 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 			return &exitError{Code: 2, wall: true, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
 		}
 		return driveRefusal("%s", err.Error())
+	}
+	// The programs the preflight runs are read once the walls have written the
+	// stage's files and named the person's Go caches, so no Go ask looks in the
+	// stage's own home, and before the proof's agent or anything else runs. A
+	// first reading that is not the one handed over ends the start here.
+	if f.tools == nil {
+		f.tools = &driveTools{}
+	}
+	f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
+	if stop := f.tools.stopped(); stop != nil {
+		return &exitError{Code: 2, wall: true, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome(stop.Error()))}
 	}
 	// A release moved onto passed the live proof moments ago, from the file now installed.
 	// A kept copy going on after a refused start did not, and proves itself: it is rare and

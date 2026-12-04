@@ -231,7 +231,8 @@ drive's last lines name each one. A lane whose
 stage left a process holding the stage's output open after its process group was killed
 is handed back at its landing too, its preflight not run, since that process may still be
 running; one that closed its output first is not seen. As the drive
-begins, before its proof and any stage, it reads the programs its preflight's make target and scripts
+begins, once its wall checks have named the person's Go caches and before its proof and
+any stage, it reads the programs its preflight's make target and scripts
 start by name (`make`, `go`, `git`, `sh`, `bash`, `locale`, the secret scanner and the tools
 they call, and the C compiler the race stage's `go` starts, as `cc`, `clang` or `gcc`), each by content, the names in every directory on the preflight's `PATH`, and,
 where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
@@ -239,7 +240,10 @@ under it by path, mode and content, its library source included, and every link 
 its text), asked as the preflight's
 `go` would select it, with nothing forced, and the Go root of the toolchain that `go.mod`
 declares (its `toolchain` line, or a `go` line naming a full release) where that is
-another, as a Makefile may pin it; its own binary and the names a move writes
+another, as a Makefile may pin it. Each is asked for with the person's module cache
+only: where none is named, or the one named lies under the stage's own files, no Go root
+is asked for or read, and that is said, and a root named under those files is not read.
+The drive's own binary and the names a move writes
 beside it are left out. A Go root it cannot resolve is said on the drive's output and the
 drive goes on without it, and so is a directory on `PATH` it cannot list, a name added to
 which it does not see. It

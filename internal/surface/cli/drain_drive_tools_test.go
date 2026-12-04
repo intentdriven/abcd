@@ -372,35 +372,57 @@ func TestAGoBackChecksTheKeptCopyDirectlyBeforeItStartsIt(t *testing.T) {
 	}
 }
 
-// TestADriveReadsWhatItsPreflightRunsBeforeItsProof: a start the person typed
-// reads the programs its preflight runs before the proof's launch, so nothing
-// the proof's agent does, or leaves, is taken into the reading.
-func TestADriveReadsWhatItsPreflightRunsBeforeItsProof(t *testing.T) {
+// TestADriveReadsWhatItsPreflightRunsAfterItsWallChecksAndBeforeItsProof: a
+// start the person typed reads the programs its preflight runs once its wall
+// checks have written the stage's files and named the person's Go caches, and
+// before the proof's launch, so nothing the proof's agent does, or leaves, is
+// taken into the reading, and no Go ask looks in the stage's own home.
+func TestADriveReadsWhatItsPreflightRunsAfterItsWallChecksAndBeforeItsProof(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
-	order := filepath.Join(t.TempDir(), "order")
-	ahead := goOnPathThatRuns(t, w.repo, "#!/bin/sh\necho reading >> '"+order+"'\nexit 1\n")
-	if err := os.WriteFile(filepath.Join(ahead, "claude"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
+	var order []string
+	read := driveReadTools
+	t.Cleanup(func() { driveReadTools = read })
+	driveReadTools = func(ctx context.Context, p runner.Profile, dir string, own []string) (runner.ToolSnapshot, string) {
+		order = append(order, "reading")
+		return read(ctx, p, dir, own)
+	}
+	driveWalls.static = func(context.Context, runner.Profile) ([]string, error) {
+		order = append(order, "walls")
+		return nil, nil
 	}
 	driveWalls.live = func(context.Context, runner.Profile) error {
-		f, err := os.OpenFile(order, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		_, err = f.WriteString("proof\n")
-		return err
+		order = append(order, "proof")
+		return nil
 	}
 	var out, errb strings.Builder
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
 	}
-	raw, err := os.ReadFile(order)
-	if err != nil {
-		t.Fatal(err)
+	if want := []string{"walls", "reading", "proof"}; !slices.Equal(order, want) {
+		t.Fatalf("the start ran %q, want %q", order, want)
 	}
-	if got := strings.Fields(string(raw)); len(got) < 2 || got[0] != "reading" || !slices.Contains(got, "proof") {
-		t.Fatalf("the reading and the proof ran in the order %q, want the reading first", got)
+}
+
+// TestAStartWhoseReadingDiffersFromTheHandedOneEndsBeforeItsProof: a start
+// whose first reading is not the one it was handed ends before its proof's
+// launch, naming the way on, rather than at its first check before a stage.
+func TestAStartWhoseReadingDiffersFromTheHandedOneEndsBeforeItsProof(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	ahead := aheadOnPath(t)
+	t.Setenv(driveToolsEnv, takenDriveTools(runner.Profile{Dir: w.profile}).began.Digest())
+	placeMake(t, ahead)
+	proved := false
+	driveWalls.live = func(context.Context, runner.Profile) error {
+		proved = true
+		return nil
+	}
+	text := refusedDrive(t, "drain", "--drive", "--yes")
+	if proved {
+		t.Fatal("the proof's launch ran after the start found its reading differed from the one handed to it")
+	}
+	if !strings.Contains(text, "start the drive again") {
+		t.Fatalf("the exit does not say how to go on: %s", text)
 	}
 }

@@ -18,6 +18,10 @@ import (
 // process takes it out as it reads it, so nothing it starts is handed it.
 const driveToolsEnv = "ABCD_DRIVE_TOOLS_READING"
 
+// driveReadTools takes the reading (runner.PreflightTools); a variable so a
+// test can see when a drive takes it.
+var driveReadTools = runner.PreflightTools
+
 // driveTools is the reading of what a drive's preflight runs: the programs it
 // starts by name, every directory on its PATH and the whole Go root its go
 // selects in the drive's checkout (runner.PreflightTools), taken once, as the drive begins in this process and
@@ -25,8 +29,9 @@ const driveToolsEnv = "ABCD_DRIVE_TOOLS_READING"
 // so is each re-execution, which would otherwise begin a process that takes
 // its reading afresh, after stages have run: a difference found there keeps
 // the drive where it is and ends it at its next check before a stage. It is
-// taken before the start's wall checks and its proof, so nothing the proof's
-// agent does is taken into it. The new
+// taken once the start's wall checks have written the stage's files and named
+// the person's Go caches, and before its proof, so nothing the proof's agent
+// does is taken into it and no Go ask searches the stage's own home. The new
 // process is handed the reading's digest and holds its own first reading to
 // it; a move back to the kept copy hands on the reading the drive began with
 // (backEnv). Nothing is written to keep it.
@@ -90,7 +95,7 @@ func (d *driveTools) take(ctx context.Context, p runner.Profile, repoRoot string
 	}
 	var note string
 	d.taken, d.p = true, p
-	d.began, note = runner.PreflightTools(ctx, p, repoRoot, own)
+	d.began, note = driveReadTools(ctx, p, repoRoot, own)
 	handed, ok := os.LookupEnv(driveToolsEnv)
 	_ = os.Unsetenv(driveToolsEnv)
 	if !ok {
@@ -120,6 +125,17 @@ func (d *driveTools) noteOnce() string {
 	note := d.note
 	d.note = ""
 	return note
+}
+
+// stopped is a difference found before or across a re-execution, nil when
+// none was.
+func (d *driveTools) stopped() error {
+	if d == nil {
+		return nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.stop
 }
 
 // check holds the PATH env carries to the reading; nothing is held before one

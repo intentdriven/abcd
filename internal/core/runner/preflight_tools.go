@@ -618,29 +618,101 @@ func toolchainName(name string) bool {
 // PreflightPrograms and the directories on the PATH PreflightEnv gives it,
 // which the preflight's Go folder does not change, and, where dir holds a
 // go.mod, the whole of the Go root its go selects there (goRootDirs), under
-// ctx. own are the drive's own binary and the names its moves write beside it,
-// left out. note says why no Go root was read, and names each directory on
-// PATH that could not be listed (Unlisted).
+// ctx. The Go root is asked for only with the module cache the preflight's go
+// is given, the person's, once the drive's walls have named it: before that,
+// or where it lies under p's stage files, the cache a Go ask would search and
+// fill is the stage's own home, so nothing is asked and that is said; and a
+// root named under those files is not read. own are the drive's own binary
+// and the names its moves write beside it, left out. note says why a Go root
+// was not read, and names each directory on PATH that could not be listed
+// (Unlisted).
 func PreflightTools(ctx context.Context, p Profile, dir string, own []string) (ToolSnapshot, string) {
 	env := PreflightEnv(p, "")
 	var roots []string
 	note := ""
-	if dir != "" {
-		roots, note = goRootDirs(ctx, env, dir)
+	if dir != "" && hasGoMod(dir) {
+		if why := stageModuleCache(env, p.StageRoot); why != "" {
+			note = why
+		} else {
+			roots, note = goRootDirs(ctx, env, dir)
+			roots, note = outsideStage(roots, note, p.StageRoot)
+		}
 	}
 	s := snapshotTools(env, PreflightPrograms, own, roots)
 	if unlisted := s.Unlisted(); len(unlisted) > 0 {
-		shown := make([]string, 0, len(unlisted))
-		for _, dir := range unlisted[:min(len(unlisted), toolsShownNames)] {
-			shown = append(shown, shownPath(dir))
-		}
-		list := strings.Join(shown, ", ")
-		if more := len(unlisted) - len(shown); more > 0 {
-			list += " and " + strconv.Itoa(more) + " more"
-		}
-		note = strings.TrimPrefix(note+"; ", "; ") + "a directory on the preflight's PATH could not be listed, so a name added to it is not seen, though a program the preflight runs found there is still read: " + list
+		note = joinNote(note, "a directory on the preflight's PATH could not be listed, so a name added to it is not seen, though a program the preflight runs found there is still read: "+shownList(unlisted, shownPath))
 	}
 	return s, note
+}
+
+// joinNote is note with more after it, joined by "; ".
+func joinNote(note, more string) string {
+	return strings.TrimPrefix(note+"; ", "; ") + more
+}
+
+// shownList is items as a note shows them, each by show: the first
+// toolsShownNames, and how many more.
+func shownList(items []string, show func(string) string) string {
+	shown := make([]string, 0, min(len(items), toolsShownNames))
+	for _, item := range items[:min(len(items), toolsShownNames)] {
+		shown = append(shown, show(item))
+	}
+	list := strings.Join(shown, ", ")
+	if more := len(items) - len(shown); more > 0 {
+		list += " and " + strconv.Itoa(more) + " more"
+	}
+	return list
+}
+
+// hasGoMod says whether dir holds a go.mod as a regular file.
+func hasGoMod(dir string) bool {
+	fi, err := os.Stat(filepath.Join(dir, "go.mod"))
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// stageModuleCache is why no Go root is asked for under env, "" when it may
+// be: the module cache env names (GOMODCACHE, else the first GOPATH entry's
+// pkg/mod) must be an absolute path outside stage, p's stage files, since with
+// none named a Go ask searches and fills its home's, which is the stage's. With
+// no stage given nothing is refused.
+func stageModuleCache(env []string, stage string) string {
+	if stage == "" {
+		return ""
+	}
+	mod := lastEnvValue(env, "GOMODCACHE")
+	if mod == "" {
+		if first, _, _ := strings.Cut(lastEnvValue(env, "GOPATH"), string(os.PathListSeparator)); filepath.IsAbs(first) {
+			mod = filepath.Join(first, "pkg", "mod")
+		}
+	}
+	if mod == "" || !filepath.IsAbs(mod) {
+		return "the module cache the preflight's go is given was not named yet, so the Go toolchain the preflight selects was not asked for or read, since that ask would search the stage's own home; the drive goes on without it"
+	}
+	if withinRoot(filepath.Clean(stage), filepath.Clean(mod)) {
+		return "the module cache the preflight's go is given lies under the stage's own files, so the Go toolchain the preflight selects was not asked for or read; the drive goes on without it"
+	}
+	return ""
+}
+
+// outsideStage is roots with any under stage, p's stage files, left out, and
+// note saying so where one was.
+func outsideStage(roots []string, note, stage string) ([]string, string) {
+	if stage == "" {
+		return roots, note
+	}
+	stage = filepath.Clean(stage)
+	var kept, left []string
+	for _, r := range roots {
+		if withinRoot(stage, r) {
+			left = append(left, r)
+		} else {
+			kept = append(kept, r)
+		}
+	}
+	if len(left) > 0 {
+		note = joinNote(note, "the Go toolchain the preflight selects was named under the stage's own files, so it was not read: "+shownList(left, shownPath))
+	}
+	return kept, note
 }
 
 // Unlisted are the directories on the reading's PATH that are there but could

@@ -369,6 +369,95 @@ func TestADeclaredToolchainLineIsTheOneRead(t *testing.T) {
 	}
 }
 
+// goCacheAndRootAnswers is the body of a go that names the Go caches a
+// drive's walls ask for, and answers a GOROOT ask with root, recording in rec
+// the module cache each such ask was given.
+func goCacheAndRootAnswers(rec, root string) string {
+	return "case \"$2\" in\nGOCACHE) printf '%s\\n' /caches/build /caches/mod /caches/path;;\n" +
+		"GOROOT) printf 'mod=%s\\n' \"$GOMODCACHE\" >> '" + rec + "'; printf '%s\\n%s\\n' '" + root + "' '" + root + "/pkg/tool/os_arch';;\n*) exit 1;;\nesac"
+}
+
+// goModDir is a new directory holding a go.mod declaring a full release.
+func goModDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.invalid/m\n\ngo 1.31.4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// recordedModuleCaches are the module caches rec says each GOROOT ask was given.
+func recordedModuleCaches(t *testing.T, rec string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(rec)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		out = append(out, strings.TrimPrefix(line, "mod="))
+	}
+	return out
+}
+
+// TestNoGoToolchainIsAskedForWithTheStagesHomeAsItsModuleCache: before a
+// drive's walls have named the person's Go caches, the module cache a Go ask
+// would use is the stage's own home, so no Go root is asked for, and that is
+// said; no ask is ever given a module cache under the stage's files.
+func TestNoGoToolchainIsAskedForWithTheStagesHomeAsItsModuleCache(t *testing.T) {
+	p := wallProfile(t)
+	rec := filepath.Join(t.TempDir(), "rec")
+	stubGo(t, 0o755, goCacheAndRootAnswers(rec, "/local/root"))
+	_, note := PreflightTools(context.Background(), p, goModDir(t), nil)
+	for _, mod := range recordedModuleCaches(t, rec) {
+		if mod == "" || withinRoot(p.StageRoot, filepath.Clean(mod)) {
+			t.Fatalf("go was asked for its root with the module cache %q, which leaves it the stage's files at %s", mod, p.StageRoot)
+		}
+	}
+	if !strings.Contains(note, "module cache") {
+		t.Fatalf("a reading taken before the module cache is named does not say so: %q", note)
+	}
+}
+
+// TestTheGoToolchainIsAskedForWithThePersonsModuleCache: once the walls have
+// named the person's Go caches, the Go root is asked for with that module
+// cache and read.
+func TestTheGoToolchainIsAskedForWithThePersonsModuleCache(t *testing.T) {
+	p := wallProfile(t)
+	rec := filepath.Join(t.TempDir(), "rec")
+	stubGo(t, 0o755, goCacheAndRootAnswers(rec, "/local/root"))
+	if _, err := WriteWallSettings(p, wallBin); err != nil {
+		t.Fatal(err)
+	}
+	s, note := PreflightTools(context.Background(), p, goModDir(t), nil)
+	if mods := recordedModuleCaches(t, rec); len(mods) == 0 || mods[0] != "/caches/mod" {
+		t.Fatalf("the Go root was asked for with the module caches %q, want /caches/mod (%s)", mods, note)
+	}
+	if !slices.Equal(s.goRoots, []string{"/local/root"}) {
+		t.Fatalf("the Go roots read are %q (%s), want /local/root", s.goRoots, note)
+	}
+}
+
+// TestAGoRootUnderTheStagesFilesIsNotRead: a Go root a go names under the
+// stage's own files is neither read nor held, and that is said.
+func TestAGoRootUnderTheStagesFilesIsNotRead(t *testing.T) {
+	p := wallProfile(t)
+	rec := filepath.Join(t.TempDir(), "rec")
+	root := filepath.Join(p.ShellHome, "go", "pkg", "mod", "golang.org", "toolchain@v0.0.1-go1.31.4.os-arch")
+	stubGo(t, 0o755, goCacheAndRootAnswers(rec, root))
+	if _, err := WriteWallSettings(p, wallBin); err != nil {
+		t.Fatal(err)
+	}
+	s, note := PreflightTools(context.Background(), p, goModDir(t), nil)
+	if len(s.goRoots) != 0 || !strings.Contains(note, "stage") {
+		t.Fatalf("a Go root under the stage's files reads %q and says %q", s.goRoots, note)
+	}
+}
+
 // TestAGoRootThatCannotBeResolvedIsSaidAndRefusesNothing: a go that cannot
 // name its root leaves the Go root unread, says why, and the reading still
 // passes an unchanged PATH.
