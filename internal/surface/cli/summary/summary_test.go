@@ -412,3 +412,87 @@ func TestNestedGroupsContinueTheTree(t *testing.T) {
 		"     └─ Not ready yet    2",
 	})
 }
+
+// marked is the disembark probe's fact block (Design labs, CLI output,
+// disembark-probe): one fact marked, so every fact is drawn with a mark column
+// and the counts right-aligned.
+func marked() Model {
+	return Model{
+		Title: Title{Name: "abcd disembark", Mode: "probe"},
+		Facts: []Fact{
+			{Mark: MarkPositive, Count: 24, Noun: "sections grounded (100%)"},
+			{Count: 0, Noun: "partial"},
+			{Count: 0, Noun: "blank"},
+			{Count: 16378, Noun: "commits", Sub: "From git, conventions and abcd's record"},
+		},
+		Run: Run{Command: "abcd disembark plan ."},
+	}
+}
+
+// TestMarkedFacts: a fact block where one fact carries a mark draws a mark
+// column, the counts right-aligned in one column, each noun two spaces after
+// it and each sub-line under its noun; the mark alone is painted, and a
+// danger or warning mark takes its own role. At 40 columns a noun is cut,
+// never wrapped.
+func TestMarkedFacts(t *testing.T) {
+	same(t, "the marked facts", Render(marked(), Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd disembark probe", "",
+		"  ✓     24  sections grounded (100%)",
+		"         0  partial",
+		"         0  blank",
+		"    16,378  commits",
+		"            From git, conventions and abcd's record",
+		"",
+		"  Run abcd disembark plan .",
+	})
+	narrow := Render(marked(), Frame{Width: 40, Mode: term.Mono})
+	same(t, "the marked facts at 40", narrow, []string{
+		"", "  abcd disembark probe", "",
+		"  ✓     24  sections grounded (100%)",
+		"         0  partial",
+		"         0  blank",
+		"    16,378  commits",
+		"            From git, conventions and a…",
+		"",
+		"  Run abcd disembark plan .",
+	})
+	colour := Render(marked(), Frame{Width: 52, Mode: term.Ansi16})
+	if colour[3] != "  \x1b[32m✓\x1b[0m     \x1b[1m24\x1b[0m  sections grounded (100%)" || colour[6] != "    \x1b[1m16,378\x1b[0m  commits" {
+		t.Errorf("the marked facts are not painted mark and count only:\n%q\n%q", colour[3], colour[6])
+	}
+	m := marked()
+	m.Facts[0].Mark, m.Facts[1].Mark = MarkDanger, MarkWarning
+	colour = Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	if !strings.HasPrefix(colour[3], "  \x1b[31m✗\x1b[0m ") || !strings.HasPrefix(colour[4], "  \x1b[33m!\x1b[0m ") {
+		t.Errorf("a danger mark is not red or a warning mark not yellow:\n%q\n%q", colour[3], colour[4])
+	}
+	ascii := Render(m, Frame{Width: 52, Mode: term.Mono, ASCII: true})
+	if ascii[3] != "  x     24  sections grounded (100%)" || ascii[4] != "  !      0  partial" {
+		t.Errorf("the ASCII marks:\n%s", strings.Join(ascii, "\n"))
+	}
+	// A block with no mark keeps the plain count-first lines.
+	if got := Render(Model{Facts: []Fact{{Count: 412, Noun: "pull requests"}}}, Frame{Width: 52, Mode: term.Mono}); got[1] != "  412 pull requests" {
+		t.Errorf("an unmarked fact: %q", got[1])
+	}
+}
+
+// TestDangerAndWarningHeadlines: a headline marked danger draws ✗ in red, one
+// marked warning draws ! in yellow, each label painted with its mark; the
+// trees under two headlines share one count column.
+func TestDangerAndWarningHeadlines(t *testing.T) {
+	m := Model{Headlines: []Headline{
+		{Mark: MarkDanger, Label: "Errors", Count: 150, Groups: []Group{{Label: "Network addresses", Count: 150, Sub: "abcd lint --show addresses"}}},
+		{Mark: MarkWarning, Label: "Warnings", Count: 42, Groups: []Group{{Label: "Host names", Count: 42}}},
+	}}
+	same(t, "the danger and warning headlines", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{"",
+		"  ✗ Errors    150",
+		"     └─ Network addresses    150",
+		"        abcd lint --show addresses",
+		"  ! Warnings   42",
+		"     └─ Host names            42",
+	})
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	if colour[1] != "  \x1b[31m✗ Errors\x1b[0m    \x1b[1m150\x1b[0m" || colour[4] != "  \x1b[33m! Warnings\x1b[0m   \x1b[1m42\x1b[0m" {
+		t.Errorf("the headlines' paint:\n%q\n%q", colour[1], colour[4])
+	}
+}
