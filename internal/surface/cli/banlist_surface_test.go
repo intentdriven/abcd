@@ -432,13 +432,6 @@ func TestBanlistExitCodesAgreeOnTheSameError(t *testing.T) {
 	}
 }
 
-// TestBanlistRendersControlCharactersSafely pins that no escape sequence in the
-// public config reaches the terminal: it is committed config a contributor could
-// add, and rendering it raw hands the terminal control of the screen. A severity
-// carrying one is a config docs-lint's own parse refuses, so the listing refuses
-// it, and the refusal, which carries docs-lint's words, reaches the terminal
-// without the raw escape. An id carrying one is a config docs-lint loads, so the
-// listing renders it, sanitised.
 // TestConfigRefusalKeepsConfigTextOnOneLine: a verb that refuses a docs-lint
 // config carries docs-lint's words, which name the config's own values, so a
 // line break in a committed value never starts a line of its own in abcd's
@@ -535,6 +528,13 @@ func TestLaunchPreflightKeepsConfigTextOnOneLine(t *testing.T) {
 	}
 }
 
+// TestBanlistRendersControlCharactersSafely pins that no escape sequence in the
+// public config reaches the terminal: it is committed config a contributor could
+// add, and rendering it raw hands the terminal control of the screen. A severity
+// carrying one is a config docs-lint's own parse refuses, so the listing refuses
+// it, and the refusal, which carries docs-lint's words, reaches the terminal
+// without the raw escape. An id carrying one is a config docs-lint loads, so the
+// listing renders it, sanitised.
 func TestBanlistRendersControlCharactersSafely(t *testing.T) {
 	const allow = `"successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"`
 	for _, tc := range []struct {
