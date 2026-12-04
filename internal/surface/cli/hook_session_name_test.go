@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"os"
 	"path/filepath"
 	"slices"
@@ -634,5 +635,22 @@ func TestARenamedSessionsTitleCarriesTheVersionToo(t *testing.T) {
 	}
 	if n := sessionname.NameOf(f.machine(), "s2"); n != "Bob" {
 		t.Fatalf("the register holds %q for s2, want Bob", n)
+	}
+}
+
+// TestTheTitleReadsTheCopiesUnderADeadline: the prompt hook carries no
+// deadline, so the title's read of the copies takes its own; a git that
+// hangs there never holds the host.
+func TestTheTitleReadsTheCopiesUnderADeadline(t *testing.T) {
+	var bounded bool
+	prev := titleCopies
+	titleCopies = func(ctx context.Context, _ string) copies.Inventory {
+		_, bounded = ctx.Deadline()
+		return copies.Inventory{}
+	}
+	t.Cleanup(func() { titleCopies = prev })
+	sessionTitleSuffix(context.Background(), t.TempDir())
+	if !bounded {
+		t.Fatal("the title read the copies with no deadline")
 	}
 }

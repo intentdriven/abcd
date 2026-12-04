@@ -21,8 +21,13 @@ import (
 // nothing and writes nothing.
 func Copies(cwd string) copies.Inventory { return CopiesContext(context.Background(), cwd) }
 
-// CopiesContext is Copies with every git question it asks bound to ctx: a
-// hook passes its own deadline, so a git that hangs never holds the host.
+// CopiesContext is Copies with its own git questions bound to ctx (the
+// checkout's top, its common folder and its HEAD): a hook passes its own
+// deadline, so a git that hangs there never holds the host. The dogfood
+// plan it reads (dogfood.Resolve) asks git with no deadline of its own, as
+// every hook already does through the dogfood hook (the hook git baseline
+// lists it), and only where the person keeps a dogfood list; binding it is
+// that package's change.
 func CopiesContext(ctx context.Context, cwd string) copies.Inventory {
 	return copies.Read(copySources(ctx, cwd))
 }

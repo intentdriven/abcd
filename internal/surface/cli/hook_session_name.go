@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -103,8 +104,20 @@ var sessionTitleSuffix = func(ctx context.Context, cwd string) string {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return copies.TitleSuffix(ahoy.CopiesContext(ctx, cwd))
+	// The prompt hook carries no deadline of its own, so the read takes one,
+	// as the session-start hook's does.
+	ctx, cancel := context.WithTimeout(ctx, sessionTitleBudget)
+	defer cancel()
+	return copies.TitleSuffix(titleCopies(ctx, cwd))
 }
+
+// sessionTitleBudget bounds the title's read of the copies on the prompt
+// that sets a title.
+const sessionTitleBudget = 5 * time.Second
+
+// titleCopies is the read sessionTitleSuffix makes; a variable so a test
+// sees the context it is handed.
+var titleCopies = ahoy.CopiesContext
 
 // withNotice carries naming's notice on the prompt that sets a new name: in
 // the context, so the agent knows the name it now answers to, and in the
