@@ -88,9 +88,10 @@ func TestOneFetchReadsEveryNamespaceAndStampsEach(t *testing.T) {
 			fetches = append(fetches, c)
 		}
 	}
-	// The reservations carry their release tags in the same command
-	// (release.go): the one fetch still reads everything.
-	want := []string{"fetch", "--prune", "--no-tags", "origin", reservations.refspec(), releaseTagsRefspec, testNamespace.refspec(),
+	// The reservations carry their old names (folder.go) and their release
+	// tags (release.go) in the same command: the one fetch still reads
+	// everything.
+	want := []string{"fetch", "--prune", "--no-tags", "origin", reservations.refspec(), legacyReservationsRefspec, releaseTagsRefspec, testNamespace.refspec(),
 		"+refs/heads/main:refs/remotes/origin/main"}
 	if len(fetches) != 1 || !slices.Equal(fetches[0], want) {
 		t.Fatalf("fetches = %q; want the one command %q", fetches, want)

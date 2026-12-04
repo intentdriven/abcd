@@ -182,13 +182,12 @@ func (g viewGit) ancestor(root, a, b string) bool {
 		return false
 	}
 	trace("merge-base", "--is-ancestor", a, b)
-	var no bool
-	var err error
-	if g.bound() {
-		_, no, err = gitutil.RunCappedExitOneAsStoredContext(g.ctx, root, 4096, "merge-base", "--is-ancestor", a, b)
-	} else {
-		_, no, err = gitutil.RunCappedExitOneAsStored(root, 4096, "merge-base", "--is-ancestor", a, b)
-	}
+	// An unbound reader still bounds this one walk, which a hook can reach,
+	// as it bounds the kept file's check (keptCtx): a hung git must not hold
+	// the hook, and a walk it ends reads as not an ancestor.
+	ctx, cancel := keptCtx(g)
+	defer cancel()
+	_, no, err := gitutil.RunCappedExitOneAsStoredContext(ctx, root, 4096, "merge-base", "--is-ancestor", a, b)
 	return err == nil && !no
 }
 
