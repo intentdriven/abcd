@@ -343,7 +343,7 @@ func TestBareAhoyListsEachGapsTitle(t *testing.T) {
 	if err := json.Unmarshal(runCLI(t, "ahoy", "--json"), &det); err != nil || len(det.Gaps) == 0 {
 		t.Fatalf("no gaps to list: %v", err)
 	}
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	for _, g := range det.Gaps {
 		if !strings.Contains(out, "\n               "+g.Title+"\n") {
 			t.Errorf("the board does not list the gap %q:\n%s", g.Title, out)
