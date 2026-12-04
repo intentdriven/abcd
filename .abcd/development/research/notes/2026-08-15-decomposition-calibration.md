@@ -3128,7 +3128,7 @@ The proposal: itd-2611141610192096 and itd-2611150636498012 are amended, and the
 | control strings carry only what the drive composed or made safe | trust rule | itd-2611150636498012 decision 11 and its spec's trust-boundary section; no new ADR, since it applies the existing rule on untrusted text |
 | the key mode read by the display, the width rule, the id rule | plumbing | the specs, with dcn-2612021739058762 and dcn-2612021739040334 |
 
-Verdict: SPLIT, one part out to a draft. Typed links: itd-2611150636498012 reverses its own decisions 3, 5 and 6 in part, each flagged in the record for the product thinker and none classified; it refines itd-2610222215485265 decision 13. No principle and no brief invariant changes.
+Verdict: SPLIT, one part out to a draft. Typed links: itd-2611150636498012 reverses its own decisions 3, 5 and 6 in part, each flagged in the record for the product thinker and none classified; it refines itd-2610222215485265 decision 13. No principle and no brief invariant changes; two ADRs do, for the first interrupt: adr-2610222222326104 takes an amendment of 2026-12-04 and adr-2611050740453233 a matching sentence.
 
 Grade: the reversal row was confirmed by the product thinker's ruling of 2026-12-02 (dcn-2612022147121907): the mock holds on all three. The other rows are not confirmed by a person. The hand-run missed two consequences that the review of the records found: the plain look that keeps its keys left the two specs disagreeing on when keys are read, and the interrupt criterion of itd-2610222215485265 still stated the earlier outcome.
 
