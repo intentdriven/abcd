@@ -5,8 +5,8 @@ unattended: the issues that need no decision are fixed, and the rest are handed
 back to the place a person decides them (itd-82, spc-2609212015054359). This
 chapter describes what ships: the rule that decides which issues a machine may
 take alone, the order it takes them in, a dry run that counts what a drain can
-fix and what it cannot by the command that clears each kind, with `--list`
-showing every open issue's disposition, both writing nothing, and the run, which asks the host to judge each
+fix and what it cannot by the command that clears each kind, with a full
+listing showing every open issue's disposition, both writing nothing, and the run, which asks the host to judge each
 eligible issue's remedy before its lane opens, hands each issue the judgement
 does not hand back to the implement loop keyed by the issue, alone or, under a
 bundle cap above 1, as the lead of a lane that carries issues of its kind in
@@ -167,7 +167,7 @@ from move to move, and two of them start a group at different issues as often as
 on several accounts spread across it with no coordinator. The copy's key is
 minted at its first move, before that move plans, so the order the first move
 asks a judgement in is the one the next keeps. The record's lists are sets: the
-order is abcd's. The dry run's `--list` states the order and lists the eligible issues
+order is abcd's. The dry run's full listing states the order and lists the eligible issues
 first in it, then every other open issue by id; it mints no key, so on a copy
 that has none yet it takes each group oldest first and says, in `order` and in
 `order_drawn_at_first_move`, that the copy's own order is drawn at its first
@@ -261,7 +261,7 @@ area (the amendment of 20 Nov 2026 to adr-2609291342092738). The lead must
 pass the same tests of area and category to take members at all; otherwise
 its lane opens alone.
 
-The dry run's `--list` shows, under each eligible issue that would lead, the members its
+The dry run's full listing shows, under each eligible issue that would lead, the members its
 next lane would take, and says that the judgements, the reservations and
 `reservation.max_live` may make the bundle smaller; its payload carries
 `bundle_max` and `bundles`.
@@ -322,7 +322,7 @@ abcd's.
 
 ## The dry run's summary
 
-`abcd drain --dry-run` draws its text through the CLI's one summary renderer
+The dry run draws its text through the CLI's one summary renderer
 (`internal/surface/cli/summary`, the layout chosen on 4 Dec 2026): a title
 block, a short warning for each thing that makes the count doubtful (a release
 tag the copy lacks or holds none of, a loosened rule, an origin it could not
@@ -330,22 +330,22 @@ read or a copy behind it, a bundle cap ignored), the open issues a drain can
 fix and those it cannot with each one's share, the second broken into one row
 per command that clears a kind, largest first, and the one command to run
 next. Each kind is read from the rule that decided the disposition: `category`
-is notes and ideas (`abcd capture promote`), `promoted` planned (`abcd build`),
-`severity` and `security` serious, `waits-on-ruling` waiting on a ruling
-(`abcd decide`), `decision-needed` needing a decision (`abcd decide --adr`),
-`blocked` and `remedy` not ready yet (`abcd capture remedy`), `deferred`
-deferred, and the rest unreadable. Kinds a command shares are one row: under
+is notes and ideas (cleared by promoting the record), `promoted` planned
+(cleared by a build), `severity` and `security` serious, `waits-on-ruling`
+waiting on a ruling (cleared by a decision), `decision-needed` needing a
+decision (cleared by an ADR), `blocked` and `remedy` not ready yet (cleared by
+giving the record its remedy), `deferred` deferred, and the rest unreadable. Kinds a command shares are one row: under
 `facilitator.mode` auto, read as the status board reads it, a serious issue is
 built as a planned one is, and under a person's mode it is fixed by hand and
-resolved (`abcd capture resolve`). The detail stays in `--list` and in `--show
-<kind>`, which lists the open issues of one kind; the payload is the same
-under every one of them.
+resolved. The detail stays in the full listing and in a narrowed one, which
+lists the open issues of one kind; the payload is the same under every one of
+them.
 
 ## Loud loosening
 
 Every floor a repository's record loosens is named, measured against the
 baseline, in this order: `severity major`, `severity critical`, `security`. The
-dry run's summary names them in a warning, and its `--list` text prints a
+dry run's summary names them in a warning, and its full listing prints a
 `LOOSENED` block under the rule's record, or one line saying the rule loosens
 none of abcd's floors; the machine-readable payload carries the list as
 `loosened` beside the record's own values under `rule`; both modes also print a

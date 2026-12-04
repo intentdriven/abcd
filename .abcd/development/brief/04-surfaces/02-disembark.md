@@ -260,7 +260,7 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
 - **Given** the user runs the probe, **when** it completes, **then** every
   adapter's probe runs in parallel, the coverage report is rendered to stdout
   (as a summary of the grounded, partial and blank counts and the commits read,
-  and with `--list`)
+  and in full when the listing is asked for)
   with each section marked grounded, partial or blank plus what was searched,
   each partial carrying the reason it stopped short (what was found and what
   would ground it), nothing is written into the source, and the run takes a small fraction of the

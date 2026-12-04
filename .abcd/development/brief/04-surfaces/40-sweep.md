@@ -105,7 +105,7 @@ what was), what is kept, one row per thing that clears the kept items, largest
 first, a short warning for each check that could not be made, and the command
 to run next; the default branch, release and status branches and origin's HEAD
 are not counted, and a reservation is one item, its branch on origin not listed
-again. `--show <group>` lists one group's items, one short row each. The core's
+again. A narrowing flag lists one group's items, one short row each. The core's
 own result, for an agent, carries each row with its kind, name, path, the state
 read, the action, the reason, and each piece of evidence marked proven or a
 hint; applied, each row also carries what was done. It exits 0 when the run acted on something (bare: when the applying

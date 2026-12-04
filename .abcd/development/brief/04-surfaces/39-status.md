@@ -7,7 +7,7 @@ computer, under a colleague's account on another computer or in a hosted cloud
 session, then who holds which reservation and each release being cut. It is a
 person's verb, listed in the records group. Its text is a summary in the
 CLI's output style, a short warning per thing not read and one fact per count;
-`--list` lists the announcements and reservations. The same announcements reach a
+the full listing lists the announcements and reservations. The same announcements reach a
 running session through the prompt hook, once each, from disk alone (below).
 
 ## Sub-verbs

@@ -371,8 +371,8 @@ not read; when the worktree is gone or git refuses it, its branch is read from
 the object store instead, so a dead worktree never hides an unmerged commit. The board carries one `peers:` line (JSON `peers`: `live`, `ids`)
 only when some peer holds a record that differs here; `abcd peers` prints the
 whole picture: as text, a summary counting the peers, the reservations held
-and the records that differ, each record once (`--show <kind>` lists one kind's
-records, `--list` each peer's rows), or in its JSON form, with every worktree named
+and the records that differ, each record once (a narrowing flag lists one
+kind's records, the full listing each peer's rows), or in its JSON form, with every worktree named
 home-relative, or by its directory name outside HOME, never by an absolute
 path (iss-2609281329007423). The same reader answers the not-found paths of `abcd <record-id>`, of
 resolving a capture and of the intent audit, consulted only after the local
@@ -380,8 +380,8 @@ lookup fails. That reader writes nothing, takes no lock and fetches nothing.
 
 **The reservations in `/abcd:peers`** (itd-2609091034175565,
 spc-2610031753359849). `abcd peers` reads the reservations on the shared
-remote; its JSON form carries them, its text counts those held, and `abcd
-status --list` lists them, so they are shown once. Its first network act is a fetch
+remote; its JSON form carries them, its text counts those held, and the
+status verb's full listing lists them, so they are shown once. Its first network act is a fetch
 from `origin` of every `abcd-reserved/` branch, with pruning, of the default
 branch and of `origin`'s release tags, which updates the remote-tracking
 reservation branches and the release tags abcd keeps under

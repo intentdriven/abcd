@@ -182,8 +182,8 @@ each broken into groups by what clears them, largest first (the privacy rule's
 findings split by what the line carries: local paths, network addresses, host
 names, secrets, session links and footers, files not scanned; every other rule
 one group), with the command that shows or clears each group under it and the
-one command to run next. `--show <group>` lists one group's `file:line`
-locations; `--list` is the doctor-style report: a severity glyph, the rule id,
+one command to run next. A narrowing flag lists one group's `file:line`
+locations; the full listing is the doctor-style report: a severity glyph, the rule id,
 `file:line`, the message, and the fix indented under it, closing on a count.
 The JSON form emits `findings` and `skipped`. Each
 finding carries a stable `ruleId`, a `severity` (`error` or `warn`), a `file`
