@@ -24,7 +24,9 @@ const driveToolsEnv = "ABCD_DRIVE_TOOLS_READING"
 // before any stage, and held only in memory. Each preflight is held to it, and
 // so is each re-execution, which would otherwise begin a process that takes
 // its reading afresh, after stages have run: a difference found there keeps
-// the drive where it is and ends it at its next check before a stage. The new
+// the drive where it is and ends it at its next check before a stage. It is
+// taken before the start's wall checks and its proof, so nothing the proof's
+// agent does is taken into it. The new
 // process is handed the reading's digest and holds its own first reading to
 // it; a move back to the kept copy hands on the reading the drive began with
 // (backEnv). Nothing is written to keep it.
@@ -36,6 +38,8 @@ type driveTools struct {
 	// handed is the digest handed to this start in driveToolsEnv, "" when
 	// none was.
 	handed string
+	// note is what the reading has to say and has not yet said (noteOnce).
+	note string
 	// stop is a difference found before or across a re-execution, which ends the drive.
 	stop error
 }
@@ -90,6 +94,7 @@ func (d *driveTools) take(ctx context.Context, p runner.Profile, repoRoot string
 	handed, ok := os.LookupEnv(driveToolsEnv)
 	_ = os.Unsetenv(driveToolsEnv)
 	if !ok {
+		d.note = note
 		return note
 	}
 	d.handed = handed
@@ -100,6 +105,20 @@ func (d *driveTools) take(ctx context.Context, p runner.Profile, repoRoot string
 	case !same:
 		d.stop = driveHandedOver{}
 	}
+	d.note = note
+	return note
+}
+
+// noteOnce is what the reading had to say, once: a start tried again in this
+// process, which keeps the first reading, says nothing again.
+func (d *driveTools) noteOnce() string {
+	if d == nil {
+		return ""
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	note := d.note
+	d.note = ""
 	return note
 }
 

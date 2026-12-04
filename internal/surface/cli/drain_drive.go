@@ -815,6 +815,12 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 			return err
 		}
 	}
+	// The programs the preflight runs are read before anything else runs, the
+	// proof's agent among them.
+	if f.tools == nil {
+		f.tools = &driveTools{}
+	}
+	f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
 	// Only a yes writes anything: another drive on this login reads these files.
 	lines, err := driveWalls.static(sig.ctx, p)
 	for _, l := range lines {
@@ -911,11 +917,13 @@ func driveProve(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot str
 // driveRun runs the terminal loop and says how it ended.
 func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, p runner.Profile, o loop.Options, d loop.DrainOptions, f driveFlags, startLines []string) error {
 	until := f.until
-	// The programs the preflight runs are read before anything of the loop starts.
+	// The programs the preflight runs were read as the start began (runDriveLocked);
+	// a start that reached here another way reads them now, before the loop starts.
 	if f.tools == nil {
 		f.tools = &driveTools{}
 	}
-	toolsNote := f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
+	f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
+	toolsNote := f.tools.noteOnce()
 	review, err := loop.LoadReviewRoute(roots, agentPrompt)
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)

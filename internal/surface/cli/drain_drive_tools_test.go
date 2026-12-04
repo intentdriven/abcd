@@ -140,9 +140,10 @@ func reexecEnvs(w *updateWorld) *[][]string {
 }
 
 // TestAGoBackWithNoReadingTakenHandsOnTheReadingTheDriveBeganWith: a start
-// that fails before it reads the programs goes back to its kept copy handing
-// on the reading the drive it came from took before its stages ran, so a
-// program changed meanwhile ends the kept copy before its first stage.
+// that fails before it reads the programs (here on a drain state it cannot
+// read) goes back to its kept copy handing on the reading the drive it came
+// from took before its stages ran, so a program changed meanwhile ends the
+// kept copy before its first stage.
 func TestAGoBackWithNoReadingTakenHandsOnTheReadingTheDriveBeganWith(t *testing.T) {
 	w := goBackWorld(t)
 	ahead := aheadOnPath(t)
@@ -153,10 +154,10 @@ func TestAGoBackWithNoReadingTakenHandsOnTheReadingTheDriveBeganWith(t *testing.
 	began := takenDriveTools(p).began.Digest()
 	t.Setenv(driveToolsEnv, began)
 	envs := reexecEnvs(w)
-	driveWalls.static = func(context.Context, runner.Profile) ([]string, error) {
-		placeMake(t, ahead)
-		return nil, errors.New("this release cannot read the settings")
+	if err := os.WriteFile(filepath.Join(w.repo, filepath.FromSlash(loop.DrainStateRel)), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
 	}
+	placeMake(t, ahead)
 	var out, errb strings.Builder
 	if code := Run(resumeArgs(), &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
@@ -368,5 +369,38 @@ func TestAGoBackChecksTheKeptCopyDirectlyBeforeItStartsIt(t *testing.T) {
 	var out, errb strings.Builder
 	if code := Run(resumeArgs(), &out, &errb); code != 0 || *checks != 1 || len(*envs) != 1 {
 		t.Fatalf("the kept copy was not started straight after its digest check: exit %d, %d checks, %d starts:\n%s%s", code, *checks, len(*envs), out.String(), errb.String())
+	}
+}
+
+// TestADriveReadsWhatItsPreflightRunsBeforeItsProof: a start the person typed
+// reads the programs its preflight runs before the proof's launch, so nothing
+// the proof's agent does, or leaves, is taken into the reading.
+func TestADriveReadsWhatItsPreflightRunsBeforeItsProof(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	order := filepath.Join(t.TempDir(), "order")
+	ahead := goOnPathThatRuns(t, w.repo, "#!/bin/sh\necho reading >> '"+order+"'\nexit 1\n")
+	if err := os.WriteFile(filepath.Join(ahead, "claude"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	driveWalls.live = func(context.Context, runner.Profile) error {
+		f, err := os.OpenFile(order, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = f.WriteString("proof\n")
+		return err
+	}
+	var out, errb strings.Builder
+	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	raw, err := os.ReadFile(order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(string(raw)); len(got) < 2 || got[0] != "reading" || !slices.Contains(got, "proof") {
+		t.Fatalf("the reading and the proof ran in the order %q, want the reading first", got)
 	}
 }
