@@ -146,8 +146,14 @@ func TestIntentBareCarriesOwedCount(t *testing.T) {
 
 func TestRootDispatchNamesAnOwedReview(t *testing.T) {
 	_ = owedRepo(t)
-	s := string(runCLI(t, "itd-11"))
+	s := string(runCLI(t, "itd-11", "--json"))
 	for _, want := range []string{"fidelity review owed", "rcp-0000000000a1", "abcd intent audit itd-11"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("abcd itd-11 --json lacks %q:\n%s", want, s)
+		}
+	}
+	s = string(runCLI(t, "itd-11"))
+	for _, want := range []string{"\n  Shipped\n", "\n  Run abcd intent audit itd-11\n"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("abcd itd-11 lacks %q:\n%s", want, s)
 		}

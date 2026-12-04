@@ -82,7 +82,14 @@ func recordSummary(d record.Description, web string) summary.Model {
 	} else {
 		m.Body = append(m.Body, summary.Line{Text: d.Path, Whole: true, Sub: "abcd " + d.ID + " --edit"})
 	}
-	m.Body = append(m.Body, summary.Line{}, summary.Line{Lead: stateWordOf(d.Status), Text: termsafe.Sanitize(d.Severity), Sub: reservationLine(d.Reservation)})
+	// The state, and beside it an issue's severity or a held intent's hold.
+	// Lifting a hold is the person's call, so its reason (links.held) and its
+	// lift are --json's, and the Run line stays empty.
+	beside := termsafe.Sanitize(d.Severity)
+	if d.Links["held"] != "" {
+		beside = "held"
+	}
+	m.Body = append(m.Body, summary.Line{}, summary.Line{Lead: stateWordOf(d.Status), Text: beside, Sub: reservationLine(d.Reservation)})
 	m.Run.Command = d.NextCommand
 	return m
 }

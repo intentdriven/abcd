@@ -144,7 +144,8 @@ func TestCaptureSurpriseRequiresAnOccasion(t *testing.T) {
 	}
 	// And `abcd srp-N` dispatches to it.
 	d := string(runCLI(t, r.ID))
-	if !strings.Contains(d, "surprise, recorded") || !strings.Contains(d, "occasioned_by: "+admitItem) {
+	if !strings.Contains(d, "\n  abcd "+r.ID+"\n") || !strings.Contains(d, "\n  Recorded\n") ||
+		!strings.Contains(string(runCLI(t, r.ID, "--json")), `"occasioned_by": "`+admitItem+`"`) {
 		t.Fatalf("abcd %s:\n%s", r.ID, d)
 	}
 }

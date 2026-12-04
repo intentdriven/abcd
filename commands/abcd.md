@@ -118,24 +118,21 @@ findings owed) with the command that clears it, a short warning for each doubt
 (a review out of date, the facilitator mode or the readiness not read, no abcd
 record), and the build of the next intent up as the command to run:
 
-```text
+      abcd facilitator
 
-  abcd facilitator
+      ! 1 review out of date
+        abcd intent consistency
 
-  ! 1 review out of date
-    abcd intent consistency
+      ●    0  building
+      ✓   40  ready to build
+              next: Setting abcd up is short, plain, an…
+      ✗  268  parked
+          18  model roles
+              from the project's table
+        auto  facilitator
+              set by the project
 
-  ●    0  building
-  ✓   40  ready to build
-          next: Setting abcd up is short, plain, an…
-  ✗  268  parked
-      18  model roles
-          from the project's table
-    auto  facilitator
-          set by the project
-
-  Run abcd build itd-2610240823055889
-```
+      Run abcd build itd-2610240823055889
 
 It is never wider than 52 columns, and plain in a pipe; the rows below are
 `--format text`'s, `--format markdown`'s and `--json`'s.
@@ -344,7 +341,8 @@ not recreate the record. Any other positional is refused as an unknown command (
 
 In a terminal, `abcd <record-id>` without `--json` draws a summary: the record's
 text cut at a word, then its link, then its state (the status, and an issue's
-severity) with its reservation in grey beneath, then the first next move's
+severity, or `held` for a held intent, whose reason is `links.held`) with its
+reservation in grey beneath, then the first next move's
 command as the Run line:
 
 ```text

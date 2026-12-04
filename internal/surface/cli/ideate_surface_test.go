@@ -202,9 +202,9 @@ func TestIdeateRecordReadsStdin(t *testing.T) {
 	}
 }
 
-// TestIdeateRoutingHintIsAPointerNotAGate is AC 1: the intent and capture status
-// renders NAME /abcd:ideate for a big unproven idea, and neither one blocks,
-// warns, or requires it.
+// TestIdeateRoutingHintIsAPointerNotAGate is AC 1: the intent and capture help
+// NAMES /abcd:ideate for a big unproven idea (the bare forms draw state alone),
+// and neither one blocks, warns, or requires it.
 func TestIdeateRoutingHintIsAPointerNotAGate(t *testing.T) {
 	// The bare capture and intent boards resolve the checkout root and refuse
 	// outside one (iss-2609090951291524, iss-2609091729516940), so the routing
@@ -212,13 +212,21 @@ func TestIdeateRoutingHintIsAPointerNotAGate(t *testing.T) {
 	repo := ideateRepo(t)
 	t.Chdir(repo)
 	for _, verb := range []string{"intent", "capture"} {
-		out := string(runCLI(t, verb))
+		out := string(runCLI(t, verb, "--help"))
 		if !strings.Contains(out, "ideate") {
-			t.Errorf("bare `abcd %s` does not name ideate as a route:\n%s", verb, out)
+			t.Errorf("`abcd %s --help` does not name ideate as a route:\n%s", verb, out)
+		}
+		// The routing line itself, not the rest of the help, is what must
+		// not read as a gate.
+		var route string
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(l, "ideate") {
+				route += l + "\n"
+			}
 		}
 		for _, forbidden := range []string{"must", "required", "before you", "warning"} {
-			if strings.Contains(strings.ToLower(out), forbidden) {
-				t.Errorf("bare `abcd %s` presents ideate as a gate (%q):\n%s", verb, forbidden, out)
+			if strings.Contains(strings.ToLower(route), forbidden) {
+				t.Errorf("`abcd %s --help` presents ideate as a gate (%q):\n%s", verb, forbidden, route)
 			}
 		}
 	}

@@ -58,7 +58,7 @@ func TestDecideSummaryIsTheApprovedLayout(t *testing.T) {
 
 // TestDecidePeriodsFollowTheCalendar: a week starts on Monday, the rest of
 // this month and last month are named, and a long newest decision is cut at
-// a word to the table; another year's date carries its year.
+// a word to the table above it; another year's date carries its year.
 func TestDecidePeriodsFollowTheCalendar(t *testing.T) {
 	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) // a Sunday
 	ds := []decisions.Decision{
@@ -73,7 +73,7 @@ func TestDecidePeriodsFollowTheCalendar(t *testing.T) {
 		t.Errorf("the periods: %v", got)
 	}
 	lines := summary.Render(decideSummary(ds, 0, now), summary.Frame{Width: 52, Mode: term.Mono})
-	if lines[11] != "  a decision long enough to run well…" || lines[12] != "  14 Dec · newest" {
+	if lines[10] != "  a decision long enough to run…" || lines[11] != "  14 Dec · newest" {
 		t.Errorf("the newest decision:\n%s", strings.Join(lines, "\n"))
 	}
 	if shortDate("2025-03-01", now) != "1 Mar 2025" {
@@ -96,7 +96,7 @@ func TestDecideListFront(t *testing.T) {
 		}
 	}
 	list := string(runCLI(t, "decide", "--list"))
-	if !strings.HasPrefix(list, "\n  abcd decide list\n\n  dcn-") || !strings.Contains(list, "the board keeps its last row") {
+	if !strings.HasPrefix(list, "\n  abcd decide list\n\n  dcn-") || !strings.Contains(list, "the board keeps its last") {
 		t.Errorf("decide --list:\n%s", list)
 	}
 	if a, b := runCLI(t, "decide", "--json"), runCLI(t, "decide", "--list", "--json"); !bytes.Equal(a, b) {

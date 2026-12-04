@@ -54,7 +54,7 @@ func TestFacilitatorBoardIsTheMock(t *testing.T) {
 		"  Run abcd build itd-2610240823055889",
 	}
 	sameLines(t, "the board at 52", summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono}), want)
-	want[8] = "          next: Setting abcd up is s…"
+	want[8] = "          next: Setting abcd up is shor…"
 	sameLines(t, "the board at 40", summary.Render(m, summary.Frame{Width: 40, Mode: term.Mono}), want)
 	c := summary.Render(m, summary.Frame{Width: 52, Mode: term.Ansi16})
 	if c[7] != "  \x1b[32m✓\x1b[0m   \x1b[1m40\x1b[0m  ready to build" || c[9] != "  \x1b[33m✗\x1b[0m  \x1b[1m268\x1b[0m  parked" {

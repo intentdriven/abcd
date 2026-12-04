@@ -433,17 +433,14 @@ to fit, then `[blocked-by …]` naming the open records still blocking it and
 `[uncommitted]` when git reports the file as not committed, and in grey under
 the row the first line of the record cut at a word:
 
-```text
+      abcd capture open
 
-  abcd capture open
+      iss-7   critical  abcd-launches-autonomous-bug-hu…
+                        abcd launches autonomous bug…
+      iss-92  major     maintainer-hunch [uncommitted]
+      iss-93  minor     board-drops… [blocked-by iss-92]
 
-  iss-7   critical  abcd-launches-autonomous-bug-hu…
-                    abcd launches autonomous bug…
-  iss-92  major     maintainer-hunch [uncommitted]
-  iss-93  minor     board-drops… [blocked-by iss-92]
-
-  Run abcd drain --dry-run
-```
+      Run abcd drain --dry-run
 
 `--critical`, `--major`, `--minor` and `--nitpick` narrow the rows to that
 severity. A severity alone lists the open issues; it combines with a state
