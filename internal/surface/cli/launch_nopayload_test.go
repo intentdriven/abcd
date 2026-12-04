@@ -13,7 +13,7 @@ import (
 // and nothing is written into it.
 func TestLaunchDryRunWithNoDeclarationNamesItsHome(t *testing.T) {
 	r := shipFixture(t)
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 1 {
 		t.Fatalf("exit = %d, want 1\n%s", code, out)
 	}
@@ -37,7 +37,7 @@ func TestLaunchDryRunInANonPayloadPluginNamesTheReleasePath(t *testing.T) {
 	r := shipFixture(t)
 	r.Write(".abcd/config/artefact.json", `{"kind": "plugin"}`+"\n")
 	r.Commit("declare the plugin kind")
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 1 {
 		t.Fatalf("exit = %d, want 1\n%s", code, out)
 	}
@@ -61,7 +61,7 @@ func TestLaunchDryRunForADeclaredBinarySaysWhichTreeItScanned(t *testing.T) {
 	r.Write(".abcd/config/artefact.json", `{"kind": "binary"}`+"\n")
 	r.Write("main.go", "package main\n\nfunc main() {}\n")
 	r.Commit("a managed binary")
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("a declared binary must preview: %v\n%s", err, out)
 	}

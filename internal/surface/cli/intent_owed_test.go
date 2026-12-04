@@ -124,7 +124,7 @@ func TestIntentAuditBareJSON(t *testing.T) {
 
 func TestIntentBareCarriesOwedCount(t *testing.T) {
 	_ = owedRepo(t)
-	if s := string(runCLI(t, "intent")); !strings.Contains(s, "reviews owed 3") {
+	if s := flattenSpace(string(runCLI(t, "intent"))); !strings.Contains(s, "Review owed 3") {
 		t.Fatalf("bare intent lacks the owed count beside the buckets:\n%s", s)
 	}
 	var board struct {

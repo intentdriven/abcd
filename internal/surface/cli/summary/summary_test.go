@@ -155,18 +155,30 @@ func longLabel() Model {
 }
 
 // TestNarrowWindowTruncatesNeverWraps: at 40 columns a label too long for the
-// window is cut with an ellipsis, a sub-line too, no line is wider than the
-// window, and the line count is the same as at 52.
+// window is cut with an ellipsis, a context sub-line too, no line but a
+// command is wider than the window, and the line count is the same as at 52.
+// A command sub-line too long for the window is drawn whole: cut, it would
+// not run.
 func TestNarrowWindowTruncatesNeverWraps(t *testing.T) {
+	const command = `abcd decide --adr "<a title long enough to run past the window>"`
 	m := longLabel()
 	m.Warnings = []Warning{{Text: "This copy lacks release v0.19.0", Sub: "git fetch --tags"}}
-	m.Headlines[1].Groups[3].Sub = `abcd decide --adr "<a title long enough to run past the window>"`
+	m.Headlines[1].Groups[3].Sub = command
+	m.Headlines[0].Sub = "a context line long enough to run past the window"
 	got := Render(m, Frame{Width: 40, Mode: term.Mono})
 	golden(t, "narrow-40-plain", got)
+	whole := false
 	for _, l := range got {
+		if strings.HasSuffix(l, command) {
+			whole = true
+			continue
+		}
 		if textwidth.Columns(l) > 40 {
 			t.Errorf("a line wider than 40 columns: %q", l)
 		}
+	}
+	if !whole {
+		t.Errorf("the long command was cut:\n%s", strings.Join(got, "\n"))
 	}
 	if !strings.Contains(strings.Join(got, "\n"), "…") {
 		t.Errorf("nothing was cut with an ellipsis:\n%s", strings.Join(got, "\n"))
@@ -175,7 +187,7 @@ func TestNarrowWindowTruncatesNeverWraps(t *testing.T) {
 		t.Errorf("the narrow render has a different number of lines, so something wrapped")
 	}
 	for _, l := range Render(m, Frame{Width: 40, Mode: term.Ansi16}) {
-		if textwidth.Columns(csi(l)) > 40 {
+		if textwidth.Columns(csi(l)) > 40 && !strings.Contains(l, command) {
 			t.Errorf("a painted line wider than 40 columns: %q", l)
 		}
 	}
@@ -226,7 +238,8 @@ func TestCountGroupsThousands(t *testing.T) {
 }
 
 // TestZeroHeadlineDrawsNoTree: a headline counting nothing shows the headline
-// and its sub-line and no tree, and a group counting nothing is left out.
+// and its sub-line and no tree, and a group counting nothing is left out. The
+// Run line's command stays whole though the table is narrower than it.
 func TestZeroHeadlineDrawsNoTree(t *testing.T) {
 	m := Model{
 		Title: Title{Name: "abcd drain", Mode: "dry run"},
@@ -272,10 +285,11 @@ func TestWarningsBlock(t *testing.T) {
 	}
 }
 
-// TestNoLineIsWiderThanTheTable: the title, the warnings and the Run line are
+// TestNoLineIsWiderThanTheTable: the title and the Run line's sub-line are
 // fitted within the width of the table under them (its widest headline, row
-// or sub-line), so a long warning is cut there with an ellipsis, even in a
-// window wide enough to hold it.
+// or sub-line), even in a window wide enough to hold more. The warnings are
+// fitted to the window instead, so a narrow table never cuts one, and a
+// warning's command is drawn whole.
 func TestNoLineIsWiderThanTheTable(t *testing.T) {
 	m := chosen()
 	m.Warnings = []Warning{
@@ -287,14 +301,17 @@ func TestNoLineIsWiderThanTheTable(t *testing.T) {
 	golden(t, "long-warning-120-plain", got)
 	// The widest line of the table is `     │  abcd decide --adr "<title>"`.
 	const table = 35
-	for _, l := range got {
+	for i, l := range got {
+		if i >= 3 && i <= 5 {
+			continue // the warnings, fitted to the window
+		}
 		if textwidth.Columns(l) > table {
 			t.Errorf("a line wider than the table's %d columns: %q", table, l)
 		}
 	}
-	same(t, "the warnings cut to the table", got[3:6], []string{
-		"  ! This copy lacks release v0.19.…",
-		"    git fetch --tags && abcd drain…",
+	same(t, "the warnings fitted to the window", got[3:6], []string{
+		"  ! This copy lacks release v0.19.0, so every defer…",
+		"    git fetch --tags && abcd drain --dry-run",
 		"  ! Merged judged from git (public)",
 	})
 	same(t, "the Run line cut to the table", got[len(got)-2:], []string{"  Run abcd drain --drive", "      details: abcd drain --list,…"})
@@ -388,35 +405,95 @@ func TestDataCannotWriteControlBytes(t *testing.T) {
 	}
 }
 
-// TestNestedGroupsContinueTheTree: a group's children hang under its
-// sub-line, the parent's continuation carried down the left.
-func TestNestedGroupsContinueTheTree(t *testing.T) {
-	m := Model{
-		Headlines: []Headline{{Mark: MarkNegative, Label: "Cannot fix", Count: 9, Groups: []Group{
-			{Label: "Planned", Count: 7, Sub: "abcd build <id>", Children: []Group{
-				{Label: "Features", Count: 4}, {Label: "Serious", Count: 3, Sub: "abcd capture resolve <id>"},
-			}},
-			{Label: "Not ready yet", Count: 2},
-		}}},
+// marked is the disembark probe's fact block (Design labs, CLI output,
+// disembark-probe): one fact marked, so every fact is drawn with a mark column
+// and the counts right-aligned.
+func marked() Model {
+	return Model{
+		Title: Title{Name: "abcd disembark", Mode: "probe"},
+		Facts: []Fact{
+			{Mark: MarkPositive, Count: 24, Noun: "sections grounded (100%)"},
+			{Count: 0, Noun: "partial"},
+			{Count: 0, Noun: "blank"},
+			{Count: 16378, Noun: "commits", Sub: "From git, conventions and abcd's record"},
+		},
+		Run: Run{Command: "abcd disembark plan ."},
 	}
-	got := Render(m, Frame{Width: 52, Mode: term.Mono})
-	golden(t, "nested-52-plain", got)
-	same(t, "the nested tree", got, []string{
+}
+
+// TestMarkedFacts: a fact block where one fact carries a mark draws a mark
+// column, the counts right-aligned in one column, each noun two spaces after
+// it and each sub-line under its noun; the mark alone is painted, and a
+// danger or warning mark takes its own role. At 40 columns a noun is cut,
+// never wrapped.
+func TestMarkedFacts(t *testing.T) {
+	same(t, "the marked facts", Render(marked(), Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd disembark probe", "",
+		"  ✓     24  sections grounded (100%)",
+		"         0  partial",
+		"         0  blank",
+		"    16,378  commits",
+		"            From git, conventions and abcd's record",
 		"",
-		"  ✗ Cannot fix  9",
-		"     ├─ Planned          7",
-		"     │  abcd build <id>",
-		"     │  ├─ Features      4",
-		"     │  └─ Serious       3",
-		"     │     abcd capture resolve <id>",
-		"     └─ Not ready yet    2",
+		"  Run abcd disembark plan .",
 	})
+	narrow := Render(marked(), Frame{Width: 40, Mode: term.Mono})
+	same(t, "the marked facts at 40", narrow, []string{
+		"", "  abcd disembark probe", "",
+		"  ✓     24  sections grounded (100%)",
+		"         0  partial",
+		"         0  blank",
+		"    16,378  commits",
+		"            From git, conventions and a…",
+		"",
+		"  Run abcd disembark plan .",
+	})
+	colour := Render(marked(), Frame{Width: 52, Mode: term.Ansi16})
+	if colour[3] != "  \x1b[32m✓\x1b[0m     \x1b[1m24\x1b[0m  sections grounded (100%)" || colour[6] != "    \x1b[1m16,378\x1b[0m  commits" {
+		t.Errorf("the marked facts are not painted mark and count only:\n%q\n%q", colour[3], colour[6])
+	}
+	m := marked()
+	m.Facts[0].Mark, m.Facts[1].Mark = MarkDanger, MarkWarning
+	colour = Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	if !strings.HasPrefix(colour[3], "  \x1b[31m✗\x1b[0m ") || !strings.HasPrefix(colour[4], "  \x1b[33m!\x1b[0m ") {
+		t.Errorf("a danger mark is not red or a warning mark not yellow:\n%q\n%q", colour[3], colour[4])
+	}
+	ascii := Render(m, Frame{Width: 52, Mode: term.Mono, ASCII: true})
+	if ascii[3] != "  x     24  sections grounded (100%)" || ascii[4] != "  !      0  partial" {
+		t.Errorf("the ASCII marks:\n%s", strings.Join(ascii, "\n"))
+	}
+	// A block with no mark keeps the plain count-first lines.
+	if got := Render(Model{Facts: []Fact{{Count: 412, Noun: "pull requests"}}}, Frame{Width: 52, Mode: term.Mono}); got[1] != "  412 pull requests" {
+		t.Errorf("an unmarked fact: %q", got[1])
+	}
+}
+
+// TestDangerAndWarningHeadlines: a headline marked danger draws ✗ in red, one
+// marked warning draws ! in yellow, each label painted with its mark; the
+// trees under two headlines share one count column.
+func TestDangerAndWarningHeadlines(t *testing.T) {
+	m := Model{Headlines: []Headline{
+		{Mark: MarkDanger, Label: "Errors", Count: 150, Groups: []Group{{Label: "Network addresses", Count: 150, Sub: "abcd lint --show addresses"}}},
+		{Mark: MarkWarning, Label: "Warnings", Count: 42, Groups: []Group{{Label: "Host names", Count: 42}}},
+	}}
+	same(t, "the danger and warning headlines", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{"",
+		"  ✗ Errors    150",
+		"     └─ Network addresses    150",
+		"        abcd lint --show addresses",
+		"  ! Warnings   42",
+		"     └─ Host names            42",
+	})
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	if colour[1] != "  \x1b[31m✗ Errors\x1b[0m    \x1b[1m150\x1b[0m" || colour[4] != "  \x1b[33m! Warnings\x1b[0m   \x1b[1m42\x1b[0m" {
+		t.Errorf("the headlines' paint:\n%q\n%q", colour[1], colour[4])
+	}
 }
 
 // TestVerbsTree: a bare group verb with no state of its own draws its
 // sub-verbs as a tree at the margin, each label with its one command in grey
 // beneath, under the facts and headlines when there are any; it counts
-// nothing, so no row carries a number.
+// nothing, so no row carries a number. A narrow window cuts a label, never a
+// command.
 func TestVerbsTree(t *testing.T) {
 	m := Model{
 		Title: Title{Name: "abcd embark"},
@@ -439,7 +516,7 @@ func TestVerbsTree(t *testing.T) {
 	})
 	same(t, "the verbs tree in ASCII", Render(m, Frame{Width: 20, Mode: term.Mono, ASCII: true})[3:5], []string{
 		"  |- See what a l...",
-		"  |  abcd embark ...",
+		"  |  abcd embark probe <lifeboat>",
 	})
 	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
 	if !strings.Contains(colour[4], term.Ansi16.Paint(term.RoleCommand, "abcd embark probe <lifeboat>")) {
@@ -448,4 +525,188 @@ func TestVerbsTree(t *testing.T) {
 	m.Facts = []Fact{{Count: 3, Noun: "lifeboats"}}
 	got := Render(m, Frame{Width: 52, Mode: term.Mono})
 	same(t, "facts then verbs", got[3:6], []string{"  3 lifeboats", "", "  ├─ See what a lifeboat would write"})
+}
+
+// TestFactWithATree: a fact breaks into groups drawn as a tree under it and
+// its sub-line, the list form's breakdown (Design labs, CLI output: capture,
+// mentions, decide).
+func TestFactWithATree(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd capture", Mode: "mentions"},
+		Facts: []Fact{{Count: 27, Noun: "maybe fixed", Sub: "from 12,990 commits on main", Groups: []Group{
+			{Label: "Named in code", Count: 13, Sub: "abcd capture mentions --code"},
+			{Label: "Named in a record", Count: 14, Sub: "abcd capture mentions --record"},
+		}}},
+		Run: Run{Command: "abcd capture resolve <id>"},
+	}
+	same(t, "a fact with a tree", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd capture mentions", "",
+		"  27 maybe fixed",
+		"  from 12,990 commits on main",
+		"     ├─ Named in code            13",
+		"     │  abcd capture mentions --code",
+		"     └─ Named in a record        14",
+		"        abcd capture mentions --record",
+		"", "  Run abcd capture resolve <id>",
+	})
+}
+
+// TestMarkedFactsDrawInColumns: when a fact carries a mark the facts are
+// drawn as columns, the keys right-aligned (a word key among them), each
+// sub-line under its noun, the facilitator board's layout.
+func TestMarkedFactsDrawInColumns(t *testing.T) {
+	m := Model{
+		Title:    Title{Name: "abcd", Mode: "facilitator"},
+		Warnings: []Warning{{Text: "1 review out of date", Sub: "abcd intent consistency"}},
+		Facts: []Fact{
+			{Mark: MarkActive, Count: 0, Noun: "building"},
+			{Mark: MarkPositive, Count: 40, Noun: "ready to build", Sub: "next: Setting abcd up is short, plain, and finishes"},
+			{Mark: MarkNegative, Count: 268, Noun: "parked"},
+			{Count: 18, Noun: "model roles", Sub: "from the project's table"},
+			{Value: "auto", Noun: "facilitator", Sub: "set by the project"},
+		},
+		Run: Run{Command: "abcd build itd-2610240823055889"},
+	}
+	want := []string{
+		"", "  abcd facilitator", "",
+		"  ! 1 review out of date", "    abcd intent consistency", "",
+		"  ●    0  building",
+		"  ✓   40  ready to build",
+		"          next: Setting abcd up is short, plain,…",
+		"  ✗  268  parked",
+		"      18  model roles",
+		"          from the project's table",
+		"    auto  facilitator",
+		"          set by the project",
+		"", "  Run abcd build itd-2610240823055889",
+	}
+	m.Facts[1].Sub = "next: Setting abcd up is short, plain, and finishes well past the width"
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	want[8] = "          next: Setting abcd up is short, plain, an…"
+	same(t, "the columns", got, want)
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	for i, l := range colour {
+		if csi(l) != got[i] {
+			t.Errorf("line %d painted is %q, plain %q", i, csi(l), got[i])
+		}
+	}
+	if colour[6] != "  \x1b[32m●\x1b[0m    \x1b[1m0\x1b[0m  building" || colour[12] != "    \x1b[1mauto\x1b[0m  facilitator" {
+		t.Errorf("the columns are not painted mark, bold key, plain noun:\n%q\n%q", colour[6], colour[12])
+	}
+	if ascii := Render(m, Frame{Width: 52, Mode: term.Mono, ASCII: true}); ascii[6] != "  *    0  building" {
+		t.Errorf("the ASCII in-progress mark: %q", ascii[6])
+	}
+}
+
+// TestHeadlineShareSitsBesideItsCount: a headline's share is drawn in grey
+// brackets beside its count, the count still right-aligned, and the trees
+// under the headlines share one count column.
+func TestHeadlineShareSitsBesideItsCount(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd intent"},
+		Headlines: []Headline{
+			{Mark: MarkPositive, Label: "Ready to build", Count: 40, Share: "13%"},
+			{Mark: MarkNegative, Label: "Parked", Count: 268, Share: "87%", Groups: []Group{
+				{Label: "Drafts, not yet planned", Count: 264, Sub: "abcd intent plan <id>"},
+				{Label: "Planned, not yet ready", Count: 4, Sub: "abcd intent ready <id>"},
+			}},
+			{Mark: MarkPositive, Label: "Shipped", Count: 167, Groups: []Group{{Label: "Review owed", Count: 11, Sub: "abcd intent audit <id>"}}},
+		},
+		Run: Run{Command: "abcd build itd-2610240823055889"},
+	}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	same(t, "the shares", got, []string{
+		"", "  abcd intent", "",
+		"  ✓ Ready to build   40 (13%)",
+		"  ✗ Parked          268 (87%)",
+		"     ├─ Drafts, not yet planned    264",
+		"     │  abcd intent plan <id>",
+		"     └─ Planned, not yet ready       4",
+		"        abcd intent ready <id>",
+		"  ✓ Shipped         167",
+		"     └─ Review owed                 11",
+		"        abcd intent audit <id>",
+		"", "  Run abcd build itd-2610240823055889",
+	})
+	if c := Render(m, Frame{Width: 52, Mode: term.Ansi16})[3]; c != "  \x1b[32m✓ Ready to build\x1b[0m   \x1b[1m40\x1b[0m \x1b[2m(13%)\x1b[0m" {
+		t.Errorf("the share is not grey beside the count: %q", c)
+	}
+}
+
+// TestBodyLinkIsAHyperlinkOnATerminal: a body line's link is an OSC 8
+// hyperlink, underlined, when the frame draws links on a painted terminal; in
+// a pipe, or on a mono terminal, the words stand alone with the URL whole on a
+// grey line beneath, unless the line has a sub-line of its own. The text is
+// cut at a word, and the Run line's command is drawn whole, never shortened,
+// though it is wider than the body.
+func TestBodyLinkIsAHyperlinkOnATerminal(t *testing.T) {
+	const url = "https://github.com/o/r/blob/main/.abcd/work/issues/open/iss-2612040543305126-the-away-mode.md"
+	const run = "  Run abcd capture promote iss-2612040543305126"
+	m := Model{
+		Title: Title{Name: "abcd", Mode: "iss-2612040543305126"},
+		Body: []Line{
+			{Text: "The stop check asks for a preflight that is already running and refuses"},
+			{Text: "Open on GitHub ↗", Link: url},
+			{},
+			{Lead: "Open", Text: "minor", Sub: "not reserved"},
+		},
+		Run: Run{Command: "abcd capture promote iss-2612040543305126"},
+	}
+	piped := Render(m, Frame{Width: 46, Mode: term.Mono})
+	same(t, "the piped record view", piped, []string{
+		"", "  abcd iss-2612040543305126", "",
+		"  The stop check asks for a preflight that is…",
+		"  Open on GitHub ↗",
+		"  " + url,
+		"",
+		"  Open · minor",
+		"  not reserved",
+		"", run,
+	})
+	same(t, "a mono terminal", Render(m, Frame{Width: 46, Mode: term.Mono, Links: true}), piped)
+	tty := Render(m, Frame{Width: 46, Mode: term.Ansi16, Links: true})
+	if want := "  \x1b]8;;" + url + "\x1b\\\x1b[4mOpen on GitHub ↗\x1b[0m\x1b]8;;\x1b\\"; tty[4] != want {
+		t.Errorf("the link on a terminal:\n got %q\nwant %q", tty[4], want)
+	}
+	if tty[5] != "" || tty[6] != "  \x1b[1mOpen\x1b[0m · minor" || tty[7] != "  \x1b[2mnot reserved\x1b[0m" {
+		t.Errorf("the state lines on a terminal:\n%q", tty[5:8])
+	}
+	for _, l := range tty {
+		plain := csi(regexp.MustCompile("\x1b\\]8;;[^\x1b]*\x1b\\\\").ReplaceAllString(l, ""))
+		if textwidth.Columns(plain) > 46 && plain != run {
+			t.Errorf("a line wider than the window: %q", l)
+		}
+	}
+	m.Body[1].Sub = "abcd iss-2612040543305126 --edit"
+	m.Body[1].Text, m.Body[1].Link = "Open in editor ↗", "file:///tmp/x\x1b]8;;evil"
+	if got := Render(m, Frame{Width: 52, Mode: term.Mono}); got[4] != "  Open in editor ↗" || got[5] != "  abcd iss-2612040543305126 --edit" {
+		t.Errorf("a link with a sub-line of its own:\n%q", got[4:6])
+	}
+	for _, l := range Render(m, Frame{Width: 52, Mode: term.Ansi16, Links: true}) {
+		if strings.Contains(l, "]8;;file") || strings.Contains(l, "evil") {
+			t.Errorf("a link carrying a control byte was drawn as a hyperlink: %q", l)
+		}
+	}
+}
+
+// TestRowsListOneRecordEach: rows put the ids in one column and each text
+// cut at a word to the width, at 52 and at 40 columns.
+func TestRowsListOneRecordEach(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd capture", Mode: "open · major"},
+		Rows: []Row{
+			{ID: "iss-92", Text: "Maintainer hunch: onboarding with a nonstandard file placement"},
+			{ID: "iss-2608210932052003", Text: "abcd launches autonomous bug hunts for the user"},
+		},
+	}
+	same(t, "rows at 52", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd capture open · major", "",
+		"  iss-92                Maintainer hunch…",
+		"  iss-2608210932052003  abcd launches autonomous…",
+	})
+	same(t, "rows at 40", Render(m, Frame{Width: 40, Mode: term.Mono}), []string{
+		"", "  abcd capture open · major", "",
+		"  iss-92                Maintainer…",
+		"  iss-2608210932052003  abcd launches…",
+	})
 }

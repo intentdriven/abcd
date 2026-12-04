@@ -258,7 +258,7 @@ func renderDrainShow(w io.Writer, pv loop.DrainPreview, key string, auto bool) {
 		if text == "" {
 			text = v.Reason
 		}
-		fmt.Fprintf(w, "  %s%s — %s\n", termsafe.Sanitize(v.ID), termsafe.Sanitize(kind), termsafe.Sanitize(text))
+		fmt.Fprintf(w, "  %s%s — %s\n", termsafe.SanitizeLine(v.ID), termsafe.SanitizeLine(kind), termsafe.SanitizeLine(text))
 	}
 	if n == 0 {
 		fmt.Fprintln(w, "  none")

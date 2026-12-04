@@ -67,6 +67,15 @@ board is drawn without colour at 80 columns. One core renderer,
 `internal/core/board`, draws both views in both forms; the JSON form carries
 every field whichever view it names, with `view` naming it.
 
+With no form named the facilitator's view is drawn as a summary (Design labs,
+CLI output) rather than as the rows below, which naming the text form keeps: building, ready to build (the next intent
+up in grey beneath) and parked, the model roles and the facilitator mode with
+where each is set, a count line for each thing waiting on someone with the
+command that clears it, a short warning for a review out of date, a facilitator
+mode or a readiness not read, or no record, and the build of the next intent up
+as the command to run. The text form named, the markdown form and the JSON form
+carry the rows.
+
 The full board, the facilitator's view, is a snapshot of the current
 directory: the directory itself, whether it is a git repo, whether an abcd
 record is present, and which of the `.abcd/` work tiers exist. The directory is named home-relative
@@ -120,15 +129,37 @@ plain render and a `ledger` member in the machine-readable one
 (iss-2609202053570475). For an issue or an intent in a checkout with a remote
 named `origin`, it names the record's reservation on the shared remote
 (itd-2609091034175565), read from disk alone through the reader every render
-shares (`claim.View`), with no fetch and no push: a `reservation:` line in the
-plain render and a `reservation` member in the machine-readable one (`state`,
+shares (`claim.View`), with no fetch and no push: a grey line under the plain
+render's state and a `reservation` member in the machine-readable one (`state`,
 `holder`, `copy`, `effective_expiry`, `released_by`, `unreadable`,
-`fetched_at`, `age_seconds`, `text`). The line says the holder, `this copy` or
-`another copy of yours` when the reservation is the reader's own, the
-effective expiry and the view's age (`as of the last fetch 12 minutes ago`).
-A view no abcd fetch dated, holding nothing for the record, reads `unknown`,
-saying nothing has been fetched here and that `abcd peers` fetches, never
-`none`; one a plain `git fetch` left is shown with its age unknown.
+`fetched_at`, `age_seconds`, `text`). The grey line says `not reserved`,
+`reserved by <holder>`, `reserved here` or `reserved by your other copy`; the
+member's `text` carries the effective expiry and the view's age (`as of the last
+fetch 12 minutes ago`). A view no abcd fetch dated, holding nothing for the
+record, reads `unknown` in the member, never `none`, and the plain render warns
+`Reservations not fetched` with `abcd peers`, which fetches; one a plain `git
+fetch` left is shown with its age unknown.
+
+The plain render is a summary (Design labs, CLI output, rule 17), at most 52
+columns: the record's text cut at a word, then its link, then its state (the
+status, an issue's severity beside it) with the reservation in grey beneath,
+then the first next move's command, up to its first flag or placeholder, as the
+Run line. The link is `Open on GitHub ↗`, pointing at the file on origin's
+default branch, when origin is a github.com https or ssh URL and that branch as
+last fetched holds the file (`record.WebLink`, no fetch); otherwise `Open in
+editor ↗`, pointing at the file as a `file://` URL, with `abcd <record-id>
+--edit` in grey beneath it. A custom scheme was weighed for the local link and
+set aside: a terminal hands an unknown scheme to the operating system, which
+opens it only through a handler registered with it, and a binary on PATH
+registers none, so the click would do nothing; a `file://` link always opens,
+in the viewer the system picks, and the command beneath opens the person's
+editor. On a terminal the link is an OSC 8 hyperlink, underlined; piped, the
+words stand alone with the URL on the grey line beneath. `--edit` runs `$VISUAL`
+(else `$EDITOR`) through `sh` on the record's file: on macOS in a new Terminal
+window, through a one-shot script `open -a Terminal` runs, on Linux with a
+display in a new `x-terminal-emulator` window where one is installed, and
+otherwise on the current terminal; it needs a record id, takes no `--json`, and
+exits 2 with neither variable set.
 
 A bundle's shared spec is read through every member it lists, as its close
 reads them (itd-34): its links carry `intents` beside `intent`, a superseded
@@ -338,15 +369,18 @@ and one with no records at the committed layout is named with the reason and
 not read; when the worktree is gone or git refuses it, its branch is read from
 the object store instead, so a dead worktree never hides an unmerged commit. The board carries one `peers:` line (JSON `peers`: `live`, `ids`)
 only when some peer holds a record that differs here; `abcd peers` prints the
-whole picture, as text or in its JSON form, with every worktree named
+whole picture: as text, a summary counting the peers, the reservations held
+and the records that differ, each record once (`--show <kind>` lists one kind's
+records, `--list` each peer's rows), or in its JSON form, with every worktree named
 home-relative, or by its directory name outside HOME, never by an absolute
 path (iss-2609281329007423). The same reader answers the not-found paths of `abcd <record-id>`, of
 resolving a capture and of the intent audit, consulted only after the local
 lookup fails. That reader writes nothing, takes no lock and fetches nothing.
 
 **The reservations in `/abcd:peers`** (itd-2609091034175565,
-spc-2610031753359849). Below the peer rows, `abcd peers` lists the
-reservations on the shared remote. Its first network act is a fetch
+spc-2610031753359849). `abcd peers` reads the reservations on the shared
+remote; its JSON form carries them, its text counts those held, and `abcd
+status --list` lists them, so they are shown once. Its first network act is a fetch
 from `origin` of every `abcd-reserved/` branch, with pruning, of the default
 branch and of `origin`'s release tags, which updates the remote-tracking
 reservation branches and the release tags abcd keeps under
@@ -816,6 +850,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 | Flag | Type |
 |---|---|
 | `--agent` | bool |
+| `--edit` | bool |
 | `--format` | string |
 | `--json` | bool |
 | `--no-color` | bool |
@@ -826,6 +861,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
+| `--show` | string |
 
 <!-- surface-appendix:end -->

@@ -16,6 +16,7 @@ package term
 //	count     bold            a count
 //	tree      dim             tree glyphs (├─ │ └─)
 //	hint      dim             a share beside a count, a details hint
+//	link      underline       a hyperlink's words ("Open on GitHub ↗")
 //
 // Every colour rung paints the terminal's own sixteen named colours, never a
 // 256-colour index or a hex value, so the person's terminal theme decides the
@@ -46,6 +47,7 @@ const (
 	RoleCount
 	RoleTree
 	RoleHint
+	RoleLink
 )
 
 // roleSGR is each role's Select Graphic Rendition parameters.
@@ -62,6 +64,7 @@ var roleSGR = map[Role]string{
 	RoleCount:       "1",
 	RoleTree:        "2",
 	RoleHint:        "2",
+	RoleLink:        "4",
 }
 
 // Paint wraps s in role's colour at mode m, closed by a reset; Mono, the plain

@@ -356,7 +356,7 @@ func TestLaunchDryRunSanitisesRefusalReasons(t *testing.T) {
 
 	t.Chdir(repo)
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"launch", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"launch", "--dry-run", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry-run exit = %d, want 0\nstderr:%s", code, stderr.String())
 	}
 	out := stdout.String()

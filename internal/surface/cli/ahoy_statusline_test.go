@@ -28,12 +28,12 @@ func harnessSettingsFixture(t *testing.T, body string) string {
 // gained: the harness's status-line state, from the same detection pass.
 func TestAhoyBareRendersTheStatusLineSignal(t *testing.T) {
 	hermeticRepo(t)
-	out := runCLI(t, "ahoy")
+	out := runCLI(t, "ahoy", "--list")
 	if !strings.Contains(string(out), "  statusline:  no-harness\n") {
 		t.Errorf("bare render lacks the statusline line:\n%s", out)
 	}
 	harnessSettingsFixture(t, `{"statusLine": {"type": "command", "command": "bash /tmp/prev.sh"}}`)
-	out = runCLI(t, "ahoy")
+	out = runCLI(t, "ahoy", "--list")
 	if !strings.Contains(string(out), "  statusline:  foreign\n") {
 		t.Errorf("bare render does not report a foreign status line:\n%s", out)
 	}
@@ -158,7 +158,7 @@ func TestAhoyBareNamesAbcdEntriesInTheHarnessSettings(t *testing.T) {
   "hooks": {"SubagentStop": [{"hooks": [{"type": "command", "command": "/opt/old/abcd-darwin-arm64 hook subagent-stop \u001b[31m"}]}]},
   "statusLine": {"type": "command", "command": "abcd statusline"}
 }`)
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	for _, want := range []string{
 		"  harness:     ",
 		"runs `/opt/old/abcd-darwin-arm64 hook subagent-stop",

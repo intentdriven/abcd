@@ -213,7 +213,40 @@ unread.
 
 ## The text form
 
-Without `--json`, the verb prints, in order:
+Without `--json`, the verb prints a summary, at most 52 columns wide:
+
+```text
+
+  abcd status
+
+  ! CI state unknown
+  ! Announcements unread
+    abcd status
+
+  0 announcements
+  0 releases being cut
+  0 reservations held
+  205 reservations spent
+  abcd status --list
+```
+
+A short warning names each thing not read or unknown: `Fetch failed` (the
+last view is shown) or `Never fetched`, with `abcd status` under it; `No local
+tier` (`abcd ahoy install`); `Status not read`; the scheduled workflow
+(`Scheduled CI failed`, `CI gave no verdict`, `CI verdict stale`, `CI name
+invalid`, `CI state unknown`); `Announcements unread` when status branches
+past what one read takes, status branches whose names are not read or a failed
+fetch of them leave announcements out (with `abcd status` when the next read
+takes more in); `Old copies kept`, `Senders unchecked`, `Records unchecked`
+(origin's default branch not read) and `Near your ceiling`. Then one fact per
+count, the count first: the announcements standing, the releases being cut,
+the reservations held and those spent (released or expired), and, when there
+are any, unreadable reservations, doubtful status branches and lapsed release
+cuts; `abcd status --list` under the last one lists them. With no remote named
+origin it says only that. Every line is fitted to the facts' width, a warning
+cut with an ellipsis where it is longer.
+
+With `--list` the verb prints, in order:
 
 - a heading that dates the view: `abcd status — announcements as of the fetch
   4m ago (2026-10-16T09:12:00Z)`, or, when nothing here has fetched the
@@ -271,7 +304,8 @@ Without `--json`, the verb prints, in order:
   not known: <url>: <reason>`, or `the jobs of the latest nightly.yml run were not
   read this time, so the macOS counts kept for it stand: <url>: <reason>` when
   counts for the same run were already kept;
-- the reservations block `/abcd:peers` prints, release holds included
+- the reservations block, release holds included (`/abcd:peers` counts the
+  reservations held and leaves this listing here)
   (`release v0.16.0 being cut by h_0123456789abcdef0123456789abcdef (claimed):
   merges are held; the hold lapses at <time> unless the cut renews it`) and
   lapsed cuts;
@@ -304,14 +338,14 @@ An announcement informs and grants nothing: it is data another session posted, n
   within the last week and a red or unknown scheduled workflow come first, then the newest
   announcement per item, then the doubts. Up to two doubts are shown one by
   one; more are one line, ``36 doubts about the status branches and their
-  announcements, not shown one by one; `abcd status` lists them``, which
+  announcements, not shown one by one; `abcd status --list` lists them``, which
   counts doubtful branches, commits that do not read as announcements,
   status branches whose names are not read, status branches and kept
   announcements past what one read takes, and branches left to read, and
   that line always keeps its place,
   so a flood of doubts never pushes an announcement out, nor the reverse.
 - **Ten lines, and one that counts the rest.** Past ten, the rest are one
-  more line, ``and 12 more: `abcd status` lists them all``. The count is of every line not shown: an
+  more line, ``and 12 more: `abcd status --list` lists them all``. The count is of every line not shown: an
   older announcement about an item a newer one stands for is always counted
   there, never shown, so 200 announcements about 150 items show ten and count
   190.
@@ -430,7 +464,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain status` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd status [flags]`
+- `abcd status [--list] [flags]`
   - An example call is `abcd status`.
   - What usually follows:
     - `abcd announce <kind> <item>`, to post an announcement of your own.

@@ -14,6 +14,13 @@
           "hidden": false
         },
         {
+          "name": "edit",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "format",
           "shorthand": "",
           "type": "string",
@@ -102,6 +109,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "providers",
           "shorthand": "",
           "type": "bool",
@@ -112,6 +126,13 @@
           "name": "remote",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }
@@ -931,6 +952,34 @@
           "hidden": false
         },
         {
+          "name": "critical",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "major",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "minor",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "nitpick",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "open",
           "shorthand": "",
           "type": "bool",
@@ -958,6 +1007,20 @@
       "hidden": false,
       "sentence": "List open issues that default-branch history names with no resolution behind them: Writes nothing; refuses outside a git checkout.",
       "flags": [
+        {
+          "name": "code",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "record",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "ref",
           "shorthand": "",
@@ -1367,6 +1430,13 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -1509,6 +1579,13 @@
       "flags": [
         {
           "name": "include-ignored",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -3791,6 +3868,20 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -4282,7 +4373,21 @@
       "sentence": "Check this repository against the conventions, every target but outbound: Writes nothing; refuses with exit 2 on an error finding and exit 1 on warnings alone.",
       "flags": [
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "root",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -4489,7 +4594,22 @@
       "group": "agents",
       "block": "agents",
       "sentence": "List what peers hold that this checkout lacks, and the reservations: Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd reading",
@@ -5184,7 +5304,15 @@
       "group": "records",
       "block": "people",
       "sentence": "List everyone's announcements, reservations and releases being cut: Writes the fetched status branches and reservations; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd statusline",
@@ -5205,6 +5333,13 @@
           "name": "apply",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }

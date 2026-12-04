@@ -1,7 +1,7 @@
 ---
 name: ahoy
 description: "Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once. Use when the user asks to install abcd in a repository, or to prepare, onboard, scaffold or bootstrap a repository for agent work or bring it up to current conventions (that is ahoy install)."
-argument-hint: "[install | uninstall | doctor | --dry-run | --remote | remote apply | --providers | connect | credential | worktree [add <name> | list | prune | trim-cache]]"
+argument-hint: "[install | uninstall | doctor | --list | --show <part> | --dry-run | --remote | remote apply | --providers | connect | credential | worktree [add <name> | list | prune | trim-cache]]"
 block: people
 ---
 
@@ -143,6 +143,45 @@ Then summarise the JSON for the user:
 If there are actionable gaps, tell the user to run `/abcd:ahoy install` to apply
 them. If `folder_kind` is `unmanaged-folder`, note there is nothing to act on
 (not a git repo, no abcd markers).
+
+In a terminal, bare `abcd ahoy` without `--json` draws a summary: a short
+warning for what was not checked or is out of date (the guard not checked or
+not armed, a superseded plugin folder, a binary behind or not compared with its
+reference), how far the binary is behind the checkout tip or plugin pin when it
+is not, and the gaps by what clears them, largest first, with the command for
+each on a grey line beneath and the one command to run next:
+
+```text
+
+  abcd ahoy
+
+  ! Guard not checked
+
+  ✓ 0  commits behind
+       the checkout tip
+
+  ✗ Gaps  9
+     ├─ Set up by ahoy install     7
+     │  abcd ahoy install
+     ├─ Plugin not found           1
+     │  reinstall the abcd plugin
+     └─ Model service, optional    1
+        abcd ahoy connect
+
+  Run abcd ahoy install
+```
+
+Every gap is in a row: every gap `install` closes in the one row under `abcd
+ahoy install`, and every report-only gap in a row of its own step (two of one
+kind share it); a report-only gap the summary does not name keeps its own title
+and points at `abcd ahoy --show gaps`. An unadopted repository says `not
+adopted` beside the title and names the install. `--show gaps` lists every gap's
+title with its step; `--show banlist` the banlist's hooks, layers and its
+`reach:` sentence; `--list` the whole detection as before (folder kind, plugin
+root, root sha, install mode, status line, vintage and staleness, every gap, the
+report-only lines, the guard and the banlist). The summary is never wider than
+52 columns; `--json` is the same payload with or without `--list`, and `--show`
+with `--json`, with `--list` or naming no part refuses with exit 2.
 
 ## `install` — prepare the repository and apply the outstanding gaps
 
@@ -2069,7 +2108,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain ahoy` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd ahoy [flags]`
+- `abcd ahoy [--list | --show <part>] [flags]`
   - An example call is `abcd ahoy`.
   - What usually follows:
     - `abcd ahoy install`, when it lists an install gap.
