@@ -1,0 +1,75 @@
+package ahoy
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/vintage"
+)
+
+// TestOneRootGivesOneStalenessAnswer is iss-2611251806207803: one plugin root
+// and its binary gave three answers about its own staleness, by the plugin
+// data folder the environment named, because the reference was the download
+// record in that folder. The root is now judged against the version its own
+// manifest names, whichever folder the environment names, and the download
+// record is never the reference while the manifest answers.
+func TestOneRootGivesOneStalenessAnswer(t *testing.T) {
+	_, root := setupHermetic(t)
+	if err := os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"),
+		[]byte(`{"name": "abcd", "version": "0.17.1"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A marketplace install's data folder whose download record names an
+	// older release, and an install loaded by path whose folder has none.
+	market, byPath := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(market, "cache"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(market, "cache", "binary-meta"), []byte("release_tag=v0.16.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restore := SetCurrentVintageForTest(func() vintage.Current { return vintage.Current{Revision: "v0.17.1", Known: true} })
+	defer restore()
+	prev := core.Version
+	core.Version = "v0.17.1"
+	defer func() { core.Version = prev }()
+
+	cwd := t.TempDir()
+	var answers []string
+	for _, data := range []string{"", market, byPath} {
+		t.Setenv("CLAUDE_PLUGIN_DATA", data)
+		v := Vintage(cwd)
+		answers = append(answers, v.Staleness())
+		if v.Report.Outcome != vintage.Fresh || v.Source != "plugin manifest" {
+			t.Errorf("data folder %q: outcome %q source %q, want fresh against the plugin manifest", data, v.Report.Outcome, v.Source)
+		}
+	}
+	for _, a := range answers[1:] {
+		if a != answers[0] {
+			t.Fatalf("one root gave different answers: %q", answers)
+		}
+	}
+	if strings.Contains(answers[0], "pin") {
+		t.Errorf("staleness = %q: the manifest's version is no pin", answers[0])
+	}
+
+	// With no manifest, the root's own download record answers, called what
+	// it is; the environment's folder still does not.
+	if err := os.Remove(filepath.Join(root, ".claude-plugin", "plugin.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".binary-meta"), []byte("release_tag=v0.17.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_PLUGIN_DATA", market)
+	v := Vintage(cwd)
+	if v.Source != "download record" || v.Report.Outcome != vintage.Fresh {
+		t.Fatalf("no manifest: source %q outcome %q, want fresh against the download record", v.Source, v.Report.Outcome)
+	}
+}
