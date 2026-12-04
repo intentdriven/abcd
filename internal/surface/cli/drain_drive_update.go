@@ -437,13 +437,14 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 		u.tell("%s is installed, and a stop came before this drive moved onto it; the next drive starts on it", tag)
 		return
 	}
-	// The installed name is held to the verified digest once more. A file that changed
-	// here is no verdict on the release, and what the run holds goes back in place.
-	err = driveCheckInstalled(target, st.SHA256)
+	// A re-executed start reads the programs its preflight runs afresh, so what it
+	// would read is held first to what this drive read as it began.
+	err = u.f.tools.holdForMove(tag)
 	if err == nil {
-		// A re-executed start reads the programs its preflight runs afresh, so what it
-		// would read is held first to what this drive read as it began.
-		err = u.f.tools.holdForMove(tag)
+		// The installed name is held to the verified digest once more, last, directly
+		// before it is started. A file that changed here is no verdict on the release,
+		// and what the run holds goes back in place.
+		err = driveCheckInstalled(target, st.SHA256)
 	}
 	if err == nil {
 		err = driveReexec(target, args, u.f.tools.reexecEnv(os.Environ()))
@@ -893,9 +894,11 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 	say(driveLine + to + " could not start: " + why + "; " + from + " is restored from the kept copy and the drive goes on with it, and " + to + " is not tried again in this run")
 	closeLog()
 	args := append(withUntil(withoutFlag(driveArgs(), driveAfterUpdateFlag), f.until), driveUpdateRefusedFlag, to)
-	err = driveCheckInstalled(target, digest)
+	// What the kept copy's preflight would run is held to the reading first, and the
+	// restored file to its digest last, directly before it is started.
+	err = f.tools.holdForMove(from)
 	if err == nil {
-		err = f.tools.holdForMove(from)
+		err = driveCheckInstalled(target, digest)
 	}
 	var refused *driveMoveRefused
 	if errors.As(err, &refused) {

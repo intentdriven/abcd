@@ -311,3 +311,62 @@ func TestTheDrivesReadingEndsWithItsContext(t *testing.T) {
 		t.Fatal("the reading went on past the drive's context")
 	}
 }
+
+// changeAtTheInstalledCheck has the installed binary's digest check, as w's
+// move or its way back makes it, place a make ahead on PATH as it runs, and
+// counts those checks. A comparison of the reading made after that check sees
+// the make; one made before it does not.
+func changeAtTheInstalledCheck(t *testing.T, w *updateWorld, ahead string) *int {
+	t.Helper()
+	check := driveCheckBeforeExec
+	t.Cleanup(func() { driveCheckBeforeExec = check })
+	checks := 0
+	driveCheckBeforeExec = func(path, sum string) error {
+		if path == w.target {
+			checks++
+			placeMake(t, ahead)
+		}
+		return check(path, sum)
+	}
+	return &checks
+}
+
+// TestAMoveChecksTheInstalledBinaryDirectlyBeforeItStartsIt: on a move onto a
+// new release the reading is compared first and the installed binary held to
+// its digest last, with nothing between that check and the start; a change
+// made at that check is left to the new release's first reading, which is
+// handed the reading the drive began with.
+func TestAMoveChecksTheInstalledBinaryDirectlyBeforeItStartsIt(t *testing.T) {
+	w := newUpdateWorld(t)
+	ahead := aheadOnPath(t)
+	w.passWalls(t)
+	p := runner.Profile{Dir: w.profile}
+	tools := &driveTools{}
+	tools.take(context.Background(), p, "", driveOwnFiles(w.target))
+	envs := reexecEnvs(w)
+	checks := changeAtTheInstalledCheck(t, w, ahead)
+	w.stepOn(p, driveFlags{self: driveSelfUpdateSteps.target(), maxLanes: 3, tools: tools}).atBoundary(context.Background())
+	if *checks != 1 || len(*envs) != 1 {
+		t.Fatalf("the move did not start the new release straight after its digest check: %d checks, %d starts %q", *checks, len(*envs), w.lines)
+	}
+	if !slices.Contains((*envs)[0], driveToolsEnv+"="+tools.began.Digest()) {
+		t.Fatal("the new release is not handed the reading the drive began with")
+	}
+}
+
+// TestAGoBackChecksTheKeptCopyDirectlyBeforeItStartsIt: on the way back to the
+// kept copy, from a start that took its reading, the reading is compared first
+// and the restored binary held to its digest last, with nothing between that
+// check and the start.
+func TestAGoBackChecksTheKeptCopyDirectlyBeforeItStartsIt(t *testing.T) {
+	w := goBackWorld(t)
+	ahead := aheadOnPath(t)
+	failingStarts(0)
+	terminalScript(t, func(loop.TerminalOptions) (loop.TerminalResult, error) { panic("this release reads a nil map") })
+	envs := reexecEnvs(w)
+	checks := changeAtTheInstalledCheck(t, w, ahead)
+	var out, errb strings.Builder
+	if code := Run(resumeArgs(), &out, &errb); code != 0 || *checks != 1 || len(*envs) != 1 {
+		t.Fatalf("the kept copy was not started straight after its digest check: exit %d, %d checks, %d starts:\n%s%s", code, *checks, len(*envs), out.String(), errb.String())
+	}
+}
