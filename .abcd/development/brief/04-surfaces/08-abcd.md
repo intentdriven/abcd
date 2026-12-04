@@ -274,6 +274,13 @@ session-start hook reserves the next free name in the machine register,
 session, and sets no title; the prompt hook sets the title once, at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
+The title carries the version of the copy answering after the name, `Alice
+(v0.18.1)`, or `Alice (v0.17.1, outdated)` when another installed copy is
+newer, or `Alice (dev <short commit>)` for a build from source or the dogfood
+build (dcn-2612041812481804); a session that takes the next free name carries
+it too. The suffix is display only: the register holds the bare name, and
+every comparison of names reads the session's title without it, so a title
+already carrying it is never read as a name the person gave.
 The status line can show the name directly after the badge; the bundled table
 hides it (spc-2611281205023617 decision 40), so it shows only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
@@ -590,6 +597,18 @@ same `core.VersionInfo` the flag reports, with no network and no subprocess
 the first line stays the view label alone. The plugin's board page carries
 what the retired version page told an agent: run the version flag for the
 install mode, vintage and staleness, and say a superseded root first.
+
+The version in use is also drawn near the board's top, directly under the
+view label, in both views and both forms (dcn-2612041812481804): `abcd
+v0.17.1 · plugin, user scope`, naming the copy answering (the plugin at user
+or project scope, the binary on the command path, a build from source as `dev`
+and its commit), read from `internal/core/copies`. When the copies on the
+computer stand at more than one version, one warning line follows, `! Plugin
+copies differ`, with `abcd update` beneath it in grey; a plugin copy at
+project scope for this project adds `! A second plugin copy` with the host
+command that removes it beneath, laid over grey lines at its spaces and never
+run (dcn-2612041814302005). These lines keep to 52 columns. The JSON form
+carries the same as `in_use`: `version`, `what`, `differ` and `gaps`.
 
 The full answer is a flag on the root, where every tool keeps its version, and
 not a verb (itd-2609212130136102); the appendix below lists it. It tells

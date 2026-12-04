@@ -29,6 +29,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 )
@@ -48,7 +50,7 @@ func startSessionName(cmd *cobra.Command, in hookInput, cwd string) {
 	if !ok {
 		return
 	}
-	req := sessionname.Request{SessionID: in.SessionID, Source: in.Source, Title: in.SessionTitle, AgentID: in.AgentID}
+	req := sessionname.Request{SessionID: in.SessionID, Source: in.Source, Title: sessionname.BareTitle(in.SessionTitle), AgentID: in.AgentID}
 	// The persona list is read from the repository the rules loader reads,
 	// bounded by the same ownership gate, and only when the payload is one
 	// naming acts on: the resolution asks git.
@@ -72,11 +74,32 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 	if !ok {
 		return "", ""
 	}
-	out := sessionname.Prompt(m, sessionname.Request{Root: root, SessionID: in.SessionID, Title: in.SessionTitle, AgentID: in.AgentID})
+	// The title's version suffix is abcd's own, so the register and every
+	// comparison of names read the title without it.
+	out := sessionname.Prompt(m, sessionname.Request{Root: root, SessionID: in.SessionID, Title: sessionname.BareTitle(in.SessionTitle), AgentID: in.AgentID})
 	for _, n := range out.Notes {
 		diagnosticLine(cmd.ErrOrStderr(), "%s", n)
 	}
-	return out.Name, out.Notice
+	if out.Name == "" {
+		return "", out.Notice
+	}
+	where := in.Cwd
+	if where == "" {
+		where = root
+	}
+	return sessionname.Titled(out.Name, sessionTitleSuffix(where)), out.Notice
+}
+
+// sessionTitleSuffix is the version the title carries after the name: the
+// answering copy's, with ", outdated" when another installed copy is newer,
+// or "dev" and a commit for a build from source (dcn-2612041812481804). It
+// reads the disk, once, on the prompt that sets a title. A variable so a test
+// pins it.
+var sessionTitleSuffix = func(cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	return copies.TitleSuffix(ahoy.Copies(cwd))
 }
 
 // withNotice carries naming's notice on the prompt that sets a new name: in

@@ -8,6 +8,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -141,6 +142,9 @@ func TestMain(m *testing.M) {
 	// No install run here starts the machine's own agent tool to read its
 	// version; the one test of that warning swaps in a stub reading.
 	ahoy.NoHostVersionForTest()
+	// No test runs the machine's own host to read its plugin help: the
+	// copies' steps read this stand-in, the installed host's of 4 Dec 2026.
+	ahoy.SetHostHelpForTest(copies.HostHelp{Found: true, Scoped: true})
 	// Every install here runs under a fixture home with no harness folder,
 	// some with PATH narrowed past git.
 	ahoy.AssumeSetupBasicsForTest()

@@ -22,6 +22,11 @@ Once the marketplace is added:
 /plugin install abcd@abcd-marketplace
 ```
 
+Install it at user scope when you are asked for a scope: abcd keeps one copy
+of its plugin per computer. A second copy at project scope is not loaded while
+the user-scope copy is installed, so it only drifts; `abcd ahoy` names one and
+prints the command that removes it.
+
 `abcd-marketplace` is the marketplace name declared in the
 [repository](https://github.com/intentdriven/abcd)'s plugin marketplace manifest; `abcd` is the single plugin it lists,
 sourced from the latest release's plugin archive. Take a newer release with:
@@ -364,7 +369,11 @@ and address one by name. The names are the repository's personas in order
 (Alice, Bob, Carol and on through the list), then the same names again as
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
-first prompt: in its prompt border and in the harness's session list. The
+first prompt: in its prompt border and in the harness's session list, with the
+version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
+(v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
+(run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
+from source. The
 bundled status line hides it; a machine or repository
 `statusline.elements.session.visible: true` shows it there, directly after
 the badge.
