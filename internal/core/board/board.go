@@ -96,6 +96,9 @@ type Input struct {
 	// Drive is the drive's state as the front door read it from the stored value
 	// (spc-2611141617199772 step 5), nil where there is none to show.
 	Drive *Drive
+	// InUse is the copy of abcd answering, drawn just under the label in both
+	// views and both forms (dcn-2612041812481804); nil draws nothing.
+	InUse *InUse
 }
 
 // Drive is a drive's state as the board draws it. The product thinker's view
@@ -156,6 +159,7 @@ func Render(in Input, f Frame) []string {
 	if f.Form == Markdown {
 		out = append(out, "")
 	}
+	out = append(out, inUseLines(in.InUse, f)...)
 	if f.View == Facilitator {
 		out = append(out, facilitator(in, f)...)
 	} else {
