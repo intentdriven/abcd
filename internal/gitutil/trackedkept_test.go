@@ -149,3 +149,47 @@ func TestATreeListingIsKeptUntilItsIndexChanges(t *testing.T) {
 		t.Fatalf("a split index started %d ls-files for two listings; want each asked of git (%d)", n, before+2)
 	}
 }
+
+// TestAConfigThatIncludesAnotherKeepsNothing: git reads the file an include
+// or includeIf section names, which no key hashes, so where the repository's
+// config or the worktree's own has one, every listing and every empty tree's
+// name is git's own, and stays right as git's answer changes with that file.
+func TestAConfigThatIncludesAnotherKeepsNothing(t *testing.T) {
+	for _, tc := range []struct{ name, section string }{
+		{"include", "[include]\n\tpath = extra.cfg\n"},
+		{"includeIf", "[includeIf \"gitdir:/nowhere/\"]\n\tpath = extra.cfg\n"},
+		{"include in capitals", "[INCLUDE]\n\tpath = extra.cfg\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newRepo(t, "")
+			if err := os.WriteFile(filepath.Join(repo, "a.md"), []byte("a\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			commitAll(t, repo)
+			config := filepath.Join(repo, ".git", "config")
+			f, err := os.OpenFile(config, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteString(tc.section); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			listed := countAsked(t, "ls-files")
+			named := countAsked(t, "hash-object")
+			for range 2 {
+				if got, err := gitutil.TrackedInTreeContext(context.Background(), repo); err != nil || !slices.Equal(got, []string{"a.md"}) {
+					t.Fatalf("TrackedInTreeContext = %q, %v; want [a.md]", got, err)
+				}
+				if _, err := gitutil.EmptyTreeName(repo); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if n, m := listed(), named(); n != 2 || m != 2 {
+				t.Fatalf("a config that includes another: %d ls-files and %d hash-object for two asks each; want each asked of git (2, 2)", n, m)
+			}
+		})
+	}
+}

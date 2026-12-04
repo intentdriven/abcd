@@ -37,7 +37,10 @@ import (
 // root itself, by a check that mirrors git's own: root/.git a directory, or a
 // git file naming one (a link at either is not followed), whose HEAD names a
 // ref or a commit, with objects and refs directories this process may search
-// in the common directory.
+// in the common directory. Nor is a key taken where the common config, or a
+// worktree's own, has an include or includeIf section: git reads the file it
+// names, which the key does not hash, and a change there could make git
+// refuse the repository where a kept answer would not.
 // Anything else (root a subdirectory or relative, a git directory git would
 // pass over, a file past its cap) has no key, and git is asked every time.
 
@@ -113,7 +116,7 @@ func repoKeyOf(root string) (repoKey, bool) {
 		return repoKey{}, false
 	}
 	config, configStat, ok := readStamped(filepath.Join(common, "config"), repoConfigCap)
-	if !ok {
+	if !ok || includes(config) {
 		return repoKey{}, false
 	}
 	var owners [4]uint32
@@ -138,6 +141,15 @@ func repoKeyOf(root string) (repoKey, bool) {
 		env:    sha256.Sum256([]byte(strings.Join(gitEnv(), "\x00"))),
 		owners: owners, git: git,
 	}, true
+}
+
+// includes reports whether a config's text may hold an include or includeIf
+// section header: "[include" in it, ignoring case, blanks and tabs. Text that
+// only looks like one (in a value or a comment) costs the key, nothing else.
+func includes(config []byte) bool {
+	folded := bytes.ToLower(config)
+	folded = bytes.ReplaceAll(bytes.ReplaceAll(folded, []byte(" "), nil), []byte("\t"), nil)
+	return bytes.Contains(folded, []byte("[include"))
 }
 
 // pathFile is the one path a small file at path holds after prefix (a git
@@ -229,6 +241,9 @@ type kept[S, K comparable, V any] struct {
 	m    map[S]keptAnswer[K, V]
 	max  int
 	slot func(K) S
+	// fits, when set, says whether an answer is small enough to keep; one
+	// that is not is answered and not kept.
+	fits func(V) bool
 }
 
 // keptAnswer is one slot's answer and the key it was given under.
@@ -251,6 +266,9 @@ func (c *kept[S, K, V]) get(k K) (V, bool) {
 
 // put keeps v under k, in k's slot.
 func (c *kept[S, K, V]) put(k K, v V) {
+	if c.fits != nil && !c.fits(v) {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := c.slot(k)
