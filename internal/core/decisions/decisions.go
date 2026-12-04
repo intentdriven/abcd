@@ -77,6 +77,22 @@ type Decision struct {
 	// Text is the record's body as written, opening with its date, with the
 	// blank lines around it trimmed.
 	Text string `json:"text"`
+
+	// The optional fields (fields.go), each omitted where the record does not
+	// carry it: the door, the risk, the steps that reverse it, the files it
+	// touched, the run, agent and intent it was taken in, whether it was taken
+	// on auto and held for the facilitator, and the review mark.
+	Door       string   `json:"door,omitempty"`
+	Risk       string   `json:"risk,omitempty"`
+	Reverse    string   `json:"reverse,omitempty"`
+	Files      []string `json:"files,omitempty"`
+	Run        string   `json:"run,omitempty"`
+	Agent      string   `json:"agent,omitempty"`
+	Intent     string   `json:"intent,omitempty"`
+	OnAuto     bool     `json:"on_auto,omitempty"`
+	HeldFor    string   `json:"held_for,omitempty"`
+	ReviewedBy string   `json:"reviewed_by,omitempty"`
+	ReviewedAt string   `json:"reviewed_at,omitempty"`
 }
 
 // Skipped is a file in the folder that List could not read as a record, and
@@ -148,6 +164,7 @@ func Parse(rel string, content []byte) (Decision, error) {
 	if bm[1] != d.Date {
 		return Decision{}, fmt.Errorf("decisions: %s: the body opens with %s but the record's date is %s", rel, bm[1], d.Date)
 	}
+	readFields(&d, fields)
 	return d, nil
 }
 
