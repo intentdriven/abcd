@@ -5,7 +5,7 @@ slug: "while-the-person-is-away-the-stop-hook"
 severity: "minor"
 category: "ux"
 source: "user-observation"
-found_during: "away-mode run 4 Dec, waiting on dev's v0.18.1 hold"
+found_during: "away-mode run 4 Dec, waiting on a peer account's release hold"
 origin: researcher-authored
 production_mode: hand-written
 remedy: "Let a queued step, or a recorded wait on a named peer hold, take its item out of the owed set the hook enforces until the hold or queue entry changes, and say so in the hook's line"
