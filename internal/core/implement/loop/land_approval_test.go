@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -713,6 +714,57 @@ func TestHumanModeRecordsNoReviewOfTheLoops(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(filepath.Join(f.repo.Root(), ".abcd", ".work.local", "review-receipts")); err == nil && len(entries) > 0 {
 		t.Fatalf("human mode wrote a receipt: %v", entries)
+	}
+}
+
+// TestTheShippedOneReviewerPerRoleRecordsItsOwnReview: with the review set
+// as the binary ships it, one reviewer per role at the research class
+// (iss-2612021707229946), an auto-mode lane's round has one ruthless and one
+// security return, which together meet the receipt's minimum of two with no
+// margin: the loop records its own review from both, and the lane arms
+// itself.
+func TestTheShippedOneReviewerPerRoleRecordsItsOwnReview(t *testing.T) {
+	fixture := BundledReviewers
+	BundledReviewers = shippedReviewers
+	t.Cleanup(func() { BundledReviewers = fixture })
+	t.Setenv("HOME", t.TempDir())
+	f := newLandFixtureWith(t, map[string]string{
+		".abcd/work/rulesets/main-protection.json": unreviewedQueueRuleset("MERGE"),
+		".abcd/config.json":                        `{"facilitator":{"mode":"auto"}}` + "\n",
+		// The world is cached by its files: this one is built on the shipped list.
+		"notes/shipped-review-set.md": "One reviewer per role.\n",
+	})
+	st, err := ReadState(f.repo.Root(), f.runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{RoleRuthless, RoleSecurity} {
+		if rv := roundReviewers(st, role); len(rv) != 1 || rv[0].Class != ClassResearch {
+			t.Fatalf("premise: the shipped set runs one %s at research: %+v", role, rv)
+		}
+	}
+	f.validated(t)
+	f.step(t)
+	f.step(t)
+	f.recordsRound(t, "SHIP", "APPROVE")
+	f.step(t)
+	l := f.pushToArm(t)
+	if !strings.Contains(f.ghLog(t), "pr merge 7 --auto --merge") || l.Landing == nil || !l.Landing.Armed {
+		t.Fatalf("a lane whose one reviewer per role passed arms itself: %+v\n%s", l.Landing, f.ghLog(t))
+	}
+	raw, err := os.ReadFile(filepath.Join(f.repo.Root(), ".abcd", ".work.local", "review-receipts", l.Landing.Pushed))
+	if err != nil {
+		t.Fatalf("the loop records its own review of the pushed head: %v", err)
+	}
+	var rec struct {
+		Reviews []struct{ Name, Verdict string }
+	}
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Reviews) != 2 || !strings.Contains(rec.Reviews[0].Name, RoleRuthless) || rec.Reviews[0].Verdict != "SHIP" ||
+		!strings.Contains(rec.Reviews[1].Name, RoleSecurity) || rec.Reviews[1].Verdict != "APPROVE" {
+		t.Fatalf("the receipt holds the ruthless and the security return: %s", raw)
 	}
 }
 

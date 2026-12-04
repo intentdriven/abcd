@@ -63,10 +63,21 @@ it does not go silent while the workflow is red, and does not read like green wh
 nothing is known.
 
 **Asking.** A fetch that succeeded also asks the forge, through `gh api`
-(`GET /repos/{owner}/{repo}/actions/workflows/{file}/runs`, filtered to completed
-runs of the `schedule` event on `origin`'s default branch, 30 to a page), within
-five seconds, for the runs of the one workflow the repository names as
-`status.scheduled_workflow`. A session may never run the verb, so the prompt hook
+(`GET /repos/{owner}/{repo}/actions/workflows/{file}/runs`, on `origin`'s default
+branch with no status filter, 30 to a page, once for the `schedule` event and once
+for `workflow_dispatch`, read together newest by when each was created, never by
+when it last changed, which a re-run moves), within five seconds, and then, within
+five more, for the jobs of the newest run that completed and of older ones under
+two days old while none reached a macOS verdict, at most four
+(`GET /repos/{owner}/{repo}/actions/runs/{id}/jobs`, each its latest attempt), for
+the runs of the one workflow the repository names as `status.scheduled_workflow`;
+the Keeping paragraph below says why both. A
+dispatched run on the default branch is the same full run as the schedule's, and a
+release cut dispatches one because the forge can start a schedule hours late
+(iss-2612021227080192), so both count, and a dispatched red is named as
+dispatched. A list of jobs that is not all of the run's, or that does not come in
+time, leaves the runs' answer kept without them, and `abcd status` says the jobs
+were not read. A session may never run the verb, so the prompt hook
 also starts the same ask in a detached process when the answer is missing or an
 hour old, at most once in 15 minutes; the hook itself never touches the network and
 spends no more of its deadline than starting a process, and it starts none when its
@@ -76,7 +87,41 @@ who pushed, and the forge is the adapter (invariant 2).
 **Keeping.** What the runs say is kept in the machine's store,
 `~/.abcd.noindex/scheduled-runs/<root-sha>/`, one file per origin and workflow, since
 a fork shares its upstream's root commit and not its runs and one workflow's answer
-says nothing of another's. Every checkout of the repository reads it. A failed attempt
+says nothing of another's. Each run named keeps the event that started it and the
+commit it ran on. The macOS reading is kept beside that answer in a file of its
+own, which a release that predates it never writes, so the installed release's
+prompt hook rewriting the answer cannot erase it. The runs are asked for whatever
+their status, since a run whose failed jobs are re-run is in progress again under
+the time it was first created and a list of completed runs leaves it out until the
+re-run ends; the verdict is read from the runs that completed, and a run newer than
+all of them that is still going is kept beside it, so the reading waits for it.
+The jobs are asked of the newest run that completed and then of each older one
+under two days old while none has reached a macOS verdict, at most four, on the
+jobs question's own five seconds, so a red behind a later run whose shard lost its
+runner is read even by a machine that never asked while it was the newest. Of the
+jobs it keeps only counts: how many ran on a macOS runner (a label beginning
+`macos`, in any case), and how many of those passed, failed on their runner
+(`failure` or `timed_out`), were cancelled on their runner, or ended without a
+runner ever taking them (GitHub could not give one, or the run was cancelled
+first); a job skipped or neutral reached no verdict and is none of these. A
+refresh that read the same run as it last ended but not its jobs carries the
+counts kept for it forward. It keeps too the latest run whose macOS jobs refused
+and the runs after it whose macOS jobs all passed, the oldest three of them, so a
+red is not forgotten when a later run reaches no macOS verdict, and a green off
+`HEAD`'s line cannot bring back a red a green on it answered. Three is what the
+file holds with every field at the longest its check admits (a run's page at 256
+characters, a SHA-256 commit), since the file is read back only up to 4 KiB; the
+oldest are the ones kept because the default branch only grows, so a `HEAD` that
+holds a later green's commit holds every earlier one's too. A refresh whose reading
+would not read back, past that size or otherwise, keeps the reading it found and
+says so, rather than writing one that reads as none. When the jobs of an earlier
+run it went back for could not be read, the reading names that run, and `abcd
+status` and the cut say a red behind the latest run is not known. A refresh carries
+these forward from the reading it finds however it is dated, since one that ended
+while this one was asking is dated after the clock `abcd status` read before it
+asked; whether a reading is dated ahead is the cut's question. `launch` reads it
+as the macOS suite's latest verdict (`04-launch.md`, § 1). Every checkout of the
+repository reads it. A failed attempt
 keeps its time and a fixed class of reason beside it, never the forge's words, because
 the background refresh's stderr goes nowhere and this is how a prompt learns of it.
 
@@ -86,9 +131,12 @@ so a cancelled night over a red leaves it red, and only a green replaces it. A l
 run with no verdict has a line of its own naming it and the last verdict, and is not
 called a failure: a job past its `timeout-minutes` arrives as `cancelled`, so silence
 could hide a real fault. A green is silent while it is recent, and past three days, or
-three of the workflow's own cycles (the median gap between the runs read) when that is
+three of the workflow's own cycles (the median gap between the scheduled runs read, a
+dispatched run keeping no cycle) when that is
 longer, one line says no verdict has been reached, so a weekly workflow is not called
-overdue between its runs. The state reads as unknown, naming the last successful ask
+overdue between its runs. A green that a person dispatched is measured from the
+schedule's own last run instead, so a dispatch before each cut never hides a
+schedule that has stopped. The state reads as unknown, naming the last successful ask
 and the last verdict kept, once a due refresh has failed; when a refresh started over a
 minute ago has kept nothing and the answer is six hours past due, as when the process
 died; when it was asked for more than two days ago or is dated ahead of now; and when it is

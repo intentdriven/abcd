@@ -1,7 +1,7 @@
 ---
 name: implement
 description: "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb."
-argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat] …"
+argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat|stop] …"
 block: agents
 user-invocable: false
 ---
@@ -620,7 +620,7 @@ ceiling, and writes a fix brief only once every validator of the round has
 returned; it records each verdict from the validator's own return; the fidelity audit passes only
 when every criterion is met, so an undecided (`INCONCLUSIVE`) criterion sends
 the lane to a fresh implementer as a not-met one does. Each reviewer role runs
-the reviewers the run's review set names for it (`commands/build.md`, two by
+the reviewers the run's review set names for it (`commands/build.md`, one by
 default), handed out in consecutive steps on the round's one head, each taking
 a slot: the role's reviewer 0 at `validate/round-<n>/<role>/` and reviewer 1 at
 `validate/round-<n>/<role>.1/`, each with its own brief and return, the two
@@ -934,7 +934,11 @@ the host. A routing table or provider configuration `step` cannot read is
 refused at `routing`, and its non-fatal reports are said on stderr; nothing is
 written by a refusal. A round's `routes` is state schema
 version 16's. A lane that has taken
-the run's fix rounds (`build --fix-rounds`, bundled 3) and still does not pass
+the run's fix rounds (`build --fix-rounds`, bundled 5) and still does not pass
+lands when every finding the round leaves is minor or nitpick: the step goes to
+`land`, and the records commit files each finding as an open issue (a failing
+security reviewer or intent-auditor, a finding tagged `[major]` or
+`[critical]`, and an untagged one count as more). Otherwise it
 is handed back: the result's `hand_back` names the verdict `unachievable` and
 the last findings, and the loop starts nothing further for it. Its sibling
 lanes finish under the same ceiling, window and fix rounds; no new lane opens,
@@ -2144,9 +2148,13 @@ least a quarter of them), so one run cannot saturate the machine, and a
 `go test -timeout` of 40 minutes a package, or 80 when the one-minute load
 passes one per core as the stage starts (two values only, since go test's
 cache key holds the timeout), so a package slowed by the load is not killed
-with no test hung. It reads the machine every 15 seconds, prints one line when
-it starts waiting and one when
-it first finds the machine free, and nothing more until it opens, and gives up
+with no test hung. It reads the machine every 15 seconds and, without
+`--json`, prints a waiting line when it starts waiting, at each look whose
+conditions holding the gate shut differ from its last line's, at the first look
+to find the gate shut after a settle line, when the holder of the command hold
+goes quiet, and every ten minutes while those conditions stay the same; a
+settle line when it first finds the machine free and at each free look after a
+waiting line; and a back-off line at each back-off. It gives up
 after `--timeout` (6 hours by default; `make preflight` gives its first gate
 twelve hours and its race gate two), exiting 1 and naming what it still waited
 on (`still`: `load`, `race-run`, `preflight`, `waiter`, `lock`, `memory`,

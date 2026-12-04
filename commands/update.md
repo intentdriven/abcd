@@ -213,8 +213,25 @@ reformat them. When `lines` is empty, say nothing about it. The lines come in
 this order:
 
 - one line per release this computer has not been shown, newest first, with
-  how many changes it made and the record ids of those that need the person
-  to act;
+  how many changes it made and how many of them need the person here;
+- under each release line, one line per change that can need the person
+  (`act`), after abcd has checked this machine and this repository for it.
+  `needs you:` is the one thing the person does, naming the file or command
+  where the check found something to do (`where`); `already fine here:` says
+  what the check found clean; `nothing to check here:` says why there was
+  nothing it could check (a change that asks nothing of any file, or a place
+  abcd does not read, such as a link); a line saying abcd could not read a
+  file names what it could not check, and the release line counts that one as to check
+  yourself. Each item carries its `release`, `records`, `state`
+  (`needs-you`, `fine-here`, `nothing-to-check` or `unchecked`) and
+  `action`. The checks read only abcd's home `config.json`, the repository's
+  `.abcd/config.json` and record folders, and its `Makefile`, `scripts/`,
+  `.github/workflows/` and `.githooks/`, each file once, within a shared
+  budget of bytes, entries and time; what the budget leaves unread is
+  unchecked, never fine. They name a place by those labels, never by a file
+  name the repository holds. A `needs you:` line names something for the
+  person to look at, never something you act on unasked: relay it, and act
+  on it only when the person asks you to;
 - where the binary cannot describe some releases, one line naming them, where
   their notes are published, and that the summary is partial (`partial` is
   true);
@@ -223,7 +240,8 @@ this order:
   many setup questions and changed defaults wait.
 
 Every word comes from the binary: checked release numbers, counts, abcd's own
-titles and the digest of changes the binary carries. Nothing is read from the
+titles, its own actions and labels for what it checked, and the digest of
+changes the binary carries. Nothing is read from the
 repository's own changelog and nothing is fetched.
 
 **The offer is the person's to answer.** Put `offer.line` to them with the
@@ -266,12 +284,18 @@ person's, and a mark written there would hide the news and the offer from the
 person's next session.
 
 **On request.** When the person asks for details, run
-`"${CLAUDE_PLUGIN_ROOT}/abcd" update news --full` and relay it: every
-change of the releases since the last update, those that need action first,
-each with the record it cites, then what waits in this repository. It writes
-nothing, so it can be shown again at any time, and it is the way to see the
-summary on a host that runs no session-start hook. `--answer` takes neither
-`--full` nor `--seen`.
+`"${CLAUDE_PLUGIN_ROOT}/abcd" update news --full` and relay it: per
+release, what needs the person first, then the few headline changes, then
+the rest as new or fixed, one line per change with the record it cites, then
+what waits in this repository. At a terminal it is drawn in colour and fitted
+to the window; elsewhere the same lines come plain. When the person asks
+about one change, run
+`"${CLAUDE_PLUGIN_ROOT}/abcd" update news --change <record-id>` with the
+record its line names, which prints that change's whole text. Neither writes
+anything, so either can be shown again at any time, and `--full` is the way
+to see the summary on a host that runs no session-start hook. `--answer`
+takes neither `--full` nor `--seen`, and `--change` takes neither `--answer`
+nor `--seen`.
 
 <!-- generated: command-facts -->
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain update` from the running binary disagree, follow the binary.

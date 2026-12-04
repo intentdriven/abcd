@@ -103,6 +103,11 @@ type Hold struct {
 	// (holderClaimed), which every line naming it marks; only releaseHolds
 	// sets it.
 	claimed bool
+	// siblingUnlooked is true on a hold that is Mine and not Own when the
+	// worktrees were not looked through for the copy cutting it
+	// (MergeHoldsContext): its words name another copy of the person's, never
+	// another computer, since it may be a worktree on this machine.
+	siblingUnlooked bool
 	// EffectiveExpiry is when the hold ends unless it is renewed, released or
 	// its tag reaches origin first.
 	EffectiveExpiry time.Time `json:"effective_expiry"`
@@ -248,23 +253,46 @@ func releaseHolds(root string, now time.Time, o Options) ([]Hold, error) {
 // (Snapshot.Lapsed), from the one read of the view, so the two can never
 // disagree about one reservation.
 func releaseHoldsAndLapsed(root string, now time.Time, o Options) ([]Hold, []Lapsed, error) {
+	return releaseHoldsAndLapsedIn(viewGit{}, root, now, o, false)
+}
+
+// releaseHoldsAndLapsedIn is releaseHoldsAndLapsed with the view and the
+// reader's identity read through g. forStop is the stop check's read
+// (MergeHoldsContext), which writes nothing and lists no worktree: its view
+// reads no generated files, which judge a footprint's overlap and never a
+// hold and whose read keeps an answer in the local tier, and a hold of the
+// person's own from another copy is marked siblingUnlooked rather than named,
+// since naming it lists every worktree and reads each one's key. Otherwise
+// the worktrees are read once, at the first such hold, for every hold.
+func releaseHoldsAndLapsedIn(g viewGit, root string, now time.Time, o Options, forStop bool) ([]Hold, []Lapsed, error) {
 	now = now.UTC().Truncate(time.Second)
-	snap, err := viewOf(viewGit{}, root, now, true, true, isRelease)
+	snap, err := viewOf(g, root, now, true, !forStop, isRelease)
 	if err != nil {
 		return nil, nil, err
 	}
-	reader := readerSelf(root, o)
+	reader := readerSelfIn(g, root, o)
 	lapsed := snap.LapsedFor(now, reader)
 	holds := snap.Holds(now)
 	if len(holds) == 0 {
 		return nil, lapsed, nil
 	}
+	var sibs map[string]siblingAt
 	for i, h := range holds {
 		holds[i].Mine = h.Unreadable == "" && reader.Owns(h.Holder)
 		holds[i].claimed = h.Unreadable == "" && holderClaimed(h.Holder, reader)
 		holds[i].Own = holds[i].Mine && h.Copy == CopyThis
-		if holds[i].Mine && !holds[i].Own {
-			holds[i].Sibling = siblingCopy(root, h.key)
+		if !holds[i].Mine || holds[i].Own {
+			continue
+		}
+		switch {
+		case forStop:
+			holds[i].siblingUnlooked = true
+		case validCopyKey(h.key):
+			// siblingCopy's answer, the worktrees read once for every hold.
+			if sibs == nil {
+				sibs, _ = siblingCopies(root, ownCopyKey(root))
+			}
+			holds[i].Sibling = sibs[h.key].Path
 		}
 	}
 	return holds, lapsed, nil

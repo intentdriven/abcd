@@ -16,6 +16,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestAStoppedCommitLeavesNoChildGitStartsAfterTheSnapshot is the reproduced
@@ -39,8 +40,17 @@ func TestAStoppedCommitLeavesNoChildGitStartsAfterTheSnapshot(t *testing.T) {
 	if !errors.Is(err, stalled) {
 		t.Fatalf("the stopped commit was not refused as stalled: %v", err)
 	}
-	time.Sleep(300 * time.Millisecond)
-	if pid, ok := lateChildAlive(t, pidFile); ok {
+	// The program, killed with the stop, may take a moment to go on a loaded
+	// runner; one the stop missed lives its whole minute, so it is given half
+	// of that (testtiming.CutShort) rather than a fixed 300ms
+	// (iss-2612022218392055).
+	var pid int
+	gone := func() bool {
+		var alive bool
+		pid, alive = lateChildAlive(t, pidFile)
+		return !alive
+	}
+	if !testtiming.AwaitWithin(testtiming.CutShort.Limit(time.Minute), 20*time.Millisecond, gone) {
 		t.Errorf("prepare-commit-msg's program (pid %d) is still running after the stop", pid)
 	}
 	if took >= gitutil.StopGrace {

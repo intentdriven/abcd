@@ -25,6 +25,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 )
 
 // SchemaVersion is the version of the snapshot's on-disk shape. It is written
@@ -251,7 +253,7 @@ func Decode(data []byte) (Snapshot, error) {
 	if err := dec.Decode(&s); err != nil {
 		return Snapshot{}, fmt.Errorf("decoding surface snapshot: %w", err)
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return Snapshot{}, fmt.Errorf("decoding surface snapshot: trailing content after the snapshot")
 	}
 	if !readableVersions[s.SchemaVersion] {

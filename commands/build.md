@@ -661,7 +661,7 @@ naming the lane and making no commit:
 
 A new run is paced without being told: a working window, a pause after it, a
 ceiling on the run's lanes and validators alive at once, and the fix rounds a
-lane may take before it is handed back. The four numbers are read once, when the
+lane may take before its cap is judged. The four numbers are read once, when the
 run starts, each from the highest layer that sets it:
 
 1. `--pace <work-minutes>/<pause-minutes>` (for example `--pace 90/240`),
@@ -669,7 +669,22 @@ run starts, each from the highest layer that sets it:
 2. `pace.work_minutes`, `pace.pause_minutes`, `pace.sub_agents` and
    `pace.fix_rounds` in the repository's `.abcd/config.json`;
 3. the same keys in `~/.abcd.noindex/config.json`, for every checkout on the machine;
-4. the bundled 120/0 (no pause) with 2 sub-agents and 3 fix rounds.
+4. the bundled 120/0 (no pause) with 2 sub-agents and 5 fix rounds.
+
+At the cap, a lane whose round still does not pass is handed back only while a
+security finding, or a major or critical one, stands. Otherwise every finding
+it leaves is minor or nitpick, and the lane lands: its records commit files
+each finding as an open issue through the ledger's capture, at the finding's
+location and with its remedy, naming the lane, the run and the head the round
+judged. A failing security reviewer counts as a security finding, a failing
+intent-auditor as a major one, and a ruthless reviewer's finding carries the
+severity its tag gives it (`[minor]`, `[nitpick]`, `[major]`, `[critical]`),
+an untagged one, or a bullet that does not lead with its `file:line`, counting
+as major. A ruthless finding tagged `[security]` or worded on security holds
+the lane as a security finding does and is never filed. The records commit
+that files the findings is reviewed in a round of its own before anything is
+pushed, and a round of it that does not pass hands the lane back. Tell the user
+both rules when a run starts.
 
 The payload's `pace` carries each number as `value`, `layer` (`flag`, `repo`,
 `machine` or `bundled`) and `origin` (the flag as typed, or the file), and the
@@ -693,8 +708,10 @@ The four classes are named for what each is for, strongest first: `research`,
 - `review.reviewers`: a list of one or two classes for both roles, or an object
   naming a list per role (`{"security-reviewer": ["default"]}`); each role takes
   the highest layer that sets it (the repository's `.abcd/config.json`, then
-  `~/.abcd.noindex/config.json`), else the bundled pair, `research` and
-  `default`.
+  `~/.abcd.noindex/config.json`), else one reviewer by default, at the bundled
+  `research` class. Two reviewers per role are this key's to ask for:
+  `{"review": {"reviewers": ["research", "default"]}}` runs the research and
+  default classes side by side, the widest spread between two.
 - `review.judge`: one class, else the bundled `top`. A judge runs only once its
   agent has cleared itd-81's calibration gate, and none has yet. The bundled
   judge is stored with a status fixed when the run starts: `waiting` until an
@@ -743,15 +760,15 @@ that sets `top` sets `research` as well. A review list naming `top`,
 while no configuration file names `research`, `default` or `small`, resolves,
 with one line on stderr saying which model `top` now stands for.
 
-Every review round of every lane asks the strongest class once per review role,
-at `high` effort, so the bundled pair costs more than a pair of smaller
-classes. On a subscription the classes share one usage window, and an
+With nothing configured, every review round of every lane asks the strongest
+class once per review role, at `high` effort, and a configured pair asks it
+beside the second class. On a subscription the classes share one usage window, and an
 unattended run reaches its limit sooner and waits there. The one line that sets
 a cheaper review, in `~/.abcd.noindex/config.json` or the repository's
 `.abcd/config.json`:
 
 ```json
-{"review": {"reviewers": ["default", "small"]}}
+{"review": {"reviewers": ["default"]}}
 ```
 
 A class map for a second provider points each class at that provider's models
@@ -808,7 +825,7 @@ compared).
 Last, once every other check passes, the budget check asks each runner a role
 of the run is routed to (below) for its remaining quota, in agent runs, and
 compares the run's estimate on it: per step to build, one implementer and one
-round of the two reviewers, and the fidelity audit once for an intent. An
+round of each review role's reviewers, and the fidelity audit once for an intent. An
 estimate over a runner's quota is refused with exit 2 at the check `budget`,
 naming both numbers, and nothing is written. A runner that reports no quota,
 the host included, is named and the check is skipped out loud; neither shipped

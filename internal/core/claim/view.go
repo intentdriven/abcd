@@ -202,9 +202,9 @@ func view(root string, now time.Time, derive bool) (Snapshot, error) {
 // viewOf is view over the subjects only admits (every subject when only is
 // nil): a reader that needs the releases alone (releaseHolds) reads no other
 // tip, and origin's default branch only when a record is there to derive.
-// It reads the generated files only when generated is true (ViewHolds alone
-// passes false). Its git runs through g: viewGit{} for every reader but
-// ViewContext.
+// It reads the generated files only when generated is true (ViewHolds and
+// MergeHoldsContext pass false). Its git runs through g: viewGit{} for every
+// reader but ViewContext and MergeHoldsContext.
 func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only func(subject string) bool) (Snapshot, error) {
 	now = now.UTC().Truncate(time.Second)
 	// The fetch stamp says when this copy last read origin; one git tracks

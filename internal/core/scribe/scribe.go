@@ -206,7 +206,7 @@ func decodeStrict(data []byte, into any, what, repoRoot string) error {
 	if err := dec.Decode(into); err != nil {
 		return fmt.Errorf("scribe: decoding %s: %s", what, scanner.RedactRefusal(repoRoot, err.Error()))
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return fmt.Errorf("scribe: decoding %s: trailing content after the document", what)
 	}
 	return nil

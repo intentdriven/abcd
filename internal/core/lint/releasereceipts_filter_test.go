@@ -63,7 +63,7 @@ func TestCheckReleaseReceiptsRunsNoRepoFilter(t *testing.T) {
 	}
 	stale(24 * time.Hour)
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatalf("CheckReleaseReceipts: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestCheckReleaseReceiptsRunsNoRepoFilter(t *testing.T) {
 	}
 
 	r.Write(receipts[0], promote("docs-currency-reviewer", roll)+"\n")
-	check, err = lint.CheckReleaseReceipts(r.Root())
+	check, err = lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatalf("CheckReleaseReceipts after an edit: %v", err)
 	}

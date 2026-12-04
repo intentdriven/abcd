@@ -27,7 +27,7 @@ The families, and the two axes they sit on.
 | **release** | the derived cut: version from impact, changelog from records | what shipped since the last tag | nothing | cut, tagged | `launch ship` |
 | **status** | Now / Next / Later, rendered from the shelves, the gate and the build's state | nothing (a view) | nothing | none: computed | nothing |
 
-**Two axes.** The *lifecycle* (what has been decided about a record) lives in the folders and is what the gates read. The *position* (how soon) is rendered from it as Now / Next / Later and is never stored. Sequencing is dependencies (`blocked_by`, `builds_on`) plus the shelves; nothing sits above the intent for sequence.
+**Two axes.** The *lifecycle* (what has been decided about a record) lives in the status folders of the three families that keep them (intent, spec, issue) and is what the gates read; the others carry it as the table says. The *position* (how soon) is rendered from it as Now / Next / Later and is never stored. Sequencing is dependencies (`blocked_by`, `builds_on`) plus the shelves; nothing sits above the intent for sequence.
 
 **Retired**: [phase](phase.md) and [milestone](milestone.md) (2026-09-21, adr-2609212115255771), and the word roadmap; a **batch** is the autonomous run's internal order, derived from dependencies and the pick, and is not a term of the record.
 

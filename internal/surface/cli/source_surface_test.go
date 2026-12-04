@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/spf13/cobra"
 )
 
 // sourceCheckout stands the process in a fresh repository under a temp HOME, so
@@ -275,5 +276,24 @@ func TestSourceCiteCheckStatesTheOffsetAsATextOffset(t *testing.T) {
 	code, out, errs = runSourceStdin(t, &stdin, "cite-check", "-", "--json")
 	if code != 1 || !strings.Contains(out, `"offset": 12`) {
 		t.Fatalf("cite-check --json: exit %d\n%s%s", code, out, errs)
+	}
+}
+
+// TestReadSourceMetaRefusesContentAfterTheObject: a --meta object followed by
+// a stray '}' is refused with the command's own message, its content withheld;
+// followed by whitespace it is read.
+func TestReadSourceMetaRefusesContentAfterTheObject(t *testing.T) {
+	const doc = `{"title":"A paper","keywords":["k"]}`
+	read := func(stdin string) (sourceMeta, error) {
+		cmd := &cobra.Command{}
+		cmd.SetIn(strings.NewReader(stdin))
+		return readSourceMeta(cmd, "-")
+	}
+	if m, err := read(doc + "\n\t "); err != nil || m.Title != "A paper" {
+		t.Fatalf("--meta followed by whitespace: %+v, %v; want it read", m, err)
+	}
+	_, err := read(doc + "}")
+	if err == nil || !strings.Contains(err.Error(), "--meta is not a JSON object of") || strings.Contains(err.Error(), "A paper") {
+		t.Fatalf("--meta followed by a stray '}': err = %v, want the command's refusal with the content withheld", err)
 	}
 }

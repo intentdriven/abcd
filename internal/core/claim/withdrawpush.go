@@ -207,6 +207,14 @@ func askPushes(root, id string) pushAnswer {
 // that made the branch: the forge's activity record passes over an entry it
 // holds without a pusher or a commit name, and a record with a push missing
 // from it does not say who carried every commit, so it settles nothing either.
+// The gaps are judged over every run, so a push the forge passed over in an
+// earlier run still settles nothing. A push of an earlier run, below the
+// newest push that made the branch (sinceMade), as when the branch was
+// deleted and made again, is placed like any other when this checkout holds
+// its After: a branch made again on the earlier run's commits carries them,
+// and a commit both runs carried then reads as pushed by both. One whose
+// After is not held here is passed over without leaving the record unsettled,
+// since the branch as this checkout holds it does not run through it.
 func (a pushAnswer) place(root, id string, links []chainLink, tips ...string) pushRecord {
 	if a.why != "" {
 		return pushRecord{why: a.why}
@@ -214,6 +222,7 @@ func (a pushAnswer) place(root, id string, links []chainLink, tips ...string) pu
 	ctx, cancel := context.WithTimeout(context.Background(), pusherBudget)
 	defer cancel()
 	pushes := a.pushes
+	newest := len(sinceMade(pushes))
 	rec := pushRecord{by: map[string][]Push{}}
 	switch {
 	case a.pastBound:
@@ -230,7 +239,7 @@ func (a pushAnswer) place(root, id string, links []chainLink, tips ...string) pu
 	for i, l := range links {
 		line[i] = l.commit
 	}
-	for _, p := range pushes {
+	for n, p := range pushes {
 		if !gitutil.IsFullSHA(p.After) {
 			continue
 		}
@@ -239,6 +248,11 @@ func (a pushAnswer) place(root, id string, links []chainLink, tips ...string) pu
 			carried = line[i:]
 		} else {
 			held, err := hasCommitCtx(ctx, root, p.After)
+			if err == nil && !held && n >= newest {
+				// A push of an earlier run that this checkout does not
+				// hold: the branch it holds does not run through it.
+				continue
+			}
 			if err != nil || !held {
 				// A push this checkout cannot place may have carried any of
 				// the line's commits.
@@ -260,6 +274,21 @@ func (a pushAnswer) place(root, id string, links []chainLink, tips ...string) pu
 		}
 	}
 	return rec
+}
+
+// sinceMade is pushes, newest first, down to and including the newest push
+// that made the branch (its Before is no commit). The forge's record of pushes
+// outlives a deletion of the branch: a release reserved again after the sweep
+// deleted an earlier reservation's branch still lists that run's pushes, and
+// one whose After only the deleted branch held is not held here. place passes
+// over such a push below these, where placing it would leave the record
+// settling nothing (iss-2612020407049832). A record with no push that made the
+// branch is returned whole, and unbroken refuses it.
+func sinceMade(pushes []Push) []Push {
+	if i := slices.IndexFunc(pushes, func(p Push) bool { return p.Before == zeroCommit }); i >= 0 {
+		return pushes[:i+1]
+	}
+	return pushes
 }
 
 // unbroken reports whether pushes, newest first and read in full, run without

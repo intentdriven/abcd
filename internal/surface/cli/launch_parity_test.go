@@ -443,6 +443,37 @@ func TestSubprocessPageRunnerChecksTheChildsRoot(t *testing.T) {
 	}
 }
 
+// TestSmokePagesRefusesContentAfterThePageList: the child's page list on stdin
+// followed by a stray '}' is refused with exit 2, naming the content after the
+// document, before any page is rendered; followed by whitespace it is read.
+func TestSmokePagesRefusesContentAfterThePageList(t *testing.T) {
+	run := func(stdin string) (string, error) {
+		cmd := newLaunchSmokePagesCommand()
+		var out bytes.Buffer
+		cmd.SetIn(strings.NewReader(stdin))
+		cmd.SetOut(&out)
+		err := cmd.RunE(cmd, nil)
+		return out.String(), err
+	}
+	out, err := run("[]\n\t ")
+	if err != nil {
+		t.Fatalf("the page list followed by whitespace was refused: %v", err)
+	}
+	var got smokePagesOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Pages) != 0 {
+		t.Fatalf("the child's answer to an empty list: %q, %v", out, err)
+	}
+	out, err = run("[]}")
+	var ee *exitError
+	if !errors.As(err, &ee) || ee.Code != 2 || !strings.Contains(ee.Msg, "the page list on stdin is not readable") ||
+		!strings.Contains(ee.Msg, "content after the one JSON document") {
+		t.Fatalf("the page list followed by a stray '}': err = %v, want exit 2 naming the content after the document", err)
+	}
+	if out != "" {
+		t.Errorf("a refused page list still wrote an answer: %q", out)
+	}
+}
+
 // TestLaunchShipRunsTheDeepTierAndParity is the cut's half: the deep tier is
 // always on and refuses an unloadable page before anything is written, and a
 // clean cut carries the parity diff in its report and its pre-flight record.

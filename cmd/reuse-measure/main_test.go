@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	landingstore "github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -660,5 +661,126 @@ func TestMedianOfAnEvenCountIsTheMeanOfTheMiddleTwo(t *testing.T) {
 	got := median([]time.Duration{40 * time.Second, 10 * time.Second, 30 * time.Second, 21 * time.Second})
 	if got != 26*time.Second {
 		t.Errorf("median = %v, want 26s", got)
+	}
+}
+
+// keptReceipt is a landing's kept report, the receipt scripts/preflight-receipt.sh
+// mints with its times, for head.
+func keptReceipt(head string) string {
+	return "commit " + head + "\nminted 2026-11-25T01:00:00Z\nscope full\ntests reuse\nreuse unit 5 of 16\nreuse race 91 of 133\n" +
+		"time checked 47m05s\ntime race 41m59s\ntime waited 1m08s\n"
+}
+
+// writeReceipt writes body into dir under head's full name, as abcd land keeps
+// a report.
+func writeReceipt(t *testing.T, dir, head, body string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, head)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestAKeptReceiptIsReadAsALandingsReport (itd-2611011325421304): a receipt
+// abcd land kept, in a directory or named outright, is a landing's report: its
+// reuse counts, mode and times are the ones the run printed, as a log gives
+// them; a records-only one gives its time and no counts.
+func TestAKeptReceiptIsReadAsALandingsReport(t *testing.T) {
+	repo, heads := fixture(t, "51", "52")
+	store := t.TempDir()
+	path := writeReceipt(t, store, heads["52"], keptReceipt(heads["52"]))
+	writeReceipt(t, store, heads["51"], "commit "+heads["51"]+"\nminted 2026-11-25T01:00:00Z\nscope records-only\nverdict records-only: all\nbase "+heads["51"]+"\ntime checked 4m09s\ntime waited 7m54s\n")
+	r, ok, err := readReceipt(path)
+	if err != nil || !ok {
+		t.Fatalf("readReceipt = %+v, %v, %v", r, ok, err)
+	}
+	want := report{
+		path: path, head: heads["52"][:12], scope: "full", mode: "reuse",
+		unitReused: 5, unitTotal: 16, raceReused: 91, raceTotal: 133,
+		race: 41*time.Minute + 59*time.Second, checked: 47*time.Minute + 5*time.Second, waited: 68 * time.Second,
+		counted: true, timed: true,
+	}
+	if r != want {
+		t.Errorf("readReceipt =\n %+v\nwant\n %+v", r, want)
+	}
+	for _, args := range [][]string{{store}, {path, filepath.Join(store, heads["51"])}} {
+		var out, errb bytes.Buffer
+		run(append([]string{"-ref", "main", "-n", "2"}, args...), repo.Root(), &out, &errb)
+		got := out.String()
+		for _, w := range []string{
+			"| #52 | " + heads["52"][:12] + " | " + heads["52"] + " | 5 of 16 | 91 of 133 | 41m59s | 47m05s | 1m08s |",
+			"| #51 | " + heads["51"][:12] + " | " + heads["51"] + " | records-only | records-only | records-only | 4m09s | 7m54s |",
+		} {
+			if !strings.Contains(got, w) {
+				t.Errorf("%v: output lacks %q:\n%s%s", args, w, got, errb.String())
+			}
+		}
+	}
+}
+
+// TestAReceiptWithoutTimesIsCountedUntimed: a receipt kept from a preflight
+// that named no clock, or minted before the receipt recorded times, gives its
+// counts and reads as a report that prints no time.
+func TestAReceiptWithoutTimesIsCountedUntimed(t *testing.T) {
+	repo, heads := fixture(t, "61")
+	store := t.TempDir()
+	old := strings.Join(strings.Split(keptReceipt(heads["61"]), "\n")[:6], "\n") + "\n"
+	writeReceipt(t, store, heads["61"], old)
+	var out, errb bytes.Buffer
+	code := run([]string{"-ref", "main", "-n", "1", store}, repo.Root(), &out, &errb)
+	if code != exitIncomplete {
+		t.Fatalf("run exited %d, want %d; stderr %s", code, exitIncomplete, errb.String())
+	}
+	got := out.String()
+	for _, w := range []string{
+		"| #61 | " + heads["61"][:12] + " | " + heads["61"] + " | 5 of 16 | 91 of 133 | not printed | not printed | not printed |",
+		"#61's report prints no time",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("output lacks %q:\n%s", w, got)
+		}
+	}
+}
+
+// TestNoPathReadsTheAccountsStore: with no path named, the measure reads this
+// account's store of landing reports for the repository, the one abcd land
+// writes; with no store there it says so and measures nothing.
+func TestNoPathReadsTheAccountsStore(t *testing.T) {
+	repo, heads := fixture(t, "71")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	var out, errb bytes.Buffer
+	if code := run([]string{"-ref", "main", "-n", "1"}, repo.Root(), &out, &errb); code != exitUsage || !strings.Contains(errb.String(), "landing-reports") {
+		t.Fatalf("with no store, run exited %d, want %d naming the store; stderr %s", code, exitUsage, errb.String())
+	}
+	root := repo.Git("rev-list", "--max-parents=0", "HEAD")
+	writeReceipt(t, landingstore.ReportsDir(home, root), heads["71"], keptReceipt(heads["71"]))
+	out.Reset()
+	errb.Reset()
+	run([]string{"-ref", "main", "-n", "1"}, repo.Root(), &out, &errb)
+	if w := "| #71 | " + heads["71"][:12] + " | " + heads["71"] + " | 5 of 16 | 91 of 133 | 41m59s | 47m05s | 1m08s |"; !strings.Contains(out.String(), w) {
+		t.Errorf("output lacks %q:\n%s%s", w, out.String(), errb.String())
+	}
+}
+
+// TestAReceiptAndALogForOneHeadCountOnce: a landing whose log and kept receipt
+// are both named is one landing with one report, the timed one.
+func TestAReceiptAndALogForOneHeadCountOnce(t *testing.T) {
+	repo, heads := fixture(t, "81")
+	dir := t.TempDir()
+	writeLog(t, dir, "preflight-81.log", untimedTail, heads["81"][:12])
+	writeReceipt(t, dir, heads["81"], keptReceipt(heads["81"]))
+	var out, errb bytes.Buffer
+	run([]string{"-ref", "main", "-n", "1", dir}, repo.Root(), &out, &errb)
+	got := out.String()
+	if n := strings.Count(got, "| #81 |"); n != 1 {
+		t.Errorf("#81 has %d rows, want one:\n%s", n, got)
+	}
+	if w := "| #81 | " + heads["81"][:12] + " | " + heads["81"] + " | 5 of 16 | 91 of 133 | 41m59s | 47m05s | 1m08s |"; !strings.Contains(got, w) {
+		t.Errorf("output lacks the timed report %q:\n%s", w, got)
 	}
 }

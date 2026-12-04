@@ -231,6 +231,23 @@ func TestDecodeRefusesBadInput(t *testing.T) {
 	}
 }
 
+// TestDecodeRefusesAStrayCloserAfterTheSnapshot: a snapshot followed by a
+// stray '}' or ']', and anything after it, is not the artefact either; the
+// stream decoder's own end-of-value test reads a closer as the end, so the
+// refusal cannot rest on it.
+func TestDecodeRefusesAStrayCloserAfterTheSnapshot(t *testing.T) {
+	data, err := Encode(NewSnapshot([]Command{{Path: "abcd version"}}, nil))
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "}\n" + string(data)} {
+		_, err := Decode([]byte(string(data) + tail))
+		if err == nil || !strings.Contains(err.Error(), "trailing content") {
+			t.Errorf("the snapshot followed by %q: err = %v, want it refused as trailing content", tail, err)
+		}
+	}
+}
+
 func commandPaths(s Snapshot) []string {
 	var out []string
 	for _, c := range s.Commands {

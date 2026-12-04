@@ -168,18 +168,18 @@ var sentences = map[string]string{
 	"abcd explain": "Print how to call one command, an input's shape, or what a refusal code means: " +
 		"Writes nothing; refuses a command path or a code the binary does not have.",
 
-	"abcd guard": "Judge a shell command against the hazard registry: " +
-		"Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb.",
+	"abcd guard": "Judge a shell command, fetching origin only for merges: " +
+		"Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
 	"abcd guard check": "Judge one shell command against the hazard registry: " +
-		"Writes nothing; refuses a hazard with exit 1 and a command it cannot parse with exit 2.",
+		"Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
 	"abcd guard question": "Check a draft question as the hook will judge it: " +
 		"Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.",
 	"abcd guard approve": "Answer a headless agent's permission prompts over MCP: " +
 		"Writes nothing; refuses every prompt but a shell command the guard reads whole and clears.",
 	"abcd guard allow": "Let one exact unproven delete through the hook, once: " +
 		"Writes one allow record in your home folder; refuses without --once, and when an agent runs it.",
-	"abcd guard hook": "Judge a host's pre-tool-use call: " +
-		"Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard, a badly built question or a held write.",
+	"abcd guard hook": "Judge a tool use, fetching origin only for merges: " +
+		"Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.",
 
 	"abcd history": "Keep session transcripts in the user-level store and read them back: " +
 		"Writes nothing bare, and redacts each one it stores; refuses an unknown sub-verb.",
@@ -377,8 +377,8 @@ var sentences = map[string]string{
 		"Writes the archive into --out; refuses a dirty tree without --verify, and exits 1 when --verify finds it unpinned.",
 	"abcd launch manifests": "Check the release manifests agree on the version, or carry none on a dev tree: " +
 		"Writes nothing; refuses with exit 1 on drift and exit 2 on an unreadable input.",
-	"abcd launch receipts": "Run the release job's semantic-receipt gate locally, before the merge: " +
-		"Writes nothing; refuses with exit 1 when the release job would refuse the receipts.",
+	"abcd launch receipts": "Run the release job's receipt gate locally, or carry receipts to HEAD: " +
+		"Writes only what --carry moves; refuses with exit 1 where the release job would.",
 	"abcd launch reland": "Reland a bot's dependency bump as your own commit, or list those waiting: " +
 		"Writes one local branch, pushing nothing; refuses a bump outside the bound.",
 	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +

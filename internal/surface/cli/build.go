@@ -166,20 +166,22 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"intent is not counted as a peer's. A session that has not joined is refused. Without it\n" +
 			"the run holds no claim, and the result says so.\n\n" +
 			"A new run is paced: a working window, a pause after it, a ceiling on the run's lanes and\n" +
-			"validators alive at once, and the fix rounds a lane may take before it is handed back. The\n" +
+			"validators alive at once, and the fix rounds a lane may take before its cap is judged. The\n" +
 			"four numbers are read once, when the run starts: --pace <work-minutes>/<pause-minutes>,\n" +
 			"--sub-agents <n> and --fix-rounds <n> for this run, else pace.work_minutes, pace.pause_minutes,\n" +
 			"pace.sub_agents and pace.fix_rounds in the repository's .abcd/config.json, else in\n" +
-			abcdhome.Display("config.json") + ", else the bundled 120/0 (no pause) with 2 sub-agents and 3 fix rounds. The result and the run\n" +
+			abcdhome.Display("config.json") + ", else the bundled 120/0 (no pause) with 2 sub-agents and 5 fix rounds. The result and the run\n" +
 			"record name each number's layer. A malformed pace or ceiling, typed or configured, is\n" +
 			"refused naming the value and the accepted form, and writes nothing. Starting again keeps\n" +
 			"the run's pace; a flag naming another is refused. The window, the pause and the ceiling\n" +
 			"bind through `abcd implement step`, which hands out work only while a slot under the\n" +
 			"ceiling is free. A lane whose validators still do not pass after its fix rounds is\n" +
-			"handed back: it stops as unachievable with the last round's findings, the run starts nothing\n" +
-			"further for it, and `abcd implement step` refuses naming the hand-back.\n\n" +
+			"handed back while a security finding, or a major or critical one, stands: it stops as\n" +
+			"unachievable with the last round's findings, the run starts nothing further for it, and\n" +
+			"`abcd implement step` refuses naming the hand-back. Otherwise every finding left is minor\n" +
+			"or nitpick, and the lane lands with each filed as an open issue in its records commit.\n\n" +
 			"A new run reads its review set once, too: review.reviewers (one or two model classes per\n" +
-			"code-review role, for both roles or per role; bundled: research and default), review.judge\n" +
+			"code-review role, for both roles or per role; bundled: research alone), review.judge\n" +
 			"(a class; bundled: top, which waits until a judge agent clears itd-81's calibration gate,\n" +
 			"fixed at the run's start, and a judge a file names is refused until then) and, from\n" +
 			abcdhome.Display("config.json") + " alone, review.max_reviewers (1 or 2, bundled 2) and the class map\n" +
@@ -314,7 +316,7 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&session, "session", "", "the host session's id in the shared run state; a new run claims the intent for it")
 	cmd.Flags().StringVar(&pace, "pace", "", "this run's working window and pause, <work-minutes>/<pause-minutes> (e.g. 90/240); wins over every configured layer")
 	cmd.Flags().StringVar(&subAgents, "sub-agents", "", "this run's ceiling on lanes and validators alive at once, a whole number; wins over every configured layer")
-	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane of this run may take before it is handed back, a whole number from 0 (bundled: 3); wins over every configured layer")
+	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane of this run may take before its cap is judged, a whole number from 0 (bundled: 5); wins over every configured layer")
 	cmd.Flags().BoolVar(&takeOver, "take-over", false, "move your own live reservation on the key from another copy to this one; never another person's")
 	cmd.Flags().BoolVar(&release, "release", false, "push the tombstone over this copy's reservation on the key, changing nothing in the run's state")
 	cmd.Flags().BoolVar(&autoPlan, "auto-plan", false, "plan a draft intent with no person present, after two plan reviews, on adr-2610310235000654's substitute for the sign-off")
@@ -474,7 +476,7 @@ func newBuildNextCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&session, "session", "", "the host session's id in the shared run state; the new run claims the picked intent for it")
 	cmd.Flags().StringVar(&pace, "pace", "", "the new run's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer")
 	cmd.Flags().StringVar(&subAgents, "sub-agents", "", "the new run's ceiling on lanes and validators alive at once; wins over every configured layer")
-	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane of the new run may take before it is handed back; wins over every configured layer")
+	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane of the new run may take before its cap is judged; wins over every configured layer")
 	cmd.Flags().IntVar(&maxPicks, "max", 0, "how many picks to make, one at a time under the pace rule; above 1 begins a series (default one pick)")
 	cmd.Flags().BoolVar(&untilEmpty, "until-empty", false, "pick one at a time under the pace rule until no candidate is left; begins a series")
 	return cmd
@@ -1157,7 +1159,10 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"route takes, one pointed at a provider, a host-decides row and the implementer name no\n" +
 			"tier and do not move. A round\n" +
 			"that does not pass once the lane\n" +
-			"has taken the run's fix rounds (--fix-rounds, bundled 3) hands the lane back instead: it\n" +
+			"has taken the run's fix rounds (--fix-rounds, bundled 5) goes to its landing when every\n" +
+			"finding it leaves is minor or nitpick (a security reviewer's failing verdict, an\n" +
+			"intent-auditor's, and an untagged finding count as more), and the records commit files\n" +
+			"each finding as an open issue; otherwise it hands the lane back instead: it\n" +
 			"stops as unachievable, the result and the run record name the last round's findings, and\n" +
 			"the run starts nothing further for it. Its sibling lanes finish: no new lane opens, no\n" +
 			"lane closes the spec, and a sibling whose round passes is held before its push, or before\n" +

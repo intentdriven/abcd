@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 )
 
 // SchemaVersion is the shape version of both artefacts an assembly writes.
@@ -304,7 +306,7 @@ func DecodeManifest(data []byte) (Manifest, error) {
 	if err := dec.Decode(&m); err != nil {
 		return Manifest{}, fmt.Errorf("decoding reading manifest: %w", err)
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return Manifest{}, fmt.Errorf("decoding reading manifest: trailing content after the document")
 	}
 	if m.Type != ManifestType {

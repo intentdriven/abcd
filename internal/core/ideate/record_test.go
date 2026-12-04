@@ -638,6 +638,23 @@ func TestRecordRefusesMalformedPayload(t *testing.T) {
 	assertNothingWritten(t, root)
 }
 
+// TestDecodePayloadRefusesAStrayCloserAfterTheDocument: a valid verdict
+// payload followed by a stray '}' or ']', and anything after it, carries
+// trailing data, not the payload alone.
+func TestDecodePayloadRefusesAStrayCloserAfterTheDocument(t *testing.T) {
+	root := t.TempDir()
+	raw := encode(t, validPayload())
+	if _, err := decodePayload(root, append(append([]byte(nil), raw...), "\n\t "...)); err != nil {
+		t.Fatalf("the valid payload with trailing whitespace was refused: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, `} {"idea":"another"}`} {
+		_, err := decodePayload(root, append(append([]byte(nil), raw...), tail...))
+		if err == nil || !strings.Contains(err.Error(), "trailing data") {
+			t.Errorf("payload followed by %q: err = %v, want it refused as trailing data", tail, err)
+		}
+	}
+}
+
 // TestRecordRefusesOverwritingAnExistingVerdict proves a second run for the same
 // slug on the same day cannot silently replace the first record.
 func TestRecordRefusesOverwritingAnExistingVerdict(t *testing.T) {

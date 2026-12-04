@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/ghcontract"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -639,5 +640,26 @@ func TestAKilledLandingResumesAtTheStepThatDidNotComplete(t *testing.T) {
 	}
 	if l = currentLane(t, f.repo, f.runID); l.PR != 7 {
 		t.Fatalf("the resumed step records the pull request it found: %+v", l)
+	}
+}
+
+// TestADrivesLandingKeepsItsReport (itd-2611011325421304): a lane the loop
+// lands keeps the preflight receipt it pushed on as the landing's report, in
+// the same store `abcd land` keeps it in, so the reuse measure counts the
+// drive's landings beside a person's.
+func TestADrivesLandingKeepsItsReport(t *testing.T) {
+	home := t.TempDir()
+	was := landingReportHome
+	landingReportHome = func() string { return home }
+	t.Cleanup(func() { landingReportHome = was })
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	l := f.landedToArmed(t)
+	if got := f.remoteBranch(t, l.Branch); got != l.HeadSHA {
+		t.Fatalf("the lane was not pushed: remote %q, head %s", got, l.HeadSHA)
+	}
+	root := f.repo.Git("rev-list", "--max-parents=0", "HEAD")
+	got, err := os.ReadFile(filepath.Join(landing.ReportsDir(home, root), l.HeadSHA))
+	if err != nil || string(got) != "commit "+l.HeadSHA+"\n" {
+		t.Fatalf("the drive's landing kept the report %q (%v), want the receipt it pushed on", got, err)
 	}
 }
