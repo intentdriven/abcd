@@ -281,6 +281,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	var viewFlag, formatFlag string
 	var agentHelp bool
 	var showVersion bool
+	var editRecord bool
 
 	root := &cobra.Command{
 		Use: "abcd [<record-id>]",
@@ -359,6 +360,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 					}
 				}
 			}
+			// --edit opens a record's file, so it needs the record and answers
+			// in the editor, not on stdout.
+			switch {
+			case editRecord && len(args) == 0:
+				return &exitError{Code: 2, Msg: "--edit opens one record's file; name it: abcd <id> --edit (nothing opened)"}
+			case editRecord && asJSON:
+				return &exitError{Code: 2, Msg: "--edit opens the record in your editor and prints nothing, so it takes no --json (nothing opened)"}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -388,22 +397,31 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 						}
 					}
 				}
+				// The file's root: the ledger's for an issue, the checkout's
+				// for every other family; d.Path is relative to it.
+				fileRoot := cwd
+				if r, rerr := gitutil.CheckoutRoot(cwd, "the record"); rerr == nil {
+					fileRoot = r
+				}
+				if strings.HasPrefix(args[0], "iss-") {
+					if r, rerr := capture.LedgerRoot(cwd); rerr == nil {
+						fileRoot = r
+					}
+				}
+				abs := filepath.Join(fileRoot, filepath.FromSlash(d.Path))
+				if editRecord {
+					if err := systemOpener().open(abs); err != nil {
+						return &exitError{Code: 2, Msg: "abcd " + args[0] + ": " + err.Error()}
+					}
+					return nil
+				}
 				return emit(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
-					// Title and link values come from record files a hostile
-					// clone can shape — sanitise before the terminal.
-					fmt.Fprintf(w, "%s (%s, %s) — %s\n", d.ID, d.Family, d.Status, termsafe.Sanitize(d.Title))
-					fmt.Fprintf(w, "  path: %s\n", termsafe.Sanitize(d.Path))
-					for _, k := range slices.Sorted(maps.Keys(d.Links)) {
-						fmt.Fprintf(w, "  %s: %s\n", k, termsafe.Sanitize(d.Links[k]))
-					}
-					for _, m := range d.NextMoves {
-						fmt.Fprintf(w, "  next: %s\n", termsafe.Sanitize(m))
-					}
-					// The reservation as last fetched, from disk alone; its
-					// holder is a username a writer chose, so it is masked.
-					if d.Reservation != nil {
-						fmt.Fprintf(w, "  reservation: %s\n", termsafe.Sanitize(d.Reservation.Text))
-					}
+					// The text is a summary (record_summary.go): the record's
+					// text, its link, its state and its next move; the links
+					// and every next move are --json's. Title and link values
+					// come from record files a hostile clone can shape, so the
+					// renderer masks every string before the terminal.
+					writeSummary(w, recordSummary(d, recordLink{web: record.WebLink(fileRoot, d.Path), abs: abs}), noColor)
 				})
 			}
 			// The banner: interactive-TTY bare invocation only, per adr-49 —
@@ -470,6 +488,9 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// word as the flag's argument placeholder.
 	root.Flags().BoolVar(&showVersion, "version", false,
 		"print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)")
+	// Root-local: only a record id's answer has a file to open.
+	root.Flags().BoolVar(&editRecord, "edit", false,
+		"with a record id, open the record's file in $VISUAL or $EDITOR, in a new terminal window where there is one")
 
 	root.AddCommand(newUpdateCommand(&asJSON))
 	root.AddCommand(newModeCommand(&asJSON))
