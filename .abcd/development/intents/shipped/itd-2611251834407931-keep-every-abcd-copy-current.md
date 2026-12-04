@@ -84,4 +84,6 @@ What ships with which. The change that ships this resolves iss-2611251739422396,
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-2eeddfc65225 -->
+Fidelity review OWED (receipt rcp-2eeddfc65225).
+<!-- abcd-review-end receipt=rcp-2eeddfc65225 -->
