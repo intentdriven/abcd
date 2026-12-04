@@ -237,7 +237,9 @@ they call, and the C compiler the race stage's `go` starts, as `cc`, `clang` or 
 where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
 under it by path, mode and content, its library source included, and every link there by
 its text), asked as the preflight's
-`go` would select it, with nothing forced; its own binary and the names a move writes
+`go` would select it, with nothing forced, and the Go root of the toolchain that `go.mod`
+declares (its `toolchain` line, or a `go` line naming a full release) where that is
+another, as a Makefile may pin it; its own binary and the names a move writes
 beside it are left out. A Go root it cannot resolve is said on the drive's output and the
 drive goes on without it, and so is a directory on `PATH` it cannot list, a name added to
 which it does not see. It
@@ -255,7 +257,8 @@ adds) is held only by its directory's names, and nothing else is read: not what 
 under that Go root reaches outside it, not what a program
 loads from outside `PATH` and that Go root (an interpreter's own modules, or a tool `go run`
 takes by version), nor a Go root the preflight selects otherwise, such as one a lane's
-`go.mod` or a Makefile's own `GOTOOLCHAIN` names. A stage's
+`go.mod` names, or a Makefile's own `GOTOOLCHAIN` names other than the one the checkout's
+`go.mod` declares. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and

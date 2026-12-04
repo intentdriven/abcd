@@ -497,9 +497,14 @@ func withinRoot(root, path string) bool {
 // env with no Go settings file, workspace or flags of its own and no relative
 // cache path, and with whatever GOTOOLCHAIN env carries, so dir's go.mod and
 // the person's own setting select the toolchain as the preflight's go selects
-// it; the drive sets none. That ask fetches a toolchain they select and the
-// module cache does not yet hold. It ends with ctx. With no go.mod in dir
-// nothing is read and nothing said; note says why no root was read otherwise.
+// it; the drive sets none. Where go.mod declares a toolchain of its own
+// (declaredToolchain) other than the one GOTOOLCHAIN names, the root that
+// toolchain names is asked for as well and read beside the first, since a
+// Makefile may pin it for the preflight's own steps, as a newer go on PATH
+// would otherwise leave it unread. Each ask fetches a toolchain it selects
+// and the module cache does not yet hold, as the preflight's go would. It
+// ends with ctx. With no go.mod in dir nothing is read and nothing said; note
+// says why a root was not read otherwise.
 func goRootDirs(ctx context.Context, env []string, dir string) (roots []string, note string) {
 	if fi, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil || !fi.Mode().IsRegular() {
 		return nil, ""
@@ -508,31 +513,54 @@ func goRootDirs(ctx context.Context, env []string, dir string) (roots []string, 
 	if err != nil {
 		return nil, "no go the drive would run is on PATH, so the Go toolchain the preflight selects was not read"
 	}
-	ctx, cancel := context.WithTimeout(ctx, verifyTimeout)
-	defer cancel()
 	ask := slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
 		k, v, _ := strings.Cut(kv, "=")
 		return (k == "GOCACHE" || k == "GOPATH") && !filepath.IsAbs(v)
 	})
+	roots, why := askGoRoot(ctx, goBin, dir, ask)
+	if why != "" {
+		note = "the Go toolchain the preflight selects could not be resolved (" + why + "), so it was not read; the drive goes on without it"
+	}
+	declared := declaredToolchain(dir)
+	if declared == "" || lastEnvValue(env, "GOTOOLCHAIN") == declared {
+		return roots, note
+	}
+	more, why := askGoRoot(ctx, goBin, dir, withEnv(ask, "GOTOOLCHAIN="+declared))
+	if why != "" {
+		return roots, strings.TrimPrefix(note+"; ", "; ") + "the Go toolchain go.mod declares (" + declared + ") could not be resolved (" + why + "), so it was not read; the drive goes on without it"
+	}
+	for _, r := range more {
+		if !slices.Contains(roots, r) {
+			roots = append(roots, r)
+		}
+	}
+	return roots, note
+}
+
+// askGoRoot asks goBin, in dir under env, for GOROOT and GOTOOLDIR, under its
+// own time limit within ctx: the root and the tool directory where that lies
+// outside it, or why it could not be resolved.
+func askGoRoot(ctx context.Context, goBin, dir string, env []string) (roots []string, why string) {
+	ctx, cancel := context.WithTimeout(ctx, verifyTimeout)
+	defer cancel()
 	// #nosec G204 -- goBin is the go PATH finds, held to the in-checkout rule;
 	// the arguments are fixed.
 	cmd := exec.CommandContext(ctx, goBin, "env", "GOROOT", "GOTOOLDIR")
-	cmd.Dir, cmd.Env, cmd.Stdin = dir, withEnv(ask, "GOENV=off", "GOWORK=off", "GOFLAGS="), nil
+	cmd.Dir, cmd.Env, cmd.Stdin = dir, withEnv(env, "GOENV=off", "GOWORK=off", "GOFLAGS="), nil
 	var out bytes.Buffer
 	w := &bounded{w: &out, remaining: verifyOutputCap}
 	cmd.Stdout, cmd.Stderr = w, io.Discard
 	procgroup.Lead(cmd)
 	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
 	cmd.WaitDelay = pipeGrace
-	err = cmd.Run()
+	err := cmd.Run()
 	procgroup.KillLeft(cmd)
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if err != nil || len(lines) != 2 || !filepath.IsAbs(lines[0]) || !filepath.IsAbs(lines[1]) {
-		why := "go env GOROOT did not name it"
 		if ctx.Err() != nil {
-			why = "the ask was ended before it answered"
+			return nil, "the ask was ended before it answered"
 		}
-		return nil, "the Go toolchain the preflight selects could not be resolved (" + why + "), so it was not read; the drive goes on without it"
+		return nil, "go env GOROOT did not name it"
 	}
 	root, tool := filepath.Clean(lines[0]), filepath.Clean(lines[1])
 	roots = []string{root}
@@ -540,6 +568,50 @@ func goRootDirs(ctx context.Context, env []string, dir string) (roots []string, 
 		roots = append(roots, tool)
 	}
 	return roots, ""
+}
+
+// declaredToolchain is the toolchain dir's go.mod declares, as GOTOOLCHAIN
+// names one: its toolchain line, or else its go line where that names a
+// release in full (go1.31.4); "" when it declares neither, or the file cannot
+// be read.
+func declaredToolchain(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	goLine := ""
+	for _, line := range strings.Split(string(raw), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || (len(f) > 2 && !strings.HasPrefix(f[2], "//")) {
+			continue
+		}
+		switch f[0] {
+		case "toolchain":
+			if toolchainName(f[1]) {
+				return f[1]
+			}
+		case "go":
+			if strings.Count(f[1], ".") == 2 && toolchainName("go"+f[1]) {
+				goLine = "go" + f[1]
+			}
+		}
+	}
+	return goLine
+}
+
+// toolchainName says whether name is a Go release as GOTOOLCHAIN names one:
+// go, then digits and dots, the first and last a digit.
+func toolchainName(name string) bool {
+	v, ok := strings.CutPrefix(name, "go")
+	if !ok || v == "" || v[0] == '.' || v[len(v)-1] == '.' {
+		return false
+	}
+	for _, r := range v {
+		if (r < '0' || r > '9') && r != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 // PreflightTools reads, as a drive begins, what p's preflight will run: the

@@ -345,6 +345,30 @@ func TestAnUnpinnedRepositoryReadsTheGoRootItsGoSelects(t *testing.T) {
 	}
 }
 
+// TestTheGoRootOfTheToolchainGoModDeclaresIsReadToo: where the go PATH finds
+// selects another toolchain than the one go.mod declares, as a newer local go
+// does, the root that declared toolchain names is read as well, since a
+// Makefile may pin it for the preflight's own steps.
+func TestTheGoRootOfTheToolchainGoModDeclaresIsReadToo(t *testing.T) {
+	script := "#!/bin/sh\nif [ \"$GOTOOLCHAIN\" = go1.31.4 ]; then printf '%s\\n%s\\n' /declared/root /declared/root/pkg/tool/os_arch; else printf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch; fi\n"
+	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n")
+	roots, note := goRootDirs(context.Background(), env, dir)
+	if !slices.Equal(roots, []string{"/local/root", "/declared/root"}) {
+		t.Fatalf("the Go roots read are %q (%s), want the local one and the declared one", roots, note)
+	}
+}
+
+// TestADeclaredToolchainLineIsTheOneRead: a go.mod's toolchain line, where it
+// has one, names the declared toolchain in place of its go line.
+func TestADeclaredToolchainLineIsTheOneRead(t *testing.T) {
+	script := "#!/bin/sh\ncase \"$GOTOOLCHAIN\" in go1.32.1) r=/declared/root;; go1.31.4) r=/go/line/root;; *) r=/local/root;; esac\nprintf '%s\\n%s\\n' $r $r/pkg/tool/os_arch\n"
+	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n\ntoolchain go1.32.1\n")
+	roots, note := goRootDirs(context.Background(), env, dir)
+	if !slices.Equal(roots, []string{"/local/root", "/declared/root"}) {
+		t.Fatalf("the Go roots read are %q (%s), want the local one and the toolchain line's", roots, note)
+	}
+}
+
 // TestAGoRootThatCannotBeResolvedIsSaidAndRefusesNothing: a go that cannot
 // name its root leaves the Go root unread, says why, and the reading still
 // passes an unchanged PATH.
