@@ -547,7 +547,8 @@ func goRootDirs(ctx context.Context, env []string, dir string) (roots []string, 
 // which the preflight's Go folder does not change, and, where dir holds a
 // go.mod, the whole of the Go root its go selects there (goRootDirs), under
 // ctx. own are the drive's own binary and the names its moves write beside it,
-// left out. note says why no Go root was read.
+// left out. note says why no Go root was read, and names each directory on
+// PATH that could not be listed (Unlisted).
 func PreflightTools(ctx context.Context, p Profile, dir string, own []string) (ToolSnapshot, string) {
 	env := PreflightEnv(p, "")
 	var roots []string
@@ -555,5 +556,30 @@ func PreflightTools(ctx context.Context, p Profile, dir string, own []string) (T
 	if dir != "" {
 		roots, note = goRootDirs(ctx, env, dir)
 	}
-	return snapshotTools(env, PreflightPrograms, own, roots), note
+	s := snapshotTools(env, PreflightPrograms, own, roots)
+	if unlisted := s.Unlisted(); len(unlisted) > 0 {
+		shown := make([]string, 0, len(unlisted))
+		for _, dir := range unlisted[:min(len(unlisted), toolsShownNames)] {
+			shown = append(shown, shownPath(dir))
+		}
+		list := strings.Join(shown, ", ")
+		if more := len(unlisted) - len(shown); more > 0 {
+			list += " and " + strconv.Itoa(more) + " more"
+		}
+		note = strings.TrimPrefix(note+"; ", "; ") + "a directory on the preflight's PATH could not be listed, so a name added to it is not seen, though a program the preflight runs found there is still read: " + list
+	}
+	return s, note
+}
+
+// Unlisted are the directories on the reading's PATH that are there but could
+// not be listed, as one that can be searched and not read: a name added to one
+// is held by nothing, while a program found in one is still read.
+func (s ToolSnapshot) Unlisted() []string {
+	var out []string
+	for _, dir := range s.dirs {
+		if f := s.listings[dir].failed; f != "" && f != "absent" {
+			out = append(out, dir)
+		}
+	}
+	return out
 }

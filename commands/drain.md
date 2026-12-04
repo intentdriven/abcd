@@ -239,7 +239,8 @@ under it by path, mode and content, its library source included, and every link 
 its text), asked as the preflight's
 `go` would select it, with nothing forced; its own binary and the names a move writes
 beside it are left out. A Go root it cannot resolve is said on the drive's output and the
-drive goes on without it. It
+drive goes on without it, and so is a directory on `PATH` it cannot list, a name added to
+which it does not see. It
 holds each lane's preflight, and each move onto a new release, to that reading, and hands
 the reading to the release it moves onto, which holds its own first reading to it; a move
 back to the kept copy after a release fails to start hands it the reading the drive began

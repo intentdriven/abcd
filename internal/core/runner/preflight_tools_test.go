@@ -376,6 +376,24 @@ func TestTheReadingHoldsTheCCompilersAndSleep(t *testing.T) {
 	}
 }
 
+// TestADirectoryOnPATHThatCannotBeListedIsSaid: a directory on PATH that can
+// be searched but not listed holds names the reading cannot see, so the
+// reading says so, as it says a Go root it could not resolve.
+func TestADirectoryOnPATHThatCannotBeListedIsSaid(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a directory's mode does not bound what root lists")
+	}
+	unlisted := t.TempDir()
+	if err := os.Chmod(unlisted, 0o311); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unlisted, 0o755) })
+	t.Setenv("PATH", unlisted+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, note := PreflightTools(context.Background(), Profile{Dir: t.TempDir()}, "", nil); !strings.Contains(note, filepath.Base(unlisted)) {
+		t.Fatalf("a directory on PATH that cannot be listed is not said: %q", note)
+	}
+}
+
 // TestAReadingCarriedAcrossAMoveIsComparedByItsDigest: a reading's digest
 // matches an unchanged reading taken again and not one taken after a change,
 // and a digest of another scheme is said to be not comparable.
