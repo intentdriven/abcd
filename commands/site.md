@@ -330,10 +330,13 @@ provider, and these things differ:
 - **No secret and no credential.** The deploy job runs in the `github-pages`
   environment with the run's own short-lived token (`contents: read`,
   `pages: write`, `id-token: write`) and nothing else; there is no host
-  configuration file and no `gh secret set` step. The host stage creates the
-  Pages site (built by the workflow), sets the custom domain only when one was
-  given, and reports the address, acting through `gh` as you, the way the forge
-  stage does. Environments are `site-render` and `github-pages`.
+  configuration file and no `gh secret set` step. A staging job before it,
+  holding only `contents: read`, hands the rendered site to Pages, so the
+  deploy never reads an upload made a moment earlier, and the deploy tries
+  once more after a short wait when Pages refuses it for the moment. The host
+  stage creates the Pages site (built by the workflow), sets the custom domain
+  only when one was given, and reports the address, acting through `gh` as
+  you, the way the forge stage does. Environments are `site-render` and `github-pages`.
 - **The base path.** The workflow builds and gates the site with
   `--base-path /<repo>/`, the path GitHub serves it below (the root for a custom
   domain or an `<owner>.github.io` repository).

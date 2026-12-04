@@ -883,6 +883,7 @@ func renderSiteWorkflowAt(branch string, adapter hosting.Adapter, s hosting.Site
 		"DefaultBranch": branch,
 		"Provider":      adapter.Name(),
 		"Secrets":       adapter.Secrets(),
+		"StageStep":     adapter.StageStep(),
 		"DeployStep":    adapter.DeployStep(),
 		"HostConfig":    rel,
 		"AbcdRepo":      abcdReleaseRepo,

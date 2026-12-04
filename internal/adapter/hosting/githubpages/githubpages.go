@@ -3,11 +3,12 @@
 // workflow builds the about page and development record at each release, and
 // GitHub hosts them at owner.github.io/<repo>/, or at a custom domain.
 //
-// The repository half holds no secret. The deploy job runs in the
-// `github-pages` environment with the run's own short-lived token and three
-// permissions (contents: read, pages: write, id-token: write), and deploys the
-// rendered site through actions/upload-pages-artifact and actions/deploy-pages,
-// each pinned to a full commit. There is no host configuration file, and
+// The repository half holds no secret. A staging job holding only `contents:
+// read` hands the rendered site to Pages through actions/upload-pages-artifact,
+// and the deploy job after it runs in the `github-pages` environment with the
+// run's own short-lived token and three permissions (contents: read, pages:
+// write, id-token: write) and deploys it through actions/deploy-pages, each
+// action pinned to a full commit. There is no host configuration file, and
 // GitHub Pages serves no response header a site declares: a `_headers` file
 // would be served as a plain file and protect nothing. So the project build
 // writes none, and each page carries its content policy in its own head
@@ -78,16 +79,46 @@ func (Adapter) CredentialName() string { return "" }
 // Secrets: none. The deploy job uses the run's own token.
 func (Adapter) Secrets() []string { return nil }
 
-// DeployStep hands the unpacked ./site to Pages and deploys it.
-func (Adapter) DeployStep() string {
+// StageStep hands the unpacked ./site to Pages as the run's `github-pages`
+// artifact. deploy-pages lists the run's artifacts about 0.3 s after an upload
+// in its own job finalizes, and the forge's list can lag that long, so a
+// deploy in the same job failed with no `github-pages` artifact found
+// (iss-2612040724562686). Staged a job earlier, the artifact is listed long
+// before the deploy job asks.
+func (Adapter) StageStep() string {
 	return `      - name: Hand the rendered site to GitHub Pages
         uses: ` + uploadAction + `
         with:
           path: site
+`
+}
 
-      - name: Deploy to GitHub Pages
+// DeployStep deploys the staged artifact, and tries once more after a short
+// wait when Pages refuses a deployment for the moment ("Deployment failed, try
+// again later"). Both attempts carry on past a failure so that the last step,
+// not the attempt, fails the job, and it does whenever neither attempt
+// succeeded: a failure is retried, never hidden.
+func (Adapter) DeployStep() string {
+	return `      - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
         uses: ` + deployAction + `
+
+      - name: Wait before trying the deploy again
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - name: Deploy to GitHub Pages, second attempt
+        id: deployment-retry
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: ` + deployAction + `
+
+      - name: Fail the deploy when both attempts failed
+        if: steps.deployment.outcome == 'failure' && steps.deployment-retry.outcome != 'success'
+        run: |
+          echo "::error::both attempts to deploy to GitHub Pages failed; read the two deploy steps above"
+          exit 1
 `
 }
 
