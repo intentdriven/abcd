@@ -458,7 +458,20 @@ func TestLevelQuestionFitsEveryScopeSet(t *testing.T) {
 // home to run in, the host runs at the root, as runner.Exec runs a program,
 // never in abcd's working folder.
 func TestAHostRunsOutsideTheWorkingFolderWithNoAccountHome(t *testing.T) {
-	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return "", errors.New("no account") }))
+	for _, home := range []string{"", "."} {
+		t.Run("home "+home, func(t *testing.T) { hostRunsAtTheRoot(t, home) })
+	}
+}
+
+// hostRunsAtTheRoot runs hostStep with the account home lookup giving home
+// (an error when it is "") and asserts the host ran at the root.
+func hostRunsAtTheRoot(t *testing.T, home string) {
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) {
+		if home == "" {
+			return "", errors.New("no account")
+		}
+		return home, nil
+	}))
 	cwd := t.TempDir()
 	t.Chdir(cwd)
 	bin := t.TempDir()

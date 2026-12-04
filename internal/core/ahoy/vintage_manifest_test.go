@@ -120,3 +120,16 @@ func TestHostGuardsKeepARootLevelHome(t *testing.T) {
 		t.Fatalf("guards = %q, want / kept", g)
 	}
 }
+
+// TestHostGuardsKeepAHomeThatIsTheRootByALink: a home that is a link to the
+// root is the root, and "/" stays a guard.
+func TestHostGuardsKeepAHomeThatIsTheRootByALink(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink("/", link); err != nil {
+		t.Fatal(err)
+	}
+	defer gitutil.SwapAccountHomeForTest(func() (string, error) { return link, nil })()
+	if g := HostGuards("/"); len(g) == 0 || g[0] != "/" {
+		t.Fatalf("guards = %q, want / kept", g)
+	}
+}
