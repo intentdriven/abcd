@@ -88,11 +88,13 @@ tool's own "generated with" attribution footer. Every surface that judges that
 class reads one definition — `scanner.HarnessLeakPatterns`. Some judge text that
 is already committed or already stored (the store-before-commit redactors,
 `abcd lint`'s `privacy-hygiene` rule, the record/docs `harness_leak` rule).
-This verb is the one front door that judges a given text BEFORE it is public;
-abcd's own writers of public text call the same check (`scanner.CheckOutbound`)
-before they publish: the shell guard's `forge-text-outbound` rule, the land
-pull-request body, the release ingest, the claim's forge messages and the
-implement loop's land step.
+This verb is the one front door that judges a given text BEFORE it is public.
+abcd's own paths run the same check (`scanner.CheckOutbound`) too: the shell
+guard's `forge-text-outbound` rule judges a `gh pr` or `gh issue` command's text
+before it posts, and the land pull-request body, the release ingest and the
+claim's forge messages are judged before they are published; the implement
+loop's land step scrubs its title and body before it posts and runs the check
+over the body the forge then holds.
 
 It refuses; it does not rewrite. `scanner.ScrubOutbound` is the rewrite direction
 and remains without a front door by design (spc-45 scopes a forge client out): a

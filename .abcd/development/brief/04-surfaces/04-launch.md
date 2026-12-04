@@ -508,7 +508,7 @@ one-commit release branch reach a tag and fail-close there
 
 The plain-text preview prints the version, the file count bundled, scan
 hard-fails, citations, a line for every gate row that did not run (its name,
-its status — `host-run`, `not_armed`, `not_measured`, `not_implemented` — and why; the
+its status — `host-run`, `not_armed`, `not_implemented` — and why; the
 semantic-receipts row is always one) and whether it would publish, then a
 would-refuse-on line per refusal, a warning line per warn-tier concern, and
 where its report landed. After the bundle report it renders the cut, under its

@@ -238,8 +238,8 @@ key the record on, a queued step with no record holding, with no words or over
 the mode or queueing a step, a lock not had within two seconds, a record or
 lock that fails the checks, and a record the write would take past 64 KiB.
 Listing the queue refuses a record or lock that fails the checks or does not
-parse, and where there is no checkout or no root commit to key the record on.
-Ending the mode refuses only where there is no checkout, no home folder or no
+parse, and where there is no checkout, no home folder or no root commit to key
+the record on. Ending the mode refuses only where there is no checkout, no home folder or no
 root commit to key the record on. None makes a network request.
 
 ## A session off a profile
