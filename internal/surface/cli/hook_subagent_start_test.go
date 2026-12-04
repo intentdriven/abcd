@@ -18,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // subagentCheckWord stands in a fixture's conventions file and must reach
@@ -646,16 +647,21 @@ func TestSubagentStartStopsAtItsOwnBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	setBound(t, &subagentStartBound, 300*time.Millisecond)
+	// The stdin ends after stdinStall, so the hook is judged against waiting
+	// that out (testtiming.CutShort), not a constant a slow runner's start
+	// can pass (iss-2612022218392055).
+	const stdinStall = time.Minute
 	never := func() io.Reader {
 		r, w := io.Pipe()
-		t.Cleanup(func() { _ = w.Close() })
+		end := time.AfterFunc(stdinStall, func() { _ = w.Close() })
+		t.Cleanup(func() { end.Stop(); _ = w.Close() })
 		return r
 	}
 	t.Chdir(repo.Root())
 	start := time.Now()
 	failedStart(t, "a stdin that never ends", never())
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("the hook answered after %s", took)
+	if err := testtiming.CutShort.Check("the hook with a stalled stdin and a 300ms bound", time.Since(start), stdinStall); err != nil {
+		t.Error(err)
 	}
 	// Silent where the checkout does not look managed.
 	t.Chdir(realPath(t, t.TempDir()))
@@ -699,13 +705,18 @@ func TestSubagentStartNotesOnlyASubagentItAnswersFor(t *testing.T) {
 // TestSubagentStartStopsWhenGitDoesNotAnswer: git waiting on a configuration
 // it cannot finish reading spends the bound, and the failure is the hook's.
 func TestSubagentStartStopsWhenGitDoesNotAnswer(t *testing.T) {
-	repo, _ := pipeIncludedRepo(t)
+	repo, pipe := pipeIncludedRepo(t)
 	writeUnder(t, repo, "AGENTS.md", "x\n")
 	setBound(t, &subagentStartBound, 500*time.Millisecond)
+	// git is answered after gitStall, so the hook is judged against waiting
+	// that out (testtiming.CutShort), not a constant a slow runner's start
+	// can pass (iss-2612022218392055).
+	const gitStall = time.Minute
+	gittest.AnswerPipeAfter(t, pipe, gitStall)
 	start := time.Now()
 	failedStart(t, "git not answering", strings.NewReader(startHookPayload(t, "s1", repo, "a1", "t")))
-	if took := time.Since(start); took > 10*time.Second {
-		t.Errorf("the hook answered after %s", took)
+	if err := testtiming.CutShort.Check("the hook with git not answering and a 500ms bound", time.Since(start), gitStall); err != nil {
+		t.Error(err)
 	}
 	if files := factFiles(t); len(files) != 0 {
 		t.Errorf("a sub-agent that was not told left %v", files)

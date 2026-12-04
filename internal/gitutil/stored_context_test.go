@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The deadline-bound stored read the status reader's walk and batch reads
@@ -47,13 +48,13 @@ func stubGit(t *testing.T, act string) (runs string) {
 // TestTheStoredReadKillsAGitThatHangs: a git that sleeps past the deadline
 // is killed when it ends, and the read answers the context's own error.
 func TestTheStoredReadKillsAGitThatHangs(t *testing.T) {
-	stubGit(t, "exec sleep 10")
+	stubGit(t, "exec sleep 60")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
 	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, t.TempDir(), "", 1024, "for-each-ref")
-	if took := time.Since(start); took > 2*time.Second {
-		t.Fatalf("returned after %s; the deadline was 300ms", took)
+	if err := testtiming.CutShort.Check("the read against a 300ms deadline", time.Since(start), gitHang); err != nil {
+		t.Fatal(err)
 	}
 	if out != nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("read = %q, %v; want nothing and context.DeadlineExceeded", out, err)
@@ -97,13 +98,13 @@ func TestTheStoredReadReadsAnAnswerWhoseOutputClosesLate(t *testing.T) {
 // left holding its output cannot hold the read past its deadline, and what
 // was read before it is never answered as git's.
 func TestTheStoredReadEndsAtItsDeadlineWhileTheOutputStaysOpen(t *testing.T) {
-	stubGit(t, "sleep 5 &\necho answer")
+	stubGit(t, "sleep 60 &\necho answer")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
 	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, t.TempDir(), "", 1024, "for-each-ref")
-	if took := time.Since(start); took > 3*time.Second {
-		t.Fatalf("returned after %s; the deadline was 300ms", took)
+	if err := testtiming.CutShort.Check("the read against a 300ms deadline, with its output held open,", time.Since(start), gitHang); err != nil {
+		t.Fatal(err)
 	}
 	if out != nil || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("read = %q, %v; want nothing and context.DeadlineExceeded", out, err)
