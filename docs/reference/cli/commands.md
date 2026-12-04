@@ -88,15 +88,26 @@ abcd agents --all
 
 Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once.
 
-**Usage:** `abcd ahoy [flags]`
+**Usage:** `abcd ahoy [--list | --show <part>] [flags]`
+
+Detect abcd's install state in this folder and list its gaps.
+
+The text is a summary: a short warning for what was not checked or is out of date,
+how far this binary is behind what it is compared with, and the gaps by what
+clears them, largest first: every gap an install closes in one row under
+`abcd ahoy install`, every other gap in a row with its own step. --show gaps lists
+every gap with its step, --show banlist the banlist's hooks, layers and reach, and
+--list prints the whole detection. --json carries everything whichever is asked.
 
 **Flags:**
 
 ```
       --dry-run[=true|false]     print the detection result as its JSON envelope, whether or not --json is passed
       --identity[=true|false]    check git's commit author and committer against the identity you recorded on this machine, exiting non-zero when either diverges or is a machine identity (for a pre-commit hook or CI)
+      --list[=true|false]        print the whole detection: plugin root, vintage, every gap, the guard and the banlist
       --providers[=true|false]   explain the optional OpenAI-compatible provider adapter, list the providers configured on this machine and where a key can live
       --remote[=true|false]      audit this repository's GitHub settings against abcd's baseline, one line per setting, and say what the remote apply sub-verb would change
+      --show string              list one part of the detection: gaps, banlist
 ```
 
 **Example:**
@@ -1627,12 +1638,19 @@ abcd disembark principles ../lifeboat
 
 Report which brief sections a lifeboat could ground from a repository: Writes nothing; refuses a repository path that is not a directory.
 
-**Usage:** `abcd disembark probe [repo] [flags]`
+**Usage:** `abcd disembark probe [repo] [--list] [flags]`
+
+Probe a repository for what a lifeboat would carry: how many brief sections its
+git history, conventions and abcd record ground, leave partial or leave blank. The
+text counts the sections and the commits, says where they were read from, and names
+the plan as the command to run next; --list prints every section with its status,
+tier, confidence and evidence. --json is the coverage report, whichever is asked.
 
 **Flags:**
 
 ```
       --include-ignored[=true|false]   also read files git ignores (widens the scan; the report says so)
+      --list[=true|false]              print every section with its status, tier, confidence and evidence
 ```
 
 **Example:**
@@ -5856,12 +5874,19 @@ abcd landings --since v0.11.0
 
 Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.
 
-**Usage:** `abcd launch [flags]`
+**Usage:** `abcd launch [--dry-run [--list | --show <part>]] [flags]`
 
 Preview the release bundle and run the release gates with --dry-run; nothing is
 published. The preview also renders the release cut the next `launch ship` would
 make: the derived version, the deciding impact, the records, and the guard verdict.
 A refused cut is reported, and changes nothing about the preview's exit.
+
+The text is a summary: a short warning for each gate not run or verdict not known,
+then the secret or PII hits and the other refusals a cut would meet, the checks
+that passed, the stale markers and the records in the next cut, each with the
+command that shows it, and the command to run next. --show <part> lists one part
+(scan, refusals, markers, warnings, cut); --list prints the whole bundle
+report and the cut. --json carries everything whichever is asked.
 
 The dirty-tree gate compares the working tree with HEAD byte for byte. The repository's
 content filters (filter.<name>.clean, .smudge and .process) are switched off for that
@@ -5882,6 +5907,8 @@ configuration names runs; a submodule moved to a different commit still does.
       --deep-smoke[=true|false]       also run the installability smoke's deep tier: render every command, skill and agent page's help in an isolated subprocess (always on in the cut)
       --dry-run[=true|false]          preview the launch bundle, its gates and the release cut without publishing
       --fetch-baseline[=true|false]   read the parity baseline from the tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
+      --list[=true|false]             with --dry-run, print the whole bundle report and the release cut
+      --show string                   with --dry-run, list one part of the preview: scan, refusals, markers, warnings, cut
 ```
 
 **Example:**
@@ -6365,12 +6392,25 @@ abcd library sync-banlist
 
 Check this repository against the conventions, every target but outbound: Writes nothing; refuses with exit 2 on an error finding and exit 1 on warnings alone.
 
-**Usage:** `abcd lint [flags]`
+**Usage:** `abcd lint [--list | --show <group>] [flags]`
+
+Check this repository against the conventions, every target but outbound.
+
+The text counts the errors and the warnings, each broken into groups by what
+clears them, largest first (local paths, network addresses, host names, docs
+wording, ...), with the command that shows or clears each group under it, and the
+command to run next. --show <group> lists the locations of one group's findings;
+--list prints every finding with its rule, location, message and fix, and the
+rules skipped as not applicable. --json carries every finding whichever is asked.
+
+Exit 0 clean, 1 on warnings alone, 2 on any error finding or a rule that cannot run.
 
 **Flags:**
 
 ```
-      --root string   repo root to lint (default: current working directory)
+      --list[=true|false]   print every finding with its rule, location, message and fix, and the rules skipped
+      --root string         repo root to lint (default: current working directory)
+      --show string         list the locations of one group's findings: local-paths, addresses, hostnames, secrets, tool-traces, not-scanned, docs, positioning, site, layout, router, decisions, other
 ```
 
 **Example:**
