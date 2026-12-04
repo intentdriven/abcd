@@ -830,7 +830,10 @@ answer:
   fetched; only a delete that touches origin asks the network, and a tip origin
   holds that this checkout has not fetched is refused until it is.
 - **In no worktree**: a branch checked out anywhere is refused.
-- **No live reservation**: an `abcd-reserved/` or `abcd-status/` branch is never
+- **No live reservation**: a branch in abcd's own folder, `abcd/` (a
+  reservation under `abcd/reserve/`, a status branch under `abcd/status/`, the
+  spot-check's store `abcd/spotcheck`), or under the names an older release
+  wrote (`abcd-reserved/`, `abcd-status/`, `abcd-spotcheck`), is never
   deleted by hand (`abcd reserve --sweep --apply` clears the spent ones), and a
   worktree a live reservation, a running loop or a process holds is refused, as
   is every worktree removal in a checkout that has never fetched the

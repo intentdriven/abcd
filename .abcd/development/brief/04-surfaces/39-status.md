@@ -24,14 +24,16 @@ running session through the prompt hook, once each, from disk alone (below).
 ## What it reads
 
 The verb reads the remote once. It lists the status branches on `origin`
-(`git ls-remote origin refs/heads/abcd-status/*`), then fetches, in one
+(`git ls-remote origin refs/heads/abcd/status/* refs/heads/abcd-status/*`,
+the second the name an older release wrote, read until a later release drops
+it, a name held under both counted once), then fetches, in one
 command, the reservations with `origin`'s release tags, the first 500 status
 branches whose names are holder ids or GitHub usernames in lower case (the
 names status branches had before the holder id, iss-2610290809526033), in
 `origin`'s order,
 each by its own refspec, and `origin`'s default branch, and stamps when in the
 local tier. Such branches past the 500 are counted and not fetched. A branch under
-`abcd-status/` by any other name is never fetched: two names that differ only
+`abcd/status/` (or `abcd-status/`) by any other name is never fetched: two names that differ only
 in case make every fetch fail on a case-insensitive filesystem, and the
 no-deletion ruleset would keep the bad branch for ever (decision 10), so such
 names are counted as doubtful, never shown: a pusher chose each, and agents

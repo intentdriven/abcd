@@ -1350,6 +1350,12 @@ and the OpenSSF Scorecard checks:
 - repository: branches deleted after merge, the wiki and projects off;
 - default branch: no deletion, no force-push, the checks every pull request's workflows report, and a code owner's review;
 - release tags `v*`: no deletion, update or force-move;
+- abcd's own branches, all in one folder `abcd/`: the spot-check's store
+  `abcd/spotcheck`, the reservations `abcd/reserve/**` and the status branches
+  `abcd/status/**`, each with no deletion and no forced push
+  (`spotcheck_branch`, `reserve_branches`, `status_branches`), read from
+  GitHub's effective rules for a branch of each, so a ruleset of any name that
+  already blocks both counts;
 - a CODEOWNERS file covering the publish surface that exists in the tree (`.github/`, `.githooks/`, `.abcd/` config, build files);
 - Actions: actions pinned to a commit SHA, or an allow-list, and a read-only workflow token that cannot approve pull requests.
 
@@ -1429,13 +1435,18 @@ rest of that file:
 {
   "github": {
     "keep": ["has_wiki"],
-    "required_checks": ["build", "lint"]
+    "required_checks": ["build", "lint"],
+    "app_id": 123456
   }
 }
 ```
 
 `keep` lists the settings abcd leaves exactly as they are, by the keys the audit
-prints. `required_checks` replaces the checks taken from the workflows. A key
+prints. `required_checks` replaces the checks taken from the workflows.
+`app_id` declares the repository's own abcd GitHub App by its numeric id: the
+one bypass of the reserve branches' ruleset, which the reservation sweep
+deletes spent reservations with. With none declared, `reserve_branches` is
+owed rather than applied without its bypass or without its deletion rule. A key
 abcd does not know refuses the whole run and names the key, so a typo can never
 quietly keep nothing. A repo that sets `scan.native_secret_scanning` to `false`
 has its two secret-scanning toggles kept. The rest of the baseline is still
@@ -1450,10 +1461,13 @@ machine.** It applies every `differs` finding and nothing else, in the order
 GitHub requires: secret scanning before push protection, and Dependabot alerts
 before security updates. Then come the repository's flags, abcd's own rulesets,
 the Actions policy and the workflow token. The rulesets are
-`abcd: default branch`, `abcd: code-owner review` and `abcd: release tags`.
+`abcd: default branch`, `abcd: code-owner review`, `abcd: release tags`,
+`abcd: spotcheck branch`, `abcd: reserve branches` and `abcd: status branches`.
 abcd finds them again by name among the repository's own rulesets, never one
 inherited from the organization, and never edits a ruleset of another name. None
-of them is created with a bypass actor. Updating one adds what the baseline asks
+of them is created with a bypass actor but `abcd: reserve branches`, whose one
+bypass is the declared App (`github.app_id`); an existing one is never given
+a bypass it lacks. Updating one adds what the baseline asks
 for to what it already holds and removes nothing: its other rules, parameters,
 refs and bypass actors stay, so an update never loosens it. A ruleset abcd
 cannot read whole (its bypass list, rules or conditions missing or malformed),
@@ -1798,7 +1812,9 @@ one plain path segment of letters, digits, `.`, `_` and `-`, not led by `-` or
 same lane. Without `--branch` it makes a new branch named `<name>`, cut from the
 default branch; when a branch of that name already exists it refuses and names
 `--branch <name>` as the way to check that branch out. `--branch <branch>`
-checks out an existing local branch and makes no new one. git checks the tree
+checks out an existing local branch and makes no new one. A branch named
+`abcd`, in any case, is refused: it cannot stand beside the `abcd/` folder
+abcd keeps its own branches in on the shared remote. git checks the tree
 out as it does for the person, so the repository's content filters and checkout
 hook run, and a checkout still running after 60 minutes is stopped. The new
 directory is made private to the account (`0700`) and gets its local tier,

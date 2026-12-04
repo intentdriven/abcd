@@ -253,7 +253,16 @@ account and the holder id are known and 2 when not.
 
 ## What it writes
 
-The reservation is `refs/heads/abcd-reserved/<record-id>` on `origin`, a chain
+The reservation is `refs/heads/abcd/reserve/<record-id>` on `origin`, in the
+one folder, `abcd/`, that holds every branch abcd writes, so no branch may be
+named plain `abcd` (`ahoy worktree add` and `land` refuse it). A reservation an
+older release wrote as `refs/heads/abcd-reserved/<record-id>` is fetched with
+pruning beside the new name and read by every reader; a subject held under
+both is one reservation, the branch that carries the other's history shown,
+else the one written later, and the other judged apart by the sweep alone.
+The first act on a reservation read from the old name writes the new name on
+its tip, so the new branch carries its history; nothing writes the old name,
+and a later release stops reading it. It is a chain
 of empty-tree commits written with `git commit-tree` and pushed with one plain
 fast-forward push, the repository's hooks running. Each commit's trailers name
 the record (`Abcd-Reservation`), the holder (`Abcd-Holder`, the holder id; a
@@ -542,7 +551,7 @@ this copy first saw a tip cannot tell a holder's slow clock from a late fetch.
 ## The release hold
 
 A session cutting a release reserves the release itself, `rel-vX.Y.Z`, on the
-branch `abcd-reserved/rel-vX.Y.Z` (itd-2609151838312703 C7 and C8,
+branch `abcd/reserve/rel-vX.Y.Z` (itd-2609151838312703 C7 and C8,
 spc-2610150728396006 step 4, resolving iss-2609091037191879). While it is live,
 every other session's land step refuses to arm its merge, naming the holder and
 the release, and leaves the pull request open; `abcd peers` shows the line

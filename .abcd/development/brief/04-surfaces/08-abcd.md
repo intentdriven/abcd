@@ -347,7 +347,8 @@ lookup fails. That reader writes nothing, takes no lock and fetches nothing.
 **The reservations in `/abcd:peers`** (itd-2609091034175565,
 spc-2610031753359849). Below the peer rows, `abcd peers` lists the
 reservations on the shared remote. Its first network act is a fetch
-from `origin` of every `abcd-reserved/` branch, with pruning, of the default
+from `origin` of every `abcd/reserve/` branch, and every `abcd-reserved/`
+branch an older release wrote, with pruning, of the default
 branch and of `origin`'s release tags, which updates the remote-tracking
 reservation branches and the release tags abcd keeps under
 `refs/abcd/release-tags/` ([`37-reserve.md`](37-reserve.md#the-release-hold)),
