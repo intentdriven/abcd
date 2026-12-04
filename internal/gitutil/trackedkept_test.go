@@ -196,8 +196,9 @@ func TestAConfigThatIncludesAnotherKeepsNothing(t *testing.T) {
 
 // TestAWorktreeConfigThatIncludesAnotherKeepsNothing: a linked worktree's own
 // config is read by git too, so an include there gives the worktree's
-// listing no key, as one in the repository's config does: each listing is
-// git's own.
+// listing no key, as one in the repository's config does. The same worktree
+// with a plain config of its own is listed once for two asks, so it is the
+// include, and nothing else, that sends each listing to git.
 func TestAWorktreeConfigThatIncludesAnotherKeepsNothing(t *testing.T) {
 	repo := newRepo(t, "")
 	if err := os.WriteFile(filepath.Join(repo, "a.md"), []byte("a\n"), 0o644); err != nil {
@@ -205,22 +206,31 @@ func TestAWorktreeConfigThatIncludesAnotherKeepsNothing(t *testing.T) {
 	}
 	commitAll(t, repo)
 	linked := filepath.Join(t.TempDir(), "linked")
-	for _, args := range [][]string{
-		{"-C", repo, "worktree", "add", "-q", "-b", "lane", linked},
-		{"-C", linked, "config", "extensions.worktreeConfig", "true"},
-		{"-C", linked, "config", "--worktree", "include.path", "extra.cfg"},
-	} {
-		if out, err := runGit(t, args[1], args[2:]...); err != nil {
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := runGit(t, dir, args...); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}
+	git(repo, "worktree", "add", "-q", "-b", "lane", linked)
+	git(linked, "config", "extensions.worktreeConfig", "true")
+	git(linked, "config", "--worktree", "core.quotePath", "true")
 	listed := countAsked(t, "ls-files")
-	for range 2 {
-		if got, err := gitutil.TrackedInTreeContext(context.Background(), linked); err != nil || !slices.Equal(got, []string{"a.md"}) {
-			t.Fatalf("TrackedInTreeContext = %q, %v; want [a.md]", got, err)
+	list := func() {
+		t.Helper()
+		for range 2 {
+			if got, err := gitutil.TrackedInTreeContext(context.Background(), linked); err != nil || !slices.Equal(got, []string{"a.md"}) {
+				t.Fatalf("TrackedInTreeContext = %q, %v; want [a.md]", got, err)
+			}
 		}
 	}
-	if n := listed(); n != 2 {
-		t.Fatalf("a worktree whose own config includes another: %d ls-files for two listings; want each asked of git (2)", n)
+	list()
+	if n := listed(); n != 1 {
+		t.Fatalf("a worktree with a plain config of its own: %d ls-files for two listings; want one", n)
+	}
+	git(linked, "config", "--worktree", "include.path", "extra.cfg")
+	list()
+	if n := listed(); n != 3 {
+		t.Fatalf("a worktree whose own config includes another: %d more ls-files for two listings; want each asked of git (2)", n-1)
 	}
 }

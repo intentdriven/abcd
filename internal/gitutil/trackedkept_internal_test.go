@@ -3,10 +3,12 @@ package gitutil
 import (
 	"bytes"
 	"crypto/sha256"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // TestTheSparseMarkIsFoundWhereverItFalls: hashIndex reads the index in
@@ -15,7 +17,7 @@ import (
 // would; a file without the mark is not sparse.
 func TestTheSparseMarkIsFoundWhereverItFalls(t *testing.T) {
 	dir := t.TempDir()
-	for _, at := range []int{0, 100, indexPiece - len(sparseIndexMark), indexPiece - 4, indexPiece - 1, indexPiece, 2*indexPiece - 3, -1} {
+	for _, at := range []int{0, 100, indexPiece - len(sparseIndexMark), indexPiece - 7, indexPiece - 4, indexPiece - 1, indexPiece, 2*indexPiece - 3, -1} {
 		data := bytes.Repeat([]byte{'x'}, 3*indexPiece)
 		if at >= 0 {
 			copy(data[at:], sparseIndexMark)
@@ -30,6 +32,37 @@ func TestTheSparseMarkIsFoundWhereverItFalls(t *testing.T) {
 		}
 		if sparse != (at >= 0) {
 			t.Errorf("mark at %d (pieces of %d bytes): sparse = %v, want %v", at, indexPiece, sparse, at >= 0)
+		}
+	}
+}
+
+// TestTheSparseMarkIsFoundWhateverTheReadsGive: hashPieces finds the mark
+// at every offset when each read gives one byte, or three, or a buffer's
+// worth, so a piece shorter than the mark is carried into the next.
+func TestTheSparseMarkIsFoundWhateverTheReadsGive(t *testing.T) {
+	readers := []struct {
+		name string
+		wrap func(io.Reader) io.Reader
+		buf  int
+	}{
+		{"one byte a read", iotest.OneByteReader, 16},
+		{"three bytes a read", func(r io.Reader) io.Reader { return r }, 3},
+		{"five bytes a read", func(r io.Reader) io.Reader { return r }, 5},
+		{"sixteen bytes a read", func(r io.Reader) io.Reader { return r }, 16},
+	}
+	for _, rd := range readers {
+		for at := -1; at <= 24; at++ {
+			data := bytes.Repeat([]byte{'x'}, 32)
+			if at >= 0 {
+				copy(data[at:], sparseIndexMark)
+			}
+			sum, sparse, ok := hashPieces(rd.wrap(bytes.NewReader(data)), make([]byte, rd.buf))
+			if !ok || sum != sha256.Sum256(data) {
+				t.Fatalf("%s, mark at %d: hashPieces = %x, %v; want the data's own hash", rd.name, at, sum, ok)
+			}
+			if sparse != (at >= 0) {
+				t.Errorf("%s, mark at %d: sparse = %v, want %v", rd.name, at, sparse, at >= 0)
+			}
 		}
 	}
 }

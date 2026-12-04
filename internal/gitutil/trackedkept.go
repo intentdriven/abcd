@@ -107,9 +107,9 @@ func trackedKeyOf(top string) (trackedKey, bool) {
 }
 
 // hashIndex is the SHA-256 of the index at path, read through once in
-// pieces (never held whole), with the file's status from the descriptor it
-// was read through, and whether it holds sparseIndexMark; false when it
-// cannot be read or is past trackedIndexCap.
+// pieces (never held whole, hashPieces), with the file's status from the
+// descriptor it was read through, and whether it holds sparseIndexMark; false
+// when it cannot be read or is past trackedIndexCap.
 func hashIndex(path string) (sum [sha256.Size]byte, st fileStat, sparse, ok bool) {
 	f, fi, err := fsutil.OpenRegular(path)
 	if err != nil {
@@ -119,8 +119,15 @@ func hashIndex(path string) (sum [sha256.Size]byte, st fileStat, sparse, ok bool
 	if st, ok = statOf(fi); !ok || fi.Size() > trackedIndexCap {
 		return sum, st, false, false
 	}
+	sum, sparse, ok = hashPieces(f, make([]byte, indexPiece))
+	return sum, st, sparse, ok
+}
+
+// hashPieces is the SHA-256 of what r gives, read into buf piece by piece,
+// and whether it holds sparseIndexMark, wherever a read's boundary falls;
+// false when r fails or gives more than trackedIndexCap bytes.
+func hashPieces(r io.Reader, buf []byte) (sum [sha256.Size]byte, sparse, ok bool) {
 	h := sha256.New()
-	buf := make([]byte, indexPiece)
 	// seam holds the last m bytes of what was read before (seam[:p]) and then
 	// the first bytes of the next piece, so a mark split across two pieces is
 	// found; each piece is scanned in place.
@@ -129,11 +136,11 @@ func hashIndex(path string) (sum [sha256.Size]byte, st fileStat, sparse, ok bool
 	p := 0
 	var n int64
 	for {
-		k, err := f.Read(buf)
+		k, err := r.Read(buf)
 		if k > 0 {
 			n += int64(k)
 			if n > trackedIndexCap {
-				return sum, st, false, false
+				return sum, false, false
 			}
 			piece := buf[:k]
 			h.Write(piece)
@@ -151,9 +158,9 @@ func hashIndex(path string) (sum [sha256.Size]byte, st fileStat, sparse, ok bool
 			break
 		}
 		if err != nil {
-			return sum, st, false, false
+			return sum, false, false
 		}
 	}
 	copy(sum[:], h.Sum(nil))
-	return sum, st, sparse, true
+	return sum, sparse, true
 }
