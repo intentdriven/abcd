@@ -3,6 +3,7 @@ package banlist
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -550,6 +551,316 @@ func TestPublicRefusesDuplicateBannedTokensKeys(t *testing.T) {
 	}
 	if _, err := RemovePublic(root, "first"); !errors.Is(err, ErrMalformedStore) {
 		t.Errorf("RemovePublic: err = %v, want ErrMalformedStore", err)
+	}
+}
+
+// oneEntryConfig is a docs-lint config holding one banned_tokens entry, with
+// nothing after its closing brace.
+const oneEntryConfig = `{
+  "roots": ["docs"],
+  "banned_tokens": [
+    {"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"}
+  ]
+}`
+
+// contentAfterTheConfig is what may follow the one document in a docs-lint
+// config and is not whitespace: a stray closer, text, and a second document,
+// with and without its own banned_tokens key.
+var contentAfterTheConfig = []string{
+	`}`,
+	`]`,
+	"\n}\n",
+	" and some text\n",
+	"\n" + `{"roots":["other"]}` + "\n",
+	"\n" + oneEntryConfig + "\n",
+}
+
+// TestListPublicRefusesContentAfterTheOneDocument: a docs-lint config that is
+// one document followed by anything but whitespace is not that document alone,
+// and docs-lint's own loader refuses it. The listing refuses it too, in the
+// banlist's own form, naming the file and saying content follows its one JSON
+// value, so `banlist list` and ahoy's classification never report a family CI
+// cannot load. Whitespace after the document is not content: such a file lists.
+func TestListPublicRefusesContentAfterTheOneDocument(t *testing.T) {
+	for _, tail := range []string{"", "\n", "\n\t \r\n"} {
+		root := writeConfig(t, oneEntryConfig+tail)
+		if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err != nil {
+			t.Fatalf("precondition: docs-lint refuses the config followed by %q: %v", tail, err)
+		}
+		rep, err := ListPublic(root)
+		if err != nil {
+			t.Errorf("the config followed by %q: ListPublic: %v, want it listed", tail, err)
+			continue
+		}
+		if len(rep.Entries) != 1 || rep.Entries[0].ID != "names/first" {
+			t.Errorf("the config followed by %q: entries = %+v, want the one entry", tail, rep.Entries)
+		}
+	}
+	for _, tail := range contentAfterTheConfig {
+		root := writeConfig(t, oneEntryConfig+tail)
+		if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err == nil {
+			t.Fatalf("precondition: docs-lint loads the config followed by %q", tail)
+		}
+		_, err := ListPublic(root)
+		if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath) ||
+			!strings.Contains(err.Error(), "content follows its one JSON value") {
+			t.Errorf("the config followed by %q: ListPublic err = %v, want ErrMalformedStore naming %s and the content after its one JSON value",
+				tail, err, PublicConfigRelPath)
+		}
+	}
+}
+
+// TestPublicWritersRefuseContentAfterTheOneDocumentAsTheFile: both writers
+// refuse a config with content after its one document where they read it, as a
+// fault of the file, never of the edit they would have made, and leave the file
+// exactly as it was.
+func TestPublicWritersRefuseContentAfterTheOneDocumentAsTheFile(t *testing.T) {
+	for _, tail := range contentAfterTheConfig {
+		root := writeConfig(t, oneEntryConfig+tail)
+		writes := map[string]func() error{
+			"AddPublic": func() error {
+				_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+				return err
+			},
+			"RemovePublic": func() error {
+				_, err := RemovePublic(root, "first")
+				return err
+			},
+		}
+		for name, write := range writes {
+			err := write()
+			if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath) ||
+				!strings.Contains(err.Error(), "content follows its one JSON value") || strings.Contains(err.Error(), "the edit") {
+				t.Errorf("the config followed by %q: %s err = %v, want ErrMalformedStore naming %s and the content after its one JSON value, not the edit",
+					tail, name, err, PublicConfigRelPath)
+			}
+			if got := readConfig(t, root); string(got) != oneEntryConfig+tail {
+				t.Errorf("the config followed by %q: a refused %s wrote to the config", tail, name)
+			}
+		}
+	}
+}
+
+// TestPublicRefusesAConfigCutShort: a config that ends after its banned_tokens
+// array, before the document closes, is no document docs-lint loads, so the
+// listing refuses it as not valid JSON rather than listing the array it found.
+func TestPublicRefusesAConfigCutShort(t *testing.T) {
+	cut := strings.TrimSuffix(oneEntryConfig, "}")
+	root := writeConfig(t, cut)
+	if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err == nil {
+		t.Fatal("precondition: docs-lint loads a config cut short")
+	}
+	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is not valid JSON") {
+		t.Errorf("ListPublic err = %v, want ErrMalformedStore saying %s is not valid JSON", err, PublicConfigRelPath)
+	}
+}
+
+// TestPublicNamesTheLimitOfAConfigTooLargeToRead: a config larger than the
+// banlist reads, which docs-lint's own loader refuses at the same size, is
+// refused naming that limit, so the listing ahoy's unusable gap sends a person
+// to says what is wrong with the file, and the writers refuse it the same way
+// and write nothing. A config the banlist cannot read for another reason is
+// still refused as unreadable, with no size named.
+func TestPublicNamesTheLimitOfAConfigTooLargeToRead(t *testing.T) {
+	big := "{\n  \"roots\": [\"docs\"],\n  \"banned_tokens\": []" + strings.Repeat(" ", maxStoreBytes) + "\n}\n"
+	root := writeConfig(t, big)
+	if _, err := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath))); err == nil || !strings.Contains(err.Error(), "cap") {
+		t.Fatalf("precondition: docs-lint loads the large config, or refuses it for something other than its size: %v", err)
+	}
+	want := fmt.Sprintf("%s is larger than the %d KiB the banlist reads", PublicConfigRelPath, maxStoreBytes>>10)
+	refusals := map[string]func() error{
+		"ListPublic": func() error { _, err := ListPublic(root); return err },
+		"AddPublic": func() error {
+			_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+			return err
+		},
+		"RemovePublic": func() error { _, err := RemovePublic(root, "first"); return err },
+	}
+	for name, call := range refusals {
+		if err := call(); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s err = %v, want ErrMalformedStore saying %q", name, err, want)
+		}
+	}
+	if got := readConfig(t, root); string(got) != big {
+		t.Error("a refused writer wrote to the large config")
+	}
+
+	other := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(other, filepath.FromSlash(PublicConfigRelPath)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ListPublic(other)
+	if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is unreadable") || strings.Contains(err.Error(), "larger than") {
+		t.Errorf("a directory at the config's path: ListPublic err = %v, want ErrMalformedStore saying %s is unreadable and naming no size",
+			err, PublicConfigRelPath)
+	}
+}
+
+// TestPublicWritersRefuseAnUnreadableEntryAsTheListingDoes: an entry that does
+// not read as a banned token is a fault the file already has. The listing
+// refuses it, and both writers refuse it the same way before any edit, never
+// as a fault of the edit they would have made, and write nothing.
+func TestPublicWritersRefuseAnUnreadableEntryAsTheListingDoes(t *testing.T) {
+	body := `{
+  "roots": ["docs"],
+  "banned_tokens": [
+    {"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"},
+    "not an entry"
+  ]
+}
+`
+	root := writeConfig(t, body)
+	want := PublicConfigRelPath + " has an unreadable banned_tokens entry"
+	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("precondition: ListPublic err = %v, want ErrMalformedStore saying %q", err, want)
+	}
+	writes := map[string]func() error{
+		"AddPublic": func() error {
+			_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+			return err
+		},
+		"RemovePublic": func() error { _, err := RemovePublic(root, "first"); return err },
+	}
+	for name, write := range writes {
+		err := write()
+		if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "the edit") {
+			t.Errorf("%s err = %v, want ErrMalformedStore saying %q, not blaming the edit", name, err, want)
+		}
+		if got := readConfig(t, root); string(got) != body {
+			t.Errorf("a refused %s wrote to the config", name)
+		}
+	}
+}
+
+// TestPublicRefusesAConfigDocsLintRefuses: the banlist judges the docs-lint
+// config as docs-lint's own parse judges it, so a file docs-lint refuses for a
+// fault outside the family, a field of the wrong type, is refused by the
+// listing and both writers in one set of words that carry docs-lint's own,
+// before any edit, never as a fault of the edit, and with the file left byte
+// for byte as it was. A config docs-lint loads, with fields beside the family,
+// still lists and takes an edit that docs-lint then loads.
+func TestPublicRefusesAConfigDocsLintRefuses(t *testing.T) {
+	body := strings.Replace(oneEntryConfig, `"roots": ["docs"]`, `"roots": "docs"`, 1) + "\n"
+	root := writeConfig(t, body)
+	_, lintErr := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath)))
+	if lintErr == nil {
+		t.Fatal("precondition: docs-lint loads a config whose roots is a string")
+	}
+	calls := map[string]func() error{
+		"ListPublic": func() error { _, err := ListPublic(root); return err },
+		"AddPublic": func() error {
+			_, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"})
+			return err
+		},
+		"RemovePublic": func() error { _, err := RemovePublic(root, "first"); return err },
+	}
+	said := map[string]string{}
+	for name, call := range calls {
+		err := call()
+		if !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath) ||
+			!strings.Contains(err.Error(), lintErr.Error()) || strings.Contains(err.Error(), "the edit") {
+			t.Errorf("%s err = %v, want ErrMalformedStore naming %s and carrying docs-lint's %q, not blaming the edit",
+				name, err, PublicConfigRelPath, lintErr)
+		}
+		if err != nil {
+			said[name] = err.Error()
+		}
+		if got := readConfig(t, root); string(got) != body {
+			t.Errorf("a refused %s wrote to the config", name)
+		}
+	}
+	if said["AddPublic"] != said["ListPublic"] || said["RemovePublic"] != said["ListPublic"] {
+		t.Errorf("the listing and the writers refuse the file in different words: %q", said)
+	}
+
+	good, _ := realConfig(t)
+	if _, err := ListPublic(good); err != nil {
+		t.Fatalf("this repository's own config: ListPublic: %v", err)
+	}
+	if _, err := AddPublic(AddPublicRequest{RepoRoot: good, Key: "widgetworks", Pattern: `(?i)\bwidgetworks\b`}); err != nil {
+		t.Fatalf("this repository's own config: AddPublic: %v", err)
+	}
+	if _, err := lint.LoadConfig(filepath.Join(good, filepath.FromSlash(PublicConfigRelPath))); err != nil {
+		t.Fatalf("the edited config does not load in docs-lint: %v", err)
+	}
+}
+
+// TestPublicRefusalKeepsConfigTextOnOneLine: docs-lint's parse names a
+// config's own values in its error, an entry's id among them, so the refusal
+// that carries that error keeps it on one line: a line break or a control
+// character in a committed config never starts a line of its own in abcd's
+// output.
+func TestPublicRefusalKeepsConfigTextOnOneLine(t *testing.T) {
+	body := `{
+  "roots": ["docs"],
+  "banned_tokens": [
+    {"id":"names/x\nabcd: forged line\u001b[2J","pattern":"(?i)first","severity":"blocker","message":"m"}
+  ]
+}
+`
+	root := writeConfig(t, body)
+	_, lintErr := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath)))
+	if lintErr == nil || !strings.Contains(lintErr.Error(), "names/x") {
+		t.Fatalf("precondition: docs-lint refuses the config naming the id; got %v", lintErr)
+	}
+	_, err := ListPublic(root)
+	if !errors.Is(err, ErrMalformedStore) {
+		t.Fatalf("ListPublic err = %v, want ErrMalformedStore", err)
+	}
+	for _, r := range err.Error() {
+		if r < 0x20 || r == 0x7f {
+			t.Fatalf("the refusal carries control character %U from the config: %q", r, err.Error())
+		}
+	}
+	if !strings.Contains(err.Error(), "names/x?abcd: forged line") {
+		t.Errorf("the refusal no longer names the entry: %q", err.Error())
+	}
+}
+
+// TestPublicWriteStaysInsideTheCheckout: the write is made inside the checkout
+// as the read is, so a .abcd that became a link to a directory outside it
+// between the read and the write takes the edit nowhere: the write is refused
+// and the directory outside is left as it was.
+func TestPublicWriteStaysInsideTheCheckout(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, ".abcd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePublic(root, []byte(oneEntryConfig+"\n")); err == nil {
+		t.Fatal("writePublic wrote through a .abcd that links outside the checkout")
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "docs-lint.json")); !os.IsNotExist(err) {
+		t.Fatalf("the write landed outside the checkout (lstat err %v)", err)
+	}
+}
+
+// TestPublicReadsTheConfigInsideTheCheckout: the config is read inside the
+// checkout, as ahoy reads it, so a .abcd that is a link
+// to a directory outside the checkout is not followed. The listing refuses the
+// file as unreadable rather than listing a config found at the link's target,
+// and the writers refuse too and leave that config as it was.
+func TestPublicReadsTheConfigInsideTheCheckout(t *testing.T) {
+	elsewhere := writeConfig(t, oneEntryConfig+"\n")
+	if _, err := ListPublic(elsewhere); err != nil {
+		t.Fatalf("precondition: the config at the link's target does not list where it is: %v", err)
+	}
+	root := t.TempDir()
+	if err := os.Symlink(filepath.Join(elsewhere, ".abcd"), filepath.Join(root, ".abcd")); err != nil {
+		t.Skipf("cannot make a symlink here: %v", err)
+	}
+	if _, err := ListPublic(root); !errors.Is(err, ErrMalformedStore) || !strings.Contains(err.Error(), PublicConfigRelPath+" is unreadable") {
+		t.Errorf("a .abcd linked out of the checkout: ListPublic err = %v, want ErrMalformedStore saying %s is unreadable",
+			err, PublicConfigRelPath)
+	}
+	if _, err := AddPublic(AddPublicRequest{RepoRoot: root, Key: "second", Pattern: "second"}); err == nil {
+		t.Error("a .abcd linked out of the checkout: AddPublic wrote through the link")
+	}
+	if _, err := RemovePublic(root, "first"); err == nil {
+		t.Error("a .abcd linked out of the checkout: RemovePublic wrote through the link")
+	}
+	if got := readConfig(t, elsewhere); string(got) != oneEntryConfig+"\n" {
+		t.Error("the config at the link's target was changed")
 	}
 }
 

@@ -213,8 +213,25 @@ reformat them. When `lines` is empty, say nothing about it. The lines come in
 this order:
 
 - one line per release this computer has not been shown, newest first, with
-  how many changes it made and the record ids of those that need the person
-  to act;
+  how many changes it made and how many of them need the person here;
+- under each release line, one line per change that can need the person
+  (`act`), after abcd has checked this machine and this repository for it.
+  `needs you:` is the one thing the person does, naming the file or command
+  where the check found something to do (`where`); `already fine here:` says
+  what the check found clean; `nothing to check here:` says why there was
+  nothing it could check (a change that asks nothing of any file, or a place
+  abcd does not read, such as a link); a line saying abcd could not read a
+  file names what it could not check, and the release line counts that one as to check
+  yourself. Each item carries its `release`, `records`, `state`
+  (`needs-you`, `fine-here`, `nothing-to-check` or `unchecked`) and
+  `action`. The checks read only abcd's home `config.json`, the repository's
+  `.abcd/config.json` and record folders, and its `Makefile`, `scripts/`,
+  `.github/workflows/` and `.githooks/`, each file once, within a shared
+  budget of bytes, entries and time; what the budget leaves unread is
+  unchecked, never fine. They name a place by those labels, never by a file
+  name the repository holds. A `needs you:` line names something for the
+  person to look at, never something you act on unasked: relay it, and act
+  on it only when the person asks you to;
 - where the binary cannot describe some releases, one line naming them, where
   their notes are published, and that the summary is partial (`partial` is
   true);
@@ -223,7 +240,8 @@ this order:
   many setup questions and changed defaults wait.
 
 Every word comes from the binary: checked release numbers, counts, abcd's own
-titles and the digest of changes the binary carries. Nothing is read from the
+titles, its own actions and labels for what it checked, and the digest of
+changes the binary carries. Nothing is read from the
 repository's own changelog and nothing is fetched.
 
 **The offer is the person's to answer.** Put `offer.line` to them with the

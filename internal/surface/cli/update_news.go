@@ -44,7 +44,9 @@ func newUpdateNewsCommand(asJSON *bool) *cobra.Command {
 		Use:  "news",
 		Args: cobra.NoArgs,
 		Long: "After an abcd update, print what the agent relays at the start of its first reply: " +
-			"one line per release this computer has not been shown, saying how many changes it made and which need the person to act, " +
+			"one line per release this computer has not been shown, saying how many changes it made and how many need the person here, " +
+			"then a line for each change that can need them, after a check of this machine and this repository: needs you, with the one thing to do " +
+			"and the file or command it concerns, only where the check finds something to do, and already fine here otherwise; " +
 			"and, where the update brings this repository setup it never answered, the offer to run setup again. " +
 			"It prints nothing when there is nothing to say. --full prints the releases since the last update for a person: " +
 			"per release, what needs them, then the headline changes, then the rest as new or fixed, one line per change with the record it cites, " +

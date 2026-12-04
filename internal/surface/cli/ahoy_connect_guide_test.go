@@ -503,3 +503,27 @@ func TestGuideCarriesAListWithinItsBudget(t *testing.T) {
 		}
 	})
 }
+
+// TestReadResumeRefusesContentAfterTheObject: a resume object followed by a
+// stray '}' is refused with the guide's own message, whether it comes on the
+// flag or on stdin; followed by whitespace it is read.
+func TestReadResumeRefusesContentAfterTheObject(t *testing.T) {
+	const doc = `{"schema_version":1,"provider":"p","answers":[]}`
+	for _, tc := range []struct{ name, stdin, flag string }{
+		{"on the flag", "", doc + "\n\t "},
+		{"on stdin", doc + "\n\t ", "-"},
+	} {
+		st, err := readResume(strings.NewReader(tc.stdin), tc.flag)
+		if err != nil || st.Provider != "p" {
+			t.Fatalf("the resume object %s followed by whitespace: %+v, %v; want it read", tc.name, st, err)
+		}
+	}
+	for _, tc := range []struct{ name, stdin, flag string }{
+		{"on the flag", "", doc + "}"},
+		{"on stdin", doc + "}", "-"},
+	} {
+		if _, err := readResume(strings.NewReader(tc.stdin), tc.flag); err == nil || !strings.Contains(err.Error(), "the resume object is not the guide's") {
+			t.Errorf("the resume object %s followed by a stray '}': err = %v, want the guide's refusal", tc.name, err)
+		}
+	}
+}

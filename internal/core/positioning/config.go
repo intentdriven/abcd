@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -197,6 +198,9 @@ func LoadConfig(root string) (Config, bool, error) {
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
+		return Config{}, false, fmt.Errorf("%w: %s: %s", ErrConfigInvalid, ConfigRelPath, err)
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return Config{}, false, fmt.Errorf("%w: %s: %s", ErrConfigInvalid, ConfigRelPath, err)
 	}
 	if err := cfg.Validate(); err != nil {

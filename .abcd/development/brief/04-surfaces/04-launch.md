@@ -131,7 +131,12 @@ created. abcd declares `internal/core/releasedigest/digest.json`, which its
 binary embeds, so a binary carries every release from v0.7.0, the first cut
 derived from records, up to its own, and can say what changed in an update
 without reading the network or the repository it runs in; a release it does not
-carry is named as one it cannot describe (spc-2610170635097509). A repository that declares nothing gets no digest. A refused payload returns every reason as data, and the host
+carry is named as one it cannot describe (spc-2610170635097509). In abcd's own
+repository a cut whose digest gains a breaking line also adds that line's
+action and check to the table in `internal/core/afterupdate/act.go`, keyed by
+the record ids it cites as breaking, in the same change: the news shows each
+such change with what the person does and whether it applies here, and a test
+refuses a digest whose breaking line has no action (iss-2612021704499060). A repository that declares nothing gets no digest. A refused payload returns every reason as data, and the host
 recomposes until it is valid, reporting each attempt (itd-2609231013154443).
 
 **A composed changelog can be practised before it counts**
@@ -366,6 +371,7 @@ of its gates and collects **all** of their findings before anything decides: a
 cut that refused on its first finding would hide the rest until the next
 attempt. The preview reports each gate as a row in its JSON — a name, a status
 (`ran`, `not_armed` where the repository has not adopted what the gate reads,
+`not_measured` where the path that rendered it did not measure it,
 `not_implemented`, or `host-run`), a one-line measurement, a tier, and the
 located findings.
 
@@ -485,7 +491,8 @@ which makes each warning a refusal:
 
 - **The documentation audit** is the docs-lint engine over the repository's
   configured doc roots. It reports `not_armed` where there is no
-  `.abcd/docs-lint.json`.
+  `.abcd/docs-lint.json`, and `not_measured` where its caller did not measure
+  the audit on that path.
 - **Hook compliance**: every payload file a hook command invokes is executable
   in the payload, every command handler names a command, and every timeout is a
   positive number. A hooks config that cannot be read or parsed is a concern of

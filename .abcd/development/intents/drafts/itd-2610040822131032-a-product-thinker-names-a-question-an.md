@@ -38,7 +38,7 @@ What the downstream brief lab of 2026-10-04 needed by hand, in order:
 8. The record rules (no project names, no local model server name, no absolute paths) were restated for the lab's filings.
 9. The harvest returns to this project's record, where the drafts it tests (itd-2610040817105016, itd-61) are revisited.
 
-Typed links: builds on itd-2609212137128014 (the lab verbs); held to the discipline itd-2609251624540864; the real-project lab gap is iss-2610040758486433.
+Typed links: builds on itd-2609212137128014 (the lab verbs); held to the discipline itd-2609251624540864; the real-project lab gap is iss-2610040758486433. Built on by itd-2612030715435652, in which abcd chooses to run a lab (or another of its instruments) itself when a plan or an answer turns on a claim it can check.
 
 ## Decisions
 

@@ -3114,3 +3114,33 @@ The proposal: each release cut audits the planned intents whose work changed, ke
 | where the verdict blocks sit and how the listing reads them | plumbing | the brief's intent chapter, when planned |
 
 Verdict at filing: FILE-AS-IS, one intent. Typed links at filing: builds on itd-165; the list-never-refuse rule is cited from itd-2609150819445595. No reversal was flagged: the audit at ship is kept, and one at each cut is added.
+
+## 2026-12-03: abcd adapts to a forge policy change, asking only for a yes (filed while the person was away; routing not yet confirmed)
+
+The proposal: with the technical facilitator on auto, a forge rule change that stops abcd's work is diagnosed, a narrow change is drafted and checked, the product thinker is asked one plain yes, and abcd applies, proves and records the change. The occasion was the forge's 2 December default refusing `pull_request_target`, which stopped a required check for about seven and a half hours.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| notice a forge-rule stop, diagnose it from primary sources, choose and check the narrowest change, ask one yes, apply, prove, restart, record | capability | itd-2612030705280559 |
+| a forge change abcd makes to restore work stays a confirmed apply, through the dedicated verb, with the committed mirror refreshed | trust rule | invariant 10 and adr-44 as they stand; a new ADR only if the yes becomes standing |
+| the product thinker is asked for outcomes, never mechanism | stance | already held by the asking rules |
+| reading start-refused workflow runs, and reading and writing the forge's event policies in the remote baseline | plumbing | the brief's ahoy remote chapter, at planning |
+
+Verdict at filing: FILE-AS-IS. Typed links: none asserted; itd-2611262009343940 (tighten-only ruleset changes need no confirmation) stands beside it, since this intent's changes restore work and keep the yes. The one possible reversal, a standing yes against adr-44's per-change confirmation, is an open question on the draft for the person, not assumed.
+
+Grade: pending, the person is away and the routing waits in the away queue. One error was caught before the commit: the first draft named two other workflows as stopped by the same rule from their files alone, and their run history showed both running. The draft gained a criterion that a stop is claimed only from the workflow's run history.
+
+## 2026-12-03: abcd checks its claims with its own instruments before it recommends (filed while the person was away; routing not yet confirmed)
+
+The proposal, which the product thinker asked for so that recommendations rest on evidence: when abcd plans an intent or answers a question, it runs its own ideate gauntlet, labs, state-of-the-art passes and forge reads on the claims a recommendation turns on, and says which claims are checked and which are judgement.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| abcd picks and runs its own instruments on the claims a plan or an answer turns on, and carries the evidence into the brief or the answer | capability | itd-2612030715435652 |
+| an instrument that spends money, needs approval or publishes stays the person's | trust rule | already held: adr-2610300908239458, the lab discipline itd-2609251624540864 and the matrix run's approval |
+| check before you recommend | stance | a candidate principle, held for the person; may extend guidance-carries-its-evidence-and-its-purpose |
+| where the pre-pass calls the instruments, the budget keys, how a harvest feeds a brief | plumbing | the brief's intent and lab chapters, at planning |
+
+Verdict at filing: SPLIT, one intent now, one stance held. Typed links: builds on itd-2610040822131032, the narrower case in which the product thinker names the lab's question.
+
+Grade: pending, as above. The lexical match found no record at or above the threshold; the nearest (0.35) was unrelated.

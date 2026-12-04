@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The generated-file matcher (spc-2610161044461448 step 11;
@@ -226,15 +227,17 @@ func TestAPatternPastTheStepBudgetIsNotGenerated(t *testing.T) {
 	attrs := "*y linguist-generated\n*x linguist-generated\n" + strings.Repeat("**/", 300) + "q/*/x -linguist-generated\n"
 	deep := strings.Repeat("a/", 60) + "x"
 	done := make(chan bool, 1)
-	start := time.Now()
+	// The cost is read off the CPU clock, which does not charge the time a
+	// loaded runner keeps the match off a core (iss-2612022218392055).
+	start := testtiming.CPU()
 	go func() { done <- parseAttributes(attrs).generated(deep) }()
 	select {
 	case got := <-done:
 		if got {
 			t.Fatalf("a path past the step budget is generated")
 		}
-		if took := time.Since(start); !raceEnabled && took > slack(2*time.Second) {
-			t.Fatalf("matching one path took %s; want it bounded", took)
+		if took := testtiming.CPU() - start; !raceEnabled && took > slack(2*time.Second) {
+			t.Fatalf("matching one path took %s of CPU; want it bounded", took)
 		}
 	case <-time.After(slack(30 * time.Second)):
 		t.Fatal("matching one path did not finish")

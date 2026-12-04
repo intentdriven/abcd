@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // scheduledAnswer is the forge's list of a workflow's runs as GitHub answers it
@@ -226,21 +228,28 @@ func TestAnOriginLookupPastItsDeadlineIsATimeout(t *testing.T) {
 
 // TestScheduledRunsEndsAtItsCallersDeadline: a forge that does not answer
 // holds the caller no longer than the deadline it set.
+//
+// The checkout is made before the deadline is set, so the deadline is spent
+// on the call and not on the test's own git (iss-2612022218392055), and the
+// call is judged against the forge's silence it must cut short
+// (testtiming.CutShort), not a constant.
 func TestScheduledRunsEndsAtItsCallersDeadline(t *testing.T) {
+	const silence = time.Minute
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cwd := originAt(t, "https://github.com/example-org/example-app.git")
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := ScheduledRuns(ctx, originAt(t, "https://github.com/example-org/example-app.git"), "nightly.yaml", "main")
+	_, err := ScheduledRuns(ctx, cwd, "nightly.yaml", "main")
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("ScheduledRuns = %v; want ErrTimeout", err)
 	}
-	if d := time.Since(start); d > 20*time.Second {
-		t.Fatalf("the call took %s against a 200ms deadline", d)
+	if err := testtiming.CutShort.Check("the call against a 200ms deadline", time.Since(start), silence); err != nil {
+		t.Fatal(err)
 	}
 }
 

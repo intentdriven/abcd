@@ -89,6 +89,21 @@ func TestLoadConfigRejectsMalformedRegistries(t *testing.T) {
 	}
 }
 
+// TestLoadConfigRefusesContentAfterTheDocument: a registry followed by a stray
+// '}' is refused as ErrConfigInvalid, naming the file and the content after the
+// document; the same registry followed by whitespace loads.
+func TestLoadConfigRefusesContentAfterTheDocument(t *testing.T) {
+	const doc = `{"schema_version":1,"block":{"file":"b.md","heading":"H"}}`
+	if _, ok, err := LoadConfig(writeRepo(t, map[string]string{ConfigRelPath: doc + "\n\t "})); err != nil || !ok {
+		t.Fatalf("the registry followed by whitespace: ok=%v err=%v, want it loaded", ok, err)
+	}
+	_, ok, err := LoadConfig(writeRepo(t, map[string]string{ConfigRelPath: doc + "}"}))
+	if !errors.Is(err, ErrConfigInvalid) || ok || !strings.Contains(err.Error(), ConfigRelPath) ||
+		!strings.Contains(err.Error(), "content after the one JSON document") {
+		t.Fatalf("the registry followed by a stray '}': ok=%v err=%v, want ErrConfigInvalid naming the file and the content after the document", ok, err)
+	}
+}
+
 func TestEmptySurfaceListFallsBackToTheThreeDefaults(t *testing.T) {
 	cfg := Config{SchemaVersion: 1, Block: BlockLocation{File: "b.md", Heading: "H"}}
 	got := cfg.surfaces()

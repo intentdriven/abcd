@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -192,6 +193,51 @@ func TestTheExchangeTakesOnlyItsOwnCallback(t *testing.T) {
 	f.github.mu.Unlock()
 	if sent != own {
 		t.Errorf("GitHub was sent redirect_uri %q, want %q", sent, own)
+	}
+}
+
+// TestAnExchangeWithContentAfterItsBodyIsRefused: an exchange whose body is
+// one object followed by a stray '}' or ']', or by a second object, is refused
+// as a bad request before GitHub is asked; the same body followed by a newline
+// is exchanged.
+func TestAnExchangeWithContentAfterItsBodyIsRefused(t *testing.T) {
+	f := newFixture(t, nil)
+	own := f.http.URL + "/auth/callback"
+	body := `{"code":"good-code","code_verifier":"` + verifier + `","redirect_uri":` + strconv.Quote(own) + `}`
+	for _, tail := range []string{`}`, `]`, "\n" + body} {
+		if resp, got := post(t, f.http.URL+"/auth/token", origin, body+tail); resp.StatusCode != http.StatusBadRequest || !strings.Contains(got, "bad-request") {
+			t.Errorf("an exchange followed by %q: %d %s, want 400 bad-request", tail, resp.StatusCode, got)
+		}
+	}
+	f.github.mu.Lock()
+	n := len(f.github.exchanges)
+	f.github.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("GitHub was asked %d times for exchanges the relay should refuse", n)
+	}
+	if resp, got := post(t, f.http.URL+"/auth/token", origin, body+"\n"); resp.StatusCode != http.StatusOK || !strings.Contains(got, "ghu_session_token") {
+		t.Fatalf("an exchange followed by a newline: %d %s, want the token", resp.StatusCode, got)
+	}
+}
+
+// TestAnExchangeWhoseAnswerHasContentAfterItPassesNothingOn: GitHub's answer
+// to the exchange followed by a stray '}' is an answer the relay could not
+// read, so it answers exchange-failed and passes no token on; the answer
+// followed by whitespace is read.
+func TestAnExchangeWhoseAnswerHasContentAfterItPassesNothingOn(t *testing.T) {
+	tr := &trailing{h: (&fakeGitHub{}).handler(), path: "/login/oauth/access_token", tail: "}"}
+	ghSrv := httptest.NewServer(tr)
+	t.Cleanup(ghSrv.Close)
+	f := newFixture(t, func(c *Config) {
+		c.GitHubWeb, c.GitHubAPI, c.HTTPClient = ghSrv.URL, ghSrv.URL, ghSrv.Client()
+	})
+	body := `{"code":"good-code","code_verifier":"` + verifier + `","redirect_uri":` + strconv.Quote(f.http.URL+"/auth/callback") + `}`
+	if resp, got := post(t, f.http.URL+"/auth/token", origin, body); resp.StatusCode != http.StatusBadGateway || !strings.Contains(got, "exchange-failed") || strings.Contains(got, "ghu_") {
+		t.Fatalf("an answer followed by a stray '}': %d %s, want 502 exchange-failed and no token", resp.StatusCode, got)
+	}
+	tr.set("\n\t ")
+	if resp, got := post(t, f.http.URL+"/auth/token", origin, body); resp.StatusCode != http.StatusOK || !strings.Contains(got, "ghu_session_token") {
+		t.Fatalf("an answer followed by whitespace: %d %s, want the token", resp.StatusCode, got)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // Reading the announcements (itd-2609151838312703, spc-2610150728396006 step
@@ -446,16 +447,18 @@ func TestThePromptNeverWaitsOnTheNetwork(t *testing.T) {
 	pat.git("config", "protocol.ext.allow", "always")
 	// "% " is git-remote-ext's literal space; a backslash would hand sleep
 	// no argument, and the origin would fail at once instead of hanging.
-	pat.git("remote", "set-url", "origin", "ext::sh -c sleep% 30")
+	const originHang = time.Minute
+	pat.git("remote", "set-url", "origin", "ext::sh -c sleep% 60")
 	log := traced(t)
 	start := time.Now()
 	got := pat.notes()
-	// The origin would hang for 30 s; the block reads disk alone, well inside
-	// it. The bound is slack's (wallClockSlack), not the hook's second: a
-	// network wait runs the read out of its budget, which notes fails on,
-	// and the trace below names it.
-	if took := time.Since(start); took > slack(time.Second) {
-		t.Fatalf("the block took %s; want it never to wait on the network", took)
+	// The origin would hang for a minute; the block reads disk alone, well
+	// inside it, so it is judged against the hang it must never wait out
+	// (testtiming.CutShort), not a constant a slow runner can pass: a network
+	// wait runs the read out of its budget, which notes fails on, and the
+	// trace below names it.
+	if err := testtiming.CutShort.Check("the block, which never waits on the network,", time.Since(start), originHang); err != nil {
+		t.Fatal(err)
 	}
 	if !strings.Contains(got, "merging #1012") {
 		t.Fatalf("the block:\n%s\nwant the announcement from the last fetch", got)
@@ -482,13 +485,26 @@ func TestThePromptNeverWaitsOnTheNetwork(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	start = time.Now()
-	n, err := PromptNotes(ctx, pat.dir, w.clock(), pat.opts())
-	// The read is held until the test ends, so any finite bound shows the
-	// prompt returned at its deadline, a second, and not at the read's end;
-	// the bound is slack's, as above.
-	if took := time.Since(start); took > slack(time.Second) {
-		t.Fatalf("a slow read held the prompt for %s", took)
+	type notes struct {
+		n   Notes
+		err error
+	}
+	returned := make(chan notes, 1)
+	go func() {
+		n, err := PromptNotes(ctx, pat.dir, w.clock(), pat.opts())
+		returned <- notes{n, err}
+	}()
+	// The read is held until the test ends, so the prompt returning at all
+	// shows it returned at its deadline and not at the read's end; the wait
+	// for it is a bound on a hang, not on how long a second takes a slow
+	// runner.
+	var n Notes
+	var err error
+	select {
+	case r := <-returned:
+		n, err = r.n, r.err
+	case <-time.After(testtiming.Patience(t)):
+		t.Fatal("a slow read held the prompt")
 	}
 	if !errors.Is(err, ErrStatusUnavailable) || !strings.Contains(n.Text, "status unavailable: reading it here took longer than this prompt allows") {
 		t.Fatalf("a slow read = %q, %v; want the status unavailable", n.Text, err)

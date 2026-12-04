@@ -275,12 +275,17 @@ const (
 	PublicFamilyPresent PublicFamilyState = "present"
 	// PublicFamilyAbsent is no docs-lint config at all — scaffolding writes one.
 	PublicFamilyAbsent PublicFamilyState = "absent"
-	// PublicFamilyUnusable is a config that parses to no usable banned_tokens array.
+	// PublicFamilyUnusable is a config the banlist does not load as a docs-lint
+	// config with one top-level banned_tokens array of readable entries: the
+	// array missing or declared twice, content after the document, a document
+	// that is not valid JSON, an entry that does not read, a field docs-lint's own
+	// parse refuses, a file larger than the banlist reads. A config that has its
+	// array is among them, so the remedy is never to add one.
 	// abcd must not rewrite it: the config gates CI and a contributor owns it.
 	PublicFamilyUnusable PublicFamilyState = "unusable"
 	// PublicFamilyUnreadable is an I/O fault — an oversize file, a symlink, a
-	// permission error. It is reported apart from "unusable" because "add a
-	// banned_tokens array" is not the fix for a file nobody can open.
+	// permission error. It is reported apart from "unusable" because correcting
+	// the document is not the fix for a file nobody can open.
 	PublicFamilyUnreadable PublicFamilyState = "unreadable"
 	// PublicFamilyIgnored is the contradiction: a readable family in a file git
 	// ignores. The layer's whole claim is that it is committed and CI-enforced, and
@@ -701,9 +706,9 @@ func mergeHookGaps(h BanlistHealth) []Gap {
 }
 
 // publicFamilyGaps turns the public layer's state into gaps. Only a genuinely absent
-// config is abcd's to write; every other fault names its own remedy, because "add a
-// banned_tokens array" is the wrong instruction for a file nobody can open and for
-// one git will never show CI.
+// config is abcd's to write; every other fault names its own remedy, because
+// "correct the document" is the wrong instruction for a file nobody can open and
+// for one git will never show CI.
 func publicFamilyGaps(h BanlistHealth) []Gap {
 	switch h.PublicFamily {
 	case PublicFamilyAbsent:
@@ -734,9 +739,11 @@ func publicFamilyGaps(h BanlistHealth) []Gap {
 		// stepConfigValues takes towards a malformed config.json).
 		return []Gap{{
 			ID: "banlist.public_family_unusable", Category: ConfigChange, Scope: "repo",
-			Title:      "public banned-names family is not readable",
-			Detail:     banlist.PublicConfigRelPath + " carries no usable top-level banned_tokens array, so `abcd banlist add --public` cannot write to it.",
-			FixHint:    "add a top-level \"banned_tokens\": [] array to " + banlist.PublicConfigRelPath + " (`abcd banlist list --public` names the fault).",
+			Title: "public banned-names family is not readable",
+			Detail: banlist.PublicConfigRelPath + " does not load as a docs-lint config with one top-level banned_tokens array " +
+				"of readable entries, so `abcd banlist add --public` cannot write to it.",
+			FixHint: "run `abcd banlist list --public`, which names the fault, and correct " + banlist.PublicConfigRelPath +
+				" so it loads as a docs-lint config with one top-level \"banned_tokens\" array of readable entries.",
 			Required:   false,
 			Resolvable: false,
 		}}

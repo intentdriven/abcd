@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -326,6 +327,9 @@ func decodePressRelease(abs string, raw []byte) (PressReleaseFile, error) {
 	if err := dec.Decode(&pf); err != nil {
 		// The decoder names an undeclared field by the payload's own key:
 		// redacted, never raw (iss-2609290218032954).
+		return PressReleaseFile{}, fmt.Errorf("malformed press-release JSON: %s", scanner.RedactRefusal(abs, err.Error()))
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return PressReleaseFile{}, fmt.Errorf("malformed press-release JSON: %s", scanner.RedactRefusal(abs, err.Error()))
 	}
 	if err := synthSchemaGate("press-release", pf.SchemaVersion, PressReleaseSchemaVersion); err != nil {

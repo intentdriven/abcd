@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -69,6 +70,9 @@ func LoadBaseline(repoRoot, rel string) (Baseline, bool, error) {
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&b); err != nil {
+		return Baseline{}, false, fmt.Errorf("%w: %s: %v", ErrBaselineInvalid, rel, err)
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return Baseline{}, false, fmt.Errorf("%w: %s: %v", ErrBaselineInvalid, rel, err)
 	}
 	if b.SchemaVersion != 1 {

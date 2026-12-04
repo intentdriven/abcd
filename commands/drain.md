@@ -123,10 +123,52 @@ of this checkout (one parked on its pull request, handed back, held or
 discarded aside) each decline it, with
 nothing in the checkout changed and one line, said once while the reason
 stands: "this checkout is `<n>` commits behind origin/`<default>` and was not
-fast-forwarded: `<why>`". A declined fast-forward does not stop the start,
+fast-forwarded: `<why>`". A run whose lane is in progress holds the
+fast-forward back only while something holds the run: a live driver, a
+live process that recorded one of its agents' launches, or a movement of its
+state within a day, the longest lease a run's reservation takes. In a
+checkout behind the tip, once nothing else declines the fast-forward, a run
+with none of those, a drive killed weeks ago among them, is let go for it,
+on one line naming the run and why ("`<issue>`, run `<run>`, has no live
+driver and has not moved since `<when>`, ... so the fast-forward lets it
+go"). The line names the act that ends the run for good, `abcd implement
+step --run <run> --discard <lane>` for each lane in progress, and says what
+became of each reservation the run records: a hold idle that long has
+lapsed and blocks no one ("its hold had lapsed"), so nothing is pushed,
+and this copy leaves it to lapse; a hold claimed or renewed after the run
+last moved, a hand reservation or the run stepped again, is left standing;
+only a hold of this copy's still inside its lease and older than the run's
+last movement is released; a hold is left to lapse only once the run's
+record marks the let-go, and where that mark cannot be written the line
+says so, nothing is left to lapse, and only a release already made stands.
+The let-go frees the checkout and decides nothing more: the line ends by
+saying what becomes of the run, which turns on whose it is, and promises a
+take-up only where a drive takes the run up. Where the drain's state
+cannot be read, the line says this drive takes nothing up. A drain that
+has ended, an outage or a cap having stopped it, hands nothing out, so a
+lane it still lists counts as unlisted. A run whose
+lane the drain has in progress and that carries no stop's mark is the
+drive's own work: the drive takes it up again as the lane comes to hand,
+reserving it again, or, where the drive passed the lane over, the next
+drive does. An issue's run a stop's mark stands on, whose lane the drain
+has in progress or halted or does not list, is taken over by a drive as
+soon as no stop of the person's holds over it, as below, whether or not
+this drive passed it over. Any other run, a lane the drain lists as taken
+over or handed back, a halted lane with no mark and an intent's build
+among them, stays let go: until a person steps it (`abcd implement step
+--run <run>`) or takes it over (`abcd implement resume --take <run>`), no
+drive takes it up, and no renewal in this copy, a drive's, an `abcd implement status`
+call's or a load-gate waiter's, revives a hold of it, logs on it or dates
+it as moved, whoever holds its issue now. The run's worktree, branch and
+lane are left as they are, and a later drive, at its start or between
+lanes, names a run already let go no more, counting such runs on one
+line. A run that does hold it is named on a
+line of its own with the act that frees it: the driver ending, that process
+ending, or the time after which a drive lets it go. A declined fast-forward does not stop the start,
 except where the checkout's in-tree hooks then differ from the tip's: the
 start refuses as before, its remedy naming what blocked the fast-forward
-before `git pull --ff-only`. The fast-forward reads and runs with your own
+before `git pull --ff-only`, and, for each run that holds it, that run and
+the act that frees it. The fast-forward reads and runs with your own
 git configuration, as your own pull does: your home, your global and system
 files and the repository's, not the narrowed set the drive gives its lanes.
 The merge runs with the repository's hooks off, so no `post-merge` hook runs,
@@ -147,7 +189,9 @@ asks `origin` for its default branch's tip again and fast-forwards this
 checkout to it under the same rules and with the same lines, whether or not
 it looks for a new release there, and before it does. A lane in progress in
 any run of the checkout (one set aside, one passed over, another session's)
-declines it. A tip this repository does not hold yet is fetched first; a lost
+declines it while something holds its run, judged as at the start: a run
+nothing holds is let go there as at the start, on the same line, and one
+the drive let go already is named no more. A tip this repository does not hold yet is fetched first; a lost
 network makes no fast-forward and says nothing, and the next boundary asks
 again. A
 declined fast-forward never ends the drive and never holds a lane. After a
@@ -568,7 +612,7 @@ The person's own `abcd implement stop` ends a drive too, at its next move, and a
 within about a minute, a wait on a limit or an outage included. The drive then says what
 holds it. A preflight queued at the load gate or running ends at the next look too, and a probe does not
 start. While that stop stands, a new drive names the run it halted and ends, saying what
-holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again, with no take-over typed. A take-over made from a plain terminal records as the run's driver the nearest process above it that is not a shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that one process for all of its panes and windows. A drive whose own nearest such process is the recorded driver takes the run from it, with a line in the run's record saying so, only when the recorded driver names no session, no process on the way up from the drive holds a session marker, every session marker could be read, and only shells run beneath that process besides the drive, the processes the drive runs under and the ones it started. Otherwise it does not take the run. Where another process runs beneath the recorded driver, a session marker could not be read, or the process table could not be read, it says which, naming the process or the number of files, with the act that frees the run; in every other case it gives the plain reason that the run is driven by that process. A lane it has in hand waits on that driver and looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let go that no drain lists, is judged by the same rule at the drive's start or as its lane comes to hand, and one it may not take is named, with the act worded for a drive's next start, and passed over; a later start judges it again. A drive whose output is piped to another program, or a long-lived helper under the same terminal, is such another process and keeps the run from the drive while it runs. A drive started through a program that stays as its parent, such as one that keeps the machine awake or a recorder, is not under the terminal by this rule and does not take the run. The rule cannot tell a terminal from a host that left no marker and has no other process beneath it: an agent a host runs inside its own process is not in the process table. Nor does it see a step whose shell ended after it claimed, which the process table no longer shows beneath the terminal. A lane parked on its pull request that a signal halted is taken over at a drive's start the same way, and the drive's end names `abcd drain --drive` for it. A stop and a drive's stop on a run whose state changed are two things: while both
+holds it; once the person lifts the stop, a drive's next start takes the run over where it may, reserving it again, with no take-over typed. A take-over made from a plain terminal records as the run's driver the nearest process above it that is not a shell or abcd; a terminal multiplexer, or a terminal program shared by several windows, is that one process for all of its panes and windows. A drive whose own nearest such process is the recorded driver takes the run from it, with a line in the run's record saying so, only when the recorded driver names no session, no process on the way up from the drive holds a session marker, every session marker could be read, and only shells run beneath that process besides the drive, the processes the drive runs under and the ones it started. Otherwise it does not take the run. Where another process runs beneath the recorded driver, a session marker could not be read, or the process table could not be read, it says which, naming the process or the number of files, with the act that frees the run; in every other case it gives the plain reason that the run is driven by that process. A lane it has in hand waits on that driver and looks again later, and once it has waited as long as `pace.stuck_minutes` it is set aside while the drive goes on with its other lanes. A run a stop's mark stands on, or one a drive's end let go that no drain lists and no drive's fast-forward has let go since, is judged by the same rule at the drive's start or as its lane comes to hand, and one it may not take is named, with the act worded for a drive's next start, and passed over; a later start judges it again. A drive whose output is piped to another program, or a long-lived helper under the same terminal, is such another process and keeps the run from the drive while it runs. A drive started through a program that stays as its parent, such as one that keeps the machine awake or a recorder, is not under the terminal by this rule and does not take the run. The rule cannot tell a terminal from a host that left no marker and has no other process beneath it: an agent a host runs inside its own process is not in the process table. Nor does it see a step whose shell ended after it claimed, which the process table no longer shows beneath the terminal. A lane parked on its pull request that a signal halted is taken over at a drive's start the same way, and the drive's end names `abcd drain --drive` for it. A stop and a drive's stop on a run whose state changed are two things: while both
 stand the run is not settled, its work is not saved aside and its reservation lapses with
 its lease unless a load-gate waiter in this copy renews it. Lifting the stop leaves the other, and removing the other leaves the stop.
 

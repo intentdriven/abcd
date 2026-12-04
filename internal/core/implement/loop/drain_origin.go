@@ -24,6 +24,7 @@ package loop
 // behind it, and which issues open here origin has already finished.
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -176,7 +177,14 @@ func DrainDryRun(repoRoot string, now time.Time) (DrainPreview, error) {
 			if key := claim.OwnCopyKey(repoRoot); key != "" {
 				spread = drainSpread(repoRoot, key)
 			}
-			plan, origin, err := planFromOrigin(repoRoot, v, now, spread)
+			// The dry run holds no context: the front door passes none. Every
+			// git its plan from origin's view starts, the ledger's cat-file
+			// batch, the reader's identity and the release-tag listing among
+			// them, goes through procgroup.RunToEOF, so a start that never
+			// returns is abandoned at RunToEOF's start bound
+			// (iss-2612022354309162). The plan over the checkout's own ledger,
+			// below, reaches a config read that does not (dcn-2612030404540158).
+			plan, origin, err := planFromOrigin(context.Background(), repoRoot, v, now, spread)
 			if err != nil {
 				return DrainPreview{}, err
 			}
@@ -258,26 +266,29 @@ func treeFiles(repoRoot string, v originView) func([]string) (map[string]bool, e
 }
 
 // planFromOrigin plans the drain from the ledger v's commit holds, each group
-// in spread's order, and describes the view at now.
-func planFromOrigin(repoRoot string, v originView, now time.Time, spread string) (capture.DrainPlan, *DrainOrigin, error) {
+// in spread's order, and describes the view at now, its release-tag listing
+// and its read of when origin was last fetched bound to ctx (originViewOf).
+func planFromOrigin(ctx context.Context, repoRoot string, v originView, now time.Time, spread string) (capture.DrainPlan, *DrainOrigin, error) {
 	ledger, err := treeLedger(repoRoot, v)
 	if err != nil {
 		return capture.DrainPlan{}, nil, err
 	}
-	plan, err := capture.PlanDrain(capture.DrainPlanRequest{RepoRoot: repoRoot, Ledger: ledger, Spread: spread, Files: treeFiles(repoRoot, v)})
+	plan, err := capture.PlanDrainContext(ctx, capture.DrainPlanRequest{RepoRoot: repoRoot, Ledger: ledger, Spread: spread, Files: treeFiles(repoRoot, v)})
 	if err != nil {
 		return capture.DrainPlan{}, nil, err
 	}
-	return plan, originViewOf(repoRoot, v, ledger, now), nil
+	return plan, originViewOf(ctx, repoRoot, v, ledger, now), nil
 }
 
 // originViewOf is the view v at now, whose ledger is the one read out of
 // its commit: when it was fetched, how many commits this checkout is behind
 // it, counted in history as stored (gitutil.RunCappedAsStored), and the
-// issues open here that it holds finished.
-func originViewOf(repoRoot string, v originView, ledger *capture.TreeLedger, now time.Time) *DrainOrigin {
+// issues open here that it holds finished. When it was fetched is read under
+// ctx (claim.LastFetchedContext), and a read that ctx or the start bound ends
+// answers it as unknown (iss-2612022354309162).
+func originViewOf(ctx context.Context, repoRoot string, v originView, ledger *capture.TreeLedger, now time.Time) *DrainOrigin {
 	o := &DrainOrigin{Ref: gitutil.ShortRef(v.ref), Commit: v.commit, Finished: []string{}}
-	if at := claim.LastFetched(repoRoot); !at.IsZero() {
+	if at := claim.LastFetchedContext(ctx, repoRoot); !at.IsZero() {
 		o.FetchedAt = &at
 		if age := now.Sub(at); age > 0 {
 			o.AgeMinutes = int(age / time.Minute)
@@ -458,13 +469,18 @@ func openHere(repoRoot string) []string {
 // move before the next probe is due fetches nothing). probed reports whether
 // st changed. A move that reads origin clears the wait, and recovered says so.
 // keepWaiting never gives up on origin: the caller has a bound of its own.
-func movePlan(repoRoot string, st *DrainState, rule drainrule.Rule, now time.Time, keepWaiting bool) (plan capture.DrainPlan, origin *DrainOrigin, wait, recovered string, probed bool, err error) {
+// ctx is the drain's, and bounds the plan's release-tag listing and its read
+// of when origin was fetched. Every git the plan from origin's view starts
+// goes through procgroup.RunToEOF's start bound, as the dry run's does; the
+// fetch before it (claim.Fetch) does not, nor does the config read the plan
+// over the checkout's own ledger reaches (dcn-2612030404540158).
+func movePlan(ctx context.Context, repoRoot string, st *DrainState, rule drainrule.Rule, now time.Time, keepWaiting bool) (plan capture.DrainPlan, origin *DrainOrigin, wait, recovered string, probed bool, err error) {
 	has, err := claim.HasOrigin(repoRoot)
 	if err != nil {
 		return plan, nil, "", "", false, err
 	}
 	if !has {
-		plan, err = capture.PlanDrain(capture.DrainPlanRequest{RepoRoot: repoRoot})
+		plan, err = capture.PlanDrainContext(ctx, capture.DrainPlanRequest{RepoRoot: repoRoot})
 		return plan, nil, "", "", false, err
 	}
 	if w := st.OriginWait; w != nil && now.Before(w.NextProbeAt) {
@@ -518,7 +534,7 @@ func movePlan(repoRoot string, st *DrainState, rule drainrule.Rule, now time.Tim
 	if err != nil {
 		return plan, nil, "", "", false, err
 	}
-	if plan, origin, err = planFromOrigin(repoRoot, v, now, drainSpread(repoRoot, key)); err != nil {
+	if plan, origin, err = planFromOrigin(ctx, repoRoot, v, now, drainSpread(repoRoot, key)); err != nil {
 		return plan, nil, "", "", false, err
 	}
 	if w := st.OriginWait; w != nil {
