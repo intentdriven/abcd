@@ -68,8 +68,8 @@ func TestImplementStatusJSONCarriesEffortsAndTheJudge(t *testing.T) {
 	}
 	rv := res.Runs[0].Review
 	for _, r := range rv.Roles {
-		if len(r.Reviewers) != 2 || r.Reviewers[0].Class != loop.ClassResearch || r.Reviewers[1].Class != loop.ClassDefault {
-			t.Fatalf("%s runs research and default: %s", r.Role, out)
+		if len(r.Reviewers) != 1 || r.Reviewers[0].Class != loop.ClassResearch {
+			t.Fatalf("%s runs research alone, the bundled one reviewer: %s", r.Role, out)
 		}
 		for _, c := range r.Reviewers {
 			if c.Model != loop.BundledClasses[c.Class] || c.Effort != loop.BundledEffort {

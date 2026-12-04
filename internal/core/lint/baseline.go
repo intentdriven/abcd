@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -143,6 +144,9 @@ func LoadBaseline(path string) (Baseline, error) {
 	dec.DisallowUnknownFields()
 	var b Baseline
 	if err := dec.Decode(&b); err != nil {
+		return Baseline{}, &BaselineError{"citation baseline is not valid: " + err.Error()}
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return Baseline{}, &BaselineError{"citation baseline is not valid: " + err.Error()}
 	}
 	if err := b.validate(); err != nil {

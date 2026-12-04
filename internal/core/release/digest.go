@@ -35,7 +35,17 @@ const maxDigestPathBytes = 512
 // so a machine's own config never decides where a cut writes. The release
 // namespace is claimed, so a misspelt key is refused naming the file.
 func declaredDigest(root string) (string, error) {
-	s, err := layered.Load(layered.Config, layered.Roots{Repo: root, HomeRefused: true})
+	return declaredDigestIn(layered.Roots{Repo: root, HomeRefused: true})
+}
+
+// declaredDigestAt is declaredDigest reading .abcd/config.json from commit's
+// tree, as stored, rather than from the working tree.
+func declaredDigestAt(root, commit string) (string, error) {
+	return declaredDigestIn(layered.Roots{Repo: root, HomeRefused: true, RepoAt: commit, RepoAtName: short(commit), RepoAtAsStored: true})
+}
+
+func declaredDigestIn(roots layered.Roots) (string, error) {
+	s, err := layered.Load(layered.Config, roots)
 	if err != nil {
 		return "", err
 	}

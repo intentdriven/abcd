@@ -59,6 +59,8 @@ var wordReaders = map[string]string{
 	// match.go: the words that stand an entry down.
 	"standsDown":    "isUnknown and readWord: a word a substitution helps to write stands nothing down",
 	"notFlagUndone": "exempt: standsDown hands it only typed words",
+	"writesAbsent":  "readWord: a word a substitution helps to write writes no flag, and one that can take a value takes the next word",
+	"flagWritten":   "exempt: writesAbsent hands it only words the line fixes",
 
 	// branchacts.go: the away mode's created-branch recorder, which records
 	// and refuses nothing.

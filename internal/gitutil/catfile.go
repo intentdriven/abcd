@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
 // BatchObject is one object `git cat-file --batch` answered for: its type and
@@ -46,8 +48,9 @@ func CatFileBatch(root string, objects []string, maxBytes int) ([]BatchObject, e
 	w := &capBuilder{remaining: maxBytes}
 	w.b.Grow(maxBytes)
 	e := &capWriter{remaining: 4096}
-	cmd.Stdout, cmd.Stderr = w, e
-	if err := cmd.Run(); err != nil {
+	// Started through procgroup.RunToEOF, so a start that never returns is
+	// abandoned at its bound (procgroup.ErrStartStalled) rather than waited on.
+	if err := procgroup.RunToEOF(context.Background(), cmd, w, e); err != nil {
 		return nil, fmt.Errorf("%w (stderr: %q)", err, strings.TrimSpace(string(e.buf)))
 	}
 	if w.overflowed {

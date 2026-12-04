@@ -18,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/localtier"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The release the fixtures cut, and the no-reply addresses that name the
@@ -563,8 +564,8 @@ func TestTheStopCheckJudgesTheReleaseHoldBounded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if took > holdStall/2 {
-			t.Errorf("the judgement ran %s past a deadline that ended while git hung; it stops with it", took)
+		if err := testtiming.CutShort.Check("the judgement a deadline ended while git hung", took, holdStall); err != nil {
+			t.Errorf("%v; it stops with the deadline", err)
 		}
 		if !owed.Incomplete {
 			t.Errorf("a judgement the deadline ended marks the reading cut short: %s", describe(owed))

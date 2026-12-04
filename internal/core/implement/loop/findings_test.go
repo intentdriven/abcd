@@ -9,11 +9,11 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The per-reviewer findings record (itd-2610240922461281,
@@ -329,18 +329,12 @@ var timeRead = func(read func()) time.Duration {
 // part of what it reads.
 const readFloor = 10 * time.Millisecond
 
-// cpuTime is the user and system CPU time the process has used. It is the
-// whole process's clock, the collector's work in it, on every platform: Linux
-// reads one thread's time without the slice it is running, so a read shorter
-// than a scheduler tick could read as nothing, while the process's time takes
-// that slice in. The coarse-clock test replaces it.
-var cpuTime = func() time.Duration {
-	var ru syscall.Rusage
-	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
-		panic(err)
-	}
-	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
-}
+// cpuTime is the user and system CPU time the process has used, testtiming.CPU.
+// It is the whole process's clock, the collector's work in it, on every
+// platform: Linux reads one thread's time without the slice it is running, so
+// a read shorter than a scheduler tick could read as nothing, while the
+// process's time takes that slice in. The coarse-clock test replaces it.
+var cpuTime = testtiming.CPU
 
 // TestAReadIsNotChargedTheTimeItIsNotRunning: the clock a read is timed by
 // counts the work done, not the time the process waits. A sleep stands in

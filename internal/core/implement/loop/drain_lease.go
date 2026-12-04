@@ -137,10 +137,11 @@ func renewParkedDue(repoRoot string, now time.Time, passed []string) []string {
 
 // renewable reports whether the drain's move renews run's reservation: it
 // holds one, the lead's or, in a run with members, any member's (holdsAny),
-// and its lane is in progress and not parked at land.
+// and its lane is in progress and not parked at land, and no drive has let it
+// go for its fast-forward with nothing moving it since (ffLetGoStands).
 func renewable(run State) bool {
 	outcome, _, _ := laneOutcome(run)
-	return run.holdsAny() && outcome == DrainLaneInProgress && parkedAtLand(run) < 0
+	return run.holdsAny() && outcome == DrainLaneInProgress && parkedAtLand(run) < 0 && !ffLetGoStands(run)
 }
 
 // parkedDue reports whether a parked run's reservation is due for a renewal,

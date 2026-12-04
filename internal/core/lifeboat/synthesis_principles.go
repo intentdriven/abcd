@@ -34,6 +34,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -676,6 +677,9 @@ func decodePrinciples(abs string, raw []byte) (PrinciplesFile, principleEntries,
 	if err := dec.Decode(&pf); err != nil {
 		// The decoder names an undeclared field by the payload's own key:
 		// redacted, never raw (iss-2609290218032954).
+		return PrinciplesFile{}, raws, fmt.Errorf("malformed principles JSON: %s", scanner.RedactRefusal(abs, err.Error()))
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return PrinciplesFile{}, raws, fmt.Errorf("malformed principles JSON: %s", scanner.RedactRefusal(abs, err.Error()))
 	}
 	if err := synthSchemaGate("principles", pf.SchemaVersion, PrinciplesSchemaVersion); err != nil {

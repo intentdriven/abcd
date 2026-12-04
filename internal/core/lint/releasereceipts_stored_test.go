@@ -22,7 +22,7 @@ func TestCheckReleaseReceiptsComparesWithHEADAsStored(t *testing.T) {
 		t.Fatalf("the replace ref does not stand in: status reads %q", got)
 	}
 
-	check, err := lint.CheckReleaseReceipts(r.Root())
+	check, err := lint.CheckReleaseReceipts(r.Root(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

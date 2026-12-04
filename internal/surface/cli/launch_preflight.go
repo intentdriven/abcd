@@ -9,6 +9,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // launchPreview is what `abcd launch --dry-run` reports: the bundle report and,
@@ -96,11 +97,11 @@ func docAuditPreflight(repoRoot string) *launch.DocAuditPreflight {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return &launch.DocAuditPreflight{Unreadable: scrubPaths(err)}
+		return &launch.DocAuditPreflight{Unreadable: termsafe.Sanitize(scrubPaths(err))}
 	}
 	findings, err := lint.Lint(cfg, repoRoot)
 	if err != nil {
-		return &launch.DocAuditPreflight{Unreadable: scrubPaths(err)}
+		return &launch.DocAuditPreflight{Unreadable: termsafe.Sanitize(scrubPaths(err))}
 	}
 	audit := &launch.DocAuditPreflight{Findings: []launch.GateFinding{}}
 	for _, f := range findings {

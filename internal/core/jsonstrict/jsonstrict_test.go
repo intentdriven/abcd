@@ -97,6 +97,51 @@ func TestNoDuplicateKeysNamesTheRepeatAndWhereItSits(t *testing.T) {
 	}
 }
 
+// TestNoDuplicateKeysJudgesEveryNumberAJSONNumberReads: every number json.Valid
+// accepts is a token the walk reads, as a decoder with UseNumber reads it, a
+// number beyond a float64's range among them, so a repeat anywhere in such a
+// document is found, and the document with no repeat is admitted.
+func TestNoDuplicateKeysJudgesEveryNumberAJSONNumberReads(t *testing.T) {
+	for _, doc := range []string{
+		`{"n":1e400,"k":1,"k":2}`,
+		`{"o":{"n":-1e400},"k":1,"K":2}`,
+		`[1e400,{"k":1,"k":2}]`,
+	} {
+		if !json.Valid([]byte(doc)) {
+			t.Fatalf("precondition: %s is not valid JSON", doc)
+		}
+		var v any
+		dec := json.NewDecoder(strings.NewReader(doc))
+		dec.UseNumber()
+		if err := dec.Decode(&v); err != nil {
+			t.Fatalf("precondition: a decoder with UseNumber does not read %s: %v", doc, err)
+		}
+		var dk *DuplicateKeyError
+		if err := NoDuplicateKeys([]byte(doc)); !errors.As(err, &dk) || fold(dk.Key) != fold("k") {
+			t.Errorf("NoDuplicateKeys(%s) = %v, want the repeated k named", doc, err)
+		}
+	}
+	if err := NoDuplicateKeys([]byte(`{"n":1e400,"k":1,"j":[2e400]}`)); err != nil {
+		t.Errorf("a document with no repeat and numbers beyond a float64: %v, want it admitted", err)
+	}
+}
+
+// TestTheKeyWalkAnswersAnErrorWhenItCannotReadOn: a walk whose decoder cannot
+// read the next token answers an error, never nil, so a document it did not
+// read through is never judged free of repeats.
+func TestTheKeyWalkAnswersAnErrorWhenItCannotReadOn(t *testing.T) {
+	for _, cut := range []string{`{"a":`, `{"a":1,`, `[1,`, `{"a":[1,2`, `{"a":{"b":1}`} {
+		dec := json.NewDecoder(strings.NewReader(cut))
+		tok, err := dec.Token()
+		if err != nil {
+			t.Fatalf("precondition: %s has no first token: %v", cut, err)
+		}
+		if err := checkValue(dec, tok, nil); err == nil {
+			t.Errorf("the walk of %s, cut short, answered nil", cut)
+		}
+	}
+}
+
 // TestFoldingMatchesEncodingJSONAndEqualFold holds the fold to the decoder it
 // guards: every case twin the refusal names is one encoding/json really binds to
 // the same field, last-wins, and the fold agrees with strings.EqualFold, the
@@ -186,6 +231,39 @@ func TestDecodeRefusesWhatAStrictReaderMustNotRead(t *testing.T) {
 			err := Decode([]byte(tc.doc), &v)
 			if !tc.check(err) {
 				t.Fatalf("Decode(%s) = %v; want the %s refused", tc.doc, err, tc.name)
+			}
+		})
+	}
+}
+
+// TestNoTrailingRefusesAnythingAfterTheDocument: after a decoder's one Decode,
+// NoTrailing admits whitespace and nothing else. A stray '}' or ']' is
+// content, the case json.Decoder.More reads as the end.
+func TestNoTrailingRefusesAnythingAfterTheDocument(t *testing.T) {
+	cases := []struct {
+		name, doc string
+		want      error
+	}{
+		{"nothing", `{"name":"a"}`, nil},
+		{"whitespace", "{\"name\":\"a\"}\n\t \r\n", nil},
+		{"a stray closing brace", `{"name":"a"}}`, ErrTrailing},
+		{"a stray closing brace and more", `{"name":"a"}} {"name":"b"}`, ErrTrailing},
+		{"a stray closing bracket", `{"name":"a"}]`, ErrTrailing},
+		{"a stray closing bracket after an array", `["a"]]`, ErrTrailing},
+		{"a stray closing brace after an array", `["a"]}`, ErrTrailing},
+		{"a second document", `{"name":"a"} {}`, ErrTrailing},
+		{"bytes that are not JSON", `{"name":"a"} x`, ErrTrailing},
+		{"a stray comma", `{"name":"a"},`, ErrTrailing},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dec := json.NewDecoder(strings.NewReader(tc.doc))
+			var v any
+			if err := dec.Decode(&v); err != nil {
+				t.Fatalf("Decode(%s): %v", tc.doc, err)
+			}
+			if err := NoTrailing(dec); !errors.Is(err, tc.want) {
+				t.Fatalf("NoTrailing after %q = %v, want %v", tc.doc, err, tc.want)
 			}
 		})
 	}

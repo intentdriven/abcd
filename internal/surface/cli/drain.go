@@ -133,9 +133,17 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"that finds nothing eligible does not end a drive with an end time: it says \"nothing\n" +
 			"is eligible; looking again at <time>\", waits fifteen minutes and begins a drain that\n" +
 			"reads origin afresh, reading waiting rather than stalled however long the ledger stays\n" +
-			"empty; a drive with no end time, and a\n" +
-			"drain a session steps, still stop as empty. It ends at its own cap, on a stop,\n" +
-			"or at its end time. With no --until that is seven\n" +
+			"empty; where the next look would fall after the end time, it says \"nothing is\n" +
+			"eligible; the drive ends at <time>, before it would look again\" instead and waits\n" +
+			"only until the end time, where the drive ends. A drive with no end time, and a\n" +
+			"drain a session steps, still stop as empty. It ends at its own cap, on a stop, at its\n" +
+			"end time, on a move refused in a way it cannot go past, when a check made before a\n" +
+			"stage does not hold, or when the only lanes left in progress are ones it passed over,\n" +
+			"since it may not save them; where one of those is a lane it set aside, having waited\n" +
+			"on it as long as pace.stuck_minutes, it waits instead and tries that lane again once\n" +
+			"an hour. One with no end time also ends on a wait that runs, or\n" +
+			"would run, past eight hours, and when a run gives up on a lost connection or the\n" +
+			"drain gives up waiting on origin. With no --until the end time is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
 			"day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and\n" +
@@ -348,7 +356,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"passes it over before anything is pushed or asked, named in passed with check \"skipped\" and the reason. --skip may be\n" +
 			"given more than once, all with the one --reason; --unskip takes an entry off. The\n" +
 			"list clears when the drain ends, except that a drive carries it into each next drain\n" +
-			"it begins, and it clears when the drive ends.\n\n" +
+			"it begins and clears it as the drive ends over an ended drain; a drive that ends with\n" +
+			"a drain still in progress leaves the list on that drain until that drain ends.\n\n" +
 			"While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a\n" +
 			"session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,\n" +
 			"naming what abcd cannot check and addressed to the person; it never refuses and the exit code does not\n" +
@@ -463,7 +472,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap or a stop, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)")
+	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
 	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")
@@ -483,7 +492,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().IntVar(&inWork, "in-work", 0, "the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)")
 	cmd.Flags().StringVar(&pace, "pace", "", "the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer")
 	cmd.Flags().StringVar(&subAgents, "sub-agents", "", "the ceiling on lanes and validators alive at once; wins over every configured layer")
-	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane may take before it is handed back; wins over every configured layer")
+	cmd.Flags().StringVar(&fixRounds, "fix-rounds", "", "the fix rounds a lane may take before its cap is judged; wins over every configured layer")
 	cmd.Flags().StringVar(&judgement, "judgement", "", "the host's answer to the judgement the drain awaits, at the path its request names")
 	cmd.Flags().BoolVar(&takeOver, "take-over", false, "move your own live reservation of each issue this move reaches from another copy to this one; never another person's")
 	cmd.Flags().StringArrayVar(&skip, "skip", nil, "hold an issue (iss-N), or every issue whose found_at lies in a path, back for now; needs --reason; cleared when the drain ends")

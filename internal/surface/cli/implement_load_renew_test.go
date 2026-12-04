@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // renewFixture swaps the waiter's renewal for renew, run every millisecond,
@@ -131,12 +132,19 @@ func TestImplementLoadWaitNeverWaitsOnARenewal(t *testing.T) {
 	t.Cleanup(func() { loadRenewStopWait = prevStopWait })
 	stuck := make(chan struct{})
 	started := make(chan struct{}, 1)
+	// The renewal comes back after renewalStall, so the open is judged against
+	// waiting that out (testtiming.CutShort), not a constant a slow runner's
+	// start can pass (iss-2612022218392055).
+	const renewalStall = time.Minute
 	renewFixture(t, func(string) ([]claim.Renewal, error) {
 		select {
 		case started <- struct{}{}:
 		default:
 		}
-		<-stuck
+		select {
+		case <-stuck:
+		case <-time.After(renewalStall):
+		}
 		return []claim.Renewal{{Record: "iss-5", Until: time.Now()}}, nil
 	})
 	defer close(stuck)
@@ -145,8 +153,8 @@ func TestImplementLoadWaitNeverWaitsOnARenewal(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if took := time.Since(begin); took > 5*time.Second {
-		t.Fatalf("the gate opened after %s with a renewal stuck; want it not to wait on one", took)
+	if err := testtiming.CutShort.Check("the gate's open with a renewal stuck", time.Since(begin), renewalStall); err != nil {
+		t.Fatal(err)
 	}
 	if strings.Contains(errOut, "renew") {
 		t.Errorf("a renewal is said on standard error:\n%s", errOut)
@@ -167,10 +175,14 @@ func TestImplementLoadWaitExitsSoonAfterItsCommandThoughARoundIsInFlight(t *test
 	}
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
+	// The round comes back after roundStall, so the exit is judged against
+	// waiting that out (testtiming.CutShort): twenty seconds left a slow
+	// runner ten to start and end the waiter in (iss-2612022218392055).
+	const roundStall = time.Minute
 	renewFixture(t, func(string) ([]claim.Renewal, error) {
 		select {
 		case <-release:
-		case <-time.After(20 * time.Second):
+		case <-time.After(roundStall):
 		}
 		return []claim.Renewal{{Record: "iss-5", Until: time.Now()}}, nil
 	})
@@ -180,8 +192,8 @@ func TestImplementLoadWaitExitsSoonAfterItsCommandThoughARoundIsInFlight(t *test
 	if code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out, errOut)
 	}
-	if took > 10*time.Second {
-		t.Fatalf("the waiter exited %s after its command, a renewal round in flight; want a few seconds at most", took.Round(time.Second))
+	if err := testtiming.CutShort.Check("the waiter's exit after its command, a renewal round in flight,", took, roundStall); err != nil {
+		t.Fatal(err)
 	}
 	if strings.Contains(errOut, "renewed your reservation") {
 		t.Errorf("the renewal finished past the bound is said:\n%s", errOut)

@@ -10,6 +10,7 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/adapter/scanner/augmenttest"
 	"github.com/intentdriven/abcd/internal/termsafe"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // stuckAugmenter is a repository's augmenter whose run does not finish: it
@@ -47,7 +48,8 @@ func (a *stuckAugmenter) ScanContext(ctx context.Context, text, file string) []s
 // stderr says so, and the hook still exits 0 with its decision unchanged.
 func TestPermissionRequestRecordKeepsToItsBudget(t *testing.T) {
 	root := managedCheckout(t)
-	stuck := newStuckAugmenter(10 * time.Second)
+	const stuckFor = time.Minute
+	stuck := newStuckAugmenter(stuckFor)
 	augmenttest.Install(t, stuck)
 	prev := permissionRecordBudget
 	permissionRecordBudget = 300 * time.Millisecond
@@ -60,8 +62,10 @@ func TestPermissionRequestRecordKeepsToItsBudget(t *testing.T) {
 	if code != 0 || stdout != "" {
 		t.Fatalf("nobody away: exit %d stdout %q (stderr %q); want exit 0 and no decision", code, stdout, stderr)
 	}
-	if took > 5*time.Second {
-		t.Fatalf("the hook took %s with a stuck augmenter; the record's budget is %s", took, permissionRecordBudget)
+	// Judged against the scan it must not wait out (testtiming.CutShort), not a
+	// constant a slow runner's process start can pass (iss-2612022218392055).
+	if err := testtiming.CutShort.Check("the hook with a stuck augmenter and a 300ms record budget", took, stuckFor); err != nil {
+		t.Fatal(err)
 	}
 	recs := promptRecord(t, root)
 	if len(recs) != 1 {

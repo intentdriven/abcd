@@ -355,6 +355,9 @@ func mergePattern(base, over Pattern) Pattern {
 	if over.FlagValues != nil {
 		r.FlagValues = cloneFlagValues(over.FlagValues)
 	}
+	if over.AbsentFlags != nil {
+		r.AbsentFlags = append([]string(nil), over.AbsentFlags...)
+	}
 	if over.ArgPaths != nil {
 		r.ArgPaths = append([]PathArg(nil), over.ArgPaths...)
 	}

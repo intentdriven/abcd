@@ -206,14 +206,22 @@ func TestRemotesThatCannotBeListedAreNotReadAsNoOrigin(t *testing.T) {
 // TestTheLoopsResumeCommandCarriesTheDriveOnToItsEnd: the command the loop
 // names when it stops a drive short is the one the start prints, composed in
 // one place: the drive's end as an explicit --until and its profile, and with
-// no end, as a caller that passes no bound has, no --until.
+// no end, as a caller that passes no bound has, no --until. An end already
+// past carries no --until either. The clock is pinned, so the test reads the
+// same on whatever day it runs.
 func TestTheLoopsResumeCommandCarriesTheDriveOnToItsEnd(t *testing.T) {
 	end := time.Date(2026, 12, 4, 9, 30, 15, 0, time.FixedZone("CET", 3600))
-	bounded := &terminal{o: TerminalOptions{Until: end, Options: Options{Profile: "walled"}}}
+	before := func() time.Time { return end.Add(-time.Hour) }
+	bounded := &terminal{o: TerminalOptions{Until: end, Options: Options{Profile: "walled", Now: before}}}
 	if got, want := bounded.resumeCommand(), "abcd drain --drive --until 2026-12-04T08:30:15Z --profile walled"; got != want {
 		t.Fatalf("a bounded drive's command is %q, want %q", got, want)
 	}
-	unbounded := &terminal{o: TerminalOptions{Options: Options{Profile: "walled"}}}
+	after := func() time.Time { return end.Add(time.Second) }
+	ended := &terminal{o: TerminalOptions{Until: end, Options: Options{Profile: "walled", Now: after}}}
+	if got, want := ended.resumeCommand(), "abcd drain --drive --profile walled"; got != want {
+		t.Fatalf("a drive whose end has passed names %q, want %q", got, want)
+	}
+	unbounded := &terminal{o: TerminalOptions{Options: Options{Profile: "walled", Now: before}}}
 	if got, want := unbounded.resumeCommand(), "abcd drain --drive --profile walled"; got != want {
 		t.Fatalf("with no bound the command is %q, want %q", got, want)
 	}
