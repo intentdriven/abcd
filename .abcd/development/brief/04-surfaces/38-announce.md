@@ -92,8 +92,8 @@ through without a preflight receipt only as a fast-forward of commits that
 change no file, refuses a deletion, and gates every other push as any branch
 is; a hosted session abcd's cloud setup prepared runs the hook too, and where
 no hook runs (a hosted session that skipped that setup) the ruleset on
-`refs/heads/abcd/status/**` (`abcd: status branches`, which `abcd ahoy remote
-apply` writes) and abcd's reader are the guards
+`refs/heads/abcd/status/**` (`abcd: status branches`, the ruleset abcd's remote
+baseline holds) and abcd's reader are the guards
 (adr-2610150729333337).
 
 ## What it refuses

@@ -256,7 +256,7 @@ func TestApplyLeavesASpentReservationOnOrigin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ref := "refs/heads/abcd-reserved/" + spentRecord
+	ref := "refs/heads/abcd/reserve/" + spentRecord
 	tipOnOrigin := func() string { return repo.Git("ls-remote", "origin", ref) }
 	before := tipOnOrigin()
 	if before == "" {

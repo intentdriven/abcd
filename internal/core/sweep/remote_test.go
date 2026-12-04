@@ -436,7 +436,7 @@ func TestTheNeverDeleteList(t *testing.T) {
 			t.Errorf("%s: %+v; want it kept", name, r)
 		}
 	}
-	if len(res.Rows) != 5 {
+	if len(res.Rows) != 10 {
 		t.Fatalf("one row per branch on origin, and none for a tag or origin/HEAD: %+v", res.Rows)
 	}
 	if after := repo.Git("--git-dir", origin, "for-each-ref"); after != before {
