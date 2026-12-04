@@ -136,7 +136,8 @@ func tree(t *testing.T, root string) string {
 }
 
 const (
-	aliceNews  = "abcd v0.16.0: 9 changes, 1 needs you to act (itd-2610161616086564). Ask for details: abcd update news --full"
+	aliceNews  = "abcd v0.16.0: 9 changes, 1 to check yourself. Ask for details: abcd update news --full"
+	aliceAct   = "  - abcd has no check for this change, so read it with abcd update news --full (itd-2610161616086564)"
 	aliceOffer = "abcd was updated from v0.15.0 to v0.16.0 since this repository was set up; 2 setup questions wait here. Run setup now? (yes / not now)"
 )
 
@@ -154,7 +155,7 @@ func TestMomentForAlice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{aliceNews, aliceOffer}; !slices.Equal(m.Lines, want) {
+	if want := []string{aliceNews, aliceAct, aliceOffer}; !slices.Equal(m.Lines, want) {
 		t.Fatalf("moment lines:\n%s\nwant:\n%s", strings.Join(m.Lines, "\n"), strings.Join(want, "\n"))
 	}
 	if m.Partial || m.Offer == nil || m.Offer.From != "v0.15.0" || m.Offer.To != "v0.16.0" {
@@ -179,6 +180,7 @@ func TestMomentCoversSkippedReleases(t *testing.T) {
 	}
 	want := []string{
 		aliceNews,
+		aliceAct,
 		"abcd v0.15.0: 2 changes. Ask for details: abcd update news --full",
 		aliceOffer,
 	}
@@ -198,7 +200,7 @@ func TestMomentNamesWhatItCannotDescribe(t *testing.T) {
 	}
 	gap := "abcd cannot describe the abcd releases after v0.13.0 through v0.14.1; its notes are at " +
 		core.ReleaseOrigin + "/releases/tag/v0.14.1" + " and every release's at " + core.ReleaseOrigin + "/releases" + ", so this summary is partial."
-	if !m.Partial || len(m.Lines) != 5 || m.Lines[3] != gap {
+	if !m.Partial || len(m.Lines) != 6 || m.Lines[4] != gap {
 		t.Fatalf("partial=%v lines:\n%s", m.Partial, strings.Join(m.Lines, "\n"))
 	}
 }
@@ -395,7 +397,8 @@ func TestADevBuildHoldsNothing(t *testing.T) {
 }
 
 // TestFullShowsEveryChangeActionFirstAndAgain: the full summary lists each
-// release in the range, its breaking entries first, every entry with the
+// release in the range, its checked breaking entries first (here one abcd has
+// no check for, so it is the person's to check), every entry with the
 // record ids it cites, then the way to read one whole and what waits here; it is the same after the news
 // was seen and the offer answered, and an explicit start is honoured.
 func TestFullShowsEveryChangeActionFirstAndAgain(t *testing.T) {
@@ -406,8 +409,8 @@ func TestFullShowsEveryChangeActionFirstAndAgain(t *testing.T) {
 	}
 	want := []string{
 		"abcd v0.16.0 (after v0.15.0): 9 changes",
-		"  Needs you (1)",
-		"    ! The bare verb no longer mints a record. (itd-2610161616086564)",
+		"  To check yourself (1)",
+		"    ? The bare verb no longer mints a record. (itd-2610161616086564)",
 		"  New (8)",
 	}
 	for i := 1; i <= 8; i++ {

@@ -87,8 +87,8 @@ func TestFullReadsAsASummaryThenAreas(t *testing.T) {
 	}
 	want := []string{
 		"abcd v0.16.0 (after v0.15.0): 9 changes",
-		"  Needs you (1)",
-		"    ! Verbs that move records now require a dry run first. (itd-13)",
+		"  To check yourself (1)",
+		"    ? Verbs that move records now require a dry run first. (itd-13)",
 		"  Headlines",
 		"    * A drive carries on from one command. (itd-11)",
 		"    * Head four. (itd-14)",
@@ -124,7 +124,7 @@ func TestFullInColourIsThePlainFormStyled(t *testing.T) {
 		t.Fatalf("the coloured form, unstyled:\n%s\nwant:\n%s", strings.Join(plainOf(colour), "\n"), strings.Join(f.Lines, "\n"))
 	}
 	joined := strings.Join(colour, "\n")
-	for _, want := range []string{"\x1b[1mabcd v0.16.0", "\x1b[1;31m", "\x1b[36mabcd decide accept <adr-id>\x1b[0m"} {
+	for _, want := range []string{"\x1b[1mabcd v0.16.0", "\x1b[1;33mTo check yourself (1)", "\x1b[36mabcd decide accept <adr-id>\x1b[0m"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the coloured form lacks %q:\n%q", want, joined)
 		}
@@ -268,5 +268,84 @@ func TestInlineIsLinearInStrongEmphasis(t *testing.T) {
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 32<<20 {
 		t.Fatalf("reading a %d-byte line allocated %d bytes", len(line), got)
+	}
+}
+
+// TestFullGroupsByTheCheckNotTheImpact: --full says what needs the person
+// from the same checked items the short lines count, never from a record's
+// breaking impact alone. A breaking change the check found fine here is drawn
+// with the other changes; one it found something to do for needs the person,
+// with the action and where; one it could not check is to check yourself.
+// The counts in --full are the ones newsLines states for the same summary.
+func TestFullGroupsByTheCheckNotTheImpact(t *testing.T) {
+	rec := func(id string, impact releasedigest.Impact) []releasedigest.Record {
+		return []releasedigest.Record{{ID: id, Impact: impact}}
+	}
+	sum := releasedigest.Summary{To: "v0.18.0", Releases: []releasedigest.Release{{
+		Tag: "v0.18.0",
+		Entries: []releasedigest.Entry{
+			{Line: "**A breaking change already fine here.** Body.", Records: rec("itd-21", releasedigest.ImpactBreaking)},
+			{Line: "**A breaking change that needs you.** Body.", Records: rec("iss-22", releasedigest.ImpactBreaking)},
+			{Line: "A breaking change abcd cannot check. More.", Records: rec("itd-23", releasedigest.ImpactBreaking)},
+			{Line: "Added a thing. More.", Records: rec("itd-24", releasedigest.ImpactAdditive)},
+			{Line: "Fixed a thing. More.", Records: rec("iss-25", releasedigest.ImpactFix)},
+		},
+	}}}
+	fine := ActItem{Release: "v0.18.0", Records: []string{"itd-21"}, State: ActFineHere, Action: "do nothing",
+		Line: "  - already fine here: a change: nothing here uses it (itd-21)"}
+	needs := ActItem{Release: "v0.18.0", Records: []string{"iss-22"}, State: ActNeedsYou,
+		Action: "run the same command with --dry-run first in Makefile", Where: []string{"Makefile"},
+		Line: "  - needs you: run the same command with --dry-run first in Makefile (iss-22)"}
+	unchecked := ActItem{Release: "v0.18.0", Records: []string{"itd-23"}, State: ActUnchecked,
+		Line: "  - abcd has no check for this change, so read it with " + FullCommand + " (itd-23)"}
+
+	// The review's scenario: the one breaking change was checked and is fine.
+	onlyFine := RenderFull(FullSummary{Summary: releasedigest.Summary{To: "v0.18.0", Releases: []releasedigest.Release{{
+		Tag: "v0.18.0", Entries: sum.Releases[0].Entries[:1],
+	}}}, Act: []ActItem{fine}}, Style{})
+	if joined := strings.Join(onlyFine, "\n"); strings.Contains(joined, "Needs you") || strings.Contains(joined, "To check yourself") {
+		t.Errorf("a breaking change checked fine here is drawn as needing the person:\n%s", joined)
+	}
+
+	items := []ActItem{fine, needs, unchecked}
+	f := FullSummary{Summary: sum, Act: items}
+	got := RenderFull(f, Style{})
+	want := []string{
+		"abcd v0.18.0: 5 changes",
+		"  Needs you (1)",
+		"    ! run the same command with --dry-run first in Makefile (iss-22)",
+		"  To check yourself (1)",
+		"    ? A breaking change abcd cannot check. (itd-23)",
+		"  Headlines",
+		"    * A breaking change already fine here. (itd-21)",
+		"  New (1)",
+		"    - Added a thing. (itd-24)",
+		"  Fixed (1)",
+		"    - Fixed a thing. (iss-25)",
+		"The whole text of one change: " + ChangeCommand,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("full:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if colour := RenderFull(f, Style{Colour: true}); !slices.Equal(plainOf(colour), got) ||
+		!strings.Contains(strings.Join(colour, "\n"), "\x1b[1;31mNeeds you (1)") {
+		t.Errorf("the coloured form is not the plain form styled:\n%q", colour)
+	}
+
+	// The counts --full states are the ones the short line states.
+	short := newsLines(sum, items)
+	countOf := func(lines []string, re string) string {
+		for _, l := range lines {
+			if m := regexp.MustCompile(re).FindStringSubmatch(l); m != nil {
+				return m[1]
+			}
+		}
+		return "0"
+	}
+	if n, s := countOf(got, `^  Needs you \((\d+)\)$`), countOf(short, `, (\d+) needs? you here`); n != s || n != "1" {
+		t.Errorf("--full says %s need you, the short line %s:\n%s", n, s, strings.Join(short, "\n"))
+	}
+	if n, s := countOf(got, `^  To check yourself \((\d+)\)$`), countOf(short, `, (\d+) to check yourself`); n != s || n != "1" {
+		t.Errorf("--full says %s to check yourself, the short line %s:\n%s", n, s, strings.Join(short, "\n"))
 	}
 }

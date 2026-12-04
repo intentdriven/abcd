@@ -271,11 +271,20 @@ func (d drawer) draw(spans []span, base ...string) string {
 
 // ids names the records a change cites: the first, and a count of the rest.
 func ids(e releasedigest.Entry) string {
-	if len(e.Records) == 0 {
+	recs := make([]string, len(e.Records))
+	for i, r := range e.Records {
+		recs[i] = r.ID
+	}
+	return recordIDs(recs)
+}
+
+// recordIDs names records: the first, and a count of the rest.
+func recordIDs(recs []string) string {
+	if len(recs) == 0 {
 		return ""
 	}
-	s := termsafe.SanitizeLine(e.Records[0].ID)
-	if n := len(e.Records) - 1; n > 0 {
+	s := termsafe.SanitizeLine(recs[0])
+	if n := len(recs) - 1; n > 0 {
 		s += fmt.Sprintf(" and %d more", n)
 	}
 	return "(" + s + ")"
@@ -289,8 +298,20 @@ const minSummaryColumns = 10
 // the window, and its record id. A window too narrow for the id beside a
 // readable summary drops the id, and the summary is cut to what is left.
 func (d drawer) changeLine(mark string, markCodes []string, e releasedigest.Entry) string {
+	return d.markedLine(mark, markCodes, headline(inline(e.Line)), ids(e))
+}
+
+// actLine is a change the check found something to do for, on one line: the
+// mark, the action it names with the places it found (masked and fitted as a
+// change's summary is), and the records it cites.
+func (d drawer) actLine(mark string, markCodes []string, it ActItem) string {
+	return d.markedLine(mark, markCodes, trimSpans(inline(it.Action)), recordIDs(it.Records))
+}
+
+// markedLine is one line under a heading: the mark, spans fitted to the
+// window, and tail, the record ids, dropped where the window is too narrow.
+func (d drawer) markedLine(mark string, markCodes []string, spans []span, tail string) string {
 	const indent = "    "
-	tail := ids(e)
 	room := 0
 	if d.st.Width > 0 {
 		lead := len(indent) + len(mark) + 1
@@ -298,7 +319,7 @@ func (d drawer) changeLine(mark string, markCodes []string, e releasedigest.Entr
 			tail, room = "", max(d.st.Width-lead, 1)
 		}
 	}
-	line := indent + d.paint(mark, markCodes...) + " " + d.draw(d.fit(headline(inline(e.Line)), room))
+	line := indent + d.paint(mark, markCodes...) + " " + d.draw(d.fit(spans, room))
 	if tail != "" {
 		line += " " + d.paint(tail, sgrDim)
 	}
@@ -324,10 +345,22 @@ func isNew(e releasedigest.Entry) bool {
 }
 
 // RenderFull draws the full summary in the style st: per release, its line,
-// what needs the person, the headline changes, then the rest by area (what
-// is new, what is fixed), one line per change with its record id; then the
-// way to read one change whole, the releases not described, and what waits
-// here. Full's Lines are this drawing in the plain style.
+// what needs the person here, what they check themselves, the headline
+// changes, then the rest by area (what is new, what is fixed), one line per
+// change with its record id; then the way to read one change whole, the
+// releases not described, and what waits here. Full's Lines are this drawing
+// in the plain style.
+//
+// What needs the person, and what is theirs to check, come from f.Act, the
+// checked items the short lines (newsLines) count, never from a record's
+// impact alone, so the counts here and there agree: an item that needs the
+// person is drawn as its action and the places it names, an unchecked one as
+// its change, and a change the check found nothing to do for is drawn with
+// the rest. actItems gives every breaking entry an item, one per entry key
+// within a release, so a second entry under the same key is the same item,
+// drawn once (the records it names lead to both through ChangeCommand). An
+// entry no item covers (a summary built without its check) is drawn with the
+// rest, as newsLines counts it nowhere.
 func RenderFull(f FullSummary, st Style) []string {
 	d := drawer{st: st}
 	sum := f.Summary
@@ -341,23 +374,43 @@ func RenderFull(f FullSummary, st Style) []string {
 			head += " (after " + termsafe.SanitizeLine(r.BaseTag) + ")"
 		}
 		out = append(out, d.paint(head+": "+plural(len(r.Entries), "change", "changes"), sgrBold))
-		var needs, heads, added, fixed []releasedigest.Entry
-		for _, e := range r.Entries {
-			switch {
-			case e.NeedsAction():
-				needs = append(needs, e)
-			case len(heads) < maxHeadlines && isHeadline(e):
-				heads = append(heads, e)
-			case isNew(e):
-				added = append(added, e)
-			default:
-				fixed = append(fixed, e)
+		checked := map[string]ActItem{}
+		for _, it := range f.Act {
+			if it.Release == r.Tag {
+				checked[strings.Join(it.Records, ",")] = it
 			}
 		}
-		out = d.group(out, fmt.Sprintf("Needs you (%d)", len(needs)), []string{sgrBold, sgrRed}, "!", []string{sgrBold, sgrRed}, needs)
-		out = d.group(out, "Headlines", []string{sgrBold, sgrYellow}, "*", []string{sgrYellow}, heads)
-		out = d.group(out, fmt.Sprintf("New (%d)", len(added)), []string{sgrBold, sgrCyan}, "-", nil, added)
-		out = d.group(out, fmt.Sprintf("Fixed (%d)", len(fixed)), []string{sgrBold, sgrCyan}, "-", nil, fixed)
+		drawn := map[string]bool{}
+		var needs, check, heads, added, fixed []string
+		for _, e := range r.Entries {
+			if e.NeedsAction() {
+				key := entryKey(e)
+				if it, ok := checked[key]; ok && (it.State == ActNeedsYou || it.State == ActUnchecked) {
+					switch {
+					case drawn[key]:
+					case it.State == ActNeedsYou:
+						needs = append(needs, d.actLine("!", []string{sgrBold, sgrRed}, it))
+					default:
+						check = append(check, d.changeLine("?", []string{sgrBold, sgrYellow}, e))
+					}
+					drawn[key] = true
+					continue
+				}
+			}
+			switch {
+			case len(heads) < maxHeadlines && isHeadline(e):
+				heads = append(heads, d.changeLine("*", []string{sgrYellow}, e))
+			case isNew(e):
+				added = append(added, d.changeLine("-", nil, e))
+			default:
+				fixed = append(fixed, d.changeLine("-", nil, e))
+			}
+		}
+		out = d.group(out, fmt.Sprintf("Needs you (%d)", len(needs)), []string{sgrBold, sgrRed}, needs)
+		out = d.group(out, fmt.Sprintf("To check yourself (%d)", len(check)), []string{sgrBold, sgrYellow}, check)
+		out = d.group(out, "Headlines", []string{sgrBold, sgrYellow}, heads)
+		out = d.group(out, fmt.Sprintf("New (%d)", len(added)), []string{sgrBold, sgrCyan}, added)
+		out = d.group(out, fmt.Sprintf("Fixed (%d)", len(fixed)), []string{sgrBold, sgrCyan}, fixed)
 	}
 	if len(sum.Releases) > 0 {
 		out = append(out, d.paint("The whole text of one change: "+ChangeCommand, sgrDim))
@@ -378,16 +431,13 @@ func RenderFull(f FullSummary, st Style) []string {
 	return out
 }
 
-// group draws one heading and its changes, or nothing for no change.
-func (d drawer) group(out []string, title string, titleCodes []string, mark string, markCodes []string, entries []releasedigest.Entry) []string {
-	if len(entries) == 0 {
+// group draws one heading and its changes' lines, or nothing for no change.
+func (d drawer) group(out []string, title string, titleCodes []string, lines []string) []string {
+	if len(lines) == 0 {
 		return out
 	}
 	out = append(out, "  "+d.paint(title, titleCodes...))
-	for _, e := range entries {
-		out = append(out, d.changeLine(mark, markCodes, e))
-	}
-	return out
+	return append(out, lines...)
 }
 
 // RenderChange draws each change of c whole in the style st: the release and
