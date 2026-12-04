@@ -402,11 +402,12 @@ func ReadOpenPullRequests(dir string, forge func(dir string, args ...string) (st
 		}
 		return ChecksUnknown
 	}
-	nodes := ans.Data.Repository.PullRequests.Nodes
-	for _, n := range nodes {
+	listed := 0
+	for _, n := range ans.Data.Repository.PullRequests.Nodes {
 		if n.Number <= 0 {
 			continue
 		}
+		listed++
 		p := OpenPullRequest{Number: n.Number, Title: prText(n.Title), Draft: n.IsDraft, Mine: n.ViewerDidAuthor,
 			Fork: n.IsCrossRepository, Checks: checks(n.StatusCheckRollup)}
 		if !n.IsCrossRepository && branchRe.MatchString(n.HeadRefName) && !strings.HasPrefix(n.HeadRefName, "-") && len(n.HeadRefName) <= maxPRText {
@@ -429,7 +430,7 @@ func ReadOpenPullRequests(dir string, forge func(dir string, args ...string) (st
 	}
 	slices.SortFunc(prs, func(a, b OpenPullRequest) int { return a.Number - b.Number })
 	prs = slices.CompactFunc(prs, func(a, b OpenPullRequest) bool { return a.Number == b.Number })
-	return prs, ans.Data.Repository.PullRequests.TotalCount <= len(nodes), nil
+	return prs, ans.Data.Repository.PullRequests.TotalCount <= listed, nil
 }
 
 // ParsePRAsk reads one argument naming a pull request: N or #N names it by

@@ -159,11 +159,15 @@ func heartbeat(root string, asks []landing.PRAsk) heartbeatOutput {
 	out.Items = items
 	out.Changes = append(out.Changes, autonomy.HeartbeatChanges(prev, items)...)
 	out.Changed = len(out.Changes) > 0
-	out.Forge = listing.Counts()
-	out.Summary = heartbeatSummary(items, out.PreviousAt) + listingSummary(out.Forge)
-	if err := autonomy.WriteHeartbeat(root, now, items, &listing); err != nil {
+	kept, err := autonomy.WriteHeartbeat(root, now, items, &listing)
+	if err != nil {
 		out.Notices = append(out.Notices, "this heartbeat's facts were not kept ("+beatText(err.Error())+"), so the next one counts every fact as new")
 	}
+	if kept != nil {
+		listing = *kept
+	}
+	out.Forge = listing.Counts()
+	out.Summary = heartbeatSummary(items, out.PreviousAt) + listingSummary(out.Forge)
 	return out
 }
 

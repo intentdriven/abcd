@@ -2610,7 +2610,10 @@ It does four things:
   included and your own marked, each with its checks' state, and the merge
   queue's entries in the queue's order with the state of the checks on each
   entry, and keeps them with the time the forge answered, under
-  `forge_listing` in its state file, apart from the facts and their changes. A
+  `forge_listing` in its state file, apart from the facts and their changes. It
+  keeps at most 40 pull requests (those in the queue first, then your own, then
+  the newest) and the first 20 entries of the queue, and marks a listing cut
+  that way, or one the forge listed only in part, as partial. A
   pull request's title is anyone's words, and this command prints into the
   session that runs it, an away one among them: each title is cut to a fixed
   length and made safe before it is kept, and the command prints only the

@@ -57,13 +57,13 @@ func TestHeartbeatStateRoundTripsInTheLocalTier(t *testing.T) {
 	}
 	at := time.Date(2026, 11, 22, 9, 30, 0, 0, time.UTC)
 	items := []BeatItem{{Kind: BeatDisk, Key: "disk", State: "ok", Line: "disk: ok"}}
-	if err := WriteHeartbeat(root, at, items, nil); !errors.Is(err, ErrHeartbeatNoTier) {
+	if _, err := WriteHeartbeat(root, at, items, nil); !errors.Is(err, ErrHeartbeatNoTier) {
 		t.Fatalf("a checkout with no local tier: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, ".abcd", ".work.local"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteHeartbeat(root, at, items, nil); err != nil {
+	if _, err := WriteHeartbeat(root, at, items, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, gotAt, err := ReadHeartbeat(root)

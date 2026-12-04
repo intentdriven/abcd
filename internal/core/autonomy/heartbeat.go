@@ -10,6 +10,7 @@ package autonomy
 // reservation, forge and load-gate packages.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,10 +34,11 @@ const HeartbeatRel = ".abcd/.work.local/heartbeat.json"
 // heartbeatSchema is the state file's schema_version.
 const heartbeatSchema = 1
 
-// maxHeartbeatBytes bounds the state file a heartbeat reads back: its facts
-// and its forge listing, whose lists and titles are bounded so that a full
-// listing fits beside the facts.
-const maxHeartbeatBytes = 256 << 10
+// maxHeartbeatBytes bounds the state file a heartbeat reads back and writes:
+// its facts and its forge listing. It stays the bound an earlier abcd reads
+// the file within, so a file this one writes reads whole there too; the
+// listing's worst case keeps to maxListingBytes of it.
+const maxHeartbeatBytes = 64 << 10
 
 // The kinds of fact a heartbeat reports.
 const (
@@ -107,6 +109,20 @@ func ReadHeartbeatListing(root string) (listing ForgeListing, recorded bool, err
 	return cleanListing(*f.Forge), true, nil
 }
 
+// encodeBeatFile is f as the file holds it: indented JSON, with <, > and &
+// kept as they are rather than escaped to six bytes each, so the listing's
+// worst case is the bytes its runes take.
+func encodeBeatFile(f beatFile) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(f); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
 // readBeatFile reads the heartbeat's file in the checkout at root; ok is
 // false, with no error, when there is none.
 func readBeatFile(root string) (beatFile, bool, error) {
@@ -131,37 +147,39 @@ func readBeatFile(root string) (beatFile, bool, error) {
 
 // WriteHeartbeat keeps items as the heartbeat's facts at at, with listing as
 // its forge listing (nil keeps none), atomically, in the checkout at root's
-// local tier, which it never creates. A listing that would carry the file
-// past its bound is kept as not answered, so the facts are always kept.
-func WriteHeartbeat(root string, at time.Time, items []BeatItem, listing *ForgeListing) error {
-	fi, err := os.Lstat(filepath.Join(root, ".abcd", ".work.local"))
-	if err != nil || !fi.IsDir() {
-		return ErrHeartbeatNoTier
-	}
+// local tier, which it never creates, and reports the listing it kept (nil
+// for none): listing made safe (cleanListing), or, where it would carry the
+// file past its bound, a listing not answered, so the facts are always kept.
+// A caller counts what was kept, never what it passed.
+func WriteHeartbeat(root string, at time.Time, items []BeatItem, listing *ForgeListing) (*ForgeListing, error) {
 	f := beatFile{SchemaVersion: heartbeatSchema, At: at.UTC(), Items: items}
 	if listing != nil {
 		l := cleanListing(*listing)
 		f.Forge = &l
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
+	fi, err := os.Lstat(filepath.Join(root, ".abcd", ".work.local"))
+	if err != nil || !fi.IsDir() {
+		return f.Forge, ErrHeartbeatNoTier
+	}
+	data, err := encodeBeatFile(f)
 	if err != nil {
-		return err
+		return f.Forge, err
 	}
 	if len(data) > maxHeartbeatBytes && f.Forge != nil {
 		f.Forge = &ForgeListing{Unread: listingTooLarge, MergeQueue: []QueueEntry{}, PullRequests: []OpenPullRequest{}}
-		if data, err = json.MarshalIndent(f, "", "  "); err != nil {
-			return err
+		if data, err = encodeBeatFile(f); err != nil {
+			return f.Forge, err
 		}
 	}
 	if len(data) > maxHeartbeatBytes {
-		return fmt.Errorf("the heartbeat's facts would pass %d bytes", maxHeartbeatBytes)
+		return f.Forge, fmt.Errorf("the heartbeat's facts would pass %d bytes", maxHeartbeatBytes)
 	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
-		return err
+		return f.Forge, err
 	}
 	defer r.Close()
-	return fsutil.WriteFileAtomicInRoot(r, HeartbeatRel, append(data, '\n'), 0o600)
+	return f.Forge, fsutil.WriteFileAtomicInRoot(r, HeartbeatRel, data, 0o600)
 }
 
 // HeartbeatChanges is every fact of now that is new or in another state than
@@ -233,10 +251,24 @@ func TrackedPRs(prev []BeatItem) []int {
 // ForgeTitleRunes is the fixed length, in runes, a pull request's title is
 // cut to before the heartbeat keeps it (D38); a cut title ends in an
 // ellipsis.
-const ForgeTitleRunes = 80
+const ForgeTitleRunes = 64
 
-// maxForgeListed bounds each list of the forge listing the heartbeat keeps.
-const maxForgeListed = 100
+// MaxListedPullRequests and MaxListedQueueEntries bound the lists of the
+// forge listing the heartbeat keeps; a listing cut to them is partial. With
+// the title's and the branch's cuts they hold the listing's worst case within
+// maxListingBytes.
+const (
+	MaxListedPullRequests = 40
+	MaxListedQueueEntries = 20
+)
+
+// maxListingBytes is the forge listing's share of maxHeartbeatBytes in the
+// worst case, leaving the rest to the facts.
+const maxListingBytes = 32 << 10
+
+// maxListedBranch is the longest head branch the listing keeps; a longer one
+// is dropped, never cut, since a cut branch names another.
+const maxListedBranch = 64
 
 // maxListingReason bounds the reason a listing was not answered, as read
 // back.
@@ -247,8 +279,20 @@ const maxListingReason = 120
 const listingTooLarge = "the forge's listing was too large to keep"
 
 // listingBranchRe is the shape of a head branch the listing keeps: git's
-// refname characters, never one that could read as a flag.
-var listingBranchRe = regexp.MustCompile(`^[A-Za-z0-9._/+][A-Za-z0-9._/+-]{0,159}$`)
+// refname characters, starting with neither a dot, a slash nor a dash.
+var listingBranchRe = regexp.MustCompile(`^[A-Za-z0-9_+][A-Za-z0-9._/+-]*$`)
+
+// listedBranch is branch when it is a plain branch name the listing keeps:
+// of listingBranchRe's shape, within maxListedBranch, with no "..", no "//",
+// no component starting with a dot and no trailing slash or dot; else "".
+func listedBranch(branch string) string {
+	if len(branch) > maxListedBranch || !listingBranchRe.MatchString(branch) ||
+		strings.Contains(branch, "..") || strings.Contains(branch, "//") || strings.Contains(branch, "/.") ||
+		strings.HasSuffix(branch, "/") || strings.HasSuffix(branch, ".") {
+		return ""
+	}
+	return branch
+}
 
 // ForgeListing is the merge queue and the open pull requests as the forge
 // listed them at a heartbeat (spc-2610040741034208 step 5): the source of the
@@ -328,11 +372,24 @@ func (l ForgeListing) Counts() ForgeCounts {
 // forgeTitle is a title made safe to keep: sanitised as one line, its
 // whitespace runs collapsed, and cut to ForgeTitleRunes.
 func forgeTitle(s string) string {
-	s = strings.Join(strings.Fields(termsafe.SanitizeLine(s)), " ")
+	s = strings.Map(func(r rune) rune {
+		if isVariationSelector(r) {
+			return '?'
+		}
+		return r
+	}, termsafe.SanitizeLine(s))
+	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > ForgeTitleRunes {
 		s = strings.TrimSpace(string(r[:ForgeTitleRunes])) + "…"
 	}
 	return s
+}
+
+// isVariationSelector reports the variation selectors (U+FE00 to U+FE0F and
+// U+E0100 to U+E01EF), which render as nothing beside the rune they follow:
+// a kept title holds only what it shows.
+func isVariationSelector(r rune) bool {
+	return r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef
 }
 
 // oneOf is v when it is among allowed, else "unknown".
@@ -350,9 +407,10 @@ var (
 )
 
 // cleanListing is l with every value made safe to keep and to read back:
-// titles cut and sanitised, states within their sets, branches of git's
-// refname shape, each list bounded and never null, the reason bounded, and a
-// listing not answered holding no entries.
+// titles cut and sanitised, states within their sets, branches that are plain
+// branch names, entries with no number dropped, each list cut to its bound
+// (which makes it partial) and never null, the reason bounded, and a listing
+// not answered holding no entries and no time.
 func cleanListing(l ForgeListing) ForgeListing {
 	out := ForgeListing{Answered: l.Answered, Partial: l.Partial, MergeQueue: []QueueEntry{}, PullRequests: []OpenPullRequest{}}
 	if !l.Answered {
@@ -367,18 +425,26 @@ func cleanListing(l ForgeListing) ForgeListing {
 		out.AnsweredAt = l.AnsweredAt.UTC()
 	}
 	for _, e := range l.MergeQueue {
-		if e.Number <= 0 || len(out.MergeQueue) == maxForgeListed {
+		if e.Number <= 0 {
 			continue
+		}
+		if len(out.MergeQueue) == MaxListedQueueEntries {
+			out.Partial = true
+			break
 		}
 		out.MergeQueue = append(out.MergeQueue, QueueEntry{Number: e.Number, Position: max(e.Position, 0),
 			State: oneOf(e.State, queueWords...), Checks: oneOf(e.Checks, checksWords...), Title: forgeTitle(e.Title), Mine: e.Mine})
 	}
 	for _, p := range l.PullRequests {
-		if p.Number <= 0 || len(out.PullRequests) == maxForgeListed {
+		if p.Number <= 0 {
 			continue
 		}
-		branch := p.Branch
-		if p.Fork || !listingBranchRe.MatchString(branch) {
+		if len(out.PullRequests) == MaxListedPullRequests {
+			out.Partial = true
+			break
+		}
+		branch := listedBranch(p.Branch)
+		if p.Fork {
 			branch = ""
 		}
 		out.PullRequests = append(out.PullRequests, OpenPullRequest{Number: p.Number, Title: forgeTitle(p.Title), Branch: branch,

@@ -475,7 +475,9 @@ func forgeFailure(ctx context.Context, err error, deadline time.Duration) string
 // pull requests (landing.ReadOpenPullRequests) that the forge answered at at:
 // every open pull request by number, and the merge queue's entries in the
 // queue's order (by position, an entry with none after those with one, then
-// by number). A read that failed is a listing not answered, its reason a
+// by number), each cut to its bound (MaxListedPullRequests keeping the
+// queued, the person's own and the newest; MaxListedQueueEntries keeping the
+// front of the queue), which makes the listing partial. A read that failed is a listing not answered, its reason a
 // fixed phrase chosen here from err, never err's own words, so nothing the
 // forge client said is kept. Titles are cut and sanitised as the listing is
 // kept (WriteHeartbeat).
@@ -493,6 +495,10 @@ func NewForgeListing(at time.Time, prs []landing.OpenPullRequest, complete bool,
 		return l
 	}
 	l.Answered, l.AnsweredAt, l.Partial = true, at.UTC().Truncate(time.Second), !complete
+	if len(prs) > MaxListedPullRequests {
+		prs = keptPullRequests(prs)
+		l.Partial = true
+	}
 	for _, p := range prs {
 		inQueue := p.QueueState != ""
 		l.PullRequests = append(l.PullRequests, OpenPullRequest{Number: p.Number, Title: p.Title, Branch: p.Branch,
@@ -514,5 +520,33 @@ func NewForgeListing(at time.Time, prs []landing.OpenPullRequest, complete bool,
 		}
 		return a.Number - b.Number
 	})
+	if len(l.MergeQueue) > MaxListedQueueEntries {
+		l.MergeQueue, l.Partial = l.MergeQueue[:MaxListedQueueEntries], true
+	}
 	return l
+}
+
+// keptPullRequests is the MaxListedPullRequests of prs the listing keeps when
+// the forge listed more: those in the merge queue first, then the person's
+// own, then the newest, back by number.
+func keptPullRequests(prs []landing.OpenPullRequest) []landing.OpenPullRequest {
+	rank := func(p landing.OpenPullRequest) int {
+		switch {
+		case p.QueueState != "":
+			return 0
+		case p.Mine:
+			return 1
+		}
+		return 2
+	}
+	kept := slices.Clone(prs)
+	slices.SortStableFunc(kept, func(a, b landing.OpenPullRequest) int {
+		if ra, rb := rank(a), rank(b); ra != rb {
+			return ra - rb
+		}
+		return b.Number - a.Number
+	})
+	kept = kept[:MaxListedPullRequests]
+	slices.SortFunc(kept, func(a, b landing.OpenPullRequest) int { return a.Number - b.Number })
+	return kept
 }

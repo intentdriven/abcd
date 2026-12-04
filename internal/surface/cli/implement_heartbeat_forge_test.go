@@ -257,3 +257,15 @@ func TestHeartbeatPrintsNoForgeText(t *testing.T) {
 		t.Fatalf("the heartbeat's file keeps a control character (%v):\n%s", err, data)
 	}
 }
+
+// TestHeartbeatSummarySaysAListingIsPartial: the summary's counts say when
+// more pull requests are open than the listing kept, and name no forge text.
+func TestHeartbeatSummarySaysAListingIsPartial(t *testing.T) {
+	got := listingSummary(autonomy.ForgeCounts{Answered: true, Partial: true, PullRequests: 40, MergeQueue: 2})
+	if !strings.Contains(got, "40 open pull requests") || !strings.Contains(got, "more are open than") {
+		t.Fatalf("summary clause %q", got)
+	}
+	if got := listingSummary(autonomy.ForgeCounts{Answered: true, PullRequests: 3}); strings.Contains(got, "more are open") {
+		t.Fatalf("a whole listing's clause %q says it is partial", got)
+	}
+}
