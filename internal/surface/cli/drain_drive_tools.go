@@ -127,6 +127,15 @@ func (d *driveTools) noteOnce() string {
 	return note
 }
 
+// reading is the reading, and whether one was taken. It is not changed once
+// taken, so a comparison with it runs outside d.mu, and the lanes' preflights
+// do not wait on one another's.
+func (d *driveTools) reading() (runner.ToolSnapshot, runner.Profile, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.began, d.p, d.taken
+}
+
 // stopped is a difference found before or across a re-execution, nil when
 // none was.
 func (d *driveTools) stopped() error {
@@ -144,12 +153,11 @@ func (d *driveTools) check(env []string) error {
 	if d == nil {
 		return nil
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if !d.taken {
+	began, _, taken := d.reading()
+	if !taken {
 		return nil
 	}
-	return d.began.Check(env)
+	return began.Check(env)
 }
 
 // driveMoveRefused is a re-execution onto tag not made, since something the
@@ -173,7 +181,8 @@ func (e *driveMoveRefused) Error() string {
 func (e *driveMoveRefused) Unwrap() error { return e.cause }
 
 // holdForMove holds what the preflight would be given now to the reading,
-// before the drive re-executes itself onto tag. A difference already found,
+// before the drive re-executes itself onto tag, the comparison outside d.mu
+// (reading). A difference already found,
 // one this start's first reading found against the reading it was handed
 // among them, refuses the move as it stands; a new one is returned as a
 // driveMoveRefused and kept, so the drive's next check before a stage ends it.
@@ -181,24 +190,27 @@ func (d *driveTools) holdForMove(tag string) error {
 	if d == nil {
 		return nil
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.stop != nil {
+	if stop := d.stopped(); stop != nil {
 		var refused *driveMoveRefused
-		if errors.As(d.stop, &refused) {
-			return d.stop
+		if errors.As(stop, &refused) {
+			return stop
 		}
-		return &driveMoveRefused{tag: tag, cause: d.stop}
+		return &driveMoveRefused{tag: tag, cause: stop}
 	}
-	if !d.taken {
+	began, p, taken := d.reading()
+	if !taken {
 		return nil
 	}
 	var changed *runner.ToolChangedError
-	if err := d.began.Check(runner.PreflightEnv(d.p, "")); !errors.As(err, &changed) {
+	if err := began.Check(runner.PreflightEnv(p, "")); !errors.As(err, &changed) {
 		return err
 	}
 	refused := &driveMoveRefused{tag: tag, cause: changed}
-	d.stop = refused
+	d.mu.Lock()
+	if d.stop == nil {
+		d.stop = refused
+	}
+	d.mu.Unlock()
 	return refused
 }
 
