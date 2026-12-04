@@ -57,7 +57,7 @@ func TestLaunchDryRunWritesThePreflightReport(t *testing.T) {
 		}
 	}
 
-	plain, err := shipIn(t, r, "launch", "--dry-run")
+	plain, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}
@@ -152,7 +152,7 @@ func TestLaunchDryRunPlainRenderStagesEveryUnranRow(t *testing.T) {
 	if err := json.Unmarshal(out, &rep); err != nil {
 		t.Fatalf("dry-run JSON: %v\n%s", err, out)
 	}
-	plain, err := shipIn(t, r, "launch", "--dry-run")
+	plain, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}

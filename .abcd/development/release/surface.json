@@ -102,6 +102,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "providers",
           "shorthand": "",
           "type": "bool",
@@ -112,6 +119,13 @@
           "name": "remote",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }
@@ -1509,6 +1523,13 @@
       "flags": [
         {
           "name": "include-ignored",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -3791,6 +3812,20 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -4282,7 +4317,21 @@
       "sentence": "Check this repository against the conventions, every target but outbound: Writes nothing; refuses with exit 2 on an error finding and exit 1 on warnings alone.",
       "flags": [
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "root",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,

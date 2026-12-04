@@ -1040,7 +1040,7 @@ func TestAhoyBareUnmanagedRepoNamesAdoptPath(t *testing.T) {
 	}
 	t.Chdir(repo)
 
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(out, "unmanaged-repo") {
 		t.Fatalf("bare ahoy did not report unmanaged-repo:\n%s", out)
 	}
@@ -1064,7 +1064,7 @@ func TestAhoyBareUnmanagedFolderReportsNothingToActOn(t *testing.T) {
 	folder := t.TempDir()
 	t.Chdir(folder)
 
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(out, "unmanaged-folder") {
 		t.Fatalf("bare ahoy did not report unmanaged-folder:\n%s", out)
 	}

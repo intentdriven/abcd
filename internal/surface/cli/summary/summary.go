@@ -26,8 +26,9 @@
 //   - One number per line, and the number is the key. A fact, a headline and
 //     a group row each carry exactly one count (Count); the model has no field
 //     for a second, so no line can say two numbers. A fact is drawn count
-//     first, "16,378 commits"; the tree and its two headlines keep the label
-//     left and the count right-aligned. Every count is grouped by thousands.
+//     first, "16,378 commits"; the tree and its headlines keep the label left
+//     and the count right-aligned, the trees under every headline sharing
+//     one count column. Every count is grouped by thousands.
 //   - Context goes on its own grey line under the line it qualifies, never
 //     beside a value. A fact, a headline, a group row, a warning and the Run line each
 //     take one optional sub-line (Sub), a command or context drawn the same
@@ -72,6 +73,10 @@ const (
 	MarkPositive
 	// MarkNegative is ✗ (ASCII x) in the negative role: what is blocked.
 	MarkNegative
+	// MarkDanger is ✗ (ASCII x) in the danger role: what a gate refuses.
+	MarkDanger
+	// MarkWarning is ! in the warning role: what is advisory.
+	MarkWarning
 )
 
 // Title is the line every adopting command opens with: its name ("abcd
@@ -91,8 +96,13 @@ type Warning struct {
 
 // Fact is one number that is the key: drawn as "<count> <noun>", the count
 // bold and first ("16,378 commits"), with its optional grey sub-line beneath,
-// its source or context ("From git, conventions and abcd's record").
+// its source or context ("From git, conventions and abcd's record"). A fact
+// may carry a mark (✓ 24 sections grounded); when any fact in the block does,
+// every fact is drawn in a marked block: a mark column, the counts
+// right-aligned in one column, and each noun and sub-line in the column after
+// them.
 type Fact struct {
+	Mark  Mark
 	Count int
 	Noun  string
 	Sub   string
@@ -303,8 +313,14 @@ func (d drawer) warning(w Warning) []string {
 }
 
 // facts draws each fact, its count first and bold, its noun after one space
-// (cut to the width), and its sub-line under it.
+// (cut to the width), and its sub-line under it; a block where any fact
+// carries a mark is drawn by markedFacts.
 func (d drawer) facts(fs []Fact) []string {
+	for _, f := range fs {
+		if f.Mark != MarkNone {
+			return d.markedFacts(fs)
+		}
+	}
 	var out []string
 	for _, f := range fs {
 		n := Count(f.Count)
@@ -318,6 +334,51 @@ func (d drawer) facts(fs []Fact) []string {
 		}
 	}
 	return out
+}
+
+// markedFacts draws a block of facts with a mark column: the mark (or a
+// blank), the count right-aligned in one column, two spaces, the noun, and
+// each sub-line under its noun.
+//
+//	✓     24  sections grounded
+//	       0  partial
+//	  16,378  commits
+//	          From git, conventions and abcd's record
+func (d drawer) markedFacts(fs []Fact) []string {
+	countW := 0
+	for _, f := range fs {
+		countW = max(countW, len(Count(f.Count)))
+	}
+	lead := margin + "  " + strings.Repeat(" ", countW) + "  "
+	var out []string
+	for _, f := range fs {
+		mark, role := d.mark(f.Mark)
+		n := Count(f.Count)
+		line := margin + d.paint(role, mark) + " " + strings.Repeat(" ", countW-len(n)) + d.paint(term.RoleCount, n)
+		if noun := d.fit(d.text(f.Noun), d.width-len(lead)); noun != "" {
+			line += "  " + noun
+		}
+		out = append(out, line)
+		if s := d.sub(lead, f.Sub); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// mark is a mark's glyph (a blank for none) and the role it is painted in.
+func (d drawer) mark(m Mark) (string, term.Role) {
+	switch m {
+	case MarkPositive:
+		return d.g.pos, term.RolePositive
+	case MarkNegative:
+		return d.g.neg, term.RoleNegative
+	case MarkDanger:
+		return d.g.neg, term.RoleDanger
+	case MarkWarning:
+		return d.g.warn, term.RoleWarning
+	}
+	return " ", term.RolePlain
 }
 
 // headlines draws every headline, its count right-aligned in one column, its
@@ -334,25 +395,28 @@ func (d drawer) headlines(hs []Headline) []string {
 	if room := d.width - len(subIndent) - headGap - countW; labelW > room {
 		labelW = max(room, 0)
 	}
+	// Every tree in the block shares one layout, so the counts under one
+	// headline line up with those under the next.
+	trees := make([][]row, len(hs))
+	var all []row
+	for i, h := range hs {
+		if h.Count > 0 {
+			trees[i] = d.treeRows(h.Groups)
+			all = append(all, trees[i]...)
+		}
+	}
+	l := d.layout(all)
 	var out []string
 	for i, h := range hs {
 		label := d.fit(labels[i], labelW)
-		mark, role := " ", term.RolePlain
-		switch h.Mark {
-		case MarkPositive:
-			mark, role = d.g.pos, term.RolePositive
-		case MarkNegative:
-			mark, role = d.g.neg, term.RoleNegative
-		}
+		mark, role := d.mark(h.Mark)
 		n := Count(h.Count)
 		pad := labelW - textwidth.Columns(label) + headGap + countW - len(n)
 		out = append(out, margin+d.paint(role, mark+" "+label)+strings.Repeat(" ", pad)+d.paint(term.RoleCount, n))
 		if s := d.sub(subIndent, h.Sub); s != "" {
 			out = append(out, s)
 		}
-		if h.Count > 0 {
-			out = append(out, d.tree(h.Groups)...)
-		}
+		out = append(out, d.tree(trees[i], l)...)
 	}
 	return out
 }
@@ -364,9 +428,9 @@ type row struct {
 	count               int
 }
 
-// tree lays the groups out under a headline: every count right-aligned in one
-// column across the whole tree, each sub-line in grey under its row.
-func (d drawer) tree(groups []Group) []string {
+// treeRows is the groups under a headline as drawn rows, depth first, the
+// groups that count nothing left out.
+func (d drawer) treeRows(groups []Group) []row {
 	var rows []row
 	var walk func(gs []Group, prefix string)
 	walk = func(gs []Group, prefix string) {
@@ -381,13 +445,23 @@ func (d drawer) tree(groups []Group) []string {
 		}
 	}
 	walk(groups, treeIndent)
-	if len(rows) == 0 {
-		return nil
-	}
-	lead := func(r row) int { return textwidth.Columns(r.prefix) + textwidth.Columns(r.glyph) + 1 }
+	return rows
+}
+
+// treeLayout is where every tree under one block of headlines puts its labels
+// and counts: the labels end by left, the gap follows, then the counts
+// right-aligned in countW columns.
+type treeLayout struct{ left, gap, countW int }
+
+// rowLead is the columns a row takes before its label.
+func rowLead(r row) int { return textwidth.Columns(r.prefix) + textwidth.Columns(r.glyph) + 1 }
+
+// layout fits every row of the block's trees in the width, so the counts of
+// all of them sit in one column.
+func (d drawer) layout(rows []row) treeLayout {
 	left, countW := 0, 0
 	for _, r := range rows {
-		left = max(left, lead(r)+textwidth.Columns(r.label))
+		left = max(left, rowLead(r)+textwidth.Columns(r.label))
 		countW = max(countW, len(Count(r.count)))
 	}
 	gap := treeGap
@@ -397,11 +471,19 @@ func (d drawer) tree(groups []Group) []string {
 	if left+gap+countW > d.width {
 		left = d.width - gap - countW
 	}
+	return treeLayout{left: left, gap: gap, countW: countW}
+}
+
+// tree draws a headline's rows in the block's layout: every count
+// right-aligned in one column across the block, each sub-line in grey under
+// its row.
+func (d drawer) tree(rows []row, l treeLayout) []string {
+	left, gap, countW := l.left, l.gap, l.countW
 	var out []string
 	for _, r := range rows {
-		label := d.fit(r.label, left-lead(r))
+		label := d.fit(r.label, left-rowLead(r))
 		n := Count(r.count)
-		pad := left - lead(r) - textwidth.Columns(label) + gap + countW - len(n)
+		pad := left - rowLead(r) - textwidth.Columns(label) + gap + countW - len(n)
 		out = append(out, d.paint(term.RoleTree, r.prefix+r.glyph)+" "+label+strings.Repeat(" ", max(pad, 1))+d.paint(term.RoleCount, n))
 		if s := d.sub(r.prefix+r.cont, r.sub); s != "" {
 			out = append(out, s)

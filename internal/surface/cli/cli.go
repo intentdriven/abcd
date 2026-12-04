@@ -500,14 +500,20 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	root.AddCommand(newGuardCommand(&asJSON))
 	root.AddCommand(newIdentityCommand(&asJSON))
 
-	var launchDryRun, launchDeepSmoke, launchFetchBaseline bool
-	var launchBaseline string
+	var launchDryRun, launchDeepSmoke, launchFetchBaseline, launchList bool
+	var launchBaseline, launchShow string
 	launchCmd := &cobra.Command{
-		Use: "launch",
+		Use: "launch [--dry-run [--list | --show <part>]]",
 		Long: "Preview the release bundle and run the release gates with --dry-run; nothing is\n" +
 			"published. The preview also renders the release cut the next `launch ship` would\n" +
 			"make: the derived version, the deciding impact, the records, and the guard verdict.\n" +
 			"A refused cut is reported, and changes nothing about the preview's exit.\n\n" +
+			"The text is a summary: a short warning for each gate not run or verdict not known,\n" +
+			"then the secret or PII hits and the other refusals a cut would meet, the checks\n" +
+			"that passed, the stale markers and the records in the next cut, each with the\n" +
+			"command that shows it, and the command to run next. --show <part> lists one part\n" +
+			"(" + strings.Join(launchShowParts, ", ") + "); --list prints the whole bundle\n" +
+			"report and the cut. --json carries everything whichever is asked.\n\n" +
 			"The dirty-tree gate compares the working tree with HEAD byte for byte. The repository's\n" +
 			"content filters (filter.<name>.clean, .smudge and .process) are switched off for that\n" +
 			"comparison, so no program a filter names runs. A filter the repository marks required\n" +
@@ -526,6 +532,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			}
 			if !launchDryRun {
 				return fmt.Errorf("abcd launch: pass --dry-run to preview the bundle (publishing is not wired at this stage)")
+			}
+			switch {
+			case launchList && cmd.Flags().Changed(launchShowFlag):
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --list shows the whole preview and --show one part of it; give one of them"}
+			case cmd.Flags().Changed(launchShowFlag) && !slices.Contains(launchShowParts, launchShow):
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --show takes " + strings.Join(launchShowParts, ", ") + " (the value given is not repeated here)"}
+			case cmd.Flags().Changed(launchShowFlag) && asJSON:
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --show narrows the text to one part, and --json already carries every part; leave one out"}
 			}
 			// The preview carries the release cut, which is a fact about the
 			// repository, so the whole preview reads the checkout root wherever
@@ -583,71 +597,20 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			preview := launchPreview{DryRunReport: rep}
 			preview.Cut, preview.CutError = previewCut(cwd)
 			return render(cmd.OutOrStdout(), asJSON, preview, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", rep.Version)
-				fmt.Fprintf(w, "  artefact kind:  %s\n", rep.Kind)
-				fmt.Fprintf(w, "  scanned tree:   %s\n", rep.ScannedTree)
-				fmt.Fprintf(w, "  files bundled:  %d\n", len(rep.Bundle.Included))
-				fmt.Fprintf(w, "  scan hardfails: %d\n", rep.Scan.HardFails)
-				for _, g := range rep.Gates {
-					if g.Name == "citation-baseline" && g.Status == "ran" {
-						fmt.Fprintf(w, "  citations:      %s\n", termsafe.Sanitize(g.Detail))
-					}
-					// A passing macOS suite names its run, commit and ages here;
-					// a failure or a doubt is among the refusals or warnings below.
-					if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
-						fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.Sanitize(g.Detail))
-					}
+				switch {
+				case launchList:
+					renderLaunchList(w, preview)
+				case cmd.Flags().Changed(launchShowFlag):
+					renderLaunchShow(w, preview, launchShow)
+				default:
+					writeSummary(w, launchSummary(preview), false)
 				}
-				// Every row that did not run — host-run, not_armed,
-				// not_implemented — is staged here with its status and why: a
-				// row only --json shows is invisible to everyone who does not
-				// know to ask (iss-2608231226342272, iss-2609251827290265). The
-				// semantic-receipt row is among them, and is the one a release
-				// fails on most expensively.
-				for _, g := range rep.Gates {
-					if g.Status != "ran" {
-						fmt.Fprintf(w, "  not run:        %s (%s) — %s\n",
-							termsafe.Sanitize(g.Name), termsafe.Sanitize(g.Status), termsafe.Sanitize(g.Detail))
-					}
-				}
-				renderDeepSmoke(w, rep.DeepSmoke)
-				renderParity(w, rep.Parity)
-				// The cut below lists the same targeted intents and says which
-				// it moves, so they are listed here only when it was not read.
-				if preview.Cut == nil {
-					for _, tg := range rep.Targets {
-						fmt.Fprintf(w, "  targeted:       %s\n", targetLine(tg))
-					}
-				}
-				fmt.Fprintf(w, "  would publish:  %v\n", rep.WouldPublish)
-				for _, reason := range rep.WouldRefuseOn {
-					// Each reason embeds a raw repo filename (a control-char-rejected
-					// path carries the offending bytes), so it is untrusted terminal
-					// output and passes through the canonical sanitiser, matching the
-					// citation line above.
-					fmt.Fprintf(w, "  would refuse on: %s\n", termsafe.Sanitize(reason))
-				}
-				// Warn-tier concerns refuse nothing, so they are printed apart
-				// from the refusals — but printed: a warning only --json shows is
-				// one nobody reads.
-				for _, warning := range rep.Warnings {
-					fmt.Fprintf(w, "  warning:        %s\n", termsafe.Sanitize(warning))
-				}
-				if rep.ReportPath != "" {
-					fmt.Fprintf(w, "  report:         %s\n", termsafe.Sanitize(rep.ReportPath))
-				} else {
-					fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.Sanitize(rep.ReportError))
-				}
-				if preview.Cut == nil {
-					fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.Sanitize(preview.CutError))
-					return
-				}
-				fmt.Fprintln(w)
-				renderCut(w, "abcd launch --dry-run", *preview.Cut)
 			})
 		},
 	}
 	launchCmd.Flags().BoolVar(&launchDryRun, "dry-run", false, "preview the launch bundle, its gates and the release cut without publishing")
+	launchCmd.Flags().BoolVar(&launchList, launchListFlag, false, "with --dry-run, print the whole bundle report and the release cut")
+	launchCmd.Flags().StringVar(&launchShow, launchShowFlag, "", "with --dry-run, list one part of the preview: "+strings.Join(launchShowParts, ", "))
 	launchCmd.Flags().BoolVar(&launchDeepSmoke, "deep-smoke", false,
 		"also run the installability smoke's deep tier: render every command, skill and agent page's help in an isolated subprocess (always on in the cut)")
 	launchCmd.Flags().StringVar(&launchBaseline, "baseline", "",
@@ -1106,10 +1069,15 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	// they say otherwise (iss-2608241828356533). It is offered on all three verbs
 	// because the salvage case — a dead or archived repository whose uncommitted
 	// residue is the only thing left — is a PACK, not just a report.
-	var probeIgnored, planIgnored, packIgnored bool
+	var probeIgnored, planIgnored, packIgnored, probeList bool
 
 	probeCmd := &cobra.Command{
-		Use:  "probe [repo]",
+		Use: "probe [repo] [--list]",
+		Long: "Probe a repository for what a lifeboat would carry: how many brief sections its\n" +
+			"git history, conventions and abcd record ground, leave partial or leave blank. The\n" +
+			"text counts the sections and the commits, says where they were read from, and names\n" +
+			"the plan as the command to run next; --list prints every section with its status,\n" +
+			"tier, confidence and evidence. --json is the coverage report, whichever is asked.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := "."
@@ -1128,7 +1096,11 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark probe: %s", scrubPaths(err))}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, cov, func(w io.Writer) {
-				fmt.Fprint(w, cov.Render())
+				if probeList {
+					fmt.Fprint(w, cov.Render())
+					return
+				}
+				writeSummary(w, disembarkProbeSummary(cov, target), false)
 			})
 		},
 	}
@@ -1452,6 +1424,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	disembarkCmd.AddCommand(coverageCmd)
 	const includeIgnoredUsage = "also read files git ignores (widens the scan; the report says so)"
 	probeCmd.Flags().BoolVar(&probeIgnored, "include-ignored", false, includeIgnoredUsage)
+	probeCmd.Flags().BoolVar(&probeList, "list", false, "print every section with its status, tier, confidence and evidence")
 	planCmd.Flags().BoolVar(&planIgnored, "include-ignored", false, includeIgnoredUsage)
 	packCmd.Flags().BoolVar(&packIgnored, "include-ignored", false, includeIgnoredUsage)
 
@@ -4632,14 +4605,30 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 // remote report — are flags rather than sub-verbs (itd-2609212130136102): a
 // sub-verb is a distinct action, a flag a mode of the same one.
 func newAhoyCommand(asJSON *bool) *cobra.Command {
-	var dryRun, identityMode, remoteMode, providersMode bool
+	var dryRun, identityMode, remoteMode, providersMode, ahoyList bool
+	var ahoyShow string
 	ahoyCmd := &cobra.Command{
-		Use:  "ahoy",
+		Use: "ahoy [--list | --show <part>]",
+		Long: "Detect abcd's install state in this folder and list its gaps.\n\n" +
+			"The text is a summary: a short warning for what was not checked or is out of date,\n" +
+			"how far this binary is behind what it is compared with, and the gaps by what\n" +
+			"clears them, largest first: every gap an install closes in one row under\n" +
+			"`abcd ahoy install`, every other gap in a row with its own step. --show gaps lists\n" +
+			"every gap with its step, --show banlist the banlist's hooks, layers and reach, and\n" +
+			"--list prints the whole detection. --json carries everything whichever is asked.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
+			}
+			switch {
+			case ahoyList && cmd.Flags().Changed(ahoyShowFlag):
+				return &exitError{Code: 2, Msg: "abcd ahoy: --list shows the whole detection and --show one part of it; give one of them"}
+			case cmd.Flags().Changed(ahoyShowFlag) && !slices.Contains(ahoyShowParts, ahoyShow):
+				return &exitError{Code: 2, Msg: "abcd ahoy: --show takes " + strings.Join(ahoyShowParts, ", ") + " (the value given is not repeated here)"}
+			case cmd.Flags().Changed(ahoyShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd ahoy: --show narrows the text to one part, and --json already carries every part; leave one out"}
 			}
 			switch {
 			case dryRun:
@@ -4676,100 +4665,13 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd ahoy — %s\n", res.FolderKind)
-				fmt.Fprintf(w, "  plugin root: %s\n", res.PluginRootStatus)
-				fmt.Fprintf(w, "  root sha:    %s\n", res.RootSHA)
-				if mode, _ := res.Signals["install_mode"].(string); mode != "" {
-					fmt.Fprintf(w, "  install:     %s\n", mode)
-				}
-				// The host's status line as abcd sees it (spc-70): wired, absent,
-				// foreign, dangling, or no harness detected at all.
-				if sl, _ := res.Signals["statusline"].(string); sl != "" {
-					fmt.Fprintf(w, "  statusline:  %s\n", sl)
-				}
-				fmt.Fprintf(w, "  vintage:     %s\n", out.Vintage)
-				fmt.Fprintf(w, "  staleness:   %s\n", out.Staleness)
-				if out.SupersededRoot != "" {
-					fmt.Fprintf(w, "  note:        %s\n", out.SupersededRoot)
-				}
-				// The citation baseline's coverage and age, present only in a repo
-				// that has armed the citation gate. The line embeds counts and a
-				// date derived from repo content, so it is sanitised.
-				if citations, _ := res.Signals["citations"].(string); citations != "" {
-					fmt.Fprintf(w, "  citations:   %s\n", termsafe.Sanitize(citations))
-				}
-				if shared, _ := res.Signals["shared_folder"].(string); shared != "" {
-					fmt.Fprintf(w, "  shared:      %s\n", termsafe.Sanitize(shared))
-				}
-				fmt.Fprintf(w, "  gaps:        %d\n", len(res.Gaps))
-				// Each gap by its title, the words the install's approvals
-				// list (iss-2610071528375981), and under the title of a gap
-				// no install closes the step that does, so the text render
-				// is not the one without a way on (iss-2611252138558553).
-				for _, g := range res.Gaps {
-					fmt.Fprintf(w, "               %s\n", termsafe.Sanitize(g.Title))
-					if step := unresolvableGapStep(g); step != "" && !ahoyGapStepPrintedBelow(g) {
-						fmt.Fprintf(w, "                 %s\n", termsafe.Sanitize(step))
-					}
-				}
-				// The provider adapter's explanation (itd-2609081951381895
-				// criterion 6): optional, and named so a person meets it here.
-				for _, g := range res.Gaps {
-					// abcd commands in the harness's user settings: report-only,
-					// so the board is the place a person learns of them, and a
-					// count alone would hide which entry and what to do. The
-					// command is the person's own text, so it is sanitised.
-					if strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".") || g.ID == ahoy.StatusLineUntrustedGapID {
-						fmt.Fprintf(w, "  harness:     %s — %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					}
-					switch g.ID {
-					case ahoy.ProviderAdapterGapID:
-						fmt.Fprintf(w, "  provider:    none configured (optional); every delegated step runs on the host — `abcd ahoy --providers` explains the adapter\n")
-					case ahoy.ProviderAdapterRefusedGapID:
-						fmt.Fprintf(w, "  provider:    configuration refused — %s\n", termsafe.Sanitize(g.Detail))
-					case ahoy.ProviderAdapterRouteSkippedGapID:
-						for _, d := range strings.Split(g.Detail, "\n") {
-							fmt.Fprintf(w, "  provider:    route skipped — %s\n", termsafe.Sanitize(d))
-						}
-					case ahoy.StoreWorktreeUnlinkedGapID:
-						// Report-only, so `ahoy install` never closes it and
-						// this line is where a person meets it: the worktree,
-						// home-relative, and the one repair for it
-						// (iss-2610050728100598).
-						fmt.Fprintf(w, "  worktree:    unlinked — %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					case ahoy.FilterRootsIgnoredGapID:
-						// Report-only too: the check the file failed and its
-						// repair (iss-2610091920437492).
-						fmt.Fprintf(w, "  filters:     %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					case ahoy.MainCheckoutBehindGapID:
-						// Report-only: how far behind the main checkout is,
-						// and the way on (iss-2612022220481334).
-						fmt.Fprintf(w, "  checkout:    %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					}
-				}
-				if res.FolderKind != ahoy.UnmanagedFolder {
-					fmt.Fprintf(w, "  guard:       %s\n", guardHealthLine(*res.Guard))
-					for i, line := range banlistHealthLines(*res.Banlist) {
-						label := "  banlist:     "
-						if i > 0 {
-							label = "               "
-						}
-						fmt.Fprintf(w, "%s%s\n", label, line)
-					}
-					fmt.Fprintf(w, "               reach: %s\n", res.Banlist.Reach)
-				}
-				// Classification is read-only; the human report names the
-				// next step per folder kind (itd-40 AC2/AC3).
-				switch rerr := res.RepoIdentity.RootErr(); {
-				case res.RootSHA == "" && rerr != nil:
-					// git not answering is not a repository abcd does not
-					// manage: it may be registered (iss-2610051434156079).
-					fmt.Fprintf(w, "  git gave no root commit for this repository (%s), so abcd cannot tell whether it manages it; run this again.\n",
-						termsafe.Sanitize(fsutil.RedactHome(rerr.Error())))
-				case res.FolderKind == ahoy.UnmanagedRepo:
-					fmt.Fprintf(w, "  unmanaged git repo — run `/abcd:ahoy install` to adopt it.\n")
-				case res.FolderKind == ahoy.UnmanagedFolder:
-					fmt.Fprintf(w, "  not a git repository — nothing to act on.\n")
+				switch {
+				case ahoyList:
+					renderAhoyList(w, res, out)
+				case cmd.Flags().Changed(ahoyShowFlag):
+					renderAhoyShow(w, res, ahoyShow)
+				default:
+					writeSummary(w, ahoySummary(out, vin), false)
 				}
 			})
 		},
@@ -4782,7 +4684,10 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 		"audit this repository's GitHub settings against abcd's baseline, one line per setting, and say what the remote apply sub-verb would change")
 	ahoyCmd.Flags().BoolVar(&providersMode, "providers", false,
 		"explain the optional OpenAI-compatible provider adapter, list the providers configured on this machine and where a key can live")
-	ahoyCmd.MarkFlagsMutuallyExclusive("dry-run", "identity", "remote", "providers")
+	ahoyCmd.Flags().BoolVar(&ahoyList, ahoyListFlag, false, "print the whole detection: plugin root, vintage, every gap, the guard and the banlist")
+	ahoyCmd.Flags().StringVar(&ahoyShow, ahoyShowFlag, "", "list one part of the detection: "+strings.Join(ahoyShowParts, ", "))
+	ahoyCmd.MarkFlagsMutuallyExclusive("dry-run", "identity", "remote", "providers", ahoyListFlag)
+	ahoyCmd.MarkFlagsMutuallyExclusive("dry-run", "identity", "remote", "providers", ahoyShowFlag)
 
 	// install
 	var (
@@ -5111,6 +5016,108 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 	ahoyCmd.AddCommand(newAhoySharedFolderCommand(asJSON))
 
 	return ahoyCmd
+}
+
+// renderAhoyList is bare ahoy's whole detection, --list: the folder kind, the
+// plugin root, the vintage, every gap by title with the step of one no install
+// closes, the report-only lines, the guard and the banlist, and the next step
+// per folder kind.
+func renderAhoyList(w io.Writer, res ahoy.DetectionResult, out ahoyOutput) {
+	fmt.Fprintf(w, "abcd ahoy — %s\n", res.FolderKind)
+	fmt.Fprintf(w, "  plugin root: %s\n", res.PluginRootStatus)
+	fmt.Fprintf(w, "  root sha:    %s\n", res.RootSHA)
+	if mode, _ := res.Signals["install_mode"].(string); mode != "" {
+		fmt.Fprintf(w, "  install:     %s\n", mode)
+	}
+	// The host's status line as abcd sees it (spc-70): wired, absent,
+	// foreign, dangling, or no harness detected at all.
+	if sl, _ := res.Signals["statusline"].(string); sl != "" {
+		fmt.Fprintf(w, "  statusline:  %s\n", sl)
+	}
+	fmt.Fprintf(w, "  vintage:     %s\n", out.Vintage)
+	fmt.Fprintf(w, "  staleness:   %s\n", out.Staleness)
+	if out.SupersededRoot != "" {
+		fmt.Fprintf(w, "  note:        %s\n", out.SupersededRoot)
+	}
+	// The citation baseline's coverage and age, present only in a repo
+	// that has armed the citation gate. The line embeds counts and a
+	// date derived from repo content, so it is sanitised.
+	if citations, _ := res.Signals["citations"].(string); citations != "" {
+		fmt.Fprintf(w, "  citations:   %s\n", termsafe.Sanitize(citations))
+	}
+	if shared, _ := res.Signals["shared_folder"].(string); shared != "" {
+		fmt.Fprintf(w, "  shared:      %s\n", termsafe.Sanitize(shared))
+	}
+	fmt.Fprintf(w, "  gaps:        %d\n", len(res.Gaps))
+	// Each gap by its title, the words the install's approvals
+	// list (iss-2610071528375981), and under the title of a gap
+	// no install closes the step that does, so the text render
+	// is not the one without a way on (iss-2611252138558553).
+	for _, g := range res.Gaps {
+		fmt.Fprintf(w, "               %s\n", termsafe.Sanitize(g.Title))
+		if step := unresolvableGapStep(g); step != "" && !ahoyGapStepPrintedBelow(g) {
+			fmt.Fprintf(w, "                 %s\n", termsafe.Sanitize(step))
+		}
+	}
+	// The provider adapter's explanation (itd-2609081951381895
+	// criterion 6): optional, and named so a person meets it here.
+	for _, g := range res.Gaps {
+		// abcd commands in the harness's user settings: report-only,
+		// so the board is the place a person learns of them, and a
+		// count alone would hide which entry and what to do. The
+		// command is the person's own text, so it is sanitised.
+		if strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".") || g.ID == ahoy.StatusLineUntrustedGapID {
+			fmt.Fprintf(w, "  harness:     %s — %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+		}
+		switch g.ID {
+		case ahoy.ProviderAdapterGapID:
+			fmt.Fprintf(w, "  provider:    none configured (optional); every delegated step runs on the host — `abcd ahoy --providers` explains the adapter\n")
+		case ahoy.ProviderAdapterRefusedGapID:
+			fmt.Fprintf(w, "  provider:    configuration refused — %s\n", termsafe.Sanitize(g.Detail))
+		case ahoy.ProviderAdapterRouteSkippedGapID:
+			for _, d := range strings.Split(g.Detail, "\n") {
+				fmt.Fprintf(w, "  provider:    route skipped — %s\n", termsafe.Sanitize(d))
+			}
+		case ahoy.StoreWorktreeUnlinkedGapID:
+			// Report-only, so `ahoy install` never closes it and
+			// this line is where a person meets it: the worktree,
+			// home-relative, and the one repair for it
+			// (iss-2610050728100598).
+			fmt.Fprintf(w, "  worktree:    unlinked — %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+		case ahoy.FilterRootsIgnoredGapID:
+			// Report-only too: the check the file failed and its
+			// repair (iss-2610091920437492).
+			fmt.Fprintf(w, "  filters:     %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+		case ahoy.MainCheckoutBehindGapID:
+			// Report-only: how far behind the main checkout is,
+			// and the way on (iss-2612022220481334).
+			fmt.Fprintf(w, "  checkout:    %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
+		}
+	}
+	if res.FolderKind != ahoy.UnmanagedFolder {
+		fmt.Fprintf(w, "  guard:       %s\n", guardHealthLine(*res.Guard))
+		for i, line := range banlistHealthLines(*res.Banlist) {
+			label := "  banlist:     "
+			if i > 0 {
+				label = "               "
+			}
+			fmt.Fprintf(w, "%s%s\n", label, line)
+		}
+		fmt.Fprintf(w, "               reach: %s\n", res.Banlist.Reach)
+	}
+	// Classification is read-only; the human report names the
+	// next step per folder kind (itd-40 AC2/AC3).
+	switch rerr := res.RepoIdentity.RootErr(); {
+	case res.RootSHA == "" && rerr != nil:
+		// git not answering is not a repository abcd does not
+		// manage: it may be registered (iss-2610051434156079).
+		fmt.Fprintf(w, "  git gave no root commit for this repository (%s), so abcd cannot tell whether it manages it; run this again.\n",
+			termsafe.Sanitize(fsutil.RedactHome(rerr.Error())))
+	case res.FolderKind == ahoy.UnmanagedRepo:
+		fmt.Fprintf(w, "  unmanaged git repo — run `/abcd:ahoy install` to adopt it.\n")
+	case res.FolderKind == ahoy.UnmanagedFolder:
+		fmt.Fprintf(w, "  not a git repository — nothing to act on.\n")
+	}
 }
 
 // unresolvableGapStep is the step a person takes for a gap no `ahoy install`

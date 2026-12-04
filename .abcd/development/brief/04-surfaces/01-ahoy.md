@@ -40,7 +40,13 @@ repo whose stamp says it is current.
 | `worktree trim-cache` | — | shipped |
 
 
-Bare `/abcd:ahoy` shows read-only status and mutates nothing. Four read-only
+Bare `/abcd:ahoy` shows read-only status and mutates nothing. In a terminal
+its text is a summary: short warnings for what was not checked or is out of
+date, how far the binary is behind its reference, and the gaps by what clears
+them, largest first, every gap in a row with its command (every gap an install
+closes under `abcd ahoy install`, every report-only gap under its own step);
+`--show gaps` lists each gap with its step, `--show banlist` the banlist's
+hooks, layers and reach, and `--list` the whole detection. Four read-only
 modes of the same act — the dry run, the identity check, the remote report and
 the provider board — are flags on the bare verb rather than sub-verbs, one at a time, and the
 appendix lists them. A sub-verb is a distinct action, a flag a mode of the same
@@ -1853,8 +1859,10 @@ Sub-verbs: `abcd ahoy connect`, `abcd ahoy credential`, `abcd ahoy doctor`, `abc
 |---|---|
 | `--dry-run` | bool |
 | `--identity` | bool |
+| `--list` | bool |
 | `--providers` | bool |
 | `--remote` | bool |
+| `--show` | string |
 
 ### `abcd ahoy connect`
 
