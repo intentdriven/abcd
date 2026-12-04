@@ -3312,7 +3312,13 @@ func specRefusalCode(err error) refusal.Code {
 func newIntentCommand(asJSON *bool) *cobra.Command {
 	var intentTitle, intentImpact, intentProductionMode string
 	intentCmd := &cobra.Command{
-		Use:  "intent [text]",
+		Use: "intent [text]",
+		Long: "File a draft intent from quoted text, or show the intent store bare.\n\n" +
+			"Bare, abcd intent writes nothing: it counts the intents ready to build and those parked\n" +
+			"(drafts not yet planned, planned intents not yet ready), each with its share, any a lane is\n" +
+			"building, and the shipped ones with the reviews owed, and names the build of the next intent\n" +
+			"up as the command to run. --json carries the buckets, the links and every intent.\n\n" +
+			ledgerDecisionRule + ideateRoutingRule,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := intentStoreRoot(cmd)
@@ -3371,19 +3377,12 @@ func newIntentCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The text is a summary (intent_summary.go): ready and parked by the
+			// board's own readiness read, shipped with the reviews owed (bare
+			// `abcd intent audit`'s owed total, read by the same reader). The
+			// links and every listing are --json's.
 			return render(cmd.OutOrStdout(), *asJSON, v, func(w io.Writer) {
-				// The owed count is bare `abcd intent audit`'s owed total, read by the
-				// same reader, so the board and the listing agree.
-				fmt.Fprintf(w, "abcd intent — drafts %d · planned %d · shipped %d · disciplines %d · superseded %d · reviews owed %d\n",
-					v.Buckets[intent.BucketDrafts], v.Buckets[intent.BucketPlanned], v.Buckets[intent.BucketShipped],
-					v.Buckets[intent.BucketDisciplines], v.Buckets[intent.BucketSuperseded], v.ReviewsOwed)
-				fmt.Fprintf(w, "  specs: open %d · closed %d\n", v.SpecsOpen, v.SpecsClosed)
-				for _, p := range v.Linked {
-					// p.Spec is the intent file's spec_id frontmatter, not charset-validated.
-					fmt.Fprintf(w, "  link: %s -> %s\n", termsafe.Sanitize(p.Intent), termsafe.Sanitize(p.Spec))
-				}
-				fmt.Fprint(w, ledgerDecisionRule)
-				fmt.Fprint(w, ideateRoutingRule)
+				writeSummary(w, intentSummary(v, boardStatus(repoRoot, cmd.ErrOrStderr())), false)
 			})
 		},
 	}
@@ -4418,11 +4417,11 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 					view.Open++
 				}
 			}
+			// The text is a summary (intent_summary.go): the open specs by
+			// where each one's intent stands, the closed counted; every spec
+			// is --json's.
 			return render(cmd.OutOrStdout(), *asJSON, view, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd spec — open %d · closed %d\n", view.Open, view.Closed)
-				for _, sp := range store.Specs {
-					fmt.Fprintf(w, "  %s  %s  %s  (%s)\n", termsafe.Sanitize(sp.ID), sp.Status, termsafe.Sanitize(sp.Slug), termsafe.Sanitize(sp.Intent))
-				}
+				writeSummary(w, specSummary(store.Specs, boardStatus(repoRoot, cmd.ErrOrStderr())), false)
 			})
 		},
 	}
