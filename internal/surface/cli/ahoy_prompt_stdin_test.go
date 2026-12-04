@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -294,9 +295,11 @@ func TestAhoyInstallYesHelpStatesTheExclusion(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("--yes missing from install help:\n%s", help)
 	}
+	// The flag's entry, its folded continuation lines included: up to the
+	// next flag's line, or the end of the list.
 	line := help[i:]
-	if j := strings.Index(line, "\n"); j >= 0 {
-		line = line[:j]
+	if loc := regexp.MustCompile(`\n *(-|\n)`).FindStringIndex(line); loc != nil {
+		line = line[:loc[0]]
 	}
 	if !strings.Contains(line, "identity") {
 		t.Fatalf("--yes help does not state the optional identity-pin exclusion: %q", line)

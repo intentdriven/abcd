@@ -36,11 +36,12 @@ import (
 // verbHelpTemplate is cobra's help template with two changes: the sentence
 // opens the help and the long help follows it, where cobra prints the long help
 // INSTEAD of the short line whenever there is one; and every part is folded
-// within helpWidth columns (wrapHelp), the flag and command lists under their
-// descriptions. The root's help is renderRootHelp, which opens the same way.
-const verbHelpTemplate = `{{with .Short}}{{. | trimTrailingWhitespaces | wrapHelp}}
+// within helpWidth columns, the sentence and the long help reflowed as prose
+// (wrapProse) and the flag and command lists folded under their descriptions
+// (wrapHelp). The root's help is renderRootHelp, which opens the same way.
+const verbHelpTemplate = `{{with .Short}}{{. | trimTrailingWhitespaces | wrapProse}}
 
-{{end}}{{with .Long}}{{. | trimTrailingWhitespaces | wrapHelp}}
+{{end}}{{with .Long}}{{. | trimTrailingWhitespaces | wrapProse}}
 
 {{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString | wrapHelp}}{{end}}`
 
@@ -60,6 +61,7 @@ func applySentences(root *cobra.Command, lookup func(path string) (string, bool)
 	}
 	walk(root)
 	cobra.AddTemplateFunc("wrapHelp", wrapHelp)
+	cobra.AddTemplateFunc("wrapProse", wrapProse)
 	root.SetHelpTemplate(verbHelpTemplate)
 }
 
