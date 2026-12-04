@@ -170,7 +170,8 @@ _Technical checks, accepted as one list on 2026-10-04 (facilitator's hat):_
 - Given a request arrives through Tailscale, when the dashboard decides who it is from, then it asks Tailscale's own lookup of the connecting device and never trusts a header a local program could write.
 - Given any request, when it is served, then only expected host names are answered, server timeouts and size caps apply, every viewer shares one snapshot of the project, and live-update connections are capped.
 - Given any page, when it is drawn, then it comes from the record site's one renderer with records looked up by id, no file is served from a requested path, the content-security policy is self only with no framing, and a test proves nothing is loaded from off the host.
-- Given a note or a "Still right" tap, when one reaches the dashboard, then it is refused: both are written in the brief editor, which holds the two checks below for them (amended by decision 93).
+- Given a note or a "Still right" tap, when one reaches the dashboard, then it is refused: both are written in the brief editor, which holds the three checks below for them (amended by decision 93).
+- Given a note or a "Still right" tap reaches the brief editor, when it is written, then it is accepted only from the product thinker or the technical facilitator signed in to that brief session, never from a guest who joined by an invite link with only a name, and the stamp names who wrote it (amended by decision 93, which moves this check from the dashboard to the editor).
 - Given a note, when it is stored, then it is anchored by quote, offsets and commit, and a note whose sentence is gone is kept as an orphan.
 - Given notes and stamps, when they are stored, then they live in the checkout's local tier until reviewed.
 
@@ -194,7 +195,7 @@ _Added on 2026-12-02 from the fifth round of rulings on the mock-up (decisions 7
 _Added on 2026-12-04 from the product thinker's rulings in their own session (decisions 94 and 95):_
 
 - Given I run the dashboard on my own computer as the product thinker, when I open it from one of that computer's checked devices, then I see my own private items there, and no one else's.
-- Given a hand-back waits on my wording, when I open it on the dashboard, then I can answer it by choosing one of the wordings it offers, and my choice is recorded as my answer.
+- Given a hand-back waits on my wording, when I open it on the dashboard, then I can answer it by choosing one of the wordings it offers, and my choice is recorded as my answer; the choice is accepted only from a device on my Tailscale that the dashboard let in, through Tailscale's own lookup, with cross-origin protection, as every answer from the dashboard is.
 - Given something new arrives while the dashboard is open in a browser tab, when I look at the tab, then its title carries the count of new items, beside the new mark and the screen-reader announcement.
 - Given a fact abcd derived and a fact a person stated are on the same page, when they are drawn, then the two are drawn differently and a legend says which is which, and a link the record does not hold is never drawn as a negation.
 
