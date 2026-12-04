@@ -623,6 +623,17 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   `.abcd/development/research/notes/2026-11-21-result-coverage-statement-sota.md`
   and the ideate verdict
   `.abcd/development/research/ideas/488a0aa96ac5de805348635b27036addf15cddc2/2026-11-21-ideate-thorough-flag-on-verbs.md`.
+- **Unicode emoji data, version 15.0.0 (Unicode, Inc., Unicode License v3,
+  <https://unicode.org/Public/15.0.0/ucd/emoji/emoji-data.txt>)** — the
+  Extended_Pictographic property, whose ranges, merged where contiguous, are
+  the table `internal/textwidth/pictographic.go` holds: the runes after which
+  the emoji selector U+FE0F widens a narrow rune to two columns
+  (dcn-2612030049365587).
+- **rivo/uniseg (Oliver Kuederle, MIT, <https://github.com/rivo/uniseg>)** —
+  the generated grapheme property table of its v0.4.7, taken from the same
+  Unicode 15.0.0 file, from which the merged Extended_Pictographic ranges of
+  `internal/textwidth/pictographic.go` were read, and against which that
+  table was checked range for range. It is not a dependency of abcd.
 
 ## References & sources
 

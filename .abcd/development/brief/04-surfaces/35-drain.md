@@ -348,7 +348,7 @@ read at the drive's start and again as each run starts; a run in progress whose
 model no map read during the drive names is refused at its next reviewer, naming
 the model and the class map. The runner settings, the provider blocks and the
 denylist are read once, at the start, and hold until the drive ends; the review
-set is read again as each run starts, as the class map is; the start's text says
+set is read again as each run starts, as the class map is; the full plan says
 so (iss-2611110527425474). The start refuses, before anything is reserved, a
 review set with a reviewer no route on the machine can launch, naming the role,
 the model and the configuration to set (`runner.Config.CanLaunch`, the admission the
@@ -368,22 +368,56 @@ nothing moved, so no wait goes without a deadline, and a long wait renews what t
 lanes still hold. A preflight that exits 0 and leaves no receipt runs once for a head, and
 the lane then goes to the stuck check.
 
+The start is at most seven short lines (itd-2611141610192096 criterion 1,
+spc-2611251805244246 step 2): a heading; the lanes, with the cap and the estimate of
+agent runs; when the drive ends; what it runs on; the review, by its reviewers' names
+alone (that intent's decision 4); the first check; and the question
+`Start? [y/N, ? shows the full plan]`. `drivescreen.StartLines` writes each to fit 49
+columns at a terminal, masking and then cutting the profile's name and the reviewers'
+names, the only free text, so the start is the same at 50, 80 and 120 columns; output
+that is no terminal, and a window narrower than 50 columns, gets the lines whole, so no
+fact the yes covers is cut there. `?` prints the full plan
+(`drivescreen.PlanLines`), every labelled line the start used to show, the review's
+models and efforts among them, each wrapped at word breaks to the window, and asks again
+from the same reader, so an answer typed ahead is kept; `y` or `yes` starts and anything
+else is a no. A scripted yes prints the six lines and asks nothing. The window is read through
+`driveWindow`, a seam the tests pin. The drive's log is opened once in a process, by
+whichever needs it first (the start once its own checks hold, a start tried again, the
+way back to a kept copy), and handed to the live proof's wait, to the run and to every
+later attempt, so a drive has one log. Where it opens, the drive says once a header,
+`abcd drain --drive · <n> issues · started <clock>` (`drivescreen.HeaderLine`), n being
+the issues `loop.DrainDryRun` counts eligible from origin's default branch as last
+fetched, left out where that plan cannot be read, and then the log's path
+(`drivescreen.LogLines`): one line where the window holds it, two (the folder, then the
+file) where it does not, and one whole line in output that is no terminal and in a window
+narrower than 50 columns. At a terminal under a UTF-8 locale whose window holds it, the
+logo the bare `abcd` prints stands above the header with `abcd drain` beside it, half
+blocks on a colour rung and shade blocks on the mono one; output that is no terminal gets
+none. Times at a terminal (the `ends` line, the header's clock) are this machine's local
+time with no zone; output that is no terminal and the log write UTC with its zone. The
+full plan and the header head the log. The log is made in a
+folder held to a real directory and never opened through a link: a name a link or
+another file holds is passed over for the next free one. A log that cannot be opened is
+said, wrapped to the window and never cut, and the full plan prints on the terminal
+instead.
+
 Those eight hours are what a caller that passes no bound gets; a drive a person starts
 never is one. Its start fixes one end before the yes (itd-2611251809580662 decisions 1, 6
 and 9): seven days on, or the repository's `drive.until_days` (1 to 31) read at the commit
 origin names as its default branch's tip (`loop.ResolveDriveDays`, 05-internals/03-configuration.md),
 or a date or instant the person names on the command line, which is their own and held
 to no default (adr-2610222222326104's amendment of 2026-11-05, dcn-2611050815115904). The
-consent's `bound:` line names the end with its source, a `default:` line says why no
+start's `ends` line names the end with its source in one word, and the full plan's
+`bound:` line with its source in full; in the full plan a `default:` line says why no
 repository figure was read where none was, a `restart:` line says that a reboot, a logout
 or a crash ends the drive with nothing to start it again and names the one command that
 carries it on to the same end (`loop.DriveResumeCommand`: the drive's start naming that
-instant, the profile typed, and the cap's flag when the drive has a cap), printed once more after the yes and named as the end's
+instant, the profile typed, and the cap's flag when the drive has a cap), printed once after the yes and named as the end's
 way on while the end is ahead, and a `holds:` line names the one lane in work and the
 person's reservation ceiling as this checkout last fetched it (dcn-2611280516141989). A
 first interrupt before the question, during the read of origin included, ends the start
-with nothing started, whatever a scripted yes would answer. The whole plan heads the
-drive's log, a scripted yes included. A re-execution passes the end in its arguments as that same instant, so a
+with nothing started, whatever a scripted yes would answer. The full plan heads the
+drive's log, a scripted yes included, or prints on the terminal where no log opens. A re-execution passes the end in its arguments as that same instant, so a
 resuming start reads no default and keeps its end; one given none runs unbounded.
 A drive works many drains (spc-2611251810508418 step 4): the lane cap a person gives it is its own,
 `TerminalOptions.MaxLanes`, counted each time a move opens a lane across every drain

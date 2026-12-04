@@ -395,9 +395,12 @@ func (l *loop) paint(lines []string, onScreen, rows, cols int) error {
 // fit cuts a drawn line to at most limit columns, ending it with ellipsis when
 // it is cut. The CSI sequences the drawing composes (colour) take no column
 // and are kept; a cut line that held one ends with a reset, so a colour the
-// cut left open never runs on. Columns are textwidth.Columns', which counts a
-// wide rune as two and so errs towards cutting early, never late. Untrusted
-// text reaches here sanitised (Safe), so the only escapes are the drawing's.
+// cut left open never runs on. Whether a line fits is textwidth.Columns' word:
+// a wide rune two, at most two marks on a rune none, and any further mark one,
+// so a run of marks is never taken for a short line. The cut itself measures a
+// rune at a time, where a mark has no rune before it and counts one, so it
+// errs towards cutting early, never late. Untrusted text reaches here
+// sanitised (Safe), so the only escapes are the drawing's.
 func fit(line string, limit int, ellipsis string) string {
 	limit = max(limit, 1)
 	if textwidth.Columns(stripCSI(line)) <= limit {
