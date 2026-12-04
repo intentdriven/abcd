@@ -1,0 +1,10 @@
+
+  abcd scribe
+
+  0 reading runs filed in the issue ledger
+  abcd reading
+
+  ├─ Build a scribe's context
+  │  abcd scribe assemble --run <id>
+  └─ Ingest what it transcribed
+     abcd scribe ingest --scribe-json <f>

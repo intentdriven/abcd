@@ -1,0 +1,16 @@
+
+  abcd history
+
+  ! Staged over a week ago
+    abcd history drain
+
+  4,054 transcripts stored
+  Redacted, one per session or agent
+
+  ✗ Not yet stored  8
+     ├─ Awaiting redaction    6
+     │  abcd history drain
+     └─ Quarantined           2
+        abcd history staged
+
+  Run abcd history drain

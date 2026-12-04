@@ -70,8 +70,8 @@ func bareGolden(t *testing.T, name string, lines []string) {
 }
 
 // TestBareGroupVerbsDrawTheirState: each bare group verb's state is the
-// summary layout, at 52 columns and at 40, every line within the width and
-// the output within 22 rows, opening with the title block.
+// summary layout, at 52 columns and at 40, every line but a command within
+// the width and the output within 22 rows, opening with the title block.
 func TestBareGroupVerbsDrawTheirState(t *testing.T) {
 	for name, m := range bareCases() {
 		for _, width := range []int{52, 40} {
@@ -84,6 +84,11 @@ func TestBareGroupVerbsDrawTheirState(t *testing.T) {
 				t.Errorf("%s at %d does not open with the title block:\n%s", name, width, strings.Join(got, "\n"))
 			}
 			for _, l := range got {
+				// A command is drawn whole past the width, as the renderer
+				// draws every command: cut, it would not run.
+				if strings.HasPrefix(strings.TrimLeft(l, " │├└─"), "abcd ") {
+					continue
+				}
 				if w := textwidth.Columns(l); w > width {
 					t.Errorf("%s at %d: %q is %d columns", name, width, l, w)
 				}
