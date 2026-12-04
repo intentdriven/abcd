@@ -185,8 +185,10 @@ func TestSweepVerbRowsJSONAndExitCodes(t *testing.T) {
 		t.Fatalf("a second --apply after its own bare sweep: exit %d, want 0 deleting done:\n%s", code, text)
 	}
 
+	// The title is fitted to the table's width (the summary renderer's rule),
+	// so a table this narrow cuts the mode; the headline says what was done.
 	text, code = runSweepCLI(t, false, "--apply")
-	if code != sweep.ExitNothing || !strings.Contains(text, "\n  abcd sweep apply\n") || headlineCount(text, "Cleared") != "0" {
+	if code != sweep.ExitNothing || !strings.Contains(text, "\n  abcd sweep") || headlineCount(text, "Cleared") != "0" {
 		t.Fatalf("a third --apply with nothing spent: exit %d, want 1:\n%s", code, text)
 	}
 }
