@@ -47,7 +47,7 @@ func labPeers() peersOutput {
 }
 
 // TestPeersSummaryIsTheChosenLayout: the peers lab is its counts, the
-// reservations held with `abcd status` under them (status lists them), and
+// reservations held with `abcd peers --list` under them (which lists them), and
 // the records that differ, each counted once.
 func TestPeersSummaryIsTheChosenLayout(t *testing.T) {
 	want := []string{
@@ -57,7 +57,7 @@ func TestPeersSummaryIsTheChosenLayout(t *testing.T) {
 		"  89 peers",
 		"  115 merged, skipped",
 		"  0 reservations held",
-		"  abcd status",
+		"  abcd peers --list",
 		"",
 		"    Records differ  25",
 		"     ├─ Open there, not here       20",
@@ -73,7 +73,7 @@ func TestPeersSummaryIsTheChosenLayout(t *testing.T) {
 		sameLines(t, fmt.Sprintf("the peers at %d columns", width), summary.Render(peersSummary(labPeers()), summary.Frame{Width: width, Mode: term.Mono}), want)
 	}
 	colour := strings.Join(summary.Render(peersSummary(labPeers()), summary.Frame{Width: 52, Mode: term.Ansi16}), "\n")
-	if !strings.Contains(colour, "  "+term.Ansi16.Paint(term.RoleCommand, "abcd status")) ||
+	if !strings.Contains(colour, "  "+term.Ansi16.Paint(term.RoleCommand, "abcd peers --list")) ||
 		!strings.Contains(colour, term.Ansi16.Paint(term.RoleRun, "abcd peers --show open")) {
 		t.Errorf("the peers in colour:\n%s", colour)
 	}
@@ -120,7 +120,8 @@ func TestPeersShowRefusals(t *testing.T) {
 
 // TestPeersAndStatusDrawTheSummary is the front door: bare, peers and status
 // print their summaries (peers counting the reservations held, never listing
-// them), and --list keeps the listing.
+// them), and --list lists them: peers --list with each one's holder,
+// footprint and expiry, as status --list does.
 func TestPeersAndStatusDrawTheSummary(t *testing.T) {
 	t.Setenv("LC_ALL", "en_GB.UTF-8")
 	w := newReserveWorld(t)
@@ -131,11 +132,14 @@ func TestPeersAndStatusDrawTheSummary(t *testing.T) {
 	pat := w.clone(t, "pat", "5+pat@users.noreply.github.com")
 
 	code, text, stderr := reserveRun(t, pat, "peers")
-	if code != 0 || !strings.HasPrefix(text, "\n  abcd peers\n\n") || !strings.Contains(text, "\n  1 reservation held\n  abcd status\n") {
+	if code != 0 || !strings.HasPrefix(text, "\n  abcd peers\n\n") || !strings.Contains(text, "\n  1 reservation held\n  abcd peers --list\n") {
 		t.Fatalf("peers: exit %d\n%s%s", code, text, stderr)
 	}
 	if strings.Contains(text, "iss-5") || strings.Contains(text, "a.go") {
-		t.Errorf("peers lists a reservation the status lists:\n%s", text)
+		t.Errorf("bare peers lists a reservation:\n%s", text)
+	}
+	if code, text, _ = reserveRun(t, pat, "peers", "--list"); code != 0 || !strings.Contains(text, "iss-5  live") || !strings.Contains(text, `footprint "a.go"`) || !strings.Contains(text, "until ") {
+		t.Errorf("peers --list does not list the reservation with its holder, footprint and expiry: exit %d\n%s", code, text)
 	}
 
 	code, text, stderr = reserveRun(t, pat, "status")
@@ -145,5 +149,29 @@ func TestPeersAndStatusDrawTheSummary(t *testing.T) {
 	}
 	if code, text, _ = reserveRun(t, pat, "status", "--list"); code != 0 || !strings.Contains(text, "iss-5") || !strings.Contains(text, `"a.go"`) {
 		t.Errorf("status --list does not list the reservation: exit %d\n%s", code, text)
+	}
+}
+
+// TestReservationListingIsLineSafe: every line of the reservations listing
+// is home-redacted and terminal-safe, so a holder or a reason a writer chose
+// cannot forge a line, move the cursor or name the home folder.
+func TestReservationListingIsLineSafe(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	age := int64(60)
+	var b reservationsBlock
+	b.View.Origin, b.View.AgeSeconds, b.View.FetchedAt = true, &age, "2026-12-04T17:00:00Z"
+	b.Reservations = []reservationRow{
+		{Record: "iss-5", State: claim.StateLive, Holder: "ann\x1b[31m forged line", EffectiveExpiry: "2026-12-04T19:00:00Z"},
+		{Record: "iss-6", State: claim.StateUnreadable, Unreadable: "read " + home + "/x\rgone", EffectiveExpiry: "2026-12-04T19:00:00Z"},
+	}
+	var w bytes.Buffer
+	renderReservations(&w, b)
+	text := w.String()
+	if strings.ContainsAny(text, "\x1b\r ") || strings.Contains(text, home) {
+		t.Errorf("the listing carries a control byte or the home folder:\n%q", text)
+	}
+	if n := strings.Count(text, "\n"); n != 3 {
+		t.Errorf("the listing is %d lines, not the heading and one per reservation:\n%s", n, text)
 	}
 }

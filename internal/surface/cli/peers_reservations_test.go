@@ -141,23 +141,19 @@ func TestPeersFetchesAndListsEveryReservationWithCounts(t *testing.T) {
 		t.Errorf("the worktree rows changed: %+v", got.Peers)
 	}
 
-	// The peers' rows are `peers --list`'s; the reservations are listed once,
-	// by `status --list`.
-	text := func() string {
-		code, out, errOut := reserveRun(t, r, "peers", "--list")
-		if code != 0 {
-			t.Fatalf("peers: exit %d\n%s%s", code, out, errOut)
-		}
-		code, listed, errOut := reserveRun(t, r, "status", "--list")
-		if code != 0 {
-			t.Fatalf("status: exit %d\n%s%s", code, listed, errOut)
-		}
-		return out + listed
-	}()
+	// `peers --list` lists the peers' rows, then every reservation, as
+	// `status --list` lists them.
+	code, text, errOut := reserveRun(t, r, "peers", "--list")
+	if code != 0 {
+		t.Fatalf("peers: exit %d\n%s%s", code, text, errOut)
+	}
 	for _, want := range []string{"iss-100", "reservations", "iss-5", `"a.go"`, octo, "live", quinn, "released"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the text listing lacks %q:\n%s", want, text)
 		}
+	}
+	if code, listed, errOut := reserveRun(t, r, "status", "--list"); code != 0 || !strings.Contains(listed, `"a.go"`) {
+		t.Errorf("status: exit %d\n%s%s", code, listed, errOut)
 	}
 
 	// A branch origin no longer holds is pruned from the listing.

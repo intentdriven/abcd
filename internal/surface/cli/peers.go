@@ -213,13 +213,13 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "peers [--list | --show <kind>]",
 		Long: "Count what this checkout's peers hold that it does not, before capturing, fixing or\n" +
-			"filing anything: the peers read and those skipped, the reservations held (which\n" +
-			"`abcd status --list` lists; this verb does not repeat them), and the records that\n" +
-			"differ here, one row per way they differ, each record counted once however many\n" +
-			"peers carry it: open there and not here, closed there and open here, drafted\n" +
-			"there and not here. --show open, closed or drafted lists one way's records, by\n" +
-			"id and title; --list lists each peer with its rows. A peer is a linked worktree\n" +
-			"sharing this repository's git\n" +
+			"filing anything: the peers read and those skipped, the reservations held, and\n" +
+			"the records that differ here, one row per way they differ, each record counted\n" +
+			"once however many peers carry it: open there and not here, closed there and open\n" +
+			"here, drafted there and not here. --show open, closed or drafted lists one way's\n" +
+			"records, by id and title; --list lists each peer with its rows, then every\n" +
+			"reservation with its record, state, holder, effective expiry and footprint. A\n" +
+			"peer is a linked worktree sharing this repository's git\n" +
 			"common dir, read off its disk so an uncommitted capture is seen, or a local\n" +
 			"branch no worktree has checked out, read from the object store.\n\n" +
 			"Per peer, three kinds of row: an issue open there and absent here; an issue\n" +
@@ -338,7 +338,7 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&list, peersListFlag, false, "list each peer with something to say and its rows; --json is the same report")
+	cmd.Flags().BoolVar(&list, peersListFlag, false, "list each peer with something to say and its rows, then every reservation with its holder, footprint and expiry; --json is the same report")
 	cmd.Flags().StringVar(&show, peersShowFlag, "", "list the records of one kind, each once, by id and title: "+strings.Join(peersShowKeys(), ", "))
 	return cmd
 }
@@ -685,9 +685,30 @@ func joinFailed(failed, msg string) string {
 	return msg
 }
 
+// lineSafe is a writer that takes one line per Write, as each fmt.Fprintln
+// and each fmt.Fprintf of a line ending in a newline makes, and writes it
+// with the home folder redacted and every control byte, line separator and
+// paragraph separator masked (termsafe.SanitizeLine), so a value a
+// reservation's writer chose can neither forge a line nor move the cursor.
+type lineSafe struct{ w io.Writer }
+
+func (s lineSafe) Write(p []byte) (int, error) {
+	body, nl := strings.CutSuffix(string(p), "\n")
+	line := termsafe.SanitizeLine(fsutil.RedactHome(body))
+	if nl {
+		line += "\n"
+	}
+	if _, err := io.WriteString(s.w, line); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
 // renderReservations is the reservations block of the text form: a heading
-// that dates the view, one line per reservation, and the live counts.
+// that dates the view, one line per reservation, and the live counts, each
+// line home-redacted and terminal-safe (lineSafe).
 func renderReservations(w io.Writer, out reservationsBlock) {
+	w = lineSafe{w}
 	if !out.View.Origin {
 		fmt.Fprintln(w, "reservations — this checkout has no remote named origin")
 		return

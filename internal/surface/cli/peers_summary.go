@@ -99,7 +99,7 @@ func peersSummary(out peersOutput) summary.Model {
 				held++
 			}
 		}
-		m.Facts = append(m.Facts, summary.Fact{Count: held, Noun: nounFor(held, "reservation held", "reservations held"), Sub: "abcd status"})
+		m.Facts = append(m.Facts, summary.Fact{Count: held, Noun: nounFor(held, "reservation held", "reservations held"), Sub: "abcd peers --list"})
 	}
 	var groups []summary.Group
 	for _, k := range peersKinds {
@@ -221,24 +221,10 @@ func cutAtWord(s string, limit int, ellipsis string) string {
 }
 
 // renderPeersList is `--list`: each peer with something to say and its
-// rows, then the withdrawn merges the listing settled after its fetch. The
-// reservations are `abcd status --list`'s.
+// rows, then every reservation with its record, state, holder, expiry and
+// footprint, and the withdrawn merges the listing settled after its fetch
+// (renderReservations, which status --list shares).
 func renderPeersList(w io.Writer, out peersOutput) {
 	renderWorktreePeers(w, out)
-	for _, st := range out.Settled {
-		for _, wd := range st.Settled {
-			if wd.State == claim.WithdrawnRearmed || wd.State == claim.WithdrawnFoundArmed {
-				fmt.Fprintln(w, "  "+claim.SettledLine(st.Subject, wd))
-			}
-		}
-		for _, f := range st.Failures {
-			fmt.Fprintln(w, "  "+f.Line())
-		}
-		if st.Failed != "" {
-			fmt.Fprintln(w, "  "+st.Failed)
-		}
-		for _, line := range st.Notes() {
-			fmt.Fprintln(w, "  "+line)
-		}
-	}
+	renderReservations(w, out.reservationsBlock)
 }

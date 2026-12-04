@@ -2071,7 +2071,7 @@ func (r *owedReader) waitForCut() {
 		return
 	}
 	if len(strings.Fields(refs)) > holdRefCap {
-		r.note("whether a release cut holds the arming of %s is not read: more than %d release reservations are listed as last fetched, more than cuts leave, so the stop check does not judge them and the arming is owed as before; abcd peers names them",
+		r.note("whether a release cut holds the arming of %s is not read: more than %d release reservations are listed as last fetched, more than cuts leave, so the stop check does not judge them and the arming is owed as before; abcd peers --list names them",
 			prList(armed), holdRefCap)
 		return
 	}

@@ -56,7 +56,7 @@
           "when": "once the work on the record is done"
         },
         {
-          "command": "abcd peers",
+          "command": "abcd peers --list",
           "when": "to see the reservation beside the others"
         }
       ]

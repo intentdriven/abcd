@@ -828,7 +828,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd reserve iss-2609010000000001 --footprint internal/core/example/example.go`.
   - What usually follows:
     - `abcd reserve <record-id> --release`, once the work on the record is done.
-    - `abcd peers`, to see the reservation beside the others.
+    - `abcd peers --list`, to see the reservation beside the others.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

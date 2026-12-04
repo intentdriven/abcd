@@ -6798,13 +6798,13 @@ List what peers hold that this checkout lacks, and the reservations: Writes the 
 **Usage:** `abcd peers [--list | --show <kind>] [flags]`
 
 Count what this checkout's peers hold that it does not, before capturing, fixing or
-filing anything: the peers read and those skipped, the reservations held (which
-`abcd status --list` lists; this verb does not repeat them), and the records that
-differ here, one row per way they differ, each record counted once however many
-peers carry it: open there and not here, closed there and open here, drafted
-there and not here. --show open, closed or drafted lists one way's records, by
-id and title; --list lists each peer with its rows. A peer is a linked worktree
-sharing this repository's git
+filing anything: the peers read and those skipped, the reservations held, and
+the records that differ here, one row per way they differ, each record counted
+once however many peers carry it: open there and not here, closed there and open
+here, drafted there and not here. --show open, closed or drafted lists one way's
+records, by id and title; --list lists each peer with its rows, then every
+reservation with its record, state, holder, effective expiry and footprint. A
+peer is a linked worktree sharing this repository's git
 common dir, read off its disk so an uncommitted capture is seen, or a local
 branch no worktree has checked out, read from the object store.
 
@@ -6882,7 +6882,7 @@ the reservations could not be fetched; exit 2 outside a git checkout.
 **Flags:**
 
 ```
-      --list[=true|false]   list each peer with something to say and its rows; --json is the same report
+      --list[=true|false]   list each peer with something to say and its rows, then every reservation with its holder, footprint and expiry; --json is the same report
       --show string         list the records of one kind, each once, by id and title: open, closed, drafted
 ```
 
@@ -7272,8 +7272,8 @@ reservation made before the holder id names that username, and is still yours.
 When git's identity is not a person's (unset, or a machine's), the token alone
 names the account, that account authors the reservation commit, and the
 identity git had is shown nowhere. The checkout must have its local tier
-(.abcd/.work.local/), where this copy's key is kept. `abcd peers` lists every
-reservation.
+(.abcd/.work.local/), where this copy's key is kept. `abcd peers --list` lists
+every reservation.
 
 --holder prints the account an act from this checkout would reserve as and the
 source that named it (git, config or token), then your holder id, where it
