@@ -155,8 +155,9 @@ func ListPublic(repoRoot string) (PublicReport, error) {
 // refusal. The listing, both writers and ahoy's classification read the family
 // through it, so a writer refuses, before any edit and in the listing's own
 // words, every file the listing refuses, the listing refuses every file
-// docs-lint refuses, and a writer never reports a fault the file already had
-// as a fault of its edit.
+// docs-lint's load refuses, and a writer never reports a fault the file
+// already had as a fault of its edit. A pattern that does not compile is
+// refused by docs-lint's run, not its load, so the listing does not refuse it.
 func readFamily(data []byte) (arraySpan, []lint.BannedToken, error) {
 	span, err := locateBannedTokens(data)
 	if err != nil {
