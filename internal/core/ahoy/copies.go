@@ -1,0 +1,139 @@
+package ahoy
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdrepo"
+	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/copies"
+	"github.com/intentdriven/abcd/internal/core/dogfood"
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
+
+// Copies is every copy of abcd on this computer as seen from cwd
+// (itd-2611251834407931): the sources resolved through the ladders this
+// package already keeps, then read by internal/core/copies. Disk only; it runs
+// nothing and writes nothing.
+func Copies(cwd string) copies.Inventory { return copies.Read(CopySources(cwd)) }
+
+// CopySources resolves where each copy lives: the host's configuration
+// folder, the project folders, the plugin root a hook was handed, the running
+// binary, the first abcd on PATH, the source checkout's own build, the
+// dogfood build, and the download records that date a binary.
+func CopySources(cwd string) copies.Sources {
+	abs, err := filepath.Abs(cwd)
+	if err != nil {
+		abs = cwd
+	}
+	cur := currentVintage()
+	src := copies.Sources{
+		ConfigDir:       hostConfigDir(),
+		RunningVersion:  core.Version,
+		RunningRevision: cur.Revision,
+	}
+	if exe, err := osExecutable(); err == nil {
+		src.Executable = resolvePath(exe)
+	}
+	// The root a hook is handed names the copy answering. Outside a hook
+	// neither variable is set, and the running binary's own place decides.
+	for _, v := range []string{os.Getenv("ABCD_PLUGIN_ROOT"), os.Getenv("CLAUDE_PLUGIN_ROOT")} {
+		if v == "" {
+			continue
+		}
+		if a, err := filepath.Abs(v); err == nil && pluginRootValid(a) {
+			src.AnswerRoot = a
+			break
+		}
+	}
+	src.Projects = append(src.Projects, abs)
+	if top, err := gitutil.Toplevel(abs); err == nil && top != "" {
+		src.Projects = append(src.Projects, top)
+		if common, err := gitutil.CommonDir(top); err == nil && filepath.Base(common) == ".git" {
+			src.Projects = append(src.Projects, filepath.Dir(common))
+		}
+		if abcdrepo.LooksLikeSourceTree(top) {
+			src.SourceBuild = filepath.Join(top, filepath.FromSlash(abcdrepo.CheckoutBuildRel))
+			if head, err := gitutil.Run(top, "rev-parse", "HEAD"); err == nil {
+				src.SourceCommit = head
+			}
+		}
+	}
+	root, _ := resolvePluginRoot()
+	for _, e := range scanPathEntries(root) {
+		if !e.dangling {
+			src.PathBinary = e.path
+		}
+		break
+	}
+	if home, refused := homeScope(); refused == "" {
+		if plan := dogfood.Resolve(home, abs); plan.Binary != "" {
+			src.DogfoodBuild = plan.Binary
+			if plan.Checkout != nil {
+				src.DogfoodCommit = plan.Checkout.Commit
+			}
+		}
+		if p := userCacheAttestationPath(); p != "" {
+			if _, ok := readCacheAttestation(); ok {
+				src.DownloadRecords = append(src.DownloadRecords, p)
+			}
+		}
+	}
+	// The download records of the root a hook was handed: its own record, and
+	// the cache its data folder holds, held to the shape every reader of that
+	// folder requires.
+	if src.AnswerRoot != "" {
+		src.DownloadRecords = append(src.DownloadRecords, filepath.Join(src.AnswerRoot, ".binary-meta"))
+		if data := pluginDataDir(src.AnswerRoot).dir; data != "" && dataDirHazard(data, abs) == "" {
+			src.DownloadRecords = append(src.DownloadRecords, filepath.Join(data, "cache", "binary-meta"))
+		}
+	}
+	return src
+}
+
+// hostConfigDir is the host's configuration folder: CLAUDE_CONFIG_DIR when it
+// names an absolute folder, else ~/.claude. Copies recorded under any other
+// configuration folder are not read.
+func hostConfigDir() string {
+	if v := os.Getenv("CLAUDE_CONFIG_DIR"); v != "" && filepath.IsAbs(v) {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" || !filepath.IsAbs(home) {
+		return ""
+	}
+	return filepath.Join(home, ".claude")
+}
+
+// readHostHelp is the reading of the installed host's `plugin update --help`:
+// the host found on PATH and run outside the project, bounded in time and
+// output. A variable so no test runs the machine's own host.
+var readHostHelp = func(project string) copies.HostHelp {
+	var guards []string
+	if project != "" {
+		guards = []string{project}
+	}
+	out, err := runner.Exec(context.Background(), runner.Command{
+		Name: copies.HostCommand, Args: copies.HelpArgs, Dir: "/", Guards: guards,
+		Timeout: 15 * time.Second, MaxStdout: 64 << 10, MaxStderr: 64 << 10,
+	})
+	if err != nil && len(out.Stdout) == 0 {
+		return copies.HostHelp{}
+	}
+	return copies.ParseHelp(string(out.Stdout))
+}
+
+// HostHelp reads what the installed host's own help shows of a scoped plugin
+// update command. It runs the host; a caller asks only when a step is owed.
+func HostHelp(project string) copies.HostHelp { return readHostHelp(project) }
+
+// SetHostHelpForTest replaces the host's help with h and returns a restore
+// func. Production never calls it.
+func SetHostHelpForTest(h copies.HostHelp) (restore func()) {
+	prev := readHostHelp
+	readHostHelp = func(string) copies.HostHelp { return h }
+	return func() { readHostHelp = prev }
+}
