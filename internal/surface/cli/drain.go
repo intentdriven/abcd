@@ -36,14 +36,14 @@ type drainOutput struct {
 // `--dry-run` classifies every open issue by the eligibility rule and writes
 // nothing; the bare verb performs one move of the drain run (loop.Drain).
 func newDrainCommand(asJSON *bool) *cobra.Command {
-	var dryRun, takeOver, drive, yes, noSelfUpdate bool
-	var profile string
+	var dryRun, list, takeOver, drive, yes, noSelfUpdate bool
+	var profile, show string
 	var maxLanes, inWork, opened, drainNumber int
 	var driveCounts string
 	var pace, subAgents, fixRounds, judgement, skipReason, until, afterUpdate string
 	var skip, unskip, updateRefused []string
 	cmd := &cobra.Command{
-		Use: "drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]",
+		Use: "drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]",
 		Long: "Work the open issue ledger unattended: fix the issues that need no decision, and\n" +
 			"hand the rest back by kind. Which issues need no decision is this repository's own\n" +
 			"recorded decision: an accepted decision record whose frontmatter carries the four\n" +
@@ -80,12 +80,19 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"A probe that fails eight hours into the hourly stage gives up, as the outage gate\n" +
 			"does: the drain ends (stopped \"origin\"), and the next abcd drain begins a new\n" +
 			"drain, waiting again if origin still cannot be read.\n\n" +
-			"--dry-run shows every open issue's disposition, the eligible ones first in the\n" +
+			"--dry-run counts the open issues a drain can fix and those it cannot, with each\n" +
+			"one's share, the second broken into one row per command that clears a kind, largest\n" +
+			"first (notes and ideas, planned, serious, waiting on a ruling, needing a decision,\n" +
+			"not ready yet, deferred, unreadable; under facilitator.mode auto a serious issue is\n" +
+			"built as a planned one is, so the two share a row), a short warning for each thing\n" +
+			"that makes the count doubtful, and the command to run next. --list is its detail:\n" +
+			"every open issue's disposition, the eligible ones first in the\n" +
 			"order a drain takes them (by category, then severity, then the issues naming a\n" +
 			"file before the rest, then each account's own order on origin, drawn from the\n" +
 			"holder git's identity names, when it names one, and the copy's key), and\n" +
 			"writes nothing; on a copy with no key yet it takes each group oldest first and\n" +
-			"says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as\n" +
+			"says the copy's own order is drawn at its first move. --show <kind> lists the open\n" +
+			"issues of one kind (can-fix or a row's kind). None of the three fetches anything: it plans from origin's default branch as\n" +
 			"last fetched, and says how old that view is, how many commits the checkout is\n" +
 			"behind it, and which issues open in the checkout it has already finished; when that\n" +
 			"branch cannot be read, it plans from the checkout's own ledger and says why. The host\n" +
@@ -367,7 +374,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"merges nothing exits 0 and says why. Exit 2 on a refusal, exit 3 when another\n" +
 			"drain or run holds the state lock, except a run's lock met as a lane starts, which\n" +
 			"passes that issue over as held.",
-		Example: "  abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
+		Example: "  abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --list\n  abcd drain --show notes\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer installAutoSweep()()
@@ -398,8 +405,14 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return driveRefusal("--profile is empty, which names no directory; give a name or leave the flag out")
 			case cmd.Flags().Changed("until") && until == "":
 				return driveRefusal("--until is empty, which is no time to end at; give a date or leave the flag out")
-			case drive && (dryRun || cmd.Flags().Changed("judgement")):
-				return &exitError{Code: 2, Msg: "abcd drain: --drive makes every move and judges through the runner itself, so it takes no --dry-run and no --judgement (nothing written)"}
+			case drive && (dryRun || list || cmd.Flags().Changed(drainShowFlag) || cmd.Flags().Changed("judgement")):
+				return &exitError{Code: 2, Msg: "abcd drain: --drive makes every move and judges through the runner itself, so it takes no --dry-run, --list, --show or --judgement (nothing written)"}
+			case list && cmd.Flags().Changed(drainShowFlag):
+				return &exitError{Code: 2, Msg: "abcd drain: --list shows every open issue and --show the issues of one kind; give one of them (nothing written)"}
+			case cmd.Flags().Changed(drainShowFlag) && !slices.Contains(drainGroupKeys(), show):
+				return &exitError{Code: 2, Msg: "abcd drain: --show takes " + strings.Join(drainGroupKeys(), ", ") + " (the value given is not repeated here; nothing written)"}
+			case cmd.Flags().Changed(drainShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd drain: --show narrows the text to one kind, and --json already carries every disposition; leave one out (nothing written)"}
 			case cmd.Flags().Changed("in-work") && (inWork < 1 || inWork > loop.MaxInWorkMax):
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd drain: --in-work %d is not a number of lanes in work from 1 to %d (nothing written)", inWork, loop.MaxInWorkMax)}
 			case drive && maxLanes < 0:
@@ -443,7 +456,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				}
 				return runDrive(cmd, *asJSON, repoRoot, f)
 			}
-			if !dryRun {
+			if !dryRun && !list && !cmd.Flags().Changed(drainShowFlag) {
 				return runDrain(cmd, *asJSON, repoRoot, maxLanes, inWork, pace, subAgents, fixRounds, judgement, takeOver,
 					drainSkips{skip: skip, reason: skipReason, unskip: unskip})
 			}
@@ -466,9 +479,16 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			pv.OriginUnread = fsutil.RedactHome(pv.OriginUnread)
 			out := drainOutput{DryRun: true, DrainPreview: pv}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, out, func(w io.Writer) {
-				renderDrainPlanBundled(w, pv.DrainPlan, pv.Bundles)
-				renderDrainBundles(w, pv)
-				renderDrainOrigin(w, pv.Origin, pv.OriginUnread)
+				switch {
+				case list:
+					renderDrainPlanBundled(w, pv.DrainPlan, pv.Bundles)
+					renderDrainBundles(w, pv)
+					renderDrainOrigin(w, pv.Origin, pv.OriginUnread)
+				case cmd.Flags().Changed(drainShowFlag):
+					renderDrainShow(w, pv, show, drainFacilitatorAuto(repoRoot))
+				default:
+					writeSummary(w, drainSummary(pv, drainFacilitatorAuto(repoRoot)), false)
+				}
 			})
 		},
 	}
@@ -487,7 +507,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			panic(err)
 		}
 	}
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show every open issue's disposition and the order a drain takes them; writes nothing")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "count what a drain can fix and what it cannot, by the command that clears each kind; writes nothing")
+	cmd.Flags().BoolVar(&list, drainListFlag, false, "the dry run's detail: every open issue's disposition and the order a drain takes them; writes nothing")
+	cmd.Flags().StringVar(&show, drainShowFlag, "", "the dry run's open issues of one kind: "+strings.Join(drainGroupKeys(), ", ")+"; writes nothing")
 	cmd.Flags().IntVar(&maxLanes, "max", 0, "cap the lanes this drain opens, or with --drive the lanes the drive opens across the drains it works; the default is all")
 	cmd.Flags().IntVar(&inWork, "in-work", 0, "the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)")
 	cmd.Flags().StringVar(&pace, "pace", "", "the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer")

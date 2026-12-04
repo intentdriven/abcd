@@ -1776,7 +1776,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
 
-**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
 Work the open issue ledger unattended: fix the issues that need no decision, and
 hand the rest back by kind. Which issues need no decision is this repository's own
@@ -1816,12 +1816,19 @@ A probe that fails eight hours into the hourly stage gives up, as the outage gat
 does: the drain ends (stopped "origin"), and the next abcd drain begins a new
 drain, waiting again if origin still cannot be read.
 
---dry-run shows every open issue's disposition, the eligible ones first in the
+--dry-run counts the open issues a drain can fix and those it cannot, with each
+one's share, the second broken into one row per command that clears a kind, largest
+first (notes and ideas, planned, serious, waiting on a ruling, needing a decision,
+not ready yet, deferred, unreadable; under facilitator.mode auto a serious issue is
+built as a planned one is, so the two share a row), a short warning for each thing
+that makes the count doubtful, and the command to run next. --list is its detail:
+every open issue's disposition, the eligible ones first in the
 order a drain takes them (by category, then severity, then the issues naming a
 file before the rest, then each account's own order on origin, drawn from the
 holder git's identity names, when it names one, and the copy's key), and
 writes nothing; on a copy with no key yet it takes each group oldest first and
-says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as
+says the copy's own order is drawn at its first move. --show <kind> lists the open
+issues of one kind (can-fix or a row's kind). None of the three fetches anything: it plans from origin's default branch as
 last fetched, and says how old that view is, how many commits the checkout is
 behind it, and which issues open in the checkout it has already finished; when that
 branch cannot be read, it plans from the checkout's own ledger and says why. The host
@@ -2121,15 +2128,17 @@ passes that issue over as held.
 
 ```
       --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
-      --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
+      --dry-run[=true|false]          count what a drain can fix and what it cannot, by the command that clears each kind; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)
       --judgement string              the host's answer to the judgement the drain awaits, at the path its request names
+      --list[=true|false]             the dry run's detail: every open issue's disposition and the order a drain takes them; writes nothing
       --max int                       cap the lanes this drain opens, or with --drive the lanes the drive opens across the drains it works; the default is all
       --no-self-update[=true|false]   with --drive: take no new release of abcd during the run, and ask the release origin nothing
       --pace string                   the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer
       --profile string                with --drive: the profile directory to run on, by name; needed when there are several
       --reason string                 why --skip holds its issues back, shown in each pass-over
+      --show string                   the dry run's open issues of one kind: can-fix, notes, planned, serious, ruling, decision, not-ready, deferred, unreadable; writes nothing
       --skip stringArray              hold an issue (iss-N), or every issue whose found_at lies in a path, back for now; needs --reason; cleared when the drain ends
       --sub-agents string             the ceiling on lanes and validators alive at once; wins over every configured layer
       --take-over[=true|false]        move your own live reservation of each issue this move reaches from another copy to this one; never another person's
@@ -2144,6 +2153,8 @@ passes that issue over as held.
 abcd drain --drive
   abcd drain --drive --yes --max 3
   abcd drain --dry-run
+  abcd drain --list
+  abcd drain --show notes
   abcd drain --dry-run --json
   abcd drain --max 3
   abcd drain --json

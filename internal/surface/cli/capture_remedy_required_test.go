@@ -70,7 +70,7 @@ func TestCaptureRemedyVerbWritesTheRemedyAndTheDrainTakesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dry := string(runCLI(t, "drain", "--dry-run"))
+	dry := string(runCLI(t, "drain", "--list"))
 	if !strings.Contains(dry, res.ID) || !strings.Contains(dry, "automatic filer") || !strings.Contains(dry, "capture remedy "+res.ID) {
 		t.Fatalf("the dry run does not say the record waits on a person's remedy:\n%s", dry)
 	}

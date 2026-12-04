@@ -44,7 +44,7 @@ func TestDrainDryRunNamesWhatOriginFinished(t *testing.T) {
 	gitCmd(t, repo, "fetch", "-q", "origin")
 
 	before := gitCmd(t, repo, "status", "--porcelain", "--untracked-files=all")
-	text := string(runCLI(t, "drain", "--dry-run"))
+	text := string(runCLI(t, "drain", "--list"))
 	for _, want := range []string{"origin/main", "1 commit(s) behind", done, "finished on origin/main", open, "drawn at this copy's first move"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the dry-run text does not carry %q:\n%s", want, text)
