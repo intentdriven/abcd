@@ -46,7 +46,7 @@ func TestStatusListsDevicesSeen(t *testing.T) {
 	// This test process stands in for the server: the run file names it as
 	// the kernel sees it, so status reads it as running.
 	if err := dashboard.RecordRunForTest(home, os.Getpid(), "dash.example-tailnet.ts.net", 8080,
-		[]string{"100.101.102.103:8080", "[fd7a:115c:a1e0::1]:8080"}); err != nil {
+		[]string{"100.101.102.103:8080", "[fd7a:115c:a1e0::1]:8080"}, true); err != nil {
 		t.Fatal(err)
 	}
 	first := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
@@ -78,6 +78,77 @@ func TestStatusListsDevicesSeen(t *testing.T) {
 	}
 	if !st.Running || len(st.Devices) != 3 || st.Devices[0].Device != "phone" || st.URL != "http://dash.example-tailnet.ts.net:8080" {
 		t.Errorf("--json status = %+v", st)
+	}
+}
+
+// TestStatusMarksTheOwnersDevices: status marks each device the server
+// checked as this computer's own Tailscale user's (by stable user id, D22),
+// in the text and under `owner` in --json, and reads that mark from what the
+// server recorded: it asks Tailscale nothing (a fake on PATH logs any call).
+// Two devices under one login, one of them another person's, are told apart.
+// When start could not read this computer's own user, status says that no
+// device is marked and why.
+func TestStatusMarksTheOwnersDevices(t *testing.T) {
+	home, _ := dashboardHomeFixture(t)
+	bin := t.TempDir()
+	calls := filepath.Join(bin, "calls.log")
+	if err := os.WriteFile(filepath.Join(bin, "tailscale"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \""+calls+"\"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	first := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	seenWith := func(phoneOwner bool) string {
+		mark := ""
+		if phoneOwner {
+			mark = `"owner":true,`
+		}
+		return `{"devices":[` +
+			`{"device":"phone","person":"Product Thinker","login":"pt@example.com",` + mark + `"first_opened":"` + first + `","last_opened":"` + first + `"},` +
+			`{"device":"laptop","person":"Product Thinker","login":"pt@example.com","first_opened":"` + first + `","last_opened":"` + first + `"}` +
+			`]}`
+	}
+	// With this computer's user unread, the server marks no device.
+	for _, known := range []bool{true, false} {
+		seen := seenWith(known)
+		if err := dashboard.RecordRunForTest(home, os.Getpid(), "dash.example-tailnet.ts.net", 8080, []string{"100.101.102.103:8080"}, known); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abcdhome.Path(home, "dashboard", "seen.json"), []byte(seen), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out := string(runCLI(t, "dashboard", "status"))
+		lines := strings.Split(out, "\n")
+		var phone, laptop string
+		for _, l := range lines {
+			switch {
+			case strings.Contains(l, "phone —"):
+				phone = l
+			case strings.Contains(l, "laptop —"):
+				laptop = l
+			}
+		}
+		if strings.Contains(phone, "this computer's owner") != known {
+			t.Errorf("owner known %v: the phone's owner mark is not %v:\n%s", known, known, out)
+		}
+		if strings.Contains(laptop, "owner") {
+			t.Errorf("owner known %v: another person's device under the same login is marked:\n%s", known, out)
+		}
+		unread := "this computer's own Tailscale user could not be read when the dashboard started"
+		if strings.Contains(out, unread) == known {
+			t.Errorf("owner known %v: status says %q %v:\n%s", known, unread, !known, out)
+		}
+
+		var st dashboard.Status
+		if err := json.Unmarshal(runCLI(t, "dashboard", "status", "--json"), &st); err != nil {
+			t.Fatal(err)
+		}
+		if st.OwnerKnown != known || len(st.Devices) != 2 || st.Devices[0].Owner != known || st.Devices[1].Owner {
+			t.Errorf("owner known %v: --json status = %+v", known, st)
+		}
+	}
+	if data, err := os.ReadFile(calls); err == nil {
+		t.Errorf("status ran tailscale: %s", data)
 	}
 }
 

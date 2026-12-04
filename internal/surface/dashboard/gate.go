@@ -130,18 +130,23 @@ type gate struct {
 	lookup   Lookup
 	prefixes []netip.Prefix
 	self     *selfCheck
-	sem      chan struct{}
-	now      func() time.Time
+	// owner is this computer's own Tailscale user, by stable user id, as
+	// start read it; empty when it could not be read, and then no device is
+	// the owner's (isOwner).
+	owner string
+	sem   chan struct{}
+	now   func() time.Time
 
 	mu    sync.Mutex
 	cache map[netip.Addr]cacheEntry
 }
 
-func newGate(l Lookup, prefixes []netip.Prefix, self *selfCheck) *gate {
+func newGate(l Lookup, prefixes []netip.Prefix, self *selfCheck, owner string) *gate {
 	return &gate{
 		lookup:   l,
 		prefixes: prefixes,
 		self:     self,
+		owner:    owner,
 		sem:      make(chan struct{}, maxConcurrentLookups),
 		now:      time.Now,
 		cache:    map[netip.Addr]cacheEntry{},
@@ -298,6 +303,7 @@ type identConn struct {
 	id      tailscale.Identity
 	peer    netip.Addr
 	self    bool
+	owner   bool
 	release func()
 	once    sync.Once
 }
@@ -399,7 +405,10 @@ func (gl *gatedListener) judge(c net.Conn) {
 		peer = tcp.AddrPort().Addr().Unmap()
 	}
 	self, _ := gl.gate.self.state(peer)
-	ic := &identConn{Conn: c, id: id, peer: peer, self: self, release: gl.releaseSlot}
+	// This computer itself is never the owner's device: it is let in only to
+	// answer its self-check.
+	owner := !self && isOwner(id, gl.gate.owner)
+	ic := &identConn{Conn: c, id: id, peer: peer, self: self, owner: owner, release: gl.releaseSlot}
 	select {
 	case gl.conns <- ic:
 	case <-gl.done:
@@ -432,10 +441,12 @@ func (gl *gatedListener) Addr() net.Addr { return gl.raws[0].Addr() }
 
 // identityKey is the context key of the identity the gate attached to a
 // request's connection; selfPeerKey, of the listening address a connection
-// from this computer itself comes from.
+// from this computer itself comes from; ownerKey, of the gate's finding that
+// the connection comes from a device of this computer's own Tailscale user.
 type (
 	identityKey struct{}
 	selfPeerKey struct{}
+	ownerKey    struct{}
 )
 
 // connContext attaches the gate's identity to every request on a connection,
@@ -443,6 +454,9 @@ type (
 func connContext(ctx context.Context, c net.Conn) context.Context {
 	if ic, ok := c.(*identConn); ok {
 		ctx = context.WithValue(ctx, identityKey{}, ic.id)
+		if ic.owner {
+			ctx = context.WithValue(ctx, ownerKey{}, true)
+		}
 		if ic.self {
 			ctx = context.WithValue(ctx, selfPeerKey{}, ic.peer)
 		}
@@ -455,6 +469,28 @@ func connContext(ctx context.Context, c net.Conn) context.Context {
 func selfPeerFrom(ctx context.Context) (netip.Addr, bool) {
 	a, ok := ctx.Value(selfPeerKey{}).(netip.Addr)
 	return a, ok
+}
+
+// isOwner is the owner check (decision 94 of itd-2610032150577708; D22): id
+// is a device of this computer's owner when Tailscale's lookup names a person
+// whose stable user id is owner, this computer's own user's. Never a login or
+// a display name, which two people can share; never a tagged node, which
+// names a machine, or a node shared in from another account, whatever id
+// either carries; and nobody when either id is unread.
+func isOwner(id tailscale.Identity, owner string) bool {
+	return owner != "" && id.UserID != "" && id.Node != "" && !id.Tagged && !id.Shared && id.UserID == owner
+}
+
+// ownerDeviceFrom reports whether the request's connection comes from a
+// device the gate checked as this computer's owner's (isOwner), and never
+// from this computer itself. A route serving the owner's private items serves
+// them only where it reports true; every other device gets the one line.
+func ownerDeviceFrom(ctx context.Context) bool {
+	if _, ok := identityFrom(ctx); !ok {
+		return false
+	}
+	owner, _ := ctx.Value(ownerKey{}).(bool)
+	return owner
 }
 
 // identityFrom reads the identity connContext attached, if any.
