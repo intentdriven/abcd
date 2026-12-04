@@ -425,7 +425,7 @@ func TestAStatusBranchWhoseContinuityIsNotVerifiedIsDoubtful(t *testing.T) {
 	got := pat.notes()
 	// Three doubts, summed up in one line that keeps its place after eight
 	// announcements.
-	for _, want := range []string{"- 3 doubts about the status branches and their announcements, not shown one by one; `abcd status` lists them\n",
+	for _, want := range []string{"- 3 doubts about the status branches and their announcements, not shown one by one; `abcd status --list` lists them\n",
 		"asking #21", "asking #32", "merging #9"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("the block:\n%s\nwant it to carry %q", got, want)
@@ -540,7 +540,7 @@ func TestAFloodIsSummedUp(t *testing.T) {
 	if n := strings.Count(got, "\n- @maya (claimed): "); n != 10 {
 		t.Fatalf("the block shows %d announcements:\n%s\nwant 10", n, got)
 	}
-	if !strings.Contains(got, "- and 191 more: `abcd status` lists them all\n") {
+	if !strings.Contains(got, "- and 191 more: `abcd status --list` lists them all\n") {
 		t.Fatalf("the block:\n%s\nwant the rest counted", got)
 	}
 	// The newest are the last pushed: #45 by its latest kind, then items #50
@@ -843,7 +843,7 @@ func TestJunkDoubtsNeverBuryAnAnnouncement(t *testing.T) {
 	if len(lines) < 5 || lines[3] != "- "+maya.keptHolderID()+" (claimed): merging #1012, for 30 min" {
 		t.Fatalf("the block:\n%s\nwant maya's announcement first", got)
 	}
-	if !strings.Contains(got, "\n- 36 doubts about the status branches and their announcements, not shown one by one; `abcd status` lists them\n") ||
+	if !strings.Contains(got, "\n- 36 doubts about the status branches and their announcements, not shown one by one; `abcd status --list` lists them\n") ||
 		strings.Contains(got, "abcd-status/j") || strings.Contains(got, "more: `abcd status`") {
 		t.Fatalf("the block:\n%s\nwant the doubts summed up in one line", got)
 	}
@@ -1006,7 +1006,7 @@ func TestMarkingAFloodShownFitsThePrompt(t *testing.T) {
 	// for the next; the block shows nine of them, counts the rest and says
 	// the branch is not read yet, and the branch is not doubtful for the cap
 	// alone.
-	want := fmt.Sprintf("- and %d more: `abcd status` lists them all\n", maxIntakeCommits-(maxNoteLines-1))
+	want := fmt.Sprintf("- and %d more: `abcd status --list` lists them all\n", maxIntakeCommits-(maxNoteLines-1))
 	notYet := "- 1 status branch not read yet: one read takes in at most 100 new commits; the next prompt or `abcd status` reads on\n"
 	if !strings.Contains(n.Text, want) || !strings.Contains(n.Text, notYet) || strings.Contains(n.Text, "(doubtful)") || !strings.Contains(n.Text, "#300") {
 		t.Fatalf("the block:\n%s\nwant %q, %q, the newest #300 and no doubt", n.Text, want, notYet)

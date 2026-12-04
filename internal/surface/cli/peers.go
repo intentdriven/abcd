@@ -208,10 +208,18 @@ type reservationView struct {
 // sibling worktrees and the local branches of this checkout hold that this tree
 // does not, before a session captures, fixes or files anything.
 func newPeersCommand(asJSON *bool) *cobra.Command {
-	return &cobra.Command{
-		Use: "peers",
-		Long: "List what this checkout's peers hold that it does not, before capturing, fixing or\n" +
-			"filing anything. A peer is a linked worktree sharing this repository's git\n" +
+	var list bool
+	var show string
+	cmd := &cobra.Command{
+		Use: "peers [--list | --show <kind>]",
+		Long: "Count what this checkout's peers hold that it does not, before capturing, fixing or\n" +
+			"filing anything: the peers read and those skipped, the reservations held (which\n" +
+			"`abcd status --list` lists; this verb does not repeat them), and the records that\n" +
+			"differ here, one row per way they differ, each record counted once however many\n" +
+			"peers carry it: open there and not here, closed there and open here, drafted\n" +
+			"there and not here. --show open, closed or drafted lists one way's records, by\n" +
+			"id and title; --list lists each peer with its rows. A peer is a linked worktree\n" +
+			"sharing this repository's git\n" +
 			"common dir, read off its disk so an uncommitted capture is seen, or a local\n" +
 			"branch no worktree has checked out, read from the object store.\n\n" +
 			"Per peer, three kinds of row: an issue open there and absent here; an issue\n" +
@@ -280,8 +288,19 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			"A worktree is named home-relative (~/...), or by its directory name when it\n" +
 			"sits outside HOME, on every stream. Exit 0 whatever the peers hold; exit 1 when\n" +
 			"the reservations could not be fetched; exit 2 outside a git checkout.",
-		Args: cobra.NoArgs,
+		Example: "  abcd peers\n  abcd peers --show open\n  abcd peers --list\n  abcd peers --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed(peersShowFlag) {
+				switch {
+				case list:
+					return refused(2, refusal.UsageFlagConflict, "abcd peers: --list lists every peer and --show the records of one kind; give one of them (nothing read)")
+				case *asJSON:
+					return refused(2, refusal.UsageFlagConflict, "abcd peers: --show narrows the text to one kind, and --json already carries every peer's rows; leave one out (nothing read)")
+				case !slices.Contains(peersShowKeys(), show):
+					return refused(2, refusal.UsageInvalidFlagValue, "abcd peers: --show takes "+strings.Join(peersShowKeys(), ", ")+" (the value given is not repeated here; nothing read)")
+				}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -297,7 +316,16 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			noteMachineHome(cmd.ErrOrStderr(), "abcd peers")
 			out := peersView(root, rep)
 			failed := addReservations(root, &out, time.Now())
-			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderPeers(w, out) }); err != nil {
+			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+				switch {
+				case list:
+					renderPeersList(w, out)
+				case show != "":
+					renderPeersShow(w, out, show)
+				default:
+					writeSummary(w, peersSummary(out), false)
+				}
+			}); err != nil {
 				return err
 			}
 			noteHolderIDsRefused(cmd.ErrOrStderr(), "abcd peers", out.HolderIDsRefused)
@@ -310,6 +338,9 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&list, peersListFlag, false, "list each peer with something to say and its rows; --json is the same report")
+	cmd.Flags().StringVar(&show, peersShowFlag, "", "list the records of one kind, each once, by id and title: "+strings.Join(peersShowKeys(), ", "))
+	return cmd
 }
 
 // peersView is the report as a surface shows it: paths and reasons redacted,
@@ -333,14 +364,8 @@ func peersView(root string, rep peers.Report) peersOutput {
 	return out
 }
 
-// renderPeers is the text form: one summary line, then a block only for a peer
-// with something to say, so a session reading it before every pick reads a
-// line or two, not one per worktree.
-func renderPeers(w io.Writer, out peersOutput) {
-	renderWorktreePeers(w, out)
-	renderReservations(w, out.reservationsBlock)
-}
-
+// renderWorktreePeers is the listing's peers: one summary line, then a block
+// only for a peer with something to say.
 func renderWorktreePeers(w io.Writer, out peersOutput) {
 	if out.Live == 0 && len(out.Skipped) == 0 {
 		fmt.Fprintln(w, "abcd peers — no peers")

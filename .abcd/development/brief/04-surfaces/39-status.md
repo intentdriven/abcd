@@ -5,7 +5,9 @@ project (itd-2609151838312703, spc-2610150728396006 step 3, decision 21 of the
 intent): the announcements every session posted with `/abcd:announce`, on this
 computer, under a colleague's account on another computer or in a hosted cloud
 session, then who holds which reservation and each release being cut. It is a
-person's verb, listed in the records group. The same announcements reach a
+person's verb, listed in the records group. Its text is a summary in the
+CLI's output style, a short warning per thing not read and one fact per count;
+`--list` lists the announcements and reservations. The same announcements reach a
 running session through the prompt hook, once each, from disk alone (below).
 
 ## Sub-verbs
@@ -300,6 +302,8 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 <!-- surface-appendix:end -->

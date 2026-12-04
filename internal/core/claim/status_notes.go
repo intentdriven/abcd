@@ -360,7 +360,7 @@ func notesFor(ctx context.Context, root string, v StatusView, now time.Time) (No
 			n += d.weight
 		}
 		doubts = []noteLine{{folded: doubts,
-			text: fmt.Sprintf("%d doubts about the status branches and their announcements, not shown one by one; `abcd status` lists them", n)}}
+			text: fmt.Sprintf("%d doubts about the status branches and their announcements, not shown one by one; `abcd status --list` lists them", n)}}
 	}
 	// The doubts keep their lines, at most maxDoubtLines, after the rest:
 	// neither can push the other out of the block.
@@ -393,7 +393,7 @@ func notesFor(ctx context.Context, root string, v StatusView, now time.Time) (No
 		for _, l := range counted {
 			keys = append(keys, l.keys()...)
 		}
-		fmt.Fprintf(&b, "- and %d more: `abcd status` lists them all\n", len(counted))
+		fmt.Fprintf(&b, "- and %d more: `abcd status --list` lists them all\n", len(counted))
 	}
 	b.WriteString(GrantsNothing + "\n")
 	n := Notes{Text: b.String(), keys: keys, root: root, index: v.index}

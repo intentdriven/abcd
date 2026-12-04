@@ -6764,10 +6764,16 @@ abcd mode queue "approve the embargo close for the example advisory"
 
 List what peers hold that this checkout lacks, and the reservations: Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.
 
-**Usage:** `abcd peers`
+**Usage:** `abcd peers [--list | --show <kind>] [flags]`
 
-List what this checkout's peers hold that it does not, before capturing, fixing or
-filing anything. A peer is a linked worktree sharing this repository's git
+Count what this checkout's peers hold that it does not, before capturing, fixing or
+filing anything: the peers read and those skipped, the reservations held (which
+`abcd status --list` lists; this verb does not repeat them), and the records that
+differ here, one row per way they differ, each record counted once however many
+peers carry it: open there and not here, closed there and open here, drafted
+there and not here. --show open, closed or drafted lists one way's records, by
+id and title; --list lists each peer with its rows. A peer is a linked worktree
+sharing this repository's git
 common dir, read off its disk so an uncommitted capture is seen, or a local
 branch no worktree has checked out, read from the object store.
 
@@ -6841,6 +6847,13 @@ contents (holder_id_refused in --json).
 A worktree is named home-relative (~/...), or by its directory name when it
 sits outside HOME, on every stream. Exit 0 whatever the peers hold; exit 1 when
 the reservations could not be fetched; exit 2 outside a git checkout.
+
+**Flags:**
+
+```
+      --list[=true|false]   list each peer with something to say and its rows; --json is the same report
+      --show string         list the records of one kind, each once, by id and title: open, closed, drafted
+```
 
 **Example:**
 
@@ -7935,13 +7948,17 @@ abcd start
 
 List everyone's announcements, reservations and releases being cut: Writes the fetched status branches and reservations; refuses outside a git checkout.
 
-**Usage:** `abcd status`
+**Usage:** `abcd status [--list] [flags]`
 
-List everyone's status on the shared remote: the announcements every session
-posted (abcd announce), newest first, each with its sender, kind, item, the
-time sent and how long it still stands, then who holds which reservation and
-each release being cut, which holds every other session's merge, with a live
-drain lane's stage and each holder's hand-backs from the last day.
+Count everyone's status on the shared remote: the announcements standing, the
+releases being cut, the reservations held and those spent, with a short warning
+for anything not read or unknown (the scheduled CI's state among them). --list
+lists them: the announcements every session posted (abcd announce), newest
+first, each with its sender, kind, item, the time sent and how long it still
+stands, then who holds which reservation and each release being cut, which
+holds every other session's merge, with a live drain lane's stage and each
+holder's hand-backs from the last day. `abcd peers` counts the reservations
+held and leaves the listing to this verb.
 
 It reads the remote once: it lists the status branches on origin (git
 ls-remote), then fetches, in one command, the reservations with origin's
@@ -8017,6 +8034,12 @@ succeeded and with no remote named origin; exit 1 when it failed, when
 what it fetched could not be read, or in a checkout without its local
 tier; exit 2 outside a git checkout or with an operand.
 
+**Flags:**
+
+```
+      --list[=true|false]   list every announcement, reservation and release being cut, with what was not read; --json is the same document
+```
+
 **Example:**
 
 ```
@@ -8089,15 +8112,28 @@ abcd statusline < payload.json
 
 List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.
 
-**Usage:** `abcd sweep [flags]`
+**Usage:** `abcd sweep [--apply | --show <group>] [flags]`
 
 List everything this repository has left lying around, and with --apply clear
 what is provably spent. It fetches origin first, its branches and the
-reservations, then lists one row per worktree of the repository (in the
-worktree store and outside it, the store's strays and the embargo store among
-them), per local branch, per branch on origin, per reservation branch and per
-report waiting in abcd's inbox, each with what --apply would do (remove,
-save-patch, delete, dispatch or promote) or why it would keep the item.
+reservations, then judges each worktree of the repository (in the worktree
+store and outside it, the store's strays and the embargo store among them),
+each local branch, each branch on origin, each reservation and each report
+waiting in abcd's inbox: what --apply would do (remove, save-patch, delete,
+dispatch or promote) or why it would keep the item. A reservation branch on
+origin is one item, the reservation.
+
+It prints how many items can be cleared and how many are kept, the kept ones
+in one row per thing that clears them, largest first (branches not merged,
+reservations whose record is open or that were touched lately, branches on
+origin, a merged branch the local default branch is behind, worktrees, other
+branches, other reservations, inbox reports), a short warning for each check
+that could not be made, and the command to run next. The default branch, a
+release or status branch and origin's HEAD are never cleared, and not counted.
+--show <group> lists one group's items, one short row each: clear (what --apply
+acts on), unmerged (local branches not merged), worktrees, branches, origin,
+reservations or inbox. --json carries every item with its state, reason and
+evidence.
 
 --apply removes a merged, clean worktree through the store's prune, which
 archives its notes first, saves a dirty one's uncommitted work as a patch in
@@ -8124,6 +8160,7 @@ git checkout or when the fetch fails among them.
 
 ```
       --apply[=true|false]   act on what is provably spent, after the bare sweep (its dry run) from within the last 30 minutes; without it the sweep changes nothing but the fetch and its receipt
+      --show string          list one group's items, one short row each: clear, unmerged, worktrees, branches, origin, reservations, inbox; changes nothing but the fetch and writes no receipt
 ```
 
 **Example:**

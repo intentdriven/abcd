@@ -184,13 +184,18 @@ type doubtRow struct {
 // announcements every session posted, who holds which reservation and any
 // release being cut, after one fetch.
 func newStatusCommand(asJSON *bool) *cobra.Command {
-	return &cobra.Command{
-		Use: "status",
-		Long: "List everyone's status on the shared remote: the announcements every session\n" +
-			"posted (abcd announce), newest first, each with its sender, kind, item, the\n" +
-			"time sent and how long it still stands, then who holds which reservation and\n" +
-			"each release being cut, which holds every other session's merge, with a live\n" +
-			"drain lane's stage and each holder's hand-backs from the last day.\n\n" +
+	var list bool
+	cmd := &cobra.Command{
+		Use: "status [--list]",
+		Long: "Count everyone's status on the shared remote: the announcements standing, the\n" +
+			"releases being cut, the reservations held and those spent, with a short warning\n" +
+			"for anything not read or unknown (the scheduled CI's state among them). --list\n" +
+			"lists them: the announcements every session posted (abcd announce), newest\n" +
+			"first, each with its sender, kind, item, the time sent and how long it still\n" +
+			"stands, then who holds which reservation and each release being cut, which\n" +
+			"holds every other session's merge, with a live drain lane's stage and each\n" +
+			"holder's hand-backs from the last day. `abcd peers` counts the reservations\n" +
+			"held and leaves the listing to this verb.\n\n" +
 			"It reads the remote once: it lists the status branches on origin (git\n" +
 			"ls-remote), then fetches, in one command, the reservations with origin's\n" +
 			"release tags, the first 500 status branches whose names are holder ids or\n" +
@@ -305,7 +310,13 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			out.Announcements = nonNil(out.Announcements)
 			out.Doubtful = nonNil(out.Doubtful)
 			out.Unread = nonNil(out.Unread)
-			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderStatus(w, out) }); err != nil {
+			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+				if list {
+					renderStatus(w, out)
+					return
+				}
+				writeSummary(w, statusSummary(out), false)
+			}); err != nil {
 				return err
 			}
 			noteHolderIDsRefused(cmd.ErrOrStderr(), "abcd status", out.HolderIDsRefused)
@@ -317,6 +328,9 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Example = "  abcd status\n  abcd status --list\n  abcd status --json"
+	cmd.Flags().BoolVar(&list, "list", false, "list every announcement, reservation and release being cut, with what was not read; --json is the same document")
+	return cmd
 }
 
 // nonNil is s, or an empty slice for nil, so --json lists none as [].

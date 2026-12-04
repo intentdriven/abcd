@@ -465,6 +465,7 @@ func (rj *remoteJudge) row(b remoteBranch) Row {
 		return row
 	}
 	if why := neverDeleted(b.name, rj.defName); why != "" {
+		row.Why = WhyProtected
 		return keep("never deleted: "+why, Evidence{Kind: KindProtected, Strength: Proven, Detail: why})
 	}
 	if rj.def == "" {
@@ -476,6 +477,7 @@ func (rj *remoteJudge) row(b remoteBranch) Row {
 	}
 	merged, by := store.Merged(rj.root, rj.def, b.tracking, b.tip, rj.merged)
 	if !merged {
+		row.Why = WhyUnmerged
 		return keep("never deleted: the sweep cannot show it is merged into "+displayRef(rj.def),
 			Evidence{Kind: KindMerged, Strength: Proven, Detail: "unmerged"})
 	}
