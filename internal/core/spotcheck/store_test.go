@@ -1164,3 +1164,32 @@ func TestAStoppedPushIsSaidOnce(t *testing.T) {
 		t.Fatal("another error is as it was")
 	}
 }
+
+// TestAStoreUnderTheOldNameIsReadAndCarriedOn (dcn-2612021307051685): while
+// origin holds the store only under the name an older release wrote,
+// abcd-spotcheck, a writer reads it as origin's copy and pushes the new name,
+// abcd/spotcheck, on top of it, so the new branch keeps every record and the
+// old one's history; nothing writes the old name.
+func TestAStoreUnderTheOldNameIsReadAndCarriedOn(t *testing.T) {
+	a, b, bare := twoClones(t)
+	ctx := context.Background()
+	write(t, a.Root(), hb(handBack("iss-1", at0)))
+	if _, err := push(ctx, a.Root()); err != nil {
+		t.Fatal(err)
+	}
+	old := gitIn(t, bare, "rev-parse", BranchRef)
+	gitIn(t, bare, "update-ref", LegacyBranchRef, old)
+	gitIn(t, bare, "update-ref", "-d", BranchRef, old)
+
+	write(t, b.Root(), hb(handBack("iss-2", at0)))
+	if res, err := push(ctx, b.Root()); err != nil || res.Pushed != 1 {
+		t.Fatalf("b's push = %+v, %v", res, err)
+	}
+	if got := remoteFiles(t, bare); len(got) != 2 {
+		t.Fatalf("origin's abcd/spotcheck holds %v; want the old store's record and b's", got)
+	}
+	gitIn(t, bare, "merge-base", "--is-ancestor", old, BranchRef)
+	if got := gitIn(t, bare, "rev-parse", LegacyBranchRef); got != old {
+		t.Fatalf("the old name moved to %s; nothing writes it", got)
+	}
+}

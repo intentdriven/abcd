@@ -155,7 +155,7 @@ func TestThePushIsToTheFullRefItIsGiven(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("pushTo = %q; want %q", got, want)
 	}
-	reservation := []string{"push", "--porcelain", "origin", sha + ":refs/heads/abcd-reserved/iss-5"}
+	reservation := []string{"push", "--porcelain", "origin", sha + ":refs/heads/abcd/reserve/iss-5"}
 	if got := pushArgs(sha, "iss-5"); !slices.Equal(got, reservation) {
 		t.Fatalf("pushArgs = %q; want the reservation's push %q", got, reservation)
 	}

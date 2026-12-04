@@ -42,7 +42,7 @@ import (
 type pushPageLookup func(ctx context.Context, root, ref, after string) (pushes []Push, next string, err error)
 
 // reservationPushPage is one page of the forge's record of pushes to one
-// reservation branch, asked by its full ref (refs/heads/abcd-reserved/<id>):
+// reservation branch, asked by its full ref (refs/heads/abcd/reserve/<id>):
 // the same activity record `abcd status` asks for the status branches
 // (github.PushersPage), answered with ErrPartialRecord beside the pushes when
 // the page says older activities lie past it (it came back full, or its Link
@@ -126,7 +126,7 @@ func tipPusher(root, id, tip string) (login, why string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), pusherBudget)
 	defer cancel()
-	pushes, _, err := releaseForge.pushers(ctx, root, refName(id), "")
+	pushes, _, err := releaseForge.pushers(ctx, root, pushedRefs(root, id)[0], "")
 	switch {
 	case err != nil && !errors.Is(err, ErrPartialRecord):
 		return "", "the forge's record of pushes could not be read (" + termsafe.Sanitize(forgeReason(err)) + ")"
@@ -174,10 +174,28 @@ func askPushes(root, id string) pushAnswer {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), pusherBudget)
 	defer cancel()
+	// The branch read first, then the other name's when this checkout holds
+	// it too (folder.go): a line the new name carries on from the old one was
+	// pushed to both, the older pushes to the old name.
+	var ans pushAnswer
+	for _, ref := range pushedRefs(root, id) {
+		one := askPushesTo(ctx, root, id, ref)
+		if one.why != "" {
+			return one
+		}
+		ans.pushes = append(ans.pushes, one.pushes...)
+		ans.partial = ans.partial || one.partial
+		ans.pastBound = ans.pastBound || one.pastBound
+	}
+	return ans
+}
+
+// askPushesTo is askPushes of one branch on origin, ref.
+func askPushesTo(ctx context.Context, root, id, ref string) pushAnswer {
 	var all []Push
 	after := ""
 	for range maxPushPages {
-		pushes, next, err := releaseForge.pushers(ctx, root, refName(id), after)
+		pushes, next, err := releaseForge.pushers(ctx, root, ref, after)
 		partial := errors.Is(err, ErrPartialRecord)
 		if err != nil && !partial {
 			return pushAnswer{why: "the forge's record of who pushed to " + id + "'s branch could not be read (" + termsafe.Sanitize(forgeReason(err)) + ")"}
@@ -189,6 +207,22 @@ func askPushes(root, id string) pushAnswer {
 		after = next
 	}
 	return pushAnswer{pushes: all, partial: true, pastBound: true}
+}
+
+// pushedRefs is every branch on origin id's reservation was pushed to, as
+// this checkout holds them: the one its reservation is read from first
+// (trackedFor), then the other name's when this checkout holds that too.
+func pushedRefs(root, id string) []string {
+	picked := trackedFor(viewGit{}, root, id)
+	refs := []string{remoteRefOf(picked)}
+	other := LegacyTrackingPrefix + id
+	if _, legacy, _ := subjectOf(picked); legacy {
+		other = trackingName(id)
+	}
+	if _, _, ok, err := resolveRef(root, other); err == nil && ok {
+		refs = append(refs, remoteRefOf(other))
+	}
+	return refs
 }
 
 // place puts each push of the answer on the commits it carried: the

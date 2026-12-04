@@ -60,7 +60,7 @@ func seen(g viewGit, root string, t tip, fetchedAt time.Time, keep bool) tip {
 // it, and a time it cannot keep (no local tier, or one it cannot write) is
 // left unrecorded, for the reader to see that none is kept.
 func keepFirstFetched(root string, now time.Time, only func(subject string) bool) {
-	out, err := localGit(root, 1<<20, "for-each-ref", "--format=%(refname)", TrackingPrefix)
+	out, err := localGit(root, 1<<20, "for-each-ref", "--format=%(refname)", TrackingPrefix, LegacyTrackingPrefix)
 	if err != nil {
 		return
 	}
@@ -69,7 +69,7 @@ func keepFirstFetched(root string, now time.Time, only func(subject string) bool
 		return
 	}
 	for _, ref := range strings.Fields(out) {
-		id := strings.TrimPrefix(ref, TrackingPrefix)
+		id := subject(ref)
 		if canon, err := reservableID(id); err == nil && canon == id && (only == nil || only(id)) {
 			_, _, _ = readSeen(root, id, ref, tree, now.UTC().Truncate(time.Second), true)
 		}

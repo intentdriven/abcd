@@ -976,7 +976,7 @@ func UnpairedLine(ids []string) string {
 // ended (settleTip); own is true for the holder's own --release over a tip
 // that is already a tombstone. ok is false when there was nothing to say.
 func settleEnded(a actor, tree, id string, own bool) (s Settle, ok bool) {
-	t, present, err := readSeen(a.root, id, trackingName(id), tree, a.now, true)
+	t, present, err := readSeen(a.root, id, trackedFor(viewGit{}, a.root, id), tree, a.now, true)
 	if err != nil || !present {
 		return Settle{}, false
 	}
@@ -1190,13 +1190,13 @@ func (a actor) pushTombstone(tree, id, parent string, ws []Withdrawal) (string, 
 // just fetched. pushed reports whether a tombstone reached origin, so the
 // caller fetches again before judging.
 func sweepEnded(a actor, tree, skip string) (out []Settle, pushed bool) {
-	refs, err := localGit(a.root, 1<<20, "for-each-ref", "--format=%(refname)", TrackingPrefix+releasePrefix+"*")
+	refs, _, err := trackedReservations(viewGit{}, a.root, releasePrefix)
 	if err != nil {
 		return nil, false
 	}
 	var listed []string
-	for _, ref := range strings.Fields(refs) {
-		if id := strings.TrimPrefix(ref, TrackingPrefix); isRelease(id) && id != skip {
+	for _, ref := range refs {
+		if id := subject(ref); isRelease(id) && id != skip {
 			listed = append(listed, ref)
 		}
 	}
@@ -1207,7 +1207,7 @@ func sweepEnded(a actor, tree, skip string) (out []Settle, pushed bool) {
 		if reads[i].err != nil || !reads[i].ok {
 			continue
 		}
-		if s, ok := settleTip(a, tree, strings.TrimPrefix(ref, TrackingPrefix), reads[i].t, false); ok {
+		if s, ok := settleTip(a, tree, subject(ref), reads[i].t, false); ok {
 			out = append(out, s)
 			pushed = pushed || s.Commit != ""
 		}
@@ -1224,8 +1224,8 @@ func sweepEnded(a actor, tree, skip string) (out []Settle, pushed bool) {
 // network: it never mints a holder id, so a home that keeps none settles
 // nothing here, and the next reserve act settles it instead.
 func SettleEndedReleases(root string, o Options) ([]Settle, error) {
-	refs, err := localGit(root, 1<<20, "for-each-ref", "--format=%(refname)", TrackingPrefix+releasePrefix+"*")
-	if err != nil || strings.TrimSpace(refs) == "" {
+	refs, _, err := trackedReservations(viewGit{}, root, releasePrefix)
+	if err != nil || len(refs) == 0 {
 		return nil, nil
 	}
 	who, err := gitIdentity(root)

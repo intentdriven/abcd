@@ -2062,7 +2062,7 @@ func (r *owedReader) waitForCut() {
 			prList(armed), showTime(fetched), int(holdViewWindow/time.Hour))
 		return
 	}
-	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking)
+	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking, claim.LegacyReleaseTracking)
 	if err != nil {
 		if !r.cutShort(true) {
 			r.note("the release reservations as last fetched could not be listed (%s), so the arming of %s is owed as before",

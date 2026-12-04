@@ -16,9 +16,10 @@ import (
 )
 
 // writeCommit writes one reservation act's commit: writeEmptyCommit, as the
-// person the act prepared, dated by its clock.
+// person the act prepared, dated by its clock, on the parent the push to the
+// new name can fast-forward (pushParent, folder.go).
 func writeCommit(p *prepared, m commitMessage, tree, parent string) (string, error) {
-	return writeEmptyCommit(p.root, p.who, p.now, m, tree, parent)
+	return writeEmptyCommit(p.root, p.who, p.now, m, tree, pushParent(p.root, p.id, parent))
 }
 
 // writeEmptyCommit writes one commit of m's family with `git commit-tree`: the

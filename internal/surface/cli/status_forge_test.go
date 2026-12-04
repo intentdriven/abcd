@@ -65,7 +65,7 @@ func forgeAnswering(t *testing.T, fixture string, subs map[string]string) {
 }
 
 // TestTheForgesRecordJudgesEachPushLikeActivity is C17 through the forge
-// adapter, against an answer in GitHub's own shape: the branch abcd-status/octo
+// adapter, against an answer in GitHub's own shape: the branch abcd/status/octo
 // was made by another account's first push (branch_creation), then added to by
 // octo, by a pull request's merge octo made, by an app, and by octo's forced
 // push, beside a deletion that moves nothing and a merge queue's merge,

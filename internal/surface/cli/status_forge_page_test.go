@@ -63,7 +63,7 @@ func TestAFullPageOfTheForgesRecordKeepsNoMarkForWhatItDidNotCover(t *testing.T)
 		if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 			t.Fatalf("--json: %v\n%s", err, stdout)
 		}
-		if !strings.Contains(got.SendersUnchecked, "abcd-status/octo: the forge's record was not read in full") {
+		if !strings.Contains(got.SendersUnchecked, "abcd/status/octo: the forge's record was not read in full") {
 			t.Fatalf("status run %d: senders unchecked = %q; want the record said to be read in part", run, got.SendersUnchecked)
 		}
 		for _, a := range got.Announcements {
