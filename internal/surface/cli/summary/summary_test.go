@@ -1,0 +1,414 @@
+package summary
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/term"
+	"github.com/intentdriven/abcd/internal/textwidth"
+)
+
+// csiRE matches one CSI sequence, the only escapes the renderer composes.
+var csiRE = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// csi is l with every escape the renderer composed taken out.
+func csi(l string) string { return csiRE.ReplaceAllString(l, "") }
+
+var update = flag.Bool("update", false, "rewrite the golden renders under testdata")
+
+// golden compares lines with testdata/<name>.golden, or rewrites it under
+// -update. An escape byte is written as \e, so a colour golden reads as text.
+func golden(t *testing.T, name string, lines []string) {
+	t.Helper()
+	p := filepath.Join("testdata", name+".golden")
+	got := strings.ReplaceAll(strings.Join(lines, "\n")+"\n", "\x1b", `\e`)
+	if *update {
+		if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatalf("%v (run with -update to write it)", err)
+	}
+	if got != string(want) {
+		t.Errorf("%s differs from its golden:\n--- got\n%s--- want\n%s", name, got, want)
+	}
+}
+
+// same fails unless got is want, line for line.
+func same(t *testing.T, what string, got, want []string) {
+	t.Helper()
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("%s:\n--- got\n%s\n--- want\n%s", what, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// chosen is the drain dry run's chosen layout (Design labs, Drain dry-run, R3)
+// as a model, each headline's share on its own grey line beneath it.
+func chosen() Model {
+	return Model{
+		Title: Title{Name: "abcd drain", Mode: "dry run"},
+		Headlines: []Headline{
+			{Mark: MarkPositive, Label: "Can fix", Count: 971, Sub: Share(971, 1620) + " of open issues"},
+			{Mark: MarkNegative, Label: "Cannot fix", Count: 649, Sub: Share(649, 1620) + " of open issues", Groups: []Group{
+				{Label: "Notes and ideas", Count: 332, Sub: "abcd capture promote <id>"},
+				{Label: "Planned · serious", Count: 232, Sub: "abcd build <id>"},
+				{Label: "Waiting on a ruling", Count: 55, Sub: `abcd decide "<ruling>"`},
+				{Label: "Needs a decision", Count: 24, Sub: `abcd decide --adr "<title>"`},
+				{Label: "Not ready yet", Count: 6, Sub: "abcd capture remedy <id>"},
+			}},
+		},
+		Run: Run{Command: "abcd drain --drive"},
+	}
+}
+
+// chosenLines is chosen() drawn at 52 columns with no colour.
+var chosenLines = []string{
+	"",
+	"  abcd drain dry run",
+	"",
+	"  ✓ Can fix     971",
+	"    60% of open issues",
+	"  ✗ Cannot fix  649",
+	"    40% of open issues",
+	"     ├─ Notes and ideas        332",
+	"     │  abcd capture promote <id>",
+	"     ├─ Planned · serious      232",
+	"     │  abcd build <id>",
+	"     ├─ Waiting on a ruling     55",
+	`     │  abcd decide "<ruling>"`,
+	"     ├─ Needs a decision        24",
+	`     │  abcd decide --adr "<title>"`,
+	"     └─ Not ready yet            6",
+	"        abcd capture remedy <id>",
+	"",
+	"  Run abcd drain --drive",
+}
+
+// TestChosenLayoutPlain: at 52 columns with no colour the render is the chosen
+// layout under its title block, each share on a grey line of its own.
+func TestChosenLayoutPlain(t *testing.T) {
+	got := Render(chosen(), Frame{Width: 52, Mode: term.Mono})
+	same(t, "the plain render is not the chosen layout", got, chosenLines)
+	golden(t, "chosen-52-plain", got)
+}
+
+// TestChosenLayoutColour: the same text, painted by role: title bold and mode
+// dim, can fix green, cannot fix yellow, counts bold, sub-lines and tree
+// dim, the run command cyan; every colour rung paints the same named colours.
+func TestChosenLayoutColour(t *testing.T) {
+	got := Render(chosen(), Frame{Width: 52, Mode: term.Ansi16})
+	golden(t, "chosen-52-colour", got)
+	for i, l := range got {
+		if stripped := csi(l); stripped != chosenLines[i] {
+			t.Errorf("line %d with its escapes taken out is %q, want the plain %q", i, stripped, chosenLines[i])
+		}
+	}
+	text := strings.Join(got, "\n")
+	for _, want := range []string{"\x1b[32m✓ Can fix\x1b[0m", "\x1b[33m✗ Cannot fix\x1b[0m", "\x1b[1m971\x1b[0m",
+		"    \x1b[2m60% of open issues\x1b[0m", "\x1b[2m     │\x1b[0m  \x1b[2mabcd build <id>\x1b[0m",
+		"\x1b[1mRun\x1b[0m \x1b[36mabcd drain --drive\x1b[0m", "\x1b[1mabcd drain\x1b[0m \x1b[2mdry run\x1b[0m"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the colour render lacks %q", want)
+		}
+	}
+	for _, m := range []term.ColorMode{term.Ansi256, term.TrueColor} {
+		if strings.Join(Render(chosen(), Frame{Width: 52, Mode: m}), "\n") != text {
+			t.Errorf("mode %d paints differently from the sixteen named colours", m)
+		}
+	}
+}
+
+// TestChosenLayoutASCII: without a UTF-8 locale the marks, tree glyphs and
+// middle dot fall back to ASCII, in the same columns.
+func TestChosenLayoutASCII(t *testing.T) {
+	got := Render(chosen(), Frame{Width: 52, Mode: term.Mono, ASCII: true})
+	golden(t, "chosen-52-ascii", got)
+	for _, l := range got {
+		for _, r := range l {
+			if r > 0x7e {
+				t.Fatalf("an ASCII render carries %q in %q", r, l)
+			}
+		}
+	}
+	for i := range got {
+		if textwidth.Columns(got[i]) != textwidth.Columns(chosenLines[i]) {
+			t.Errorf("line %d is %d columns in ASCII and %d in UTF-8", i, textwidth.Columns(got[i]), textwidth.Columns(chosenLines[i]))
+		}
+	}
+	if got[3] != "  + Can fix     971" || got[7] != "     |- Notes and ideas        332" || got[16] != "        abcd capture remedy <id>" || got[15] != "     `- Not ready yet            6" {
+		t.Errorf("the ASCII glyphs:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// longLabel is chosen() with a label too long for any width the summary draws.
+func longLabel() Model {
+	m := chosen()
+	m.Headlines[1].Groups[0].Label = "Notes, ideas, observations and process remarks nobody asked for at all"
+	return m
+}
+
+// TestNarrowWindowTruncatesNeverWraps: at 40 columns a label too long for the
+// window is cut with an ellipsis, a sub-line too, no line is wider than the
+// window, and the line count is the same as at 52.
+func TestNarrowWindowTruncatesNeverWraps(t *testing.T) {
+	m := longLabel()
+	m.Warnings = []Warning{{Text: "This copy lacks release v0.19.0", Sub: "git fetch --tags"}}
+	m.Headlines[1].Groups[3].Sub = `abcd decide --adr "<a title long enough to run past the window>"`
+	got := Render(m, Frame{Width: 40, Mode: term.Mono})
+	golden(t, "narrow-40-plain", got)
+	for _, l := range got {
+		if textwidth.Columns(l) > 40 {
+			t.Errorf("a line wider than 40 columns: %q", l)
+		}
+	}
+	if !strings.Contains(strings.Join(got, "\n"), "…") {
+		t.Errorf("nothing was cut with an ellipsis:\n%s", strings.Join(got, "\n"))
+	}
+	if len(got) != len(Render(m, Frame{Width: 52, Mode: term.Mono})) {
+		t.Errorf("the narrow render has a different number of lines, so something wrapped")
+	}
+	for _, l := range Render(m, Frame{Width: 40, Mode: term.Ansi16}) {
+		if textwidth.Columns(csi(l)) > 40 {
+			t.Errorf("a painted line wider than 40 columns: %q", l)
+		}
+	}
+}
+
+// TestUnknownWidthIs52: a width of zero or less renders at the cap, 52.
+func TestUnknownWidthIs52(t *testing.T) {
+	same(t, "an unknown width", Render(longLabel(), Frame{}), Render(longLabel(), Frame{Width: 52}))
+}
+
+// TestCappedAt52: whatever the window's width, no line is wider than 52
+// columns; a wide window draws what 52 does.
+func TestCappedAt52(t *testing.T) {
+	wide := Render(longLabel(), Frame{Width: 200, Mode: term.Mono})
+	same(t, "a 200-column window", wide, Render(longLabel(), Frame{Width: 52, Mode: term.Mono}))
+	golden(t, "capped-200-plain", wide)
+	for _, l := range wide {
+		if textwidth.Columns(l) > 52 {
+			t.Errorf("a line wider than 52 columns: %q", l)
+		}
+	}
+}
+
+// TestShareRounding: a share is rounded to a whole percent, never claiming
+// none or all of a total it is not.
+func TestShareRounding(t *testing.T) {
+	for _, c := range []struct {
+		count, total int
+		want         string
+	}{
+		{0, 1620, "0%"}, {1, 1620, "<1%"}, {8, 1620, "<1%"}, {9, 1620, "1%"},
+		{971, 1620, "60%"}, {649, 1620, "40%"}, {1, 2, "50%"}, {1, 3, "33%"}, {2, 3, "67%"},
+		{1619, 1620, ">99%"}, {1620, 1620, "100%"}, {5, 0, ""},
+	} {
+		if got := Share(c.count, c.total); got != c.want {
+			t.Errorf("Share(%d, %d) = %q, want %q", c.count, c.total, got, c.want)
+		}
+	}
+}
+
+// TestCountGroupsThousands: every count is grouped by thousands.
+func TestCountGroupsThousands(t *testing.T) {
+	for n, want := range map[int]string{0: "0", 7: "7", 971: "971", 1000: "1,000", 16378: "16,378", 1234567: "1,234,567", -4321: "-4,321"} {
+		if got := Count(n); got != want {
+			t.Errorf("Count(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// TestZeroHeadlineDrawsNoTree: a headline counting nothing shows the headline
+// and its sub-line and no tree, and a group counting nothing is left out.
+func TestZeroHeadlineDrawsNoTree(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd drain", Mode: "dry run"},
+		Headlines: []Headline{
+			{Mark: MarkPositive, Label: "Can fix", Count: 12, Sub: Share(12, 12) + " of open issues", Groups: []Group{{Label: "Nothing", Count: 0, Sub: "abcd x"}}},
+			{Mark: MarkNegative, Label: "Cannot fix", Count: 0, Sub: Share(0, 12) + " of open issues", Groups: []Group{{Label: "Notes", Count: 0, Sub: "abcd y"}}},
+		},
+		Run: Run{Command: "abcd drain --drive"},
+	}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	golden(t, "zero-52-plain", got)
+	same(t, "a zero headline", got, []string{
+		"", "  abcd drain dry run", "",
+		"  ✓ Can fix     12", "    100% of open issues",
+		"  ✗ Cannot fix   0", "    0% of open issues",
+		"", "  Run abcd drain --drive",
+	})
+}
+
+// TestWarningsBlock: the warnings sit between the title block and the
+// headlines, each a "!" and a few words in the warning role, with its
+// sub-line in grey under the text when it has one, then an empty line.
+func TestWarningsBlock(t *testing.T) {
+	m := chosen()
+	m.Warnings = []Warning{
+		{Text: "This copy lacks release v0.19.0", Sub: "git fetch --tags"},
+		{Text: "Merged judged from git (public)"},
+	}
+	plain := Render(m, Frame{Width: 52, Mode: term.Mono})
+	golden(t, "warnings-52-plain", plain)
+	same(t, "the warnings block", plain[:8], []string{"", "  abcd drain dry run", "", "  ! This copy lacks release v0.19.0", "    git fetch --tags",
+		"  ! Merged judged from git (public)", "", "  ✓ Can fix     971"})
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	golden(t, "warnings-52-colour", colour)
+	text := strings.Join(colour, "\n")
+	for _, w := range []string{"  \x1b[1;33m!\x1b[0m \x1b[33mThis copy lacks release v0.19.0\x1b[0m", "\n    \x1b[2mgit fetch --tags\x1b[0m\n"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("the colour warnings lack %q:\n%q", w, text)
+		}
+	}
+	if ascii := Render(m, Frame{Width: 52, Mode: term.Mono, ASCII: true}); ascii[3] != "  ! This copy lacks release v0.19.0" {
+		t.Errorf("the ASCII warning mark is not !: %q", ascii[3])
+	}
+}
+
+// TestNoLineIsWiderThanTheTable: the title, the warnings and the Run line are
+// fitted within the width of the table under them (its widest headline, row
+// or sub-line), so a long warning is cut there with an ellipsis, even in a
+// window wide enough to hold it.
+func TestNoLineIsWiderThanTheTable(t *testing.T) {
+	m := chosen()
+	m.Warnings = []Warning{
+		{Text: "This copy lacks release v0.19.0, so every deferral past it reads as unknown", Sub: "git fetch --tags && abcd drain --dry-run"},
+		{Text: "Merged judged from git (public)"},
+	}
+	m.Run.Sub = "details: abcd drain --list, or --show <kind>"
+	got := Render(m, Frame{Width: 120, Mode: term.Mono})
+	golden(t, "long-warning-120-plain", got)
+	// The widest line of the table is `     │  abcd decide --adr "<title>"`.
+	const table = 35
+	for _, l := range got {
+		if textwidth.Columns(l) > table {
+			t.Errorf("a line wider than the table's %d columns: %q", table, l)
+		}
+	}
+	same(t, "the warnings cut to the table", got[3:6], []string{
+		"  ! This copy lacks release v0.19.…",
+		"    git fetch --tags && abcd drain…",
+		"  ! Merged judged from git (public)",
+	})
+	same(t, "the Run line cut to the table", got[len(got)-2:], []string{"  Run abcd drain --drive", "      details: abcd drain --list,…"})
+	for i, l := range Render(m, Frame{Width: 120, Mode: term.Ansi16}) {
+		if csi(l) != got[i] {
+			t.Errorf("line %d painted is %q, plain %q", i, csi(l), got[i])
+		}
+	}
+	// With no table under them, the title and warnings take the width.
+	bare := Render(Model{Title: Title{Name: "abcd drain", Mode: "notes and ideas"}, Warnings: m.Warnings[:1]}, Frame{Width: 120, Mode: term.Mono})
+	same(t, "a warning with no table", bare, []string{"", "  abcd drain notes and ideas", "",
+		"  ! This copy lacks release v0.19.0, so every defer…", "    git fetch --tags && abcd drain --dry-run", ""})
+}
+
+// TestFactLines: a fact is its count first and bold, then its noun, with its
+// source on a grey line beneath; facts come before the headlines, an empty
+// line between.
+func TestFactLines(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd landings"},
+		Facts: []Fact{
+			{Count: 16378, Noun: "commits", Sub: "From git, conventions and abcd's record"},
+			{Count: 412, Noun: "pull requests"},
+		},
+		Headlines: []Headline{{Mark: MarkPositive, Label: "Reviewed", Count: 398}, {Mark: MarkNegative, Label: "Unreviewed", Count: 14}},
+	}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	golden(t, "facts-52-plain", got)
+	same(t, "the facts", got, []string{
+		"", "  abcd landings", "",
+		"  16,378 commits",
+		"  From git, conventions and abcd's record",
+		"  412 pull requests",
+		"",
+		"  ✓ Reviewed    398",
+		"  ✗ Unreviewed   14",
+	})
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	golden(t, "facts-52-colour", colour)
+	if colour[3] != "  \x1b[1m16,378\x1b[0m commits" || colour[4] != "  \x1b[2mFrom git, conventions and abcd's record\x1b[0m" {
+		t.Errorf("the fact is not painted count first and bold, its source grey:\n%q\n%q", colour[3], colour[4])
+	}
+}
+
+// TestSubLinesSitUnderTheirRow: a group's context and the Run line's detail
+// go on their own grey line under the row, never beside it, with the tree's
+// continuation carried down the left.
+func TestSubLinesSitUnderTheirRow(t *testing.T) {
+	m := Model{
+		Headlines: []Headline{{Label: "Next cut", Count: 3, Sub: "fix · 2 records", Groups: []Group{
+			{Label: "Fixes", Count: 2, Sub: "iss-1, iss-2"},
+			{Label: "Additions", Count: 1},
+		}}},
+		Run: Run{Command: "abcd launch", Sub: "see: abcd log"},
+	}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	same(t, "the sub-lines", got, []string{
+		"",
+		"    Next cut  3",
+		"    fix · 2 records",
+		"     ├─ Fixes        2",
+		"     │  iss-1, iss-2",
+		"     └─ Additions    1",
+		"",
+		"  Run abcd launch",
+		"      see: abcd log",
+	})
+}
+
+// TestDataCannotWriteControlBytes: every string from the model passes
+// termsafe, so a label, sub-line, fact or warning carrying an escape draws
+// no escape in Mono, and only the renderer's own in colour.
+func TestDataCannotWriteControlBytes(t *testing.T) {
+	evil := "a\x1b[31mb\rc\u202ed"
+	m := Model{
+		Title:     Title{Name: evil, Mode: evil},
+		Warnings:  []Warning{{Text: evil, Sub: evil}},
+		Facts:     []Fact{{Count: 1, Noun: evil, Sub: evil}},
+		Headlines: []Headline{{Mark: MarkNegative, Label: evil, Count: 2, Sub: evil, Groups: []Group{{Label: evil, Count: 2, Sub: evil}}}},
+		Run:       Run{Command: evil, Sub: evil},
+	}
+	for _, l := range Render(m, Frame{Width: 52, Mode: term.Mono}) {
+		if strings.ContainsAny(l, "\x1b\r\u202e") {
+			t.Errorf("a control byte from the data reached the render: %q", l)
+		}
+	}
+	for _, l := range Render(m, Frame{Width: 52, Mode: term.Ansi16}) {
+		if strings.ContainsAny(csi(l), "\x1b\r\u202e") {
+			t.Errorf("a control byte from the data reached the colour render: %q", l)
+		}
+	}
+}
+
+// TestNestedGroupsContinueTheTree: a group's children hang under its
+// sub-line, the parent's continuation carried down the left.
+func TestNestedGroupsContinueTheTree(t *testing.T) {
+	m := Model{
+		Headlines: []Headline{{Mark: MarkNegative, Label: "Cannot fix", Count: 9, Groups: []Group{
+			{Label: "Planned", Count: 7, Sub: "abcd build <id>", Children: []Group{
+				{Label: "Features", Count: 4}, {Label: "Serious", Count: 3, Sub: "abcd capture resolve <id>"},
+			}},
+			{Label: "Not ready yet", Count: 2},
+		}}},
+	}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	golden(t, "nested-52-plain", got)
+	same(t, "the nested tree", got, []string{
+		"",
+		"  ✗ Cannot fix  9",
+		"     ├─ Planned          7",
+		"     │  abcd build <id>",
+		"     │  ├─ Features      4",
+		"     │  └─ Serious       3",
+		"     │     abcd capture resolve <id>",
+		"     └─ Not ready yet    2",
+	})
+}
