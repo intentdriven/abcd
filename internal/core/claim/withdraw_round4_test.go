@@ -589,6 +589,87 @@ func TestAPushThisCheckoutCannotPlaceIsPlacedOnTheWholeLine(t *testing.T) {
 	}
 }
 
+// TestAPushOfARunBeforeTheBranchWasMadeAgainIsNotPlaced: the forge's record
+// of pushes outlives a deletion of the branch, so a release reserved again
+// after the sweep deleted an earlier reservation's branch reads that earlier
+// run's pushes beneath the push that made the branch anew. A push of that run
+// whose After only the deleted branch carried is not held here, and the branch
+// as this checkout holds it does not run through it, so it is passed over and
+// octo's withdrawal is re-armed as on the honest path (iss-2612020407049832).
+func TestAPushOfARunBeforeTheBranchWasMadeAgainIsNotPlaced(t *testing.T) {
+	w, f, octo := releasedWithNothingArmed(t)
+	w.rewrittenOver("rel-v0.16.0") // octo's own pushes
+	gone, goneBase := strings.Repeat("ef", 20), strings.Repeat("12", 20)
+	f.edit = func(ps []Push) []Push {
+		if ps[len(ps)-1].Before != zeroCommit {
+			t.Fatalf("the record's oldest push %+v did not make the branch", ps[len(ps)-1])
+		}
+		return append(ps, Push{Before: goneBase, After: gone, Pusher: "octo"}, Push{Before: zeroCommit, After: goneBase, Pusher: "octo"})
+	}
+	settleAfter(t, octo)
+	if got := f.mutations(); !slices.Equal(got, []string{"enablePullRequestAutoMerge #11"}) {
+		t.Fatalf("mutations = %v; want #11 re-armed past the deleted branch's pushes", got)
+	}
+}
+
+// TestAnEarlierRunsHeldPushIsStillPlaced: a branch made again on the earlier
+// run's commits carries them, so a push of that run whose After is held here
+// is still placed on the commits it carried, and a commit both runs carried
+// reads as pushed by both. Two shapes: a plain push that made the branch again
+// over a tombstone the earlier run left (another login's commit beneath it is
+// not the maker's), and another login making the branch again at octo's own
+// commits (they are not that login's).
+func TestAnEarlierRunsHeldPushIsStillPlaced(t *testing.T) {
+	r, tomb, m, h0 := strings.Repeat("a1", 20), strings.Repeat("b2", 20), strings.Repeat("c3", 20), strings.Repeat("d4", 20)
+	for _, c := range []struct {
+		name   string
+		line   []string
+		pushes []Push
+		many   []string
+	}{
+		{"made again over the earlier run", []string{r, tomb, m, h0},
+			[]Push{{Before: zeroCommit, After: r, Pusher: "octo"}, {Before: m, After: tomb, Pusher: "octo"}, {Before: h0, After: m, Pusher: "mal"}, {Before: zeroCommit, After: h0, Pusher: "octo"}},
+			[]string{m}},
+		{"made again by another login", []string{tomb, m, h0},
+			[]Push{{Before: zeroCommit, After: tomb, Pusher: "mal"}, {Before: m, After: tomb, Pusher: "octo"}, {Before: h0, After: m, Pusher: "octo"}, {Before: zeroCommit, After: h0, Pusher: "octo"}},
+			[]string{tomb, m, h0}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			links := make([]chainLink, len(c.line))
+			for i, l := range c.line {
+				links[i] = chainLink{commit: l}
+			}
+			rec := pushAnswer{pushes: c.pushes}.place(t.TempDir(), "rel-v0.16.0", links, c.line[0])
+			if rec.why != "" {
+				t.Fatalf("the record settles nothing: %s", rec.why)
+			}
+			for _, commit := range c.many {
+				if kind, who := rec.placed(commit); kind != pushedByMany {
+					t.Errorf("%s placed as %v (%q); want pushes of more than one account", commit[:4], kind, who)
+				}
+			}
+		})
+	}
+}
+
+// TestAPushMissingFromAnEarlierRunSettlesNothing: the gaps are judged over
+// every run, so a push the forge passed over in an earlier run (here the one
+// that carried m) leaves the record settling nothing, though the newest run
+// is whole and the branch was made again on that run's commits.
+func TestAPushMissingFromAnEarlierRunSettlesNothing(t *testing.T) {
+	r, tomb, m, h0 := strings.Repeat("a1", 20), strings.Repeat("b2", 20), strings.Repeat("c3", 20), strings.Repeat("d4", 20)
+	line := []string{r, tomb, m, h0}
+	links := make([]chainLink, len(line))
+	for i, l := range line {
+		links[i] = chainLink{commit: l}
+	}
+	pushes := []Push{{Before: zeroCommit, After: r, Pusher: "octo"}, {Before: m, After: tomb, Pusher: "octo"}, {Before: zeroCommit, After: h0, Pusher: "octo"}}
+	rec := pushAnswer{pushes: pushes}.place(t.TempDir(), "rel-v0.16.0", links, r)
+	if !strings.Contains(rec.why, "a push missing") {
+		t.Fatalf("why = %q; want the earlier run's missing push named", rec.why)
+	}
+}
+
 // TestARecordWithAPushMissingSettlesNothing: the forge's activity record
 // passes over an entry without a pusher; a record whose pushes do not run
 // unbroken down to the push that made the branch says nothing of who carried

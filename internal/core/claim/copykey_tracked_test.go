@@ -65,12 +65,12 @@ func TestAFetchStampACommitCarriesIsRefused(t *testing.T) {
 	if _, err := View(repo.Root(), time.Now()); err != nil {
 		t.Fatalf("View over this copy's own stamp: %v", err)
 	}
-	if LastFetched(repo.Root()).IsZero() {
-		t.Fatal("LastFetched read no time from this copy's own stamp")
+	if LastFetchedContext(context.Background(), repo.Root()).IsZero() {
+		t.Fatal("LastFetchedContext read no time from this copy's own stamp")
 	}
 	repo.Git("add", "-f", "--", reservations.stampRel())
-	if at := LastFetched(repo.Root()); !at.IsZero() {
-		t.Errorf("LastFetched over a tracked stamp = %s; want none", at)
+	if at := LastFetchedContext(context.Background(), repo.Root()); !at.IsZero() {
+		t.Errorf("LastFetchedContext over a tracked stamp = %s; want none", at)
 	}
 	if _, err := View(repo.Root(), time.Now()); err == nil || !strings.Contains(err.Error(), "git tracks "+reservations.stampRel()) {
 		t.Fatalf("View over a tracked stamp = %v; want it refused as tracked", err)

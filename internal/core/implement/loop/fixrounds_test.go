@@ -13,7 +13,7 @@ import (
 // The fix-round rulings of 2026-09-29: DQ1a (an undecided criterion in the
 // fidelity audit reopens the work exactly as a not-met one does) and DR1 (the
 // fix rounds a lane may take before it is handed back are a per-run value set
-// beside --pace, default 3), on itd-50's criteria 1 and 2 and
+// beside --pace, default 3, raised to 5 on 2 December 2026), on itd-50's criteria 1 and 2 and
 // itd-2609211116005482's falsified pick.
 
 // TestAnUndecidedCriterionReopensTheWorkLikeANotMet is ruling DQ1a: an audit
@@ -52,7 +52,7 @@ func TestAnUndecidedCriterionReopensTheWorkLikeANotMet(t *testing.T) {
 }
 
 // TestTheFixRoundCapIsSetBesideThePace is ruling DR1: a run's fix-round cap is
-// 3 when nothing sets it, the repository's pace.fix_rounds over the bundled
+// 5 when nothing sets it (iss-2612021201375528), the repository's pace.fix_rounds over the bundled
 // value, --fix-rounds over every layer; the run keeps it in its state and its
 // record names it; a malformed value is refused naming the accepted form and
 // writes no state; a resume naming another cap is refused.
@@ -64,10 +64,10 @@ func TestTheFixRoundCapIsSetBesideThePace(t *testing.T) {
 			t.Fatal(err)
 		}
 		st, _ := ReadState(repo.Root(), res.RunID)
-		if f := st.Pace.FixRounds; f.Value != BundledFixRounds || f.Layer != "bundled" || BundledFixRounds != 3 {
-			t.Fatalf("the bundled cap is 3 fix rounds: %+v", f)
+		if f := st.Pace.FixRounds; f.Value != BundledFixRounds || f.Layer != "bundled" || BundledFixRounds != 5 {
+			t.Fatalf("the bundled cap is 5 fix rounds: %+v", f)
 		}
-		if note := paceRecord(t, st); !strings.Contains(note, "3 fix rounds") {
+		if note := paceRecord(t, st); !strings.Contains(note, "5 fix rounds") {
 			t.Fatalf("the run record names the cap: %q", note)
 		}
 	})

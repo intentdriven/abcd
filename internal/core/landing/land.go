@@ -372,7 +372,8 @@ func Land(cwd string, o Options) (Result, error) {
 		res.add("land", StatusLanded, fmt.Sprintf("pull request #%d merged %s into %s (by a squash or rebase, so the commit itself is not on %s/%s), so %s has landed: nothing was gated, pushed or queued", pr, short(head), def, Remote, def, branch)+observed(dir, def), "")
 		return res, nil
 	}
-	if err := gate(&res, o, dir, head); err != nil {
+	rcp, err := gate(&res, o, dir, head)
+	if err != nil {
 		return res, err
 	}
 	// The preflight is the branch's own and runs with the person's
@@ -381,6 +382,10 @@ func Land(cwd string, o Options) (Result, error) {
 	if err := origin.unchanged(dir); err != nil {
 		return res, err
 	}
+	// The gate has passed, origin's URLs included: the receipt it counted is
+	// kept as the landing's report (keepReport, report.go), which never fails
+	// the landing.
+	keepReport(&res, o.Roots.Home, dir, head, rcp)
 	if err := stopHold(&res, o); err != nil {
 		return res, err
 	}
@@ -488,46 +493,48 @@ func dirtyTree(dir string) (bool, error) {
 // skip the preflight (receiptOutsideLanes), and does not stand in for the
 // receipt the preflight run here mints once it passes: that one counts
 // outside the lanes, or, run from inside a lane, only in the checkout it ran
-// in (ownReceipt).
-func gate(res *Result, o Options, dir, head string) error {
+// in (ownReceipt). It returns the receipt it counted, which the landing keeps
+// as its report once origin's URLs are read again unchanged (Land), never
+// before: a landing refused there keeps no report.
+func gate(res *Result, o Options, dir, head string) (string, error) {
 	rcp, err := receiptOutsideLanes(dir, head)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if rcp != "" {
 		res.add("gate", StatusSkipped, "a preflight receipt already names "+short(head)+" ("+fsutil.RedactHome(rcp)+")", "")
-		return nil
+		return rcp, nil
 	}
 	if err := o.Gate(dir); err != nil {
 		var r *Refusal
 		if errors.As(err, &r) {
-			return err
+			return "", err
 		}
-		return refuse("the preflight did not pass on "+short(head)+": "+fsutil.RedactHome(err.Error()),
+		return "", refuse("the preflight did not pass on "+short(head)+": "+fsutil.RedactHome(err.Error()),
 			"settle what it reports, then run abcd land again; nothing was pushed")
 	}
 	now, err := headOf(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if now != head {
-		return refuse(fmt.Sprintf("HEAD moved from %s to %s while the preflight ran, so its receipt does not vouch for what would be pushed", short(head), short(now)),
+		return "", refuse(fmt.Sprintf("HEAD moved from %s to %s while the preflight ran, so its receipt does not vouch for what would be pushed", short(head), short(now)),
 			"run abcd land again to gate the new head; nothing was pushed")
 	}
 	if rcp, err = receiptOutsideLanes(dir, head); err != nil {
-		return err
+		return "", err
 	}
 	if rcp == "" && insideDriveLane(dir) {
 		if rcp, err = ownReceipt(dir, head); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if rcp == "" {
-		return refuse("the preflight finished but no preflight receipt names "+short(head)+" (it mints one only on a tree that matched HEAD throughout)",
+		return "", refuse("the preflight finished but no preflight receipt names "+short(head)+" (it mints one only on a tree that matched HEAD throughout)",
 			"keep the tree clean while it runs, then run abcd land again; nothing was pushed")
 	}
 	res.add("gate", StatusDone, "the preflight passed and its receipt names "+short(head), "")
-	return nil
+	return rcp, nil
 }
 
 // makePreflight is the real gate: `make preflight` in the branch's checkout,

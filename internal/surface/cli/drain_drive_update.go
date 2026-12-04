@@ -59,6 +59,88 @@ const (
 	driveDrainNumberFlag = "--drain-number"
 )
 
+// driveCountsFlag carries the counts of the drains a drive went on past across
+// its re-execution (loop.TerminalOptions.Carried), so its end and its state count
+// every drain it worked rather than those since the release. Hidden, refused on a
+// start a person typed, and written only when a count is above zero.
+const driveCountsFlag = "--drive-counts"
+
+// maxDriveCount bounds each carried count, and maxDriveCountsLen the flag's value:
+// a drive that runs for weeks counts far below either, so a value past them is not
+// one a drive wrote.
+const (
+	maxDriveCount     = 1_000_000
+	maxDriveCountsLen = 512
+)
+
+// driveCountField is one count a re-execution carries, by the name the drain's
+// state gives it.
+type driveCountField struct {
+	name string
+	n    *int
+}
+
+// driveCountFields are the counts of c a re-execution carries, in the order the
+// flag writes them: what a drain counts once. The lanes in progress are none in a
+// drain the drive went on past, and the rule's flags and the issues passed over
+// are read afresh at each move, so none of them is carried.
+func driveCountFields(c *loop.DrainCounts) []driveCountField {
+	return []driveCountField{
+		{"lanes_opened", &c.LanesOpened}, {"pull_requests", &c.PullRequests}, {"lanes_handed_back", &c.LanesHandedBack},
+		{"promotions", &c.Promotions}, {"decision_records", &c.DecisionRecords}, {"homes", &c.Homes},
+		{"judgements", &c.Judgements}, {"agent_runs", &c.Spend.AgentRuns}, {"implementers", &c.Spend.Implementers},
+		{"validators", &c.Spend.Validators}, {"hand_backs_without_pr", &c.HandBacksNoPR},
+	}
+}
+
+// formatDriveCounts is the --drive-counts value for c: name=count for each count
+// above zero, comma-separated; "" when every one is zero.
+func formatDriveCounts(c loop.DrainCounts) string {
+	var parts []string
+	for _, f := range driveCountFields(&c) {
+		if *f.n > 0 {
+			parts = append(parts, f.name+"="+strconv.Itoa(min(*f.n, maxDriveCount)))
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// parseDriveCounts reads a --drive-counts value: at most maxDriveCountsLen bytes,
+// one or more name=count, each name one of driveCountFields at most once, each
+// count digits alone and at most maxDriveCount. Anything else is refused whole.
+func parseDriveCounts(value string) (loop.DrainCounts, error) {
+	var c loop.DrainCounts
+	if value == "" || len(value) > maxDriveCountsLen {
+		return loop.DrainCounts{}, errors.New("empty, or longer than a drive writes")
+	}
+	fields := driveCountFields(&c)
+	seen := map[string]bool{}
+	for _, part := range strings.Split(value, ",") {
+		name, num, ok := strings.Cut(part, "=")
+		i := slices.IndexFunc(fields, func(f driveCountField) bool { return f.name == name })
+		if !ok || i < 0 || seen[name] || num == "" || len(num) > len(strconv.Itoa(maxDriveCount)) ||
+			strings.TrimLeft(num, "0123456789") != "" {
+			return loop.DrainCounts{}, fmt.Errorf("%q is not one of a drive's counts, given once as a number", part)
+		}
+		n, err := strconv.Atoi(num)
+		if err != nil || n > maxDriveCount {
+			return loop.DrainCounts{}, fmt.Errorf("%q is past what a drive counts", part)
+		}
+		seen[name], *fields[i].n = true, n
+	}
+	return c, nil
+}
+
+// withDriveCounts is args with the drive's carried counts c in place of any
+// --drive-counts they held, and none where every count is zero.
+func withDriveCounts(args []string, c loop.DrainCounts) []string {
+	out := withoutFlag(args, driveCountsFlag)
+	if v := formatDriveCounts(c); v != "" {
+		out = append(out, driveCountsFlag, v)
+	}
+	return out
+}
+
 // driveLine is the opening of every line a drive says.
 const driveLine = "abcd drain --drive: "
 
@@ -159,11 +241,14 @@ type driveUpdate struct {
 	// opened and drain are the drive's count of lanes and its drain's number as
 	// the loop last handed them (counted), which a re-execution passes on.
 	opened, drain int
+	// carried is the counts of the drains the drive went on past, as the loop
+	// last handed them (folded), which a re-execution passes on.
+	carried loop.DrainCounts
 }
 
 func newDriveUpdate(repoRoot string, p runner.Profile, f driveFlags, stop <-chan struct{}, say func(string), detail io.Writer) *driveUpdate {
 	u := &driveUpdate{repoRoot: repoRoot, p: p, f: f, stop: stop, say: say, detail: detail, now: time.Now, exe: runner.SelfBinary(), tried: map[string]bool{}, rehearsalSaid: map[string]bool{},
-		opened: f.opened, drain: max(f.drainNumber, 1)}
+		opened: f.opened, drain: max(f.drainNumber, 1), carried: f.carried}
 	for _, tag := range f.refused {
 		u.tried[tag] = true
 	}
@@ -181,6 +266,10 @@ func (f driveFlags) resuming() bool { return f.afterUpdate != "" || len(f.refuse
 // counted keeps the loop's count of the lanes the drive has opened and the
 // number of the drain it works (loop.TerminalOptions.Counted).
 func (u *driveUpdate) counted(opened, drain int) { u.opened, u.drain = opened, drain }
+
+// folded keeps the loop's counts of the drains the drive went on past
+// (loop.TerminalOptions.Folded).
+func (u *driveUpdate) folded(c loop.DrainCounts) { u.carried = c }
 
 func (u *driveUpdate) halted(ctx context.Context) bool {
 	if ctx.Err() != nil {
@@ -276,7 +365,7 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 			_ = os.Remove(st.Path)
 		}
 	}()
-	args := driveReexecArgs(driveArgs(), u.p, u.f.until, u.f.maxLanes, u.opened, u.drain, from, tag)
+	args := withDriveCounts(driveReexecArgs(driveArgs(), u.p, u.f.until, u.f.maxLanes, u.opened, u.drain, from, tag), u.carried)
 	if u.halted(ctx) {
 		return
 	}
@@ -680,6 +769,12 @@ func driveResumeRefused(repoRoot string, f driveFlags) error {
 	}
 	if f.opened < 0 || (f.seriesGiven && f.drainNumber < 1) {
 		return refuse(driveOpenedFlag+" or "+driveDrainNumberFlag, "its value is not a count of lanes opened, or of drains from 1")
+	}
+	if f.countsGiven && !f.resuming() {
+		return refuse(driveCountsFlag, "this start is not one, so the counts begin at none")
+	}
+	if _, err := parseDriveCounts(f.counts); f.countsGiven && err != nil {
+		return refuse(driveCountsFlag, "its value is not a list of a drive's counts, each given once as a number up to "+strconv.Itoa(maxDriveCount))
 	}
 	if !f.resuming() {
 		return nil

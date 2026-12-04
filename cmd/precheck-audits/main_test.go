@@ -18,6 +18,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/procgroup"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestMain lets the test binary lead a run's group as the command's binary
@@ -402,10 +403,15 @@ func (m *markOnLine) Write(p []byte) (int, error) {
 }
 
 // sh is a command running script in sh, after writing its pid to pidFile when
-// one is named, so a test can prove it was stopped.
+// one is named, so a test can prove it was stopped. The pid is written beside
+// pidFile and renamed onto it, so pidFile exists only once it holds the whole
+// pid: a shell creates a file before it writes to it, and a group stopped in
+// that gap, by a command that went ahead on the file's being there, left an
+// empty file that read as pid 0 (TestALeaderStopsItsGroupWhenTheRunnerGoes's
+// failure, which TestTheWholeRunsVerdictEndsTheAudits shared).
 func sh(script, pidFile string) []string {
 	if pidFile != "" {
-		script = "echo $$ > '" + pidFile + "'; " + script
+		script = "echo $$ > '" + pidFile + ".part' && mv '" + pidFile + ".part' '" + pidFile + "'; " + script
 	}
 	return []string{"sh", "-c", script}
 }
@@ -435,24 +441,17 @@ func gone(t *testing.T, pidFile string) {
 // waitForFile waits until path exists, so a stop is tested on a started process.
 func waitForFile(t *testing.T, path string) {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if _, err := os.Stat(path); err == nil {
-			return
-		}
+	if !testtiming.Await(t, 20*time.Millisecond, func() bool { _, err := os.Stat(path); return err == nil }) {
+		t.Fatalf("%s was never written", path)
 	}
-	t.Fatalf("%s was never written", path)
 }
 
-// waitForPid waits for pidFile to hold a whole pid, which sh writes after it
-// creates the file.
+// waitForPid waits for pidFile to hold a whole pid.
 func waitForPid(t *testing.T, pidFile string) {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if wrotePid(pidFile) {
-			return
-		}
+	if !testtiming.Await(t, 20*time.Millisecond, func() bool { return wrotePid(pidFile) }) {
+		t.Fatalf("no pid was written to %s", pidFile)
 	}
-	t.Fatalf("no pid was written to %s", pidFile)
 }
 
 func noGoFlags([]string) (string, error) { return "", nil }
@@ -554,14 +553,9 @@ func TestAnInterruptStopsEverything(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		defer cancel()
-		// The shell creates each file before it writes the pid into it, so
-		// the interrupt waits for the pid itself: one sent between the two
-		// left gone an empty file to read.
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			if wrotePid(commandPid) && wrotePid(auditPid) {
-				return
-			}
-		}
+		// The interrupt waits for both pids: one sent before them left gone
+		// nothing to read.
+		testtiming.Await(t, 20*time.Millisecond, func() bool { return wrotePid(commandPid) && wrotePid(auditPid) })
 	}()
 	var out lockedBuffer
 	code := beside(ctx, []auditRun{{packages: []string{"./a"}}}, sh("exec sleep 60", commandPid), &out, &out,
@@ -608,18 +602,16 @@ func TestALeaderStopsItsGroupWhenTheRunnerGoes(t *testing.T) {
 		procgroup.Kill(cmd)
 		t.Fatal("the leader outlived its runner")
 	}
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		raw, _ := os.ReadFile(pidFile)
-		pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
-		if pid <= 0 {
-			t.Fatalf("%s holds no pid: %q", pidFile, raw)
-		}
-		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the run (pid %d) outlived its leader", pid)
-		}
+	raw, _ := os.ReadFile(pidFile)
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if pid <= 0 {
+		t.Fatalf("%s holds no pid: %q", pidFile, raw)
+	}
+	// Killed with its group, the run is gone once whoever adopted it reaps it;
+	// one the leader left lives its whole minute, so it is given half that.
+	ended := func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }
+	if !testtiming.AwaitWithin(testtiming.CutShort.Limit(time.Minute), 20*time.Millisecond, ended) {
+		t.Fatalf("the run (pid %d) outlived its leader", pid)
 	}
 }
 

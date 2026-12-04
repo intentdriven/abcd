@@ -66,9 +66,6 @@ const answerSchema = 1
 // maxStoreFileBytes caps every file of the store as it is read.
 const maxStoreFileBytes = 4 << 10
 
-// maxActionIDs bounds the record ids a news line names; the rest are counted.
-const maxActionIDs = 5
-
 // lockTimeout bounds the wait for news-seen's lock.
 const lockTimeout = 5 * time.Second
 
@@ -124,11 +121,13 @@ type Offer struct {
 }
 
 // MomentLines is what the agent relays in its first reply: a line per release
-// whose news is unseen on this computer (and one naming any release the
-// digest cannot describe), then the offer line, if one is due here.
+// whose news is unseen on this computer, each followed by a line per change
+// that can need the person as checked here (Act), and one naming any release
+// the digest cannot describe, then the offer line, if one is due here.
 type MomentLines struct {
 	News    *releasedigest.Summary `json:"news,omitempty"`
 	Lines   []string               `json:"lines"`
+	Act     []ActItem              `json:"act,omitempty"`
 	Offer   *Offer                 `json:"offer,omitempty"`
 	Partial bool                   `json:"partial"`
 }
@@ -141,6 +140,8 @@ type FullSummary struct {
 	Waiting ahoy.WaitingSet       `json:"waiting"`
 	Lines   []string              `json:"lines"`
 	Partial bool                  `json:"partial"`
+	// Act is each change that can need the person, checked here.
+	Act []ActItem `json:"act"`
 }
 
 // Answer is one repository's recorded answer for one release.
@@ -185,7 +186,8 @@ func Moment(cwd string) (MomentLines, error) {
 	}
 	if news != nil {
 		m.News = news
-		m.Lines = append(m.Lines, newsLines(*news)...)
+		m.Act = actItems(cwd, *news)
+		m.Lines = append(m.Lines, newsLines(*news, m.Act)...)
 		m.Partial = news.Partial
 	}
 	offer, err := dueOffer(cwd, running, nil)
@@ -205,20 +207,11 @@ func Moment(cwd string) (MomentLines, error) {
 // the repository's setup version, else the running release alone. What
 // waits is listed where the repository's setup version is an older release.
 func Full(cwd, from string) (FullSummary, error) {
-	running, ok := release(runningVersion())
-	if !ok {
-		return FullSummary{}, ErrNotRelease
-	}
-	if from == "" {
-		from = firstRelease(func() (string, bool) { return previousTag(cwd) }, func() (string, bool) { return setupVersion(cwd) })
-	} else if _, err := launch.ParseReleaseTag(from); err != nil {
-		return FullSummary{}, releasedigest.ErrNotReleaseTag
-	}
-	sum, err := digestRange(from, running)
+	running, sum, err := fullRange(cwd, from)
 	if err != nil {
 		return FullSummary{}, err
 	}
-	f := FullSummary{Summary: sum, Waiting: ahoy.WaitingSet{Questions: []ahoy.WaitingItem{}, Defaults: []ahoy.WaitingItem{}}, Partial: sum.Partial}
+	f := FullSummary{Summary: sum, Waiting: ahoy.WaitingSet{Questions: []ahoy.WaitingItem{}, Defaults: []ahoy.WaitingItem{}}, Partial: sum.Partial, Act: actItems(cwd, sum)}
 	if set, ok := setupVersion(cwd); ok && older(set, running) {
 		det, err := detect(cwd)
 		if err != nil {
@@ -228,8 +221,25 @@ func Full(cwd, from string) (FullSummary, error) {
 			return FullSummary{}, err
 		}
 	}
-	f.Lines = fullLines(sum, f.Waiting)
+	f.Lines = RenderFull(f, Style{})
 	return f, nil
+}
+
+// fullRange is the running release and the range the full summary covers:
+// after from, or where from is "" after the binary record's previous release,
+// else the repository's setup version, else the running release alone.
+func fullRange(cwd, from string) (string, releasedigest.Summary, error) {
+	running, ok := release(runningVersion())
+	if !ok {
+		return "", releasedigest.Summary{}, ErrNotRelease
+	}
+	if from == "" {
+		from = firstRelease(func() (string, bool) { return previousTag(cwd) }, func() (string, bool) { return setupVersion(cwd) })
+	} else if _, err := launch.ParseReleaseTag(from); err != nil {
+		return "", releasedigest.Summary{}, releasedigest.ErrNotReleaseTag
+	}
+	sum, err := digestRange(from, running)
+	return running, sum, err
 }
 
 // Record records the person's answer to the offer for the repository at cwd
@@ -476,21 +486,42 @@ func firstRelease(candidates ...func() (string, bool)) string {
 	return ""
 }
 
-// newsLines is one line per release in sum, newest first, then a line naming
-// what the digest cannot describe.
-func newsLines(sum releasedigest.Summary) []string {
+// newsLines is one line per release in sum, newest first, saying how many of
+// its changes need the person here, each followed by its act items' lines;
+// then a line naming what the digest cannot describe.
+func newsLines(sum releasedigest.Summary, items []ActItem) []string {
 	var out []string
 	for _, r := range sum.Releases {
-		n := len(r.Entries)
-		line := fmt.Sprintf("abcd %s: %s", r.Tag, plural(n, "change", "changes"))
-		if k := r.NeedsAction(); k > 0 {
-			verb := "need"
-			if k == 1 {
-				verb = "needs"
+		var mine []ActItem
+		needs, unchecked := 0, 0
+		for _, it := range items {
+			if it.Release != r.Tag {
+				continue
 			}
-			line += fmt.Sprintf(", %d %s you to act (%s)", k, verb, actionIDs(r))
+			mine = append(mine, it)
+			switch it.State {
+			case ActNeedsYou:
+				needs++
+			case ActUnchecked:
+				unchecked++
+			}
+		}
+		line := fmt.Sprintf("abcd %s: %s", r.Tag, plural(len(r.Entries), "change", "changes"))
+		switch {
+		case needs == 1:
+			line += ", 1 needs you here"
+		case needs > 1:
+			line += fmt.Sprintf(", %d need you here", needs)
+		case unchecked == 0 && len(mine) > 0:
+			line += ", none needs you here"
+		}
+		if unchecked > 0 {
+			line += fmt.Sprintf(", %d to check yourself", unchecked)
 		}
 		out = append(out, line+". Ask for details: "+FullCommand)
+		for _, it := range mine {
+			out = append(out, it.Line)
+		}
 	}
 	if sum.Gap != nil {
 		out = append(out, gapLine(*sum.Gap))
@@ -506,25 +537,6 @@ func gapLine(g releasedigest.Gap) string {
 	}
 	return "abcd cannot describe " + what + "; its notes are at " + g.NotesURL +
 		" and every release's at " + g.ReleasesURL + ", so this summary is partial."
-}
-
-// actionIDs names the breaking records a release's entries cite, the first
-// maxActionIDs of them and a count of the rest.
-func actionIDs(r releasedigest.Release) string {
-	var ids []string
-	seen := map[string]bool{}
-	for _, e := range r.Entries {
-		for _, rec := range e.Records {
-			if rec.Impact == releasedigest.ImpactBreaking && !seen[rec.ID] {
-				seen[rec.ID] = true
-				ids = append(ids, rec.ID)
-			}
-		}
-	}
-	if len(ids) > maxActionIDs {
-		return strings.Join(ids[:maxActionIDs], ", ") + fmt.Sprintf(" and %d more", len(ids)-maxActionIDs)
-	}
-	return strings.Join(ids, ", ")
 }
 
 // offerLine is the offer: the two versions and the count of what waits.
@@ -555,45 +567,4 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
-}
-
-// fullLines renders the full summary: each release, its entries needing
-// action first, each with the records it cites; the releases not described;
-// then what waits here.
-func fullLines(sum releasedigest.Summary, w ahoy.WaitingSet) []string {
-	out := []string{}
-	if len(sum.Releases) == 0 && sum.Gap == nil {
-		out = append(out, "abcd "+sum.To+": no release to describe after "+sum.From+".")
-	}
-	for _, r := range sum.Releases {
-		head := "abcd " + r.Tag
-		if r.BaseTag != "" {
-			head += " (after " + r.BaseTag + ")"
-		}
-		out = append(out, head+": "+plural(len(r.Entries), "change", "changes"))
-		for _, e := range r.Entries {
-			ids := make([]string, len(e.Records))
-			for i, rec := range e.Records {
-				ids[i] = rec.ID
-			}
-			mark := "  - "
-			if e.NeedsAction() {
-				mark = "  - needs you to act: "
-			}
-			out = append(out, mark+e.Line+" ("+strings.Join(ids, ", ")+")")
-		}
-	}
-	if sum.Gap != nil {
-		out = append(out, gapLine(*sum.Gap))
-	}
-	if len(w.Questions)+len(w.Defaults) > 0 {
-		out = append(out, "Waiting in this repository:")
-		for _, q := range w.Questions {
-			out = append(out, "  - setup question: "+q.Title)
-		}
-		for _, d := range w.Defaults {
-			out = append(out, "  - changed default: "+d.Title)
-		}
-	}
-	return out
 }

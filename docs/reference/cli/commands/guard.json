@@ -3,7 +3,7 @@
   "commands": [
     {
       "path": "abcd guard",
-      "sentence": "Judge a shell command against the hazard registry: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb.",
+      "sentence": "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
       "usage": "abcd guard [flags]",
       "flags": [],
       "inputs": [],
@@ -80,7 +80,7 @@
     },
     {
       "path": "abcd guard check",
-      "sentence": "Judge one shell command against the hazard registry: Writes nothing; refuses a hazard with exit 1 and a command it cannot parse with exit 2.",
+      "sentence": "Judge one shell command against the hazard registry: Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
       "usage": "abcd guard check [flags]",
       "flags": [
         {
@@ -99,7 +99,7 @@
     },
     {
       "path": "abcd guard hook",
-      "sentence": "Judge a host's pre-tool-use call: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard, a badly built question or a held write.",
+      "sentence": "Judge a tool use, fetching origin only for merges: Writes branch records, modes, facts, an allow's logged removal; refuses a hazard, bad question or held write.",
       "usage": "abcd guard hook [flags]",
       "flags": [],
       "inputs": [],

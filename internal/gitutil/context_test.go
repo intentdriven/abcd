@@ -14,10 +14,19 @@ import (
 
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // hangingGit puts a `git` first on PATH that records its pid in the returned
 // file and then sleeps far past any deadline a test sets.
+// gitHang is how long a stand-in git that hangs takes to end on its own. A
+// read bounded by a deadline under a second is judged against it
+// (testtiming.CutShort): it comes back in under half of it, which a read that
+// waited the git out cannot, while a slow runner's seconds of starting and
+// killing processes cannot fail it as a constant of two or three seconds
+// could (iss-2612022218392055).
+const gitHang = time.Minute
+
 func hangingGit(t *testing.T) (pidFile string) {
 	t.Helper()
 	if _, err := exec.LookPath("sh"); err != nil {
@@ -25,7 +34,7 @@ func hangingGit(t *testing.T) (pidFile string) {
 	}
 	bin := t.TempDir()
 	pidFile = filepath.Join(t.TempDir(), "pid")
-	body := "#!/bin/sh\necho $$ > '" + pidFile + "'\nexec sleep 10\n"
+	body := "#!/bin/sh\necho $$ > '" + pidFile + "'\nexec sleep 60\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +67,8 @@ func TestRootCommitContextKillsGitAtTheDeadline(t *testing.T) {
 	if sha != "" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("RootCommitContext = %q, %v; want \"\" and context.DeadlineExceeded", sha, err)
 	}
-	if took > 3*time.Second {
-		t.Errorf("returned after %s; the deadline was 500ms", took)
+	if err := testtiming.CutShort.Check("the lookup against a 500ms deadline", took, gitHang); err != nil {
+		t.Error(err)
 	}
 	raw, rerr := os.ReadFile(pidFile)
 	if os.IsNotExist(rerr) {
@@ -131,8 +140,8 @@ func TestAContextBoundReadEndsAtItsDeadlineWhileTheVersionProbeHangs(t *testing.
 	if sha != "" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("RootCommitContext = %q, %v; want \"\" and context.DeadlineExceeded", sha, err)
 	}
-	if took > 3*time.Second {
-		t.Errorf("returned after %s while git's version probe hung; the deadline was 500ms", took)
+	if err := testtiming.CutShort.Check("the lookup against a 500ms deadline, while git's version probe hung,", took, gitHang); err != nil {
+		t.Error(err)
 	}
 	raw, rerr := os.ReadFile(pidFile)
 	if os.IsNotExist(rerr) {
@@ -167,7 +176,7 @@ func TestAContextBoundReadEndsAtItsDeadlineWhileTheConfigReadHangs(t *testing.T)
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	body := "#!/bin/sh\nif [ \"$1\" = version ]; then echo 'git version 2.30.0'; exit 0; fi\nexec sleep 10\n"
+	body := "#!/bin/sh\nif [ \"$1\" = version ]; then echo 'git version 2.30.0'; exit 0; fi\nexec sleep 60\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -185,8 +194,8 @@ func TestAContextBoundReadEndsAtItsDeadlineWhileTheConfigReadHangs(t *testing.T)
 	if sha != "" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("RootCommitContext = %q, %v; want \"\" and context.DeadlineExceeded", sha, err)
 	}
-	if took > 3*time.Second {
-		t.Errorf("returned after %s while git's config read hung; the deadline was 500ms", took)
+	if err := testtiming.CutShort.Check("the lookup against a 500ms deadline, while git's config read hung,", took, gitHang); err != nil {
+		t.Error(err)
 	}
 }
 

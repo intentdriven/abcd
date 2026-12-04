@@ -161,6 +161,35 @@ this copy's own landings are not held. It also withdraws every merge armed or
 queued before it (**Withdrawn merges** below). The hold binds sessions, not
 people, so the cutting session tells people working in the repository by hand
 to hold.
+
+Reserving the release also takes its **freeze**: the commit `origin`'s
+default branch names as the reservation's own fetch left it, noted in this
+copy's local tier (`.abcd/.work.local/release/freeze/vX.Y.Z.json`) and reported
+as `freeze` (`release`, `commit`, `branch`, `at`) and a `freeze:` line, which
+says `noted now` for a freeze taken by this act and `kept, noted at <time>` for
+one already in this copy (`freeze_kept` in `--json`). Only a
+reservation made afresh takes a freeze, and a note already kept for the release
+stands. A renewal, a take-over, or a cut resumed by reserving again after its
+lease lapsed keeps the note its copy holds and takes none of its own: a
+take-over into a copy that holds none reports why in `freeze_unnoted`, and the
+cut there is judged against no freeze unless the note of the copy that reserved
+it is copied across (dcn-2612030049145636). A take-over stamps the taking copy
+on the reservation, so its next reservation is a renewal, and the reservation
+records no difference between that copy and the one that first reserved the
+release. A renewal or a take-over that finds no note therefore names both ways
+on in `freeze_unnoted`: the note of the copy that first reserved the release,
+copied here, keeps the freeze; `--release` and reserving again takes a new
+freeze at the default branch as it then stands and drops the old one. `--release` from this copy clears
+the note, so does one that finds the reservation already released, and the next
+reservation takes a freeze of its own (dcn-2612022305274369). `abcd launch ship` cuts from it: it names the freeze and the time since, and its roll
+refuses a cut whose base on the default branch is any other commit unless
+`--refreeze <reason>` says why, so a cut does not wait at the freeze for pull
+requests to merge. A clone that names no default branch of `origin` notes no
+freeze and says why in `freeze_unnoted`; the reservation stands either way. A
+note this copy holds that cannot be read is named in `freeze_unnoted` too, with
+a warning that `abcd launch ship` here refuses to roll the cut (exit 2, nothing
+written) until `--refreeze <reason>` says why it cuts without judging the
+freeze; it does not cut against no freeze.
 `/abcd:peers` shows the line "release
 v0.16.0 being cut by h_0123456789abcdef0123456789abcdef (claimed): merges are
 held; the hold lapses at <time> unless the cut renews it" (the holder's full

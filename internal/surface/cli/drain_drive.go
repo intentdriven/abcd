@@ -270,7 +270,12 @@ type driveFlags struct {
 	// on (seriesGiven says either was given, which only a resuming start may).
 	opened, drainNumber int
 	seriesGiven         bool
-	takeOver            bool
+	// counts is the hidden --drive-counts as given (countsGiven says it was,
+	// which only a resuming start may), and carried what it reads.
+	counts      string
+	countsGiven bool
+	carried     loop.DrainCounts
+	takeOver    bool
 	// profile is the --profile name, "" for none given.
 	profile string
 	skips   drainSkips
@@ -969,6 +974,8 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Opened:           f.opened,
 		DrainNumber:      f.drainNumber,
 		Counted:          updates.counted,
+		Carried:          f.carried,
+		Folded:           updates.folded,
 	}
 	// A run that takes no release has no check to hold, and nothing to say waits for one.
 	if !f.noSelfUpdate && f.self.Refusal == nil {

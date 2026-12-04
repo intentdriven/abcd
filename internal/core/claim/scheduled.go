@@ -122,42 +122,83 @@ func validWorkflowName(s string) bool {
 }
 
 // ScheduledRun is one completed scheduled run as the forge reports it: its
-// conclusion, its page and when it ended.
+// conclusion, its page, when it ended and when it was created; the event that
+// started it, schedule or workflow_dispatch (a run started by hand), and the
+// commit it ran on; and, for the newest run alone, its jobs (JobsRead false when
+// they were not read, and JobsErr then why, when they were asked for). Status is
+// "" or "completed" for a run that ended, and the forge's word for a run still
+// going (queued, in_progress, …), which has no conclusion or end yet.
 type ScheduledRun struct {
+	Status      string
 	Conclusion  string
 	URL         string
 	CompletedAt time.Time
+	CreatedAt   time.Time
+	Event       string
+	Commit      string
+	Jobs        []RunJob
+	JobsRead    bool
+	JobsErr     error
+}
+
+// RunJob is one job of a run as the forge reports it: its conclusion, the labels
+// it asked a runner by, and whether a runner took it. A job no runner took ends
+// with no steps run, as GitHub's "was not acquired by Runner" does, and as one
+// cancelled before a runner picked it up does.
+type RunJob struct {
+	Conclusion string
+	Labels     []string
+	Runner     bool
 }
 
 // ScheduledRunLookup is the forge adapter RefreshScheduledRun asks: the latest
-// completed scheduled runs of workflow on branch for the checkout at root, newest
-// first, none when the forge lists none, and an error when it could not say.
+// runs a schedule or a person (workflow_dispatch) started of workflow on branch
+// for the checkout at root, completed or still going, the newest created first
+// (never by when each ended, so a run on an older commit that ends late cannot
+// stand over a later one), with the newest completed one's jobs when they could
+// be read, none when the forge lists none, and an error when it could not say.
 type ScheduledRunLookup func(ctx context.Context, root, workflow, branch string) ([]ScheduledRun, error)
 
 // ScheduledFailure is the last verdict the forge reported, when it was red, read
-// from what the refresh kept. RunsSince counts the later runs that reached none.
+// from what the refresh kept. RunsSince counts the later runs that reached none;
+// Event is what started the run, "workflow_dispatch" for one a person started.
 type ScheduledFailure struct {
-	Workflow, Branch, Conclusion, URL string
-	CompletedAt                       time.Time
-	RunsSince                         int
-	session                           string
+	Workflow, Branch, Conclusion, URL, Event string
+	CompletedAt                              time.Time
+	RunsSince                                int
+	session                                  string
 }
 
 // Line is how the verb and the block name the failure: "the forge's latest
-// scheduled nightly.yml run on the default branch failed 3 hours ago: <url>", the conclusion in
-// brackets when it is not plain "failure", and saying what stands over it when
-// later runs reached no verdict. Every value was vetted as it was read.
+// scheduled nightly.yml run on the default branch failed 3 hours ago: <url>",
+// "dispatched" for a run a person started, the conclusion in brackets when it is
+// not plain "failure", and saying what stands over it when later runs reached no
+// verdict. Every value was vetted as it was read.
 func (f ScheduledFailure) Line(now time.Time) string {
 	failed := "failed"
 	if f.Conclusion != "failure" {
 		failed = "failed (" + f.Conclusion + ")"
 	}
 	if f.RunsSince > 0 {
-		return termsafe.Sanitize(fmt.Sprintf("the forge's latest scheduled %s run on the default branch to reach a verdict %s %s, and %s since reached none: %s",
-			f.Workflow, failed, ranAgo(now.Sub(f.CompletedAt)), count(f.RunsSince, "run"), f.URL))
+		return termsafe.Sanitize(fmt.Sprintf("the forge's latest %s %s run on the default branch to reach a verdict %s %s, and %s since reached none: %s",
+			runWord(f.Event), f.Workflow, failed, ranAgo(now.Sub(f.CompletedAt)), count(f.RunsSince, "run"), f.URL))
 	}
-	return termsafe.Sanitize(fmt.Sprintf("the forge's latest scheduled %s run on the default branch %s %s: %s",
-		f.Workflow, failed, ranAgo(now.Sub(f.CompletedAt)), f.URL))
+	return termsafe.Sanitize(fmt.Sprintf("the forge's latest %s %s run on the default branch %s %s: %s",
+		runWord(f.Event), f.Workflow, failed, ranAgo(now.Sub(f.CompletedAt)), f.URL))
+}
+
+// countedEvents are the events whose runs the refresh reads (github.ScheduledRuns):
+// the schedule's, and a run a person dispatched, the same full run.
+var countedEvents = []string{"schedule", "workflow_dispatch"}
+
+// runWord names a run by the event that started it: "dispatched" for one a person
+// started, and "scheduled" otherwise, an answer kept before the event was kept
+// among them.
+func runWord(event string) string {
+	if event == "workflow_dispatch" {
+		return "dispatched"
+	}
+	return "scheduled"
 }
 
 // key is the marker the block keeps the line shown by: the run as it ended, in
@@ -333,8 +374,10 @@ func workingTreeNamesWorkflow(root string) bool {
 
 // scheduledPathSet is where this repository's kept answer lives: the home, the
 // store's folder relative to it, and the names of the answer, of the stamp of the
-// last refresh the prompt started and of the last failed attempt.
-type scheduledPathSet struct{ home, dir, answer, attempt, failed string }
+// last refresh the prompt started, of the last failed attempt, and of the macOS
+// reading, kept in a file of its own (scheduled_macos.go) so a release that
+// predates it, rewriting the answer, never erases it.
+type scheduledPathSet struct{ home, dir, answer, attempt, failed, macos string }
 
 // scheduledPaths finds the store for workflow in the checkout at root, keyed on the
 // repository's root commit, so every checkout of it shares one answer, on origin,
@@ -366,7 +409,8 @@ func scheduledPaths(ctx context.Context, root, workflow string, o Options) (sche
 		return scheduledPathSet{}, err
 	}
 	leaf := hashName(strings.TrimSpace(origin) + "\x00" + workflow)[:32]
-	return scheduledPathSet{home: home, dir: abcdhome.Rel(scheduledStoreDir, sha), answer: leaf + ".json", attempt: leaf + ".attempt", failed: leaf + ".failed"}, nil
+	return scheduledPathSet{home: home, dir: abcdhome.Rel(scheduledStoreDir, sha), answer: leaf + ".json", attempt: leaf + ".attempt", failed: leaf + ".failed",
+		macos: leaf + ".macos"}, nil
 }
 
 // keep writes data as name in the store, making its folders owner-only.
@@ -393,39 +437,64 @@ func (p scheduledPathSet) read(name string) []byte {
 // read once so a reader needs no list. Verdict is the newest run with one; Since
 // how many runs came after it; Newest the newest run of any kind, kept when no
 // run reached a verdict; Listed how many were read; Overdue how long a green may
-// stand with no verdict since, in seconds.
+// stand with no verdict since, in seconds; ScheduledEnd when the newest run the
+// schedule itself started ended, zero when none is listed, which the overdue
+// line is measured from, so a run a person dispatched never hides a schedule
+// that has stopped. The macOS reading is kept beside it, in a file of its own.
 type keptScheduled struct {
-	Workflow  string    `json:"workflow"`
-	Branch    string    `json:"branch"`
-	CheckedAt time.Time `json:"checked_at"`
-	Verdict   *keptRun  `json:"verdict,omitempty"`
-	Since     int       `json:"since,omitempty"`
-	Newest    *keptRun  `json:"newest,omitempty"`
-	Listed    int       `json:"listed"`
-	Overdue   int64     `json:"overdue_seconds"`
+	Workflow     string    `json:"workflow"`
+	Branch       string    `json:"branch"`
+	CheckedAt    time.Time `json:"checked_at"`
+	Verdict      *keptRun  `json:"verdict,omitempty"`
+	Since        int       `json:"since,omitempty"`
+	Newest       *keptRun  `json:"newest,omitempty"`
+	Listed       int       `json:"listed"`
+	Overdue      int64     `json:"overdue_seconds"`
+	ScheduledEnd time.Time `json:"scheduled_end,omitzero"`
 }
 
-// keptRun is a run an answer named.
+// keptRun is a run an answer named, with the event that started it and the
+// commit it ran on, each "" in an answer kept before they were.
 type keptRun struct {
 	Conclusion  string    `json:"conclusion"`
 	URL         string    `json:"url"`
 	CompletedAt time.Time `json:"completed_at"`
+	Event       string    `json:"event,omitempty"`
+	Commit      string    `json:"commit,omitempty"`
 }
 
 // vetted reports whether a kept run can be shown: a conclusion among the forge's
-// words, a URL of the forge's own shape, and a time.
+// words, a URL of the forge's own shape, a time, an event among those read and a
+// full object name, where each is kept.
 func (r *keptRun) vetted() bool {
 	return (redConclusion(r.Conclusion) || greenConclusion(r.Conclusion) || slices.Contains(noVerdictConclusions, r.Conclusion)) &&
-		github.ValidRunURL(r.URL) && !r.CompletedAt.IsZero()
+		github.ValidRunURL(r.URL) && !r.CompletedAt.IsZero() &&
+		(r.Event == "" || slices.Contains(countedEvents, r.Event)) && (r.Commit == "" || gitutil.IsFullSHA(r.Commit))
+}
+
+// keptRunOf is r as an answer keeps it: an event outside those read, or a commit
+// that is no full object name, is kept as none, so it can never make the answer
+// unreadable nor be shown.
+func keptRunOf(r ScheduledRun) *keptRun {
+	run := &keptRun{Conclusion: r.Conclusion, URL: r.URL, CompletedAt: r.CompletedAt.UTC()}
+	if slices.Contains(countedEvents, r.Event) {
+		run.Event = r.Event
+	}
+	if gitutil.IsFullSHA(r.Commit) {
+		run.Commit = r.Commit
+	}
+	return run
 }
 
 // overdueAfter is how long a green may stand with no verdict since, for the
 // runs listed: scheduledCycles of the workflow's own cycle, the median gap
-// between them, and never under scheduledMinOverdue.
+// between the runs its schedule started (a run a person dispatched keeps no
+// cycle), and never under scheduledMinOverdue.
 func overdueAfter(runs []ScheduledRun) time.Duration {
-	gaps := make([]time.Duration, 0, len(runs))
-	for i := 1; i < len(runs); i++ {
-		gaps = append(gaps, runs[i-1].CompletedAt.Sub(runs[i].CompletedAt))
+	scheduled := slices.DeleteFunc(slices.Clone(runs), func(r ScheduledRun) bool { return r.Event == "workflow_dispatch" })
+	gaps := make([]time.Duration, 0, len(scheduled))
+	for i := 1; i < len(scheduled); i++ {
+		gaps = append(gaps, scheduled[i-1].CompletedAt.Sub(scheduled[i].CompletedAt))
 	}
 	if len(gaps) == 0 {
 		return scheduledMinOverdue
@@ -475,11 +544,13 @@ type keptFailure struct {
 }
 
 // RefreshScheduledRun asks lookup, under scheduledBudget, for the latest scheduled
-// runs of the workflow the repository at root names, on origin's default branch,
-// and keeps what they say in the machine's store. It answers "" when it kept one
-// and when the repository names none; otherwise one line saying why the runs were
-// not read, in which case what was kept stays, to go stale on its own: a forge
-// that could not say has said nothing of them. The failure's class and time are
+// and dispatched runs of the workflow the repository at root names, on origin's
+// default branch, and keeps what they say in the machine's store, and beside it
+// the macOS reading of the newest run's jobs (keepMacOS). It answers "" when it
+// kept both and when the repository names none; otherwise one line saying why the
+// runs, or the newest one's jobs, were not read or kept. Runs not read leave what
+// was kept, to go stale on its own: a forge that could not say has said nothing
+// of them. The failure's class and time are
 // kept beside it, for the prompt. It makes no fetch, so `abcd status` calls it after
 // one that succeeded, and the prompt hook's background refresh calls it with the
 // refs it has.
@@ -518,14 +589,24 @@ func RefreshScheduledRun(root string, lookup ScheduledRunLookup, o Options) stri
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), scheduledBudget)
 	defer cancel()
-	runs, err := lookup(ctx, root, workflow, branch)
+	listed, err := lookup(ctx, root, workflow, branch)
 	if err != nil {
 		failed(failedClass(err))
 		return notRead(redacted(err).text)
 	}
+	// Runs still going say nothing yet: the verdict is read from those that
+	// ended, and the newest still going, when it is newer than all of them, is
+	// kept beside the macOS reading, which waits for it.
+	runs, running := splitRunning(listed)
 	kept := keptScheduled{Workflow: workflow, Branch: branch, CheckedAt: o.now().UTC(), Listed: len(runs), Overdue: int64(overdueAfter(runs) / time.Second)}
+	for _, r := range runs {
+		if r.Event != "workflow_dispatch" {
+			kept.ScheduledEnd = r.CompletedAt.UTC()
+			break
+		}
+	}
 	for i, r := range runs {
-		run := &keptRun{r.Conclusion, r.URL, r.CompletedAt.UTC()}
+		run := keptRunOf(r)
 		if i == 0 {
 			kept.Newest = run
 		}
@@ -541,7 +622,29 @@ func RefreshScheduledRun(root string, lookup ScheduledRunLookup, o Options) stri
 	if err := paths.keep(paths.answer, data); err != nil {
 		return notRead("the answer could not be kept: " + redacted(err).text)
 	}
-	return ""
+	return keepMacOS(paths, workflow, branch, runs, running, o.now())
+}
+
+// ended reports whether r has completed: the forge listed it completed, or its
+// status was not given, as a lookup that lists completed runs alone gives it.
+func (r *ScheduledRun) ended() bool { return r.Status == "" || r.Status == "completed" }
+
+// splitRunning is the runs that ended, in the order given (newest created
+// first), and the newest run still going when it was created after every run
+// that ended, nil otherwise.
+func splitRunning(listed []ScheduledRun) (ended []ScheduledRun, running *ScheduledRun) {
+	for i, r := range listed {
+		switch {
+		case r.ended():
+			ended = append(ended, r)
+		case running == nil:
+			running = &listed[i]
+		}
+	}
+	if running != nil && len(ended) > 0 && !running.CreatedAt.After(ended[0].CreatedAt) {
+		running = nil
+	}
+	return ended, running
 }
 
 // stampAttempt keeps that the prompt hook is starting a refresh, so no other starts inside
@@ -558,6 +661,9 @@ type scheduledReading struct {
 	// paths is where a refresh that is due stamps its cooldown: found by this read,
 	// so starting one needs no second git call.
 	paths *scheduledPathSet
+	// workflow is the workflow the repository names, "" when it names none or
+	// the name does not read: whose macOS reading scheduled_macos.go reads.
+	workflow string
 }
 
 // readScheduled is what the store holds for the workflow the repository names,
@@ -581,7 +687,7 @@ func readScheduled(ctx context.Context, root string, now time.Time, o Options) s
 		return scheduledReading{doubt: unknownScheduled(workflow, "no answer can be kept here", nil, "",
 			hashedKey("scheduled-unknown\x00"+o.Session+"\x00"+workflow))}
 	}
-	read := scheduledReading{paths: &paths}
+	read := scheduledReading{paths: &paths, workflow: workflow}
 	kept, age, usable := readKept(paths, workflow, now)
 	attempted := readAttempt(paths)
 	if !usable || age > scheduledRefreshEvery {
@@ -608,7 +714,7 @@ func readScheduled(ctx context.Context, root string, now time.Time, o Options) s
 	}
 	v, newest := kept.Verdict, kept.Newest
 	if v != nil && redConclusion(v.Conclusion) {
-		read.failure = &ScheduledFailure{Workflow: workflow, Branch: kept.Branch, Conclusion: v.Conclusion, URL: v.URL,
+		read.failure = &ScheduledFailure{Workflow: workflow, Branch: kept.Branch, Conclusion: v.Conclusion, URL: v.URL, Event: v.Event,
 			CompletedAt: v.CompletedAt, RunsSince: kept.Since, session: o.Session}
 	}
 	keptNothing := age > scheduledRefreshEvery+scheduledPastDue && attempted.After(kept.CheckedAt) && now.Sub(attempted) > scheduledRefreshDeath
@@ -618,8 +724,8 @@ func readScheduled(ctx context.Context, root string, now time.Time, o Options) s
 	case keptNothing:
 		read.doubt = unknownScheduled(workflow, lastAsk, v, "a refresh started since kept nothing", hashedKey("scheduled-unread"+asked))
 	case newest != nil && !redConclusion(newest.Conclusion) && !greenConclusion(newest.Conclusion):
-		text := fmt.Sprintf("the forge's latest scheduled %s run on the default branch ended %s %s, which is no verdict: %s; ",
-			workflow, newest.Conclusion, ranAgo(now.Sub(newest.CompletedAt)), newest.URL)
+		text := fmt.Sprintf("the forge's latest %s %s run on the default branch ended %s %s, which is no verdict: %s; ",
+			runWord(newest.Event), workflow, newest.Conclusion, ranAgo(now.Sub(newest.CompletedAt)), newest.URL)
 		if v != nil {
 			text += fmt.Sprintf("its last verdict was %s %s: %s", v.Conclusion, ranAgo(now.Sub(v.CompletedAt)), v.URL)
 		} else {
@@ -627,11 +733,21 @@ func readScheduled(ctx context.Context, root string, now time.Time, o Options) s
 		}
 		read.doubt = &ScheduledDoubt{Kind: ScheduledEndedWithoutVerdict, Text: termsafe.Sanitize(text),
 			key: hashedKey("scheduled-ended\x00" + o.Session + "\x00" + newest.URL + "\x00" + stamp(newest.CompletedAt))}
-	case v != nil && greenConclusion(v.Conclusion) && now.Sub(v.CompletedAt) > time.Duration(kept.Overdue)*time.Second:
+	case v != nil && greenConclusion(v.Conclusion) && v.Event == "workflow_dispatch" && now.Sub(kept.ScheduledEnd) > time.Duration(kept.Overdue)*time.Second:
+		// A green a person dispatched is a verdict, but says nothing of whether the
+		// schedule still runs: the overdue line is measured from the schedule's own
+		// last run, so a dispatch before each cut never hides a schedule that stopped.
+		since := "no scheduled run is listed"
+		if !kept.ScheduledEnd.IsZero() {
+			since = "the last scheduled run ended " + ranAgo(now.Sub(kept.ScheduledEnd))
+		}
+		read.doubt = noVerdictScheduled(o.Session, v.URL, fmt.Sprintf("scheduled %s on the default branch has reached no verdict of its own: %s, "+
+			"and its last verdict was a dispatched run that passed %s: %s", workflow, since, ranAgo(now.Sub(v.CompletedAt)), v.URL))
+	case v != nil && greenConclusion(v.Conclusion) && v.Event != "workflow_dispatch" && now.Sub(v.CompletedAt) > time.Duration(kept.Overdue)*time.Second:
 		read.doubt = noVerdictScheduled(o.Session, v.URL, fmt.Sprintf("scheduled %s on the default branch has reached no verdict since it last passed %s: %s",
 			workflow, ranAgo(now.Sub(v.CompletedAt)), v.URL))
 	case v == nil && newest == nil:
-		read.doubt = noVerdictScheduled(o.Session, "", fmt.Sprintf("scheduled %s on the default branch has reached no verdict: the forge lists no completed scheduled run of it", workflow))
+		read.doubt = noVerdictScheduled(o.Session, "", fmt.Sprintf("scheduled %s on the default branch has reached no verdict: the forge lists no completed scheduled or dispatched run of it", workflow))
 	}
 	return read
 }

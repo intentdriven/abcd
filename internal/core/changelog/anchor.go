@@ -1,6 +1,7 @@
 package changelog
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -47,10 +48,11 @@ func IsDatedHeading(line string) bool {
 // in that window would compute the cut against a base that does not exist yet.
 // The tag is the only immutable anchor.
 //
-// Tag listing and strictness are delegated to launch.GitExistingTags, the
-// repo's one tag reader: it keeps only strict `v`-prefixed SemVer release cores,
-// dropping prereleases (whose core would be a phantom release) and anything
-// else. Ordering is launch.CoreGreater, the repo's one version comparison, so
+// Tag listing and strictness are delegated to launch.GitExistingTags, and
+// LatestReleaseTagContext's to launch.GitExistingTagsContext: the two run the
+// same listing and keep the same tags, only strict `v`-prefixed SemVer release
+// cores, dropping prereleases (whose core would be a phantom release) and
+// anything else; only the git runner differs. Ordering is launch.CoreGreater, the repo's one version comparison, so
 // v0.10.0 wins over v0.9.0 where a lexical maximum would not.
 //
 // A repo with no release tag returns found=false and no error: an absent anchor
@@ -60,6 +62,27 @@ func LatestReleaseTag(root string) (launch.Semver, bool, error) {
 	if err != nil {
 		return launch.Semver{}, false, err
 	}
+	newest, found := newestRelease(tags)
+	return newest, found, nil
+}
+
+// LatestReleaseTagContext is LatestReleaseTag bound to ctx, for a caller that
+// holds one (the drain's plan, iss-2612022354309162): the tags are listed by
+// launch.GitExistingTagsContext, so the listing ends at ctx's end, and a start
+// that never returns is abandoned at procgroup.RunToEOF's start bound rather
+// than waited on.
+func LatestReleaseTagContext(ctx context.Context, root string) (launch.Semver, bool, error) {
+	tags, err := launch.GitExistingTagsContext(ctx, root)
+	if err != nil {
+		return launch.Semver{}, false, err
+	}
+	newest, found := newestRelease(tags)
+	return newest, found, nil
+}
+
+// newestRelease is the newest of tags by launch.CoreGreater, and whether
+// tags held one.
+func newestRelease(tags []launch.Semver) (launch.Semver, bool) {
 	var newest launch.Semver
 	found := false
 	for _, tag := range tags {
@@ -67,7 +90,7 @@ func LatestReleaseTag(root string) (launch.Semver, bool, error) {
 			newest, found = tag, true
 		}
 	}
-	return newest, found, nil
+	return newest, found
 }
 
 // DatedRelease is one dated release heading: the version it names and the date

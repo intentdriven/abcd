@@ -18,7 +18,9 @@ package lint
 // the committed release workflow, never from a list of its own.
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,6 +86,55 @@ func ReadReleaseGate(root string) (ReleaseGate, error) {
 		}
 		return g, err
 	}
+	return parseReleaseGate(g, data), nil
+}
+
+// readReleaseGateAt is ReadReleaseGate reading the workflow from commit's
+// tree, as stored, rather than from the working tree: a workflow commit does
+// not carry is absent, and one that is not a regular file there is an error.
+func readReleaseGateAt(root, commit string) (ReleaseGate, error) {
+	g := ReleaseGate{Workflow: ReleaseWorkflowPath, Gates: []string{}}
+	data, ok, err := committedBlob(root, commit, ReleaseWorkflowPath, maxWorkflowBytes)
+	if err != nil || !ok {
+		return g, err
+	}
+	return parseReleaseGate(g, data), nil
+}
+
+// committedBlob reads rel from commit's tree in the repository at root, as
+// stored: no refs/replace entry stands another object in for it. ok is false
+// when commit carries nothing at rel. A symlink, a submodule or a directory
+// at rel is refused rather than followed, as the working-tree readers refuse
+// one, and a blob past maxBytes is an error, never a truncated read.
+func committedBlob(root, commit, rel string, maxBytes int) ([]byte, bool, error) {
+	if !receiptShaRe.MatchString(commit) {
+		return nil, false, fmt.Errorf("the commit %q to read %s at is not a full object name", commit, rel)
+	}
+	entry, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), root, "", maxGitAnswerBytes, "ls-tree", "-z", commit, "--", rel)
+	if err != nil {
+		return nil, false, fmt.Errorf("listing %s at %s: %w", rel, commit, err)
+	}
+	line := strings.TrimSuffix(string(entry), "\x00")
+	if line == "" {
+		return nil, false, nil
+	}
+	meta, name, cut := strings.Cut(line, "\t")
+	fields := strings.Fields(meta)
+	if !cut || name != rel || len(fields) != 3 {
+		return nil, false, fmt.Errorf("%s at %s is not one tree entry", rel, commit)
+	}
+	if fields[1] != "blob" || (fields[0] != "100644" && fields[0] != "100755") {
+		return nil, false, fmt.Errorf("%s at %s is not a regular file (a symlink, a directory or a submodule), so it is refused rather than followed", rel, commit)
+	}
+	data, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), root, "", maxBytes, "cat-file", "blob", fields[2])
+	if err != nil {
+		return nil, false, fmt.Errorf("reading %s at %s: %w", rel, commit, err)
+	}
+	return data, true, nil
+}
+
+// parseReleaseGate reads the arming out of a release workflow's bytes into g.
+func parseReleaseGate(g ReleaseGate, data []byte) ReleaseGate {
 	g.Present = true
 	for _, line := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -98,7 +149,7 @@ func ReadReleaseGate(root string) (ReleaseGate, error) {
 			g.Gates = append(g.Gates, unquoteShellWord(m[1]))
 		}
 	}
-	return g, nil
+	return g
 }
 
 // unquoteShellWord strips one layer of matching shell quotes, the way bash
@@ -160,7 +211,17 @@ var ErrReceiptConfig = errors.New("receipt gate: cannot load the record-lint con
 // derivation, the same arming and the same check, with the required gates read
 // from the committed release workflow. A workflow that arms no gate passes with
 // nothing required, exactly as the release job has no gate step to fail.
-func CheckReleaseReceipts(root string) (ReceiptCheck, error) {
+//
+// It refuses one thing the release job does not: a path a required gate reads
+// that changed between the commit the receipts name and HEAD, the commit
+// being released (unreviewedChanges). The release job judges the receipts by
+// the commit they name, and its released commit can be a merge-queue batch
+// tip past the release's own merge, so it cannot hold the receipts to it;
+// this check runs on the release branch before the merge, where a commit past
+// the reviewed one is the cutter's own (dcn-2612030049218475). cutOutputs names the cut's own
+// outputs (release.CutOutputsAt), which the cross-check does not read; nil
+// holds it to every path but the working tier.
+func CheckReleaseReceipts(root string, cutOutputs CutOutputsAt) (ReceiptCheck, error) {
 	gate, err := ReadReleaseGate(root)
 	if err != nil {
 		return ReceiptCheck{}, err
@@ -211,6 +272,21 @@ func CheckReleaseReceipts(root string) (ReceiptCheck, error) {
 		})
 	}
 
+	// The receipts name the commit their reviewers read, and the release is
+	// HEAD. A commit between the two that changes a path a gate reads is
+	// content no reviewer read, which the release job, judging the receipts by
+	// the commit they name, would still admit: so each gate whose reads
+	// changed is refused here, naming the paths and the carry that moves the
+	// rest. The working tier and the receipts change between the two on every
+	// release, and no gate reads them.
+	if check.Derived && commit != released {
+		unread, err := unreviewedChanges(root, rc, commit, released, gate.Gates, cutOutputs)
+		if err != nil {
+			return ReceiptCheck{}, err
+		}
+		check.Problems = append(check.Problems, unread...)
+	}
+
 	// The release job checks out full history with its tags, and in the
 	// manifest era the gate judges the release's version by them. A clone with
 	// no release tag, while CHANGELOG.md names an earlier release than the one
@@ -259,6 +335,62 @@ func CheckReleaseReceipts(root string) (ReceiptCheck, error) {
 
 	check.Pass = check.Derived && len(check.Problems) == 0 && len(check.Uncommitted) == 0
 	return check, nil
+}
+
+// maxNamedUnreviewed bounds the changed paths one refusal names; the rest
+// are counted.
+const maxNamedUnreviewed = 10
+
+// unreviewedChanges is a problem for each required gate that reads a path
+// differing between commit, the one its receipt names, and released, by the
+// read sets the carry holds each gate to (gateReads), with the cut's outputs
+// as released's tree declares them. A receipts directory the config cannot
+// place is refused by the receipt gate itself, so it adds nothing here.
+func unreviewedChanges(root string, rc RuleConfig, commit, released string, gates []string, cutOutputs CutOutputsAt) ([]ReceiptProblem, error) {
+	dir, err := receiptsDirOf(root, rc)
+	if err != nil {
+		return nil, nil
+	}
+	var outputs []string
+	if cutOutputs != nil {
+		if outputs, err = cutOutputs(released); err != nil {
+			return nil, err
+		}
+	}
+	changed, err := changedBetween(root, commit, released)
+	if err != nil {
+		return nil, err
+	}
+	var problems []ReceiptProblem
+	for _, g := range gates {
+		reads := gateReads(g, dir, outputs)
+		var named []string
+		n := 0
+		for _, p := range changed {
+			if !reads(p) {
+				continue
+			}
+			if n++; len(named) < maxNamedUnreviewed {
+				named = append(named, p)
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		list := strings.Join(named, ", ")
+		if n > len(named) {
+			list += " and " + strconv.Itoa(n-len(named)) + " more"
+		}
+		problems = append(problems, ReceiptProblem{
+			Gate: g,
+			Path: dir + "/" + commit + "/" + g + ".json",
+			Message: "receipt_gate: the receipt for " + g + " names " + commit + ", and " + strconv.Itoa(n) +
+				" path(s) it reads changed between that commit and the released commit " + released +
+				", so its reviewer did not read them: " + list + "; run `abcd launch receipts --carry " + commit +
+				"`, which moves each receipt whose reads did not change to HEAD and names what each other gate's reviewer reads again",
+		})
+	}
+	return problems, nil
 }
 
 // missingTagsProblem names a clone that carries no vX.Y.Z release tag while

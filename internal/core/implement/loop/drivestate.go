@@ -126,11 +126,13 @@ func (a driveAct) shown() string {
 // driveWait is one wait of the drive: Start is when anything last moved, which
 // the time rule measures from, and Until the wait's named end, zero for none.
 //
-// Three ends are named, and every other time the loop holds is the time of its
+// Four ends are named, and every other time the loop holds is the time of its
 // next look (decisions 6 and 9): the pace window's next eligible time
 // (moveWait), a rate limit's reset where the provider names one (limited),
-// and, while every lane left is set aside, the next hourly retry of those
-// lanes. An outage's next try, a look at origin, at a cap or at work others
+// while every lane left is set aside, the next hourly retry of those lanes,
+// and, on an empty ledger, the next look at it (awaitEmpty;
+// spc-2611251810508418 step 5), so a drive that waits on an empty queue reads
+// waiting however long the queue stays empty. An outage's next try, a look at origin, at a cap or at work others
 // hold, a probe of a limit that names no reset, and idle's look-again in every
 // other case are not ends, and carry no Until.
 type driveWait struct {

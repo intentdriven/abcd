@@ -9,6 +9,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // A copy controls its clone's git directory, so the tests-kept check reads
@@ -129,13 +132,17 @@ func TestAGitThatWaitsIsStoppedAtItsBound(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// git is answered after gitStall, so the call is judged against waiting
+	// that out (testtiming.CutShort), not a constant (iss-2612022218392055).
+	const gitStall = time.Minute
+	gittest.AnswerPipeAfter(t, fifo, gitStall)
 	start := time.Now()
 	_, err := gitRawWithin(500*time.Millisecond, "config", "--file", fifo, "--get", "core.eol")
 	if err == nil || !strings.Contains(err.Error(), "did not finish within 500ms") {
 		t.Fatalf("a git that waits: %v; want it stopped at its bound", err)
 	}
-	if took := time.Since(start); took > 20*time.Second {
-		t.Fatalf("a git that waits took %s to stop; want about its bound", took)
+	if err := testtiming.CutShort.Check("a git that waits, stopped at its 500ms bound,", time.Since(start), gitStall); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -155,13 +162,15 @@ func TestTheComplianceCheckStopsAtItsOverallDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.in.Within = 2 * time.Second
+	const gitStall = time.Minute
+	gittest.AnswerPipeAfter(t, config, gitStall)
 	start := time.Now()
 	got, err := checkCompliance(c.in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > 30*time.Second {
-		t.Fatalf("the check took %s; want it stopped at its deadline of %s", took, c.in.Within)
+	if err := testtiming.CutShort.Check("the check, stopped at its deadline of 2s,", time.Since(start), gitStall); err != nil {
+		t.Fatal(err)
 	}
 	if err := got.validate(); err != nil {
 		t.Fatalf("the stopped check's result is refused by its own record: %v", err)

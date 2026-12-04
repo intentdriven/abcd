@@ -155,7 +155,8 @@ were partly or wholly unread: those rows are unattended and the `forge` note
 says how many, so a script reads `forge_unread`, not the exit alone. Exit 1
 when history, the tags or the repository cannot be read, but for the three
 reads below. Exit 2 outside a git checkout, with no default branch, with no
-range, with both filters, with a commit named that names none, with more than
+range, with a `--since` that is not a tag at a commit or a real date (above),
+with both filters, with a commit named that names none, with more than
 one commit named, or with a commit named beside `--since`, `--unattended` or
 `--reverted`.
 

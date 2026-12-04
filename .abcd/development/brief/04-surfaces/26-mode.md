@@ -214,8 +214,8 @@ an update and a check that read the record before the person came back never
 writes it back; only ending the mode goes around a lock it cannot have
 (below). The record and the lock are used only when each is a regular file
 this account owns that no one else can write, within 64 KiB: one that fails
-those checks, or does not parse, reads as not away, and queueing a step
-refuses it, naming the file. Setting the mode refuses the same, except that it
+those checks, or does not parse, reads as not away, and queueing a step or
+listing the queue refuses it, naming the file. Setting the mode refuses the same, except that it
 carries a record merely past 64 KiB, letting its oldest lines go.
 
 **Ending never refuses on the record.** The person's word that they are back
@@ -237,7 +237,9 @@ key the record on, a queued step with no record holding, with no words or over
 500 characters, a full queue (it is never cut to make room), and, when setting
 the mode or queueing a step, a lock not had within two seconds, a record or
 lock that fails the checks, and a record the write would take past 64 KiB.
-Ending the mode refuses only where there is no checkout, no home folder or no
+Listing the queue refuses a record or lock that fails the checks or does not
+parse, and where there is no checkout, no home folder or no root commit to key
+the record on. Ending the mode refuses only where there is no checkout, no home folder or no
 root commit to key the record on. None makes a network request.
 
 ## A session off a profile

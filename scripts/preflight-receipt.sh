@@ -55,7 +55,9 @@
 #                                       each reused. Whether or not it mints, its
 #                                       last lines then give the run's time from
 #                                       the clock ABCD_PREFLIGHT_CLOCK names, when
-#                                       make preflight named one (clock_report)
+#                                       make preflight named one (clock_report),
+#                                       and a receipt it mints records the same
+#                                       times on its last lines (receipt_times)
 #   preflight-receipt.sh check <commit> exit 0 when a receipt for <commit> exists
 #                                       in any worktree of this repository
 #   preflight-receipt.sh clock new      print a new clock's path for a run starting
@@ -166,7 +168,10 @@ stage_counts() {
 }
 
 mint() {
-	local began="$1" scope="$2" began_head began_tree now now_head now_tree verdict base tree unit race unit_reused unit_total unit_mode race_reused race_total race_mode tests
+	local began="$1" scope="$2" times="$3" began_head began_tree now now_head now_tree verdict base tree unit race unit_reused unit_total unit_mode race_reused race_total race_mode tests
+	# The command substitution that made times dropped its final newline:
+	# restored, so every line of the receipt ends in one (receipt_times).
+	[ -z "$times" ] || times="$times"$'\n'
 	began_head="${began%% *}"
 	began_tree="${began##* }"
 	now="$(state)"
@@ -237,9 +242,9 @@ mint() {
 	fi
 	mkdir -p "$receipts_rel"
 	if [ "$scope" = records-only ]; then
-		printf 'commit %s\nminted %s\nscope records-only\nverdict %s\nbase %s\n' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$verdict" "$base" >"$receipts_rel/$now_head"
+		printf 'commit %s\nminted %s\nscope records-only\nverdict %s\nbase %s\n%s' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$verdict" "$base" "$times" >"$receipts_rel/$now_head"
 	else
-		printf 'commit %s\nminted %s\nscope full\ntests %s\nreuse unit %s of %s\nreuse race %s of %s\n' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tests" "$unit_reused" "$unit_total" "$race_reused" "$race_total" >"$receipts_rel/$now_head"
+		printf 'commit %s\nminted %s\nscope full\ntests %s\nreuse unit %s of %s\nreuse race %s of %s\n%s' "$now_head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tests" "$unit_reused" "$unit_total" "$race_reused" "$race_total" "$times" >"$receipts_rel/$now_head"
 	fi
 	# Keep the newest $keep receipts. The names are full commit ids, so a plain
 	# listing is safe to word-split.
@@ -302,8 +307,10 @@ own_receipt() {
 # the form 42s, 3m12s, 41m07s or 1h02m03s, which Go's time.ParseDuration reads
 # (internal/testreuse's formatClock prints the same). With no clock named (mint run by hand)
 # it says nothing; a clock no stage or gate wrote is a run that waited for nothing
-# and ran no test stage, as the records-only rule does. The report never costs the
-# receipt, which mint has already written: a line that is not a note of a number
+# and ran no test stage, as the records-only rule does. The report is taken
+# before mint runs, so the receipt can record its times, and its checked time
+# ends just before mint's own seconds; it never costs the receipt, since mint
+# decides whether to mint without it and a report that fails is no time: a line that is not a note of a number
 # of seconds no greater than the run's whole time is skipped, and a clock whose
 # name gives no start, that is not a file or cannot be read gives one line saying
 # no time is reported, and returns 0 (TestAGarbledClockNeverCostsTheReceipt).
@@ -359,6 +366,38 @@ clock_report() {
 			rm -f "${clock_rel:?}/$old" 2>/dev/null || true
 		done || true
 	fi
+}
+
+# receipt_times <scope> <report>: the receipt's time lines, read back from the
+# lines clock_report printed (report), so the receipt records exactly the times
+# the run printed: `time checked <time>`, then, for a full run whose report
+# names its race stage, `time race <time>`, then `time waited <time>`, each in
+# clock_report's form, one per line with a final newline. A report with no
+# checked-in line (no clock named, or one that could not be read) gives
+# nothing, and the receipt holds no time, as one minted before these lines did.
+# Only the strict time form is taken, so nothing else in the report reaches the
+# receipt. The lines are a report riding on the receipt, never a gate: mint
+# decides whether to mint before it looks at them, and writes them only into a
+# receipt it has already earned (TestAMintedReceiptRecordsTheChecksTime).
+receipt_times() {
+	local scope="$1" line checked="" waited="" race="" d re_checked re_race
+	d='([0-9]+h[0-9]{2}m[0-9]{2}s|[0-9]{1,2}m[0-9]{2}s|[0-9]{1,2}s)'
+	re_checked='^preflight: checked in '"$d"' \(waited '"$d"'(: [a-z ,0-9hms]*)?\)$'
+	re_race='^preflight: stage race: '"$d"'$'
+	while IFS= read -r line; do
+		if [[ $line =~ $re_checked ]]; then
+			checked="${BASH_REMATCH[1]}"
+			waited="${BASH_REMATCH[2]}"
+		elif [[ $line =~ $re_race ]]; then
+			race="${BASH_REMATCH[1]}"
+		fi
+	done <<<"$2"
+	[ -n "$checked" ] || return 0
+	printf 'time checked %s\n' "$checked"
+	if [ "$scope" = full ] && [ -n "$race" ]; then
+		printf 'time race %s\n' "$race"
+	fi
+	printf 'time waited %s\n' "$waited"
 }
 
 # unix_seconds <value>: whether value is a time in Unix seconds the clock may do
@@ -467,8 +506,12 @@ mint)
 	2: | 3:records-only) ;;
 	*) exit 2 ;;
 	esac
-	mint "$2" "${3:-full}"
-	clock_report "${3:-full}"
+	# The clock is read first so the receipt can record its times, and printed
+	# after mint's own lines, as before. A report that fails is no time and
+	# never costs the receipt.
+	report="$(clock_report "${3:-full}")" || true
+	mint "$2" "${3:-full}" "$(receipt_times "${3:-full}" "$report")"
+	[ -z "$report" ] || printf '%s\n' "$report"
 	;;
 check)
 	[ $# -eq 2 ] || exit 2

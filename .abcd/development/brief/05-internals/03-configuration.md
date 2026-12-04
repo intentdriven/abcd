@@ -347,10 +347,13 @@ readers claim it from one list that names the one layer holding each key, so
 a key the person's machine holds there later is never mistaken for this one.
 
 There is no separate `.abcd/meta.json` at repo scope: setup metadata is the `meta`
-block. This repository's own config carries ten of these blocks — `docs`,
-`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `sessions` and `status`. All
-but `facilitator`, `release` and `status`, which this repository sets by hand for its own
-merging, release cuts and scheduled workflow, are what an unremarkable managed repo carries.
+block. This repository's own config carries eleven of these blocks — `docs`,
+`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
+and `status`. All but `facilitator`, `release`, `review` and `status`, which this repository
+sets by hand for its own merging, release cuts, review pair and scheduled workflow, are what an
+unremarkable managed repo carries; `review` holds `review.reviewers` naming the `research` and
+`default` classes, so this repository runs two reviewers per role where the bundled set runs
+one (iss-2612021707229946).
 
 ### The provider adapter's keys
 
@@ -1342,7 +1345,13 @@ the whole run's time less every wait, then the total waited and where, one field
 per kind of wait (`load gate`, `race gate`, `check lock` for the check
 directory's lock), a kind with no wait left out, or `(waited 0s)` when the run
 waited for nothing. Each time is whole seconds in a form Go's
-`time.ParseDuration` reads, so a note set against a baseline can parse it.
+`time.ParseDuration` reads, so a note set against a baseline can parse it. A
+receipt the run mints records the same times on its last lines, `time checked`,
+`time race` (a full run only) and `time waited`, read back from those printed
+lines, so `abcd land`'s copy of it keeps the landing's time; a mint with no
+clock named writes none, and a receipt without them passes the pre-push gate as
+before. The times ride on a receipt the gates already earned and never decide
+whether one is minted.
 
 **What is not.** The cache sees nothing a subprocess reads, a binary a test builds,
 the clock or the network. What reruns on every check is what is declared or found:
@@ -1755,7 +1764,9 @@ holds in `load-wait.json`, `load-wait-race.json` and `load-wait-narrow.json` (ta
 what it answered in `go-cache-trim.json` (under `go-cache-trim.lock`), the
 markers of the preflights' test stages queued or running in `whole-runs/`, the
 check directory those stages run from in `tests/<root-sha>/` ([the check
-directory](#the-check-directory)), the drive's per-preflight checkouts in
+directory](#the-check-directory)), each landing's kept receipt in
+`landing-reports/<root-sha>/<head>`, which `abcd land` writes once its gate
+passes ([`../04-surfaces/38-land.md`](../04-surfaces/38-land.md)), the drive's per-preflight checkouts in
 `preflight-checkouts/`, a walled stage's home in `stage-homes/`, the scheduled
 verdicts in `scheduled-runs/<root-sha>/`, the run stop in `stop.json` where no
 shared folder holds it, the person's own account of each stop set and lifted in
@@ -2520,7 +2531,7 @@ abcd/
 │   ├── precheck-audits/                #   runs `make precheck`'s tree-auditing tests in the packages it does not already cover
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
-│   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`
+│   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)

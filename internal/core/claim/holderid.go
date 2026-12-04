@@ -250,6 +250,21 @@ func OwnSelf(login string, o Options) (Self, error) { return readOwnSelf(o.home(
 func ReaderSelf(root string, o Options) Self { return readerSelf(root, o) }
 
 func readerSelf(root string, o Options) Self {
+	return readerSelfAs(o, func() string { return readerHolder(root, o) })
+}
+
+// readerSelfIn is readerSelf with git's identity read under g's context when
+// it holds one.
+func readerSelfIn(g viewGit, root string, o Options) Self {
+	if !g.bound() {
+		return readerSelf(root, o)
+	}
+	return readerSelfAs(o, func() string { return readerHolderContext(g.ctx, root, o) })
+}
+
+// readerSelfAs is readerSelf's one body, the login read by login, which runs
+// only when a home that may name the person is there.
+func readerSelfAs(o Options, login func() string) Self {
 	var s Self
 	id, set, err := envHolderID()
 	switch {
@@ -262,7 +277,7 @@ func readerSelf(root string, o Options) Self {
 	if home != "" && gitutil.HomeInsideWorkingTree(home) != "" {
 		return s
 	}
-	s.Login = readerHolder(root, o)
+	s.Login = login()
 	if home == "" {
 		return s
 	}

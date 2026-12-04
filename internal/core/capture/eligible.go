@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -472,8 +473,18 @@ type DrainPlan struct {
 // PlanDrain classifies every open issue by field, under the repository's own
 // rule. It refuses, before reading the ledger, a repository whose rule is
 // unrecorded, ambiguous or malformed. Read-only: it takes no lock and writes
-// nothing, as List does.
+// nothing, as List does. It holds no context: PlanDrainContext is the form for
+// a caller that holds one.
 func PlanDrain(req DrainPlanRequest) (DrainPlan, error) {
+	return PlanDrainContext(context.Background(), req)
+}
+
+// PlanDrainContext is PlanDrain bound to ctx: the release tags a live
+// deferral is judged against are listed by changelog.LatestReleaseTagContext,
+// so the listing ends at ctx's end, and a start that never returns is
+// abandoned at procgroup.RunToEOF's start bound and refuses the plan rather
+// than holding the drain (iss-2612022354309162).
+func PlanDrainContext(ctx context.Context, req DrainPlanRequest) (DrainPlan, error) {
 	repoRoot, _, err := resolveRoots(req.RepoRoot, req.IssuesRoot)
 	if err != nil {
 		return DrainPlan{}, err
@@ -491,7 +502,7 @@ func PlanDrain(req DrainPlanRequest) (DrainPlan, error) {
 	if err != nil {
 		return DrainPlan{}, err
 	}
-	anchor, err := liveDeferralAnchor(repoRoot, lr.Issues)
+	anchor, err := liveDeferralAnchor(ctx, repoRoot, lr.Issues)
 	if err != nil {
 		return DrainPlan{}, err
 	}
@@ -617,12 +628,12 @@ type deferralAnchor struct {
 // That evidence is a ledger field, not a git tag, so it never lapses a
 // deferral either: a record deferred past the local tag is handed back whether
 // or not the anchor is stale, which keeps this invariant. A live deferral is a
-// person's decision.
-func liveDeferralAnchor(repoRoot string, issues []Issue) (deferralAnchor, error) {
+// person's decision. The tags are listed under ctx.
+func liveDeferralAnchor(ctx context.Context, repoRoot string, issues []Issue) (deferralAnchor, error) {
 	if !slices.ContainsFunc(issues, func(iss Issue) bool { return iss.deferredAfter != "" }) {
 		return deferralAnchor{}, nil
 	}
-	tag, found, err := changelog.LatestReleaseTag(repoRoot)
+	tag, found, err := changelog.LatestReleaseTagContext(ctx, repoRoot)
 	if err != nil {
 		return deferralAnchor{}, fmt.Errorf("drain: an open record carries a deferral, and the release tags that say whether it is live could not be read: %w", err)
 	}
