@@ -262,13 +262,15 @@ func (c ReleaseCut) Markdown() string {
 // and their findings; one near this size is not one the launch verbs wrote.
 const maxPreflightReportBytes = 8 << 20
 
-// maxPreviewDirs bounds how many report directories ReadLatestPreview looks
+// maxPreviewDirs bounds how many report directories readLatestPreview looks
 // in, newest first, for a preview: cuts write reports too, and a run of cuts
 // with no preview between them is short.
 const maxPreviewDirs = 64
 
-// ReadLatestPreview reads the newest preview's pre-flight report in the
-// checkout at repoRoot: the report `abcd launch --dry-run` last left in the
+// readLatestPreview reads the newest preview's pre-flight report in the
+// checkout at repoRoot (spc-2610040741034208 step 11 exports it when the
+// dashboard's tiles call it; an exported function nothing outside its package
+// reaches fails the reach audit until then): the report `abcd launch --dry-run` last left in the
 // local tier, which the dashboard's Next release and Next release cut tiles
 // read (spc-2610040741034208 step 4). It writes nothing. Every level from the
 // checkout down to the reports' directory is walked as a real directory and
@@ -278,7 +280,7 @@ const maxPreviewDirs = 64
 // or report that cannot be read is skipped for the next newest. An error
 // means the reports' directory is there and could not be read, and names no
 // path.
-func ReadLatestPreview(repoRoot string) (PreflightReport, bool, error) {
+func readLatestPreview(repoRoot string) (PreflightReport, bool, error) {
 	repoRoot = fsutil.RealExistingPath(repoRoot)
 	if ok, err := fsutil.ProbeRealDirAll(repoRoot, preflightReportRelDir); err != nil {
 		return PreflightReport{}, false, errors.New("the pre-flight reports' directory is not a real directory, so no report was read")

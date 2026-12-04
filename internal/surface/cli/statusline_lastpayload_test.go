@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/rules"
-	"github.com/intentdriven/abcd/internal/core/statusline"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -51,9 +50,9 @@ func TestStatuslineKeepsTheLastPayload(t *testing.T) {
 		t.Fatalf("statusline: exit %d, stderr %q", code, stderr)
 	}
 
-	got, err := statusline.ReadLastPayloads(home)
+	got, err := rules.ReadFillRecords(home)
 	if err != nil {
-		t.Fatalf("ReadLastPayloads: %v", err)
+		t.Fatalf("ReadFillRecords: %v", err)
 	}
 	if len(got) != 1 {
 		t.Fatalf("read %d records, want the session's one: %+v", len(got), got)

@@ -67,7 +67,7 @@ var fillRel = abcdhome.Rel("fill")
 // text names it by.
 var FillDirDisplay = abcdhome.Display("fill") + "/"
 
-// ErrNoFillDirectory is WriteFill's answer when the fill directory is not
+// ErrNoFillDirectory is WriteFillRecord's answer when the fill directory is not
 // there: the session-start reset makes it, and the status line never does, so
 // a machine whose session-start hook is not installed, or whose folder was
 // swept, keeps no fill. A caller skips the write with no notice: the status
@@ -196,9 +196,12 @@ func validPercentage(p float64) bool {
 	return !math.IsNaN(p) && !math.IsInf(p, 0) && p >= 0 && p <= 100
 }
 
-// WriteFill records the context percentage alone for a session, as
-// WriteFillRecord records a record holding only the share and the time.
-func WriteFill(home, session string, usedPct float64, at time.Time) error {
+// WriteFillForTest records the context percentage alone for a session, as
+// WriteFillRecord records a record holding only the share and the time. It is
+// the tests' seam, in this package and in the hooks' and recall's, for a
+// fill file as an older abcd or the status line without a payload's other
+// fields leaves it; production writes through WriteFillRecord alone.
+func WriteFillForTest(home, session string, usedPct float64, at time.Time) error {
 	return WriteFillRecord(home, session, FillRecord{UsedPercentage: &usedPct, At: at.UTC().Format(time.RFC3339)})
 }
 
@@ -207,7 +210,7 @@ func WriteFill(home, session string, usedPct float64, at time.Time) error {
 // guarded walk, so never behind a symlinked ~/.abcd.noindex: the context
 // share and the time, and the last payload's optional fields in the form
 // NormaliseFillRecord keeps them. It is the status line's one write, and
-// the only writer of the file; WriteFill is its share-alone form.
+// the only writer of the file in production.
 //
 // It creates nothing but the file: the directory is the session-start
 // reset's to make (ResetFill). A directory that is not there is

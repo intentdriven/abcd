@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -190,6 +191,32 @@ func TestPreviewCutOutsideACheckoutNamesTheCheckout(t *testing.T) {
 	}
 }
 
+// dryRunReportOf runs the dry run in the fixture and reads the pre-flight
+// report it left in the local tier, at the directory its --json names.
+func dryRunReportOf(t *testing.T, r *gittest.Repo) launch.PreflightReport {
+	t.Helper()
+	out, err := shipIn(t, r, "launch", "--dry-run", "--json")
+	if exitCodeOf(err) != 0 {
+		t.Fatalf("dry run: %v\n%s", err, out)
+	}
+	var got struct {
+		ReportPath  string `json:"report_path"`
+		ReportError string `json:"report_error"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil || got.ReportPath == "" {
+		t.Fatalf("the dry run names no report (%v, %q):\n%s", err, got.ReportError, out)
+	}
+	data, err := os.ReadFile(filepath.Join(r.Root(), filepath.FromSlash(got.ReportPath), "preflight.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep launch.PreflightReport
+	if err := json.Unmarshal(data, &rep); err != nil {
+		t.Fatalf("the report is not JSON: %v\n%s", err, data)
+	}
+	return rep
+}
+
 // TestDryRunReportCarriesTheCutFromTheLedger: the dry run's pre-flight report
 // in the local tier keeps the cut the release would make, read from the
 // fixture's tags and ledger: the next tag, the base tag, and each finding the
@@ -204,13 +231,7 @@ func TestDryRunReportCarriesTheCutFromTheLedger(t *testing.T) {
 				"deferral_reason: \"the fix needs a schema migration\"\n---\n\nheld over.\n")
 		r.Commit("ship an intent and defer what shipping it turned up")
 
-		if out, err := shipIn(t, r, "launch", "--dry-run"); exitCodeOf(err) != 0 {
-			t.Fatalf("dry run: %v\n%s", err, out)
-		}
-		rep, ok, err := launch.ReadLatestPreview(r.Root())
-		if err != nil || !ok {
-			t.Fatalf("ReadLatestPreview: ok=%v, %v", ok, err)
-		}
+		rep := dryRunReportOf(t, r)
 		if rep.Cut == nil {
 			t.Fatalf("the report keeps no cut: %+v", rep)
 		}
@@ -229,12 +250,9 @@ func TestDryRunReportCarriesTheCutFromTheLedger(t *testing.T) {
 			"---\nid: \"iss-91\"\nseverity: \"critical\"\n---\n\nnot answered.\n")
 		r.Commit("ship an intent past what shipping it turned up")
 
-		if out, err := shipIn(t, r, "launch", "--dry-run"); exitCodeOf(err) != 0 {
-			t.Fatalf("dry run: %v\n%s", err, out)
-		}
-		rep, ok, err := launch.ReadLatestPreview(r.Root())
-		if err != nil || !ok || rep.Cut == nil {
-			t.Fatalf("ReadLatestPreview: %+v, ok=%v, %v", rep, ok, err)
+		rep := dryRunReportOf(t, r)
+		if rep.Cut == nil {
+			t.Fatalf("the report keeps no cut: %+v", rep)
 		}
 		if rep.Cut.BaseTag != "v0.4.0" || len(rep.Cut.Findings) != 1 ||
 			rep.Cut.Findings[0] != (launch.CutFinding{ID: "iss-91", Severity: "critical", Status: launch.CutFindingUnfixed}) {

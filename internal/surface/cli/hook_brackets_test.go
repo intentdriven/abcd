@@ -26,7 +26,7 @@ func setFill(t *testing.T, home, session string, used float64) {
 	if err := rules.ResetFill(home, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := rules.WriteFill(home, session, used, time.Now()); err != nil {
+	if err := rules.WriteFillForTest(home, session, used, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -148,7 +148,7 @@ func TestHookBracketChangeNeverResendsAnItem(t *testing.T) {
 	if first.Bracket != "depleted" || !slices.Equal(first.Recalled, []string{id}) || !slices.Contains(first.Injected, "WIDGETS") {
 		t.Fatalf("first prompt: %+v", first)
 	}
-	if err := rules.WriteFill(home, "rising", 5, time.Now()); err != nil {
+	if err := rules.WriteFillForTest(home, "rising", 5, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	again, _ := bracketRouter(t, "rising", repo, "count the widget, then run the tests")

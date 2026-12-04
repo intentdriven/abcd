@@ -6,7 +6,7 @@ package statusline
 // a record the status line owns rather than asking the harness themselves.
 // The fill file is rules' (its name, writer, reader, reset and sweep live in
 // internal/core/rules/fill.go); this file says which of the payload's values
-// go into it, and gives the dashboard its read. Nothing here writes: the one
+// go into it, and holds the dashboard's read. Nothing here writes: the one
 // write is the front door's (recordStatusFill), which the read-only guard
 // admits once.
 
@@ -54,13 +54,15 @@ func usageWindow(pct *float64, resets time.Time) *rules.UsageWindow {
 	return w
 }
 
-// ReadLastPayloads is the dashboard's read of every session's last payload on
-// this account, newest first: each fill file in the fill directory under
+// readLastPayloads is the dashboard's read of every session's last payload on
+// this account, newest first (spc-2610040741034208 step 11 exports it when the
+// dashboard's status tiles call it; an exported function nothing outside its
+// package reaches fails the reach audit until then): each fill file in the fill directory under
 // abcd's home, read through the guarded walk the prompt hook's read takes. A
 // file written before the last payload was kept reads with its share and time
 // alone. No fill directory is nothing recorded yet, with no error; a fill
 // directory abcd refuses is an error that names no path. It writes nothing.
 // A caller keeps the records whose RootCommit is its own project's.
-func ReadLastPayloads(home string) ([]LastPayload, error) {
+func readLastPayloads(home string) ([]LastPayload, error) {
 	return rules.ReadFillRecords(home)
 }

@@ -59,11 +59,11 @@ var writeFuncs = map[string]map[string]bool{
 	// The mode store's writer: the badge READS the store and must never set it.
 	"mode": {"Set": true, "SetAt": true},
 	// The rules loader's writers: the session ledger's, and the fill's. The
-	// record writer is the one admitted (admittedFillWrite); WriteFill, its
-	// share-alone form, is the tests' and the hook's, and the rest are the
+	// record writer is the one admitted (admittedFillWrite); WriteFillForTest,
+	// its share-alone form, is the tests' alone, and the rest are the
 	// prompt hook's and never the status line's.
 	"rules": {
-		"WriteFillRecord": true, "WriteFill": true, "ResetFill": true,
+		"WriteFillRecord": true, "WriteFillForTest": true, "ResetFill": true,
 		"SaveState": true, "ResetState": true, "PruneState": true,
 	},
 }
@@ -365,8 +365,8 @@ func TestStatusVerbGuardRefusesASecondWrite(t *testing.T) {
 			[]string{"(in decideStatus): a second call site of the fill writer"}},
 		{"another write beside it", head + "func recordStatusFill(s string) {\n\t_ = rules.WriteFillRecord(\"\", s, rec())\n\t_ = os.WriteFile(s, nil, 0o600)\n}\n",
 			[]string{"os.WriteFile (in recordStatusFill): the status verb writes only the session's fill file"}},
-		{"the share-alone writer beside it", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.WriteFill(\"\", s, 1, now())\n}\n",
-			[]string{"rules.WriteFill (in decideStatus): the status verb writes only the session's fill file"}},
+		{"the share-alone writer beside it", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.WriteFillForTest(\"\", s, 1, now())\n}\n",
+			[]string{"rules.WriteFillForTest (in decideStatus): the status verb writes only the session's fill file"}},
 		{"the ledger saved", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.SaveState(s, rules.SessionState{})\n}\n",
 			[]string{"rules.SaveState (in decideStatus)"}},
 		{"the fill directory made", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.ResetFill(\"\", s)\n}\n",
