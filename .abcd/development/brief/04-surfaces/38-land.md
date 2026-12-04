@@ -610,9 +610,10 @@ with `name`, `status` (`done`, `skipped`, `off`, `stopped`, `left` or
 lines to show beside the steps (a release dated ahead that the hold did not
 count, a stop file the read refused, a stop another account left). The review act's document carries `commit` and `receipt`, the
 receipt's path, with `rests_on` for a delta review, and the approval act's carries `commit` and `approval`, the
-recorded approval's path. `--state` emits `pull_requests`, one entry per pull
-request it asked about, and `--review-brief` emits `commit`, `rests_on` for a
-delta, and `brief`, the text it printed.
+recorded approval's path. The pull-request state report's document carries
+`pull_requests`, one entry per pull request it asked about, and the review
+brief's carries `commit`, `rests_on` for a delta, and `brief`, the text it
+printed.
 
 A landing a person's stop holds exits 3, contention: while a person's stop
 holds, or the read cannot tell whether one does, nothing more is pushed, armed or queued, and

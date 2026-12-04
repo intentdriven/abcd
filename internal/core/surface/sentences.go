@@ -168,8 +168,8 @@ var sentences = map[string]string{
 	"abcd explain": "Print how to call one command, an input's shape, or what a refusal code means: " +
 		"Writes nothing; refuses a command path or a code the binary does not have.",
 
-	"abcd guard": "Judge a shell command against the hazard registry: " +
-		"Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb.",
+	"abcd guard": "Judge a shell command, fetching origin only for merges: " +
+		"Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb.",
 	"abcd guard check": "Judge one shell command against the hazard registry: " +
 		"Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
 	"abcd guard question": "Check a draft question as the hook will judge it: " +
