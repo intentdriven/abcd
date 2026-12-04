@@ -158,12 +158,12 @@ func renderLintShow(w io.Writer, res repolint.Result, key string) {
 			continue
 		}
 		n++
-		loc := termsafe.Sanitize(f.File)
+		loc := termsafe.SanitizeLine(f.File)
 		if f.Line > 0 {
 			loc = fmt.Sprintf("%s:%d", loc, f.Line)
 		}
 		if loc == "" {
-			loc = termsafe.Sanitize(f.Message)
+			loc = termsafe.SanitizeLine(f.Message)
 		}
 		fmt.Fprintf(w, "  %s\n", loc)
 	}

@@ -195,7 +195,7 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 	switch part {
 	case "scan":
 		for _, f := range launchScanHits(p.Scan) {
-			rows = append(rows, fmt.Sprintf("%s:%d %s", termsafe.Sanitize(f.File), f.Line, termsafe.Sanitize(f.Kind)))
+			rows = append(rows, fmt.Sprintf("%s:%d %s", termsafe.SanitizeLine(f.File), f.Line, termsafe.SanitizeLine(f.Kind)))
 		}
 	case "refusals":
 		hit := ""
@@ -206,21 +206,21 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 			if hit != "" && strings.HasPrefix(r, hit) {
 				continue
 			}
-			rows = append(rows, termsafe.Sanitize(r))
+			rows = append(rows, termsafe.SanitizeLine(r))
 		}
 	case "markers":
 		if p.Cut != nil {
 			for _, mk := range p.Cut.References.StaleMarkers {
-				rows = append(rows, fmt.Sprintf("%s:%d", termsafe.Sanitize(mk.File), mk.Line))
+				rows = append(rows, fmt.Sprintf("%s:%d", termsafe.SanitizeLine(mk.File), mk.Line))
 			}
 		}
 	case "warnings":
 		for _, wn := range p.Warnings {
-			rows = append(rows, termsafe.Sanitize(wn))
+			rows = append(rows, termsafe.SanitizeLine(wn))
 		}
 	case "cut":
 		if p.Cut == nil {
-			rows = append(rows, "not read: "+termsafe.Sanitize(p.CutError))
+			rows = append(rows, "not read: "+termsafe.SanitizeLine(p.CutError))
 			break
 		}
 		renderCut(w, "abcd launch --dry-run", *p.Cut)
@@ -245,12 +245,12 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	fmt.Fprintf(w, "  scan hardfails: %d\n", rep.Scan.HardFails)
 	for _, g := range rep.Gates {
 		if g.Name == "citation-baseline" && g.Status == "ran" {
-			fmt.Fprintf(w, "  citations:      %s\n", termsafe.Sanitize(g.Detail))
+			fmt.Fprintf(w, "  citations:      %s\n", termsafe.SanitizeLine(g.Detail))
 		}
 		// A passing macOS suite names its run, commit and ages here;
 		// a failure or a doubt is among the refusals or warnings below.
 		if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
-			fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.Sanitize(g.Detail))
+			fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.SanitizeLine(g.Detail))
 		}
 	}
 	// Every row that did not run — host-run, not_armed,
@@ -262,7 +262,7 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	for _, g := range rep.Gates {
 		if g.Status != "ran" {
 			fmt.Fprintf(w, "  not run:        %s (%s) — %s\n",
-				termsafe.Sanitize(g.Name), termsafe.Sanitize(g.Status), termsafe.Sanitize(g.Detail))
+				termsafe.SanitizeLine(g.Name), termsafe.SanitizeLine(g.Status), termsafe.SanitizeLine(g.Detail))
 		}
 	}
 	renderDeepSmoke(w, rep.DeepSmoke)
@@ -280,21 +280,21 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 		// path carries the offending bytes), so it is untrusted terminal
 		// output and passes through the canonical sanitiser, matching the
 		// citation line above.
-		fmt.Fprintf(w, "  would refuse on: %s\n", termsafe.Sanitize(reason))
+		fmt.Fprintf(w, "  would refuse on: %s\n", termsafe.SanitizeLine(reason))
 	}
 	// Warn-tier concerns refuse nothing, so they are printed apart
 	// from the refusals — but printed: a warning only --json shows is
 	// one nobody reads.
 	for _, warning := range rep.Warnings {
-		fmt.Fprintf(w, "  warning:        %s\n", termsafe.Sanitize(warning))
+		fmt.Fprintf(w, "  warning:        %s\n", termsafe.SanitizeLine(warning))
 	}
 	if rep.ReportPath != "" {
-		fmt.Fprintf(w, "  report:         %s\n", termsafe.Sanitize(rep.ReportPath))
+		fmt.Fprintf(w, "  report:         %s\n", termsafe.SanitizeLine(rep.ReportPath))
 	} else {
-		fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.Sanitize(rep.ReportError))
+		fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.SanitizeLine(rep.ReportError))
 	}
 	if preview.Cut == nil {
-		fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.Sanitize(preview.CutError))
+		fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.SanitizeLine(preview.CutError))
 		return
 	}
 	fmt.Fprintln(w)

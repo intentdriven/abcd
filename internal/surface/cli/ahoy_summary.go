@@ -185,13 +185,13 @@ func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
 			fmt.Fprintln(w, "  none")
 		}
 		for _, g := range res.Gaps {
-			fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(g.Title))
+			fmt.Fprintf(w, "  %s\n", termsafe.SanitizeLine(g.Title))
 			step := strings.TrimSpace(g.FixHint)
 			if g.Resolvable {
 				step = "abcd ahoy install"
 			}
 			if step != "" {
-				fmt.Fprintf(w, "    %s\n", termsafe.Sanitize(step))
+				fmt.Fprintf(w, "    %s\n", termsafe.SanitizeLine(step))
 			}
 		}
 	case "banlist":
