@@ -478,6 +478,36 @@ func TestConfigRefusalKeepsConfigTextOnOneLine(t *testing.T) {
 	}
 }
 
+// TestLintDocsKeepsAPatternRefusalOnOneLine: a banned token that loads but
+// whose pattern does not compile is refused when the engine runs, and that
+// refusal quotes the pattern, so it is kept to one line too.
+func TestLintDocsKeepsAPatternRefusalOnOneLine(t *testing.T) {
+	repo := t.TempDir()
+	p := filepath.Join(repo, filepath.FromSlash(banlist.PublicConfigRelPath))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "{\n  \"roots\": [\"docs\"],\n  \"banned_tokens\": [\n    " +
+		`{"id":"names/x","pattern":"[\nabcd: forged line","severity":"blocker","successor":"s","allow_context":["x"],"message":"m"}` +
+		"\n  ]\n}\n"
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repo, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"lint", "docs"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("exit = %d, want 2: %s", code, stderr.String())
+	}
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if strings.HasPrefix(line, "abcd: forged line") {
+			t.Fatalf("a line break in a pattern started a line of abcd's output: %q", stderr.String())
+		}
+	}
+}
+
 // TestLaunchPreflightKeepsConfigTextOnOneLine: the launch preview's
 // documentation-audit and citation rows carry the config's refusal as their
 // measurement, so it is kept to one line there too.

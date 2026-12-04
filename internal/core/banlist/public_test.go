@@ -800,8 +800,8 @@ func TestPublicRefusalKeepsConfigTextOnOneLine(t *testing.T) {
 `
 	root := writeConfig(t, body)
 	_, lintErr := lint.LoadConfig(filepath.Join(root, filepath.FromSlash(PublicConfigRelPath)))
-	if lintErr == nil || !strings.Contains(lintErr.Error(), "\n") {
-		t.Fatalf("precondition: docs-lint refuses the config naming the id with its line break; got %v", lintErr)
+	if lintErr == nil || !strings.Contains(lintErr.Error(), "names/x") {
+		t.Fatalf("precondition: docs-lint refuses the config naming the id; got %v", lintErr)
 	}
 	_, err := ListPublic(root)
 	if !errors.Is(err, ErrMalformedStore) {

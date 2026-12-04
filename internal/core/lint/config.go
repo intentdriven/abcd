@@ -636,6 +636,16 @@ func ParseConfig(data []byte) (Config, error) {
 // body of LoadConfig and LoadConfigInRoot, so the two read paths cannot drift
 // in what they accept.
 func parseConfig(data []byte) (Config, error) {
+	cfg, err := decodeConfig(data)
+	if err != nil {
+		// Every load refusal quotes what the config holds, and configError
+		// keeps that to one line wherever it is printed.
+		return Config{}, &configError{err.Error()}
+	}
+	return cfg, nil
+}
+
+func decodeConfig(data []byte) (Config, error) {
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, err
