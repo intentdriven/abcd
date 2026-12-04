@@ -155,7 +155,12 @@ func TestDrainDryRunDrawsTheSummary(t *testing.T) {
 	stripRemedyLine(t, repo, bare)
 	before := ledgerIssueCount(t, repo)
 
-	text := string(runCLI(t, "drain", "--dry-run"))
+	// stdout alone: the ledger's own line goes to stderr, ahead of the summary.
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("the dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
+	}
+	text := stdout.String()
 	for _, want := range []string{"\n  abcd drain dry run\n\n", "  ✓ Can fix     1\n    50% of open issues\n", "  ✗ Cannot fix  1\n    50% of open issues\n",
 		"└─ Not ready yet", "        abcd capture remedy <id>\n", "\n  Run abcd drain --drive\n"} {
 		if !strings.Contains(text, want) {
