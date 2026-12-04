@@ -287,7 +287,7 @@ var (
 	asciiGlyphs = glyphs{pos: "+", neg: "x", active: "*", warn: "!", branch: "|-", last: "`-", pipe: "|", ellipsis: "..."}
 	// asciiText replaces the punctuation a label or sub-line may carry that a
 	// terminal without a UTF-8 locale cannot draw.
-	asciiText = strings.NewReplacer("·", "-", "—", "-", "–", "-", "…", "...", "‘", "'", "’", "'", "“", `"`, "”", `"`, "↗", "^")
+	asciiText = strings.NewReplacer("·", "-", "—", "-", "–", "-", "…", "...", "\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`, "↗", "^")
 	// sgr matches one colour sequence or one OSC 8 hyperlink sequence, the
 	// only escapes the renderer composes: every string from the model has
 	// passed termsafe, which masks ESC, and a link's URL is masked by linkSafe.
