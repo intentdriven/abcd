@@ -1,0 +1,6 @@
+---
+id: dcn-2612041633501745
+slug: the-merge-queue-is-to-build-three
+date: 2026-12-04
+---
+2026-12-04 — The merge queue builds three entries at once as a two-week trial, and this supersedes dcn-2611241459375562, which kept it at two. The person ruled this in their session on 4 December 2026, taking the release-pipeline lab's third recommendation as its fourth experiment. The live main-protection ruleset already had max_entries_to_build 3, last changed on GitHub on 3 December 2026 at 12:38 UTC, so the trial runs from then and no forge change waits. The mirror in .abcd/work/rulesets/main-protection.json still said two and now says three, the value readers take. Grounds: the lab modelled about 11 minutes off the 90th-percentile queue wait and 50 to 100 minutes sooner for later entries in a burst like 2 December, at about 0.3 per cent more Linux minutes and a few more rebuilds. The trial is judged two weeks after 3 December on the slot-wait 90th percentile (target under 15 minutes) and the check job's runner-wait 99th percentile. To reverse: set the width back to two on the forge and in the mirror, which the trial does on its own if the runner-wait 99th percentile exceeds 2 minutes, and record that.
