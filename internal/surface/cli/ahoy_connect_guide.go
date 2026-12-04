@@ -20,6 +20,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/question"
@@ -166,7 +167,7 @@ func readResume(stdin io.Reader, flag string) (oracle.GuideState, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
 	var st oracle.GuideState
-	if err := dec.Decode(&st); err != nil {
+	if err := dec.Decode(&st); err != nil || jsonstrict.NoTrailing(dec) != nil {
 		return oracle.GuideState{}, errors.New("the resume object is not the guide's: pass the resume member of the last turn unchanged")
 	}
 	return st, nil

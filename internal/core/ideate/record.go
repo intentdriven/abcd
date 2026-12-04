@@ -40,6 +40,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/homeignore"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/source"
@@ -510,7 +511,7 @@ func decodePayload(repoRoot string, raw []byte) (Payload, error) {
 	if err := dec.Decode(&p); err != nil {
 		return Payload{}, fmt.Errorf("malformed verdict JSON: %s", scanner.RedactRefusal(repoRoot, err.Error()))
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return Payload{}, errors.New("the verdict payload carries trailing data after the JSON document")
 	}
 	switch {

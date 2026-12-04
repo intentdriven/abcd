@@ -33,18 +33,31 @@ func TestTheRepositoryHalfHoldsNoSecret(t *testing.T) {
 	if rel, data := a.HostConfig(widgets); rel != "" || data != nil {
 		t.Fatalf("host config = %q, want none", rel)
 	}
-	step := a.DeployStep()
-	pinRe := regexp.MustCompile(`uses: actions/(upload-pages-artifact|deploy-pages)@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+\n`)
-	if got := len(pinRe.FindAllString(step, -1)); got != 2 {
-		t.Fatalf("the deploy step pins %d of the two Pages actions to a full commit:\n%s", got, step)
-	}
-	for _, want := range []string{"path: site\n", "id: deployment\n"} {
-		if !strings.Contains(step, want) {
-			t.Errorf("the deploy step lacks %q:\n%s", want, step)
+	// The upload is staged in a job of its own and the deploy reads it a job
+	// later (iss-2612040724562686), so each step pins only its own action.
+	for _, c := range []struct {
+		what, step, pinned, absent string
+		pins                       int
+		wants                      []string
+	}{
+		{"stage", a.StageStep(), "upload-pages-artifact", "deploy-pages", 1, []string{"path: site\n"}},
+		{"deploy", a.DeployStep(), "deploy-pages", "upload-pages-artifact", 2, []string{"id: deployment\n", "continue-on-error: true\n"}},
+	} {
+		pinRe := regexp.MustCompile(`uses: actions/` + c.pinned + `@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+\n`)
+		if got := len(pinRe.FindAllString(c.step, -1)); got != c.pins {
+			t.Errorf("the %s step pins %s to a full commit %d times, want %d:\n%s", c.what, c.pinned, got, c.pins, c.step)
 		}
-	}
-	if strings.Contains(step, "secrets.") || strings.Contains(step, "${{") {
-		t.Fatalf("the deploy step reads a secret or an expression:\n%s", step)
+		if strings.Contains(c.step, "actions/"+c.absent+"@") {
+			t.Errorf("the %s step runs %s:\n%s", c.what, c.absent, c.step)
+		}
+		for _, want := range c.wants {
+			if !strings.Contains(c.step, want) {
+				t.Errorf("the %s step lacks %q:\n%s", c.what, want, c.step)
+			}
+		}
+		if strings.Contains(c.step, "secrets.") || strings.Contains(c.step, "${{") {
+			t.Errorf("the %s step reads a secret or an expression:\n%s", c.what, c.step)
+		}
 	}
 }
 

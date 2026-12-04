@@ -151,8 +151,8 @@ jobs:
       #
       # ABCD_TEST_PART is the part of its one package's tests a shard that holds
       # internal/core/implement/loop alone runs, i/k, and empty on every other
-      # shard; internal/testshard deals the package's tests round-robin into k
-      # parts and runs the i-th as ABCD_TEST_SHARDS processes, so the last shards
+      # shard; internal/testshard deals the package's tests into k parts by their
+      # weights and runs the i-th as ABCD_TEST_SHARDS processes, so the last shards
       # run every one of its tests once between them (iss-2612021244212147).
       # ABCD_TEST_SKIP_FLUSH and ABCD_TEST_SHARDS are ci.yml's check job's, for the
       # reasons given there. -timeout is this job's own budget, above the local

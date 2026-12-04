@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // docsLintAllowEscape is the per-line escape every entry in the family declares —
@@ -92,19 +94,27 @@ func List(repoRoot string) (Report, error) {
 	return Report{Private: priv, Public: pub, Inherited: inherited}, nil
 }
 
-// publicPath resolves the docs-lint config's absolute path under repoRoot.
-func publicPath(repoRoot string) string {
-	return filepath.Join(repoRoot, filepath.FromSlash(PublicConfigRelPath))
-}
-
-// readPublic returns the config's bytes, or ErrNoStore when it does not exist.
+// readPublic returns the config's bytes, or ErrNoStore when it does not exist. The
+// file is read inside the checkout, through an os.Root opened at repoRoot, as
+// ahoy reads it and as the writers make their lock, so a linked .abcd, or any
+// other path component, that leads out of the checkout is refused as unreadable
+// rather than followed. A config larger than the banlist reads is refused naming that limit,
+// apart from every other read fault, so the listing a person is sent to for the
+// fault says what it is.
 func readPublic(repoRoot string) ([]byte, error) {
-	data, err := fsutil.ReadGuarded(publicPath(repoRoot), maxStoreBytes)
+	root, err := os.OpenRoot(repoRoot)
+	var data []byte
+	if err == nil {
+		data, err = fsutil.ReadGuardedInRoot(root, PublicConfigRelPath, maxStoreBytes)
+		_ = root.Close()
+	}
 	switch {
 	case err == nil:
 		return data, nil
 	case os.IsNotExist(err):
 		return nil, fmt.Errorf("%w: %s", ErrNoStore, PublicConfigRelPath)
+	case errors.Is(err, fsutil.ErrTooBig):
+		return nil, fmt.Errorf("%w: %s is larger than the %d KiB the banlist reads", ErrMalformedStore, PublicConfigRelPath, maxStoreBytes>>10)
 	default:
 		return nil, fmt.Errorf("%w: %s is unreadable", ErrMalformedStore, PublicConfigRelPath)
 	}
@@ -124,18 +134,46 @@ func ListPublic(repoRoot string) (PublicReport, error) {
 		return PublicReport{}, err
 	}
 	rep.Present = true
-	span, err := locateBannedTokens(data)
+	_, toks, err := readFamily(data)
 	if err != nil {
 		return PublicReport{}, err
 	}
-	for _, el := range span.elems {
-		var tok lint.BannedToken
-		if err := json.Unmarshal(el.raw, &tok); err != nil {
-			return PublicReport{}, fmt.Errorf("%w: %s has an unreadable banned_tokens entry", ErrMalformedStore, PublicConfigRelPath)
-		}
+	for _, tok := range toks {
 		rep.Entries = append(rep.Entries, publicEntry(tok))
 	}
 	return rep, nil
+}
+
+// readFamily locates the banned_tokens array in the config's bytes, reads every
+// entry in it, and judges the whole file as docs-lint's own parse judges it,
+// refusing the file when an entry does not read as a banned token or when
+// docs-lint would refuse to load it, with docs-lint's words carried in the
+// refusal. The listing, both writers and ahoy's classification read the family
+// through it, so a writer refuses, before any edit and in the listing's own
+// words, every file the listing refuses, the listing refuses every file
+// docs-lint's load refuses, and a writer never reports a fault the file
+// already had as a fault of its edit. A pattern that does not compile is
+// refused by docs-lint's run, not its load, so the listing does not refuse it.
+func readFamily(data []byte) (arraySpan, []lint.BannedToken, error) {
+	span, err := locateBannedTokens(data)
+	if err != nil {
+		return arraySpan{}, nil, err
+	}
+	toks := make([]lint.BannedToken, 0, len(span.elems))
+	for _, el := range span.elems {
+		var tok lint.BannedToken
+		if err := json.Unmarshal(el.raw, &tok); err != nil {
+			return arraySpan{}, nil, fmt.Errorf("%w: %s has an unreadable banned_tokens entry", ErrMalformedStore, PublicConfigRelPath)
+		}
+		toks = append(toks, tok)
+	}
+	if _, err := lint.ParseConfig(data); err != nil {
+		// docs-lint's words name the config's own values, so they are kept to
+		// one line: a line break in a committed value never starts a line of
+		// its own in the refusal.
+		return arraySpan{}, nil, fmt.Errorf("%w: %s does not load as a docs-lint config: %s", ErrMalformedStore, PublicConfigRelPath, termsafe.Sanitize(err.Error()))
+	}
+	return span, toks, nil
 }
 
 // publicEntry renders one loaded token as a reportable entry.
@@ -177,13 +215,12 @@ func AddPublic(req AddPublicRequest) (PublicResult, error) {
 		if err != nil {
 			return err
 		}
-		span, err := locateBannedTokens(data)
+		span, toks, err := readFamily(data)
 		if err != nil {
 			return err
 		}
-		for _, el := range span.elems {
-			var tok lint.BannedToken
-			if err := json.Unmarshal(el.raw, &tok); err == nil && tok.ID == id {
+		for _, tok := range toks {
+			if tok.ID == id {
 				return fmt.Errorf("%w: %q", ErrDuplicateKey, req.Key)
 			}
 		}
@@ -244,17 +281,13 @@ func RemovePublic(repoRoot, key string) (PublicResult, error) {
 		if err != nil {
 			return err
 		}
-		span, err := locateBannedTokens(data)
+		_, toks, err := readFamily(data)
 		if err != nil {
 			return err
 		}
 
 		matched, sawBareKey := false, false
-		for _, el := range span.elems {
-			var tok lint.BannedToken
-			if err := json.Unmarshal(el.raw, &tok); err != nil {
-				continue
-			}
+		for _, tok := range toks {
 			switch {
 			case tok.ID == id:
 				matched, removed = true, tok
@@ -351,13 +384,21 @@ func withPublicLock(repoRoot string, fn func() error) error {
 
 // writePublic validates the edited bytes and commits them atomically. Validation
 // before the write is the point: the config gates CI, so an edit that would leave
-// it unloadable must fail with the file untouched.
+// it unloadable must fail with the file untouched. It is judged by docs-lint's own
+// parse, the one readFamily judged the file by before the edit, so a refusal here
+// is the edit's fault alone. The write is made inside the checkout, as the read
+// is, so a .abcd that became a link leading out between the two is refused
+// rather than followed.
 func writePublic(repoRoot string, data []byte) error {
-	var probe lint.Config
-	if err := json.Unmarshal(data, &probe); err != nil {
+	if _, err := lint.ParseConfig(data); err != nil {
 		return fmt.Errorf("%w: the edit would leave %s unparseable", ErrMalformedStore, PublicConfigRelPath)
 	}
-	return fsutil.WriteFileAtomicPreserveMode(publicPath(repoRoot), data)
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return fsutil.WriteFileAtomicPreserveModeInRoot(root, PublicConfigRelPath, data)
 }
 
 // encodeEntry renders one banned-token entry as a single compact line, matching
@@ -418,9 +459,19 @@ type arraySpan struct {
 // editor finds the first, so the linter would enforce one array while the verb edited
 // another — a ban reported as written and enforced by nobody. Neither reading is
 // safe to prefer, so a human resolves it.
+//
+// Both walks stop early, the locator once the array closes and the count at the
+// first token it cannot read, so neither judges the document whole. That is
+// judged first, by wholeDocument: data that is not exactly one JSON value is
+// refused here, before any walk, rather than listed, classified as present, or
+// edited and refused later as a fault of the edit. readFamily judges the rest of
+// what docs-lint's own parse judges once the array is found.
 func locateBannedTokens(data []byte) (arraySpan, error) {
 	malformed := func(detail string) (arraySpan, error) {
 		return arraySpan{}, fmt.Errorf("%w: %s %s", ErrMalformedStore, PublicConfigRelPath, detail)
+	}
+	if err := wholeDocument(data); err != nil {
+		return arraySpan{}, err
 	}
 	switch n := countBannedTokensKeys(data); {
 	case n == 0:
@@ -463,9 +514,26 @@ func locateBannedTokens(data []byte) (arraySpan, error) {
 	}
 }
 
-// countBannedTokensKeys counts the top-level banned_tokens OBJECT KEYS. A document
-// the decoder cannot finish reading counts what it saw: locateBannedTokens reports
-// the parse failure itself.
+// wholeDocument judges data as exactly one valid JSON value, the reading
+// docs-lint's own loader makes of the file: a document that does not parse to
+// its end is not valid JSON, and content after it (a stray '}' or ']', text, a
+// second document) is refused as content following its one JSON value.
+// Whitespace after the document is not content.
+func wholeDocument(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var doc json.RawMessage
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("%w: %s is not valid JSON", ErrMalformedStore, PublicConfigRelPath)
+	}
+	if jsonstrict.NoTrailing(dec) != nil {
+		return fmt.Errorf("%w: %s: content follows its one JSON value", ErrMalformedStore, PublicConfigRelPath)
+	}
+	return nil
+}
+
+// countBannedTokensKeys counts the top-level banned_tokens OBJECT KEYS. It runs
+// only on a document wholeDocument admitted, so its walk stops at the document's
+// end; a document it could not finish would count what it saw.
 func countBannedTokensKeys(data []byte) int {
 	walker := keyWalker{dec: json.NewDecoder(bytes.NewReader(data))}
 	n := 0

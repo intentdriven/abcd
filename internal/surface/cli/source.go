@@ -28,6 +28,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/banlist"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/memory"
 	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/core/source"
@@ -387,7 +388,7 @@ func readSourceMeta(cmd *cobra.Command, from string) (sourceMeta, error) {
 	var m sourceMeta
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil {
+	if err := dec.Decode(&m); err != nil || jsonstrict.NoTrailing(dec) != nil {
 		return sourceMeta{}, errors.New(`--meta is not a JSON object of "title", "aliases", "author" and "keywords" (its content is withheld)`)
 	}
 	return m, nil

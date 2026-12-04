@@ -433,9 +433,21 @@ func gone(t *testing.T, pidFile string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
-		t.Fatalf("process %d is still running (%v)", pid, err)
+	// A killed process answers a signal 0 until it is reaped, and a child
+	// whose leader went first is reaped by the system in its own time: on a
+	// loaded machine that took longer than one look (a preflight at load 19).
+	// So ask until it is gone, but never by Patience: every run these tests
+	// stop is a sleep 60, which ends by itself well inside Patience and would
+	// pass an escape. The bound is the one a cut-short minute is held to, as
+	// TestALeaderStopsItsGroupWhenTheRunnerGoes holds it, so an escaped run is
+	// still alive when it fails.
+	if testtiming.AwaitWithin(testtiming.CutShort.Limit(time.Minute), 20*time.Millisecond, func() bool {
+		err = syscall.Kill(pid, 0)
+		return errors.Is(err, syscall.ESRCH)
+	}) {
+		return
 	}
+	t.Fatalf("process %d is still running (%v)", pid, err)
 }
 
 // waitForFile waits until path exists, so a stop is tested on a started process.

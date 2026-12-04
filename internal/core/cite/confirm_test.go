@@ -1,6 +1,7 @@
 package cite
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -152,6 +153,23 @@ func TestParseReceiptRoundTrip(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+// TestParseReceiptRefusesContentAfterTheDocument: a receipt followed by a stray
+// '}' or ']', or by a second receipt, is not valid, and is refused rather than
+// read as the first receipt alone. Whitespace after the receipt is not content.
+func TestParseReceiptRefusesContentAfterTheDocument(t *testing.T) {
+	const receipt = `{"schema_version": 1, "confirmed": [{"url": "https://a.example.org/x"}]}`
+	if _, err := parseReceipt([]byte(receipt + "\n\t ")); err != nil {
+		t.Fatalf("precondition: the receipt followed by whitespace was refused: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "\n" + `{"schema_version": 1, "confirmed": []}`} {
+		_, err := parseReceipt([]byte(receipt + tail))
+		var ce *ConfirmError
+		if !errors.As(err, &ce) || !strings.Contains(err.Error(), "content after the one JSON document") {
+			t.Errorf("the receipt followed by %q: err = %v, want a ConfirmError naming the content after the document", tail, err)
+		}
 	}
 }
 

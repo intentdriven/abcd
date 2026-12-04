@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -314,14 +315,17 @@ func LoadUI(repoRoot, rel string) (UI, error) {
 }
 
 // decodeUI decodes an interface-string allowlist against the closed struct,
-// unknown keys refused and every declared string the site renders required (a
-// retired label is tolerated, never required). rel names the file in a
-// refusal.
+// unknown keys and anything after the one document refused, and every declared
+// string the site renders required (a retired label is tolerated, never
+// required). rel names the file in a refusal.
 func decodeUI(data []byte, rel string) (UI, error) {
 	var ui UI
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&ui); err != nil {
+		return UI{}, fmt.Errorf("%w: %s: %v", ErrUIInvalid, rel, err)
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return UI{}, fmt.Errorf("%w: %s: %v", ErrUIInvalid, rel, err)
 	}
 	if missing := ui.missing(); len(missing) > 0 {

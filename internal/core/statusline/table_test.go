@@ -308,6 +308,27 @@ func TestAnUnknownKeyIsRefusedNamingItsFile(t *testing.T) {
 	}
 }
 
+// TestATableValueWithContentAfterItIsRefused: a table document, or one value
+// in it, followed by a stray '}' or ']', and anything after it, carries
+// trailing content, and is refused rather than read as the value alone.
+func TestATableValueWithContentAfterItIsRefused(t *testing.T) {
+	const doc = `{"thresholds": {"margin": 6}}`
+	if _, err := parseTableSpec([]byte(doc+"\n\t "), false); err != nil {
+		t.Fatalf("precondition: the document followed by whitespace was refused: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "}\n" + doc} {
+		if _, err := parseTableSpec([]byte(doc+tail), false); err == nil || !strings.Contains(err.Error(), "trailing content") {
+			t.Errorf("the document followed by %q: err = %v, want it refused as trailing content", tail, err)
+		}
+	}
+	for _, raw := range []string{`6}`, `6]`, `["model"]]`} {
+		var v any
+		if err := strictValue(json.RawMessage(raw), &v); err == nil || !strings.Contains(err.Error(), "trailing content") {
+			t.Errorf("strictValue(%s) = %v, want it refused as trailing content", raw, err)
+		}
+	}
+}
+
 // TestThePersonsSettingsAreRefusedByName: the badge colours, the text mode,
 // the theme and the links switch stay in statusline.json, and a config.json
 // naming one under statusline is refused by name, in either layer.

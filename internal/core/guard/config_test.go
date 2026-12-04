@@ -326,6 +326,22 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 	}
 }
 
+// TestLoadRefusesContentAfterTheGuardObject: a guard.json that is one object
+// followed by a stray '}' or ']', and anything after it, is malformed, not
+// the object alone.
+func TestLoadRefusesContentAfterTheGuardObject(t *testing.T) {
+	const doc = `{"schema_version":1,"entries":{}}`
+	for _, body := range []string{doc + `}`, doc + `]`, doc + "}\n" + `{"schema_version":1,"disabled":true}`} {
+		_, err := Load(writeOverride(t, body))
+		if !errors.Is(err, ErrMalformedConfig) || !strings.Contains(err.Error(), "trailing content") {
+			t.Errorf("Load of %q = %v, want ErrMalformedConfig naming the trailing content", body, err)
+		}
+	}
+	if _, err := Load(writeOverride(t, doc+"\n\t ")); err != nil {
+		t.Errorf("Load of one object and whitespace = %v, want it read", err)
+	}
+}
+
 // TestLoadFallsBackToBundledDefaultsOnBrokenRepoLayer pins iss-2608261551087492:
 // a malformed/oversized repo guard.json must NOT drop the bundled hazards. When
 // only the repo override layer is broken, Load falls back to the bundled defaults

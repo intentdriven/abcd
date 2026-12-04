@@ -40,7 +40,7 @@
       "where": ".abcd/development/brief/04-surfaces/04-launch.md:372-375, 491-493, 507-510",
       "summary": ".abcd/development/brief/04-surfaces/04-launch.md (raised by opus in a28): the gate-row status vocabulary, the documentation-audit bullet and the plain-text preview line omitted not_measured, which the documentation-audit and macos-suite rows set (internal/core/launch/gates.go, macos.go).",
       "disposition": "fixed",
-      "note": "Re-verified against internal/core/launch/gates.go, then fixed on the release branch before the roll in 95c48a566a66."
+      "note": "Re-verified against internal/core/launch/gates.go, then fixed on the release branch before the roll in 95c48a566a66. The plain-text preview line part of that fix was taken back in deca81e6d: that line reports the preview path, which never sets not_measured, so it rightly omits it; the gate-row vocabulary and the documentation-audit bullet keep it."
     },
     {
       "id": "x-003",

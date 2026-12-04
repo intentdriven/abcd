@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -540,6 +541,132 @@ func TestPublicFamilyUnderPublicVisibility(t *testing.T) {
 			t.Error("no gap reports that the public family never reaches CI")
 		}
 	})
+}
+
+// TestPublicFamilyWithContentAfterTheConfigIsUnusable: a docs-lint config that is
+// one document followed by a stray closer, text or a second document is one
+// docs-lint refuses to load, so it carries no family CI can enforce and is
+// classified unusable, never present. Whitespace after the document is not
+// content: such a config is present.
+func TestPublicFamilyWithContentAfterTheConfigIsUnusable(t *testing.T) {
+	const doc = "{\n  \"banned_tokens\": []\n}"
+	cases := []struct {
+		tail string
+		want PublicFamilyState
+	}{
+		{"\n", PublicFamilyPresent},
+		{"\n\t \r\n", PublicFamilyPresent},
+		{"}", PublicFamilyUnusable},
+		{"]", PublicFamilyUnusable},
+		{" and some text\n", PublicFamilyUnusable},
+		{"\n{\"roots\": [\"other\"]}\n", PublicFamilyUnusable},
+	}
+	for _, tc := range cases {
+		if got := classifyConfigBody(t, doc+tc.tail); got != tc.want {
+			t.Errorf("the config followed by %q: public family = %q, want %q", tc.tail, got, tc.want)
+		}
+	}
+}
+
+// classifyConfigBody writes body as the docs-lint config of a fresh directory
+// and classifies its public family there, as git reporting it not ignored.
+func classifyConfigBody(t *testing.T, body string) PublicFamilyState {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, filepath.FromSlash(banlist.PublicConfigRelPath))
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	return classifyPublicFamily(dir, root, false)
+}
+
+// TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray: a config can be
+// unusable while it carries its banned_tokens array, with entries in it: content
+// follows the document, the document is cut short, the array is declared twice,
+// or a field beside the family is one docs-lint's own parse refuses. The gap for
+// every such file says it does not load as a docs-lint config with one such
+// array, names the fault where `abcd banlist list --public` reads it out, and
+// neither its detail nor its remedy says the array is missing or tells the
+// person to add one, which for the repeated key would produce the very fault
+// refused.
+func TestUnusablePublicFamilyGapHoldsForAConfigThatHasItsArray(t *testing.T) {
+	const entry = `{"id":"names/first","pattern":"(?i)first","severity":"blocker","successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"}`
+	doc := "{\n  \"banned_tokens\": [\n    " + entry + "\n  ]\n}"
+	bodies := map[string]string{
+		"followed by a stray closer":     doc + "}",
+		"followed by text":               doc + " and some text\n",
+		"cut short":                      strings.TrimSuffix(doc, "}"),
+		"declaring the array twice":      "{\n  \"banned_tokens\": [" + entry + "],\n  \"banned_tokens\": [" + entry + "]\n}\n",
+		"with a field docs-lint refuses": "{\n  \"roots\": \"docs\",\n  \"banned_tokens\": [" + entry + "]\n}\n",
+	}
+	detail := banlist.PublicConfigRelPath + " does not load as a docs-lint config with one top-level banned_tokens array of readable entries"
+	saysMissing := regexp.MustCompile(`(?i)\bno\b[^.]*banned_tokens"? array`)
+	saysAdd := regexp.MustCompile(`(?i)\badd\b[^.]*\barray\b`)
+	for name, body := range bodies {
+		state := classifyConfigBody(t, body)
+		if state != PublicFamilyUnusable {
+			t.Errorf("a config %s: public family = %q, want %q", name, state, PublicFamilyUnusable)
+			continue
+		}
+		gap := findGap(publicFamilyGaps(BanlistHealth{PublicFamily: state}), "banlist.public_family_unusable")
+		if gap == nil {
+			t.Fatalf("a config %s: no banlist.public_family_unusable gap", name)
+		}
+		for field, text := range map[string]string{"detail": gap.Detail, "fix hint": gap.FixHint} {
+			if saysMissing.MatchString(text) {
+				t.Errorf("a config %s: the gap's %s says the array is missing: %q", name, field, text)
+			}
+			if saysAdd.MatchString(text) {
+				t.Errorf("a config %s: the gap's %s tells the person to add an array: %q", name, field, text)
+			}
+			if !strings.Contains(text, banlist.PublicConfigRelPath) {
+				t.Errorf("a config %s: the gap's %s does not name %s: %q", name, field, banlist.PublicConfigRelPath, text)
+			}
+			if strings.Contains(text, "—") {
+				t.Errorf("a config %s: the gap's %s carries an em dash: %q", name, field, text)
+			}
+		}
+		if !strings.Contains(gap.FixHint, "`abcd banlist list --public`") {
+			t.Errorf("a config %s: the fix hint does not send the person to `abcd banlist list --public` for the fault: %q", name, gap.FixHint)
+		}
+		if !strings.Contains(gap.Detail, detail) {
+			t.Errorf("a config %s: the gap's detail %q does not say %q", name, gap.Detail, detail)
+		}
+	}
+}
+
+// TestPublicFamilyBehindALinkedAbcdIsUnreadable: a .abcd that is a link to a
+// directory outside the checkout is not followed to the config at its target;
+// the family is classified unreadable, never present.
+func TestPublicFamilyBehindALinkedAbcdIsUnreadable(t *testing.T) {
+	elsewhere := t.TempDir()
+	cfg := filepath.Join(elsewhere, filepath.FromSlash(banlist.PublicConfigRelPath))
+	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, []byte("{\n  \"banned_tokens\": []\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Dir(cfg), filepath.Join(dir, ".abcd")); err != nil {
+		t.Skipf("cannot make a symlink here: %v", err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if got := classifyPublicFamily(dir, root, false); got != PublicFamilyUnreadable {
+		t.Errorf("a .abcd linked out of the checkout: public family = %q, want %q", got, PublicFamilyUnreadable)
+	}
 }
 
 // TestStorePathFailsClosedWhenGitCannotAnswer is minor 1. gitutil.InRepo is false

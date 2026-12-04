@@ -29,6 +29,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // Finding is one lint violation. File is repo-relative; Line is 1-based (0 when
@@ -906,7 +907,7 @@ func checkContextStatusFree(repoRoot string, cfg RuleConfig) ([]Finding, error) 
 	for _, p := range rawPatterns {
 		re, err := regexp.Compile(p)
 		if err != nil {
-			return nil, err
+			return nil, &configError{err.Error()}
 		}
 		patterns = append(patterns, re)
 	}
@@ -1842,13 +1843,13 @@ func compileTokens(tokens []BannedToken) ([]tokenCheck, error) {
 	for _, t := range tokens {
 		pat, err := regexp.Compile(t.Pattern)
 		if err != nil {
-			return nil, err
+			return nil, &configError{err.Error()}
 		}
 		allow := make([]*regexp.Regexp, 0, len(t.AllowContext))
 		for _, a := range t.AllowContext {
 			re, err := regexp.Compile(a)
 			if err != nil {
-				return nil, err
+				return nil, &configError{err.Error()}
 			}
 			allow = append(allow, re)
 		}
@@ -2837,7 +2838,7 @@ func checkForbiddenSynonyms(repoRoot, rootAbs string, cfg RuleConfig) ([]Finding
 	for _, a := range cfg.AllowContext {
 		re, err := regexp.Compile(a)
 		if err != nil {
-			return nil, err
+			return nil, &configError{err.Error()}
 		}
 		allow = append(allow, re)
 	}
@@ -2892,7 +2893,10 @@ func checkForbiddenSynonyms(repoRoot, rootAbs string, cfg RuleConfig) ([]Finding
 // does not forbid), surfaced through Lint's error return like an uncompilable regexp.
 type configError struct{ msg string }
 
-func (e *configError) Error() string { return e.msg }
+// Error keeps the refusal to one line: it quotes the config's own values (an
+// id, a pattern), and every front door prints it, so a line break or an escape
+// in a committed value never reaches a terminal or a log raw.
+func (e *configError) Error() string { return termsafe.Sanitize(e.msg) }
 
 // loadForbiddenSynonyms walks the glossary directory and returns the set of
 // forbidden synonyms (lower-cased) and a map from each synonym to its canonical

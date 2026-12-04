@@ -978,7 +978,10 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 				if errors.As(err, &pe) {
 					detail = pe.Err.Error()
 				}
-				return &exitError{Code: 2, Msg: fmt.Sprintf("lint docs: cannot read config at %s: %s", ref, detail)}
+				// docs-lint's words name the config's own values: keep them to
+				// one line, so a line break in a committed value never starts a
+				// line of its own.
+				return &exitError{Code: 2, Msg: fmt.Sprintf("lint docs: cannot read config at %s: %s", ref, termsafe.Sanitize(detail))}
 			}
 			// --release-gate promotes the citation staleness finding from the
 			// commit gate's warn to a blocker (spc-17: commits are never

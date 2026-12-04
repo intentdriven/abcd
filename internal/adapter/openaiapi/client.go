@@ -61,6 +61,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -844,10 +845,11 @@ func (c *Client) noChoice() error {
 }
 
 // scrubAnswer is an answer with every representation of the key removed,
-// including the ones a reader of the payload would undo: a JSON answer is
-// decoded, and each string in it, field names included, is judged with its
-// HTML character references resolved; any other answer is judged with its
-// JSON escapes undone and its character references resolved. An answer that
+// including the ones a reader of the payload would undo: a JSON answer, one
+// document in which no object names a member twice, is decoded, and each
+// string in it, field names included, is judged with its HTML character
+// references resolved; any other answer is judged with its JSON escapes undone
+// and its character references resolved. An answer that
 // reveals no key that way keeps the provider's bytes, the literal forms
 // scrubbed; one that does is replaced by its decoded text, scrubbed, a JSON
 // answer rendered again from its decoded values. As in providerSaid, the scrub
@@ -866,7 +868,7 @@ func (c *Client) scrubAnswer(s string) string {
 	dec := json.NewDecoder(strings.NewReader(s))
 	dec.UseNumber()
 	var v any
-	if dec.Decode(&v) != nil || dec.More() {
+	if dec.Decode(&v) != nil || jsonstrict.NoTrailing(dec) != nil || jsonstrict.NoDuplicateKeys([]byte(s)) != nil {
 		out, revealed := clean(unescapeJSONText(s))
 		if !revealed {
 			return s
@@ -984,7 +986,7 @@ func decodedBody(raw []byte) (text string, decoded bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
-	if dec.Decode(&v) != nil || dec.More() {
+	if dec.Decode(&v) != nil || jsonstrict.NoTrailing(dec) != nil {
 		return string(raw), false
 	}
 	var b bytes.Buffer
