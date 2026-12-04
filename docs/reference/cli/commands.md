@@ -5936,7 +5936,7 @@ abcd launch manifests --tree public
 
 #### `abcd launch receipts`
 
-Run the release job's semantic-receipt gate locally, before the merge: Writes nothing; refuses with exit 1 when the release job would refuse the receipts.
+Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.
 
 **Usage:** `abcd launch receipts [--carry <sha>] [flags]`
 

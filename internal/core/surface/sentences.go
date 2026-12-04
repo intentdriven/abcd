@@ -377,8 +377,8 @@ var sentences = map[string]string{
 		"Writes the archive into --out; refuses a dirty tree without --verify, and exits 1 when --verify finds it unpinned.",
 	"abcd launch manifests": "Check the release manifests agree on the version, or carry none on a dev tree: " +
 		"Writes nothing; refuses with exit 1 on drift and exit 2 on an unreadable input.",
-	"abcd launch receipts": "Run the release job's semantic-receipt gate locally, before the merge: " +
-		"Writes nothing; refuses with exit 1 when the release job would refuse the receipts.",
+	"abcd launch receipts": "Run the release job's receipt gate locally, or carry receipts to HEAD: " +
+		"Writes only what --carry moves; refuses with exit 1 where the release job would.",
 	"abcd launch reland": "Reland a bot's dependency bump as your own commit, or list those waiting: " +
 		"Writes one local branch, pushing nothing; refuses a bump outside the bound.",
 	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +
