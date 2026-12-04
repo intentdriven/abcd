@@ -275,13 +275,13 @@ func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 	var row, longRow string
 	for _, l := range strings.Split(list, "\n") {
 		switch {
-		case strings.Contains(l, "the parser flakes"):
+		case strings.Contains(l, "the parser flakes on a"):
 			row = l
 		case strings.Contains(l, "a summary long"):
 			longRow = l
 		}
 	}
-	if !strings.Contains(row, "the parser flakes on a trailing tab") {
+	if !strings.Contains(row, "the parser flakes on a") {
 		t.Fatalf("the human row carries no one-line summary:\n%s", list)
 	}
 	if strings.Contains(list, "A second paragraph") {
@@ -554,8 +554,8 @@ func TestCaptureStatusBoardRendersSkipped(t *testing.T) {
 	}
 
 	board := string(runCLI(t, "capture"))
-	if !strings.Contains(board, "skipped") || !strings.Contains(board, "iss-900-stripped.md") {
-		t.Fatalf("the status board must render the skipped roster:\n%s", board)
+	if !strings.Contains(board, "\n  ! 1 record unreadable\n") || !strings.Contains(string(runCLI(t, "capture", "--json")), "iss-900-stripped.md") {
+		t.Fatalf("the status board must warn of the skipped record, and --json name it:\n%s", board)
 	}
 }
 

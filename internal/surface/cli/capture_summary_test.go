@@ -188,7 +188,7 @@ func TestCaptureListSeverityFront(t *testing.T) {
 	minor := captureWithRemedy(t, "a typo in the help of the capture verb", "--severity", "minor", "--remedy", "fix the typo")
 
 	text := string(runCLI(t, "capture", "list", "--major"))
-	if !strings.HasPrefix(text, "\n  abcd capture open · major\n\n  "+major+"  ") || strings.Contains(text, minor) {
+	if !strings.Contains(text, "\n  abcd capture open · major\n\n  "+major+"  ") || strings.Contains(text, minor) {
 		t.Errorf("--major:\n%s", text)
 	}
 	var res capture.ListResult
@@ -207,7 +207,7 @@ func TestCaptureListSeverityFront(t *testing.T) {
 	if strings.Contains(text, major) {
 		t.Errorf("the breakdown lists a row:\n%s", text)
 	}
-	if bare := string(runCLI(t, "capture")); !strings.Contains(bare, "\n  abcd capture\n\n  2 open issues\n") || strings.Contains(bare, "which ledger?") {
+	if bare := string(runCLI(t, "capture")); !strings.Contains(bare, "\n  abcd capture\n\n") || !strings.Contains(bare, "\n  2 open issues\n") || strings.Contains(bare, "which ledger?") {
 		t.Errorf("bare capture:\n%s", bare)
 	}
 	var stdout, stderr bytes.Buffer

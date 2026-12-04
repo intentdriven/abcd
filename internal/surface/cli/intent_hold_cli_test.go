@@ -47,7 +47,8 @@ func TestIntentHoldUnholdAtTheCLI(t *testing.T) {
 		t.Fatalf("a held record must still load: %s", out)
 	}
 	desc := string(runCLI(t, "itd-10"))
-	if !strings.Contains(desc, "held: awaiting the reading rethink") || !strings.Contains(desc, "abcd intent unhold itd-10") {
+	if !strings.Contains(desc, "\n  Draft · held\n") || !strings.Contains(desc, "\n  Run abcd intent unhold itd-10\n") ||
+		!strings.Contains(string(runCLI(t, "itd-10", "--json")), "awaiting the reading rethink") {
 		t.Fatalf("dispatcher must report the hold and the lift:\n%s", desc)
 	}
 

@@ -117,7 +117,13 @@ func recordSummary(d record.Description, link recordLink) summary.Model {
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(link.abs)}
 		m.Body = append(m.Body, summary.Line{Text: "Open in editor ↗", Link: u.String(), Sub: "abcd " + d.ID + " --edit"})
 	}
-	m.Body = append(m.Body, summary.Line{}, summary.Line{Lead: stateWordOf(d.Status), Text: termsafe.Sanitize(d.Severity), Sub: reservationLine(d.Reservation)})
+	// The state, and beside it an issue's severity or a held intent's hold,
+	// whose reason is --json's (links.held) and whose lift is the Run line.
+	beside := termsafe.Sanitize(d.Severity)
+	if d.Links["held"] != "" {
+		beside = "held"
+	}
+	m.Body = append(m.Body, summary.Line{}, summary.Line{Lead: stateWordOf(d.Status), Text: beside, Sub: reservationLine(d.Reservation)})
 	m.Run.Command = runOf(d.NextMoves)
 	return m
 }

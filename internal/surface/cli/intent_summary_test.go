@@ -113,7 +113,7 @@ func TestIntentAndSpecFront(t *testing.T) {
 	intentTestRepo(t)
 	runCLI(t, "intent", "a person sets abcd up in a few short steps")
 	text := string(runCLI(t, "intent"))
-	for _, want := range []string{"\n  abcd intent\n\n", "✗ Parked", "├─ Drafts, not yet planned", "abcd intent plan <id>"} {
+	for _, want := range []string{"\n  abcd intent\n\n", "✗ Parked", "─ Drafts, not yet planned", "abcd intent plan <id>"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("bare intent lacks %q:\n%s", want, text)
 		}

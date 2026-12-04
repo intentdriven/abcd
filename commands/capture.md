@@ -427,20 +427,17 @@ counts the open issues over a tree by severity, each with the command that lists
 its rows in grey beneath (`--resolved`, `--wontfix` the same for theirs, `--all`
 the three states counted):
 
-```text
+      abcd capture open
 
-  abcd capture open
+      1,617 open issues
+         ├─ Major                    83
+         │  abcd capture list --major
+         ├─ Minor                 1,406
+         │  abcd capture list --minor
+         └─ Nitpick                 128
+            abcd capture list --nitpick
 
-  1,617 open issues
-     ├─ Major                    83
-     │  abcd capture list --major
-     ├─ Minor                 1,406
-     │  abcd capture list --minor
-     └─ Nitpick                 128
-        abcd capture list --nitpick
-
-  Run abcd drain --dry-run
-```
+      Run abcd drain --dry-run
 
 The rows come behind a severity filter: `--critical`, `--major`, `--minor` and
 `--nitpick` each list the issues of that severity, one short row per issue under

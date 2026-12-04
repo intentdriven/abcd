@@ -67,7 +67,7 @@ func TestRecordViewIsTheApprovedLayout(t *testing.T) {
 		"", "  abcd iss-2612040543305126", "",
 		"  The stop check asks for a preflight…",
 		"  Open on GitHub ↗",
-		"  https://github.com/intentdriven/abcd…",
+		"  https://github.com/intentdriven/abcd/…",
 		"",
 		"  Open · minor",
 		"  not reserved",
