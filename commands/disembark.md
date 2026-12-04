@@ -16,6 +16,14 @@ Mine a repository's record into a portable lifeboat at `<dest>`. The source is
 to the destination. This is the out-of-tree model (adr-35): point it at any repo,
 touch nothing, write elsewhere.
 
+## Bare — the sub-verbs
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" disembark` lists the eight sub-verbs, each with
+one command, and names `abcd disembark probe .` to run first. A lifeboat sits
+wherever it was packed and nothing records where, so there is no state to
+count. It writes nothing. `--help` prints the usage; `--json` prints the same
+help.
+
 ## Probe first (coverage readout)
 
 See which brief sections a lifeboat could ground from the source, without writing

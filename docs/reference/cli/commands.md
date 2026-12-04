@@ -7474,7 +7474,8 @@ hour; it writes nothing to disk and logs nothing. abcd runs no relay of its own:
 the team runs it, on the host's computer reached over Tailscale Serve
 (`abcd session start`), or on the team's own relay (`abcd session serve`).
 
-Bare `abcd session` prints this help and writes nothing.
+Bare `abcd session` shows where live sessions may run and its sub-verbs, and
+writes nothing; --help prints this help.
 
 **Example:**
 

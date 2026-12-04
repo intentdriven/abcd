@@ -914,7 +914,7 @@ func newDocsCommand(asJSON *bool) *cobra.Command {
 	docsCmd := &cobra.Command{
 		Use:  "docs",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareDocs),
 	}
 	// `cite` maintains the baseline `lint docs` enforces: the refresh does the
 	// live fetching the gate refuses to do, and confirm closes the manual queue.
@@ -1097,7 +1097,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	disembarkCmd := &cobra.Command{
 		Use:  "disembark",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, disembarkModel),
 	}
 
 	// --include-ignored widens the walk to files git ignores. Off by default:
@@ -1581,7 +1581,7 @@ func newEmbarkCommand(asJSON *bool) *cobra.Command {
 	embarkCmd := &cobra.Command{
 		Use:  "embark",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, embarkModel),
 	}
 
 	// resolveDirs turns the args into absolute lifeboat + target dirs; the target

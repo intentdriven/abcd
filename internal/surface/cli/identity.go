@@ -30,7 +30,7 @@ func newIdentityCommand(asJSON *bool) *cobra.Command {
 	identityCmd := &cobra.Command{
 		Use:  "identity",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareIdentity),
 	}
 
 	identityCmd.AddCommand(&cobra.Command{

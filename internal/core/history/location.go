@@ -172,17 +172,16 @@ func Resolve(repoRoot, rootSHA string) (Resolution, error) {
 	// boundary and storeRel are where the chain is proved from and the store's
 	// path below it, from which the records leaf is opened.
 	boundary, storeRel := home, userStoreRelPath
+	res.Base = storeBase(home, repoRoot, local)
 	if local {
 		boundary, storeRel = repoRoot, LocalStoreRelPath
 		res.Local = true
-		res.Base = filepath.Join(repoRoot, filepath.FromSlash(LocalStoreRelPath))
 		chain = []string{
 			filepath.Join(repoRoot, ".abcd"),
 			filepath.Join(repoRoot, ".abcd", ".work.local"),
 			res.Base,
 		}
 	} else {
-		res.Base = filepath.Join(home, filepath.FromSlash(userStoreRelPath))
 		// abcd's home is created here, first and on its own, so the one
 		// mode every writer of it hands is visible at the call
 		// (iss-2610032205304585).
@@ -211,6 +210,17 @@ func Resolve(repoRoot, rootSHA string) (Resolution, error) {
 		res.Notes = append(res.Notes, n)
 	}
 	return res, nil
+}
+
+// storeBase is the directory this repo's store sits under: the checkout's
+// local tier when the person declared it (local, from localDeclared), the
+// user-level store otherwise. Resolve and PeekStore both take it from here, so
+// the reader that creates nothing never looks somewhere the writer does not.
+func storeBase(home, repoRoot string, local bool) string {
+	if local {
+		return filepath.Join(repoRoot, filepath.FromSlash(LocalStoreRelPath))
+	}
+	return filepath.Join(home, filepath.FromSlash(userStoreRelPath))
 }
 
 // storeDirPerm is the mode a store directory is created with. 0o700 because the

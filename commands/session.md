@@ -41,11 +41,15 @@ There are two ways to run a session, both the team's own:
 
 ## Status
 
-Bare invocation prints the five sub-verbs and writes nothing. A running relay's
-sessions live in that process's memory alone, so there is no state to report.
+Bare invocation shows where live sessions may run (`local`, `cloud`, `both` or
+`off`) beside its title, warns when sessions are not set up or no sign-in app is
+recorded, lists the five sub-verbs with one command each, and names the next
+command. It writes nothing. A running relay's sessions live in that process's
+memory alone, so they are not counted. `--help` prints the usage; `--json`
+prints the same help.
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" session --help
+"${CLAUDE_PLUGIN_ROOT}/abcd" session
 ```
 
 ## Setup
