@@ -69,22 +69,7 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 		fact(fmt.Sprintf("%d %s · no version read", n, copiesPlural(n, "copy", "copies")))
 	}
 	for _, c := range v.Copies {
-		parts := []string{}
-		switch {
-		case c.Version != "":
-			parts = append(parts, c.Version)
-		case c.Commit != "":
-			parts = append(parts, "dev "+c.Commit)
-		case !c.Release:
-			parts = append(parts, "dev")
-		default:
-			parts = append(parts, "unread")
-		}
-		parts = append(parts, c.What)
-		if c.Answering {
-			parts = append(parts, "answering")
-		}
-		fact(strings.Join(parts, " · "))
+		fact(copyLine(c))
 		if c.Unread != "" {
 			sub(c.Unread)
 		}
@@ -156,4 +141,25 @@ func copiesPlural(n int, one, many string) string {
 func greyFor(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	return ok && isTTY(f) && os.Getenv("NO_COLOR") == ""
+}
+
+// copyLine is one copy as every list draws it: its version (a build's commit,
+// or unread), what it is, and the mark on the one answering.
+func copyLine(c copies.Copy) string {
+	parts := []string{}
+	switch {
+	case c.Version != "":
+		parts = append(parts, c.Version)
+	case c.Commit != "":
+		parts = append(parts, "dev "+c.Commit)
+	case !c.Release:
+		parts = append(parts, "dev")
+	default:
+		parts = append(parts, "unread")
+	}
+	parts = append(parts, c.What)
+	if c.Answering {
+		parts = append(parts, "answering")
+	}
+	return strings.Join(parts, " · ")
 }

@@ -102,8 +102,22 @@ func fakeHost(t *testing.T, repo, user string) (bin, log string) {
 // stderr pass the terminal check.
 func runUpdateWithCopies(t *testing.T, terminal bool, answer string, args ...string) (stdout, stderr, hostArgs string) {
 	t.Helper()
+	return runUpdateWithCopiesAt(t, "0.17.1", false, terminal, answer, args...)
+}
+
+// runUpdateWithCopiesAt is runUpdateWithCopies with the user copy at
+// userVersion, and with userOnly the host's record naming that copy alone.
+func runUpdateWithCopiesAt(t *testing.T, userVersion string, userOnly, terminal bool, answer string, args ...string) (stdout, stderr, hostArgs string) {
+	t.Helper()
 	repo := hermeticRepo(t)
-	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	user := copiesFixture(t, repo, userVersion, "0.18.1")
+	if userOnly {
+		rec := `{"version": 2, "plugins": {"abcd@abcd-marketplace": [
+ {"scope": "user", "installPath": "` + user + `", "version": "` + userVersion + `"}]}}`
+		if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), ".claude", "plugins", "installed_plugins.json"), []byte(rec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	home := os.Getenv("HOME")
 	binDir := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
@@ -207,6 +221,9 @@ func TestVersionAndCheckNameTheCopies(t *testing.T) {
 	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
 	t.Setenv("ABCD_PLUGIN_ROOT", user)
 	out := string(runCLI(t, "--version"))
+	if !strings.Contains(out, "\n    v0.17.1 · plugin, user scope · answering\n    v0.18.1 · plugin, project scope\n") {
+		t.Errorf("--version does not list each copy:\n%s", out)
+	}
 	if !strings.Contains(out, "copies:    2, the copies differ; the newest installed is v0.18.1") ||
 		!strings.Contains(out, "next:      abcd update, then start a new session") {
 		t.Errorf("--version does not name the copies:\n%s", out)
@@ -229,5 +246,21 @@ func TestVersionAndCheckNameTheCopies(t *testing.T) {
 	if !strings.Contains(out, "↑ Plugin, user scope: v0.17.1") ||
 		!strings.Contains(out, "claude plugin update abcd@abcd-marketplace --scope user") {
 		t.Errorf("update --check does not draw the plugin copy behind:\n%s", out)
+	}
+}
+
+// TestUpdateSaysWhenEveryCopyAgrees: with the one plugin copy at the release
+// the binary stands at, the receipt says every copy found agrees, and asks
+// nothing.
+func TestUpdateSaysWhenEveryCopyAgrees(t *testing.T) {
+	t.Setenv("ABCD_PLUGIN_ROOT", "")
+	stdout, stderr, host := runUpdateWithCopiesAt(t, "0.18.1", true, true, "")
+	if host != "" || strings.Contains(stderr, "[y/N]") {
+		t.Fatalf("copies that agree were asked about or levelled: host %q stderr %q", host, stderr)
+	}
+	// The fake binary on the command path names no release, so the agreement
+	// is among the copies read, and says so.
+	if !strings.Contains(stdout, "every copy of abcd read agrees at v0.18.1; one could not be read") {
+		t.Errorf("the receipt does not say the copies agree:\n%s", stdout)
 	}
 }

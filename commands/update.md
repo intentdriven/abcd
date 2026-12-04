@@ -88,8 +88,14 @@ named `! A second plugin copy` with
 `claude plugin uninstall <plugin> --scope project --keep-data`, printed and
 never run, since abcd keeps one copy, at user scope (dcn-2612041814302005).
 `--json` carries the same as `copies`: the target, the steps, whether the
-person declined, what the second read showed, and the gaps. A refused update
-levels nothing.
+person declined, what the second read showed, and the gaps. When more than
+one copy was found and they all stand at one release, the receipt says so in
+grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
+could not be read` when a copy's version was not read). A refused update
+levels nothing. `abcd update --check` draws the same lines against the latest
+release and runs none of them, and `abcd --version` adds a `copies:` line
+with one line for each copy beneath it, and `next: abcd update` when they
+differ; its `--json` carries the inventory as `copies`.
 
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once

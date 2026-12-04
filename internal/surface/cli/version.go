@@ -159,6 +159,9 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 		}
 		if out.Copies != nil && out.Check == nil {
 			fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), termsafe.Sanitize(copies.Summary(*out.Copies)))
+			for _, c := range out.Copies.Copies {
+				fmt.Fprintf(w, "    %s\n", termsafe.Sanitize(copyLine(c)))
+			}
 			if out.Copies.Verdict == copies.Differ {
 				fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
 			}

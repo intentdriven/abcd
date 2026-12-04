@@ -89,6 +89,21 @@ type updateCopies struct {
 	Declined bool            `json:"declined,omitempty"`
 	Applied  *copies.Applied `json:"applied,omitempty"`
 	Gaps     []copies.Gap    `json:"gaps,omitempty"`
+	// Agree is the release every copy found stands at, when more than one
+	// copy was found and they agree.
+	Agree string `json:"agree,omitempty"`
+	// Partial: a copy's version could not be read, so the agreement is
+	// among the copies read.
+	Partial bool `json:"partial,omitempty"`
+}
+
+// agreeing is the note for copies that all stand at one release, nil
+// otherwise: more than one copy, and every version read agrees.
+func agreeing(inv copies.Inventory, target string) *updateCopies {
+	if inv.Verdict != copies.Agree || len(inv.Copies) < 2 {
+		return nil
+	}
+	return &updateCopies{Target: target, Agree: inv.Version, Partial: len(inv.Partial) > 0}
 }
 
 // levelForUpdate levels the plugin copies to tag, the release the binary now
@@ -107,7 +122,7 @@ func levelForUpdate(cmd interface {
 	inv, steps := planLevel(cwd, tag)
 	uc := &updateCopies{Target: tag, Steps: steps, Gaps: copies.Gaps(inv)}
 	if len(steps) == 0 && len(uc.Gaps) == 0 {
-		return nil
+		return agreeing(inv, tag)
 	}
 	var scopes []string
 	for _, s := range steps {
@@ -144,6 +159,14 @@ func levelForUpdate(cmd interface {
 // receipt's short form: one line per copy and a grey line beneath.
 func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 	if uc == nil {
+		return
+	}
+	if uc.Agree != "" && len(uc.Steps) == 0 && len(uc.Gaps) == 0 {
+		if uc.Partial {
+			updateSub(w, st, "every copy of abcd read agrees at "+termsafe.Sanitize(uc.Agree)+"; one could not be read")
+		} else {
+			updateSub(w, st, "every copy of abcd found agrees at "+termsafe.Sanitize(uc.Agree))
+		}
 		return
 	}
 	for i, s := range uc.Steps {

@@ -469,6 +469,8 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 		if cwd, err := os.Getwd(); err == nil {
 			if inv, steps := planLevel(cwd, res.Latest); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
 				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv)})
+			} else {
+				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
 			}
 		}
 	}
