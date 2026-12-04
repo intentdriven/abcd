@@ -62,13 +62,14 @@ func TestDecideRecordsADecisionFromTheCLI(t *testing.T) {
 	}
 }
 
-// TestBareDecideListsTheDecisions: with no operand the verb lists the folder
-// newest first, in both forms, and writes nothing.
+// TestBareDecideListsTheDecisions: with no operand the verb counts the
+// folder, --list lists it newest first, --json in either form, and nothing
+// is written.
 func TestBareDecideListsTheDecisions(t *testing.T) {
 	repo := decisionsRepo(t)
 
 	empty := string(runCLI(t, "decide"))
-	if !strings.Contains(empty, "no decisions recorded") {
+	if !strings.Contains(empty, "\n  0 decisions\n") {
 		t.Errorf("bare decide over an empty folder does not say so:\n%s", empty)
 	}
 	if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(decisions.RelDir))); err == nil {
@@ -83,10 +84,10 @@ func TestBareDecideListsTheDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	text := string(runCLI(t, "decide"))
-	for _, d := range []decisions.Decision{first, second} {
-		if !strings.Contains(text, d.ID+"\n"+d.Text+"\n") {
-			t.Errorf("the listing does not carry %s as its id then its body:\n%s", d.ID, text)
+	text := string(runCLI(t, "decide", "--list"))
+	for _, d := range []struct{ id, text string }{{first.ID, "The first decision"}, {second.ID, "The second decision"}} {
+		if !strings.Contains(text, "\n  "+d.id+"  "+d.text+"\n") {
+			t.Errorf("the listing does not carry %s as its id then its text:\n%s", d.id, text)
 		}
 	}
 

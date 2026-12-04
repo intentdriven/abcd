@@ -8,8 +8,9 @@ decision 17):
   `.abcd/work/decisions/dcn-<id>-<slug>.md`, in the flat folder that holds the
   repository's decision log
   ([adr-2610110925465593](../../decisions/adrs/2610110925465593-decisions-are-one-flat-file-each-and-the.md)).
-- `abcd decide`, with no operand, **lists the decisions** recorded, newest
-  first. It is the verb's bare render, and it writes nothing.
+- `abcd decide`, with no operand, **counts the decisions** recorded by period
+  and shows the newest; with its list flag it lists every one, newest first.
+  It is the verb's bare render, and it writes nothing.
 - `abcd decide` given its ADR flag and a quoted title **mints an architecture
   decision record**: it allocates the id, derives the slug and the date, and
   writes the store's skeleton into `.abcd/development/decisions/adrs/`. It is the ADR store's
@@ -82,13 +83,17 @@ started in, and the refusal names the worktree store (iss-2610240859590333).
 
 ## Listing the decisions
 
-Bare `abcd decide` reads the folder and prints every record newest first, one
-block per record: the id, then the body. The JSON form is `[{id, date, slug,
-path, text}]`, an empty array for an empty folder. A file in the folder the
-reader cannot take as a record is named on stderr with its reason. Where a
-frozen `.abcd/work/DECISIONS.md` also exists (a managed repository adopted
-before the folder), the text form ends with one line naming it as earlier
-history the listing does not list. The listing reads only the folder, keeps no
+Bare `abcd decide` reads the folder and draws a summary (Design labs, CLI
+output): the decisions counted over a tree by period (this week from Monday,
+the rest of this month and last month by name, earlier), the ADRs counted, the
+newest decision cut at a word with its date in grey, and the list as the next
+move. With its list flag it prints every record newest first, one row per
+record: the id, then the decision without its date, cut at a word. The JSON
+form is `[{id, date, slug, path, text}]` either way, an empty array for an
+empty folder. A file in the folder the reader cannot take as a record is named
+on stderr with its reason. Where a frozen `.abcd/work/DECISIONS.md` also exists
+(a managed repository adopted before the folder), the list ends by naming it as
+earlier history it does not list. The listing reads only the folder, keeps no
 index file, and writes nothing; exit **1** when the folder cannot be read.
 
 ## Minting an ADR
@@ -236,6 +241,7 @@ Sub-verbs: `abcd decide accept`.
 | Flag | Type |
 |---|---|
 | `--adr` | bool |
+| `--list` | bool |
 
 ### `abcd decide accept`
 

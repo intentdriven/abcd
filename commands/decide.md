@@ -1,7 +1,7 @@
 ---
 name: decide
 description: "Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able."
-argument-hint: "[\"<the decision>\" | --adr \"<title>\" | accept <adr-id>]"
+argument-hint: "[\"<the decision>\" | --adr \"<title>\" | --list | accept <adr-id>]"
 block: people
 ---
 
@@ -15,8 +15,8 @@ One verb, four forms:
 
 - `abcd decide "<text>"` **records a decision**: one new file in
   `.abcd/work/decisions/`, the repository's decision log.
-- `abcd decide`, with no operand, **lists every decision recorded**, newest
-  first.
+- `abcd decide`, with no operand, **counts the decisions recorded** by period
+  and shows the newest; `abcd decide --list` lists every one, newest first.
 - `abcd decide --adr "<title>"` **mints an architecture decision record**: the
   id, the date, the filename, and the four empty sections the ADR store
   specifies.
@@ -82,12 +82,35 @@ Reads are never refused.
 "${CLAUDE_PLUGIN_ROOT}/abcd" decide
 ```
 
-Every decision recorded, newest first, read from the folder each time: the id,
-then the decision. `--json` returns `[{id, date, slug, path, text}]`. A
-repository that kept a single `.abcd/work/DECISIONS.md`, now frozen, before the
-folder still has it as history: the listing ends with one line naming it, and does not
-list its entries. A file in the folder that cannot be read as a record is named
-on stderr; relay it. The listing writes nothing.
+Read from the folder each time, the text form is a summary: the decisions
+counted over a tree by period (this week from Monday, the rest of this month and
+last month by name, earlier), the ADRs counted, the newest decision cut at a word
+with its date in grey, and `abcd decide --list` as the command to run next:
+
+```text
+
+  abcd decide
+
+  1,614 decisions
+     ├─ This week               114
+     ├─ November                599
+     └─ Earlier                 901
+  137 ADRs
+
+  v0.18.1 release run failed
+  4 Dec · newest
+
+  Run abcd decide --list
+```
+
+`abcd decide --list` is every decision recorded, newest first, one row each: the
+id, then the decision without its date, cut at a word to 52 columns. `--list`
+takes no operand and no `--adr` (exit 2). `--json` returns `[{id, date, slug,
+path, text}]` with or without `--list`. A repository that kept a single
+`.abcd/work/DECISIONS.md`, now frozen, before the folder still has it as
+history: `--list` ends by naming it, and does not list its entries. A file in
+the folder that cannot be read as a record is named on stderr; relay it.
+Neither form writes anything.
 
 ## Mint an ADR
 
@@ -200,7 +223,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd decide ["<text>" | --adr "<title>"] [flags]`
+- `abcd decide ["<text>" | --adr "<title>" | --list] [flags]`
   - An example call is `abcd decide "Decisions are one flat file each"`.
   - What usually follows:
     - `abcd decide "<text>"`, to record the next decision.
