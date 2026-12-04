@@ -3,6 +3,7 @@ package gitutil
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -65,6 +66,55 @@ func TestTheSparseMarkIsFoundWhateverTheReadsGive(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestAnIndexReadThatFailsOrRunsPastTheCapGivesNoHash: a read that fails
+// after giving data, and a reader that gives one byte past trackedIndexCap,
+// each give no hash, so no key; a reader that gives the cap exactly does.
+func TestAnIndexReadThatFailsOrRunsPastTheCapGivesNoHash(t *testing.T) {
+	// The error comes once, then EOF, so a hashPieces that ignored it would
+	// end and fail this test rather than read on until the package's timeout.
+	failing := io.MultiReader(bytes.NewReader([]byte("DIRC")), &failOnce{err: errors.New("the disk went away")})
+	if _, _, ok := hashPieces(failing, make([]byte, 16)); ok {
+		t.Error("a read that failed after giving data gave a hash; want none")
+	}
+	for _, tc := range []struct {
+		name string
+		size int64
+		ok   bool
+	}{
+		{"the cap exactly", trackedIndexCap, true},
+		{"one byte past the cap", trackedIndexCap + 1, false},
+	} {
+		if _, _, ok := hashPieces(io.LimitReader(endless{}, tc.size), make([]byte, indexPiece)); ok != tc.ok {
+			t.Errorf("%s: hashPieces ok = %v, want %v", tc.name, ok, tc.ok)
+		}
+	}
+}
+
+// failOnce is a reader whose first read fails with err and whose every
+// later read gives io.EOF.
+type failOnce struct {
+	err  error
+	done bool
+}
+
+func (r *failOnce) Read([]byte) (int, error) {
+	if r.done {
+		return 0, io.EOF
+	}
+	r.done = true
+	return 0, r.err
+}
+
+// endless is a reader that never ends, giving 'x' for every byte.
+type endless struct{}
+
+func (endless) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	return len(p), nil
 }
 
 // TestAListingPastTheCapIsAnsweredAndNotKept: a listing whose paths hold more
