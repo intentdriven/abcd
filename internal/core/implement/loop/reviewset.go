@@ -10,8 +10,9 @@ package loop
 //
 //   - review.reviewers is a list of one or two classes, for both roles, or an
 //     object naming a list per role ({"security-reviewer": [...]}); each role
-//     takes the highest layer that sets it, else the bundled pair (research
-//     and default, itd-2611101419006280 decision 4).
+//     takes the highest layer that sets it, else the bundled one reviewer at
+//     the research class (iss-2612021707229946); a second reviewer is the
+//     list's to ask for.
 //   - review.judge is one class, else the bundled top. A judge runs only once
 //     its agent has cleared itd-81's calibration gate, so the bundled judge is
 //     stored waiting, or active once the gate has cleared, decided once when
@@ -101,13 +102,15 @@ var BundledClasses = map[string]string{
 	ClassSmall:    "anthropic/claude-haiku-4-5",
 }
 
-// BundledReviewers is the bundled list each role runs: the research class and
-// the default class, the widest spread between two reviewers
-// (itd-2611101419006280 decision 4, reversing the top and default pair of
-// itd-2610240922461281 decision 1).
-var BundledReviewers = []string{ClassResearch, ClassDefault}
+// BundledReviewers is the bundled list each role runs: one reviewer, at the
+// research class (iss-2612021707229946). It was the research and default pair
+// (itd-2611101419006280 decision 4), which every repository paid for on every
+// round; the default is now one, and a repository or machine that wants two
+// names them in review.reviewers, as abcd's own .abcd/config.json does.
+var BundledReviewers = []string{ClassResearch}
 
-// BundledJudge is the bundled judge's class: the class between the pair. It
+// BundledJudge is the bundled judge's class: the class between the research
+// and default pair a repository may configure. It
 // runs only once a judge agent has cleared itd-81's calibration gate, and
 // until then a run starts with it waiting (decision 5).
 const BundledJudge = ClassTop

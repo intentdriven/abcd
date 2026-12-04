@@ -15,7 +15,8 @@ import (
 )
 
 // The landing reports (itd-2611011325421304, iss-2611211206046947): once its
-// gate passes, a landing keeps a copy of the preflight receipt it counted, which
+// gate passes, origin's URLs read again unchanged after the preflight among its
+// checks, a landing keeps a copy of the preflight receipt it counted, which
 // names the commit, its scope, how many packages each test stage reused and, from
 // a preflight that named its clock, the times the run printed. The copy is the
 // landing's report: a worktree's receipts go with the worktree, and a landing

@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	coresession "github.com/intentdriven/abcd/internal/core/session"
 )
 
@@ -285,7 +286,11 @@ func OwnerIsOrganisation(ctx context.Context, c *http.Client, api, owner string)
 	var who struct {
 		Type string `json:"type"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&who); err != nil {
+	dec := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
+	if err := dec.Decode(&who); err != nil {
+		return false, err
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return false, err
 	}
 	switch who.Type {

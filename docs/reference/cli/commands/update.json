@@ -41,6 +41,10 @@
           ]
         },
         {
+          "name": "change",
+          "type": "string"
+        },
+        {
           "name": "full",
           "type": "bool"
         },

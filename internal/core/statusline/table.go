@@ -39,6 +39,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -867,7 +868,7 @@ func strictValue(raw json.RawMessage, into any) error {
 	if err := dec.Decode(into); err != nil {
 		return fmt.Errorf("it does not decode as %s", typeWord(into))
 	}
-	if dec.More() {
+	if jsonstrict.NoTrailing(dec) != nil {
 		return errors.New("trailing content")
 	}
 	return nil

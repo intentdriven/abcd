@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -394,6 +395,9 @@ func decodeLessons(abs string, raw []byte) (LessonsFile, error) {
 	if err := dec.Decode(&lf); err != nil {
 		// The decoder names an undeclared field by the payload's own key:
 		// redacted, never raw (iss-2609290218032954).
+		return LessonsFile{}, fmt.Errorf("malformed lessons JSON: %s", scanner.RedactRefusal(abs, err.Error()))
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return LessonsFile{}, fmt.Errorf("malformed lessons JSON: %s", scanner.RedactRefusal(abs, err.Error()))
 	}
 	if lf.SchemaVersion == 0 {

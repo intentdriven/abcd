@@ -83,6 +83,33 @@ func TestAskedAtMostOncePerPullRequestInBatches(t *testing.T) {
 	}
 }
 
+// TestACacheEntryWithContentAfterItIsAskedAgain: a cache file that holds the
+// entry followed by a stray '}' or ']', and anything after it, is not the
+// entry the listing writes, so it counts for nothing and the forge is asked.
+func TestACacheEntryWithContentAfterItIsAskedAgain(t *testing.T) {
+	f := newFx(t, "human")
+	ff := manyMerges(t, f, 1)
+	f.list(ff.call)
+	p := filepath.Join(f.r.Root(), filepath.FromSlash(cacheRel(1)))
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ff.calls = 0
+	if f.list(ff.call); ff.calls != 0 {
+		t.Fatalf("precondition: the cache as written did not answer (asked %d times)", ff.calls)
+	}
+	for _, tail := range []string{`}`, `]`, "}\n" + string(data)} {
+		if err := os.WriteFile(p, append(append([]byte(nil), data...), tail...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ff.calls = 0
+		if f.list(ff.call); ff.calls != 1 {
+			t.Errorf("the cache followed by %q answered (asked %d times, want 1)", tail, ff.calls)
+		}
+	}
+}
+
 // TestAnUnreadAnswerIsNeverCached: a pull request the forge did not answer for
 // is asked about again.
 func TestAnUnreadAnswerIsNeverCached(t *testing.T) {

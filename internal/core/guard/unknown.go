@@ -1909,7 +1909,9 @@ func operandAcceptance(tokens []string, spelled map[int][]string, varLead map[in
 			for j, shape := range want.shapes {
 				bit := 1 << (len(want.prefixes) + len(want.paths) + nv + j)
 				switch {
-				case shape == ShapeUnguardedVariablePath && varLead[i], shape == ShapeForgeRefPath && forgeRefPathCouldBe(a):
+				case shape == ShapeUnguardedVariablePath && varLead[i], shape == ShapeForgeRefPath && forgeRefPathCouldBe(a),
+					shape == ShapeForgeRunCancelPath && forgeRunCancelPathCouldBe(a),
+					shape == ShapeForgeRunCancelOpenPath && forgeRunCancelOpenPathCouldBe(a):
 					hits |= bit
 				case shape == ShapeReleaseTag && releaseTagCouldBe(a, glob(i)):
 					tagHit |= bit

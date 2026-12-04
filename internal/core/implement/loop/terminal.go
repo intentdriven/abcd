@@ -161,6 +161,24 @@ const TerminalResumeCommand = "abcd drain --drive"
 // go as it ended, which the drive that takes the lane up reserves again.
 const StageDriveReleased = "drive_released"
 
+// StageFFLetGo is the run record's stage for a drive letting the run go for
+// its fast-forward, at its start or between lanes (letGoForFF): while it is the
+// run's last entry (ffLetGoStands), no later drive names the run again.
+const StageFFLetGo = "ff_let_go"
+
+// ffLetGoStands reports whether st's last record entry is a drive's let-go
+// for its fast-forward (StageFFLetGo), so nothing has moved the run since a
+// drive said it was no one's work: the one sign every path honours. No
+// drive's start takes such a run up or over (takeEarlier, letGoUnlisted), no
+// take-up works a hold of it again (keptToLapse, takeUp), and no renewal of a
+// run renews, re-dates or logs on it (renewsWhereItWaits, renewable), so it
+// never reads as moved and holds no later fast-forward back. A step, the
+// person's own act, appends an entry and ends it.
+func ffLetGoStands(st State) bool {
+	n := len(st.Record)
+	return n > 0 && st.Record[n-1].Stage == StageFFLetGo
+}
+
 // StageReleasedOver is the run record's stage for the record a drive's release let go
 // of: its note is that record's blob on origin's default branch and nothing else, so
 // the take-up can tell what the issue asks now from what the lane was working to.
@@ -394,6 +412,12 @@ type terminal struct {
 	// said once while its reason stands; a fast-forward that moved, or a
 	// checkout found level, clears it.
 	ffNoted string
+	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
+	// is said once.
+	ffLetGo []string
+	// ffEarlierSaid is set once the line counting the runs an earlier drive let go
+	// for the fast-forward is said.
+	ffEarlierSaid bool
 	// laneInHand is the run the lane counts below are of.
 	laneInHand string
 	// startedAgent says this step started an agent, which is movement of a kind.
@@ -1721,7 +1745,8 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		return nil, err
 	}
 	st, err := askStartTip(t.repoRoot, id, g)
-	blocked, moved, from := "", "", ""
+	var blocked ffHold
+	moved, from := "", ""
 	if err == nil {
 		id, blocked, from, err = t.startFastForward(id, st)
 		if from != "" {
@@ -1768,8 +1793,13 @@ func movedRefusal(repoRoot, moved string, err error) error {
 // startFastForward is the start's fast-forward of the checkout to the tip
 // origin answered its one ask with (st; checkoutff.go). Where st holds no
 // tip, nothing is run, and why one was not taken is said. A lane in progress
-// in any run of the checkout (ffLanesInProgress) declines it, and so does
-// runs' state that cannot be read. The start has registered no check with
+// in any run of the checkout (ffRunsInProgress) declines it while its run is
+// held (judgeFFRuns), each such run said on a line of its own with the act
+// that frees it. A run nothing holds is let go for it (letGoForFF), but only
+// once the judgement found nothing else in the way and the comparison of what
+// the drive holds has passed, immediately before the merge: a start declined
+// for any other reason lets nothing go and says nothing of it. Runs' state
+// that cannot be read declines it too. The start has registered no check with
 // gitutil yet, so the comparison of what the drive holds with the reading
 // the start has just made (heldBeforeGit) is asked immediately before the
 // merge, and a difference refuses the start with nothing run. A merge that
@@ -1783,37 +1813,39 @@ func movedRefusal(repoRoot, moved string, err error) error {
 // refusal after the move, the hold read again included, says so
 // (movedRefusal), and the runs parked on their pull requests are brought up
 // to the move (rebaseParked).
-func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, string, string, error) {
+func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIdentity, ffHold, string, error) {
 	if st.tip == "" {
 		if st.why != "" {
 			t.sayFF(st.why, "this checkout was not fast-forwarded: "+st.why)
 		}
-		return id, "", "", nil
+		return id, ffHold{}, "", nil
 	}
-	lanes, err := ffLanesInProgress(t.repoRoot)
-	if err != nil {
-		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+	runs, why := t.ffRunsFor(st.tip)
+	if why != "" {
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, "", nil
+		return id, ffHold{clause: why}, "", nil
 	}
-	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, runs.lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
-		return id, why, "", nil
+		return id, ffHold{clause: why}, "", nil
 	}
 	var held error
 	res, err := actCheckoutFF(j, func() error {
-		held = heldBeforeGit(t.repoRoot, id)
-		return held
+		if held = heldBeforeGit(t.repoRoot, id); held != nil {
+			return held
+		}
+		t.letGoAllForFF(runs.gone)
+		return nil
 	})
 	if held != nil {
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
-			return nil, "", "", &named
+			return nil, ffHold{}, "", &named
 		}
-		return nil, "", "", held
+		return nil, ffHold{}, "", held
 	}
 	if err != nil {
 		named := nameChanges(t.repoRoot, []string{err.Error()})[0]
@@ -1821,7 +1853,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, "", "", refuse(StageDrain, "", "",
+		return nil, ffHold{}, "", refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
@@ -1831,15 +1863,87 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		t.say("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
-			return nil, "", res.From, err
+			return nil, ffHold{}, res.From, err
 		}
-		return now, "", res.From, nil
+		return now, ffHold{}, res.From, nil
 	case ffDeclined:
-		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
-		return id, ffBlocked(t.repoRoot, res), "", nil
+		return id, t.sayFFDeclined(st.branch, res, runs.frees), "", nil
 	}
 	t.ffNoted = ""
-	return id, "", "", nil
+	return id, ffHold{}, "", nil
+}
+
+// ffRuns is what the runs with a lane in progress in the checkout make of a
+// fast-forward, judged alike at the start and at each boundary (ffRunsFor):
+// lanes names the run of each lane something still holds, for
+// judgeCheckoutFF; frees is the act that frees each, for the decline to name
+// (sayFFDeclined); gone is each run nothing holds, let go just before the
+// merge (letGoAllForFF) and never listed in lanes.
+type ffRuns struct {
+	lanes, frees []string
+	gone         []ffRun
+}
+
+// ffRunsFor judges the runs with a lane in progress in the checkout
+// (ffRunsInProgress, judgeFFRuns) for a fast-forward to tip, or none where the
+// checkout cannot be behind tip (ffMayBeBehind), so no run is let go for a
+// fast-forward that will not be made. why is "" where the runs could be read,
+// and otherwise why it is not known whether a lane is in progress, which
+// declines the fast-forward.
+func (t *terminal) ffRunsFor(tip string) (ffRuns, string) {
+	runs, err := ffRunsInProgress(t.repoRoot)
+	if err != nil {
+		return ffRuns{}, "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+	}
+	if !ffMayBeBehind(t.repoRoot, tip) {
+		return ffRuns{}, ""
+	}
+	var out ffRuns
+	for _, r := range judgeFFRuns(t.repoRoot, runs, t.now()) {
+		if r.gone {
+			out.gone = append(out.gone, r)
+			continue
+		}
+		out.lanes = append(out.lanes, r.run.RunID)
+		out.frees = append(out.frees, r.why)
+	}
+	return out, ""
+}
+
+// letGoAllForFF lets go each of gone for the fast-forward about to be made
+// (letGoForFF), and says once in a drive, on one line, how many an earlier
+// drive had let go already. Its caller has judged the fast-forward clear, and
+// the comparison of what the drive holds has passed: at the start
+// immediately before (heldBeforeGit), and at a boundary at the top of the
+// pass, with the ask of origin between, the merge itself then compared
+// through the check the drive registered with gitutil.
+func (t *terminal) letGoAllForFF(gone []ffRun) {
+	earlier := 0
+	for _, r := range gone {
+		if t.letGoForFF(r) {
+			earlier++
+		}
+	}
+	if earlier > 0 && !t.ffEarlierSaid {
+		t.ffEarlierSaid = true
+		t.say("%d %s an earlier drive let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
+	}
+}
+
+// sayFFDeclined says res, a declined fast-forward of the checkout to branch's
+// tip, once while its reason stands (sayFF), the start's and a boundary's
+// alike under one key: a lane in progress is followed by frees, the act that
+// frees each run holding it, one to a line. It returns what declined it, for
+// the hooks' refusal at the start to name (behindRemedy).
+func (t *terminal) sayFFDeclined(branch string, res ffResult, frees []string) ffHold {
+	hold := ffHold{clause: ffBlocked(t.repoRoot, res)}
+	lines := []string{ffDeclinedLine(t.repoRoot, branch, res)}
+	if res.Kind == ffLaneInProgress {
+		hold.frees = frees
+		lines = append(lines, frees...)
+	}
+	t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00")+"\x00"+strings.Join(hold.frees, "\x00"), lines...)
+	return hold
 }
 
 // holdCheck is the check the drive registers with gitutil
@@ -1864,7 +1968,11 @@ func (t *terminal) setHold(id *remoteIdentity) {
 // origin for its default branch's tip once (boundaryTip) and fast-forwards
 // the checkout to that answer as the start does (checkoutff.go), never to a
 // ref in the repository; a lane in progress in any run of the checkout, one
-// set aside, passed over or another session's, declines it. The merge runs
+// set aside, passed over or another session's, declines it while its run is
+// held, judged as the start judges it (ffRunsFor): a run nothing holds is let
+// go just before the merge (letGoAllForFF), one the start let go already
+// named no more, and only once the judgement found nothing else in the way
+// (iss-2612022203551074). The merge runs
 // through the gitutil runner that asks the drive's check first, so the hold
 // is compared immediately before it, and a difference there ends the drive.
 // A lost network, a tip the repository still does not hold once fetched, or
@@ -1880,19 +1988,21 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 	if err != nil || st.tip == "" {
 		return "", err
 	}
-	lanes, err := ffLanesInProgress(t.repoRoot)
-	if err != nil {
-		why := "the runs in this checkout could not be read, so whether a lane is in progress is not known: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
+	runs, why := t.ffRunsFor(st.tip)
+	if why != "" {
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
 		return "", nil
 	}
-	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, lanes)
+	j, err := judgeCheckoutFF(t.repoRoot, st.branch, st.tip, runs.lanes)
 	if err != nil {
 		why := "what stands in it could not be read: " + nameChanges(t.repoRoot, []string{err.Error()})[0]
 		t.sayFF(why, "this checkout was not fast-forwarded: "+why)
 		return "", nil
 	}
-	res, err := actCheckoutFF(j, nil)
+	res, err := actCheckoutFF(j, func() error {
+		t.letGoAllForFF(runs.gone)
+		return nil
+	})
 	if err != nil {
 		if gitNotRun(err) {
 			if r, ok := heldStopOf(err); ok {
@@ -1923,7 +2033,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 		}
 		return "", nil
 	case ffDeclined:
-		t.sayFF(string(res.Kind)+"\x00"+res.Sentence+"\x00"+strings.Join(res.Paths, "\x00"), ffDeclinedLine(t.repoRoot, st.branch, res))
+		t.sayFFDeclined(st.branch, res, runs.frees)
 		return "", nil
 	}
 	t.ffNoted = ""
@@ -2037,14 +2147,169 @@ func boundaryMovedRefusal(repoRoot, moved string, err error) error {
 	return &named
 }
 
-// sayFF says line, why the checkout was not fast-forwarded, unless the
-// reason key is the one last said.
-func (t *terminal) sayFF(key, line string) {
+// sayFF says lines, why the checkout was not fast-forwarded, each on its own,
+// unless the reason key is the one last said.
+func (t *terminal) sayFF(key string, lines ...string) {
 	if key == t.ffNoted {
 		return
 	}
 	t.ffNoted = key
+	for _, line := range lines {
+		t.say("%s", line)
+	}
+}
+
+// letGoForFF says, once in a drive, that its fast-forward lets go r, a run no
+// live driver holds that has not moved within a run's lease (judgeFFRun), on
+// one line with what became of each reservation the run still records. Its
+// caller has judged the fast-forward clear and compared what the drive holds
+// (heldBeforeGit) just before. A hold is released only where ffHoldFor finds
+// it can still be the run's own and still blocks someone: this copy's, inside
+// its lease, and claimed or renewed no later than the run last moved; it is
+// released fenced on the commit the view showed (releaseReservationAt), so a
+// hold claimed again since is left as it stands. A hold past its lease blocks
+// no one and pushes nothing, and one claimed or renewed after the run last
+// moved is someone's later work and is left standing. A hold that can still be
+// the run's own and is not released, one that had lapsed or whose release
+// failed, is left to lapse (ffLeaveToLapse), so a load-gate waiter's renewal
+// does not revive it; the mark below keeps every renewal of the run off it. A
+// release is written to
+// the run's record as a plain release and leaves the run's date alone
+// (recordReleases): the drive's own let-go mark would have a later start take
+// the run up and step it (letGoUnlisted), and a new date would read as
+// movement within its lease. Nothing of the run's worktree, branch or lane is
+// touched; the line names the discard that ends the run for good (ffEndsFor).
+// The let-go is marked on the run's record (StageFFLetGo), its date again
+// left alone, so a later drive that lets the run go again names it no more
+// while that mark is the run's last entry (ffLetGoStands): it reports true, for
+// the caller to count such runs on one line. The mark, not the lapse note, is
+// what keeps every take-up and renewal off the run.
+func (t *terminal) letGoForFF(r ffRun) bool {
+	if slices.Contains(t.ffLetGo, r.run.RunID) {
+		return false
+	}
+	t.ffLetGo = append(t.ffLetGo, r.run.RunID)
+	if ffLetGoStands(r.run) {
+		return true
+	}
+	type held struct {
+		issue, clause string
+		lapse         *claim.Reservation
+	}
+	line := r.why
+	var gone []letGone
+	var holds []held
+	if run := r.run; run.holdsAny() && !letItsReservationGo(run) && !letGoByDrive(run) {
+		now := t.now()
+		snap, err := claim.View(t.repoRoot, now)
+		if err != nil {
+			line += "; its reservations could not be read, so nothing is pushed: " + err.Error()
+		} else {
+			for _, issue := range run.reservedIssues() {
+				h, found := snap.Lookup(issue)
+				release, why := ffHoldFor(h, found, r.moved)
+				hd := held{issue: issue, clause: why}
+				if release {
+					clause, failed := releaseReservationAt(t.repoRoot, issue, h.Commit, "", now)
+					gone = append(gone, letGone{id: issue, clause: clause, failed: failed})
+					hd.clause, release = clause, !failed
+				}
+				if !release && ffMayLapse(h, found, r.moved) {
+					hd.lapse = &h
+				}
+				holds = append(holds, hd)
+			}
+		}
+	}
+	// The mark is saved before any hold is left to lapse, so a run never
+	// carries a note without the mark that keeps every take-up off it.
+	saved := t.recordReleases(r.run.RunID, gone, t.now(), false)
+	for _, hd := range holds {
+		if hd.lapse != nil && saved == nil {
+			hd.clause += t.ffLeaveToLapse(hd.issue, *hd.lapse)
+		}
+		line += "; " + hd.issue + ": " + hd.clause
+	}
+	if saved != nil {
+		line += "; the let-go could not be written to the run's record, so nothing marks the run let go and no hold of it is left to lapse"
+		if slices.ContainsFunc(gone, func(g letGone) bool { return !g.failed }) {
+			line += ", though each release named above has reached origin"
+		}
+		line += ": " + termsafe.Sanitize(fsutil.RedactHome(saved.Error()))
+	} else {
+		line += "; " + t.ffWhoseNext(r)
+	}
 	t.say("%s", line)
+	return false
+}
+
+// ffWhoseNext is what becomes of r, a run let go for the fast-forward, after
+// the let-go, by whose the run is (dcn-2612031056281133): the let-go frees the
+// checkout and no more, and the line promises a take-up only where a drive's
+// own path takes the run up. Where the drain's state cannot be read, the
+// start's take-up (takeEarlier) takes nothing and the first move refuses on
+// the same read, so this drive takes nothing up. An ended drain (readDrain's
+// live false, a drain an outage or a cap stopped) hands nothing out, since the
+// first move begins a new drain with no lanes, so its lanes, like a missing
+// state's, are read as unlisted. A run whose lane the live drain lists as
+// anything but in progress or halted (taken over, handed back) is
+// skipped by takeEarlier and not handed out, whatever mark it carries. An
+// issue's run carrying a stop's mark, unlisted or whose lane is in progress or
+// halted, is taken over as soon as no stop of the person's holds over it, at a
+// start (stopOver, readmitHalted) or as its lane comes to hand (takeUp), by
+// this drive or the next, whether or not this drive passed it over. An
+// unmarked lane in progress is taken up as it comes to hand: by this drive, or,
+// where this drive passed it over (a list it keeps in memory alone), by the
+// next. Any other run, an unmarked unlisted run, an unmarked halted lane and
+// an intent's build among them, stays let go, taken up by no drive and renewed
+// by nothing, until a person steps it or takes it over.
+func (t *terminal) ffWhoseNext(r ffRun) string {
+	id := termsafe.Sanitize(r.run.RunID)
+	acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
+	st, live, err := readDrain(t.repoRoot)
+	if err != nil {
+		return "the drain's state could not be read, so this drive takes nothing up; once it can be read a drive judges the run again, or " + acts
+	}
+	outcome, listed := "", false
+	if i := slices.IndexFunc(st.Lanes, func(l DrainLane) bool { return l.RunID == r.run.RunID }); i >= 0 {
+		outcome, listed = st.Lanes[i].Outcome, live
+	}
+	switch {
+	case listed && outcome != DrainLaneInProgress && outcome != DrainLaneHalted:
+	case r.stop && r.run.Issue() != "":
+		return "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"
+	case listed && outcome == DrainLaneInProgress && t.passedLane(r.run.RunID):
+		return "this drive passed its lane over, so the next drive takes it up again as the lane comes to hand"
+	case listed && outcome == DrainLaneInProgress:
+		return "the drain has its lane in progress, so this drive takes it up again as the lane comes to hand"
+	}
+	return "no drive takes it up again until " + acts
+}
+
+// ffMayLapse reports whether h, the hold on an issue of a run let go for the
+// fast-forward that was not released, can still be the run's own and so is
+// left to lapse (ffLeaveToLapse): this copy's, live or lapsed, and claimed or
+// renewed no later than the run last moved (moved).
+func ffMayLapse(h claim.Reservation, found bool, moved time.Time) bool {
+	return found && h.Copy == claim.CopyThis && (h.State == claim.StateLive || h.State == claim.StateExpired) && !h.ClaimedAt.After(moved)
+}
+
+// ffLeaveToLapse leaves h, the hold on issue of a run let go for the
+// fast-forward, to lapse at its lease (claim.LeaveToLapse), as a lane set
+// aside leaves its hold (leaveToLapse), where ffMayLapse finds h can still be
+// the run's own, and only once the run's let-go mark is saved. The renewals that read the run, the drive's own, an
+// `abcd implement status` call's and the drain's, are kept off it by its let-go
+// mark (ffLetGoStands); the note keeps off a load-gate waiter's renewal of this
+// copy's own reservations (claim.RenewDue), which reads no run, so no hold of
+// no one's work is revived on origin. It is never the sign to take the run up:
+// while the mark stands, keptToLapse reads no note on the run. Any reservation
+// pushed for issue since ends the note with nothing to undo. It returns the
+// clause the let-go line takes.
+func (t *terminal) ffLeaveToLapse(issue string, h claim.Reservation) string {
+	if err := claim.LeaveToLapse(t.repoRoot, issue, h.Commit); err != nil {
+		return ", and it could not be left to lapse, so a renewal in this copy may revive it: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+	}
+	return ", and this copy leaves it to lapse, so no renewal here revives it"
 }
 
 // boundaryHeld reports whether a due boundary waits: for a skip the run gave and the next
@@ -3201,8 +3466,10 @@ func (t *terminal) takeUp(ctx context.Context, runID string) (bool, string) {
 	// A hold a drive left to lapse, a lane it set aside or the kept hold of a stop that
 	// could not be applied, is worked again from here (resumeKept); so is a lane set aside
 	// and now tried again whose tip is no longer the one left to lapse, a peer's push
-	// among them, so it is reserved again or dropped before it is stepped.
-	if _, again := t.retried[run.RunID]; again || t.keptToLapse(run) {
+	// among them, so it is reserved again or dropped before it is stepped. A run a
+	// drive let go for its fast-forward is not worked again from here while that
+	// let-go stands (ffLetGoStands).
+	if _, again := t.retried[run.RunID]; (again && !ffLetGoStands(run)) || t.keptToLapse(run) {
 		return t.resumeKept(ctx, run)
 	}
 	if !letGoByDrive(run) {
@@ -3531,6 +3798,10 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 		case t.pastBound():
 			return TerminalUntil, nil
 		}
+		// A run a drive let go for its fast-forward is judged here by whose it
+		// is (ffWhoseNext): one the drain lists is the drain's, and one a stop's
+		// mark stands on is taken over as any such run; only a run no drain lists
+		// and no mark stands on stays let go (letGoUnlisted).
 		if run.Complete() || driveStopped(run.RunID) || t.passedLane(run.RunID) {
 			continue
 		}
@@ -3624,9 +3895,11 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 // lane of the drain lists: the drain's own lanes are taken up as they come to hand
 // (takeUp), a parked run keeps its holds, an intent's build is the person's, and a run
 // whose lane was handed back or dropped since (a take-up that backed off) has nothing to
-// take up. A run reserved with no such sign, one a kill left, is not one a start takes.
+// take up. A run reserved with no such sign, one a kill left, is not one a start takes,
+// nor is one a drive let go for its fast-forward and nothing has moved since
+// (ffLetGoStands), whatever other sign it carries.
 func (t *terminal) letGoUnlisted(run State, listed func(string) (string, bool)) bool {
-	if run.Issue() == "" || parkedAtLand(run) >= 0 || !(letGoByDrive(run) || t.keptToLapse(run)) {
+	if run.Issue() == "" || parkedAtLand(run) >= 0 || ffLetGoStands(run) || !(letGoByDrive(run) || t.keptToLapse(run)) {
 		return false
 	}
 	if outcome, _, _ := laneOutcome(run); outcome != DrainLaneInProgress {
@@ -4127,10 +4400,12 @@ func (t *terminal) leaveToLapse(runID string) (bool, []SetAsideHold) {
 
 // keptToLapse reports whether a hold of run is one a drive left to lapse at its tip
 // (leaveToLapse): a lane it set aside, or the kept hold of a stop that could not be
-// applied. A view that cannot be read is no such sign.
+// applied. A view that cannot be read is no such sign, and neither is the note a
+// drive's fast-forward left on a run it let go (ffLeaveToLapse): while that let-go
+// stands (ffLetGoStands), the run is no one's to take up.
 func (t *terminal) keptToLapse(run State) bool {
 	ids := run.reservedIssues()
-	if len(ids) == 0 {
+	if len(ids) == 0 || ffLetGoStands(run) {
 		return false
 	}
 	snap, err := claim.View(t.repoRoot, t.now())
@@ -4587,22 +4862,48 @@ func (t *terminal) letGo() {
 // records the let-go on the run, so a later start takes it up (letGoUnlisted). Lines go in
 // the run's record alone: its file keeps the version it states.
 func (t *terminal) releaseRun(run State, now time.Time) {
-	type letGone struct {
-		id, clause string
-		failed     bool
-	}
 	var gone []letGone
 	for _, id := range run.reservedIssues() {
 		clause, failed := releaseReservation(t.repoRoot, id, "", now)
 		t.say("%s: %s", id, clause)
 		gone = append(gone, letGone{id: id, clause: clause, failed: failed})
 	}
-	_ = mutateReservation(t.repoRoot, run.RunID, func(st *State) (bool, error) {
+	_ = t.recordReleases(run.RunID, gone, now, true)
+}
+
+// letGone is what releasing one issue a run holds came to.
+type letGone struct {
+	id, clause string
+	failed     bool
+}
+
+// recordReleases records each release of gone in the record of the run runID
+// alone, its file keeping the version it states. A drive's let-go (drive)
+// writes the drive's mark, which a later start takes the run up from, beside
+// the note of the record it released over, and dates the save even with
+// nothing released; a fast-forward's let-go writes a plain release line for
+// each, failed or not, then its own mark (StageFFLetGo), and leaves the run's
+// date as it was. It returns the save's error, which a fast-forward's let-go
+// says and writes no lapse note after.
+func (t *terminal) recordReleases(runID string, gone []letGone, now time.Time, drive bool) error {
+	return mutateReservation(t.repoRoot, runID, func(st *State) (bool, error) {
 		for _, g := range gone {
+			if !drive {
+				stage := StageReservationReleased
+				if g.failed {
+					stage = StageReservationReleaseFailed
+				}
+				st.Record = append(st.Record, Entry{At: now, Stage: stage, Note: g.clause, Issue: st.issueOn(g.id)})
+				continue
+			}
 			noteRecordReleasedFor(t.repoRoot, st, g.id, g.failed, now)
 			st.Record = append(st.Record, Entry{At: now, Stage: StageDriveReleased, Note: g.clause, Issue: st.issueOn(g.id)})
 		}
-		st.UpdatedAt = now
+		if drive {
+			st.UpdatedAt = now
+			return true, nil
+		}
+		st.Record = append(st.Record, Entry{At: now, Stage: StageFFLetGo})
 		return true, nil
 	})
 }
@@ -4871,7 +5172,8 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// The end reports the drive's counts across its drains, not its last
 	// drain's alone.
 	res.Last.Counts = t.driveCounts()
-	// The skip list a drive kept across its drains clears as it ends.
+	// The skip list a drive kept across its drains clears as it ends, where
+	// its drain has ended; a drain still in progress keeps it until it ends.
 	if err := clearKeptSkips(t.repoRoot); err != nil {
 		t.say("the skip list this drive kept was not cleared: %v", err)
 	}

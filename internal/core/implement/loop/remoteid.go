@@ -1204,7 +1204,7 @@ func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, 
 // hooks directory outside the checkout, or no origin, has nothing to be
 // compared with, and passes. It reads and refuses only, and a person's own
 // git runs the hooks as before.
-func proveCheckoutHooks(repoRoot string, id *remoteIdentity, st startTip, blocked string) error {
+func proveCheckoutHooks(repoRoot string, id *remoteIdentity, st startTip, blocked ffHold) error {
 	rels, err := checkoutHooksRels(repoRoot, id)
 	if err != nil || len(rels) == 0 || !st.origin {
 		return err
@@ -1276,10 +1276,11 @@ const startOutageLane = "drive-start"
 // files in the hooks directory git does not track; a checkout behind the tip,
 // whose hooks are its own commit's; or files that differ from the tip's. Each
 // file is named through the refusal redactor; no value read from the
-// settings is placed in a command to paste. blocked, when it is not "", is
-// what declined the start's fast-forward of a checkout behind the tip, and
-// the remedy names it before the pull.
-func startHooksRefusal(repoRoot, rel, tip, dir, salt, blocked string, err error) error {
+// settings is placed in a command to paste. blocked, when its clause is not
+// "", is what declined the start's fast-forward of a checkout behind the tip,
+// and the remedy names it, with the act that frees each run holding it,
+// before the pull.
+func startHooksRefusal(repoRoot, rel, tip, dir, salt string, blocked ffHold, err error) error {
 	shown := nameChanges(repoRoot, []string{rel})[0]
 	named := nameChanges(repoRoot, []string{fsutil.RedactHome(err.Error())})[0]
 	var pe *proofError
@@ -1305,13 +1306,17 @@ func startHooksRefusal(repoRoot, rel, tip, dir, salt, blocked string, err error)
 
 // behindRemedy is the remedy for a checkout behind origin's tip whose hooks
 // are its own commit's: what blocked the start's fast-forward, when one was
-// declined, then the pull.
-func behindRemedy(blocked string) string {
+// declined, with the act that frees each run holding it where runs did, then
+// the pull.
+func behindRemedy(blocked ffHold) string {
 	pull := "bring the checkout up to " + Remote + "'s tip (`git pull --ff-only`), then start the drive again; nothing was made"
-	if blocked == "" {
+	switch {
+	case blocked.clause == "":
 		return pull
+	case len(blocked.frees) > 0:
+		return "the drive did not fast-forward the checkout, since " + blocked.clause + ": " + strings.Join(blocked.frees, "; ") + "; once each is free, or instead, " + pull
 	}
-	return "the drive did not fast-forward the checkout, since " + blocked + "; settle that, then " + pull
+	return "the drive did not fast-forward the checkout, since " + blocked.clause + "; settle that, then " + pull
 }
 
 // untracked says whether git tracks none of paths, each under repoRoot.
@@ -2040,7 +2045,7 @@ var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from 
 	if len(names) > 0 {
 		return nil, heldChangedRefusal(names)
 	}
-	if err := proveCheckoutHooks(repoRoot, now, st, ""); err != nil {
+	if err := proveCheckoutHooks(repoRoot, now, st, ffHold{}); err != nil {
 		return nil, err
 	}
 	return now, nil

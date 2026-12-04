@@ -16,8 +16,8 @@ import (
 // with the model it holds, and says a clamp on stderr.
 
 // TestBuildNamesTheBundledReviewSet: with no configuration the payload's
-// review, a sibling of pace, carries two reviewers per role from the bundled
-// layer, each with its effort, and the judge with its status; the text, the
+// review, a sibling of pace, carries one reviewer per role, at the research
+// class, from the bundled layer (iss-2612021707229946), with its effort, and the judge with its status; the text, the
 // status and the record name each class with its model and its effort, and
 // never a class name alone (itd-2611101419006280).
 func TestBuildNamesTheBundledReviewSet(t *testing.T) {
@@ -44,8 +44,8 @@ func TestBuildNamesTheBundledReviewSet(t *testing.T) {
 		t.Fatalf("the payload carries the review set and no diagnostics: %s", out)
 	}
 	for _, r := range res.Review.Roles {
-		if len(r.Reviewers) != 2 || r.Reviewers[0].Class != "research" || r.Reviewers[1].Class != "default" || r.Layer != "bundled" {
-			t.Fatalf("%s runs research and default from the bundled layer: %s", r.Role, out)
+		if len(r.Reviewers) != 1 || r.Reviewers[0].Class != "research" || r.Layer != "bundled" {
+			t.Fatalf("%s runs research alone from the bundled layer: %s", r.Role, out)
 		}
 		for _, c := range r.Reviewers {
 			if c.Model == "" || c.Effort != "high" || c.EffortLayer != "bundled" {
@@ -56,7 +56,7 @@ func TestBuildNamesTheBundledReviewSet(t *testing.T) {
 	if j := res.Review.Judge; j == nil || j.Class != "top" || j.Model != "anthropic/claude-opus-5-5" || j.Effort != "high" || j.Status != "waiting" {
 		t.Fatalf("the judge carries its model, effort and status: %s", out)
 	}
-	want := "ruthless-reviewer research (anthropic/claude-fable-5, effort high) and default (anthropic/claude-sonnet-5-5, effort high) (bundled)"
+	want := "ruthless-reviewer research (anthropic/claude-fable-5, effort high) (bundled)"
 	judge := "judge top (anthropic/claude-opus-5-5, effort high) (bundled), waiting"
 	status := mustImplement(t, "implement", "status")
 	record := mustImplement(t, "implement", "record")

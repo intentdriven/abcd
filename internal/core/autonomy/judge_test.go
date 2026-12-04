@@ -640,6 +640,62 @@ func TestReasonSaysItOnce(t *testing.T) {
 	}
 }
 
+// TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall (iss-2612022221066637):
+// every hold that names owed work tells the agent that a declined tool call
+// stays declined until the person says otherwise, is not reached another way,
+// and that other owed work goes on, beside the next item it names; the
+// person's line on a stop the cap let go does not carry it, and a hold with
+// nothing owed says nothing of it.
+func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	rec := awayRec(now, false)
+	owed := owedOf(behindPR)
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	wake := crons("*/10 * * * *")
+	// The line never sends the session back to the next item, which may be
+	// the one whose act was declined: the act stays declined, and the work
+	// goes on elsewhere.
+	const want = "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
+	for _, c := range []struct {
+		name string
+		in   StopInput
+		st   SessionState
+		row  int
+	}{
+		{"2 first block", StopInput{}, SessionState{}, 2},
+		{"4 two wakes", StopInput{SessionCrons: wake}, withWakes(seen, 2), 4},
+		{"5 no wake", StopInput{}, seen, 5},
+	} {
+		v := judgeAt(t, rec, owed, c.in, c.st, now)
+		if v.Row != c.row || !v.Block {
+			t.Fatalf("%s: row %d block %v, want row %d held", c.name, v.Row, v.Block, c.row)
+		}
+		if !strings.Contains(v.Reason, "Next: pull request #12") || !strings.Contains(v.Reason, want) {
+			t.Errorf("%s: the owed note does not name the next item and say a declined call stays declined:\n%s", c.name, v.Reason)
+		}
+	}
+	// Inside the conversation window the hold names the window and the owed
+	// work alike.
+	talking := SessionState{PersonPromptAt: now.Add(-time.Minute)}
+	if v := judgeAt(t, rec, owed, StopInput{}, talking, now); !v.Block || !strings.Contains(v.Reason, want) {
+		t.Errorf("conversing: the hold lacks the declined-call line (block %v):\n%s", v.Block, v.Reason)
+	}
+	if got := DeclinedCallLine(); got != want {
+		t.Errorf("DeclinedCallLine() = %q, want %q", got, want)
+	}
+	// Nothing owed: the hold asks for the next ready item and says nothing of
+	// a declined call.
+	if v := judgeAt(t, rec, Owed{}, StopInput{}, SessionState{}, now); strings.Contains(v.Reason, "declined") {
+		t.Errorf("a hold with nothing owed speaks of a declined call:\n%s", v.Reason)
+	}
+	// The person's line on a stop the cap let go is for the person: it keeps
+	// the owed reason and drops the agent's line.
+	s := newSequence(t, rec, now)
+	if v := holdToCap(t, s, owed); v.Block || strings.Contains(v.SystemMessage, "declined") || !strings.Contains(v.SystemMessage, "feat/behind") {
+		t.Errorf("the person's line past the cap (block %v): %q", v.Block, v.SystemMessage)
+	}
+}
+
 // TestSuggestedQueueCommandQuotesBranch: a branch name holding `$(…)`, a
 // backquote or a single quote, all legal in a refname, reaches the suggested
 // `abcd mode queue` command as one single-quoted shell word.

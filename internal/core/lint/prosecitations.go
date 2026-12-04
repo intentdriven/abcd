@@ -106,6 +106,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -740,6 +741,9 @@ func loadProseBaseline(repoRoot, rel string) (map[string]ProseBaselineEntry, err
 	dec.DisallowUnknownFields()
 	var doc ProseBaseline
 	if err := dec.Decode(&doc); err != nil {
+		return nil, &configError{ruleProseCitationResolves + ": " + rel + ": " + err.Error()}
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return nil, &configError{ruleProseCitationResolves + ": " + rel + ": " + err.Error()}
 	}
 	if doc.SchemaVersion != ProseBaselineSchemaVersion {

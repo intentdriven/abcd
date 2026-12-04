@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestPersonQuotesOnALine is the pattern's table (iss-2611291032489366): a line
@@ -322,7 +323,7 @@ func scalesLinearly(clock linearClock, what string, slack float64, floor time.Du
 			}
 		}
 		smallTime = max(smallTime, time.Microsecond)
-		bound := max(time.Duration(slack*sizes*float64(smallTime)), floor)
+		bound := testtiming.Bound{Ratio: slack * sizes, Floor: floor}.Limit(smallTime)
 		bigTime, ended := clock.tookWithin(func() { judge(big) }, time.Duration(linearStraggle)*bound)
 		if !ended {
 			return "", fmt.Errorf("%s: %d bytes took %v, and %d bytes, %.0f times the length, ran on past %d times its bound of %v (%g times as long again, and never under %v) on attempt %d%s: the cost is not linear",

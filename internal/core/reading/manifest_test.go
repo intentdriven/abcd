@@ -255,3 +255,22 @@ func TestDecodeManifestIsStrict(t *testing.T) {
 		}
 	}
 }
+
+// TestDecodeManifestRefusesAStrayCloserAfterTheDocument: a manifest followed
+// by a stray '}' or ']', and anything after it, carries trailing content, and
+// is refused rather than read as the manifest alone.
+func TestDecodeManifestRefusesAStrayCloserAfterTheDocument(t *testing.T) {
+	raw, err := encodeManifest(Manifest{Type: ManifestType, SchemaVersion: SchemaVersion})
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if _, err := DecodeManifest(raw); err != nil {
+		t.Fatalf("precondition: the manifest does not decode: %v", err)
+	}
+	for _, tail := range []string{`}`, `]`, "}\n" + string(raw)} {
+		_, err := DecodeManifest([]byte(string(raw) + tail))
+		if err == nil || !strings.Contains(err.Error(), "trailing content") {
+			t.Errorf("the manifest followed by %q: err = %v, want it refused as trailing content", tail, err)
+		}
+	}
+}

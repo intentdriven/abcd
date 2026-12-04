@@ -10,19 +10,30 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // stalledRunner is a gitleaks run that does not finish until its context
-// ends, and then fails with the context's error, as exec.CommandContext's
-// killed process does.
-type stalledRunner struct{ sawStop bool }
+// ends, or for stalledFor, and then fails with the context's error, as
+// exec.CommandContext's killed process does. It closes started on entry, so a
+// test can end the context once the run has begun rather than on a timer a
+// slow runner can spend before the run starts, as the scanner's own test of
+// its run context once did (9a5bfd431, iss-2612022218392055).
+type stalledRunner struct {
+	sawStop bool
+	started chan struct{}
+}
+
+// stalledFor is how long a stalled run lasts if its context never ends.
+const stalledFor = time.Minute
 
 func (r *stalledRunner) Run(ctx context.Context, _, _ string) ([]byte, error) {
+	close(r.started)
 	select {
 	case <-ctx.Done():
 		r.sawStop = true
 		return nil, ctx.Err()
-	case <-time.After(10 * time.Second):
+	case <-time.After(stalledFor):
 		return []byte("[]"), nil
 	}
 }
@@ -33,20 +44,24 @@ func (r *stalledRunner) Run(ctx context.Context, _, _ string) ([]byte, error) {
 func TestAugmenterScanContextStopsTheRun(t *testing.T) {
 	repo := t.TempDir()
 	writeConfig(t, repo, `{"schema_version":1,"enabled":true}`)
-	r := &stalledRunner{}
+	r := &stalledRunner{started: make(chan struct{})}
 	a := &Adapter{LookPath: foundLookPath(t), Runner: r}
 	aug, ok := a.AugmenterFor(repo).(scanner.ContextAugmenter)
 	if !ok {
 		t.Fatal("the gitleaks augmenter cannot be told to stop")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		<-r.started
+		cancel()
+	}()
 	start := time.Now()
 	if got := aug.ScanContext(ctx, "text", "doc.md"); got != nil {
 		t.Fatalf("a stopped run returned findings: %v", got)
 	}
-	if took := time.Since(start); took > 5*time.Second {
-		t.Fatalf("ScanContext took %s; its context ended after 100ms", took)
+	if err := testtiming.CutShort.Check("ScanContext, its context ended as the run started,", time.Since(start), stalledFor); err != nil {
+		t.Fatal(err)
 	}
 	if !r.sawStop {
 		t.Error("the run was not handed the context")

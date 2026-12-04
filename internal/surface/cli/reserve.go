@@ -16,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/refusal"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
@@ -157,8 +158,91 @@ type reserveOutput struct {
 	// (iss-2610290507512835): none is held now, and the text form warns of
 	// them on stderr.
 	DroppedFootprint []string `json:"dropped_footprint,omitempty"`
-	note             string
-	warnings         []string
+	// Freeze is the freeze a release reservation noted in this copy's local
+	// tier (iss-2612022218224985): origin's default branch when the release
+	// was reserved afresh, kept by a renewal or a take-over in a copy that
+	// holds it. `abcd launch ship` judges the cut's base against it.
+	// FreezeKept reports that the note was already in this copy, kept from
+	// the time it names rather than taken now. FreezeUnnoted is why this
+	// copy holds none.
+	Freeze        *release.Freeze `json:"freeze,omitempty"`
+	FreezeKept    bool            `json:"freeze_kept,omitempty"`
+	FreezeUnnoted string          `json:"freeze_unnoted,omitempty"`
+	note          string
+	warnings      []string
+}
+
+// noteReleaseFreeze notes the freeze of a release this act reserved afresh
+// (release.NoteFreeze), keeping one already noted; keeps, without noting
+// one, the freeze of a release this act renewed or took over; and clears it
+// when the act released the reservation or found it released already
+// (dcn-2612022305274369, dcn-2612030049145636). A take-over into a copy that
+// holds no note takes none, so a cut resumed there is never judged against a
+// later default branch than the one it was cut from. A renewal or a take-over
+// that finds no note names both ways on, since a renewal after a take-over
+// cannot tell this copy from the one that first reserved the release: that
+// copy's note, copied here, or a release and a new reservation, which takes a
+// new freeze and drops the old. A note that cannot be
+// made never undoes the reservation, which is already pushed; the act says
+// why instead.
+func noteReleaseFreeze(root string, res claim.Result, out *reserveOutput) {
+	tag, ok := strings.CutPrefix(res.Record, "rel-")
+	if !ok {
+		return
+	}
+	// The two warnings say what `abcd launch ship` does here: with no note it
+	// cuts and says none is recorded; with a note it cannot read, its roll
+	// refuses a freeze it cannot judge until --refreeze says why.
+	unnoted := func(why string) {
+		out.FreezeUnnoted = why
+		out.warnings = append(out.warnings, "no freeze is noted for "+tag+" in this copy: "+why+
+			"; `abcd launch ship` here judges the cut against none, and says so")
+	}
+	unreadable := func(why string) {
+		out.FreezeUnnoted = why
+		out.warnings = append(out.warnings, "the freeze noted for "+tag+" in this copy cannot be read: "+why+
+			"; `abcd launch ship` here refuses to roll the cut (exit 2, nothing written) until --refreeze <reason> says why it "+
+			"cuts without judging the freeze")
+	}
+	scrubbed := func(err error) string { return termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err))) }
+	switch res.Act {
+	case claim.ActReserved:
+		f, kept, err := release.NoteFreeze(root, tag, time.Now())
+		if err != nil {
+			// A note already here that cannot be read is replaced by a fresh
+			// one, so one left after a failure is unreadable still.
+			if _, _, rerr := release.ReadFreeze(root, tag); rerr != nil {
+				unreadable(scrubbed(rerr) + ", and no fresh freeze could be taken over it: " + scrubbed(err))
+				return
+			}
+			unnoted(scrubbed(err))
+			return
+		}
+		out.Freeze, out.FreezeKept = &f, kept
+	case claim.ActRenewed, claim.ActTakenOver:
+		f, noted, err := release.ReadFreeze(root, tag)
+		switch {
+		case err != nil:
+			unreadable(scrubbed(err))
+		case !noted:
+			// A take-over stamps this copy on the reservation, so a later
+			// renewal here reads the same as one in the copy that reserved
+			// the release first, and the reservation records no difference.
+			// The words hold for both: the freeze may be in another copy.
+			unnoted("a renewal or a take-over keeps the freeze the release was reserved with and takes none of its own, " +
+				"and this copy holds no note (" + release.FreezeNotePath(tag) + "); when another copy first reserved the " +
+				"release, the freeze is in that copy's note: copy that note here to judge the cut against it; " +
+				"releasing it with `abcd reserve rel-" + tag + " --release` and reserving it again instead takes a new " +
+				"freeze at the default branch as it then stands, and drops the old one")
+		default:
+			out.Freeze, out.FreezeKept = &f, true
+		}
+	case claim.ActReleased, claim.ActAlreadyReleased:
+		if err := release.ForgetFreeze(root, tag); err != nil {
+			out.warnings = append(out.warnings, "the freeze noted for "+tag+" was not cleared: "+
+				termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err)))+"; the next reservation of it keeps that freeze")
+		}
+	}
 }
 
 // reserveDirectory is a footprint path naming a directory: the tracked files
@@ -480,6 +564,7 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 				return reserveRefusal(err)
 			}
 			out := reserveView(res)
+			noteReleaseFreeze(root, res, &out)
 			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderReserve(w, out) }); err != nil {
 				return err
 			}
@@ -747,6 +832,14 @@ func renderReserve(w io.Writer, out reserveOutput) {
 	}
 	if out.GeneratedUnread != "" {
 		fmt.Fprintf(w, "  %s\n", claim.GeneratedUnreadLine(out.GeneratedUnread))
+	}
+	if f := out.Freeze; f != nil {
+		when := "noted now, at " + rfc3339(f.At)
+		if out.FreezeKept {
+			when = "kept, noted at " + rfc3339(f.At)
+		}
+		fmt.Fprintf(w, "  freeze: %s, %s, %s; `abcd launch ship` cuts from it and refuses a later default branch without --refreeze <reason>\n",
+			shortCommit(f.Commit), strings.TrimPrefix(f.Branch, "refs/remotes/"), when)
 	}
 }
 

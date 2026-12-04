@@ -341,7 +341,8 @@ func (l Lane) syncRoundDue() bool {
 
 // fixRoundsTaken is the fix rounds the lane has taken before its current
 // round: the rounds whose findings went to a fresh implementer. A round opened
-// after a sync follows a passing round and counts none.
+// after a sync follows a passing round, or the round a lane went to its landing
+// from at the fix-round cap, and counts none.
 func (l Lane) fixRoundsTaken() int {
 	n := 0
 	for i := 0; i+1 < len(l.Validation); i++ {

@@ -607,10 +607,45 @@ func LoadConfigInRoot(root *os.Root, rel string) (Config, error) {
 	return parseConfig(data)
 }
 
+// loadConfigAt reads and validates the lint config at rel in commit's tree,
+// as stored, rather than in the working tree: for a reader that compares
+// commits, so an uncommitted edit cannot change what it compares. The blob is
+// held to the cap LoadConfig holds the file to, and a symlink, a submodule or
+// a directory at rel is refused. A commit that carries no config returns an
+// error satisfying os.IsNotExist, as LoadConfig's absent file does.
+func loadConfigAt(root, commit, rel string) (Config, error) {
+	data, ok, err := committedBlob(root, commit, rel, maxLintConfigBytes)
+	if err != nil {
+		return Config{}, err
+	}
+	if !ok {
+		return Config{}, &os.PathError{Op: "read at " + commit, Path: rel, Err: os.ErrNotExist}
+	}
+	return parseConfig(data)
+}
+
+// ParseConfig decodes and validates a lint config's bytes exactly as
+// LoadConfig does once it has read them, for a reader that already holds the
+// bytes: the banlist reads the same file and refuses every config this parse
+// refuses, so it calls the parse rather than copying its rules.
+func ParseConfig(data []byte) (Config, error) {
+	return parseConfig(data)
+}
+
 // parseConfig decodes and validates a lint config's bytes. It is the shared
 // body of LoadConfig and LoadConfigInRoot, so the two read paths cannot drift
 // in what they accept.
 func parseConfig(data []byte) (Config, error) {
+	cfg, err := decodeConfig(data)
+	if err != nil {
+		// Every load refusal quotes what the config holds, and configError
+		// keeps that to one line wherever it is printed.
+		return Config{}, &configError{err.Error()}
+	}
+	return cfg, nil
+}
+
+func decodeConfig(data []byte) (Config, error) {
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Config{}, err
