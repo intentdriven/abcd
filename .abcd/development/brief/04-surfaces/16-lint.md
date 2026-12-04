@@ -84,12 +84,15 @@ the parent's.
 
 The outbound policy (`scanner.OutboundPolicy`, AGENTS.md § Attribution and
 acknowledgements) bans two shapes from public text: a live agent-session URL and a
-tool's own "generated with" attribution footer. Four surfaces judge that class and
-all four read one definition — `scanner.HarnessLeakPatterns`. Three of them judge
-text that is already committed or already stored (the store-before-commit
-redactors, `abcd lint`'s `privacy-hygiene` rule, the record/docs `harness_leak`
-rule). This is the fourth, and it is the only one that judges text BEFORE it is
-public.
+tool's own "generated with" attribution footer. Every surface that judges that
+class reads one definition — `scanner.HarnessLeakPatterns`. Some judge text that
+is already committed or already stored (the store-before-commit redactors,
+`abcd lint`'s `privacy-hygiene` rule, the record/docs `harness_leak` rule).
+This verb is the one front door that judges a given text BEFORE it is public;
+abcd's own writers of public text call the same check (`scanner.CheckOutbound`)
+before they publish: the shell guard's `forge-text-outbound` rule, the land
+pull-request body, the release ingest, the claim's forge messages and the
+implement loop's land step.
 
 It refuses; it does not rewrite. `scanner.ScrubOutbound` is the rewrite direction
 and remains without a front door by design (spc-45 scopes a forge client out): a
