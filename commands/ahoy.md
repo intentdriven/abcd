@@ -1077,11 +1077,27 @@ that does not say what was written is put back from the copy. `<entry>` is the
 PATH install `~/.abcd.noindex/path-entry` records, and only when it passes the
 trust checks: the binary, a link's target when the entry is a link, is owned
 by the user and writable by nobody else, every directory it is reached through
-is writable by neither its group nor every account and is owned by the user or
-root, and none of them is inside the working tree; it is never the plugin's
-own copy, whose
-versioned folder a plugin update deletes. A current command that already runs
-abcd's status verb is never recorded as the previous one.
+is writable by neither its group nor every account, whether or not it carries
+the sticky bit, and is owned by the user or root, and none of them is inside the
+working tree. A group write bit, on a directory or the binary, is admitted when
+that group's sole member is its owner, as a user-private-group umask of 002
+leaves a folder made by hand; the group's members are read from the machine's
+account files, and where those cannot say, as on macOS, or the directory or
+binary carries an access-control list, whose mask the group bits then show, the
+bit is refused.
+Those
+directories are every one from the folder holding the entry, each link on the
+way and the binary up to the filesystem root, read one part at a time without
+following a link unread, so a folder link on the way brings in the directories
+above the link and above its target. On macOS the checks also read each
+directory's and the binary's access-control list, and refuse one whose allow
+entry lets anyone but its owner write, add or delete there; the refusal names
+the `chmod -N` that clears the list, and the deny entries macOS puts on a home
+folder pass. The checks are made when the line is
+wired, and again at each health check and each repair; the harness resolves
+`<entry>` itself each time it draws the line. The entry is never the plugin's own
+copy, whose versioned folder a plugin update deletes. A current command that
+already runs abcd's status verb is never recorded as the previous one.
 
 In an abcd-managed repository the line then becomes abcd's own row, led by a
 badge saying whether abcd is here and whose answer the loop is waiting on; in

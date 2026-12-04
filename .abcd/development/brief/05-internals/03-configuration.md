@@ -2595,8 +2595,11 @@ all. The last five self-provision
 only when the
 plugin-root binary is missing, throttled by a `.bootstrap.attempt` marker within a
 ten-minute window, and then fall back to a PATH-resolved abcd that must be
-absolute, outside the working directory, in a directory and a file that are not
-world-writable, and recorded as this
+absolute, outside the working directory, a regular file the user owns that
+neither its group nor others can write, reached only through directories, every
+one up to the filesystem root, read one part at a time so a folder link brings
+in the directory holding it and those above its target, that the user or root
+owns and neither their group nor others can write, and recorded as this
 machine's own, before failing loudly. `UserPromptSubmit`, which runs on every
 message, declares a 120-second `timeout`; `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` declare none and take the host's ten-minute default; `SessionStart` declares 240 seconds,
