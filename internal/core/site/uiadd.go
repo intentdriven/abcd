@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -47,8 +48,8 @@ type uiEdit struct {
 // allowlist declares and the file does not carry, each with its default words,
 // and returns the added labels by their path in the file (`status.target`).
 // A file that carries every label, that does not decode against the allowlist
-// (an unknown key, a syntax fault), or that is absent, is left untouched and
-// nothing is returned: LoadUI reports it. A symlinked or non-regular file is
+// (an unknown key, a syntax fault, content after the one document), or that is
+// absent, is left untouched and nothing is returned: LoadUI reports it. A symlinked or non-regular file is
 // refused as LoadUI refuses it.
 func addMissingLabels(repoRoot, rel string) ([]string, error) {
 	root, err := os.OpenRoot(repoRoot)
@@ -66,7 +67,7 @@ func addMissingLabels(repoRoot, rel string) ([]string, error) {
 	dec := json.NewDecoder(bytes.NewReader(src))
 	dec.DisallowUnknownFields()
 	var probe UI
-	if dec.Decode(&probe) != nil {
+	if dec.Decode(&probe) != nil || jsonstrict.NoTrailing(dec) != nil {
 		return nil, nil
 	}
 	top, err := scanObject(src)

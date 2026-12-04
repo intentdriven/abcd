@@ -131,7 +131,7 @@ func ParseArtefact(data []byte) (Artefact, error) {
 	}
 	var raw map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(&raw); err != nil || raw == nil || dec.More() {
+	if err := dec.Decode(&raw); err != nil || raw == nil || jsonstrict.NoTrailing(dec) != nil {
 		return Artefact{}, preflight("the artefact declaration %s is not a JSON object", ArtefactRelPath)
 	}
 	for key := range raw {

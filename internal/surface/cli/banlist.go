@@ -471,14 +471,17 @@ func mergeHookPhrase(h ahoy.BanlistHealth) string {
 }
 
 // publicFamilyPhrase words the committed layer's state. Four faults, four remedies:
-// a file to write, an array to add, a file to restore, and a placement to settle.
-// One shared wording would send a reader to do the wrong one.
+// a file to write, a document to correct, a file to restore, and a placement to
+// settle. One shared wording would send a reader to do the wrong one. The unusable
+// state says what ahoy's gap for it says, since a config that carries its array
+// can be unusable too.
 func publicFamilyPhrase(state ahoy.PublicFamilyState) string {
 	switch state {
 	case ahoy.PublicFamilyPresent:
 		return "public family present"
 	case ahoy.PublicFamilyUnusable:
-		return "public family unusable (no banned_tokens array)"
+		return "public family unusable (" + banlist.PublicConfigRelPath +
+			" does not load as a docs-lint config with one top-level banned_tokens array of readable entries)"
 	case ahoy.PublicFamilyUnreadable:
 		return "public family unreadable (" + banlist.PublicConfigRelPath + " cannot be opened)"
 	case ahoy.PublicFamilyIgnored:

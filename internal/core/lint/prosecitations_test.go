@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -426,6 +427,28 @@ func TestProseCitationReadsAHandleAfterAHyphen(t *testing.T) {
 	}
 	if n := countRule(fs, ruleProseCitationResolves); n != 2 {
 		t.Fatalf("expected both hyphen-prefixed handles to fire, got %d: %+v", n, fs)
+	}
+}
+
+// TestProseCitationBaselineRefusesContentAfterTheDocument: a baseline followed
+// by a stray '}' is refused at load in the rule's configuration error, naming
+// the file and the content after the document; the same baseline followed by
+// whitespace loads.
+func TestProseCitationBaselineRefusesContentAfterTheDocument(t *testing.T) {
+	const doc = `{"schema_version": 1, "ids": []}`
+	root := t.TempDir()
+	proseCorpus(t, root)
+	writeFile(t, root, DefaultProseBaselinePath, doc+"\n\t ")
+	if _, err := Lint(proseCfg(), root); err != nil {
+		t.Fatalf("the baseline followed by whitespace was refused: %v", err)
+	}
+	writeFile(t, root, DefaultProseBaselinePath, doc+"}")
+	_, err := Lint(proseCfg(), root)
+	var ce *configError
+	if !errors.As(err, &ce) || !strings.Contains(err.Error(), ruleProseCitationResolves+": ") ||
+		!strings.Contains(err.Error(), filepath.Base(DefaultProseBaselinePath)) ||
+		!strings.Contains(err.Error(), "content after the one JSON document") {
+		t.Fatalf("the baseline followed by a stray '}': err = %v, want the rule's configuration error naming the file and the content after the document", err)
 	}
 }
 

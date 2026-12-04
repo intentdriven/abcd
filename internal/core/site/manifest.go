@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -428,6 +429,9 @@ func loadManifestAt(repoRoot, rel string) (Manifest, error) {
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
+		return Manifest{}, fmt.Errorf("%w: %s: %v", ErrManifestInvalid, rel, err)
+	}
+	if err := jsonstrict.NoTrailing(dec); err != nil {
 		return Manifest{}, fmt.Errorf("%w: %s: %v", ErrManifestInvalid, rel, err)
 	}
 	if err := m.validateAt(rel); err != nil {

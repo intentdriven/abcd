@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	core "github.com/intentdriven/abcd/internal/core/session"
 )
 
@@ -292,7 +293,7 @@ func (s *Server) serveDevicePoll(w http.ResponseWriter, r *http.Request) {
 		Handle string `json:"handle"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody))
-	if err := dec.Decode(&req); err != nil || !deviceHandleRe.MatchString(req.Handle) {
+	if err := dec.Decode(&req); err != nil || jsonstrict.NoTrailing(dec) != nil || !deviceHandleRe.MatchString(req.Handle) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 		return
 	}
@@ -365,7 +366,7 @@ func (s *Server) serveDeviceCancel(w http.ResponseWriter, r *http.Request) {
 		Handle string `json:"handle"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody))
-	if err := dec.Decode(&req); err != nil || !deviceHandleRe.MatchString(req.Handle) {
+	if err := dec.Decode(&req); err != nil || jsonstrict.NoTrailing(dec) != nil || !deviceHandleRe.MatchString(req.Handle) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 		return
 	}
@@ -391,5 +392,9 @@ func (s *Server) askGitHub(ctx context.Context, path string, form url.Values, in
 		return false
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(into) == nil
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	dec := json.NewDecoder(io.LimitReader(resp.Body, 64<<10))
+	return dec.Decode(into) == nil && jsonstrict.NoTrailing(dec) == nil
 }

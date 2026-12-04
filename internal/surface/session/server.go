@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	core "github.com/intentdriven/abcd/internal/core/session"
 	"github.com/intentdriven/abcd/internal/core/site"
 	"github.com/intentdriven/abcd/internal/surface/session/web"
@@ -952,7 +953,7 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 		RedirectURI  string `json:"redirect_uri"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody))
-	if err := dec.Decode(&req); err != nil || !oauthCodeRe.MatchString(req.Code) || !pkceVerifierRe.MatchString(req.CodeVerifier) {
+	if err := dec.Decode(&req); err != nil || jsonstrict.NoTrailing(dec) != nil || !oauthCodeRe.MatchString(req.Code) || !pkceVerifierRe.MatchString(req.CodeVerifier) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 		return
 	}
@@ -992,7 +993,8 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 		Scope       string `json:"scope"`
 		Error       string `json:"error"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&got) != nil {
+	answer := json.NewDecoder(io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode != http.StatusOK || answer.Decode(&got) != nil || jsonstrict.NoTrailing(answer) != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "exchange-failed"})
 		return
 	}
@@ -1087,7 +1089,8 @@ func (g GitHub) get(ctx context.Context, token, path string, into any) (int, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
-		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(into) != nil {
+		dec := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
+		if dec.Decode(into) != nil || jsonstrict.NoTrailing(dec) != nil {
 			return 0, errVerify
 		}
 	}

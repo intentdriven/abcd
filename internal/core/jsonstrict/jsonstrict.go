@@ -39,9 +39,29 @@ func (e *DuplicateKeyError) Error() string {
 		"the two to one field case-insensitively (last-wins is silent — refusing)", e.Key, where, e.First)
 }
 
-// ErrTrailing is Decode's answer for data that carries anything after its one
-// JSON document: a second document, or bytes that are not JSON at all.
+// ErrTrailing is Decode's and NoTrailing's answer for data that carries
+// anything after its one JSON document: a second document, or bytes that are
+// not JSON at all.
 var ErrTrailing = errors.New("content after the one JSON document")
+
+// ErrUnwalked is NoDuplicateKeys' answer for a document json.Valid accepts but
+// its walk cannot read through to the end: such a document is not judged free
+// of repeated keys.
+var ErrUnwalked = errors.New("the JSON document could not be read through to judge its keys")
+
+// NoTrailing judges a decoder that has just decoded its one document: it
+// answers ErrTrailing unless the next token is io.EOF, the check Decode makes,
+// for a reader that decodes with options of its own. Whitespace after the
+// document is not content. json.Decoder.More cannot make this judgement: it
+// answers false when the next byte is a '}' or ']', so a document followed by
+// a stray closer, and anything after that, reads as a document followed by
+// nothing.
+func NoTrailing(dec *json.Decoder) error {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return ErrTrailing
+	}
+	return nil
+}
 
 // Decode is the strict decode a trust-boundary reader makes: data is exactly
 // one JSON document, no object in it repeats a key (a *DuplicateKeyError, judged
@@ -78,24 +98,29 @@ func Decode(data []byte, v any) error {
 // is illegible to the reader the refusal protects.
 //
 // A malformed document answers nil and is left for the unmarshal to report with
-// its position. The stdlib decoder enforces a max nesting depth, so no separate
-// depth guard is needed.
+// its position. A document json.Valid accepts is walked to its end, its numbers
+// read as json.Number, a token that cannot fail to convert however large the
+// number, so the walk reads every token; a walk that cannot read on answers ErrUnwalked,
+// never nil, so no valid document is left part-judged. The stdlib decoder enforces a max
+// nesting depth, so no separate depth guard is needed.
 func NoDuplicateKeys(data []byte) error {
 	if !json.Valid(data) {
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	tok, err := dec.Token()
 	if err != nil {
-		return nil
+		return ErrUnwalked
 	}
 	return checkValue(dec, tok, nil)
 }
 
 // checkValue recursively verifies the value whose opening token is tok, at path.
 // For an object it tracks the folded keys seen at that level; for an array it
-// descends into each element. Scalars terminate. Any read error is swallowed as
-// nil so the richer json.Unmarshal error remains the one the caller surfaces.
+// descends into each element. Scalars terminate. It is called only on a document
+// json.Valid accepted, so a read error, or a key that is not a string, is a
+// walk that cannot read on, and answers ErrUnwalked.
 func checkValue(dec *json.Decoder, tok json.Token, path []string) error {
 	delim, ok := tok.(json.Delim)
 	if !ok {
@@ -107,11 +132,11 @@ func checkValue(dec *json.Decoder, tok json.Token, path []string) error {
 		for dec.More() {
 			kt, err := dec.Token()
 			if err != nil {
-				return nil
+				return ErrUnwalked
 			}
 			key, ok := kt.(string)
 			if !ok {
-				return nil
+				return ErrUnwalked
 			}
 			folded := fold(key)
 			if first, dup := seen[folded]; dup {
@@ -120,27 +145,27 @@ func checkValue(dec *json.Decoder, tok json.Token, path []string) error {
 			seen[folded] = key
 			vt, err := dec.Token()
 			if err != nil {
-				return nil
+				return ErrUnwalked
 			}
 			if err := checkValue(dec, vt, append(path, key)); err != nil {
 				return err
 			}
 		}
 		if _, err := dec.Token(); err != nil { // closing '}'
-			return nil
+			return ErrUnwalked
 		}
 	case '[':
 		for dec.More() {
 			vt, err := dec.Token()
 			if err != nil {
-				return nil
+				return ErrUnwalked
 			}
 			if err := checkValue(dec, vt, append(path, "[]")); err != nil {
 				return err
 			}
 		}
 		if _, err := dec.Token(); err != nil { // closing ']'
-			return nil
+			return ErrUnwalked
 		}
 	}
 	return nil
