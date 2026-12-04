@@ -439,6 +439,72 @@ func TestBanlistExitCodesAgreeOnTheSameError(t *testing.T) {
 // it, and the refusal, which carries docs-lint's words, reaches the terminal
 // without the raw escape. An id carrying one is a config docs-lint loads, so the
 // listing renders it, sanitised.
+// TestConfigRefusalKeepsConfigTextOnOneLine: a verb that refuses a docs-lint
+// config carries docs-lint's words, which name the config's own values, so a
+// line break in a committed value never starts a line of its own in abcd's
+// output: every refusal stays one line.
+func TestConfigRefusalKeepsConfigTextOnOneLine(t *testing.T) {
+	body := "{\n  \"roots\": [\"docs\"],\n  \"banned_tokens\": [\n    " +
+		`{"id":"names/x\nabcd: forged line","pattern":"(?i)x","severity":"blocker","message":"m"}` +
+		"\n  ]\n}\n"
+	for _, args := range [][]string{
+		{"lint", "docs"},
+		{"docs", "cite", "confirm"},
+		{"banlist", "list", "--public"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			repo := t.TempDir()
+			p := filepath.Join(repo, filepath.FromSlash(banlist.PublicConfigRelPath))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(repo)
+			var stdout, stderr bytes.Buffer
+			if code := Run(args, &stdout, &stderr); code != 2 {
+				t.Fatalf("exit = %d, want 2: %s", code, stderr.String())
+			}
+			for _, line := range strings.Split(stderr.String(), "\n") {
+				if strings.HasPrefix(line, "abcd: forged line") {
+					t.Fatalf("a line break in the config started a line of abcd's output: %q", stderr.String())
+				}
+			}
+			if !strings.Contains(stderr.String(), "names/x?abcd: forged line") {
+				t.Errorf("the refusal no longer names the entry: %q", stderr.String())
+			}
+		})
+	}
+}
+
+// TestLaunchPreflightKeepsConfigTextOnOneLine: the launch preview's
+// documentation-audit and citation rows carry the config's refusal as their
+// measurement, so it is kept to one line there too.
+func TestLaunchPreflightKeepsConfigTextOnOneLine(t *testing.T) {
+	repo := t.TempDir()
+	p := filepath.Join(repo, filepath.FromSlash(banlist.PublicConfigRelPath))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "{\n  \"roots\": [\"docs\"],\n  \"banned_tokens\": [\n    " +
+		`{"id":"names/x\nabcd: forged line","pattern":"(?i)x","severity":"blocker","message":"m"}` +
+		"\n  ]\n}\n"
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc := docAuditPreflight(repo)
+	cite := citationPreflight(repo)
+	if doc == nil || cite == nil {
+		t.Fatalf("a refused config read as absent: doc %v, cite %v", doc, cite)
+	}
+	for name, got := range map[string]string{"documentation audit": doc.Unreadable, "citation baseline": cite.Unreadable} {
+		if got == "" || strings.ContainsAny(got, "\n\r\x1b") {
+			t.Errorf("%s: the refusal is empty or not one line: %q", name, got)
+		}
+	}
+}
+
 func TestBanlistRendersControlCharactersSafely(t *testing.T) {
 	const allow = `"successor":"s","allow_context":["(?i)<!--\\s*docs-lint:\\s*allow\\b"],"message":"m"`
 	for _, tc := range []struct {
