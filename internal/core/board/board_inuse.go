@@ -5,7 +5,7 @@ import (
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
-// InUse is the copy of abcd answering, as the board draws it under its label
+// InUse is the copy of abcd answering, as the board draws it near its top
 // (dcn-2612041812481804): its version and what it is, whether the copies on
 // this computer differ, and the commands that remove the copies abcd does not
 // keep (a project-scope plugin copy, dcn-2612041814302005), printed and never
@@ -29,8 +29,10 @@ const greySGR = 90
 
 // inUseLines draws the copy in use: one fact line, then for differing copies
 // the warning and the one command that levels them in grey, then each gap and
-// its command. Text lines are fitted to 52 columns; markdown is whole.
-func inUseLines(u *InUse, f Frame) []string {
+// its command. Text lines are fitted to 52 columns with the indent they are
+// laid at, which keeps them off column 0 under the facilitator's heading;
+// markdown is whole.
+func inUseLines(u *InUse, f Frame, indent string) []string {
 	if u == nil || u.Version == "" {
 		return nil
 	}
@@ -49,16 +51,17 @@ func inUseLines(u *InUse, f Frame) []string {
 		}
 		return out
 	}
-	fit := func(s string, indent int) string { return textwidth.Fit(s, inUseMeasure-indent, sym.ellipsis) }
-	out := []string{fit(fact, 0)}
+	n := len(indent)
+	fit := func(s string, more int) string { return textwidth.Fit(s, inUseMeasure-n-more, sym.ellipsis) }
+	out := []string{indent + fit(fact, 0)}
 	if u.Differ {
-		out = append(out, "! Plugin copies differ", "  "+sgr(f, greySGR, fit("abcd update", 2)))
+		out = append(out, indent+"! Plugin copies differ", indent+"  "+sgr(f, greySGR, fit("abcd update", 2)))
 	}
 	for _, g := range u.Gaps {
-		out = append(out, "! A second plugin copy")
+		out = append(out, indent+"! A second plugin copy")
 		// A command is never cut or broken: it stands whole on its grey line,
 		// past the measure if it must, so it can be copied in one.
-		out = append(out, "  "+sgr(f, greySGR, termsafe.Sanitize(g)))
+		out = append(out, indent+"  "+sgr(f, greySGR, termsafe.Sanitize(g)))
 	}
 	return out
 }

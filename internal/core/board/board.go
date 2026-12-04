@@ -96,8 +96,9 @@ type Input struct {
 	// Drive is the drive's state as the front door read it from the stored value
 	// (spc-2611141617199772 step 5), nil where there is none to show.
 	Drive *Drive
-	// InUse is the copy of abcd answering, drawn just under the label in both
-	// views and both forms (dcn-2612041812481804); nil draws nothing.
+	// InUse is the copy of abcd answering, drawn near the top in both views
+	// and both forms (dcn-2612041812481804): under the facilitator's heading,
+	// under the product view's label; nil draws nothing.
 	InUse *InUse
 }
 
@@ -159,10 +160,24 @@ func Render(in Input, f Frame) []string {
 	if f.Form == Markdown {
 		out = append(out, "")
 	}
-	out = append(out, inUseLines(in.InUse, f)...)
+	// The copy in use stands near the top: in the facilitator's view under
+	// the checkout's heading, as a row is laid, so the label, the heading and
+	// the version line stay the only rows at column 0; in the product view
+	// under the label.
 	if f.View == Facilitator {
-		out = append(out, facilitator(in, f)...)
+		body := facilitator(in, f)
+		indent := ""
+		if f.Form == Text {
+			indent = "  "
+		}
+		if len(body) > 0 {
+			out = append(out, body[0])
+			body = body[1:]
+		}
+		out = append(out, inUseLines(in.InUse, f, indent)...)
+		out = append(out, body...)
 	} else {
+		out = append(out, inUseLines(in.InUse, f, "")...)
 		out = append(out, product(in, f)...)
 	}
 	if f.View != Facilitator {

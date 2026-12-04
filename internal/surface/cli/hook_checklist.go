@@ -105,7 +105,7 @@ type sessionStartFields struct {
 // is older than the user-scope copy, with abcd update; "" otherwise, on a
 // walled stage, and wherever the copies could not be read. It reads the disk
 // and writes nothing, and a panic in it is no line rather than a failed start.
-var sessionStartCopiesLine = func(cwd string) (line string) {
+var sessionStartCopiesLine = func(ctx context.Context, cwd string) (line string) {
 	defer func() {
 		if recover() != nil {
 			line = ""
@@ -114,7 +114,7 @@ var sessionStartCopiesLine = func(cwd string) (line string) {
 	if stageActive() || cwd == "" {
 		return ""
 	}
-	return copies.StartLine(ahoy.Copies(cwd))
+	return copies.StartLine(ahoy.CopiesContext(ctx, cwd))
 }
 
 // sessionStartChecklist is the checklist's render for the managed checkout at

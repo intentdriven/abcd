@@ -32,7 +32,10 @@ func refuseHost(copies.Step, io.Reader, io.Writer) error {
 func TestLevelingRunsTheHostsScopedCommand(t *testing.T) {
 	repo := hermeticRepo(t)
 	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
-	t.Setenv("ABCD_PLUGIN_ROOT", user)
+	// No hook hands this run a root, so the copy answering is this binary,
+	// a build from source left out of the comparison: the root the session
+	// loaded stays at the old release until a new session, and would differ.
+	noAmbientPluginRoot(t)
 	home := os.Getenv("HOME")
 	record := filepath.Join(home, ".claude", "plugins", "installed_plugins.json")
 	project := filepath.Join(filepath.Dir(user), "0.18.1")
@@ -45,7 +48,7 @@ func TestLevelingRunsTheHostsScopedCommand(t *testing.T) {
 	}
 	bin := t.TempDir()
 	log := filepath.Join(t.TempDir(), "args")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\ncase \"$*\" in *--help*) exit 0 ;; esac\ncp '" + leveled + "' '" + record + "'\necho 'updated (restart required to apply)'\n"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\ncase \"$*\" in *--help*) exit 0 ;; esac\n/bin/cp '" + leveled + "' '" + record + "'\necho 'updated (restart required to apply)'\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +94,7 @@ func fakeHost(t *testing.T, repo, user string) (bin, log string) {
 	}
 	bin = t.TempDir()
 	log = filepath.Join(t.TempDir(), "args")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\ncase \"$*\" in *--help*) exit 0 ;; esac\ncp '" + leveled + "' '" + record + "'\necho 'updated (restart required to apply)'\n"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\ncase \"$*\" in *--help*) exit 0 ;; esac\n/bin/cp '" + leveled + "' '" + record + "'\necho 'updated (restart required to apply)'\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +194,7 @@ func TestUpdateWithoutAYesRunsNoHost(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
 		t.Fatalf("--json: %v\n%s", err, stdout)
 	}
-	if _, ok := doc["copies"]; !ok || doc["action"] != "current" {
+	if _, ok := doc["copies"]; !ok || doc["action"] != update.ActionCurrent {
 		t.Errorf("--json lacks copies or lost the report's action: %v", doc)
 	}
 }
@@ -275,7 +278,7 @@ func TestUpdateSaysWhenEveryCopyAgrees(t *testing.T) {
 	}
 	// The fake binary on the command path names no release, so the agreement
 	// is among the copies read, and says so.
-	if !strings.Contains(stdout, "every copy of abcd read agrees at v0.18.1; one could not be read") {
+	if !strings.Contains(strings.Join(strings.Fields(stdout), " "), "every copy of abcd read agrees at v0.18.1; one could not be read") {
 		t.Errorf("the receipt does not say the copies agree:\n%s", stdout)
 	}
 }

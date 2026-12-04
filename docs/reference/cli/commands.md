@@ -8120,8 +8120,8 @@ both versions. The plain receipt is one line and a grey line beneath;
 --json always carries.
 
 With the binary at the release, each plugin copy the host recorded at an
-older release is levelled by the host's own command,
-`claude plugin update <plugin> --scope <scope>`, run only on the person's
+older release is levelled by the host's own plugin update command for
+that copy's scope, as the host's help shows it, run only on the person's
 yes (asked at a terminal, or --yes), with the terminal attached and no yes
 of abcd's own passed to the host; the host's record is then read again
 and each copy drawn as it stands. Without a yes the command is printed.

@@ -91,8 +91,8 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"--verbose adds the path, origin, digest and provenance signer, which\n" +
 			"--json always carries.\n\n" +
 			"With the binary at the release, each plugin copy the host recorded at an\n" +
-			"older release is levelled by the host's own command,\n" +
-			"`claude plugin update <plugin> --scope <scope>`, run only on the person's\n" +
+			"older release is levelled by the host's own plugin update command for\n" +
+			"that copy's scope, as the host's help shows it, run only on the person's\n" +
 			"yes (asked at a terminal, or --yes), with the terminal attached and no yes\n" +
 			"of abcd's own passed to the host; the host's record is then read again\n" +
 			"and each copy drawn as it stands. Without a yes the command is printed.\n" +

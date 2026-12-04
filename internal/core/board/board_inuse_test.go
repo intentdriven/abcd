@@ -32,7 +32,7 @@ func TestTheBoardNamesTheCopyInUseNearItsTop(t *testing.T) {
 				break
 			}
 		}
-		if at < 0 || at > 2 {
+		if at < 0 || at > 3 {
 			t.Fatalf("frame %+v: the copy in use is not near the top:\n%s", f, joined)
 		}
 		if !strings.Contains(joined, "! Plugin copies differ") || !strings.Contains(joined, "abcd update") {

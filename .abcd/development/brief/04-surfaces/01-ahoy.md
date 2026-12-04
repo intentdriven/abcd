@@ -1726,7 +1726,7 @@ the host's `plugins/installed_plugins.json` under its configuration folder
 own `.claude-plugin/plugin.json`, and a binary's digest and build revision
 matched against the download records that name a release; a binary is read,
 never run, and nothing is guessed from a folder's name. The host's help is
-read only when a plugin copy differs. `--json` carries the same list as
+read only when a plugin copy differs. The JSON form carries the same list as
 `copies`: each copy with `kind`, `what`, `version`, `answering`, `release`,
 `differs` and its `step`, the `verdict`, `other_projects`, `partial` and
 `gaps`.

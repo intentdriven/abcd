@@ -598,8 +598,10 @@ the first line stays the view label alone. The plugin's board page carries
 what the retired version page told an agent: run the version flag for the
 install mode, vintage and staleness, and say a superseded root first.
 
-The version in use is also drawn near the board's top, directly under the
-view label, in both views and both forms (dcn-2612041812481804): `abcd
+The version in use is also drawn near the board's top, in both views and both
+forms (dcn-2612041812481804): in the facilitator's view under the checkout's
+heading, indented as a row so the label, the heading and the version line stay
+the only rows at column 0, and in the product view under the label: `abcd
 v0.17.1 · plugin, user scope`, naming the copy answering (the plugin at user
 or project scope, the binary on the command path, a build from source as `dev`
 and its commit), read from `internal/core/copies`. When the copies on the
@@ -607,7 +609,7 @@ computer stand at more than one version, one warning line follows, `! Plugin
 copies differ`, with `abcd update` beneath it in grey; a plugin copy at
 project scope for this project adds `! A second plugin copy` with the host
 command that removes it beneath, whole on one grey line so it can be copied in one, and never
-run (dcn-2612041814302005). In the text form the in-use line, the warning and `abcd update` keep to 52 columns; a removal command stands whole on its line, past that width where it must.
+run (dcn-2612041814302005). In the text form the in-use line, the warning and `abcd update` keep to 52 columns with their indent; a removal command stands whole on its line, past that width where it must.
 The Markdown form draws each as one list item instead, the in-use line as
 `- abcd v0.17.1 (plugin, user scope)`, the warning with `abcd update` on its
 own item, and each removal command on its gap's item. The JSON form
@@ -641,7 +643,7 @@ itself* below); the plain render prints that note on a `note:` line. When more t
 abcd was found or they differ, a `copies:` line follows with one line for each
 copy beneath it and, when they differ, `next: abcd update, then start a new
 session`; the JSON form carries the same as `copies`. The update
-verb's check emits the same report with a `check` object added under `--json`; its plain render is the short form [`21-update.md`](21-update.md) describes.
+verb's check emits the same report with a `check` object added in its JSON form; its plain render is the short form [`21-update.md`](21-update.md) describes.
 
 When the online check finds an update, the answer carries the command that takes it,
 so the reader's next move is on screen rather than inferred: `abcd update` for
@@ -705,7 +707,7 @@ plugin root this session resolves — through the same ladder every other surfac
 uses, which prefers the environment's own plugin-root variable over the
 executable's ancestors — against the plugin root the running binary sits in,
 found by that ladder's own executable-ancestor walk and layout check. When those
-are two different roots, the version flag's report (and, under `--json`, the update verb's check,
+are two different roots, the version flag's report (and, in its JSON form, the update verb's check,
 which extends it) and bare `ahoy` add a `superseded_root` note naming both roots
 by the commit each was installed from, in the plain render as well as in the
 JSON form; the check's plain render, the short form, carries no such note. It is a note beside the answer: the reported version, vintage and

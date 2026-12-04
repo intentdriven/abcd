@@ -2,7 +2,9 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,6 +150,11 @@ func TestMain(m *testing.M) {
 	// No test runs the machine's own host: a test of the leveling stands a fake
 	// host on PATH and puts hostStep back itself.
 	runHostStep = refuseHost
+	// No test sees the machine's own abcd on PATH: the copies reader takes the
+	// first abcd there as the binary on the command path, which on a
+	// developer's machine is a real release and on CI is none. A test that
+	// wants one puts its own first on PATH.
+	os.Setenv("PATH", pathWithoutAbcd(os.Getenv("PATH")))
 	// Every install here runs under a fixture home with no harness folder,
 	// some with PATH narrowed past git.
 	ahoy.AssumeSetupBasicsForTest()
@@ -278,4 +285,16 @@ func TestActAsBinaryOnlyForTheSmokePagesChild(t *testing.T) {
 	if actAsBinary("", []string{"launch", "smoke-pages"}) {
 		t.Error("without the marker the binary always runs the tests")
 	}
+}
+
+// pathWithoutAbcd is path less every folder holding an abcd.
+func pathWithoutAbcd(path string) string {
+	var keep []string
+	for _, dir := range filepath.SplitList(path) {
+		if _, err := os.Stat(filepath.Join(dir, "abcd")); err == nil {
+			continue
+		}
+		keep = append(keep, dir)
+	}
+	return strings.Join(keep, string(os.PathListSeparator))
 }

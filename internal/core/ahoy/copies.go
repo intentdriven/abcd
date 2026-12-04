@@ -19,13 +19,19 @@ import (
 // (itd-2611251834407931): the sources resolved through the ladders this
 // package already keeps, then read by internal/core/copies. Disk only; it runs
 // nothing and writes nothing.
-func Copies(cwd string) copies.Inventory { return copies.Read(CopySources(cwd)) }
+func Copies(cwd string) copies.Inventory { return CopiesContext(context.Background(), cwd) }
 
-// CopySources resolves where each copy lives: the host's configuration
+// CopiesContext is Copies with every git question it asks bound to ctx: a
+// hook passes its own deadline, so a git that hangs never holds the host.
+func CopiesContext(ctx context.Context, cwd string) copies.Inventory {
+	return copies.Read(copySources(ctx, cwd))
+}
+
+// copySources resolves where each copy lives: the host's configuration
 // folder, the project folders, the plugin root a hook was handed, the running
 // binary, the first abcd on PATH, the source checkout's own build, the
 // dogfood build, and the download records that date a binary.
-func CopySources(cwd string) copies.Sources {
+func copySources(ctx context.Context, cwd string) copies.Sources {
 	abs, err := filepath.Abs(cwd)
 	if err != nil {
 		abs = cwd
@@ -57,14 +63,14 @@ func CopySources(cwd string) copies.Sources {
 		}
 	}
 	src.Projects = append(src.Projects, abs)
-	if top, err := gitutil.Toplevel(abs); err == nil && top != "" {
+	if top, err := gitutil.ToplevelContext(ctx, abs); err == nil && top != "" {
 		src.Projects = append(src.Projects, top)
-		if common, err := gitutil.CommonDir(top); err == nil && filepath.Base(common) == ".git" {
+		if common, err := gitutil.CommonDirContext(ctx, top); err == nil && filepath.Base(common) == ".git" {
 			src.Projects = append(src.Projects, filepath.Dir(common))
 		}
 		if abcdrepo.LooksLikeSourceTree(top) {
 			src.SourceBuild = filepath.Join(top, filepath.FromSlash(abcdrepo.CheckoutBuildRel))
-			if head, err := gitutil.Run(top, "rev-parse", "HEAD"); err == nil {
+			if head, err := gitutil.RunLimitedContext(ctx, top, 128, "rev-parse", "HEAD"); err == nil {
 				src.SourceCommit = head
 			}
 		}

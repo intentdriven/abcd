@@ -2410,7 +2410,7 @@ outside the dedup ledger.`,
 			// The person's one line about the copies of abcd on this computer
 			// (itd-2611251834407931): read from disk, shown as the host's
 			// systemMessage, never in what the model is handed.
-			person := sessionStartCopiesLine(cwd)
+			person := sessionStartCopiesLine(ctx, cwd)
 			defer func() { emitSessionStart(ctx, cmd, out.String(), person, cwd) }()
 			// Naming first, before the drain's time budget: it reserves the
 			// name the first prompt sets, and writes nothing to stdout

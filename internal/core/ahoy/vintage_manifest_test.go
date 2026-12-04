@@ -1,6 +1,7 @@
 package ahoy
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,7 +90,7 @@ func TestAnUnlinkedExecutableIsStillTheOneThatStarted(t *testing.T) {
 	saved := osExecutable
 	t.Cleanup(func() { osExecutable = saved })
 	osExecutable = func() (string, error) { return startExecutable.path + " (deleted)", nil }
-	src := CopySources(t.TempDir())
+	src := copySources(context.Background(), t.TempDir())
 	if src.Executable != startExecutable.path || src.ExecutableInfo == nil {
 		t.Fatalf("executable = %q, identity kept = %v; want %q and its identity", src.Executable, src.ExecutableInfo != nil, startExecutable.path)
 	}

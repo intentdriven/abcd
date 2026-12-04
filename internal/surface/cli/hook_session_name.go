@@ -24,6 +24,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 
@@ -87,7 +88,7 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 	if where == "" {
 		where = root
 	}
-	return sessionname.Titled(out.Name, sessionTitleSuffix(where)), out.Notice
+	return sessionname.Titled(out.Name, sessionTitleSuffix(cmd.Context(), where)), out.Notice
 }
 
 // sessionTitleSuffix is the version the title carries after the name: the
@@ -95,11 +96,14 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 // or "dev" and a commit for a build from source (dcn-2612041812481804). It
 // reads the disk, once, on the prompt that sets a title. A variable so a test
 // pins it.
-var sessionTitleSuffix = func(cwd string) string {
+var sessionTitleSuffix = func(ctx context.Context, cwd string) string {
 	if cwd == "" {
 		return ""
 	}
-	return copies.TitleSuffix(ahoy.Copies(cwd))
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return copies.TitleSuffix(ahoy.CopiesContext(ctx, cwd))
 }
 
 // withNotice carries naming's notice on the prompt that sets a new name: in

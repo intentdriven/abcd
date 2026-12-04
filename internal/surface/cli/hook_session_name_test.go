@@ -44,7 +44,7 @@ func newNameFixture(t *testing.T) *nameFixture {
 	f := &nameFixture{home: home, cwd: t.TempDir(), made: time.Now()}
 	// The title's version suffix is its own test's: here the bare name.
 	prevSuffix := sessionTitleSuffix
-	sessionTitleSuffix = func(string) string { return "" }
+	sessionTitleSuffix = func(context.Context, string) string { return "" }
 	t.Cleanup(func() { sessionTitleSuffix = prevSuffix })
 	prev := sessionNameMachine
 	sessionNameMachine = func() (sessionname.Machine, bool) { return f.machine(), true }
@@ -583,7 +583,7 @@ func TestTheTitleCarriesTheVersionInUse(t *testing.T) {
 		t.Run(suffix, func(t *testing.T) {
 			f := newNameFixture(t)
 			prev := sessionTitleSuffix
-			sessionTitleSuffix = func(string) string { return suffix }
+			sessionTitleSuffix = func(context.Context, string) string { return suffix }
 			t.Cleanup(func() { sessionTitleSuffix = prev })
 			f.launch(1000)
 			runSessionStart(startJSON(t, "s1", f.cwd, map[string]string{"source": "startup"}), "hook", "session-start")
@@ -615,7 +615,7 @@ func TestTheTitleCarriesTheVersionInUse(t *testing.T) {
 func TestARenamedSessionsTitleCarriesTheVersionToo(t *testing.T) {
 	f := newNameFixture(t)
 	prev := sessionTitleSuffix
-	sessionTitleSuffix = func(string) string { return " (v0.18.1)" }
+	sessionTitleSuffix = func(context.Context, string) string { return " (v0.18.1)" }
 	t.Cleanup(func() { sessionTitleSuffix = prev })
 	f.launch(1000)
 	runSessionStart(startJSON(t, "s1", f.cwd, map[string]string{"source": "startup"}), "hook", "session-start")

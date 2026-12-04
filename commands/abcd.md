@@ -66,7 +66,8 @@ state, which says whose answer the loop is waiting on right now;
 
 The board's last line is the installed abcd version, in both views and both
 forms (`abcd vX.Y.Z`, a list item in the markdown form), and `--json` carries
-it as `version`. The version in use also stands directly under the view label:
+it as `version`. The version in use also stands near the top, under the checkout's heading
+(under the view label in the product view):
 `abcd v0.17.1 · plugin, user scope` names the copy answering and its version,
 and `--json` carries it as `in_use` (`version`, `what`, `differ`, `gaps`).
 Relay it when the person asks which abcd they are running. When the copies on
