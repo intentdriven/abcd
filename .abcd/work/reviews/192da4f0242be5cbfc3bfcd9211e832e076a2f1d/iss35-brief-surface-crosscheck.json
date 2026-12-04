@@ -1,0 +1,65 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "192da4f0242be5cbfc3bfcd9211e832e076a2f1d"
+    }
+  },
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  },
+  "timeVerified": "2026-12-04T04:14:17Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "tier": "full",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.18.1"
+  },
+  "categories": {
+    "false-claim": 2,
+    "undocumented-surface": 1,
+    "stale-count": 1
+  },
+  "failing": [
+    {
+      "id": "x-001",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/38-land.md:595-613",
+      "summary": ".abcd/development/brief/04-surfaces/38-land.md:595-613 (raised by opus in a26): the Exits section listed the landing's, the review act's and the approval act's JSON documents, but not the pull-request state report's (pull_requests) or the review brief's (commit, rests_on, brief), nor the review act's rests_on for a delta (internal/surface/cli/land.go).",
+      "disposition": "fixed",
+      "note": "Re-verified against internal/surface/cli/land.go, then fixed on the release branch before the roll (95c48a566a66, reworded without flag names in 7354db5c0 so the chapter's prose states no shape)."
+    },
+    {
+      "id": "x-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:372-375, 491-493, 507-510",
+      "summary": ".abcd/development/brief/04-surfaces/04-launch.md (raised by opus in a28): the gate-row status vocabulary, the documentation-audit bullet and the plain-text preview line omitted not_measured, which the documentation-audit and macos-suite rows set (internal/core/launch/gates.go, macos.go).",
+      "disposition": "fixed",
+      "note": "Re-verified against internal/core/launch/gates.go, then fixed on the release branch before the roll in 95c48a566a66."
+    },
+    {
+      "id": "x-003",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/16-lint.md:87",
+      "summary": ".abcd/development/brief/04-surfaces/16-lint.md:87 (raised by opus in a30): the chapter counted four surfaces judging the outbound harness-leak class and called abcd lint outbound the only one that judges text before it is public, but the shell guard's forge-text-outbound rule, the land pull-request body, the release ingest, the claim's forge messages and the implement loop's land step all call scanner.CheckOutbound before they publish.",
+      "disposition": "fixed",
+      "note": "Re-verified by the callers of scanner.CheckOutbound, then fixed on the release branch before the roll in 95c48a566a66; the two open issues recording the same claim were resolved in c817ed503."
+    },
+    {
+      "id": "x-004",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/26-mode.md:215",
+      "summary": ".abcd/development/brief/04-surfaces/26-mode.md:215 (raised by opus in a32): the chapter said a record or lock that fails the checks reads as not away and only queueing a step refuses it, but listing the queue also refuses it (internal/surface/cli/mode_away.go listQueue), as abcd mode queue --help says.",
+      "disposition": "fixed",
+      "note": "Re-verified against internal/surface/cli/mode_away.go and internal/core/autonomy/store.go, then fixed on the release branch before the roll in 95c48a566a66."
+    }
+  ],
+  "_reviewProvenance": "Full tier for an additive release, both directions, the manifest's 55 checkers (Direction A over the 50 brief docs, Direction B over the 5 surfaces), each reading its prompt verbatim from a file holding the manifest's pinned context and direction template filled for its item; the manifest is unchanged since v0.18.0 (same manifestHash and promptHash). Run by hand through the host's agent tool over an exact export of a435fe5cdb76a7f523f1389573d436803b066011 (the frozen base when rel-v0.18.1 was reserved) with the binary built from it. Direction B ran twice, an Opus 5.5 agent and a Sonnet 5.5 agent, and found nothing. Direction A ran in ten groups of five, once each, by Opus 5.5 agents, as recorded in decision dcn-2612040333296460: 36 of the 50 brief chapters were unchanged since v0.18.0's two-model full run. One group stopped without writing and was run again by a fresh Opus agent. This receipt names the content commit 192da4f0242be5cbfc3bfcd9211e832e076a2f1d, which differs from the tree read by: two docs cherry-picks and two summary corrections the docs-currency review asked for, the brief corrections below, two resolved issue records, and CHANGELOG.md, the plugin pin and the release digest (no release page: no user-facing intent shipped). No behaviour changed between the tree read and this commit. Opus raised 4 findings in Direction A and none in Direction B; Sonnet raised none in Direction B. Each of the 4 was re-verified against the code before it was dispositioned, and all 4 were fixed, none invalid and none deferred."
+}
