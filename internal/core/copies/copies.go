@@ -27,10 +27,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -170,6 +174,13 @@ type Sources struct {
 	Executable      string
 	RunningVersion  string
 	RunningRevision string
+	// ExecutableInfo is the running binary's identity as the process started,
+	// so a file swapped in at its path since is read as the file it is, not
+	// as the binary running. Read stats Executable when it is nil.
+	ExecutableInfo os.FileInfo
+	// DataDirOK holds a plugin data folder a recorded root's .data-dir names
+	// to the rule every reader of that folder keeps; nil admits none.
+	DataDirOK func(dir string) bool
 	// PathBinary is the first abcd on the command path, "" when none.
 	PathBinary string
 	// SourceBuild is the source checkout's own build, SourceCommit the commit
@@ -181,6 +192,32 @@ type Sources struct {
 	// release_sha, binary_sha256), already held to the shape their readers
 	// require.
 	DownloadRecords []string
+}
+
+// PluginIDShape is the plugin id abcd reads from the host's record: its own
+// name and a marketplace name of a plain shape. Any other id under abcd's
+// name is an unread copy.
+var PluginIDShape = regexp.MustCompile(`^abcd@[A-Za-z0-9._-]{1,64}$`)
+
+// MarketplaceID is the one plugin id abcd levels with the host's command: its
+// own marketplace's. A copy from another marketplace is levelled in words.
+const MarketplaceID = "abcd@abcd-marketplace"
+
+// maxRootPath bounds a recorded folder abcd reads.
+const maxRootPath = 1024
+
+// plainRoot reports whether a recorded folder is one abcd reads: absolute,
+// clean, bounded, valid UTF-8 and free of control characters.
+func plainRoot(p string) bool {
+	if p == "" || len(p) > maxRootPath || !filepath.IsAbs(p) || filepath.Clean(p) != p || !utf8.ValidString(p) {
+		return false
+	}
+	for _, r := range p {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return false
+		}
+	}
+	return true
 }
 
 // releaseShape is a release number as abcd's tags carry it.
@@ -227,8 +264,43 @@ func compare(a, b string) int {
 	case pb == "":
 		return -1
 	default:
-		return strings.Compare(pa, pb)
+		return comparePre(pa[1:], pb[1:])
 	}
+}
+
+// comparePre compares two prereleases by their dot-separated identifiers, as
+// semantic versioning orders them: numbers numerically and below words, words
+// lexically, and a shorter list first when the other extends it.
+func comparePre(a, b string) int {
+	xa, xb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(xa) && i < len(xb); i++ {
+		na, ea := strconv.Atoi(xa[i])
+		nb, eb := strconv.Atoi(xb[i])
+		switch {
+		case ea == nil && eb == nil:
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+		case ea == nil:
+			return -1
+		case eb == nil:
+			return 1
+		default:
+			if c := strings.Compare(xa[i], xb[i]); c != 0 {
+				return c
+			}
+		}
+	}
+	switch {
+	case len(xa) < len(xb):
+		return -1
+	case len(xa) > len(xb):
+		return 1
+	}
+	return 0
 }
 
 // hostRecord is the host's record, in the one shape read.
@@ -250,10 +322,23 @@ func Read(src Sources) Inventory {
 	if src.RunningRevision != "" && Normalize(src.RunningVersion) != "" {
 		dates.byRevision[src.RunningRevision] = Normalize(src.RunningVersion)
 	}
-	r := reader{src: src, dates: dates}
+	if src.ExecutableInfo == nil && src.Executable != "" {
+		if fi, err := os.Stat(src.Executable); err == nil {
+			src.ExecutableInfo = fi
+		}
+	}
+	r := &reader{src: src, dates: dates}
 
 	r.readPlugins(&inv)
 	r.readAnswerRoot(&inv)
+	// Each root's binary is dated once every root's records are in, so the
+	// order the host recorded them in changes nothing.
+	for _, i := range r.pending {
+		c := &inv.Copies[i]
+		if bv := r.binaryVersion(filepath.Join(c.root, PluginName)); bv != "" && bv != c.Version {
+			c.BinaryVersion = bv
+		}
+	}
 	r.readPathBinary(&inv)
 	if src.SourceBuild != "" && isFile(src.SourceBuild) {
 		inv.Copies = append(inv.Copies, Copy{Kind: KindSourceBuild, What: "build from source",
@@ -273,9 +358,13 @@ func Read(src Sources) Inventory {
 type reader struct {
 	src   Sources
 	dates dates
+	// pending are the plugin copies whose root holds a binary to date.
+	pending []int
+	// binaries counts the binaries read, held to maxBinaries.
+	binaries int
 }
 
-func (r reader) readPlugins(inv *Inventory) {
+func (r *reader) readPlugins(inv *Inventory) {
 	if r.src.ConfigDir == "" {
 		inv.Partial = append(inv.Partial, "the host's configuration folder could not be resolved, so no plugin copy was read")
 		return
@@ -309,6 +398,15 @@ func (r reader) readPlugins(inv *Inventory) {
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
+		if !PluginIDShape.MatchString(id) {
+			// Its id is not one abcd prints: one unread copy per entry, with
+			// neither its id nor its folder carried.
+			for range rec.Plugins[id] {
+				inv.Copies = append(inv.Copies, Copy{What: "plugin under an id abcd does not read", Release: true,
+					Unread: "the host recorded it under an id abcd does not read"})
+			}
+			continue
+		}
 		for _, e := range rec.Plugins[id] {
 			c := Copy{Scope: e.Scope, PluginID: id}
 			switch e.Scope {
@@ -317,7 +415,8 @@ func (r reader) readPlugins(inv *Inventory) {
 			case "managed":
 				c.Kind, c.What = KindPluginManaged, "plugin, managed scope"
 			case "project", "local":
-				if !r.ourProject(e.ProjectPath) {
+				ours := r.ourProject(e.ProjectPath)
+				if ours == "" {
 					inv.OtherProjects++
 					continue
 				}
@@ -325,37 +424,45 @@ func (r reader) readPlugins(inv *Inventory) {
 				if e.Scope == "local" {
 					c.Kind, c.What = KindPluginLocal, "plugin, local scope"
 				}
-				c.project = e.ProjectPath
+				c.project = ours
 			default:
 				inv.Partial = append(inv.Partial, "a plugin copy at a scope abcd does not know was not read")
 				continue
 			}
-			r.readRoot(&c, e.InstallPath)
+			if r.readRoot(&c, e.InstallPath) {
+				r.pending = append(r.pending, len(inv.Copies))
+			}
 			inv.Copies = append(inv.Copies, c)
 		}
 	}
 }
 
-// ourProject reports whether a recorded project folder is this command's.
-func (r reader) ourProject(p string) bool {
-	if p == "" || !filepath.IsAbs(p) {
-		return false
+// ourProject is this command's own folder a recorded project folder names,
+// "" when it names none of them.
+func (r *reader) ourProject(p string) string {
+	if !plainRoot(p) {
+		return ""
 	}
 	for _, q := range r.src.Projects {
 		if q != "" && samePath(p, q) {
-			return true
+			return q
 		}
 	}
-	return false
+	return ""
 }
 
 // readRoot fills a plugin copy from its root: the manifest's version, the
-// orphan marker, and the root's binary's release where a record dates it.
-func (r reader) readRoot(c *Copy, root string) {
+// orphan marker, and the download records that date binaries. It reports
+// whether the root holds a binary still to date.
+func (r *reader) readRoot(c *Copy, root string) bool {
 	c.Release = true
-	if root == "" || !filepath.IsAbs(root) {
+	if root == "" {
 		c.Unread = "the host recorded no folder for it"
-		return
+		return false
+	}
+	if !plainRoot(root) {
+		c.Unread = "the host recorded a folder abcd does not read"
+		return false
 	}
 	c.Path, c.root = fsutil.DisplayPath(root), root
 	if r.src.AnswerRoot != "" && samePath(root, r.src.AnswerRoot) {
@@ -367,18 +474,14 @@ func (r reader) readRoot(c *Copy, root string) {
 	v, why := manifestVersion(root)
 	if why != "" {
 		c.Unread = why
-		return
+		return false
 	}
 	c.Version = v
 	r.dates.add(filepath.Join(root, ".binary-meta"))
-	if data := readMeta(filepath.Join(root, ".data-dir"))["data_dir"]; filepath.IsAbs(data) {
+	if data := readMeta(filepath.Join(root, ".data-dir"))["data_dir"]; plainRoot(data) && r.src.DataDirOK != nil && r.src.DataDirOK(data) {
 		r.dates.add(filepath.Join(data, "cache", "binary-meta"))
 	}
-	if bin := filepath.Join(root, PluginName); isFile(bin) {
-		if bv := r.binaryVersion(bin); bv != "" && bv != v {
-			c.BinaryVersion = bv
-		}
-	}
+	return isFile(filepath.Join(root, PluginName))
 }
 
 // manifestVersion reads a root's manifest version, or why it could not.
@@ -411,7 +514,7 @@ func manifestVersion(root string) (string, string) {
 
 // readAnswerRoot adds the root a hook was handed when the host's record does
 // not name it.
-func (r reader) readAnswerRoot(inv *Inventory) {
+func (r *reader) readAnswerRoot(inv *Inventory) {
 	if r.src.AnswerRoot == "" || slices.ContainsFunc(inv.Copies, func(c Copy) bool { return c.Answering }) {
 		return
 	}
@@ -425,7 +528,7 @@ func (r reader) readAnswerRoot(inv *Inventory) {
 	inv.Copies = append(inv.Copies, c)
 }
 
-func (r reader) readPathBinary(inv *Inventory) {
+func (r *reader) readPathBinary(inv *Inventory) {
 	p := r.src.PathBinary
 	if p == "" {
 		return
@@ -448,7 +551,7 @@ func (r reader) readPathBinary(inv *Inventory) {
 }
 
 // markRunning names the binary answering when no copy found claims it.
-func (r reader) markRunning(inv *Inventory) {
+func (r *reader) markRunning(inv *Inventory) {
 	if slices.ContainsFunc(inv.Copies, func(c Copy) bool { return c.Answering }) {
 		return
 	}
@@ -668,47 +771,146 @@ func readMeta(path string) map[string]string {
 	return kv
 }
 
+// maxBinaries bounds the binaries one Read opens: the roots the host
+// recorded for this computer and the one on the command path come well under
+// it.
+const maxBinaries = 8
+
 // binaryVersion is the release a binary on disk is, from the running binary's
-// own stamp or a download record naming its digest or its build revision; ""
-// when nothing dates it. The binary is read, never run.
-func (r reader) binaryVersion(path string) string {
-	if sameFile(path, r.src.Executable) {
-		if v := Normalize(r.src.RunningVersion); v != "" {
-			return v
-		}
+// own stamp, its build's own release, or a download record naming its digest
+// or its build revision; "" when nothing dates it. The binary is read, never
+// run, and at most maxBinaries are read in one Read.
+func (r *reader) binaryVersion(path string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
 	}
-	f, err := os.Open(path)
+	f, fi, err := fsutil.OpenRegular(resolved)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxBinaryBytes {
+	if fi.Size() > maxBinaryBytes {
 		return ""
 	}
-	// A release build carries its tag as the main module's version, which Go
-	// stamps from the tag the release workflow built at.
-	if bi, err := buildinfo.Read(f); err == nil && bi.Main.Path == ModulePath {
-		if v := Normalize(bi.Main.Version); v != "" {
+	// The binary running, as it was when the process started: a file swapped
+	// in at its path since is another file, and is read as one.
+	if r.src.ExecutableInfo != nil && os.SameFile(fi, r.src.ExecutableInfo) {
+		if v := Normalize(r.src.RunningVersion); v != "" {
 			return v
 		}
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	if r.binaries >= maxBinaries {
 		return ""
 	}
-	if len(r.dates.bySHA256) > 0 {
-		h := sha256.New()
-		if _, err := io.Copy(h, f); err == nil {
-			if v := r.dates.bySHA256[hex.EncodeToString(h.Sum(nil))]; v != "" {
-				return v
+	r.binaries++
+	facts := readBinaryFacts(f, fi, len(r.dates.bySHA256) > 0, len(r.dates.byRevision) > 0)
+	if facts.release != "" {
+		return facts.release
+	}
+	if v := r.dates.bySHA256[facts.sha256]; facts.sha256 != "" && v != "" {
+		return v
+	}
+	if facts.revision != "" {
+		return r.dates.byRevision[strings.ToLower(facts.revision)]
+	}
+	return ""
+}
+
+// binaryFacts is what one read of a binary file gave: its build's own
+// release, its digest and its build revision, each "" when not read.
+type binaryFacts struct {
+	release, sha256, revision string
+	hashed, revised           bool
+}
+
+// fileKey is a file's identity and state: a file changed in place, or another
+// file at the same path, is another key.
+type fileKey struct {
+	dev, ino uint64
+	size     int64
+	mtime    int64
+}
+
+// binaryMemo holds what this process already read of each binary file, so a
+// command that takes the inventory more than once reads each file once.
+var binaryMemo sync.Map
+
+func keyOf(fi os.FileInfo) (fileKey, bool) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileKey{}, false
+	}
+	return fileKey{dev: uint64(st.Dev), ino: st.Ino, size: fi.Size(), mtime: fi.ModTime().UnixNano()}, true
+}
+
+// readBinaryFacts reads f once for what is asked and not yet held.
+func readBinaryFacts(f *os.File, fi os.FileInfo, hash, revision bool) binaryFacts {
+	key, keyed := keyOf(fi)
+	var facts binaryFacts
+	if keyed {
+		if v, ok := binaryMemo.Load(key); ok {
+			facts = v.(binaryFacts)
+			if facts.release != "" || ((!hash || facts.hashed) && (!revision || facts.revised)) {
+				return facts
 			}
 		}
 	}
-	if len(r.dates.byRevision) > 0 {
-		if cur, err := vintage.OfReader(f); err == nil && cur.Revision != "" {
-			return r.dates.byRevision[strings.ToLower(cur.Revision)]
+	if bi, err := buildinfo.Read(f); err == nil {
+		facts.release = releaseOf(bi)
+	}
+	if facts.release == "" && hash && !facts.hashed {
+		if _, err := f.Seek(0, io.SeekStart); err == nil {
+			h := sha256.New()
+			if _, err := io.Copy(h, io.LimitReader(f, maxBinaryBytes)); err == nil {
+				facts.sha256 = hex.EncodeToString(h.Sum(nil))
+			}
+		}
+		facts.hashed = true
+	}
+	if facts.release == "" && revision && !facts.revised {
+		if _, err := f.Seek(0, io.SeekStart); err == nil {
+			if cur, err := vintage.OfReader(f); err == nil {
+				facts.revision = cur.Revision
+			}
+		}
+		facts.revised = true
+	}
+	if keyed {
+		binaryMemo.Store(key, facts)
+	}
+	return facts
+}
+
+// coreVersionFlag is how the release build stamps abcd's version.
+var coreVersionFlag = regexp.MustCompile(`-X[= ]['"]?` + regexp.QuoteMeta(ModulePath+"/internal/core.Version") + `=([^\s'"]+)`)
+
+// releaseOf is the release a build of abcd names for itself: the version its
+// -ldflags stamped where the build recorded them, else the main module's
+// version, which Go takes from the release tag the build stood at. A build
+// with local changes, and a pseudo-version, name none. Release builds use
+// -trimpath, which leaves -ldflags out of the build record, so the main
+// module's version is what they carry (`go version -m` on v0.18.1 shows
+// `mod github.com/intentdriven/abcd v0.18.1` and no -ldflags setting).
+func releaseOf(bi *debug.BuildInfo) string {
+	if bi == nil || bi.Main.Path != ModulePath {
+		return ""
+	}
+	for _, s := range bi.Settings {
+		if s.Key == "-ldflags" {
+			if m := coreVersionFlag.FindStringSubmatch(s.Value); m != nil {
+				if v := Normalize(m[1]); v != "" {
+					return v
+				}
+			}
 		}
 	}
-	return ""
+	for _, s := range bi.Settings {
+		if s.Key == "vcs.modified" && s.Value == "true" {
+			return ""
+		}
+	}
+	return Normalize(bi.Main.Version)
 }
 
 func shortCommit(s string) string {

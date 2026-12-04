@@ -37,7 +37,13 @@ func CopySources(cwd string) copies.Sources {
 	}
 	if exe, err := osExecutable(); err == nil {
 		src.Executable = resolvePath(exe)
+		if startExecutable.path == src.Executable {
+			src.ExecutableInfo = startExecutable.info
+		}
 	}
+	// A recorded root's data folder is read only when it passes the rule
+	// every reader of that folder keeps.
+	src.DataDirOK = func(dir string) bool { return dataDirHazard(dir, abs) == "" }
 	// The root a hook is handed names the copy answering. Outside a hook
 	// neither variable is set, and the running binary's own place decides.
 	for _, v := range []string{os.Getenv("ABCD_PLUGIN_ROOT"), os.Getenv("CLAUDE_PLUGIN_ROOT")} {
@@ -93,6 +99,24 @@ func CopySources(cwd string) copies.Sources {
 	}
 	return src
 }
+
+// startExecutable is the running binary as the process started: its path and
+// its identity, so a file an update swaps in at that path later is read as the
+// file it is.
+var startExecutable = func() (s struct {
+	path string
+	info os.FileInfo
+}) {
+	exe, err := os.Executable()
+	if err != nil {
+		return s
+	}
+	s.path = resolvePath(exe)
+	if fi, err := os.Stat(s.path); err == nil {
+		s.info = fi
+	}
+	return s
+}()
 
 // hostConfigDir is the host's configuration folder: CLAUDE_CONFIG_DIR when it
 // names an absolute folder, else ~/.claude. Copies recorded under any other

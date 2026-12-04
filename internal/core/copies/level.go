@@ -85,10 +85,13 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
 
 func stepFor(c Copy, target string, help HostHelp) Step {
 	s := Step{Scope: c.Scope, PluginID: c.PluginID, From: c.Version, To: target, Dir: c.project}
-	if help.Scoped {
+	if help.Scoped && c.PluginID == MarketplaceID {
 		s.Argv = []string{HostCommand, "plugin", "update", c.PluginID, "--scope", c.Scope}
 	}
 	s.Words = "update the abcd plugin at " + c.Scope + " scope with the host's plugin manager, then start a new session to load it"
+	if c.PluginID != MarketplaceID {
+		s.Words = "this copy came from another marketplace than abcd's; " + s.Words
+	}
 	if s.Dir != "" {
 		s.Words = "in the project folder, " + s.Words
 	}
