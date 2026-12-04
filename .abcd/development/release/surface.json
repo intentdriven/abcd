@@ -5211,6 +5211,13 @@
           "hidden": false
         },
         {
+          "name": "verbose",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "yes",
           "shorthand": "",
           "type": "bool",

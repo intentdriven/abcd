@@ -158,8 +158,16 @@ and would otherwise be called current; its remedy is to retry once GitHub's API
 and the TUF repository are reachable, or to check the release by hand against
 the same policy and copy it over the installed one.
 
-A tag abcd resolved rather than one the caller typed is confirmed before the
-fetch, unless the caller has already said yes. The question is only put where somebody is there
+Before anything is asked, the installed file is compared with the resolved
+release: its digest against the release's checksums for this platform and, on a
+match, its build provenance and build metadata, the checks a swap holds a current
+file to. A file already that release's verified build is answered up to date,
+and a file abcd would refuse to replace is refused, both with no question
+(iss-2611101258315374). A tag abcd resolved rather than one the caller typed is
+confirmed before the fetch only when a swap would happen, unless the caller has
+already said yes, and the question names both releases: `Update <old> to <new>?
+[y/N]`. The swap re-runs the comparison, so nothing read before the answer is
+trusted after it. The question is only put where somebody is there
 to answer it: the input the answer is read from and the stream the question is
 written to both have to be a terminal, so a hooked or scripted run is never left
 blocking on a read. Under the invocation the plugin command issues, pre-confirmed
@@ -175,8 +183,9 @@ release is verified in full, against its checksums and its build provenance,
 before anything is written, then staged beside the target and swapped in
 atomically, so a failed download, verification, staging write or swap leaves no
 partial file. Download progress goes to stderr, and only when stderr is a
-terminal: stdout carries the receipt and nothing else, and a piped or hooked run
-shows no progress.
+terminal, as one line drawn in place and cleared when the download ends: stdout
+carries the receipt and nothing else, and a piped or hooked run shows no
+progress.
 
 The target file is not quite the only thing the verb touches. Where this machine's
 install record names the very entry just refreshed, abcd re-stamps that record
@@ -199,7 +208,8 @@ cannot be written leaves the update in place and says so in a note on stderr.
 
 Every swap of the abcd binary announces itself once, when it completes, in one
 wording: `abcd updated from <old> to <new>` (`update.UpdatedFormat`, the ruling
-CJ1b of 2026-09-29). `abcd update` opens its receipt with that line, and the
+CJ1b of 2026-09-29). `abcd update` says the same in the CLI's short form
+(`Updated to <new>` over `from <old>`, iss-2612041752017561), and the
 plugin bootstrap (`hooks/bootstrap.sh`) opens its success notice with it when
 the release it installs replaces an earlier one, and records the replaced
 release as `previous_tag` in the `binary-meta` it writes at the swap (the ruling
@@ -245,8 +255,8 @@ happened:
 
 | `action` | What it means |
 |---|---|
-| `swapped` | the file was replaced, and the render opens `abcd updated from <old> to <tag>`, with the path on the line below |
-| `already-current` | the target's digest already equals the release's and its build provenance verifies as that release's, so the binary is left untouched |
+| `swapped` | the file was replaced, and the render reads `Updated to <tag>`, with `from <old> · verified` in grey on the line below |
+| `already-current` | the target's digest already equals the release's and its build provenance verifies as that release's, so the binary is left untouched, and the render reads `Up to date: <tag>` over `verified` |
 | `refused` | a dispatch, ownership, newest-release or provenance refusal, naming its shape and its remedy |
 
 On a run that reached the release origin, the receipt carries beside `action` the
@@ -262,10 +272,25 @@ carrying the three fields of the global refusal envelope (`"abcd": "error"`,
 `error`, `exit_code`) beside its own, so a reader expecting one document gets
 the refusal whole rather than a receipt followed by a second envelope.
 
+The plain render is the CLI's short form (iss-2612041752017561): an empty line,
+the title `abcd update` (with the mode in grey, `check` for `--check`), an empty
+line, `Current <version>` and a grey `Checking for the latest release…` while
+the release is looked up, then one line saying what happened and its context in
+grey beneath, within 52 columns, then an empty line. On a terminal the checking
+line is erased when the answer is ready, so the answer takes its place;
+elsewhere it stays as a plain line. The Current line names the running binary
+when that is the file being updated and a stamped release, and otherwise the
+release the check found the file to be. The path, origin, digest and provenance signer are
+left to `--json`, where every field above stays, and to `--verbose`, which adds
+them as grey lines; a digest or a signer's address stands whole on its line even
+where it runs past the width. Colour is used only on a terminal, and never under
+`NO_COLOR` or `TERM=dumb`.
+
 An old version number is only derivable when a release manifest dated the file it
 replaced. A file swapped under either local proof has no published release naming
-those bytes, so the receipt opens `abcd updated from an unpublished build to
-<tag>` and reports the old digest on its `replaced:` line instead. An absent old version is therefore the
+those bytes, so the receipt reads `from an unpublished build` and `--verbose`
+reports the old digest on its `replaced` line, with the proof that allowed the
+swap, instead. An absent old version is therefore the
 documented shape, never a broken receipt.
 
 ## References
@@ -287,6 +312,7 @@ Sub-verbs: `abcd update news`.
 | Flag | Type |
 |---|---|
 | `--check` | bool |
+| `--verbose` | bool |
 | `--yes` | bool |
 
 ### `abcd update news`

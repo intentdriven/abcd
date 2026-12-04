@@ -212,7 +212,8 @@ the same place.
 
 When a plugin update brings a newer release, the bootstrap's success notice
 opens with `abcd updated from <old> to <new>`, once, in the session that
-installs it; `abcd update` opens its receipt with the same line. If the new
+installs it; `abcd update` says `Updated to <new>`, with the release it
+replaced on the line beneath. If the new
 release was installed by a hook that shows no output, the next session start
 prints that line instead, once.
 
@@ -616,7 +617,10 @@ your `PATH`; write the same two lines yourself (`path=<where you put it>` and
 your terminal. Every release is built and published by CI from the exact tagged
 commit, with the checksums generated over the same bytes that are uploaded.
 
-To move a `~/.local/bin` install to a later release, run `abcd update`; `abcd
+To move a `~/.local/bin` install to a later release, run `abcd update`. It
+first compares your binary with the latest release: when they match it says
+`Up to date: <release>` and asks nothing, and otherwise it asks `Update <old>
+to <new>? [y/N]` before it fetches the binary. `abcd
 update --check` reports whether one is available and names the command your
 install shape takes, since a plugin-root binary takes a plugin update and a
 package-manager install takes the manager's own upgrade. `abcd update` checks
