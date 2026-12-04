@@ -412,3 +412,182 @@ func TestNestedGroupsContinueTheTree(t *testing.T) {
 		"     └─ Not ready yet    2",
 	})
 }
+
+// TestFactWithATree: a fact breaks into groups drawn as a tree under it and
+// its sub-line, the list form's breakdown (Design labs, CLI output: capture,
+// mentions, decide).
+func TestFactWithATree(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd capture", Mode: "mentions"},
+		Facts: []Fact{{Count: 27, Noun: "maybe fixed", Sub: "from 12,990 commits on main", Groups: []Group{
+			{Label: "Named in code", Count: 13, Sub: "abcd capture mentions --code"},
+			{Label: "Named in a record", Count: 14, Sub: "abcd capture mentions --record"},
+		}}},
+		Run: Run{Command: "abcd capture resolve <id>"},
+	}
+	same(t, "a fact with a tree", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd capture mentions", "",
+		"  27 maybe fixed",
+		"  from 12,990 commits on main",
+		"     ├─ Named in code            13",
+		"     │  abcd capture mentions --code",
+		"     └─ Named in a record        14",
+		"        abcd capture mentions --record",
+		"", "  Run abcd capture resolve <id>",
+	})
+}
+
+// TestMarkedFactsDrawInColumns: when a fact carries a mark the facts are
+// drawn as columns, the keys right-aligned (a word key among them), each
+// sub-line under its noun, the facilitator board's layout.
+func TestMarkedFactsDrawInColumns(t *testing.T) {
+	m := Model{
+		Title:    Title{Name: "abcd", Mode: "facilitator"},
+		Warnings: []Warning{{Text: "1 review out of date", Sub: "abcd intent consistency"}},
+		Facts: []Fact{
+			{Mark: MarkActive, Count: 0, Noun: "building"},
+			{Mark: MarkPositive, Count: 40, Noun: "ready to build", Sub: "next: Setting abcd up is short, plain, and finishes"},
+			{Mark: MarkNegative, Count: 268, Noun: "parked"},
+			{Count: 18, Noun: "model roles", Sub: "from the project's table"},
+			{Value: "auto", Noun: "facilitator", Sub: "set by the project"},
+		},
+		Run: Run{Command: "abcd build itd-2610240823055889"},
+	}
+	want := []string{
+		"", "  abcd facilitator", "",
+		"  ! 1 review out of date", "    abcd intent consistency", "",
+		"  ●    0  building",
+		"  ✓   40  ready to build",
+		"          next: Setting abcd up is short, plain,…",
+		"  ✗  268  parked",
+		"      18  model roles",
+		"          from the project's table",
+		"    auto  facilitator",
+		"          set by the project",
+		"", "  Run abcd build itd-2610240823055889",
+	}
+	m.Facts[1].Sub = "next: Setting abcd up is short, plain, and finishes well past the width"
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	want[8] = "          next: Setting abcd up is short, plain, an…"
+	same(t, "the columns", got, want)
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	for i, l := range colour {
+		if csi(l) != got[i] {
+			t.Errorf("line %d painted is %q, plain %q", i, csi(l), got[i])
+		}
+	}
+	if colour[6] != "  \x1b[32m●\x1b[0m    \x1b[1m0\x1b[0m  building" || colour[12] != "    \x1b[1mauto\x1b[0m  facilitator" {
+		t.Errorf("the columns are not painted mark, bold key, plain noun:\n%q\n%q", colour[6], colour[12])
+	}
+	if ascii := Render(m, Frame{Width: 52, Mode: term.Mono, ASCII: true}); ascii[6] != "  *    0  building" {
+		t.Errorf("the ASCII in-progress mark: %q", ascii[6])
+	}
+}
+
+// TestHeadlineShareSitsBesideItsCount: a headline's share is drawn in grey
+// brackets beside its count, the count still right-aligned.
+func TestHeadlineShareSitsBesideItsCount(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd intent"},
+		Headlines: []Headline{
+			{Mark: MarkPositive, Label: "Ready to build", Count: 40, Share: "13%"},
+			{Mark: MarkNegative, Label: "Parked", Count: 268, Share: "87%", Groups: []Group{
+				{Label: "Drafts, not yet planned", Count: 264, Sub: "abcd intent plan <id>"},
+				{Label: "Planned, not yet ready", Count: 4, Sub: "abcd intent ready <id>"},
+			}},
+			{Mark: MarkPositive, Label: "Shipped", Count: 167, Groups: []Group{{Label: "Review owed", Count: 11, Sub: "abcd intent audit <id>"}}},
+		},
+		Run: Run{Command: "abcd build itd-2610240823055889"},
+	}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	same(t, "the shares", got, []string{
+		"", "  abcd intent", "",
+		"  ✓ Ready to build   40 (13%)",
+		"  ✗ Parked          268 (87%)",
+		"     ├─ Drafts, not yet planned    264",
+		"     │  abcd intent plan <id>",
+		"     └─ Planned, not yet ready       4",
+		"        abcd intent ready <id>",
+		"  ✓ Shipped         167",
+		"     └─ Review owed    11",
+		"        abcd intent audit <id>",
+		"", "  Run abcd build itd-2610240823055889",
+	})
+	if c := Render(m, Frame{Width: 52, Mode: term.Ansi16})[3]; c != "  \x1b[32m✓ Ready to build\x1b[0m   \x1b[1m40\x1b[0m \x1b[2m(13%)\x1b[0m" {
+		t.Errorf("the share is not grey beside the count: %q", c)
+	}
+}
+
+// TestBodyLinkIsAHyperlinkOnATerminal: a body line's link is an OSC 8
+// hyperlink, underlined, when the frame draws links; in a pipe the words
+// stand alone with the URL cut on a grey line beneath, unless the line has a
+// sub-line of its own. The text is cut at a word, and the Run line's record
+// id is shortened when the command is wider than the body.
+func TestBodyLinkIsAHyperlinkOnATerminal(t *testing.T) {
+	const url = "https://github.com/o/r/blob/main/.abcd/work/issues/open/iss-2612040543305126-the-away-mode.md"
+	m := Model{
+		Title: Title{Name: "abcd", Mode: "iss-2612040543305126"},
+		Body: []Line{
+			{Text: "The stop check asks for a preflight that is already running and refuses"},
+			{Text: "Open on GitHub ↗", Link: url},
+			{},
+			{Lead: "Open", Text: "minor", Sub: "not reserved"},
+		},
+		Run: Run{Command: "abcd capture promote iss-2612040543305126"},
+	}
+	piped := Render(m, Frame{Width: 46, Mode: term.Mono})
+	same(t, "the piped record view", piped, []string{
+		"", "  abcd iss-2612040543305126", "",
+		"  The stop check asks for a preflight that is…",
+		"  Open on GitHub ↗",
+		"  https://github.com/o/r/blob/main/.abcd/work…",
+		"",
+		"  Open · minor",
+		"  not reserved",
+		"", "  Run abcd capture promote iss-…5126",
+	})
+	tty := Render(m, Frame{Width: 46, Mode: term.Ansi16, Links: true})
+	if want := "  \x1b]8;;" + url + "\x1b\\\x1b[4mOpen on GitHub ↗\x1b[0m\x1b]8;;\x1b\\"; tty[4] != want {
+		t.Errorf("the link on a terminal:\n got %q\nwant %q", tty[4], want)
+	}
+	if tty[5] != "" || tty[6] != "  \x1b[1mOpen\x1b[0m · minor" || tty[7] != "  \x1b[2mnot reserved\x1b[0m" {
+		t.Errorf("the state lines on a terminal:\n%q", tty[5:8])
+	}
+	for _, l := range tty {
+		if textwidth.Columns(csi(regexp.MustCompile("\x1b\\]8;;[^\x1b]*\x1b\\\\").ReplaceAllString(l, ""))) > 46 {
+			t.Errorf("a line wider than the window: %q", l)
+		}
+	}
+	m.Body[1].Sub = "abcd iss-2612040543305126 --edit"
+	m.Body[1].Text, m.Body[1].Link = "Open in editor ↗", "file:///tmp/x\x1b]8;;evil"
+	if got := Render(m, Frame{Width: 52, Mode: term.Mono}); got[4] != "  Open in editor ↗" || got[5] != "  abcd iss-2612040543305126 --edit" {
+		t.Errorf("a link with a sub-line of its own:\n%q", got[4:6])
+	}
+	for _, l := range Render(m, Frame{Width: 52, Mode: term.Ansi16, Links: true}) {
+		if strings.Contains(l, "]8;;file") || strings.Contains(l, "evil") {
+			t.Errorf("a link carrying a control byte was drawn as a hyperlink: %q", l)
+		}
+	}
+}
+
+// TestRowsListOneRecordEach: rows put the ids in one column and each text
+// cut at a word to the width, at 52 and at 40 columns.
+func TestRowsListOneRecordEach(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd capture", Mode: "open · major"},
+		Rows: []Row{
+			{ID: "iss-92", Text: "Maintainer hunch: onboarding with a nonstandard file placement"},
+			{ID: "iss-2608210932052003", Text: "abcd launches autonomous bug hunts for the user"},
+		},
+	}
+	same(t, "rows at 52", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{
+		"", "  abcd capture open · major", "",
+		"  iss-92                Maintainer hunch…",
+		"  iss-2608210932052003  abcd launches autonomous…",
+	})
+	same(t, "rows at 40", Render(m, Frame{Width: 40, Mode: term.Mono}), []string{
+		"", "  abcd capture open · major", "",
+		"  iss-92                Maintainer…",
+		"  iss-2608210932052003  abcd launches…",
+	})
+}
