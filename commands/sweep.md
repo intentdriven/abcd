@@ -68,7 +68,10 @@ asked about pull requests, `No reservations fetch` (with `abcd peers`, which
 fetches them), `No process check`, `Build runs unread`. The Run line names the
 `--apply` the dry run admits when there is anything to clear, and otherwise
 the command that clears the largest kept row. Applied, the first headline is
-**Cleared**, by what was done.
+**Cleared**, by what was done, and beneath the counts the run names the lane it
+swept (`Lane · <path>`, whole) and what became of the reservation sweep's
+workflow (`Workflow · …`: the run a dispatch started, or why none was and when
+its schedule runs it next), wrapped at words within 52 columns rather than cut.
 
 `--show <group>` lists one group's items, one row each, the name first and a
 short word after it (what `--apply` would do, or why the item is kept: `not

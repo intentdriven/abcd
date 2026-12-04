@@ -214,8 +214,41 @@ func sweepSummary(res sweep.Result, again string) summary.Model {
 				Groups: countedRows(cleared, nil, nil)},
 			{Mark: summary.MarkNegative, Label: "Kept", Count: len(kept), Sub: sweepShare(len(kept), total), Groups: keptRows},
 		},
-		Run: run,
+		Body: sweepAppliedBody(res),
+		Run:  run,
 	}
+}
+
+// sweepBodyWidth is the columns a body line of the applied sweep is wrapped
+// to: the summary's 52 less its margin.
+const sweepBodyWidth = 50
+
+// sweepAppliedBody is what an applied run says beneath its counts: the lane
+// it swept, whole, and what became of the reservation sweep's workflow (the
+// run a dispatch started, or why none was and when its schedule runs it
+// next), wrapped at words rather than cut, since the reason is the point.
+func sweepAppliedBody(res sweep.Result) []summary.Line {
+	if !res.Applied {
+		return nil
+	}
+	var out []summary.Line
+	if res.Lane != "" {
+		out = append(out, summary.Line{Lead: "Lane", Text: res.Lane, Whole: true})
+	}
+	if res.Workflow != "" {
+		const lead = "Workflow"
+		// A continuation starts under the first line's text, past the lead
+		// and its " · ".
+		indent := strings.Repeat(" ", textwidth.Columns(lead+" · "))
+		for i, l := range textwidth.Wrap(termsafe.SanitizeLine(res.Workflow), sweepBodyWidth-len(indent)) {
+			if i == 0 {
+				out = append(out, summary.Line{Lead: lead, Text: l, Whole: true})
+				continue
+			}
+			out = append(out, summary.Line{Text: indent + l, Whole: true})
+		}
+	}
+	return out
 }
 
 // sweepRunNext is the command to run next when nothing is left for --apply:

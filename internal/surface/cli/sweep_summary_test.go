@@ -221,3 +221,52 @@ func TestSweepShowRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestSweepApplyNamesTheLaneAndTheWorkflow: an applied run says beneath its
+// counts the lane it swept, whole, and what became of the reservation sweep's
+// workflow, wrapped at words within 52 columns, each continuation under the
+// first line's text; a dry run says neither.
+func TestSweepApplyNamesTheLaneAndTheWorkflow(t *testing.T) {
+	res := sweep.Result{Rows: []sweep.Row{}, Applied: true, Lane: "~/.abcd.noindex/worktrees/488a0aa96ac5de805348635b27036addf15cddc2",
+		Workflow: "the reservation sweep's workflow was not dispatched (no forge client was given); its schedule runs it next at 03:17 UTC"}
+	got := summary.Render(sweepSummary(res, ""), summary.Frame{Width: 52, Mode: term.Mono})
+	text := strings.Join(got, "\n")
+	if !strings.Contains(text, "\n  Lane · "+res.Lane+"\n  Workflow · the reservation sweep's") {
+		t.Errorf("the applied run does not name its lane whole and then its workflow:\n%s", text)
+	}
+	var words []string
+	at := slicesIndex(got, "  Lane · "+res.Lane) + 1
+	for i, l := range got[at:] {
+		if l == "" {
+			break
+		}
+		if w := textwidth.Columns(l); w > 52 {
+			t.Errorf("workflow line %q is %d wide", l, w)
+		}
+		lead := "  Workflow · "
+		if i > 0 {
+			lead = strings.Repeat(" ", textwidth.Columns("  Workflow · "))
+		}
+		if !strings.HasPrefix(l, lead) {
+			t.Errorf("workflow line %q does not start under the first line's text", l)
+		}
+		words = append(words, strings.Fields(strings.TrimPrefix(l, lead))...)
+	}
+	if strings.Join(words, " ") != res.Workflow {
+		t.Errorf("the workflow is not drawn whole:\n%s", text)
+	}
+	res.Applied = false
+	if text := strings.Join(summary.Render(sweepSummary(res, ""), summary.Frame{Width: 52, Mode: term.Mono}), "\n"); strings.Contains(text, "Lane") || strings.Contains(text, "Workflow") {
+		t.Errorf("a dry run names the lane or the workflow:\n%s", text)
+	}
+}
+
+// slicesIndex is the index of s in ls, or -1.
+func slicesIndex(ls []string, s string) int {
+	for i, l := range ls {
+		if l == s {
+			return i
+		}
+	}
+	return -1
+}
