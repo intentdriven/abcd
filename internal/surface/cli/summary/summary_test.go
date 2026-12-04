@@ -155,18 +155,30 @@ func longLabel() Model {
 }
 
 // TestNarrowWindowTruncatesNeverWraps: at 40 columns a label too long for the
-// window is cut with an ellipsis, a sub-line too, no line is wider than the
-// window, and the line count is the same as at 52.
+// window is cut with an ellipsis, a context sub-line too, no line but a
+// command is wider than the window, and the line count is the same as at 52.
+// A command sub-line too long for the window is drawn whole: cut, it would
+// not run.
 func TestNarrowWindowTruncatesNeverWraps(t *testing.T) {
+	const command = `abcd decide --adr "<a title long enough to run past the window>"`
 	m := longLabel()
 	m.Warnings = []Warning{{Text: "This copy lacks release v0.19.0", Sub: "git fetch --tags"}}
-	m.Headlines[1].Groups[3].Sub = `abcd decide --adr "<a title long enough to run past the window>"`
+	m.Headlines[1].Groups[3].Sub = command
+	m.Headlines[0].Sub = "a context line long enough to run past the window"
 	got := Render(m, Frame{Width: 40, Mode: term.Mono})
 	golden(t, "narrow-40-plain", got)
+	whole := false
 	for _, l := range got {
+		if strings.HasSuffix(l, command) {
+			whole = true
+			continue
+		}
 		if textwidth.Columns(l) > 40 {
 			t.Errorf("a line wider than 40 columns: %q", l)
 		}
+	}
+	if !whole {
+		t.Errorf("the long command was cut:\n%s", strings.Join(got, "\n"))
 	}
 	if !strings.Contains(strings.Join(got, "\n"), "…") {
 		t.Errorf("nothing was cut with an ellipsis:\n%s", strings.Join(got, "\n"))
@@ -175,7 +187,7 @@ func TestNarrowWindowTruncatesNeverWraps(t *testing.T) {
 		t.Errorf("the narrow render has a different number of lines, so something wrapped")
 	}
 	for _, l := range Render(m, Frame{Width: 40, Mode: term.Ansi16}) {
-		if textwidth.Columns(csi(l)) > 40 {
+		if textwidth.Columns(csi(l)) > 40 && !strings.Contains(l, command) {
 			t.Errorf("a painted line wider than 40 columns: %q", l)
 		}
 	}
@@ -273,10 +285,11 @@ func TestWarningsBlock(t *testing.T) {
 	}
 }
 
-// TestNoLineIsWiderThanTheTable: the title, the warnings and the Run line are
+// TestNoLineIsWiderThanTheTable: the title and the Run line's sub-line are
 // fitted within the width of the table under them (its widest headline, row
-// or sub-line), so a long warning is cut there with an ellipsis, even in a
-// window wide enough to hold it.
+// or sub-line), even in a window wide enough to hold more. The warnings are
+// fitted to the window instead, so a narrow table never cuts one, and a
+// warning's command is drawn whole.
 func TestNoLineIsWiderThanTheTable(t *testing.T) {
 	m := chosen()
 	m.Warnings = []Warning{
@@ -288,14 +301,17 @@ func TestNoLineIsWiderThanTheTable(t *testing.T) {
 	golden(t, "long-warning-120-plain", got)
 	// The widest line of the table is `     │  abcd decide --adr "<title>"`.
 	const table = 35
-	for _, l := range got {
+	for i, l := range got {
+		if i >= 3 && i <= 5 {
+			continue // the warnings, fitted to the window
+		}
 		if textwidth.Columns(l) > table {
 			t.Errorf("a line wider than the table's %d columns: %q", table, l)
 		}
 	}
-	same(t, "the warnings cut to the table", got[3:6], []string{
-		"  ! This copy lacks release v0.19.…",
-		"    git fetch --tags && abcd drain…",
+	same(t, "the warnings fitted to the window", got[3:6], []string{
+		"  ! This copy lacks release v0.19.0, so every defer…",
+		"    git fetch --tags && abcd drain --dry-run",
 		"  ! Merged judged from git (public)",
 	})
 	same(t, "the Run line cut to the table", got[len(got)-2:], []string{"  Run abcd drain --drive", "      details: abcd drain --list,…"})
@@ -389,31 +405,6 @@ func TestDataCannotWriteControlBytes(t *testing.T) {
 	}
 }
 
-// TestNestedGroupsContinueTheTree: a group's children hang under its
-// sub-line, the parent's continuation carried down the left.
-func TestNestedGroupsContinueTheTree(t *testing.T) {
-	m := Model{
-		Headlines: []Headline{{Mark: MarkNegative, Label: "Cannot fix", Count: 9, Groups: []Group{
-			{Label: "Planned", Count: 7, Sub: "abcd build <id>", Children: []Group{
-				{Label: "Features", Count: 4}, {Label: "Serious", Count: 3, Sub: "abcd capture resolve <id>"},
-			}},
-			{Label: "Not ready yet", Count: 2},
-		}}},
-	}
-	got := Render(m, Frame{Width: 52, Mode: term.Mono})
-	golden(t, "nested-52-plain", got)
-	same(t, "the nested tree", got, []string{
-		"",
-		"  ✗ Cannot fix  9",
-		"     ├─ Planned          7",
-		"     │  abcd build <id>",
-		"     │  ├─ Features      4",
-		"     │  └─ Serious       3",
-		"     │     abcd capture resolve <id>",
-		"     └─ Not ready yet    2",
-	})
-}
-
 // marked is the disembark probe's fact block (Design labs, CLI output,
 // disembark-probe): one fact marked, so every fact is drawn with a mark column
 // and the counts right-aligned.
@@ -501,7 +492,8 @@ func TestDangerAndWarningHeadlines(t *testing.T) {
 // TestVerbsTree: a bare group verb with no state of its own draws its
 // sub-verbs as a tree at the margin, each label with its one command in grey
 // beneath, under the facts and headlines when there are any; it counts
-// nothing, so no row carries a number.
+// nothing, so no row carries a number. A narrow window cuts a label, never a
+// command.
 func TestVerbsTree(t *testing.T) {
 	m := Model{
 		Title: Title{Name: "abcd embark"},
@@ -524,7 +516,7 @@ func TestVerbsTree(t *testing.T) {
 	})
 	same(t, "the verbs tree in ASCII", Render(m, Frame{Width: 20, Mode: term.Mono, ASCII: true})[3:5], []string{
 		"  |- See what a l...",
-		"  |  abcd embark ...",
+		"  |  abcd embark probe <lifeboat>",
 	})
 	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
 	if !strings.Contains(colour[4], term.Ansi16.Paint(term.RoleCommand, "abcd embark probe <lifeboat>")) {
@@ -642,12 +634,14 @@ func TestHeadlineShareSitsBesideItsCount(t *testing.T) {
 }
 
 // TestBodyLinkIsAHyperlinkOnATerminal: a body line's link is an OSC 8
-// hyperlink, underlined, when the frame draws links; in a pipe the words
-// stand alone with the URL cut on a grey line beneath, unless the line has a
-// sub-line of its own. The text is cut at a word, and the Run line's record
-// id is shortened when the command is wider than the body.
+// hyperlink, underlined, when the frame draws links on a painted terminal; in
+// a pipe, or on a mono terminal, the words stand alone with the URL whole on a
+// grey line beneath, unless the line has a sub-line of its own. The text is
+// cut at a word, and the Run line's command is drawn whole, never shortened,
+// though it is wider than the body.
 func TestBodyLinkIsAHyperlinkOnATerminal(t *testing.T) {
 	const url = "https://github.com/o/r/blob/main/.abcd/work/issues/open/iss-2612040543305126-the-away-mode.md"
+	const run = "  Run abcd capture promote iss-2612040543305126"
 	m := Model{
 		Title: Title{Name: "abcd", Mode: "iss-2612040543305126"},
 		Body: []Line{
@@ -663,12 +657,13 @@ func TestBodyLinkIsAHyperlinkOnATerminal(t *testing.T) {
 		"", "  abcd iss-2612040543305126", "",
 		"  The stop check asks for a preflight that is…",
 		"  Open on GitHub ↗",
-		"  https://github.com/o/r/blob/main/.abcd/work…",
+		"  " + url,
 		"",
 		"  Open · minor",
 		"  not reserved",
-		"", "  Run abcd capture promote iss-…5126",
+		"", run,
 	})
+	same(t, "a mono terminal", Render(m, Frame{Width: 46, Mode: term.Mono, Links: true}), piped)
 	tty := Render(m, Frame{Width: 46, Mode: term.Ansi16, Links: true})
 	if want := "  \x1b]8;;" + url + "\x1b\\\x1b[4mOpen on GitHub ↗\x1b[0m\x1b]8;;\x1b\\"; tty[4] != want {
 		t.Errorf("the link on a terminal:\n got %q\nwant %q", tty[4], want)
@@ -677,7 +672,8 @@ func TestBodyLinkIsAHyperlinkOnATerminal(t *testing.T) {
 		t.Errorf("the state lines on a terminal:\n%q", tty[5:8])
 	}
 	for _, l := range tty {
-		if textwidth.Columns(csi(regexp.MustCompile("\x1b\\]8;;[^\x1b]*\x1b\\\\").ReplaceAllString(l, ""))) > 46 {
+		plain := csi(regexp.MustCompile("\x1b\\]8;;[^\x1b]*\x1b\\\\").ReplaceAllString(l, ""))
+		if textwidth.Columns(plain) > 46 && plain != run {
 			t.Errorf("a line wider than the window: %q", l)
 		}
 	}

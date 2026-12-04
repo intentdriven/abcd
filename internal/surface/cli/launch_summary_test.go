@@ -71,7 +71,8 @@ var launchLabLines = []string{
 
 // TestLaunchSummaryIsTheMock: the lab's preview is its warnings and facts,
 // the hits first in red, the scan's detail as the command to run; at 40
-// columns a command is cut, never wrapped; painted, the text is the plain one.
+// columns a command is drawn whole, never cut or wrapped; painted, the text is
+// the plain one.
 func TestLaunchSummaryIsTheMock(t *testing.T) {
 	m := launchSummary(labLaunchPreview())
 	got := summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono})
@@ -90,14 +91,14 @@ func TestLaunchSummaryIsTheMock(t *testing.T) {
 		"    abcd lint docs",
 		"",
 		"  ✗ 513  secret or PII hits",
-		"         abcd launch --dry-run --show s…",
+		"         abcd launch --dry-run --show scan",
 		"  ✓   5  checks passed",
 		"     31  stale markers",
-		"         abcd launch --dry-run --show m…",
+		"         abcd launch --dry-run --show markers",
 		"      2  records in the next cut",
 		"         v0.18.2 · fix",
 		"",
-		"  Run abcd launch --dry-run --show sc…",
+		"  Run abcd launch --dry-run --show scan",
 	}
 	if strings.Join(narrow, "\n") != strings.Join(want40, "\n") {
 		t.Errorf("the launch summary at 40:\n--- got\n%s\n--- want\n%s", strings.Join(narrow, "\n"), strings.Join(want40, "\n"))

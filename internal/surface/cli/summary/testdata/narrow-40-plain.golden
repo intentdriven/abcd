@@ -5,7 +5,7 @@
     git fetch --tags
 
   ✓ Can fix     971
-    60% of open issues
+    a context line long enough to run p…
   ✗ Cannot fix  649
     40% of open issues
      ├─ Notes, ideas, observations…  332
@@ -15,7 +15,7 @@
      ├─ Waiting on a ruling           55
      │  abcd decide "<ruling>"
      ├─ Needs a decision              24
-     │  abcd decide --adr "<a title lon…
+     │  abcd decide --adr "<a title long enough to run past the window>"
      └─ Not ready yet                  6
         abcd capture remedy <id>
 

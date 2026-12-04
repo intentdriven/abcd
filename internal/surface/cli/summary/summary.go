@@ -48,10 +48,16 @@
 //   - At most 52 columns (maxWidth) whatever the window, a narrower window
 //     narrowing it further, and no line wider than the table under it (the
 //     facts, the headlines, the rows and the trees with their sub-lines): the
-//     title, the warnings, the body and the Run line are fitted within the
-//     table's width, all but the Run line's command, which is cut only at the
-//     whole width: a command cut short does not run. A text too long is cut
-//     with an ellipsis, never wrapped, so callers write short text.
+//     title, the body and the Run line's sub-line are fitted within the
+//     table's width. The warnings are fitted to the window's, so a table
+//     narrower than a warning never cuts it. A text too long is cut with an
+//     ellipsis, never wrapped, so callers write short text.
+//   - A command is never cut, since a command cut short does not run: the Run
+//     line's command, a sub-verb's command, and a sub-line that is a command
+//     (its first word is a program the summaries name: abcd, git, make, gh or
+//     go) are drawn whole, past the width if they must be. So are a link's
+//     URL on its grey line and a body line marked Whole (a path): either cut
+//     short leads nowhere.
 //
 // It is pure: it takes a typed Model and a Frame (the window's width, the
 // colour rung, the locale, whether links are drawn) and returns lines, so
@@ -128,14 +134,13 @@ type Fact struct {
 	Groups []Group
 }
 
-// Group is one row of a headline's tree: its label, its one count, its
-// optional grey sub-line (the command that clears it, or context), and rows
-// nested under it. A group counting nothing is left out.
+// Group is one row of a headline's or a fact's tree: its label, its one
+// count, and its optional grey sub-line (the command that clears it, or
+// context). A group counting nothing is left out.
 type Group struct {
-	Label    string
-	Count    int
-	Sub      string
-	Children []Group
+	Label string
+	Count int
+	Sub   string
 }
 
 // Headline is one top-level count: its mark, label and one count, its
@@ -182,14 +187,16 @@ type Row struct {
 // A Line with neither Lead nor Text is an empty line.
 //
 // Link, when set, makes Text a hyperlink to that URL, drawn underlined: an
-// OSC 8 terminal hyperlink when the frame draws links (stdout is a terminal),
-// and otherwise the words alone with the URL on the grey line beneath, cut to
-// the width, unless Sub already holds a line of its own.
+// OSC 8 terminal hyperlink when the frame draws links (stdout is a terminal
+// painted in colour), and otherwise the words alone with the URL whole on the
+// grey line beneath, unless Sub already holds a line of its own. Whole draws
+// Text uncut, for a path: cut short, it leads nowhere.
 type Line struct {
-	Lead string
-	Text string
-	Link string
-	Sub  string
+	Lead  string
+	Text  string
+	Link  string
+	Sub   string
+	Whole bool
 }
 
 // Model is what a summary says. The table is Facts, Headlines, Rows and
@@ -228,8 +235,10 @@ type Frame struct {
 	Mode term.ColorMode
 	// ASCII draws the glyphs without a UTF-8 locale (term.UTF8Locale false).
 	ASCII bool
-	// Links draws a Line's Link as an OSC 8 hyperlink: only when stdout is a
-	// terminal, which may follow it; a pipe gets the URL as text.
+	// Links draws a Line's Link as an OSC 8 hyperlink: set only when stdout is
+	// a terminal, which may follow it, and even then drawn only in a frame
+	// that paints (Mode not Mono); a pipe or a mono terminal gets the URL as
+	// text.
 	Links bool
 }
 
@@ -273,10 +282,17 @@ var (
 	// only escapes the renderer composes: every string from the model has
 	// passed termsafe, which masks ESC, and a link's URL is masked by linkSafe.
 	sgr = regexp.MustCompile("\x1b\\[[0-9;]*m|\x1b\\]8;;[^\x1b]*\x1b\\\\")
-	// recordID is a minted record id in a Run command, shortened to its
-	// family and last four digits when the command is too wide to draw whole.
-	recordID = regexp.MustCompile(`\b(iss|itd|spc|dcn|adr)-([0-9]{8,})\b`)
+	// commandWords are the programs a summary's sub-lines name: a sub-line
+	// whose first word is one of them is a command, drawn whole.
+	commandWords = []string{"abcd", "git", "make", "gh", "go"}
 )
+
+// isCommand reports whether s, a sub-line, is a command: its first word is
+// one of commandWords and something follows it.
+func isCommand(s string) bool {
+	first, rest, ok := strings.Cut(s, " ")
+	return ok && rest != "" && slices.Contains(commandWords, first)
+}
 
 // drawer holds one render's frame and the width it draws within.
 type drawer struct {
@@ -304,9 +320,16 @@ func (d drawer) paint(r term.Role, s string) string { return d.f.Mode.Paint(r, s
 
 // sub is a grey sub-line under a row whose text starts at lead's width: lead
 // (the tree's columns, painted as the tree, or blanks) then s fitted to the
-// width left.
+// width left, or whole when s is a command.
 func (d drawer) sub(lead, s string) string {
-	s = d.fit(d.text(s), d.width-textwidth.Columns(lead))
+	if s = d.text(s); !isCommand(s) {
+		s = d.fit(s, d.width-textwidth.Columns(lead))
+	}
+	return d.grey(lead, s)
+}
+
+// grey is s, already fitted or deliberately whole, as a grey line past lead.
+func (d drawer) grey(lead, s string) string {
 	if s == "" {
 		return ""
 	}
@@ -354,16 +377,18 @@ func Render(m Model, f Frame) []string {
 	if name := outer.text(m.Title.Name); name != "" {
 		lines = append(lines, outer.title(name, outer.text(m.Title.Mode)), "")
 	}
+	// A warning is fitted to the window, not the table: a table narrower than
+	// it would cut the very thing the run could not check.
 	if len(m.Warnings) > 0 {
 		for _, w := range m.Warnings {
-			lines = append(lines, outer.warning(w)...)
+			lines = append(lines, d.warning(w)...)
 		}
 		lines = append(lines, "")
 	}
 	lines = append(lines, table...)
 	if cmd := outer.text(m.Run.Command); cmd != "" {
 		lines = append(lines, "")
-		lines = append(lines, outer.run(cmd, m.Run.Sub, d.width)...)
+		lines = append(lines, outer.run(cmd, m.Run.Sub)...)
 	}
 	return lines
 }
@@ -540,28 +565,23 @@ func (d drawer) headlines(hs []Headline) []string {
 
 // row is one group's place in the drawn tree.
 type row struct {
-	prefix, glyph, cont string // the ancestors' columns, the branch, the continuation under it
+	prefix, glyph, cont string // the tree's indent, the branch, the continuation under it
 	label, sub          string
 	count               int
 }
 
-// treeRows is the groups under a headline or a fact as drawn rows, depth
-// first, the groups that count nothing left out.
+// treeRows is the groups under a headline or a fact as drawn rows, the groups
+// that count nothing left out.
 func (d drawer) treeRows(groups []Group) []row {
 	var rows []row
-	var walk func(gs []Group, prefix string)
-	walk = func(gs []Group, prefix string) {
-		gs = counted(gs)
-		for i, g := range gs {
-			glyph, cont := d.g.branch, d.g.pipe+"  "
-			if i == len(gs)-1 {
-				glyph, cont = d.g.last, "   "
-			}
-			rows = append(rows, row{prefix: prefix, glyph: glyph, cont: cont, label: d.text(g.Label), sub: g.Sub, count: g.Count})
-			walk(g.Children, prefix+cont)
+	gs := counted(groups)
+	for i, g := range gs {
+		glyph, cont := d.g.branch, d.g.pipe+"  "
+		if i == len(gs)-1 {
+			glyph, cont = d.g.last, "   "
 		}
+		rows = append(rows, row{prefix: treeIndent, glyph: glyph, cont: cont, label: d.text(g.Label), sub: g.Sub, count: g.Count})
 	}
-	walk(groups, treeIndent)
 	return rows
 }
 
@@ -654,7 +674,7 @@ func (d drawer) verbs(vs []Verb) []string {
 		}
 		lead := margin + glyph + " "
 		out = append(out, d.paint(term.RoleTree, margin+glyph)+" "+d.fit(d.text(v.Label), d.width-textwidth.Columns(lead)))
-		if s := d.sub(margin+cont, v.Command); s != "" {
+		if s := d.grey(margin+cont, d.text(v.Command)); s != "" {
 			out = append(out, s)
 		}
 	}
@@ -684,27 +704,36 @@ func (d drawer) body(ls []Line) []string {
 				}
 			}
 		}
-		text = d.fitWords(text, room-textwidth.Columns(lead))
+		if !l.Whole {
+			text = d.fitWords(text, room-textwidth.Columns(lead))
+		}
 		url := linkSafe(l.Link)
-		sub := l.Sub
+		sub := d.sub(margin, l.Sub)
 		switch {
-		case url != "" && d.f.Links:
+		case url != "" && d.links():
 			line += "\x1b]8;;" + url + "\x1b\\" + d.paint(term.RoleLink, text) + "\x1b]8;;\x1b\\"
 		case url != "":
 			line += d.paint(term.RoleLink, text)
-			if sub == "" {
-				sub = url
+			if l.Sub == "" {
+				// The URL is drawn whole: cut short, it leads nowhere.
+				sub = d.grey(margin, url)
 			}
 		default:
 			line += text
 		}
 		out = append(out, line)
-		if s := d.sub(margin, sub); s != "" {
-			out = append(out, s)
+		if sub != "" {
+			out = append(out, sub)
 		}
 	}
 	return out
 }
+
+// links reports whether a link is drawn as an OSC 8 hyperlink: only when the
+// frame says stdout is a terminal and it is painted at all. A mono frame
+// (TERM=dumb, NO_COLOR, --no-color, a pipe) gets no escape byte, a
+// hyperlink's included.
+func (d drawer) links() bool { return d.f.Links && d.f.Mode != term.Mono }
 
 // linkSafe is a link's URL as the hyperlink sequence carries it: "" when it
 // holds a byte outside printable ASCII (a control byte would end or forge the
@@ -742,21 +771,11 @@ func (d drawer) fitWords(s string, limit int) string {
 }
 
 // run is the Run line, the word and the command, and its sub-line under the
-// command. The command is the one text the table's width does not cut: a
-// command cut short is a command that does not run, so it is fitted to the
-// whole width (window, at most 52) instead. A command too wide even for that
-// first has its record ids shortened to the family and the last four digits
-// ("iss-…5126"), then is cut.
-func (d drawer) run(cmd, sub string, whole int) []string {
+// command. The command is drawn whole, never cut or shortened, past the width
+// if it must be: a command cut short is a command that does not run.
+func (d drawer) run(cmd, sub string) []string {
 	lead := margin + runLead
-	room := whole - len(lead)
-	if textwidth.Columns(cmd) > room {
-		cmd = recordID.ReplaceAllStringFunc(cmd, func(id string) string {
-			m := recordID.FindStringSubmatch(id)
-			return m[1] + "-" + d.g.ellipsis + m[2][len(m[2])-4:]
-		})
-	}
-	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, d.fit(cmd, room))}
+	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, cmd)}
 	if s := d.sub(strings.Repeat(" ", len(lead)), sub); s != "" {
 		out = append(out, s)
 	}
