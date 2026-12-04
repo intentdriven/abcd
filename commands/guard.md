@@ -1,6 +1,6 @@
 ---
 name: guard
-description: "Judge a shell command against the hazard registry: Writes branch records, a question's mode and a sub-agent's facts; refuses a hazard and an unknown sub-verb."
+description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
 argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false

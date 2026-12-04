@@ -371,6 +371,7 @@ of its gates and collects **all** of their findings before anything decides: a
 cut that refused on its first finding would hide the rest until the next
 attempt. The preview reports each gate as a row in its JSON — a name, a status
 (`ran`, `not_armed` where the repository has not adopted what the gate reads,
+`not_measured` where the path that rendered it did not measure it,
 `not_implemented`, or `host-run`), a one-line measurement, a tier, and the
 located findings.
 
@@ -490,7 +491,8 @@ which makes each warning a refusal:
 
 - **The documentation audit** is the docs-lint engine over the repository's
   configured doc roots. It reports `not_armed` where there is no
-  `.abcd/docs-lint.json`.
+  `.abcd/docs-lint.json`, and `not_measured` where its caller did not measure
+  the audit on that path.
 - **Hook compliance**: every payload file a hook command invokes is executable
   in the payload, every command handler names a command, and every timeout is a
   positive number. A hooks config that cannot be read or parsed is a concern of
