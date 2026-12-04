@@ -285,11 +285,10 @@ func TestWarningsBlock(t *testing.T) {
 	}
 }
 
-// TestNoLineIsWiderThanTheTable: the title and the Run line's sub-line are
-// fitted within the width of the table under them (its widest headline, row
-// or sub-line), even in a window wide enough to hold more. The warnings are
-// fitted to the window instead, so a narrow table never cuts one, and a
-// warning's command is drawn whole.
+// TestNoLineIsWiderThanTheTable: the Run line's sub-line is fitted within the
+// width of the table under it (its widest headline, row or sub-line), even in
+// a window wide enough to hold more. The warnings are drawn whole instead, so
+// a narrow table never cuts one.
 func TestNoLineIsWiderThanTheTable(t *testing.T) {
 	m := chosen()
 	m.Warnings = []Warning{
@@ -303,14 +302,14 @@ func TestNoLineIsWiderThanTheTable(t *testing.T) {
 	const table = 35
 	for i, l := range got {
 		if i >= 3 && i <= 5 {
-			continue // the warnings, fitted to the window
+			continue // the warnings, drawn whole
 		}
 		if textwidth.Columns(l) > table {
 			t.Errorf("a line wider than the table's %d columns: %q", table, l)
 		}
 	}
-	same(t, "the warnings fitted to the window", got[3:6], []string{
-		"  ! This copy lacks release v0.19.0, so every defer…",
+	same(t, "the warnings drawn whole", got[3:6], []string{
+		"  ! This copy lacks release v0.19.0, so every deferral past it reads as unknown",
 		"    git fetch --tags && abcd drain --dry-run",
 		"  ! Merged judged from git (public)",
 	})
@@ -320,10 +319,10 @@ func TestNoLineIsWiderThanTheTable(t *testing.T) {
 			t.Errorf("line %d painted is %q, plain %q", i, csi(l), got[i])
 		}
 	}
-	// With no table under them, the title and warnings take the width.
+	// With no table under them, the title and warnings are drawn whole too.
 	bare := Render(Model{Title: Title{Name: "abcd drain", Mode: "notes and ideas"}, Warnings: m.Warnings[:1]}, Frame{Width: 120, Mode: term.Mono})
 	same(t, "a warning with no table", bare, []string{"", "  abcd drain notes and ideas", "",
-		"  ! This copy lacks release v0.19.0, so every defer…", "    git fetch --tags && abcd drain --dry-run", ""})
+		"  ! This copy lacks release v0.19.0, so every deferral past it reads as unknown", "    git fetch --tags && abcd drain --dry-run", ""})
 }
 
 // TestFactLines: a fact is its count first and bold, then its noun, with its
@@ -727,4 +726,47 @@ func TestRowsListOneRecordEach(t *testing.T) {
 		"  iss-92                Maintainer…",
 		"  iss-2608210932052003  abcd launches…",
 	})
+}
+
+// TestTitleAndWarningsStayWhole: on a narrow table in a 40-column window the
+// title (its name and grey mode), each warning, a warning's grey line, a
+// tree's command and the Run command are drawn whole, past the width if they
+// must be; only a row label is cut, at a word with an ellipsis.
+func TestTitleAndWarningsStayWhole(t *testing.T) {
+	m := Model{
+		Title:    Title{Name: "abcd sweep", Mode: "nothing left lying around in this copy"},
+		Warnings: []Warning{{Text: "Merged judged from git (public), not from the forge", Sub: "sign in to the forge to judge each pull request"}},
+		Headlines: []Headline{{Mark: MarkPositive, Label: "Clean", Count: 3, Groups: []Group{
+			{Label: "Worktrees with nothing left in them at all", Count: 3, Sub: "abcd ahoy worktree prune --merged-only --dry-run"},
+		}}},
+		Run: Run{Command: "abcd sweep --clear --dry-run --verbose"},
+	}
+	got := Render(m, Frame{Width: 40, Mode: term.Mono})
+	golden(t, "whole-40-plain", got)
+	text := strings.Join(got, "\n")
+	for _, whole := range []string{
+		"\n  abcd sweep nothing left lying around in this copy\n",
+		"\n  ! Merged judged from git (public), not from the forge\n",
+		"\n    sign in to the forge to judge each pull request\n",
+		"abcd ahoy worktree prune --merged-only --dry-run\n",
+		"\n  Run abcd sweep --clear --dry-run --verbose",
+	} {
+		if !strings.Contains(text, whole) {
+			t.Errorf("the render does not draw %q whole:\n%s", strings.TrimSpace(whole), text)
+		}
+	}
+	if !strings.Contains(text, "Worktrees with nothing") || strings.Contains(text, "nothing left in them at all") {
+		t.Errorf("the long row label is not cut:\n%s", text)
+	}
+	for _, l := range got {
+		if strings.HasSuffix(l, "…") && !strings.Contains(l, "─") {
+			t.Errorf("a line other than a row label is cut: %q", l)
+		}
+	}
+	colour := Render(m, Frame{Width: 40, Mode: term.Ansi16})
+	for i, l := range colour {
+		if csi(l) != got[i] {
+			t.Errorf("line %d painted is %q, plain %q", i, csi(l), got[i])
+		}
+	}
 }

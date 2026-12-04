@@ -48,10 +48,13 @@
 //   - At most 52 columns (maxWidth) whatever the window, a narrower window
 //     narrowing it further, and no line wider than the table under it (the
 //     facts, the headlines, the rows and the trees with their sub-lines): the
-//     title, the body and the Run line's sub-line are fitted within the
-//     table's width. The warnings are fitted to the window's, so a table
-//     narrower than a warning never cuts it. A text too long is cut with an
-//     ellipsis, never wrapped, so callers write short text.
+//     body and the Run line's sub-line are fitted within the table's width. A
+//     text too long is cut with an ellipsis, never wrapped, so callers write
+//     short text.
+//   - The title line (its name and grey mode) and each warning (its "!" text
+//     and its grey line) are drawn whole, past the width if they must be: a
+//     summary that cannot say what it is, or what it could not check, says
+//     nothing. Callers keep both a few words long.
 //   - A command is never cut, since a command cut short does not run: the Run
 //     line's command, a sub-verb's command, and a sub-line that is a command
 //     (its first word is a program the summaries name: abcd, git, make, gh or
@@ -384,8 +387,8 @@ func Render(m Model, f Frame) []string {
 	if name := outer.text(m.Title.Name); name != "" {
 		lines = append(lines, outer.title(name, outer.text(m.Title.Mode)), "")
 	}
-	// A warning is fitted to the window, not the table: a table narrower than
-	// it would cut the very thing the run could not check.
+	// A warning is drawn whole, like the title: cut, it would hide the very
+	// thing the run could not check.
 	if len(m.Warnings) > 0 {
 		for _, w := range m.Warnings {
 			lines = append(lines, d.warning(w)...)
@@ -409,26 +412,21 @@ func blockWidth(lines []string) int {
 	return w
 }
 
-// title is the title line: the name, then the mode after one space, the mode
-// cut first when the width is short.
+// title is the title line: the name, then the mode after one space, both
+// whole whatever the width.
 func (d drawer) title(name, mode string) string {
-	room := d.width - len(margin)
-	name = d.fit(name, room)
 	line := margin + d.paint(term.RoleTitle, name)
-	if rest := room - textwidth.Columns(name) - 1; mode != "" && rest > 0 {
-		if mode = d.fit(mode, rest); mode != "" {
-			line += " " + d.paint(term.RoleMode, mode)
-		}
+	if mode != "" {
+		line += " " + d.paint(term.RoleMode, mode)
 	}
 	return line
 }
 
-// warning is one warning's lines: the mark and its text, and its sub-line
-// under the text.
+// warning is one warning's lines: the mark and its text, and its grey line
+// under the text, both whole whatever the width.
 func (d drawer) warning(w Warning) []string {
-	text := d.fit(d.text(w.Text), d.width-len(subIndent))
-	out := []string{margin + d.paint(term.RoleWarningMark, d.g.warn) + " " + d.paint(term.RoleWarning, text)}
-	if s := d.sub(subIndent, w.Sub); s != "" {
+	out := []string{margin + d.paint(term.RoleWarningMark, d.g.warn) + " " + d.paint(term.RoleWarning, d.text(w.Text))}
+	if s := d.grey(subIndent, d.text(w.Sub)); s != "" {
 		out = append(out, s)
 	}
 	return out

@@ -1,7 +1,7 @@
 
   abcd drain dry run
 
-  ! This copy lacks release v0.19.0, so every defer…
+  ! This copy lacks release v0.19.0, so every deferral past it reads as unknown
     git fetch --tags && abcd drain --dry-run
   ! Merged judged from git (public)
 
