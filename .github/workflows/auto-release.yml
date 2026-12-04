@@ -149,9 +149,9 @@ jobs:
   # transitive: release.yml in turn calls site.yml (adr-48), so this job hands
   # down every scope BOTH workflows' jobs need (contents/id-token/attestations:
   # write). The three happen to be the same set, so the site deploy widens
-  # nothing here. The two read scopes are verify's alone: its first step reads
-  # the merge queue's check on the released commit (iss-2612031238180751), and
-  # a called job asking for a scope its caller withholds fails the whole run
+  # nothing here. The read scope is verify's alone: its first step reads the
+  # merge queue's run on the released commit (iss-2612031238180751), and a
+  # called job asking for a scope its caller withholds fails the whole run
   # before any job starts.
   release:
     needs: detect
@@ -163,8 +163,7 @@ jobs:
       contents: write        # release.yml: push the new tag after verify, create the draft Release; site.yml: attach site.tar.gz and publish the Release
       id-token: write        # release.yml + site.yml: OIDC for build-provenance attestation
       attestations: write    # release.yml: publish + read back the attestations; site.yml: attest site.tar.gz
-      checks: read           # release.yml verify: the released commit's check suites and check runs
-      actions: read          # release.yml verify: the workflow run that owns each suite (its event and file)
+      actions: read          # release.yml verify: the released commit's merge_group runs and the jobs of the queue's run
     uses: ./.github/workflows/release.yml
     with:
       tag: v${{ needs.detect.outputs.version }}

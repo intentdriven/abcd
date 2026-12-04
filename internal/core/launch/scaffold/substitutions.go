@@ -7,8 +7,9 @@ var abcdSemanticGates = []string{"docs-currency-reviewer", "iss35-brief-surface-
 
 // abcdExtraGates are the deterministic verify steps abcd-cli runs after its
 // merge-queue step, in place of the generic Go leg (gofmt/build/vet/test/race),
-// which the queue's check (ubuntu-latest) already ran on the released commit,
-// as its required smoke check ran smoke (iss-2612031238180751). They render
+// which the queue's check (ubuntu-latest) job already ran on the released
+// commit beside its smoke job, both of which that step requires
+// (iss-2612031238180751). They render
 // into both the verify job and the runbook's numbered gate list from this one
 // source, so the gate_lockstep invariant (runbook list == workflow steps)
 // holds by construction.

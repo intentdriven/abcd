@@ -207,7 +207,7 @@ jobs:
     if: github.event_name != 'push' || github.ref_type != 'tag'
 <%- end %>
 <%- if .Abcd %>
-    # No test runs here: one API read, the record and docs lints, the reviews
+    # No test runs here: two API reads, the record and docs lints, the reviews
     # charter and the archive render, each compiling on a runner with no cache.
     # A limit here only frees a stuck runner and does not judge speed
     # (TestReleaseVerifyTrustsTheMergeQueueCheck).
@@ -219,8 +219,7 @@ jobs:
     permissions:
       contents: read
 <%- if .Abcd %>
-      checks: read    # the merge-queue step: the commit's check suites and their check runs
-      actions: read   # the merge-queue step: the workflow run that owns each suite (its event and file)
+      actions: read   # the merge-queue step: the commit's merge_group runs and the jobs of the queue's run
 <%- end %>
 <%- if .SemanticGates %>
     # The reviewed content commit the semantic gate below admitted, handed to
@@ -233,29 +232,27 @@ jobs:
     steps:
 <%- if .Abcd %>
       # --- The merge queue tested this commit (iss-2612031238180751) ---------
-      # Admit the commit only if GitHub records a check run named
-      # check (ubuntu-latest) whose latest attempt completed with success, made
-      # by GitHub Actions (app 15368, the integration the ruleset requires the
-      # context from), in a check suite of THIS repository at THIS commit, owned
-      # by a workflow run of .github/workflows/ci.yml started by the merge_group
-      # event, and only if that run's own latest jobs list a job named
-      # check (ubuntu-latest), on this commit, that completed with success and
-      # whose check run IS that check run (a job's id is its check run's id).
-      # The second read is what binds the check run to ci.yml: any token holding
-      # checks: write (a branch workflow can grant itself that) can create a
-      # check run of that name and outcome on the commit, and GitHub may file it
-      # in the merge_group suite, but a check run made through the Checks API is
-      # never a job of the run, so it is refused. Each of these facts is
-      # compared in the script below, and a pull_request run, a dispatched run,
+      # Admit the commit only if the merge queue's own run of
+      # .github/workflows/ci.yml on it passed both check (ubuntu-latest) and
+      # smoke. The first read lists this repository's workflow runs for THIS
+      # commit started by the merge_group event, every page of them, and keeps
+      # each run of .github/workflows/ci.yml in THIS repository at THIS commit.
+      # Exactly one such run must remain. None (a commit that never went through
+      # the queue: a rehearsal on a branch head) refuses, and so do several,
+      # rather than choose between them. A re-run is another attempt of the same
+      # run, not another run, so a late re-run does not multiply the match. The
+      # second read lists that run's jobs in its latest attempt, and it must
+      # hold exactly one job named check (ubuntu-latest) and exactly one named
+      # smoke, each in that run, on this commit, completed with success, and
+      # each the job of its own check run in this repository (a job's id is its
+      # check run's id). Only a job of the run counts: a check run made through
+      # the Checks API is never one. A pull_request run, a dispatched run,
       # another workflow file, another repository, another commit, a skipped or
-      # failed or unfinished check or job, or no such run at all (a commit that
-      # never went through the queue: a rehearsal on a branch head) refuses the
-      # release before anything is checked out. Two reads, a GraphQL read of the
-      # commit's check suites and a REST read of the run's jobs, with the job
-      # token's checks: read and actions: read. GATED_COMMIT is the commit the
-      # rest of this run gates, tags and builds, and every value reaches the
-      # script through env (injection-safe). A read that fails, or a commit with
-      # more check suites than one read lists, refuses rather than guesses.
+      # failed or unfinished job, or a job missing from the run refuses the
+      # release before anything is checked out. Both reads are REST reads within
+      # the job token's actions: read, and a read that fails refuses rather than
+      # guesses. GATED_COMMIT is the commit the rest of this run gates, tags and
+      # builds, and every value reaches the script through env (injection-safe).
       - name: Merge queue check passed on the released commit (fail-closed)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -272,91 +269,66 @@ jobs:
           if [[ ! $GATED_COMMIT =~ $sha_re ]]; then
             refuse "the released commit '${GATED_COMMIT}' is not a full commit sha"
           fi
-          want_app=15368
           want_event=merge_group
           want_path=.github/workflows/ci.yml
-          want_check='check (ubuntu-latest)'
-          query='query($owner: String!, $name: String!, $sha: GitObjectID!) {
-            repository(owner: $owner, name: $name) {
-              object(oid: $sha) {
-                ... on Commit {
-                  checkSuites(first: 100, filterBy: {appId: 15368}) {
-                    totalCount
-                    nodes {
-                      app { databaseId }
-                      repository { nameWithOwner }
-                      commit { oid }
-                      workflowRun { databaseId event file { path } url }
-                      checkRuns(first: 10, filterBy: {checkName: "check (ubuntu-latest)", checkType: LATEST}) {
-                        nodes { databaseId name status conclusion }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }'
-          # First line: the suite count ("none" when the repository holds no
-          # such commit). Then one line per check run of that name, each with
-          # the facts of the suite that holds it.
-          filter='.data.repository.object.checkSuites as $cs
-            | (($cs.totalCount // "none") | tostring),
-              (($cs.nodes // [])[] as $s
-                | ($s.checkRuns.nodes // [])[]
-                | [(($s.app.databaseId // "") | tostring), ($s.repository.nameWithOwner // ""),
-                   ($s.commit.oid // ""), ($s.workflowRun.event // ""), ($s.workflowRun.file.path // ""),
-                   (.name // ""), (.status // ""), (.conclusion // ""),
-                   (($s.workflowRun.databaseId // "") | tostring), ((.databaseId // "") | tostring),
-                   ($s.workflowRun.url // "")]
-                | @tsv)'
-          if ! rows="$(gh api graphql -f query="$query" -f owner="${GITHUB_REPOSITORY%%/*}" \
-              -f name="${GITHUB_REPOSITORY#*/}" -f sha="$GATED_COMMIT" --jq "$filter")"; then
-            refuse "cannot read the check runs of ${GATED_COMMIT} in ${GITHUB_REPOSITORY}"
-          fi
-          total="${rows%%$'\n'*}"
-          if [[ ! $total =~ ^[0-9]+$ ]]; then
-            refuse "${GITHUB_REPOSITORY} holds no commit ${GATED_COMMIT}"
-          fi
-          if [ "$total" -gt 100 ]; then
-            refuse "${GATED_COMMIT} carries ${total} check suites, more than one read lists"
-          fi
+          want_jobs=('check (ubuntu-latest)' 'smoke')
           id_re='^[0-9]+$'
-          candidates=()
-          while IFS=$'\t' read -r app repo oid event path check status conclusion run_id check_run_id url; do
-            echo "check run: app=${app} repository=${repo} commit=${oid} event=${event} workflow=${path} name=${check} status=${status} conclusion=${conclusion} run=${run_id} check_run=${check_run_id} ${url}"
-            if [ "$app" = "$want_app" ] && [ "$repo" = "$GITHUB_REPOSITORY" ] && [ "$oid" = "$GATED_COMMIT" ] \
-                && [ "$event" = "$want_event" ] && [ "$path" = "$want_path" ] && [ "$check" = "$want_check" ] \
-                && [ "$status" = COMPLETED ] && [ "$conclusion" = SUCCESS ] \
-                && [[ $run_id =~ $id_re ]] && [[ $check_run_id =~ $id_re ]]; then
-              candidates+=("${run_id} ${check_run_id} ${url}")
-            fi
-          done < <(tail -n +2 <<<"$rows")
-          # Bind each candidate check run to a job of its own run: the run's
-          # latest jobs must hold a job of that name, on this commit, completed
-          # with success, whose id and check run are the candidate's.
           api="${GITHUB_API_URL:-https://api.github.com}"
-          admitted=""
-          # The ${a[@]+...} spelling keeps an empty list from tripping set -u.
-          for candidate in ${candidates[@]+"${candidates[@]}"}; do
-            read -r run_id check_run_id url <<<"$candidate"
-            if ! jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?filter=latest&per_page=100" --paginate \
-                --jq '.jobs[] | [(.name // ""), ((.id // "") | tostring), ((.run_id // "") | tostring), (.head_sha // ""),
-                                 (.status // ""), (.conclusion // ""), (.check_run_url // "")] | @tsv')"; then
-              refuse "cannot read the jobs of run ${run_id}, which holds the check run ${check_run_id} on ${GATED_COMMIT}"
+          landed="A release cuts only a commit the merge queue tested; land the change through the queue, and its push starts the release again"
+          # One line per run: its id, attempt, event, workflow file, commit,
+          # repository and address.
+          if ! runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GATED_COMMIT}&event=${want_event}&per_page=100" --paginate \
+              --jq '.workflow_runs[] | [((.id // "") | tostring), ((.run_attempt // "") | tostring), (.event // ""), (.path // ""),
+                                       (.head_sha // ""), (.repository.full_name // ""), (.html_url // "")] | @tsv')"; then
+            refuse "cannot read the ${want_event} runs of ${GATED_COMMIT} in ${GITHUB_REPOSITORY}"
+          fi
+          # A run listed on two pages (one that started while the pages were
+          # read shifts the rest) is still one run.
+          matched=""
+          count=0
+          while IFS=$'\t' read -r run_id attempt event path sha repo url; do
+            [ -n "$run_id" ] || continue
+            echo "run: id=${run_id} attempt=${attempt} event=${event} workflow=${path} commit=${sha} repository=${repo} ${url}"
+            if [[ $run_id =~ $id_re ]] && [ "$event" = "$want_event" ] && [ "$path" = "$want_path" ] \
+                && [ "$sha" = "$GATED_COMMIT" ] && [ "$repo" = "$GITHUB_REPOSITORY" ]; then
+              case " ${matched} " in
+                *" ${run_id} "*) ;;
+                *) matched="${matched:+${matched} }${run_id}"; count=$((count + 1)); admitted_run="$run_id"; admitted_url="$url" ;;
+              esac
             fi
+          done <<<"$runs"
+          if [ "$count" -eq 0 ]; then
+            refuse "no ${want_event} run of ${want_path} in ${GITHUB_REPOSITORY} is on record for ${GATED_COMMIT}. ${landed}"
+          fi
+          if [ "$count" -ne 1 ]; then
+            refuse "${GATED_COMMIT} has ${count} ${want_event} runs of ${want_path} in ${GITHUB_REPOSITORY} (${matched}), and the gate admits only a commit with exactly one"
+          fi
+          run_id="$admitted_run"
+          # One line per job of the run's latest attempt.
+          if ! jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?filter=latest&per_page=100" --paginate \
+              --jq '.jobs[] | [(.name // ""), ((.id // "") | tostring), ((.run_id // "") | tostring), (.head_sha // ""),
+                               (.status // ""), (.conclusion // ""), (.check_run_url // "")] | @tsv')"; then
+            refuse "cannot read the jobs of run ${run_id}, the ${want_event} run of ${want_path} on ${GATED_COMMIT}"
+          fi
+          for want in "${want_jobs[@]}"; do
+            seen=0
+            passed=0
             while IFS=$'\t' read -r job_name job_id job_run job_sha job_status job_conclusion job_check_run; do
-              if [ "$job_name" = "$want_check" ] && [ "$job_id" = "$check_run_id" ] && [ "$job_run" = "$run_id" ] \
-                  && [ "$job_sha" = "$GATED_COMMIT" ] && [ "$job_status" = completed ] && [ "$job_conclusion" = success ] \
-                  && [ "$job_check_run" = "${api}/repos/${GITHUB_REPOSITORY}/check-runs/${check_run_id}" ]; then
-                echo "job ${job_id} of run ${run_id} is that check run, and it succeeded"
-                admitted="$url"
+              [ "$job_name" = "$want" ] || continue
+              seen=$((seen + 1))
+              echo "job: name=${job_name} id=${job_id} run=${job_run} commit=${job_sha} status=${job_status} conclusion=${job_conclusion} check_run=${job_check_run}"
+              if [[ $job_id =~ $id_re ]] && [ "$job_run" = "$run_id" ] && [ "$job_sha" = "$GATED_COMMIT" ] \
+                  && [ "$job_status" = completed ] && [ "$job_conclusion" = success ] \
+                  && [ "$job_check_run" = "${api}/repos/${GITHUB_REPOSITORY}/check-runs/${job_id}" ]; then
+                passed=$((passed + 1))
               fi
             done <<<"$jobs"
+            if [ "$seen" -ne 1 ] || [ "$passed" -ne 1 ]; then
+              refuse "run ${run_id}, the ${want_event} run of ${want_path} on ${GATED_COMMIT}, holds ${seen} job(s) named '${want}' in its latest attempt and ${passed} that completed with success on that commit; the gate needs exactly one, and it must pass. ${landed}"
+            fi
+            echo "job '${want}' of run ${run_id} succeeded on ${GATED_COMMIT}"
           done
-          if [ -z "$admitted" ]; then
-            refuse "no successful '${want_check}' job of a ${want_event} run of ${want_path} in ${GITHUB_REPOSITORY} is on record for ${GATED_COMMIT}. A release cuts only a commit the merge queue tested; land the change through the queue, and its push starts the release again"
-          fi
-          echo "the merge queue's ${want_check} passed on ${GATED_COMMIT}: ${admitted}"
+          echo "the merge queue's check (ubuntu-latest) and smoke passed on ${GATED_COMMIT}: ${admitted_url}"
 <% end %>
       - name: Check out the pushed commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
