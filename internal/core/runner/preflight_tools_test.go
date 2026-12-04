@@ -500,6 +500,18 @@ func TestAGoRootUnderTheStagesFilesIsNotRead(t *testing.T) {
 	}
 }
 
+// TestARelativeOrEmptyPATHEntryIsSaid: an entry on PATH that is relative, or
+// empty, is searched from wherever the preflight runs and read by nothing, so
+// the reading says so.
+func TestARelativeOrEmptyPATHEntryIsSaid(t *testing.T) {
+	sep := string(os.PathListSeparator)
+	t.Setenv("PATH", "lanebin"+sep+sep+os.Getenv("PATH"))
+	_, note := PreflightTools(context.Background(), Profile{Dir: t.TempDir()}, "", nil)
+	if !strings.Contains(note, "lanebin") || !strings.Contains(note, "relative or empty") {
+		t.Fatalf("a relative or empty PATH entry is not said: %q", note)
+	}
+}
+
 // TestAGoRootThatCannotBeResolvedIsSaidAndRefusesNothing: a go that cannot
 // name its root leaves the Go root unread, says why, and the reading still
 // passes an unchanged PATH.

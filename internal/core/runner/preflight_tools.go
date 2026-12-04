@@ -641,7 +641,7 @@ func toolchainName(name string) bool {
 // root named under those files is not read. own are the drive's own binary
 // and the names its moves write beside it, left out. note says why a Go root
 // was not read, and names each directory on PATH that could not be listed
-// (Unlisted).
+// (Unlisted) and each relative or empty entry on it (Relative).
 func PreflightTools(ctx context.Context, p Profile, dir string, own []string) (ToolSnapshot, string) {
 	env := PreflightEnv(p, "")
 	var roots []string
@@ -657,6 +657,9 @@ func PreflightTools(ctx context.Context, p Profile, dir string, own []string) (T
 	s := snapshotTools(env, PreflightPrograms, own, roots)
 	if unlisted := s.Unlisted(); len(unlisted) > 0 {
 		note = joinNote(note, "a directory on the preflight's PATH could not be listed, so a name added to it is not seen, though a program the preflight runs found there is still read: "+shownList(unlisted, shownPath))
+	}
+	if relative := s.Relative(); len(relative) > 0 {
+		note = joinNote(note, "a relative or empty entry on the preflight's PATH is searched from the directory each program starts in, which may be a lane's checkout, and nothing found through it is read: "+shownList(relative, func(e string) string { return termsafe.Sanitize(strconv.Quote(e)) }))
 	}
 	return s, note
 }
@@ -729,6 +732,19 @@ func outsideStage(roots []string, note, stage string) ([]string, string) {
 		note = joinNote(note, "the Go toolchain the preflight selects was named under the stage's own files, so it was not read: "+shownList(left, shownPath))
 	}
 	return kept, note
+}
+
+// Relative are the entries on the reading's PATH that are relative or empty,
+// in the order it searches them (an empty one shown as "."): each is searched
+// from the directory a program starts in, and nothing is read through it.
+func (s ToolSnapshot) Relative() []string {
+	var out []string
+	for _, entry := range searchOrder(s.path) {
+		if !filepath.IsAbs(entry) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 // Unlisted are the directories on the reading's PATH that are there but could
