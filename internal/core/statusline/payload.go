@@ -1,9 +1,10 @@
 package statusline
 
 // The harness's status payload, reduced to the values the row reads: the four
-// figures, the model's effort and fast mode, and the session's name; and to two it never renders: the working
+// figures, the model's effort and fast mode, and the session's name; to two it never renders: the working
 // directory the checkout is resolved from, and the session id the session's
-// fill file is named by.
+// fill file is named by; and to the usage windows' resets, which the row never
+// draws and the fill file keeps (lastpayload.go).
 //
 // The harness hands its status command a JSON object on stdin. This package
 // never touches stdin — the front door reads the bytes and hands them here —
@@ -24,7 +25,9 @@ package statusline
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -49,6 +52,13 @@ type Payload struct {
 	// seven-day usage windows consumed. Either may read above 100.
 	FiveHourPct *float64 `json:"five_hour_pct,omitempty"`
 	SevenDayPct *float64 `json:"seven_day_pct,omitempty"`
+	// FiveHourResetsAt and SevenDayResetsAt are when each usage window starts
+	// again, the zero time when the harness did not say or said it in a form
+	// this package does not read (resetInstant). The row draws neither; the
+	// status line keeps them in the session's fill file (LastPayloadOf), so
+	// they stay out of every JSON envelope.
+	FiveHourResetsAt time.Time `json:"-"`
+	SevenDayResetsAt time.Time `json:"-"`
 	// Cwd is the directory the harness is standing in: the payload's `cwd`,
 	// falling back to `workspace.current_dir`, empty when neither is supplied.
 	// It exists so the status verb can resolve the checkout the HARNESS is in
@@ -94,10 +104,12 @@ type harnessPayload struct {
 	} `json:"context_window"`
 	RateLimits *struct {
 		FiveHour *struct {
-			UsedPercentage *float64 `json:"used_percentage"`
+			UsedPercentage *float64     `json:"used_percentage"`
+			ResetsAt       resetInstant `json:"resets_at"`
 		} `json:"five_hour"`
 		SevenDay *struct {
-			UsedPercentage *float64 `json:"used_percentage"`
+			UsedPercentage *float64     `json:"used_percentage"`
+			ResetsAt       resetInstant `json:"resets_at"`
 		} `json:"seven_day"`
 	} `json:"rate_limits"`
 	Cwd         *string `json:"cwd"`
@@ -152,9 +164,11 @@ func ParsePayload(data []byte) (Payload, error) {
 	if hp.RateLimits != nil {
 		if hp.RateLimits.FiveHour != nil {
 			p.FiveHourPct = copyPct(hp.RateLimits.FiveHour.UsedPercentage)
+			p.FiveHourResetsAt = hp.RateLimits.FiveHour.ResetsAt.t
 		}
 		if hp.RateLimits.SevenDay != nil {
 			p.SevenDayPct = copyPct(hp.RateLimits.SevenDay.UsedPercentage)
+			p.SevenDayResetsAt = hp.RateLimits.SevenDay.ResetsAt.t
 		}
 	}
 	if hp.SessionName != nil {
@@ -186,4 +200,34 @@ func copyPct(p *float64) *float64 {
 	}
 	v := *p
 	return &v
+}
+
+// resetInstant is a usage window's `resets_at`: Unix seconds, as the harness
+// sends it, or an RFC 3339 string. It never fails the parse: a reset in
+// another form, or out of the range a reset can sit in, reads as the zero
+// time, so a harness that changes the field's form costs the fill file the
+// reset alone and never costs the row its payload.
+type resetInstant struct{ t time.Time }
+
+// resetSecondsBound is the largest Unix second a reset is read at, the start
+// of the year 2200: a figure past it is milliseconds or noise, not a time a
+// window starts again.
+const resetSecondsBound = 7258118400
+
+func (r *resetInstant) UnmarshalJSON(b []byte) error {
+	r.t = time.Time{}
+	var secs float64
+	if err := json.Unmarshal(b, &secs); err == nil {
+		if !math.IsNaN(secs) && secs > 0 && secs < resetSecondsBound {
+			r.t = time.Unix(int64(secs), 0).UTC()
+		}
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(s)); err == nil {
+			r.t = t.UTC()
+		}
+	}
+	return nil
 }
