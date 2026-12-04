@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // The tests below answer the review of 532e5ea: each pins one rule the
@@ -272,8 +272,11 @@ func TestAProjectStepCarriesItsFolder(t *testing.T) {
 	f.record(`{"version": 2, "plugins": {"abcd@abcd-marketplace": [
  {"scope": "user", "installPath": "` + user + `", "version": "0.18.1"},
  {"scope": "project", "projectPath": "` + f.project + `", "installPath": "` + project + `", "version": "0.17.1"}]}}`)
+	// The home shown as ~ is the account's, never $HOME.
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return f.home, nil }))
+	t.Setenv("HOME", t.TempDir())
 	steps := Level(Read(f.sources()), "v0.18.1", HostHelp{Found: true, Scoped: true})
-	if len(steps) != 1 || steps[0].Folder == "" || steps[0].Folder != fsutil.RedactHome(f.project) {
-		t.Fatalf("steps = %+v, want the project step naming its folder", steps)
+	if len(steps) != 1 || steps[0].Folder != "~/work/app" {
+		t.Fatalf("steps = %+v, want the project step naming ~/work/app", steps)
 	}
 }

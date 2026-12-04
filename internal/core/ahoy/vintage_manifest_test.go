@@ -110,3 +110,13 @@ func TestHostGuardsDropTheAccountHomeOnly(t *testing.T) {
 		t.Fatalf("guards from a planted HOME = %q, want it kept", g)
 	}
 }
+
+// TestHostGuardsKeepARootLevelHome: an account whose home is the root sets
+// nothing aside; "/" stays a guard.
+func TestHostGuardsKeepARootLevelHome(t *testing.T) {
+	restore := gitutil.SwapAccountHomeForTest(func() (string, error) { return "/", nil })
+	defer restore()
+	if g := HostGuards("/"); len(g) == 0 || g[0] != "/" {
+		t.Fatalf("guards = %q, want / kept", g)
+	}
+}

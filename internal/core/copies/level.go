@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // HostCommand is the host's command-line program.
@@ -88,7 +89,7 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
 func stepFor(c Copy, target string, help HostHelp) Step {
 	s := Step{Scope: c.Scope, PluginID: c.PluginID, From: c.Version, To: target, Dir: c.project}
 	if c.project != "" {
-		s.Folder = fsutil.RedactHome(c.project)
+		s.Folder = gitutil.ShownTree(c.project)
 	}
 	if help.Scoped && c.PluginID == MarketplaceID {
 		s.Argv = []string{HostCommand, "plugin", "update", c.PluginID, "--scope", c.Scope}

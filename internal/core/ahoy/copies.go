@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/dogfood"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -156,7 +157,9 @@ var readHostHelp = func(project string) copies.HostHelp {
 // identity, so a planted HOME strips no guard.
 func HostGuards(cwd string, extra ...string) []string {
 	var home os.FileInfo
-	if h, err := gitutil.AccountHome(); err == nil && h != "" {
+	// A root-level home is no home to set aside (fsutil.HomeSpellings): "/"
+	// stays a guard.
+	if h, err := gitutil.AccountHome(); err == nil && len(fsutil.HomeSpellings(h)) > 0 {
 		home, _ = os.Stat(h)
 	}
 	var guards []string

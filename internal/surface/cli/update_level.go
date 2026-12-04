@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -55,8 +56,11 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Never abcd's own working folder: the account's home, else the root,
+	// as runner.Exec runs a program.
 	dir := s.Dir
 	if dir == "" {
+		dir = string(filepath.Separator)
 		if h, err := gitutil.AccountHome(); err == nil && h != "" {
 			dir = h
 		}

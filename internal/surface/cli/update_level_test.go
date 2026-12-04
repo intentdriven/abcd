@@ -453,3 +453,27 @@ func TestLevelQuestionFitsEveryScopeSet(t *testing.T) {
 		t.Errorf("a scope named twice: %q", q)
 	}
 }
+
+// TestAHostRunsOutsideTheWorkingFolderWithNoAccountHome: with no account
+// home to run in, the host runs at the root, as runner.Exec runs a program,
+// never in abcd's working folder.
+func TestAHostRunsOutsideTheWorkingFolderWithNoAccountHome(t *testing.T) {
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return "", errors.New("no account") }))
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	bin := t.TempDir()
+	where := filepath.Join(t.TempDir(), "pwd")
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\npwd -P > '"+where+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
+	if err := hostStep(copies.Step{Scope: "user", Argv: []string{"claude", "plugin", "update", "abcd@abcd-marketplace", "--scope", "user"}},
+		strings.NewReader(""), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(where)
+	real, _ := filepath.EvalSymlinks(cwd)
+	if pwd := strings.TrimSpace(string(got)); pwd != "/" || pwd == real {
+		t.Fatalf("the host ran in %q, want / (abcd's working folder is %q)", pwd, real)
+	}
+}
