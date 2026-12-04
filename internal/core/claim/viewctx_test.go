@@ -135,9 +135,13 @@ func viewSites(crowded bool) []viewSite {
 		return "for-each-ref --format=%(refname) %(objectname) %(objecttype) " + TrackingPrefix + id
 	}
 	sites := []viewSite{
-		// The tip that is not a commit asks its kept first sighting twice: as
-		// its date (dated) and as its first sighting (seen).
-		{"the tracked checks (fetch stamp, kept key, the kept first sightings of the tip ahead and twice of the tip not a commit, the generated set before it is kept)", argvEnds(" ls-files -z"), 6},
+		// The view makes six tracked checks (the fetch stamp, the kept key,
+		// the kept first sightings of the tip ahead and, as its date and as
+		// its first sighting, twice of the tip not a commit, and the generated
+		// set before it is kept), all of one working tree whose index the
+		// view leaves alone: git lists it for the first, and the other five
+		// read the listing kept for that index (gitutil.TrackedInTreeContext).
+		{"the tracked check", argvEnds(" ls-files -z"), 1},
 		{"the reservation listing", argvEnds(" for-each-ref --format=%(refname) " + TrackingPrefix), 1},
 		{"the release-tag listing", argvEnds(" for-each-ref --format=%(refname) " + ReleaseTagsTracking), 1},
 		{"the empty tree's name", argvEnds(" hash-object -t tree --stdin"), 1},
