@@ -421,7 +421,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 					// and every next move are --json's. Title and link values
 					// come from record files a hostile clone can shape, so the
 					// renderer masks every string before the terminal.
-					writeSummary(w, recordSummary(d, recordLink{web: record.WebLink(fileRoot, d.Path), abs: abs}), noColor)
+					writeSummary(w, recordSummary(d, record.WebLink(fileRoot, d.Path)), noColor)
 				})
 			}
 			// The banner: interactive-TTY bare invocation only, per adr-49 —
