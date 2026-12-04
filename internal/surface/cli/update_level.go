@@ -61,7 +61,7 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	dir := s.Dir
 	if dir == "" {
 		dir = string(filepath.Separator)
-		if h, err := gitutil.AccountHome(); err == nil && h != "" {
+		if h, err := gitutil.AccountHome(); err == nil && len(fsutil.HomeSpellings(h)) > 0 {
 			dir = h
 		}
 	}

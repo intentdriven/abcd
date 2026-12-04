@@ -102,7 +102,11 @@ Then summarise the JSON for the user:
   asks the person first. A `gaps` entry is a plugin copy at project scope:
   abcd keeps one copy per computer, at user scope, so give the person the
   removal command it names and never run it. The list never calls a version
-  current or the newest: no release was looked for.
+  current or the newest: no release was looked for. When a plugin copy
+  differs, `abcd ahoy` (text and `--json`) runs the host's own
+  `claude plugin update --help` once to read the scoped command it shows: at
+  `/`, admitted by the same guards as the levelling run, bounded in time and
+  output, and reaching no network of abcd's.
 - `banlist` — the two-layer name guard, when the folder is a repo: `hook` and
   `merge_hook` (`installed` / `absent` / `foreign` / `unreadable`), whether this
   clone is armed (`hooks_path`: `armed` / `unarmed` / `foreign`, and the boolean

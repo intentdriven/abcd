@@ -161,6 +161,9 @@ func HostGuards(cwd string, extra ...string) []string {
 	// stays a guard.
 	if h, err := gitutil.AccountHome(); err == nil && len(fsutil.HomeSpellings(h)) > 0 {
 		home, _ = os.Stat(h)
+		if root, err := os.Stat("/"); err == nil && home != nil && os.SameFile(home, root) {
+			home = nil
+		}
 	}
 	var guards []string
 	add := func(g string) {
