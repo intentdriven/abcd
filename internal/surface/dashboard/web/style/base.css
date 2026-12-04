@@ -1,0 +1,35 @@
+/* Part base: the page itself, type, focus, the skip link and the words kept
+   for screen readers alone. Nothing loads from anywhere: the system's own
+   fonts, and the icons are symbols in the page. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font: 400 var(--text-body)/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+svg.i {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.vh {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.skip {
+  position: absolute; left: var(--space-3); top: -60px; z-index: 50;
+  padding: var(--space-2) var(--space-4); border-radius: var(--r-pill);
+  background: var(--accent); color: var(--on-accent); font-size: var(--text-ui); font-weight: 600; text-decoration: none;
+}
+.skip:focus { top: var(--space-3); }
+/* Under the system's reduced-motion setting nothing moves (D28): the script
+   starts no motion, and nothing here animates or eases. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

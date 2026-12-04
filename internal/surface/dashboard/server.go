@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"html/template"
 	"io"
 	"log"
 	"net"
@@ -36,6 +35,10 @@ var securityHeaderValues = [][2]string{
 	{"Referrer-Policy", "no-referrer"},
 	{"Cache-Control", "no-store"},
 	{"Cross-Origin-Opener-Policy", "same-origin"},
+	// From step 10, which serves the first script: no other origin may
+	// load anything this server answers, the script and the stylesheet
+	// included.
+	{"Cross-Origin-Resource-Policy", "same-origin"},
 }
 
 // selfCheckHeader carries the one-time value `start` fetches its own address
@@ -211,10 +214,40 @@ func limitBody(next http.Handler) http.Handler {
 	})
 }
 
-// routes is the fixed route table. Step 1 has two routes and no write: the
-// page naming the person let in, and the self-check. No route joins a request
-// path onto a folder.
+// routeTable is the fixed route table: each path the server answers, and
+// what answers it. No route joins a request path onto a folder: the page, the
+// script and the stylesheet are embedded and served by fixed name. Every
+// route reads; none writes.
+func routeTable(cfg handlerConfig) map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"/": func(w http.ResponseWriter, r *http.Request) {
+			if id, ok := identityFrom(r.Context()); ok && cfg.seen != nil {
+				cfg.seen(id)
+			}
+			serveAsset(w, r, "text/html; charset=utf-8", boardPage)
+		},
+		"/dashboard.js": func(w http.ResponseWriter, r *http.Request) {
+			serveAsset(w, r, "text/javascript; charset=utf-8", boardScript)
+		},
+		"/dashboard.css": func(w http.ResponseWriter, r *http.Request) {
+			serveAsset(w, r, "text/css; charset=utf-8", boardStyle)
+		},
+		"/self-check": func(w http.ResponseWriter, r *http.Request) {
+			// Answered once for each listening address, and only to this
+			// computer itself: from anywhere else the value is no answer.
+			peer, self := selfPeerFrom(r.Context())
+			if !self || !cfg.self.answer(peer, []byte(r.Header.Get(selfCheckHeader))) {
+				http.NotFound(w, r)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		},
+	}
+}
+
+// routes serves the fixed route table to GET and HEAD alone.
 func routes(cfg handlerConfig) http.Handler {
+	table := routeTable(cfg)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if cfg.onRequest != nil {
 			cfg.onRequest()
@@ -224,52 +257,11 @@ func routes(cfg handlerConfig) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		switch r.URL.Path {
-		case "/":
-			id, _ := identityFrom(r.Context())
-			if cfg.seen != nil {
-				cfg.seen(id)
-			}
-			servePage(w, id)
-		case "/self-check":
-			// Answered once for each listening address, and only to this
-			// computer itself: from anywhere else the value is no answer.
-			peer, self := selfPeerFrom(r.Context())
-			if !self || !cfg.self.answer(peer, []byte(r.Header.Get(selfCheckHeader))) {
-				http.NotFound(w, r)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
-		default:
+		serve, ok := table[r.URL.Path]
+		if !ok {
 			http.NotFound(w, r)
+			return
 		}
+		serve(w, r)
 	})
-}
-
-// pageTemplate is the one fixed page of step 1: who the dashboard let in, and
-// nothing of the project. html/template escapes every value the lookup gave.
-var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>abcd dashboard</title>
-</head>
-<body>
-<main>
-<h1>abcd dashboard</h1>
-<p>You are let in as {{.Person}} ({{.Login}}), on {{.Device}}.</p>
-<p>The dashboard is running on this computer. Its pages arrive in a later version.</p>
-</main>
-</body>
-</html>
-`))
-
-func servePage(w http.ResponseWriter, id tailscale.Identity) {
-	if id.Person == "" {
-		id.Person = id.Login
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = pageTemplate.Execute(w, id)
 }

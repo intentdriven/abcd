@@ -1,0 +1,58 @@
+/* Part frame: the app, the board and the corners, laid out by the app's own
+   width (container queries) in four bands: above 1080 px the desktop board;
+   up to 1080 narrower padding; up to 860 a narrow window; up to 600 the
+   phone, with the corners 12 px from the edges. The page itself never
+   scrolls sideways: the board scrolls down inside the app. */
+.app {
+  container: app / inline-size;
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.board {
+  position: absolute; inset: 0;
+  overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--edge) + var(--corner) + var(--space-4)) clamp(16px, 3cqi, 40px) calc(var(--edge) + var(--corner) + var(--space-6));
+  scroll-padding-block: calc(var(--edge) + var(--corner) + var(--space-2));
+}
+.board:focus { outline: none; }
+.board > * { max-width: 1180px; margin-inline: auto; }
+.board-quiet {
+  padding: var(--space-6);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  color: var(--text-2);
+  font-size: var(--text-ui);
+  text-align: center;
+}
+.corner { position: absolute; z-index: 10; display: flex; gap: var(--space-2); }
+.corner.tl { top: var(--edge); left: var(--edge); }
+.corner.tc { top: var(--edge); left: 50%; translate: -50% 0; }
+.corner.tr { top: var(--edge); right: var(--edge); }
+.corner.bl { bottom: var(--edge); left: var(--edge); }
+.corner.br { bottom: var(--edge); right: var(--edge); }
+.corner-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-width: var(--corner); height: var(--corner); padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-1);
+  font-size: var(--text-ui); font-weight: 500; cursor: pointer;
+}
+.corner-btn:hover { background: var(--surface-solid); }
+.corner-btn[aria-expanded="true"] { background: var(--accent-soft); }
+.corner-btn.covered { visibility: hidden; }
+.corner-btn[hidden] { display: none; }
+@container app (max-width: 1080px) {
+  .board { padding-inline: var(--space-6); }
+}
+@container app (max-width: 600px) {
+  .board, .corner, .layers { --edge: var(--space-3); --corner: 44px; }
+  .board { padding-inline: var(--space-3); }
+  .board-quiet { border-radius: 20px; }
+}
+@media (forced-colors: active) {
+  .corner-btn, .board-quiet { border: 1px solid CanvasText; }
+}
