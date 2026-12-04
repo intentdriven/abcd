@@ -74,16 +74,18 @@ jobs:
   # shard, five macOS jobs at most across the nightly suite and a release cut,
   # and a shard that must wait waits here rather than for a runner. GitHub cancels
   # a pending job when a newer one joins its group unless the group queues, so
-  # `queue: max` keeps every waiting shard, first in first out (up to 100), and a
+  # `queue: max` keeps every waiting shard, first in first out, up to GitHub's
+  # limit of 100 pending runs per group (further ones are cancelled), and a
   # release shard waiting behind a nightly one is never cancelled by a dispatched
   # run or a re-run that joins after it. cancel-in-progress stays false, as
   # `queue: max` requires, so neither suite ends the other's shard: a release
-  # that meets a running nightly shard waits for it, about 45 minutes for a
-  # healthy one and up to that shard's 160-minute ceiling for a hung one.
-  # Cancelling the shard that waits and re-running it puts it at the back of the
-  # group's queue, so to hurry a release past a hung nightly shard, cancel the
-  # nightly run instead. TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare
-  # holds it.
+  # shard waits for every shard ahead of it in its group, the nightly suite's, a
+  # hand-started ci.yml suite's and a release.yml rehearsal's alike, each about
+  # 45 minutes when healthy and up to its 160-minute ceiling when hung.
+  # Cancelling the shard that waits and
+  # re-running it puts it at the back of the group's queue, so to hurry a
+  # release, cancel the runs whose shards are ahead of it instead.
+  # TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare holds it.
   shard:
     concurrency:
       group: macos-shard-${{ inputs.shard }}

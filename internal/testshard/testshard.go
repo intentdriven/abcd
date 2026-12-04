@@ -209,7 +209,16 @@ func runShards(bin string, args []string, p plan, stdout, stderr io.Writer) int 
 		if shares := split(all, p.parts); p.part <= len(shares) {
 			names = shares[p.part-1]
 		}
-		fmt.Fprintf(stdout, "testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), len(all))
+		count := fmt.Sprintf("testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), len(all))
+		fmt.Fprint(stdout, count)
+		// go test drops a passing package's output, stderr included, so the
+		// count also goes to the runner's job summary, where a green shard shows it.
+		if f := os.Getenv("GITHUB_STEP_SUMMARY"); f != "" {
+			if sf, err := os.OpenFile(f, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600); err == nil {
+				_, _ = sf.WriteString(count)
+				_ = sf.Close()
+			}
+		}
 	}
 	patterns := deal(names, p.procs)
 	logfile, rest := testlogArg(args)
