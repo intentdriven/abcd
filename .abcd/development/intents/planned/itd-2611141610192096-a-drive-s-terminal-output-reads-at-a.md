@@ -25,7 +25,7 @@ production_mode: hand-written
 
 ## What It Looks Like
 
-The mock-ups below are drawn for this record, with sample issues of its own. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout is the design.
+The mock-ups below are drawn for this record, with sample issues of its own. Every id in them, issue, run and pull request alike, is an invented sample and names no record. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout is the design.
 
 The state in the status bar is the one itd-2611141610197753 defines and stores: the same word, the same elapsed time and the same act. This intent draws it and defines none of its words or rules.
 
@@ -89,7 +89,7 @@ C-c stop
  ⋯ waiting 9m · resumes about 10:14   3/9 · 1 landed · 1 in hand          09:52
 ```
 
-After the drive has ended, the closing summary, with one pair of lines for each issue (two shown) and every issue that is the person's listed with its whole id and its command:
+After the drive has ended, the closing summary, with one pair of lines for each issue (two shown) and every issue that is the person's listed with its whole id and its command (the id is an invented sample and names no record):
 
 ```text
 ✓ stopped after 4h53m
@@ -104,7 +104,7 @@ yours, to decide or to fix:
     abcd decide "<what the filter keeps>"
 ```
 
-Output that is not a terminal: one plain line per change, whole ids, UTC times, ASCII marks beside their words, and a `state:` line when the state changes:
+Output that is not a terminal: one plain line per change, whole ids, UTC times, ASCII marks beside their words, and a `state:` line when the state changes (the ids are invented samples and name no record):
 
 ```text
 abcd drain --drive - 9 issues - started 2026-12-02T09:00:00Z
@@ -227,7 +227,7 @@ All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 202
    - What it changes here: colour is in scope as a second channel beside marks and words (F-5), the three presets are a flag, and the display redraws on a resize (F-6). The routing of every part is dcn-2612021739432722.
    - What it costs: the footer built on the paused branch is written again (dcn-2612021739198635), and more of the terminal is used than three control sequences.
 7. **A short id is never the only handle a person acts on** (planning session, 2026-12-02, for the technical facilitator's review; dcn-2612021739040334; F-3). Outcome lines carry no id. The card shows four digits, lengthened on a clash. Wherever a person may act, in plain output and in the log, the id is whole. No short id is taken as input.
-8. **One width rule, the repository's own** (planning session, 2026-12-02, for the technical facilitator's review; dcn-2612021739058762; F-4). A wide character is two columns, a nonspacing mark none, every other one. A terminal that draws ambiguous characters wide gets the ASCII marks and glyphs.
+8. **One width rule, the repository's own** (planning session, 2026-12-02, for the technical facilitator's review; dcn-2612021739058762, amended on 2026-12-03 by dcn-2612030049365587; F-4). A wide character is two columns. A nonspacing or enclosing mark is none while it is one of the first two marks on the rune before it; a third mark on a rune and each after it are one, and so is a mark with no rune before it. U+FE0F after a narrow rune that can be an emoji adds the column its picture adds. Every other character is one. The rule over-counts in three known places, each of which cuts a line early and never lets it wrap: a flag of two regional indicators, decomposed Hangul vowel and trailing jamo, and a format rune such as the zero-width joiner, which the drive masks before it measures. The drive measures, cuts and fills with the repository's one measure in `internal/textwidth` and holds none of its own. A terminal that draws ambiguous characters wide gets the ASCII marks and glyphs.
 9. **The last thing known of a running stage is the kind of step its agent took, never the agent's words** (planning session, 2026-12-02). The mock draws a line such as an agent having run tests 40 seconds ago. The loop does not see inside an agent's call today; the runner does, as a stream of events it already keeps. The card shows a kind (`ran a command`, `edited a file`, `read a file`) composed by abcd from the event's type, and its age, and turns it yellow after four quiet minutes. The cost is a less telling line than the mock's; what it buys is that nothing an agent wrote, and no argument of a command, reaches the person's terminal unread.
 
 ## Typed Links
@@ -237,7 +237,7 @@ All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 202
 - refines: itd-2610222215485265 (the drive whose output this is; its criterion that the drive prints one line per step stands for plain output and the log, and this intent says what a terminal shows in its place).
 - related: itd-2610030810370060 (the plain-terminal interviews, whose criteria B3, B4 and B7 on plain output, colour and untrusted text this intent follows). itd-2611141610201875 (the merge queue and the checkout, whose reports appear as the `merged` change of an outcome).
 - evidence: lab-261121165511-eb3da77 (findings F-1 and F-3 to F-8), the lab that chose the design; the drive display mock, version 2 (22 November 2026); lab-261114145658-67e1f9b (findings F-13, F-20 and F-21), cited by the earlier text and held by neither computer; `.abcd/development/research/notes/drive-operations-2026-11.md`, event 5.
-- decisions: dcn-2612021739008174 (the mock replaces the footer), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612021739198635 (what is kept of the paused branch), dcn-2612021739432722 (the routing).
+- decisions: dcn-2612021739008174 (the mock replaces the footer), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612030049365587 (the width rule amended for marks and the emoji selector, and one measure, cut and fill), dcn-2612021739198635 (what is kept of the paused branch), dcn-2612021739432722 (the routing).
 
 ## Audit Notes
 

@@ -25,7 +25,7 @@ production_mode: hand-written
 
 ## What It Looks Like
 
-The mock-ups below are drawn for this record, with sample issues of its own. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout and the keys are the design. The card, the key bar and the status bar are those of itd-2611141610192096.
+The mock-ups below are drawn for this record, with sample issues of its own. Every id in them is an invented sample and names no record. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout and the keys are the design. The card, the key bar and the status bar are those of itd-2611141610192096.
 
 The inline view at rest, at 80 columns. The key bar names only what the view needs; `y yours` is there while anything is the person's:
 
@@ -53,7 +53,7 @@ n stop now  k keep going  y yours  ? help
  ▸ working 15m · stops after 0412   4/9 · 1 landed   ! 2 yours            09:44
 ```
 
-The yours window, opened with `y` over either view. The drive runs on underneath:
+The yours window, opened with `y` over either view. The drive runs on underneath. Its two ids are invented samples and name no record:
 
 ```text
 ┌─ yours · 2 ──────────────────────────────────────────────────┐
@@ -71,7 +71,7 @@ The yours window, opened with `y` over either view. The drive runs on underneath
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The full-screen view, opened with `f`, at 90 columns: a title bar with what has happened since the person last looked, the list and the quick view of the highlighted row, the key bar and the same status bar:
+The full-screen view, opened with `f`, at 90 columns: a title bar with what has happened since the person last looked, the list and the quick view of the highlighted row, the key bar and the same status bar. Its ids are invented samples and name no record:
 
 ```text
  abcd drain                                          since 09:20: 1 landed, 1 handed back
@@ -94,7 +94,7 @@ RET open  esc inline  TAB pane  C-s find  / filter  w copy  y yours  ? help
  ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours                  09:43
 ```
 
-A headless run, as the app that started it reads it, one JSON value a line (two of the messages, shortened):
+A headless run, as the app that started it reads it, one JSON value a line (two of the messages, shortened; the id is an invented sample and names no record):
 
 ```text
 {"type":"state","state":{"word":"working","since":"…","stop_after":null},"lanes":{…},"lane":{…}}
@@ -273,7 +273,7 @@ Decisions 1 and 3 to 6 are the product thinker's, given in the planning intervie
 - related: itd-2611141507299828 (the status line shows the progress of the lanes). It shows the same stored state in the host's row, and a headless interface would hand out the values it reads.
 - related: itd-2610030810370060 (a person can run abcd's interviews in a plain terminal). Its criteria B3, B4 and B7 on plain output, colour and text the program did not write are followed here, and its key decoder is the one extended.
 - evidence: lab-261121165511-eb3da77 (findings F-2, F-6 and F-8); the drive display mock, version 2 (22 November 2026); `.abcd/development/research/notes/drive-operations-2026-11.md`, events 5 and 7 to 9; `.abcd/development/research/notes/autonomous-run-2026-11-14.md`; lab-261114145658-67e1f9b, F-11 and F-13, cited by the earlier text and held by neither computer.
-- decisions: dcn-2612021739008174 (the mock replaces the option list), dcn-2612021739062131 (the split at headless), dcn-2612021739432722 (the routing), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612022147121907 (the product thinker's ruling of 2026-12-02 on decisions 3, 5 and 6), dcn-2612022147133051 (exits), dcn-2612022215599599 (the plain look writes no escape byte, and a stop there takes the same key twice), dcn-2612022238189428 (no press is lost, and the second has five seconds).
+- decisions: dcn-2612021739008174 (the mock replaces the option list), dcn-2612021739062131 (the split at headless), dcn-2612021739432722 (the routing), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612022147121907 (the product thinker's ruling of 2026-12-02 on decisions 3, 5 and 6), dcn-2612022147133051 (exits), dcn-2612022215599599 (the plain look writes no escape byte, and a stop there takes the same key twice), dcn-2612022238189428 (no press is lost, and the second has five seconds), dcn-2612041848048371 (the drive's key decoding is `ask.KeyStream`, and `ask.DecodeKeys` stays as the interviews have it).
 
 ## Audit Notes
 
