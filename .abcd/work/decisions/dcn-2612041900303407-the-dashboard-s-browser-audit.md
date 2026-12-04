@@ -1,0 +1,6 @@
+---
+id: dcn-2612041900303407
+slug: the-dashboard-s-browser-audit
+date: 2026-12-04
+---
+2026-12-04 — The dashboard's browser audit (spc-2610040741034208 D27) adds WebKit beside Chromium and runs on a development machine through make dashboard-audit as well as in an optional CI job, which widens adr-47's one sanction for Playwright: until now one engine, in one optional CI job only. Both runs use the Playwright version site-screenshots.yml already pins, installed each run into a temporary folder outside the repository; no node manifest is committed, no gate calls the audit (neither precheck nor preflight, nor any job a merge waits on), and the report stays in the main checkout's local tier. The CI job holds contents: read and no credential. Grounds: the board is read on phones and tablets, where Safari's engine is the only engine, so a layout or motion fault there is found only in WebKit; and the frame's layers, motion and focus need checking in a real browser before each later step draws on them, which the fake DOM cannot do. To reverse: drop the webkit engine from scripts/dashboard-audit.sh and the dashboard-audit job, or delete the job and the make target, which returns the sanction to the screenshots job alone.
