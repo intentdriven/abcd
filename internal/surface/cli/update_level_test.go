@@ -194,7 +194,7 @@ func TestUpdateWithoutAYesRunsNoHost(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
 		t.Fatalf("--json: %v\n%s", err, stdout)
 	}
-	if _, ok := doc["copies"]; !ok || doc["action"] != update.ActionCurrent {
+	if _, ok := doc["copies"]; !ok || doc["action"] != string(update.ActionCurrent) {
 		t.Errorf("--json lacks copies or lost the report's action: %v", doc)
 	}
 }
