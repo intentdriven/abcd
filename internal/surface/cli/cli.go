@@ -1069,10 +1069,15 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	// they say otherwise (iss-2608241828356533). It is offered on all three verbs
 	// because the salvage case — a dead or archived repository whose uncommitted
 	// residue is the only thing left — is a PACK, not just a report.
-	var probeIgnored, planIgnored, packIgnored bool
+	var probeIgnored, planIgnored, packIgnored, probeList bool
 
 	probeCmd := &cobra.Command{
-		Use:  "probe [repo]",
+		Use: "probe [repo] [--list]",
+		Long: "Probe a repository for what a lifeboat would carry: how many brief sections its\n" +
+			"git history, conventions and abcd record ground, leave partial or leave blank. The\n" +
+			"text counts the sections and the commits, says where they were read from, and names\n" +
+			"the plan as the command to run next; --list prints every section with its status,\n" +
+			"tier, confidence and evidence. --json is the coverage report, whichever is asked.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := "."
@@ -1091,7 +1096,11 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark probe: %s", scrubPaths(err))}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, cov, func(w io.Writer) {
-				fmt.Fprint(w, cov.Render())
+				if probeList {
+					fmt.Fprint(w, cov.Render())
+					return
+				}
+				writeSummary(w, disembarkProbeSummary(cov, target), false)
 			})
 		},
 	}
@@ -1415,6 +1424,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	disembarkCmd.AddCommand(coverageCmd)
 	const includeIgnoredUsage = "also read files git ignores (widens the scan; the report says so)"
 	probeCmd.Flags().BoolVar(&probeIgnored, "include-ignored", false, includeIgnoredUsage)
+	probeCmd.Flags().BoolVar(&probeList, "list", false, "print every section with its status, tier, confidence and evidence")
 	planCmd.Flags().BoolVar(&planIgnored, "include-ignored", false, includeIgnoredUsage)
 	packCmd.Flags().BoolVar(&packIgnored, "include-ignored", false, includeIgnoredUsage)
 
