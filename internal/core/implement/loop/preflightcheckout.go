@@ -446,7 +446,10 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane) (h
 	if why := c.differs(lane.HeadSHA, false); why != "" {
 		return "the drive's own checkout does not hold the head " + shortSHA(lane.HeadSHA) + " (" + why + "), so its preflight is not run", false, nil
 	}
-	t.say("%s %s: running the preflight in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))
+	start := DriveEvent{Kind: EventStageStarted, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Sentence: fmt.Sprintf("%s %s: running the preflight in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))}
+	t.setCall(start)
+	t.emit(start)
 	if perr := t.preflight(ctx, c.dir, lane.HeadSHA); perr != nil {
 		return "", false, perr
 	}
