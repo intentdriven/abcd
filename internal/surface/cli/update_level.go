@@ -15,7 +15,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +25,7 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
+	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
 // hostStepTimeout bounds one host command. The host may ask the person
@@ -44,32 +45,21 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	}
 	// The host is admitted by the rule the help probe's runner.Exec admits
 	// it by: found by its fixed name, absolute, writable by no one else, and
-	// never inside the project it runs for. Unlike that probe, it runs in no
+	// outside the guards ahoy.HostGuards gives both, which drop the account's
+	// home even as the working folder. Unlike that probe, it runs in no
 	// process group of its own and with no output bound, since it shares the
-	// person's terminal. The account's home is never a guard, as GuardForms
-	// sets it aside: a run from home would otherwise refuse every host
-	// installed under it.
-	home, _ := os.UserHomeDir()
-	var guards []string
-	add := func(g string) {
-		if g != "" && (home == "" || !samePathCLI(g, home)) {
-			guards = append(guards, g)
-		}
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		add(cwd)
-		if top, err := gitutil.Toplevel(cwd); err == nil {
-			add(top)
-		}
-	}
-	add(s.Dir)
+	// person's terminal.
+	cwd, _ := os.Getwd()
+	guards := ahoy.HostGuards(cwd, s.Dir)
 	bin, err := runner.Admit(copies.HostCommand, guards...)
 	if err != nil {
 		return err
 	}
 	dir := s.Dir
 	if dir == "" {
-		dir = home
+		if h, err := gitutil.AccountHome(); err == nil && h != "" {
+			dir = h
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostStepTimeout)
 	defer cancel()
@@ -83,14 +73,25 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	return c.Run()
 }
 
-// samePathCLI reports whether a and b name one folder, links resolved.
-func samePathCLI(a, b string) bool {
-	if filepath.Clean(a) == filepath.Clean(b) {
-		return true
+// levelQuestion is the levelling question, within update's width with its
+// margin for every set of scopes: the scopes, once each, when they fit, then
+// the count of copies, then the count alone without the release, which the
+// commands printed above it already name. bold is the release, when shown.
+func levelQuestion(scopes []string, tag string) (q, bold string) {
+	var uniq []string
+	for _, s := range scopes {
+		if !slices.Contains(uniq, s) {
+			uniq = append(uniq, s)
+		}
 	}
-	ra, ea := filepath.EvalSymlinks(a)
-	rb, eb := filepath.EvalSymlinks(b)
-	return ea == nil && eb == nil && ra == rb
+	fits := func(s string) bool { return textwidth.Columns(updateMargin+s) <= updateWidth }
+	if q := "Level the plugin (" + strings.Join(uniq, ", ") + ") to " + tag + "? [y/N] "; fits(q) {
+		return q, tag
+	}
+	if q := fmt.Sprintf("Level the plugin (%d copies) to %s? [y/N] ", len(scopes), tag); fits(q) {
+		return q, tag
+	}
+	return fmt.Sprintf("Level %d plugin copies? [y/N] ", len(scopes)), ""
 }
 
 // planLevel is the leveling owed for cwd once the update took or found
@@ -183,8 +184,11 @@ func levelForUpdate(cmd interface {
 				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(c)))
 			}
 		}
-		fmt.Fprintf(errw, "%sLevel the plugin (%s) to %s? [y/N] ", updateMargin,
-			strings.Join(scopes, ", "), st.bold(termsafe.Sanitize(tag)))
+		q, bold := levelQuestion(scopes, termsafe.Sanitize(tag))
+		if bold != "" {
+			q = strings.Replace(q, bold, st.bold(bold), 1)
+		}
+		fmt.Fprint(errw, updateMargin+q)
 		line, _ := in.ReadString('\n')
 		a := strings.ToLower(strings.TrimSpace(line))
 		ok = a == "y" || a == "yes"

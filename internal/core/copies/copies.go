@@ -27,6 +27,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -317,8 +318,23 @@ type hostEntry struct {
 
 // ExecutablePath is the running binary's path as os.Executable gave it,
 // without the " (deleted)" Linux appends once an update has unlinked the file
-// that started the process.
-func ExecutablePath(p string) string { return strings.TrimSuffix(p, " (deleted)") }
+// that started the process: trimmed only on Linux, and only when no file
+// carries the untrimmed name.
+func ExecutablePath(p string) string {
+	if !linuxNames || !strings.HasSuffix(p, deletedSuffix) {
+		return p
+	}
+	if _, err := os.Lstat(p); err == nil {
+		return p
+	}
+	return strings.TrimSuffix(p, deletedSuffix)
+}
+
+const deletedSuffix = " (deleted)"
+
+// linuxNames: the kernel names an unlinked running binary this way. A
+// variable so a test on another system can stand in for Linux.
+var linuxNames = runtime.GOOS == "linux"
 
 // Read takes the inventory. It writes nothing.
 func Read(src Sources) Inventory {

@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
@@ -352,6 +354,7 @@ func TestUnderYesEachCommandIsNamedAsItRuns(t *testing.T) {
 func TestAHostUnderHomeIsAdmittedFromHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
 	t.Chdir(home)
 	bin := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
@@ -369,5 +372,84 @@ func TestAHostUnderHomeIsAdmittedFromHome(t *testing.T) {
 	}
 	if _, serr := os.Stat(ran); serr != nil {
 		t.Fatal("the host did not run")
+	}
+}
+
+// TestUpdateFromHomeLevelsWithAHostUnderIt is the home rule end to end: run
+// from the account's home, `abcd update --yes` reads the host's help through
+// the shipped probe and levels with a host installed under home.
+func TestUpdateFromHomeLevelsWithAHostUnderIt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+	t.Chdir(home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("ABCD_PLUGIN_ROOT", "")
+	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+	t.Setenv("ABCD_BIN_TARGET", "")
+	root := filepath.Join(home, ".claude", "plugins", "cache", "abcd-marketplace", "abcd", "0.17.1")
+	if err := os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(`{"name":"abcd","version":"0.17.1"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := `{"version": 2, "plugins": {"abcd@abcd-marketplace": [{"scope": "user", "installPath": "` + root + `", "version": "0.17.1"}]}}`
+	if err := os.WriteFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), []byte(rec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "abcd"), []byte("\x7fELFfake"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "args")
+	help := "Usage: claude plugin update [options] <plugin>\n\nOptions:\n  -s, --scope <scope>  Installation scope: user, project, local, managed (default: auto-detect)\n"
+	script := "#!/bin/sh\ncase \"$*\" in *--help*) printf '" + strings.ReplaceAll(help, "\n", "\\n") + "'; exit 0 ;; esac\nprintf '%s\\n' \"$*\" >> '" + log + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
+	t.Cleanup(ahoy.UseShippedHostHelpForTest())
+	runHostStep = hostStep
+	t.Cleanup(func() { runHostStep = refuseHost })
+	prevTTY := isTTY
+	isTTY = func(*os.File) bool { return false }
+	t.Cleanup(func() { isTTY = prevTTY })
+	fake := &checkingUpdater{latest: "v0.18.1", settled: true, check: update.Report{
+		Action: update.ActionCurrent, TargetPath: "~/.local/bin/abcd",
+		OldVersion: "v0.18.1", NewVersion: "v0.18.1", Digest: strings.Repeat("cd", 32),
+		Ownership: update.OwnedByManifest,
+	}}
+	orig := newUpdater
+	newUpdater = func() updater { return fake }
+	t.Cleanup(func() { newUpdater = orig })
+	var out, errw bytes.Buffer
+	if code := run([]string{"update", "--yes"}, strings.NewReader(""), &out, &errw); code != 0 {
+		t.Fatalf("exit = %d; stdout %q stderr %q", code, out.String(), errw.String())
+	}
+	b, _ := os.ReadFile(log)
+	if strings.TrimSpace(string(b)) != "plugin update abcd@abcd-marketplace --scope user" {
+		t.Fatalf("the host under home was not run to level; it ran %q\nstdout %s\nstderr %s", b, out.String(), errw.String())
+	}
+}
+
+// TestLevelQuestionFitsEveryScopeSet: the question keeps within update's
+// width with its margin, scopes named once each, for the widest set too.
+func TestLevelQuestionFitsEveryScopeSet(t *testing.T) {
+	all := []string{"user", "project", "local", "managed"}
+	for _, tag := range []string{"v0.18.1", "v123456.123456.123456-" + strings.Repeat("r", 32)} {
+		for n := 1; n <= len(all); n++ {
+			scopes := append(append([]string{}, all[:n]...), all[:n]...)
+			q, _ := levelQuestion(scopes, tag)
+			if w := textwidth.Columns(updateMargin + q); w > updateWidth {
+				t.Errorf("%d scopes, tag %q: %q is %d columns", n, tag, q, w)
+			}
+		}
+	}
+	if q, _ := levelQuestion([]string{"user", "user"}, "v0.18.1"); q != "Level the plugin (user) to v0.18.1? [y/N] " {
+		t.Errorf("a scope named twice: %q", q)
 	}
 }

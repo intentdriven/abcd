@@ -43,6 +43,8 @@ type Step struct {
 	// Dir is the folder the command runs in: the project's, for a project or
 	// local scope copy; "" for user and managed scope.
 	Dir string `json:"-"`
+	// Folder is Dir as --json carries it, the home shown as ~.
+	Folder string `json:"dir,omitempty"`
 	// Argv is the host command, nil when the host's help showed no update
 	// command that takes a scope, and the step is said in Words alone.
 	Argv  []string `json:"argv,omitempty"`
@@ -85,6 +87,9 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
 
 func stepFor(c Copy, target string, help HostHelp) Step {
 	s := Step{Scope: c.Scope, PluginID: c.PluginID, From: c.Version, To: target, Dir: c.project}
+	if c.project != "" {
+		s.Folder = fsutil.RedactHome(c.project)
+	}
 	if help.Scoped && c.PluginID == MarketplaceID {
 		s.Argv = []string{HostCommand, "plugin", "update", c.PluginID, "--scope", c.Scope}
 	}

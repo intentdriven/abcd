@@ -3,11 +3,13 @@ package ahoy
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/vintage"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // TestOneRootGivesOneStalenessAnswer is iss-2611251806207803: one plugin root
@@ -78,6 +80,9 @@ func TestOneRootGivesOneStalenessAnswer(t *testing.T) {
 // has unlinked the file that started the process, os.Executable names it with
 // " (deleted)" appended; the copies still know it as the binary that started.
 func TestAnUnlinkedExecutableIsStillTheOneThatStarted(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux names an unlinked binary so; copies tests the trim itself")
+	}
 	if startExecutable.path == "" || startExecutable.info == nil {
 		t.Skip("this process's own binary could not be read")
 	}
@@ -87,5 +92,21 @@ func TestAnUnlinkedExecutableIsStillTheOneThatStarted(t *testing.T) {
 	src := CopySources(t.TempDir())
 	if src.Executable != startExecutable.path || src.ExecutableInfo == nil {
 		t.Fatalf("executable = %q, identity kept = %v; want %q and its identity", src.Executable, src.ExecutableInfo != nil, startExecutable.path)
+	}
+}
+
+// TestHostGuardsDropTheAccountHomeOnly: the account's home, as the account
+// database names it, is dropped from the host's guards even as the working
+// folder; a HOME planted in the environment strips nothing.
+func TestHostGuardsDropTheAccountHomeOnly(t *testing.T) {
+	home, planted := t.TempDir(), t.TempDir()
+	restore := gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil })
+	defer restore()
+	t.Setenv("HOME", planted)
+	if g := HostGuards(home); len(g) != 0 {
+		t.Fatalf("guards from the account home = %q, want none", g)
+	}
+	if g := HostGuards(planted); len(g) != 1 || g[0] != planted {
+		t.Fatalf("guards from a planted HOME = %q, want it kept", g)
 	}
 }

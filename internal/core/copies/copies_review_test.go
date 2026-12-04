@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // The tests below answer the review of 532e5ea: each pins one rule the
@@ -235,5 +237,43 @@ func TestLevelTakesATargetInEitherSpelling(t *testing.T) {
 	}
 	if steps := Level(inv, "latest", help); len(steps) != 0 {
 		t.Fatalf("a target that is no release gave %+v", steps)
+	}
+}
+
+// TestExecutablePathTrimsOnlyAnUnlinkedLinuxName: " (deleted)" is trimmed on
+// Linux when no file carries the untrimmed name, and nowhere else.
+func TestExecutablePathTrimsOnlyAnUnlinkedLinuxName(t *testing.T) {
+	dir := t.TempDir()
+	gone := filepath.Join(dir, "abcd") + " (deleted)"
+	real := filepath.Join(dir, "named so") + " (deleted)"
+	if err := os.WriteFile(real, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := linuxNames
+	defer func() { linuxNames = prev }()
+	linuxNames = true
+	if got := ExecutablePath(gone); got != filepath.Join(dir, "abcd") {
+		t.Errorf("unlinked on Linux: %q", got)
+	}
+	if got := ExecutablePath(real); got != real {
+		t.Errorf("a file really named so was trimmed: %q", got)
+	}
+	linuxNames = false
+	if got := ExecutablePath(gone); got != gone {
+		t.Errorf("trimmed off Linux: %q", got)
+	}
+}
+
+// TestAProjectStepCarriesItsFolder: a project copy's step names, in --json,
+// the folder its command runs in, the home shown as ~.
+func TestAProjectStepCarriesItsFolder(t *testing.T) {
+	f := newFixture(t)
+	user, project := f.root("0.18.1"), f.root("0.17.1")
+	f.record(`{"version": 2, "plugins": {"abcd@abcd-marketplace": [
+ {"scope": "user", "installPath": "` + user + `", "version": "0.18.1"},
+ {"scope": "project", "projectPath": "` + f.project + `", "installPath": "` + project + `", "version": "0.17.1"}]}}`)
+	steps := Level(Read(f.sources()), "v0.18.1", HostHelp{Found: true, Scoped: true})
+	if len(steps) != 1 || steps[0].Folder == "" || steps[0].Folder != fsutil.RedactHome(f.project) {
+		t.Fatalf("steps = %+v, want the project step naming its folder", steps)
 	}
 }

@@ -136,10 +136,7 @@ func hostConfigDir() string {
 // the host found on PATH and run outside the project, bounded in time and
 // output. A variable so no test runs the machine's own host.
 var readHostHelp = func(project string) copies.HostHelp {
-	var guards []string
-	if project != "" {
-		guards = []string{project}
-	}
+	guards := HostGuards(project)
 	out, err := runner.Exec(context.Background(), runner.Command{
 		Name: copies.HostCommand, Args: copies.HelpArgs, Dir: "/", Guards: guards,
 		Timeout: 15 * time.Second, MaxStdout: 64 << 10, MaxStderr: 64 << 10,
@@ -149,6 +146,53 @@ var readHostHelp = func(project string) copies.HostHelp {
 	}
 	return copies.ParseHelp(string(out.Stdout))
 }
+
+// HostGuards are the folders the host is refused from, for both its help
+// probe and the levelling run: the working folder, the checkout it lies in,
+// and each folder extra names, with the account's home dropped wherever it
+// appears, the working folder included, so a run from home admits a host
+// installed under it (~/.local/bin/claude). The home is the account
+// database's (gitutil.AccountHome), never $HOME, and is matched by file
+// identity, so a planted HOME strips no guard.
+func HostGuards(cwd string, extra ...string) []string {
+	var home os.FileInfo
+	if h, err := gitutil.AccountHome(); err == nil && h != "" {
+		home, _ = os.Stat(h)
+	}
+	var guards []string
+	add := func(g string) {
+		if g == "" {
+			return
+		}
+		if home != nil {
+			if fi, err := os.Stat(g); err == nil && os.SameFile(fi, home) {
+				return
+			}
+		}
+		guards = append(guards, g)
+	}
+	add(cwd)
+	if cwd != "" {
+		if top, err := gitutil.Toplevel(cwd); err == nil {
+			add(top)
+		}
+	}
+	for _, g := range extra {
+		add(g)
+	}
+	return guards
+}
+
+// UseShippedHostHelpForTest puts the shipped help probe back for one test
+// and returns the restore. Production never calls it.
+func UseShippedHostHelpForTest() (restore func()) {
+	prev := readHostHelp
+	readHostHelp = shippedReadHostHelp
+	return func() { readHostHelp = prev }
+}
+
+// shippedReadHostHelp is the probe as shipped, kept for that one use.
+var shippedReadHostHelp = readHostHelp
 
 // HostHelp reads what the installed host's own help shows of a scoped plugin
 // update command. It runs the host; a caller asks only when a step is owed.
