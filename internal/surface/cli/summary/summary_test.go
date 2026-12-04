@@ -497,3 +497,40 @@ func TestDangerAndWarningHeadlines(t *testing.T) {
 		t.Errorf("the headlines' paint:\n%q\n%q", colour[1], colour[4])
 	}
 }
+
+// TestVerbsTree: a bare group verb with no state of its own draws its
+// sub-verbs as a tree at the margin, each label with its one command in grey
+// beneath, under the facts and headlines when there are any; it counts
+// nothing, so no row carries a number.
+func TestVerbsTree(t *testing.T) {
+	m := Model{
+		Title: Title{Name: "abcd embark"},
+		Verbs: []Verb{
+			{Label: "See what a lifeboat would write", Command: "abcd embark probe <lifeboat>"},
+			{Label: "Unpack it", Command: "abcd embark from <lifeboat>"},
+		},
+		Run: Run{Command: "abcd embark probe <lifeboat>"},
+	}
+	same(t, "the verbs tree", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{
+		"",
+		"  abcd embark",
+		"",
+		"  ├─ See what a lifeboat would write",
+		"  │  abcd embark probe <lifeboat>",
+		"  └─ Unpack it",
+		"     abcd embark from <lifeboat>",
+		"",
+		"  Run abcd embark probe <lifeboat>",
+	})
+	same(t, "the verbs tree in ASCII", Render(m, Frame{Width: 20, Mode: term.Mono, ASCII: true})[3:5], []string{
+		"  |- See what a l...",
+		"  |  abcd embark ...",
+	})
+	colour := Render(m, Frame{Width: 52, Mode: term.Ansi16})
+	if !strings.Contains(colour[4], term.Ansi16.Paint(term.RoleCommand, "abcd embark probe <lifeboat>")) {
+		t.Errorf("the command is not painted grey: %q", colour[4])
+	}
+	m.Facts = []Fact{{Count: 3, Noun: "lifeboats"}}
+	got := Render(m, Frame{Width: 52, Mode: term.Mono})
+	same(t, "facts then verbs", got[3:6], []string{"  3 lifeboats", "", "  ├─ See what a lifeboat would write"})
+}
