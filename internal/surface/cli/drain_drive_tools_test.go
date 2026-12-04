@@ -191,8 +191,8 @@ func TestAStartOnANewReleaseStopsWhenItsReadingIsNotTheOneHandedToIt(t *testing.
 }
 
 // goOnPathThatRuns puts a go whose body is script first on PATH, and a go.mod
-// declaring a version in dir.
-func goOnPathThatRuns(t *testing.T, dir, script string) {
+// declaring a version in dir. It returns the directory that go is in.
+func goOnPathThatRuns(t *testing.T, dir, script string) string {
 	t.Helper()
 	ahead := aheadOnPath(t)
 	if err := os.WriteFile(filepath.Join(ahead, "go"), []byte(script), 0o755); err != nil {
@@ -201,15 +201,25 @@ func goOnPathThatRuns(t *testing.T, dir, script string) {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.invalid/m\n\ngo 1.31.4\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	return ahead
 }
 
 // TestADriveSaysOnItsOwnOutputWhenItCannotReadTheGoToolchain: a Go root that
 // cannot be resolved is said where the drive's lines go, not in its log alone,
 // and the drive goes on.
+//
+// A drive puts the directories of the programs it pins (drivePrograms) ahead of
+// the rest of PATH before it reads, so a go standing beside git, make or gh, as
+// one does on a CI runner, would answer in place of the stand-in and resolve a
+// root. A stand-in harness beside the stand-in go makes its directory the first
+// one pinned, so the go the drive asks is the one that cannot answer.
 func TestADriveSaysOnItsOwnOutputWhenItCannotReadTheGoToolchain(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
-	goOnPathThatRuns(t, w.repo, "#!/bin/sh\nexit 1\n")
+	ahead := goOnPathThatRuns(t, w.repo, "#!/bin/sh\nexit 1\n")
+	if err := os.WriteFile(filepath.Join(ahead, "claude"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	var out, errb strings.Builder
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
