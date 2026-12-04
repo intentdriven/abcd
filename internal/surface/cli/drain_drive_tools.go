@@ -26,12 +26,16 @@ const driveToolsEnv = "ABCD_DRIVE_TOOLS_READING"
 // its reading afresh, after stages have run: a difference found there keeps
 // the drive where it is and ends it at its next check before a stage. The new
 // process is handed the reading's digest and holds its own first reading to
-// it. Nothing is written to keep it.
+// it; a move back to the kept copy hands on the reading the drive began with
+// (backEnv). Nothing is written to keep it.
 type driveTools struct {
 	mu    sync.Mutex
 	taken bool
 	p     runner.Profile
 	began runner.ToolSnapshot
+	// handed is the digest handed to this start in driveToolsEnv, "" when
+	// none was.
+	handed string
 	// stop is a difference found before or across a re-execution, which ends the drive.
 	stop error
 }
@@ -88,6 +92,7 @@ func (d *driveTools) take(ctx context.Context, p runner.Profile, repoRoot string
 	if !ok {
 		return note
 	}
+	d.handed = handed
 	comparable, same := d.began.Matches(handed)
 	switch {
 	case !comparable:
@@ -113,20 +118,29 @@ func (d *driveTools) check(env []string) error {
 }
 
 // driveMoveRefused is a re-execution onto tag not made, since something the
-// preflight runs changed since the drive began.
+// preflight runs changed since the drive began: cause is a
+// *runner.ToolChangedError, or driveHandedOver for a start whose first reading
+// was not the one it was handed.
 type driveMoveRefused struct {
-	tag     string
-	changed *runner.ToolChangedError
+	tag   string
+	cause error
 }
 
 func (e *driveMoveRefused) Error() string {
-	return "the drive did not move onto " + e.tag + ": " + e.changed.Reason()
+	reason := e.cause.Error()
+	var changed *runner.ToolChangedError
+	if errors.As(e.cause, &changed) {
+		reason = changed.Reason()
+	}
+	return "the drive did not move onto " + e.tag + ": " + reason
 }
 
-func (e *driveMoveRefused) Unwrap() error { return e.changed }
+func (e *driveMoveRefused) Unwrap() error { return e.cause }
 
 // holdForMove holds what the preflight would be given now to the reading,
-// before the drive re-executes itself onto tag. A difference is returned as a
+// before the drive re-executes itself onto tag. A difference already found,
+// one this start's first reading found against the reading it was handed
+// among them, refuses the move as it stands; a new one is returned as a
 // driveMoveRefused and kept, so the drive's next check before a stage ends it.
 func (d *driveTools) holdForMove(tag string) error {
 	if d == nil {
@@ -134,6 +148,13 @@ func (d *driveTools) holdForMove(tag string) error {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.stop != nil {
+		var refused *driveMoveRefused
+		if errors.As(d.stop, &refused) {
+			return d.stop
+		}
+		return &driveMoveRefused{tag: tag, cause: d.stop}
+	}
 	if !d.taken {
 		return nil
 	}
@@ -141,26 +162,51 @@ func (d *driveTools) holdForMove(tag string) error {
 	if err := d.began.Check(runner.PreflightEnv(d.p, "")); !errors.As(err, &changed) {
 		return err
 	}
-	refused := &driveMoveRefused{tag: tag, changed: changed}
-	if d.stop == nil {
-		d.stop = refused
-	}
+	refused := &driveMoveRefused{tag: tag, cause: changed}
+	d.stop = refused
 	return refused
 }
 
-// reexecEnv is env with the reading's digest in driveToolsEnv in place of any
-// it carries, or with none when no reading was taken.
-func (d *driveTools) reexecEnv(env []string) []string {
+// withToolsReading is env with digest in driveToolsEnv in place of any it carries.
+func withToolsReading(env []string, digest string) []string {
 	out := slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, driveToolsEnv+"=") })
+	return append(out, driveToolsEnv+"="+digest)
+}
+
+// reexecEnv is env, for a move onto a new release, with this reading's digest
+// in driveToolsEnv in place of any it carries. With no reading taken, env goes
+// as it stands, still carrying any reading handed to this start.
+func (d *driveTools) reexecEnv(env []string) []string {
 	if d == nil {
-		return out
+		return slices.Clone(env)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.taken {
-		return out
+		return slices.Clone(env)
 	}
-	return append(out, driveToolsEnv+"="+d.began.Digest())
+	return withToolsReading(env, d.began.Digest())
+}
+
+// backEnv is env, for the move back to the kept copy, carrying the reading
+// the drive began with, which the kept copy holds its own first reading to:
+// the one handed to this start, whether this start took a reading of its own
+// or not, since one that agreed with it is the same and one that differed
+// stops the move first (holdForMove), and one laid out otherwise is this
+// release's and not the kept copy's; or, when none was handed, this start's
+// own. With no reading taken, env goes as it stands, still carrying the one
+// handed.
+func (d *driveTools) backEnv(env []string) []string {
+	if d == nil {
+		return slices.Clone(env)
+	}
+	d.mu.Lock()
+	handed, taken := d.handed, d.taken
+	d.mu.Unlock()
+	if taken && handed != "" {
+		return withToolsReading(env, handed)
+	}
+	return d.reexecEnv(env)
 }
 
 // beforeStage is next with a difference found before or across a re-execution

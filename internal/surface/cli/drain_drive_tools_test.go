@@ -128,15 +128,31 @@ func TestADriveGoesBackToItsKeptCopyWhenItsOwnBinaryStandsOnPATH(t *testing.T) {
 	}
 }
 
-// TestAGoBackWithNoReadingTakenProceeds: a start that fails before it reads the
-// programs, so before any stage, goes back to its kept copy with nothing to
-// hold it to, whatever changed meanwhile.
-func TestAGoBackWithNoReadingTakenProceeds(t *testing.T) {
+// reexecEnvs records the environment each re-execution w makes is given.
+func reexecEnvs(w *updateWorld) *[][]string {
+	var envs [][]string
+	driveReexec = func(path string, args, e []string) error {
+		envs = append(envs, slices.Clone(e))
+		w.reexecs = append(w.reexecs, updateReexec{path, slices.Clone(args)})
+		return nil
+	}
+	return &envs
+}
+
+// TestAGoBackWithNoReadingTakenHandsOnTheReadingTheDriveBeganWith: a start
+// that fails before it reads the programs goes back to its kept copy handing
+// on the reading the drive it came from took before its stages ran, so a
+// program changed meanwhile ends the kept copy before its first stage.
+func TestAGoBackWithNoReadingTakenHandsOnTheReadingTheDriveBeganWith(t *testing.T) {
 	w := goBackWorld(t)
 	ahead := aheadOnPath(t)
 	if err := os.WriteFile(w.keptName(), []byte("old-bytes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	p := runner.Profile{Dir: w.profile}
+	began := takenDriveTools(p).began.Digest()
+	t.Setenv(driveToolsEnv, began)
+	envs := reexecEnvs(w)
 	driveWalls.static = func(context.Context, runner.Profile) ([]string, error) {
 		placeMake(t, ahead)
 		return nil, errors.New("this release cannot read the settings")
@@ -145,8 +161,55 @@ func TestAGoBackWithNoReadingTakenProceeds(t *testing.T) {
 	if code := Run(resumeArgs(), &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	if len(w.reexecs) != 1 {
-		t.Fatalf("the kept copy was not started: %v", w.reexecs)
+	if len(*envs) != 1 || !slices.Contains((*envs)[0], driveToolsEnv+"="+began) {
+		t.Fatalf("the kept copy is not handed the reading the drive began with: %d re-executions", len(*envs))
+	}
+	// The kept copy, started with what it was handed, reads the make placed meanwhile.
+	t.Setenv(driveToolsEnv, began)
+	kept := &driveTools{}
+	kept.take(context.Background(), p, "", nil)
+	if err := kept.beforeStage(func() error { return nil })(); err == nil || !strings.Contains(err.Error(), "start the drive again") {
+		t.Fatalf("the kept copy goes on after a program the preflight runs changed: %v", err)
+	}
+}
+
+// TestAGoBackAfterAReadingThatDifferedFromTheHandedOneDoesNotStartTheKeptCopy:
+// a start whose first reading differs from the one it was handed, and which
+// then fails before its first stage, does not start its kept copy, so the
+// difference it found is not lost across the move back.
+func TestAGoBackAfterAReadingThatDifferedFromTheHandedOneDoesNotStartTheKeptCopy(t *testing.T) {
+	w := goBackWorld(t)
+	ahead := aheadOnPath(t)
+	t.Setenv(driveToolsEnv, takenDriveTools(runner.Profile{Dir: w.profile}).began.Digest())
+	placeMake(t, ahead)
+	failingStarts(0)
+	terminalScript(t, func(loop.TerminalOptions) (loop.TerminalResult, error) { panic("this release reads a nil map") })
+	text := refusedDrive(t, resumeArgs()...)
+	if len(w.reexecs) != 0 {
+		t.Fatalf("the kept copy was started after its start found a difference: %v", w.reexecs)
+	}
+	if !strings.Contains(text, "start the drive again") {
+		t.Fatalf("the exit does not say how to go on: %s", text)
+	}
+}
+
+// TestAGoBackHandsOnAReadingItCouldNotCompare: a start handed a reading laid
+// out otherwise, as a release with another list of programs hands one, goes
+// back to its kept copy handing on the reading it was handed, which the kept
+// copy, of that release, can compare, and not its own.
+func TestAGoBackHandsOnAReadingItCouldNotCompare(t *testing.T) {
+	w := goBackWorld(t)
+	handed := "preflight-tools-1-0000000000000000:00"
+	t.Setenv(driveToolsEnv, handed)
+	envs := reexecEnvs(w)
+	failingStarts(0)
+	terminalScript(t, func(loop.TerminalOptions) (loop.TerminalResult, error) { panic("this release reads a nil map") })
+	var out, errb strings.Builder
+	if code := Run(resumeArgs(), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if len(*envs) != 1 || !slices.Contains((*envs)[0], driveToolsEnv+"="+handed) {
+		t.Fatalf("the kept copy is not handed the reading this start was handed: %d re-executions", len(*envs))
 	}
 }
 

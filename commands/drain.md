@@ -241,7 +241,9 @@ its text), asked as the preflight's
 beside it are left out. A Go root it cannot resolve is said on the drive's output and the
 drive goes on without it. It
 holds each lane's preflight, and each move onto a new release, to that reading, and hands
-the reading to the release it moves onto, which holds its own first reading to it: any
+the reading to the release it moves onto, which holds its own first reading to it; a move
+back to the kept copy after a release fails to start hands it the reading the drive began
+with, and one whose first reading already differed puts the kept copy back without starting it: any
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
 A change you made yourself, such as a `go install` during the drive, refuses every later
 lane in the same way: check it, then start the drive again, which takes a new reading. It
