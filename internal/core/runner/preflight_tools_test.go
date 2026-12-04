@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // toolsWorld is two directories on a PATH, the second holding a program named
@@ -358,14 +359,55 @@ func TestTheGoRootOfTheToolchainGoModDeclaresIsReadToo(t *testing.T) {
 	}
 }
 
-// TestADeclaredToolchainLineIsTheOneRead: a go.mod's toolchain line, where it
-// has one, names the declared toolchain in place of its go line.
-func TestADeclaredToolchainLineIsTheOneRead(t *testing.T) {
+// TestBothTheToolchainLineAndTheGoLineAreRead: a go.mod with a toolchain line
+// and a go line naming another full release has the root of each read, since
+// Go's own switch takes the first and a Makefile may pin the second.
+func TestBothTheToolchainLineAndTheGoLineAreRead(t *testing.T) {
 	script := "#!/bin/sh\ncase \"$GOTOOLCHAIN\" in go1.32.1) r=/declared/root;; go1.31.4) r=/go/line/root;; *) r=/local/root;; esac\nprintf '%s\\n%s\\n' $r $r/pkg/tool/os_arch\n"
 	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n\ntoolchain go1.32.1\n")
 	roots, note := goRootDirs(context.Background(), env, dir)
-	if !slices.Equal(roots, []string{"/local/root", "/declared/root"}) {
-		t.Fatalf("the Go roots read are %q (%s), want the local one and the toolchain line's", roots, note)
+	if !slices.Equal(roots, []string{"/local/root", "/declared/root", "/go/line/root"}) {
+		t.Fatalf("the Go roots read are %q (%s), want the local one, the toolchain line's and the go line's", roots, note)
+	}
+}
+
+// TestAToolchainLineThatIsNotAPlainReleaseIsSaid: a toolchain line naming
+// something other than a plain release is not asked for, and is said.
+func TestAToolchainLineThatIsNotAPlainReleaseIsSaid(t *testing.T) {
+	script := "#!/bin/sh\nprintf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch\n"
+	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n\ntoolchain go1.32rc1\n")
+	if _, note := goRootDirs(context.Background(), env, dir); !strings.Contains(note, "go1.32rc1") {
+		t.Fatalf("a toolchain line that is not a plain release is not said: %q", note)
+	}
+}
+
+// TestADeclaredToolchainThatCannotBeFetchedLeavesTheFirstRootAndSaysWhy: an
+// ask for the declared toolchain that fails, as one with no network does,
+// keeps the root already read and says which toolchain was not read and why.
+func TestADeclaredToolchainThatCannotBeFetchedLeavesTheFirstRootAndSaysWhy(t *testing.T) {
+	script := "#!/bin/sh\n[ \"$GOTOOLCHAIN\" = go1.31.4 ] && exit 1\nprintf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch\n"
+	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n")
+	roots, note := goRootDirs(context.Background(), env, dir)
+	if !slices.Equal(roots, []string{"/local/root"}) || !strings.Contains(note, "go1.31.4") || !strings.Contains(note, "could not be resolved") {
+		t.Fatalf("a failed ask for the declared toolchain reads %q and says %q", roots, note)
+	}
+}
+
+// TestADeclaredToolchainAskEndsWithTheDrivesContext: an ask for the declared
+// toolchain that does not answer, as a slow fetch does, ends with the drive's
+// context, keeping the root already read and saying it was ended.
+func TestADeclaredToolchainAskEndsWithTheDrivesContext(t *testing.T) {
+	script := "#!/bin/sh\n[ \"$GOTOOLCHAIN\" = go1.31.4 ] && exec sleep 30\nprintf '%s\\n%s\\n' /local/root /local/root/pkg/tool/os_arch\n"
+	dir, env := fakeGo(t, script, "module example.invalid/m\n\ngo 1.31.4\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	began := time.Now()
+	roots, note := goRootDirs(ctx, env, dir)
+	if took := time.Since(began); took > 15*time.Second {
+		t.Fatalf("the ask held the start for %s past the drive's context", took)
+	}
+	if !slices.Equal(roots, []string{"/local/root"}) || !strings.Contains(note, "ended before it answered") {
+		t.Fatalf("an ask ended by the drive's context reads %q and says %q", roots, note)
 	}
 }
 

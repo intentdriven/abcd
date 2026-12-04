@@ -238,9 +238,12 @@ they call, and the C compiler the race stage's `go` starts, as `cc`, `clang` or 
 where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
 under it by path, mode and content, its library source included, and every link there by
 its text), asked as the preflight's
-`go` would select it, with nothing forced, and the Go root of the toolchain that `go.mod`
-declares (its `toolchain` line, or a `go` line naming a full release) where that is
-another, as a Makefile may pin it. Each is asked for with the person's module cache
+`go` would select it, with nothing forced, and the Go root of each toolchain that `go.mod`
+declares (its `toolchain` line and its `go` line, each where it names a full release)
+where that is another, as a Makefile may pin either. Asking for a toolchain the module
+cache does not yet hold fetches it, as the preflight's own `go` would, so the start may
+wait on the network, up to five minutes for each; one it cannot resolve in that time is
+said, and the drive goes on without it. Each is asked for with the person's module cache
 only: where none is named, or the one named lies under the stage's own files, no Go root
 is asked for or read, and that is said, and a root named under those files is not read.
 The drive's own binary and the names a move writes
@@ -264,7 +267,7 @@ adds) is held only by its directory's names, and nothing else is read: not what 
 under that Go root reaches outside it, not what a program
 loads from outside `PATH` and that Go root (an interpreter's own modules, or a tool `go run`
 takes by version), nor a Go root the preflight selects otherwise, such as one a lane's
-`go.mod` names, or a Makefile's own `GOTOOLCHAIN` names other than the one the checkout's
+`go.mod` names, or a Makefile's own `GOTOOLCHAIN` names other than those the checkout's
 `go.mod` declares. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the

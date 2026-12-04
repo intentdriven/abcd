@@ -497,14 +497,15 @@ func withinRoot(root, path string) bool {
 // env with no Go settings file, workspace or flags of its own and no relative
 // cache path, and with whatever GOTOOLCHAIN env carries, so dir's go.mod and
 // the person's own setting select the toolchain as the preflight's go selects
-// it; the drive sets none. Where go.mod declares a toolchain of its own
-// (declaredToolchain) other than the one GOTOOLCHAIN names, the root that
-// toolchain names is asked for as well and read beside the first, since a
-// Makefile may pin it for the preflight's own steps, as a newer go on PATH
-// would otherwise leave it unread. Each ask fetches a toolchain it selects
-// and the module cache does not yet hold, as the preflight's go would. It
-// ends with ctx. With no go.mod in dir nothing is read and nothing said; note
-// says why a root was not read otherwise.
+// it; the drive sets none. Each toolchain go.mod declares (declaredToolchains:
+// its toolchain line and its go line, where each names a full release) other
+// than the one GOTOOLCHAIN names is asked for as well and its root read beside
+// the first, since Go's own switch takes the first and a Makefile may pin
+// either for the preflight's own steps, as a newer go on PATH would otherwise
+// leave it unread. Each ask fetches a toolchain it selects and the module
+// cache does not yet hold, as the preflight's go would, within verifyTimeout
+// and ctx. With no go.mod in dir nothing is read and nothing said; note says
+// why a root was not read otherwise.
 func goRootDirs(ctx context.Context, env []string, dir string) (roots []string, note string) {
 	if fi, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil || !fi.Mode().IsRegular() {
 		return nil, ""
@@ -521,17 +522,23 @@ func goRootDirs(ctx context.Context, env []string, dir string) (roots []string, 
 	if why != "" {
 		note = "the Go toolchain the preflight selects could not be resolved (" + why + "), so it was not read; the drive goes on without it"
 	}
-	declared := declaredToolchain(dir)
-	if declared == "" || lastEnvValue(env, "GOTOOLCHAIN") == declared {
-		return roots, note
+	declared, passed := declaredToolchains(dir)
+	if passed != "" {
+		note = joinNote(note, "go.mod's toolchain line names "+termsafe.Sanitize(strconv.Quote(passed))+", which is not a plain release, so it was not asked for")
 	}
-	more, why := askGoRoot(ctx, goBin, dir, withEnv(ask, "GOTOOLCHAIN="+declared))
-	if why != "" {
-		return roots, strings.TrimPrefix(note+"; ", "; ") + "the Go toolchain go.mod declares (" + declared + ") could not be resolved (" + why + "), so it was not read; the drive goes on without it"
-	}
-	for _, r := range more {
-		if !slices.Contains(roots, r) {
-			roots = append(roots, r)
+	for _, name := range declared {
+		if lastEnvValue(env, "GOTOOLCHAIN") == name {
+			continue
+		}
+		more, why := askGoRoot(ctx, goBin, dir, withEnv(ask, "GOTOOLCHAIN="+name))
+		if why != "" {
+			note = joinNote(note, "the Go toolchain go.mod declares ("+name+") could not be resolved ("+why+"), so it was not read; the drive goes on without it")
+			continue
+		}
+		for _, r := range more {
+			if !slices.Contains(roots, r) {
+				roots = append(roots, r)
+			}
 		}
 	}
 	return roots, note
@@ -570,16 +577,17 @@ func askGoRoot(ctx context.Context, goBin, dir string, env []string) (roots []st
 	return roots, ""
 }
 
-// declaredToolchain is the toolchain dir's go.mod declares, as GOTOOLCHAIN
-// names one: its toolchain line, or else its go line where that names a
-// release in full (go1.31.4); "" when it declares neither, or the file cannot
-// be read.
-func declaredToolchain(dir string) string {
+// declaredToolchains are the toolchains dir's go.mod declares, as GOTOOLCHAIN
+// names them: its toolchain line, then its go line where that names a release
+// in full (go1.31.4), each once; passed is a toolchain line that names
+// something other than a plain release, which is not among them. None when
+// the file cannot be read.
+func declaredToolchains(dir string) (declared []string, passed string) {
 	raw, err := os.ReadFile(filepath.Join(dir, "go.mod"))
 	if err != nil {
-		return ""
+		return nil, ""
 	}
-	goLine := ""
+	toolchain, goLine := "", ""
 	for _, line := range strings.Split(string(raw), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 2 || (len(f) > 2 && !strings.HasPrefix(f[2], "//")) {
@@ -587,8 +595,11 @@ func declaredToolchain(dir string) string {
 		}
 		switch f[0] {
 		case "toolchain":
-			if toolchainName(f[1]) {
-				return f[1]
+			switch {
+			case toolchainName(f[1]):
+				toolchain = f[1]
+			case f[1] != "default": // "toolchain default" declares none
+				passed = f[1]
 			}
 		case "go":
 			if strings.Count(f[1], ".") == 2 && toolchainName("go"+f[1]) {
@@ -596,7 +607,12 @@ func declaredToolchain(dir string) string {
 			}
 		}
 	}
-	return goLine
+	for _, name := range []string{toolchain, goLine} {
+		if name != "" && !slices.Contains(declared, name) {
+			declared = append(declared, name)
+		}
+	}
+	return declared, passed
 }
 
 // toolchainName says whether name is a Go release as GOTOOLCHAIN names one:
