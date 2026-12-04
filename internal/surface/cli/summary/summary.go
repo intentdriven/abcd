@@ -21,6 +21,9 @@
 //	(empty line)
 //	  Run abcd drain --drive
 //
+// A bare group verb with no state of its own draws its sub-verbs instead
+// (Verbs): a tree at the margin, a label and its grey command per row.
+//
 // The rules it holds every caller to:
 //
 //   - One number per line, and the number is the key. A fact, a headline and
@@ -125,6 +128,14 @@ type Run struct {
 	Sub     string
 }
 
+// Verb is one row of a bare group verb's sub-verb tree, for a group with no
+// state of its own to show: a short label saying what the sub-verb does, and
+// the one command that does it, drawn grey beneath. It counts nothing.
+type Verb struct {
+	Label   string
+	Command string
+}
+
 // Model is what a summary says.
 type Model struct {
 	// Title opens the output under an empty line, then another empty line;
@@ -137,7 +148,11 @@ type Model struct {
 	// line between the two when both are set.
 	Facts     []Fact
 	Headlines []Headline
-	Run       Run
+	// Verbs are drawn last in the table, after an empty line when facts or
+	// headlines come before them: a tree at the margin, one label and its
+	// grey command per row.
+	Verbs []Verb
+	Run   Run
 }
 
 // Frame is where the summary is drawn.
@@ -243,6 +258,12 @@ func Render(m Model, f Frame) []string {
 			table = append(table, "")
 		}
 		table = append(table, heads...)
+	}
+	if verbs := d.verbs(m.Verbs); len(verbs) > 0 {
+		if len(table) > 0 {
+			table = append(table, "")
+		}
+		table = append(table, verbs...)
 	}
 	outer := d
 	if len(table) > 0 {
@@ -402,6 +423,24 @@ func (d drawer) tree(groups []Group) []string {
 		pad := left - lead(r) - textwidth.Columns(label) + gap + countW - len(n)
 		out = append(out, d.paint(term.RoleTree, r.prefix+r.glyph)+" "+label+strings.Repeat(" ", max(pad, 1))+d.paint(term.RoleCount, n))
 		if s := d.sub(r.prefix+r.cont, r.sub); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// verbs draws the sub-verb tree at the margin: each label after its branch,
+// and its command in grey under it, past the tree's continuation.
+func (d drawer) verbs(vs []Verb) []string {
+	var out []string
+	for i, v := range vs {
+		glyph, cont := d.g.branch, d.g.pipe+"  "
+		if i == len(vs)-1 {
+			glyph, cont = d.g.last, "   "
+		}
+		lead := margin + glyph + " "
+		out = append(out, d.paint(term.RoleTree, margin+glyph)+" "+d.fit(d.text(v.Label), d.width-textwidth.Columns(lead)))
+		if s := d.sub(margin+cont, v.Command); s != "" {
 			out = append(out, s)
 		}
 	}
