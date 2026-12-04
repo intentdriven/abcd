@@ -306,6 +306,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 		// declares a pre-run hook of its own, which would replace this one.
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			installNextSteps(cmd, asJSON, nextFor)
+			installLedgerNotes(cmd, asJSON)
 			return nil
 		},
 		// Bare answers "what can I do"; `abcd <id>` answers "what is this, and
@@ -389,8 +390,8 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 					if root, rerr := capture.LedgerRoot(cwd); rerr == nil {
 						if !asJSON {
 							id := ledgerIdentityOf(root)
-							fmt.Fprintf(cmd.ErrOrStderr(), "abcd: ledger of %s%s\n",
-								termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch))
+							sayLedger(cmd, fmt.Sprintf("abcd: ledger of %s%s",
+								termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch)))
 						}
 						emit = func(w io.Writer, asJSON bool, v any, text func(io.Writer)) error {
 							return renderLedger(w, asJSON, root, v, text)
@@ -4319,8 +4320,8 @@ func runIssueDrift(cmd *cobra.Command, asJSON, strict bool) error {
 	// the read in the text render, as the `ledger` member under --json.
 	if !asJSON {
 		id := ledgerIdentityOf(repoRoot)
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd intent audit --issue-drift: ledger of %s%s\n",
-			termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch))
+		sayLedger(cmd, fmt.Sprintf("abcd intent audit --issue-drift: ledger of %s%s",
+			termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch)))
 	}
 	res, err := capture.IssueDrift(capture.IssueDriftRequest{RepoRoot: repoRoot})
 	if err != nil {
@@ -5839,13 +5840,13 @@ func ledgerRootFor(cmd *cobra.Command, verb string) (string, error) {
 	// The ledger is per checkout, so every verb says which one it addressed
 	// (iss-2609202053570475): a record filed in another worktree is otherwise
 	// "not found" here with nothing naming where "here" is. The text render
-	// says it on stderr, before the verb runs, so a refusal carries it too;
-	// --json carries it as the envelope's `ledger` member instead
-	// (renderLedger).
+	// says it on stderr as the run ends (sayLedger), after the summary and
+	// ahead of a refusal's message, so a refusal carries it too; --json
+	// carries it as the envelope's `ledger` member instead (renderLedger).
 	if asJSON, _ := cmd.Flags().GetBool("json"); !asJSON {
 		id := ledgerIdentityOf(root)
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s: ledger of %s%s\n",
-			verb, termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch))
+		sayLedger(cmd, fmt.Sprintf("%s: ledger of %s%s",
+			verb, termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch)))
 	}
 	return root, nil
 }
@@ -5894,8 +5895,8 @@ func branchPhrase(branch string) string {
 
 // renderLedger is render for a capture verb: the --json envelope gains a
 // `ledger` member naming the checkout and branch addressed, appended after the
-// result's own members, and the text render is unchanged (captureLedgerRoot has
-// already said it on stderr).
+// result's own members, and the text render is unchanged (captureLedgerRoot
+// says it on stderr, sayLedger).
 func renderLedger(w io.Writer, asJSON bool, root string, v any, text func(io.Writer)) error {
 	if !asJSON {
 		text(w)

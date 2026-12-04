@@ -155,12 +155,16 @@ func TestDrainDryRunDrawsTheSummary(t *testing.T) {
 	stripRemedyLine(t, repo, bare)
 	before := ledgerIssueCount(t, repo)
 
-	// stdout alone: the ledger's own line goes to stderr, ahead of the summary.
-	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("the dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
+	// Both streams in one, as a terminal shows them: the summary's title
+	// block opens the output, and the line naming the ledger follows it.
+	var both bytes.Buffer
+	if code := Run([]string{"drain", "--dry-run"}, &both, &both); code != 0 {
+		t.Fatalf("the dry run exited %d:\n%s", code, both.String())
 	}
-	text := stdout.String()
+	text := both.String()
+	if at := strings.Index(text, "abcd drain: ledger of "); at < 0 || at < strings.Index(text, "Run abcd drain --drive") {
+		t.Errorf("the line naming the ledger does not follow the summary:\n%s", text)
+	}
 	for _, want := range []string{"\n  abcd drain dry run\n\n", "  ✓ Can fix     1\n    50% of open issues\n", "  ✗ Cannot fix  1\n    50% of open issues\n",
 		"└─ Not ready yet", "        abcd capture remedy <id>\n", "\n  Run abcd drain --drive\n"} {
 		if !strings.Contains(text, want) {
