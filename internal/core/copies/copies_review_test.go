@@ -171,6 +171,9 @@ func TestABinaryIsReadOnlyUpToTheCap(t *testing.T) {
 	if dated != maxBinaries {
 		t.Fatalf("%d binaries dated, want the cap, %d", dated, maxBinaries)
 	}
+	if inv := Read(f.sources()); !strings.Contains(strings.Join(inv.Partial, "\n"), "more binaries than abcd reads") {
+		t.Fatalf("the cap is not named as partial: %q", inv.Partial)
+	}
 }
 
 // TestAReleaseBuildNamesItsOwnRelease: the stamped -ldflags version wins where
@@ -192,6 +195,7 @@ func TestAReleaseBuildNamesItsOwnRelease(t *testing.T) {
 		{bi("(devel)", "-ldflags", "-s -w -X "+ModulePath+"/internal/core.Version=v0.18.2"), "v0.18.2"},
 		{bi("v0.18.1", "-ldflags", "-X '"+ModulePath+"/internal/core.Version=v0.19.0'"), "v0.19.0"},
 		{bi("v0.18.1", "vcs.modified", "true"), ""},
+		{bi("v0.18.1", "-ldflags", "-X "+ModulePath+"/internal/core.Version=v0.19.0", "vcs.modified", "true"), ""},
 		{bi("v0.18.2-0.20261204120147-0b43b90c3dce"), ""},
 		{bi("(devel)"), ""},
 		{&debug.BuildInfo{Main: debug.Module{Path: "example.com/other", Version: "v0.18.1"}}, ""},
@@ -216,5 +220,20 @@ func TestPrereleasesCompareByTheirParts(t *testing.T) {
 		if !Older(c[0], c[1]) || Older(c[1], c[0]) {
 			t.Errorf("want %s older than %s", c[0], c[1])
 		}
+	}
+}
+
+// TestLevelTakesATargetInEitherSpelling: a target with or without its v
+// levels the same copies, and one that is no release levels none.
+func TestLevelTakesATargetInEitherSpelling(t *testing.T) {
+	f := newFixture(t)
+	f.split4Dec()
+	inv := Read(f.sources())
+	help := HostHelp{Found: true, Scoped: true}
+	if a, b := Level(inv, "0.18.1", help), Level(inv, "v0.18.1", help); len(a) != 1 || len(b) != 1 || a[0].To != "v0.18.1" {
+		t.Fatalf("0.18.1 gave %+v, v0.18.1 gave %+v", a, b)
+	}
+	if steps := Level(inv, "latest", help); len(steps) != 0 {
+		t.Fatalf("a target that is no release gave %+v", steps)
 	}
 }

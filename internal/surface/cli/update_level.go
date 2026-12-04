@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -41,28 +42,34 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	if len(s.Argv) == 0 || s.Argv[0] != copies.HostCommand {
 		return errors.New("the step names no host command")
 	}
-	// The host is admitted as the help probe admits it (runner.Exec): found
-	// by its fixed name, absolute, writable by no one else, and never inside
-	// the project it runs for.
+	// The host is admitted by the rule the help probe's runner.Exec admits
+	// it by: found by its fixed name, absolute, writable by no one else, and
+	// never inside the project it runs for. Unlike that probe, it runs in no
+	// process group of its own and with no output bound, since it shares the
+	// person's terminal. The account's home is never a guard, as GuardForms
+	// sets it aside: a run from home would otherwise refuse every host
+	// installed under it.
+	home, _ := os.UserHomeDir()
 	var guards []string
-	if cwd, err := os.Getwd(); err == nil {
-		guards = append(guards, cwd)
-		if top, err := gitutil.Toplevel(cwd); err == nil && top != "" {
-			guards = append(guards, top)
+	add := func(g string) {
+		if g != "" && (home == "" || !samePathCLI(g, home)) {
+			guards = append(guards, g)
 		}
 	}
-	if s.Dir != "" {
-		guards = append(guards, s.Dir)
+	if cwd, err := os.Getwd(); err == nil {
+		add(cwd)
+		if top, err := gitutil.Toplevel(cwd); err == nil {
+			add(top)
+		}
 	}
+	add(s.Dir)
 	bin, err := runner.Admit(copies.HostCommand, guards...)
 	if err != nil {
 		return err
 	}
 	dir := s.Dir
 	if dir == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			dir = home
-		}
+		dir = home
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostStepTimeout)
 	defer cancel()
@@ -74,6 +81,16 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	c.Env = gitutil.ScrubbedEnv()
 	c.Stdin, c.Stdout, c.Stderr = stdin, stderr, stderr
 	return c.Run()
+}
+
+// samePathCLI reports whether a and b name one folder, links resolved.
+func samePathCLI(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, ea := filepath.EvalSymlinks(a)
+	rb, eb := filepath.EvalSymlinks(b)
+	return ea == nil && eb == nil && ra == rb
 }
 
 // planLevel is the leveling owed for cwd once the update took or found
@@ -88,8 +105,13 @@ func planLevel(cwd, target string) (copies.Inventory, []copies.Step) {
 }
 
 // applyLevel runs the steps and reads the copies again.
-func applyLevel(cwd string, steps []copies.Step, stdin io.Reader, stderr io.Writer) copies.Applied {
-	return copies.Apply(steps, func(s copies.Step) error { return runHostStep(s, stdin, stderr) },
+func applyLevel(cwd string, steps []copies.Step, stdin io.Reader, stderr io.Writer, announce bool) copies.Applied {
+	return copies.Apply(steps, func(s copies.Step) error {
+		if announce {
+			fmt.Fprintln(stderr, updateMargin+"Running "+termsafe.Sanitize(s.Command()))
+		}
+		return runHostStep(s, stdin, stderr)
+	},
 		func() copies.Inventory { return ahoy.Copies(cwd) })
 }
 
@@ -148,8 +170,9 @@ func levelForUpdate(cmd interface {
 	if len(scopes) == 0 {
 		return uc
 	}
-	ok := yes
+	ok, asked := yes, false
 	if !ok && !asJSON && isTTY(os.Stdin) && isTTY(os.Stderr) {
+		asked = true
 		head.done()
 		errw := cmd.ErrOrStderr()
 		st := updateStyleFor(errw)
@@ -161,7 +184,7 @@ func levelForUpdate(cmd interface {
 			}
 		}
 		fmt.Fprintf(errw, "%sLevel the plugin (%s) to %s? [y/N] ", updateMargin,
-			strings.Join(scopes, ", "), st.bold(tag))
+			strings.Join(scopes, ", "), st.bold(termsafe.Sanitize(tag)))
 		line, _ := in.ReadString('\n')
 		a := strings.ToLower(strings.TrimSpace(line))
 		ok = a == "y" || a == "yes"
@@ -172,7 +195,10 @@ func levelForUpdate(cmd interface {
 		return uc
 	}
 	head.done()
-	a := applyLevel(cwd, steps, cmd.InOrStdin(), cmd.ErrOrStderr())
+	// Under --yes nothing was asked, so each command is named on stderr as
+	// it runs, and the person's yes on the command line was to what shows.
+	announce := !asked
+	a := applyLevel(cwd, steps, cmd.InOrStdin(), cmd.ErrOrStderr(), announce)
 	uc.Applied = &a
 	return uc
 }

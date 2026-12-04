@@ -70,7 +70,7 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
 			target = inv.Version
 		}
 	}
-	if target == "" {
+	if target = Normalize(target); target == "" {
 		return nil
 	}
 	var steps []Step

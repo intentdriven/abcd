@@ -123,11 +123,28 @@ delegating verb routed to one (`reading ingest --dispatch` among them); the
 site host and GitHub by `site setup`; and GitHub, through `gh` or `git`, by
 `ahoy --remote`, `ahoy remote apply` and the implement loop's landing.
 
-To take the update, run:
+To take the update, the person's yes comes first, since `--yes` is that yes
+for the binary and for every plugin copy it levels (dcn-2612041806159538,
+refined by dcn-2612041912499655: the agent relays the plan before passing it). Run
+the check:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" update --check --json
+```
+
+and put to the person, in the session, what a yes would do: the binary from
+`version` to the `check` object's `latest`, and each entry of `level` — the
+plugin copy's `scope`, `from` → `to`, and its `argv` joined with spaces (the
+host's own command), or its `words` where it has no `argv`. Only once the
+person says yes, run:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" update --yes --json
 ```
+
+Under `--yes` nothing is asked, so each host command is printed on stderr,
+`Running claude plugin update …`, before it runs. Never pass `--yes` on the
+person's behalf without that yes.
 
 The bare form resolves the latest release and the receipt names what it
 resolved. At a terminal it asks `Update <old> to <new>? [y/N]` only when a

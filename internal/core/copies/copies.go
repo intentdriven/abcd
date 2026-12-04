@@ -358,6 +358,9 @@ func Read(src Sources) Inventory {
 	}
 	r.markRunning(&inv)
 	compareCopies(&inv)
+	if r.capped {
+		inv.Partial = append(inv.Partial, "more binaries than abcd reads in one look ("+strconv.Itoa(maxBinaries)+"), so the rest were not dated")
+	}
 	return inv
 }
 
@@ -366,8 +369,10 @@ type reader struct {
 	dates dates
 	// pending are the plugin copies whose root holds a binary to date.
 	pending []int
-	// binaries counts the binaries read, held to maxBinaries.
+	// binaries counts the binaries read, held to maxBinaries; capped says
+	// one was left unread for it.
 	binaries int
+	capped   bool
 }
 
 func (r *reader) readPlugins(inv *Inventory) {
@@ -807,6 +812,7 @@ func (r *reader) binaryVersion(path string) string {
 		}
 	}
 	if r.binaries >= maxBinaries {
+		r.capped = true
 		return ""
 	}
 	r.binaries++
@@ -836,6 +842,7 @@ type fileKey struct {
 	dev, ino uint64
 	size     int64
 	mtime    int64
+	ctime    int64
 }
 
 // binaryMemo holds what this process already read of each binary file, so a
@@ -847,7 +854,7 @@ func keyOf(fi os.FileInfo) (fileKey, bool) {
 	if !ok {
 		return fileKey{}, false
 	}
-	return fileKey{dev: uint64(st.Dev), ino: st.Ino, size: fi.Size(), mtime: fi.ModTime().UnixNano()}, true
+	return fileKey{dev: uint64(st.Dev), ino: st.Ino, size: fi.Size(), mtime: fi.ModTime().UnixNano(), ctime: ctimeOf(st)}, true
 }
 
 // readBinaryFacts reads f once for what is asked and not yet held.
@@ -903,17 +910,17 @@ func releaseOf(bi *debug.BuildInfo) string {
 		return ""
 	}
 	for _, s := range bi.Settings {
+		if s.Key == "vcs.modified" && s.Value == "true" {
+			return ""
+		}
+	}
+	for _, s := range bi.Settings {
 		if s.Key == "-ldflags" {
 			if m := coreVersionFlag.FindStringSubmatch(s.Value); m != nil {
 				if v := Normalize(m[1]); v != "" {
 					return v
 				}
 			}
-		}
-	}
-	for _, s := range bi.Settings {
-		if s.Key == "vcs.modified" && s.Value == "true" {
-			return ""
 		}
 	}
 	return Normalize(bi.Main.Version)

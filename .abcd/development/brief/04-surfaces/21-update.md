@@ -295,7 +295,12 @@ for each abcd plugin copy at an older release, runs the host's own
 `plugin update --help` shows, in the project's folder for a project copy.
 It runs only on the person's yes: at a terminal the run asks once,
 `Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
-command line is that yes. abcd passes the host no yes of its own and attaches
+command line is that yes. On the plugin surface that yes is the person's own:
+the command page runs `update --check --json` first, whose `level` list names
+each plugin copy's host command, puts the plan to the person, and passes
+`--yes` only on their yes (dcn-2612041912499655); under `--yes` each host
+command is printed on stderr, `Running …`, before it runs. abcd passes the
+host no yes of its own and attaches
 the terminal, so the host asks what it asks. It then reads the record again
 and draws each copy as it stands: `✓ Plugin, user scope: v0.18.1` over a grey
 `from v0.17.1 · start a new session to load it`, or `✗ … still v0.17.1` with

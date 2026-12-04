@@ -58,6 +58,10 @@ type versionOutput struct {
 	// Copies is every copy of abcd on this computer, read from the disk
 	// (itd-2611251834407931); omitted when there is only the one running.
 	Copies *copies.Inventory `json:"copies,omitempty"`
+	// Level is, under update --check, each plugin copy behind the latest
+	// release with the host's command that levels it: what a yes to abcd
+	// update would run, so it can be put to the person before it is given.
+	Level []copies.Step `json:"level,omitempty"`
 }
 
 // ahoyOutput is `abcd ahoy`'s bare render: the detection envelope plus the
@@ -135,6 +139,9 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	}
 	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
 		out.Copies = &inv
+	}
+	if out.Check != nil && out.Check.Latest != "" {
+		_, out.Level = planLevel(cwd, out.Check.Latest)
 	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
 		fmt.Fprintf(w, "%s %s\n", v.Name, v.Version)

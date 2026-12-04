@@ -57,7 +57,7 @@ func TestLevelingRunsTheHostsScopedCommand(t *testing.T) {
 		t.Fatalf("steps = %+v", steps)
 	}
 	var stderr bytes.Buffer
-	got := applyLevel(cwd, steps, strings.NewReader(""), &stderr)
+	got := applyLevel(cwd, steps, strings.NewReader(""), &stderr, false)
 	args, _ := os.ReadFile(log)
 	if strings.TrimSpace(string(args)) != "plugin update abcd@abcd-marketplace --scope user" {
 		t.Fatalf("the host was run as %q", args)
@@ -242,6 +242,19 @@ func TestVersionAndCheckNameTheCopies(t *testing.T) {
 	prevVersion := core.Version
 	core.Version = "v0.18.1"
 	t.Cleanup(func() { newReleaseFetcher = orig; core.Version = prevVersion })
+	var check struct {
+		Level []struct {
+			Scope string   `json:"scope"`
+			Argv  []string `json:"argv"`
+		} `json:"level"`
+	}
+	if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &check); err != nil {
+		t.Fatal(err)
+	}
+	if len(check.Level) != 1 || check.Level[0].Scope != "user" ||
+		strings.Join(check.Level[0].Argv, " ") != "claude plugin update abcd@abcd-marketplace --scope user" {
+		t.Errorf("update --check --json does not carry the plan: %+v", check.Level)
+	}
 	out = string(runCLI(t, "update", "--check"))
 	if !strings.Contains(out, "↑ Plugin, user scope: v0.17.1") ||
 		!strings.Contains(out, "claude plugin update abcd@abcd-marketplace --scope user") {
@@ -319,5 +332,42 @@ func TestAnOrphanedRootIsSaidSo(t *testing.T) {
 		Copies: []copies.Copy{{Kind: copies.KindPluginUser, What: "plugin, user scope", Version: "v0.18.1", Release: true, Orphaned: true}}}}, false)
 	if !strings.Contains(out.String(), "the host marked its folder orphaned") {
 		t.Fatalf("the orphan mark is not drawn:\n%s", out.String())
+	}
+}
+
+// TestUnderYesEachCommandIsNamedAsItRuns: with --yes nothing is asked, so
+// each host command is printed on stderr before it runs.
+func TestUnderYesEachCommandIsNamedAsItRuns(t *testing.T) {
+	_, stderr, host := runUpdateWithCopies(t, false, "", "--yes")
+	if host != "plugin update abcd@abcd-marketplace --scope user" {
+		t.Fatalf("the host was run as %q", host)
+	}
+	if !strings.Contains(stderr, "Running claude plugin update abcd@abcd-marketplace --scope user\n") {
+		t.Fatalf("the command was not named before it ran:\n%s", stderr)
+	}
+}
+
+// TestAHostUnderHomeIsAdmittedFromHome: run from the account's home, a host
+// installed under it (~/.local/bin/claude) is admitted; home is never a guard.
+func TestAHostUnderHomeIsAdmittedFromHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(home)
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ran := filepath.Join(t.TempDir(), "ran")
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\ntouch '"+ran+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
+	err := hostStep(copies.Step{Scope: "user", Argv: []string{"claude", "plugin", "update", "abcd@abcd-marketplace", "--scope", "user"}},
+		strings.NewReader(""), io.Discard)
+	if err != nil {
+		t.Fatalf("a host under home was refused from home: %v", err)
+	}
+	if _, serr := os.Stat(ran); serr != nil {
+		t.Fatal("the host did not run")
 	}
 }
