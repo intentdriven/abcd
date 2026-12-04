@@ -24,9 +24,12 @@ import (
 // ruleset it did not create; GitHub adds the rules of every active ruleset up,
 // so a person's own ruleset keeps working beside these.
 const (
-	rulesetDefaultBranch = "abcd: default branch"
-	rulesetCodeOwner     = "abcd: code-owner review"
-	rulesetReleaseTags   = "abcd: release tags"
+	rulesetDefaultBranch   = "abcd: default branch"
+	rulesetCodeOwner       = "abcd: code-owner review"
+	rulesetReleaseTags     = "abcd: release tags"
+	rulesetSpotcheckBranch = "abcd: spotcheck branch"
+	rulesetReserveBranches = "abcd: reserve branches"
+	rulesetStatusBranches  = "abcd: status branches"
 )
 
 // rulesetMirrorDir is where abcd mirrors the rulesets it applies, beside the
@@ -35,10 +38,17 @@ const rulesetMirrorDir = ".abcd/work/rulesets"
 
 // rulesetMirrorName maps an abcd ruleset to its mirror file.
 var rulesetMirrorName = map[string]string{
-	rulesetDefaultBranch: "abcd-default-branch.json",
-	rulesetCodeOwner:     "abcd-code-owner-review.json",
-	rulesetReleaseTags:   "abcd-release-tags.json",
+	rulesetDefaultBranch:   "abcd-default-branch.json",
+	rulesetCodeOwner:       "abcd-code-owner-review.json",
+	rulesetReleaseTags:     "abcd-release-tags.json",
+	rulesetSpotcheckBranch: "abcd-spotcheck-branch.json",
+	rulesetReserveBranches: "abcd-reserve-branches.json",
+	rulesetStatusBranches:  "abcd-status-branches.json",
 }
+
+// rulesetOrder is every abcd ruleset in the order its mirror is written.
+var rulesetOrder = []string{rulesetDefaultBranch, rulesetCodeOwner, rulesetReleaseTags,
+	rulesetSpotcheckBranch, rulesetReserveBranches, rulesetStatusBranches}
 
 // applied is what one apply run did: the change lines it landed, and the
 // bodies of the rulesets it wrote, keyed by ruleset name, for the mirror.
@@ -193,6 +203,26 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 	if differs(settingReleaseTags) {
 		rules := []any{map[string]any{"type": "deletion"}, map[string]any{"type": "update"}, map[string]any{"type": "non_fast_forward"}}
 		wants = append(wants, want{rulesetReleaseTags, []string{settingReleaseTags}, rulesetBody(rulesetReleaseTags, "tag", "refs/tags/v*", rules)})
+	}
+	// abcd's own branches, in its folder: each family kept from deletion and
+	// forced pushes. The reserve family's one bypass is the declared abcd App,
+	// which the audit leaves owed while none is declared, so it is never
+	// created without it. Found again by name, an existing ruleset is merged
+	// into and never loosened: a bypass is given only to the ruleset abcd
+	// creates.
+	for _, b := range abcdBranches {
+		if !differs(b.setting) {
+			continue
+		}
+		rules := []any{map[string]any{"type": "deletion"}, map[string]any{"type": "non_fast_forward"}}
+		body := rulesetBody(b.ruleset, "branch", b.ref, rules)
+		if b.app {
+			if audit.appID == 0 {
+				continue
+			}
+			body["bypass_actors"] = []any{map[string]any{"actor_id": audit.appID, "actor_type": "Integration", "bypass_mode": "always"}}
+		}
+		wants = append(wants, want{b.ruleset, []string{b.setting}, body})
 	}
 	if len(wants) == 0 {
 		return ""
@@ -606,7 +636,7 @@ func writeRulesetMirrors(root string, rulesets map[string]map[string]any) ([]str
 		return nil, err
 	}
 	var wrote []string
-	for _, name := range []string{rulesetDefaultBranch, rulesetCodeOwner, rulesetReleaseTags} {
+	for _, name := range rulesetOrder {
 		body, ok := rulesets[name]
 		if !ok {
 			continue
