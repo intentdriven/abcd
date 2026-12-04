@@ -21,8 +21,13 @@
 //	(empty line)
 //	  Run abcd drain --drive
 //
-// A bare group verb with no state of its own draws its sub-verbs instead
-// (Verbs): a tree at the margin, a label and its grey command per row.
+// The table under the title and the warnings is drawn in one order, each
+// block after an empty line when one comes before it: the facts (each with
+// its tree), the headlines (each with its tree), the rows of a list, and a
+// bare group verb's sub-verbs (Verbs: a tree at the margin, a label and its
+// grey command per row). The body, text that is not a count (a record's text
+// and its link, a state), follows the table and fits within it, or is the
+// table when nothing counts. The Run line is last.
 //
 // The rules it holds every caller to:
 //
@@ -31,33 +36,37 @@
 //     for a second, so no line can say two numbers. A fact is drawn count
 //     first, "16,378 commits"; the tree and its headlines keep the label left
 //     and the count right-aligned, the trees under every headline sharing
-//     one count column. Every count is grouped by thousands.
+//     one count column. A headline's share ("(13%)") is the count's, drawn
+//     grey beside it, not a second number. Every count is grouped by
+//     thousands.
 //   - Context goes on its own grey line under the line it qualifies, never
-//     beside a value. A fact, a headline, a group row, a warning and the Run line each
-//     take one optional sub-line (Sub), a command or context drawn the same
-//     way: grey, under the row's text, with the tree's continuation on a row.
-//     The title's grey mode ("dry run") is the one thing drawn beside text.
+//     beside a value. A fact, a headline, a group row, a warning, a body line
+//     and the Run line each take one optional sub-line (Sub), a command or
+//     context drawn the same way: grey, under the row's text, with the tree's
+//     continuation on a row. The title's grey mode ("dry run") is the one
+//     thing drawn beside text.
 //   - At most 52 columns (maxWidth) whatever the window, a narrower window
 //     narrowing it further, and no line wider than the table under it (the
-//     facts, the headlines and the tree with their sub-lines): the title, the warnings
-//     and the Run line are fitted within the table's width, all but the Run
-//     line's command, which is cut only at the whole width: a command cut
-//     short does not run. A text too long is cut with an ellipsis, never
-//     wrapped, so callers write short text.
+//     facts, the headlines, the rows and the trees with their sub-lines): the
+//     title, the warnings, the body and the Run line are fitted within the
+//     table's width, all but the Run line's command, which is cut only at the
+//     whole width: a command cut short does not run. A text too long is cut
+//     with an ellipsis, never wrapped, so callers write short text.
 //
 // It is pure: it takes a typed Model and a Frame (the window's width, the
-// colour rung, the locale) and returns lines, so every layout is a golden
-// test; the front door reads the Frame (internal/surface/cli summaryFrame).
-// Every string from the model passes termsafe before it is measured, and is
-// painted through the one palette (term.Role), so a pipe, NO_COLOR and
-// TERM=dumb get the same text with no escape byte. Without a UTF-8 locale the
-// marks, tree glyphs, middle dot, dashes and ellipsis fall back to ASCII in
-// the same columns.
+// colour rung, the locale, whether links are drawn) and returns lines, so
+// every layout is a golden test; the front door reads the Frame
+// (internal/surface/cli summaryFrame). Every string from the model passes
+// termsafe before it is measured, and is painted through the one palette
+// (term.Role), so a pipe, NO_COLOR and TERM=dumb get the same text with no
+// escape byte. Without a UTF-8 locale the marks, tree glyphs, middle dot,
+// dashes and ellipsis fall back to ASCII in the same columns.
 package summary
 
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,7 +75,7 @@ import (
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
-// Mark is a headline's glyph and colour role.
+// Mark is a headline's or a fact's glyph and colour role.
 type Mark int
 
 const (
@@ -80,6 +89,8 @@ const (
 	MarkDanger
 	// MarkWarning is ! in the warning role: what is advisory.
 	MarkWarning
+	// MarkActive is ● (ASCII *) in the positive role: what is in progress.
+	MarkActive
 )
 
 // Title is the line every adopting command opens with: its name ("abcd
@@ -99,16 +110,22 @@ type Warning struct {
 
 // Fact is one number that is the key: drawn as "<count> <noun>", the count
 // bold and first ("16,378 commits"), with its optional grey sub-line beneath,
-// its source or context ("From git, conventions and abcd's record"). A fact
-// may carry a mark (✓ 24 sections grounded); when any fact in the block does,
-// every fact is drawn in a marked block: a mark column, the counts
-// right-aligned in one column, and each noun and sub-line in the column after
-// them.
+// its source or context ("From git, conventions and abcd's record"), and the
+// groups it breaks into, drawn as a tree under it ("1,617 open issues" over
+// its severities).
+//
+// When any fact in a model carries a Mark, the facts are drawn as columns: a
+// mark column, the counts right-aligned in one column, two spaces, the noun,
+// and each sub-line under its noun ("  ✓   40  ready to build"). Value, when
+// set, is drawn in the count's place: a word that is the key ("auto
+// facilitator"), for a fact whose value is not a number.
 type Fact struct {
-	Mark  Mark
-	Count int
-	Noun  string
-	Sub   string
+	Mark   Mark
+	Count  int
+	Value  string
+	Noun   string
+	Sub    string
+	Groups []Group
 }
 
 // Group is one row of a headline's tree: its label, its one count, its
@@ -124,10 +141,14 @@ type Group struct {
 // Headline is one top-level count: its mark, label and one count, its
 // optional grey sub-line, and the groups it breaks into; a headline counting
 // nothing draws no tree.
+//
+// Share, when set, is the count's share of a total ("13%"), drawn in grey
+// beside the count in brackets: it is the count's, not a second number.
 type Headline struct {
 	Mark   Mark
 	Label  string
 	Count  int
+	Share  string
 	Sub    string
 	Groups []Group
 }
@@ -148,7 +169,32 @@ type Verb struct {
 	Command string
 }
 
-// Model is what a summary says.
+// Row is one record in a list: its id, which is acted on, and one short
+// field, cut at a word with an ellipsis to the width.
+type Row struct {
+	ID   string
+	Text string
+}
+
+// Line is one line of a body: Text, cut at a word with an ellipsis to the
+// width, after Lead in bold (" · " between them when both are set: a state
+// and its qualifier, "Open · minor"), and its optional grey sub-line beneath.
+// A Line with neither Lead nor Text is an empty line.
+//
+// Link, when set, makes Text a hyperlink to that URL, drawn underlined: an
+// OSC 8 terminal hyperlink when the frame draws links (stdout is a terminal),
+// and otherwise the words alone with the URL on the grey line beneath, cut to
+// the width, unless Sub already holds a line of its own.
+type Line struct {
+	Lead string
+	Text string
+	Link string
+	Sub  string
+}
+
+// Model is what a summary says. The table is Facts, Headlines, Rows and
+// Verbs, drawn in that order with an empty line between two blocks that are
+// both set; Body follows it and Run closes.
 type Model struct {
 	// Title opens the output under an empty line, then another empty line;
 	// with no Name the output opens with the empty line alone.
@@ -156,15 +202,21 @@ type Model struct {
 	// Warnings are drawn after the title block, at most a few, then an empty
 	// line.
 	Warnings []Warning
-	// Facts are drawn after the warnings, before the headlines, with an empty
-	// line between the two when both are set.
-	Facts     []Fact
+	// Facts open the table.
+	Facts []Fact
+	// Headlines follow the facts, each with its tree.
 	Headlines []Headline
-	// Verbs are drawn last in the table, after an empty line when facts or
-	// headlines come before them: a tree at the margin, one label and its
-	// grey command per row.
+	// Rows are a list of records, one short row each (a filter or --list
+	// asked for them): drawn after the headlines, the ids in one column.
+	Rows []Row
+	// Verbs are drawn last in the table: a tree at the margin, one label and
+	// its grey command per row.
 	Verbs []Verb
-	Run   Run
+	// Body is text that is not a count, drawn after the table with an empty
+	// line between: a record's text and its link, a state, the newest entry.
+	// With no table above it, the body is the table the other lines fit in.
+	Body []Line
+	Run  Run
 }
 
 // Frame is where the summary is drawn.
@@ -176,6 +228,9 @@ type Frame struct {
 	Mode term.ColorMode
 	// ASCII draws the glyphs without a UTF-8 locale (term.UTF8Locale false).
 	ASCII bool
+	// Links draws a Line's Link as an OSC 8 hyperlink: only when stdout is a
+	// terminal, which may follow it; a pipe gets the URL as text.
+	Links bool
 }
 
 // The layout's fixed measures.
@@ -197,22 +252,30 @@ const (
 	headGap = 2
 	treeGap = 4
 	minGap  = 2
+	// factTreeEdge is the column a fact's tree ends its counts at, at least:
+	// the list form's breakdown (Design labs, CLI output), whose short labels
+	// would otherwise draw their counts hard against them.
+	factTreeEdge = 35
 )
 
 // glyphs is one locale's set of drawn marks.
 type glyphs struct {
-	pos, neg, warn, branch, last, pipe, ellipsis string
+	pos, neg, active, warn, branch, last, pipe, ellipsis string
 }
 
 var (
-	utf8Glyphs  = glyphs{pos: "✓", neg: "✗", warn: "!", branch: "├─", last: "└─", pipe: "│", ellipsis: "…"}
-	asciiGlyphs = glyphs{pos: "+", neg: "x", warn: "!", branch: "|-", last: "`-", pipe: "|", ellipsis: "..."}
+	utf8Glyphs  = glyphs{pos: "✓", neg: "✗", active: "●", warn: "!", branch: "├─", last: "└─", pipe: "│", ellipsis: "…"}
+	asciiGlyphs = glyphs{pos: "+", neg: "x", active: "*", warn: "!", branch: "|-", last: "`-", pipe: "|", ellipsis: "..."}
 	// asciiText replaces the punctuation a label or sub-line may carry that a
 	// terminal without a UTF-8 locale cannot draw.
-	asciiText = strings.NewReplacer("·", "-", "—", "-", "–", "-", "…", "...", "‘", "'", "’", "'", "“", `"`, "”", `"`)
-	// sgr matches one colour sequence, the only escape the renderer composes:
-	// every string from the model has passed termsafe, which masks ESC.
-	sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+	asciiText = strings.NewReplacer("·", "-", "—", "-", "–", "-", "…", "...", "‘", "'", "’", "'", "“", `"`, "”", `"`, "↗", "^")
+	// sgr matches one colour sequence or one OSC 8 hyperlink sequence, the
+	// only escapes the renderer composes: every string from the model has
+	// passed termsafe, which masks ESC, and a link's URL is masked by linkSafe.
+	sgr = regexp.MustCompile("\x1b\\[[0-9;]*m|\x1b\\]8;;[^\x1b]*\x1b\\\\")
+	// recordID is a minted record id in a Run command, shortened to its
+	// family and last four digits when the command is too wide to draw whole.
+	recordID = regexp.MustCompile(`\b(iss|itd|spc|dcn|adr)-([0-9]{8,})\b`)
 )
 
 // drawer holds one render's frame and the width it draws within.
@@ -252,7 +315,7 @@ func (d drawer) sub(lead, s string) string {
 }
 
 // Render draws m in frame f, top to bottom: the title block, the warnings,
-// the headlines each with its tree, and the Run line.
+// the table (facts, headlines, rows, verbs), the body, and the Run line.
 func Render(m Model, f Frame) []string {
 	d := drawer{f: f, g: utf8Glyphs, width: maxWidth}
 	if f.ASCII {
@@ -264,18 +327,24 @@ func Render(m Model, f Frame) []string {
 	// The table is laid out first, within the width; every other line is then
 	// fitted within the table's own width, so none is wider than the block
 	// under it.
-	table := d.facts(m.Facts)
-	if heads := d.headlines(m.Headlines); len(heads) > 0 {
+	var table []string
+	for _, block := range [][]string{d.facts(m.Facts), d.headlines(m.Headlines), d.rows(m.Rows), d.verbs(m.Verbs)} {
+		if len(block) == 0 {
+			continue
+		}
 		if len(table) > 0 {
 			table = append(table, "")
 		}
-		table = append(table, heads...)
+		table = append(table, block...)
 	}
-	if verbs := d.verbs(m.Verbs); len(verbs) > 0 {
-		if len(table) > 0 {
-			table = append(table, "")
+	// A body under a table fits within it, as a footer does; a body with no
+	// table above it is the table.
+	if len(table) > 0 {
+		if body := (drawer{f: f, g: d.g, width: min(d.width, blockWidth(table))}).body(m.Body); len(body) > 0 {
+			table = append(append(table, ""), body...)
 		}
-		table = append(table, verbs...)
+	} else {
+		table = d.body(m.Body)
 	}
 	outer := d
 	if len(table) > 0 {
@@ -334,60 +403,77 @@ func (d drawer) warning(w Warning) []string {
 }
 
 // facts draws each fact, its count first and bold, its noun after one space
-// (cut to the width), and its sub-line under it; a block where any fact
-// carries a mark is drawn by markedFacts.
+// (cut to the width), its sub-line under it, and its tree; when any fact
+// carries a mark, in columns (factColumns).
 func (d drawer) facts(fs []Fact) []string {
-	for _, f := range fs {
-		if f.Mark != MarkNone {
-			return d.markedFacts(fs)
-		}
+	if slices.ContainsFunc(fs, func(f Fact) bool { return f.Mark != MarkNone }) {
+		return d.factColumns(fs)
 	}
 	var out []string
 	for _, f := range fs {
-		n := Count(f.Count)
+		n := d.factKey(f)
 		line := margin + d.paint(term.RoleCount, n)
-		if noun := d.fit(d.text(f.Noun), d.width-len(margin)-len(n)-1); noun != "" {
+		if noun := d.fit(d.text(f.Noun), d.width-len(margin)-textwidth.Columns(n)-1); noun != "" {
 			line += " " + noun
 		}
 		out = append(out, line)
 		if s := d.sub(margin, f.Sub); s != "" {
 			out = append(out, s)
 		}
+		out = append(out, d.factTree(f.Groups)...)
 	}
 	return out
 }
 
-// markedFacts draws a block of facts with a mark column: the mark (or a
-// blank), the count right-aligned in one column, two spaces, the noun, and
-// each sub-line under its noun.
+// factKey is what a fact is keyed by: its Value when set, else its count.
+func (d drawer) factKey(f Fact) string {
+	if v := d.text(f.Value); v != "" {
+		return v
+	}
+	return Count(f.Count)
+}
+
+// factColumns draws the facts as columns: the mark (or a blank), the keys
+// right-aligned in one column, two spaces, the noun, each sub-line under its
+// noun, and each fact's tree.
 //
 //	✓     24  sections grounded
 //	       0  partial
 //	  16,378  commits
 //	          From git, conventions and abcd's record
-func (d drawer) markedFacts(fs []Fact) []string {
-	countW := 0
-	for _, f := range fs {
-		countW = max(countW, len(Count(f.Count)))
+func (d drawer) factColumns(fs []Fact) []string {
+	keys := make([]string, len(fs))
+	keyW := 0
+	for i, f := range fs {
+		keys[i] = d.fit(d.factKey(f), d.width-len(subIndent)-headGap)
+		keyW = max(keyW, textwidth.Columns(keys[i]))
 	}
-	lead := margin + "  " + strings.Repeat(" ", countW) + "  "
+	lead := strings.Repeat(" ", len(subIndent)+keyW+headGap)
 	var out []string
-	for _, f := range fs {
+	for i, f := range fs {
 		mark, role := d.mark(f.Mark)
-		n := Count(f.Count)
-		line := margin + d.paint(role, mark) + " " + strings.Repeat(" ", countW-len(n)) + d.paint(term.RoleCount, n)
+		pad := strings.Repeat(" ", keyW-textwidth.Columns(keys[i]))
+		line := margin + d.paint(role, mark) + " " + pad + d.paint(term.RoleCount, keys[i])
 		if noun := d.fit(d.text(f.Noun), d.width-len(lead)); noun != "" {
-			line += "  " + noun
+			line += strings.Repeat(" ", headGap) + noun
 		}
 		out = append(out, line)
 		if s := d.sub(lead, f.Sub); s != "" {
 			out = append(out, s)
 		}
+		out = append(out, d.factTree(f.Groups)...)
 	}
 	return out
 }
 
-// mark is a mark's glyph (a blank for none) and the role it is painted in.
+// factTree is one fact's tree, laid out on its own with its counts ending at
+// factTreeEdge at least.
+func (d drawer) factTree(groups []Group) []string {
+	rows := d.treeRows(groups)
+	return d.tree(rows, d.layout(rows, factTreeEdge))
+}
+
+// mark is a mark's glyph and colour role; MarkNone is a blank, unpainted.
 func (d drawer) mark(m Mark) (string, term.Role) {
 	switch m {
 	case MarkPositive:
@@ -398,22 +484,28 @@ func (d drawer) mark(m Mark) (string, term.Role) {
 		return d.g.neg, term.RoleDanger
 	case MarkWarning:
 		return d.g.warn, term.RoleWarning
+	case MarkActive:
+		return d.g.active, term.RolePositive
 	}
 	return " ", term.RolePlain
 }
 
-// headlines draws every headline, its count right-aligned in one column, its
-// sub-line under its label, and its tree.
+// headlines draws every headline, its count right-aligned in one column and
+// its share grey beside it, its sub-line under its label, and its tree.
 func (d drawer) headlines(hs []Headline) []string {
 	labels := make([]string, len(hs))
-	labelW, countW := 0, 0
+	labelW, countW, shareW := 0, 0, 0
 	for i, h := range hs {
 		labels[i] = d.text(h.Label)
 		labelW = max(labelW, textwidth.Columns(labels[i]))
 		countW = max(countW, len(Count(h.Count)))
+		if sh := d.text(h.Share); sh != "" {
+			shareW = max(shareW, textwidth.Columns(sh)+3)
+		}
 	}
-	// The mark, its space, the gap and the count are never cut; the label is.
-	if room := d.width - len(subIndent) - headGap - countW; labelW > room {
+	// The mark, its space, the gap, the count and its share are never cut;
+	// the label is.
+	if room := d.width - len(subIndent) - headGap - countW - shareW; labelW > room {
 		labelW = max(room, 0)
 	}
 	// Every tree in the block shares one layout, so the counts under one
@@ -426,14 +518,18 @@ func (d drawer) headlines(hs []Headline) []string {
 			all = append(all, trees[i]...)
 		}
 	}
-	l := d.layout(all)
+	l := d.layout(all, 0)
 	var out []string
 	for i, h := range hs {
 		label := d.fit(labels[i], labelW)
 		mark, role := d.mark(h.Mark)
 		n := Count(h.Count)
 		pad := labelW - textwidth.Columns(label) + headGap + countW - len(n)
-		out = append(out, margin+d.paint(role, mark+" "+label)+strings.Repeat(" ", pad)+d.paint(term.RoleCount, n))
+		line := margin + d.paint(role, mark+" "+label) + strings.Repeat(" ", pad) + d.paint(term.RoleCount, n)
+		if sh := d.text(h.Share); sh != "" {
+			line += " " + d.paint(term.RoleHint, "("+sh+")")
+		}
+		out = append(out, line)
 		if s := d.sub(subIndent, h.Sub); s != "" {
 			out = append(out, s)
 		}
@@ -449,8 +545,8 @@ type row struct {
 	count               int
 }
 
-// treeRows is the groups under a headline as drawn rows, depth first, the
-// groups that count nothing left out.
+// treeRows is the groups under a headline or a fact as drawn rows, depth
+// first, the groups that count nothing left out.
 func (d drawer) treeRows(groups []Group) []row {
 	var rows []row
 	var walk func(gs []Group, prefix string)
@@ -469,23 +565,27 @@ func (d drawer) treeRows(groups []Group) []row {
 	return rows
 }
 
-// treeLayout is where every tree under one block of headlines puts its labels
-// and counts: the labels end by left, the gap follows, then the counts
+// treeLayout is where the trees it is laid out for put their labels and
+// counts: the labels end by left, the gap follows, then the counts
 // right-aligned in countW columns.
 type treeLayout struct{ left, gap, countW int }
 
 // rowLead is the columns a row takes before its label.
 func rowLead(r row) int { return textwidth.Columns(r.prefix) + textwidth.Columns(r.glyph) + 1 }
 
-// layout fits every row of the block's trees in the width, so the counts of
-// all of them sit in one column.
-func (d drawer) layout(rows []row) treeLayout {
+// layout fits rows in the width, so their counts sit in one column ending at
+// edge at least (within the width): every tree under one block of headlines
+// together, edge 0, or one fact's tree alone, edge factTreeEdge.
+func (d drawer) layout(rows []row, edge int) treeLayout {
 	left, countW := 0, 0
 	for _, r := range rows {
 		left = max(left, rowLead(r)+textwidth.Columns(r.label))
 		countW = max(countW, len(Count(r.count)))
 	}
-	gap := treeGap
+	gap := max(treeGap, min(edge, d.width)-left-countW)
+	if left+gap+countW > d.width {
+		gap = treeGap
+	}
 	if left+gap+countW > d.width {
 		gap = minGap
 	}
@@ -495,9 +595,8 @@ func (d drawer) layout(rows []row) treeLayout {
 	return treeLayout{left: left, gap: gap, countW: countW}
 }
 
-// tree draws a headline's rows in the block's layout: every count
-// right-aligned in one column across the block, each sub-line in grey under
-// its row.
+// tree draws rows in their layout: every count right-aligned in the layout's
+// one column, each sub-line in grey under its row.
 func (d drawer) tree(rows []row, l treeLayout) []string {
 	left, gap, countW := l.left, l.gap, l.countW
 	var out []string
@@ -509,6 +608,37 @@ func (d drawer) tree(rows []row, l treeLayout) []string {
 		if s := d.sub(r.prefix+r.cont, r.sub); s != "" {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// counted is gs without the groups that count nothing.
+func counted(gs []Group) []Group {
+	var out []Group
+	for _, g := range gs {
+		if g.Count > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// rows draws a list of records: the ids in one column, two spaces, and each
+// row's text cut at a word to the width.
+func (d drawer) rows(rs []Row) []string {
+	idW := 0
+	for _, r := range rs {
+		idW = max(idW, textwidth.Columns(d.text(r.ID)))
+	}
+	idW = min(idW, d.width-len(margin))
+	var out []string
+	for _, r := range rs {
+		id := d.fit(d.text(r.ID), idW)
+		line := margin + id
+		if text := d.fitWords(d.text(r.Text), d.width-len(margin)-idW-headGap); text != "" {
+			line += strings.Repeat(" ", idW-textwidth.Columns(id)+headGap) + text
+		}
+		out = append(out, line)
 	}
 	return out
 }
@@ -531,24 +661,102 @@ func (d drawer) verbs(vs []Verb) []string {
 	return out
 }
 
-// counted is gs without the groups that count nothing.
-func counted(gs []Group) []Group {
-	var out []Group
-	for _, g := range gs {
-		if g.Count > 0 {
-			out = append(out, g)
+// body draws the body's lines: each line's bold lead and its text cut at a
+// word, a link underlined (an OSC 8 hyperlink when the frame draws links,
+// else its URL on the grey line beneath), and each sub-line in grey.
+func (d drawer) body(ls []Line) []string {
+	var out []string
+	room := d.width - len(margin)
+	for _, l := range ls {
+		lead, text := d.text(l.Lead), d.text(l.Text)
+		if lead == "" && text == "" {
+			out = append(out, "")
+			continue
+		}
+		line := margin
+		if lead != "" {
+			lead = d.fit(lead, room)
+			line += d.paint(term.RoleTitle, lead)
+			if text != "" {
+				text = " · " + text
+				if d.f.ASCII {
+					text = asciiText.Replace(text)
+				}
+			}
+		}
+		text = d.fitWords(text, room-textwidth.Columns(lead))
+		url := linkSafe(l.Link)
+		sub := l.Sub
+		switch {
+		case url != "" && d.f.Links:
+			line += "\x1b]8;;" + url + "\x1b\\" + d.paint(term.RoleLink, text) + "\x1b]8;;\x1b\\"
+		case url != "":
+			line += d.paint(term.RoleLink, text)
+			if sub == "" {
+				sub = url
+			}
+		default:
+			line += text
+		}
+		out = append(out, line)
+		if s := d.sub(margin, sub); s != "" {
+			out = append(out, s)
 		}
 	}
 	return out
 }
 
+// linkSafe is a link's URL as the hyperlink sequence carries it: "" when it
+// holds a byte outside printable ASCII (a control byte would end or forge the
+// sequence), so such a link is drawn as words alone.
+func linkSafe(url string) string {
+	for i := 0; i < len(url); i++ {
+		if url[i] < 0x21 || url[i] > 0x7e {
+			return ""
+		}
+	}
+	return url
+}
+
+// fitWords cuts s to limit columns at a word, with the locale's ellipsis;
+// a first word too long for the limit is cut where it reaches it.
+func (d drawer) fitWords(s string, limit int) string {
+	if textwidth.Columns(s) <= limit {
+		return s
+	}
+	room := limit - textwidth.Columns(d.g.ellipsis)
+	cut := ""
+	for i, r := range s {
+		if r == ' ' && i > 0 {
+			if head := strings.TrimRight(s[:i], " ,;:—-"); textwidth.Columns(head) <= room {
+				cut = head
+				continue
+			}
+			break
+		}
+	}
+	if cut == "" {
+		return d.fit(s, limit)
+	}
+	return cut + d.g.ellipsis
+}
+
 // run is the Run line, the word and the command, and its sub-line under the
 // command. The command is the one text the table's width does not cut: a
 // command cut short is a command that does not run, so it is fitted to the
-// whole width (window, at most 52) instead.
+// whole width (window, at most 52) instead. A command too wide even for that
+// first has its record ids shortened to the family and the last four digits
+// ("iss-…5126"), then is cut.
 func (d drawer) run(cmd, sub string, whole int) []string {
 	lead := margin + runLead
-	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, d.fit(cmd, whole-len(lead)))}
+	room := whole - len(lead)
+	if textwidth.Columns(cmd) > room {
+		cmd = recordID.ReplaceAllStringFunc(cmd, func(id string) string {
+			m := recordID.FindStringSubmatch(id)
+			return m[1] + "-" + d.g.ellipsis + m[2][len(m[2])-4:]
+		})
+	}
+	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, d.fit(cmd, room))}
 	if s := d.sub(strings.Repeat(" ", len(lead)), sub); s != "" {
 		out = append(out, s)
 	}

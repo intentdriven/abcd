@@ -208,7 +208,7 @@ func TestTheStatusCommandAndTheBareBoardPrintTheDrivesLine(t *testing.T) {
 			t.Fatalf("abcd %s does not open on the drive's line %q:\n%s", strings.Join(args, " "), terminal, out)
 		}
 	}
-	if out := runOut(t, "--view", "facilitator"); !strings.Contains(out, "\n  drive:      "+terminal+"\n") {
+	if out := runOut(t, "--view", "facilitator", "--format", "text"); !strings.Contains(out, "\n  drive:      "+terminal+"\n") {
 		t.Fatalf("the facilitator view's drive: row is not the drive's line %q:\n%s", terminal, out)
 	}
 	if out := runOut(t); !strings.Contains(out, "\n● building: drive waiting\n") || strings.Contains(out, "iss-1") {
@@ -239,7 +239,7 @@ func TestTheStatusCommandAndTheBoardOnADriveStateFileOrNone(t *testing.T) {
 		if newer {
 			storeDriveStateBody(t, root, `{"version":99,"state":"working","written":"2026-11-25T10:10:00Z"}`)
 		}
-		for _, args := range [][]string{{}, {"--view", "facilitator"}, {"--json"}, {"implement", "status"}, {"implement", "status", "--json"}} {
+		for _, args := range [][]string{{}, {"--view", "facilitator", "--format", "text"}, {"--view", "facilitator"}, {"--json"}, {"implement", "status"}, {"implement", "status", "--json"}} {
 			var out, errb strings.Builder
 			if code := Run(args, &out, &errb); code != 0 {
 				t.Fatalf("abcd %s exited %d:\n%s%s", strings.Join(args, " "), code, out.String(), errb.String())

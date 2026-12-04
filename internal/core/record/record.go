@@ -73,6 +73,10 @@ type Description struct {
 	// remote as this checkout last fetched it, read from disk alone; nil for
 	// every other family and in a checkout with no remote named origin.
 	Reservation *claim.Line `json:"reservation,omitempty"`
+	// Severity is an issue's severity, for the text form's state line; empty
+	// for every other family. It is not in --json, whose contract it would
+	// widen: a consumer reads the record for it.
+	Severity string `json:"-"`
 }
 
 // clock is the time a reservation is judged at; tests fix it.
@@ -184,12 +188,13 @@ func describeIssue(repoRoot, id string) (Description, error) {
 		// (iss-2610121653499543). PromotedInto below reads the raw issue.
 		shown := capture.ListResult{Issues: []capture.Issue{iss}}.Shown().Issues[0]
 		d := Description{
-			ID:     id,
-			Family: "issue",
-			Title:  firstLine(shown.Body, shown.Slug),
-			Status: string(iss.Status),
-			Path:   termsafe.Sanitize(iss.Path),
-			Links:  map[string]string{},
+			ID:       id,
+			Family:   "issue",
+			Title:    firstLine(shown.Body, shown.Slug),
+			Status:   string(iss.Status),
+			Path:     termsafe.Sanitize(iss.Path),
+			Links:    map[string]string{},
+			Severity: string(shown.Severity),
 		}
 		if len(shown.RelatedIntents) > 0 {
 			d.Links["related_intents"] = strings.Join(shown.RelatedIntents, ", ")

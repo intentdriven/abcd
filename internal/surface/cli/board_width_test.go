@@ -68,7 +68,7 @@ func TestBoardWrapsEveryRowAtTheWindowWidth(t *testing.T) {
 	widthBoard(t)
 	for _, cols := range []int{80, 60} {
 		setBoardWidth(t, cols)
-		text := string(runCLI(t, "--view", "facilitator"))
+		text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 		for _, l := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 			if n := textwidth.Columns(l); n > cols {
 				t.Errorf("at %d columns a line takes %d:\n%q\nin\n%s", cols, n, l, text)
@@ -118,7 +118,7 @@ func TestPipedBoardWrapsAt80WithNoEscape(t *testing.T) {
 	if got := boardWidth(w); got != 80 {
 		t.Errorf("a pipe reads %d columns, want 80", got)
 	}
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if strings.ContainsRune(text, '\x1b') {
 		t.Errorf("the piped board carries an escape byte:\n%q", text)
 	}

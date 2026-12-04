@@ -262,7 +262,7 @@ func TestCaptureListOpenRendersIssueFields(t *testing.T) {
 }
 
 // TestCaptureListOpenHumanRenderCarriesSummary is AC5's other surface
-// (iss-2609240307549105): the human render of `capture list --open` carries
+// (iss-2609240307549105): the human rows of `capture list --minor` carry
 // each issue's one-line summary, not only the --json body.
 func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 	_ = captureLedgerRepo(t)
@@ -271,13 +271,13 @@ func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 	long := "a summary long enough to be clipped " + strings.Repeat("word ", 40)
 	runCLI(t, "capture", long, "--severity", "minor", "--slug", "long-one")
 
-	list := string(runCLI(t, "capture", "list", "--open"))
+	list := string(runCLI(t, "capture", "list", "--minor"))
 	var row, longRow string
 	for _, l := range strings.Split(list, "\n") {
 		switch {
-		case strings.Contains(l, "parser-tab"):
+		case strings.Contains(l, "the parser flakes"):
 			row = l
-		case strings.Contains(l, "long-one"):
+		case strings.Contains(l, "a summary long"):
 			longRow = l
 		}
 	}
@@ -287,8 +287,8 @@ func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 	if strings.Contains(list, "A second paragraph") {
 		t.Fatalf("the human row carries more than the first line of the body:\n%s", list)
 	}
-	if !strings.Contains(longRow, "a summary long enough to be clipped") || !strings.HasSuffix(longRow, "…") ||
-		utf8.RuneCountInString(longRow) > 200 {
+	if !strings.Contains(longRow, "a summary long enough") || !strings.HasSuffix(longRow, "…") ||
+		utf8.RuneCountInString(longRow) > 52 {
 		t.Fatalf("a long summary is not clipped to one short line:\n%q", longRow)
 	}
 }
@@ -574,11 +574,8 @@ func TestCaptureStatusBoardCountsWhatItSkippedAndNamesTheLayer(t *testing.T) {
 	}
 
 	board := string(runCLI(t, "capture"))
-	if !strings.Contains(board, "open 1 · resolved 0 · wontfix 0 · skipped 1") {
-		t.Fatalf("the board header must count the skipped record beside the totals:\n%s", board)
-	}
-	if !strings.Contains(board, "skipped .abcd/work/issues/open/iss-901-hunted.md (refused by the schema layer)") {
-		t.Fatalf("the skipped line must name the layer that refused the record:\n%s", board)
+	if !strings.Contains(board, "\n  ! 1 record unreadable\n    abcd lint\n") || !strings.Contains(board, "\n  1 open issue\n") {
+		t.Fatalf("the board must warn of the skipped record beside the totals:\n%s", board)
 	}
 
 	var env struct {
@@ -605,11 +602,17 @@ func TestCaptureSaysTheRecordIsUncommitted(t *testing.T) {
 		t.Fatalf("the write does not say the record is uncommitted:\n%s", out)
 	}
 	board := string(runCLI(t, "capture"))
-	if !strings.Contains(board, "  loose [uncommitted]") {
-		t.Fatalf("the board does not mark the uncommitted row:\n%s", board)
-	}
-	if !strings.Contains(board, "1 record(s) not committed") {
+	if !strings.Contains(board, "\n  ! 1 record not committed\n") {
 		t.Fatalf("the board does not count the uncommitted records:\n%s", board)
+	}
+	var env struct {
+		RecentOpen []struct {
+			Slug        string `json:"slug"`
+			Uncommitted bool   `json:"uncommitted"`
+		} `json:"recent_open"`
+	}
+	if err := json.Unmarshal(runCLI(t, "capture", "--json"), &env); err != nil || len(env.RecentOpen) != 1 || !env.RecentOpen[0].Uncommitted {
+		t.Fatalf("--json does not mark the uncommitted row: %v %+v", err, env.RecentOpen)
 	}
 }
 
@@ -845,8 +848,9 @@ func TestCaptureBoardCarriesTheOutstandingRoster(t *testing.T) {
 		t.Fatalf("the board must carry the undispositioned item; got %+v\n%s", r.Outstanding, out)
 	}
 
-	// A held item renders on the board WITH its exit condition, which is the only
-	// thing that distinguishes a hold from a parking space.
+	// A held item is counted on the board, and --json carries it WITH its exit
+	// condition, which is the only thing that distinguishes a hold from a
+	// parking space.
 	if err := os.MkdirAll(filepath.Join(repo, ".abcd", "work", "issues", "dispositions", "rdi-2608300000000002"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -857,8 +861,13 @@ func TestCaptureBoardCarriesTheOutstandingRoster(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(runCLI(t, "capture"))
-	if !strings.Contains(text, "exits when: the closing run returns it again") {
-		t.Fatalf("the board must render an open hold with its exit condition:\n%s", text)
+	if !strings.Contains(text, "\n  1 reading item held\n") {
+		t.Fatalf("the board must count the open hold:\n%s", text)
+	}
+	r.Outstanding.OpenHolds = nil
+	if err := json.Unmarshal(runCLI(t, "capture", "--json"), &r); err != nil || len(r.Outstanding.OpenHolds) != 1 ||
+		r.Outstanding.OpenHolds[0].ExitCondition != "the closing run returns it again" {
+		t.Fatalf("--json must carry the open hold with its exit condition: %v %+v", err, r.Outstanding.OpenHolds)
 	}
 }
 
@@ -908,8 +917,8 @@ func TestCaptureBoardNamesAnUnadmittedProposal(t *testing.T) {
 		t.Fatalf("the board must carry the unadmitted proposal; got %+v\n%s", r.Outstanding, out)
 	}
 	text := string(runCLI(t, "capture"))
-	if !strings.Contains(text, "unadmitted "+item) {
-		t.Fatalf("the board must name the unadmitted proposal:\n%s", text)
+	if !strings.Contains(text, "\n  1 reading item unanswered\n  abcd lint\n") {
+		t.Fatalf("the board must count the unadmitted proposal:\n%s", text)
 	}
 }
 

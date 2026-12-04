@@ -78,7 +78,7 @@ func TestBoardCarriesTheStatusBlock(t *testing.T) {
 	statusRecord(t, root)
 	writeRunState(t, root, "itd-7")
 
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	for _, want := range []string{
 		"  status:     Now 2 · Next 0 · Later 2",
 		"    Now:\n      itd-7  The unlinked one  [lane-1: implement (run-2609290000000001)]\n      itd-2609010000000001  spc-2609010000000011  The ready one  [next up]\n",
@@ -161,11 +161,11 @@ func TestBoardWithoutAStateFileKeepsOnlyTheHead(t *testing.T) {
 	root := managedCheckout(t)
 	statusRecord(t, root)
 	writeRunState(t, root, "itd-7")
-	with := string(runCLI(t, "--view", "facilitator"))
+	with := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(loop.RunRelDir))); err != nil {
 		t.Fatal(err)
 	}
-	without := string(runCLI(t, "--view", "facilitator"))
+	without := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 
 	if !strings.Contains(without, "    Now:\n      itd-2609010000000001  spc-2609010000000011  The ready one  [next up]\n    Next:") {
 		t.Errorf("without a state file Now is not the head alone:\n%s", without)
@@ -192,7 +192,7 @@ func TestBoardOmitsTheStatusBlockWhereUnmanaged(t *testing.T) {
 	gitInitAt(t, repo)
 	statusRecord(t, repo)
 	t.Chdir(repo)
-	if text := string(runCLI(t, "--view", "facilitator")); strings.Contains(text, "status:") {
+	if text := string(runCLI(t, "--view", "facilitator", "--format", "text")); strings.Contains(text, "status:") {
 		t.Errorf("an unmanaged checkout rendered the block:\n%s", text)
 	}
 	var got map[string]json.RawMessage
@@ -276,11 +276,11 @@ func facilitatorBlock(b *statusblock.Block) string {
 // which no window width breaks.
 func TestBoardSaysWhoMergesAndWhere(t *testing.T) {
 	root := managedCheckout(t)
-	if text := flattenSpace(string(runCLI(t, "--view", "facilitator"))); !strings.Contains(text, "facilitator: human (left to each contributor: not set, the bundled default): merges once the technical facilitator approves the head") {
+	if text := flattenSpace(string(runCLI(t, "--view", "facilitator", "--format", "text"))); !strings.Contains(text, "facilitator: human (left to each contributor: not set, the bundled default): merges once the technical facilitator approves the head") {
 		t.Fatalf("with no commit the board does not ask the computer's file alone:\n%s", text)
 	}
 	commitConfig(t, root, "")
-	if text := flattenSpace(string(runCLI(t, "--view", "facilitator"))); !strings.Contains(text, "facilitator: human (left to each contributor: not set, the bundled default): merges once the technical facilitator approves the head") {
+	if text := flattenSpace(string(runCLI(t, "--view", "facilitator", "--format", "text"))); !strings.Contains(text, "facilitator: human (left to each contributor: not set, the bundled default): merges once the technical facilitator approves the head") {
 		t.Fatalf("with no layer the board does not say the bundled human's approval merges:\n%s", text)
 	}
 	if text := flattenSpace(string(runCLI(t, "--view", "product", "--format", "markdown"))); !strings.Contains(text, "facilitator: human (left to each contributor: not set, the bundled default): merges once the technical facilitator approves") {
@@ -290,12 +290,12 @@ func TestBoardSaysWhoMergesAndWhere(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".abcd", "config.json"), []byte(`{"facilitator":{"mode":"auto"}}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if text := flattenSpace(string(runCLI(t, "--view", "facilitator"))); !strings.Contains(text, "facilitator: human (the project prevents auto, set in .abcd/config.json at main): merges once the technical facilitator approves the head") {
+	if text := flattenSpace(string(runCLI(t, "--view", "facilitator", "--format", "text"))); !strings.Contains(text, "facilitator: human (the project prevents auto, set in .abcd/config.json at main): merges once the technical facilitator approves the head") {
 		t.Fatalf("an uncommitted auto decided the board, not main's human, as the gate reads it:\n%s", text)
 	}
 	assertBoardFacilitator(t, "human", ".abcd/config.json at main")
 	commitConfig(t, root, `{"facilitator":{"mode":"auto"}}`+"\n")
-	if text := flattenSpace(string(runCLI(t, "--view", "facilitator"))); !strings.Contains(text, "facilitator: auto (the project enforces it, set in .abcd/config.json at main): merges autonomously, once a review pair passes the head") {
+	if text := flattenSpace(string(runCLI(t, "--view", "facilitator", "--format", "text"))); !strings.Contains(text, "facilitator: auto (the project enforces it, set in .abcd/config.json at main): merges autonomously, once a review pair passes the head") {
 		t.Fatalf("main's auto is not named with its file and outcome:\n%s", text)
 	}
 	if text := flattenSpace(string(runCLI(t, "--view", "product", "--format", "markdown"))); !strings.Contains(text, "facilitator: auto (the project enforces it, set in .abcd/config.json at main): merges autonomously, once a review pair passes") {
@@ -304,7 +304,7 @@ func TestBoardSaysWhoMergesAndWhere(t *testing.T) {
 	assertBoardFacilitator(t, "auto", ".abcd/config.json at main")
 	// The project's auto stands above the computer's human (dcn-2611252132144530).
 	writeMachineConfig(t, `{"facilitator":{"mode":"human"}}`+"\n")
-	if text := flattenSpace(string(runCLI(t, "--view", "facilitator"))); !strings.Contains(text, "facilitator: auto (the project enforces it, set in .abcd/config.json at main): merges autonomously, once a review pair passes the head") {
+	if text := flattenSpace(string(runCLI(t, "--view", "facilitator", "--format", "text"))); !strings.Contains(text, "facilitator: auto (the project enforces it, set in .abcd/config.json at main): merges autonomously, once a review pair passes the head") {
 		t.Fatalf("the computer's human decided the board over main's auto:\n%s", text)
 	}
 	assertBoardFacilitator(t, "auto", ".abcd/config.json at main")
@@ -335,7 +335,7 @@ func assertBoardFacilitator(t *testing.T, mode, origin string) {
 func TestBoardSaysAnUnreadableModeIsUnreadable(t *testing.T) {
 	root := managedCheckout(t)
 	commitConfig(t, root, "{\"facilitator\":{\"\\u001b[31mmode\":\"auto\"}}\n")
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if !strings.Contains(text, "  facilitator: not read (") || strings.ContainsRune(text, '\x1b') {
 		t.Fatalf("an unreadable mode is not drawn as not read and masked:\n%q", text)
 	}
@@ -368,7 +368,7 @@ func TestBoardNamesARefusedHomeThatDecidedWhoMerges(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
-	if text := flattenSpace(string(runCLI(t, "--view", "facilitator"))); !strings.Contains(text, "facilitator: human (left to each contributor: abcd could not read your own settings file safely): merges once the technical facilitator approves the head") {
+	if text := flattenSpace(string(runCLI(t, "--view", "facilitator", "--format", "text"))); !strings.Contains(text, "facilitator: human (left to each contributor: abcd could not read your own settings file safely): merges once the technical facilitator approves the head") {
 		t.Fatalf("a refused home is not named as what decided who merges:\n%s", text)
 	}
 	var got struct {
@@ -400,7 +400,7 @@ func TestBoardOmitsWhoMergesOutsideAManagedCheckout(t *testing.T) {
 	repo := t.TempDir()
 	gitInitAt(t, repo)
 	t.Chdir(repo)
-	if text := string(runCLI(t, "--view", "facilitator")); strings.Contains(text, "facilitator:") {
+	if text := string(runCLI(t, "--view", "facilitator", "--format", "text")); strings.Contains(text, "facilitator:") {
 		t.Fatalf("an unmanaged checkout drew a facilitator line:\n%s", text)
 	}
 	var got map[string]json.RawMessage

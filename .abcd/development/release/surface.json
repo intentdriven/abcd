@@ -14,6 +14,13 @@
           "hidden": false
         },
         {
+          "name": "edit",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "format",
           "shorthand": "",
           "type": "string",
@@ -945,6 +952,34 @@
           "hidden": false
         },
         {
+          "name": "critical",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "major",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "minor",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "nitpick",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "open",
           "shorthand": "",
           "type": "bool",
@@ -972,6 +1007,20 @@
       "hidden": false,
       "sentence": "List open issues that default-branch history names with no resolution behind them: Writes nothing; refuses outside a git checkout.",
       "flags": [
+        {
+          "name": "code",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "record",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "ref",
           "shorthand": "",
@@ -1377,6 +1426,13 @@
       "flags": [
         {
           "name": "adr",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
           "shorthand": "",
           "type": "bool",
           "required": false,

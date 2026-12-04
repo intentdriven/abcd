@@ -46,17 +46,20 @@ import (
 // verb's bare render. It registers one sub-command, `accept`, the lifecycle move
 // the mint leaves to a person or an agent (iss-2610040758569116).
 func newDecideCommand(asJSON *bool) *cobra.Command {
-	var adr bool
+	var adr, list bool
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" | --adr "<title>"]`,
+		Use: `decide ["<text>" | --adr "<title>" | --list]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
 			"Nothing is appended anywhere, so two branches that each record a decision merge with nothing\n" +
 			"to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` lays.\n\n" +
-			"abcd decide with no operand lists every decision recorded, newest first, read from the folder\n" +
-			"each time: the id, then the decision. Where a frozen .abcd/work/DECISIONS.md also exists, the\n" +
-			"listing ends by naming it as earlier history it does not list. It writes nothing.\n\n" +
+			"abcd decide with no operand counts the decisions recorded, read from the folder each time, by\n" +
+			"period (this week, this month, last month, earlier), counts the ADRs, and shows the newest\n" +
+			"decision. abcd decide --list lists every decision, newest first, one row each: the id, then the\n" +
+			"decision cut to the width. Where a frozen .abcd/work/DECISIONS.md also exists, the list ends by\n" +
+			"naming it as earlier history it does not list. Neither writes anything, and --json is the\n" +
+			"same listing with or without --list.\n\n" +
 			"abcd decide --adr \"<title>\" mints an architecture decision record: its id is\n" +
 			"`adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under\n" +
 			".abcd/development/decisions/adrs/, with the filename ordered by the stamp, so two branches\n" +
@@ -83,6 +86,8 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			switch {
+			case list && (adr || len(args) > 0):
+				return refused(2, refusal.UsageFlagConflict, `decide --list: --list lists the decisions and takes no operand and no --adr; abcd decide --list (nothing recorded)`)
 			case adr && len(args) != 1:
 				return exitWith(2, argCountCode(len(args), 1), `decide --adr: one quoted title is required — abcd decide --adr "<title>"`)
 			case len(args) > 1:
@@ -100,12 +105,13 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 				return mintADR(cmd, *asJSON, args[0])
 			}
 			if len(args) == 0 {
-				return listDecisions(cmd, *asJSON)
+				return listDecisions(cmd, *asJSON, list)
 			}
 			return recordDecision(cmd, *asJSON, args[0])
 		},
 	}
 	cmd.Flags().BoolVar(&adr, "adr", false, "mint an architecture decision record from the operand as its title, instead of recording a decision")
+	cmd.Flags().BoolVar(&list, "list", false, "list every decision, newest first, one row each; writes nothing")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
 	return cmd
 }
@@ -231,10 +237,11 @@ func recordDecision(cmd *cobra.Command, asJSON bool, text string) error {
 	})
 }
 
-// listDecisions is bare `abcd decide`: the folder, newest first. A file the
+// listDecisions is bare `abcd decide`: the folder counted by period, or with
+// rows the folder newest first, one row each (decide_summary.go). A file the
 // reader skipped is named on stderr, so a malformed record is never dropped in
 // silence.
-func listDecisions(cmd *cobra.Command, asJSON bool) error {
+func listDecisions(cmd *cobra.Command, asJSON, rows bool) error {
 	repoRoot, err := decideStoreRoot(cmd, decisions.RelDir, "decisions folder")
 	if err != nil {
 		return err
@@ -247,7 +254,15 @@ func listDecisions(cmd *cobra.Command, asJSON bool) error {
 		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: skipped %s: %s\n", termsafe.Sanitize(s.Path), termsafe.Sanitize(s.Reason))
 	}
 	return render(cmd.OutOrStdout(), asJSON, l.Entries(), func(w io.Writer) {
-		fmt.Fprint(w, termsafe.SanitizeBlock(l.Text()))
+		if rows {
+			writeSummary(w, decideRowsSummary(l), false)
+			return
+		}
+		adrs, err := decide.Count(repoRoot)
+		if err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: the ADRs could not be counted: %s\n", termsafe.Sanitize(scrubPaths(err)))
+		}
+		writeSummary(w, decideSummary(l.Decisions, adrs, decideNow()), false)
 	})
 }
 

@@ -175,7 +175,7 @@ func TestALaneOnItsBranchIsInFlightOnTheBoard(t *testing.T) {
 	}
 	writeRunStateOnBranch(t, root, "itd-2609010000000001", branch)
 	setBoardWidth(t, wideBoard)
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if !strings.Contains(text, "[lane-1: implement (run-2609290000000001); in flight]") {
 		t.Errorf("the lane on its branch is not marked in flight:\n%s", text)
 	}
@@ -287,7 +287,7 @@ func TestBoardShowsTheVersion(t *testing.T) {
 		first, last string
 	}{
 		{nil, "view for the product thinker", "abcd v9.9.9"},
-		{[]string{"--view", "facilitator"}, "view for the facilitator", "abcd v9.9.9"},
+		{[]string{"--view", "facilitator", "--format", "text"}, "view for the facilitator", "abcd v9.9.9"},
 		{[]string{"--format", "markdown"}, "view for the product thinker", "- abcd v9.9.9"},
 		{[]string{"--view", "facilitator", "--format", "markdown"}, "view for the facilitator", "- abcd v9.9.9"},
 	} {
@@ -314,7 +314,7 @@ func TestBoardCountsWhatIsOwed(t *testing.T) {
 	findingsRepo(t)
 	statusRecord(t, mustGetwd(t))
 	setBoardWidth(t, wideBoard)
-	if text := string(runCLI(t, "--view", "facilitator")); strings.Contains(text, "findings:") {
+	if text := string(runCLI(t, "--view", "facilitator", "--format", "text")); strings.Contains(text, "findings:") {
 		t.Errorf("an empty list gives a board line:\n%s", text)
 	}
 	if raw := runCLI(t, "--json"); strings.Contains(string(raw), `"findings"`) {
@@ -322,7 +322,7 @@ func TestBoardCountsWhatIsOwed(t *testing.T) {
 	}
 	owedPut(t, "--untested", "the parser drops the last line of a file")
 	owedPut(t, "--private", "a text the board never shows")
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if !strings.Contains(text, "findings:") || !strings.Contains(text, "1 owed") || !strings.Contains(text, "1 private") || !strings.Contains(text, "abcd capture owed") {
 		t.Errorf("the board does not count what is owed:\n%s", text)
 	}
@@ -356,7 +356,7 @@ func TestBoardSaysWhenTheFindingsListCannotBeRead(t *testing.T) {
 	statusRecord(t, root)
 	setBoardWidth(t, wideBoard)
 	home := unsafeFindingsStore(t, root)
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if strings.Contains(text, "findings:") {
 		t.Errorf("an unreadable list gives a board row:\n%s", text)
 	}

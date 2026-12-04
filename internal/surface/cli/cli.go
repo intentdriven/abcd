@@ -281,6 +281,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	var viewFlag, formatFlag string
 	var agentHelp bool
 	var showVersion bool
+	var editRecord bool
 
 	root := &cobra.Command{
 		Use: "abcd [<record-id>]",
@@ -359,6 +360,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 					}
 				}
 			}
+			// --edit opens a record's file, so it needs the record and answers
+			// in the editor, not on stdout.
+			switch {
+			case editRecord && len(args) == 0:
+				return &exitError{Code: 2, Msg: "--edit opens one record's file; name it: abcd <id> --edit (nothing opened)"}
+			case editRecord && asJSON:
+				return &exitError{Code: 2, Msg: "--edit opens the record in your editor and prints nothing, so it takes no --json (nothing opened)"}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -388,22 +397,31 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 						}
 					}
 				}
+				// The file's root: the ledger's for an issue, the checkout's
+				// for every other family; d.Path is relative to it.
+				fileRoot := cwd
+				if r, rerr := gitutil.CheckoutRoot(cwd, "the record"); rerr == nil {
+					fileRoot = r
+				}
+				if strings.HasPrefix(args[0], "iss-") {
+					if r, rerr := capture.LedgerRoot(cwd); rerr == nil {
+						fileRoot = r
+					}
+				}
+				abs := filepath.Join(fileRoot, filepath.FromSlash(d.Path))
+				if editRecord {
+					if err := systemOpener().open(abs); err != nil {
+						return &exitError{Code: 2, Msg: "abcd " + args[0] + ": " + err.Error()}
+					}
+					return nil
+				}
 				return emit(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
-					// Title and link values come from record files a hostile
-					// clone can shape — sanitise before the terminal.
-					fmt.Fprintf(w, "%s (%s, %s) — %s\n", d.ID, d.Family, d.Status, termsafe.Sanitize(d.Title))
-					fmt.Fprintf(w, "  path: %s\n", termsafe.Sanitize(d.Path))
-					for _, k := range slices.Sorted(maps.Keys(d.Links)) {
-						fmt.Fprintf(w, "  %s: %s\n", k, termsafe.Sanitize(d.Links[k]))
-					}
-					for _, m := range d.NextMoves {
-						fmt.Fprintf(w, "  next: %s\n", termsafe.Sanitize(m))
-					}
-					// The reservation as last fetched, from disk alone; its
-					// holder is a username a writer chose, so it is masked.
-					if d.Reservation != nil {
-						fmt.Fprintf(w, "  reservation: %s\n", termsafe.Sanitize(d.Reservation.Text))
-					}
+					// The text is a summary (record_summary.go): the record's
+					// text, its link, its state and its next move; the links
+					// and every next move are --json's. Title and link values
+					// come from record files a hostile clone can shape, so the
+					// renderer masks every string before the terminal.
+					writeSummary(w, recordSummary(d, recordLink{web: record.WebLink(fileRoot, d.Path), abs: abs}), noColor)
 				})
 			}
 			// The banner: interactive-TTY bare invocation only, per adr-49 —
@@ -440,6 +458,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				ASCII: !term.UTF8Locale(os.Getenv),
 			}
 			return render(cmd.OutOrStdout(), asJSON, bo, func(w io.Writer) {
+				// The facilitator's board, its form not named, is a summary
+				// (board_summary.go); `--format text` keeps the full rows, and
+				// the product thinker's view and the markdown form are the
+				// board's own render.
+				if view == board.Facilitator && !cmd.Flags().Changed("format") {
+					writeSummary(w, facilitatorSummary(st, bo), noColor)
+					return
+				}
 				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard()}, frame) {
 					fmt.Fprintln(w, l)
 				}
@@ -459,7 +485,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// the bare invocation (spc-2610031844142274, open question 1).
 	enumFlag(root.Flags(), &viewFlag, "view", "", "the board's view: ", boardViews, " (default product)")
 	enumFlag(root.Flags(), &formatFlag, "format", "", "the board's form: ", boardForms,
-		" (default text); markdown is a list a host session pastes unchanged")
+		" (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows")
 	// Root-local for the same reason: only the root's help has blocks (itd-146).
 	root.Flags().BoolVar(&agentHelp, "agent", false,
 		"with --help, list the verbs agents and hosts call as well, each naming the page to read next")
@@ -470,6 +496,9 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// word as the flag's argument placeholder.
 	root.Flags().BoolVar(&showVersion, "version", false,
 		"print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)")
+	// Root-local: only a record id's answer has a file to open.
+	root.Flags().BoolVar(&editRecord, "edit", false,
+		"with a record id, open the record's file in $VISUAL or $EDITOR, in a new terminal window where there is one")
 
 	root.AddCommand(newUpdateCommand(&asJSON))
 	root.AddCommand(newModeCommand(&asJSON))
@@ -3285,7 +3314,13 @@ func specRefusalCode(err error) refusal.Code {
 func newIntentCommand(asJSON *bool) *cobra.Command {
 	var intentTitle, intentImpact, intentProductionMode string
 	intentCmd := &cobra.Command{
-		Use:  "intent [text]",
+		Use: "intent [text]",
+		Long: "File a draft intent from quoted text, or show the intent store bare.\n\n" +
+			"Bare, abcd intent writes nothing: it counts the intents ready to build and those parked\n" +
+			"(drafts not yet planned, planned intents not yet ready), each with its share, any a lane is\n" +
+			"building, and the shipped ones with the reviews owed, and names the build of the next intent\n" +
+			"up as the command to run. --json carries the buckets, the links and every intent.\n\n" +
+			ledgerDecisionRule + ideateRoutingRule,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := intentStoreRoot(cmd)
@@ -3344,19 +3379,12 @@ func newIntentCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The text is a summary (intent_summary.go): ready and parked by the
+			// board's own readiness read, shipped with the reviews owed (bare
+			// `abcd intent audit`'s owed total, read by the same reader). The
+			// links and every listing are --json's.
 			return render(cmd.OutOrStdout(), *asJSON, v, func(w io.Writer) {
-				// The owed count is bare `abcd intent audit`'s owed total, read by the
-				// same reader, so the board and the listing agree.
-				fmt.Fprintf(w, "abcd intent — drafts %d · planned %d · shipped %d · disciplines %d · superseded %d · reviews owed %d\n",
-					v.Buckets[intent.BucketDrafts], v.Buckets[intent.BucketPlanned], v.Buckets[intent.BucketShipped],
-					v.Buckets[intent.BucketDisciplines], v.Buckets[intent.BucketSuperseded], v.ReviewsOwed)
-				fmt.Fprintf(w, "  specs: open %d · closed %d\n", v.SpecsOpen, v.SpecsClosed)
-				for _, p := range v.Linked {
-					// p.Spec is the intent file's spec_id frontmatter, not charset-validated.
-					fmt.Fprintf(w, "  link: %s -> %s\n", termsafe.Sanitize(p.Intent), termsafe.Sanitize(p.Spec))
-				}
-				fmt.Fprint(w, ledgerDecisionRule)
-				fmt.Fprint(w, ideateRoutingRule)
+				writeSummary(w, intentSummary(v, boardStatus(repoRoot, cmd.ErrOrStderr())), false)
 			})
 		},
 	}
@@ -3896,9 +3924,11 @@ func renderConditionStanding(w io.Writer, standing []intent.StandingEntry) {
 }
 
 // ledgerDecisionRule is the one-line capture-vs-intent decision rule shown in
-// both ledgers' bare-form help (itd-46 AC5), so a user knows which ledger to reach
-// for. It stays host-agnostic (binary command forms, no plugin/tool names).
-const ledgerDecisionRule = "  which ledger? half-formed observation, question, or nitpick -> `abcd capture \"…\" --remedy \"…\"`; a user-facing change you want to ship -> `abcd intent \"…\"`\n"
+// both ledgers' help (itd-46 AC5), so a user knows which ledger to reach for.
+// The bare forms draw state alone (Design labs, CLI output, rule 16), so the
+// rule sits in the help each one's --help prints. It stays host-agnostic
+// (binary command forms, no plugin/tool names).
+const ledgerDecisionRule = "which ledger? half-formed observation, question, or nitpick -> `abcd capture \"…\" --remedy \"…\"`; a user-facing change you want to ship -> `abcd intent \"…\"`\n"
 
 // ideateRoutingRule sits beside the ledger rule and names the optional third
 // route: a big, unproven idea can go through the admission gauntlet first
@@ -3908,7 +3938,7 @@ const ledgerDecisionRule = "  which ledger? half-formed observation, question, o
 // precondition for capture or intent, so this line offers a route and never
 // implies one is missed — no "should", no "first", no warning when it is skipped.
 // The one line of capture friction the ledgers promise stays one line.
-const ideateRoutingRule = "  a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way\n"
+const ideateRoutingRule = "a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way\n"
 
 // resolveProductionMode turns the --production-mode flag into the value a MINT
 // path stamps: the operator's declared choice, or the repo's own declared
@@ -4389,11 +4419,11 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 					view.Open++
 				}
 			}
+			// The text is a summary (intent_summary.go): the open specs by
+			// where each one's intent stands, the closed counted; every spec
+			// is --json's.
 			return render(cmd.OutOrStdout(), *asJSON, view, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd spec — open %d · closed %d\n", view.Open, view.Closed)
-				for _, sp := range store.Specs {
-					fmt.Fprintf(w, "  %s  %s  %s  (%s)\n", termsafe.Sanitize(sp.ID), sp.Status, termsafe.Sanitize(sp.Slug), termsafe.Sanitize(sp.Intent))
-				}
+				writeSummary(w, specSummary(store.Specs, boardStatus(repoRoot, cmd.ErrOrStderr())), false)
 			})
 		},
 	}
@@ -6002,7 +6032,13 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	var fixed, fixedImpact string
 
 	captureCmd := &cobra.Command{
-		Use:  "capture [text]",
+		Use: "capture [text]",
+		Long: "File an issue from quoted text, or show the ledger bare.\n\n" +
+			"Bare, abcd capture writes nothing: it counts the open issues, by severity, the resolved and\n" +
+			"the wontfix, and the reading items nobody has answered, with a short warning for records the\n" +
+			"reader refused or that are not committed. abcd capture list --major (or --minor, …) lists the\n" +
+			"rows; --json carries every count, recent issue and outstanding item.\n\n" +
+			ledgerDecisionRule + ideateRoutingRule,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
@@ -6029,93 +6065,16 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// The text is a summary (capture_summary.go): the three counts, the
+				// open issues by severity, the unanswered reading items counted,
+				// and each doubt about a count as a short warning. The rows,
+				// the skipped roster and each outstanding item are --json's.
 				return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, board, func(w io.Writer) {
-					// A refused record is in none of the three totals, so the header
-					// counts it beside them (iss-2609120452071388): the reader sees
-					// what the board excluded in the same line as what it counted.
-					fmt.Fprintf(w, "abcd capture — open %d · resolved %d · wontfix %d%s\n",
-						st.OpenCount, st.ResolvedCount, st.WontfixCount, skippedTally(st.SkippedCount))
-					if len(st.RecentOpen) > 0 {
-						fmt.Fprintf(w, "recent open:\n")
-						for _, iss := range st.RecentOpen {
-							fmt.Fprintf(w, "  %s  %s  %s%s%s\n", iss.ID, iss.Severity, iss.Slug, uncommittedNote(iss), blockedNote(iss))
-						}
+					var open []capture.Issue
+					if l, lerr := capture.List(capture.ListRequest{RepoRoot: repoRoot, State: capture.StateOpen}); lerr == nil {
+						open = l.Issues
 					}
-					// A record held only as an untracked or changed file is in no
-					// state to anyone but this checkout (iss-2609100508570527), so
-					// the board counts them rather than list them as equals.
-					if st.UncommittedCount > 0 {
-						fmt.Fprintf(w, "  %d record(s) not committed — no other branch, worktree or gate reads them until they are\n", st.UncommittedCount)
-					}
-					// The skipped roster, exactly as `capture list` renders it
-					// (iss-2608261437041050): a record the reader refuses is counted
-					// by none of the three totals above, so a board that printed the
-					// totals alone would under-report the ledger and say nothing about
-					// the records it dropped. Path and Error echo the malformed file's
-					// own name and bytes, so both are sanitised before the terminal.
-					for _, sk := range st.Skipped {
-						fmt.Fprint(w, skippedLine(sk))
-					}
-					// Beside the skipped roster, and for the same reason it is
-					// there: a record the board does not name is one nobody is
-					// counting. An unanswered reading item is reported as
-					// outstanding because no state means "already covered", and an
-					// open hold renders WITH its exit condition, which is the only
-					// thing that distinguishes a hold from a parking space.
-					for _, o := range board.Outstanding.Undispositioned {
-						fmt.Fprintf(w, "  outstanding %s (run %s) — no disposition\n",
-							termsafe.Sanitize(o.Item), termsafe.Sanitize(o.Run))
-					}
-					// A widening proposal is answered by an admission carrying its
-					// grounds or by a decline, so it gets its own line: the
-					// disposition-only line above would name the wrong remedy.
-					for _, o := range board.Outstanding.Unadmitted {
-						fmt.Fprintf(w, "  unadmitted %s (run %s) — a widening proposal with neither an admission nor a decline; `abcd capture admit %s --grounds \"<why>\"` writes the admission\n",
-							termsafe.Sanitize(o.Item), termsafe.Sanitize(o.Run), termsafe.Sanitize(o.Item))
-					}
-					// More than one standing answer is named in full, never resolved
-					// by picking one: which is in force is a judgement the ledger
-					// does not contain.
-					for _, c := range board.Outstanding.Contested {
-						fmt.Fprintf(w, "  contested %s (run %s) — %d standing answers: %s\n",
-							termsafe.Sanitize(c.Item), termsafe.Sanitize(c.Run),
-							len(c.Standing), termsafe.Sanitize(strings.Join(c.Standing, ", ")))
-					}
-					// An item answered twice and standing none is a fault, not an
-					// unanswered item, and saying "carries no disposition" about it
-					// would be a confident wrong statement.
-					for _, c := range board.Outstanding.Cyclic {
-						fmt.Fprintf(w, "  tangled %s (run %s) — its dispositions supersede one another, so none stands\n",
-							termsafe.Sanitize(c.Item), termsafe.Sanitize(c.Run))
-					}
-					// An answer that exists and cannot be read is not an absent one.
-					for _, u := range board.Outstanding.Unreadable {
-						fmt.Fprintf(w, "  illegible %s (run %s) — stands on %s, which no reader can read\n",
-							termsafe.Sanitize(u.Item), termsafe.Sanitize(u.Run), termsafe.Sanitize(u.Disposition))
-					}
-					// A tree the walk declined to enter is named, because a tree
-					// nobody walked looks exactly like a tree with nothing in it.
-					for _, u := range board.Outstanding.Unsafe {
-						fmt.Fprintf(w, "  unread %s — %s; what it holds is neither outstanding nor answered\n",
-							termsafe.Sanitize(u.Path), termsafe.Sanitize(u.Reason))
-					}
-					// The per-run count makes the admitted-against-declined
-					// balance a query rather than an inspection.
-					for _, r := range board.Outstanding.WideningRuns {
-						line := fmt.Sprintf("  widening %s — %d proposal(s): %d admitted, %d declined, %d held, %d outstanding",
-							termsafe.Sanitize(r.Run), r.Items, r.Admitted, r.Declined, r.Held, len(r.Outstanding))
-						if len(r.Outstanding) > 0 {
-							line += " (" + termsafe.Sanitize(strings.Join(r.Outstanding, ", ")) + ")"
-						}
-						fmt.Fprintln(w, line)
-					}
-					for _, h := range board.Outstanding.OpenHolds {
-						fmt.Fprintf(w, "  held %s (%s) — exits when: %s\n",
-							termsafe.Sanitize(h.Item), termsafe.Sanitize(h.Disposition),
-							termsafe.Sanitize(h.ExitCondition))
-					}
-					fmt.Fprint(w, ledgerDecisionRule)
-					fmt.Fprint(w, ideateRoutingRule)
+					writeSummary(w, captureBoardSummary(board, open), false)
 				})
 			}
 			// Guard: a mistyped subcommand (e.g. `capture resovle iss-1 …`)
@@ -6278,15 +6237,27 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	enumFlag(captureCmd.Flags(), &fixedImpact, "impact", "", "with --fixed, the product impact the resolved record carries: ", changelog.ImpactNames(), "")
 	captureCmd.AddCommand(newCaptureOwedCommand(asJSON))
 
-	// list — the earned SD001 exception: a filter flag is REQUIRED.
+	// list — the earned SD001 exception: a filter flag is REQUIRED. A state
+	// draws its breakdown by severity; a severity filter (alone it means the
+	// open issues) draws the rows, and narrows --json to them.
 	var lsOpen, lsResolved, lsWontfix, lsAll bool
+	lsSeverity := map[capture.Severity]*bool{}
 	listCmd := &cobra.Command{
-		Use:  "list",
+		Use:  "list (--open | --resolved | --wontfix | --all) [--critical] [--major] [--minor] [--nitpick]",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
+			}
+			var severities []capture.Severity
+			for _, sv := range captureSeverities {
+				if *lsSeverity[sv] {
+					severities = append(severities, sv)
+				}
+			}
+			if len(severities) > 0 && !lsOpen && !lsResolved && !lsWontfix && !lsAll {
+				lsOpen = true
 			}
 			state, err := listState(lsOpen, lsResolved, lsWontfix, lsAll)
 			if err != nil {
@@ -6297,22 +6268,28 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				return err
 			}
 			res = res.Shown()
+			if len(severities) > 0 {
+				res.Issues = filterSeverities(res.Issues, severities)
+				if res.Issues == nil {
+					res.Issues = []capture.Issue{}
+				}
+			}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
-				for _, iss := range res.Issues {
-					fmt.Fprintf(w, "%s  %s  %s  %s%s%s\n", iss.ID, iss.Status, iss.Severity, iss.Slug, blockedNote(iss), summaryNote(iss.Body))
+				if len(severities) > 0 {
+					writeSummary(w, captureRowsSummary(state, severities, res), false)
+					return
 				}
-				for _, sk := range res.Skipped {
-					// Path and Error echo a malformed issue file's own name and content
-					// (err.Error() carries offending bytes), so sanitise before the terminal.
-					fmt.Fprint(w, skippedLine(sk))
-				}
+				writeSummary(w, captureListSummary(state, res), false)
 			})
 		},
 	}
-	listCmd.Flags().BoolVar(&lsOpen, "open", false, "issues currently in open/")
-	listCmd.Flags().BoolVar(&lsResolved, "resolved", false, "issues currently in resolved/")
-	listCmd.Flags().BoolVar(&lsWontfix, "wontfix", false, "issues currently in wontfix/")
-	listCmd.Flags().BoolVar(&lsAll, "all", false, "issues across all three states")
+	listCmd.Flags().BoolVar(&lsOpen, "open", false, "issues currently in open/: a count by severity")
+	listCmd.Flags().BoolVar(&lsResolved, "resolved", false, "issues currently in resolved/: a count by severity")
+	listCmd.Flags().BoolVar(&lsWontfix, "wontfix", false, "issues currently in wontfix/: a count by severity")
+	listCmd.Flags().BoolVar(&lsAll, "all", false, "issues across all three states: a count of each")
+	for _, sv := range captureSeverities {
+		lsSeverity[sv] = listCmd.Flags().Bool(string(sv), false, "list the "+string(sv)+" issues, one row each (alone: the open ones); combines with the other severities and a state")
+	}
 	captureCmd.AddCommand(listCmd)
 
 	// mentions — the advisory listing (iss-2609100507421759). Strictly
@@ -6321,10 +6298,14 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// the point, and it is why this is a listing rather than a lint that closes
 	// records.
 	var mentionsRef string
+	var mentionsCode, mentionsRecord bool
 	mentionsCmd := &cobra.Command{
-		Use:  "mentions [--ref <branch>]",
+		Use:  "mentions [--ref <branch>] [--code | --record]",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if mentionsCode && mentionsRecord {
+				return refused(2, refusal.UsageFlagConflict, "capture mentions: --code lists the issues named in code and --record those named in a record; give one of them")
+			}
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
@@ -6333,31 +6314,24 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return captureRefusal("mentions", err)
 			}
+			// The text is a summary (capture_summary.go): the count, the walk
+			// beneath it, a tree by how each issue was named; --code and
+			// --record list the rows. --json carries every row and its evidence.
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
-				fmt.Fprintf(w, "%s: %d open record(s), %d commit(s) walked, %d possibly already fixed\n",
-					termsafe.Sanitize(res.Ref), res.OpenRecords, res.Commits, len(res.Rows))
-				for _, row := range res.Rows {
-					// The core ranks each row's evidence strongest-first, so the
-					// exemplar shown here is the commit an operator must read —
-					// not merely the latest one that named the record.
-					top := row.Evidence[0]
-					// A subject is a commit author's free text; it reaches a
-					// terminal, so it is sanitised like every other echoed value.
-					fmt.Fprintf(w, "%s  %-8s  %s  %s%s\n", row.ID, row.Strength, top.Commit[:12],
-						termsafe.Sanitize(top.Subject), moreEvidenceNote(len(row.Evidence)))
-				}
-				for _, sk := range res.Skipped {
-					fmt.Fprint(w, skippedLine(sk))
-				}
-				if len(res.Rows) > 0 {
-					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed, its dry run first:\n"+
-						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha> --dry-run\n"+
-						"  and then the same call without --dry-run\n")
+				switch {
+				case mentionsCode:
+					writeSummary(w, mentionRowsSummary(res, capture.StrengthTree, "code"), false)
+				case mentionsRecord:
+					writeSummary(w, mentionRowsSummary(res, capture.StrengthRecord, "record"), false)
+				default:
+					writeSummary(w, mentionsSummary(res), false)
 				}
 			})
 		},
 	}
 	mentionsCmd.Flags().StringVar(&mentionsRef, "ref", "", "history to walk (default: the repository's default branch)")
+	mentionsCmd.Flags().BoolVar(&mentionsCode, "code", false, "list the issues a commit named while changing something outside the ledger, one row each")
+	mentionsCmd.Flags().BoolVar(&mentionsRecord, "record", false, "list the issues named only by commits that touched the record, one row each")
 	captureCmd.AddCommand(mentionsCmd)
 
 	// resolve — open -> resolved with a note, a required product impact, and
@@ -7397,45 +7371,6 @@ func parseRecurs(raw string) ([]string, error) {
 	return ids, nil
 }
 
-// skippedTally is the board header's count of records the reader refused, or
-// "" when it refused none, so an untroubled ledger's header is unchanged.
-func skippedTally(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return fmt.Sprintf(" · skipped %d (refused by the reader, in none of the totals)", n)
-}
-
-// skippedLine renders one refused ledger file: its path, the reader layer that
-// refused it, and the refusal (iss-2609120452071388). The layer is what tells a
-// reader whether the file or the reader is the side to fix. Path and Error echo
-// the file's own name and bytes, so both are sanitised before the terminal.
-func skippedLine(sk capture.SkipRecord) string {
-	layer := "the reader"
-	if sk.Layer != "" {
-		layer = "the " + string(sk.Layer) + " layer"
-	}
-	return fmt.Sprintf("  skipped %s (refused by %s): %s\n",
-		termsafe.Sanitize(sk.Path), layer, termsafe.Sanitize(sk.Error))
-}
-
-// uncommittedNote marks a board row whose record git reports as not committed.
-func uncommittedNote(iss capture.Issue) string {
-	if !iss.Uncommitted {
-		return ""
-	}
-	return " [uncommitted]"
-}
-
-// blockedNote renders the derived-priority annotation for a row: when the issue
-// has blocked_by targets still open, " [blocked-by iss-1,iss-2]"; otherwise "".
-func blockedNote(iss capture.Issue) string {
-	if len(iss.BlockedByOpen) == 0 {
-		return ""
-	}
-	return " [blocked-by " + strings.Join(iss.BlockedByOpen, ",") + "]"
-}
-
 // listSummaryRunes caps the one-line summary a `capture list` row carries.
 const listSummaryRunes = 80
 
@@ -7478,18 +7413,6 @@ func stripMarkdownMarker(line string) string {
 		return rest
 	}
 	return line
-}
-
-// moreEvidenceNote renders the tail of a `capture mentions` row: the render shows
-// the row's FIRST evidence in full and says how many others named the same
-// record, so a row stays one line and nothing is silently dropped. First means
-// strongest, and newest among equals — the core ranks the slice before it leaves,
-// so this render and --json lead with the same commit. The full set is in --json.
-func moreEvidenceNote(n int) string {
-	if n <= 1 {
-		return ""
-	}
-	return fmt.Sprintf("  (+%d more)", n-1)
 }
 
 func orDefault(v, def string) string {
