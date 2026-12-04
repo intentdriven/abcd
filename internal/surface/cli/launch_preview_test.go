@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -187,4 +188,57 @@ func TestPreviewCutOutsideACheckoutNamesTheCheckout(t *testing.T) {
 	if strings.Contains(reason, dir) {
 		t.Errorf("reason leaks an absolute path: %q", reason)
 	}
+}
+
+// TestDryRunReportCarriesTheCutFromTheLedger: the dry run's pre-flight report
+// in the local tier keeps the cut the release would make, read from the
+// fixture's tags and ledger: the next tag, the base tag, and each finding the
+// guard names by its record id and severity, a waived one among them; and a
+// cut the guard refuses keeps its blocking finding with no next tag.
+func TestDryRunReportCarriesTheCutFromTheLedger(t *testing.T) {
+	t.Run("waived", func(t *testing.T) {
+		r := previewFixture(t)
+		r.Write(".abcd/development/intents/shipped/itd-73-x.md", "---\nid: itd-73\nimpact: additive\n---\n# x\n")
+		r.Write(".abcd/work/issues/open/iss-90-found-while-shipping.md",
+			"---\nid: \"iss-90\"\nseverity: \"major\"\ndeferred_after: \"v0.4.0\"\n"+
+				"deferral_reason: \"the fix needs a schema migration\"\n---\n\nheld over.\n")
+		r.Commit("ship an intent and defer what shipping it turned up")
+
+		if out, err := shipIn(t, r, "launch", "--dry-run"); exitCodeOf(err) != 0 {
+			t.Fatalf("dry run: %v\n%s", err, out)
+		}
+		rep, ok, err := launch.ReadLatestPreview(r.Root())
+		if err != nil || !ok {
+			t.Fatalf("ReadLatestPreview: ok=%v, %v", ok, err)
+		}
+		if rep.Cut == nil {
+			t.Fatalf("the report keeps no cut: %+v", rep)
+		}
+		want := launch.ReleaseCut{NextTag: "v0.4.1", BaseTag: "v0.4.0",
+			Findings: []launch.CutFinding{{ID: "iss-90", Severity: "major", Status: launch.CutFindingWaived}}}
+		if rep.Cut.NextTag != want.NextTag || rep.Cut.BaseTag != want.BaseTag || rep.Cut.Error != "" ||
+			len(rep.Cut.Findings) != 1 || rep.Cut.Findings[0] != want.Findings[0] {
+			t.Errorf("the report's cut = %+v, want %+v", *rep.Cut, want)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		r := previewFixture(t)
+		r.Write(".abcd/development/intents/shipped/itd-73-x.md", "---\nid: itd-73\nimpact: additive\n---\n# x\n")
+		r.Write(".abcd/work/issues/open/iss-91-found-while-shipping.md",
+			"---\nid: \"iss-91\"\nseverity: \"critical\"\n---\n\nnot answered.\n")
+		r.Commit("ship an intent past what shipping it turned up")
+
+		if out, err := shipIn(t, r, "launch", "--dry-run"); exitCodeOf(err) != 0 {
+			t.Fatalf("dry run: %v\n%s", err, out)
+		}
+		rep, ok, err := launch.ReadLatestPreview(r.Root())
+		if err != nil || !ok || rep.Cut == nil {
+			t.Fatalf("ReadLatestPreview: %+v, ok=%v, %v", rep, ok, err)
+		}
+		if rep.Cut.BaseTag != "v0.4.0" || len(rep.Cut.Findings) != 1 ||
+			rep.Cut.Findings[0] != (launch.CutFinding{ID: "iss-91", Severity: "critical", Status: launch.CutFindingUnfixed}) {
+			t.Errorf("the refused cut's report = %+v, want v0.4.0 and iss-91 unfixed", *rep.Cut)
+		}
+	})
 }

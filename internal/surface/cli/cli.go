@@ -574,14 +574,18 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			if err != nil {
 				return errors.New("abcd launch --dry-run: " + launchPayloadRefusal(err))
 			}
-			// Every preview leaves its pre-flight report in the local logs tier
-			// (itd-65); the preview still refuses nothing and exits 0.
-			rep.ReportPath, rep.ReportError = writePreflight(cwd, rep.PreflightReport(time.Now()))
 			// Beside the bundle, the cut the release would make
 			// (spc-2610100613109045, decision 5). It is read after the bundle
 			// report, so a dry run that refuses still refuses as it did.
-			preview := launchPreview{DryRunReport: rep}
-			preview.Cut, preview.CutError = previewCut(cwd)
+			cut, cutErr := previewCut(cwd)
+			// Every preview leaves its pre-flight report in the local logs tier
+			// (itd-65), the cut's tags and guard findings in it
+			// (spc-2610040741034208 step 4); the preview still refuses nothing
+			// and exits 0.
+			pre := rep.PreflightReport(time.Now())
+			pre.Cut = reportCut(cut, cutErr)
+			rep.ReportPath, rep.ReportError = writePreflight(cwd, pre)
+			preview := launchPreview{DryRunReport: rep, Cut: cut, CutError: cutErr}
 			return render(cmd.OutOrStdout(), asJSON, preview, func(w io.Writer) {
 				fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", rep.Version)
 				fmt.Fprintf(w, "  artefact kind:  %s\n", rep.Kind)
