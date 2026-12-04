@@ -187,7 +187,7 @@ func TestStatusSaysTheJobsWereNotRead(t *testing.T) {
 	askGitHubFrom(t)
 	standInForgeWithJobs(t, runListing("success", time.Now().Add(-time.Hour)), `{"total_count":120,"jobs":[]}`)
 
-	code, stdout, stderr := reserveRun(t, pat, "status")
+	code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, %s", code, stderr)
 	}
