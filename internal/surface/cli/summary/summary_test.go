@@ -226,7 +226,8 @@ func TestCountGroupsThousands(t *testing.T) {
 }
 
 // TestZeroHeadlineDrawsNoTree: a headline counting nothing shows the headline
-// and its sub-line and no tree, and a group counting nothing is left out.
+// and its sub-line and no tree, and a group counting nothing is left out. The
+// Run line's command stays whole though the table is narrower than it.
 func TestZeroHeadlineDrawsNoTree(t *testing.T) {
 	m := Model{
 		Title: Title{Name: "abcd drain", Mode: "dry run"},

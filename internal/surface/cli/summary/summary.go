@@ -36,8 +36,10 @@
 //   - At most 52 columns (maxWidth) whatever the window, a narrower window
 //     narrowing it further, and no line wider than the table under it (the
 //     facts, the headlines and the tree with their sub-lines): the title, the warnings
-//     and the Run line are fitted within the table's width. A text too long is
-//     cut with an ellipsis, never wrapped, so callers write short text.
+//     and the Run line are fitted within the table's width, all but the Run
+//     line's command, which is cut only at the whole width: a command cut
+//     short does not run. A text too long is cut with an ellipsis, never
+//     wrapped, so callers write short text.
 //
 // It is pure: it takes a typed Model and a Frame (the window's width, the
 // colour rung, the locale) and returns lines, so every layout is a golden
@@ -261,7 +263,7 @@ func Render(m Model, f Frame) []string {
 	lines = append(lines, table...)
 	if cmd := outer.text(m.Run.Command); cmd != "" {
 		lines = append(lines, "")
-		lines = append(lines, outer.run(cmd, m.Run.Sub)...)
+		lines = append(lines, outer.run(cmd, m.Run.Sub, d.width)...)
 	}
 	return lines
 }
@@ -420,10 +422,12 @@ func counted(gs []Group) []Group {
 }
 
 // run is the Run line, the word and the command, and its sub-line under the
-// command.
-func (d drawer) run(cmd, sub string) []string {
+// command. The command is the one text the table's width does not cut: a
+// command cut short is a command that does not run, so it is fitted to the
+// whole width (window, at most 52) instead.
+func (d drawer) run(cmd, sub string, whole int) []string {
 	lead := margin + runLead
-	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, d.fit(cmd, d.width-len(lead)))}
+	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, d.fit(cmd, whole-len(lead)))}
 	if s := d.sub(strings.Repeat(" ", len(lead)), sub); s != "" {
 		out = append(out, s)
 	}
