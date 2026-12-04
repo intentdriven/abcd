@@ -226,7 +226,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "skip the TTY confirmation of a freshly resolved tag")
+	cmd.Flags().BoolVar(&yes, "yes", false, "skip the TTY confirmations: the swap to a freshly resolved tag, and levelling each plugin copy with the host's own update command")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, "add the path, origin, digest and provenance signer to the plain receipt (--json always carries them)")
 	cmd.Flags().BoolVar(&check, "check", false, "fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")

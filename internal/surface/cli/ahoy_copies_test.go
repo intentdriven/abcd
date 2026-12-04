@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 
@@ -30,11 +29,9 @@ func TestAhoyListsEveryCopyUnderItsVersionBlock(t *testing.T) {
 	for _, want := range []string{
 		"v0.17.1 · plugin, user scope · answering",
 		"v0.18.1 · plugin, project scope",
-		"claude plugin update abcd@abcd-marketplace",
-		"--scope user",
+		"\n  claude plugin update abcd@abcd-marketplace --scope user\n",
 		"new session",
-		"claude plugin uninstall abcd@abcd-marketplace",
-		"--scope project --keep-data",
+		"\n  claude plugin uninstall abcd@abcd-marketplace --scope project --keep-data\n",
 		"No release was looked for",
 	} {
 		if !strings.Contains(block, want) {
@@ -42,7 +39,8 @@ func TestAhoyListsEveryCopyUnderItsVersionBlock(t *testing.T) {
 		}
 	}
 	for _, l := range strings.Split(strings.TrimRight(block, "\n"), "\n") {
-		if n := len([]rune(l)); n > 52 {
+		// A command stands whole on its line, so it can be copied in one.
+		if n := len([]rune(l)); n > 52 && !strings.HasPrefix(l, "  claude plugin ") {
 			t.Errorf("line %q is %d columns, over 52", l, n)
 		}
 	}
@@ -84,7 +82,6 @@ func TestAhoyWithNoScopedHostCommandSaysTheStepInWords(t *testing.T) {
 	if strings.Contains(out, "claude plugin update") || !strings.Contains(out, "plugin manager") {
 		t.Fatalf("the step is not said in words:\n%s", out)
 	}
-	_ = os.Getenv
 }
 
 // TestTheBoardNamesTheCopyInUse is dcn-2612041812481804 at the front door:

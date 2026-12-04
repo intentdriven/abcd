@@ -15,13 +15,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -40,12 +41,22 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	if len(s.Argv) == 0 || s.Argv[0] != copies.HostCommand {
 		return errors.New("the step names no host command")
 	}
-	bin, err := exec.LookPath(copies.HostCommand)
-	if err != nil {
-		return errors.New("the host is not on the command path")
+	// The host is admitted as the help probe admits it (runner.Exec): found
+	// by its fixed name, absolute, writable by no one else, and never inside
+	// the project it runs for.
+	var guards []string
+	if cwd, err := os.Getwd(); err == nil {
+		guards = append(guards, cwd)
+		if top, err := gitutil.Toplevel(cwd); err == nil && top != "" {
+			guards = append(guards, top)
+		}
 	}
-	if !filepath.IsAbs(bin) {
-		return errors.New("the host resolves to a relative path, so it is not run")
+	if s.Dir != "" {
+		guards = append(guards, s.Dir)
+	}
+	bin, err := runner.Admit(copies.HostCommand, guards...)
+	if err != nil {
+		return err
 	}
 	dir := s.Dir
 	if dir == "" {
@@ -55,8 +66,12 @@ func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostStepTimeout)
 	defer cancel()
+	// #nosec G204 -- bin is the host's fixed name admitted above; the
+	// arguments are a vector core planned, never a shell line.
 	c := exec.CommandContext(ctx, bin, s.Argv[1:]...)
 	c.Dir = dir
+	// The environment the help probe runs with: git's redirections removed.
+	c.Env = gitutil.ScrubbedEnv()
 	c.Stdin, c.Stdout, c.Stderr = stdin, stderr, stderr
 	return c.Run()
 }
@@ -138,6 +153,13 @@ func levelForUpdate(cmd interface {
 		head.done()
 		errw := cmd.ErrOrStderr()
 		st := updateStyleFor(errw)
+		// Each command is named whole before the question, so the yes is to
+		// what runs.
+		for _, s := range steps {
+			if c := s.Command(); c != "" {
+				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(c)))
+			}
+		}
 		fmt.Fprintf(errw, "%sUpdate the plugin at %s scope to %s too? [y/N] ", updateMargin,
 			strings.Join(scopes, " and "), st.bold(tag))
 		line, _ := in.ReadString('\n')
@@ -193,11 +215,11 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 				why = lv.Unread
 			}
 			updateSub(w, st, termsafe.Sanitize(why))
-			updateSub(w, st, "to try again, run `"+s.Command()+"`")
+			updateSub(w, st, "to try again, run `"+termsafe.Sanitize(s.Command())+"`")
 		default:
 			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.amber("↑"), label, st.bold(termsafe.Sanitize(s.From)))
 			if cmd := s.Command(); cmd != "" {
-				lead := "to take " + termsafe.Sanitize(s.To) + ", run `" + cmd + "`"
+				lead := "to take " + termsafe.Sanitize(s.To) + ", run `" + termsafe.Sanitize(cmd) + "`"
 				if s.Dir != "" {
 					lead += " in " + termsafe.Sanitize(fsutil.DisplayPath(s.Dir))
 				}
@@ -213,6 +235,6 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 		if g.Dir != "" {
 			where = " in " + termsafe.Sanitize(g.Dir)
 		}
-		updateSub(w, st, "abcd keeps one, at user scope; remove this one with `"+g.Command+"`"+where)
+		updateSub(w, st, "abcd keeps one, at user scope; remove this one with `"+termsafe.Sanitize(g.Command)+"`"+where)
 	}
 }

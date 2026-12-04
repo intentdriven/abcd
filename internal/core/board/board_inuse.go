@@ -1,8 +1,6 @@
 package board
 
 import (
-	"strings"
-
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
@@ -58,32 +56,9 @@ func inUseLines(u *InUse, f Frame) []string {
 	}
 	for _, g := range u.Gaps {
 		out = append(out, "! A second plugin copy")
-		// A command is never cut: it is laid over grey lines at its spaces.
-		for _, l := range wordWrap(termsafe.Sanitize(g), inUseMeasure-2) {
-			out = append(out, "  "+sgr(f, greySGR, l))
-		}
+		// A command is never cut or broken: it stands whole on its grey line,
+		// past the measure if it must, so it can be copied in one.
+		out = append(out, "  "+sgr(f, greySGR, termsafe.Sanitize(g)))
 	}
 	return out
-}
-
-// wordWrap lays s over lines of at most width columns, breaking at spaces; a
-// word longer than width stands alone on its line.
-func wordWrap(s string, width int) []string {
-	var lines []string
-	cur := ""
-	for _, w := range strings.Fields(s) {
-		switch {
-		case cur == "":
-			cur = w
-		case textwidth.Columns(cur)+1+textwidth.Columns(w) <= width:
-			cur += " " + w
-		default:
-			lines = append(lines, cur)
-			cur = w
-		}
-	}
-	if cur != "" {
-		lines = append(lines, cur)
-	}
-	return lines
 }

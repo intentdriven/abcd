@@ -52,6 +52,15 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 			fmt.Fprintln(w, "  "+l)
 		}
 	}
+	// cmd draws a command whole on its grey line, never broken, so it can be
+	// copied in one.
+	cmd := func(s string) {
+		l := termsafe.Sanitize(s)
+		if grey {
+			l = "\x1b[90m" + l + "\x1b[39m"
+		}
+		fmt.Fprintln(w, "  "+l)
+	}
 	fact := func(s string) {
 		fmt.Fprintln(w, textwidth.Fit(termsafe.Sanitize(s), copiesMeasure, "…"))
 	}
@@ -79,9 +88,13 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 		if !c.Release && c.Unread == "" {
 			sub("a build from source, left out of the comparison")
 		}
+		if c.Orphaned {
+			sub("the host marked its folder orphaned")
+		}
 		if c.Step != "" {
 			if c.Kind.Plugin() && strings.HasPrefix(c.Step, copies.HostCommand+" ") {
-				sub(c.Step + ", then start a new session")
+				cmd(c.Step)
+				sub("then start a new session to load it")
 			} else {
 				sub(c.Step)
 			}
@@ -92,7 +105,7 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 	}
 	for _, g := range v.Gaps {
 		fact("! A second plugin copy")
-		sub(g.Command)
+		cmd(g.Command)
 		if g.Dir != "" {
 			sub("run in " + g.Dir + "; abcd keeps one copy, at user scope")
 		}

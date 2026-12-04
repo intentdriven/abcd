@@ -264,3 +264,60 @@ func TestUpdateSaysWhenEveryCopyAgrees(t *testing.T) {
 		t.Errorf("the receipt does not say the copies agree:\n%s", stdout)
 	}
 }
+
+// TestTheQuestionNamesEachCommandFirst: the levelling question is put after
+// each command it would run, named whole.
+func TestTheQuestionNamesEachCommandFirst(t *testing.T) {
+	_, stderr, _ := runUpdateWithCopies(t, true, "n\n")
+	cmdAt := strings.Index(stderr, "claude plugin update abcd@abcd-marketplace --scope user")
+	askAt := strings.Index(stderr, "[y/N]")
+	if cmdAt < 0 || askAt < 0 || cmdAt > askAt {
+		t.Fatalf("the command is not named before the question:\n%s", stderr)
+	}
+}
+
+// TestAHostOthersCanWriteIsNotRun: the host is admitted by the rule the help
+// probe keeps, so one that others can write is refused and never runs.
+func TestAHostOthersCanWriteIsNotRun(t *testing.T) {
+	bin := t.TempDir()
+	ran := filepath.Join(t.TempDir(), "ran")
+	host := filepath.Join(bin, "claude")
+	if err := os.WriteFile(host, []byte("#!/bin/sh\ntouch '"+ran+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(host, 0o757); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	err := hostStep(copies.Step{Scope: "user", Argv: []string{"claude", "plugin", "update", "abcd@abcd-marketplace", "--scope", "user"}},
+		strings.NewReader(""), io.Discard)
+	if err == nil {
+		t.Fatal("a host others can write was run")
+	}
+	if _, serr := os.Stat(ran); serr == nil {
+		t.Fatal("the refused host ran")
+	}
+}
+
+// TestYesSaysItAlsoLevelsThePluginCopies: the flag's help says what a yes on
+// the command line covers.
+func TestYesSaysItAlsoLevelsThePluginCopies(t *testing.T) {
+	cmd, _, err := NewRootCommand().Find([]string{"update"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := cmd.Flags().Lookup("yes").Usage; !strings.Contains(u, "plugin copy") {
+		t.Fatalf("--yes help = %q, want it to name levelling the plugin copies", u)
+	}
+}
+
+// TestAnOrphanedRootIsSaidSo: a root the host marked orphaned says so under
+// its line.
+func TestAnOrphanedRootIsSaidSo(t *testing.T) {
+	var out bytes.Buffer
+	renderCopies(&out, &copiesView{Inventory: copies.Inventory{Verdict: copies.Agree, Version: "v0.18.1",
+		Copies: []copies.Copy{{Kind: copies.KindPluginUser, What: "plugin, user scope", Version: "v0.18.1", Release: true, Orphaned: true}}}}, false)
+	if !strings.Contains(out.String(), "the host marked its folder orphaned") {
+		t.Fatalf("the orphan mark is not drawn:\n%s", out.String())
+	}
+}

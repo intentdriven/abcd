@@ -38,7 +38,7 @@ func TestTheBoardNamesTheCopyInUseNearItsTop(t *testing.T) {
 		if !strings.Contains(joined, "! Plugin copies differ") || !strings.Contains(joined, "abcd update") {
 			t.Fatalf("frame %+v: no warning with abcd update:\n%s", f, joined)
 		}
-		if !strings.Contains(joined, "--scope project --keep-data") {
+		if !strings.Contains(joined, "claude plugin uninstall abcd@abcd-marketplace --scope project --keep-data") {
 			t.Fatalf("frame %+v: the project copy's removal is not named:\n%s", f, joined)
 		}
 		if f.Form == Markdown && strings.Contains(joined, "\x1b") {
