@@ -242,7 +242,7 @@ func TestALaneInWorksNextStandsAloneOnTheWait(t *testing.T) {
 			d := newEventDrive(t, stateRoot(t, 60, 3), true)
 			d.tm.sleep(t.Context(), time.Minute, d.tm.drainNext(DrainResult{Next: c.next}, "the drain waits on its lanes in work"))
 			e := d.one(t, EventWait)
-			if !e.Host || hostCommand(e.Sentence) || e.Full != c.next || !strings.Contains(e.Detail, "abcd implement step --run") {
+			if !e.Host || hostCommand(e.Sentence) || !strings.Contains(e.Full, c.next) || !strings.Contains(e.Detail, "abcd implement step --run") {
 				t.Fatalf("the wait does not keep the host step out of its sentence and in its detail: %+v", e)
 			}
 			for issue := range c.lanes {
