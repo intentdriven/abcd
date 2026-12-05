@@ -87,8 +87,8 @@ out.at = pager.getAttribute("data-at");
 	}
 }
 
-// A tile that opens covers the whole status section, solid, its ✕ first at
-// the top left and its how-to-read last; each figure it shows is marked as
+// A tile that opens covers the whole status section, solid, its ✕ last in
+// its head at the top right and its how-to-read last; each figure it shows is marked as
 // stated or derived, and one no record holds reads as not recorded yet.
 // Escape closes it, back to the tile.
 func TestOpenedTileCoversItsSection(t *testing.T) {
@@ -101,7 +101,7 @@ out.open = !!layer && visible(layer);
 out.inSection = section.contains(layer);
 out.kind = layer.dataset.kind;
 out.covered = section.classList.contains("covered");
-out.firstIsX = layer.querySelector(".layer-head").children[0].classList.contains("x");
+out.lastIsX = layer.querySelector(".layer-head").lastElementChild.classList.contains("x");
 const body = layer.querySelector(".layer-body");
 const lastBox = body.children[body.children.length - 1];
 out.howLast = !!lastBox.querySelector(".tile-how");
@@ -118,7 +118,7 @@ out.uncovered = !section.classList.contains("covered");
 out.focusBack = document.activeElement === tile;
 `)
 	want(t, out, map[string]any{
-		"open": true, "inSection": true, "kind": "cover", "covered": true, "firstIsX": true,
+		"open": true, "inSection": true, "kind": "cover", "covered": true, "lastIsX": true,
 		"howLast": true, "kinds": true, "notRecorded": true, "noZero": true, "legend": "stated,derived",
 		"closed": true, "uncovered": true, "focusBack": true,
 	})

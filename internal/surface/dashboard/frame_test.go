@@ -814,6 +814,13 @@ function reset() {
 }
 function find(k) { return controls().find((c) => key0(c) === k); }
 function replay(path) { reset(); for (const k of path) press(find(k)); }
+// The paths are walked shortest first, so a control is tried, and what it
+// leads to followed, from the fewest presses that find it, however many
+// controls the page draws ahead of it. Each state is followed once, from
+// the first path that reaches it.
+const queue = [[]];
+reset();
+const followed = new Set([state()]);
 async function explore(path) {
   replay(path);
   for (const k of controls().map(key0)) {
@@ -832,11 +839,15 @@ async function explore(path) {
     }
     const before = state();
     press(c);
-    results.push({ k, led: before !== state() });
-    if (path.length < 6) await explore([...path, k]);
+    const after = state();
+    results.push({ k, led: before !== after });
+    if (path.length < 6 && !followed.has(after)) {
+      followed.add(after);
+      queue.push([...path, k]);
+    }
   }
 }
-await explore([]);
+while (queue.length) await explore(queue.shift());
 out.results = results;
 `
 
