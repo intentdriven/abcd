@@ -434,9 +434,12 @@ func drawsNothing(r rune) bool {
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf)
 }
 
-// unassigned reports whether no Unicode category assigns r.
+// unassigned reports whether no Unicode category assigns r. Go's table for
+// the other category C holds the unassigned runes too, so its assigned
+// subcategories are named one by one.
 func unassigned(r rune) bool {
-	return !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z, unicode.C)
+	return !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z,
+		unicode.Cc, unicode.Cf, unicode.Co, unicode.Cs)
 }
 
 // atMarginFit is atMargin for text cut to limit columns by fit: the text is
