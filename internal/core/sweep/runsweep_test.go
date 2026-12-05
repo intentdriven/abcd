@@ -341,7 +341,7 @@ func TestAMergedBranchHEADLacksOffTheDefaultBranchIsHEADBehind(t *testing.T) {
 	branchWith(repo, "beh", "beh.txt")
 	repo.Git("push", "-q", "origin", "beh:main")
 	repo.Git("fetch", "-q", "origin")
-	for _, head := range [][]string{{"switch", "-q", "-c", "feat"}, {"switch", "-q", "--detach"}} {
+	for _, head := range [][]string{{"switch", "-q", "-c", "elsewhere"}, {"switch", "-q", "--detach"}} {
 		repo.Git(head...)
 		dry, err := runSweep(context.Background(), repo.Root(), o, false)
 		if err != nil {
