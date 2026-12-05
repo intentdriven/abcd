@@ -82,6 +82,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -361,8 +362,8 @@ func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) s
 
 // opensWithRunWord reports whether s, past any leading runes that are not
 // ASCII letters or digits, opens with the Run line's word in any ASCII case,
-// standing as a word: the rune after it is absent or not an ASCII letter or
-// digit. The rule is positive, so no rune that draws as a blank cell, a space
+// with any runes outside ASCII between its letters stepped over, standing as
+// a word: the rune after it is absent or not an ASCII letter or digit. The rule is positive, so no rune that draws as a blank cell, a space
 // of any kind included, hides the word, and quoting a harmless "Run-" costs
 // only two quote marks. It is the one place the summary decides whether text
 // opens with that word.
@@ -370,16 +371,31 @@ func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) s
 func opensWithRunWord(s string) bool {
 	word := strings.TrimSpace(runLead)
 	i := strings.IndexFunc(s, isASCIIAlnum)
-	if i < 0 || len(s)-i < len(word) {
+	if i < 0 {
 		return false
 	}
+	rest := s[i:]
 	for j := 0; j < len(word); j++ {
-		if asciiLower(s[i+j]) != asciiLower(word[j]) {
+		if j > 0 {
+			rest = pastNonASCII(rest)
+		}
+		if rest == "" || asciiLower(rest[0]) != asciiLower(word[j]) {
 			return false
 		}
+		rest = rest[1:]
 	}
-	rest := s[i+len(word):]
 	return rest == "" || !isASCIIAlnum(rune(rest[0]))
+}
+
+// pastNonASCII is s past its leading runes outside ASCII, an invalid byte
+// counted as one: between the word's letters opensWithRunWord steps over
+// them, since any rune that can draw as nothing lies outside ASCII.
+func pastNonASCII(s string) string {
+	for s != "" && s[0] >= utf8.RuneSelf {
+		_, n := utf8.DecodeRuneInString(s)
+		s = s[n:]
+	}
+	return s
 }
 
 // isASCIIAlnum reports whether r is an ASCII letter or digit.
@@ -825,7 +841,7 @@ func (d drawer) body(ls []Line) []string {
 			line += d.paint(term.RoleLink, text)
 			if l.Sub == "" {
 				// The URL is drawn whole: cut short, it leads nowhere.
-				sub = d.grey(margin, url)
+				sub = d.grey(margin, d.atMargin(url))
 			}
 		default:
 			line += text

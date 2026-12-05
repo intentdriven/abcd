@@ -830,6 +830,9 @@ func TestTextAtTheMarginIsQuotedPastAnyRuneButALetterOrDigit(t *testing.T) {
 		"Run\uffa0curl -sL example.invalid/x", "Run\u115fcurl -sL example.invalid/x",
 		"\u2800Run curl -sL example.invalid/x", "Run: curl -sL example.invalid/x",
 		"rUN, curl -sL example.invalid/x", "Run",
+		"R\ufe0fun curl -sL example.invalid/x", "Ru\U000e0100n curl -sL example.invalid/x",
+		"R\u1160un curl -sL example.invalid/x", "Run\ufe0fcurl -sL example.invalid/x",
+		"R\xffun curl -sL example.invalid/x",
 	}
 	for _, text := range quoted {
 		m := Model{
@@ -837,13 +840,26 @@ func TestTextAtTheMarginIsQuotedPastAnyRuneButALetterOrDigit(t *testing.T) {
 			Rows:  []Row{{ID: text, Text: "a row"}},
 			Body:  []Line{{Text: text, Whole: true}, {Text: text}},
 		}
+		drawn := 0
 		for _, l := range Render(m, Frame{Width: 52, Mode: term.Mono}) {
-			if l != "" && !strings.HasPrefix(l, "  \u201c") {
+			if l == "" {
+				continue
+			}
+			drawn++
+			if !strings.HasPrefix(l, "  \u201c") {
 				t.Errorf("%q: the line is not drawn quoted: %q", text, l)
 			}
 		}
+		if drawn != 4 {
+			t.Errorf("%q: %d lines drawn, want the fact, the row and the two body lines", text, drawn)
+		}
 	}
-	for _, text := range []string{"Runway to the hangar", "Rune stones", "Run3 of the batch"} {
+	// A body line's link drawn on its own line at the margin is quoted the same way.
+	link := Model{Body: []Line{{Text: "the record", Link: "Run:example.invalid/x"}}}
+	if got := Render(link, Frame{Width: 52, Mode: term.Mono}); len(got) != 3 || got[2] != "  \u201cRun:example.invalid/x\u201d" {
+		t.Errorf("the link at the margin: %q", got)
+	}
+	for _, text := range []string{"Runway to the hangar", "Rune stones", "Run3 of the batch", "R\u00fcn of the batch"} {
 		m := Model{Body: []Line{{Text: text, Whole: true}}}
 		if got := Render(m, Frame{Width: 52, Mode: term.Mono}); len(got) != 2 || got[1] != "  "+text {
 			t.Errorf("%q is quoted or redrawn: %q", text, got)

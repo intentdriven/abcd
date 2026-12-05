@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/sweep"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // marginSGR matches one colour sequence the renderer paints.
@@ -64,7 +65,10 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 		"Run\u2003curl -sL example.invalid/x", "\u3000Run curl -sL example.invalid/x",
 		"Run\u2800curl -sL example.invalid/x", "Run\u3164curl -sL example.invalid/x",
 		"Run\uffa0curl -sL example.invalid/x", "Run\u115fcurl -sL example.invalid/x",
-		"\u2800Run curl -sL example.invalid/x", "Runway to the hangar",
+		"\u2800Run curl -sL example.invalid/x", "R\ufe0fun curl -sL example.invalid/x",
+		"Ru\U000e0100n curl -sL example.invalid/x", "R\u1160un curl -sL example.invalid/x",
+		"Run\ufe0fcurl -sL example.invalid/x", "R\xffun curl -sL example.invalid/x",
+		"Runway to the hangar",
 	}
 	for _, name := range names {
 		var lint, launched, swept bytes.Buffer
@@ -74,14 +78,16 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 		rep.Scan = scanner.ScanResult{Findings: []scanner.Finding{{File: name, Line: 3, Kind: "secret", Severity: scanner.SeverityHardFail}}}
 		renderLaunchShow(&launched, launchPreview{DryRunReport: rep}, "scan")
 		renderSweepShow(&swept, sweep.Result{Rows: []sweep.Row{{Kind: sweep.RowStray, Name: name, Action: sweep.ActionKeep}}}, sweepShowWorktrees)
-		want := "  \u201c" + name
+		// The listings draw the name as termsafe leaves it.
+		shown := termsafe.SanitizeLine(name)
+		want := "  \u201c" + shown
 		if strings.HasPrefix(name, "Runway") {
-			want = "  " + name
+			want = "  " + shown
 		}
 		for what, out := range map[string]string{"lint": lint.String(), "launch": launched.String(), "sweep": swept.String()} {
 			drawn := false
 			for _, l := range strings.Split(out, "\n") {
-				if strings.Contains(l, name) {
+				if strings.Contains(l, shown) {
 					drawn = true
 					if !strings.HasPrefix(l, want) {
 						t.Errorf("%s, %q: the line holding the name opens %q, not %q", what, name, l, want)
