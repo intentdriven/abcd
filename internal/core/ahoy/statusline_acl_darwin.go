@@ -2,7 +2,6 @@ package ahoy
 
 import (
 	"context"
-	"errors"
 	"os/exec"
 	"strings"
 	"time"
@@ -27,7 +26,7 @@ func readACL(path string) (entry int, granted bool, err error) {
 	cmd.Env = []string{"LC_ALL=C"}
 	out, err := cmd.Output()
 	if err != nil {
-		return 0, false, errors.Join(errACLUnread, err)
+		return 0, false, aclUnread(err)
 	}
 	return aclListWriteGrant(string(out))
 }

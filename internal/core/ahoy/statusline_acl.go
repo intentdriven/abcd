@@ -2,6 +2,7 @@ package ahoy
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,10 @@ var aclWritesRights = []string{
 // errACLUnread is aclListWriteGrant's refusal of text it cannot read as
 // /bin/ls -lde's listing of one path.
 var errACLUnread = errors.New("its access-control list could not be read")
+
+// aclUnread is errACLUnread carrying why the list could not be read, on one
+// line, since it ends up in a one-line refusal.
+func aclUnread(err error) error { return fmt.Errorf("%w: %v", errACLUnread, err) }
 
 // aclListWriteGrant reads /bin/ls -lde's listing of one path: a long listing
 // line whose third field is the owner's name, then one line per entry,

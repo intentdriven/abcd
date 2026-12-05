@@ -2,6 +2,7 @@ package ahoy
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -103,6 +104,22 @@ func TestStatusLineEntryTrustRefusesAnACLWriteGrant(t *testing.T) {
 		t.Cleanup(func() { aclWriteGrant = prev })
 		if ok, reason := statusLineEntryTrust(bin); ok || !strings.Contains(reason, "could not be examined") {
 			t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal for the unread list", ok, reason)
+		}
+	})
+	// readACL's error for a listing that failed carries the failure, which
+	// stays on the refusal's one line.
+	t.Run("a list whose reading failed", func(t *testing.T) {
+		bin := trustFixture(t)
+		failed := &exec.ExitError{ProcessState: &os.ProcessState{}}
+		prev := aclWriteGrant
+		aclWriteGrant = func(string) (int, bool, error) { return 0, false, aclUnread(failed) }
+		t.Cleanup(func() { aclWriteGrant = prev })
+		ok, reason := statusLineEntryTrust(bin)
+		if ok || !strings.Contains(reason, "could not be examined") || !strings.Contains(reason, errACLUnread.Error()) {
+			t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal for the unread list", ok, reason)
+		}
+		if strings.ContainsAny(reason, "\n\r") {
+			t.Fatalf("the refusal runs over more than one line: %q", reason)
 		}
 	})
 }
