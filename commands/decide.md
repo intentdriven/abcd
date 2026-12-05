@@ -137,11 +137,10 @@ There is no `--yes`, and no flag answers for the person. The mark stamps
 UTC); a decision already marked is refused (`decide/already-reviewed`), and an
 id naming no decision is refused (`decide/unknown-decision`).
 
-The checks filter a cooperating agent's mistakes and are not a wall: a process
-of the same account that forges a terminal, clears the markers and the home it
-reads the away record from, and types the id, or that edits the record by hand,
-is not told apart by any check a process can make. Such a mark is a change to a
-committed record, seen in the diff of the pull request that lands it.
+The checks filter a cooperating agent's mistakes and are not a wall; what they
+cannot tell apart is named in the dashboard spec's D39. A mark made past them
+is a change to a committed record, seen in the diff of the pull request that
+lands it.
 
 When a decision needs the person's review, tell them the command to type; while
 they are away, queue it for their return with `abcd mode queue "<step>"`.

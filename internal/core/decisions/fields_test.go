@@ -121,7 +121,7 @@ func TestValidFileRefusesWhatLeavesTheRepository(t *testing.T) {
 			t.Errorf("ValidFile(%q) = %q, %v; want %q", ok.in, got, err, ok.want)
 		}
 	}
-	for _, bad := range []string{"https://example.invalid/x", "file:///x", "javascript:alert(1)", "a:b/c", "~/secret", "~other/x", "-rf", "-",
+	for _, bad := range []string{"https://example.invalid/x", "file:///x", "javascript:alert(1)", "a:b/c", "~/secret", "~other/x", "-rf", "-", "./-rf", "./~/x", "./a:b/c", "a/../-rf",
 		"", filepath.Join(t.TempDir(), "f"), "../outside", "a/../../b", "..", ".", `..\b`, `a\b`, "a,b", `a"b`, "a\x1bb", "a\nb", "x\u202eb"} {
 		if got, err := ValidFile(bad); err == nil {
 			t.Errorf("ValidFile(%q) = %q, want a refusal", bad, got)

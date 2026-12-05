@@ -131,14 +131,16 @@ func ValidFile(p string) (string, error) {
 		return "", fmt.Errorf("%w: a file's path holds a comma, a quote, a bracket or a backslash, which the record's list cannot carry", ErrInvalidField)
 	case strings.HasPrefix(p, "/") || filepath.IsAbs(p) || volumeRe.MatchString(p):
 		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and an absolute path was given", ErrInvalidField)
-	case strings.Contains(strings.SplitN(p, "/", 2)[0], ":"):
-		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a scheme or a drive", ErrInvalidField)
-	case strings.HasPrefix(p, "~"):
-		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a home", ErrInvalidField)
-	case strings.HasPrefix(p, "-"):
-		return "", fmt.Errorf("%w: a file's path opens with a hyphen, which a tool handed it reads as an option", ErrInvalidField)
 	}
+	if err := opening(p); err != nil {
+		return "", err
+	}
+	// Cleaning can bring another segment to the front (./-rf, a/../~/x), so
+	// the opening is judged again on the path the record keeps.
 	c := path.Clean(p)
+	if err := opening(c); err != nil {
+		return "", err
+	}
 	switch {
 	case c == "." || c == "":
 		return "", fmt.Errorf("%w: a file names a file, and the path given names the repository's root", ErrInvalidField)
@@ -148,6 +150,20 @@ func ValidFile(p string) (string, error) {
 		return "", fmt.Errorf("%w: a file's path is past %d bytes", ErrInvalidField, maxFileBytes)
 	}
 	return c, nil
+}
+
+// opening refuses a path whose first segment holds a colon (a scheme or a
+// drive) or opens with a tilde (a home) or a hyphen (an option).
+func opening(p string) error {
+	switch {
+	case strings.Contains(strings.SplitN(p, "/", 2)[0], ":"):
+		return fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a scheme or a drive", ErrInvalidField)
+	case strings.HasPrefix(p, "~"):
+		return fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a home", ErrInvalidField)
+	case strings.HasPrefix(p, "-"):
+		return fmt.Errorf("%w: a file's path opens with a hyphen, which a tool handed it reads as an option", ErrInvalidField)
+	}
+	return nil
 }
 
 // normalise checks m and returns it as the record keeps it: the reversal as
