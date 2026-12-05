@@ -943,6 +943,38 @@ func TestADeclineBeforeTheFirstStateIsCarriedByIt(t *testing.T) {
 	}
 }
 
+// A fast-forward declined again for the same reason leaves the block as it stood, so the
+// state is not rewritten for it (iss-2612051001101058); one that changes any field of the
+// block is written at once.
+func TestARepeatedDeclineDoesNotRewriteTheState(t *testing.T) {
+	d := newStateDrive(t, stateRoot(t, 60, 3))
+	d.tm.showWorking("iss-1 at implement")
+	decline := ffResult{Outcome: ffDeclined, Commits: 3, Kind: ffDirtyPath,
+		Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: []string{"a.txt", "b.txt"}}
+	d.tm.noteCheckout("main", ffTip, decline)
+	written := len(d.states)
+	d.clk.t = driveAt(10)
+	d.tm.noteCheckout("main", ffTip, decline)
+	d.clk.t = driveAt(20)
+	d.tm.noteCheckout("main", ffTip, decline)
+	if len(d.states) != written {
+		t.Fatalf("a decline repeated for the same reason rewrote the state %d times", len(d.states)-written)
+	}
+	decline.Commits = 4
+	d.tm.noteCheckout("main", ffTip, decline)
+	if len(d.states) != written+1 {
+		t.Fatalf("a decline with a new count wrote the state %d times, want once", len(d.states)-written)
+	}
+	if got := d.last(t).Checkout; got == nil || got.Behind != 4 || !got.Since.Equal(driveT0) {
+		t.Fatalf("the changed block is %+v", got)
+	}
+	decline.Paths = []string{"a.txt", "c.txt"}
+	d.tm.noteCheckout("main", ffTip, decline)
+	if len(d.states) != written+2 {
+		t.Fatalf("a decline naming another path wrote the state %d times, want twice in all", len(d.states)-written)
+	}
+}
+
 // The kind is always one of checkoutff's fixed list: each kind a declined result can
 // carry is stored as its word, and a kind outside the list sets no block.
 func TestTheCheckoutBlocksKindIsAlwaysOneOfTheFixedList(t *testing.T) {

@@ -346,3 +346,34 @@ func TestTheBoardDoesNotShowTheCheckoutBlock(t *testing.T) {
 		}
 	}
 }
+
+// A checkout block naming a kind this abcd does not know (iss-2612051000577109): the
+// drive's line still shows, and where the checkout line would stand the status says the
+// block is not shown and why, the kind masked; nothing is printed on stderr for it.
+func TestTheStatusSaysWhyACheckoutKindItDoesNotKnowIsNotShown(t *testing.T) {
+	root := managedCheckout(t)
+	statusRecord(t, root)
+	writeRunState(t, root, "itd-7")
+	setBannerTTY(t, false)
+	written := stateAt(90)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWorking, Since: stateAt(84), On: "iss-1 at implement",
+		Process: thisProcess(t), Written: written, Next: written.Add(10 * time.Minute)}
+	body := `{"version":` + strconv.Itoa(loop.DriveStateVersion) + `,"state":"working","on":"iss-1 at implement","since":"` + s.Since.Format(time.RFC3339) +
+		`","written":"` + written.Format(time.RFC3339) + `","next":"` + s.Next.Format(time.RFC3339) +
+		`","process":{"pid":` + strconv.Itoa(s.Process.PID) + `,"start_unix":` + strconv.FormatInt(s.Process.StartUnix, 10) + `,"slack_ms":` + strconv.FormatInt(s.Process.SlackMS, 10) +
+		`},"checkout":{"behind":2,"default":"main","kind":"no-such\u001b[2Jkind","sentence":"why","since":"` + stateAt(30).Format(time.RFC3339) + `"}}`
+	storeDriveStateBody(t, root, body)
+	standDriveNow(t, written)
+	stateLine := "drive: " + loop.DriveLine(s, written) + "\n"
+	var out, errb strings.Builder
+	if code := Run([]string{"implement", "status"}, &out, &errb); code != 0 || errb.Len() != 0 || !strings.HasPrefix(out.String(), stateLine) {
+		t.Fatalf("a kind this abcd does not know costs the drive's line (exit %d):\n%s\nstderr: %s", code, out.String(), errb.String())
+	}
+	line, _, _ := strings.Cut(strings.TrimPrefix(out.String(), stateLine), "\n")
+	if !strings.HasPrefix(line, "checkout: not shown: ") || !strings.Contains(line, "no-such") || !strings.Contains(line, "does not know") {
+		t.Fatalf("the line under the drive's line is %q, want it to say the block is not shown and why", line)
+	}
+	if strings.ContainsRune(out.String(), '\x1b') || strings.Count(out.String(), "checkout: ") != 1 {
+		t.Fatalf("the note is not masked, or is printed more than once:\n%s", out.String())
+	}
+}

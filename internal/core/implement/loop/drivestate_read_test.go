@@ -182,7 +182,6 @@ func TestADriveStateFileADriveDidNotWriteShowsNoLine(t *testing.T) {
 	}{
 		{"not JSON", "{", "is not a drive's state"},
 		{"a newer version", `{"version":3,"state":"working",` + good + `}`, "states version 3, newer than the 2 this abcd reads"},
-		{"a checkout kind outside the list", `{"version":2,"state":"working","checkout":{"behind":1,"kind":"no-such-kind"},` + good + `}`, `names the kind "no-such-kind" in its checkout`},
 		{"a checkout behind by less than none", `{"version":2,"state":"working","checkout":{"behind":-1,"kind":"dirty-path"},` + good + `}`, "a count behind of -1 in its checkout"},
 		{"no version", `{"state":"working",` + good + `}`, "states no version"},
 		{"a control code in on", `{"version":1,"state":"working","on":"iss-1\u001b[2J at land",` + good + `}`, "carries a control code in its on"},
@@ -342,4 +341,77 @@ func TestTheCheckoutBlockIsReadOnlyFromAVersionThatWritesIt(t *testing.T) {
 			t.Fatalf("the block does not round-trip: %+v", s.Checkout)
 		}
 	})
+}
+
+// writeStateBody writes data at the drive's state path in a new checkout and returns it.
+func writeStateBody(t *testing.T, data string) string {
+	t.Helper()
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, filepath.FromSlash(driveStateDir)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(DriveStateRel)), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+// A checkout block naming a kind this abcd does not know costs the block alone
+// (iss-2612051000577109): a later abcd may add a kind, so the rest of the value still
+// reads as stored and the drive's line still shows; the block is dropped.
+func TestACheckoutKindThisAbcdDoesNotKnowDropsOnlyTheBlock(t *testing.T) {
+	readerProcs(t, readerTable(driveAt(11), readerAge), nil)
+	p := readerProcess(driveAt(11))
+	data := fmt.Sprintf(`{"version":%d,"state":"working","on":"iss-4 at implement","since":"2026-11-25T10:05:00Z","written":"2026-11-25T10:10:00Z","next":"2026-11-25T11:10:00Z","process":{"pid":%d,"start_unix":%d,"slack_ms":%d},"checkout":{"behind":2,"default":"main","kind":"no-such\u001b[2Jkind","sentence":"why","since":"2026-11-25T10:01:00Z"}}`,
+		DriveStateVersion, p.PID, p.StartUnix, p.SlackMS)
+	s, err := ReadDriveState(writeStateBody(t, data), driveAt(11))
+	if err != nil {
+		t.Fatalf("a kind this abcd does not know costs the whole value: %v", err)
+	}
+	if s.Checkout != nil {
+		t.Fatalf("a block naming a kind this abcd does not know is read: %+v", *s.Checkout)
+	}
+	if s.State != DriveWorking || s.On != "iss-4 at implement" || !s.Since.Equal(driveAt(5)) {
+		t.Fatalf("the rest of the value is not read as stored: %+v", s)
+	}
+	if line := DriveLine(s, driveAt(11)); line != "working 6m · on iss-4 at implement · you: nothing to do" {
+		t.Fatalf("the line: %q", line)
+	}
+}
+
+// A drive that no longer runs shows no checkout block (iss-2612051001121350): the block is only as current as the drive's last fast-forward,
+// and nothing refreshes it once the drive is gone, so a person who has pulled since
+// would read a checkout behind that is not. Gone without a word, or stopped on its own
+// last line, the block is dropped; while the drive runs it is kept.
+func TestADriveThatNoLongerRunsShowsNoCheckoutBlock(t *testing.T) {
+	block := &DriveCheckout{Behind: 3, Default: "main", Tip: strings.Repeat("c", 40), Kind: string(ffDirtyPath),
+		Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: []string{"notes.txt"}, Since: driveAt(1)}
+	written := driveAt(10)
+	for _, c := range []struct {
+		name  string
+		state DriveState
+		tab   sessionname.Table
+		kept  bool
+	}{
+		{"its process is gone", DriveState{State: DriveWorking, Since: driveAt(5), On: "iss-4 at implement"}, sessionname.Table{ReadAt: driveAt(11)}, false},
+		{"it stored its own stopped line", DriveState{State: DriveStopped, Since: written, On: "its end: until", Do: "run `abcd drain --drive` to go on"}, sessionname.Table{ReadAt: driveAt(11)}, false},
+		{"it runs", DriveState{State: DriveWorking, Since: driveAt(5), On: "iss-4 at implement"}, readerTable(driveAt(11), readerAge+time.Minute), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := t.TempDir()
+			s := c.state
+			s.Process, s.Checkout = readerProcess(written), block
+			if _, err := writeDriveState(repo, s, written, terminalRenewTick+driveStateMargin); err != nil {
+				t.Fatal(err)
+			}
+			readerProcs(t, c.tab, nil)
+			got, err := ReadDriveState(repo, driveAt(11))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.kept != (got.Checkout != nil) {
+				t.Fatalf("%s: the block reads as %+v, want kept=%v", c.name, got.Checkout, c.kept)
+			}
+		})
+	}
 }
