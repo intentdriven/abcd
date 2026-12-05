@@ -344,6 +344,17 @@ func (d drawer) atMargin(s string) string {
 	return d.g.open + s + d.g.close
 }
 
+// wholeAtMargin is s, text drawn whole that opens a line at the margin,
+// prepared as text drawn whole and quoted as atMargin quotes it. The quotes
+// are decided on s as given, before a rune between the word's letters is
+// drawn as a mark.
+func (d drawer) wholeAtMargin(s string) string {
+	if !opensWithRunWord(s) {
+		return drawnWhole(s)
+	}
+	return d.g.open + drawnWhole(s) + d.g.close
+}
+
 // AtMargin is s, already termsafe, as a listing drawn outside a model (a
 // --show location, a name to act on) writes it after the two-space margin:
 // quoted when its first word is the Run line's, as Render quotes such text,
@@ -353,7 +364,7 @@ func AtMargin(s string, f Frame) string {
 	if f.ASCII {
 		d.g = asciiGlyphs
 	}
-	return d.atMargin(drawnWhole(s))
+	return d.wholeAtMargin(s)
 }
 
 // Whole is s, text a caller draws whole outside a model (a step under a
@@ -560,7 +571,7 @@ func Render(m Model, f Frame) []string {
 		outer.width = min(d.width, blockWidth(table))
 	}
 	lines := []string{""}
-	if name := outer.atMargin(drawnWhole(outer.text(m.Title.Name))); name != "" {
+	if name := outer.wholeAtMargin(outer.text(m.Title.Name)); name != "" {
 		lines = append(lines, outer.title(name, outer.text(m.Title.Mode)), "")
 	}
 	// A warning is drawn whole, like the title: cut, it would hide the very
@@ -897,7 +908,7 @@ func (d drawer) body(ls []Line) []string {
 			out = append(out, "")
 			continue
 		}
-		if l.Whole {
+		if l.Whole && lead != "" {
 			text = drawnWhole(text)
 		}
 		// The indent is the renderer's, laid after the text is prepared.
@@ -914,7 +925,7 @@ func (d drawer) body(ls []Line) []string {
 		}
 		switch {
 		case lead == "" && l.Whole:
-			text = d.atMargin(text)
+			text = d.wholeAtMargin(text)
 		case lead == "":
 			text = d.atMarginFit(text, room, d.fitWords)
 		case !l.Whole:
