@@ -415,7 +415,8 @@ long it stands (default 30m, from 1m to 24h). An announcement carries no free te
 question points at the item, and the conversation happens there.
 
 The announcement is one commit that changes no file on your own status branch,
-abcd-status/<your holder id> on the remote named origin, carrying the kind,
+abcd/status/<your holder id> on the remote named origin (carrying on from
+abcd-status/<your holder id> where an older release made only that), carrying the kind,
 the item, you as sender (your holder id), this working copy, the time sent and
 the expiry. The verb lists the status branches on origin (git ls-remote),
 fetches each one named by a holder id or a lower-case GitHub username (the
@@ -6738,7 +6739,9 @@ two status folders is named with the reason and not read; a gone or refused
 worktree's branch is then read from the object store instead.
 
 Then the reservations on the shared remote: one fetch from origin of every
-abcd-reserved/ branch, with pruning, and of the default branch, then every
+abcd/reserve/ branch (and every abcd-reserved/ branch an older release
+wrote, a subject held under both shown once), with pruning, and of the
+default branch, then every
 reservation with its record, holder, footprint, effective expiry and state
 (live, expired, released, or unreadable with its reason and the end of its
 hold), a live drain lane's stage when its renewal names one, the worktree of
@@ -7054,7 +7057,8 @@ abcd reserve --sweep [--apply] [--older-than <days>]
 
 Reserve an issue or an intent on the shared remote before starting work on it, so
 every other participant sees it is taken. The reservation is the branch
-abcd-reserved/<record-id> on the remote named origin: a chain of empty-tree commits
+abcd/reserve/<record-id> on the remote named origin (one an older release wrote
+as abcd-reserved/<record-id> is read too, and carried on): a chain of empty-tree commits
 naming the record, the holder (your holder id, below), this working copy, the files
 the work will change (--footprint, once per repository-relative path) and the
 lease (--lease, from 1m to 24h; default 2h, or 24h for a release).
@@ -7905,7 +7909,9 @@ ls-remote), then fetches, in one command, the reservations with origin's
 release tags, the first 500 status branches whose names are holder ids or
 GitHub usernames in lower case (the names before the holder id), and
 origin's default branch, and stamps when in
-the local tier. A branch under abcd-status/ by any other name is counted,
+the local tier. The status branches sit under abcd/status/, and those an
+older release wrote under abcd-status/ are read too, each announcement
+shown once. A branch under either by any other name is counted,
 never named, and not fetched; branches past the 500 are counted and not
 fetched. Before the fetch, this checkout's copy of each status branch that
 is not among the names it fetches is deleted, so a branch deleted on

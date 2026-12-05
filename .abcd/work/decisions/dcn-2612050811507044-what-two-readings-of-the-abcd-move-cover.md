@@ -1,0 +1,6 @@
+---
+id: dcn-2612050811507044
+slug: what-two-readings-of-the-abcd-move-cover
+date: 2026-12-05
+---
+2026-12-05 — What two readings of the abcd/ move cover. First, ahoy remote's audit reports a family as blocked from the forge's effective rules for one probe branch in that family (the rules the forge says apply to that name); it does not read any ruleset's bypass list, so a bypass list widened by hand on the forge is not reported, and the reserve ruleset's own note says an existing ruleset keeps its own bypass list. Second, the spot-check store reads the old branch, abcd-spotcheck, only while abcd/spotcheck is absent; once abcd/spotcheck exists only it is read, so whoever first creates abcd/spotcheck decides whether the old history is carried into it, and the README's step of copying abcd-spotcheck to abcd/spotcheck before the first run on this release is the person's act. Grounds: reading bypass lists needs an administrator's view of every ruleset and is a separate audit, and reading both store names after the move would keep two histories that can disagree. Reverse by extending the audit to list each ruleset's bypass actors, or by having the store merge both names until the old one is deleted.

@@ -60,7 +60,7 @@ func decodePeers(t *testing.T, out string) peersJSON {
 // hostile or hand-made reservation arrives in.
 func pushTip(t *testing.T, dir, id, msg string) string {
 	t.Helper()
-	return gittest.PushEmptyTreeCommit(t, dir, "refs/heads/abcd-reserved/"+id, msg)
+	return gittest.PushEmptyTreeCommit(t, dir, "refs/heads/abcd/reserve/"+id, msg)
 }
 
 // TestPeersFetchesAndListsEveryReservationWithCounts is C16: a checkout that
@@ -155,7 +155,7 @@ func TestPeersFetchesAndListsEveryReservationWithCounts(t *testing.T) {
 	}
 
 	// A branch origin no longer holds is pruned from the listing.
-	gitCmd(t, w.origin, "update-ref", "-d", "refs/heads/abcd-reserved/iss-6")
+	gitCmd(t, w.origin, "update-ref", "-d", "refs/heads/abcd/reserve/iss-6")
 	_, raw, _ = reserveRun(t, r, "peers", "--json")
 	for _, res := range decodePeers(t, raw).Reservations {
 		if res.Record == "iss-6" {

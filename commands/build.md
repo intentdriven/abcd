@@ -44,7 +44,7 @@ until its lane shows.
 the reservation keeps people apart. In a checkout with a remote named
 `origin`, the run reserves its key there, as `/abcd:reserve` does, once the
 checks below pass and before the run is created: the branch
-`abcd-reserved/<id>` on `origin`, naming you (by your holder id, kept in
+`abcd/reserve/<id>` on `origin`, naming you (by your holder id, kept in
 `~/.abcd.noindex/holder-id`, never by your GitHub username), this copy, and
 the files the step it opens next names on its `- packages:` line, the first
 step with no `- landed:` line (for a resume, the steps still to build its

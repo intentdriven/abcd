@@ -24,9 +24,12 @@ import (
 // ruleset it did not create; GitHub adds the rules of every active ruleset up,
 // so a person's own ruleset keeps working beside these.
 const (
-	rulesetDefaultBranch = "abcd: default branch"
-	rulesetCodeOwner     = "abcd: code-owner review"
-	rulesetReleaseTags   = "abcd: release tags"
+	rulesetDefaultBranch   = "abcd: default branch"
+	rulesetCodeOwner       = "abcd: code-owner review"
+	rulesetReleaseTags     = "abcd: release tags"
+	rulesetSpotcheckBranch = "abcd: spotcheck branch"
+	rulesetReserveBranches = "abcd: reserve branches"
+	rulesetStatusBranches  = "abcd: status branches"
 )
 
 // rulesetMirrorDir is where abcd mirrors the rulesets it applies, beside the
@@ -35,10 +38,17 @@ const rulesetMirrorDir = ".abcd/work/rulesets"
 
 // rulesetMirrorName maps an abcd ruleset to its mirror file.
 var rulesetMirrorName = map[string]string{
-	rulesetDefaultBranch: "abcd-default-branch.json",
-	rulesetCodeOwner:     "abcd-code-owner-review.json",
-	rulesetReleaseTags:   "abcd-release-tags.json",
+	rulesetDefaultBranch:   "abcd-default-branch.json",
+	rulesetCodeOwner:       "abcd-code-owner-review.json",
+	rulesetReleaseTags:     "abcd-release-tags.json",
+	rulesetSpotcheckBranch: "abcd-spotcheck-branch.json",
+	rulesetReserveBranches: "abcd-reserve-branches.json",
+	rulesetStatusBranches:  "abcd-status-branches.json",
 }
+
+// rulesetOrder is every abcd ruleset in the order its mirror is written.
+var rulesetOrder = []string{rulesetDefaultBranch, rulesetCodeOwner, rulesetReleaseTags,
+	rulesetSpotcheckBranch, rulesetReserveBranches, rulesetStatusBranches}
 
 // applied is what one apply run did: the change lines it landed, and the
 // bodies of the rulesets it wrote, keyed by ruleset name, for the mirror.
@@ -145,6 +155,9 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 		name     string
 		settings []string
 		body     map[string]any
+		// created is what the change line adds when the ruleset is created
+		// rather than merged into: the bypass a new one carries.
+		created string
 	}
 	var wants []want
 	if differs(settingBranchDeletion) || differs(settingBranchForcePush) || differs(settingRequiredChecks) {
@@ -176,7 +189,7 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 			}})
 			settings = append(settings, settingRequiredChecks)
 		}
-		wants = append(wants, want{rulesetDefaultBranch, settings, rulesetBody(rulesetDefaultBranch, "branch", "~DEFAULT_BRANCH", rules)})
+		wants = append(wants, want{rulesetDefaultBranch, settings, rulesetBody(rulesetDefaultBranch, "branch", "~DEFAULT_BRANCH", rules), ""})
 	}
 	if differs(settingCodeOwnerReview) {
 		// allowed_merge_methods is left out on purpose: setting it would change
@@ -188,11 +201,35 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 			"required_approving_review_count":   0,
 			"required_review_thread_resolution": false,
 		}}}
-		wants = append(wants, want{rulesetCodeOwner, []string{settingCodeOwnerReview}, rulesetBody(rulesetCodeOwner, "branch", "~DEFAULT_BRANCH", rules)})
+		wants = append(wants, want{rulesetCodeOwner, []string{settingCodeOwnerReview}, rulesetBody(rulesetCodeOwner, "branch", "~DEFAULT_BRANCH", rules), ""})
 	}
 	if differs(settingReleaseTags) {
 		rules := []any{map[string]any{"type": "deletion"}, map[string]any{"type": "update"}, map[string]any{"type": "non_fast_forward"}}
-		wants = append(wants, want{rulesetReleaseTags, []string{settingReleaseTags}, rulesetBody(rulesetReleaseTags, "tag", "refs/tags/v*", rules)})
+		wants = append(wants, want{rulesetReleaseTags, []string{settingReleaseTags}, rulesetBody(rulesetReleaseTags, "tag", "refs/tags/v*", rules), ""})
+	}
+	// abcd's own branches, in its folder: each family kept from deletion and
+	// forced pushes. The reserve family's one bypass is the declared abcd App,
+	// which the audit leaves owed while none is declared, so it is never
+	// created without it. Found again by name, an existing ruleset is merged
+	// into and never loosened: a bypass is given only to the ruleset abcd
+	// creates.
+	for _, b := range abcdBranches {
+		if !differs(b.setting) {
+			continue
+		}
+		rules := []any{map[string]any{"type": "deletion"}, map[string]any{"type": "non_fast_forward"}}
+		body := rulesetBody(b.ruleset, "branch", b.ref, rules)
+		if b.app {
+			if audit.AppID == 0 {
+				continue
+			}
+			body["bypass_actors"] = []any{map[string]any{"actor_id": audit.AppID, "actor_type": "Integration", "bypass_mode": "always"}}
+		}
+		w := want{name: b.ruleset, settings: []string{b.setting}, body: body}
+		if b.app {
+			w.created = " (bypass: the GitHub App " + strconv.FormatInt(audit.AppID, 10) + ", github.app_id)"
+		}
+		wants = append(wants, w)
 	}
 	if len(wants) == 0 {
 		return ""
@@ -203,7 +240,9 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 	}
 	for _, w := range wants {
 		var werr error
-		if id, ok := existing[w.name]; ok {
+		id, merge := existing[w.name]
+		if merge {
+			w.created = ""
 			// Update in place by merging into what the ruleset holds now. A PUT
 			// replaces a ruleset's rules wholesale, so a body built from the
 			// baseline alone would drop any stricter rule, parameter, ref or
@@ -227,7 +266,7 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 		a.rulesets[w.name] = w.body
 		for _, s := range w.settings {
 			if differs(s) {
-				a.changes = append(a.changes, s+": "+find[s].Current+" -> "+find[s].Target)
+				a.changes = append(a.changes, s+": "+find[s].Current+" -> "+find[s].Target+w.created)
 			}
 		}
 	}
@@ -606,7 +645,7 @@ func writeRulesetMirrors(root string, rulesets map[string]map[string]any) ([]str
 		return nil, err
 	}
 	var wrote []string
-	for _, name := range []string{rulesetDefaultBranch, rulesetCodeOwner, rulesetReleaseTags} {
+	for _, name := range rulesetOrder {
 		body, ok := rulesets[name]
 		if !ok {
 			continue

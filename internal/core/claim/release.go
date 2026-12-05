@@ -10,7 +10,7 @@ import (
 // The release hold (itd-2609151838312703 C7 and C8, spc-2610150728396006
 // step 4, resolving iss-2609091037191879): a session cutting a release
 // reserves the release itself, the subject `rel-vX.Y.Z`, on the branch
-// `abcd-reserved/rel-vX.Y.Z`, and every other session's land step reads it
+// `abcd/reserve/rel-vX.Y.Z`, and every other session's land step reads it
 // and holds its merge until the cut is done.
 //
 // A release subject is a reservation like any other, with three differences:

@@ -92,6 +92,10 @@ type Reservation struct {
 	Stage string
 	// Withdrawn is a release tip's withdrawn pull requests (withdraw.go).
 	Withdrawn []Withdrawal
+	// Branch is the branch on origin the reservation was read from, a full
+	// ref: the new name's, or the old name's an older release wrote
+	// (folder.go).
+	Branch string
 }
 
 // Snapshot is the reservations as this checkout last fetched them.
@@ -100,6 +104,12 @@ type Snapshot struct {
 	// nothing here stamped a fetch, so the view's age is unknown.
 	FetchedAt    time.Time
 	Reservations []Reservation
+	// Shadowed is each reservation held under both the old name and the new
+	// whose branch Reservations does not show (folder.go's pickTracked), read
+	// and judged as Reservations is: never counted, never shown as a
+	// subject's reservation, and read only by a reader that acts on each
+	// branch, the sweep.
+	Shadowed []Reservation
 	// Generated is the files origin's default branch, as last fetched,
 	// declares generated (GeneratedFiles), which no footprint overlap is
 	// judged on. It is read only when some live reservation has a footprint,
@@ -222,15 +232,27 @@ func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only 
 		}
 	}
 	snap := Snapshot{FetchedAt: lastFetched(root, reservations), Reservations: []Reservation{}}
-	out, err := g.local(root, 1<<20, "for-each-ref", "--format=%(refname)", TrackingPrefix)
+	// Both names, one ref per subject (folder.go): a subject held under the
+	// old name and the new is shown once, and the other ref is listed apart,
+	// for the sweep, which acts on each branch.
+	held, shadowed, err := trackedReservations(g, root, "", now)
 	if err != nil {
 		return snap, fmt.Errorf("reading the reservations: %s", redacted(err))
 	}
+	admits := func(id string) bool {
+		canon, err := reservableID(id)
+		return err == nil && canon == id && (only == nil || only(id))
+	}
 	var refs []string
-	for _, ref := range strings.Fields(out) {
-		id := strings.TrimPrefix(ref, TrackingPrefix)
-		if canon, err := reservableID(id); err == nil && canon == id && (only == nil || only(id)) {
+	for _, ref := range held {
+		if admits(subject(ref)) {
 			refs = append(refs, ref)
+		}
+	}
+	var hidden []string
+	for _, ref := range refs {
+		if other, ok := shadowed[subject(ref)]; ok {
+			hidden = append(hidden, other)
 		}
 	}
 	if len(refs) == 0 {
@@ -246,7 +268,7 @@ func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only 
 	// neither, so its hand-backs stand; nor does one listing release
 	// subjects alone, which no record there ends.
 	var records map[string][]peers.RecordAt
-	anyRecord := slices.ContainsFunc(refs, func(ref string) bool { return !isRelease(strings.TrimPrefix(ref, TrackingPrefix)) })
+	anyRecord := slices.ContainsFunc(refs, func(ref string) bool { return !isRelease(subject(ref)) })
 	// One name for origin's default branch per view (iss-2610180545134593): a
 	// view fetches nothing, so the name cannot move under it.
 	defaultRef := g.originDefault(root)
@@ -257,7 +279,7 @@ func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only 
 	}
 	// The release tags are read only when a release subject is there to end.
 	var tagged map[string]bool
-	if slices.ContainsFunc(refs, func(ref string) bool { return isRelease(strings.TrimPrefix(ref, TrackingPrefix)) }) {
+	if slices.ContainsFunc(refs, func(ref string) bool { return isRelease(subject(ref)) }) {
 		if tagged, err = releaseTags(g, root); err != nil {
 			return snap, fmt.Errorf("reading the release tags: %s", redacted(err))
 		}
@@ -269,9 +291,9 @@ func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only 
 	}
 	// The tips in one batch where they read cleanly, each as readSeen reads
 	// it (iss-2610180545134593).
-	reads := readSeenTipsWithin(g, root, refs, tree, dated, false, batchBudget)
-	for i, ref := range refs {
-		id := strings.TrimPrefix(ref, TrackingPrefix)
+	reads := readSeenTipsWithin(g, root, append(slices.Clone(refs), hidden...), tree, dated, false, batchBudget)
+	for i, ref := range append(slices.Clone(refs), hidden...) {
+		id := subject(ref)
 		t, ok, err := reads[i].t, reads[i].ok, reads[i].err
 		if err != nil {
 			return snap, fmt.Errorf("reading the reservation on %s: %s", id, redacted(err))
@@ -287,8 +309,13 @@ func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only 
 			by = ReleasedByDefaultBranch
 		}
 		r := listed(t, id, by, own, now)
+		r.Branch = remoteRefOf(ref)
 		if r.HandedBack != "" {
 			r.RecordChanged = changedSince(t.RecordBlob, blobOf(records[id]))
+		}
+		if i >= len(refs) {
+			snap.Shadowed = append(snap.Shadowed, r)
+			continue
 		}
 		snap.Reservations = append(snap.Reservations, r)
 	}

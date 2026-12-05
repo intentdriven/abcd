@@ -45,5 +45,8 @@
   },
   "status": {
     "scheduled_workflow": "ci.yml"
+  },
+  "github": {
+    "app_id": 5456387
   }
 }

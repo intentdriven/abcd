@@ -5,7 +5,7 @@ four questions and, at a terminal, a fifth about the README and two about live
 brief sessions, records the answers and whether it created the README, and gets
 on with it; `ahoy install --attribution` writes one more key and `ahoy install
 --outbound` two more, and fourteen further keys can be hand-set and are read but
-never written. Beyond those twenty-four, the binary reads only keys a person
+never written. Beyond those twenty-five, the binary reads only keys a person
 opts into: the provider adapter's `oracle` keys (the reviewer route's
 `oracle.review` among them) and the interview's list style and redraft
 bound, both below, the implement loop's `pace` (`pace.work_minutes`, `pace.pause_minutes`,
@@ -70,7 +70,7 @@ shipped behaviour. Everything after them is **staged**, per the truth rule in
 
 ### The keys the binary reads
 
-Twenty-four keys plus a `meta` block. Install asks about visibility, the docs target,
+Twenty-five keys plus a `meta` block. Install asks about visibility, the docs target,
 the oracle backend, the deep scan (the last only when visibility is private
 and the deep scanner is on `PATH`), and the README question (only of a person
 at a terminal, in a run without the approve-everything flag, once
@@ -142,8 +142,11 @@ hand-set: the binary reads them and never writes them.
                                         //   refuses the run, naming it
     "keep": ["has_wiki"],               // settings abcd leaves exactly as they are, by the keys the audit
                                         //   prints; absent keeps nothing
-    "required_checks": ["build"]        // replaces the checks taken from the workflows; absent takes them
+    "required_checks": ["build"],       // replaces the checks taken from the workflows; absent takes them
                                         //   from the workflows every pull request runs
+    "app_id": 123456                    // the repository's own abcd GitHub App, by its numeric id: the one
+                                        //   bypass of the `abcd: reserve branches` ruleset; absent leaves that
+                                        //   ruleset owed (dcn-2612021307052202)
   },
   "attribution": {
     "hook": true                        // the committed prepare-commit-msg prompt asking each commit to
@@ -267,7 +270,7 @@ origin's push URLs a fork, so a malformed value (neither `"refuse"` nor one
 plain owner and one plain name), or a misspelt key under `reservation`, refuses
 a reservation on a fork naming the file and never stops one anywhere else. The machine layer's `reservation.github_username`
 (04-surfaces/37-reserve.md) shares the namespace; it is read from the machine
-layer alone and is not one of the twenty-four. The holder lookup reads the
+layer alone and is not one of the twenty-five. The holder lookup reads the
 machine's own file whatever origin is, so a misspelt key under `reservation`
 there refuses every reservation that reaches that lookup, on a fork or not.
 
@@ -347,10 +350,10 @@ readers claim it from one list that names the one layer holding each key, so
 a key the person's machine holds there later is never mistaken for this one.
 
 There is no separate `.abcd/meta.json` at repo scope: setup metadata is the `meta`
-block. This repository's own config carries eleven of these blocks — `docs`,
-`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
-and `status`. All but `facilitator`, `release`, `review` and `status`, which this repository
-sets by hand for its own merging, release cuts, review pair and scheduled workflow, are what an
+block. This repository's own config carries twelve of these blocks — `docs`,
+`facilitator`, `github`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
+and `status`. All but `facilitator`, `github`, `release`, `review` and `status`, which this repository
+sets by hand for its own merging, the App its reservation sweep runs as, release cuts, review pair and scheduled workflow, are what an
 unremarkable managed repo carries; `review` holds `review.reviewers` naming the `research` and
 `default` classes, so this repository runs two reviewers per role where the bundled set runs
 one (iss-2612021707229946).

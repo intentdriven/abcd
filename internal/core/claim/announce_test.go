@@ -13,7 +13,7 @@ import (
 
 // Announcements (itd-2609151838312703, spc-2610150728396006 step 2): a
 // session's short fixed-form announcement is one empty-tree commit on the
-// sender's own status branch, abcd-status/<holder id>, pushed with
+// sender's own status branch, abcd/status/<holder id>, pushed with
 // one plain push. These tests prove C1 to C5 against a bare origin.
 
 // embargoProbe is an embargo check that finds what it is told to, and records
@@ -69,7 +69,7 @@ func (w *world) publish(rel string) {
 }
 
 // TestAnAnnouncementIsOneEmptyTreeCommitOnTheSendersOwnStatusBranch is C1: the
-// commit changes no file, sits on abcd-status/<holder id>, is
+// commit changes no file, sits on abcd/status/<holder id>, is
 // authored as the person, carries the kind, the item, the sender, the working
 // copy, the time sent and the expiry and nothing else, and leaves the checkout
 // alone; a second announcement is its child.
@@ -84,9 +84,9 @@ func TestAnAnnouncementIsOneEmptyTreeCommitOnTheSendersOwnStatusBranch(t *testin
 	}
 	id := p.holderID()
 	tip := w.statusTip(id)
-	if tip == "" || res.Commit != tip || res.Branch != "abcd-status/"+id || res.Sender != id ||
+	if tip == "" || res.Commit != tip || res.Branch != "abcd/status/"+id || res.Sender != id ||
 		res.Kind != "merging" || res.Item != "#1012" || res.Attempts != 1 {
-		t.Fatalf("result %+v, origin's tip %q; want the announcement at abcd-status/%s", res, tip, id)
+		t.Fatalf("result %+v, origin's tip %q; want the announcement at abcd/status/%s", res, tip, id)
 	}
 	if !res.SentAt.Equal(t0) || !res.ExpiresAt.Equal(t0.Add(DefaultAnnouncementLife)) {
 		t.Fatalf("sent %s, expires %s; want %s and %s later", res.SentAt, res.ExpiresAt, t0, DefaultAnnouncementLife)
@@ -113,7 +113,7 @@ func TestAnAnnouncementIsOneEmptyTreeCommitOnTheSendersOwnStatusBranch(t *testin
 	if h, s := p.git("rev-parse", "HEAD"), p.git("status", "--porcelain"); h != head || s != status {
 		t.Fatalf("the checkout moved: HEAD %s→%s, status %q→%q", head, h, status, s)
 	}
-	if local := p.git("for-each-ref", "refs/heads/abcd-status/"); local != "" {
+	if local := p.git("for-each-ref", "refs/heads/abcd/status/"); local != "" {
 		t.Fatalf("the announcement left a local branch: %s", local)
 	}
 
@@ -187,7 +187,7 @@ func TestARaceLostEveryTimeIsNotSent(t *testing.T) {
 	_, err := p.announce("merging", "#1012")
 	var ns *NotSentError
 	if !errors.As(err, &ns) || !errors.Is(err, ErrRefused) || !strings.HasPrefix(err.Error(), "not sent: ") ||
-		!strings.Contains(err.Error(), "abcd-status/"+p.holderID()+" moved under this push and each of 3 retries") {
+		!strings.Contains(err.Error(), "abcd/status/"+p.holderID()+" moved under this push and each of 3 retries") {
 		t.Fatalf("announce = %v; want a not-sent refusal blaming the race", err)
 	}
 	if rivals != 4 {
@@ -235,7 +235,7 @@ func TestAFinalPushRefusedWithTheTipStandingIsNotBlamedOnTheRace(t *testing.T) {
 		t.Fatalf("%d pushes were tried; want the first and three retries", pushes)
 	}
 	if msg := err.Error(); strings.Contains(msg, "moved under this push and each of") ||
-		!strings.Contains(msg, "refused by policy") || !strings.Contains(msg, "abcd-status/"+p.holderID()+" had not moved") {
+		!strings.Contains(msg, "refused by policy") || !strings.Contains(msg, "abcd/status/"+p.holderID()+" had not moved") {
 		t.Fatalf("announce = %q; want origin's reason, saying the tip had not moved, and no lost race blamed for it", msg)
 	}
 }
@@ -265,7 +265,7 @@ func TestAPushRefusedForAnotherReasonIsNotSentAtOnce(t *testing.T) {
 // TestARetryThatCannotBeWrittenSaysAPushWasMade: the first push loses a race,
 // and the rebuilt commit cannot be written (the outbound policy can no longer
 // be read). A push was made, so the failure does not say nothing was pushed: it
-// is an *AnnounceError counting the one push to abcd-status/octo, quoting what
+// is an *AnnounceError counting the one push to abcd/status/octo, quoting what
 // origin said of it and why the retry was not written.
 func TestARetryThatCannotBeWrittenSaysAPushWasMade(t *testing.T) {
 	w := newWorld(t)
@@ -294,8 +294,8 @@ func TestARetryThatCannotBeWrittenSaysAPushWasMade(t *testing.T) {
 	if !errors.As(err, &ae) || errors.Is(err, ErrRefused) {
 		t.Fatalf("announce = %#v; want an *AnnounceError, not a refusal", err)
 	}
-	if ae.Pushes != 1 || ae.Branch != "abcd-status/"+p.holderID() {
-		t.Fatalf("pushes %d to %q; want 1 to abcd-status/octo", ae.Pushes, ae.Branch)
+	if ae.Pushes != 1 || ae.Branch != "abcd/status/"+p.holderID() {
+		t.Fatalf("pushes %d to %q; want 1 to abcd/status/octo", ae.Pushes, ae.Branch)
 	}
 	if msg := err.Error(); strings.Contains(msg, nothingPushed) || !strings.Contains(msg, "origin refused the push") ||
 		!strings.Contains(msg, "outbound policy") {
@@ -350,7 +350,7 @@ func TestAPushReportedRefusedThatLandedIsNotSentTwice(t *testing.T) {
 			if err != nil {
 				t.Fatalf("announce = %v; want it reported sent", err)
 			}
-			if res.Commit != landed || res.Attempts != 1 || res.Branch != "abcd-status/"+p.holderID() || w.statusTip(p.holderID()) != tip {
+			if res.Commit != landed || res.Attempts != 1 || res.Branch != "abcd/status/"+p.holderID() || w.statusTip(p.holderID()) != tip {
 				t.Fatalf("result %+v, origin's tip %s; want the landed commit %s, one attempt", res, w.statusTip(p.holderID()), landed)
 			}
 			if n := strings.Count(strings.Join(log.subcommands(), " "), "push"); n != 1 {
@@ -378,8 +378,8 @@ func TestAPushRefusedAndThenUnfetchableMayHaveReachedOrigin(t *testing.T) {
 
 	_, err := p.announce("merging", "#1012")
 	var ae *AnnounceError
-	if !errors.As(err, &ae) || errors.Is(err, ErrRefused) || ae.Pushes != 1 || ae.Branch != "abcd-status/"+p.holderID() {
-		t.Fatalf("announce = %#v; want an *AnnounceError counting one push to abcd-status/octo", err)
+	if !errors.As(err, &ae) || errors.Is(err, ErrRefused) || ae.Pushes != 1 || ae.Branch != "abcd/status/"+p.holderID() {
+		t.Fatalf("announce = %#v; want an *AnnounceError counting one push to abcd/status/octo", err)
 	}
 	if msg := err.Error(); strings.HasPrefix(msg, "not sent") || strings.Contains(msg, nothingPushed) ||
 		!strings.Contains(msg, "could not be fetched") {
@@ -756,7 +756,7 @@ func TestAToolsGitIdentityIsSentAsTheTokensAccount(t *testing.T) {
 			}
 			id := p.holderID()
 			tip := w.statusTip(id)
-			if res.Sender != id || res.Branch != "abcd-status/"+id || tip == "" || res.Commit != tip {
+			if res.Sender != id || res.Branch != "abcd/status/"+id || tip == "" || res.Commit != tip {
 				t.Fatalf("result %+v, origin's tip %q; want it sent as %s", res, tip, id)
 			}
 			if who := runGit(t, w.bare, "log", "-1", "--format=%an <%ae>|%cn <%ce>", tip); who != tokenAuthor+"|"+tokenAuthor {
@@ -800,7 +800,7 @@ func TestAToolsGitIdentityWithNoAnsweringTokenIsRefusedShowingItNowhere(t *testi
 			t.Errorf("git %s ran before the refusal", sub)
 		}
 	}
-	if refs := runGit(t, w.bare, "for-each-ref", "refs/heads/abcd-status/"); refs != "" {
+	if refs := runGit(t, w.bare, "for-each-ref", "refs/heads/abcd/status/"); refs != "" {
 		t.Errorf("origin holds %s", refs)
 	}
 	shownNowhere(t, log, msg, w.bare, p.dir)
@@ -864,20 +864,20 @@ func TestAnAnnouncementRefusedLocallyNeverAsksTheForge(t *testing.T) {
 // before it and naming the branch, so the front door can say whether one may
 // have reached origin.
 func TestAnUnclassedAnnounceFailureCountsThePushesTried(t *testing.T) {
-	if err := announceFailure(nil, 2, "abcd-status/octo"); err != nil {
+	if err := announceFailure(nil, 2, "abcd/status/octo"); err != nil {
 		t.Fatalf("no error became %v", err)
 	}
 	for _, r := range []error{refuse("no; %s", nothingPushed), &NotSentError{Reason: "no"}} {
-		if got := announceFailure(r, 2, "abcd-status/octo"); got != r {
+		if got := announceFailure(r, 2, "abcd/status/octo"); got != r {
 			t.Fatalf("the refusal %v became %v", r, got)
 		}
 	}
 	inner := errors.New("git said nothing")
 	var ae *AnnounceError
-	got := announceFailure(inner, 2, "abcd-status/octo")
-	if !errors.As(got, &ae) || ae.Pushes != 2 || ae.Branch != "abcd-status/octo" || !errors.Is(got, inner) ||
+	got := announceFailure(inner, 2, "abcd/status/octo")
+	if !errors.As(got, &ae) || ae.Pushes != 2 || ae.Branch != "abcd/status/octo" || !errors.Is(got, inner) ||
 		errors.Is(got, ErrRefused) || got.Error() != inner.Error() {
-		t.Fatalf("announceFailure = %#v; want an *AnnounceError counting 2 pushes to abcd-status/octo, wrapping %v", got, inner)
+		t.Fatalf("announceFailure = %#v; want an *AnnounceError counting 2 pushes to abcd/status/octo, wrapping %v", got, inner)
 	}
 }
 
@@ -906,7 +906,7 @@ func (w *world) twinOnOrigin(twin, commit string) {
 }
 
 // TestACaseCollidingStatusBranchDoesNotStopAnAnnouncement is build note 25:
-// origin holds abcd-status/octo beside abcd-status/Octo, which a globbed fetch
+// origin holds abcd/status/octo beside abcd/status/Octo, which a globbed fetch
 // cannot write on a case-insensitive filesystem, so a glob would refuse every
 // announcement there. announce lists origin's status branches first
 // (git ls-remote) and fetches each holder id and lower-case username by its own refspec:

@@ -132,7 +132,7 @@ func TestALaneIsAnnouncedBeforeItsBranchReachesOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(recordText(st), "on its preflight receipt; announced merging itd-10 on abcd-status/"+runHolderID(t)+", standing until ") {
+	if !strings.Contains(recordText(st), "on its preflight receipt; announced merging itd-10 on abcd/status/"+runHolderID(t)+", standing until ") {
 		t.Fatalf("the push's record names the announcement:\n%s", recordText(st))
 	}
 }
@@ -163,13 +163,13 @@ func TestALaneWhoseAnnouncementCannotBePublishedIsNotPushed(t *testing.T) {
 	if id := runHolderID(t); id != "" {
 		t.Fatalf("a refused announcement minted the holder id %s", id)
 	}
-	if got := f.repo.Git("ls-remote", "origin", "refs/heads/abcd-status/*"); strings.TrimSpace(got) != "" {
+	if got := f.repo.Git("ls-remote", "origin", "refs/heads/abcd/status/*"); strings.TrimSpace(got) != "" {
 		t.Fatalf("an announcement reached origin: %s", got)
 	}
 
 	f.asOcto()
 	f.step(t)
-	status := "abcd-status/" + runHolderID(t)
+	status := "abcd/status/" + runHolderID(t)
 	if runHolderID(t) == "" || f.remoteBranch(t, status) == "" || f.remoteBranch(t, l.Branch) != l.HeadSHA {
 		t.Fatalf("the next step announces, then pushes: status %q, lane %q", f.remoteBranch(t, status), f.remoteBranch(t, l.Branch))
 	}

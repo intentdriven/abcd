@@ -124,11 +124,15 @@ type Push struct {
 }
 
 // PusherLookup asks the forge who pushed each update to the status branch
-// abcd-status/<branch> on origin (C17): its record of pushes, newest first. A
+// abcd/status/<branch> on origin (C17): its record of pushes, newest first. A
 // commit no push in the answer covers is one the forge cannot say about, and
 // its sender stays claimed; an error leaves every sender claimed, with the
-// reason, but ErrPartialRecord, answered beside the pushes that were read
-// when the record was not read in full. ctx carries what is left of the
+// reason, but ErrPartialRecord. branch is the status branch's name, asking the record of
+// abcd/status/<branch>, or the old name's whole ref (LegacyStatusRefPrefix
+// and the name), asking the record of the branch an older release wrote
+// (folder.go). A front door answers each from that one ref's record alone.
+// ErrPartialRecord is answered beside the pushes that were read when the
+// record was not read in full. ctx carries what is left of the
 // fetch's pusherBudget as its deadline, and a lookup ends when it does. The
 // front door wires it to the forge adapter; nil asks nothing.
 type PusherLookup func(ctx context.Context, root, branch string) ([]Push, error)
@@ -145,7 +149,7 @@ var ErrPartialRecord = errors.New("the forge's record was not read in full")
 // validator: a kind from the list, an issue or intent id or "#N", a GitHub
 // username, times. A render still passes each through termsafe.
 type Announcement struct {
-	// Branch is the status branch's owner, the name after abcd-status/.
+	// Branch is the status branch's owner, the name after abcd/status/ (or abcd-status/, folder.go).
 	Branch string
 	Commit string
 	// Kind, Item and Sender are the announcement's fields; all "" when it is
@@ -178,7 +182,7 @@ func (a Announcement) Standing(now time.Time) bool { return a.Unreadable == "" &
 // BranchDoubt is a status branch read as doubtful (C11): named, with the
 // reason, while every other branch is still read.
 type BranchDoubt struct {
-	// Branch is the name after abcd-status/, always a holder id or a
+	// Branch is the name after abcd/status/, always a holder id or a
 	// lower-case username (statusName): a branch by any other name is
 	// counted, never kept as a doubt.
 	Branch string
@@ -283,7 +287,7 @@ type StatusFetch struct {
 // reservations with origin's release tags, every status branch whose name is
 // a holder id or a lower-case GitHub username and origin's default branch,
 // and stamps when.
-// A branch under abcd-status/ by any other name is not fetched: two names that
+// A branch under abcd/status/ by any other name is not fetched: two names that
 // differ only in case break every fetch on a case-insensitive filesystem
 // (decision 10), so it is counted, never named and never kept (C11). Then it
 // reads in what the fetch brought (the intake), and asks the
@@ -309,7 +313,7 @@ func FetchStatus(root string, lookup PusherLookup, o Options) (StatusFetch, erro
 	if err := localtier.Untracked(root, statusBranches.stateDir); err != nil {
 		return StatusFetch{}, err
 	}
-	names, skipped, past, err := listStatusBranches(root, "")
+	l, err := listStatusBranches(root, "")
 	if err != nil {
 		noteFetchFailure(root, statusBranches, now, redacted(err).text)
 		return StatusFetch{}, &FetchError{Reason: redacted(err).text, cause: redacted(err).notRun, what: statusBranches.noun, outcome: "nothing was fetched"}
@@ -319,11 +323,11 @@ func FetchStatus(root string, lookup PusherLookup, o Options) (StatusFetch, erro
 	// earlier fetch would read as fetched now.
 	// The count is kept before the fetch stamps its time, so a reader never
 	// finds a fetch newer than the count it kept (keptSkipped).
-	keepSkipped(root, skipped, past, now)
-	notDropped := statusBranches.dropUnlisted(root, names)
-	status := statusBranches
-	status.only = names
-	gap, err := fetch(root, now, "nothing was fetched", reservations, status)
+	keepSkipped(root, l.skipped, l.past, now)
+	notDropped := joinNonEmpty(statusBranches.dropUnlisted(root, l.names), legacyStatusBranches.dropUnlisted(root, l.legacy))
+	status, old := statusBranches, legacyStatusBranches
+	status.only, old.only = l.names, l.legacy
+	gap, err := fetch(root, now, "nothing was fetched", reservations, status, old)
 	if err != nil {
 		return StatusFetch{}, err
 	}
@@ -340,44 +344,84 @@ func FetchStatus(root string, lookup PusherLookup, o Options) (StatusFetch, erro
 	return res, nil
 }
 
+// statusListing is origin's listing of the status branches: the names it
+// reads under the new name (names) and under the old (legacy), each sorted;
+// the tally of every name it does not read; and how many readable names
+// past maxStatusBranches it does not read (past).
+type statusListing struct {
+	names, legacy []string
+	skipped       nameTally
+	past          int
+}
+
 // listStatusBranches asks origin which status branches it holds (`git
-// ls-remote origin refs/heads/abcd-status/*`), read line by line, never
-// whole, so however many origin lists the listing is read: the first
-// maxStatusBranches names that are holder ids or lower-case GitHub usernames, in origin's
-// order, then sorted; how many more such names it listed (past), which are
-// not read and not fetched; and the tally of every other name, which is not
-// fetched and is never kept. own, when not "", is the sender's own branch
-// name: it is always among names when origin lists it, past the cap too,
-// so an announcement is built on its tip; past still counts it, since the
-// reader does not read it there.
-func listStatusBranches(root, own string) (names []string, skipped nameTally, past int, err error) {
-	args := []string{"ls-remote", "--refs", Remote, StatusRefPrefix + "*"}
+// ls-remote origin refs/heads/abcd/status/* refs/heads/abcd-status/*`, the
+// old name read as well for the release that moved the branches into abcd's
+// folder, folder.go), read line by line, never whole, so however many origin
+// lists the listing is read: the first maxStatusBranches names that are
+// holder ids or lower-case GitHub usernames, in origin's order, a name held
+// under both counted once, then sorted; how many more such names it listed
+// (past, a name held under both counted once), which are not read and not
+// fetched; and the tally of every other
+// name, which is not fetched and is never kept. own, when not "", is the
+// sender's own branch name: it is always among the names when origin lists
+// it, past the cap too, so an announcement is built on its tip; past still
+// counts it, since the reader does not read it there.
+func listStatusBranches(root, own string) (l statusListing, err error) {
+	args := []string{"ls-remote", "--refs", Remote, StatusRefPrefix + "*", LegacyStatusRefPrefix + "*"}
 	trace(args...)
-	names = []string{}
+	l.names, l.legacy = []string{}, []string{}
+	read, over, skipped := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	err = gitutil.NetEach(root, maxListingLine, func(line string) {
 		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
 		if !ok || !gitutil.IsFullSHA(sha) {
 			return
 		}
+		into := &l.names
 		name, ok := strings.CutPrefix(ref, StatusRefPrefix)
+		if !ok {
+			into = &l.legacy
+			name, ok = strings.CutPrefix(ref, LegacyStatusRefPrefix)
+		}
 		switch {
 		case !ok || name == "":
 		case !statusName(name):
-			skipped.add(name)
-		case len(names) < maxStatusBranches:
-			names = append(names, name)
+			// A name held under both counts once, as takeIn counts it.
+			if !skipped[name] {
+				skipped[name] = true
+				l.skipped.add(name)
+			}
+		case read[name] || len(read) < maxStatusBranches:
+			read[name] = true
+			*into = append(*into, name)
 		default:
-			past++
+			// A name held under both counts once, as takeIn counts it.
+			if !over[name] {
+				over[name] = true
+				l.past++
+			}
 			if name == own {
-				names = append(names, name)
+				*into = append(*into, name)
 			}
 		}
 	}, args...)
 	if err != nil {
-		return nil, nameTally{}, 0, redacted(err).err()
+		return statusListing{}, redacted(err).err()
 	}
-	sort.Strings(names)
-	return names, skipped, past, nil
+	sort.Strings(l.names)
+	sort.Strings(l.legacy)
+	return l, nil
+}
+
+// joinNonEmpty joins the parts that say something with "; ".
+func joinNonEmpty(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "; ")
 }
 
 // nameTally counts names a reader does not read, without keeping them: how
@@ -407,7 +451,7 @@ func (t nameTally) digest() string {
 	return hex.EncodeToString(t.h.Sum(nil))
 }
 
-// statusName reports whether name, after abcd-status/, is a branch the reader
+// statusName reports whether name, after abcd/status/, is a branch the reader
 // reads: a holder id, or the GitHub username in lower case a branch made
 // before the holder id is named by.
 func statusName(name string) bool {
@@ -585,15 +629,24 @@ func takeIn(ctx context.Context, root string, now time.Time) (intake, error) {
 	// are walked first, by the turn each was left at.
 	left := keptLeft(root)
 	var waiting, rest []statusRef
+	// A name held under both the new name and the old (folder.go) is one
+	// person's branch: it is counted once, and both refs are read.
+	counted := map[string]bool{}
 	for _, r := range refs {
-		name := strings.TrimPrefix(r.ref, StatusTrackingPrefix)
+		_, name := statusSpaceOf(r.ref)
+		again := in.held[name]
 		in.held[name] = true
 		switch {
 		case !statusName(name):
-			in.unread.add(name)
-		case len(waiting)+len(rest) >= maxStatusBranches:
-			in.pastCap++
+			if !again {
+				in.unread.add(name)
+			}
+		case !counted[name] && len(counted) >= maxStatusBranches:
+			if !again {
+				in.pastCap++
+			}
 		default:
+			counted[name] = true
 			if _, ok := left.at[name]; ok {
 				waiting = append(waiting, r)
 			} else {
@@ -601,9 +654,9 @@ func takeIn(ctx context.Context, root string, now time.Time) (intake, error) {
 			}
 		}
 	}
+	nameOf := func(r statusRef) string { _, name := statusSpaceOf(r.ref); return name }
 	sort.SliceStable(waiting, func(i, j int) bool {
-		return left.at[strings.TrimPrefix(waiting[i].ref, StatusTrackingPrefix)] <
-			left.at[strings.TrimPrefix(waiting[j].ref, StatusTrackingPrefix)]
+		return left.at[nameOf(waiting[i])] < left.at[nameOf(waiting[j])]
 	})
 	// This intake's turns: a branch first left without a walk takes turn,
 	// and one walked and left again turn+1, after every branch waiting.
@@ -611,8 +664,8 @@ func takeIn(ctx context.Context, root string, now time.Time) (intake, error) {
 	stillLeft := map[string]int64{}
 	tree := ""
 	for _, r := range append(waiting, rest...) {
-		name := strings.TrimPrefix(r.ref, StatusTrackingPrefix)
-		if statusBranches.lastRead(root, r.ref) == r.sha {
+		ns, name := statusSpaceOf(r.ref)
+		if ns.lastRead(root, r.ref) == r.sha {
 			continue
 		}
 		at, wasLeft := left.at[name]
@@ -625,7 +678,7 @@ func takeIn(ctx context.Context, root string, now time.Time) (intake, error) {
 			stillLeft[name] = at
 			continue
 		}
-		h, err := statusBranches.sinceCtx(ctx, root, r.ref, statusWalkLimit)
+		h, err := ns.sinceCtx(ctx, root, r.ref, statusWalkLimit)
 		if err != nil {
 			return in, err
 		}
@@ -636,7 +689,7 @@ func takeIn(ctx context.Context, root string, now time.Time) (intake, error) {
 			// Doubtful, and read at that tip: the branch is not walked again
 			// until it moves.
 			keepDoubt(root, BranchDoubt{Branch: name, Reason: "its tip " + h.Unreadable, Tip: h.Tip, FoundAt: now})
-			if err := statusBranches.markRead(root, r.ref, h.Tip); err != nil {
+			if err := ns.markRead(root, r.ref, h.Tip); err != nil {
 				return in, err
 			}
 			continue
@@ -700,13 +753,13 @@ func takeIn(ctx context.Context, root string, now time.Time) (intake, error) {
 			stillLeft[name] = turn + 1
 			if readTo < len(h.Added) {
 				// Every commit beneath is read: the next walk starts above it.
-				if err := statusBranches.markRead(root, r.ref, h.Added[readTo]); err != nil {
+				if err := ns.markRead(root, r.ref, h.Added[readTo]); err != nil {
 					return in, err
 				}
 			}
 			continue
 		}
-		if err := statusBranches.markRead(root, r.ref, h.Tip); err != nil {
+		if err := ns.markRead(root, r.ref, h.Tip); err != nil {
 			return in, err
 		}
 	}
@@ -871,11 +924,14 @@ type statusRef struct{ ref, sha string }
 // kept by what was read of it, a name that is not read, and so is counted.
 func statusRefs(ctx context.Context, root string) ([]statusRef, error) {
 	var refs []statusRef
-	err := storedRefs(ctx, root, StatusTrackingPrefix, func(ref, sha string, _ bool) {
-		refs = append(refs, statusRef{ref: ref, sha: sha})
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading the status branches: %s", redacted(err))
+	// The new name's first, then the old name's (folder.go).
+	for _, prefix := range []string{StatusTrackingPrefix, LegacyStatusTrackingPrefix} {
+		err := storedRefs(ctx, root, prefix, func(ref, sha string, _ bool) {
+			refs = append(refs, statusRef{ref: ref, sha: sha})
+		})
+		if err != nil {
+			return nil, fmt.Errorf("reading the status branches: %s", redacted(err))
+		}
 	}
 	return refs, nil
 }
@@ -1565,14 +1621,20 @@ func checkSenders(root string, now time.Time, lookup PusherLookup, held map[stri
 	ctx, cancel := pusherBudgetContext()
 	defer cancel()
 	var failed []string
-	// The tip this checkout holds of each branch, which a record read in
-	// full names as some push's After.
-	tips := map[string]string{}
+	// The tip this checkout holds of each branch under the new name (tips)
+	// and under the old (oldTips), which a record read in full names as some
+	// push's After.
+	tips, oldTips := map[string]string{}, map[string]string{}
 	refs, err := senderRefs(ctx, root)
 	tipsKnown := err == nil
 	if tipsKnown {
 		for _, r := range refs {
-			tips[strings.TrimPrefix(r.ref, StatusTrackingPrefix)] = r.sha
+			_, name := statusSpaceOf(r.ref)
+			if strings.HasPrefix(r.ref, LegacyStatusTrackingPrefix) {
+				oldTips[name] = r.sha
+			} else {
+				tips[name] = r.sha
+			}
 		}
 	} else {
 		failed = append(failed, "the status branches held here could not be read ("+termsafe.Sanitize(redacted(err).text)+
@@ -1600,39 +1662,12 @@ func checkSenders(root string, now time.Time, lookup PusherLookup, held map[stri
 		}
 		// Asked: behind every branch still waiting.
 		next[b] = turn + 1
-		pushed, err := lookup(ctx, root, b)
-		partial := errors.Is(err, ErrPartialRecord)
-		if err != nil && !partial {
-			failed = append(failed, "abcd-status/"+b+": "+termsafe.Sanitize(redacted(err).text))
+		byCommit, partial, why := senderRecords(ctx, root, b, lookup, tipsKnown, tips[b], oldTips[b])
+		if why != "" {
+			failed = append(failed, why)
+		}
+		if byCommit == nil {
 			continue
-		}
-		// The forge records a push some time after it lands: a record that
-		// names no push to the tip held here has not caught up yet, and is
-		// read as one not read in full. With no tip known, or none held of
-		// this branch, nothing is held against one, and the record is read
-		// as not read in full too, with nothing said of a tip.
-		tipHeld := tips[b] != ""
-		var atTip *Push
-		for i := range pushed {
-			if tipHeld && pushed[i].After == tips[b] {
-				atTip = &pushed[i]
-				break
-			}
-		}
-		short := partial
-		behind := tipsKnown && tipHeld && !partial && atTip == nil
-		partial = partial || behind || !tipsKnown || !tipHeld
-		byCommit, err := placePushes(ctx, root, b, pushed)
-		if err != nil {
-			failed = append(failed, "abcd-status/"+b+": the forge's record of pushes was not placed in full: "+termsafe.Sanitize(redacted(err).text))
-			continue
-		}
-		const askedAgain = ", so a commit it does not name another account for stays claimed and is asked about again"
-		switch {
-		case behind:
-			failed = append(failed, "abcd-status/"+b+": the forge's record does not yet name the push of the tip held here"+askedAgain)
-		case short && tipsKnown:
-			failed = append(failed, "abcd-status/"+b+": "+ErrPartialRecord.Error()+askedAgain)
 		}
 		for _, c := range ask[b] {
 			login, ok := byCommit[c]
@@ -1661,6 +1696,72 @@ func checkSenders(root string, now time.Time, lookup PusherLookup, held map[stri
 			what, maxAskedBranches, pusherBudget))
 	}
 	return strings.Join(failed, "; ")
+}
+
+// senderRecords reads, for status branch b, the forge's record of pushes to
+// each name this checkout holds it under and places each on its own line
+// (placePushes): the new name's record on abcd/status/<b> when it is held
+// there or held under neither name, and the old name's on abcd-status/<b>
+// when it is held there. A commit is judged by every record that places it,
+// one naming another account taken over one naming the owner, so a commit
+// on the old name's line alone is judged by the old name's record whatever
+// the new name's names, and a commit copied onto the new name keeps the
+// pusher the old record names. partial is whether any record read was not
+// read in full, or not as far as the tip held under its name, or was held
+// against no tip. why is what could not be read or placed, "" when all
+// could; byCommit is nil when a record could not be read or placed, and
+// nothing of the branch is then kept.
+func senderRecords(ctx context.Context, root, b string, lookup PusherLookup, tipsKnown bool, curTip, oldTip string) (byCommit map[string]string, partial bool, why string) {
+	type record struct{ ask, track, tip, label string }
+	var records []record
+	if curTip != "" || !tipsKnown || oldTip == "" {
+		records = append(records, record{b, statusBranches.track(b), curTip, StatusLabel(b)})
+	}
+	if tipsKnown && oldTip != "" {
+		records = append(records, record{LegacyStatusRefPrefix + b, legacyStatusBranches.track(b), oldTip, gitutil.ShortRef(LegacyStatusRefPrefix + b)})
+	}
+	const askedAgain = ", so a commit it does not name another account for stays claimed and is asked about again"
+	byCommit = map[string]string{}
+	partial = !tipsKnown
+	var notes []string
+	for _, r := range records {
+		pushed, err := lookup(ctx, root, r.ask)
+		short := errors.Is(err, ErrPartialRecord)
+		if err != nil && !short {
+			return nil, false, strings.Join(append(notes, r.label+": "+termsafe.Sanitize(redacted(err).text)), "; ")
+		}
+		// The forge records a push some time after it lands: a record that
+		// names no push to the tip held here has not caught up yet, and is
+		// read as one not read in full. With no tip known, or none held
+		// under this name, nothing is held against one, and the record is
+		// read as not read in full too, with nothing said of a tip.
+		tipHeld := r.tip != ""
+		atTip := false
+		for _, p := range pushed {
+			if tipHeld && p.After == r.tip {
+				atTip = true
+				break
+			}
+		}
+		behind := tipsKnown && tipHeld && !short && !atTip
+		partial = partial || short || behind || !tipHeld
+		placed, err := placePushes(ctx, root, b, r.track, pushed)
+		if err != nil {
+			return nil, false, strings.Join(append(notes, r.label+": the forge's record of pushes was not placed in full: "+termsafe.Sanitize(redacted(err).text)), "; ")
+		}
+		for c, login := range placed {
+			if prev, ok := byCommit[c]; !ok || (sameHolder(prev, b) && !sameHolder(login, b)) {
+				byCommit[c] = login
+			}
+		}
+		switch {
+		case behind:
+			notes = append(notes, r.label+": the forge's record does not yet name the push of the tip held here"+askedAgain)
+		case short && tipsKnown:
+			notes = append(notes, r.label+": "+ErrPartialRecord.Error()+askedAgain)
+		}
+	}
+	return byCommit, partial, strings.Join(notes, "; ")
 }
 
 // askedSet is what askedRel keeps: the turn each branch waits at, by name,
@@ -1719,8 +1820,9 @@ func keepAsked(root string, turn int64, at map[string]int64) {
 // holds: statusRefs, which a test replaces with one that fails.
 var senderRefs = statusRefs
 
-// placePushes maps each commit the pushes to abcd-status/<branch> carried to
-// its pusher, read from this checkout's copy under ctx: the first-parent
+// placePushes maps each commit the pushes to one name of status branch
+// <branch> carried to its pusher, read from this checkout's copy of it, the
+// tracking ref ref, under ctx: the first-parent
 // commits from each push's After down to its Before, at most the walk's
 // limit per push. A push that made the branch (Before the zero name) carried
 // its whole line, as far as the walk reads it. A push whose Before is not on
@@ -1734,8 +1836,7 @@ var senderRefs = statusRefs
 // ends ctx stops the placing, and ctx's error is answered with nothing
 // placed, since a commit an older push also carried may then read as the
 // owner's when it is not.
-func placePushes(ctx context.Context, root, branch string, pushes []Push) (map[string]string, error) {
-	ref := statusBranches.track(branch)
+func placePushes(ctx context.Context, root, branch, ref string, pushes []Push) (map[string]string, error) {
 	out := map[string]string{}
 	place := func(c, pusher string) {
 		if prev, ok := out[c]; !ok || (sameHolder(prev, branch) && !sameHolder(pusher, branch)) {
