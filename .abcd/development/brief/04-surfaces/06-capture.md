@@ -204,7 +204,8 @@ in code, named in a record), then each record a commit declared fixed, its
 id and that commit's subject, with the read of that commit beneath, and the
 first of those reads as the next move, under the caution that a mention is not
 a fix; a code or a record filter lists the rows of
-that kind, the id and the subject of the commit that named it.
+that kind, the id and the subject of the commit that named it, with the read of
+the first row's commit as the next move.
 
 **Promotion** graduates an issue, or an accepted reading item,
 into an intent draft. One invocation mints the draft under `intents/drafts/`

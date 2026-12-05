@@ -336,8 +336,10 @@ func mentionsSummary(res capture.MentionsResult) summary.Model {
 			m.Run.Command = show
 		}
 	}
-	if m.Run.Command == "" && len(res.Rows) > 0 {
-		m.Run.Command = "abcd capture resolve <id>"
+	// With no issue declared fixed, the read is of the strongest mention's
+	// commit, the first row's.
+	if m.Run.Command == "" && len(res.Rows) > 0 && len(res.Rows[0].Evidence) > 0 {
+		m.Run.Command = commitShow(res.Rows[0].Evidence[0].Commit)
 	}
 	if m.Run.Command != "" {
 		m.Run.Sub = mentionCaution
@@ -347,7 +349,7 @@ func mentionsSummary(res capture.MentionsResult) summary.Model {
 
 // mentionCaution is the line under the mentions summary's Run line: a commit
 // that named an issue is a lead to read, not a resolution.
-const mentionCaution = "A mention is not a fix: read the commit first"
+const mentionCaution = "A mention is not a fix"
 
 // commitHash is the form of a commit's object name as git prints it.
 var commitHash = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
@@ -369,10 +371,13 @@ func mentionRowsSummary(res capture.MentionsResult, strength, word string) summa
 	for _, r := range res.Rows {
 		if r.Strength == strength && len(r.Evidence) > 0 {
 			m.Rows = append(m.Rows, summary.Row{ID: r.ID, Text: termsafe.Sanitize(r.Evidence[0].Subject)})
+			if m.Run.Command == "" {
+				m.Run.Command = commitShow(r.Evidence[0].Commit)
+			}
 		}
 	}
-	if len(m.Rows) > 0 {
-		m.Run = summary.Run{Command: "abcd capture resolve <id>", Sub: mentionCaution}
+	if m.Run.Command != "" {
+		m.Run.Sub = mentionCaution
 	}
 	return m
 }

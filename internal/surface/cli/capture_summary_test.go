@@ -166,8 +166,9 @@ func TestCaptureBoardSummary(t *testing.T) {
 }
 
 // TestMentionsSummaryIsTheApprovedLayout: bare `capture mentions` is the
-// approved mock (Design labs, CLI output, mentions), and --code lists the
-// rows named in code.
+// approved mock (Design labs, CLI output, mentions), reading the strongest
+// mention's commit next under the caution that a mention is not a fix, and
+// --code lists the rows named in code with the same read next.
 func TestMentionsSummaryIsTheApprovedLayout(t *testing.T) {
 	var res capture.MentionsResult
 	res.Ref, res.Commits = "main", 12990
@@ -176,7 +177,7 @@ func TestMentionsSummaryIsTheApprovedLayout(t *testing.T) {
 		if i >= 13 {
 			s = capture.StrengthRecord
 		}
-		res.Rows = append(res.Rows, capture.MentionRow{ID: "iss-1", Strength: s, Evidence: []capture.MentionEvidence{{Subject: "feat: keep auto-merge pull requests current"}}})
+		res.Rows = append(res.Rows, capture.MentionRow{ID: "iss-1", Strength: s, Evidence: []capture.MentionEvidence{{Commit: "0123456789abcdef", Subject: "feat: keep auto-merge pull requests current"}}})
 	}
 	want := []string{
 		"",
@@ -189,7 +190,8 @@ func TestMentionsSummaryIsTheApprovedLayout(t *testing.T) {
 		"     └─ Named in a record        14",
 		"        abcd capture mentions --record",
 		"",
-		"  Run abcd capture resolve <id>",
+		"  Run git show 0123456789ab",
+		"      A mention is not a fix",
 	}
 	sameLines(t, "mentions at 52", summary.Render(mentionsSummary(res), summary.Frame{Width: 52, Mode: term.Mono}), want)
 	sameLines(t, "mentions at 40", summary.Render(mentionsSummary(res), summary.Frame{Width: 40, Mode: term.Mono}), want)
@@ -197,7 +199,7 @@ func TestMentionsSummaryIsTheApprovedLayout(t *testing.T) {
 		t.Errorf("the walk is not grey: %q", c[4])
 	}
 	rows := mentionRowsSummary(res, capture.StrengthTree, "code")
-	if len(rows.Rows) != 13 || rows.Title.Mode != "mentions · code" || rows.Run.Command != "abcd capture resolve <id>" {
+	if len(rows.Rows) != 13 || rows.Title.Mode != "mentions · code" || rows.Run.Command != "git show 0123456789ab" || rows.Run.Sub != "A mention is not a fix" {
 		t.Errorf("--code rows: %+v", rows)
 	}
 }
