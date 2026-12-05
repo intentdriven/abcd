@@ -1,0 +1,147 @@
+{
+  "key": "release",
+  "kind": "opens",
+  "views": [
+    "pt",
+    "tf"
+  ],
+  "waits_on": "none",
+  "state": "amber",
+  "words": {
+    "pt": {
+      "label": "Next release",
+      "value": "v0.19.0",
+      "line": "held back by 1 open finding"
+    },
+    "tf": {
+      "label": "Next release cut",
+      "value": "v0.19.0 from v0.18.1",
+      "line": "the guard holds the cut: 1 critical"
+    }
+  },
+  "how": {
+    "pt": [
+      "Says what the last check of the next release found, and whether open findings hold it back.",
+      "Amber while findings hold it back or the last check was refused.",
+      "From the report the last check of a release left on this computer; it is as old as that check."
+    ],
+    "tf": [
+      "Says what the last `abcd launch --dry-run` found: the next tag, the tag it is measured from, its verdict, and the findings the guard names.",
+      "Amber while the guard names an unfixed finding or the verdict is refused.",
+      "From the newest preview's pre-flight report in this project's checkouts (launch.ReadLatestPreview)."
+    ]
+  },
+  "detail": [
+    {
+      "key": "next",
+      "words": {
+        "pt": {
+          "label": "Next release",
+          "value": "v0.19.0"
+        },
+        "tf": {
+          "label": "Next tag",
+          "value": "v0.19.0"
+        }
+      },
+      "figure": "release.next"
+    },
+    {
+      "key": "base",
+      "words": {
+        "pt": {
+          "label": "Measured from",
+          "value": "v0.18.1"
+        },
+        "tf": {
+          "label": "Base tag",
+          "value": "v0.18.1"
+        }
+      }
+    },
+    {
+      "key": "verdict",
+      "words": {
+        "pt": {
+          "label": "Last check",
+          "value": "clear"
+        },
+        "tf": {
+          "label": "Verdict",
+          "value": "clear",
+          "line": "2 warnings"
+        }
+      }
+    },
+    {
+      "key": "guard",
+      "words": {
+        "pt": {
+          "label": "Holding it back",
+          "value": "1 finding"
+        },
+        "tf": {
+          "label": "Guard",
+          "value": "1 unfixed",
+          "line": "1 waived, 0 deleted"
+        }
+      },
+      "figure": "release.blocking_findings"
+    },
+    {
+      "key": "finding-iss-2612010000000001",
+      "words": {
+        "pt": {
+          "label": "A finding",
+          "value": "critical",
+          "line": "not fixed"
+        },
+        "tf": {
+          "label": "iss-2612010000000001",
+          "value": "critical",
+          "line": "unfixed"
+        }
+      }
+    },
+    {
+      "key": "finding-iss-2612010000000002",
+      "words": {
+        "pt": {
+          "label": "A finding",
+          "value": "major",
+          "line": "waived for this release"
+        },
+        "tf": {
+          "label": "iss-2612010000000002",
+          "value": "major",
+          "line": "waived"
+        }
+      }
+    }
+  ],
+  "figures": [
+    {
+      "id": "release.next",
+      "name": "Next release",
+      "definition": "The release the last check of a release would make, the release it is measured from, and whether that check was clear.",
+      "basis": "The newest check of a release kept in this project's checkouts, as old as that check; nothing is released to answer it.",
+      "source": "the report the last check of a release leaves in the checkout",
+      "reader": "launch.ReadLatestPreview",
+      "kind": "stated",
+      "recorded": true,
+      "value": "v0.19.0"
+    },
+    {
+      "id": "release.blocking_findings",
+      "name": "Findings holding the release",
+      "definition": "The open findings the release guard names as holding the next release, by severity.",
+      "basis": "The findings the guard named when the last check of a release read the open findings; one fixed since is still counted until the next check.",
+      "source": "the report the last check of a release leaves in the checkout",
+      "reader": "launch.ReadLatestPreview",
+      "kind": "stated",
+      "recorded": true,
+      "value": "1"
+    }
+  ],
+  "at": "2026-12-05T07:00:00Z"
+}

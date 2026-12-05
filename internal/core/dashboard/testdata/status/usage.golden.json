@@ -1,0 +1,59 @@
+{
+  "key": "usage",
+  "kind": "says",
+  "views": [
+    "pt",
+    "tf"
+  ],
+  "waits_on": "none",
+  "state": "amber",
+  "words": {
+    "pt": {
+      "label": "Usage",
+      "value": "41 % of five hours",
+      "line": "the account's, across every project; five hours starts again at 5 Dec 11:00 UTC"
+    },
+    "tf": {
+      "label": "Usage",
+      "value": "5 h 41 %, 7 d 92 %",
+      "line": "the account's; 5 h resets 5 Dec 11:00 UTC"
+    }
+  },
+  "how": {
+    "pt": [
+      "Says how much of the account's five-hour and seven-day allowance is used, and when each starts again.",
+      "Amber at 90 % of either.",
+      "It counts the work of every project on this account, not only this one, as the last session reported it."
+    ],
+    "tf": [
+      "Says the account's five-hour and seven-day windows, and when each starts again.",
+      "Amber at 90 % of either.",
+      "From the status line's last record for this project's newest session (statusline.ReadLastPayloads); the windows count every project's sessions, so they are the account's."
+    ]
+  },
+  "figures": [
+    {
+      "id": "account.usage.five_hour",
+      "name": "Usage, five hours",
+      "definition": "The share of the account's five-hour window in use, and when the window starts again.",
+      "basis": "The account's window counts the sessions of every project, so it is the account's figure and not this project's.",
+      "source": "the status line's last record for this project's newest session",
+      "reader": "statusline.ReadLastPayloads",
+      "kind": "stated",
+      "recorded": true,
+      "value": "41 %"
+    },
+    {
+      "id": "account.usage.seven_day",
+      "name": "Usage, seven days",
+      "definition": "The share of the account's seven-day window in use, and when the window starts again.",
+      "basis": "The account's window counts the sessions of every project, so it is the account's figure and not this project's.",
+      "source": "the status line's last record for this project's newest session",
+      "reader": "statusline.ReadLastPayloads",
+      "kind": "stated",
+      "recorded": true,
+      "value": "92 %"
+    }
+  ],
+  "at": "2026-12-05T08:00:00Z"
+}
