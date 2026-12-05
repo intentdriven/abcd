@@ -581,7 +581,7 @@ const sw = frameEl("theme");
 const read = () => ({
   attr: root.getAttribute("data-theme") || "",
   label: sw.getAttribute("aria-label"),
-  pic: [...sw.querySelectorAll("svg")].filter((s) => !s.hidden).map((s) => s.dataset.part).join(","),
+  pic: [...sw.querySelectorAll("svg")].filter((s) => !s.hasAttribute("hidden")).map((s) => s.dataset.part).join(","),
   corner: sw.parentNode.dataset.corner,
 });
 `
@@ -641,6 +641,17 @@ out.reached = calls.filter((c) => !/^localStorage\.(getItem|setItem|removeItem)$
 	runPage(t, `storedSeed[`+fmt.Sprintf("%q", themeKey)+`] = JSON.stringify({ v: 1, choices: { theme: "dark" } });`, themeRead+`out.loaded = read();`, &out)
 	m, _ := out["loaded"].(map[string]any)
 	want(t, m, map[string]any{"attr": "dark", "label": "Switch to the light theme", "pic": "to-light"})
+
+	// A choice another part stores under the same key outlives a theme press.
+	out = nil
+	runPage(t, `storedSeed[`+fmt.Sprintf("%q", themeKey)+`] = JSON.stringify({ v: 1, choices: { theme: "dark", density: "roomy" } });`, themeRead+`
+calls.length = 0;
+press(sw);
+out.wrote = calls.filter((c) => /^localStorage\.(setItem|removeItem)$/.test(c[0])).map((c) => c.slice(0, 3));
+`, &out)
+	if w := fmt.Sprint(out["wrote"]); w != fmt.Sprint([]any{[]any{"localStorage.setItem", themeKey, `{"v":1,"choices":{"density":"roomy"}}`}}) {
+		t.Errorf("forgetting the theme dropped another stored choice: %s", w)
+	}
 
 	// The stylesheet's dark tokens apply by either road, with the same values.
 	css := string(boardStyle)

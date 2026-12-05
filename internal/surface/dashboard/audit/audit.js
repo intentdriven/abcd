@@ -29,15 +29,21 @@
 // that can be ripped out, a pill's overlay) is reported as not drawn yet. It gates nothing.
 //
 // Usage: node audit.js <base-url> <report-dir> [engine,engine]
-// Playwright is the pinned copy the script installs into a temporary folder
-// and names through NODE_PATH (adr-47). Exits 0 when every check passes in
+// Playwright is the pinned copy the script fetched and checked (adr-47),
+// loaded by path from the folder ABCD_AUDIT_MODULES names, never found by a
+// lookup through the folders above this one. Exits 0 when every check passes in
 // every engine that ran, 1 otherwise, 2 when no engine could start.
 
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const playwright = require('playwright');
+const modules = process.env.ABCD_AUDIT_MODULES || '';
+if (!path.isAbsolute(modules)) {
+  console.error('audit.js: ABCD_AUDIT_MODULES must name, by absolute path, the folder holding the checked Playwright');
+  process.exit(2);
+}
+const playwright = require(path.join(modules, 'playwright'));
 
 const [, , base, reportDir, enginesArg] = process.argv;
 if (!base || !reportDir) {
@@ -221,6 +227,7 @@ async function checkTheme(page, ok, press, engine, size, scheme) {
       attr: document.documentElement.getAttribute('data-theme') || '',
       canvas: getComputedStyle(document.body).backgroundColor,
       label: sw.getAttribute('aria-label'),
+      icon: [...sw.querySelectorAll('svg')].filter((s) => getComputedStyle(s).display !== 'none' && s.getBoundingClientRect().width > 0).map((s) => s.dataset.part).join(','),
       corner: sw.parentNode.dataset.corner,
       inView: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && b.width >= 24 && b.height >= 24,
       onTop: !!hit && sw.contains(hit),
@@ -229,22 +236,22 @@ async function checkTheme(page, ok, press, engine, size, scheme) {
   const device = scheme.colorScheme;
   const other = device === 'dark' ? 'light' : 'dark';
   const before = await read();
-  ok('the theme switch sits in reach in the top-right corner, offering the ' + other + ' theme', before.corner === 'tr' && before.inView && before.onTop && before.attr === '' && before.label === 'Switch to the ' + other + ' theme', JSON.stringify(before));
+  ok('the theme switch sits in reach in the top-right corner, offering the ' + other + ' theme', before.corner === 'tr' && before.inView && before.onTop && before.attr === '' && before.label === 'Switch to the ' + other + ' theme' && before.icon === 'to-' + other, JSON.stringify(before));
   await press('[data-frame="theme"]');
   await page.waitForTimeout(80);
   const pressed = await read();
-  ok('the theme switch takes the ' + other + ' theme', pressed.attr === other && pressed.canvas !== before.canvas && pressed.label === 'Switch to the ' + device + ' theme', JSON.stringify(pressed));
+  ok('the theme switch takes the ' + other + ' theme, its picture offering the ' + device + ' one', pressed.attr === other && pressed.canvas !== before.canvas && pressed.label === 'Switch to the ' + device + ' theme' && pressed.icon === 'to-' + device, JSON.stringify(pressed));
   await page.screenshot({ path: path.join(reportDir, 'theme-' + engine + '-' + size.name + '-' + scheme.name + '.png') });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('[data-frame="theme"]');
   const reloaded = await read();
-  ok('the chosen theme is kept on this device across a reload', reloaded.attr === other && reloaded.canvas === pressed.canvas, JSON.stringify(reloaded));
+  ok('the chosen theme is kept on this device across a reload', reloaded.attr === other && reloaded.canvas === pressed.canvas && reloaded.icon === 'to-' + device, JSON.stringify(reloaded));
   await press('[data-frame="theme"]');
   await page.waitForTimeout(80);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('[data-frame="theme"]');
   const back = await read();
-  ok('a second press gives the device\'s own theme back, and it stays given back', back.attr === '' && back.canvas === before.canvas, JSON.stringify(back));
+  ok('a second press gives the device\'s own theme back, and it stays given back', back.attr === '' && back.canvas === before.canvas && back.icon === 'to-' + other, JSON.stringify(back));
   await page.waitForSelector('[data-frame="contents"]');
 }
 
