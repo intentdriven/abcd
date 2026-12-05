@@ -17,106 +17,180 @@ production_mode: hand-written
 
 ## Press Release
 
-> **The autonomous run gets a refreshed command line and terminal interface, and a headless mode a native app can connect to.** While a drive runs at a terminal, a person presses Space to move through a short list of options and Enter to accept the one shown. The option shown first does nothing, so an Enter pressed by accident changes nothing. One of the options stops the drive after the lane in hand. Below the events, three lines are redrawn in place and say the state, the progress of the lanes and the lane in hand. The same run can be started with no terminal interface at all, in a headless mode that reports the same state and takes the same options, so that a native macOS app can later connect to the command line.
+> **The autonomous run gets a refreshed command line and terminal interface, and a headless mode a native app can connect to.** While a drive runs at a terminal, the key bar under the lane card names the keys that work. `q` asks before it stops anything: after this issue, now, or not at all, and it says what each answer means for the issue being worked. `?` opens a window with every key, and `y` a window with every issue that is waiting for the person, each with its whole id, the request made of them and the command for it. `f` opens a full-screen view of the whole drive: every issue in a list grouped by what it needs, a quick view beside it, and Enter to go into an issue's timeline, a stage and a reviewer's finding; Esc comes back one level, and at the top returns to the inline view with the scrollback as it was. `a` changes the look between standard, high contrast and plain. The same run can be started with no terminal interface at all, in a headless mode that reports the same state and takes the same stops, so that a native macOS app can later connect to the command line.
 
-> "I wanted to stop it after the lane it was on, and I did not want to learn a command for that. Space until it says so, then Enter." — Iris, a product thinker (they/them)
+> "I wanted to stop it after the issue it was on, and I did not want to learn a command for that. I press q, it asks, I press a." — Iris, a product thinker (they/them)
 
-> "The app and the terminal show the same three lines because they ask the same process the same thing." — Nia, a technical facilitator (they/them)
+> "When I come back after an hour I press f and read what landed and what is mine, and I go into the one that failed to see what the reviewer said." — Nia, a technical facilitator (they/them)
 
 ## What It Looks Like
 
-The words and the options below are illustrations. The footer is the one drawn in itd-2611141610192096; this intent adds the line of options under it.
+The mock-ups below are drawn for this record, with sample issues of its own. Every id in them is an invented sample and names no record. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout and the keys are the design. The card, the key bar and the status bar are those of itd-2611141610192096.
 
-At rest, the option shown does nothing:
+The inline view at rest, at 80 columns. The key bar names only what the view needs; `y yours` is there while anything is the person's:
 
 ```text
-09:16 wait 30s: …0101 did not move
-working · lane 2 of 3 · since 09:11
-[██░] 2/3  1 done, 1 in flight, 0 aside, 1 back
-…0101 The renderer panics on an…  implement 5m
-Space: next option   Enter: carry on (no change)
+▸ 0412 A stale lock blocks the status line · lane-1 · 14m
+✓ worktree, brief 19s
+⠇ implement 12m · edited a file, 40s ago
+then validate, preflight, land
+q stop  y yours  ? help
+ ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours        09:43
 ```
 
-After one press of Space:
+After `q`, or Ctrl-C once. Nothing has changed yet, and `k` or Esc leaves the drive as it was:
 
 ```text
-Space: next option   Enter: stop after this lane
+ a: 0412 runs to its end first · n: 0412 stops where it is, on its branch
+ stop the drive?  a after this issue · n now · k keep going
+ ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours        09:43
+```
+
+After `a`. The bar says what is pending, and both ways out are still on the key bar:
+
+```text
+n stop now  k keep going  y yours  ? help
+ ▸ working 15m · stops after 0412   4/9 · 1 landed   ! 2 yours            09:44
+```
+
+The yours window, opened with `y` over either view. The drive runs on underneath. Its two ids are invented samples and name no record:
+
+```text
+┌─ yours · 2 ──────────────────────────────────────────────────┐
+│ ! iss-2611301204110007                                       │
+│   The intake page loses its filter                           │
+│   decide what the filter keeps, then queue the issue again   │
+│   abcd decide "<what the filter keeps>"                      │
+│                                                              │
+│ ! iss-2611301339470266                                       │
+│   The guard reads a linked folder                            │
+│   fix the path the security reviewer found, then build it    │
+│   abcd build iss-2611301339470266                            │
+│                                                              │
+│ RET open · w copy the command · esc close                    │
+└──────────────────────────────────────────────────────────────┘
+```
+
+The full-screen view, opened with `f`, at 90 columns: a title bar with what has happened since the person last looked, the list and the quick view of the highlighted row, the key bar and the same status bar. Its ids are invented samples and name no record:
+
+```text
+ abcd drain                                          since 09:20: 1 landed, 1 handed back
+┌─ runs 9 ───────────────────────────────┬─ 0007 ────────────────────────────────────────┐
+│ needs you · 2, 1 new                   │ ! needs you: decide what the filter keeps,    │
+│   ! The intake page loses its filter   │   then queue the issue again                  │
+│     a decision on the filter           │   abcd decide "<what the filter keeps>"       │
+│ ● ! The guard reads a linked folder    │                                               │
+│     a look at a security finding       │ iss-2611301204110007                          │
+│ running · 1                            │ The intake page loses its filter              │
+│   ▸ 0412 A stale lock blo…  implement  │                                               │
+│ queued · 5                             │ handed back before its lane opened: needs a   │
+│   ◦ 0733 The dry run prints records    │ decision record                               │
+│   ◦ 0951 The changelog skips a revert  │                                               │
+│ done · 1, 1 new                        │ latest                                        │
+│ ● ✓ The board cuts a long title mid-w… │ 09:29 ! handed back before its lane opened    │
+│     PR #1811: landed in 28m, 1 retry   │                                               │
+└────────────────────────────────────────┴───────────────────────────────────────────────┘
+RET open  esc inline  TAB pane  C-s find  / filter  w copy  y yours  ? help
+ ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours                  09:43
+```
+
+A headless run, as the app that started it reads it, one JSON value a line (two of the messages, shortened; the id is an invented sample and names no record):
+
+```text
+{"type":"state","state":{"word":"working","since":"…","stop_after":null},"lanes":{…},"lane":{…}}
+{"type":"event","at":"…","kind":"handed-back","issue":"iss-2611301204110007","ask":"…","command":"…"}
 ```
 
 ## Why This Matters
 
-The drive's terminal today takes one answer at its start and an interrupt after that. An interrupt stops the drive at once and leaves a lane to take up, and the incident note records what a stop by signal cost a person (`.abcd/development/research/notes/drive-operations-2026-11.md`, events 7 to 9). The terminal-output draft (itd-2611141610192096) drew the screen and left three questions open: whether the drive reads keys, whether "stop after the current lane" is wanted, and whether the running display is a footer or a table.
+The drive's terminal today takes one answer at its start and an interrupt after that. An interrupt stops the drive at once and leaves a lane to take up, and the incident note records what a stop by signal cost a person (`.abcd/development/research/notes/drive-operations-2026-11.md`, events 7 to 9). A person who comes back to a long drive has only the scrollback to learn what landed, what failed and what is waiting for them.
 
-The product thinker has since ruled on all three, restated here:
+The record first answered this with a list of options under a footer, moved through with Space and accepted with Enter (the rulings of 2026-11-15 and 2026-11-25). Between those two dates the product thinker looked at a working mock of the display in three terminals and approved its second version (2026-11-22). That mock was never cited by this record, and the planning of 2026-11-25 was run without it. The record is now written to it:
 
-- The drive offers options that a person cycles through with Space and accepts with Enter. The default option does nothing, so an accidental Enter changes nothing.
-- Stopping after the current lane is one of those options.
-- The terminal uses the live footer: three live lines, with the events above them.
-- This is one part of a larger refresh of the command line and the terminal for the autonomous run. The refresh also needs a headless mode, so that a native macOS app can later connect to the command line.
+- The keys are named on the screen and each does one thing. There is no list to move through.
+- A stop is asked about before it is made, and the question says what happens to the issue in hand.
+- Everything waiting for the person is one key away, with the whole id and the command.
+- The whole drive can be read in a full-screen view and left again without losing the scrollback.
+- The look can be changed for a person who needs more contrast or no redrawing.
 
-The first three points answer the terminal-output draft's questions DQ-10, DQ-11 and DQ-12. That draft still records them as open; bringing it into step is part of planning this intent.
+lab-261121165511-eb3da77 found two things this record had wrong or open. It said the repository has no code for reading single keys; since 3 October 2026 the tree has held everything needed (a raw terminal session, a decoder for key bytes, a redraw in place, a resolver for the colour mode, a reader of the window's size, and the masking of text abcd did not write), none of it used by the drive (F-2). And it found that redrawing a region does not survive a resize, and that a view taking the whole window is the only one that has to switch to a second screen, place the cursor by row and column, and hide it (F-6).
 
 ### Who it is for
 
 - The product thinker (Iris), who starts a drive, looks in on it and sometimes wants it to finish what it is doing and stop.
-- The technical facilitator (Nia), who watches the drive in a narrow pane, and who would build or use an app that shows the same state.
+- The technical facilitator (Nia), who watches the drive in a narrow pane, comes back to it after an hour, and who would build or use an app that shows the same state.
 
 ### What a person does
 
-- Presses Space to see the next option and Enter to accept the option shown.
+- Presses `q` and answers the question, to stop the drive after the issue in hand or now.
+- Presses `y` to see what is waiting for them, and `w` to copy a command.
+- Presses `f` to read the whole drive, moves with the arrows, goes in with Enter and back with Esc.
+- Presses `a` to change the look, or `?` for every key.
 - Starts the run headless when an app, and not a terminal, is to show it.
 
 ### What a person sees
 
-- Three live lines under the events, and one line that names the option Enter would accept.
-- In an app connected to a headless run: the same state, the same lanes and the same options.
+- A key bar that names the keys that work where they are, and a question before any stop.
+- Two windows, help and yours, over either view.
+- A full-screen list of every issue of the drive, grouped as needs you, running, waiting, queued and done, with a quick view, a timeline, the stages and the findings.
+- In an app connected to a headless run: the same state, the same lanes, the same events and the same stops.
 
 ### What a person never has to know
 
-- A command or a signal for stopping after the lane in hand.
+- A command or a signal for stopping after the issue in hand.
+- An Emacs or a vi key: the arrows, Enter, Esc and the letters on the key bar are enough, and the other keys are in the help window for those who use them.
 - Which process the app talks to, or how.
 
 ## Mechanism
 
-We expect a person to stop a drive after its lane without a lane left to take up, because the option is on the screen and one key away, and because the option at rest does nothing, a stray Enter in the drive's terminal costs nothing. Shown wrong if people still interrupt the drive when they mean to stop it after the lane, which the run's record of how each stop was set can count. We expect one headless interface to serve both the terminal and an app, because both then read state the loop hands out as typed values and neither reads it back out of sentences; the lab found that reading state out of sentences was wrong twice (lab-261114145658-67e1f9b, F-11). Shown wrong if the terminal interface needs something the headless interface cannot carry.
+We expect a person to stop a drive after its lane without a lane left to take up, because the stop is asked about on the screen, its two forms are one key apart, and a stray key changes nothing until the question is answered. Shown wrong if people still interrupt the drive twice when they mean to stop it after the lane, which the run's record of how each stop was set can count. We expect a person who returns to a drive to learn what happened without the log, because the full-screen view groups every issue by what it needs and marks what is new since they last looked. Shown wrong if they still open the log first. We expect one headless interface to serve both the terminal and an app, because both then read state the loop hands out as typed values and neither reads it back out of sentences. Shown wrong if the terminal interface needs something the headless interface cannot carry.
 
 ## Scope Conditions
 
-- A terminal that can hand the drive single key presses. The repository has a raw terminal mode, which the interviews use (`internal/term/raw.go`); what it lacks is a mode that reads single keys and leaves the terminal's signals and output alone, which the spec adds. <!-- cond: cond-2611251808084722 -->
-- Where input is not a terminal, no key is read and no option line is drawn. The drive runs as it does today, and the headless mode or a flag carries the choice. <!-- cond: cond-2611251808084851 -->
-- The footer's three lines and their words are those of itd-2611141610192096 and itd-2611141610197753. This intent adds the option line and the keys. <!-- cond: cond-2611251808088680 -->
-- A stop after the lane in hand is recorded state a person sets, as every stop is (adr-2611050740453233). Its place among the existing stops is settled by spc-2611251808081374 ("Stopping after the lane in hand" and "The two-step interrupt"): every other stop still wins. <!-- cond: cond-2611251808083254 -->
+- A terminal that can hand the drive single key presses. The repository has the pieces (`internal/term/raw.go`, the key decoder of the interviews), and the display of itd-2611141610192096 adds a key mode that leaves the terminal's signals and output processing alone; this intent reads keys through it. <!-- cond: cond-2611251808084722 -->
+- Where input is not a terminal, no key is read and no key bar is drawn. The drive writes plain lines, and an interrupt or the headless mode carries the stop. <!-- cond: cond-2611251808084851 -->
+- The card, the status bar and their words are those of itd-2611141610192096 and itd-2611141610197753. This intent adds the keys, the stop question, the two windows and the full-screen view. <!-- cond: cond-2611251808088680 -->
+- A stop after the lane in hand is recorded state a person sets, as every stop is (adr-2611050740453233). Its place among the existing stops is settled by spc-2611251808081374: every other stop still wins. <!-- cond: cond-2611251808083254 -->
 - The native app is not part of this intent. The headless mode is built so that one can connect later, on the same machine and for the same account. <!-- cond: cond-2611251808084304 -->
+- The full-screen view needs a window of 40 columns and 10 rows; two panes need 90 columns. Ghostty is the first target, and iTerm2 and Terminal.app are checked. <!-- cond: cond-2612021752259387 -->
+- A terminal feature beyond the redraw (frames written as one, a keyboard protocol, focus, links, a progress report, a notification, the window's title, a copy to the clipboard) is used only where the terminal answered: a feature with a question of its own waits for that answer, the link, the progress report and the window's title wait for an answer to any question, and the copy waits for the answer to the keyboard question. The drive works without each. <!-- cond: cond-2612021752252460 -->
 
 ## What's Out of Scope
 
 - The native macOS app itself.
 - A connection from another machine or another account.
-- The state line's words and stall rules (itd-2611141610197753).
+- Answering a held issue from the yours window: picking an answer to a decision, letting the drain take an issue it held by rule, trying a lane again with an answer. The mock draws it and fakes its effect. It is the draft itd-2612021739206355, and the window built here lists, opens and copies.
+- The state's words and stall rules (itd-2611141610197753).
 - The host status line's row (itd-2611141507299828).
-- A full-screen interface that takes over the terminal. The events stay as scrollback above the footer.
+- The mouse. The wheel moves the selection where the terminal sends it as arrow keys.
+- Keys a person can change, and themes beyond the three presets.
 
 ## Acceptance Criteria
 
-- **Given** a drive running at a terminal, **when** nothing has been pressed, **then** the option line names an option that changes nothing, and Enter leaves the drive exactly as it was.
-- **Given** a drive running at a terminal, **when** a person presses Space, **then** the option line names the next option, and after the last option it returns to the one that changes nothing. Besides the option that changes nothing and the stop after this lane, the list holds only options that show detail (the full sentence of the last event that may need a person, and the log's path), and none that acts on the run (decision 3).
-- **Given** the option to stop after the current lane is shown, **when** a person presses Enter, **then** the lane in hand runs to its end, no further lane opens, the drive stops, and the state line and the run's record say that a person set the stop from the terminal.
-- **Given** an option has been accepted, **when** the option line is drawn again, **then** it shows the option that changes nothing, so a second Enter does not repeat or undo the first.
-- **Given** a drive running at a terminal of 50 columns or more, **when** it runs, **then** the three live lines of itd-2611141610192096 are redrawn in place with every event a line above them, and the option line does not wrap.
-- **Given** output that is not a terminal, input that is not the output's terminal, or `TERM=dumb` or unset, **when** the drive runs, **then** no key is read, no option line, no redrawn region and no control code is written, and the output is the plain lines of itd-2611141610192096.
-  - Evidence: itd-2610030810370060, criteria B3 and B4.
-- **Given** `NO_COLOR` at a terminal, **when** the drive runs, **then** no colour code is written, the keys still work, and the option shown is told apart by its words and never by colour alone.
+- **Given** a drive running at a terminal whose keys it reads, **when** it runs, **then** the key bar names only keys that work in the view in hand, each by its key and a word, the help window that `?` opens lists the remaining working keys, and a key that is on neither does nothing.
+- **Given** that drive, **when** a person presses `q`, or Ctrl-C once, **then** nothing about the run changes, and the key bar's row asks whether to stop after this issue, now, or not at all, and the row above says what each answer means for the issue being worked; **when** they answer `k` or press Esc, **then** the drive is exactly as it was.
+- **Given** the stop question, **when** a person answers `a`, **then** the lane in hand runs to its end, no further lane opens, the drive stops with exit 0, and the status bar, the state of itd-2611141610197753 and the run's record say that a person set the stop from the terminal; **and** until that lane ends the key bar offers `n` to stop now and `k` to keep going, and `k` withdraws the stop.
+- **Given** the stop question, **when** a person answers `n`, or presses Ctrl-C a second time within two seconds of the first, **then** the drive stops now in order, as today's first interrupt does: an agent in a call finishes that call, the lane is left on its branch and its reservation released; **when** they interrupt once more, **then** the agent is killed at once.
+- **Given** a drive that reads no key (a pipe, or headless), **when** it is interrupted once, **then** the lane in hand runs to its end, no further lane opens, and the drive says how to stop it now; a second interrupt stops it now in order; a third kills. A termination and a hang-up stop it now, as today. The start and the command's page say what an interrupt does in each case (decisions 6 and 9).
+- **Given** a drive at a terminal, **when** a person presses `y`, **then** a window lists every issue that is waiting for them, each with its mark, its whole id, its title, the request made of them and its command, or says that nothing is theirs; Enter opens an entry, `w` copies its command, and the window acts on no issue. **When** they press `?`, **then** a window lists every key of the view and the marks. **Given** either window opened from the inline view, **when** it is closed, **then** the scrollback and the screen are as they were, and the drive ran on meanwhile.
+- **Given** a window of 40 columns and 10 rows or more, **when** a person presses `f`, **then** the full-screen view shows every issue of the drive in one list, grouped in the order needs you, running, waiting, queued, done, each group with its count and what is new since the person last looked, with the status bar on the last row; the quick view shows the highlighted issue's whole id, what is asked of the person where something is, its outcome, its stages and its newest events; Enter goes in, to the issue's timeline, then a stage's rounds and findings, then one finding whole; Esc or `q` goes back one level and at the top returns to the inline view; no key of this view but the stop keys can stop the drive; and after leaving, the inline view's scrollback is as it was.
+- **Given** the full-screen view, **when** a person searches (`C-s`, `C-r`) or filters the list (`/`), **then** the match is on the text shown, Esc restores what was there, and no id typed in is ever resolved to a record; **when** they press `w`, **then** the whole id of the highlighted issue, or the command where one is shown, is copied where the terminal allows it, and the bar says what was copied.
+- **Given** the full-screen view in a window of 90 columns or more, **then** the list and the quick view stand side by side; **given** fewer, **then** one pane shows at a time; **given** fewer than 40 columns or 10 rows, **then** the two bars and a line saying the window is too small. **When** the window changes size, **then** the selection, the level and the scroll position are kept, and the selection stays on the same issue while the drive moves issues between groups.
+- **Given** a drive at a terminal, **when** a person presses `a`, **then** the look moves through standard, high contrast (nothing dimmed, marks bold, a word beside every mark) and plain (no colour, ASCII marks, no animation and no control code; each change adds a line to the inline view, a window is written out once as text, and an answer that sets, makes or withdraws a stop is pressed twice), in the inline view and the full-screen view alike, and the status bar names the look for two seconds. **Given** `NO_COLOR`, **then** no colour code is written in any look and the keys still work.
   - Evidence: itd-2610030810370060, criterion B4.
-- **Given** an issue title or any other text the drive did not write, **when** it is drawn in the footer or sent over the headless interface, **then** it is made safe first.
+- **Given** output that is not a terminal, input that is not the output's terminal, or `TERM=dumb` or unset, **when** the drive runs, **then** no key is read, no key bar, no redrawn region and no control code is written, and the output is the plain lines of itd-2611141610192096. **Given** text pasted into the drive's terminal, in any look, **then** no stop is set and no window acts on it, but for the two residuals decision 14 names: an interrupt byte inside the text raises the signal as it does today, and a paste over a link slow enough to space its keys more than 100 milliseconds apart can pass where the terminal has not confirmed bracketed paste.
+  - Evidence: itd-2610030810370060, criteria B3 and B4.
+- **Given** a terminal feature beyond the redraw, **when** the drive starts, **then** it asks the terminal, waits a fifth of a second at most, and uses only what was answered; everything it switched on is switched off on every way out, a suspend and a crash included; and with none answered every criterion above still holds.
+  - Evidence: lab-261121165511-eb3da77, F-6.
+- **Given** an issue title or any other text the drive did not write, **when** it is drawn in a view or a window, put in the window's title, a notification or a link, copied, or sent over the headless interface, **then** it is made safe first, and what is copied is only an id or a command the drive composed.
   - Evidence: itd-2610030810370060, criterion B7.
-- **Given** a run that an app started in headless mode as its own child process, **when** the app reads the run's standard output and writes to its standard input, one JSON value a line, **then** it can read the state line, the progress of the lanes and the lane in hand as typed values over the standard input and output of the process it started, and can set each option the terminal offers, with the same effect and the same record. Nothing but that process's starter can reach the run: the drive opens no socket, writes no token and listens on nothing but its own pipes (decisions 1 and 2).
+- **Given** a run that an app started in headless mode as its own child process, **when** the app reads the run's standard output and writes to its standard input, one JSON value a line, **then** it can read the state, the progress of the lanes, the lane in hand and every event as typed values, and can set and withdraw the stop after the lane and stop the drive now, with the same effect and the same record as the keys. Nothing but that process's starter can reach the run: the drive opens no socket, writes no token and listens on nothing but its own pipes (decisions 1 and 2).
 - **Given** a headless run and a terminal run of the same recorded fixture, **when** both are read, **then** the state, the lanes and the events agree in every value.
 - **Given** a headless run whose client is slow or silent, **when** it runs, **then** the drive waits on no client and works as a drive with plain lines does; **given** a client that has gone, so that either pipe is closed, **then** the drive takes it as a hang-up and stops in order now, as a drive whose terminal closed does (decision 1).
-- **Given** a drive running at a terminal, **when** a person presses Ctrl-C once, **then** the lane in hand runs to its end, no further lane opens, and the drive says how to stop it now; **when** they press it a second time, **then** it stops now in order, as today's first interrupt does: an agent in a call finishes that call, the lane is left on its branch and its reservation released; **when** they press it a third time, **then** the agent is killed at once. The start screen and the command's page say what an interrupt now does (decision 6).
 
 ## Open Questions
 
-_All resolved on 2026-11-25: questions 1 and 3 to 6 by the product thinker, and question 2 by the technical facilitator as a consequence of question 1 (decisions 1 to 6). Each question is kept below as it was put, with the answers that could be defended, and the answer taken is marked._
+_All resolved on 2026-11-25: questions 1 and 3 to 6 by the product thinker, and question 2 by the technical facilitator as a consequence of question 1 (decisions 1 to 6). Each question is kept below as it was put, with the answers that could be defended, and the answer taken is marked. Three of those answers are changed in part by the mock the product thinker approved on 2026-11-22 (decision 7); the product thinker ruled on 2026-12-02 that the mock holds in each (dcn-2612022147121907), and the ruling stands under each decision._
 
 1. **What is the headless interface?**
    - A local socket with a versioned message protocol. An app can connect to a run that is already going, and more than one client can read. Cost: a protocol to design, version and keep; a socket's place and lifetime to manage across a stop and a restart.
@@ -140,13 +214,13 @@ _All resolved on 2026-11-25: questions 1 and 3 to 6 by the product thinker, and 
    - Only the drive. Cost: the plain-terminal interviews and the build keep their own way of asking, and a person learns two.
    - The drive first, with the keys and the option line written so the other interactive verbs can take them. Cost: a shared piece designed before its second user exists.
    - Every interactive verb at once. Cost: a large change to verbs whose criteria on plain output and on answers from a file were confirmed separately (itd-2610030810370060).
-   - Resolved (decision 4): the drive first, with the keys and the option line built as a shared piece.
+   - Resolved (decision 4): the drive first, with the keys built as a shared piece.
 
 5. **How do screen readers and piped output fare?** The plain-terminal interview intent's criteria on plain output apply.
    - The plain output is the accessible form: a person using a screen reader runs the drive with output that is not redrawn, and sets an option by a flag or a second command. Cost: that person has no option line and no single key.
    - A setting that keeps the keys and writes each change of option as a new plain line, with no redrawing. Cost: a third way of drawing to build and test.
    - The headless interface is the accessible form, and an app speaks for it. Cost: nothing until an app exists.
-   - Resolved (decision 5): the future app is the accessible form, and the terminal keeps plain lines with no option list; nothing extra is built in the terminal.
+   - Resolved (decision 5): the future app is the accessible form, and the terminal keeps plain lines; nothing extra is built in the terminal.
 
 6. **Does the first interrupt change its meaning?** The terminal-output draft's DQ-11 offered "stop after the current lane" as the first interrupt's meaning. The ruling puts it in the menu.
    - An interrupt keeps today's meaning and stops at once. Cost: the quickest key still leaves a lane to take up.
@@ -155,7 +229,7 @@ _All resolved on 2026-11-25: questions 1 and 3 to 6 by the product thinker, and 
 
 ## Decisions
 
-The product thinker's, given in the planning interview of 2026-11-25, except decision 2, which the technical facilitator settled the same day as a consequence of decision 1.
+Decisions 1 and 3 to 6 are the product thinker's, given in the planning interview of 2026-11-25; decision 2 the technical facilitator settled the same day as a consequence of decision 1. Decision 7 is the product thinker's approval of 2026-11-22, recorded on 2026-12-02. Decisions 8 to 13 are the planning session's of 2026-12-02, for the technical facilitator's review, and decision 14 the coordinating session's of the same day.
 
 1. **The app starts the drive as its own child and speaks JSON lines over its pipes** (product thinker, 2026-11-25; formerly question 1).
    - Answer: the headless interface is one JSON value a line on the standard input and output of a drive the app starts itself. The app does not join a drive a person started at a terminal.
@@ -165,26 +239,41 @@ The product thinker's, given in the planning interview of 2026-11-25, except dec
    - Answer: the program that started the drive and holds its standard input and output is the app, so the drive needs no token and opens no socket. Nothing else on the machine can reach it.
    - What it costs: nothing beyond decision 1's own cost; a second reader, or a client on another machine or account, has no way in, which is out of scope already.
 3. **The menu also shows detail, and never acts on the run** (product thinker, 2026-11-25; formerly question 3).
-   - Answer: besides "carry on" and "stop after this lane", the option list offers options that show detail: the full sentence of the last event that may need a person, and the log's path. It offers no option that acts on the run (stop now, set the lane aside, open no new lane).
-   - What it costs: the menu both shows and changes things, and its words have to make plain which an option does. Every other act on the run still needs a second terminal.
-4. **The drive first, with the keys and the option line as a shared piece** (product thinker, 2026-11-25; formerly question 4).
-   - Answer: this intent builds the drive's interface, and the keys and the option line are built as a piece the other interactive verbs (the interviews, the build) adopt in a later release.
+   - Answer as given: besides carrying on and stopping after this lane, the list offers options that show detail (the full sentence of the last event that may need a person, and the log's path) and no option that acts on the run (stop now, set the lane aside, open no new lane).
+   - **Ruled 2026-12-02 by the product thinker (dcn-2612022147121907): the mock holds.** The mock has no list. What shows detail is now the yours window, the help window and the full-screen view, which act on nothing, so that half of the answer of 2026-11-25 stands. The stop question offers stopping now beside stopping after this issue, and a stop after the issue can be withdrawn until the lane ends; both act on the run, and both are now allowed on a key. Setting a lane aside and holding new lanes stay off the keys.
+4. **The drive first, with the keys as a shared piece** (product thinker, 2026-11-25; formerly question 4).
+   - Answer: this intent builds the drive's interface, and the keys are built as a piece the other interactive verbs (the interviews, the build) adopt in a later release. Since decision 7 the shared piece is the key names, their decoder and the key bar, where it was the option line.
    - What it costs: a shared piece designed before its second user exists, and until that release a person meets two ways of asking.
 5. **The future app is the accessible form; the terminal keeps plain lines** (product thinker, 2026-11-25; formerly question 5).
-   - Answer: where output is piped or read by a screen reader, the terminal writes plain lines with no option list, as the plain-output criterion already says. Nothing extra is built in the terminal for it, and the native app, when it exists, is the accessible way to set an option.
-   - What it costs: until an app exists, a person on a screen reader has no option line and no single key.
+   - Answer as given: where output is piped or read by a screen reader, the terminal writes plain lines, as the plain-output criterion already says. Nothing extra is built in the terminal for it, and the native app, when it exists, is the accessible way to set a stop.
+   - **Ruled 2026-12-02 by the product thinker (dcn-2612022147121907): the mock holds.** Two things are built in the terminal: a high-contrast look, and a plain look that keeps the keys and adds a line for each change with no redrawing. The second is the answer to question 5 that was not taken on 2026-11-25, at the cost named there, a third way of drawing to build and test. A drive started in the plain look at a terminal reads keys. A pipe still gets plain lines and no key.
 6. **Ctrl-C takes two steps** (product thinker, 2026-11-25; formerly question 6).
-   - Answer: the first interrupt stops the drive after the lane in hand and says so, with how to stop it now; a second interrupt stops it at once.
-   - How "at once" is read (settled by the spec's review, 2026-11-25): it is the phrase this intent's question used for today's first interrupt, so the second press does today's orderly stop now (an agent in a call finishes that call, the lane is left on its branch and its reservation released), and today's hard kill moves to a third press. The other reading, a second press that kills, would take the orderly stop off the keyboard.
-   - What it costs and departs from: it changes what an interrupt means today. itd-2610222215485265's interrupt criterion and its decision 8 have the first Ctrl-C let the agent finish its call and leave the lane to take up, and a second kill the agent; under this decision the first press waits for the lane's end, the second makes today's orderly stop, and the third kills. That intent's interrupt criterion is amended to match (its decision 13). The command's page and the start screen say what an interrupt now does. There are then two ways to ask for the same stop, the option and the first interrupt.
+   - Answer as given: the first interrupt stops the drive after the lane in hand and says so, with how to stop it now; a second interrupt stops it at once.
+   - How "at once" is read (settled by the spec's review, 2026-11-25): it is the phrase this intent's question used for today's first interrupt, so the second press does today's orderly stop now (an agent in a call finishes that call, the lane is left on its branch and its reservation released), and today's hard kill moves to a third press.
+   - **Ruled 2026-12-02 by the product thinker (dcn-2612022147121907): the mock holds.** The answer of 2026-11-25 holds unchanged wherever the drive reads no key: a pipe and the headless mode. Where the drive reads keys, the first Ctrl-C asks the stop question and sets nothing, and a second within two seconds stops now (decision 9). The difference is one case: a first Ctrl-C that nobody follows with an answer leaves the drive running, where the earlier answer would have stopped it after its lane.
+   - What it costs and departs from: it changes what an interrupt means today. itd-2610222215485265's decision 13 is amended to match, in both cases.
+7. **The keys, the stop question, the two windows and the full-screen view are those of mock version 2** (product thinker, 2026-11-22, as the handover of 2026-12-02 reports; recorded in dcn-2612021739008174).
+   - Answer: the product thinker looked at version 1 of the drive display mock in Ghostty, iTerm2 and Terminal.app, asked for version 2 and approved it. It supersedes the option list of Space and Enter (decision 1 of itd-2611141610192096) and the footer it stood under.
+   - Evidence: lab-261121165511-eb3da77, F-2 (the repository can read single keys), F-6 (what a full screen needs) and F-8 (the lab kept the full screen out of its own recommendation, as the record then ruled; the product thinker asked for it in version 2).
+   - What it changes here: a full-screen view is in scope, the criteria are rewritten, and decisions 3, 5 and 6 differ from it in part; the product thinker ruled for the mock on each on 2026-12-02 (dcn-2612022147121907).
+8. **The yours window lists, opens and copies; answering from it is a draft of its own** (planning session, 2026-12-02; dcn-2612021739432722). The mock lets a person pick an answer, let the drain take a held issue or keep it, and fakes the effect. Each of those writes to the shared ledger or releases what a rule held, on one key press, which is a trust rule this intent never weighed. It is filed as itd-2612021739206355.
+9. **Where the drive reads keys, a stop is asked about first** (planning session, 2026-12-02). `q`, Ctrl-C and `C-x C-c` open the stop question and set nothing. `a` sets the stop after the lane in hand; `n`, or a second Ctrl-C within two seconds of the first, stops now in order; `k`, Esc or `C-g` keeps going. A stop after the lane can be withdrawn with `k` until that lane ends. Once the drive is stopping now, any interrupt kills, as today's second signal does. Ctrl-C is the same whether it arrives as the terminal's signal or as a key. Where no key is read, decision 6 stands as given.
+10. **The spec is split at the headless mode** (planning session, 2026-12-02; dcn-2612021739062131). The terminal half lands as one pull request and closes the spec with a remainder; the headless half is the follow-on spec. The intent stays planned until both have landed.
+11. **Control strings carry only what the drive composed or made safe** (planning session, 2026-12-02). A link is put on a pull request's number alone, to the forge the checkout's remote names, over https, its address rebuilt from the remote's host and path alone, so a user or a token the remote carries never reaches the terminal. A notification and the window's title carry the drive's own words, counts and whole ids, and a title only after it is masked and its separators removed. A copy carries a whole id or a command the drive composed, never text an agent or an issue wrote.
+12. **F-2 is fixed in this record** (planning session, 2026-12-02). The earlier scope condition denied that the repository could put a terminal into a mode that delivers one key at a time. lab-261121165511-eb3da77 showed it has had one since 2026-10-03, with a key decoder beside it, and the condition now says so. The keys are built on those pieces and on the key mode the display adds, under the principle of one canonical primitive.
+13. **A stopped drive exits with the mock's codes** (planning session, 2026-12-02; dcn-2612022147133051). 0 for a stop the person chose at the question, after the issue or now, and for a stop after the lane; 130 for an interrupt that stopped the drive now or killed it; 143 on a termination; 129 on a hang-up, a headless client that has gone included. Today every first signal exits 3. The override that exits 3 when the drive held issues back stays ahead of these.
+14. **The plain look writes no escape byte, and a stop there takes the same key twice** (coordinating session, 2026-12-02; dcn-2612022215599599, refined by dcn-2612022238189428). A drive in the plain look reads keys and switches nothing on in the terminal, bracketed paste included. An answer that sets, makes or withdraws a stop counts there only on a second press of the same key, between 100 milliseconds and five seconds after the first. A press that comes sooner, or in the same read, counts with the first as one press and the drive asks again; a press that comes later is a new first press and the drive asks again, so no press is lost. The costs: a second key press for a person in that look, a very fast double tap that is asked again, and a first press that stays pending for five seconds. What remains: an interrupt byte inside pasted text raises the signal as it does today, and a paste over a very slow link could pass the guard. The same two remain in the looks that redraw wherever the terminal has not confirmed bracketed paste, since there a key that sets, makes or withdraws a stop counts only 100 milliseconds or more after the key before it (spc-2611251808081374).
 
 ## Typed Links
 
-- builds_on: itd-2611141610192096 (a drive's terminal output reads at a glance). This intent takes that draft's footer as ruled, adds the option line and the keys, and restates the ruling that answers its questions DQ-10, DQ-11 and DQ-12.
-- related: itd-2611141610197753 (a drive carries on from one command, and says in one line when it cannot). Its state line is the first live line, and a stop set from the menu is one more way a stop is set in the state it stores.
+- builds_on: itd-2611141610192096 (a drive's terminal output reads at a glance). This intent adds the keys to that display's key bar, and the windows and the full-screen view over it.
+- built on by: itd-2612021739206355 (a person answers a held issue from the drive's terminal, a draft).
+- refines: itd-2610222215485265 decision 13 (what the first interrupt does), in the case where the drive reads keys; that intent's interrupt criterion is amended to the case where it reads none.
+- related: itd-2611141610197753 (a drive carries on from one command, and says in one line when it cannot). Its state is in the status bar, and a stop set from the keys is one more way a stop is set in the state it stores.
 - related: itd-2611141507299828 (the status line shows the progress of the lanes). It shows the same stored state in the host's row, and a headless interface would hand out the values it reads.
-- related: itd-2610030810370060 (a person can run abcd's interviews in a plain terminal). Its criteria B3, B4 and B7 on plain output, colour and text the program did not write are followed here.
-- evidence: `.abcd/development/research/notes/drive-operations-2026-11.md`, events 5 and 7 to 9; `.abcd/development/research/notes/autonomous-run-2026-11-14.md`; lab-261114145658-67e1f9b, F-11 and F-13.
+- related: itd-2610030810370060 (a person can run abcd's interviews in a plain terminal). Its criteria B3, B4 and B7 on plain output, colour and text the program did not write are followed here, and its key decoder is the one extended.
+- evidence: lab-261121165511-eb3da77 (findings F-2, F-6 and F-8); the drive display mock, version 2 (22 November 2026); `.abcd/development/research/notes/drive-operations-2026-11.md`, events 5 and 7 to 9; `.abcd/development/research/notes/autonomous-run-2026-11-14.md`; lab-261114145658-67e1f9b, F-11 and F-13, cited by the earlier text and held by neither computer.
+- decisions: dcn-2612021739008174 (the mock replaces the option list), dcn-2612021739062131 (the split at headless), dcn-2612021739432722 (the routing), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612022147121907 (the product thinker's ruling of 2026-12-02 on decisions 3, 5 and 6), dcn-2612022147133051 (exits), dcn-2612022215599599 (the plain look writes no escape byte, and a stop there takes the same key twice), dcn-2612022238189428 (no press is lost, and the second has five seconds), dcn-2612041848048371 (the drive's key decoding is `ask.KeyStream`, and `ask.DecodeKeys` stays as the interviews have it).
 
 ## Audit Notes
 
