@@ -9,13 +9,19 @@ package cli
 // Which children of the drive inherit the terminal. No child the drive starts
 // takes the terminal as its standard input: Go starts a child whose Stdin is
 // nil on the null device, and every child the drive starts is so started or
-// fed a pipe of its own. No child writes to the terminal: each one's output is
-// a pipe the drive reads, a buffer, or the drive's log, and what reaches the
-// terminal goes through the one writer (driveScreen), masked. A child that
-// opens the terminal device itself is the rule's one gap, so each is started
-// either in a process group of its own, where key mode's ignored SIGTTIN,
-// which it inherits, makes its read fail at once, or with terminal prompting
-// switched off:
+// fed a pipe of its own. No child is handed the terminal as its output: each
+// one's standard output and error are a pipe the drive reads, a buffer, or the
+// drive's log, and what the drive writes to the terminal goes through the one
+// writer (driveScreen), masked. A child that opens the terminal device itself
+// is the rule's one gap. Its read is closed off: each child is started either
+// in a process group of its own, where key mode's ignored SIGTTIN, which it
+// inherits, makes its read fail at once, or with terminal prompting switched
+// off. Its write is not: a child in a group of its own keeps the drive's
+// session and controlling terminal (procgroup sets the group alone), so it may
+// open the device and write to it, unmasked, inside the region, whose row
+// count the live writer then no longer matches. That write gains nothing this
+// account could not do, and is an accepted gap beside F5 and F6 below (the
+// full security review of the drive display's Milestone A, finding 3):
 //
 //   - in a process group of its own: every agent and the live proof's launch
 //     (runner's launcher, procgroup.Lead, stdin the null device, output its

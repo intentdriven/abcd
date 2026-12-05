@@ -28,6 +28,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/term"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // driveDrawGap is the least time between two writes of the region, a seam
@@ -346,9 +347,13 @@ func (s *driveScreen) state(st loop.DriveState) {
 }
 
 // say writes one of the drive's own lines: to the log, stamped, and as it is
-// in plain output, or above the region at a terminal.
+// in plain output, or above the region at a terminal. The line is masked
+// here, whoever composed it: not every caller's words are the loop's masked
+// sentence (a harness's re-proof line among them), and plain output writes
+// the line as it is.
 func (s *driveScreen) say(line string) {
 	defer driveRecoverRestoring()
+	line = termsafe.SanitizeLine(line)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.logLine(s.now(), line)

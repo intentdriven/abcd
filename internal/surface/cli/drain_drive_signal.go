@@ -58,20 +58,38 @@ func watchDriveSignals(first, second func()) *driveSignals {
 	go func() {
 		// A panic here, while key mode stands, restores the terminal first.
 		defer driveRecoverRestoring()
-		defer close(s.done)
+		// Each signal's notice is said on a goroutine of its own: a notice
+		// goes to standard error, which a region routes through the screen's
+		// lock, and a loop goroutine can hold that lock in a write to an
+		// output that stopped reading. No notice stands between the two reads
+		// of the signals, or between the second and the kill.
+		var said sync.WaitGroup
+		defer func() {
+			said.Wait()
+			close(s.done)
+		}()
+		say := func(notice func()) {
+			said.Go(func() {
+				defer driveRecoverRestoring()
+				notice()
+			})
+		}
 		if _, ok := <-s.ch; !ok {
 			return
 		}
 		close(s.stop)
-		first()
+		say(first)
 		if _, ok := <-s.ch; !ok {
 			return
 		}
-		second()
 		cancel()
 		// The kill's exit outlives every deferred restore, so it ends key
-		// mode itself first (driveExitRestoring).
+		// mode itself first (driveExitRestoring). It is never stopped, by a
+		// drive that ends inside the grace either: a second signal asks the
+		// process to end, and a drive whose last words stall after it has
+		// returned still ends.
 		time.AfterFunc(driveKillGrace, func() { driveExitRestoring(driveKilledExit) })
+		say(second)
 	}()
 	return s
 }

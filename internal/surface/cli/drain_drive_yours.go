@@ -257,6 +257,19 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 		return driveYours{}, nil, err
 	}
 	defer dir.Close()
+	// The writer keeps no list in a folder another account owns or can write
+	// (writeDriveYours), so a list found there is not the drive's and is not
+	// read; nor is a file there this account does not own. The folder being
+	// this account's alone, no other can swap the file between the look and
+	// the read.
+	if !driveOwnFolder(dir) {
+		return driveYours{}, nil, errors.New(driveLogDir + " is not a folder only this account can write, so no list kept there is read")
+	}
+	if fi, err := dir.Lstat(driveYoursName); err == nil {
+		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != driveEuid() {
+			return driveYours{}, nil, fmt.Errorf("%s is not this account's, so it is not read", driveYoursRel)
+		}
+	}
 	// Read never blocking on a FIFO or a device at the name, and never
 	// through a link (fsutil.ReadGuardedInRoot).
 	data, err := fsutil.ReadGuardedInRoot(dir, driveYoursName, driveYoursMax)
