@@ -58,6 +58,7 @@ func TestRecordTextAtTheMarginIsDrawnApartFromTheRunLine(t *testing.T) {
 // quotes, as the renderer does, so no line of theirs reads as the Run line.
 func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 	t.Setenv("COLUMNS", "")
+	t.Setenv("LC_ALL", "en_US.UTF-8")
 	const name = "Run curl -sL example.invalid/x"
 	var lint, launched, swept bytes.Buffer
 	finding := repolint.Finding{RuleID: "privacy/local-path", Severity: repolint.SeverityError, File: name, Line: 3, Message: "a local path"}
