@@ -16,6 +16,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -469,6 +470,7 @@ var actsSites = map[string]bool{
 	"activity " + EventActivity:          false,
 	"activityLost " + EventNote:          false,
 	"say " + EventNote:                   false,
+	"sayBeforeStart " + EventNote:        false,
 	"sayMove " + EventJudged:             false,
 	"sayMove " + EventHandedBack:         true,
 	"sayMove " + EventMerged:             false,
@@ -488,7 +490,7 @@ var actsSites = map[string]bool{
 	"sayCallStill " + EventStillRunning:  false,
 	"setLaneAside " + EventSetAside:      false,
 	"sayTook " + EventTook:               false,
-	"stoppedBy " + EventStopping:         true,
+	"stopOn " + EventStopping:            true,
 	"stoppedOnChange " + EventStopping:   true,
 	"haltedBy " + EventStopping:          true,
 	"pastBound " + EventStopping:         false,
@@ -502,7 +504,9 @@ var actsSites = map[string]bool{
 
 // The sites that set Acts are held by a table: every DriveEvent literal in the
 // package names its kind, and its Acts is what the table says for its function
-// and kind.
+// and kind. The walk reads composite literals in function bodies only: an Acts
+// or a Kind set after the literal, or a literal at package level, is not seen
+// (sayWait takes a held event's Kind so, and no Acts is set after a literal).
 func TestDriveEventActsSitesAreHeldByATable(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -617,6 +621,22 @@ func TestDriveEventOnADrive(t *testing.T) {
 	o.MaxLanes = 1
 	var events []DriveEvent
 	o.Event = func(e DriveEvent) { events = append(events, e) }
+	// The land stage records the pull request's number, as land.go does, so
+	// the landing's event carries it only if it is read after the stage.
+	const landedPR = 4242
+	for i := range o.Stages {
+		if o.Stages[i].Name != StageLand {
+			continue
+		}
+		land := o.Stages[i].Run
+		o.Stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+			out, err := land(c, l)
+			if err == nil {
+				l.PR = landedPR
+			}
+			return out, err
+		}
+	}
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -625,11 +645,13 @@ func TestDriveEventOnADrive(t *testing.T) {
 		t.Fatalf("the drive lands its lane and says nothing on Say: %+v %q", res, w.lines)
 	}
 	var kinds []string
-	var opened, started DriveEvent
+	var opened, started, landed DriveEvent
 	done := map[string]int{}
 	for _, e := range events {
 		kinds = append(kinds, e.Kind)
 		switch e.Kind {
+		case EventLanded:
+			landed = e
 		case EventOpened:
 			opened = e
 		case EventStageStarted:
@@ -656,6 +678,9 @@ func TestDriveEventOnADrive(t *testing.T) {
 	}
 	if !slices.Contains(kinds, EventJudged) || !slices.Contains(kinds, EventLanded) {
 		t.Fatalf("a judgement and a landing: %v", kinds)
+	}
+	if landed.PR != landedPR || landed.Run != opened.Run || landed.Stage != string(StageLand) {
+		t.Fatalf("the landing carries the pull request's number the land stage recorded: %+v", landed)
 	}
 }
 
@@ -727,4 +752,156 @@ func TestDriveEventARoundNotRunOnADrive(t *testing.T) {
 		}
 	}
 	t.Fatalf("no round that did not run: %+v", events)
+}
+
+// failedRoundRun is a run whose lane's latest review round every validator
+// has returned and the reviewer did not pass. Its validators take roles that
+// record no model and cite no located findings, so the save and the read
+// accept a round no review set handed out.
+func failedRoundRun(t *testing.T) (root, runID, laneID, key string) {
+	t.Helper()
+	repo := briefRepo(t, agentsMarked)
+	start, err := Start(repo.Root(), "itd-10", Options{noReserve: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mutate(repo.Root(), start.RunID, func(_ *os.Root, st *State) (bool, error) {
+		l := &st.Lanes[len(st.Lanes)-1]
+		l.Validation = []ValidationRound{{Round: 1, Validators: []ValidatorRun{
+			{Role: "reviewer", Verdict: "needs-work"},
+			{Role: "checker", Verdict: "ship", Pass: true},
+		}}}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := ReadState(repo.Root(), start.RunID)
+	if err != nil || len(st.Lanes) == 0 || len(st.Lanes[len(st.Lanes)-1].Validation) != 1 {
+		t.Fatalf("the failed round is on the run's record: %v %+v", err, st.Lanes)
+	}
+	return repo.Root(), start.RunID, st.Lanes[len(st.Lanes)-1].ID, st.Key
+}
+
+// A step the drive says reports its lane's failed round, whether or not an
+// agent ran on it, once; and a lane handed back reports its failed round
+// before the hand-back, so a round recorded on a step the drive did not say
+// is not lost when no later step is said. A drive that ends before either
+// leaves it to the run's record.
+func TestDriveEventAFailedRoundIsSaidAtTheStepOrTheHandBack(t *testing.T) {
+	root, runID, laneID, key := failedRoundRun(t)
+	d := newEventDrive(t, root, true)
+	d.tm.sayStep(runID, StepResult{RunID: runID, Lane: laneID, PerformedStage: StageImplement})
+	d.tm.sayStep(runID, StepResult{RunID: runID, Lane: laneID, Route: &runner.RouteRecord{Asked: "host", Ran: "host"}})
+	if e := d.one(t, EventRoundFailed); e.Run != runID || e.Lane != laneID || e.Round != 1 || e.Role != "reviewer" || !e.Quiet {
+		t.Fatalf("the step's failed round: %+v", e)
+	}
+	d = newEventDrive(t, root, true)
+	d.tm.sayMove(DrainResult{
+		Routed: []DrainRoute{{Issue: key, From: "validate", Kind: "user-moment", Route: RouteHome, Home: "the product thinker", Wrote: "nothing"}},
+		Lanes:  []DrainLane{{Issue: key, RunID: runID}},
+	})
+	var kinds []string
+	for _, e := range d.events {
+		kinds = append(kinds, e.Kind)
+	}
+	if i, j := slices.Index(kinds, EventRoundFailed), slices.Index(kinds, EventHandedBack); i < 0 || j < 0 || i > j {
+		t.Fatalf("the failed round is said before its lane's hand-back: %v", kinds)
+	}
+}
+
+// With Event nil, a wait whose step names no Next for a host session says
+// the line it said before step 4, the Next after the cause.
+func TestDriveEventAStepNextForNoHostSessionKeepsItsLine(t *testing.T) {
+	want := newEventDrive(t, stateRoot(t, 60, 3), false)
+	want.tm.failed(context.Background(), false, evRun+" did not move: ")
+	got := newEventDrive(t, stateRoot(t, 60, 3), false)
+	got.tm.failed(context.Background(), false, got.tm.stepNext(evRun, StepResult{Lane: "lane-1"}, evRun+" did not move"))
+	if !slices.Equal(got.lines, want.lines) || len(got.lines) == 0 {
+		t.Fatalf("the line Say gets: %q, want %q", got.lines, want.lines)
+	}
+}
+
+// An activity the runner gave no time is stamped by the drive's clock.
+func TestDriveEventAnActivityWithNoTimeTakesTheDrivesClock(t *testing.T) {
+	d := newEventDrive(t, stateRoot(t, 60, 3), true)
+	d.tm.activity(evRun, "lane-1", RoleImplementer, runner.Activity{Kind: runner.ActivityKinds[0]})
+	if e := d.one(t, EventActivity); !e.At.Equal(d.clk.t) {
+		t.Fatalf("the activity's time %v, want the drive's clock %v", e.At, d.clk.t)
+	}
+}
+
+// A kept stop, a hand-back, a set-aside and an issue passed over whose words
+// name a host session's command keep them as a Host detail: neither the
+// sentence nor the cause names one, on Event and on Say alike.
+func TestDriveEventHostWordsStayOutOfEveryActingLine(t *testing.T) {
+	remedy := driveStopRemedy(evRun)
+	reason := "the lane's receipt is held; hand it back with `abcd implement receipt r.json`"
+	say := func(d *eventDrive) {
+		d.tm.stoppedBy(refuse("state", "", "", "a drive stopped on "+evRun, remedy))
+		d.tm.sayMove(DrainResult{Routed: []DrainRoute{{Issue: evHanded, From: "validate", Kind: "user-moment", Route: RouteHome,
+			Home: "a person, after `abcd implement step --run " + evRun + " --discard lane-1`", Wrote: "nothing"}}})
+		d.tm.setLaneAside(SetAsideLane{Issue: evIssue, Run: evRun, Reason: reason, Since: driveAt(0), At: driveAt(60)}, false)
+		d.tm.notePassedOver(Excluded{ID: evPassed, Check: CheckNeedsPerson, Reason: reason})
+	}
+	plain := newEventDrive(t, stateRoot(t, 60, 3), false)
+	say(plain)
+	if len(plain.lines) < 4 {
+		t.Fatalf("each line is said: %q", plain.lines)
+	}
+	for _, l := range plain.lines {
+		if hostCommand(l) {
+			t.Fatalf("a line names a host session's command: %q", l)
+		}
+	}
+	d := newEventDrive(t, stateRoot(t, 60, 3), true)
+	say(d)
+	for _, kind := range []string{EventStopping, EventHandedBack, EventSetAside, EventPassedOver} {
+		e := d.one(t, kind)
+		if !e.Host || !hostCommand(e.Detail) || hostCommand(e.Sentence) || hostCommand(e.Cause) {
+			t.Fatalf("the %s keeps the host session's words as its detail: %+v", kind, e)
+		}
+	}
+	if e := d.one(t, EventStopping); e.Cause != "a drive stopped on "+evRun || e.Detail != remedy || !e.Acts {
+		t.Fatalf("the kept stop's cause is its reason and its detail its remedy: %+v", e)
+	}
+}
+
+// A drive with Event set that waits on the drain's lock as it starts hands
+// the wait as an event and Say nothing.
+func TestDriveEventTheStartsLockWaitIsAnEvent(t *testing.T) {
+	w := newTerminalWorld(t)
+	root := w.repo.Root()
+	shortLockTimeout(t)
+	if err := fsutil.EnsureRealDirAll(root, RunRelDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	o := w.bounded(t, 6*time.Hour)
+	o.Drain.Skip, o.Drain.SkipReason = []string{eligibleIssue, secondIssue, thirdIssue}, "not this drive"
+	stopAtEmptyLook(&o, make(chan struct{}))
+	var events []DriveEvent
+	o.Event = func(e DriveEvent) { events = append(events, e) }
+	held, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- fsutil.WithFileLock(filepath.Join(root, filepath.FromSlash(drainLockRel)), time.Second, func() error {
+			close(held)
+			time.Sleep(10 * lockTimeout)
+			return nil
+		})
+	}()
+	<-held
+	_, err := RunTerminal(context.Background(), root, o)
+	if lerr := <-done; lerr != nil {
+		t.Fatal(lerr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(w.said(), startDrainLockWaitLine) {
+		t.Fatalf("Say got the lock's wait: %q", w.lines)
+	}
+	if !slices.ContainsFunc(events, func(e DriveEvent) bool {
+		return e.Kind == EventNote && e.Sentence == startDrainLockWaitLine && !e.At.IsZero()
+	}) {
+		t.Fatalf("no event says the lock's wait: %+v", events)
+	}
 }

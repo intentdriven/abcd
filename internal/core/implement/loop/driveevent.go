@@ -109,7 +109,10 @@ type DriveEvent struct {
 	// Wait is how long a wait will last, Until its named end where it has one.
 	Wait  time.Duration
 	Until time.Time
-	// Cause is the clause the drive itself wrote, with whole ids.
+	// Cause is the clause the drive gives for the line, with whole ids. It may
+	// hold text the loop read rather than wrote, masked: a runner's stderr on a
+	// round not run, a reason read from a record on a set-aside or an issue
+	// passed over. It is not trusted wording; a surface shows it as text.
 	Cause string
 	// Findings are a failed round's located findings, each as the loop
 	// recorded them: the reviewer's role and the file and line cited.
@@ -198,6 +201,44 @@ func hostDetail(a driveAct) bool {
 	return strings.TrimSpace(a.Words) != "" && a.shown() == ""
 }
 
+// hostReason is what a line says in place of a reason that names a host
+// session's command, the reason itself kept as the event's Host detail.
+const hostReason = "a reason written for a host session"
+
+// hostWords is text, read from a record or a route, as a line may say it:
+// where it names a host session's command (hostOnlyVerbs), hostReason, with
+// the text as a Host detail; otherwise the text as it stands.
+func hostWords(text string) (said, detail string, host bool) {
+	if hostDetail(driveAct{Words: text, Person: true}) {
+		return hostReason, text, true
+	}
+	return text, "", false
+}
+
+// sayBeforeStart says line before the drive's terminal exists, as emit would:
+// to Event as a note where it is set, else to Say.
+func sayBeforeStart(o TerminalOptions, line string) {
+	switch {
+	case o.Event != nil:
+		o.Event(maskEvent(DriveEvent{At: o.Options.now(), Kind: EventNote, Sentence: line}))
+	case o.Say != nil:
+		o.Say(line)
+	}
+}
+
+// roundsFailed says each lane of runID's failed round, once each, before
+// the lane's issue is handed back: a round recorded on a step the drive did
+// not say is said here rather than lost.
+func (t *terminal) roundsFailed(runID string) {
+	run, read := t.typedRun(runID)
+	if !read {
+		return
+	}
+	for _, l := range run.Lanes {
+		t.sayRoundFailed(runID, l)
+	}
+}
+
 // waitEvent notes what the next wait said is, beyond its reason: its kind,
 // what it is about, and a host session's detail.
 func (t *terminal) waitEvent(e DriveEvent) {
@@ -215,6 +256,9 @@ func (t *terminal) stepNext(runID string, res StepResult, cause string) string {
 		p.Detail, p.Host = res.Next, true
 	}
 	t.waitEvent(p)
+	if !p.Host {
+		return cause + ": " + res.Next
+	}
 	return cause
 }
 
@@ -451,7 +495,7 @@ func (t *terminal) activity(run, lane, role string, a runner.Activity) {
 	}
 	at := a.At
 	if at.IsZero() {
-		at = time.Now()
+		at = t.now()
 	}
 	e := DriveEvent{At: at, Kind: EventActivity, Run: run, Lane: lane, Role: role, Activity: string(a.Kind), Quiet: true}
 	t.ev.mu.Lock()

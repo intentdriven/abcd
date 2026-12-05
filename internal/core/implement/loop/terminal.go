@@ -238,7 +238,9 @@ type TerminalOptions struct {
 	Say func(string)
 	// Event, when set, is handed each line the drive says as a typed event
 	// (driveevent.go), one call at a time, and Say is handed none; nil hands Say
-	// each event's Sentence instead, as the line it has always been.
+	// each event's Sentence instead, as the line it has always been. It must
+	// return at once: the drive's next line, and the renewal tick's, wait on it,
+	// and an agent's activity is handed on from the runner's goroutine.
 	Event func(DriveEvent)
 	// State is handed the drive's state each time the drive writes it (drivestate.go),
 	// as it is stored, and one call at a time: at each look of a wait, at each renewal
@@ -801,8 +803,23 @@ func (t *terminal) wallHeld() bool {
 
 // stoppedBy says what stopped the run and keeps it for the end.
 func (t *terminal) stoppedBy(err error) {
-	t.why = err.Error()
-	t.emit(DriveEvent{Kind: EventStopping, Cause: t.why, Acts: true, Sentence: "stopping: " + t.why})
+	r, _ := AsRefusal(err)
+	t.stopOn(r, err.Error())
+}
+
+// stopOn says a stop and keeps why for the end. A refusal r, where there is
+// one, is taken apart as haltedBy takes one: its reason the cause, its remedy
+// the detail, left out of the line where it names a host session's command.
+func (t *terminal) stopOn(r *Refusal, why string) {
+	t.why = why
+	e := DriveEvent{Kind: EventStopping, Cause: why, Acts: true, Sentence: "stopping: " + why}
+	if r != nil {
+		e.Cause, e.Detail, e.Host = r.Reason, r.Remedy, hostDetail(driveAct{Words: r.Remedy, Person: true})
+		if e.Host {
+			e.Sentence = "stopping: " + r.Reason
+		}
+	}
+	t.emit(e)
 }
 
 // stoppedOnChange stops the run over a state changed or unreadable, keeping that where a
@@ -2473,9 +2490,17 @@ func (t *terminal) sayMove(res DrainResult) {
 	}
 	for _, r := range res.Routed {
 		ask, cmd := handBackAsk(r)
-		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: laneRunOf(res, r.Issue), Title: planTitle(res, r.Issue),
+		run := laneRunOf(res, r.Issue)
+		t.roundsFailed(run)
+		// A route's words that name a host session's command are its detail,
+		// and the line says the route without them.
+		said, detail, host := hostWords(DrainSummaryLine(r))
+		if host {
+			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, r.From, r.Kind, hostReason)
+		}
+		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
 			Cause: fmt.Sprintf("handed back from the %s (%s)", r.From, r.Kind), Ask: ask, Command: cmd, Acts: true,
-			Sentence: "handed back: " + DrainSummaryLine(r)})
+			Detail: detail, Host: host, Sentence: "handed back: " + said})
 	}
 	for _, p := range res.Passed {
 		if p.Check == CheckNeedsPerson {
@@ -3394,9 +3419,12 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 	t.resumed(DriveEvent{Kind: EventResumed, Issue: run.Key, Run: runID, Lane: res.Lane})
 	if res.Route != nil {
 		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
-		if read {
-			t.sayRoundFailed(runID, lane)
-		}
+	}
+	// A round recorded on any step the drive says is said, once, whether or not
+	// an agent ran on this one; one recorded on a step it did not say is said
+	// at its next said step or at its hand-back (roundsFailed).
+	if read {
+		t.sayRoundFailed(runID, lane)
 	}
 	if res.PerformedStage != "" {
 		said := fmt.Sprintf("%s %s: %s done", runID, res.Lane, res.PerformedStage)
@@ -4302,10 +4330,11 @@ func (t *terminal) setLaneAside(s SetAsideLane, again bool) {
 	}
 	t.setAside = append(slices.DeleteFunc(t.setAside, func(o SetAsideLane) bool { return o.Run == s.Run }), s)
 	t.syncSetAside()
+	reason, detail, host := hostWords(s.Reason)
 	if again {
-		t.emit(DriveEvent{Kind: EventSetAside, Issue: s.Issue, Run: s.Run, Cause: s.Reason, Until: t.nextRetry,
+		t.emit(DriveEvent{Kind: EventSetAside, Issue: s.Issue, Run: s.Run, Cause: reason, Detail: detail, Host: host, Until: t.nextRetry,
 			Sentence: fmt.Sprintf("set aside %s's lane, run %s, again: it is blocked where it was, with no stage done since: %s; the drive tries it again at %s",
-				s.Issue, s.Run, s.Reason, stamp(t.nextRetry))})
+				s.Issue, s.Run, reason, stamp(t.nextRetry))})
 		return
 	}
 	t.idleSince = time.Time{}
@@ -4317,9 +4346,9 @@ func (t *terminal) setLaneAside(s SetAsideLane, again bool) {
 	case !s.LeftToLapse:
 		hold = "its reservation is left to the driver that holds the run, whose renewals keep it"
 	}
-	t.emit(DriveEvent{Kind: EventSetAside, Issue: s.Issue, Run: s.Run, Cause: s.Reason,
+	t.emit(DriveEvent{Kind: EventSetAside, Issue: s.Issue, Run: s.Run, Cause: reason, Detail: detail, Host: host,
 		Sentence: fmt.Sprintf("set aside %s's lane, run %s, after waiting %s, and going on with the drain's other work: %s; %s, and the drive tries the lane again once no other lane is in progress",
-			s.Issue, s.Run, s.At.Sub(s.Since).Round(time.Second), s.Reason, hold)})
+			s.Issue, s.Run, s.At.Sub(s.Since).Round(time.Second), reason, hold)})
 }
 
 // setAsideAmong reports whether a lane of lanes is one the drive set aside.
@@ -4576,8 +4605,9 @@ func (t *terminal) notePassedOver(p Excluded) {
 		return
 	}
 	t.passedOver = append(t.passedOver, p)
-	t.emit(DriveEvent{Kind: EventPassedOver, Issue: p.ID, Title: planTitle(t.last, p.ID), Cause: p.Reason, Ask: "a person's look at the issue",
-		Command: issueCommand(p.ID), Acts: true, Sentence: fmt.Sprintf("passed over %s: %s", p.ID, p.Reason)})
+	reason, detail, host := hostWords(p.Reason)
+	t.emit(DriveEvent{Kind: EventPassedOver, Issue: p.ID, Title: planTitle(t.last, p.ID), Cause: reason, Detail: detail, Host: host,
+		Ask: "a person's look at the issue", Command: issueCommand(p.ID), Acts: true, Sentence: fmt.Sprintf("passed over %s: %s", p.ID, reason)})
 }
 
 // takeOver takes a run a stop halted over, as takeUp reports: a stop that still holds ends
@@ -4603,7 +4633,7 @@ func (t *terminal) takeOver(ctx context.Context, run State) (bool, string) {
 		case r.leftAtVersion:
 			return t.tookUp(ctx, run, err)
 		case r.Stage == StageResume:
-			t.stoppedBy(fmt.Errorf("%s; %s", r.Reason, r.Remedy))
+			t.stopOn(r, fmt.Sprintf("%s; %s", r.Reason, r.Remedy))
 			return true, TerminalWall
 		case r.Stage == StageDriver:
 			if t.blocked(run.RunID, blockTakeOver, r.Reason) {
