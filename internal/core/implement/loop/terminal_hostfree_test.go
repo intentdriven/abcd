@@ -223,9 +223,13 @@ func TestTheProfileMarkLeftNamesNoHostVerb(t *testing.T) {
 	}
 	// The take-over keeps its own condition, so the line reads whole with
 	// the step's clause left out.
-	if !strings.Contains(e.Sentence, "where a stop's mark stands on it, `abcd implement resume --take "+runID+"` takes it over") ||
+	if !strings.Contains(e.Sentence, "a stop's mark stands on it, `abcd implement resume --take "+runID+"` takes it over") ||
 		strings.Contains(e.Sentence, "while one does") || strings.Contains(e.Sentence, "either") {
 		t.Fatalf("the take-over is said without its condition: %s", e.Sentence)
+	}
+	// The driver is alive, so the take-over waits for it to be gone, whole and as said.
+	if over := "once it is gone and a stop's mark stands on it, `abcd implement resume --take " + runID + "`"; !strings.Contains(e.Full, over) || !strings.Contains(e.Sentence, over) {
+		t.Fatalf("the take-over does not wait for the live driver:\n%s\n%s", e.Full, e.Sentence)
 	}
 }
 
