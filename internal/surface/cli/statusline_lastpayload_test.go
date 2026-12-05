@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strings"
@@ -8,14 +9,15 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/rules"
+	"github.com/intentdriven/abcd/internal/core/statusline"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // TestStatuslineKeepsTheLastPayload: on the path that renders abcd's row,
 // the session's fill file keeps, beside the context share, the payload's
 // model, effort, both usage windows with when each starts again, the root
-// commit of the session's checkout and the time; the exported reader reads
-// them back; the prompt hook still reads the share; and the file holds no
+// commit of the session's checkout and the time; the rules reader the status
+// package reads through reads them back; the prompt hook still reads the share; and the file holds no
 // path, no session id and no project text.
 func TestStatuslineKeepsTheLastPayload(t *testing.T) {
 	widenBudgets(t)
@@ -97,5 +99,58 @@ func TestStatuslineKeepsTheLastPayload(t *testing.T) {
 	}
 	if perm := fi.Mode().Perm(); perm != 0o600 {
 		t.Errorf("the fill file's mode = %04o, want 0600 as before", perm)
+	}
+}
+
+// TestStatuslineKeepsTheRootCommitWhenGitDoesNotAnswer: a refresh whose git
+// share ends before the root commit is named keeps the root commit the
+// session's record already holds, so the session stays with its project; a
+// session with no record yet keeps none; and with no fill directory nothing
+// is written.
+func TestStatuslineKeepsTheRootCommitWhenGitDoesNotAnswer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := readonlyCheckout(t)
+	const root = "0123456789abcdef0123456789abcdef01234567"
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	pct := 22.0
+	p := statusline.Payload{SessionID: fillSession, ContextPct: &pct, Model: "Opus"}
+
+	asked := 0
+	prevAsk := statusRootCommit
+	statusRootCommit = func(ctx context.Context, dir string) (string, error) {
+		asked++
+		return prevAsk(ctx, dir)
+	}
+	t.Cleanup(func() { statusRootCommit = prevAsk })
+	if n := recordStatusFill(ended, repo, p); n != "" {
+		t.Fatalf("no fill directory: note %q", n)
+	}
+	if asked != 0 {
+		t.Errorf("with no fill directory the refresh asked git %d time(s) for a record it does not write", asked)
+	}
+	if _, err := os.Lstat(fillPath(home, fillSession)); !os.IsNotExist(err) {
+		t.Fatalf("written with no fill directory: %v", err)
+	}
+
+	layFillDir(t, home)
+	if n := recordStatusFill(ended, repo, p); n != "" {
+		t.Fatalf("note %q", n)
+	}
+	if got, ok := rules.ReadFillRecord(home, fillSession); !ok || got.RootCommit != "" {
+		t.Errorf("a session with no record and no git answer = %+v, ok=%v; want a record with no root commit", got, ok)
+	}
+
+	prior := 10.0
+	if err := rules.WriteFillRecord(home, fillSession, rules.FillRecord{UsedPercentage: &prior, At: "2026-12-04T21:00:00Z", RootCommit: root}); err != nil {
+		t.Fatal(err)
+	}
+	if n := recordStatusFill(ended, repo, p); n != "" {
+		t.Fatalf("note %q", n)
+	}
+	got, ok := rules.ReadFillRecord(home, fillSession)
+	if !ok || got.RootCommit != root || got.UsedPercentage == nil || *got.UsedPercentage != 22 {
+		t.Errorf("after a refresh git did not answer: %+v, ok=%v; want the share 22 and the root commit kept", got, ok)
 	}
 }

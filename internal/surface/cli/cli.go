@@ -583,7 +583,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			// (spc-2610040741034208 step 4); the preview still refuses nothing
 			// and exits 0.
 			pre := rep.PreflightReport(time.Now())
-			pre.Cut = reportCut(cut, cutErr)
+			pre.Cut = reportCut(cut)
 			rep.ReportPath, rep.ReportError = writePreflight(cwd, pre)
 			preview := launchPreview{DryRunReport: rep, Cut: cut, CutError: cutErr}
 			return render(cmd.OutOrStdout(), asJSON, preview, func(w io.Writer) {

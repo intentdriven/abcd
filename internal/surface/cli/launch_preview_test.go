@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -259,4 +261,31 @@ func TestDryRunReportCarriesTheCutFromTheLedger(t *testing.T) {
 			t.Errorf("the refused cut's report = %+v, want v0.4.0 and iss-91 unfixed", *rep.Cut)
 		}
 	})
+}
+
+// TestDryRunReportCutKeepsOnlyItsShapes: the cut the report keeps holds the
+// record's words only in the shapes a cut's fields take, however the ledger
+// spells them: a tag carrying a control sequence is dropped, a finding whose
+// id carries one is dropped, a severity carrying a bidi override reads as
+// none; and a cut that could not be read keeps the one fixed reason, never
+// the error, which can name a path.
+func TestDryRunReportCutKeepsOnlyItsShapes(t *testing.T) {
+	got := reportCut(&release.Cut{
+		NextTag: "v1.0.0\x1b[2J", BaseTag: "v0.9.0",
+		Findings: changelog.FindingGuard{
+			Unfixed: []changelog.Finding{{ID: "iss-1\x1b]8;;", Severity: "major"}, {ID: "iss-2", Severity: "major\u202e"}},
+			Waived:  []changelog.Finding{{ID: "iss-3", Severity: "minor"}},
+		},
+	})
+	want := launch.ReleaseCut{BaseTag: "v0.9.0", Findings: []launch.CutFinding{
+		{ID: "iss-2", Severity: "", Status: launch.CutFindingUnfixed},
+		{ID: "iss-3", Severity: "minor", Status: launch.CutFindingWaived},
+	}}
+	if got.NextTag != "" || got.BaseTag != want.BaseTag || len(got.Findings) != 2 ||
+		got.Findings[0] != want.Findings[0] || got.Findings[1] != want.Findings[1] {
+		t.Errorf("reportCut = %+v, want %+v", *got, want)
+	}
+	if unread := reportCut(nil); unread.Error != launch.CutUnreadReason || unread.NextTag != "" || len(unread.Findings) != 0 {
+		t.Errorf("an unread cut keeps %+v, want the fixed reason alone", *unread)
+	}
 }

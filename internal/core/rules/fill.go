@@ -139,6 +139,11 @@ const maxFillTextRunes = 64
 // else filled.
 const maxFillFiles = 512
 
+// maxWindowPct is the largest share of a usage window the fill file keeps. A
+// window may read above 100 when its use outruns its allowance; a figure past
+// this is no reading of a window.
+const maxWindowPct = 10000
+
 // fillLeafRe is a fill file's name: the hex SHA-256 of a session id.
 var fillLeafRe = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)
 
@@ -161,9 +166,12 @@ func NormaliseFillRecord(rec FillRecord) FillRecord {
 	return rec
 }
 
-// fillText is a payload word as the fill file keeps it.
+// fillText is a payload word as the fill file keeps it: one line, with
+// every control, bidi and zero-width rune and the two Unicode line
+// separators masked (termsafe.SanitizeLine), trimmed and cut by runes, so it
+// never ends inside a character.
 func fillText(s string) string {
-	r := []rune(strings.TrimSpace(termsafe.Sanitize(s)))
+	r := []rune(strings.TrimSpace(termsafe.SanitizeLine(s)))
 	if len(r) > maxFillTextRunes {
 		r = r[:maxFillTextRunes]
 	}
@@ -177,7 +185,7 @@ func normaliseWindow(w *UsageWindow) *UsageWindow {
 		return nil
 	}
 	out := UsageWindow{}
-	if p := w.UsedPercentage; p != nil && !math.IsNaN(*p) && !math.IsInf(*p, 0) && *p >= 0 {
+	if p := w.UsedPercentage; p != nil && !math.IsNaN(*p) && !math.IsInf(*p, 0) && *p >= 0 && *p <= maxWindowPct {
 		v := *p
 		out.UsedPercentage = &v
 	}
@@ -367,6 +375,34 @@ func readFillRecordIn(dir *os.Root, home, leaf string) (FillRecord, bool) {
 	rec = NormaliseFillRecord(rec)
 	rec.UsedPercentage, rec.At = &pct, at
 	return rec, true
+}
+
+// HasFillDirectory reports whether the fill directory is there, as
+// WriteFillRecord judges it before anything else: the status line asks first,
+// so a machine whose session-start hook never made the directory costs a
+// refresh no git question for a record it will not write. It writes nothing.
+func HasFillDirectory(home string) bool {
+	if home == "" {
+		return false
+	}
+	_, err := os.Stat(abcdhome.Path(home, "fill"))
+	return err == nil
+}
+
+// ReadFillRecord reads the session's own fill record, under the guards
+// readFillFile names, in the form NormaliseFillRecord keeps it. ok is false
+// when there is none, or it is refused or holds no share of a window. It
+// writes nothing.
+func ReadFillRecord(home, session string) (FillRecord, bool) {
+	if home == "" || session == "" {
+		return FillRecord{}, false
+	}
+	dir, err := fsutil.OpenHomeDeclarationScope(home, fillRel)
+	if err != nil {
+		return FillRecord{}, false
+	}
+	defer dir.Close()
+	return readFillRecordIn(dir, home, sessionLeaf(session))
 }
 
 // ReadFillRecords reads every session's fill file on this account, newest

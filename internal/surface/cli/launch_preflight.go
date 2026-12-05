@@ -51,14 +51,15 @@ func previewCut(cwd string) (*release.Cut, string) {
 // reportCut is the cut as the dry run's pre-flight report keeps it
 // (spc-2610040741034208 step 4): the next tag, the base tag, and every
 // finding the unfixed-findings guard names — the unfixed, the waived and the
-// deleted — each by its record id and severity; or, for a cut that could not
-// be read, why. The record's words are sanitised before they are kept, since
-// the dashboard draws them.
-func reportCut(cut *release.Cut, cutErr string) *launch.ReleaseCut {
+// deleted — each by its record id and severity, in the shapes
+// launch.NormaliseReleaseCut admits; or, for a cut that could not be read,
+// the one fixed reason launch.CutUnreadReason, never the error, which the
+// dry run prints on its own terminal and can name a path.
+func reportCut(cut *release.Cut) *launch.ReleaseCut {
 	if cut == nil {
-		return &launch.ReleaseCut{Error: termsafe.Sanitize(cutErr)}
+		return launch.NormaliseReleaseCut(&launch.ReleaseCut{Error: launch.CutUnreadReason})
 	}
-	rc := &launch.ReleaseCut{NextTag: termsafe.Sanitize(cut.NextTag), BaseTag: termsafe.Sanitize(cut.BaseTag)}
+	rc := &launch.ReleaseCut{NextTag: cut.NextTag, BaseTag: cut.BaseTag}
 	for _, l := range []struct {
 		status   string
 		findings []changelog.Finding
@@ -68,12 +69,10 @@ func reportCut(cut *release.Cut, cutErr string) *launch.ReleaseCut {
 		{launch.CutFindingDeleted, cut.Findings.Deleted},
 	} {
 		for _, f := range l.findings {
-			rc.Findings = append(rc.Findings, launch.CutFinding{
-				ID: termsafe.Sanitize(f.ID), Severity: termsafe.Sanitize(f.Severity), Status: l.status,
-			})
+			rc.Findings = append(rc.Findings, launch.CutFinding{ID: f.ID, Severity: f.Severity, Status: l.status})
 		}
 	}
-	return rc
+	return launch.NormaliseReleaseCut(rc)
 }
 
 // noLaunchPayloadGuidance is what a repository that declares kind plugin but

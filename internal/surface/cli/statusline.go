@@ -374,6 +374,10 @@ func decideStatus(gitCtx context.Context, gitBudget time.Duration, stdin io.Read
 // test can fix it.
 var statusFillClock = time.Now
 
+// statusRootCommit is how the fill's root commit is asked of git; a variable
+// so a test counts the questions a refresh asks.
+var statusRootCommit = gitutil.RootCommitContext
+
 // recordStatusFill is the status line's one write (spc-2610111627213138 step
 // 5; the product thinker's ruling of 2026-10-11, "Allow one fill file"): the
 // payload's context percentage, recorded for its session in the session's
@@ -384,9 +388,9 @@ var statusFillClock = time.Now
 // spc-2610040741034208 step 3), which the dashboard reads. It runs only on the
 // path that renders abcd's own row, never when the person's previous status
 // command runs, and only when the payload carries both the session id and the
-// context percentage. The root commit is asked of git under gitCtx, the row's
-// git share, and a git that does not answer in time costs the record that
-// field alone.
+// context percentage, and the fill directory is there. The root commit is
+// asked of git under gitCtx, the row's git share; a git that does not answer
+// in time leaves the root commit the session's record already held.
 //
 // It is the only call of rules.WriteFillRecord on the verb's path, and the
 // only write there at all (TestStatusVerbReachesNoWritePrimitive holds both).
@@ -398,15 +402,27 @@ func recordStatusFill(gitCtx context.Context, root string, p statusline.Payload)
 	if p.SessionID == "" || p.ContextPct == nil {
 		return ""
 	}
-	sha, err := gitutil.RootCommitContext(gitCtx, root)
+	home := rules.UserHome()
+	// No fill directory, no write: asked before git, so a machine without
+	// the session-start hook pays no git question for a record it skips.
+	if !rules.HasFillDirectory(home) {
+		return ""
+	}
+	sha, err := statusRootCommit(gitCtx, root)
 	if err != nil || !gitutil.IsFullSHA(sha) {
+		// Git did not answer in time: the session keeps the root commit its
+		// record already holds, so a slow refresh does not drop the session
+		// from its project. A record with none keeps none.
 		sha = ""
+		if prev, ok := rules.ReadFillRecord(home, p.SessionID); ok {
+			sha = prev.RootCommit
+		}
 	}
 	rec, ok := statusline.LastPayloadOf(p, sha, statusFillClock())
 	if !ok {
 		return ""
 	}
-	err = rules.WriteFillRecord(rules.UserHome(), p.SessionID, rec)
+	err = rules.WriteFillRecord(home, p.SessionID, rec)
 	if err == nil || errors.Is(err, rules.ErrNoFillDirectory) {
 		return ""
 	}
