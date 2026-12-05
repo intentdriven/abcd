@@ -21,7 +21,8 @@ package cli
 // open the device and write to it, unmasked, inside the region, whose row
 // count the live writer then no longer matches. That write gains nothing this
 // account could not do, and is an accepted gap beside F5 and F6 below (the
-// full security review of the drive display's Milestone A, finding 3):
+// full security review of the drive display's Milestone A, finding 3;
+// accepted in dcn-2612050810152824, which says how to reverse it):
 //
 //   - in a process group of its own: every agent and the live proof's launch
 //     (runner's launcher, procgroup.Lead, stdin the null device, output its
