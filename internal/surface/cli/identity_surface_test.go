@@ -480,7 +480,9 @@ func TestIdentityRenderQuotesOnlyALineInTheRunLinesShape(t *testing.T) {
 	renderProposal(&b, positioning.Proposal{Diffs: []positioning.SurfaceDiff{{Unified: diff}}})
 	got := b.String()
 	for _, l := range strings.Split(got, "\n") {
-		if blankCellsThenRun(strings.Replace(l, "run", "Run", 1)) {
+		// "   Running" is kept: the word must stand alone, and
+		// blankCellsThenRun matches its letters only.
+		if l != "   Running" && blankCellsThenRun(strings.Replace(l, "run", "Run", 1)) {
 			t.Errorf("a line of the proposal opens with blank cells and the Run word: %q", l)
 		}
 	}
