@@ -1,0 +1,94 @@
+/* Part frame: the app, the board and the corners, laid out by the app's own
+   width (container queries). The spec names four bands: above 1080 px, up
+   to 1080, up to 860 and up to 600. The empty frame changes at two of them:
+   up to 1080 the board's padding narrows, and up to 600 (the phone) the
+   corners sit 12 px from the edges and shrink to 44 px. Nothing in the frame
+   changes at 860 yet: the band is the later steps' to use for their
+   sections. The page itself never scrolls sideways: the board scrolls down
+   inside the app. */
+.app {
+  container: app / inline-size;
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.board {
+  position: absolute; inset: 0;
+  overflow-x: hidden; overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--edge) + var(--corner) + var(--space-4)) clamp(16px, 3cqi, 40px) calc(var(--edge) + var(--corner) + var(--space-6));
+  scroll-padding-block: calc(var(--edge) + var(--corner) + var(--space-2));
+}
+.board:focus { outline: none; }
+.board > * { max-width: 1180px; margin-inline: auto; }
+.board-quiet {
+  padding: var(--space-6);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  color: var(--text-2);
+  font-size: var(--text-ui);
+  text-align: center;
+}
+/* A corner carries no band: the board runs beneath it, and the corner lets
+   a press through to the board where it holds no control. Each control it
+   holds floats on a small fog of its own (so the board between two controls
+   stays plain): a blurred, lightened patch of the page colour that fades out
+   a short way past the control's edge. The control is positioned but makes
+   no stacking context of its own, so its fog falls into the corner's
+   context and paints beneath the control's fill, border and shadow, which
+   stay unchanged. A hidden control draws no fog, and a covered one hides
+   its fog with itself. */
+.corner {
+  position: absolute; z-index: 10; display: flex; gap: var(--space-2);
+  background: transparent; border: 0; box-shadow: none;
+  pointer-events: none;
+}
+.corner > * { pointer-events: auto; position: relative; }
+.corner > :is(button, a, select, [role="button"], .control)::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: calc(-1 * var(--fog-reach));
+  border-radius: calc(var(--r-pill) + var(--fog-reach));
+  background: color-mix(in oklab, var(--canvas) var(--fog-tint), transparent);
+  -webkit-backdrop-filter: blur(var(--fog-blur));
+  backdrop-filter: blur(var(--fog-blur));
+  -webkit-mask-image: radial-gradient(farthest-side, #000 62%, transparent 100%);
+  mask-image: radial-gradient(farthest-side, #000 62%, transparent 100%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .corner > :is(button, a, select, [role="button"], .control)::before { background: color-mix(in oklab, var(--canvas) 92%, transparent); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .corner > :is(button, a, select, [role="button"], .control)::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--canvas); }
+}
+
+.corner.tl { top: var(--edge); left: var(--edge); }
+.corner.tc { top: var(--edge); left: 50%; translate: -50% 0; }
+.corner.tr { top: var(--edge); right: var(--edge); }
+.corner.bl { bottom: var(--edge); left: var(--edge); }
+.corner.br { bottom: var(--edge); right: var(--edge); }
+.corner-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-width: var(--corner); height: var(--corner); padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-1);
+  font-size: var(--text-ui); font-weight: 500; cursor: pointer;
+}
+.corner-btn:hover { background: var(--surface-solid); }
+.corner-btn[aria-expanded="true"] { background: var(--accent-soft); }
+.corner-btn.covered { visibility: hidden; }
+.corner-btn[hidden] { display: none; }
+.theme-btn { width: var(--corner); padding: 0; }
+.theme-btn svg[hidden] { display: none; }
+@container app (max-width: 1080px) {
+  .board { padding-inline: var(--space-6); }
+}
+@container app (max-width: 600px) {
+  .board, .corner, .layers { --edge: var(--space-3); --corner: 44px; }
+  .board { padding-inline: var(--space-3); }
+  .board-quiet { border-radius: 20px; }
+}
+@media (forced-colors: active) {
+  .corner-btn, .board-quiet { border: 1px solid CanvasText; }
+}
