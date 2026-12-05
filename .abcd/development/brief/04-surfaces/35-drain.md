@@ -393,15 +393,15 @@ file) where it does not, and one whole line in output that is no terminal and in
 narrower than 50 columns. At a terminal under a UTF-8 locale whose window holds it, the
 logo the bare `abcd` prints stands above the header with `abcd drain` beside it, half
 blocks on a colour rung and shade blocks on the mono one; output that is no terminal gets
-none. Times at a terminal (the `ends` line, the header's clock) are this machine's local
-time with no zone; output that is no terminal and the log write UTC with its zone. The
+none. Times at a terminal the drive redraws (the `ends` line, the header's clock) are this machine's local
+time with no zone; plain lines (output that is no terminal, `--accessible plain`, or an input that is not that terminal) and the log write UTC with its zone. The
 full plan and the header head the log. The log is made in a
 folder held to a real directory and never opened through a link: a name a link or
 another file holds is passed over for the next free one. A log that cannot be opened is
 said, wrapped to the window and never cut, and the full plan prints on the terminal
 instead. A folder another account owns, or one another account can write, takes no log.
 
-From the start on, everything the drive shows goes through one writer, `driveScreen`
+Once the run begins, everything the drive shows of it goes through one writer, `driveScreen`
 (`drain_drive_screen.go`), which applies each `loop.DriveEvent` and `loop.DriveState` to
 the drawing model of `internal/surface/cli/drivescreen`, writes each event's full
 sentence and a `state:` line per change to the log, and draws. `driveWindow`
@@ -424,7 +424,7 @@ and is not echoed. Key mode is ended on every way out: the drive's return, a pan
 kill's exit and a re-execution, and around any answer loop; a terminal another process
 group left in key mode is told on standard error and in the log. No child the drive
 starts takes the terminal as its input, and each runs in a process group of its own or
-with its prompting off. After the end the closing summary stands below the last region,
+with its prompting off or nothing to ask. After the end the closing summary stands below the last region,
 and below it the end with any command to resume whole on a line of its own.
 `--accessible standard|high-contrast|plain` chooses the look: high contrast has no dim
 text, bright colours and a word beside every mark; plain writes the plain lines. Where
@@ -681,7 +681,7 @@ drive's process id and start time, when it was written and when it will have wri
 each word masked and the home redacted; it is not run state, and the next drive overwrites
 it. The drive's log writes `state: <line>` when the word, what it is on or the act
 changes, its plain lines write the same change as a plain `state:` line, and its status bar
-draws the line. The board's facilitator view draws the whole line as its `drive:` row, and its
+draws its word, its elapsed time and the act where the state names one, without the on part. The board's facilitator view draws the whole line as its `drive:` row, and its
 machine-readable form carries the value and the line under `drive`; the product thinker's
 view draws only the state word and the wait's named end, as its first building line in
 place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the

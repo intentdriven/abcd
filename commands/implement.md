@@ -239,7 +239,7 @@ two flags that decide it, the pending spec steps, the run's fallbacks from a
 routed runner to the host (`fallbacks`, and in the text a count per runner and
 per role) and the run record. Above the runs, `--run` included, it prints the
 drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
-drive's terminal and the board's facilitator view show (the default board shows
+drive's log, its plain lines and the board's facilitator view show (the default board shows
 only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. With no state file it
 says nothing; a file that cannot be read, is newer or holds a control code shows
 no line, and it says why on stderr. Before it renders, it renews the reservation of

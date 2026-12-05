@@ -774,7 +774,7 @@ type implementStatusRuns struct {
 	// could not: the read-only status renders the runs regardless.
 	OutageError string `json:"outage_error,omitempty"`
 	// Drive is the drive's state in this checkout as stored and judged, with the
-	// line the drive's terminal and the board's facilitator view show (spc-2611141617199772 step 5);
+	// line the drive's log, its plain lines and the board's facilitator view show (spc-2611141617199772 step 5);
 	// omitted where there is no line to show, which is said on stderr.
 	Drive *driveShown `json:"drive,omitempty"`
 	// Yours is what the last drive left the person, from its yours file
@@ -845,7 +845,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"applied to), even when it is due; where only some of a run's holds were left, a\n" +
 			"renewal of the run keeps every one. It writes nothing else and creates nothing.\n" +
 			"Above the runs, --run included, it prints the drive's state as one line\n" +
-			"(drive: <line>), the line the drive's terminal and the board's facilitator view\n" +
+			"(drive: <line>), the line the drive's log, its plain lines and the board's facilitator view\n" +
 			"show (the default board shows only its state and until), read from\n" +
 			"the state a drive stores in this checkout: a drive whose process is gone reads\n" +
 			"stopped. With no state file it says nothing; a file that cannot be read, is\n" +

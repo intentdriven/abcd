@@ -4286,7 +4286,7 @@ driver works (a lane it set aside, or the kept hold of a run its stop could not 
 applied to), even when it is due; where only some of a run's holds were left, a
 renewal of the run keeps every one. It writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
-(drive: <line>), the line the drive's terminal and the board's facilitator view
+(drive: <line>), the line the drive's log, its plain lines and the board's facilitator view
 show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is

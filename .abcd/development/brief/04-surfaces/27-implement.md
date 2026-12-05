@@ -583,7 +583,7 @@ and record verbs, each over the run's state file in the checkout's local tier ([
 checks and the step interface). The status render reads every run, or the one
 named, and writes only the renewal of a due reservation of each run it shows,
 logged in the run record as a step logs it. Above the runs, for one run as for all, it prints
-the drive's state as `drive: <line>`, the line the drive's terminal and the board's facilitator view show, composed
+the drive's state as `drive: <line>`, the line the drive's log, its plain lines and the board's facilitator view show, composed
 from the value a drive stores in the checkout and read through the loop, which reads a drive
 whose process is gone as `stopped`, and its machine-readable form carries the value and the
 line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). With no state file it

@@ -280,8 +280,8 @@ header head the log.
 and redraws it in place: a card for the lane in hand (the lane's mark, short id, title
 and age; the stages done; the latest failed round and its reason; the stage running,
 its round, how long it has run and the agent's last activity; what follows), a key bar
-(`C-c stop`), and a status bar on the last row with the state as `abcd implement status`
-words it, the issues taken, landed, in hand and queued, how many are yours, and the
+(`C-c stop`), and a status bar on the last row with the state's word, its elapsed time
+and the act where the state names one, the issues taken, landed, in hand and queued, how many are yours, and the
 clock. Above the region each issue that reaches an outcome takes two lines: its mark
 and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
 what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
@@ -415,7 +415,7 @@ the thing outside the drive it waits on; and the act is the one thing a person a
 can do, or `nothing to do` while it works or waits and `needs a look` once it is stalled or
 stopped. A wait with no named end turns `stalled` after `pace.stuck_minutes` with nothing
 moving, and so does a run of `pace.stuck_refusals` lanes handed back in a row the same way;
-the drive goes on opening lanes either way. The drive prints `state: <line>` when the state,
+the drive goes on opening lanes either way. The drive's log, and its plain lines, write `state: <line>` when the state,
 what it is on or the act changes, and keeps the value in
 `.abcd/.work.local/logs/drive-state.json`. The board (`/abcd:abcd`) shows the same line in
 its facilitator view and its `--json`, and `abcd implement status` above the runs, with
