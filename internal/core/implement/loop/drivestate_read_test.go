@@ -357,8 +357,9 @@ func writeStateBody(t *testing.T, data string) string {
 }
 
 // A checkout block naming a kind this abcd does not know costs the block alone
-// (iss-2612051000577109): a later abcd may add a kind, so the rest of the value still
-// reads as stored and the drive's line still shows; the block is dropped.
+// (iss-2612051000577109): a file edited by hand or damaged may name one, and the rest
+// of the value still reads as stored and the drive's line still shows; the block is
+// dropped. A newer abcd's file never gets here: its version is refused first.
 func TestACheckoutKindThisAbcdDoesNotKnowDropsOnlyTheBlock(t *testing.T) {
 	readerProcs(t, readerTable(driveAt(11), readerAge), nil)
 	p := readerProcess(driveAt(11))

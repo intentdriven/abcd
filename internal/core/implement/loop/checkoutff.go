@@ -73,9 +73,10 @@ const (
 
 // ffKinds is every kind a declined result can carry. The drive's state stores
 // the kind in its checkout block (drivestate_checkout.go), so a kind added here
-// raises DriveStateVersion: an abcd that does not know the kind drops the block
-// from a file it reads (readCheckout), but only the version tells it the file
-// was written by a newer abcd.
+// raises DriveStateVersion, and an older abcd refuses the newer file whole by its
+// version (parseDriveState) before it reads any kind. The drop of a block whose
+// kind is not listed here (readCheckout) defends against a file edited by hand or
+// damaged, not against a newer abcd's.
 var ffKinds = []ffKind{
 	ffOtherBranch, ffDetached, ffDiverged, ffInProgress, ffStaged, ffDirtyPath,
 	ffInTheWay, ffHiddenChange, ffSubmodule, ffTooLarge, ffLaneInProgress, ffGitRefused, ffReplaced,

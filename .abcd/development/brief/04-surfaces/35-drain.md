@@ -652,10 +652,11 @@ though the board's machine-readable form carries it in the value under `drive`. 
 raised the file's version to 2. The version rule: a field added raises the version by one,
 and a reader takes a field only from a file of a version that writes it, so a file of
 version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
-outside this abcd's list costs the block alone: a later abcd may know the kind, so the rest
-of the value reads as stored and the status prints `checkout: not shown: <why>`, the kind
-masked, where the block's line would stand (iss-2612051000577109); a kind added to the list
-raises the version all the same, so an older abcd is told the file is newer. A count below
+outside this abcd's list costs the block alone: the rest of the value reads as stored and
+the status prints `checkout: not shown: <why>`, the kind masked, where the block's line
+would stand (iss-2612051000577109). That drop is a defence against a file edited by hand or
+damaged, not a path for a newer abcd's file: a kind added to the list raises the version, so
+an older abcd refuses a newer abcd's file whole by its version and shows no drive line. A count below
 none is not one a drive wrote, and the file shows no line; a control code in its sentence
 or a path is masked as it is read.
 

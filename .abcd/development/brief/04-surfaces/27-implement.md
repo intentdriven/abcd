@@ -596,7 +596,9 @@ clears it (spc-2611251808377435 step 6), and a drive that reads `stopped`, gone 
 own last line, shows none, since nothing keeps the block current once the drive no longer
 runs (iss-2612051001121350). A block naming a kind this abcd does not know is
 dropped and the line reads `checkout: not shown: <why>` instead (iss-2612051000577109).
-With no state file it
+That drop is a defence against a file edited by hand or damaged: a kind added to the list
+raises the file's version, so a file a newer abcd wrote is refused whole by its version and
+shows no drive line, and never reaches the drop. With no state file it
 says nothing; where a file is there and shows no line it says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags

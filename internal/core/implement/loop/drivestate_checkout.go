@@ -99,10 +99,12 @@ func (c *DriveCheckout) stored() *DriveCheckout {
 
 // readCheckout is the block of a stored value as a reader takes it from a file
 // of version: none from a version that does not write it; none, with a note
-// saying why, for a kind outside this abcd's fixed list, since a later abcd may
-// know it (iss-2612051000577109), so the kind costs the block and not the drive's
-// line; a refusal for a count below none, which no drive stores; and otherwise
-// the block as stored, masked again. The note's kind is masked.
+// saying why, for a kind outside this abcd's fixed list (iss-2612051000577109),
+// so the kind costs the block and not the drive's line; a refusal for a count
+// below none, which no drive stores; and otherwise the block as stored, masked
+// again. The note's kind is masked. The drop defends against a file edited by
+// hand or damaged: a newer abcd's file never reaches it, since a kind added to
+// ffKinds raises DriveStateVersion and parseDriveState refuses that file whole.
 func readCheckout(c *DriveCheckout, version int) (block *DriveCheckout, note string, err error) {
 	if c == nil || version < driveCheckoutVersion {
 		return nil, "", nil
@@ -111,7 +113,7 @@ func readCheckout(c *DriveCheckout, version int) (block *DriveCheckout, note str
 		return nil, "", fmt.Errorf("%s states a count behind of %d in its checkout, so it is not one a drive wrote", DriveStateRel, c.Behind)
 	}
 	if !slices.Contains(ffKinds, ffKind(c.Kind)) {
-		return nil, fmt.Sprintf("the drive's state names the kind %q in its checkout, which this abcd does not know: a newer abcd may have written it",
+		return nil, fmt.Sprintf("the drive's state names the kind %q in its checkout, which this abcd does not know and no drive of the file's version writes: the file was edited or damaged",
 			driveText(c.Kind)), nil
 	}
 	return c.stored(), "", nil

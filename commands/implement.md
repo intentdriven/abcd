@@ -248,8 +248,10 @@ under the drive's says so, `checkout: <n> behind origin/<default> since
 the drive's state (the count behind, the tip, the kind, the sentence, at most
 five paths and since when), until a fast-forward moves or the checkout is
 found level; a drive that reads `stopped` shows no such line, since nothing
-keeps it current once the drive no longer runs. A kind this abcd does not know, written by a newer one, costs
-that line alone: it reads `checkout: not shown: <why>`. With no state file it
+keeps it current once the drive no longer runs. A kind this abcd does not know costs
+that line alone: it reads `checkout: not shown: <why>`. This guards against a
+file edited by hand or damaged; a file a newer abcd wrote with a new kind states
+a newer version, and is refused whole as below. With no state file it
 says nothing; a file that cannot be read, is newer or holds a control code shows
 no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or
