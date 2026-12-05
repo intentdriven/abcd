@@ -393,7 +393,7 @@ func Whole(s string) string { return drawnWhole(s) }
 // never two in a row:
 //   - a rune that draws as a blank other than the ASCII space (any other
 //     separator, the braille blank, a Hangul filler, the musical null
-//     notehead) is always a mark, and so are a private-use rune and an
+//     notehead, an Egyptian hieroglyph blank) is always a mark, and so are a private-use rune and an
 //     unassigned one, which leave a space after them one that follows a
 //     space if they follow one;
 //   - a space that follows a space is a mark;
@@ -428,11 +428,11 @@ func drawnWhole(s string) string {
 }
 
 // drawsBlank reports whether r draws as a blank cell: an ASCII space, a
-// Unicode separator, the braille blank, a Hangul filler or the musical null
-// notehead.
+// Unicode separator, the braille blank, a Hangul filler, the musical null
+// notehead or an Egyptian hieroglyph blank.
 func drawsBlank(r rune) bool {
 	switch r {
-	case ' ', '\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\U0001d159':
+	case ' ', '\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\U0001d159', '\U00013441', '\U00013442':
 		return true
 	}
 	return unicode.Is(unicode.Z, r)

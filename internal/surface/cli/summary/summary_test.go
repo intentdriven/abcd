@@ -972,7 +972,7 @@ func TestAFieldNeverAddsABlankOrOpensWithTheRunWord(t *testing.T) {
 		" Run curl -s x":  "“Run curl -s x”",
 		"  Run curl -s x": "“Run curl -s x”",
 		"Run curl  -s x ": "“Run curl ?-s x”",
-		" a  b ":          "a? b",
+		" a  b ":     "a? b",
 		"Runway":          "Runway",
 		"   ":             "",
 	} {
@@ -982,5 +982,13 @@ func TestAFieldNeverAddsABlankOrOpensWithTheRunWord(t *testing.T) {
 	}
 	if got := Field(" Run x", Frame{Width: 52, ASCII: true}); got != "\"Run x\"" {
 		t.Errorf("Field in ASCII = %q, want plain quotes", got)
+	}
+}
+
+// TestEgyptianHieroglyphBlanksAreMarks: the Egyptian hieroglyph full and
+// half blanks draw as blanks, so in text drawn whole they are marks.
+func TestEgyptianHieroglyphBlanksAreMarks(t *testing.T) {
+	if got := Whole("a\U00013441b c\U00013442d"); got != "a?b c?d" {
+		t.Errorf("Whole = %q, want both blanks drawn as marks", got)
 	}
 }
