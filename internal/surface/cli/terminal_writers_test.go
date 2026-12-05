@@ -122,6 +122,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"ship.go renderPageSet: release.PageFile":                                                           "a constant path",
 	"summary_frame.go writeSummary: l":                                                                  "a line summary.Render drew",
 	"sweep_summary.go renderSweepShow: l":                                                               "a line summary.Render or shortRows drew",
+	"version.go runVersion: termsafe.Sanitize(out.Check.NextStep)":                                      "abcd's own words on how this machine's install takes an update (update.NextStep), a path on this machine at most; a field would quote the step, which opens with the Run line's word",
 }
 
 // terminalWriterTypes are the parameter types that carry a stream: a
