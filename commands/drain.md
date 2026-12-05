@@ -296,7 +296,8 @@ any command to resume it whole on a line of its own.
 or held, or one opened again under a new run), the drive rewrites
 `.abcd/.work.local/logs/drive-yours.json` whole: the log's path, and each issue that is
 yours with its id, whether it was handed back or held, its title, what is asked, the
-issue's or the run's id its command is composed from and the full sentence the log holds.
+issue's, the intent draft's or the run's whole id its command is composed from and the full
+sentence the log holds.
 The file holds no command: `abcd implement status` composes each from that id, so nothing
 written into the file can be shown as a command to type. `abcd implement status`, in a second terminal, prints that list
 under the drive's state line, wrapped to its window, and `--json` carries it under

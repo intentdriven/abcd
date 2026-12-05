@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,14 +40,22 @@ const (
 const driveYoursVersion = 1
 
 // driveYoursMax is the most bytes of a yours file that is read,
-// driveYoursShown the most entries shown, and driveYoursText the most bytes
-// of a title or a sentence shown (an ask is held to driveAskMax, as the drive
-// holds it).
+// driveYoursShown the most entries read (so the most shown, and the most
+// named on stderr), driveYoursText the most bytes of a title or a sentence
+// shown (an ask is held to driveAskMax, as the drive holds it), and
+// driveRouteTargetMax the most bytes of a route's id, past the longest whole
+// id (a prefix, a dash and twenty digits).
 const (
-	driveYoursMax   = 1 << 20
-	driveYoursShown = 100
-	driveYoursText  = 400
+	driveYoursMax       = 1 << 20
+	driveYoursShown     = 100
+	driveYoursText      = 400
+	driveRouteTargetMax = 24
 )
+
+// driveLogNameRe is a log's path as the drive names it (driveLogFile): in its
+// logs folder, stamped with the instant it opened, -001 to -099 after a name
+// already held.
+var driveLogNameRe = regexp.MustCompile(`^` + regexp.QuoteMeta(driveLogDir+"/") + `drain-drive-[0-9]{8}T[0-9]{6}Z(-[0-9]{3})?\.log$`)
 
 // The outcomes a yours entry names: the drive's own words, which lead what is
 // asked, as in the closing summary.
@@ -105,8 +114,11 @@ func driveRoute(command string) (route, target string) {
 // driveRouteCommand composes the command for an entry of issue id from its
 // route: a run's status for a whole run id; the issue itself, or the intent
 // draft it was promoted to, for a record. ok is false where the route names
-// anything else.
+// anything else, a target longer than any whole id among it.
 func driveRouteCommand(id, route, target string) (command string, ok bool) {
+	if len(target) > driveRouteTargetMax {
+		return "", false
+	}
 	switch route {
 	case "":
 		return "", target == ""
@@ -142,7 +154,9 @@ func driveYoursEntries(m *drivescreen.Model) []driveYoursEntry {
 // and one that stops being the person's (opened again under a new run, landed
 // later) is taken off. Before this drive has written one, a set with nothing
 // in it leaves the last drive's file as it was. A file that cannot be written
-// is said in the log once. The caller holds mu.
+// is said in the log once, and a write that succeeds after one is said once
+// too, so a later failure is said again; the status reads the file afresh, so
+// nothing more is needed there. The caller holds mu.
 func (s *driveScreen) keepYours() {
 	if s.repoRoot == "" {
 		return
@@ -160,6 +174,10 @@ func (s *driveScreen) keepYours() {
 			s.logLine(s.now(), "the yours file could not be written: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		}
 		return
+	}
+	if s.yoursFailed {
+		s.yoursFailed = false
+		s.logLine(s.now(), "the yours file is written again")
 	}
 	s.yoursWritten, s.yoursLast = true, now
 }
@@ -272,13 +290,18 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 	y = driveYours{Version: raw.Version, Entries: []driveYoursEntry{}}
 	if raw.Log != "" {
 		if driveLogUnder(raw.Log) {
-			y.Log = raw.Log
+			// Masked as well, though the drive's name shape admits nothing
+			// to mask, so --json carries what the text shows.
+			y.Log = mask(raw.Log)
 		} else {
 			notes = append(notes, "its log is not a path in "+driveLogDir+" and is not shown")
 		}
 	}
+	// Only the first driveYoursShown entries are read, so a file of many
+	// entries left out names at most that many on stderr, and the rest in one
+	// line.
 	for i, e := range raw.Entries {
-		if len(y.Entries) == driveYoursShown {
+		if i == driveYoursShown {
 			notes = append(notes, fmt.Sprintf("%d entries past the first %d are not shown", len(raw.Entries)-i, driveYoursShown))
 			break
 		}
@@ -310,10 +333,11 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 }
 
 // driveLogUnder reports whether p is a path in the drive's logs folder, as
-// the drive names its log: relative, clean, and directly in that folder.
+// the drive names its log: directly in that folder, and of the drive's own
+// name shape, so no space, no rune a mask would change and no more than a
+// stamp's length.
 func driveLogUnder(p string) bool {
-	name, ok := strings.CutPrefix(p, driveLogDir+"/")
-	return ok && fsutil.ValidRelPath(p) && name != "" && !strings.Contains(name, "/")
+	return driveLogNameRe.MatchString(p) && fsutil.ValidRelPath(p) && termsafe.SanitizeLine(p) == p
 }
 
 // driveYoursIn is the yours list `abcd implement status` shows, nil where it

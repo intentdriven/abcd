@@ -4295,10 +4295,11 @@ Under that line it prints what the last drive left you, from the list a drive ke
 in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed
 back or held with its whole id, its title, what is asked led by handed back or
 held, wrapped at word breaks, and the command, which the list never holds: it is
-composed from the issue's or the run's whole id; --json carries them under yours.
-Every word read from the list is masked and cut; an entry whose id or route is not
-whole, and a log outside the drive's logs folder, are not shown, and stderr names
-each. With no list it says nothing; a list that cannot be read or is newer shows
+composed from the issue's, the intent draft's or the run's whole id; --json
+carries them under yours. Every word read from the list is masked and cut; an
+entry whose id or route is not whole, and a log not named as the drive names its
+logs, are not shown, and stderr names each; only the list's first 100 entries are
+read. With no list it says nothing; a list that cannot be read or is newer shows
 nothing, and it says why on stderr.
 Exit 2 when --run names no run.
 

