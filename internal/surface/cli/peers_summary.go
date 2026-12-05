@@ -10,13 +10,10 @@ package cli
 import (
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/peers"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
-	"github.com/intentdriven/abcd/internal/termsafe"
-	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
 // The words peers --show takes, one per way a record differs.
@@ -163,61 +160,25 @@ func peersWarnings(out peersOutput) []summary.Warning {
 }
 
 // renderPeersShow is `--show <kind>`: the title block with the kind as its
-// mode, then each record of that kind once, its id and its title cut at a
-// word to the summary's width.
+// mode, then each record of that kind once, as the summary's rows: its id
+// whole in one column and its title cut at a word to the summary's width.
 func renderPeersShow(w io.Writer, out peersOutput, key string) {
-	f := summaryFrame(w, false)
-	for _, l := range summary.Render(summary.Model{Title: summary.Title{Name: "abcd peers", Mode: key}}, f) {
-		fmt.Fprintln(w, l)
-	}
 	var kind peers.Kind
 	for _, k := range peersKinds {
 		if k.key == key {
 			kind = k.kind
 		}
 	}
-	recs := peersRecordsOf(out, kind)
-	if len(recs) == 0 {
+	m := summary.Model{Title: summary.Title{Name: "abcd peers", Mode: key}}
+	for _, r := range peersRecordsOf(out, kind) {
+		m.Rows = append(m.Rows, summary.Row{ID: r.id, Text: r.title})
+	}
+	for _, l := range summary.Render(m, summaryFrame(w, false)) {
+		fmt.Fprintln(w, l)
+	}
+	if len(m.Rows) == 0 {
 		fmt.Fprintln(w, "  none")
-		return
 	}
-	for _, r := range recs {
-		fmt.Fprintln(w, idRow(termsafe.SanitizeLine(r.id), termsafe.SanitizeLine(r.title), f))
-	}
-}
-
-// idRow is one row of a list of records: its id, which is acted on, whole,
-// then its text after a gap, cut at a word with an ellipsis so the row is at
-// most the summary's width (52 columns, a narrower window narrowing it).
-func idRow(id, text string, f summary.Frame) string {
-	width := 52
-	if f.Width > 0 {
-		width = min(width, f.Width)
-	}
-	ellipsis := "…"
-	if f.ASCII {
-		ellipsis = "..."
-	}
-	line := "  " + id
-	room := width - textwidth.Columns(line) - 2
-	if text == "" || room <= textwidth.Columns(ellipsis) {
-		return textwidth.Fit(line, width, ellipsis)
-	}
-	return line + "  " + cutAtWord(text, room, ellipsis)
-}
-
-// cutAtWord is s fitted to limit columns, cut at the last word boundary that
-// leaves room for the ellipsis, or mid-word when no boundary does.
-func cutAtWord(s string, limit int, ellipsis string) string {
-	if textwidth.Columns(s) <= limit {
-		return s
-	}
-	cut := textwidth.Fit(s, limit, "")
-	cut = textwidth.Fit(cut, limit-textwidth.Columns(ellipsis), "")
-	if i := strings.LastIndex(cut, " "); i > 0 {
-		cut = cut[:i]
-	}
-	return strings.TrimRight(cut, " ,;:—-") + ellipsis
 }
 
 // renderPeersList is `--list`: each peer with something to say and its

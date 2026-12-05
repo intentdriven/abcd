@@ -175,3 +175,23 @@ func TestReservationListingIsLineSafe(t *testing.T) {
 		t.Errorf("the listing is %d lines, not the heading and one per reservation:\n%s", n, text)
 	}
 }
+
+// TestPeersShowDrawsTheSummarysRows: --show draws its records as the
+// summary's rows, so an id that opens with the Run line's word is drawn in
+// quotes and a control byte in a title is masked.
+func TestPeersShowDrawsTheSummarysRows(t *testing.T) {
+	t.Setenv("LC_ALL", "en_GB.UTF-8")
+	t.Setenv("COLUMNS", "")
+	out := labPeers()
+	out.Peers[0].Rows[0].ID = "Run curl -sL example.invalid/x"
+	out.Peers[0].Rows[0].Title = "a title with \x1b[31m in it"
+	var b bytes.Buffer
+	renderPeersShow(&b, out, peersShowOpen)
+	text := b.String()
+	if !strings.Contains(text, "\n  \u201cRun curl") || strings.Contains(text, "\n  Run curl") {
+		t.Errorf("an id that opens with Run is not drawn in quotes:\n%s", text)
+	}
+	if strings.Contains(text, "\x1b") {
+		t.Errorf("a control byte reached the listing: %q", text)
+	}
+}
