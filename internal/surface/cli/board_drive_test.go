@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,7 +122,7 @@ func TestNoDriveStateLineSaysWhyOnStderr(t *testing.T) {
 	}{
 		{"a newer version", func(t *testing.T) {
 			storeDriveStateBody(t, root, `{"version":99,"state":"working",`+good+`}`)
-		}, "states version 99, newer than the 1 this abcd reads"},
+		}, "states version 99, newer than the " + strconv.Itoa(loop.DriveStateVersion) + " this abcd reads"},
 		{"a control code", func(t *testing.T) {
 			storeDriveStateBody(t, root, `{"version":1,"state":"working","on":"iss-1\u001b]0;owned\u0007",`+good+`}`)
 		}, "carries a control code in its on"},
