@@ -291,8 +291,8 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 	defer s.mu.Unlock()
 	switch {
 	case e.Full != "":
-		// A note whose line leaves out words written for a host session:
-		// the log keeps it whole.
+		// A line that leaves out words written for a host session:
+		// the log keeps the whole of it.
 		s.logLine(e.At, e.Full)
 	case e.Sentence != "":
 		s.logLine(e.At, e.Sentence)

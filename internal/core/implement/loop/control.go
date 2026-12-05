@@ -560,8 +560,10 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		return wholeSave{runID: runID, stated: stated}, nil
 	}
 	id := termsafe.Sanitize(runID)
-	takeUp := "`abcd implement step --run " + id + "` claims it for this abcd while no stop's mark stands on it, and `abcd implement resume --take " +
-		id + "` takes it over while one does; either names the driver it replaces in the run's record"
+	// Each clause carries its own condition, so a line that leaves out the
+	// step's (hostFreeNote) still reads whole.
+	takeUp := "`abcd implement step --run " + id + "` claims it for this abcd where no stop's mark stands on it and names the driver it replaces in the run's record; " +
+		"where a stop's mark stands on it, `abcd implement resume --take " + id + "` takes it over and names the driver it replaces in the run's record"
 	var why, remedy string
 	switch c, err := readControl(root, runID); {
 	case o.afar:
@@ -585,12 +587,12 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		switch {
 		case hostErr != nil:
 			why = "the session this call runs under cannot be found, so whether it is the run's driver cannot be told"
-			remedy = "run it from the session that is to drive the run, where " + takeUp
+			remedy = "run it from the session that is to drive the run; there " + takeUp
 		case alive && here.PID == c.Driver.PID:
 			return wholeSave{runID: runID, stated: stated}, nil
 		case alive:
 			why = "it is driven by " + driverName(*c.Driver) + ", which is alive"
-			remedy = "back off: that session steps it on; once it is gone, " + takeUp
+			remedy = "back off: that session steps it on until it is gone; then " + takeUp
 		default:
 			why = "its driver " + driverName(*c.Driver) + " is gone, and this session has not claimed it"
 			remedy = takeUp

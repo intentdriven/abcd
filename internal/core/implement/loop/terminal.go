@@ -1012,6 +1012,11 @@ func (t *terminal) sayWait(d time.Duration, why string, w driveWait) {
 		Sentence: fmt.Sprintf("waiting %s: %s%s", d.Round(time.Second), why, held)}
 	if p != nil {
 		e.Kind, e.Issue, e.Run, e.Lane, e.Stage, e.Round, e.Role, e.Detail, e.Host = p.Kind, p.Issue, p.Run, p.Lane, p.Stage, p.Round, p.Role, p.Detail, p.Host
+		if p.Full != "" {
+			// The reason said leaves out a host session's words: the log
+			// keeps the whole of what it was made from (drainNext).
+			e.Full = fmt.Sprintf("waiting %s: %s%s", d.Round(time.Second), p.Full, held)
+		}
 	}
 	t.ev.waited = true
 	t.emit(e)
@@ -2559,7 +2564,11 @@ func (t *terminal) sayFinished(finished []DrainFinished) {
 			}
 			t.notedFinish[f.RunID] = f.Note
 			said, detail, host := hostFreeNote(f.Note)
-			t.emit(DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Detail: detail, Host: host, Sentence: f.Issue + ": " + said})
+			e := DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Detail: detail, Host: host, Sentence: f.Issue + ": " + said}
+			if host {
+				e.Full = f.Issue + ": " + f.Note
+			}
+			t.emit(e)
 		}
 	}
 }
@@ -2584,8 +2593,13 @@ func (t *terminal) sayParked(parked []DrainParked) {
 		// lane (handBackClosed), or a remedy naming a step: a host session's
 		// words, kept as the Host detail, the rest of the note said.
 		said, detail, host := hostFreeNote(p.Note)
-		t.emit(DriveEvent{Kind: EventNote, Issue: p.Issue, Run: p.RunID, Detail: detail, Host: host,
-			Sentence: laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + said})
+		e := DriveEvent{Kind: EventNote, Issue: p.Issue, Run: p.RunID, Detail: detail, Host: host,
+			Sentence: laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + said}
+		if host {
+			// The log keeps the whole note, as for every note emit filters.
+			e.Full = laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + p.Note
+		}
+		t.emit(e)
 	}
 }
 

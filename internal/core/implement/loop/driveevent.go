@@ -256,7 +256,8 @@ func hostFreeErr(err error) (said, detail string, host bool) {
 
 // hostFreeNote is a note, clauses joined by "; " and their parts by ", ", as
 // a line may say it: each part naming a host session's command
-// (hostOnlyVerbs) is left out, and the parts left out are the Host detail,
+// (hostOnlyVerbs) is left out, with the parts after it that hang on it, and
+// the parts left out are the Host detail,
 // so the line keeps what a person may act on; hostReason where nothing is
 // left (hostWords).
 func hostFreeNote(note string) (said, detail string, host bool) {
@@ -274,10 +275,20 @@ func hostFreeNote(note string) (said, detail string, host bool) {
 				continue
 			}
 			if dropped {
-				// A part that followed a dropped one loses the word that
-				// joined it to that part.
+				// A part after a dropped one stands alone where a joining
+				// word begins it, the word left out; any other goes on from
+				// the dropped part (what it names, a condition on it) and is
+				// left out with it.
+				joined := false
 				for _, join := range []string{"and ", "or ", "then "} {
-					part = strings.TrimPrefix(part, join)
+					if rest, ok := strings.CutPrefix(part, join); ok {
+						part, joined = rest, true
+						break
+					}
+				}
+				if !joined {
+					held[len(held)-1] += ", " + part
+					continue
 				}
 			}
 			dropped = false
@@ -360,15 +371,21 @@ func (t *terminal) stepNext(runID string, res StepResult, cause string) string {
 }
 
 // drainNext is the reason a wait after a move gives: the move's Next as it
-// stands, or, where it names a host session's command, cause, with the Next
-// kept as the wait's Detail. A drain's Next may be a person's act at a
-// terminal, so only its naming a host session's command keeps it out.
+// stands, or, where it names a host session's command, the Next with the
+// parts naming one left out (hostFreeNote), they the wait's Detail and the
+// whole Next its Full for the log; cause where nothing else is left. A
+// drain's Next may be a person's act at a terminal, so only the parts naming
+// a host session's command are kept out, and the person's act stays said.
 func (t *terminal) drainNext(res DrainResult, cause string) string {
-	if !hostDetail(driveAct{Words: res.Next, Person: true}) {
+	said, detail, host := hostFreeNote(res.Next)
+	if !host {
 		return res.Next
 	}
-	t.waitEvent(DriveEvent{Kind: EventWait, Cause: cause, Detail: res.Next, Host: true})
-	return cause
+	if said == hostReason {
+		said = cause
+	}
+	t.waitEvent(DriveEvent{Kind: EventWait, Cause: said, Detail: detail, Host: true, Full: res.Next})
+	return said
 }
 
 // moveCause is a move's wait in the drive's own words: what it waits on and
