@@ -268,6 +268,9 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 		// its own time.
 		fmt.Fprintln(s.log, drivescreen.Frame{Look: drivescreen.LookPlain, UTF8: true}.PlainEvent(ev))
 	}
+	// What is the person's is kept one step away once the event is applied
+	// (driveYours).
+	defer s.keepYours(ev)
 	if s.closed {
 		s.model.Apply(ev)
 		return

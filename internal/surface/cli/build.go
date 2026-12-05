@@ -777,6 +777,10 @@ type implementStatusRuns struct {
 	// line the drive's terminal and the board's facilitator view show (spc-2611141617199772 step 5);
 	// omitted where there is no line to show, which is said on stderr.
 	Drive *driveShown `json:"drive,omitempty"`
+	// Yours is what the last drive left the person, from its yours file
+	// (spc-2611251805244246 step 11), every string masked; omitted where there
+	// is none or it cannot be read, which is said on stderr.
+	Yours *driveYours `json:"yours,omitempty"`
 }
 
 // renderStatusOutage renders the outage in force above the runs, as
@@ -846,6 +850,12 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"the state a drive stores in this checkout: a drive whose process is gone reads\n" +
 			"stopped. With no state file it says nothing; a file that cannot be read, is\n" +
 			"newer or holds a control code shows no line, and it says why on stderr.\n" +
+			"Under that line it prints what the last drive left you, from the list a drive keeps\n" +
+			"in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed\n" +
+			"back or held with its whole id, its title, what is asked, wrapped at word breaks,\n" +
+			"and the command; --json carries them under yours. Every word read from the list is\n" +
+			"masked. With no list it says nothing; a list that cannot be read or is newer shows\n" +
+			"nothing, and it says why on stderr.\n" +
 			"Exit 2 when --run names no run.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -881,6 +891,7 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			// The drive's state is read after the runs, so a refusal above prints
 			// nothing about it; a file there that shows no line is said on stderr.
 			drive := driveShownIn(root, cmd.ErrOrStderr())
+			yours := driveYoursIn(root, cmd.ErrOrStderr())
 			for i := range runs {
 				for j := range runs[i].Lanes {
 					if runs[i].Lanes[j].Awaits != nil {
@@ -889,8 +900,9 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					runs[i].Lanes[j].Worktree = fsutil.DisplayPath(runs[i].Lanes[j].Worktree)
 				}
 			}
-			return renderFinal(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr, Drive: drive}, func(w io.Writer) {
+			return renderFinal(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr, Drive: drive, Yours: yours}, func(w io.Writer) {
 				renderDriveShown(w, drive)
+				renderDriveYours(w, yours)
 				if outageErr != "" {
 					fmt.Fprintf(w, "outage: unreadable: %s\n", termsafe.Sanitize(outageErr))
 				}

@@ -292,6 +292,13 @@ and how long the drive ran, the counts, each issue's outcome, then what is yours
 its whole id, what is asked and the command, and below that how the drive ended, with
 any command to resume it whole on a line of its own.
 
+**What is yours, one step away.** Each time an issue becomes yours (handed back or held),
+the drive rewrites `.abcd/.work.local/logs/drive-yours.json` whole: the log's path, and
+each issue that is yours with its id, title, what is asked, the command and the full
+sentence the log holds. `abcd implement status`, in a second terminal, prints that list
+under the drive's state line, wrapped to its window, and `--json` carries it under
+`yours`. The next drive replaces the list at its first such issue.
+
 `--accessible standard|high-contrast|plain` chooses how it draws: `standard`, the
 default; `high-contrast`, with no dim text, bright colours and a word beside every
 mark; `plain`, the plain lines below. Any other word is refused with exit 2.

@@ -4291,6 +4291,12 @@ show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
 newer or holds a control code shows no line, and it says why on stderr.
+Under that line it prints what the last drive left you, from the list a drive keeps
+in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed
+back or held with its whole id, its title, what is asked, wrapped at word breaks,
+and the command; --json carries them under yours. Every word read from the list is
+masked. With no list it says nothing; a list that cannot be read or is newer shows
+nothing, and it says why on stderr.
 Exit 2 when --run names no run.
 
 **Flags:**
