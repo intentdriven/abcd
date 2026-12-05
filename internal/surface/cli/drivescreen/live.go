@@ -127,17 +127,14 @@ func NewLive(w io.Writer) *Live { return &Live{w: w} }
 // the terminal and hands its row to Anchor or Repaint.
 func (l *Live) Ask() error { return l.write(askCursor) }
 
-// Anchor is the cursor's row, from 1, as the terminal answered before the
-// first draw, or 0 where it did not answer. The first draw then writes blank
-// rows above itself, enough to put the region's last line on the window's
-// last row; with no answer it draws below the text and follows it down.
-func (l *Live) Anchor(row int) { l.anchor, l.lead = row, false }
-
-// AnchorAt is Anchor with the cursor's column as the terminal answered, from
-// 1, or 0 where it did not answer. Where the column is not the first, or is
-// not known, the first draw starts on a fresh row below the cursor's: a
-// carriage return and a deletion from there would erase what stands on the
-// cursor's row (the person's typing, a line written without its newline).
+// AnchorAt is the cursor's row and column, from 1, as the terminal answered
+// before the first draw, or 0 where it did not answer. The first draw then
+// writes blank rows above itself, enough to put the region's last line on
+// the window's last row; with no row it draws below the text and follows it
+// down. Where the column is not the first, or is not known, the first draw
+// starts on a fresh row below the cursor's: a carriage return and a deletion
+// from there would erase what stands on the cursor's row (the person's
+// typing, a line written without its newline).
 func (l *Live) AnchorAt(row, col int) { l.anchor, l.lead = row, col != 1 }
 
 // Forget drops what Live holds to stand, writing nothing: the region and the

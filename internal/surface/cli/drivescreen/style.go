@@ -77,7 +77,6 @@ type attrs uint8
 const (
 	bold attrs = 1 << iota
 	dim
-	underline
 	reverse
 	strong
 )
@@ -102,8 +101,6 @@ var (
 	// contrast. It is never set on a state or on what a person must read to
 	// act.
 	Dim = Style{attrs: dim}
-	// Underline underlines.
-	Underline = Style{attrs: underline}
 	// Reverse is reverse video: a bar or a selection.
 	Reverse = Style{attrs: reverse}
 	// Strong is a mark: bold in high contrast and normal in the standard look.
@@ -228,9 +225,6 @@ func (f Frame) sgr(s Style) string {
 	if !hc && s.has(dim) && !s.has(bold) {
 		codes = append(codes, "2")
 	}
-	if s.has(underline) {
-		codes = append(codes, "4")
-	}
 	if s.has(reverse) {
 		codes = append(codes, "7")
 	}
@@ -294,16 +288,14 @@ const (
 	MarkYours
 	// MarkNotStarted is an issue the drive has not reached.
 	MarkNotStarted
-	// MarkKept is an issue the person kept to do themselves.
-	MarkKept
 
 	markCount
 )
 
 // marks are each state's glyph under the Unicode and the ASCII set, its word
-// and its hue. No state is dim, and the ASCII glyphs that are alike (- for
-// not started and kept) are told apart by the word, which every look but the
-// standard one under Unicode writes beside the mark.
+// and its hue. No state is dim, and no two states share a glyph or a word;
+// every look but the standard one under Unicode writes the word beside the
+// mark.
 var marks = [markCount]struct {
 	unicode, ascii, word string
 	hue                  Style
@@ -315,16 +307,6 @@ var marks = [markCount]struct {
 	MarkRunning:    {"▸", ">", "running", Cyan},
 	MarkYours:      {"!", "!", "yours", Magenta},
 	MarkNotStarted: {"◦", "-", "not started", Style{}},
-	MarkKept:       {"–", "-", "kept", Style{}},
-}
-
-// Marks are every state, for a legend and for tests.
-func Marks() []Mark {
-	out := make([]Mark, markCount)
-	for i := range out {
-		out[i] = Mark(i)
-	}
-	return out
 }
 
 // Glyph is m's glyph in f.

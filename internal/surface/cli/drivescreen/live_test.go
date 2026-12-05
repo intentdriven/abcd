@@ -188,7 +188,7 @@ func TestLiveFirstDrawPutsTheStatusBarOnTheLastRow(t *testing.T) {
 	v := vttest.New(t, 60, 12)
 	fmt.Fprint(v, "$ abcd drain --drive\r\nheader\r\n")
 	live := NewLive(v)
-	live.Anchor(ask(t, live, v))
+	live.AnchorAt(ask(t, live, v), 1)
 	if err := live.Draw(f, nil, testRegion(f, 5)); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestLiveFirstDrawPutsTheStatusBarOnTheLastRow(t *testing.T) {
 	v.Silent = true
 	fmt.Fprint(v, "header\r\n")
 	live = NewLive(v)
-	live.Anchor(ask(t, live, v))
+	live.AnchorAt(ask(t, live, v), 1)
 	if err := live.Draw(f, nil, testRegion(f, 3)); err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestLiveRepaintsOneRegionAfterEveryResize(t *testing.T) {
 			v := vttest.New(t, 80, 24)
 			fmt.Fprint(v, "header\r\n")
 			live := NewLive(v)
-			live.Anchor(ask(t, live, v))
+			live.AnchorAt(ask(t, live, v), 1)
 			keep := []string{"header"}
 			for i := 1; i <= 4; i++ {
 				if err := live.Draw(base, outcome(i), testRegion(base, 7)); err != nil {
@@ -447,7 +447,7 @@ func TestLiveSendsNoEscapeItIsNotMeantTo(t *testing.T) {
 	f := liveFrame(60, 12)
 	v := vttest.New(t, 60, 12)
 	live := NewLive(io.MultiWriter(v, &sent))
-	live.Anchor(ask(t, live, v))
+	live.AnchorAt(ask(t, live, v), 1)
 	region := []Line{{{hostile, Red}}, {{"C-c stop", Dim}}, f.PadLine(Line{{hostile, Reverse}}, f.Room(), Reverse)}
 	for i := 0; i < 3; i++ {
 		if err := live.Draw(f, []Line{{{hostile, Style{}}}}, region); err != nil {

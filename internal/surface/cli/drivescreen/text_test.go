@@ -384,7 +384,7 @@ func TestAnASCIILocaleWritesNoByteAboveASCII(t *testing.T) {
 			lines := []string{f.Fit(foreign), f.Cut(foreign, 12), f.ShortID(&ids, issue), f.Pad(f.Fit(foreign), 40)}
 			lines = append(lines, f.Wrap(foreign, 6)...)
 			l := Line{{f.Spinner(3), Bold}, {f.Sep(), Dim}, {foreign, Style{}}, {f.Ellipsis(), Style{}}}
-			for _, m := range Marks() {
+			for _, m := range allMarks() {
 				l = append(l, f.MarkSpans(m)...)
 			}
 			lines = append(lines, f.Paint(l), f.Paint(f.FitLine(l, 20)))

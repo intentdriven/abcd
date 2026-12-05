@@ -79,7 +79,6 @@ func TestEachLookPaintsEachStyleWithItsCodes(t *testing.T) {
 		{"std bold", std, Bold, "\x1b[0;1mx\x1b[0m"},
 		{"std dim", std, Dim, "\x1b[0;2mx\x1b[0m"},
 		{"std bold drops dim", std, Bold.And(Dim), "\x1b[0;1mx\x1b[0m"},
-		{"std underline", std, Underline, "\x1b[0;4mx\x1b[0m"},
 		{"std reverse", std, Reverse, "\x1b[0;7mx\x1b[0m"},
 		{"std strong is plain weight", std, Strong, "x"},
 		{"std green", std, Green, "\x1b[0;32mx\x1b[0m"},
@@ -190,7 +189,7 @@ func frames() []Frame {
 func TestEveryTwoStatesDifferWithColourStripped(t *testing.T) {
 	for _, f := range frames() {
 		seen := map[string]Mark{}
-		for _, m := range Marks() {
+		for _, m := range allMarks() {
 			drawn := stripSGR(f.Paint(f.MarkSpans(m)))
 			if prev, ok := seen[drawn]; ok {
 				t.Errorf("%+v: %s and %s both read %q", f, prev.Word(), m.Word(), drawn)
@@ -202,8 +201,8 @@ func TestEveryTwoStatesDifferWithColourStripped(t *testing.T) {
 				}
 			}
 		}
-		for _, a := range Marks() {
-			for _, b := range Marks() {
+		for _, a := range allMarks() {
+			for _, b := range allMarks() {
 				if a >= b {
 					continue
 				}
@@ -223,7 +222,7 @@ func TestHighContrastAndPlainPutAWordBesideEveryMark(t *testing.T) {
 		if f.Look == LookStandard {
 			continue
 		}
-		for _, m := range Marks() {
+		for _, m := range allMarks() {
 			if got := f.MarkSpans(m).text(); got != f.Glyph(m)+" "+m.Word() {
 				t.Errorf("%+v: %s reads %q", f, m.Word(), got)
 			}
@@ -243,7 +242,7 @@ func TestHighContrastAndPlainPutAWordBesideEveryMark(t *testing.T) {
 func TestEveryGlyphTheDriveWritesIsOneColumnUnderEitherRule(t *testing.T) {
 	for _, f := range frames() {
 		glyphs := []string{f.Ellipsis(), f.Sep()}
-		for _, m := range Marks() {
+		for _, m := range allMarks() {
 			glyphs = append(glyphs, f.Glyph(m))
 		}
 		for n := 0; n < len(spinner); n++ {
@@ -349,4 +348,13 @@ func equalLines(a, b Line) bool {
 		}
 	}
 	return true
+}
+
+// allMarks are every state the drive draws.
+func allMarks() []Mark {
+	out := make([]Mark, markCount)
+	for i := range out {
+		out[i] = Mark(i)
+	}
+	return out
 }
