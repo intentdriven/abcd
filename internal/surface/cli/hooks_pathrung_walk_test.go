@@ -682,6 +682,34 @@ func TestBinaryHooksQuoteAPathUnderTheHomeAfterItsTilde(t *testing.T) {
 	}
 }
 
+// TestBinaryHooksShortenALinkedHome: a home reached through a link is
+// shortened to ~ in a refusal through its resolved spelling too, since the
+// walk names directories by their physical paths.
+func TestBinaryHooksShortenALinkedHome(t *testing.T) {
+	for _, h := range binaryHooks {
+		t.Run(h.event, func(t *testing.T) {
+			home := physical(t, t.TempDir())
+			link := filepath.Join(t.TempDir(), "home")
+			if err := os.Symlink(home, link); err != nil {
+				t.Fatal(err)
+			}
+			dir := pathRungDir(t, filepath.Join(home, "My Tools"))
+			pathDir := pathRungDir(t, filepath.Join(dir, "bin"))
+			pathStub(t, pathDir)
+			pathRungChmod(t, dir, 0o775)
+			writeHookPathEntry(t, link, pathDir+"/abcd")
+			root := hookRoot(t, failingBootstrap, false)
+			_, stderr, code := hookRunHome(t, h.event, root, pathDir, t.TempDir(), link)
+			if log := callLog(t, filepath.Join(root, "calls.log")); log != "" || code == 0 {
+				t.Fatalf("%s ran the refused abcd: calls %q, code %d, stderr %s", h.event, log, code, stderr)
+			}
+			if want := "`chmod go-w ~/'My Tools'`"; !strings.Contains(stderr, want) {
+				t.Fatalf("%s did not shorten the linked home (want %q); stderr: %s", h.event, want, stderr)
+			}
+		})
+	}
+}
+
 // TestBinaryHooksShareOnePathRung: every shim that falls back to a PATH abcd
 // judges it with the same text, and runs the path it walked, so a change to
 // the rung reaches all of them.
