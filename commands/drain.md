@@ -261,14 +261,11 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 It shows each step as it happens and logs every step's full sentence, and a
 `state:` line for each change of its state, in one log under `.abcd/.work.local/logs/`,
 opened after the yes. It then says, once, a header naming the issues the drain counts
-eligible and the time it started, and the log's path, in one line where the window holds
-it and in two in a window of 50 columns:
-
-```text
-abcd drain --drive · 9 issues · started 09:00
-log .abcd/.work.local/logs/
-    drain-drive-20261112T090000Z.log
-```
+eligible and the time it started, such as `abcd drain --drive · 9 issues · started 09:00`,
+and below it the log's path, such as
+`log .abcd/.work.local/logs/drain-drive-20261112T090000Z.log`: the path in one line where
+the window holds it, and in a window of 50 columns in two, broken after `logs/` with the
+file's name indented beneath.
 
 At a terminal with a UTF-8 locale and room for it, the logo the bare `abcd` prints
 stands above the header, with `abcd drain` beside it. Output that is not a terminal gets
