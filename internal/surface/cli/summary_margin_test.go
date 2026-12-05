@@ -239,10 +239,10 @@ func listingPayloads() []string {
 // TestListingWritersNeverWrapIntoARowThatOpensWithBlanks: the --show and
 // --list writers a summary names as the next command (capture --show
 // reading, capture list --skipped, ahoy --list and --show, launch --list,
-// peers --list, and implement status's lane, pending and waiting lines)
-// write each value from a record or a remote as a field, so at 20, 40 or 80
-// columns no line of theirs, and no row a terminal wraps it into, opens with
-// blank cells and the Run line's word.
+// peers --list, status --list, and implement status's lane, pending and
+// waiting lines) write each value from a record or a remote as a field, so
+// at 20, 40 or 80 columns no line of theirs, and no row a terminal wraps it
+// into, opens with blank cells and the Run line's word.
 func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	t.Setenv("COLUMNS", "")
@@ -289,6 +289,12 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		})
 		renderPending(out("implement status pending"), []loop.PendingStep{{Number: 2, Title: p}})
 		renderSlots(out("implement status slots"), loop.State{Pending: []loop.PendingStep{{Number: 1}}, Waiting: []loop.Waiting{{Lane: p, Role: p}}})
+		var st statusOutput
+		st.View.Origin, st.StatusView.FetchedAt, st.StatusView.AgeSeconds = true, p, &age
+		st.Unread, st.ReadError, st.NotDropped, st.SendersUnchecked = []string{p}, p, p, p
+		st.Announcements = []announcementRow{{Text: p, SentAt: p}, {Text: p}}
+		st.Doubtful = []doubtRow{{Text: p}}
+		renderStatus(out("status --list"), st)
 		for name, b := range outs {
 			if !strings.Contains(b.String(), "Run curl") {
 				t.Errorf("%s, %q: the text is not drawn:\n%s", name, p, b.String())

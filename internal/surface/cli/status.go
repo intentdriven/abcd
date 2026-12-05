@@ -388,6 +388,7 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 // renderStatus is the text form: the announcements under a heading that
 // dates them, the doubtful branches, then the reservations block.
 func renderStatus(w io.Writer, out statusOutput) {
+	wf := summaryFrame(w, false)
 	if !out.View.Origin {
 		fmt.Fprintln(w, "abcd status — this checkout has no remote named origin, so there is no status to read")
 		return
@@ -396,16 +397,16 @@ func renderStatus(w io.Writer, out statusOutput) {
 	case out.StatusView.AgeSeconds == nil:
 		fmt.Fprintln(w, "abcd status — announcements; nothing has fetched them here, so the age of this view is unknown")
 	default:
-		fmt.Fprintf(w, "abcd status — announcements as of the fetch %s ago (%s)\n", ageText(*out.StatusView.AgeSeconds), out.StatusView.FetchedAt)
+		fmt.Fprintf(w, "abcd status — announcements as of the fetch %s ago (%s)\n", wholeField(wf, ageText(*out.StatusView.AgeSeconds)), wholeField(wf, out.StatusView.FetchedAt))
 	}
 	for _, u := range out.Unread {
-		fmt.Fprintln(w, "  "+u)
+		fmt.Fprintln(w, "  "+wholeField(wf, u))
 	}
 	if out.ReadError != "" {
-		fmt.Fprintln(w, "  not read: "+out.ReadError)
+		fmt.Fprintln(w, "  not read: "+wholeField(wf, out.ReadError))
 	}
 	if out.LocalTierMissing {
-		fmt.Fprintln(w, "  this checkout has no local tier ("+localTierDir+"), so nothing a fetch brings is kept or read here; `abcd ahoy install` lays it")
+		fmt.Fprintln(w, "  this checkout has no local tier ("+wholeField(wf, localTierDir)+"), so nothing a fetch brings is kept or read here; `abcd ahoy install` lays it")
 	}
 	if len(out.Announcements) == 0 && out.ReadError == "" && !out.LocalTierMissing {
 		// An empty list is said only after a fetch that succeeded (C10).
@@ -416,51 +417,51 @@ func renderStatus(w io.Writer, out statusOutput) {
 		}
 	}
 	for _, a := range out.Announcements {
-		line := "  " + a.Text
 		if a.SentAt != "" {
-			line += "  sent " + a.SentAt
+			fmt.Fprintln(w, "  "+wholeField(wf, a.Text)+"  sent "+wholeField(wf, a.SentAt))
+		} else {
+			fmt.Fprintln(w, "  "+wholeField(wf, a.Text))
 		}
-		fmt.Fprintln(w, line)
 	}
 	for _, d := range out.Doubtful {
-		fmt.Fprintln(w, "  "+d.Text)
+		fmt.Fprintln(w, "  "+wholeField(wf, d.Text))
 	}
 	// Counted, never named: git itself lists the names, outside this
 	// output, for a person who wants them.
 	const listNames = "`git ls-remote origin 'refs/heads/abcd-status/*'` lists every name"
 	switch {
 	case out.UnreadNames == nil:
-		fmt.Fprintln(w, "  "+claim.UnreadNamesUnknownLine+": "+listNames)
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.UnreadNamesUnknownLine)+": "+listNames)
 	case out.UnreadNames != nil && *out.UnreadNames > 0:
-		fmt.Fprintln(w, "  "+claim.UnreadNamesLine(*out.UnreadNames)+", so not shown: "+listNames)
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.UnreadNamesLine(*out.UnreadNames))+", so not shown: "+listNames)
 	}
 	if out.BranchesNotRead > 0 {
-		fmt.Fprintln(w, "  "+claim.BranchesNotReadLine(out.BranchesNotRead))
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.BranchesNotReadLine(out.BranchesNotRead)))
 	}
 	if out.NotRead > 0 {
-		fmt.Fprintln(w, "  "+claim.AnnouncementsNotReadLine(out.NotRead))
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.AnnouncementsNotReadLine(out.NotRead)))
 	}
 	if out.BranchesLeft > 0 {
-		fmt.Fprintln(w, "  "+claim.BranchesLeftLine(out.BranchesLeft))
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.BranchesLeftLine(out.BranchesLeft)))
 	}
 	if out.NotDropped != "" {
-		fmt.Fprintln(w, "  not deleted: "+out.NotDropped)
+		fmt.Fprintln(w, "  not deleted: "+wholeField(wf, out.NotDropped))
 	}
 	if out.SendersUnchecked != "" {
-		fmt.Fprintln(w, "  not checked against the forge, so shown as claimed: "+out.SendersUnchecked)
+		fmt.Fprintln(w, "  not checked against the forge, so shown as claimed: "+wholeField(wf, out.SendersUnchecked))
 	}
 	if out.ScheduledFailure != nil {
-		fmt.Fprintln(w, "  "+out.ScheduledFailure.Text)
+		fmt.Fprintln(w, "  "+wholeField(wf, out.ScheduledFailure.Text))
 	}
 	if d := out.ScheduledDoubt; d != nil {
-		fmt.Fprintln(w, "  "+d.Text)
+		fmt.Fprintln(w, "  "+wholeField(wf, d.Text))
 	}
 	// An invalid key is one fact, said by both.
 	if out.ScheduledUnread != "" && (out.ScheduledDoubt == nil || out.ScheduledUnread != out.ScheduledDoubt.Text) {
-		fmt.Fprintln(w, "  "+out.ScheduledUnread)
+		fmt.Fprintln(w, "  "+wholeField(wf, out.ScheduledUnread))
 	}
 	renderReservations(w, out.reservationsBlock)
-	fmt.Fprintln(w, out.Grants)
+	fmt.Fprintln(w, wholeField(wf, out.Grants))
 }
 
 // hookBudget is the prompt hook's whole budget (C12), counted from the hook's
