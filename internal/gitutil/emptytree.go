@@ -30,16 +30,36 @@ func EmptyTree(root string) (string, error) {
 // reader that compares against it and must leave .git/objects as it found
 // it. A path that commits on the empty tree uses EmptyTree. Its answer is
 // capped as EmptyTreeNameContext's is, and refused whole past the cap.
+//
+// The name follows from the repository's object format alone, so git's
+// answer is kept per repository and object format (emptyTreeNames), and a
+// reader asking again of a repository unchanged since starts no git.
 func EmptyTreeName(root string) (string, error) {
-	return emptyTreeNamed(runBounded(root, emptyTreeCap, emptyTreeNameArgs...))
+	return answerKept(emptyTreeNames, func() (repoKey, bool) { return repoKeyOf(root) }, func() (string, error) {
+		return emptyTreeNamed(runBounded(root, emptyTreeCap, emptyTreeNameArgs...))
+	})
 }
+
+// emptyTreeNames keeps the names git gave EmptyTreeName and
+// EmptyTreeNameContext, under the repository's key (repokey.go): the object
+// format is read from the common directory's config, which the key hashes,
+// so a SHA-1 and a SHA-256 repository, or one made again in the same place
+// under the other format, never share an answer.
+var emptyTreeNames = &kept[repoKey, repoKey, string]{max: 256, slot: func(k repoKey) repoKey { return k }}
 
 // EmptyTreeNameContext is EmptyTreeName bound to ctx (RunLimitedContext's
 // runner): a ctx already ended starts no git, and a git still running when it
 // ends is killed, answering ctx's error. The two forms share one body
-// (emptyTreeNamed) and one cap, so they differ in the context alone.
+// (emptyTreeNamed), one cap and one kept answer, so they differ in the
+// context alone; a ctx already ended is refused even where an answer is kept.
 func EmptyTreeNameContext(ctx context.Context, root string) (string, error) {
-	return emptyTreeNamed(runLimitedOverflow(ctx, root, emptyTreeCap, false, emptyTreeNameArgs))
+	ask := func() (string, error) {
+		return emptyTreeNamed(runLimitedOverflow(ctx, root, emptyTreeCap, false, emptyTreeNameArgs))
+	}
+	if ctx.Err() != nil {
+		return ask()
+	}
+	return answerKept(emptyTreeNames, func() (repoKey, bool) { return repoKeyOf(root) }, ask)
 }
 
 // emptyTreeNameArgs is the question both forms of EmptyTreeName ask.
