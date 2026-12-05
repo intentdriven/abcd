@@ -2558,7 +2558,7 @@ func (t *terminal) sayFinished(finished []DrainFinished) {
 				t.notedFinish = map[string]string{}
 			}
 			t.notedFinish[f.RunID] = f.Note
-			said, detail, host := hostWords(f.Note)
+			said, detail, host := hostFreeNote(f.Note)
 			t.emit(DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Detail: detail, Host: host, Sentence: f.Issue + ": " + said})
 		}
 	}
@@ -2581,8 +2581,9 @@ func (t *terminal) sayParked(parked []DrainParked) {
 		}
 		t.notedParked[p.RunID] = p.Note
 		// A note can carry a hand-back's home, which names the discard of the
-		// lane (handBackClosed): a host session's step, kept as the Host detail.
-		said, detail, host := hostWords(p.Note)
+		// lane (handBackClosed), or a remedy naming a step: a host session's
+		// words, kept as the Host detail, the rest of the note said.
+		said, detail, host := hostFreeNote(p.Note)
 		t.emit(DriveEvent{Kind: EventNote, Issue: p.Issue, Run: p.RunID, Detail: detail, Host: host,
 			Sentence: laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + said})
 	}

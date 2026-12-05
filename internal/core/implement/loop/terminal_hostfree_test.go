@@ -104,7 +104,11 @@ func TestAParkedLanesNoteNamesNoHostVerb(t *testing.T) {
 	var events []DriveEvent
 	tm := newTerminal(t.TempDir(), TerminalOptions{Event: eventsInto(&events)})
 	tm.sayParked([]DrainParked{{Issue: "iss-2612020000000001", RunID: runID, PR: 7, State: ParkedClosed, Note: note, acted: true}})
-	hostFreeLine(t, eventWith(t, events, "iss-2612020000000001"), "`abcd implement step --run "+runID+" --discard lane-1`")
+	e := eventWith(t, events, "iss-2612020000000001")
+	hostFreeLine(t, e, "`abcd implement step --run "+runID+" --discard lane-1`")
+	if !strings.Contains(e.Sentence, "pull request #7 was closed without merging") || !strings.Contains(e.Sentence, "the issue stays open") {
+		t.Fatalf("the note lost what is free of the host session's step: %s", e.Sentence)
+	}
 }
 
 // TestAFinishedLanesNoteNamesNoHostVerb: a finished lane's note that names a

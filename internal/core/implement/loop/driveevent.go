@@ -231,6 +231,36 @@ func hostFreeErr(err error) (said, detail string, host bool) {
 	return hostWords(err.Error())
 }
 
+// hostFreeNote is a note, clauses joined by "; " and their parts by ", ", as
+// a line may say it: each part naming a host session's command
+// (hostOnlyVerbs) is left out, and the parts left out are the Host detail,
+// so the line keeps what a person may act on; hostReason where nothing is
+// left (hostWords).
+func hostFreeNote(note string) (said, detail string, host bool) {
+	if _, _, h := hostWords(note); !h {
+		return note, "", false
+	}
+	var keep, held []string
+	for _, clause := range strings.Split(note, "; ") {
+		var parts []string
+		for _, part := range strings.Split(clause, ", ") {
+			if _, _, h := hostWords(part); h {
+				held = append(held, part)
+				continue
+			}
+			parts = append(parts, part)
+		}
+		if len(parts) > 0 {
+			keep = append(keep, strings.Join(parts, ", "))
+		}
+	}
+	said = strings.Join(keep, "; ")
+	if _, _, h := hostWords(said); h || strings.TrimSpace(said) == "" {
+		return hostReason, note, true
+	}
+	return said, strings.Join(held, "; "), true
+}
+
 // routeWord is w, a hand-back's kind or where it came from, where it is one
 // word of the loop's own kinds and sources (lowercase letters and hyphens,
 // as every kind, rule and source is), and other otherwise: a stored route's
