@@ -97,6 +97,10 @@ type DriveState struct {
 	// Checkout is a declined fast-forward of the drive's checkout, nil where
 	// none stands (drivestate_checkout.go). DriveLine does not read it.
 	Checkout *DriveCheckout `json:"checkout,omitempty"`
+	// CheckoutNote is a reader's: why a block the file carries was not read
+	// (readCheckout), masked, "" where none was dropped. It is never stored,
+	// so it raises no version.
+	CheckoutNote string `json:"-"`
 }
 
 // driveAct is a remedy with whom it is written for: Person is true only where

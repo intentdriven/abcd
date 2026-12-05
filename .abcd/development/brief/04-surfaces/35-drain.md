@@ -650,8 +650,12 @@ though the board's machine-readable form carries it in the value under `drive`. 
 raised the file's version to 2. The version rule: a field added raises the version by one,
 and a reader takes a field only from a file of a version that writes it, so a file of
 version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
-outside the list, or a count below none, is not one a drive wrote, and the file shows no
-line; a control code in its sentence or a path is masked as it is read.
+outside this abcd's list costs the block alone: a later abcd may know the kind, so the rest
+of the value reads as stored and the status prints `checkout: not shown: <why>`, the kind
+masked, where the block's line would stand (iss-2612051000577109); a kind added to the list
+raises the version all the same, so an older abcd is told the file is newer. A count below
+none is not one a drive wrote, and the file shows no line; a control code in its sentence
+or a path is masked as it is read.
 
 An agent that goes silent cannot be told from a hung one on what is known today. It
 is treated as a hang: its role's deadline kills its process group, its worktree is left

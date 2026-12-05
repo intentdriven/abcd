@@ -16,8 +16,6 @@ import (
 	"fmt"
 	"slices"
 	"time"
-
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // driveCheckoutVersion is the first version of the drive's state file that
@@ -98,20 +96,23 @@ func (c *DriveCheckout) stored() *DriveCheckout {
 }
 
 // readCheckout is the block of a stored value as a reader takes it from a file
-// of version: none from a version that does not write it, a refusal for a
-// kind outside the fixed list or a count below none, which the drive never
-// stores, and otherwise the block as stored, masked again.
-func readCheckout(c *DriveCheckout, version int) (*DriveCheckout, error) {
+// of version: none from a version that does not write it; none, with a note
+// saying why, for a kind outside this abcd's fixed list, since a later abcd may
+// know it (iss-2612051000577109), so the kind costs the block and not the drive's
+// line; a refusal for a count below none, which no drive stores; and otherwise
+// the block as stored, masked again. The note's kind is masked.
+func readCheckout(c *DriveCheckout, version int) (block *DriveCheckout, note string, err error) {
 	if c == nil || version < driveCheckoutVersion {
-		return nil, nil
-	}
-	if !slices.Contains(ffKinds, ffKind(c.Kind)) {
-		return nil, fmt.Errorf("%s names the kind %q in its checkout, which is none a drive stores", DriveStateRel, termsafe.SanitizeLine(c.Kind))
+		return nil, "", nil
 	}
 	if c.Behind < 0 {
-		return nil, fmt.Errorf("%s states a count behind of %d in its checkout, so it is not one a drive wrote", DriveStateRel, c.Behind)
+		return nil, "", fmt.Errorf("%s states a count behind of %d in its checkout, so it is not one a drive wrote", DriveStateRel, c.Behind)
 	}
-	return c.stored(), nil
+	if !slices.Contains(ffKinds, ffKind(c.Kind)) {
+		return nil, fmt.Sprintf("the drive's state names the kind %q in its checkout, which this abcd does not know: a newer abcd may have written it",
+			driveText(c.Kind)), nil
+	}
+	return c.stored(), "", nil
 }
 
 // noteCheckout records in the drive's state what a fast-forward to tip of

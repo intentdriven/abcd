@@ -37,7 +37,8 @@ type driveShown struct {
 	// for none.
 	until string
 	// checkout is the line for a declined fast-forward of the drive's checkout
-	// (driveCheckoutLine), "" for none.
+	// (driveCheckoutLine), "" for none; where the reader dropped a block it could
+	// not read (loop.DriveState.CheckoutNote), `checkout: not shown: <why>`.
 	checkout string
 }
 
@@ -98,8 +99,11 @@ func driveShownIn(root string, stderr io.Writer) *driveShown {
 		fmt.Fprintf(stderr, "abcd: no drive state line — %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		return nil
 	}
-	return &driveShown{State: s, Line: loop.DriveLine(s, now), until: driveUntil(s.Until, now, time.Local),
-		checkout: driveCheckoutLine(s.Checkout, now, time.Local)}
+	checkout := driveCheckoutLine(s.Checkout, now, time.Local)
+	if s.CheckoutNote != "" {
+		checkout = "checkout: not shown: " + checkoutText(s.CheckoutNote)
+	}
+	return &driveShown{State: s, Line: loop.DriveLine(s, now), until: driveUntil(s.Until, now, time.Local), checkout: checkout}
 }
 
 // renderDriveShown prints the drive's line for `abcd implement status`, above the

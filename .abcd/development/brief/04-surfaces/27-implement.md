@@ -592,7 +592,9 @@ its start or between lanes, `checkoutff.go`), it prints `checkout: <n> behind
 origin/<default> since <time>, not fast-forwarded: <why>`, the time worded as the board
 words a wait's end and every word masked, and the machine-readable form carries the block as
 `checkout` in the drive's value; a fast-forward that moved, or a checkout found level,
-clears it (spc-2611251808377435 step 6). With no state file it
+clears it (spc-2611251808377435 step 6). A block naming a kind this abcd does not know is
+dropped and the line reads `checkout: not shown: <why>` instead (iss-2612051000577109).
+With no state file it
 says nothing; where a file is there and shows no line it says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags
