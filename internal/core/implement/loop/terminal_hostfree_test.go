@@ -231,6 +231,9 @@ func TestTheProfileMarkLeftNamesNoHostVerb(t *testing.T) {
 	if over := "once it is gone and a stop's mark stands on it, `abcd implement resume --take " + runID + "`"; !strings.Contains(e.Full, over) || !strings.Contains(e.Sentence, over) {
 		t.Fatalf("the take-over does not wait for the live driver:\n%s\n%s", e.Full, e.Sentence)
 	}
+	if !strings.Contains(e.Full, "claims it for this abcd once it is gone and no stop's mark stands on it") {
+		t.Fatalf("the step does not wait for the live driver:\n%s", e.Full)
+	}
 }
 
 // TestAHostFreeNoteReadsWhole: a part naming a host session's command is left

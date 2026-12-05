@@ -52,7 +52,7 @@ func TestTheJudgeOfAWholeSave(t *testing.T) {
 			}, saves: true},
 		{name: "no driver is recorded", version: schemaVersionPrevious,
 			set: func(t *testing.T, _, _ string, _ *Options) { procsOf(t, hostOne, hostOne) },
-			why: "its control record names no driver", remedy: "`abcd implement resume --take "},
+			why: "its control record names no driver", remedy: "where a stop's mark stands on it, `abcd implement resume --take "},
 		{name: "the control record cannot be read", version: schemaVersionPrevious,
 			set: func(t *testing.T, repoRoot, runID string, _ *Options) {
 				procsOf(t, hostOne, hostOne)
@@ -91,7 +91,7 @@ func TestTheJudgeOfAWholeSave(t *testing.T) {
 		{name: "its driver is gone", version: schemaVersionPrevious,
 			set: func(t *testing.T, repoRoot, runID string, o *Options) {
 				claimedBy(t, repoRoot, runID, *o, hostTwo, hostOne, hostOne)
-			}, why: "is gone, and this session has not claimed it", remedy: "`abcd implement resume --take "},
+			}, why: "is gone, and this session has not claimed it", remedy: "where a stop's mark stands on it, `abcd implement resume --take "},
 		{name: "a renewal, under its driver's own session", version: schemaVersionPrevious,
 			set: func(t *testing.T, repoRoot, runID string, o *Options) {
 				claimedBy(t, repoRoot, runID, *o, hostOne, hostOne, hostOne)
