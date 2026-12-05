@@ -1,6 +1,7 @@
 package claim
 
 import (
+	"context"
 	"errors"
 	"math"
 	"os/exec"
@@ -284,5 +285,38 @@ func TestATipDatedAheadUnderTheNewNameIsNotShownOverAnOldHold(t *testing.T) {
 	}
 	if len(snap.Shadowed) != 1 || snap.Shadowed[0].Commit != ahead {
 		t.Fatalf("Q's shadowed = %+v; want the tip dated ahead, %s, kept apart", snap.Shadowed, ahead)
+	}
+}
+
+// TestACommitOnTheOldStatusNameAloneIsJudgedByThatNamesRecord: where a status
+// branch is held under both names and a commit lies on the old name's line
+// alone, the old name's record of pushes judges it, whatever the new name's
+// names: one another account pushed reads as doubtful, naming that account.
+func TestACommitOnTheOldStatusNameAloneIsJudgedByThatNamesRecord(t *testing.T) {
+	w := newWorld(t)
+	pat := w.clone("9+pat@users.noreply.github.com", "")
+	x := w.legacyAnnounce("octo", "merging", "#1")
+	f := w.legacyAnnounce("octo", "merging", "#2", x)
+	runGit(t, w.bare, "update-ref", LegacyStatusRefPrefix+"octo", f)
+	runGit(t, w.bare, "update-ref", StatusRefPrefix+"octo", x)
+	var asked []string
+	pat.status(func(_ context.Context, _, branch string) ([]Push, error) {
+		asked = append(asked, branch)
+		switch branch {
+		case "octo":
+			return []Push{{Before: zeroCommit, After: x, Pusher: "octo"}}, nil
+		case LegacyStatusRefPrefix + "octo":
+			return []Push{{Before: x, After: f, Pusher: "mal"}}, nil
+		}
+		return nil, nil
+	})
+	var got string
+	for _, a := range pat.read().Announcements {
+		if a.Commit == f {
+			got = strings.TrimSpace(a.Check + " " + a.Pusher)
+		}
+	}
+	if got != SenderDoubtful+" mal" {
+		t.Fatalf("the commit on the old name's line alone reads %q (asked %q); want %q", got, asked, SenderDoubtful+" mal")
 	}
 }

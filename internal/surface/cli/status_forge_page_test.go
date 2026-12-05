@@ -81,12 +81,11 @@ func TestAFullPageOfTheForgesRecordKeepsNoMarkForWhatItDidNotCover(t *testing.T)
 	}
 }
 
-// TestTheStatusPushersReadTheOldNamesRecordOnlyWhenTheNewOneIsEmpty
-// (dcn-2612021307051685): the forge is asked for the record of pushes to
-// abcd/status/<name>, and only when that names no push for the record of
-// abcd-status/<name>, the name an older release wrote; one record is read,
-// never both.
-func TestTheStatusPushersReadTheOldNamesRecordOnlyWhenTheNewOneIsEmpty(t *testing.T) {
+// TestTheStatusPushersReadTheRecordOfTheNameAsked (dcn-2612051032060700):
+// asked with a status branch's name, the forge is asked for the record of
+// pushes to abcd/status/<name> alone, and asked with the old name's whole
+// ref, for that ref's record alone; one question each.
+func TestTheStatusPushersReadTheRecordOfTheNameAsked(t *testing.T) {
 	push := func(ref, login string) string {
 		data, err := json.Marshal([]map[string]any{{"before": strings.Repeat("0", 40), "after": strings.Repeat("a", 40),
 			"activity_type": "push", "ref": ref, "actor": map[string]any{"login": login, "type": "User"}}})
@@ -96,11 +95,11 @@ func TestTheStatusPushersReadTheOldNamesRecordOnlyWhenTheNewOneIsEmpty(t *testin
 		return string(data)
 	}
 	for name, c := range map[string]struct {
-		newAnswer, want string
-		calls           int
+		asked, newAnswer, want string
 	}{
-		"the new name's record names a push": {push(claim.StatusRefPrefix+"octo", "octo"), "octo", 1},
-		"the new name's record is empty":     {"[]", "quinn", 2},
+		"the new name, its record naming a push": {"octo", push(claim.StatusRefPrefix+"octo", "octo"), "octo"},
+		"the new name, its record empty":         {"octo", "[]", ""},
+		"the old name":                           {claim.LegacyStatusRefPrefix + "octo", push(claim.StatusRefPrefix+"octo", "octo"), "quinn"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -119,13 +118,13 @@ func TestTheStatusPushersReadTheOldNamesRecordOnlyWhenTheNewOneIsEmpty(t *testin
 			repo := t.TempDir()
 			gitInitAt(t, repo)
 			gitCmd(t, repo, "remote", "add", "origin", "https://github.com/intentdriven/abcd.git")
-			got, err := statusPushers(context.Background(), repo, "octo")
-			if err != nil || len(got) != 1 || got[0].Pusher != c.want {
-				t.Fatalf("statusPushers = %+v, %v; want one push by %s", got, err, c.want)
+			got, err := statusPushers(context.Background(), repo, c.asked)
+			if err != nil || (c.want == "" && len(got) != 0) || (c.want != "" && (len(got) != 1 || got[0].Pusher != c.want)) {
+				t.Fatalf("statusPushers = %+v, %v; want one push by %q (none for \"\")", got, err, c.want)
 			}
 			data, _ := os.ReadFile(calls)
-			if n := strings.Count(string(data), "call\n"); n != c.calls {
-				t.Fatalf("the forge was asked %d times; want %d", n, c.calls)
+			if n := strings.Count(string(data), "call\n"); n != 1 {
+				t.Fatalf("the forge was asked %d times; want 1", n)
 			}
 		})
 	}

@@ -26,18 +26,18 @@ const statusStore = "the status"
 const localTierDir = ".abcd/.work.local/"
 
 // statusPushers is the forge adapter `abcd status` asks who pushed each
-// announcement (C17): the activity record of pushes to the branch under its
-// name, and only when that record names no push, under the name an older
-// release wrote (claim's folder.go), answered with claim.ErrPartialRecord
-// beside the pushes when the page came back full. One record is read, never
-// both: a branch copied to the new name carries the old one's commits under
-// one push by whoever copied it, which must not read as theirs where the old
-// record names the real pushers.
+// announcement (C17): the activity record of pushes to one name of the
+// branch, abcd/status/<branch> for a bare name, or the old name's ref an
+// older release wrote (claim's folder.go) when claim asks with that whole
+// ref, answered with claim.ErrPartialRecord beside the pushes when the page
+// came back full. Each answer is one ref's record alone; claim reads the old
+// name's for the commits on that name's line (claim.PusherLookup).
 var statusPushers claim.PusherLookup = func(ctx context.Context, root, branch string) ([]claim.Push, error) {
-	pushes, partial, err := github.Pushers(ctx, root, claim.StatusRefPrefix+branch)
-	if err == nil && len(pushes) == 0 && !partial {
-		pushes, partial, err = github.Pushers(ctx, root, claim.LegacyStatusRefPrefix+branch)
+	ref := claim.StatusRefPrefix + branch
+	if strings.HasPrefix(branch, claim.LegacyStatusRefPrefix) {
+		ref = branch
 	}
+	pushes, partial, err := github.Pushers(ctx, root, ref)
 	if err != nil {
 		return nil, err
 	}
