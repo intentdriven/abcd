@@ -57,12 +57,28 @@ func TestRemoteApplyProtectsAbcdsOwnBranches(t *testing.T) {
 		}
 	}
 
+	// The App the reserve ruleset will let delete spent reservations is named
+	// before the apply asks, in the text and in --json.
+	if f := findingOf(read.Audit, settingReserveBranches); !strings.Contains(f.Note, "GitHub App 4242") {
+		t.Errorf("reserve_branches note = %q; want it to name the App 4242", f.Note)
+	}
+	if data, _ := json.Marshal(read.Audit); !strings.Contains(string(data), `"app_id":4242`) {
+		t.Errorf("the audit's JSON = %s; want app_id 4242", data)
+	}
+
 	res, err := RemoteApply(repo, confirmingPrompter{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Status != "clean" {
 		t.Fatalf("status %q, notes %v", res.Status, res.Notes)
+	}
+	named := false
+	for _, c := range res.Changes {
+		named = named || (strings.HasPrefix(c, settingReserveBranches+":") && strings.Contains(c, "GitHub App 4242"))
+	}
+	if !named {
+		t.Errorf("changes = %q; want the reserve_branches line to name the App 4242", res.Changes)
 	}
 	posts := abcdRulesetPosts(t, logPath)
 	want := map[string]string{

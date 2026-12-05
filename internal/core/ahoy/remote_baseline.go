@@ -109,9 +109,10 @@ type SettingsAudit struct {
 	Findings          []Finding           `json:"findings"`
 	// Notes say what the audit left out of its reading, and why.
 	Notes []string `json:"notes,omitempty"`
-	// appID is the declared abcd App the apply gives the reserve branches'
-	// ruleset as its one bypass; 0 when none is declared.
-	appID int64
+	// AppID is the declared abcd GitHub App (github.app_id) the apply gives
+	// the reserve branches' ruleset as its one bypass when it creates it; 0
+	// when none is declared.
+	AppID int64 `json:"app_id,omitempty"`
 }
 
 // CheckApp is the GitHub App a required check is pinned to, by the id
@@ -300,7 +301,7 @@ type auditInput struct {
 // leaves its settings unknown, owed, or (for the toggles abcd always managed)
 // as before.
 func auditSettings(in auditInput) *SettingsAudit {
-	a := &SettingsAudit{Visibility: in.obj.Visibility, DeclaredVisibility: in.declared, DefaultBranch: in.obj.DefaultBranch, appID: in.ov.appID}
+	a := &SettingsAudit{Visibility: in.obj.Visibility, DeclaredVisibility: in.declared, DefaultBranch: in.obj.DefaultBranch, AppID: in.ov.appID}
 	add := func(f Finding) {
 		if in.ov.keep[f.Setting] {
 			f.State, f.Note = findingKept, "kept as it is by github.keep in .abcd/config.json"
@@ -1015,6 +1016,14 @@ const abcdBranchTarget = "no deletion or forced push"
 // reserve family's ruleset bypasses the repository's declared abcd App alone,
 // so with none declared (github.app_id) a missing rule is owed, never applied
 // without the App or without its deletion rule.
+// appBypassNote says which App a created reserve ruleset lets delete spent
+// reservations: the id github.app_id declares, shown before the apply asks and
+// in its change line, since the bypass is the one thing the ruleset allows.
+func appBypassNote(ruleset string, id int64) string {
+	return "a new " + ruleset + " ruleset is created with the GitHub App " + strconv.FormatInt(id, 10) +
+		" (github.app_id in .abcd/config.json) as its one bypass, which may delete spent reservations; an existing one keeps its own bypass list"
+}
+
 func ghAbcdBranch(in auditInput, priv bool, b abcdBranch) Finding {
 	f := Finding{Setting: b.setting, Current: "unknown", Target: abcdBranchTarget}
 	out, err := github.API(in.root, nil, "repos/"+in.repo+"/rules/branches/"+b.probe)
@@ -1052,9 +1061,12 @@ func ghAbcdBranch(in auditInput, priv bool, b abcdBranch) Finding {
 		f.Current = "deletion and forced pushes allowed"
 	}
 	f.State = findingDiffers
-	if b.app && in.ov.appID == 0 {
+	switch {
+	case b.app && in.ov.appID == 0:
 		f.State, f.Note = findingOwed, "the ruleset "+b.ruleset+" lets the repository's own abcd GitHub App alone delete spent reservations, "+
 			"and none is declared (github.app_id in .abcd/config.json); owed until one is"
+	case b.app:
+		f.Note = appBypassNote(b.ruleset, in.ov.appID)
 	}
 	return f
 }

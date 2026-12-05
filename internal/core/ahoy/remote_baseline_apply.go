@@ -155,6 +155,9 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 		name     string
 		settings []string
 		body     map[string]any
+		// created is what the change line adds when the ruleset is created
+		// rather than merged into: the bypass a new one carries.
+		created string
 	}
 	var wants []want
 	if differs(settingBranchDeletion) || differs(settingBranchForcePush) || differs(settingRequiredChecks) {
@@ -186,7 +189,7 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 			}})
 			settings = append(settings, settingRequiredChecks)
 		}
-		wants = append(wants, want{rulesetDefaultBranch, settings, rulesetBody(rulesetDefaultBranch, "branch", "~DEFAULT_BRANCH", rules)})
+		wants = append(wants, want{rulesetDefaultBranch, settings, rulesetBody(rulesetDefaultBranch, "branch", "~DEFAULT_BRANCH", rules), ""})
 	}
 	if differs(settingCodeOwnerReview) {
 		// allowed_merge_methods is left out on purpose: setting it would change
@@ -198,11 +201,11 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 			"required_approving_review_count":   0,
 			"required_review_thread_resolution": false,
 		}}}
-		wants = append(wants, want{rulesetCodeOwner, []string{settingCodeOwnerReview}, rulesetBody(rulesetCodeOwner, "branch", "~DEFAULT_BRANCH", rules)})
+		wants = append(wants, want{rulesetCodeOwner, []string{settingCodeOwnerReview}, rulesetBody(rulesetCodeOwner, "branch", "~DEFAULT_BRANCH", rules), ""})
 	}
 	if differs(settingReleaseTags) {
 		rules := []any{map[string]any{"type": "deletion"}, map[string]any{"type": "update"}, map[string]any{"type": "non_fast_forward"}}
-		wants = append(wants, want{rulesetReleaseTags, []string{settingReleaseTags}, rulesetBody(rulesetReleaseTags, "tag", "refs/tags/v*", rules)})
+		wants = append(wants, want{rulesetReleaseTags, []string{settingReleaseTags}, rulesetBody(rulesetReleaseTags, "tag", "refs/tags/v*", rules), ""})
 	}
 	// abcd's own branches, in its folder: each family kept from deletion and
 	// forced pushes. The reserve family's one bypass is the declared abcd App,
@@ -217,12 +220,16 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 		rules := []any{map[string]any{"type": "deletion"}, map[string]any{"type": "non_fast_forward"}}
 		body := rulesetBody(b.ruleset, "branch", b.ref, rules)
 		if b.app {
-			if audit.appID == 0 {
+			if audit.AppID == 0 {
 				continue
 			}
-			body["bypass_actors"] = []any{map[string]any{"actor_id": audit.appID, "actor_type": "Integration", "bypass_mode": "always"}}
+			body["bypass_actors"] = []any{map[string]any{"actor_id": audit.AppID, "actor_type": "Integration", "bypass_mode": "always"}}
 		}
-		wants = append(wants, want{b.ruleset, []string{b.setting}, body})
+		w := want{name: b.ruleset, settings: []string{b.setting}, body: body}
+		if b.app {
+			w.created = " (bypass: the GitHub App " + strconv.FormatInt(audit.AppID, 10) + ", github.app_id)"
+		}
+		wants = append(wants, w)
 	}
 	if len(wants) == 0 {
 		return ""
@@ -233,7 +240,9 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 	}
 	for _, w := range wants {
 		var werr error
-		if id, ok := existing[w.name]; ok {
+		id, merge := existing[w.name]
+		if merge {
+			w.created = ""
 			// Update in place by merging into what the ruleset holds now. A PUT
 			// replaces a ruleset's rules wholesale, so a body built from the
 			// baseline alone would drop any stricter rule, parameter, ref or
@@ -257,7 +266,7 @@ func applyRulesets(root, repo string, audit *SettingsAudit, find map[string]Find
 		a.rulesets[w.name] = w.body
 		for _, s := range w.settings {
 			if differs(s) {
-				a.changes = append(a.changes, s+": "+find[s].Current+" -> "+find[s].Target)
+				a.changes = append(a.changes, s+": "+find[s].Current+" -> "+find[s].Target+w.created)
 			}
 		}
 	}
