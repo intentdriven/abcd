@@ -179,7 +179,7 @@ func TestADriveStateFileADriveDidNotWriteShowsNoLine(t *testing.T) {
 		name, body, why string
 	}{
 		{"not JSON", "{", "is not a drive's state"},
-		{"a newer version", `{"version":2,"state":"working",` + good + `}`, "states version 2, newer than the 1 this abcd reads"},
+		{"a newer version", `{"version":3,"state":"working",` + good + `}`, "states version 3, newer than the 2 this abcd reads"},
 		{"no version", `{"state":"working",` + good + `}`, "states no version"},
 		{"a control code in on", `{"version":1,"state":"working","on":"iss-1\u001b[2J at land",` + good + `}`, "carries a control code in its on"},
 		{"a control code in do", `{"version":1,"state":"waiting","do":"lift\u0007 the stop",` + good + `}`, "carries a control code in its do"},
