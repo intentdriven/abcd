@@ -663,17 +663,41 @@ stderr line through the scanner's redactor, the reset read, what the loop decide
 each probe's answer and when the run resumed. A file stops taking the stream's detail at
 64 KiB and goes on taking the answers, and the newest twenty of a kind are kept.
 
-The first interrupt, hang-up or termination is a stop: the agent in a call finishes
-that call, the lane's uncommitted work is saved aside, its reservation is released, the
-lane stays on its branch, and the last lines name the run, the lane and
-`abcd drain --drive`, which takes the run over and resumes it, because that terminal's
-person is the one who stopped it. Where the stop cannot be applied to a run, such as one
-whose file states another version and that the drive could not claim, the drive releases
-nothing of it: the run keeps its reservation, left to lapse at its lease unless a live
-driver renews it (where only some of its holds could be left, a renewal of the run keeps
-every one), and the last lines say when it lapses.
-A second signal kills the running agent's process group and exits at once, naming
-when the reservation lapses.
+A drive stops in one of two ways. A stop after the lane in hand lets that lane run to
+its end, its waits kept, opens no further lane and takes no new release; the drive then
+ends with exit 0, its drain left open for the next `abcd drain --drive`, and its last
+lines say who set the stop and when, with the command that carries the drive on. Until
+the lane has ended the stop can be withdrawn, and the drive opens lanes again. A stop
+now is the stop as it always was: the agent in a call finishes that call, the lane's
+uncommitted work is saved aside, its reservation is released, the lane stays on its
+branch, and the last lines name the run, the lane and `abcd drain --drive`, which takes
+the run over and resumes it, because that terminal's person is the one who stopped it.
+Where the stop cannot be applied to a run, such as one whose file states another version
+and that the drive could not claim, the drive releases nothing of it: the run keeps its
+reservation, left to lapse at its lease unless a live driver renews it (where only some
+of its holds could be left, a renewal of the run keeps every one), and the last lines say
+when it lapses.
+
+What an interrupt does turns on whether the drive reads keys. Where it reads none (its
+output is not a terminal, its input is not that terminal, or `TERM` is `dumb` or unset),
+the first interrupt is a stop after the lane in hand, and says how to stop now; it
+changes nothing where that stop is already set. The second is a stop now, and says how
+to kill; the drive exits 130 once that stop is done. Any signal after that kills the
+running agent's process group and exits at once, with exit 130, naming when the
+reservation lapses. Where the drive reads keys, `q` or an interrupt asks whether to stop
+after the lane in hand, now, or not at all, and sets nothing until it is answered; a stop
+chosen there exits 0. A second interrupt within two seconds of the one that asked is a
+stop now, with exit 130, and a later one asks again; once the drive is stopping now,
+any interrupt kills. A termination or a hang-up is a stop now in either case, with exit
+143 or 129, and a further signal kills. Before the drive's loop begins, during the start
+and its live proof, there is no lane in hand: the first signal of any kind is a stop now
+that exits 3, and the second kills. A drive that held an issue back exits 3 however it
+was stopped. A script that signals a drive and tests for exit 3 tests for 130, 143 or
+129 instead. After the yes, under the log's path, one line says what an interrupt does:
+`q asks before it stops; Ctrl-C twice stops now` where keys are read, `q asks, answer
+twice; Ctrl-C twice stops now` where they are read in the plain look, and `Ctrl-C: stop
+after this lane; twice: stop now` where none is read. The full plan's `stop:` line says
+both cases, and the log of every start holds it.
 
 The person's own `abcd implement stop` ends a drive too, at its next move, and any wait
 within about a minute, a wait on a limit or an outage included. The drive then says what

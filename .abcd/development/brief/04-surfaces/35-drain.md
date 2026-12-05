@@ -1059,13 +1059,31 @@ its stage's home to itself. A credential variable the harness would bill
 through refuses the start, naming itd-2611011230226453, and so does a start from
 inside an agent's own session.
 
-A stop takes two presses. The first interrupt, hang-up or termination leaves the
-drive's context live, so the agent in a call finishes that call and its receipt is
-recorded; the run then takes the stop in its order, saving the lane's uncommitted work
-aside and releasing its reservation and claims so a peer may take the issue up, leaves
-the lane on its branch, and names the run, the lane and the command that resumes it.
+A stop is applied one way, whichever of the keys, a signal or the headless channel makes
+it (spc-2611251808081374 step 3): it is set after the lane in hand, withdrawn, or made
+now. A stop after the lane in hand lets that lane run to its end, opens no further lane
+and takes no new release, writes a line on each lane in progress naming where it was set
+and when, and ends the drive with exit 0, its drain left open; it can be withdrawn until
+the lane ends. Where the drive reads no key, the first interrupt is that stop, the second
+a stop now (exit 130), and any signal after that a kill. Where it reads keys, `q` or an
+interrupt asks whether to stop after the lane, now, or not at all, and sets nothing; a
+stop chosen there exits 0, a second interrupt within two seconds of the one that asked is
+a stop now (exit 130), a later one asks again, and once the drive is stopping now any
+interrupt kills. A termination or a hang-up is a stop now (exit 143 or 129) and a further
+signal kills. Before the loop begins, during the start and its live proof, the first
+signal of any kind is a stop now that exits 3. A drive that held an issue back exits 3
+however it was stopped (dcn-2612022147133051; adr-2610222222326104 as amended on
+2026-12-04). After the yes one line says what an interrupt does, in the wording for keys
+read, keys read in the plain look, or no key read, and the full plan and the log of
+every start carry a `stop` line with both cases.
+
+A stop now leaves the drive's context live, so the agent in a call finishes that call
+and its receipt is recorded; the run then takes the stop in its order, saving the lane's
+uncommitted work aside and releasing its reservation and claims so a peer may take the
+issue up, leaves the lane on its branch, and names the run, the lane and the command that
+resumes it.
 Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one), the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).
-The second signal ends the context, which kills the process group, and names when the
+The kill ends the context, which kills the process group, and names when the
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
 that finds the issue held hands its lane back as stuck, and one at the person's own cap
