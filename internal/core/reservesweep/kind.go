@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // Kind is what one commit on a reservation branch is, as the sweep reads it.
@@ -145,5 +146,8 @@ func committerTime(v string) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
-	return time.Unix(sec, 0).UTC()
+	// A date past what a time.Time holds reads as the latest it holds, so
+	// one far ahead is judged recent, as any date ahead is, never wrapped
+	// into the far past and read as long settled.
+	return gitutil.UnixTime(sec)
 }

@@ -197,7 +197,7 @@ func readCommitIn[M any](g viewGit, root, name, tree string, fetchedAt time.Time
 		// object as stored.
 		if out, derr := g.stored(root, 256, "show", "-s", "--format=%ct", name); derr == nil {
 			if sec, perr := strconv.ParseInt(strings.TrimSpace(out), 10, 64); perr == nil {
-				h.WrittenAt = time.Unix(sec, 0).UTC()
+				h.WrittenAt = gitutil.UnixTime(sec)
 			}
 		}
 		return dated(g, root, h, fetchedAt, keep), zero, nil

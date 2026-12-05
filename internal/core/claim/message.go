@@ -10,6 +10,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -246,7 +247,7 @@ func committerTime(v string) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
-	return time.Unix(sec, 0).UTC()
+	return gitutil.UnixTime(sec)
 }
 
 // trailers is a message's trailer block as collectTrailers reads it: the
