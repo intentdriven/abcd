@@ -394,7 +394,7 @@ func driveYoursIn(root string, stderr io.Writer) *driveYours {
 		return nil
 	}
 	for _, n := range notes {
-		fmt.Fprintf(stderr, "abcd: yours list: %s\n", termsafe.Sanitize(n))
+		fmt.Fprintln(stderr, noteLine("yours list: "+n))
 	}
 	return &y
 }
