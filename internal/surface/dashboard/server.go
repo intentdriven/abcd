@@ -247,6 +247,10 @@ func routeTable(cfg handlerConfig) map[string]http.HandlerFunc {
 				http.NotFound(w, r)
 				return
 			}
+			if !fromTheBoardsPage(r) {
+				http.Error(w, "the live stream is opened by the board's own page", http.StatusForbidden)
+				return
+			}
 			cfg.board.serveEvents(w, r)
 		},
 		"/self-check": func(w http.ResponseWriter, r *http.Request) {

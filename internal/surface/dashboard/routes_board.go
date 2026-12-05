@@ -45,10 +45,16 @@ type boardServer struct {
 	// done ends every open stream when the server shuts down.
 	done     chan struct{}
 	stopOnce sync.Once
+
+	// keepAlive and writeTimeout are streamKeepAlive and
+	// streamWriteTimeout, set before the server serves; a test shortens
+	// them.
+	keepAlive, writeTimeout time.Duration
 }
 
 func newBoardServer(h *coredash.Holder) *boardServer {
-	return &boardServer{holder: h, byDevice: map[string]int{}, done: make(chan struct{})}
+	return &boardServer{holder: h, byDevice: map[string]int{}, done: make(chan struct{}),
+		keepAlive: streamKeepAlive, writeTimeout: streamWriteTimeout}
 }
 
 // stop ends every open stream; the server's shutdown calls it.
@@ -94,6 +100,20 @@ func (b *boardServer) serveBoard(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(snap.BoardJSON())
 }
 
+// fromTheBoardsPage reports whether r may open a live stream: a browser
+// names where a request came from and what it is for, and only the board's
+// own page, from its own origin, opening the stream as a subresource, is
+// answered. A stream holds one of its device's few places for as long as it
+// stays open, so neither a request another site started nor a page opened
+// on the stream itself may take one. A client that sends neither header is
+// no browser and is judged by the gate alone.
+func fromTheBoardsPage(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return false
+	}
+	return r.Header.Get("Sec-Fetch-Dest") != "document"
+}
+
 // serveEvents answers `/events`: a stream of server-sent events, one
 // `changed` event each time the snapshot's generation moves, naming the
 // generation and the sections whose part changed. A device past four open
@@ -129,7 +149,7 @@ func (b *boardServer) serveEvents(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	write := func(msg string) bool {
-		if err := rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		if err := rc.SetWriteDeadline(time.Now().Add(b.writeTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return false
 		}
 		if _, err := fmt.Fprint(w, msg); err != nil {
@@ -140,7 +160,7 @@ func (b *boardServer) serveEvents(w http.ResponseWriter, r *http.Request) {
 	if !write(fmt.Sprintf("retry: %d\nevent: generation\ndata: {\"generation\":%d}\n\n", streamRetryMillis, gen)) {
 		return
 	}
-	keepAlive := time.NewTicker(streamKeepAlive)
+	keepAlive := time.NewTicker(b.keepAlive)
 	defer keepAlive.Stop()
 	ctx := r.Context()
 	for {

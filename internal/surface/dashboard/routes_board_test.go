@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -65,6 +67,13 @@ func startBoardServer(t *testing.T, src coredash.Sources) (*testServer, *boardSe
 // before it serves.
 func startBoardServerWith(t *testing.T, src coredash.Sources, tune func(*http.Server)) (*testServer, *boardServer) {
 	t.Helper()
+	return startBoardServerTuned(t, src, tune, nil)
+}
+
+// startBoardServerTuned is startBoardServerWith, with tuneBoard given the
+// board's server before it serves too.
+func startBoardServerTuned(t *testing.T, src coredash.Sources, tune func(*http.Server), tuneBoard func(*boardServer)) (*testServer, *boardServer) {
+	t.Helper()
 	raw, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +83,9 @@ func startBoardServerWith(t *testing.T, src coredash.Sources, tune func(*http.Se
 	sc := newSelfCheck(ts.nonce, nil)
 	ts.gl = newGatedListener([]net.Listener{raw}, newGate(passing().lookup, loopbackPrefixes, sc))
 	board := newBoardServer(coredash.NewHolder(src))
+	if tuneBoard != nil {
+		tuneBoard(board)
+	}
 	h := newHandler(handlerConfig{name: testName, port: port, self: sc, seen: ts.seen.record, board: board})
 	ts.srv = newHTTPServer(h)
 	if tune != nil {
@@ -250,6 +262,171 @@ func TestALiveStreamOutlastsTheTimeouts(t *testing.T) {
 	var ne net.Error
 	if !errors.As(err, &ne) || !ne.Timeout() {
 		t.Errorf("the stream ended when the server's timeouts passed: %v", err)
+	}
+}
+
+// openStreams is how many live streams b holds open.
+func openStreams(b *boardServer) int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.open
+}
+
+// waitStreams waits up to within for b to hold want streams, and says
+// whether it came to.
+func waitStreams(b *boardServer, want int, within time.Duration) bool {
+	deadline := time.Now().Add(within)
+	for openStreams(b) != want {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return true
+}
+
+// TestAStreamNobodyReadsGivesItsPlaceBack: a page that opens a stream and
+// then reads nothing fills its connection's buffers with the stream's
+// writes; the next write then waits, and each write's own bound ends the
+// stream, so its place comes back. Both ends' buffers are made small and
+// the keep-alive quick, so the buffers fill in moments.
+func TestAStreamNobodyReadsGivesItsPlaceBack(t *testing.T) {
+	p := newBoardProject(t)
+	var shrunk atomic.Bool
+	ts, b := startBoardServerTuned(t, p.sources(), func(s *http.Server) {
+		next := s.ConnContext
+		s.ConnContext = func(ctx context.Context, c net.Conn) context.Context {
+			if ic, ok := c.(*identConn); ok {
+				if tc, ok := ic.Conn.(*net.TCPConn); ok && tc.SetWriteBuffer(4096) == nil {
+					shrunk.Store(true)
+				}
+			}
+			return next(ctx, c)
+		}
+	}, func(b *boardServer) {
+		b.keepAlive = time.Millisecond
+		b.writeTimeout = 200 * time.Millisecond
+	})
+	d := net.Dialer{Control: func(_, _ string, rc syscall.RawConn) error {
+		var serr error
+		if err := rc.Control(func(fd uintptr) {
+			serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 4096)
+		}); err != nil {
+			return err
+		}
+		return serr
+	}}
+	c, err := d.Dial("tcp", ts.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !waitStreams(b, 1, 10*time.Second) {
+		t.Fatal("the stream never opened")
+	}
+	if !shrunk.Load() {
+		t.Fatal("the server's side of the connection was not made small")
+	}
+	if !waitStreams(b, 0, 30*time.Second) {
+		t.Fatal("a stream nobody read still held its place thirty seconds on")
+	}
+}
+
+// TestStoppingTheBoardEndsItsStreams: the server's shutdown stops the board
+// first, which ends every open stream, so the shutdown is not left waiting
+// on a stream that never goes idle and each stream's place comes back.
+func TestStoppingTheBoardEndsItsStreams(t *testing.T) {
+	p := newBoardProject(t)
+	ts, b := startBoardServer(t, p.sources())
+	c, err := net.Dial("tcp", ts.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("no stream: %v %v", resp, err)
+	}
+	br := bufio.NewReader(resp.Body)
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("the stream sent no generation: %v", err)
+		}
+		if strings.HasPrefix(line, "event: generation") {
+			break
+		}
+	}
+
+	b.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := ts.srv.Shutdown(ctx); err != nil {
+		t.Errorf("the shutdown waited on an open stream: %v", err)
+	}
+	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := io.Copy(io.Discard, br); err != nil {
+		t.Errorf("the stream did not end when the board stopped: %v", err)
+	}
+	if !waitStreams(b, 0, 5*time.Second) {
+		t.Error("a stream the stop ended still holds its place")
+	}
+}
+
+// TestOnlyTheBoardsPageOpensTheStream: the board's own page opens its
+// stream from its own origin as a subresource, and that is answered, as is
+// a client that names neither; a request another site started, one a
+// person started outside the page, and a page opened on the stream itself
+// are refused, and take no place.
+func TestOnlyTheBoardsPageOpensTheStream(t *testing.T) {
+	p := newBoardProject(t)
+	ts, b := startBoardServer(t, p.sources())
+	answer := func(headers string) int {
+		t.Helper()
+		c, err := net.Dial("tcp", ts.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n"+headers+"\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Fatalf("no answer with %q: %v", headers, err)
+		}
+		return resp.StatusCode
+	}
+	for name, headers := range map[string]string{
+		"another site":                "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\n",
+		"a sibling site":              "Sec-Fetch-Site: same-site\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\n",
+		"a person outside the page":   "Sec-Fetch-Site: none\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n",
+		"a navigation from elsewhere": "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n",
+		"a page on the stream itself": "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n",
+		"a document, no site named":   "Sec-Fetch-Dest: document\r\n",
+	} {
+		if got := answer(headers); got != http.StatusForbidden {
+			t.Errorf("%s: answered %d, want 403", name, got)
+		}
+	}
+	if n := openStreams(b); n != 0 {
+		t.Errorf("refused requests hold %d places", n)
+	}
+	for name, headers := range map[string]string{
+		"the board's own page": "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\nAccept: text/event-stream\r\n",
+		"no browser":           "",
+	} {
+		if got := answer(headers); got != http.StatusOK {
+			t.Errorf("%s: answered %d, want 200", name, got)
+		}
 	}
 }
 
