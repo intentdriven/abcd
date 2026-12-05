@@ -826,7 +826,7 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 		}
 		return out
 	}
-	const wholeRun = "implement load --wait --timeout 12h -- "
+	const wholeRun = "implement load --wait --timeout 12h --preflight-state="
 	c.commit(".abcd/work/issues/open/iss-1.md", "one\n")
 	if out := dry("preflight"); strings.Contains(out, "go test -race") || strings.Contains(out, wholeRun) ||
 		!strings.Contains(out, "\nscripts/records-only.sh\n") ||
