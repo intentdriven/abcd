@@ -87,8 +87,10 @@ and the load gate a preflight waits at: as many whole runs at once as the
 person's own `load.preflights` in `~/.abcd.noindex/config.json` allows (one by
 default, four at most, never a repository's), a test of a few named
 packages on its own limit, giving an overdue whole run five minutes at most, race stages kept apart among
-checkouts with the race gate (one at a time within an account, and across accounts
-all but the window the domain names), and no test stage started under memory
+checkouts with the race gate (one at a time within an account, or two where the
+person's own `load.race_runs` allows it, and one at a time across accounts
+all but the window the domain names), a preflight whose checkout changed giving
+up its place, and no test stage started under memory
 pressure at or above the person's own floor.
 `SHELL` is generated from the hazard registry `abcd guard` enforces, and recalls on
 the commands it names (`rm`, `git push`, `pkill`, …) and on shell work. Ahead of time

@@ -437,8 +437,10 @@ shut only by another live `go test -race` run, a race waiter queued ahead of
 it by the same rule (started earlier, or within two seconds of it with the
 lower pid) or running its command, the load limit, memory pressure at or
 above the floor or its settle after the pressure falls, and the race gate's own hold, so race stages are kept apart among the preflights
-whose checkouts have the race gate, one at a time within an account and across
-accounts all but a narrow window: a race waiter exits as it opens, before its
+whose checkouts have the race gate, one at a time within an account (or as
+many as the person's own `load.race_runs` allows, two at most, each race
+stage's `-p` then at most the cores divided among the live race runs) and one
+at a time across accounts all but a narrow window: a race waiter exits as it opens, before its
 preflight's race run shows in the table, and after a pid wrap two race waiters
 whose start and pid disagree can both open: one of v0.15.1 and an earlier one
 of the start order with a higher pid wait on neither, and two of the start
@@ -1073,6 +1075,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--narrow` | bool |
+| `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |
 | `--timeout` | duration |

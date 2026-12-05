@@ -2679,6 +2679,13 @@
           "hidden": false
         },
         {
+          "name": "preflight-state",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "race-gate",
           "shorthand": "",
           "type": "bool",
