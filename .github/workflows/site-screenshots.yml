@@ -285,9 +285,11 @@ jobs:
           go-version-file: go.mod
 
       - name: Audit the dashboard in Chromium and WebKit
-        # The script installs the pinned Playwright into a temporary folder
-        # and, with CI set, the browsers' system libraries too; the fixture's
-        # test runs directly on the runner, which is this job's alone.
+        # The script fetches the pinned Playwright, checked against its
+        # recorded integrity, into a temporary folder, and on the runner the
+        # browsers' system libraries too; the fixture's test runs directly on
+        # the runner, which is this job's alone, and the job fails if either
+        # engine did not run.
         run: scripts/dashboard-audit.sh chromium,webkit
 
       - name: Upload the report
