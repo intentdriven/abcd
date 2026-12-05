@@ -126,8 +126,12 @@ func (s Substitutions) VerifiesPushedTag() bool {
 }
 
 // ExtraBase is the number the runbook gives the first extra gate: it follows
-// the five Go gates when the repository is a Go module, and leads otherwise.
+// abcd-cli's one merge-queue gate, which stands in for the Go leg there; the
+// five Go gates when the repository is a Go module; and leads otherwise.
 func (s Substitutions) ExtraBase() int {
+	if s.Abcd {
+		return 2
+	}
 	if s.GoModule {
 		return 6
 	}

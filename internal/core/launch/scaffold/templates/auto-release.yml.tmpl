@@ -199,7 +199,10 @@ jobs:
   # transitive: <% .ReleaseWorkflow %> in turn calls site.yml (adr-48), so this job hands
   # down every scope BOTH workflows' jobs need (contents/id-token/attestations:
   # write). The three happen to be the same set, so the site deploy widens
-  # nothing here.
+  # nothing here. The read scope is verify's alone: its first step reads the
+  # merge queue's run on the released commit (iss-2612031238180751), and a
+  # called job asking for a scope its caller withholds fails the whole run
+  # before any job starts.
 <%- else %>
   # A called workflow is capped by the caller's grants, so this job hands down
   # every scope <% .ReleaseWorkflow %>'s jobs need (contents: write).
@@ -215,6 +218,7 @@ jobs:
       contents: write        # <% .ReleaseWorkflow %>: push the new tag after verify, create the draft Release; site.yml: attach site.tar.gz and publish the Release
       id-token: write        # <% .ReleaseWorkflow %> + site.yml: OIDC for build-provenance attestation
       attestations: write    # <% .ReleaseWorkflow %>: publish + read back the attestations; site.yml: attest site.tar.gz
+      actions: read          # <% .ReleaseWorkflow %> verify: the released commit's merge_group runs and the jobs of the queue's run
 <%- else %>
       contents: write        # <% .ReleaseWorkflow %>: push the new tag after verify, create the Release
 <%- end %>
