@@ -781,9 +781,9 @@ func TestSummaryNamedCommandsWriteThroughTheSummary(t *testing.T) {
 		case isWriter && (isExempt || isPending), isExempt && isPending:
 			t.Errorf("%s (named in %s) is in more than one of terminalWriterCommands, terminalWriterCommandsExempt and %s", cmd, named[cmd], terminalWritersPending)
 		case isWriter:
-			if _, ok := enforced[w]; !ok {
-				t.Errorf("%s (named in %s) maps to %s, which is not held to the summary's promise", cmd, named[cmd], w)
-			}
+			// A mapped writer is a root of the audit by its mapping
+			// (terminalWriterRoots), so it is held to the promise; what is
+			// left to judge is the function holding the command's run.
 			c, _, _ := root.Find(strings.Fields(strings.TrimPrefix(strings.Split(cmd, " --")[0], "abcd ")))
 			holder := runHolder(c, sc)
 			if _, ok := enforced[holder]; !ok && !sc.reaches(holder, w) {
