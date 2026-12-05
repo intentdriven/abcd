@@ -504,7 +504,7 @@ word — reporting it anyway would teach people to stop declaring.
 
 Without `--json`, `mentions` draws a summary: how many open issues the history
 names, the walk in grey beneath it, a tree by how they were named, and the
-resolve as the command to run next:
+command to run next, with the caution that a mention is not a fix beneath it:
 
       abcd capture mentions
 
@@ -516,13 +516,15 @@ resolve as the command to run next:
             abcd capture mentions --record
 
       Run abcd capture resolve <id>
+          A mention is not a fix: read the commit first
 
 `--code` lists the rows named in code (`tree`) and `--record` those named in a
 record alone, one short row each: the id and the subject of the commit that named
 it most strongly. A `resolves` mention is counted as "Declared fixed", and the
 summary lists each one under the counts, its id and the subject of the commit
-that declared it fixed, with its own `abcd capture resolve <iss-N>` beneath; the
-first of those is the Run line. `--code` with `--record` exits 2.
+that declared it fixed, with `git show <sha>` of that commit beneath; the first
+of those is the Run line, since the commit is what to read before resolving.
+`--code` with `--record` exits 2.
 
 Relay the `id`, `strength` and the naming commit; the JSON carries every mention
 under `evidence`. The next move is a human's: read the commit, then

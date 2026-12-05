@@ -204,28 +204,30 @@ func TestMentionsSummaryIsTheApprovedLayout(t *testing.T) {
 
 // TestMentionsListsEachIssueDeclaredFixed: bare `capture mentions` lists each
 // open issue a commit declared fixed with Resolves:, its id and that commit's
-// subject, with its own resolve beneath, and runs the first of them next; the
-// other kinds stay counts.
+// subject, with git show of that commit beneath, and reads the first of them
+// next, under the caution that a mention is not a fix; the other kinds stay
+// counts, and a commit name not of a commit's form is offered no command.
 func TestMentionsListsEachIssueDeclaredFixed(t *testing.T) {
 	var res capture.MentionsResult
 	res.Ref, res.Commits = "main", 40
 	res.Rows = []capture.MentionRow{
-		{ID: "iss-7", Strength: capture.StrengthResolves, Evidence: []capture.MentionEvidence{{Subject: "fix: draw the board's last row"}}},
-		{ID: "iss-9", Strength: capture.StrengthResolves, Evidence: []capture.MentionEvidence{{Subject: "fix: keep the ledger line apart"}}},
+		{ID: "iss-7", Strength: capture.StrengthResolves, Evidence: []capture.MentionEvidence{{Commit: "0123456789abcdef0123456789abcdef01234567", Subject: "fix: draw the board's last row"}}},
+		{ID: "iss-9", Strength: capture.StrengthResolves, Evidence: []capture.MentionEvidence{{Commit: "fedcba9876543210", Subject: "fix: keep the ledger line apart"}}},
+		{ID: "iss-10", Strength: capture.StrengthResolves, Evidence: []capture.MentionEvidence{{Commit: "HEAD; true", Subject: "fix: name the row"}}},
 		{ID: "iss-11", Strength: capture.StrengthTree, Evidence: []capture.MentionEvidence{{Subject: "refactor: name the reader"}}},
 	}
 	got := strings.Join(summary.Render(mentionsSummary(res), summary.Frame{Width: 52, Mode: term.Mono}), "\n")
 	for _, want := range []string{
 		"Declared fixed", "Named in code",
-		"iss-7  fix: draw the board's last row", "abcd capture resolve iss-7\n",
-		"iss-9  fix: keep the ledger line apart", "abcd capture resolve iss-9\n",
-		"\n  Run abcd capture resolve iss-7",
+		"iss-7  fix: draw the board's last row", "git show 0123456789ab\n",
+		"iss-9  fix: keep the ledger line apart", "git show fedcba987654\n",
+		"\n  Run git show 0123456789ab\n", "A mention is not a fix",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the mentions summary lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "<id>") || strings.Contains(got, "iss-11") {
+	if strings.Contains(got, "<id>") || strings.Contains(got, "iss-11") || strings.Contains(got, "capture resolve") || strings.Contains(got, "HEAD; true") {
 		t.Errorf("the mentions summary carries a placeholder or lists a row named in code:\n%s", got)
 	}
 }

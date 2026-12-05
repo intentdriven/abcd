@@ -11,6 +11,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
@@ -294,8 +295,8 @@ func filterSeverities(issues []capture.Issue, severities []capture.Severity) []c
 
 // mentionGroups are the kinds of mention, each with the command that lists
 // its rows: declared fixed by a commit's Resolves: trailer while the record
-// stays open (listed under the count, each with its own resolve), named in
-// code (`--code`) and named in a record alone (`--record`).
+// stays open (listed under the count, each with the commit to read), named
+// in code (`--code`) and named in a record alone (`--record`).
 var mentionGroups = []struct {
 	strength, label, sub string
 }{
@@ -307,8 +308,9 @@ var mentionGroups = []struct {
 // mentionsSummary is bare `abcd capture mentions`: how many open issues the
 // default branch's history names, its walk in grey beneath, broken down by
 // how they were named; then each issue a commit declared fixed, its id and
-// that commit's subject, with its own resolve beneath; and the first of those
-// resolves as the next move.
+// that commit's subject, with `git show` of that commit beneath; and the first
+// of those reads as the next move, under it the caution that a mention is not
+// a fix.
 func mentionsSummary(res capture.MentionsResult) summary.Model {
 	counts := map[string]int{}
 	for _, r := range res.Rows {
@@ -324,18 +326,39 @@ func mentionsSummary(res capture.MentionsResult) summary.Model {
 			continue
 		}
 		label := termsafe.SanitizeLine(r.ID)
+		show := ""
 		if len(r.Evidence) > 0 {
 			label += "  " + termsafe.SanitizeLine(r.Evidence[0].Subject)
+			show = commitShow(r.Evidence[0].Commit)
 		}
-		m.Verbs = append(m.Verbs, summary.Verb{Label: label, Command: "abcd capture resolve " + termsafe.SanitizeLine(r.ID)})
+		m.Verbs = append(m.Verbs, summary.Verb{Label: label, Command: show})
+		if m.Run.Command == "" {
+			m.Run.Command = show
+		}
 	}
-	switch {
-	case len(m.Verbs) > 0:
-		m.Run.Command = m.Verbs[0].Command
-	case len(res.Rows) > 0:
+	if m.Run.Command == "" && len(res.Rows) > 0 {
 		m.Run.Command = "abcd capture resolve <id>"
 	}
+	if m.Run.Command != "" {
+		m.Run.Sub = mentionCaution
+	}
 	return m
+}
+
+// mentionCaution is the line under the mentions summary's Run line: a commit
+// that named an issue is a lead to read, not a resolution.
+const mentionCaution = "A mention is not a fix: read the commit first"
+
+// commitHash is the form of a commit's object name as git prints it.
+var commitHash = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// commitShow is `git show` of commit by its short name, the read step for a
+// mention; "" when commit is not a commit's object name.
+func commitShow(commit string) string {
+	if !commitHash.MatchString(commit) {
+		return ""
+	}
+	return "git show " + commit[:min(len(commit), 12)]
 }
 
 // mentionRowsSummary is `capture mentions --code` or `--record`: one row per
@@ -349,7 +372,7 @@ func mentionRowsSummary(res capture.MentionsResult, strength, word string) summa
 		}
 	}
 	if len(m.Rows) > 0 {
-		m.Run.Command = "abcd capture resolve <id>"
+		m.Run = summary.Run{Command: "abcd capture resolve <id>", Sub: mentionCaution}
 	}
 	return m
 }
