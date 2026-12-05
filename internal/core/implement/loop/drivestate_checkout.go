@@ -6,7 +6,9 @@ package loop
 // boundary, named where `abcd implement status` prints it under the state line
 // and where the view by login will carry it. The drive sets it when a
 // fast-forward is declined and clears it when one moves or the checkout is
-// found level. DriveLine does not read it.
+// found level. A reader drops it for a drive that reads stopped
+// (ReadDriveState), since nothing keeps it current once the drive no longer
+// runs. DriveLine does not read it.
 //
 // The kind and the count are fields of their own, apart from the sentence and
 // the paths, so a published line can say a checkout is behind and why in one

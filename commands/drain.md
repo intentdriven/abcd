@@ -216,7 +216,8 @@ drive's state, the count behind and the kind (one word of the list above)
 apart from the sentence and the paths, which is the field a view of your
 drives across machines carries. The board's views do not draw it; the
 board's `--json` carries it in `drive.state`, as `abcd implement status
---json` does.
+--json` does. Once the drive no longer runs and reads `stopped`, neither
+shows it, since nothing keeps it current after the drive's last write.
 
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its

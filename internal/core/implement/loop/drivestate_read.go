@@ -43,7 +43,10 @@ var ErrNoDriveState = errors.New("no drive has written its state in this checkou
 // drive that wrote it is gone (driveGone): then it reads stopped, since it was
 // written, on the drive not heard from since then, with no act, which the line shows
 // as needing a look. A value the drive stored as stopped is its own last line and is
-// kept. Where there is no line to show the error says why: ErrNoDriveState for no
+// kept. A drive that reads stopped, either way, comes back with no checkout block: the
+// block is only as current as the drive's last fast-forward, and nothing refreshes it
+// once the drive no longer runs, so a person who has pulled since would read a checkout
+// behind that is not (iss-2612051001121350). Where there is no line to show the error says why: ErrNoDriveState for no
 // file, or a refusal naming the file and what is wrong with it.
 func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 	root, err := os.OpenRoot(repoRoot)
@@ -68,6 +71,9 @@ func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 	}
 	if s.State != DriveStopped && driveGone(s.Process, s.Next, now) {
 		s = stoppedUnheard(s)
+	}
+	if s.State == DriveStopped {
+		s.Checkout, s.CheckoutNote = nil, ""
 	}
 	return s, nil
 }

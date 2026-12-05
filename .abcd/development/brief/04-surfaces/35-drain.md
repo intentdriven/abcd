@@ -641,7 +641,9 @@ fixed list), the sentence, at most five paths and since when, kept while each la
 fast-forward is declined. The drive sets it when a fast-forward is declined, at its start or
 at a boundary, and clears it when one moves or the checkout is found level; a judgement
 that could not be read, or a boundary that could not ask origin, leaves it as it stood. The
-kind and the count are fields of their own, apart from the sentence and the paths, so the
+reader drops it for a drive that reads `stopped`, gone or on its own last line, since nothing
+keeps it current once the drive no longer runs and a person may have pulled since
+(iss-2612051001121350). The kind and the count are fields of their own, apart from the sentence and the paths, so the
 view of a person's drives across machines can publish them without naming a file of the
 person's. `loop.DriveLine` does not read the block, so the state line is the same with it
 set or unset; the implement verb's status render prints it on a line of its own under the
