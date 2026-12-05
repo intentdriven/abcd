@@ -166,6 +166,14 @@ func heartbeat(root string, asks []landing.PRAsk) heartbeatOutput {
 	if kept != nil {
 		listing = *kept
 	}
+	// The counts are of the listing as the file holds it, read back the way
+	// the dashboard reads it; the listing kept stands in when the file could
+	// not be written or read.
+	if err == nil {
+		if held, recorded, rerr := autonomy.ReadHeartbeatListing(root); rerr == nil && recorded {
+			listing = held
+		}
+	}
 	out.Forge = listing.Counts()
 	out.Summary = heartbeatSummary(items, out.PreviousAt) + listingSummary(out.Forge)
 	return out
