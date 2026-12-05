@@ -35,8 +35,11 @@ import (
 )
 
 // DriveStateVersion is the version of the drive's state file. A reader shows
-// no line for a file stating a newer one.
-const DriveStateVersion = 1
+// no line for a file stating a newer one. A field added to the value raises it
+// by one, and a reader takes that field only from a file of a version that
+// writes it: from a file of an earlier version it reads none, whatever the file
+// carries there. Version 2 adds the checkout's block (driveCheckoutVersion).
+const DriveStateVersion = 2
 
 // DriveStateRel is where a drive keeps its state, beside its log, relative to
 // the checkout it runs from.
@@ -91,6 +94,9 @@ type DriveState struct {
 	// drive will have written it again.
 	Written time.Time `json:"written"`
 	Next    time.Time `json:"next"`
+	// Checkout is a declined fast-forward of the drive's checkout, nil where
+	// none stands (drivestate_checkout.go). DriveLine does not read it.
+	Checkout *DriveCheckout `json:"checkout,omitempty"`
 }
 
 // driveAct is a remedy with whom it is written for: Person is true only where
@@ -271,6 +277,7 @@ func storedDriveState(s DriveState, now time.Time, every time.Duration) DriveSta
 	}
 	s.Written = now.UTC()
 	s.Next = now.Add(every).UTC()
+	s.Checkout = s.Checkout.stored()
 	return s
 }
 

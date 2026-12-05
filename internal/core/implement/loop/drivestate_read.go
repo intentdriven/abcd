@@ -108,6 +108,11 @@ func parseDriveState(data []byte) (DriveState, error) {
 		return DriveState{}, fmt.Errorf("%s names no time it was written, so it is not one a drive wrote", DriveStateRel)
 	}
 	s.On, s.Do = driveText(s.On), driveText(s.Do)
+	c, err := readCheckout(s.Checkout, head.Version)
+	if err != nil {
+		return DriveState{}, err
+	}
+	s.Checkout = c
 	return s, nil
 }
 

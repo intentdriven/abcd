@@ -36,6 +36,9 @@ type driveShown struct {
 	// until is the wait's named end as the board's product view words it, ""
 	// for none.
 	until string
+	// checkout is the line for a declined fast-forward of the drive's checkout
+	// (driveCheckoutLine), "" for none.
+	checkout string
 }
 
 // forBoard is the drive's state as the board draws it, nil where there is none: the
@@ -89,13 +92,18 @@ func driveShownIn(root string, stderr io.Writer) *driveShown {
 		fmt.Fprintf(stderr, "abcd: no drive state line — %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		return nil
 	}
-	return &driveShown{State: s, Line: loop.DriveLine(s, now), until: driveUntil(s.Until, now, time.Local)}
+	return &driveShown{State: s, Line: loop.DriveLine(s, now), until: driveUntil(s.Until, now, time.Local),
+		checkout: driveCheckoutLine(s.Checkout, now, time.Local)}
 }
 
 // renderDriveShown prints the drive's line for `abcd implement status`, above the
-// runs, under its own label; nothing where there is none to show.
+// runs, under its own label, and under it the line for a declined fast-forward of
+// its checkout where one stands; nothing where there is none to show.
 func renderDriveShown(w io.Writer, d *driveShown) {
 	if d != nil {
 		fmt.Fprintf(w, "drive: %s\n", d.Line)
+		if d.checkout != "" {
+			fmt.Fprintln(w, d.checkout)
+		}
 	}
 }
