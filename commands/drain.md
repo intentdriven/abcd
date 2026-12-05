@@ -214,7 +214,9 @@ moves or the checkout is found level: `abcd implement status` prints
 <why>` under the drive's line, and `--json` carries it as `checkout` in the
 drive's state, the count behind and the kind (one word of the list above)
 apart from the sentence and the paths, which is the field a view of your
-drives across machines carries. The board does not show it.
+drives across machines carries. The board's views do not draw it; the
+board's `--json` carries it in `drive.state`, as `abcd implement status
+--json` does.
 
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its

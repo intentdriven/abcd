@@ -645,7 +645,8 @@ kind and the count are fields of their own, apart from the sentence and the path
 view of a person's drives across machines can publish them without naming a file of the
 person's. `loop.DriveLine` does not read the block, so the state line is the same with it
 set or unset; the implement verb's status render prints it on a line of its own under the
-state line ([`27-implement.md`](27-implement.md)), and the board does not show it. The block
+state line ([`27-implement.md`](27-implement.md)), and the board's views do not draw it,
+though the board's machine-readable form carries it in the value under `drive`. The block
 raised the file's version to 2. The version rule: a field added raises the version by one,
 and a reader takes a field only from a file of a version that writes it, so a file of
 version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
