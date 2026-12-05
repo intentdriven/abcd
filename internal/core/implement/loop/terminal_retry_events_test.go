@@ -28,9 +28,9 @@ type retryEvent struct {
 
 // TestARetriedSetAsideLaneIsWorkedUnderItsRun: a lane set aside and then
 // tried again (retrySetAside) is worked under the run it was set aside with:
-// after the set-aside its run's next events are its stages' work, under the
-// same run id and with no lane opened, up to its landing; a lane set aside at
-// its landing goes on with the landing's end, with no stage started. The run's events from
+// after the set-aside its run's next events come under the same run id, with
+// no lane opened, up to its landing. A lane set aside at its landing, as this
+// one is, sends its landing next, with no stage's work between. The run's events from
 // the set-aside on are the recording at retryEventsRel; ABCD_RETRY_GOT names
 // a folder to write it to instead of comparing.
 func TestARetriedSetAsideLaneIsWorkedUnderItsRun(t *testing.T) {
@@ -51,7 +51,7 @@ func TestARetriedSetAsideLaneIsWorkedUnderItsRun(t *testing.T) {
 		}
 	})
 	var got []retryEvent
-	aside, worked, landed := false, false, false
+	aside, landed := false, false
 	for _, e := range events {
 		if e.Run != run.RunID || e.Kind == EventActivity || e.Kind == EventStillRunning || e.Kind == EventNote {
 			continue
@@ -65,15 +65,13 @@ func TestARetriedSetAsideLaneIsWorkedUnderItsRun(t *testing.T) {
 		switch e.Kind {
 		case EventOpened:
 			t.Fatalf("the lane tried again was opened as a new lane: %+v", e)
-		case EventStageStarted, EventStageDone, EventRoundFailed, EventRoundNotRun, EventWait:
-			worked = worked || !e.Quiet
 		case EventLanded:
 			landed = true
 		}
 		got = append(got, retryEvent{Kind: e.Kind, Stage: e.Stage, Round: e.Round, Role: e.Role, Quiet: e.Quiet, PR: e.PR})
 	}
-	if !aside || !worked || !landed {
-		t.Fatalf("the lane set aside is worked under its run and lands: set aside %v, worked %v, landed %v\n%s", aside, worked, landed, w.said())
+	if !aside || !landed {
+		t.Fatalf("the lane set aside lands under its run: set aside %v, landed %v\n%s", aside, landed, w.said())
 	}
 	var b strings.Builder
 	for _, e := range got {
