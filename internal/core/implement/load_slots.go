@@ -192,7 +192,6 @@ func raceRunsRangeError(n int) error {
 	return fmt.Errorf("want a whole number from 1 to %d", MaxRaceRuns)
 }
 
-
 // RaceRuns resolves how many race runs of this account the race gate admits
 // at once, and where that came from (SlotsDefault, SlotsMachine or SlotsEnv),
 // for the account whose home is home. It reads getenv and the machine's
