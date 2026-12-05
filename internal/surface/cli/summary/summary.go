@@ -381,11 +381,6 @@ func Field(s string, f Frame) string {
 	return d.wholeAtMargin(strings.Trim(s, " "))
 }
 
-// Whole is s, text a caller draws whole outside a model (a step under a
-// listed name), prepared as the renderer prepares text it draws whole: see
-// drawnWhole.
-func Whole(s string) string { return drawnWhole(s) }
-
 // drawnWhole is s, text drawn whole, with every rune that could open a
 // wrapped row with blank cells drawn as a question mark, as termsafe draws a
 // rune it masks. Text drawn whole may run past the window, where the

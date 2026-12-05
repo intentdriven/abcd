@@ -90,8 +90,9 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 		rep.Scan = scanner.ScanResult{Findings: []scanner.Finding{{File: name, Line: 3, Kind: "secret", Severity: scanner.SeverityHardFail}}}
 		renderLaunchShow(&launched, launchPreview{DryRunReport: rep}, "scan")
 		renderSweepShow(&swept, sweep.Result{Rows: []sweep.Row{{Kind: sweep.RowStray, Name: name, Action: sweep.ActionKeep}}}, sweepShowWorktrees)
-		// The listings draw the name as the summary draws text whole.
-		shown := summary.Whole(termsafe.SanitizeLine(name))
+		// The listings draw the name as the summary draws text whole: a
+		// field's text, between the quotes a Run-led field takes.
+		shown := strings.TrimSuffix(strings.TrimPrefix(summary.Field(termsafe.SanitizeLine(name), summary.Frame{}), "\u201c"), "\u201d")
 		want := "  \u201c" + shown
 		if strings.HasPrefix(name, "Runway") {
 			want = "  " + shown

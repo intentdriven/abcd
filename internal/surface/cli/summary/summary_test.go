@@ -988,8 +988,8 @@ func TestAFieldNeverAddsABlankOrOpensWithTheRunWord(t *testing.T) {
 // TestEgyptianHieroglyphBlanksAreMarks: the Egyptian hieroglyph full and
 // half blanks draw as blanks, so in text drawn whole they are marks.
 func TestEgyptianHieroglyphBlanksAreMarks(t *testing.T) {
-	if got := Whole("a\U00013441b c\U00013442d"); got != "a?b c?d" {
-		t.Errorf("Whole = %q, want both blanks drawn as marks", got)
+	if got := drawnWhole("a\U00013441b c\U00013442d"); got != "a?b c?d" {
+		t.Errorf("drawnWhole = %q, want both blanks drawn as marks", got)
 	}
 }
 
@@ -998,11 +998,11 @@ func TestEgyptianHieroglyphBlanksAreMarks(t *testing.T) {
 // drawn whole it is a mark there and keeps the run of blanks open.
 func TestHangulVowelAndFinalJamoAfterASpaceAreMarks(t *testing.T) {
 	for _, r := range []rune{0x1161, 0x11a7, 0x11a8, 0x11ff, 0xd7b0, 0xd7c6, 0xd7cb, 0xd7fb} {
-		if got := Whole("a " + string(r) + " Run"); got != "a ??Run" {
-			t.Errorf("Whole with U+%04X after a space = %q, want %q", r, got, "a ??Run")
+		if got := drawnWhole("a " + string(r) + " Run"); got != "a ??Run" {
+			t.Errorf("drawnWhole with U+%04X after a space = %q, want %q", r, got, "a ??Run")
 		}
-		if got := Whole("\u1100" + string(r)); got != "\u1100"+string(r) {
-			t.Errorf("Whole with U+%04X after a lead jamo = %q, want it kept", r, got)
+		if got := drawnWhole("\u1100" + string(r)); got != "\u1100"+string(r) {
+			t.Errorf("drawnWhole with U+%04X after a lead jamo = %q, want it kept", r, got)
 		}
 	}
 }
