@@ -274,7 +274,7 @@ func renderUpdateReport(w io.Writer, asJSON bool, rep update.Report) {
 			fmt.Fprintf(w, "  path:     %s\n", wholeField(wf, rep.TargetPath))
 			fmt.Fprintf(w, "  origin:   %s\n", wholeField(wf, rep.Origin))
 			if rep.OldDigest != "" {
-				fmt.Fprintf(w, "  replaced: sha256 %s — in no published release; %s\n", wholeField(wf, rep.OldDigest), wholeField(wf, rep.Ownership.Prose()))
+				fmt.Fprintf(w, "  replaced: sha256 %s — in no published release; %s\n", wholeField(wf, rep.OldDigest), termsafe.SanitizeLine(rep.Ownership.Prose()))
 			}
 			fmt.Fprintf(w, "  verified: sha256 %s (release checksums.txt)\n", wholeField(wf, rep.Digest))
 			if rep.AttestedBy != "" {
@@ -283,9 +283,12 @@ func renderUpdateReport(w io.Writer, asJSON bool, rep update.Report) {
 		case update.ActionCurrent:
 			fmt.Fprintf(w, "already current: %s is %s (verified against the release checksums)\n", wholeField(wf, rep.TargetPath), wholeField(wf, rep.Tag))
 		case update.ActionRefused:
+			// The shape and the remedy are abcd's own words, drawn as written:
+			// a remedy that opens with "run" is not quoted. The detail can
+			// carry outside text (a provenance check's error) and is a field.
 			if rep.Refusal != nil {
-				fmt.Fprintf(w, "refused (%s): %s\n", wholeField(wf, rep.Refusal.Shape), wholeField(wf, rep.Refusal.Detail))
-				fmt.Fprintf(w, "  remedy: %s\n", wholeField(wf, rep.Refusal.Remedy))
+				fmt.Fprintf(w, "refused (%s): %s\n", termsafe.SanitizeLine(rep.Refusal.Shape), wholeField(wf, rep.Refusal.Detail))
+				fmt.Fprintf(w, "  remedy: %s\n", termsafe.SanitizeLine(rep.Refusal.Remedy))
 			}
 		}
 		if len(rep.EnvIgnored) > 0 {

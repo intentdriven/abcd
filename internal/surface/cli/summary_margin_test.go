@@ -306,7 +306,9 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		renderIdentity(out("identity render"), positioning.Report{Block: positioning.Block{File: p}, Severity: p,
 			Surfaces: []positioning.SurfaceResult{{ID: p, Status: positioning.StatusDrifted, File: p, Found: p, Canonical: p, Reason: p}}})
 		renderUpdateReport(out("update --check"), false, update.Report{Action: update.ActionCurrent, TargetPath: p, Tag: p})
-		renderUpdateReport(out("update refused"), false, update.Report{Action: update.ActionRefused, Refusal: &update.Refusal{Shape: p, Detail: p, Remedy: p}})
+		// A refusal's shape and remedy are abcd's own words; its detail can
+		// carry outside text.
+		renderUpdateReport(out("update refused"), false, update.Report{Action: update.ActionRefused, Refusal: &update.Refusal{Shape: "package-manager", Detail: p, Remedy: "run `brew upgrade abcd`"}})
 		renderReport(out("inbox show"), report.Entry{ID: p, SenderName: p, ReceivedAt: p,
 			Report: &report.Report{Kind: p, Title: p, Remedy: p, Evidence: []string{p}, Prose: p + "\n  " + p}})
 		fmt.Fprintln(out("rules"), wholeLines(frame, "# abcd rules\n"+p+"\n  "+p))

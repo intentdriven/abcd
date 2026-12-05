@@ -122,6 +122,9 @@ var terminalWriterArgsAllowed = map[string]string{
 	"ship.go renderPageSet: release.PageFile":                                                           "a constant path",
 	"summary_frame.go writeSummary: l":                                                                  "a line summary.Render drew",
 	"sweep_summary.go renderSweepShow: l":                                                               "a line summary.Render or shortRows drew",
+	"update.go renderUpdateReport: termsafe.SanitizeLine(rep.Ownership.Prose())":                        "abcd's own words on the proof that the swapped file was abcd's (Ownership.Prose), naming this machine's abcd home at most",
+	"update.go renderUpdateReport: termsafe.SanitizeLine(rep.Refusal.Remedy)":                           "abcd's own remedy for the refusal (update.Plan, remedyInstallByHand and their constants), carrying at most a tag held to the release-tag shape, the release origin abcd is built with and a path on this machine; a field would quote a remedy that opens with the Run line's word",
+	"update.go renderUpdateReport: termsafe.SanitizeLine(rep.Refusal.Shape)":                            "abcd's own name for the refusal's shape: a fixed word or an install kind abcd classifies",
 	"version.go renderVersion: termsafe.SanitizeLine(out.Check.NextStep)":                               "abcd's own words on how this machine's install takes an update (update.NextStep), a path on this machine at most, masked as one line; a field would quote the step, which opens with the Run line's word",
 }
 
