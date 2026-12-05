@@ -274,7 +274,6 @@ C-c stop
 C-c stop
  ▸ working 38m   10/10   ! 4 yours          11:59
 == end
-! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
   PR #1902: landed in 24m
@@ -294,7 +293,8 @@ C-c stop
   held: fix it or defer it: it is a major issue
 ⋯ The lab index rejects a probe with no pin
   set aside: its worktree failed to start twice…
-the drive is stopping: every eligible issue was…
+the drive is stopping: every eligible issue was
+taken
 the drive ended after 3h59m
 C-c stop
  ✓ stopped 0m   10/10   ! 4 yours           11:59
