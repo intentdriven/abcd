@@ -463,14 +463,10 @@ func TestAPartsTestCountReachesTheJobSummary(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("part run failed: %v\n%s", err, out)
 	}
-	// Part 2 of 3 holds every third test of the listing, from the second.
+	// Part 2 of 3 holds the second share of the deal the part run makes, by the
+	// weights TestMain hands it.
 	names := listed(t)
-	share := 0
-	for i := range names {
-		if i%3 == 1 {
-			share++
-		}
-	}
+	share := len(split(names, 3, probeWeights)[1])
 	want := fmt.Sprintf("testshard: part 2 of 3: %d of the package's %d tests\n", share, len(names))
 	if got, _ := os.ReadFile(summary); string(got) != want {
 		t.Errorf("the job summary holds %q; want exactly %q", got, want)
