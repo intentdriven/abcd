@@ -131,6 +131,13 @@ func TestWindowIsCentredAtEverySizeAndNeverWrapsALine(t *testing.T) {
 			}
 			w := c.make(t)
 			for cols := 20; cols <= 200; cols++ {
+				// A value laid into lines takes more of them in a narrower
+				// panel, so the panel's whole height is measured at each
+				// width, in a window tall enough for all of it.
+				tall, ok := c.make(t).Draw(winLooks(cols, 1000)[look])
+				if !ok {
+					t.Fatalf("%s %s: no panel %d columns wide", c.name, look, cols)
+				}
 				for rows := 6; rows <= 60; rows++ {
 					f := winLooks(cols, rows)[look]
 					what := fmt.Sprintf("%s %s %dx%d", c.name, look, cols, rows)
@@ -139,9 +146,9 @@ func TestWindowIsCentredAtEverySizeAndNeverWrapsALine(t *testing.T) {
 						t.Fatalf("%s: no panel", what)
 					}
 					room := f.Room()
-					if p.Width != min(natural.Width, room) || len(p.Lines) != min(len(natural.Lines), rows) {
+					if p.Width != min(natural.Width, room) || len(p.Lines) != min(len(tall.Lines), rows) {
 						t.Fatalf("%s: panel %dx%d, want %dx%d", what, p.Width, len(p.Lines),
-							min(natural.Width, room), min(len(natural.Lines), rows))
+							min(natural.Width, room), min(len(tall.Lines), rows))
 					}
 					left, right := p.Col, room-p.Col-p.Width
 					top, bottom := p.Row, rows-p.Row-len(p.Lines)
