@@ -725,3 +725,55 @@ func TestModelASetAsideAfterAHandBackLeavesTheRunYours(t *testing.T) {
 		}
 	}
 }
+
+// TestModelASetAsideLaneTriedAgainUnderItsRunIsInHand: the drive tries a lane
+// set aside again under the same run id, with no lane opened: the lane's work
+// takes the run back in hand, so the card shows it while it works, and its
+// landing is the run's outcome, said once. A run handed back keeps its
+// outcome through a later set-aside (TestModelASetAsideAfterAHandBackLeavesTheRunYours).
+func TestModelASetAsideLaneTriedAgainUnderItsRunIsInHand(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	ev := func(min int, kind Kind, stage string, round int) Event {
+		return Event{At: at.Add(time.Duration(min) * time.Minute), Kind: kind, Issue: "iss-1", Run: "run-1", Lane: "lane-1", Stage: stage, Round: round}
+	}
+	var m Model
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1", Title: "a title"})
+	m.Apply(ev(1, KindStageStarted, "implement", 1))
+	if ch := m.Apply(Event{At: at.Add(30 * time.Minute), Kind: KindSetAside, Issue: "iss-1", Run: "run-1", Cause: "blocked"}); !ch.Outcome {
+		t.Fatal("the set-aside was not said as the run's outcome")
+	}
+	if m.Current() != nil {
+		t.Fatal("a run set aside is still the lane in hand")
+	}
+	m.Apply(ev(90, KindStageStarted, "implement", 1))
+	r := m.Find("iss-1")
+	if m.Current() != r || !r.InHand() || r.Wait != nil || !r.Ended.IsZero() {
+		t.Fatalf("the lane tried again is not in hand: current %v, outcome %v, ended %v", m.Current(), r.Outcome, r.Ended)
+	}
+	m.Apply(ev(95, KindStageDone, "implement", 1))
+	if ch := m.Apply(Event{At: at.Add(100 * time.Minute), Kind: KindLanded, Issue: "iss-1", Run: "run-1", PR: 7}); !ch.Outcome {
+		t.Fatal("the landing after the retry was not said as the run's outcome")
+	}
+	if r.Outcome != OutcomeLanded || r.Cause != "" || !r.Ended.Equal(at.Add(100*time.Minute)) {
+		t.Fatalf("after the landing: outcome %v, cause %q, ended %v", r.Outcome, r.Cause, r.Ended)
+	}
+	if ch := m.Apply(Event{At: at.Add(101 * time.Minute), Kind: KindMerged, Issue: "iss-1", Run: "run-1", PR: 7}); ch.Outcome {
+		t.Fatal("the merge after the landing said the outcome again")
+	}
+}
+
+// TestModelASetAsideLaneTriedAgainAndHandedBackIsSaid: a lane set aside, tried
+// again under the same run id and then handed back reaches the hand-back as
+// the run's outcome, said once, with its ask, and is the person's.
+func TestModelASetAsideLaneTriedAgainAndHandedBackIsSaid(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	var m Model
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	m.Apply(Event{At: at.Add(30 * time.Minute), Kind: KindSetAside, Issue: "iss-1", Run: "run-1", Cause: "blocked"})
+	m.Apply(Event{At: at.Add(90 * time.Minute), Kind: KindStageStarted, Issue: "iss-1", Run: "run-1", Lane: "lane-1", Stage: "validate", Round: 1})
+	ch := m.Apply(Event{At: at.Add(95 * time.Minute), Kind: KindHandedBack, Issue: "iss-1", Run: "run-1", Ask: "decide the folder", Cause: "a decision"})
+	r := m.Find("iss-1")
+	if !ch.Outcome || r.Outcome != OutcomeHandedBack || r.Ask != "decide the folder" || len(m.Yours()) != 1 {
+		t.Fatalf("the hand-back after the retry: said %v, outcome %v, ask %q, %d yours", ch.Outcome, r.Outcome, r.Ask, len(m.Yours()))
+	}
+}
