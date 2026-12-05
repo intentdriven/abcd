@@ -332,7 +332,7 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			noteHolderIDRefused(cmd.ErrOrStderr(), "abcd peers", out.HolderIDRefused)
 			if failed != "" {
 				// The last view is rendered; the failure is named and exits 1.
-				fmt.Fprintln(cmd.ErrOrStderr(), "abcd peers: "+failed)
+				writeFailed(cmd.ErrOrStderr(), "abcd peers", failed)
 				return exitWith(1, refusal.None, "")
 			}
 			return nil
@@ -676,6 +676,13 @@ func (b *reservationsBlock) fillHolds(failed string, holds []claim.Hold, herr er
 }
 
 // joinFailed is failed with msg after it, "; " between them.
+// writeFailed names on w why verb's read of origin failed, after its view
+// is rendered. failed carries git's own words from the fetch, so it is
+// written as a field.
+func writeFailed(w io.Writer, verb, failed string) {
+	fmt.Fprintln(w, verb+": "+wholeField(summaryFrame(w, false), failed))
+}
+
 func joinFailed(failed, msg string) string {
 	if failed != "" {
 		return failed + "; " + msg

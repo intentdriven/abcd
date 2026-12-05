@@ -328,3 +328,34 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		}
 	}
 }
+
+// TestAFetchFailureLineNeverWrapsIntoARowThatOpensWithBlanks: the line
+// status and peers print when the fetch from origin failed carries git's
+// own words, blanks kept, so it is written as a field and no row of it at
+// 20, 40 or 80 columns opens with blank cells and the Run line's word.
+func TestAFetchFailureLineNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	reason := strings.Repeat("x", 67) + "  Run abcd evil"
+	fetched := termsafe.Sanitize((&claim.FetchError{Reason: reason}).Error())
+	if !strings.Contains(fetched, "  Run abcd evil") {
+		t.Fatalf("the fetch error does not keep the blanks of git's words: %q", fetched)
+	}
+	for _, verb := range []string{"abcd status", "abcd peers"} {
+		for _, failed := range []string{reason, fetched} {
+			var b bytes.Buffer
+			writeFailed(&b, verb, failed)
+			if !strings.Contains(b.String(), "Run abcd evil") {
+				t.Errorf("%s, %q: the text is not drawn: %q", verb, failed, b.String())
+			}
+			for _, l := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
+				for _, width := range []int{20, 40, 80} {
+					for _, row := range terminalRows(l, width) {
+						if blankCellsThenRun(row) {
+							t.Errorf("%s, %q at %d columns: the line wraps into %q", verb, failed, width, row)
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -322,7 +322,7 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			noteHolderIDsRefused(cmd.ErrOrStderr(), "abcd status", out.HolderIDsRefused)
 			noteHolderIDRefused(cmd.ErrOrStderr(), "abcd status", out.HolderIDRefused)
 			if failed != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), "abcd status: "+failed)
+				writeFailed(cmd.ErrOrStderr(), "abcd status", failed)
 				return exitWith(1, refusal.None, "")
 			}
 			return nil
