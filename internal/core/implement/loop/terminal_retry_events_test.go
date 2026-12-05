@@ -28,8 +28,9 @@ type retryEvent struct {
 
 // TestARetriedSetAsideLaneIsWorkedUnderItsRun: a lane set aside and then
 // tried again (retrySetAside) is worked under the run it was set aside with:
-// after the set-aside its run's next events are its stages, under the same
-// run id and with no lane opened, up to its landing. The run's events from
+// after the set-aside its run's next events are its stages' work, under the
+// same run id and with no lane opened, up to its landing; a lane set aside at
+// its landing goes on with the landing's end, with no stage started. The run's events from
 // the set-aside on are the recording at retryEventsRel; ABCD_RETRY_GOT names
 // a folder to write it to instead of comparing.
 func TestARetriedSetAsideLaneIsWorkedUnderItsRun(t *testing.T) {
@@ -64,7 +65,7 @@ func TestARetriedSetAsideLaneIsWorkedUnderItsRun(t *testing.T) {
 		switch e.Kind {
 		case EventOpened:
 			t.Fatalf("the lane tried again was opened as a new lane: %+v", e)
-		case EventStageStarted:
+		case EventStageStarted, EventStageDone, EventRoundFailed, EventRoundNotRun, EventWait:
 			worked = worked || !e.Quiet
 		case EventLanded:
 			landed = true
