@@ -534,7 +534,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # or one holder: a name with a slash in it (abcd/reserve/<id>/x) is no
   # reservation and no status branch, and while it stands origin refuses the
   # one it sits under (abcd/reserve/<id>). A push that writes one is refused;
-  # deleting one stays open, so such a branch can be removed.
+  # deleting one stays open to this hook (origin's ruleset for the family
+  # still refuses it to everyone it does not let through).
   if receiptless_row "$branch" && [ "$row_shape" = "reservation_shape" ]; then
     case "${branch#"$row_prefix"}" in
     */*)
@@ -546,6 +547,19 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       ;;
     esac
   fi
+
+  # The spot-check's store is one branch under either name: a branch below it
+  # (abcd/spotcheck/x) stops origin taking the store's own branch. A push that
+  # writes one is refused; deleting one stays open.
+  case "$branch" in
+  abcd/spotcheck/* | abcd-spotcheck/*)
+    if is_null_id "$local_sha"; then
+      continue
+    fi
+    echo "pre-push: refusing the push to '$branch': a branch below the spot-check's store stops origin taking the store's own branch; name the branch anything else (adr-2611251806496719)." >&2
+    exit 1
+    ;;
+  esac
 
   # Under a declaration that fails validation, a branch holding the segment
   # abcd-wip is refused outright, whatever it carries: no row exempts it, and

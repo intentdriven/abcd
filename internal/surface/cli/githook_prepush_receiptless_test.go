@@ -209,7 +209,8 @@ func TestPrePushRefusesABranchStandingWhereAbcdsFolderStands(t *testing.T) {
 // TestPrePushRefusesANameBelowARecordsBranch: under a reservation or status
 // row the rest of the name is one record id or holder, so a push that writes
 // abcd/reserve/<id>/x, abcd/status/<holder>/x, or the same under an old name,
-// is refused, and deleting such a branch stays open.
+// is refused, as is one below the spot-check's store (abcd/spotcheck/x), and
+// deleting such a branch stays open.
 func TestPrePushRefusesANameBelowARecordsBranch(t *testing.T) {
 	c := newPrePushCase(t)
 	commit := c.emptyTreeCommit("", "abcd reservation: iss-2609020716570699")
@@ -218,6 +219,12 @@ func TestPrePushRefusesANameBelowARecordsBranch(t *testing.T) {
 		out, err := c.push("origin", commit+":"+ref)
 		if err == nil || !strings.Contains(out, "the rest of the name is one record id or holder") {
 			t.Fatalf("a push to %s was not refused as a name below a record's branch (err %v)\n%s", ref, err, out)
+		}
+	}
+	for _, ref := range []string{"refs/heads/abcd/spotcheck/x", "refs/heads/abcd-spotcheck/x"} {
+		out, err := c.push("origin", commit+":"+ref)
+		if err == nil || !strings.Contains(out, "below the spot-check's store") {
+			t.Fatalf("a push to %s was not refused as a name below the spot-check's store (err %v)\n%s", ref, err, out)
 		}
 	}
 	tree, err := c.run(c.origin, "git", "hash-object", "-w", "-t", "tree", "/dev/null")

@@ -312,7 +312,7 @@ func Add(repoRoot string, opts AddOptions) (Added, error) {
 	if _, err := gitutil.Run(repoRoot, "check-ref-format", "--branch", branch); err != nil {
 		return Added{}, refuse(fmt.Sprintf("%q is not a valid branch name", branch), "name a branch git accepts")
 	}
-	if claim.FolderClash(branch) {
+	if claim.FolderClash(branch) || claim.BelowRecord(branch) {
 		return Added{}, refuse(fmt.Sprintf("%q: %s", branch, claim.FolderClashReason), "name the branch anything but abcd")
 	}
 	lane, err := LaneFor(repoRoot)

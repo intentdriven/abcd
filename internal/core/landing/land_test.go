@@ -729,6 +729,19 @@ func TestLandRefusesABranchNamedLikeAbcdsFolder(t *testing.T) {
 	}
 }
 
+// TestLandRefusesABranchBelowTheSpotcheckStore: a branch below the
+// spot-check's store, abcd/spotcheck/x, would stop origin taking the store's
+// own branch, so land refuses it before pushing or gating anything.
+func TestLandRefusesABranchBelowTheSpotcheckStore(t *testing.T) {
+	f := newFixture(t, "")
+	f.repo.Git("checkout", "-q", "-b", "abcd/spotcheck/x")
+	_, err := f.land(f.options())
+	wantRefusal(t, err, "abcd/ folder")
+	if len(f.pushes()) != 0 || len(f.gates) != 0 {
+		t.Fatalf("pushed %v, gated %v: want neither", f.pushes(), f.gates)
+	}
+}
+
 func TestLandRefusesADetachedHead(t *testing.T) {
 	f := newFixture(t, "")
 	f.repo.Git("checkout", "-q", "--detach")

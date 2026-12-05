@@ -320,3 +320,20 @@ func TestACommitOnTheOldStatusNameAloneIsJudgedByThatNamesRecord(t *testing.T) {
 		t.Fatalf("the commit on the old name's line alone reads %q (asked %q); want %q", got, asked, SenderDoubtful+" mal")
 	}
 }
+
+// TestBelowRecordNamesABranchBelowARecordOrTheStore: a branch below a
+// record's branch or below the spot-check's store, under either name, and
+// nothing else.
+func TestBelowRecordNamesABranchBelowARecordOrTheStore(t *testing.T) {
+	for name, want := range map[string]bool{
+		"abcd/reserve/iss-5/x": true, "abcd/reserve/rel-v1.0.0/x": true, "abcd/status/octo/x": true,
+		"abcd-reserved/iss-5/x": true, "abcd-status/octo/x": true,
+		"abcd/spotcheck/x": true, "refs/heads/abcd/spotcheck/x/y": true, "abcd-spotcheck/x": true,
+		"abcd/reserve/iss-5": false, "abcd/status/octo": false, "abcd/spotcheck": false, "abcd-spotcheck": false,
+		"abcd/spotcheckx/y": false, "feat/abcd/spotcheck/x": false,
+	} {
+		if got := BelowRecord(name); got != want {
+			t.Errorf("BelowRecord(%q) = %v; want %v", name, got, want)
+		}
+	}
+}

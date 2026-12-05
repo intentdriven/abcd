@@ -300,7 +300,7 @@ func Land(cwd string, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	if claim.FolderClash(branch) {
+	if claim.FolderClash(branch) || claim.BelowRecord(branch) {
 		return res, refuse(claim.FolderClashReason, "rename the branch (git branch -m <new-name>), then run abcd land again")
 	}
 	o.from = fsutil.RealExistingPath(root)
