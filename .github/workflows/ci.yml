@@ -529,6 +529,11 @@ jobs:
       # on 2026-10-15: 172-244s and 160s under -race on the ubuntu runner, they
       # started last in import-path order and were still running when two
       # checks were cancelled at the job's 30-minute ceiling.
+      # internal/core/implement/loop moved to the head of the list on 2026-12-05:
+      # under -race its slowest shard took 3378-3570s on the ubuntu runner, and
+      # named seventh it waited for a free slot until about 700s into the step,
+      # so two merge-group runs met the job clock's watchdog with no test failing.
+      # Named first, it starts with the step and ends inside the job's cap.
       #
       # ABCD_TEST_SHARDS runs each package that opts in through
       # internal/testshard (internal/core/implement/loop, internal/core/claim
@@ -546,7 +551,7 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
-        run: go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
+        run: go test -race -count=1 -timeout 70m ./internal/core/implement/loop ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
 
       # Promote-join drift gate (itd-4 AC3): both halves of every promote join
       # (`related_issues` on the intent, `related_intents` on the ledger record)
