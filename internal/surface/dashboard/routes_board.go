@@ -78,25 +78,27 @@ func (b *boardServer) tokenMatches(r *http.Request) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(b.token)) == 1
 }
 
-// withStreamToken is the board model with the server's stream token as its
-// first field, stream_token. The snapshot's model is every viewer's and the
-// token this server's, so it is added here, on the way out, and the model
-// itself never holds it.
+// withStreamToken is the board model with the server's stream token in its
+// field stream_token, once, in a fresh slice. The snapshot's model is every
+// viewer's and the token this server's, so it is added here, on the way
+// out, and the model itself never holds it. A model that is not a JSON
+// object is answered as an object holding the token alone, so the page
+// still learns it.
 func withStreamToken(model []byte, token string) []byte {
-	if len(model) < 2 || model[0] != '{' {
-		return model
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(model, &fields); err != nil || fields == nil {
+		fields = map[string]json.RawMessage{}
 	}
 	field, err := json.Marshal(token)
 	if err != nil {
-		return model
+		return []byte("{}")
 	}
-	out := make([]byte, 0, len(model)+len(field)+len(`{"stream_token":,`))
-	out = append(out, `{"stream_token":`...)
-	out = append(out, field...)
-	if model[1] != '}' {
-		out = append(out, ',')
+	fields["stream_token"] = field
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return []byte("{}")
 	}
-	return append(out, model[1:]...)
+	return out
 }
 
 // stop ends every open stream; the server's shutdown calls it.

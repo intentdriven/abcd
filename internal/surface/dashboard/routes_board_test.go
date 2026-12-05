@@ -468,6 +468,73 @@ func TestTheStreamAsksForTheTokenTheBoardHandsItsPage(t *testing.T) {
 	}
 }
 
+// TestTheBoardNamesTheTokenOnce: whatever the model's shape (a model as
+// the snapshot writes it, one indented, an empty object, one that already
+// names a token, or a body that is no object at all), the answer is valid
+// JSON naming this server's token exactly once, and keeps every field of a
+// model that is an object.
+func TestTheBoardNamesTheTokenOnce(t *testing.T) {
+	const token = "TOKENABCDEFGHIJKLMNOPQRSTU"
+	for name, model := range map[string]string{
+		"a model":                   `{"schema":1,"status":{"tiles":[]}}`,
+		"an indented model":         "{\n  \"schema\": 1,\n  \"status\": {\n    \"tiles\": []\n  }\n}\n",
+		"an empty object":           `{}`,
+		"a model naming a token":    `{"stream_token":"OLD","schema":1}`,
+		"an empty body":             ``,
+		"an array":                  `[1,2]`,
+		"a string":                  `"text"`,
+		"null":                      `null`,
+		"a body that is not JSON":   `{"schema":`,
+		"an object with whitespace": " \t{ }\n",
+	} {
+		out := withStreamToken([]byte(model), token)
+		if !json.Valid(out) {
+			t.Errorf("%s: the answer is not valid JSON: %q", name, out)
+			continue
+		}
+		if n := strings.Count(string(out), `"stream_token"`); n != 1 {
+			t.Errorf("%s: the answer names stream_token %d times: %q", name, n, out)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(out, &got); err != nil || string(got["stream_token"]) != `"`+token+`"` {
+			t.Errorf("%s: the answer does not name the token as stream_token: %q", name, out)
+			continue
+		}
+		var in map[string]json.RawMessage
+		if json.Unmarshal([]byte(model), &in) == nil {
+			for k := range in {
+				if _, ok := got[k]; !ok {
+					t.Errorf("%s: the answer lost the model's field %q", name, k)
+				}
+			}
+		}
+	}
+}
+
+// TestTheSharedModelNeverHoldsTheToken: the board's answer names the
+// server's token, and the snapshot every viewer shares, its model's bytes
+// and the board they decode to, never does, however often it is served.
+func TestTheSharedModelNeverHoldsTheToken(t *testing.T) {
+	p := newBoardProject(t)
+	ts, b := startBoardServer(t, p.sources())
+	for range 3 {
+		if got := boardToken(t, ts.addr); got != b.token {
+			t.Fatalf("the board named %q, want the server's token", got)
+		}
+	}
+	model := b.holder.Current(context.Background()).BoardJSON()
+	if strings.Contains(string(model), "stream_token") || strings.Contains(string(model), b.token) {
+		t.Errorf("the shared model holds the stream token: %s", model)
+	}
+	var board map[string]json.RawMessage
+	if err := json.Unmarshal(model, &board); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := board["stream_token"]; ok {
+		t.Error("the shared board decodes with a stream token")
+	}
+}
+
 // boardToken is the stream token the board model at addr names.
 func boardToken(t *testing.T, addr string) string {
 	t.Helper()

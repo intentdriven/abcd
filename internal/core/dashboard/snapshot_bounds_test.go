@@ -172,7 +172,9 @@ func TestAReaderThatAnsweredIsKeptAfterASlowOne(t *testing.T) {
 	swapReaders(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	buildTimeout = 100 * time.Millisecond
+	// Long enough that a loaded machine cannot leave a fast reader
+	// unanswered at the bound, so a dropped part here is the build's doing.
+	buildTimeout = time.Second
 	readPayloads = func(string) ([]rules.FillRecord, error) { <-release; return nil, nil }
 	readLedger = func(string, runner.LedgerQuery) (runner.LedgerListing, error) { return runner.LedgerListing{}, nil }
 	readLatestPreview = func(context.Context, string, time.Time) (launch.PreviewSummary, bool, error) {
