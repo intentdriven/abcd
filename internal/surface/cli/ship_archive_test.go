@@ -77,7 +77,7 @@ func pinReleaseBeforeTheCut(t *testing.T, r *gittest.Repo, version string) launc
 		t.Fatal(err)
 	}
 	pin := launch.ArchivePin{URL: url, SHA256: strings.Repeat("b", 64)}
-	if err := launch.WriteArchivePin(r.Root(), pin); err != nil {
+	if err := launch.WriteArchivePinForTest(r.Root(), pin); err != nil {
 		t.Fatal(err)
 	}
 	const intent = ".abcd/development/intents/shipped/itd-73-derived-versioning.md"
@@ -227,7 +227,7 @@ func TestLaunchArchiveVerifyRefusesADrift(t *testing.T) {
 		t.Fatalf("parse ship --json: %v\n%s", err, out)
 	}
 	pin := launch.ArchivePin{URL: shipped.Archive.URL, SHA256: shipped.Archive.SHA256}
-	if err := launch.WriteArchivePin(r.Root(), pin); err != nil {
+	if err := launch.WriteArchivePinForTest(r.Root(), pin); err != nil {
 		t.Fatal(err)
 	}
 	r.Write(".claude-plugin/extra.json", `{"late": true}`+"\n")
@@ -615,7 +615,7 @@ func TestRollbackCutAfterTheArchivePinRestoresEverything(t *testing.T) {
 	// The ship no longer moves the catalog (iss-2612040956085416), but it
 	// still holds the catalog and the snapshot, so a write to either after the
 	// ingest is undone with the rest: make one here.
-	if err := launch.WriteArchivePin(r.Root(), launch.ArchivePin{URL: a.URL, SHA256: a.SHA256}); err != nil {
+	if err := launch.WriteArchivePinForTest(r.Root(), launch.ArchivePin{URL: a.URL, SHA256: a.SHA256}); err != nil {
 		t.Fatal(err)
 	}
 	if err := refreshSurfaceSnapshot(r.Root()); err != nil {

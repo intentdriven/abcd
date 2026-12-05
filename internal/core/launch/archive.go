@@ -374,10 +374,17 @@ func ReadArchivePin(repoRoot string) (ArchivePin, bool, error) {
 	return pin, true, nil
 }
 
-// WriteArchivePin rewrites the plugin's catalog listing so its source is the
+// WriteArchivePinForTest is writeArchivePin for a test in another package that
+// needs a catalog already pinned; production code moves the pin only through
+// PinRenderedArchive.
+func WriteArchivePinForTest(repoRoot string, pin ArchivePin) error {
+	return writeArchivePin(repoRoot, pin)
+}
+
+// writeArchivePin rewrites the plugin's catalog listing so its source is the
 // pinned archive. Only the source changes; every other key of the listing and
 // of the catalog is kept.
-func WriteArchivePin(repoRoot string, pin ArchivePin) error {
+func writeArchivePin(repoRoot string, pin ArchivePin) error {
 	if err := validatePin(pin); err != nil {
 		return err
 	}
@@ -635,7 +642,7 @@ func PinRenderedArchive(repoRoot string, rendered PluginArchive, fetch ReleaseAs
 	if ok && prev.URL == want && strings.EqualFold(prev.SHA256, got) {
 		return res, nil
 	}
-	if err := WriteArchivePin(repoRoot, res.Pin); err != nil {
+	if err := writeArchivePin(repoRoot, res.Pin); err != nil {
 		return res, err
 	}
 	res.Changed = true

@@ -28,7 +28,7 @@ func TestVerifyReleasePinAcceptsOnlyThePreviousReleasesPin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := WriteArchivePin(root, ArchivePin{URL: url, SHA256: strings.Repeat("a", 64)}); err != nil {
+		if err := writeArchivePin(root, ArchivePin{URL: url, SHA256: strings.Repeat("a", 64)}); err != nil {
 			t.Fatal(err)
 		}
 		return url
@@ -53,7 +53,7 @@ func TestVerifyReleasePinAcceptsOnlyThePreviousReleasesPin(t *testing.T) {
 	}
 
 	foreign := strings.Replace(prev, "example/abcd", "someone/else", 1)
-	if err := WriteArchivePin(root, ArchivePin{URL: foreign, SHA256: strings.Repeat("a", 64)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: foreign, SHA256: strings.Repeat("a", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := VerifyReleasePin(root, a, "1.2.2"); !errors.Is(err, ErrArchivePinMismatch) {
@@ -74,7 +74,7 @@ func renderedArchive(version, body string) PluginArchive {
 func TestPinRenderedArchiveMovesTheEntryOnlyOnceServed(t *testing.T) {
 	root := archiveFixture(t)
 	prev, _ := ArchiveReleaseURL(root, "1.2.2")
-	if err := WriteArchivePin(root, ArchivePin{URL: prev, SHA256: strings.Repeat("a", 64)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: prev, SHA256: strings.Repeat("a", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	catalog := filepath.Join(root, marketplaceFile)
@@ -144,7 +144,7 @@ func TestPinRenderedArchiveMovesTheEntryOnlyOnceServed(t *testing.T) {
 func TestPinRenderedArchiveRefusesServedBytesTheTreeDoesNotRender(t *testing.T) {
 	root := archiveFixture(t)
 	prev, _ := ArchiveReleaseURL(root, "1.2.2")
-	if err := WriteArchivePin(root, ArchivePin{URL: prev, SHA256: strings.Repeat("a", 64)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: prev, SHA256: strings.Repeat("a", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	catalog := filepath.Join(root, marketplaceFile)

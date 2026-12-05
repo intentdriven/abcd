@@ -182,7 +182,7 @@ func TestWriteArchivePinRewritesOnlyTheSource(t *testing.T) {
 		`{"name": "m", "plugins": [{"name": "abcd", "source": "./", "description": "d"}]}`)
 	pin := ArchivePin{URL: "https://github.com/example/abcd/releases/download/v1.2.3/abcd-plugin-v1.2.3.zip", SHA256: strings.Repeat("ab", 32)}
 
-	if err := WriteArchivePin(root, pin); err != nil {
+	if err := writeArchivePin(root, pin); err != nil {
 		t.Fatalf("WriteArchivePin: %v", err)
 	}
 	got, ok, err := ReadArchivePin(root)
@@ -212,7 +212,7 @@ func TestWriteArchivePinRewritesOnlyTheSource(t *testing.T) {
 		{URL: pin.URL, SHA256: "abc"},
 		{URL: pin.URL, SHA256: strings.Repeat("zz", 32)},
 	} {
-		if err := WriteArchivePin(root, bad); err == nil {
+		if err := writeArchivePin(root, bad); err == nil {
 			t.Errorf("a malformed pin %+v must be refused", bad)
 		}
 	}
@@ -234,14 +234,14 @@ func TestVerifyReleasePin(t *testing.T) {
 		t.Errorf("an unpinned catalog (source ./) must refuse, got %v", err)
 	}
 
-	if err := WriteArchivePin(root, ArchivePin{URL: url, SHA256: strings.ToUpper(a.SHA256)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: url, SHA256: strings.ToUpper(a.SHA256)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := VerifyReleasePin(root, a, "1.2.2"); err != nil {
 		t.Errorf("a matching pin (digest case aside) must verify, got %v", err)
 	}
 
-	if err := WriteArchivePin(root, ArchivePin{URL: url, SHA256: strings.Repeat("0", 64)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: url, SHA256: strings.Repeat("0", 64)}); err != nil {
 		t.Fatal(err)
 	}
 	err = VerifyReleasePin(root, a, "1.2.2")
@@ -253,7 +253,7 @@ func TestVerifyReleasePin(t *testing.T) {
 	// the ship leaves in place until the archive is published
 	// (iss-2612040956085416), is TestVerifyReleasePinAcceptsOnlyThePreviousReleasesPin's.
 	other := strings.Replace(url, "v1.2.3", "v1.2.4", 2)
-	if err := WriteArchivePin(root, ArchivePin{URL: other, SHA256: a.SHA256}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: other, SHA256: a.SHA256}); err != nil {
 		t.Fatal(err)
 	}
 	if err := VerifyReleasePin(root, a, "1.2.2"); !errors.Is(err, ErrArchivePinMismatch) {
@@ -380,7 +380,7 @@ func TestTheCatalogPinIsWrittenOnlyInsideTheRepository(t *testing.T) {
 	symlink(t, outside, filepath.Join(root, ".claude-plugin"))
 	pin := ArchivePin{URL: "https://github.com/example/abcd/releases/download/v1.2.3/abcd-plugin-v1.2.3.zip", SHA256: strings.Repeat("ab", 32)}
 
-	if err := WriteArchivePin(root, pin); err == nil {
+	if err := writeArchivePin(root, pin); err == nil {
 		t.Fatal("the pin was written through a linked .claude-plugin")
 	}
 	if got, _ := os.ReadFile(filepath.Join(outside, "marketplace.json")); string(got) != catalog {
