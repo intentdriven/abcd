@@ -20,5 +20,5 @@
  • ✓ The inbox lists a report twice…    │11:48 validate round 1 started|
      PR #1925: landed in 1h38m          │11:48 implement round 1 done: the limit is read|
                                         │      once|
-#TAB detail   ? help   ESC back                                                           |
+#TAB detail   RET open   ? help   ESC back                                                |
 # ▸ working 33m   7/10 · 5 landed · 1 in hand · 3 queued   ! 1 yours                 11:54|

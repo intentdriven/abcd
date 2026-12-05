@@ -63,9 +63,11 @@ const (
 	ActYours
 	// ActLook moves to the next look.
 	ActLook
+	// ActCopy asks the drive to copy Commander.Copied (step 7).
+	ActCopy
 )
 
-var actionWords = [...]string{"nothing", "leave", "ask-stop", "help", "yours", "look"}
+var actionWords = [...]string{"nothing", "leave", "ask-stop", "help", "yours", "look", "copy"}
 
 // String is the action's word, as the spec names it.
 func (a Action) String() string {
@@ -172,6 +174,10 @@ type Commander struct {
 	// narrow, where step 7's filter sets it, keeps the list's rows whose shown
 	// text it accepts.
 	narrow func(shown string) bool
+	// filter is the text narrow matches, and copied what the last w copied
+	// (step 7).
+	filter string
+	copied Copy
 	// m, cols and rows are the last Draw's, which the keys move through.
 	m          *Model
 	cols, rows int
@@ -238,7 +244,8 @@ func (c *Commander) top() *level {
 // yours window and change the look; Esc, q and C-g go back one level, and at
 // the top leave; TAB moves the focus; Enter goes in; the arrows, C-n, C-p, n
 // and p move one row, pgup, pgdn, C-v and M-v a page, home, end, M-< and M->
-// to the ends. Any other key does nothing.
+// to the ends. Step 7's levels and prompts add w and M-w (copy), C-s and C-r
+// (search) and / (filter). Any other key does nothing.
 func (c *Commander) Key(name string) Action {
 	c.init()
 	if name == drivekeys.StopChord {
@@ -576,7 +583,7 @@ func (c *Commander) buildList(lay *layout) {
 			rows = kept
 		}
 		count := len(rows)
-		if g == groupQueued && !c.queuedSet {
+		if g == groupQueued && !c.queuedSet && c.narrow == nil {
 			count = m.Counts().Queued
 		}
 		if count == 0 {
@@ -803,6 +810,9 @@ func (c *Commander) quickView(lay *layout) []Line {
 	f, w := lay.f, lay.detailW
 	it := lay.selected(c.base())
 	if it == nil {
+		if c.narrow != nil {
+			return []Line{f.FitLine(Line{{"no issue shows what the filter holds", Dim}}, w)}
+		}
 		return []Line{f.FitLine(Line{{"no issue yet: the drive has touched none", Dim}}, w)}
 	}
 	var out []Line
@@ -1023,7 +1033,11 @@ func (c *Commander) keys(lay *layout) []Key {
 	} else if openFromList != nil {
 		keys = append(keys, Key{drivekeys.RET, "open"})
 	}
-	return append(keys, Key{"?", "help"}, Key{drivekeys.ESC, "back"})
+	back := "back"
+	if c.filter != "" {
+		back = "unfilter"
+	}
+	return append(keys, Key{"?", "help"}, Key{drivekeys.ESC, back})
 }
 
 // Draw is the view of m in a window of cols by rows: exactly rows lines, none
