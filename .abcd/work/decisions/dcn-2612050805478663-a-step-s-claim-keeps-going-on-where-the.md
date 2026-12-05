@@ -1,0 +1,6 @@
+---
+id: dcn-2612050805478663
+slug: a-step-s-claim-keeps-going-on-where-the
+date: 2026-12-05
+---
+2026-12-05 — A step's claim keeps going on where the process table cannot judge the run's recorded driver, and dcn-2612030653592610 is corrected to say so rather than claim every case fails closed. Grounds: the rule that a step is never stopped by the machine's process listing (ClaimDriver, iss-2611022247128872) is what lets a run be driven at all on a host whose table does not read; with no table a step cannot name its own process either, so a step that refused on an unjudged driver would refuse the run's own driver too, and on a /proc mounted hidepid=1 where one of this account's processes is not dumpable (an ssh-agent) no step of any run would move for as long as that process lives. The cost is that on such a host a second session's step can go on beside a live driver it could not judge; a take-over, which resets what a driver holds, still refuses. The way to narrow the cost is the better rule the record names, an own refused process kept as a row that is present but unread, which lets the table read and leaves only that one process unjudged. To reverse: in claimRun (internal/core/implement/loop/control.go) return the driverUnjudged refusal instead of claimMade{} with no error, and change the record's sentence back.
