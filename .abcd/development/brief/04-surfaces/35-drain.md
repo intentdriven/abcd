@@ -384,8 +384,9 @@ else is a no. A scripted yes prints the six lines and asks nothing. The window i
 `driveWindow`, a seam the tests pin. The drive's log is opened once in a process, by
 whichever needs it first (the start once its own checks hold, a start tried again, the
 way back to a kept copy), and handed to the live proof's wait, to the run and to every
-later attempt, so a drive has one log. Where it opens, the drive says once a header,
-`abcd drain --drive · <n> issues · started <clock>` (`drivescreen.HeaderLine`), n being
+later attempt, so a drive has one log. Where it opens, the drive says once a header
+(`drivescreen.HeaderLine`) carrying the command that started it, the n issues and the
+clock it started at, n being
 the issues `loop.DrainDryRun` counts eligible from origin's default branch as last
 fetched, left out where that plan cannot be read, and then the log's path
 (`drivescreen.LogLines`): one line where the window holds it, two (the folder, then the
@@ -394,7 +395,7 @@ narrower than 50 columns. At a terminal under a UTF-8 locale whose window holds 
 logo the bare `abcd` prints stands above the header with `abcd drain` beside it, half
 blocks on a colour rung and shade blocks on the mono one; output that is no terminal gets
 none. Times at a terminal the drive redraws (the `ends` line, the header's clock) are this machine's local
-time with no zone; plain lines (output that is no terminal, `--accessible plain`, or an input that is not that terminal) and the log write UTC with its zone. The
+time with no zone; plain lines (output that is no terminal, the plain look, or an input that is not that terminal) and the log write UTC with its zone. The
 full plan and the header head the log. The log is made in a
 folder held to a real directory and never opened through a link: a name a link or
 another file holds is passed over for the next free one. A log that cannot be opened is
@@ -407,8 +408,8 @@ the drawing model of `internal/surface/cli/drivescreen`, writes each event's ful
 sentence and a `state:` line per change to the log, and draws. `driveWindow`
 (`drain_drive_term.go`) decides how, in one place: where the output is a terminal, the
 input is that same terminal, `TERM` is set and not `dumb` and the window is 20 columns
-or more, the drive may read the terminal; where it may and `--accessible` is not
-`plain`, it keeps a region at the foot of the window and redraws it in place. The region
+or more, the drive may read the terminal; where it may and the chosen look is not
+the plain one, it keeps a region at the foot of the window and redraws it in place. The region
 is the card for the lane in hand (the header with the lane's mark, short id, title and
 age; the stages done; the latest failed round; the stage running, its round, its time and
 the agent's last activity; what follows), the key bar (`C-c stop`), and the status bar on
@@ -426,7 +427,7 @@ group left in key mode is told on standard error and in the log. No child the dr
 starts takes the terminal as its input, and each runs in a process group of its own or
 with its prompting off or nothing to ask. After the end the closing summary stands below the last region,
 and below it the end with any command to resume whole on a line of its own.
-`--accessible standard|high-contrast|plain` chooses the look: high contrast has no dim
+The person chooses the look, standard, high contrast or plain: high contrast has no dim
 text, bright colours and a word beside every mark; plain writes the plain lines. Where
 no region is drawn the drive writes one plain line per event (the UTC time, the whole id
 and what happened, an outcome's two lines with ASCII marks and words, and a `state:`
