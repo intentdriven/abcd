@@ -45,8 +45,23 @@ const (
 	// stands, since a source the fingerprint does not watch (an uncommitted
 	// edit in the working tree, a session's status line) may have moved.
 	backstopEvery = 30 * time.Second
-	// buildTimeout bounds one build's reads.
-	buildTimeout = 20 * time.Second
+	// busyEvery is the least time between two rebuilds that only the
+	// account-wide folders asked for: every session's status line rewrites
+	// its fill file on each refresh, and every launch its ledger entry,
+	// whichever project they are in.
+	busyEvery = 10 * time.Second
+)
+
+// buildTimeout bounds one build's reads: git's, and the ledger, fill and
+// report readers', each of which the build stops waiting for at the bound.
+// A variable so a test can shorten it.
+var buildTimeout = 20 * time.Second
+
+// The file readers a build calls; variables so a test can hold one back.
+var (
+	readPayloads      = statusline.ReadLastPayloads
+	readLedger        = runner.ReadLedger
+	readLatestPreview = launch.ReadLatestPreview
 )
 
 // Bounds on what one build reads.
@@ -118,6 +133,10 @@ type Change struct {
 type project struct {
 	rootCommit string
 	checkouts  []string
+	// spellings is every way the checkouts are written: as the server was
+	// started and as git records them, beside their resolved paths, for the
+	// redaction.
+	spellings []string
 }
 
 // owns reports whether path is one of the project's checkouts.
@@ -141,8 +160,19 @@ func realClean(path string) string {
 // commit and every checkout `git worktree list` names, all on that root
 // commit. A checkout git cannot answer for is a project of one checkout with
 // no root commit, whose machine-wide rows nothing matches.
-func readProject(ctx context.Context, root string) project {
-	p := project{checkouts: []string{realClean(root)}}
+func readProject(ctx context.Context, root string) (p project) {
+	p = project{checkouts: []string{realClean(root)}}
+	spell := func(path string) {
+		if c := filepath.Clean(path); filepath.IsAbs(c) && !slices.Contains(p.spellings, c) {
+			p.spellings = append(p.spellings, c)
+		}
+	}
+	spell(root)
+	defer func() {
+		for _, c := range p.checkouts {
+			spell(c)
+		}
+	}()
 	if sha, err := gitutil.RootCommitContext(ctx, root); err == nil && gitutil.IsFullSHA(sha) {
 		p.rootCommit = strings.ToLower(sha)
 	}
@@ -155,6 +185,7 @@ func readProject(ctx context.Context, root string) project {
 		if wt.Bare || wt.Path == "" || !filepath.IsAbs(wt.Path) {
 			continue
 		}
+		spell(wt.Path)
 		c := realClean(wt.Path)
 		if !slices.Contains(cs, c) {
 			cs = append(cs, c)
@@ -184,16 +215,32 @@ func build(ctx context.Context, src Sources) *Snapshot {
 	now := src.now().UTC()
 	proj := readProject(ctx, src.Root)
 	in := statusInputs{
+		now:      now,
 		checkout: readCheckout(ctx, src.Root, proj),
-		session:  readSession(src.Home, proj),
-		spend:    readSpend(src.Home, proj),
-		preview:  readPreview(proj, now),
+		session:  within(ctx, func() *rules.FillRecord { return readSession(src.Home, proj) }),
+		spend:    within(ctx, func() spendState { return readSpend(src.Home, proj) }),
+		preview:  within(ctx, func() *launch.PreviewSummary { return readPreview(proj, now) }),
 	}
 	board := Board{Schema: BoardSchema, BuiltAt: now.Format(time.RFC3339), Legend: legend(),
 		Status: StatusSection{Tiles: statusTiles(in)}}
-	redactModel(newRedactor(src.Home, proj.checkouts, proj.rootCommit), &board)
+	redactModel(newRedactor(src.Home, proj.spellings, proj.rootCommit), &board)
 	snap := &Snapshot{builtAt: now, board: board, drain: readDrainPart(src.Root)}
 	return snap
+}
+
+// within runs read and returns what it read, or the zero value, read as not
+// recorded yet, when ctx ends first. A reader left running ends by its own
+// bounds; its result is dropped.
+func within[T any](ctx context.Context, read func() T) T {
+	done := make(chan T, 1)
+	go func() { done <- read() }()
+	select {
+	case v := <-done:
+		return v
+	case <-ctx.Done():
+		var zero T
+		return zero
+	}
 }
 
 // readCheckout is the checkout tile's source: the repository's name (the
@@ -218,7 +265,7 @@ func readSession(home string, proj project) *rules.FillRecord {
 	if proj.rootCommit == "" {
 		return nil
 	}
-	recs, err := statusline.ReadLastPayloads(home)
+	recs, err := readPayloads(home)
 	if err != nil {
 		return nil
 	}
@@ -237,7 +284,7 @@ func readSession(home string, proj project) *rules.FillRecord {
 // is an estimate; a cost is recorded only when the entry carries one in USD
 // that reads as a cost.
 func readSpend(home string, proj project) spendState {
-	listing, err := runner.ReadLedger(home, runner.LedgerQuery{All: true})
+	listing, err := readLedger(home, runner.LedgerQuery{All: true})
 	if err != nil {
 		return spendState{}
 	}
@@ -273,7 +320,7 @@ func readSpend(home string, proj project) spendState {
 func readPreview(proj project, now time.Time) *launch.PreviewSummary {
 	var best *launch.PreviewSummary
 	for _, c := range proj.checkouts {
-		p, ok, err := launch.ReadLatestPreview(c, now)
+		p, ok, err := readLatestPreview(c, now)
 		if err != nil || !ok {
 			continue
 		}
@@ -310,13 +357,17 @@ type Holder struct {
 	src         Sources
 	build       func(context.Context) *Snapshot
 	fingerprint func() string
+	// busyFingerprint is the account-wide folders' part, which rebuilds at
+	// most once every busyEvery.
+	busyFingerprint func() string
 
 	cur atomic.Pointer[Snapshot]
 
 	// mu serialises rebuilds.
-	mu     sync.Mutex
-	gen    uint64
-	lastFP string
+	mu       sync.Mutex
+	gen      uint64
+	lastFP   string
+	lastBusy string
 
 	freshMu   sync.Mutex
 	lastFresh time.Time
@@ -332,6 +383,7 @@ func NewHolder(src Sources) *Holder {
 	h.build = func(ctx context.Context) *Snapshot { return build(ctx, src) }
 	fp := newFingerprinter(src)
 	h.fingerprint = fp.read
+	h.busyFingerprint = fp.readBusy
 	return h
 }
 
@@ -345,7 +397,7 @@ func (h *Holder) Current(ctx context.Context) *Snapshot {
 	if s := h.cur.Load(); s != nil {
 		return s
 	}
-	h.lastFP = h.fingerprint()
+	h.lastFP, h.lastBusy = h.fingerprint(), h.busyFingerprint()
 	return h.rebuildLocked(ctx)
 }
 
@@ -364,7 +416,7 @@ func (h *Holder) Fresh(ctx context.Context) (snap *Snapshot, rebuilt bool) {
 	h.freshMu.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.lastFP = h.fingerprint()
+	h.lastFP, h.lastBusy = h.fingerprint(), h.busyFingerprint()
 	return h.rebuildLocked(ctx), true
 }
 
@@ -379,11 +431,16 @@ func (h *Holder) Poll(ctx context.Context) {
 	if cur == nil {
 		return
 	}
-	fp := h.fingerprint()
-	if fp == h.lastFP && h.src.now().Sub(cur.builtAt) < backstopEvery {
+	fp, busy := h.fingerprint(), h.busyFingerprint()
+	age := h.src.now().Sub(cur.builtAt)
+	switch {
+	case fp != h.lastFP:
+	case busy != h.lastBusy && age >= busyEvery:
+	case age >= backstopEvery:
+	default:
 		return
 	}
-	h.lastFP = fp
+	h.lastFP, h.lastBusy = fp, busy
 	h.rebuildLocked(ctx)
 }
 
@@ -471,9 +528,12 @@ func (h *Holder) publish(c Change) {
 // last fetched, the spot-check store's local ref and the load gate's hold
 // records. It reads no file's content and runs no git.
 type fingerprinter struct {
-	src   Sources
-	once  sync.Once
+	src  Sources
+	once sync.Once
+	// paths are this project's own; busy are abcd's account-wide folders,
+	// which every session and launch on the account moves.
 	paths []string
+	busy  []string
 }
 
 func newFingerprinter(src Sources) *fingerprinter { return &fingerprinter{src: src} }
@@ -498,20 +558,30 @@ func (f *fingerprinter) resolve() {
 			filepath.Join(common, "refs", "remotes", "origin"), filepath.Join(common, "refs", "abcd"))
 	}
 	if home := f.src.Home; home != "" {
-		f.paths = append(f.paths, abcdhome.Path(home, "agents"), abcdhome.Path(home, "fill"))
 		if sha, err := gitutil.RootCommitContext(ctx, root); err == nil && gitutil.IsFullSHA(sha) {
 			f.paths = append(f.paths, abcdhome.Path(home, "away", strings.ToLower(sha)))
 		}
-		f.paths = append(f.paths, abcdhome.Path(home))
+		f.busy = []string{abcdhome.Path(home, "agents"), abcdhome.Path(home, "fill"), abcdhome.Path(home)}
 	}
 }
 
-// read is the fingerprint: a hash of every watched entry's name, size, mode
-// and modification time, at most maxFingerprinted entries, never following
-// a symlink. abcd's home itself is read one level deep, for the load gate's
-// hold records beside the folders.
+// read is the project's own part of the fingerprint.
 func (f *fingerprinter) read() string {
 	f.once.Do(f.resolve)
+	return f.hash(f.paths)
+}
+
+// readBusy is the account-wide folders' part of the fingerprint.
+func (f *fingerprinter) readBusy() string {
+	f.once.Do(f.resolve)
+	return f.hash(f.busy)
+}
+
+// hash is a hash of every entry under paths: its name, size, mode and
+// modification time, at most maxFingerprinted entries, never following a
+// symlink. abcd's home itself is read one level deep, for the load gate's
+// hold records beside the folders.
+func (f *fingerprinter) hash(paths []string) string {
 	h := sha256.New()
 	n := 0
 	stamp := func(p string, info fs.FileInfo) {
@@ -529,7 +599,7 @@ func (f *fingerprinter) read() string {
 	if f.src.Home != "" {
 		home = abcdhome.Path(f.src.Home)
 	}
-	for _, p := range f.paths {
+	for _, p := range paths {
 		info, err := os.Lstat(p)
 		if err != nil {
 			h.Write([]byte(p + "\x00absent"))

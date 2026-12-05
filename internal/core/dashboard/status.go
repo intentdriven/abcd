@@ -38,6 +38,9 @@ const maxFindingRows = 20
 // statusInputs is what the snapshot read for the status row, already cut to
 // this project (D35).
 type statusInputs struct {
+	// now is the snapshot's clock: a usage window whose reset time it has
+	// passed has started again.
+	now      time.Time
 	checkout checkoutState
 	// session is this project's newest session's last payload; nil when
 	// none is recorded.
@@ -74,7 +77,7 @@ func statusTiles(in statusInputs) []Tile {
 		checkoutTile(in.checkout),
 		modelTile(in.session),
 		contextTile(in.session),
-		usageTile(in.session),
+		usageTile(in.session, in.now),
 		spendTile(in.spend),
 		releaseTile(in.preview),
 	}
@@ -160,7 +163,7 @@ func contextTile(s *rules.FillRecord) Tile {
 	return t
 }
 
-func usageTile(s *rules.FillRecord) Tile {
+func usageTile(s *rules.FillRecord, now time.Time) Tile {
 	t := Tile{Key: "usage", Kind: TileSays, Views: viewsBoth, WaitsOn: RoleNone, State: StateQuiet,
 		How: HowToRead{
 			PT: []string{
@@ -179,24 +182,49 @@ func usageTile(s *rules.FillRecord) Tile {
 		five, seven = s.FiveHour, s.SevenDay
 		t.At = s.At
 	}
+	// A window whose reset time has passed has started again: the share the
+	// last session recorded belongs to the window before, so it is neither
+	// shown nor counted toward amber.
+	fiveAgain, sevenAgain := windowStarted(five, now), windowStarted(seven, now)
 	fiveV, sevenV := windowValue(five), windowValue(seven)
+	if fiveAgain {
+		fiveV = ""
+	}
+	if sevenAgain {
+		sevenV = ""
+	}
 	t.Figures = []Figure{figure(figures.AccountUsageFive, fiveV), figure(figures.AccountUsageSeven, sevenV)}
-	if fiveV == "" && sevenV == "" {
+	if fiveV == "" && sevenV == "" && !fiveAgain && !sevenAgain {
 		t.State = StateNotRecorded
 		t.Words.PT = notRecordedWords("Usage")
 		t.Words.TF = notRecordedWords("Usage")
 		return t
 	}
-	for _, w := range []*rules.UsageWindow{five, seven} {
-		if w != nil && w.UsedPercentage != nil && *w.UsedPercentage >= usageAmberPct {
+	for _, w := range []struct {
+		w     *rules.UsageWindow
+		again bool
+	}{{five, fiveAgain}, {seven, sevenAgain}} {
+		if !w.again && w.w != nil && w.w.UsedPercentage != nil && *w.w.UsedPercentage >= usageAmberPct {
 			t.State = StateAmber
 		}
 	}
+	shown := func(v string, again bool) string {
+		if again {
+			return "started again"
+		}
+		return orNotRecorded(v)
+	}
 	value := orNotRecorded(fiveV) + " of five hours"
-	tfValue := "5 h " + orNotRecorded(fiveV) + ", 7 d " + orNotRecorded(sevenV)
+	if fiveAgain {
+		value = "five hours started again"
+	}
+	tfValue := "5 h " + shown(fiveV, fiveAgain) + ", 7 d " + shown(sevenV, sevenAgain)
 	line := "the account's, across every project"
 	tfLine := "the account's"
-	if r := windowReset(five); r != "" {
+	if r := windowReset(five); r != "" && fiveAgain {
+		line += "; five hours started again at " + r
+		tfLine += "; 5 h reset " + r
+	} else if r != "" {
 		line += "; five hours starts again at " + r
 		tfLine += "; 5 h resets " + r
 	}
@@ -416,6 +444,17 @@ func windowValue(w *rules.UsageWindow) string {
 		return ""
 	}
 	return percent(*w.UsedPercentage)
+}
+
+// windowStarted reports whether w's window has started again by now: its
+// reset time is recorded and now is not before it. A zero now judges
+// nothing.
+func windowStarted(w *rules.UsageWindow, now time.Time) bool {
+	if w == nil || w.ResetsAt == "" || now.IsZero() {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, w.ResetsAt)
+	return err == nil && !at.After(now)
 }
 
 func windowReset(w *rules.UsageWindow) string {

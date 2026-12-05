@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ var updateGoldens = flag.Bool("update", false, "rewrite the status tiles' golden
 func goldenInputs() statusInputs {
 	at := time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)
 	return statusInputs{
+		now:      at,
 		checkout: checkoutState{read: true, repo: "project", branch: "main", changes: 3},
 		session: &rules.FillRecord{UsedPercentage: ptr(84), At: at.Format(time.RFC3339), Model: "Opus 4.8", Effort: "high",
 			FiveHour:   &rules.UsageWindow{UsedPercentage: ptr(41), ResetsAt: at.Add(3 * time.Hour).Format(time.RFC3339)},
@@ -136,4 +138,38 @@ func TestStatusTilesReadTheirSources(t *testing.T) {
 			t.Errorf("the spend face reads %q / %q; the estimate must never be shown as spend", tl.Words.PT.Value, tl.Words.TF.Value)
 		}
 	})
+}
+
+// TestUsageCountsAWindowPastItsResetAsStartedAgain: a window whose reset
+// time the snapshot's clock has passed has started again, so the share the
+// last session recorded for it is neither shown nor counted toward amber;
+// one whose reset time is still ahead is amber past the threshold and says
+// when it starts again.
+func TestUsageCountsAWindowPastItsResetAsStartedAgain(t *testing.T) {
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	usage := func(resets time.Time) Tile {
+		in := statusInputs{now: now, session: &rules.FillRecord{UsedPercentage: ptr(30), At: now.Add(-2 * time.Hour).Format(time.RFC3339),
+			FiveHour: &rules.UsageWindow{UsedPercentage: ptr(95), ResetsAt: resets.Format(time.RFC3339)}}}
+		return tile(t, Board{Status: StatusSection{Tiles: statusTiles(in)}}, "usage")
+	}
+
+	past := usage(now.Add(-time.Minute))
+	if past.State == StateAmber {
+		t.Errorf("a window whose reset passed a minute ago is amber: %+v", past.Words)
+	}
+	if f := figureOf(t, past, figures.AccountUsageFive); f.Recorded {
+		t.Errorf("a window that started again still shows the share before it: %q", f.Value)
+	}
+	if !strings.Contains(past.Words.PT.Value+past.Words.PT.Line, "started again") {
+		t.Errorf("the product thinker's words do not say the window started again: %+v", past.Words.PT)
+	}
+
+	ahead := now.Add(time.Hour)
+	future := usage(ahead)
+	if future.State != StateAmber {
+		t.Errorf("a window at 95 %% that resets in an hour is %q, want amber", future.State)
+	}
+	if want := ahead.Format("2 Jan 15:04 UTC"); !strings.Contains(future.Words.PT.Line, want) || !strings.Contains(future.Words.TF.Line, want) {
+		t.Errorf("the window's words do not show when it starts again (%s): %+v", want, future.Words)
+	}
 }

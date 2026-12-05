@@ -33,6 +33,7 @@ func countingHolder(t *testing.T, src Sources) (*Holder, *atomic.Int64, *atomic.
 	var fp atomic.Value
 	fp.Store("one")
 	h.fingerprint = func() string { return fp.Load().(string) }
+	h.busyFingerprint = func() string { return "" }
 	return h, &builds, &fp
 }
 
