@@ -169,6 +169,9 @@ func TestARunnerFailureIsNoUnansweredJudgement(t *testing.T) {
 	o := w.options(t)
 	o.MaxLanes = 1
 	w.guardSleeps(t, &o)
+	// The outage runs to its eight hours either way; an hour a look gets there with
+	// each issue's judge still asked more often than an unanswered judgement allows.
+	w.waitFloor(terminalRenewEvery)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
 	if err != nil {
 		t.Fatal(err)

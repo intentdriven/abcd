@@ -109,9 +109,17 @@ type Adapter interface {
 	CredentialName() string
 	// Secrets are the forge environment secrets the deploy job reads, by name.
 	Secrets() []string
+	// StageStep is the workflow step, as YAML indented for a job's step list,
+	// that hands the unpacked site in ./site to the host from a job of its own,
+	// which holds no permission and no environment, before the deploy job
+	// runs; empty when the deploy step reads ./site itself. A provider whose
+	// deploy reads back what an upload in the same run wrote stages it here,
+	// so the upload is finished a job earlier rather than milliseconds before.
+	StageStep() string
 	// DeployStep is the workflow step, as YAML indented for a job's step list,
-	// that deploys the unpacked site from ./site. It reads its credentials from
-	// the secrets named by Secrets and nothing else.
+	// that deploys the site: from ./site, or what StageStep handed the host
+	// when it is not empty. It reads its credentials from the secrets named by
+	// Secrets and nothing else.
 	DeployStep() string
 	// HostConfig is the committed configuration file the deploy step reads,
 	// repo-relative, and its bytes for s; an empty path when the provider

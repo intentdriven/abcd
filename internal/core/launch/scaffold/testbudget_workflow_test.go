@@ -16,7 +16,9 @@ var (
 // A hang must fail on go test's own limit, which prints a goroutine dump, not on
 // the job's, which cancels with none. The eval and race lane budget tests read
 // abcd's own release.yml, so a scaffolded repository's render is held here. Go's
-// default limit counts when a step sets none.
+// default limit counts when a step sets none. abcd's own render runs no test in
+// verify: it reads its merge queue's check on the released commit instead
+// (iss-2612031238180751), so its absence here is the property.
 func TestEveryRenderedTestStepLimitFitsUnderTheVerifyJob(t *testing.T) {
 	const goDefault = 10 * time.Minute
 	for name, subs := range map[string]Substitutions{
@@ -50,16 +52,19 @@ func TestEveryRenderedTestStepLimitFitsUnderTheVerifyJob(t *testing.T) {
 				t.Errorf("%s: %q has a %s limit, not under the job's %s; a hang would be cancelled with no goroutine dump", name, strings.TrimSpace(line), limit, job)
 			}
 		}
-		if steps == 0 {
+		if name == "abcd" && steps != 0 {
+			t.Errorf("abcd: the verify job runs %d go test step(s); the merge queue's check already ran them on the released commit", steps)
+		}
+		if name != "abcd" && steps == 0 {
 			t.Errorf("%s: the verify job runs no go test; the render or this test changed shape", name)
 		}
 	}
 }
 
-// abcd's own verify job tests its longest packages the way its merge gate does,
-// through switches only abcd's test binaries read (internal/testshard). A managed
-// repository's render carries neither: they would mean nothing to its tests.
-func TestOnlyAbcdsRenderedVerifyJobSetsItsTestSwitches(t *testing.T) {
+// abcd's test switches (internal/testshard) mean nothing to a managed
+// repository's tests, so no render's verify job carries them: a managed
+// repository's would ignore them, and abcd's own runs no test there.
+func TestNoRenderedVerifyJobSetsAbcdsTestSwitches(t *testing.T) {
 	for name, subs := range map[string]Substitutions{
 		"abcd": AbcdSubstitutions(), "bare": BareSubstitutions("main"), "gate": GateSubstitutions("main", ""),
 	} {
@@ -69,11 +74,7 @@ func TestOnlyAbcdsRenderedVerifyJobSetsItsTestSwitches(t *testing.T) {
 		}
 		verify := jobSection(t, string(rendered.ReleaseYML), "verify")
 		for _, word := range []string{`ABCD_TEST_SHARDS: "3"`, `ABCD_TEST_SKIP_FLUSH: "1"`} {
-			got, want := strings.Count(verify, word), 0
-			if name == "abcd" {
-				want = 2 // the plain step and the race step
-			}
-			if got != want {
+			if got, want := strings.Count(verify, word), 0; got != want {
 				t.Errorf("%s: the verify job sets %s %d times; want %d", name, word, got, want)
 			}
 		}

@@ -684,7 +684,7 @@
         "Set up Go",
         "Semantic-gate receipts (fail-closed, before tag)"
       ],
-      "min_gates": 9
+      "min_gates": 6
     },
     "forbidden_synonyms": {
       "enabled": true,
