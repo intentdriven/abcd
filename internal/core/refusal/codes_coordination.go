@@ -65,8 +65,8 @@ func init() {
 			Explanation: "Another person, or your own other copy, holds a live reservation of the record or\n" +
 				"of a file this footprint names, or another release is being cut. Nothing was\n" +
 				"pushed. Work on something else, or wait for the hold to end; `abcd peers --list`\n" +
-				"lists every reservation and when it lapses. Your own other copy is moved here with\n" +
-				"--take-over.",
+				"lists every reservation and when it lapses. Your own other copy is moved here\n" +
+				"with --take-over.",
 			Next:     "abcd peers --list",
 			RaisedBy: []string{"abcd reserve"},
 		},
