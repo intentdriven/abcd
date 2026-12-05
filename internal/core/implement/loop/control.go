@@ -592,7 +592,8 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 			return wholeSave{runID: runID, stated: stated}, nil
 		case alive:
 			why = "it is driven by " + driverName(*c.Driver) + ", which is alive"
-			remedy = "back off: that session steps it on until it is gone; then " + takeUp
+			// Both clauses wait for the live driver to be gone, each on its own.
+			remedy = "back off: that session steps it on; " + strings.ReplaceAll(takeUp, "where ", "once it is gone and ")
 		default:
 			why = "its driver " + driverName(*c.Driver) + " is gone, and this session has not claimed it"
 			remedy = takeUp
