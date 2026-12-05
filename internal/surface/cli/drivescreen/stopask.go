@@ -208,9 +208,9 @@ func (f Frame) PlainStopQuestion(m *Model) string {
 	b.WriteString("stop? ")
 	switch {
 	case m.State.StopAfter != nil && inHand:
-		b.WriteString("the stop after " + id + " stays set; press n twice to stop now, " + id + " saved on its branch; k closes this")
+		b.WriteString("the stop after " + id + " stays set; press n twice to stop now, " + id + " saved on its branch; a or k closes this")
 	case m.State.StopAfter != nil:
-		b.WriteString("the stop before the next issue stays set; press n twice to stop now; k closes this")
+		b.WriteString("the stop before the next issue stays set; press n twice to stop now; a or k closes this")
 	case inHand:
 		b.WriteString("press a twice: " + id + " runs to its end, then the drive stops; n twice: stop now, " + id + " saved on its branch; k: keep going")
 	default:
