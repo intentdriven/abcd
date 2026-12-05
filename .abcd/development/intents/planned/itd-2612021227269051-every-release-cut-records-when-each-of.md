@@ -1,8 +1,8 @@
 ---
 id: itd-2612021227269051
 slug: every-release-cut-records-when-each-of
-spec_id: null
-kind: null
+spec_id: spc-2612041635294220
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: []
@@ -39,10 +39,10 @@ We expect a forecast from the last few cuts to place a cut's start well enough t
 
 ## Scope Conditions
 
-- A release cut that follows the steps `commands/launch.md` describes: a release reservation, `launch ship`, the receipts, a release pull request through its checks and a merge queue, and a release workflow that tags, publishes and deploys the site. A repository without one of these phases records nothing for it, never a zero.
-- Times come from the clock that saw them: the machine's for the steps run there, and the forge's for its checks, its queue and its runs.
-- Cuts under one release procedure. A change to the procedure, such as a new gate or a new macOS shard, makes the cuts before it a weaker ground for the forecast.
-- The forecast is of a cut's length, not of whether its gates pass.
+- A release cut that follows the steps `commands/launch.md` describes: a release reservation, `launch ship`, the receipts, a release pull request through its checks and a merge queue, and a release workflow that tags, publishes and deploys the site. A repository without one of these phases records nothing for it, never a zero. <!-- cond: cond-2612041635296864 -->
+- Times come from the clock that saw them: the machine's for the steps run there, and the forge's for its checks, its queue and its runs. <!-- cond: cond-2612041635297004 -->
+- Cuts under one release procedure. A change to the procedure, such as a new gate or a new macOS shard, makes the cuts before it a weaker ground for the forecast. <!-- cond: cond-2612041635291876 -->
+- The forecast is of a cut's length, not of whether its gates pass. <!-- cond: cond-2612041635291072 -->
 
 ## Acceptance Criteria
 
