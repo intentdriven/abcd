@@ -1,6 +1,7 @@
 package drivescreen
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -439,5 +440,275 @@ func TestStatusBarTakesTheLoopsLineWhereTheSurfaceGivesIt(t *testing.T) {
 	a := Frame{Cols: 120, Rows: 24, Color: term.Ansi16}
 	if bar := a.StatusBar(m, now).text(); !strings.HasPrefix(bar, " > working 5m - you: answer ?[2Jthe loop") {
 		t.Errorf("under the ASCII glyphs the bar is not the loop's line with the ASCII separator: %q", bar)
+	}
+}
+
+// The inline keys and the look (spc-2611251808081374 step 4, "The inline keys
+// and the look"): the key bar holds `q stop` and `? help` always, `y yours`
+// only while something is the person's, and `n stop now` and `k keep going`
+// while a stop after the lane in hand is set; the help window's table holds
+// those and the rest. The status bar says which issue the drive stops after
+// while a stop after the lane is set, and names the look for two seconds
+// after it changes.
+
+func keyNames(keys []Key) []string {
+	var out []string
+	for _, k := range keys {
+		out = append(out, k.Key+" "+k.Does)
+	}
+	return out
+}
+
+func TestInlineKeysFollowTheViewsState(t *testing.T) {
+	for _, c := range []struct {
+		s    InlineState
+		want []string
+	}{
+		{InlineState{}, []string{"? help", "q stop"}},
+		{InlineState{Yours: true}, []string{"y yours", "? help", "q stop"}},
+		{InlineState{StopAfter: true}, []string{"? help", "n stop now", "k keep going", "q stop"}},
+		{InlineState{Yours: true, StopAfter: true}, []string{"y yours", "? help", "n stop now", "k keep going", "q stop"}},
+	} {
+		if got := keyNames(InlineKeys(c.s)); strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%+v: the inline keys are %q, want %q", c.s, got, c.want)
+		}
+	}
+}
+
+// The inline key bar fills the row's room at every width in every frame,
+// keeps `q stop` at the narrowest, and is ASCII under the ASCII glyphs.
+func TestInlineKeyBarFitsAndKeepsTheStopKeyAtEveryWidth(t *testing.T) {
+	for _, s := range []InlineState{{}, {Yours: true}, {StopAfter: true}, {Yours: true, StopAfter: true}} {
+		for cols := MinWidth; cols <= 200; cols++ {
+			for _, f := range barFrames(cols) {
+				bar := f.KeyBar(InlineKeys(s))
+				if got := f.Width(bar); got != f.Room() {
+					t.Fatalf("%+v at %d %+v: the key bar takes %d columns, want %d", s, cols, f, got, f.Room())
+				}
+				text := bar.text()
+				if !strings.Contains(text, "q stop") {
+					t.Fatalf("%+v at %d: the key bar lost q stop: %q", s, cols, text)
+				}
+				if f.ASCII() && !isASCII(text) {
+					t.Fatalf("%+v at %d: the key bar under the ASCII glyphs is %q", s, cols, text)
+				}
+			}
+		}
+	}
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// The help window's table holds every key the bar can offer, the stop chord,
+// and the keys the bar leaves to it, once each, all in ASCII.
+func TestInlineHelpHoldsTheBarsKeysAndTheRest(t *testing.T) {
+	help := InlineHelpKeys()
+	seen := map[string]int{}
+	for _, k := range help {
+		seen[k.Key]++
+		if !isASCII(k.Key+k.Does) || strings.TrimSpace(k.Does) == "" {
+			t.Errorf("the help entry %q %q is not ASCII words", k.Key, k.Does)
+		}
+	}
+	for _, k := range InlineKeys(InlineState{Yours: true, StopAfter: true}) {
+		if seen[k.Key] == 0 {
+			t.Errorf("the help table lacks the bar's key %q", k.Key)
+		}
+	}
+	for _, key := range []string{"f", "a", "C-l", "C-z", "C-x C-c"} {
+		if seen[key] == 0 {
+			t.Errorf("the help table lacks %q", key)
+		}
+	}
+	for key, n := range seen {
+		if n > 1 {
+			t.Errorf("the help table holds %q %d times", key, n)
+		}
+	}
+	// The table is data: a caller changing what it was handed changes
+	// nothing the next caller reads.
+	help[0].Does = "changed"
+	if InlineHelpKeys()[0].Does == "changed" {
+		t.Error("InlineHelpKeys hands out its own table")
+	}
+}
+
+func TestLookNextMovesThroughTheThree(t *testing.T) {
+	for _, c := range []struct{ from, want Look }{
+		{LookStandard, LookHighContrast},
+		{LookHighContrast, LookPlain},
+		{LookPlain, LookStandard},
+	} {
+		if got := c.from.Next(); got != c.want {
+			t.Errorf("after %s comes %s, want %s", c.from, got, c.want)
+		}
+	}
+}
+
+// stopModel is a drive with a lane in hand on an issue whose id is long
+// enough to be shortened, and the stop after the lane set where set is.
+func stopModel(set bool) *Model {
+	at := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	m := &Model{}
+	m.Apply(Event{At: at, Kind: KindJudged, Eligible: 4})
+	m.Apply(Event{At: at, Kind: KindHandedBack, Issue: "iss-2612050900005555", Title: "theirs", Ask: "a decision"})
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-2612050900001234", Run: "run-2612050900009999", Lane: "lane-1", Title: "in hand"})
+	s := State{Word: "working", Since: at, On: "iss-2612050900001234 implement", Written: at}
+	if set {
+		s.StopAfter = &StopAfter{Source: "keys", At: at.Add(time.Minute)}
+	}
+	m.Set(s)
+	return m
+}
+
+func TestStatusBarSaysWhichIssueTheDriveStopsAfter(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 14, 0, 0, time.UTC)
+	f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16}
+	if got := f.StatusBar(stopModel(false), now).text(); strings.Contains(got, "stops after") {
+		t.Errorf("with no stop set the status bar is %q", got)
+	}
+	got := f.StatusBar(stopModel(true), now).text()
+	if !strings.HasPrefix(got, " ▸ working 14m · stops after 1234   ") {
+		t.Errorf("with a stop after the lane set the status bar is %q", got)
+	}
+	if !strings.Contains(got, "! 1 yours") {
+		t.Errorf("the stop after the lane hid the yours count: %q", got)
+	}
+	// Between lanes the stop is after the pass in hand: no issue to name.
+	m := stopModel(true)
+	m.Apply(Event{At: now, Kind: KindLanded, Issue: "iss-2612050900001234", PR: 7})
+	if got := f.StatusBar(m, now).text(); !strings.Contains(got, "stops after this lane") {
+		t.Errorf("between lanes with a stop set the status bar is %q", got)
+	}
+	// Under the ASCII glyphs the part is ASCII, with the ASCII separator.
+	a := Frame{Cols: 120, Rows: 24, Color: term.Ansi16}
+	if got := a.StatusBar(stopModel(true), now).text(); !strings.HasPrefix(got, " > working 14m - stops after 1234   ") || !isASCII(got) {
+		t.Errorf("under the ASCII glyphs the status bar is %q", got)
+	}
+}
+
+// The status bar names the look for two seconds after it changes, on the
+// caller's clock, in place of the counts; before the change and from the two
+// seconds on, it does not.
+func TestStatusBarNamesTheLookForTwoSeconds(t *testing.T) {
+	changed := time.Date(2026, 12, 5, 9, 14, 0, 0, time.UTC)
+	m := stopModel(false)
+	for _, look := range []Look{LookStandard, LookHighContrast} {
+		f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16, Look: look}
+		v := BarView{LookChanged: changed}
+		for _, c := range []struct {
+			at    time.Duration
+			names bool
+		}{
+			{-time.Millisecond, false},
+			{0, true},
+			{time.Second, true},
+			{LookShown - time.Millisecond, true},
+			{LookShown, false},
+			{time.Minute, false},
+		} {
+			got := f.StatusBarWith(m, changed.Add(c.at), v).text()
+			names := strings.Contains(got, "look: "+look.String())
+			if names != c.names {
+				t.Errorf("%s at %s after the change: the status bar is %q, naming the look %v, want %v", look, c.at, got, names, c.names)
+			}
+			if names && strings.Contains(got, "queued") {
+				t.Errorf("%s: the look's name stands beside the counts: %q", look, got)
+			}
+		}
+		if got, want := f.StatusBarWith(m, changed, BarView{}).text(), f.StatusBar(m, changed).text(); got != want {
+			t.Errorf("with no change of look the bar is %q, want StatusBar's %q", got, want)
+		}
+	}
+}
+
+// With the stop after the lane set and the look just changed, the status bar
+// still fills the room at every width, in every frame, keeps its mark and
+// the yours count, and draws nothing a terminal would act on.
+func TestStatusBarWithAStopAndALookFillsTheRoomAtEveryWidth(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 14, 0, 0, time.UTC)
+	m := stopModel(true)
+	for cols := MinWidth; cols <= 200; cols++ {
+		for _, f := range barFrames(cols) {
+			for _, v := range []BarView{{}, {LookChanged: now}} {
+				bar := f.StatusBarWith(m, now, v)
+				if got := f.Width(bar); got != f.Room() {
+					t.Fatalf("at %d %+v: the status bar takes %d columns, want %d: %q", cols, f, got, f.Room(), bar.text())
+				}
+				text := bar.text()
+				if !strings.HasPrefix(text, " "+f.Glyph(MarkRunning)+" ") {
+					t.Fatalf("at %d: the status bar lost its mark: %q", cols, text)
+				}
+				if !strings.Contains(text, f.Glyph(MarkYours)+" 1") {
+					t.Fatalf("at %d: the status bar lost the yours count: %q", cols, text)
+				}
+				if r, ok := controlFree(text); !ok {
+					t.Fatalf("at %d: the status bar holds %U", cols, r)
+				}
+				if f.ASCII() && !isASCII(text) {
+					t.Fatalf("at %d: under the ASCII glyphs the status bar is %q", cols, text)
+				}
+			}
+		}
+	}
+}
+
+// The issue the drive stops after is named by its short id, masked.
+func TestStatusBarMasksTheIssueItStopsAfter(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 14, 0, 0, time.UTC)
+	m := &Model{}
+	m.Apply(Event{At: now, Kind: KindOpened, Issue: "iss-\x1b[2J‮1234", Run: "run-1", Lane: "lane-1"})
+	m.Set(State{Word: "working", Since: now, StopAfter: &StopAfter{Source: "keys", At: now}})
+	for _, f := range barFrames(120) {
+		bar := f.StatusBar(m, now)
+		checkLines(t, "a hostile issue stopped after", f, []Line{bar})
+		if !strings.Contains(bar.text(), "stops after ") {
+			t.Errorf("%+v: the status bar is %q", f, bar.text())
+		}
+	}
+}
+
+// The state value carries the stop after the lane under the stored state's
+// JSON name, and a state without one reads as none.
+func TestStateReadsTheStopAfterTheLane(t *testing.T) {
+	var s State
+	if err := json.Unmarshal([]byte(`{"state":"working","stop_after":{"source":"keys","at":"2026-12-05T09:17:00Z"}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.StopAfter == nil || s.StopAfter.Source != "keys" || !s.StopAfter.At.Equal(time.Date(2026, 12, 5, 9, 17, 0, 0, time.UTC)) {
+		t.Errorf("the stop after the lane read as %+v", s.StopAfter)
+	}
+	var none State
+	if err := json.Unmarshal([]byte(`{"state":"working"}`), &none); err != nil {
+		t.Fatal(err)
+	}
+	if none.StopAfter != nil {
+		t.Errorf("a state with no stop read as %+v", none.StopAfter)
+	}
+}
+
+// Where the loop's own line carries the stop after the lane (loop.DriveLine
+// names it with its source and time), the status bar says it once, in its
+// own short form.
+func TestStatusBarSaysTheStopOnceBesideTheLoopsLine(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 14, 0, 0, time.UTC)
+	m := stopModel(true)
+	s := m.State
+	s.Line = func(time.Time) string {
+		return "working 14m · stops after this lane, set at the keys 09:17 · you: nothing to do"
+	}
+	m.Set(s)
+	for _, f := range barFrames(160) {
+		got := f.StatusBar(m, now).text()
+		if n := strings.Count(got, "stops after"); n != 1 || !strings.Contains(got, "stops after 1234") {
+			t.Errorf("%+v: the status bar says the stop %d times: %q", f, n, got)
+		}
 	}
 }
