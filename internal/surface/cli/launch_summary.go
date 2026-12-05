@@ -229,8 +229,9 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 	if len(rows) == 0 {
 		rows = []string{"none"}
 	}
+	f := summaryFrame(w, false)
 	for _, r := range rows {
-		fmt.Fprintln(w, "  "+r)
+		fmt.Fprintln(w, "  "+summary.AtMargin(r, f))
 	}
 }
 

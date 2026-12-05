@@ -337,6 +337,18 @@ func (d drawer) atMargin(s string) string {
 	return d.g.open + s + d.g.close
 }
 
+// AtMargin is s, already termsafe, as a listing drawn outside a model (a
+// --show location, a name to act on) writes it after the two-space margin:
+// quoted when its first word is the Run line's, as Render quotes such text,
+// so no listing line reads as the command to run next.
+func AtMargin(s string, f Frame) string {
+	d := drawer{f: f, g: utf8Glyphs}
+	if f.ASCII {
+		d.g = asciiGlyphs
+	}
+	return d.atMargin(s)
+}
+
 // atMarginFit is atMargin for text cut to limit columns by fit: the text is
 // cut to leave room for the quotes, so the closing quote is never cut.
 func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) string {

@@ -355,7 +355,7 @@ func sweepRowWord(res sweep.Result, r sweep.Row) string {
 
 // renderSweepShow is `--show <key>`: the title block with the key as its
 // mode, then one row per item of that group, its name and its short field,
-// at most the summary's width, the name cut first.
+// laid out by shortRows.
 func renderSweepShow(w io.Writer, res sweep.Result, key string) {
 	f := summaryFrame(w, false)
 	for _, l := range summary.Render(summary.Model{Title: summary.Title{Name: "abcd sweep", Mode: key}}, f) {
@@ -387,6 +387,12 @@ func shortRows(names, words []string, f summary.Frame) []string {
 	width := 52
 	if f.Width > 0 {
 		width = min(width, f.Width)
+	}
+	// A name is drawn as the renderer draws text at the margin: quoted when
+	// its first word is the Run line's.
+	names = slices.Clone(names)
+	for i := range names {
+		names[i] = summary.AtMargin(names[i], f)
 	}
 	nameW, wordW := 0, 0
 	for i := range names {

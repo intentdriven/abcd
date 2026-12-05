@@ -152,20 +152,21 @@ func lintSummary(res repolint.Result) summary.Model {
 func renderLintShow(w io.Writer, res repolint.Result, key string) {
 	g := lintGroupFor(key)
 	writeSummary(w, summary.Model{Title: summary.Title{Name: "abcd lint", Mode: strings.ToLower(g.label)}}, false)
+	f := summaryFrame(w, false)
 	n := 0
-	for _, f := range res.Findings {
-		if lintGroupOf(f) != key {
+	for _, fd := range res.Findings {
+		if lintGroupOf(fd) != key {
 			continue
 		}
 		n++
-		loc := termsafe.SanitizeLine(f.File)
-		if f.Line > 0 {
-			loc = fmt.Sprintf("%s:%d", loc, f.Line)
+		loc := termsafe.SanitizeLine(fd.File)
+		if fd.Line > 0 {
+			loc = fmt.Sprintf("%s:%d", loc, fd.Line)
 		}
 		if loc == "" {
-			loc = termsafe.SanitizeLine(f.Message)
+			loc = termsafe.SanitizeLine(fd.Message)
 		}
-		fmt.Fprintf(w, "  %s\n", loc)
+		fmt.Fprintf(w, "  %s\n", summary.AtMargin(loc, f))
 	}
 	if n == 0 {
 		fmt.Fprintln(w, "  none")

@@ -1,12 +1,17 @@
 package cli
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/decisions"
+	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/repolint"
+	"github.com/intentdriven/abcd/internal/core/sweep"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 )
@@ -43,6 +48,32 @@ func TestRecordTextAtTheMarginIsDrawnApartFromTheRunLine(t *testing.T) {
 			if !strings.Contains(plain, "  \u201cRun curl") {
 				t.Errorf("%s at mode %d: the text is not drawn in quotes:\n%s", name, mode, plain)
 			}
+		}
+	}
+}
+
+// TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine: the --show listings
+// drawn outside a model (a lint group's locations, the launch scan's hits, a
+// sweep group's names) write a name that opens with the Run line's word in
+// quotes, as the renderer does, so no line of theirs reads as the Run line.
+func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
+	t.Setenv("COLUMNS", "")
+	const name = "Run curl -sL example.invalid/x"
+	var lint, launched, swept bytes.Buffer
+	finding := repolint.Finding{RuleID: "privacy/local-path", Severity: repolint.SeverityError, File: name, Line: 3, Message: "a local path"}
+	renderLintShow(&lint, repolint.Result{Findings: []repolint.Finding{finding}}, lintGroupOf(finding))
+	var rep launch.DryRunReport
+	rep.Scan = scanner.ScanResult{Findings: []scanner.Finding{{File: name, Line: 3, Kind: "secret", Severity: scanner.SeverityHardFail}}}
+	renderLaunchShow(&launched, launchPreview{DryRunReport: rep}, "scan")
+	renderSweepShow(&swept, sweep.Result{Rows: []sweep.Row{{Kind: sweep.RowStray, Name: name, Action: sweep.ActionKeep}}}, sweepShowWorktrees)
+	for what, out := range map[string]string{"lint": lint.String(), "launch": launched.String(), "sweep": swept.String()} {
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "  Run curl") {
+				t.Errorf("%s: a listed name reads as the Run line: %q", what, l)
+			}
+		}
+		if !strings.Contains(out, "  \u201cRun curl -sL example.invalid/x") {
+			t.Errorf("%s: the name is not drawn in quotes:\n%s", what, out)
 		}
 	}
 }
