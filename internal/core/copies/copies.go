@@ -129,7 +129,7 @@ type Copy struct {
 	Unread string `json:"unread,omitempty"`
 	// Orphaned: the host has marked this recorded root as orphaned.
 	Orphaned bool `json:"orphaned,omitempty"`
-	// Step is what mends it, as WithSteps sets it: StepFor's words.
+	// Step is what mends it, as WithSteps sets it: copyStep's words.
 	Step string `json:"step,omitempty"`
 
 	// project is the folder a project or local scope copy belongs to, the
@@ -236,9 +236,9 @@ func Normalize(v string) string {
 	return v
 }
 
-// Older reports whether release a is older than release b. Both must be
+// older reports whether release a is older than release b. Both must be
 // normalized releases; a prerelease is older than its release.
-func Older(a, b string) bool {
+func older(a, b string) bool {
 	return compare(a, b) < 0
 }
 
@@ -615,7 +615,7 @@ func compareCopies(inv *Inventory) {
 			continue
 		}
 		versions[c.Version] = true
-		if newest == "" || Older(newest, c.Version) {
+		if newest == "" || older(newest, c.Version) {
 			newest = c.Version
 		}
 		if c.BinaryVersion != "" {
@@ -642,7 +642,7 @@ func compareCopies(inv *Inventory) {
 			project = c.Version
 		}
 	}
-	inv.ProjectOlder = user != "" && project != "" && Older(project, user)
+	inv.ProjectOlder = user != "" && project != "" && older(project, user)
 }
 
 // Answering is the copy answering, when one was found.
@@ -659,7 +659,7 @@ func (inv Inventory) Answering() (Copy, bool) {
 // installed copy.
 func (inv Inventory) Outdated() bool {
 	c, ok := inv.Answering()
-	return ok && c.Release && c.Version != "" && inv.Newest != "" && Older(c.Version, inv.Newest)
+	return ok && c.Release && c.Version != "" && inv.Newest != "" && older(c.Version, inv.Newest)
 }
 
 // newestCopy is a copy standing at the newest version, preferring a plugin.

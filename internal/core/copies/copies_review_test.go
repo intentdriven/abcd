@@ -219,7 +219,7 @@ func TestPrereleasesCompareByTheirParts(t *testing.T) {
 		{"v0.19.0-alpha", "v0.19.0-beta"},
 		{"v0.19.0-rc.10", "v0.19.0"},
 	} {
-		if !Older(c[0], c[1]) || Older(c[1], c[0]) {
+		if !older(c[0], c[1]) || older(c[1], c[0]) {
 			t.Errorf("want %s older than %s", c[0], c[1])
 		}
 	}

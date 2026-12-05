@@ -78,7 +78,7 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
 	}
 	var steps []Step
 	for _, c := range inv.Copies {
-		if !c.Kind.Plugin() || c.Version == "" || !Older(c.Version, target) {
+		if !c.Kind.Plugin() || c.Version == "" || !older(c.Version, target) {
 			continue
 		}
 		steps = append(steps, stepFor(c, target, help))
@@ -104,11 +104,11 @@ func stepFor(c Copy, target string, help HostHelp) Step {
 	return s
 }
 
-// StepFor is the step that mends one copy, as the list prints it: the host's
+// copyStep is the step that mends one copy, as the list prints it: the host's
 // command for a plugin copy that differs (words where its help shows none),
 // `abcd update` for the binary on the command path, and "" for every other
 // copy, a build from source and a root differing only from itself among them.
-func StepFor(c Copy, help HostHelp) string {
+func copyStep(c Copy, help HostHelp) string {
 	if !c.Differs {
 		return ""
 	}
@@ -130,7 +130,7 @@ func WithSteps(inv Inventory, help HostHelp) Inventory {
 	out := inv
 	out.Copies = append([]Copy(nil), inv.Copies...)
 	for i := range out.Copies {
-		out.Copies[i].Step = StepFor(out.Copies[i], help)
+		out.Copies[i].Step = copyStep(out.Copies[i], help)
 	}
 	return out
 }
@@ -157,8 +157,8 @@ type Leveled struct {
 	Unread string `json:"unread,omitempty"`
 }
 
-// Verify reads each step's scope in after, a fresh inventory.
-func Verify(steps []Step, after Inventory) []Leveled {
+// verify reads each step's scope in after, a fresh inventory.
+func verify(steps []Step, after Inventory) []Leveled {
 	var out []Leveled
 	for _, s := range steps {
 		l := Leveled{Scope: s.Scope, Unread: "the host's record no longer names a copy at this scope"}
@@ -208,7 +208,7 @@ func Apply(steps []Step, run func(Step) error, read func() Inventory) Applied {
 		out.Ran = append(out.Ran, r)
 	}
 	out.After = read()
-	out.Leveled = Verify(steps, out.After)
+	out.Leveled = verify(steps, out.After)
 	return out
 }
 

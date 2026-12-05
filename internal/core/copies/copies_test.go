@@ -309,8 +309,8 @@ func TestThePathBinaryIsDatedByItsDownloadRecord(t *testing.T) {
 	if !ok || b.Version != "v0.17.1" || !b.Differs {
 		t.Fatalf("path binary = %+v, want v0.17.1 differing", b)
 	}
-	if !strings.Contains(StepFor(b, HostHelp{Found: true, Scoped: true}), "abcd update") {
-		t.Fatalf("the path binary's step = %q, want abcd update", StepFor(b, HostHelp{}))
+	if !strings.Contains(copyStep(b, HostHelp{Found: true, Scoped: true}), "abcd update") {
+		t.Fatalf("the path binary's step = %q, want abcd update", copyStep(b, HostHelp{}))
 	}
 
 	// Undated, it is named unread and not guessed.
@@ -365,7 +365,7 @@ func TestBuildsFromSourceAreNamedAndLeftOutOfTheComparison(t *testing.T) {
 	if inv.Verdict != Agree {
 		t.Fatalf("verdict = %q, want agree: the builds take no part", inv.Verdict)
 	}
-	if StepFor(sb, HostHelp{Found: true, Scoped: true}) != "" {
+	if copyStep(sb, HostHelp{Found: true, Scoped: true}) != "" {
 		t.Fatal("a build from source is given no update step")
 	}
 	if got := TitleSuffix(inv); got != " (dev 4360bef39482)" {
@@ -428,8 +428,8 @@ func TestVersionsCompareAsReleases(t *testing.T) {
 		{"v0.17.1", "v0.16.0", false},
 	}
 	for _, c := range cases {
-		if got := Older(c.a, c.b); got != c.less {
-			t.Errorf("Older(%s, %s) = %v, want %v", c.a, c.b, got, c.less)
+		if got := older(c.a, c.b); got != c.less {
+			t.Errorf("older(%s, %s) = %v, want %v", c.a, c.b, got, c.less)
 		}
 	}
 	if Normalize("0.18.1") != "v0.18.1" || Normalize("v0.18.1") != "v0.18.1" || Normalize("dev") != "" || Normalize("0.18.1\x1b[2J") != "" {

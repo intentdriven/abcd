@@ -82,12 +82,12 @@ func TestLevelWithNoScopedCommandSaysTheStepInWords(t *testing.T) {
 			t.Fatalf("help %+v: steps = %+v, want one step in words and no command", help, steps)
 		}
 		u, _ := find(inv, KindPluginUser)
-		if got := StepFor(u, help); strings.Contains(got, "claude plugin") || !strings.Contains(got, "user scope") {
+		if got := copyStep(u, help); strings.Contains(got, "claude plugin") || !strings.Contains(got, "user scope") {
 			t.Fatalf("help %+v: list step = %q, want words", help, got)
 		}
 	}
 	u, _ := find(inv, KindPluginUser)
-	if got := StepFor(u, HostHelp{Found: true, Scoped: true}); got != "claude plugin update abcd@abcd-marketplace --scope user" {
+	if got := copyStep(u, HostHelp{Found: true, Scoped: true}); got != "claude plugin update abcd@abcd-marketplace --scope user" {
 		t.Fatalf("list step = %q", got)
 	}
 }
@@ -99,7 +99,7 @@ func TestVerifyReadsEachScopeAgain(t *testing.T) {
 	steps := Level(inv, "", HostHelp{Found: true, Scoped: true})
 
 	// The host has not moved the user copy yet.
-	got := Verify(steps, Read(f.sources()))
+	got := verify(steps, Read(f.sources()))
 	if len(got) != 1 || got[0].Level || got[0].Version != "v0.17.1" {
 		t.Fatalf("verify before = %+v", got)
 	}
@@ -108,7 +108,7 @@ func TestVerifyReadsEachScopeAgain(t *testing.T) {
  {"scope": "user", "installPath": "` + project + `", "version": "0.18.1"},
  {"scope": "project", "projectPath": "` + f.project + `", "installPath": "` + project + `", "version": "0.18.1"}]}}`)
 	after := Read(f.sources())
-	got = Verify(steps, after)
+	got = verify(steps, after)
 	if len(got) != 1 || !got[0].Level || got[0].Version != "v0.18.1" {
 		t.Fatalf("verify after = %+v", got)
 	}
