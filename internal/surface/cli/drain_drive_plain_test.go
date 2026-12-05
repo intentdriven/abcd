@@ -5,10 +5,12 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -146,16 +148,96 @@ func widest(s string) int {
 	return n
 }
 
+// ptyKeys stands in for key mode on a pseudo-terminal this test process does
+// not control: term.StartKeys enters only on the controlling terminal of the
+// process's own session, in its foreground, which a test binary's pty is not
+// (term's own tests prove the real session from a child they start on one).
+// So it does what key mode does to the terminal (line buffering and echo
+// off) through the pty's attributes, hands a window-size signal sent to this
+// process to the drive's Resized hook as the key session's watcher does, and
+// restores the attributes on Restore.
+type ptyKeys struct {
+	f    *os.File
+	was  syscall.Termios
+	ch   chan os.Signal
+	done chan struct{}
+}
+
+func startPtyKeys(t *testing.T, f *os.File, h term.Hooks) (*ptyKeys, error) {
+	was, err := ptytest.Attrs(f)
+	if err != nil {
+		return nil, err
+	}
+	keys := was
+	keys.Lflag &^= syscall.ICANON | syscall.ECHO
+	keys.Cc[syscall.VMIN], keys.Cc[syscall.VTIME] = 1, 0
+	if err := ptytest.SetAttrs(f, keys); err != nil {
+		return nil, err
+	}
+	k := &ptyKeys{f: f, was: was, ch: make(chan os.Signal, 1), done: make(chan struct{})}
+	signal.Notify(k.ch, syscall.SIGWINCH)
+	go func() {
+		for {
+			select {
+			case <-k.ch:
+				h.Resized()
+			case <-k.done:
+				return
+			}
+		}
+	}()
+	return k, nil
+}
+
+func (k *ptyKeys) Restore() error {
+	signal.Stop(k.ch)
+	close(k.done)
+	return ptytest.SetAttrs(k.f, k.was)
+}
+
 // TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize: at a
 // pseudo-terminal of 50 columns, with the window as the drive reads it, the
-// region is drawn in place and no row is wider than the window; once the
-// window is widened to 80 and the size has held, the region is repainted at
-// the new width.
+// region is drawn in place and no row is wider than the window, the drive's
+// cursor question is answered through the terminal and read back; once the
+// window is widened to 80 and a window-size signal is sent, the region is
+// repainted at the new width when the size has held.
 func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.T) {
 	driveTerminalEnv(t, false)
 	t.Setenv("TERM", "xterm")
 	countInput(t)
 	p := ptytest.Open(t, 50, 24)
+	var keys *ptyKeys
+	driveStartKeys = func(in io.Reader, h term.Hooks) (driveKeys, error) {
+		f, ok := in.(*os.File)
+		if !ok {
+			return nil, os.ErrInvalid
+		}
+		k, err := startPtyKeys(t, f, h)
+		keys = k
+		return k, err
+	}
+	// The terminal answers each cursor question as a terminal does, from its
+	// last row.
+	asked := make(chan struct{})
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) })
+	go func() {
+		answered := 0
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+			if n := strings.Count(p.Output(), "\x1b[6n"); n > answered {
+				answered = n
+				_, _ = io.WriteString(p.Master, "\x1b[24;1R")
+				if answered == 1 {
+					close(asked)
+				}
+			}
+		}
+	}()
 	wasGap, wasTicks, wasMade := driveDrawGap, driveScreenTicks, driveScreenMade
 	t.Cleanup(func() { driveDrawGap, driveScreenTicks, driveScreenMade = wasGap, wasTicks, wasMade })
 	driveDrawGap, driveScreenTicks = 0, false
@@ -165,9 +247,10 @@ func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	var before, after string
+	var readBack int64
 	driveTerminal = func(_ context.Context, _ string, o loop.TerminalOptions) (loop.TerminalResult, error) {
-		if scr == nil || !scr.region {
-			t.Fatal("no region was made at a 50-column terminal")
+		if scr == nil || !scr.region || keys == nil {
+			t.Fatal("no region and key mode were made at a 50-column terminal")
 		}
 		replay := func(from, to int) {
 			for _, s := range steps[from:to] {
@@ -182,12 +265,20 @@ func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.
 		start := len(p.Settled(t, 200*time.Millisecond))
 		half := len(steps) / 2
 		replay(0, half)
+		select {
+		case <-asked:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the drive asked the terminal nothing")
+		}
 		all := p.Settled(t, 200*time.Millisecond)
 		before = all[start:]
+		readBack = scr.answers.read.Load()
 		if err := ptytest.SetSize(p.Terminal, 80, 24); err != nil {
 			t.Fatal(err)
 		}
-		scr.resized()
+		if err := syscall.Kill(os.Getpid(), syscall.SIGWINCH); err != nil {
+			t.Fatal(err)
+		}
 		time.Sleep(3 * 350 * time.Millisecond)
 		replay(half, len(steps))
 		after = p.Settled(t, 200*time.Millisecond)[len(all):]
@@ -197,6 +288,9 @@ func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.
 	if code := run([]string{"drain", "--drive", "--yes"}, p.Terminal, p.Terminal, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, errb.String())
 	}
+	if readBack < int64(len("\x1b[24;1R")) {
+		t.Fatalf("the terminal's answer was not read back (%d bytes)", readBack)
+	}
 	if !strings.Contains(before, "\x1b[") || !strings.Contains(before, "C-c") {
 		t.Fatalf("no region was drawn in place:\n%q", before)
 	}
@@ -205,5 +299,8 @@ func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.
 	}
 	if n := widest(after); n <= 50 || n > 80 {
 		t.Fatalf("after the resize the widest row is %d columns, want the 80-column window's", n)
+	}
+	if tio, err := ptytest.Attrs(p.Terminal); err != nil || tio.Lflag&syscall.ICANON == 0 {
+		t.Fatalf("the terminal's attributes were not restored (%v)", err)
 	}
 }

@@ -17,10 +17,12 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/term"
+	"github.com/intentdriven/abcd/internal/term/ptytest"
 	"github.com/intentdriven/abcd/internal/term/vttest"
 )
 
@@ -347,7 +349,8 @@ func compareDriveGolden(t *testing.T, name, got string) {
 // TestDriveScreenEqualsTheGoldenAtEachMoment: at each named moment the screen
 // equals the golden file for 50, 80 and 120 columns and for high contrast at
 // 80; no row is wrapped; a tick with nothing changed writes nothing; at 120
-// columns the status bar's state is loop.DriveLine's for the same value.
+// and at 80 columns the status bar's state is loop.DriveLine's for the same
+// value.
 func TestDriveScreenEqualsTheGoldenAtEachMoment(t *testing.T) {
 	for _, c := range []struct {
 		name, look string
@@ -365,7 +368,7 @@ func TestDriveScreenEqualsTheGoldenAtEachMoment(t *testing.T) {
 				if after := r.vt.writes(); after != before {
 					t.Errorf("at %s a tick with nothing changed wrote %d times", name, after-before)
 				}
-				if c.cols == 120 {
+				if c.cols == 120 || c.cols == 80 && c.look == "" {
 					s := r.last
 					s.On = ""
 					// The bar shows the line's act only where the state
@@ -589,6 +592,7 @@ func TestCursorReportOutsideTheWindowLateOrOutOfFormIsNotTaken(t *testing.T) {
 		{"below the window", "\x1b[25;1R", 0, 0, 0},
 		{"right of the window", "\x1b[12;81R", 0, 0, 0},
 		{"a modified F3", "\x1b[1;5R", 0, 0, 0},
+		{"a modified F3 with meta", "\x1b[1;16R", 0, 0, 0},
 		{"out of form", "\x1b[12;1;1R", 0, 0, 0},
 		{"late", "\x1b[12;1R", driveAnswerWait + 150*time.Millisecond, 0, 0},
 		{"past the byte bound", strings.Repeat("x", driveAnswerBytes+1) + "\x1b[12;1R", 0, 0, 0},
@@ -802,6 +806,317 @@ func TestNoChildOfTheDriveTakesTheTerminal(t *testing.T) {
 		}
 		if !c.group {
 			t.Errorf("%s leads no process group of its own", name)
+		}
+	}
+}
+
+// TestDriveScreenWrapsALongStandardErrorLineWholeAndLogsIt: the first
+// interrupt's notice, longer than any row, lands above the region wrapped at
+// word breaks and never cut, at 50 and at 80 columns, and the log holds it
+// whole.
+func TestDriveScreenWrapsALongStandardErrorLineWholeAndLogsIt(t *testing.T) {
+	was := driveSameStream
+	t.Cleanup(func() { driveSameStream = was })
+	driveSameStream = func(io.Writer, io.Writer) bool { return true }
+	for _, cols := range []int{50, 80} {
+		checked := false
+		r := replayDrive(t, replayConfig{cols: cols, rows: 30, at: func(name string, r *replayed) {
+			if name != "first-lane-implementing" {
+				return
+			}
+			fmt.Fprintln(r.stderr, driveStopNotice)
+			screen := r.vt.screen()
+			first := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, "abcd drain --drive: stopping:") })
+			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
+			if first < 0 || keys < 0 || first > keys {
+				t.Fatalf("%d columns: the notice is not above the region:\n%s", cols, strings.Join(screen, "\n"))
+			}
+			var words []string
+			for _, l := range screen[first:keys] {
+				if strings.TrimSpace(l) == "" {
+					break
+				}
+				if n := utf8.RuneCountInString(strings.TrimRight(l, " ")); n >= cols {
+					t.Fatalf("%d columns: a row of %d columns: %q", cols, n, l)
+				}
+				words = append(words, strings.Fields(l)...)
+			}
+			if !strings.Contains(strings.Join(words, " "), strings.Join(strings.Fields(driveStopNotice), " ")) {
+				t.Fatalf("%d columns: the notice was cut:\n%s", cols, strings.Join(screen, "\n"))
+			}
+			checked = true
+		}})
+		if !checked {
+			t.Fatal("the moment never came")
+		}
+		if !strings.Contains(driveLogText(t, r.repo), driveStopNotice) {
+			t.Fatalf("%d columns: the log lacks the notice whole", cols)
+		}
+	}
+}
+
+// regionScreen is a screen drawing a region on out at cols by rows, standard
+// error routed to it, with no key mode.
+func regionScreen(out io.Writer, log io.Writer, cols, rows int) *driveScreen {
+	s := &driveScreen{out: out, log: log, model: &drivescreen.Model{}, now: time.Now, region: true, sameErr: true, in: strings.NewReader("")}
+	s.frame = drivescreen.Frame{Cols: cols, Rows: rows, UTF8: true}
+	s.plain = drivescreen.Plain{Frame: s.frame, Model: s.model}
+	s.live = drivescreen.NewLive(out)
+	return s
+}
+
+// TestDriveScreenBoundsAStandardErrorWithNoLineEnd: what standard error
+// writes without a line end is printed as it stands past a bound, so the
+// screen never holds more than the bound of it.
+func TestDriveScreenBoundsAStandardErrorWithNoLineEnd(t *testing.T) {
+	wasGap, wasTicks := driveDrawGap, driveScreenTicks
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
+	driveDrawGap, driveScreenTicks = 0, false
+	var log bytes.Buffer
+	vt := newLockedVT(t, 80, 24)
+	s := regionScreen(vt, &log, 80, 24)
+	s.takeStderr(bytes.Repeat([]byte("x"), driveErrPartMax+100))
+	if len(s.errPart) > driveErrPartMax {
+		t.Fatalf("%d bytes held, more than %d", len(s.errPart), driveErrPartMax)
+	}
+	if !strings.Contains(log.String(), strings.Repeat("x", driveErrPartMax)) {
+		t.Fatal("the piece printed was not logged")
+	}
+}
+
+// regionWriteFails fails every write once fail is set.
+type regionWriteFails struct {
+	w    io.Writer
+	fail atomic.Bool
+}
+
+func (f *regionWriteFails) Write(p []byte) (int, error) {
+	if f.fail.Load() {
+		return 0, errors.New("the terminal went away")
+	}
+	return f.w.Write(p)
+}
+
+// TestDriveScreenLogsTheClosingWhereTheRegionCannotBeClosed: where the last
+// region's write fails, nothing is written below it, and the closing summary
+// is kept in the log.
+func TestDriveScreenLogsTheClosingWhereTheRegionCannotBeClosed(t *testing.T) {
+	wasGap, wasTicks := driveDrawGap, driveScreenTicks
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
+	driveDrawGap, driveScreenTicks = 0, false
+	var log bytes.Buffer
+	fw := &regionWriteFails{w: newLockedVT(t, 80, 24)}
+	s := regionScreen(fw, &log, 80, 24)
+	s.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventJudged, Eligible: 2, Sentence: "the drain counted 2 eligible issues"})
+	fw.fail.Store(true)
+	s.finish()
+	want := driveLogFrame.Closing(s.model)
+	if len(want) == 0 || !strings.Contains(log.String(), driveLogFrame.Paint(want[0])) {
+		t.Fatalf("the closing summary is not in the log:\n%s", log.String())
+	}
+}
+
+// TestDriveScreenReadsTheAnswersAgainAfterAContinue: a reader whose read
+// failed (the drive was in the background) ends, a question asked of it is
+// not written, and a continue reads the terminal again, so a key typed after
+// it is taken from the terminal rather than left for the shell.
+func TestDriveScreenReadsTheAnswersAgainAfterAContinue(t *testing.T) {
+	wasGap, wasTicks := driveDrawGap, driveScreenTicks
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
+	driveDrawGap, driveScreenTicks = 0, false
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { pw.Close() })
+	in := &failOnce{r: pr}
+	first := sharedDriveAnswers(in)
+	select {
+	case <-first.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the reader did not end on its failed read")
+	}
+	asked := false
+	if row, col := first.ask(func() error { asked = true; return nil }, 80, 24); asked || row != 0 || col != 0 {
+		t.Fatal("a question was asked of a reader that had ended")
+	}
+	s := regionScreen(newLockedVT(t, 80, 24), io.Discard, 80, 24)
+	s.in, s.answers, s.started = in, first, true
+	s.continued()
+	if s.answers == first {
+		t.Fatal("the continue did not read the terminal again")
+	}
+	typed := make(chan error, 1)
+	go func() { _, err := io.WriteString(pw, "q"); typed <- err }()
+	select {
+	case err := <-typed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a key typed after the continue was not read")
+	}
+}
+
+// failOnce fails its first read, as a read of the terminal does from the
+// background, and reads r after.
+type failOnce struct {
+	failed atomic.Bool
+	r      io.Reader
+}
+
+func (f *failOnce) Read(p []byte) (int, error) {
+	if !f.failed.Swap(true) {
+		return 0, syscall.EIO
+	}
+	return f.r.Read(p)
+}
+
+// TestTheDrivesGoroutinesRestoreKeyModeOnAPanic: the loop is handed the
+// restoring guard for its helper goroutines, and a panic on the signal
+// goroutine ends key mode before it goes on.
+func TestTheDrivesGoroutinesRestoreKeyModeOnAPanic(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	w.recordTerminal(t)
+	var out, errb strings.Builder
+	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if w.terminal.Guard == nil {
+		t.Fatal("the loop is handed no guard for its goroutines")
+	}
+	_, rec := standingTerm(t, nil)
+	raised := make(chan any, 2)
+	was := driveRepanic
+	t.Cleanup(func() { driveRepanic = was })
+	driveRepanic = func(r any) { raised <- r }
+	func() {
+		defer w.terminal.Guard()
+		panic("a loop goroutine's panic")
+	}()
+	if rec.restores.Load() != 1 || len(raised) != 1 {
+		t.Fatalf("the loop's guard: %d restores, %d raised again", rec.restores.Load(), len(raised))
+	}
+	<-raised
+	dt := &driveTerm{}
+	if !dt.enter() {
+		t.Fatal("key mode was not entered again")
+	}
+	s := watchDriveSignals(func() { panic("a signal goroutine's panic") }, func() {})
+	t.Cleanup(s.close)
+	s.ch <- syscall.SIGINT
+	select {
+	case r := <-raised:
+		if r != "a signal goroutine's panic" {
+			t.Fatalf("raised again: %v", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the signal goroutine's panic was not recovered")
+	}
+	if rec.restores.Load() != 2 {
+		t.Fatalf("the signal goroutine's panic left key mode standing (%d restores)", rec.restores.Load())
+	}
+}
+
+// TestTheLogsFolderIsTheAccountsOwn: the drive's logs folder is taken only
+// where this account owns it and no one else can write it, its group
+// included, since on macOS every account shares the one primary group.
+func TestTheLogsFolderIsTheAccountsOwn(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		mode  os.FileMode
+		other bool
+		want  bool
+	}{
+		{"own, 0700", 0o700, false, true},
+		{"own, 0755", 0o755, false, true},
+		{"own, group-writable 0770", 0o770, false, false},
+		{"own, world-writable 0703", 0o703, false, false},
+		{"another owner's, 0700", 0o700, true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "logs")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, c.mode); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			was := driveEuid
+			t.Cleanup(func() { driveEuid = was })
+			if c.other {
+				driveEuid = func() int { return os.Geteuid() + 1 }
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			if got := driveOwnFolder(root); got != c.want {
+				t.Fatalf("taken %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestARetriedStartKeepsOneStandardError: a start tried again in the same
+// process keeps the first start's standard error, wrapped once, so a region
+// on the retry still knows it for the terminal it is; and the stream beneath
+// every wrapper is the terminal itself.
+func TestARetriedStartKeepsOneStandardError(t *testing.T) {
+	w := goBackWorld(t)
+	w.recordTerminal(t)
+	calls := failingStarts(1)
+	var made []io.Writer
+	was := driveScreenMade
+	t.Cleanup(func() { driveScreenMade = was })
+	driveScreenMade = func(_ *driveScreen, stderr io.Writer) { made = append(made, stderr) }
+	var out, errb strings.Builder
+	if code := Run(resumeArgs(), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if *calls != 2 || len(made) != 1 {
+		t.Fatalf("%d starts, %d screens", *calls, len(made))
+	}
+	d, ok := made[0].(*driveStderr)
+	if !ok {
+		t.Fatalf("the screen's standard error is %T", made[0])
+	}
+	if lw, ok := d.w.(*lockedWriter); !ok || lw.w != io.Writer(&errb) {
+		t.Fatalf("the retry wrapped the standard error again: %T", d.w)
+	}
+	p := ptytest.Open(t, 80, 24)
+	if got := driveStream(&lockedWriter{w: &driveStderr{w: &lockedWriter{w: p.Terminal}}}); got != io.Writer(p.Terminal) {
+		t.Fatalf("the stream beneath the wrappers is %T", got)
+	}
+	if !sameStream(p.Terminal, &lockedWriter{w: &driveStderr{w: p.Terminal}}) {
+		t.Fatal("a wrapped standard error at the same terminal is not known for it")
+	}
+}
+
+// TestTheStatusBarsStateIsTheLoopsLineInAnASCIIFrame: under the ASCII glyphs
+// the status bar's state is loop.DriveLine's, its separator the ASCII one.
+func TestTheStatusBarsStateIsTheLoopsLineInAnASCIIFrame(t *testing.T) {
+	f := drivescreen.Frame{Cols: 160, Rows: 24}
+	for _, st := range loadDriveSteps(t) {
+		if st.State == nil {
+			continue
+		}
+		var m drivescreen.Model
+		m.Set(driveScreenState(*st.State))
+		now := st.State.Written
+		s := *st.State
+		s.On = ""
+		want := loop.DriveLine(s, now)
+		if s.Do == "" {
+			want, _, _ = strings.Cut(want, " · you: ")
+		}
+		want = strings.ReplaceAll(want, " · ", " - ")
+		var bar strings.Builder
+		for _, sp := range f.StatusBar(&m, now) {
+			bar.WriteString(sp.Text)
+		}
+		if !strings.Contains(bar.String(), want) {
+			t.Fatalf("the ASCII bar %q lacks the loop's line %q", bar.String(), want)
 		}
 	}
 }

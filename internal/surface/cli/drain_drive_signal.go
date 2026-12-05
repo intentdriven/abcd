@@ -55,6 +55,8 @@ func watchDriveSignals(first, second func()) *driveSignals {
 	signal.Notify(s.pipes, syscall.SIGPIPE)
 	signal.Notify(s.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 	go func() {
+		// A panic here, while key mode stands, restores the terminal first.
+		defer driveRecoverRestoring()
 		defer close(s.done)
 		if _, ok := <-s.ch; !ok {
 			return

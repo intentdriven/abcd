@@ -149,9 +149,15 @@ func (f Frame) statePart(s State, now time.Time) (head, act string) {
 	noOn := s
 	noOn.On = ""
 	line := f.StateLine(noOn, now)
-	if s.Line != nil && !f.ASCII() {
-		// The loop's own composition, masked as every text here is.
-		line = f.Mask(s.Line(now))
+	if s.Line != nil {
+		// The loop's own composition, masked as every text here is; under the
+		// ASCII glyphs its separator is the ASCII one, so no part of it is
+		// masked away.
+		l := s.Line(now)
+		if f.ASCII() {
+			l = strings.ReplaceAll(l, " · ", f.Sep())
+		}
+		line = f.Mask(l)
 	}
 	cut := strings.LastIndex(line, f.Sep()+"you: ")
 	if cut < 0 {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -51,14 +52,27 @@ var wantStateLines = []string{
 	"state: stalled 1h00m · on iss-1, which another driver holds · you: needs a look",
 }
 
-// A `state:` line is printed when the state's word, its on or its act changes, and not
+// screenStateLines are the `state:` lines the drive's writer logs for states, each with
+// its stamp taken off.
+func screenStateLines(states ...loop.DriveState) []string {
+	var log bytes.Buffer
+	scr := newDriveScreen(driveScreenConfig{out: io.Discard, err: io.Discard, inReader: strings.NewReader(""), log: &log})
+	for _, st := range states {
+		scr.state(st)
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n") {
+		if _, rest, ok := strings.Cut(l, " "); ok && strings.HasPrefix(rest, "state: ") {
+			out = append(out, rest)
+		}
+	}
+	return out
+}
+
+// A `state:` line is logged when the state's word, its on or its act changes, and not
 // otherwise: a wait rewritten at each look and a call at each tick add none.
 func TestADriveStateLineIsPrintedOnAChangeAndNotOtherwise(t *testing.T) {
-	var said []string
-	show := driveStateLines(func(s string) { said = append(said, s) })
-	for _, s := range driveStates() {
-		show(s)
-	}
+	said := screenStateLines(driveStates()...)
 	if strings.Join(said, "\n") != strings.Join(wantStateLines, "\n") {
 		t.Fatalf("the state lines:\n%s\nwant:\n%s", strings.Join(said, "\n"), strings.Join(wantStateLines, "\n"))
 	}
@@ -148,8 +162,9 @@ func threeWay(t *testing.T, root string, s loop.DriveState) (terminal, status, b
 	t.Helper()
 	storeDriveState(t, root, s)
 	standDriveNow(t, s.Written)
-	show := driveStateLines(func(l string) { terminal = l })
-	show(s)
+	if lines := screenStateLines(s); len(lines) == 1 {
+		terminal = lines[0]
+	}
 	var out, errb strings.Builder
 	renderDriveShown(&out, driveShownIn(root, &errb))
 	status = strings.TrimSuffix(out.String(), "\n")
@@ -218,7 +233,9 @@ func TestTheStatusCommandAndTheBareBoardPrintTheDrivesLine(t *testing.T) {
 	storeDriveState(t, root, s)
 	standDriveNow(t, written)
 	var terminal string
-	driveStateLines(func(l string) { terminal = strings.TrimPrefix(l, "state: ") })(s)
+	if lines := screenStateLines(s); len(lines) == 1 {
+		terminal = strings.TrimPrefix(lines[0], "state: ")
+	}
 	if terminal != "waiting 49m · on iss-1, which another driver holds · you: end process 42 (login)" {
 		t.Fatalf("the terminal's line: %q", terminal)
 	}

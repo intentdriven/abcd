@@ -14,6 +14,7 @@ package cli
 // from it.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -166,15 +167,17 @@ func driveScreenState(s loop.DriveState) drivescreen.State {
 // driveScreen is the drive's one writer.
 type driveScreen struct {
 	mu sync.Mutex
-	// out is where the drive's lines go, rawErr the drive's standard error as
-	// it was before any routing, and log the drive's log (io.Discard for
-	// none).
-	out, rawErr, log io.Writer
-	frame            drivescreen.Frame
-	region           bool
-	model            *drivescreen.Model
-	plain            drivescreen.Plain
-	live             *drivescreen.Live
+	// out is where the drive's lines go, and log the drive's log (io.Discard
+	// for none).
+	out, log io.Writer
+	// in is the drive's input, which a continue reads the terminal's answers
+	// from again.
+	in     io.Reader
+	frame  drivescreen.Frame
+	region bool
+	model  *drivescreen.Model
+	plain  drivescreen.Plain
+	live   *drivescreen.Live
 	// printed are the lines to print above the region at the next draw.
 	printed []drivescreen.Line
 	now     func() time.Time
@@ -206,11 +209,11 @@ type driveScreen struct {
 
 // driveScreenConfig is what a screen is made from.
 type driveScreenConfig struct {
-	out, in, err io.Writer
-	inReader     io.Reader
-	log          io.Writer
-	look         drivescreen.Look
-	now          func() time.Time
+	out, err io.Writer
+	inReader io.Reader
+	log      io.Writer
+	look     drivescreen.Look
+	now      func() time.Time
 	// repoRoot and logPath are the checkout the yours file is kept in and
 	// the log's path it names.
 	repoRoot, logPath string
@@ -226,7 +229,7 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	if c.now == nil {
 		c.now = time.Now
 	}
-	s := &driveScreen{out: c.out, rawErr: c.err, log: c.log, model: &drivescreen.Model{}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath}
+	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath}
 	cols, rows, _, region := driveWindow(c.out, c.inReader, c.look.String(), os.Getenv)
 	s.frame = drivescreen.Frame{Look: c.look, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
 	s.plain = drivescreen.Plain{Frame: s.frame, Model: s.model}
@@ -237,17 +240,38 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	s.frame.Cols, s.frame.Rows = cols, rows
 	s.live = drivescreen.NewLive(c.out)
 	s.sameErr = driveSameStream(c.out, c.err)
+	// The key session's hooks take the screen's lock as soon as key mode
+	// stands, so what they read is set under it.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.term, s.answers = startDriveTerm(c.inReader, term.Hooks{Resized: s.resized, Continued: s.continued}, driveTermLine(c.err, c.log))
 	return s
 }
 
+// driveStream is the stream beneath w's wrappers: the next-steps wrapper of a
+// --json stdout, the lock a shared standard error takes, and the drive's own
+// standard error, so a start tried again in the same process, whose standard
+// error is the first start's, is still known for the terminal it is.
+func driveStream(w io.Writer) io.Writer {
+	for {
+		switch v := streamOf(w).(type) {
+		case *lockedWriter:
+			w = v.w
+		case *driveStderr:
+			w = v.w
+		default:
+			return v
+		}
+	}
+}
+
 // sameStream reports whether a and b are one terminal.
 func sameStream(a, b io.Writer) bool {
-	fa, ok := streamOf(a).(*os.File)
+	fa, ok := driveStream(a).(*os.File)
 	if !ok {
 		return false
 	}
-	fb, ok := streamOf(b).(*os.File)
+	fb, ok := driveStream(b).(*os.File)
 	return ok && sameTerminal(fa, fb)
 }
 
@@ -353,18 +377,39 @@ func (s *driveScreen) takeStderr(p []byte) bool {
 	s.errPart = append(s.errPart, p...)
 	took := false
 	for {
-		i := strings.IndexByte(string(s.errPart), '\n')
+		i := bytes.IndexByte(s.errPart, '\n')
+		if i < 0 && len(s.errPart) > driveErrPartMax {
+			// A standard error that writes no line end is printed in pieces,
+			// so what it holds stays bounded.
+			i = len(s.errPart)
+		}
 		if i < 0 {
 			break
 		}
-		s.printed = append(s.printed, drivescreen.Line{{Text: strings.TrimRight(string(s.errPart[:i]), "\r")}})
-		s.errPart = s.errPart[i+1:]
+		line := strings.TrimRight(string(s.errPart[:i]), "\r")
+		s.errPart = s.errPart[min(i+1, len(s.errPart)):]
+		s.printLongLocked(line)
 		took = true
 	}
 	if took {
 		s.drawLocked()
 	}
 	return true
+}
+
+// driveErrPartMax is the most bytes of a standard-error line held for its end
+// before it is printed as it stands.
+const driveErrPartMax = 4096
+
+// printLongLocked prints line above the region whole, wrapped at the row's
+// word breaks into as many lines as it takes and never cut, since a notice
+// on standard error (what a second interrupt does, say) must be read to its
+// end; and writes it whole to the log. The caller holds mu.
+func (s *driveScreen) printLongLocked(line string) {
+	s.logLine(s.now(), s.frame.Mask(line))
+	for _, l := range s.frame.Fold(line, s.frame.Room()) {
+		s.printed = append(s.printed, drivescreen.Line{{Text: l}})
+	}
 }
 
 // regionLines are the region at now: the card, the key bar and the status
@@ -493,6 +538,12 @@ func (s *driveScreen) continued() {
 	if s.closed || !s.region {
 		return
 	}
+	// A read of the terminal fails while the drive is in the background, which
+	// ends the reader; the answers are read again from here, or they and every
+	// key typed would wait in the terminal's input for the shell.
+	if s.answers != nil {
+		s.answers = sharedDriveAnswers(driveAnswerInput(s.in))
+	}
 	s.live.Forget()
 	s.started, s.last = false, time.Time{}
 	s.drawLocked()
@@ -514,7 +565,7 @@ func (s *driveScreen) finish() {
 	}
 	if s.region {
 		if len(s.errPart) > 0 {
-			s.printed = append(s.printed, drivescreen.Line{{Text: string(s.errPart)}})
+			s.printLongLocked(string(s.errPart))
 			s.errPart = nil
 		}
 		s.repaint, s.last = false, time.Time{}
@@ -525,6 +576,12 @@ func (s *driveScreen) finish() {
 	if s.live == nil || !s.live.Standing() {
 		for _, l := range s.frame.Closing(s.model) {
 			fmt.Fprintln(s.out, s.frame.Paint(l))
+		}
+	} else {
+		// The region could not be closed, so nothing is written below it; the
+		// closing summary is kept in the log instead.
+		for _, l := range driveLogFrame.Closing(s.model) {
+			s.logLine(s.now(), driveLogFrame.Paint(l))
 		}
 	}
 	if s.term != nil {

@@ -236,14 +236,14 @@ func parseCursorReport(params []byte) (row, col int, ok bool) {
 
 // takeCursorReport reports whether row and col answer a question asked of a
 // window of cols by rows: each inside the window, and not row 1 with a column
-// from 2 to 8, which is how xterm writes a modified F3 (ESC [ 1 ; n R). The
-// drive asks only with its cursor at a row's first column, so no answer it
-// wants has that form.
+// from 2 to 16, which is how xterm writes a modified F3 (ESC [ 1 ; n R, its
+// modifier running to 16 with meta). The drive asks only with its cursor at a
+// row's first column, so no answer it wants has that form.
 func takeCursorReport(row, col, cols, rows int) bool {
 	if row < 1 || row > rows || col < 1 || col > cols {
 		return false
 	}
-	return !(row == 1 && col >= 2 && col <= 8)
+	return !(row == 1 && col >= 2 && col <= 16)
 }
 
 // driveAnswers reads the drive's terminal while a region stands, takes the
@@ -289,7 +289,19 @@ func (a *driveAnswers) run(r io.Reader) {
 // driveAnswerWait for its answer: a report that came before the question is
 // no answer, nor one outside the window of cols by rows, nor one read after
 // driveAnswerBytes more bytes. It answers 0, 0 where none came.
+//
+// A report answering an earlier question that timed out, arriving after this
+// one drained the channel, is taken as this one's answer: it needs a terminal
+// slower than the wait twice over, and the window still bounds it, so it is
+// left (the security review's F5 of step 10).
 func (a *driveAnswers) ask(write func() error, cols, rows int) (row, col int) {
+	select {
+	case <-a.done:
+		// The reader has ended: a question now would leave its answer in the
+		// terminal's input for the shell to read.
+		return 0, 0
+	default:
+	}
 	for {
 		select {
 		case <-a.reports:
@@ -395,12 +407,21 @@ func driveRestoreTerminal() {
 func driveRecoverRestoring() {
 	if r := recover(); r != nil {
 		driveRestoreTerminal()
-		panic(r)
+		driveRepanic(r)
 	}
 }
 
+// driveRepanic lets a recovered panic go on; a test seam, since a panic
+// raised again on a goroutine of its own ends the test binary.
+var driveRepanic = func(r any) { panic(r) }
+
 // driveAnswering runs an answer loop with key mode ended, and enters key mode
-// again after it, so a key session and a raw session never stand at once.
+// again after it, so a key session and a raw session never stand at once. It
+// leaves the reader of the terminal's answers running: an answer loop on the
+// same input while a region has stood would lose bytes to it. None does today
+// (the consent's loop runs before the first region); the loop of
+// spc-2611251808081374 hands the reader's bytes to itself instead (the
+// security review's F6 of step 10).
 func driveAnswering(fn func() error) error {
 	t := driveTermNow.Load()
 	if t == nil || !t.standing() {

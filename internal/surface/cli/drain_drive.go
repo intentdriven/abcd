@@ -893,10 +893,15 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// The signal handling says what each signal did while the drive writes,
 	// through the drive's standard error, which a region at the same terminal
 	// takes above itself (driveStderr).
-	errw := &driveStderr{w: sharedStderr(cmd.ErrOrStderr())}
-	cmd.SetErr(errw)
+	// A start tried again in the same process keeps the first start's, so the
+	// standard error is wrapped once and still known for the terminal it is.
+	errw, again := cmd.ErrOrStderr().(*driveStderr)
+	if !again {
+		errw = &driveStderr{w: sharedStderr(cmd.ErrOrStderr())}
+		cmd.SetErr(errw)
+	}
 	sig := watchDriveSignals(func() {
-		fmt.Fprintln(errw, "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released, or, where the stop cannot be applied, kept, and left to lapse unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one); press again to kill it and exit at once")
+		fmt.Fprintln(errw, driveStopNotice)
 	}, func() {
 		fmt.Fprintln(errw, "abcd drain --drive: killing the running agent's process group and exiting")
 	})
@@ -1058,13 +1063,14 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		errw.route(scr)
 		defer errw.route(nil)
 	}
+	// Key mode is ended last on every way out, whatever the finish below does.
+	defer driveRestoreTerminal()
 	defer func() {
 		if r := recover(); r != nil {
 			driveRestoreTerminal()
 			panic(r)
 		}
 		scr.finish()
-		driveRestoreTerminal()
 	}()
 	say, detail := scr.say, lg.detail
 	noticeUnattended(cmd, "abcd drain")
@@ -1088,6 +1094,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Say:              say,
 		Event:            scr.event,
 		State:            scr.state,
+		Guard:            driveRecoverRestoring,
 		Stop:             sig.stop,
 		Until:            until,
 		Probe:            o.Runners.ProbeLimit,
@@ -1126,23 +1133,6 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		return rerr
 	}
 	return driveEndExit(res)
-}
-
-// driveStateLines is the drive's State: it prints `state: <line>` through say when the
-// state's word, what it is on or the act it names changes, and not otherwise, so a wait
-// rewritten at each look, or a call at each renewal tick, adds no line. The line is
-// composed at the value's own written time (loop.DriveLine), from the value as stored.
-// The loop hands one value at a time (loop.TerminalOptions.State).
-func driveStateLines(say func(string)) func(loop.DriveState) {
-	var last loop.DriveState
-	said := false
-	return func(s loop.DriveState) {
-		if said && s.State == last.State && s.On == last.On && s.Do == last.Do {
-			return
-		}
-		said, last = true, s
-		say("state: " + loop.DriveLine(s, s.Written))
-	}
 }
 
 // driveEndExit is the exit of a drive that ended as res says, once its end is rendered.
@@ -1312,17 +1302,28 @@ func driveLogFile(repoRoot string, at time.Time) (*os.File, string) {
 	return nil, ""
 }
 
+// driveStopNotice is what the first interrupt says: how the drive stops, and
+// that a second interrupt kills it.
+const driveStopNotice = "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released, or, where the stop cannot be applied, kept, and left to lapse unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one); press again to kill it and exit at once"
+
+// driveEuid is this account's user id, a seam the tests stand another owner
+// in with.
+var driveEuid = os.Geteuid
+
 // driveOwnFolder reports whether dir, opened, is a folder this account owns
 // that no other account can write: a log, and the yours file beside it, hold
 // what the drive said, and a folder another can write lets that other swap a
-// name under the drive or read what it may not.
+// name under the drive or read what it may not. A folder its group can write
+// is refused too, even the account's own group: on macOS every account's
+// primary group is the one staff group, so a group-writable folder is one
+// every account on the machine can write.
 func driveOwnFolder(dir *os.Root) bool {
 	fi, err := dir.Stat(".")
 	if err != nil || !fi.IsDir() || fi.Mode().Perm()&0o022 != 0 {
 		return false
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == os.Geteuid()
+	return ok && int(st.Uid) == driveEuid()
 }
 
 // driveLogWriters are a drive's writers over log, nil where none could be opened: say

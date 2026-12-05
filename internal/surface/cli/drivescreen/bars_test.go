@@ -437,7 +437,7 @@ func TestStatusBarTakesTheLoopsLineWhereTheSurfaceGivesIt(t *testing.T) {
 		t.Errorf("the bar does not take the loop's act: %q", bar)
 	}
 	a := Frame{Cols: 120, Rows: 24, Color: term.Ansi16}
-	if bar := a.StatusBar(m, now).text(); !strings.HasPrefix(bar, " > working 5m - you: answer the loop") {
-		t.Errorf("under the ASCII glyphs the bar is not StateLine's: %q", bar)
+	if bar := a.StatusBar(m, now).text(); !strings.HasPrefix(bar, " > working 5m - you: answer ?[2Jthe loop") {
+		t.Errorf("under the ASCII glyphs the bar is not the loop's line with the ASCII separator: %q", bar)
 	}
 }

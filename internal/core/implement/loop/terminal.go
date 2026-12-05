@@ -247,6 +247,12 @@ type TerminalOptions struct {
 	// tick of an agent's call or a preflight, at each movement and at the end. Nil is
 	// handed nothing; the file is written either way.
 	State func(DriveState)
+	// Guard, when set, is deferred first in each goroutine the terminal starts
+	// beside its work (the renewal and state ticks, the preflight's watcher), so
+	// a panic there reaches the surface, which restores what it must (the
+	// terminal's mode) and lets the panic go on. It is called as a deferred
+	// function, so its own recover sees the panic.
+	Guard func()
 	// Sleep waits; nil sleeps until the time passes or the stop or the
 	// context ends it.
 	Sleep func(ctx context.Context, d time.Duration)
@@ -3299,6 +3305,9 @@ func (t *terminal) peerTook(runID string) bool {
 func (t *terminal) renewing(work func()) {
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
+		if g := t.o.Guard; g != nil {
+			defer g()
+		}
 		defer close(done)
 		tick := time.NewTicker(terminalRenewTick)
 		defer tick.Stop()
@@ -3326,6 +3335,9 @@ func (t *terminal) renewing(work func()) {
 func (t *terminal) ticking(work func()) {
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
+		if g := t.o.Guard; g != nil {
+			defer g()
+		}
 		defer close(done)
 		tick := time.NewTicker(terminalRenewTick)
 		defer tick.Stop()
@@ -3516,6 +3528,9 @@ func (t *terminal) preflight(ctx context.Context, checkout, head string) error {
 	defer cancel()
 	looked := make(chan struct{})
 	go func() {
+		if g := t.o.Guard; g != nil {
+			defer g()
+		}
 		defer close(looked)
 		look := time.NewTicker(wallLookEvery)
 		defer look.Stop()
