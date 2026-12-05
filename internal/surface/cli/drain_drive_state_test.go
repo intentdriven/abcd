@@ -320,7 +320,7 @@ func TestTheStatusCommandNamesADeclinedFastForward(t *testing.T) {
 	}
 	before := `{"version":1,"state":"working","on":"iss-1 at implement","since":"` + stateAt(84).Format(time.RFC3339) +
 		`","written":"` + written.Format(time.RFC3339) + `","next":"` + written.Add(10*time.Minute).Format(time.RFC3339) +
-		`","process":{"pid":` + strconv.Itoa(s.Process.PID) + `,"start_unix":` + strconv.FormatInt(s.Process.StartUnix, 10) + `}}`
+		`","process":{"pid":` + strconv.Itoa(s.Process.PID) + `,"start_unix":` + strconv.FormatInt(s.Process.StartUnix, 10) + `,"slack_ms":` + strconv.FormatInt(s.Process.SlackMS, 10) + `}}`
 	storeDriveStateBody(t, root, before)
 	if out := runOut(t, "implement", "status"); !strings.HasPrefix(out, stateLine) || strings.Contains(out, "checkout: ") {
 		t.Fatalf("a state file written before the block does not read as one with no block:\n%s", out)
