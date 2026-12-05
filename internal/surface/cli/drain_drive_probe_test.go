@@ -211,9 +211,10 @@ func TestDriveProbeHoldsNoLongerThanTheKeyReadersWait(t *testing.T) {
 // as a key, the parser starts afresh: an answer after it is taken.
 func TestDriveProbeStartsAfreshAfterTheKeyReadersWait(t *testing.T) {
 	p := newProbe()
-	probeFeed(p, []byte("\x1b"), at(1))
-	probeExpire(p, at(1).Add(drivekeys.EscWait)) // the Esc goes back: a key
-	probeFeed(p, []byte(ansAttrs), at(100))
+	probeFeed(p, []byte(ansAttrs), at(1)) // the start's questions are over
+	if left := probeFeed(p, []byte("\x1b"), at(300)); string(left) != "\x1b" {
+		t.Fatalf("an Esc with no question open was held: %q", left) // given back: a key
+	}
 	p.askCursor(at(5000), 80, 24)
 	if left := probeFeed(p, []byte("\x1b[12;1R"), at(5010)); len(left) != 0 {
 		t.Fatalf("the answer after an earlier Esc was not taken: %q", left)
