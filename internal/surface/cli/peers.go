@@ -17,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -377,31 +378,31 @@ func renderWorktreePeers(w io.Writer, out peersOutput) {
 		if p.NotRead == "" && len(p.Rows) == 0 {
 			continue
 		}
-		fmt.Fprintf(w, "%s\n", termsafe.Sanitize(peerLabel(p)))
+		fmt.Fprintf(w, "%s\n", peerLabel(p))
 		if p.NotRead != "" {
-			fmt.Fprintf(w, "  not read: %s\n", termsafe.Sanitize(p.NotRead))
+			fmt.Fprintf(w, "  not read: %s\n", summary.Whole(termsafe.Sanitize(p.NotRead)))
 			continue
 		}
 		for _, r := range p.Rows {
-			line := fmt.Sprintf("  %s  %s", r.ID, rowPhrase(r))
+			line := "  " + wholeLine(r.ID) + "  " + rowPhrase(r)
 			if r.Title != "" {
-				line += " — " + r.Title
+				line += " — " + wholeLine(r.Title)
 			}
-			fmt.Fprintln(w, termsafe.Sanitize(line))
+			fmt.Fprintln(w, line)
 		}
 	}
 }
 
 // peerLabel names a peer: its branch (or "detached"), its path, its source.
 func peerLabel(p peers.Peer) string {
-	name := p.Branch
+	name := wholeLine(p.Branch)
 	if name == "" {
 		name = "(detached)"
 	}
 	if p.Path != "" {
-		return name + "  " + p.Path + "  (" + string(p.Source) + ")"
+		return name + "  " + wholeLine(p.Path) + "  (" + wholeLine(string(p.Source)) + ")"
 	}
-	return name + "  (" + string(p.Source) + ")"
+	return name + "  (" + wholeLine(string(p.Source)) + ")"
 }
 
 func rowPhrase(r peers.Row) string {

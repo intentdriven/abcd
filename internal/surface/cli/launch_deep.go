@@ -22,6 +22,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/update"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -274,34 +275,34 @@ func renderParity(w io.Writer, p *launch.ParityReport) {
 	// the likeliest reason a fetch behind a mandatory proxy fails.
 	ignored := func() {
 		if len(p.EnvIgnored) > 0 {
-			fmt.Fprintf(w, "    ignored from the environment: %s\n", termsafe.Sanitize(strings.Join(p.EnvIgnored, ", ")))
+			fmt.Fprintf(w, "    ignored from the environment: %s\n", summary.Whole(termsafe.Sanitize(strings.Join(p.EnvIgnored, ", "))))
 		}
 	}
 	if p.Refused {
-		fmt.Fprintf(w, "  parity:         refused against %s — %s\n", termsafe.Sanitize(baseline), termsafe.Sanitize(p.RefusalReason))
+		fmt.Fprintf(w, "  parity:         refused against %s — %s\n", summary.Whole(termsafe.Sanitize(baseline)), summary.Whole(termsafe.Sanitize(p.RefusalReason)))
 		ignored()
 		return
 	}
 	fmt.Fprintf(w, "  parity:         against %s (%s): %d added, %d changed, %d removed, %d unchanged\n",
-		termsafe.Sanitize(baseline), p.Source, p.Added, p.Changed, p.Removed, p.Unchanged)
+		summary.Whole(termsafe.Sanitize(baseline)), p.Source, p.Added, p.Changed, p.Removed, p.Unchanged)
 	for _, u := range p.Fetched {
-		fmt.Fprintf(w, "    fetched %s\n", termsafe.Sanitize(u))
+		fmt.Fprintf(w, "    fetched %s\n", summary.Whole(termsafe.Sanitize(u)))
 	}
 	ignored()
 	if p.Note != "" {
-		fmt.Fprintf(w, "    note: %s\n", termsafe.Sanitize(p.Note))
+		fmt.Fprintf(w, "    note: %s\n", summary.Whole(termsafe.Sanitize(p.Note)))
 	}
 	if len(p.NotCompared) > 0 {
-		fmt.Fprintf(w, "    not compared (the release archive omits it): %s\n", termsafe.Sanitize(strings.Join(p.NotCompared, ", ")))
+		fmt.Fprintf(w, "    not compared (the release archive omits it): %s\n", summary.Whole(termsafe.Sanitize(strings.Join(p.NotCompared, ", "))))
 	}
 	for _, e := range p.Entries {
 		switch e.Change {
 		case launch.ParityAdded:
-			fmt.Fprintf(w, "    added %s %s\n", termsafe.Sanitize(e.Path), e.Digest)
+			fmt.Fprintf(w, "    added %s %s\n", summary.Whole(termsafe.Sanitize(e.Path)), e.Digest)
 		case launch.ParityRemoved:
-			fmt.Fprintf(w, "    removed %s (was %s)\n", termsafe.Sanitize(e.Path), e.BaselineDigest)
+			fmt.Fprintf(w, "    removed %s (was %s)\n", summary.Whole(termsafe.Sanitize(e.Path)), e.BaselineDigest)
 		default:
-			fmt.Fprintf(w, "    changed %s %s (was %s)\n", termsafe.Sanitize(e.Path), e.Digest, e.BaselineDigest)
+			fmt.Fprintf(w, "    changed %s %s (was %s)\n", summary.Whole(termsafe.Sanitize(e.Path)), e.Digest, e.BaselineDigest)
 		}
 	}
 }

@@ -200,8 +200,8 @@ func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
 			return
 		}
 		for _, line := range banlistHealthLines(*res.Banlist) {
-			fmt.Fprintf(w, "  %s\n", line)
+			fmt.Fprintf(w, "  %s\n", summary.Whole(termsafe.SanitizeLine(line)))
 		}
-		fmt.Fprintf(w, "  reach: %s\n", res.Banlist.Reach)
+		fmt.Fprintf(w, "  reach: %s\n", summary.Whole(termsafe.SanitizeLine(res.Banlist.Reach)))
 	}
 }

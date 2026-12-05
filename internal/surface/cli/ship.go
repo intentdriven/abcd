@@ -23,6 +23,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -1021,7 +1022,7 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 		fmt.Fprintf(w, "%s — REFUSED (base %s)\n", verb, base)
 	}
 	if len(cut.DecidedBy) > 0 {
-		fmt.Fprintf(w, "  decided by: %s\n", termsafe.Sanitize(strings.Join(cut.DecidedBy, ", ")))
+		fmt.Fprintf(w, "  decided by: %s\n", summary.Whole(termsafe.Sanitize(strings.Join(cut.DecidedBy, ", "))))
 	}
 	fmt.Fprintf(w, "  guard:      %s\n", guardLine(cut.Guard))
 	fmt.Fprintf(w, "  findings:   %s\n", findingsLine(cut.Findings))
@@ -1031,7 +1032,7 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 	// waiver exists to be the opposite of.
 	for _, f := range cut.Findings.Waived {
 		fmt.Fprintf(w, "    deferred: %s [%s] — %s\n",
-			termsafe.Sanitize(f.ID), termsafe.Sanitize(f.Severity), termsafe.Sanitize(f.Reason))
+			summary.Whole(termsafe.Sanitize(f.ID)), summary.Whole(termsafe.Sanitize(f.Severity)), summary.Whole(termsafe.Sanitize(f.Reason)))
 	}
 	renderEntries(w, "added", cut.Added)
 	renderEntries(w, "removed", cut.Removed)
@@ -1053,10 +1054,10 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 		fmt.Fprintf(w, "  targeted:   %s\n", line)
 	}
 	if cut.TargetsError != "" {
-		fmt.Fprintf(w, "  targeted:   not read — %s\n", termsafe.Sanitize(scrubPaths(errors.New(cut.TargetsError))))
+		fmt.Fprintf(w, "  targeted:   not read — %s\n", summary.Whole(termsafe.Sanitize(scrubPaths(errors.New(cut.TargetsError)))))
 	}
 	if cut.FidelityNote != "" {
-		fmt.Fprintf(w, "  docs review: %s\n", termsafe.Sanitize(cut.FidelityNote))
+		fmt.Fprintf(w, "  docs review: %s\n", summary.Whole(termsafe.Sanitize(cut.FidelityNote)))
 	}
 	// Every forward-looking marker whose records have all reached the tree,
 	// reported for removal and never refused on (iss-2611031731385043): the
@@ -1064,7 +1065,7 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 	// marker that outlives its reason makes a pending citation look dead.
 	for _, m := range cut.References.StaleMarkers {
 		fmt.Fprintf(w, "  stale marker: %s:%d — %s now in the tree; remove the forward-looking marker\n",
-			termsafe.Sanitize(m.File), m.Line, termsafe.Sanitize(strings.Join(m.IDs, ", ")))
+			summary.Whole(termsafe.Sanitize(m.File)), m.Line, summary.Whole(termsafe.Sanitize(strings.Join(m.IDs, ", "))))
 	}
 	for _, refusal := range cut.Refusals {
 		fmt.Fprintf(w, "  refused (%s):\n", refusal.Kind)
@@ -1096,7 +1097,7 @@ func renderPageSet(w io.Writer, cut release.Cut) {
 	}
 	fmt.Fprintf(w, "  release page: %d intent(s)\n", len(set))
 	for _, e := range set {
-		fmt.Fprintf(w, "    %-8s %s\n", termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Title))
+		fmt.Fprintf(w, "    %-8s %s\n", summary.Whole(termsafe.Sanitize(e.ID)), summary.Whole(termsafe.Sanitize(e.Title)))
 	}
 }
 
@@ -1231,7 +1232,7 @@ func renderEntries(w io.Writer, label string, entries []release.Entry) {
 		if e.InPressRelease {
 			note = "  (on the release page)"
 		}
-		fmt.Fprintf(w, "    [%-9s] %-8s %s%s\n", e.Impact, termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Title), note)
+		fmt.Fprintf(w, "    [%-9s] %-8s %s%s\n", e.Impact, summary.Whole(termsafe.Sanitize(e.ID)), summary.Whole(termsafe.Sanitize(e.Title)), note)
 		// A record that TRIED to say it shipped elsewhere and failed says so here.
 		// It is in the cut precisely because the value could not be read, so
 		// without this line the operator sees an ordinary entry and never learns
@@ -1239,7 +1240,7 @@ func renderEntries(w io.Writer, label string, entries []release.Entry) {
 		// --json before, which made "reported, not silent" true for a machine and
 		// false for the person running the documented ship flow.
 		if e.ShippedInErr != "" {
-			fmt.Fprintf(w, "      ! %s — still in this cut\n", termsafe.Sanitize(e.ShippedInErr))
+			fmt.Fprintf(w, "      ! %s — still in this cut\n", summary.Whole(termsafe.Sanitize(e.ShippedInErr)))
 		}
 	}
 }

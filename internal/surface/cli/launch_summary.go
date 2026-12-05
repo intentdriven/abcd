@@ -246,12 +246,12 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	fmt.Fprintf(w, "  scan hardfails: %d\n", rep.Scan.HardFails)
 	for _, g := range rep.Gates {
 		if g.Name == "citation-baseline" && g.Status == "ran" {
-			fmt.Fprintf(w, "  citations:      %s\n", termsafe.SanitizeLine(g.Detail))
+			fmt.Fprintf(w, "  citations:      %s\n", summary.Whole(termsafe.SanitizeLine(g.Detail)))
 		}
 		// A passing macOS suite names its run, commit and ages here;
 		// a failure or a doubt is among the refusals or warnings below.
 		if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
-			fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.SanitizeLine(g.Detail))
+			fmt.Fprintf(w, "  macOS suite:    %s\n", summary.Whole(termsafe.SanitizeLine(g.Detail)))
 		}
 	}
 	// Every row that did not run — host-run, not_armed,
@@ -263,7 +263,7 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	for _, g := range rep.Gates {
 		if g.Status != "ran" {
 			fmt.Fprintf(w, "  not run:        %s (%s) — %s\n",
-				termsafe.SanitizeLine(g.Name), termsafe.SanitizeLine(g.Status), termsafe.SanitizeLine(g.Detail))
+				summary.Whole(termsafe.SanitizeLine(g.Name)), summary.Whole(termsafe.SanitizeLine(g.Status)), summary.Whole(termsafe.SanitizeLine(g.Detail)))
 		}
 	}
 	renderDeepSmoke(w, rep.DeepSmoke)
@@ -281,21 +281,21 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 		// path carries the offending bytes), so it is untrusted terminal
 		// output and passes through the canonical sanitiser, matching the
 		// citation line above.
-		fmt.Fprintf(w, "  would refuse on: %s\n", termsafe.SanitizeLine(reason))
+		fmt.Fprintf(w, "  would refuse on: %s\n", summary.Whole(termsafe.SanitizeLine(reason)))
 	}
 	// Warn-tier concerns refuse nothing, so they are printed apart
 	// from the refusals — but printed: a warning only --json shows is
 	// one nobody reads.
 	for _, warning := range rep.Warnings {
-		fmt.Fprintf(w, "  warning:        %s\n", termsafe.SanitizeLine(warning))
+		fmt.Fprintf(w, "  warning:        %s\n", summary.Whole(termsafe.SanitizeLine(warning)))
 	}
 	if rep.ReportPath != "" {
-		fmt.Fprintf(w, "  report:         %s\n", termsafe.SanitizeLine(rep.ReportPath))
+		fmt.Fprintf(w, "  report:         %s\n", summary.Whole(termsafe.SanitizeLine(rep.ReportPath)))
 	} else {
-		fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.SanitizeLine(rep.ReportError))
+		fmt.Fprintf(w, "  report:         not written — %s\n", summary.Whole(termsafe.SanitizeLine(rep.ReportError)))
 	}
 	if preview.Cut == nil {
-		fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.SanitizeLine(preview.CutError))
+		fmt.Fprintf(w, "  cut:            not read — %s\n", summary.Whole(termsafe.SanitizeLine(preview.CutError)))
 		return
 	}
 	fmt.Fprintln(w)

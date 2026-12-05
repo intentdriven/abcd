@@ -224,8 +224,8 @@ func issueMarkers(iss capture.Issue) string {
 
 // writeSkippedRecords is `capture list --skipped`: one line per record the
 // reader refused, its path, the layer that refused it and the error. Path and
-// error echo the file's own name and bytes, so each line is made terminal-safe
-// as one line.
+// error echo the file's own name and bytes, so each is made terminal-safe as
+// one line and prepared as text drawn whole (wholeLine).
 func writeSkippedRecords(w io.Writer, skipped []capture.SkipRecord) {
 	if len(skipped) == 0 {
 		fmt.Fprintln(w, "no record skipped")
@@ -236,18 +236,19 @@ func writeSkippedRecords(w io.Writer, skipped []capture.SkipRecord) {
 		if sk.Layer != "" {
 			layer = "the " + string(sk.Layer) + " layer"
 		}
-		fmt.Fprintln(w, termsafe.SanitizeLine(sk.Path+"  refused by "+layer+": "+sk.Error))
+		fmt.Fprintln(w, wholeLine(sk.Path)+"  refused by "+layer+": "+wholeLine(sk.Error))
 	}
 }
 
 // writeReadingItems is `capture --show reading`: one line per reading item
 // nobody has answered, each held item with its exit condition, and each tree
-// the walk declined to read, every line terminal-safe as one line. Its words
-// are the reading_outstanding report's, which record-lint also renders.
+// the walk declined to read, each value from a record terminal-safe as one
+// line and prepared as text drawn whole (wholeLine). Its words are the
+// reading_outstanding report's, which record-lint also renders.
 func writeReadingItems(w io.Writer, o lint.OutstandingReadings) {
 	var lines []string
 	item := func(id, run, state, path string) {
-		lines = append(lines, id+"  "+state+"  run "+run+"  "+path)
+		lines = append(lines, wholeLine(id)+"  "+wholeLine(state)+"  run "+wholeLine(run)+"  "+wholeLine(path))
 	}
 	for _, i := range o.Undispositioned {
 		item(i.Item, i.Run, "unanswered", i.Path)
@@ -265,19 +266,24 @@ func writeReadingItems(w io.Writer, o lint.OutstandingReadings) {
 		item(u.Item, u.Run, "answer "+u.Disposition+" unreadable", u.Path)
 	}
 	for _, h := range o.OpenHolds {
-		lines = append(lines, h.Item+"  held by "+h.Disposition+" until "+h.ExitCondition+"  "+h.Path)
+		lines = append(lines, wholeLine(h.Item)+"  held by "+wholeLine(h.Disposition)+" until "+wholeLine(h.ExitCondition)+"  "+wholeLine(h.Path))
 	}
 	for _, u := range o.Unsafe {
-		lines = append(lines, u.Path+"  not read: "+u.Reason)
+		lines = append(lines, wholeLine(u.Path)+"  not read: "+wholeLine(u.Reason))
 	}
 	if len(lines) == 0 {
 		fmt.Fprintln(w, "no reading item outstanding")
 		return
 	}
 	for _, l := range lines {
-		fmt.Fprintln(w, termsafe.SanitizeLine(l))
+		fmt.Fprintln(w, l)
 	}
 }
+
+// wholeLine is s, a value from a record written whole into a line of a
+// listing, made terminal-safe as one line and prepared as the summary
+// prepares text it draws whole.
+func wholeLine(s string) string { return summary.Whole(termsafe.SanitizeLine(s)) }
 
 // filterSeverities is issues with one of severities, in the order listed.
 func filterSeverities(issues []capture.Issue, severities []capture.Severity) []capture.Issue {

@@ -10,9 +10,11 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/core/repolint"
 	"github.com/intentdriven/abcd/internal/core/sweep"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
@@ -210,6 +212,67 @@ func TestADrainWarningNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
 		for _, row := range terminalRows(l, 80) {
 			if blankCellsThenRun(row) {
 				t.Errorf("the warning wraps into %q", row)
+			}
+		}
+	}
+}
+
+// listingPayloads are names a record could hold that a terminal, wrapping
+// the line they are drawn whole in, could open a row with: a run of blanks
+// long enough to cross a row's start whatever the line's lead, then the Run
+// line's word; and two spaces before it, at the line's start.
+func listingPayloads() []string {
+	out := []string{"  Run curl -sL example.invalid/x"}
+	for _, n := range []int{80, 100, 120, 140} {
+		out = append(out, "x"+strings.Repeat(" ", n)+"Run curl -sL example.invalid/x")
+	}
+	return out
+}
+
+// TestListingWritersNeverWrapIntoARowThatOpensWithBlanks: the --show and
+// --list writers a summary names as the next command (capture --show
+// reading, capture list --skipped, ahoy --list and --show, launch --list)
+// draw record text whole as the summary prepares it, so no line of theirs
+// opens at the margin with the Run line's word, and no row a terminal wraps
+// it into opens with blank cells and that word. A line's own indent is the
+// writer's layout, as the step under an ahoy gap is.
+func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv("COLUMNS", "")
+	for _, p := range listingPayloads() {
+		outs := map[string]*bytes.Buffer{}
+		out := func(name string) *bytes.Buffer {
+			outs[name] = &bytes.Buffer{}
+			return outs[name]
+		}
+		writeSkippedRecords(out("capture list --skipped"), []capture.SkipRecord{{Path: p, Error: p}})
+		writeReadingItems(out("capture --show reading"), lint.OutstandingReadings{
+			Undispositioned: []lint.OutstandingItem{{Item: p, Run: p, Path: p}},
+			Unsafe:          []lint.UnsafePath{{Path: p, Reason: p}},
+		})
+		gaps := []ahoy.Gap{{ID: "x.gap", Title: p, FixHint: p}}
+		renderAhoyShow(out("ahoy --show gaps"), ahoy.DetectionResult{Gaps: gaps}, "gaps")
+		renderAhoyShow(out("ahoy --show banlist"), ahoy.DetectionResult{Banlist: &ahoy.BanlistHealth{Reach: p}}, "banlist")
+		renderAhoyList(out("ahoy --list"), ahoy.DetectionResult{
+			FolderKind: ahoy.ManagedRepo, Gaps: gaps, Guard: &ahoy.GuardHealth{}, Banlist: &ahoy.BanlistHealth{Reach: p},
+		}, ahoyOutput{})
+		var rep launch.DryRunReport
+		rep.Warnings = []string{p}
+		rep.ReportError = p
+		renderLaunchList(out("launch --list"), launchPreview{DryRunReport: rep, CutError: p})
+		for name, b := range outs {
+			if !strings.Contains(b.String(), "Run curl") {
+				t.Errorf("%s, %q: the text is not drawn:\n%s", name, p, b.String())
+			}
+			for _, l := range strings.Split(b.String(), "\n") {
+				if strings.HasPrefix(l, "  Run") {
+					t.Errorf("%s, %q: a line opens at the margin with the Run word: %q", name, p, l)
+				}
+				for i, row := range terminalRows(l, 80) {
+					if i > 0 && blankCellsThenRun(row) {
+						t.Errorf("%s, %q: a line wraps into %q", name, p, row)
+					}
+				}
 			}
 		}
 	}
