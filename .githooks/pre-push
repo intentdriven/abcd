@@ -516,6 +516,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     exit 1
   fi
 
+  # abcd keeps its own branches in one folder, abcd/ (dcn-2612021307051685):
+  # a branch named abcd (in any case), abcd/reserve or abcd/status would stand
+  # where that folder or one of its families stands, and origin would then
+  # refuse every branch abcd writes there. A push that writes one is refused;
+  # deleting one stays open, so a branch made before this hook can be removed.
+  if ! is_null_id "$local_sha"; then
+    case "$(lower "$branch")" in
+    abcd | abcd/reserve | abcd/status)
+      echo "pre-push: refusing the push to '$branch': a branch of that name stands where abcd's own folder of branches (abcd/) or one of its families stands, so origin would refuse every reservation, status and spot-check push; name the branch anything else (dcn-2612021307051685)." >&2
+      exit 1
+      ;;
+    esac
+  fi
+
   # Under a declaration that fails validation, a branch holding the segment
   # abcd-wip is refused outright, whatever it carries: no row exempts it, and
   # a receipt is no answer to a declaration that cannot be read.

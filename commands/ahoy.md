@@ -1813,8 +1813,9 @@ same lane. Without `--branch` it makes a new branch named `<name>`, cut from the
 default branch; when a branch of that name already exists it refuses and names
 `--branch <name>` as the way to check that branch out. `--branch <branch>`
 checks out an existing local branch and makes no new one. A branch named
-`abcd`, in any case, is refused: it cannot stand beside the `abcd/` folder
-abcd keeps its own branches in on the shared remote. git checks the tree
+`abcd`, `abcd/reserve` or `abcd/status`, in any case, is refused: it cannot
+stand beside the `abcd/` folder abcd keeps its own branches in on the shared
+remote, and the committed pre-push hook refuses a push that writes one. git checks the tree
 out as it does for the person, so the repository's content filters and checkout
 hook run, and a checkout still running after 60 minutes is stopped. The new
 directory is made private to the account (`0700`) and gets its local tier,

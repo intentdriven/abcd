@@ -255,8 +255,9 @@ account and the holder id are known and 2 when not.
 
 The reservation is `refs/heads/abcd/reserve/<record-id>` on `origin`, in the
 one folder, `abcd/`, that holds every branch abcd writes, so no branch may be
-named plain `abcd` (abcd refuses that name wherever it makes or lands a
-branch). A reservation an
+named plain `abcd`, nor `abcd/reserve` or `abcd/status` (abcd refuses those
+names wherever it makes or lands a branch, and the committed pre-push hook
+refuses a push that writes one). A reservation an
 older release wrote as `refs/heads/abcd-reserved/<record-id>` is fetched with
 pruning beside the new name and read by every reader; a subject held under
 both is one reservation, the branch that carries the other's history shown,

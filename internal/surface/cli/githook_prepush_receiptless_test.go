@@ -167,3 +167,41 @@ func TestPrePushTheOldNamesStayReceiptless(t *testing.T) {
 		t.Fatalf("an older release's store push asked for a receipt (err %v)\n%s", err, out)
 	}
 }
+
+// TestPrePushRefusesABranchStandingWhereAbcdsFolderStands
+// (dcn-2612021307051685): a push that writes a branch named abcd (in any
+// case), abcd/reserve or abcd/status is refused, since origin would then
+// refuse every branch abcd writes in its folder; deleting such a branch stays
+// open, and a branch whose name only begins like one is judged as usual.
+func TestPrePushRefusesABranchStandingWhereAbcdsFolderStands(t *testing.T) {
+	c := newPrePushCase(t)
+	commit := c.emptyTreeCommit("", "abcd reservation: iss-2609020716570699")
+	for _, ref := range []string{"refs/heads/abcd", "refs/heads/ABCD", "refs/heads/abcd/reserve", "refs/heads/abcd/status", "refs/heads/Abcd/Status"} {
+		out, err := c.push("origin", commit+":"+ref)
+		if err == nil || !strings.Contains(out, "stands where abcd's own folder of branches") {
+			t.Fatalf("a push to %s was not refused as standing where abcd's folder stands (err %v)\n%s", ref, err, out)
+		}
+		if got := c.remoteRef(ref); got != "" {
+			t.Fatalf("origin holds %s at %s", ref, got)
+		}
+	}
+	// A branch named abcd made on the forge directly is deleted through the
+	// hook, and the folder's branches can then be written.
+	tree, err := c.run(c.origin, "git", "hash-object", "-w", "-t", "tree", "/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := c.run(c.origin, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit-tree", strings.TrimSpace(tree), "-m", "made on the forge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.run(c.origin, "git", "update-ref", "refs/heads/abcd", strings.TrimSpace(made)); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := c.push("origin", "--delete", "abcd"); err != nil || c.remoteRef("refs/heads/abcd") != "" {
+		t.Fatalf("deleting a branch named abcd was refused (err %v)\n%s", err, out)
+	}
+	if out, err := c.push("origin", commit+":refs/heads/abcd/reserve/iss-2609020716570699"); err != nil {
+		t.Fatalf("a reservation push was refused (err %v)\n%s", err, out)
+	}
+}

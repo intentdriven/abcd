@@ -655,8 +655,9 @@ it off, and the push step prints the push command to run by hand.
 ## When it refuses
 
 Exit 0 when every step acted or said why it stopped. Exit 2, naming what was done before the refusal: the default branch, a
-branch named `abcd` (in any case), which cannot stand on `origin` beside the
-`abcd/` folder abcd keeps its own branches in, a
+branch named `abcd`, `abcd/reserve` or `abcd/status` (in any case), which
+cannot stand on `origin` beside the `abcd/` folder abcd keeps its own
+branches in, a
 detached HEAD, uncommitted changes (staged, unstaged or untracked), a branch
 checked out in no worktree, a preflight that failed or minted no receipt, a
 head that moved while the preflight ran, `origin`'s URLs changed while the
