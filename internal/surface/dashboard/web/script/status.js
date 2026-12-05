@@ -231,6 +231,7 @@ function applyBoard(model) {
   if (!model || typeof model !== "object") return;
   board = model;
   renderFrame();
+  listen();
   const g = model.generation;
   if (typeof g === "number" && streamGeneration !== null && g < streamGeneration && chased !== streamGeneration) {
     chased = streamGeneration;
@@ -256,28 +257,54 @@ function loadBoard(fresh) {
   p.then((r) => (r && r.ok ? r.json() : null)).then(applyBoard).catch(() => {});
 }
 
-// listen opens the one live stream the page keeps (D8); a stream the server
-// refuses falls back to fetching the model when the page is shown again.
-// Each connect, the first and every reconnect, names the server's
-// generation: one that differs from the model the page holds means a change
-// went by while the stream was down, so the page fetches the model again.
+// stream is the one live stream the page keeps (D8) and the token it was
+// opened with, or null before the first model named one.
+let stream = null;
+// shownAgain is set once the page listens for being shown again.
+let shownAgain = false;
+
+// listen opens the live stream with the token the model the page holds
+// names, and opens it again when a model names another one: a server that
+// started again draws a new token and refuses the old one. Each connect,
+// the first and every reconnect, names the server's generation: one that
+// differs from the model the page holds means a change went by while the
+// stream was down, so the page fetches the model again. A stream the
+// server ends for good sends the page for the model, which names a
+// restarted server's token; one ended with the same token (the server's
+// limit on streams) is opened again only when the page is shown again.
 function listen() {
-  if (typeof EventSource !== "function") return;
-  const es = new EventSource("/events");
+  if (typeof EventSource !== "function" || !board || typeof board.stream_token !== "string" || !board.stream_token) return;
+  const token = board.stream_token;
+  if (stream && stream.token === token) return;
+  if (stream && typeof stream.es.close === "function") stream.es.close();
+  streamGeneration = null;
+  chased = null;
+  const es = new EventSource("/events?token=" + encodeURIComponent(token));
+  stream = { es, token };
   if (!es || typeof es.addEventListener !== "function") return;
   es.addEventListener("generation", (ev) => {
+    if (!stream || stream.es !== es) return;
     const g = streamSaid(ev);
     if (g === null) return;
     streamGeneration = g;
     if (board && board.generation !== g) loadBoard(false);
   });
   es.addEventListener("changed", (ev) => {
+    if (!stream || stream.es !== es) return;
     const g = streamSaid(ev);
     if (g !== null) streamGeneration = g;
     loadBoard(false);
   });
   es.addEventListener("error", () => {
-    if (es.readyState === 2) document.addEventListener("visibilitychange", () => { if (!document.hidden) loadBoard(false); });
+    if (!stream || stream.es !== es || es.readyState !== 2) return;
+    loadBoard(false);
+    if (shownAgain) return;
+    shownAgain = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      if (stream && stream.es.readyState === 2) stream = null;
+      loadBoard(false);
+    });
   });
 }
 
@@ -285,5 +312,4 @@ redrawers.push(renderStatus);
 
 starters.push(() => {
   loadBoard(false);
-  listen();
 });

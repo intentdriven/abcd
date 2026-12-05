@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -101,17 +102,23 @@ func startBoardServerTuned(t *testing.T, src coredash.Sources, tune func(*http.S
 	return ts, board
 }
 
-// openStream opens /events on a fresh connection and returns the connection
-// once the stream's first event arrived, or nil and the response when the
-// server answered with anything but a stream.
-func openStream(t *testing.T, addr string) (net.Conn, *http.Response) {
+// eventsPath is /events naming b's stream token, as the board's page asks
+// for it.
+func eventsPath(b *boardServer) string {
+	return "/events?" + streamTokenParam + "=" + b.token
+}
+
+// openStream opens b's /events on a fresh connection and returns the
+// connection once the stream's first event arrived, or nil and the response
+// when the server answered with anything but a stream.
+func openStream(t *testing.T, addr string, b *boardServer) (net.Conn, *http.Response) {
 	t.Helper()
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\n\r\n")
+	_, _ = io.WriteString(c, "GET "+eventsPath(b)+" HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\n\r\n")
 	br := bufio.NewReader(c)
 	resp, err := http.ReadResponse(br, nil)
 	if err != nil {
@@ -185,22 +192,22 @@ func TestLiveUpdateConnectionsAreCapped(t *testing.T) {
 	p := newBoardProject(t)
 
 	t.Run("four for one device", func(t *testing.T) {
-		ts, _ := startBoardServer(t, p.sources())
+		ts, b := startBoardServer(t, p.sources())
 		var open []net.Conn
 		for i := 0; i < maxStreamsPerDevice; i++ {
-			c, resp := openStream(t, ts.addr)
+			c, resp := openStream(t, ts.addr, b)
 			if c == nil {
 				t.Fatalf("stream %d of one device answered %d", i+1, resp.StatusCode)
 			}
 			open = append(open, c)
 		}
-		if c, resp := openStream(t, ts.addr); c != nil || resp.StatusCode != http.StatusServiceUnavailable {
+		if c, resp := openStream(t, ts.addr, b); c != nil || resp.StatusCode != http.StatusServiceUnavailable {
 			t.Fatalf("a fifth stream from one device was let open (answer %v)", resp.StatusCode)
 		}
 		open[0].Close()
 		deadline := time.Now().Add(5 * time.Second)
 		for {
-			c, resp := openStream(t, ts.addr)
+			c, resp := openStream(t, ts.addr, b)
 			if c != nil {
 				break
 			}
@@ -248,11 +255,11 @@ func TestLiveUpdateConnectionsAreCapped(t *testing.T) {
 // stream's life.
 func TestALiveStreamOutlastsTheTimeouts(t *testing.T) {
 	p := newBoardProject(t)
-	ts, _ := startBoardServerWith(t, p.sources(), func(s *http.Server) {
+	ts, b := startBoardServerWith(t, p.sources(), func(s *http.Server) {
 		s.ReadTimeout = 200 * time.Millisecond
 		s.WriteTimeout = 200 * time.Millisecond
 	})
-	c, resp := openStream(t, ts.addr)
+	c, resp := openStream(t, ts.addr, b)
 	if c == nil {
 		t.Fatalf("no stream: %d", resp.StatusCode)
 	}
@@ -321,7 +328,7 @@ func TestAStreamNobodyReadsGivesItsPlaceBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(c, "GET "+eventsPath(b)+" HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	// The page reads the answer's head, which the stream sends only once it
@@ -351,7 +358,7 @@ func TestStoppingTheBoardEndsItsStreams(t *testing.T) {
 	}
 	t.Cleanup(func() { c.Close() })
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(c, "GET "+eventsPath(b)+" HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
@@ -384,9 +391,16 @@ func TestStoppingTheBoardEndsItsStreams(t *testing.T) {
 	}
 }
 
-// streamAnswer is the status a request for /events with headers is
-// answered with, on a connection of its own closed at once after.
-func streamAnswer(t *testing.T, addr, headers string) int {
+// streamAnswer is the status a request for path with headers is answered
+// with, on a connection of its own closed at once after.
+func streamAnswer(t *testing.T, addr, path, headers string) int {
+	t.Helper()
+	code, _ := streamHead(t, addr, path, headers)
+	return code
+}
+
+// streamHead is streamAnswer with the first bytes of the answer's body.
+func streamHead(t *testing.T, addr, path, headers string) (int, string) {
 	t.Helper()
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
@@ -394,14 +408,80 @@ func streamAnswer(t *testing.T, addr, headers string) int {
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n"+headers+"\r\n"); err != nil {
+	if _, err := io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: "+testName+"\r\n"+headers+"\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
 	if err != nil {
 		t.Fatalf("no answer with %q: %v", headers, err)
 	}
-	return resp.StatusCode
+	buf := make([]byte, 512)
+	n, _ := resp.Body.Read(buf)
+	return resp.StatusCode, string(buf[:n])
+}
+
+// TestTheStreamAsksForTheTokenTheBoardHandsItsPage: the board model names
+// this server's stream token, new at every start; a stream request that
+// names no token, a wrong one, or the token of a server started earlier is
+// refused and takes no place, and one naming the token is answered. The
+// token appears in no refusal and in nothing the stream sends.
+func TestTheStreamAsksForTheTokenTheBoardHandsItsPage(t *testing.T) {
+	p := newBoardProject(t)
+	earlierTS, earlier := startBoardServer(t, p.sources())
+	earlierToken := boardToken(t, earlierTS.addr)
+	if earlierToken != earlier.token || len(earlierToken) < 22 {
+		t.Fatalf("the board names the token %q, want the server's own of at least 128 bits", earlierToken)
+	}
+	ts, b := startBoardServer(t, p.sources())
+	token := boardToken(t, ts.addr)
+	if token == earlierToken {
+		t.Fatal("two starts drew the same token")
+	}
+	const stream = "Accept: text/event-stream\r\n"
+	wrong := []byte(token)
+	wrong[len(wrong)-1] ^= 1
+	for name, path := range map[string]string{
+		"no token":               "/events",
+		"an empty token":         "/events?" + streamTokenParam + "=",
+		"a wrong token":          "/events?" + streamTokenParam + "=" + string(wrong),
+		"a token cut short":      "/events?" + streamTokenParam + "=" + token[:len(token)-1],
+		"an earlier start's":     "/events?" + streamTokenParam + "=" + earlierToken,
+		"the token, another key": "/events?other=" + token,
+	} {
+		code, body := streamHead(t, ts.addr, path, stream)
+		if code != http.StatusForbidden {
+			t.Errorf("%s: answered %d, want 403", name, code)
+		}
+		if strings.Contains(body, token) {
+			t.Errorf("%s: the refusal names the token", name)
+		}
+	}
+	if n := openStreams(b); n != 0 {
+		t.Errorf("refused requests hold %d places", n)
+	}
+	code, body := streamHead(t, ts.addr, eventsPath(b), stream)
+	if code != http.StatusOK || !strings.Contains(body, "event: generation") {
+		t.Fatalf("the board's token: answered %d, %q", code, body)
+	}
+	if strings.Contains(body, token) {
+		t.Error("the stream sends its token")
+	}
+}
+
+// boardToken is the stream token the board model at addr names.
+func boardToken(t *testing.T, addr string) string {
+	t.Helper()
+	var m struct {
+		Token  *string         `json:"stream_token"`
+		Status json.RawMessage `json:"status"`
+	}
+	if err := json.Unmarshal([]byte(body(t, parse(t, exchange(t, addr, get("/board.json", testName))))), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Token == nil || len(m.Status) == 0 {
+		t.Fatalf("the board model names no stream token beside its status row")
+	}
+	return *m.Token
 }
 
 // TestOnlyTheBoardsPageOpensTheStream: where a browser adds fetch metadata,
@@ -421,7 +501,7 @@ func TestOnlyTheBoardsPageOpensTheStream(t *testing.T) {
 		"a page on the stream itself": "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n",
 		"a document, no site named":   "Sec-Fetch-Dest: document\r\n",
 	} {
-		if got := streamAnswer(t, ts.addr, stream+headers); got != http.StatusForbidden {
+		if got := streamAnswer(t, ts.addr, eventsPath(b), stream+headers); got != http.StatusForbidden {
 			t.Errorf("%s: answered %d, want 403", name, got)
 		}
 	}
@@ -429,7 +509,7 @@ func TestOnlyTheBoardsPageOpensTheStream(t *testing.T) {
 		t.Errorf("refused requests hold %d places", n)
 	}
 	page := stream + "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\n"
-	if got := streamAnswer(t, ts.addr, page); got != http.StatusOK {
+	if got := streamAnswer(t, ts.addr, eventsPath(b), page); got != http.StatusOK {
 		t.Errorf("the board's own page: answered %d, want 200", got)
 	}
 }
@@ -460,7 +540,7 @@ func TestTheStreamIsOpenedOnlyAsAStreamFromItsOwnOrigin(t *testing.T) {
 		"an opaque origin":                stream + "Origin: null\r\n",
 		"its own origin, asking for html": "Accept: text/html\r\nOrigin: " + own + "\r\n",
 	} {
-		if got := streamAnswer(t, ts.addr, headers); got != http.StatusForbidden {
+		if got := streamAnswer(t, ts.addr, eventsPath(b), headers); got != http.StatusForbidden {
 			t.Errorf("%s: answered %d, want 403", name, got)
 		}
 	}
@@ -473,7 +553,7 @@ func TestTheStreamIsOpenedOnlyAsAStreamFromItsOwnOrigin(t *testing.T) {
 		"the page, with a charset":      "Accept: text/event-stream; charset=utf-8\r\n",
 		"the page, the name's last dot": stream + "Origin: http://" + testName + ".:" + port + "\r\n",
 	} {
-		if got := streamAnswer(t, ts.addr, headers); got != http.StatusOK {
+		if got := streamAnswer(t, ts.addr, eventsPath(b), headers); got != http.StatusOK {
 			t.Errorf("%s: answered %d, want 200", name, got)
 		}
 	}
@@ -486,13 +566,13 @@ func TestNoResponseCarriesAPathOrASecret(t *testing.T) {
 	p := newBoardProject(t)
 	token := "ghp_" + strings.Repeat("Z9", 18)
 	p.repo.Git("checkout", "-q", "-b", "feature-"+token)
-	ts, _ := startBoardServer(t, p.sources())
+	ts, b := startBoardServer(t, p.sources())
 	var bodies []string
 	for _, path := range []string{"/board.json", "/board.json?fresh=1", "/nowhere"} {
 		resp := parse(t, exchange(t, ts.addr, get(path, testName)))
 		bodies = append(bodies, body(t, resp))
 	}
-	c, _ := openStream(t, ts.addr)
+	c, _ := openStream(t, ts.addr, b)
 	if c == nil {
 		t.Fatal("no stream")
 	}

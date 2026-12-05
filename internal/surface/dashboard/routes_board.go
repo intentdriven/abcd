@@ -9,6 +9,8 @@ package dashboard
 // check, so a connection the gate refused never reaches the snapshot.
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,11 +55,48 @@ type boardServer struct {
 	// streamWriteTimeout, set before the server serves; a test shortens
 	// them.
 	keepAlive, writeTimeout time.Duration
+
+	// token is this server's stream token: drawn when the server starts,
+	// held only in memory, handed to the board's own page in the model it
+	// reads, and asked of every stream that page opens. It is written
+	// nowhere else.
+	token string
 }
 
 func newBoardServer(h *coredash.Holder) *boardServer {
 	return &boardServer{holder: h, byDevice: map[string]int{}, done: make(chan struct{}),
-		keepAlive: streamKeepAlive, writeTimeout: streamWriteTimeout}
+		keepAlive: streamKeepAlive, writeTimeout: streamWriteTimeout, token: rand.Text()}
+}
+
+// streamTokenParam is the query parameter the page names the token in.
+const streamTokenParam = "token"
+
+// tokenMatches reports whether r names this server's stream token,
+// compared in constant time.
+func (b *boardServer) tokenMatches(r *http.Request) bool {
+	got := r.URL.Query().Get(streamTokenParam)
+	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(b.token)) == 1
+}
+
+// withStreamToken is the board model with the server's stream token as its
+// first field, stream_token. The snapshot's model is every viewer's and the
+// token this server's, so it is added here, on the way out, and the model
+// itself never holds it.
+func withStreamToken(model []byte, token string) []byte {
+	if len(model) < 2 || model[0] != '{' {
+		return model
+	}
+	field, err := json.Marshal(token)
+	if err != nil {
+		return model
+	}
+	out := make([]byte, 0, len(model)+len(field)+len(`{"stream_token":,`))
+	out = append(out, `{"stream_token":`...)
+	out = append(out, field...)
+	if model[1] != '}' {
+		out = append(out, ',')
+	}
+	return append(out, model[1:]...)
 }
 
 // stop ends every open stream; the server's shutdown calls it.
@@ -100,7 +139,7 @@ func (b *boardServer) serveBoard(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
-	_, _ = w.Write(snap.BoardJSON())
+	_, _ = w.Write(withStreamToken(snap.BoardJSON(), b.token))
 }
 
 // fromTheBoardsPage reports whether r may open a live stream: only the

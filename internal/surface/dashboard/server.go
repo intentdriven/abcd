@@ -247,7 +247,7 @@ func routeTable(cfg handlerConfig) map[string]http.HandlerFunc {
 				http.NotFound(w, r)
 				return
 			}
-			if !fromTheBoardsPage(r, cfg.name, cfg.port) {
+			if !fromTheBoardsPage(r, cfg.name, cfg.port) || !cfg.board.tokenMatches(r) {
 				http.Error(w, "the live stream is opened by the board's own page", http.StatusForbidden)
 				return
 			}

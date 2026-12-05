@@ -187,13 +187,15 @@ out.same = markup() === before;
 	want(t, out, map[string]any{"same": true})
 }
 
-// streamSetup serves the board model at a generation the test moves, can
-// hold the page's fetches until the test lets them answer, and stands in a
-// live stream the test makes speak. Each fetch answers with the model as the
-// server read it when the fetch was sent.
+// streamSetup serves the board model at a generation and with a stream
+// token the test moves, can hold the page's fetches until the test lets
+// them answer, and stands in the live streams the page opens, the newest of
+// which the test makes speak, or ends as a server does for good. Each fetch
+// answers with the model as the server read it when the fetch was sent.
 const streamSetup = `
 const BOARD = __BOARD__;
 let serverGen = 5;
+let serverToken = "token-one";
 let holdFetch = __HOLD__;
 const held = [];
 const fetched = [];
@@ -201,6 +203,7 @@ fetch = (url) => {
   fetched.push(String(url));
   const model = JSON.parse(JSON.stringify(BOARD));
   model.generation = serverGen;
+  model.stream_token = serverToken;
   const res = { ok: true, json: () => Promise.resolve(model) };
   if (holdFetch) return new Promise((r) => held.push(() => r(res)));
   return Promise.resolve(res);
@@ -209,9 +212,14 @@ const streams = [];
 EventSource = function (url) {
   this.url = String(url); this.readyState = 1; this.listeners = {};
   this.addEventListener = (type, f) => { (this.listeners[type] = this.listeners[type] || []).push(f); };
+  this.close = () => { this.readyState = 2; };
   streams.push(this);
 };
-const speak = (type, data) => { for (const s of streams) for (const f of s.listeners[type] || []) f({ type, data: JSON.stringify(data) }); };
+const speak = (type, data) => {
+  const s = streams[streams.length - 1];
+  if (s) for (const f of s.listeners[type] || []) f({ type, data: JSON.stringify(data) });
+};
+const endStream = (s) => { s.readyState = 2; for (const f of s.listeners.error || []) f({ type: "error" }); };
 `
 
 // runStream runs the page over streamSetup; hold makes the first fetch wait.
@@ -248,14 +256,15 @@ out.changed = fetched.length;
 out.changedGeneration = board.generation;
 `)
 	want(t, out, map[string]any{
-		"streams": "1 /events", "first": 1, "sameGeneration": 1, "reconnected": 2, "generation": 6,
+		"streams": "1 /events?token=token-one", "first": 1, "sameGeneration": 1, "reconnected": 2, "generation": 6,
 		"again": 2, "changed": 3, "changedGeneration": 7,
 	})
 }
 
-// A change between the page's first fetch and the stream's start is not
-// lost, whichever answers first: the fetch, then the stream naming a newer
-// generation; or the stream, then the fetch with the older model.
+// A change between a fetch and the stream's word is not lost, whichever
+// answers first: the page's first fetch, then the stream it opens naming a
+// newer generation; or the stream naming a change, then a fetch the server
+// answered before it with the older model.
 func TestAChangeBeforeTheStreamStartsIsFetched(t *testing.T) {
 	t.Run("the fetch answers first", func(t *testing.T) {
 		out := runStream(t, false, `
@@ -269,17 +278,62 @@ out.generation = board.generation;
 		want(t, out, map[string]any{"first": 1, "before": 5, "after": 2, "generation": 6})
 	})
 	t.Run("the stream answers first", func(t *testing.T) {
-		out := runStream(t, true, `
+		out := runStream(t, false, `
+out.first = fetched.length;
+holdFetch = true;
+speak("changed", { generation: 6, sections: ["status"] }); await sleep(20);
 out.asked = fetched.length;
 serverGen = 6;
 holdFetch = false;
-speak("generation", { generation: 6 }); await sleep(20);
-out.whileHeld = fetched.length;
 held.shift()(); await sleep(20);
 out.after = fetched.length;
 out.generation = board.generation;
-held.length = 0;
 `)
-		want(t, out, map[string]any{"asked": 1, "whileHeld": 1, "after": 2, "generation": 6})
+		want(t, out, map[string]any{"first": 1, "asked": 2, "after": 3, "generation": 6})
+	})
+}
+
+// The page opens its stream only once it has read the board, with the
+// stream token the board named.
+func TestThePageOpensItsStreamWithTheTokenItRead(t *testing.T) {
+	out := runStream(t, true, `
+out.before = streams.length;
+held.shift()(); await sleep(20);
+out.after = streams.length;
+out.url = streams[0] && streams[0].url;
+`)
+	want(t, out, map[string]any{"before": 0, "after": 1, "url": "/events?token=token-one"})
+}
+
+// A server that starts again draws a new token and ends the old stream for
+// good; the page fetches the board, which names the new token, opens its
+// stream again with it, and follows the new server's generations with no
+// reload. A stream ended with the same token is not opened again on its
+// own, and costs one fetch.
+func TestARestartedServerIsFollowedWithItsNewToken(t *testing.T) {
+	out := runStream(t, false, `
+out.first = streams[0].url;
+serverToken = "token-two";
+serverGen = 1;
+endStream(streams[0]); await sleep(20);
+out.streams = streams.length;
+out.second = streams[1] && streams[1].url;
+out.token = board.stream_token;
+out.generation = board.generation;
+const n = fetched.length;
+speak("generation", { generation: 1 }); await sleep(20);
+out.sameGeneration = fetched.length - n;
+serverGen = 2;
+speak("changed", { generation: 2, sections: ["status"] }); await sleep(20);
+out.followed = board.generation;
+const m = fetched.length;
+endStream(streams[1]); await sleep(50);
+out.afterSameToken = streams.length;
+out.fetchedAfterSameToken = fetched.length - m;
+`)
+	want(t, out, map[string]any{
+		"first": "/events?token=token-one", "streams": 2, "second": "/events?token=token-two",
+		"token": "token-two", "generation": 1, "sameGeneration": 0, "followed": 2,
+		"afterSameToken": 2, "fetchedAfterSameToken": 1,
 	})
 }
