@@ -41,9 +41,9 @@ func TestStatuslineReadsAnOlderFillFile(t *testing.T) {
 	home := lastPayloadHome(t)
 	writeRawFill(t, home, "older", `{"used_percentage":42.5,"at":"2026-10-12T08:00:00Z"}`)
 
-	got, err := readLastPayloads(home)
+	got, err := ReadLastPayloads(home)
 	if err != nil {
-		t.Fatalf("readLastPayloads: %v", err)
+		t.Fatalf("ReadLastPayloads: %v", err)
 	}
 	if len(got) != 1 {
 		t.Fatalf("read %d records, want the one older file: %+v", len(got), got)
@@ -61,7 +61,7 @@ func TestStatuslineReadsAnOlderFillFile(t *testing.T) {
 
 	// No fill directory at all is nothing recorded yet, not a failure.
 	bare := t.TempDir()
-	if got, err := readLastPayloads(bare); err != nil || len(got) != 0 {
+	if got, err := ReadLastPayloads(bare); err != nil || len(got) != 0 {
 		t.Errorf("a home with no fill directory read %+v, %v; want nothing and no error", got, err)
 	}
 
@@ -69,7 +69,7 @@ func TestStatuslineReadsAnOlderFillFile(t *testing.T) {
 	// the good one beside it still reads.
 	writeRawFill(t, home, "no-share", `{"model":"Opus","at":"2026-10-12T09:00:00Z"}`)
 	writeRawFill(t, home, "not-json", `{"used_percentage":`)
-	got, err = readLastPayloads(home)
+	got, err = ReadLastPayloads(home)
 	if err != nil || len(got) != 1 {
 		t.Errorf("with two unreadable files beside it, read %+v, %v; want the one good record", got, err)
 	}

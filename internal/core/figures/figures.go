@@ -6,8 +6,8 @@
 // The dashboard's status tiles name their entries here and carry each entry's
 // words to the page, so a tile can explain itself and a derived value can be
 // drawn apart from a stated one (itd-2610032150577708, decision 95). The
-// project page's figures and the landing-cost report read the same entries
-// (itd-2612041215537886), so the registry holds plain data and no consumer's
+// project page's figures and the landing-cost report, a sibling intent, read
+// the same entries, so the registry holds plain data and no consumer's
 // types: a consumer pairs an entry with the value it read.
 //
 // The words of Name, Definition, Basis and Source are plain words a product
