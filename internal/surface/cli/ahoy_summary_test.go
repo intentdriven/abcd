@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
@@ -19,7 +20,7 @@ func labAhoy() (ahoyOutput, ahoy.VintageStatus) {
 	res := ahoy.DetectionResult{FolderKind: ahoy.ManagedRepo, RootSHA: "488a0aa9", Guard: &ahoy.GuardHealth{}}
 	for _, t := range []string{"git author identity is not configured", "git does not run this repository's commit checks in this clone",
 		"model-tier routing not accepted on this machine", "private banlist stub absent", ".abcd/.work.local/ missing",
-		"~/.abcd.noindex/history/ not bootstrapped", "history meta.json missing"} {
+		abcdhome.Display("history/") + " not bootstrapped", "history meta.json missing"} {
 		res.Gaps = append(res.Gaps, ahoy.Gap{ID: "x." + t, Title: t, Required: true, Resolvable: true})
 	}
 	res.Gaps = append(res.Gaps,

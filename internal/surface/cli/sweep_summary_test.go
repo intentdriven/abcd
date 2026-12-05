@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/sweep"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
@@ -231,7 +232,7 @@ func TestSweepShowRefusals(t *testing.T) {
 // workflow, wrapped at words within 52 columns, each continuation under the
 // first line's text; a dry run says neither.
 func TestSweepApplyNamesTheLaneAndTheWorkflow(t *testing.T) {
-	res := sweep.Result{Rows: []sweep.Row{}, Applied: true, Lane: "~/.abcd.noindex/worktrees/488a0aa96ac5de805348635b27036addf15cddc2",
+	res := sweep.Result{Rows: []sweep.Row{}, Applied: true, Lane: abcdhome.Display("worktrees/488a0aa96ac5de805348635b27036addf15cddc2"),
 		Workflow: "the reservation sweep's workflow was not dispatched (no forge client was given); its schedule runs it next at 03:17 UTC"}
 	got := summary.Render(sweepSummary(res, ""), summary.Frame{Width: 52, Mode: term.Mono})
 	text := strings.Join(got, "\n")
