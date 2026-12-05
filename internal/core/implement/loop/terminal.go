@@ -2516,18 +2516,7 @@ func (t *terminal) sayMove(res DrainResult) {
 			t.notePassedOver(p)
 		}
 	}
-	for _, f := range res.Finished {
-		switch {
-		case f.Done:
-			t.emit(DriveEvent{Kind: EventMerged, Issue: f.Issue, Run: f.RunID, PR: f.PR, Sentence: "finished " + laneIssues(f.Issue, f.RunID, f.Bundle)})
-		case f.Note != "" && t.notedFinish[f.RunID] != f.Note:
-			if t.notedFinish == nil {
-				t.notedFinish = map[string]string{}
-			}
-			t.notedFinish[f.RunID] = f.Note
-			t.emit(DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Sentence: f.Issue + ": " + f.Note})
-		}
-	}
+	t.sayFinished(res.Finished)
 	t.sayParked(res.Parked)
 	if res.Start != nil && res.Lane != nil {
 		e := DriveEvent{Kind: EventOpened, Issue: res.Lane.Issue, Run: res.Lane.RunID, Title: planTitle(res, res.Lane.Issue), Eligible: eligible,
@@ -2543,6 +2532,23 @@ func (t *terminal) sayMove(res DrainResult) {
 		t.emit(e)
 	}
 	t.noteHandBacks(res)
+}
+
+// sayFinished says each of a move's finished lanes: a merge, or a note once
+// while it stands.
+func (t *terminal) sayFinished(finished []DrainFinished) {
+	for _, f := range finished {
+		switch {
+		case f.Done:
+			t.emit(DriveEvent{Kind: EventMerged, Issue: f.Issue, Run: f.RunID, PR: f.PR, Sentence: "finished " + laneIssues(f.Issue, f.RunID, f.Bundle)})
+		case f.Note != "" && t.notedFinish[f.RunID] != f.Note:
+			if t.notedFinish == nil {
+				t.notedFinish = map[string]string{}
+			}
+			t.notedFinish[f.RunID] = f.Note
+			t.emit(DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Sentence: f.Issue + ": " + f.Note})
+		}
+	}
 }
 
 // sayParked says two notes of a move's parked lanes, and no other: the line of
