@@ -530,6 +530,23 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     esac
   fi
 
+  # Under a reservation or status row, the rest of the name is one record id
+  # or one holder: a name with a slash in it (abcd/reserve/<id>/x) is no
+  # reservation and no status branch, and while it stands origin refuses the
+  # one it sits under (abcd/reserve/<id>). A push that writes one is refused;
+  # deleting one stays open, so such a branch can be removed.
+  if receiptless_row "$branch" && [ "$row_shape" = "reservation_shape" ]; then
+    case "${branch#"$row_prefix"}" in
+    */*)
+      if is_null_id "$local_sha"; then
+        continue
+      fi
+      echo "pre-push: refusing the push to '$branch': under $row_prefix the rest of the name is one record id or holder, with no slash, and a branch below one stops origin taking that record's own branch; name it ${row_prefix}<id> ($row_ruling)." >&2
+      exit 1
+      ;;
+    esac
+  fi
+
   # Under a declaration that fails validation, a branch holding the segment
   # abcd-wip is refused outright, whatever it carries: no row exempts it, and
   # a receipt is no answer to a declaration that cannot be read.

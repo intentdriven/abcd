@@ -205,3 +205,37 @@ func TestPrePushRefusesABranchStandingWhereAbcdsFolderStands(t *testing.T) {
 		t.Fatalf("a reservation push was refused (err %v)\n%s", err, out)
 	}
 }
+
+// TestPrePushRefusesANameBelowARecordsBranch: under a reservation or status
+// row the rest of the name is one record id or holder, so a push that writes
+// abcd/reserve/<id>/x, abcd/status/<holder>/x, or the same under an old name,
+// is refused, and deleting such a branch stays open.
+func TestPrePushRefusesANameBelowARecordsBranch(t *testing.T) {
+	c := newPrePushCase(t)
+	commit := c.emptyTreeCommit("", "abcd reservation: iss-2609020716570699")
+	for _, ref := range []string{"refs/heads/abcd/reserve/iss-2609020716570699/x", "refs/heads/abcd/reserve/rel-v1.0.0/x",
+		"refs/heads/abcd/status/octo/x", "refs/heads/abcd-reserved/iss-2609020716570699/x", "refs/heads/abcd-status/octo/x"} {
+		out, err := c.push("origin", commit+":"+ref)
+		if err == nil || !strings.Contains(out, "the rest of the name is one record id or holder") {
+			t.Fatalf("a push to %s was not refused as a name below a record's branch (err %v)\n%s", ref, err, out)
+		}
+	}
+	tree, err := c.run(c.origin, "git", "hash-object", "-w", "-t", "tree", "/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := c.run(c.origin, "git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit-tree", strings.TrimSpace(tree), "-m", "made on the forge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	below := "refs/heads/abcd/reserve/iss-2609020716570699/x"
+	if out, err := c.run(c.origin, "git", "update-ref", below, strings.TrimSpace(made)); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := c.push("origin", "--delete", strings.TrimPrefix(below, "refs/heads/")); err != nil || c.remoteRef(below) != "" {
+		t.Fatalf("deleting %s was refused (err %v)\n%s", below, err, out)
+	}
+	if out, err := c.push("origin", commit+":"+reservedRef); err != nil {
+		t.Fatalf("the record's own reservation push was refused (err %v)\n%s", err, out)
+	}
+}
