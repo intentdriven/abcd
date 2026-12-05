@@ -439,10 +439,14 @@ func drawsBlank(r rune) bool {
 }
 
 // drawsNothing reports whether r may draw as nothing at all: a nonspacing or
-// enclosing mark, a format rune or a variation selector.
+// enclosing mark, a format rune, a variation selector, or a Hangul vowel or
+// final jamo, which joins the syllable before it (U+1160, the vowel filler,
+// draws a blank and is drawsBlank's).
 func drawsNothing(r rune) bool {
 	switch {
 	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef, r >= 0x180b && r <= 0x180f:
+		return true
+	case r >= 0x1161 && r <= 0x11ff, r >= 0xd7b0 && r <= 0xd7ff:
 		return true
 	}
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf)

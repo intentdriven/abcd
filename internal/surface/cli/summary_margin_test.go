@@ -110,10 +110,11 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 }
 
 // drawsAsNothing reports whether r draws no cell: a nonspacing or enclosing
-// mark, a format rune or a variation selector.
+// mark, a format rune, a variation selector, or a Hangul vowel or final jamo.
 func drawsAsNothing(r rune) bool {
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) ||
-		r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef || r >= 0x180b && r <= 0x180f
+		r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef || r >= 0x180b && r <= 0x180f ||
+		r >= 0x1161 && r <= 0x11ff || r >= 0xd7b0 && r <= 0xd7ff
 }
 
 // blankCellsThenRun reports whether row opens with two or more cells that

@@ -992,3 +992,17 @@ func TestEgyptianHieroglyphBlanksAreMarks(t *testing.T) {
 		t.Errorf("Whole = %q, want both blanks drawn as marks", got)
 	}
 }
+
+// TestHangulVowelAndFinalJamoAfterASpaceAreMarks: a Hangul vowel or final
+// jamo after a space joins no syllable and may draw as nothing, so in text
+// drawn whole it is a mark there and keeps the run of blanks open.
+func TestHangulVowelAndFinalJamoAfterASpaceAreMarks(t *testing.T) {
+	for _, r := range []rune{0x1161, 0x11a7, 0x11a8, 0x11ff, 0xd7b0, 0xd7c6, 0xd7cb, 0xd7fb} {
+		if got := Whole("a " + string(r) + " Run"); got != "a ??Run" {
+			t.Errorf("Whole with U+%04X after a space = %q, want %q", r, got, "a ??Run")
+		}
+		if got := Whole("\u1100" + string(r)); got != "\u1100"+string(r) {
+			t.Errorf("Whole with U+%04X after a lead jamo = %q, want it kept", r, got)
+		}
+	}
+}
