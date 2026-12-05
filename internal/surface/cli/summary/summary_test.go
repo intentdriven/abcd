@@ -942,3 +942,23 @@ func TestTextDrawnWholeMarksRunesThatDrawNoGlyphAnywhere(t *testing.T) {
 	m := Model{Body: []Line{{Text: "ab c͸d e\U0001d159f g h i j", Whole: true}}}
 	same(t, "text drawn whole", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{"", "  a?b c?d e?f g?h i?j"})
 }
+
+// TestAFittedSubLineStaysInsideTheFrame: a sub-line is prepared as text drawn
+// whole before it is fitted, so the fit measures the text as it is drawn and
+// a fitted sub-line, a rune that draws nothing after a space among it, stays
+// inside the frame. A warning's sub-line is drawn whole, so it is not here.
+func TestAFittedSubLineStaysInsideTheFrame(t *testing.T) {
+	for n := 30; n <= 52; n++ {
+		sub := strings.Repeat("a", n) + " ́b"
+		m := Model{
+			Facts: []Fact{{Count: 1, Noun: "fact", Sub: sub}},
+			Rows:  []Row{{ID: "iss-1", Kind: "minor", Text: "a row", Sub: sub}},
+			Body:  []Line{{Text: "a line", Sub: sub}},
+		}
+		for _, l := range Render(m, Frame{Width: 52, Mode: term.Mono}) {
+			if textwidth.Columns(l) > 52 {
+				t.Errorf("n=%d: a line runs %d columns past a 52-column frame: %q", n, textwidth.Columns(l), l)
+			}
+		}
+	}
+}

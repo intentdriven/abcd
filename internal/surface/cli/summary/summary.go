@@ -442,10 +442,18 @@ func unassigned(r rune) bool {
 // atMarginFit is atMargin for text cut to limit columns by fit: the text is
 // cut to leave room for the quotes, so the closing quote is never cut.
 func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) string {
+	if !opensWithRunWord(s) {
+		return fit(s, limit)
+	}
+	return d.quotedFit(s, limit, fit)
+}
+
+// quotedFit is s cut to limit columns by fit inside the quotes.
+func (d drawer) quotedFit(s string, limit int, fit func(string, int) string) string {
 	quotes := textwidth.Columns(d.g.open + d.g.close)
 	// With no room for a rune between the quotes, the cut leaves at most an
 	// ellipsis, which cannot spell the word.
-	if !opensWithRunWord(s) || limit <= quotes {
+	if limit <= quotes {
 		return fit(s, limit)
 	}
 	return d.g.open + fit(s, limit-quotes) + d.g.close
@@ -515,9 +523,12 @@ func (d drawer) paint(r term.Role, s string) string { return d.f.Mode.Paint(r, s
 // (the tree's columns, painted as the tree, or blanks) then s fitted to the
 // width left, or whole when s is a command.
 func (d drawer) sub(lead, s string) string {
-	switch s = d.text(s); {
-	case lead == margin && opensWithRunWord(s):
-		s = d.atMarginFit(s, d.width-textwidth.Columns(lead), d.fit)
+	// Prepared before it is fitted, so the fit measures what is drawn; the
+	// quotes are decided on the text as given.
+	raw := d.text(s)
+	switch s = drawnWhole(raw); {
+	case lead == margin && opensWithRunWord(raw):
+		s = d.quotedFit(s, d.width-textwidth.Columns(lead), d.fit)
 	case !isCommand(s):
 		s = d.fit(s, d.width-textwidth.Columns(lead))
 	}
