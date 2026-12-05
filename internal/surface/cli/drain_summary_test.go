@@ -223,3 +223,24 @@ func TestDrainDetailFlagsRefuse(t *testing.T) {
 		}
 	}
 }
+
+// TestDrainShowRowsFitTheSummaryWidth: --show draws each issue of its kind as
+// a summary row within 52 columns, the id whole and the title cut at a word.
+func TestDrainShowRowsFitTheSummaryWidth(t *testing.T) {
+	t.Setenv("COLUMNS", "")
+	var pv loop.DrainPreview
+	pv.Dispositions = append(pv.Dispositions, capture.DrainVerdict{
+		ID: "iss-2612040543305126", Severity: capture.SeverityMinor, Category: capture.Category("bug"),
+		Title:   "a title long enough to run well past the fifty-two columns a summary row may take",
+		Outcome: capture.DrainEligible, Rule: capture.RuleFields,
+	})
+	var b bytes.Buffer
+	renderDrainShow(&b, pv, "can-fix", true)
+	lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
+	if w := widest(lines); w > 52 {
+		t.Errorf("a --show row is %d columns wide:\n%s", w, b.String())
+	}
+	if !strings.Contains(b.String(), "  iss-2612040543305126  minor bug  a title") || !strings.Contains(b.String(), "…") {
+		t.Errorf("the row is not the id whole, its kind and its title cut at a word:\n%s", b.String())
+	}
+}

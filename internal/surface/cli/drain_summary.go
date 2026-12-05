@@ -12,7 +12,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // drainGroup is one kind of open issue the dry run counts, keyed by the word
@@ -231,8 +230,9 @@ func drainWarnings(pv loop.DrainPreview) []summary.Warning {
 }
 
 // renderDrainShow is `--show <kind>`: the title block, then each open issue of
-// that kind on a line, its id, severity and category, and its title (or, with
-// none, the reason it is of that kind).
+// that kind on a row within 52 columns, its id whole, its severity and
+// category, and its title (or, with none, the reason it is of that kind) cut
+// at a word.
 func renderDrainShow(w io.Writer, pv loop.DrainPreview, key string, auto bool) {
 	label := "Can fix"
 	for _, g := range drainGroups(auto) {
@@ -240,27 +240,23 @@ func renderDrainShow(w io.Writer, pv loop.DrainPreview, key string, auto bool) {
 			label = g.label
 		}
 	}
+	// The rows are the summary's own: the id whole in its column, the kind in
+	// the next, the title cut at a word within 52 columns.
 	m := summary.Model{Title: summary.Title{Name: "abcd drain", Mode: strings.ToLower(label)}}
-	for _, l := range summary.Render(m, summaryFrame(w, false)) {
-		fmt.Fprintln(w, l)
-	}
-	n := 0
 	for _, v := range pv.Dispositions {
 		if drainKindOf(v) != key {
 			continue
-		}
-		n++
-		kind := strings.TrimSpace(string(v.Severity) + " " + string(v.Category))
-		if kind != "" {
-			kind = " (" + kind + ")"
 		}
 		text := v.Title
 		if text == "" {
 			text = v.Reason
 		}
-		fmt.Fprintf(w, "  %s%s — %s\n", termsafe.SanitizeLine(v.ID), termsafe.SanitizeLine(kind), termsafe.SanitizeLine(text))
+		m.Rows = append(m.Rows, summary.Row{ID: v.ID, Kind: strings.TrimSpace(string(v.Severity) + " " + string(v.Category)), Text: text})
 	}
-	if n == 0 {
+	for _, l := range summary.Render(m, summaryFrame(w, false)) {
+		fmt.Fprintln(w, l)
+	}
+	if len(m.Rows) == 0 {
 		fmt.Fprintln(w, "  none")
 	}
 }
