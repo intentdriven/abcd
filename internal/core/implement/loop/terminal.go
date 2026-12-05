@@ -822,7 +822,8 @@ func (t *terminal) stopOn(r *Refusal, why string) {
 	if r != nil {
 		e.Cause, e.Detail, e.Host = r.Reason, r.Remedy, hostDetail(driveAct{Words: r.Remedy, Person: true})
 		if e.Host {
-			e.Sentence = "stopping: " + r.Reason
+			// The refusal as it renders, its stage and lane kept, short of its remedy.
+			e.Sentence = "stopping: " + strings.TrimSuffix(r.Error(), "; remedy: "+r.Remedy)
 		}
 	}
 	t.emit(e)
@@ -2500,12 +2501,14 @@ func (t *terminal) sayMove(res DrainResult) {
 		t.roundsFailed(run)
 		// A route's words that name a host session's command are its detail,
 		// and the line says the route without them.
+		// The kind and the source are said only as words of the loop's own.
+		from, kind := routeWord(r.From, "loop"), routeWord(r.Kind, "hand-back")
 		said, detail, host := hostWords(DrainSummaryLine(r))
 		if host {
-			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, r.From, r.Kind, hostReason)
+			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, hostReason)
 		}
 		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
-			Cause: fmt.Sprintf("handed back from the %s (%s)", r.From, r.Kind), Ask: ask, Command: cmd, Acts: true,
+			Cause: fmt.Sprintf("handed back from the %s (%s)", from, kind), Ask: ask, Command: cmd, Acts: true,
 			Detail: detail, Host: host, Sentence: "handed back: " + said})
 	}
 	for _, p := range res.Passed {

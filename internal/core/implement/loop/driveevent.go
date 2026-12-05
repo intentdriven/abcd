@@ -207,12 +207,31 @@ const hostReason = "a reason written for a host session"
 
 // hostWords is text, read from a record or a route, as a line may say it:
 // where it names a host session's command (hostOnlyVerbs), hostReason, with
-// the text as a Host detail; otherwise the text as it stands.
+// the text as a Host detail; otherwise the text as it stands. The text is
+// judged as the line would show it, masked and with each run of spaces one,
+// so a tab or a doubled space cannot split a host session's command.
 func hostWords(text string) (said, detail string, host bool) {
-	if hostDetail(driveAct{Words: text, Person: true}) {
+	if hostDetail(driveAct{Words: strings.Join(strings.Fields(driveText(text)), " "), Person: true}) {
 		return hostReason, text, true
 	}
 	return text, "", false
+}
+
+// routeWord is w, a hand-back's kind or where it came from, where it is one
+// word of the loop's own kinds and sources (lowercase letters and hyphens,
+// as every kind, rule and source is), and other otherwise: a stored route's
+// word cannot carry a command onto a line, since a host session's command
+// holds a space.
+func routeWord(w, other string) string {
+	if w == "" || len(w) > 40 {
+		return other
+	}
+	for _, r := range w {
+		if (r < 'a' || r > 'z') && r != '-' {
+			return other
+		}
+	}
+	return w
 }
 
 // sayBeforeStart says line before the drive's terminal exists, as emit would:
