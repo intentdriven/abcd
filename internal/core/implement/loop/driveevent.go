@@ -217,6 +217,20 @@ func hostWords(text string) (said, detail string, host bool) {
 	return text, "", false
 }
 
+// hostFreeErr is err as a line may say it: a refusal whose remedy names a
+// host session's command is said short of its remedy, as stopOn says one,
+// with the remedy as the Host detail; any other error whose words name one
+// is said as hostReason, its words the detail (hostWords).
+func hostFreeErr(err error) (said, detail string, host bool) {
+	if r, ok := AsRefusal(err); ok && hostDetail(driveAct{Words: r.Remedy, Person: true}) {
+		short := strings.TrimSuffix(r.Error(), "; remedy: "+r.Remedy)
+		if _, _, again := hostWords(short); !again {
+			return short, r.Remedy, true
+		}
+	}
+	return hostWords(err.Error())
+}
+
 // routeWord is w, a hand-back's kind or where it came from, where it is one
 // word of the loop's own kinds and sources (lowercase letters and hyphens,
 // as every kind, rule and source is), and other otherwise: a stored route's

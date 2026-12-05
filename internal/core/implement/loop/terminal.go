@@ -931,7 +931,9 @@ func (t *terminal) haltOnSignal() {
 		rec, err := haltRun(t.repoRoot, id, s, t.o.Stages, t.o.Options)
 		switch {
 		case err != nil:
-			t.say("%s: the stop could not be applied, so its reservation is kept: %s", id, err.Error())
+			said, detail, host := hostFreeErr(err)
+			t.emit(DriveEvent{Kind: EventNote, Run: id, Detail: detail, Host: host,
+				Sentence: fmt.Sprintf("%s: the stop could not be applied, so its reservation is kept: %s", id, said)})
 			t.unstopped = append(t.unstopped, id)
 		case rec != nil && rec.HaltedAt == nil:
 			t.say("%s: an agent is still in its call, so the next drive settles what it left", id)
@@ -2264,7 +2266,17 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 		issue, clause string
 		lapse         *claim.Reservation
 	}
+	// What ends the run for good names a host session's step where it is
+	// the discard of its lanes, so the line keeps it as its Host detail.
 	line := r.why
+	detail, host := "", false
+	if r.ends != "" {
+		if hostDetail(driveAct{Words: r.ends, Person: true}) {
+			detail, host = r.ends, true
+		} else {
+			line += ", and " + r.ends
+		}
+	}
 	var gone []letGone
 	var holds []held
 	if run := r.run; run.holdsAny() && !letItsReservationGo(run) && !letGoByDrive(run) {
@@ -2307,7 +2319,7 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	} else {
 		line += "; " + t.ffWhoseNext(r)
 	}
-	t.say("%s", line)
+	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Sentence: line})
 	return false
 }
 
@@ -2546,7 +2558,8 @@ func (t *terminal) sayFinished(finished []DrainFinished) {
 				t.notedFinish = map[string]string{}
 			}
 			t.notedFinish[f.RunID] = f.Note
-			t.emit(DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Sentence: f.Issue + ": " + f.Note})
+			said, detail, host := hostWords(f.Note)
+			t.emit(DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Detail: detail, Host: host, Sentence: f.Issue + ": " + said})
 		}
 	}
 }
@@ -2567,7 +2580,11 @@ func (t *terminal) sayParked(parked []DrainParked) {
 			t.notedParked = map[string]string{}
 		}
 		t.notedParked[p.RunID] = p.Note
-		t.say("%s: %s", laneIssues(p.Issue, p.RunID, p.Bundle), p.Note)
+		// A note can carry a hand-back's home, which names the discard of the
+		// lane (handBackClosed): a host session's step, kept as the Host detail.
+		said, detail, host := hostWords(p.Note)
+		t.emit(DriveEvent{Kind: EventNote, Issue: p.Issue, Run: p.RunID, Detail: detail, Host: host,
+			Sentence: laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + said})
 	}
 }
 

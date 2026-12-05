@@ -40,9 +40,13 @@ const ffRunLease = lease.Max
 // moved is when a run let go last moved (ffLastMoved), which bounds the holds
 // its let-go may release (ffHoldFor).
 type ffRun struct {
-	run   State
-	gone  bool
-	why   string
+	run  State
+	gone bool
+	why  string
+	// ends is what ends a run let go for good (ffEndsFor), said apart from
+	// why: it names a host session's step, so a drive's line keeps it as
+	// the line's Host detail (letGoForFF).
+	ends  string
 	moved time.Time
 	// stop is whether a stop's mark stands on a run let go, which a drive
 	// takes over, for an issue's run it still hands out, as soon as no stop
@@ -108,8 +112,8 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 		return held("run %s has no live driver but last moved at %s, within the day a run's lease can hold: a drive lets it go once %s passes with no movement, or its driver steps it on to its pull request (`abcd implement step --run %s`)",
 			id, stamp(moved), stamp(moved.Add(ffRunLease)), id)
 	}
-	return ffRun{run: run, gone: true, moved: moved, stop: c.Stop != nil, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane are left as they are, and %s ends it for good",
-		run.Key, id, stamp(moved), ffEndsFor(run)))}
+	return ffRun{run: run, gone: true, moved: moved, stop: c.Stop != nil, why: termsafe.Sanitize(fmt.Sprintf("%s, run %s, has no live driver and has not moved since %s, past the day a run's lease can hold, so the fast-forward lets it go; its worktree, branch and lane are left as they are",
+		run.Key, id, stamp(moved))), ends: termsafe.Sanitize(ffEndsFor(run) + " ends it for good")}
 }
 
 // ffEndsFor is the act that ends run for good: the discard of each of its
