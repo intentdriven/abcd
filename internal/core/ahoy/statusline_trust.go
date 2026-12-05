@@ -95,7 +95,7 @@ func statusLineEntryTrust(path string) (ok bool, reason string) {
 	}
 	switch entry, granted, err := aclWriteGrant(reach.target); {
 	case err != nil:
-		return false, "the binary's access-control list could not be read (" + errText(err) + ")"
+		return false, "the binary itself could not be examined (" + errText(err) + ")"
 	case granted:
 		return false, "the binary itself lets another account write to it through its access-control list, so that account could replace it" + aclRemedy(entry)
 	}

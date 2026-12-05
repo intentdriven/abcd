@@ -2,7 +2,6 @@ package ahoy
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -110,16 +109,44 @@ func TestStatusLineEntryTrustRefusesAnACLWriteGrant(t *testing.T) {
 	// stays on the refusal's one line.
 	t.Run("a list whose reading failed", func(t *testing.T) {
 		bin := trustFixture(t)
-		failed := &exec.ExitError{ProcessState: &os.ProcessState{}}
+		cause := errors.New("ls exited with status 3 (listing-cause-7f2)")
 		prev := aclWriteGrant
-		aclWriteGrant = func(string) (int, bool, error) { return 0, false, aclUnread(failed) }
+		aclWriteGrant = func(string) (int, bool, error) { return 0, false, aclUnread(cause) }
 		t.Cleanup(func() { aclWriteGrant = prev })
 		ok, reason := statusLineEntryTrust(bin)
-		if ok || !strings.Contains(reason, "could not be examined") || !strings.Contains(reason, errACLUnread.Error()) {
-			t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal for the unread list", ok, reason)
+		if ok || !strings.Contains(reason, "could not be examined") || !strings.Contains(reason, errACLUnread.Error()) || !strings.Contains(reason, cause.Error()) {
+			t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal for the unread list naming %q", ok, reason, cause)
 		}
 		if strings.ContainsAny(reason, "\n\r") {
 			t.Fatalf("the refusal runs over more than one line: %q", reason)
+		}
+	})
+	// Every directory's list reads clean and only the binary's cannot be
+	// read: the binary is refused as unexamined, the cause said once.
+	t.Run("only the binary's list cannot be read", func(t *testing.T) {
+		bin := trustFixture(t)
+		target := resolvePath(bin)
+		cause := errors.New("ls exited with status 3 (listing-cause-9c4)")
+		var asked []string
+		prev := aclWriteGrant
+		aclWriteGrant = func(path string) (int, bool, error) {
+			asked = append(asked, path)
+			if path == target {
+				return 0, false, aclUnread(cause)
+			}
+			return 0, false, nil
+		}
+		t.Cleanup(func() { aclWriteGrant = prev })
+		ok, reason := statusLineEntryTrust(bin)
+		want := "the binary itself could not be examined (" + errACLUnread.Error() + ": " + cause.Error() + ")"
+		if ok || !strings.Contains(reason, want) {
+			t.Fatalf("statusLineEntryTrust = %v, %q; want a refusal saying %q; lists asked %q", ok, reason, want, asked)
+		}
+		if n := strings.Count(reason, "could not be read"); n != 1 {
+			t.Fatalf("the refusal says the list could not be read %d times: %q", n, reason)
+		}
+		if len(asked) < 2 || asked[len(asked)-1] != target {
+			t.Fatalf("the lists asked were %q, want every directory's and then the binary's, %q", asked, target)
 		}
 	})
 }
