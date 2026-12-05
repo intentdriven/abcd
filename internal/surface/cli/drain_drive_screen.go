@@ -573,11 +573,18 @@ func (s *driveScreen) measuredLocked() (drivescreen.Frame, bool) {
 // decision 8). The region is closed, what was owed above it is written as
 // plain lines, masked, key mode is ended, and the drive goes on in plain lines
 // to its end; a window widened later gets no region again
-// (dcn-2612050415074846). The caller holds mu.
+// (dcn-2612050415074846). A standard-error part held for its line end is
+// printed and logged with what was owed, as finish does, since standard error
+// is written as it is from here and nothing would take the part again. The
+// caller holds mu.
 func (s *driveScreen) plainFromLocked(f drivescreen.Frame) {
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil
+	}
+	if len(s.errPart) > 0 {
+		s.printLongLocked(string(s.errPart))
+		s.errPart = nil
 	}
 	_ = s.live.Close()
 	for _, l := range s.printed {
