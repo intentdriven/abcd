@@ -2,8 +2,10 @@ package loop
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -179,7 +181,9 @@ func TestADriveStateFileADriveDidNotWriteShowsNoLine(t *testing.T) {
 		name, body, why string
 	}{
 		{"not JSON", "{", "is not a drive's state"},
-		{"a newer version", `{"version":2,"state":"working",` + good + `}`, "states version 2, newer than the 1 this abcd reads"},
+		{"a newer version", `{"version":3,"state":"working",` + good + `}`, "states version 3, newer than the 2 this abcd reads"},
+		{"a checkout kind outside the list", `{"version":2,"state":"working","checkout":{"behind":1,"kind":"no-such-kind"},` + good + `}`, `names the kind "no-such-kind" in its checkout`},
+		{"a checkout behind by less than none", `{"version":2,"state":"working","checkout":{"behind":-1,"kind":"dirty-path"},` + good + `}`, "a count behind of -1 in its checkout"},
 		{"no version", `{"state":"working",` + good + `}`, "states no version"},
 		{"a control code in on", `{"version":1,"state":"working","on":"iss-1\u001b[2J at land",` + good + `}`, "carries a control code in its on"},
 		{"a control code in do", `{"version":1,"state":"waiting","do":"lift\u0007 the stop",` + good + `}`, "carries a control code in its do"},
@@ -245,6 +249,97 @@ func TestADriveStateFileADriveDidNotWriteShowsNoLine(t *testing.T) {
 		}
 		if _, err := ReadDriveState(repo, driveAt(11)); err == nil || !strings.Contains(err.Error(), "cannot be read") {
 			t.Fatalf("got %v", err)
+		}
+	})
+}
+
+// The checkout's block across the file's versions (spc-2611251808377435 step 6): a file
+// of the version before reads as a drive with no block, and one of that version carrying
+// the block is read as the version rule reads any field its version did not write: not
+// at all, the rest of the value as stored. A file of this version keeps the block as the
+// drive stored it, and a control code in its sentence or a path is masked, not passed on.
+func TestTheCheckoutBlockIsReadOnlyFromAVersionThatWritesIt(t *testing.T) {
+	readerProcs(t, readerTable(driveAt(11), readerAge), nil)
+	p := readerProcess(driveAt(11))
+	body := func(version int, block string) string {
+		s := fmt.Sprintf(`{"version":%d,"state":"working","on":"iss-4 at implement","since":"2026-11-25T10:05:00Z","written":"2026-11-25T10:10:00Z","next":"2026-11-25T11:10:00Z","process":{"pid":%d,"start_unix":%d,"slack_ms":%d}`,
+			version, p.PID, p.StartUnix, p.SlackMS)
+		if block != "" {
+			s += `,"checkout":` + block
+		}
+		return s + "}"
+	}
+	write := func(t *testing.T, data string) string {
+		t.Helper()
+		repo := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(repo, filepath.FromSlash(driveStateDir)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(DriveStateRel)), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return repo
+	}
+	block := `{"behind":3,"default":"main","tip":"` + strings.Repeat("c", 40) + `","kind":"dirty-path","sentence":"a file with uncommitted changes is one the incoming commits change","paths":["notes.txt"],"since":"2026-11-25T10:01:00Z"}`
+	if DriveStateVersion != 2 {
+		t.Fatalf("the block raised the version to 2; it states %d", DriveStateVersion)
+	}
+	for _, c := range []struct {
+		name    string
+		version int
+		block   string
+	}{
+		{"the version before, with no block", 1, ""},
+		{"the version before, carrying the block", 1, block},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, err := ReadDriveState(write(t, body(c.version, c.block)), driveAt(11))
+			if err != nil {
+				t.Fatalf("a file of the version before does not read: %v", err)
+			}
+			if s.Checkout != nil {
+				t.Fatalf("a file of the version before reads with a block: %+v", *s.Checkout)
+			}
+			if s.State != DriveWorking || s.On != "iss-4 at implement" {
+				t.Fatalf("the rest of the value is not read as stored: %+v", s)
+			}
+		})
+	}
+	t.Run("this version, carrying the block", func(t *testing.T) {
+		s, err := ReadDriveState(write(t, body(2, block)), driveAt(11))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := s.Checkout
+		if c == nil || c.Behind != 3 || c.Default != "main" || c.Kind != "dirty-path" || c.Tip != strings.Repeat("c", 40) ||
+			!slices.Equal(c.Paths, []string{"notes.txt"}) || !c.Since.Equal(driveAt(1)) || !strings.HasPrefix(c.Sentence, "a file with uncommitted") {
+			t.Fatalf("the block is read as %+v", c)
+		}
+	})
+	t.Run("this version, a control code in the block", func(t *testing.T) {
+		masked := `{"behind":1,"kind":"in-the-way","sentence":"in the way\u001b[2J here","paths":["a\u0007b.txt"]}`
+		s, err := ReadDriveState(write(t, body(2, masked)), driveAt(11))
+		if err != nil {
+			t.Fatalf("a control code in the block costs the whole line: %v", err)
+		}
+		if s.Checkout == nil || strings.ContainsAny(s.Checkout.Sentence+strings.Join(s.Checkout.Paths, ""), "\x1b\x07") {
+			t.Fatalf("the block is read with its control codes: %+v", s.Checkout)
+		}
+	})
+	t.Run("written and read back", func(t *testing.T) {
+		repo := t.TempDir()
+		in := DriveState{State: DriveWorking, Since: driveAt(5), On: "iss-4 at implement", Process: p,
+			Checkout: &DriveCheckout{Behind: 2, Default: "main", Tip: strings.Repeat("d", 40), Kind: string(ffInTheWay),
+				Sentence: "a file the incoming commits add is in the way", Paths: []string{"x.txt", "y.txt"}, Since: driveAt(4)}}
+		if _, err := writeDriveState(repo, in, driveAt(10), terminalRenewEvery); err != nil {
+			t.Fatal(err)
+		}
+		s, err := ReadDriveState(repo, driveAt(11))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Checkout == nil || s.Checkout.Kind != string(ffInTheWay) || s.Checkout.Behind != 2 || !slices.Equal(s.Checkout.Paths, in.Checkout.Paths) || !s.Checkout.Since.Equal(driveAt(4)) {
+			t.Fatalf("the block does not round-trip: %+v", s.Checkout)
 		}
 	})
 }

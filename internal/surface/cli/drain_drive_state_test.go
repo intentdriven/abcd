@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -254,6 +255,94 @@ func TestTheStatusCommandAndTheBoardOnADriveStateFileOrNone(t *testing.T) {
 			if newer && !strings.Contains(errb.String(), "abcd: no drive state line — "+loop.DriveStateRel+" states version 99") {
 				t.Fatalf("abcd %s does not say why a newer file shows no line:\n%s", strings.Join(args, " "), errb.String())
 			}
+		}
+	}
+}
+
+// A declined fast-forward on `abcd implement status` (spc-2611251808377435 step 6): one
+// line for the checkout's block under the drive's state line, `checkout: <n> behind
+// origin/<default> since <time>, not fast-forwarded: <sentence>`, the time as the board
+// words a time; `--json` carries the block under the drive's state; a control code in
+// the sentence or a path is masked; with no block, and for a file written before the
+// block was, there is no such line.
+func TestTheStatusCommandNamesADeclinedFastForward(t *testing.T) {
+	root := managedCheckout(t)
+	statusRecord(t, root)
+	writeRunState(t, root, "itd-7")
+	setBannerTTY(t, false)
+	written := stateAt(90)
+	since := stateAt(30)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWorking, Since: stateAt(84), On: "iss-1 at implement",
+		Process: thisProcess(t), Written: written, Next: written.Add(10 * time.Minute),
+		Checkout: &loop.DriveCheckout{Behind: 3, Default: "main", Tip: strings.Repeat("c", 40), Kind: "dirty-path",
+			Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: []string{"notes.txt", "x\x1b[2Jy.txt"}, Since: since}}
+	storeDriveState(t, root, s)
+	standDriveNow(t, written)
+	stateLine := "drive: " + loop.DriveLine(s, written) + "\n"
+	out := runOut(t, "implement", "status")
+	if !strings.HasPrefix(out, stateLine) {
+		t.Fatalf("the status does not open on the drive's line:\n%s", out)
+	}
+	rest := strings.TrimPrefix(out, stateLine)
+	line, _, _ := strings.Cut(rest, "\n")
+	want := "checkout: 3 behind origin/main since " + driveUntil(&since, written, time.Local) +
+		", not fast-forwarded: a file with uncommitted changes is one the incoming commits change (notes.txt, x"
+	if !strings.HasPrefix(line, want) {
+		t.Fatalf("the line under the drive's line is\n%q\nwant it to open\n%q", line, want)
+	}
+	if strings.ContainsRune(out, '\x1b') {
+		t.Fatalf("a control code in a path reaches the terminal: %q", out)
+	}
+	if strings.Count(out, "checkout: ") != 1 {
+		t.Fatalf("the block is printed more than once:\n%s", out)
+	}
+	var got struct {
+		Drive *struct {
+			Line  string          `json:"line"`
+			State loop.DriveState `json:"state"`
+		} `json:"drive"`
+	}
+	js := runOut(t, "implement", "status", "--json")
+	if err := json.Unmarshal([]byte(js), &got); err != nil || got.Drive == nil || got.Drive.State.Checkout == nil {
+		t.Fatalf("--json does not carry the block (%v):\n%s", err, js)
+	}
+	if c := got.Drive.State.Checkout; c.Behind != 3 || c.Kind != "dirty-path" || c.Default != "main" || len(c.Paths) != 2 {
+		t.Fatalf("--json carries the block as %+v", *c)
+	}
+	if got.Drive.Line+"\n" != strings.TrimPrefix(stateLine, "drive: ") {
+		t.Fatalf("--json's line is not the state line: %q", got.Drive.Line)
+	}
+
+	s.Checkout = nil
+	storeDriveState(t, root, s)
+	if out := runOut(t, "implement", "status"); !strings.HasPrefix(out, stateLine) || strings.Contains(out, "checkout: ") {
+		t.Fatalf("with no block the status prints a checkout line, or no drive line:\n%s", out)
+	}
+	before := `{"version":1,"state":"working","on":"iss-1 at implement","since":"` + stateAt(84).Format(time.RFC3339) +
+		`","written":"` + written.Format(time.RFC3339) + `","next":"` + written.Add(10*time.Minute).Format(time.RFC3339) +
+		`","process":{"pid":` + strconv.Itoa(s.Process.PID) + `,"start_unix":` + strconv.FormatInt(s.Process.StartUnix, 10) + `}}`
+	storeDriveStateBody(t, root, before)
+	if out := runOut(t, "implement", "status"); !strings.HasPrefix(out, stateLine) || strings.Contains(out, "checkout: ") {
+		t.Fatalf("a state file written before the block does not read as one with no block:\n%s", out)
+	}
+}
+
+// The board does not show the block: the ruling names the event line, the status command
+// and the view by login.
+func TestTheBoardDoesNotShowTheCheckoutBlock(t *testing.T) {
+	root := managedCheckout(t)
+	statusRecord(t, root)
+	setBannerTTY(t, false)
+	setBoardWidth(t, 200)
+	written := stateAt(90)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWorking, Since: stateAt(84), On: "iss-1 at implement",
+		Process: thisProcess(t), Written: written, Next: written.Add(10 * time.Minute),
+		Checkout: &loop.DriveCheckout{Behind: 3, Default: "main", Kind: "dirty-path", Sentence: "in the way", Paths: []string{"notes.txt"}, Since: stateAt(30)}}
+	storeDriveState(t, root, s)
+	standDriveNow(t, written)
+	for _, args := range [][]string{{}, {"--view", "facilitator"}} {
+		if out := runOut(t, args...); strings.Contains(out, "checkout: ") || strings.Contains(out, "not fast-forwarded") {
+			t.Fatalf("abcd %s shows the checkout's block:\n%s", strings.Join(args, " "), out)
 		}
 	}
 }
