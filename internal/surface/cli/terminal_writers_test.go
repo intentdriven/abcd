@@ -525,6 +525,14 @@ func terminalWriterRoots() []string {
 // a termsafe value straight to a stream is in the frozen baseline, so no new
 // one is added, and the baseline names only writers that still do, as often
 // as they do.
+//
+// The walk follows a call by a plain name only: a package function or a
+// package-level function value, called with a stream or passed by name
+// beside one. It does not follow a method call, a function value held in a
+// map or a struct field, or a value a multiple assignment gives a name (s,
+// err = f()); a writer reached only those ways is neither enforced nor
+// counted in the baseline. The audit is a ratchet on what it reads, not a
+// proof about every write.
 func TestTerminalWritersDrawWholeTextThroughTheSummary(t *testing.T) {
 	sc := scanTerminalWriters(t)
 	roots := terminalWriterRoots()
