@@ -78,19 +78,32 @@ func reversed(l Line) bool {
 }
 
 // screenText is a screen as a golden file holds it: each line's text ended by
-// a bar, after a '#' where the whole line is in reverse and a blank where it
-// is not.
+// a bar, after a '#' where the whole line is in reverse, a '>' where part of
+// it is (the selection beside the quick view), and a blank where none is.
 func screenText(ls []Line) string {
 	var b strings.Builder
 	for _, l := range ls {
-		if reversed(l) {
+		switch {
+		case reversed(l):
 			b.WriteString("#")
-		} else {
+		case partReversed(l):
+			b.WriteString(">")
+		default:
 			b.WriteString(" ")
 		}
 		b.WriteString(l.text() + "|\n")
 	}
 	return b.String()
+}
+
+// partReversed reports whether some span of l that draws text is in reverse.
+func partReversed(l Line) bool {
+	for _, s := range l {
+		if s.Text != "" && s.Style.has(reverse) {
+			return true
+		}
+	}
+	return false
 }
 
 // press presses each key in turn and returns the last action.
@@ -651,8 +664,14 @@ func TestCommanderAtThreeSizesEqualsTheGoldens(t *testing.T) {
 	c, m := at("second-review-failed", "first-landed")
 	c.Draw(m, 90, 24)
 	selectIssue(t, c, "iss-2611250918330417")
-	compareGolden(t, "testdata/full-90x24.txt", screenText(c.Draw(m, 90, 24)))
-	compareGolden(t, "testdata/full-120x40.txt", screenText(c.Draw(m, 120, 40)))
+	screens := map[string]string{
+		"testdata/full-90x24.txt":  screenText(c.Draw(m, 90, 24)),
+		"testdata/full-120x40.txt": screenText(c.Draw(m, 120, 40)),
+	}
 	c, m = at("limit-wait", "")
-	compareGolden(t, "testdata/full-60x20.txt", screenText(c.Draw(m, 60, 20)))
+	screens["testdata/full-60x20.txt"] = screenText(c.Draw(m, 60, 20))
+	// Each golden is its own subtest, so one that differs hides no other.
+	for golden, got := range screens {
+		t.Run(golden, func(t *testing.T) { compareGolden(t, golden, got) })
+	}
 }
