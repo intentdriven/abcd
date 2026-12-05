@@ -1062,12 +1062,32 @@ event's blocking 2: `Stop` that the stop check did not run, `StopFailure` that
 a turn ended on an API error was not recorded.
 
 **The `PATH` rung is owned-only** (GHSA-gx3m-3224-qqcv, CWE-426). It accepts only
-an absolute resolution out of a directory that is neither under the shim's
-working directory nor world-writable, naming a binary that is not itself
-world-writable once a symlink is followed to the file it names — the shapes the
-documented install never produces (iss-2609012039117381, iss-2609020352438590)
-— and only when the home-scoped `path-entry`
-file names that exact path as this machine's installed binary. The check is a
+an absolute resolution out of a directory outside the shim's working directory,
+naming a regular file the user owns that neither its group nor others can
+write once at most four symlinks are followed to the file they name, where
+every directory the path is read through, one part at a time from the
+filesystem root to the one holding the entry and to the one holding each link
+on the way, so that a folder link brings in the directory holding it and those
+above its target, is owned by the user or root, writable by neither its group
+nor others, the sticky bit included, and outside that working directory, a
+`..` straight after a folder link that leads elsewhere refused — the shape the
+documented install produces, since the installer makes its bin folder, and
+each folder it adds above it, writable by its owner alone whatever the umask
+(iss-2609012039117381, iss-2609020352438590) — and only when the home-scoped
+`path-entry` file names that exact path as this machine's installed binary.
+The rung refuses a group write bit even when the group's sole member is the
+owner, which the status-line trust check admits under the private-group ruling
+home-scoped declarations follow: sh cannot read a group's members portably, so
+the rung is the stricter of the two, and its refusal of a write bit names the
+`chmod go-w` that clears it, since a folder that already stood keeps its mode
+when the install runs again. On macOS both also read each directory's and the
+binary's access-control list and refuse an allow entry that lets anyone but the
+owner write, add or delete there, naming the `chmod -a#` that removes that
+entry by its number and the `chmod -N` that clears the whole list; the
+status-line check does not take a group as its owner's alone where an access ACL
+is set, since the group bits then show the ACL's mask, nor on a filesystem other
+than a listed local one (statfs f_type), where an ACL may apply that the
+attribute does not report. The check is a
 string comparison and no hashing, because adr-46 keeps the fast path at one file
 test. Both install routes write it, and the ahoy installer writes it for **every**
 entry shape it leaves on `PATH`: the owned copy, the dev shim, and a working

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"testing"
@@ -47,6 +48,9 @@ var builtAbcd gittest.Abcd
 // own, the user layer reads as absent, and a test that sets HOME to a fixture
 // gets that fixture's user layer (spc-23).
 func TestMain(m *testing.M) {
+	// Every folder a test makes is writable by its owner alone, whatever
+	// umask the caller runs the tests under (testtemp_test.go).
+	pinTestUmask()
 	// A drive's lane runs these tests from a stage whose launch names the lane's
 	// base commit, its declared paths and its writable folders, and the hooks
 	// read those as the lane's own. No fixture here is that lane, so none of the
@@ -144,6 +148,25 @@ func TestMain(m *testing.M) {
 	// Every install here runs under a fixture home with no harness folder,
 	// some with PATH narrowed past git.
 	ahoy.AssumeSetupBasicsForTest()
+	// The hook shims run a PATH abcd only through directories owned by this
+	// account or root and writable by no one else, every one up to the
+	// filesystem root, and the fixtures put the binaries they run in the
+	// temporary folder. Where the host's does not read so (/tmp on Linux is
+	// writable by every account), the suite's temporary files go in a folder
+	// of its own that does, removed when the suite ends.
+	heldTemp, err := useHeldTempBase()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	// The fixture homes live in the temporary folder: the status-line trust
+	// check takes that folder and those above it as judged, so an install
+	// here can wire the status line, and judges every directory a test makes.
+	ahoy.StatusLineTrustBelowTempForTest()
+	// Nor does the walk above a project look past that folder: what lies above
+	// it is the machine's, and in a folder moved into the home it holds the
+	// person's own CLAUDE.md files, which an install here would name.
+	ahoy.HostReachBelowTempForTest()
 	// No hook run here names a session unless its test asks: naming reads
 	// the machine's process table and writes a register into the home, and a
 	// test that did not ask for either must see stdout exactly as before.
@@ -212,6 +235,9 @@ func TestMain(m *testing.M) {
 	builtAbcd.Remove()
 	removeFixtureTemplates()
 	removeInterviewStub()
+	if heldTemp != "" {
+		_ = os.RemoveAll(heldTemp)
+	}
 	os.Exit(code)
 }
 

@@ -102,15 +102,33 @@ rather than silently: each affected hook says in one line what is inactive (the
 rules loader, the shell guard, the transcript capture) and that the
 [install](#cli) command restores it — after which the hooks resolve the
 `PATH` binary with no session restart needed, because that install also records
-the binary as this machine's own.
+the binary as this machine's own and makes the folder it installs into, and
+each folder it adds above it, writable by you alone whatever your umask. A
+folder that already stood keeps its mode, so when a hook refuses one for a
+write bit, the line names the `chmod go-w` that clears it.
 
 That `PATH` rung is narrow on purpose, and it is owned-only. A hook takes an
 `abcd` from `PATH` only when the lookup yields an absolute path, in a directory
-outside the one the session is working in, where neither that directory nor the
-binary it holds (followed through a symlink to the file it names) is
-world-writable, **and**
+outside the one the session is working in, where the binary (followed through
+at most four symlinks to the file they name) is a regular file you own that
+neither its group nor other accounts can write; where every directory its path
+is read through, from the filesystem root to the one holding it and to the one
+holding each link on the way, is owned by you or root, writable by neither its
+group nor other accounts, whether or not it carries the sticky bit, and outside
+the folder the session is working in, the path being read one part at a time
+so that a folder link on the way brings in the directory holding it and those
+above its target; **and**
 `~/.abcd.noindex/path-entry` records that exact path as the `abcd` installed on this
-machine. The [install](#cli) command writes that record, and so does abcd's
+machine. A directory or binary its group can write is refused even when that
+group holds only you: a shell script cannot read a group's members on every
+system, so the hooks take the stricter reading, and the line naming the refusal
+gives the `chmod go-w` that clears it. On macOS these checks, like the status
+line's, also read each directory's and the binary's access-control list, and
+refuse one whose allow entry lets anyone but its owner write, add or delete
+there; the line names the `chmod -a#` that removes that entry by its number,
+and the `chmod -N` that clears the whole list, the deny entries macOS puts on
+a home folder with it; those deny entries pass. The
+[install](#cli) command writes that record, and so does abcd's
 own install verb — whichever entry it leaves on `PATH`: the copy of the
 verified release binary, the track-latest shim `--dev` writes, and a symlink
 into the plugin root that an earlier release wrote and that still works. The
@@ -335,9 +353,15 @@ and it changes one entry there, `statusLine`, only after you say yes:
   is yours and writable by nobody else, every folder it sits in is writable by
   nobody but its owner and owned by you or by root, and none of it is inside
   the project. A folder your group can write, such as a shared
-  `/usr/local/bin`, is refused; the install step puts abcd in `~/.local/bin`,
-  which passes. It never runs the plugin's own copy, which the next plugin
-  update deletes.
+  `/usr/local/bin`, is refused, unless that group's sole member is its owner,
+  as a user-private-group umask of 002 leaves a folder made by hand; the
+  group's members are read from the machine's account files, and where those
+  cannot say, as on macOS, the folder carries an access-control list, or it
+  lies on a filesystem other than a local one such as ext4, xfs, btrfs or
+  tmpfs (a network or FUSE mount, say), the folder is refused. On macOS a folder or binary whose access-control list lets
+  another account write is refused too. The install step puts abcd in
+  `~/.local/bin`, which passes. It never runs the plugin's own copy, which the
+  next plugin update deletes.
 
 The status line writes one file only, and only when it shows abcd's own row:
 the share of the context window the session has used, in
