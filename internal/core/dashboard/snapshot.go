@@ -62,7 +62,17 @@ var (
 	readPayloads      = statusline.ReadLastPayloads
 	readLedger        = runner.ReadLedger
 	readLatestPreview = launch.ReadLatestPreview
+	readDrain         = loop.ReadDrain
 )
+
+// flight lets one run of a reader go at a time: a build that finds the last
+// run still going does not start another beside it.
+type flight struct{ running atomic.Bool }
+
+// readers is a holder's flight for each reader a build calls.
+type readers struct {
+	session, spend, preview, drain flight
+}
 
 // Bounds on what one build reads.
 const (
@@ -205,8 +215,9 @@ func readProject(ctx context.Context, root string) (p project) {
 
 // build reads every source once and returns the snapshot it makes, its
 // generation still to be set. A source that cannot be read reads as not
-// recorded yet; a build never fails.
-func build(ctx context.Context, src Sources) *Snapshot {
+// recorded yet; a build never fails. fl holds the readers' flights, one per
+// holder.
+func build(ctx context.Context, src Sources, fl *readers) *Snapshot {
 	// The snapshot is every viewer's, so the request that happened to ask
 	// for it does not end its reads by going away: only the build's own
 	// bound does.
@@ -217,28 +228,39 @@ func build(ctx context.Context, src Sources) *Snapshot {
 	in := statusInputs{
 		now:      now,
 		checkout: readCheckout(ctx, src.Root, proj),
-		session:  within(ctx, func() *rules.FillRecord { return readSession(src.Home, proj) }),
-		spend:    within(ctx, func() spendState { return readSpend(src.Home, proj) }),
-		preview:  within(ctx, func() *launch.PreviewSummary { return readPreview(proj, now) }),
+		session:  within(ctx, &fl.session, func() *rules.FillRecord { return readSession(src.Home, proj) }),
+		spend:    within(ctx, &fl.spend, func() spendState { return readSpend(src.Home, proj) }),
+		preview:  within(ctx, &fl.preview, func() *launch.PreviewSummary { return readPreview(proj, now) }),
 	}
+	drain := within(ctx, &fl.drain, func() drainPart { return readDrainPart(src.Root) })
 	board := Board{Schema: BoardSchema, BuiltAt: now.Format(time.RFC3339), Legend: legend(),
 		Status: StatusSection{Tiles: statusTiles(in)}}
 	redactModel(newRedactor(src.Home, proj.spellings, proj.rootCommit), &board)
-	snap := &Snapshot{builtAt: now, board: board, drain: readDrainPart(src.Root)}
+	snap := &Snapshot{builtAt: now, board: board, drain: drain}
 	return snap
 }
 
 // within runs read and returns what it read, or the zero value, read as not
 // recorded yet, when ctx ends first. A reader left running ends by its own
-// bounds; its result is dropped.
-func within[T any](ctx context.Context, read func() T) T {
+// bounds and its result is dropped; until it has ended, f starts no other
+// run of it, and the build reads it as not recorded yet.
+func within[T any](ctx context.Context, f *flight, read func() T) T {
+	var zero T
+	if !f.running.CompareAndSwap(false, true) {
+		return zero
+	}
 	done := make(chan T, 1)
-	go func() { done <- read() }()
+	go func() {
+		v := read()
+		// Cleared before the answer is handed over, so the next build never
+		// finds a run that has already answered still going.
+		f.running.Store(false)
+		done <- v
+	}()
 	select {
 	case v := <-done:
 		return v
 	case <-ctx.Done():
-		var zero T
 		return zero
 	}
 }
@@ -334,7 +356,7 @@ func readPreview(proj project, now time.Time) *launch.PreviewSummary {
 
 // readDrainPart reads the drain's state through its read-only reader.
 func readDrainPart(root string) drainPart {
-	st, live, err := loop.ReadDrain(root)
+	st, live, err := readDrain(root)
 	if err != nil {
 		return drainPart{}
 	}
@@ -369,8 +391,11 @@ type Holder struct {
 	lastFP   string
 	lastBusy string
 
+	// freshMu guards lastFresh, when the last rebuild Fresh asked for
+	// ended, and freshing, true while one runs.
 	freshMu   sync.Mutex
 	lastFresh time.Time
+	freshing  bool
 
 	subsMu sync.Mutex
 	subs   map[chan Change]struct{}
@@ -380,7 +405,8 @@ type Holder struct {
 // request asks for the board.
 func NewHolder(src Sources) *Holder {
 	h := &Holder{src: src, subs: map[chan Change]struct{}{}}
-	h.build = func(ctx context.Context) *Snapshot { return build(ctx, src) }
+	fl := &readers{}
+	h.build = func(ctx context.Context) *Snapshot { return build(ctx, src, fl) }
 	fp := newFingerprinter(src)
 	h.fingerprint = fp.read
 	h.busyFingerprint = fp.readBusy
@@ -403,17 +429,24 @@ func (h *Holder) Current(ctx context.Context) *Snapshot {
 
 // Fresh rebuilds the snapshot for Live's refresh (D26), at most once every
 // FreshEvery for the whole server, and returns the snapshot then current;
-// rebuilt is false when the limit held it. It changes nothing in the
-// project.
+// rebuilt is false when the limit held it. The limit counts from when the
+// last such rebuild ended, and while one runs another is not started. It
+// changes nothing in the project.
 func (h *Holder) Fresh(ctx context.Context) (snap *Snapshot, rebuilt bool) {
 	h.freshMu.Lock()
 	now := h.src.now()
-	if d := now.Sub(h.lastFresh); !h.lastFresh.IsZero() && d < FreshEvery && d > -FreshEvery {
+	if d := now.Sub(h.lastFresh); h.freshing || !h.lastFresh.IsZero() && d < FreshEvery && d > -FreshEvery {
 		h.freshMu.Unlock()
 		return h.Current(ctx), false
 	}
-	h.lastFresh = now
+	h.freshing = true
 	h.freshMu.Unlock()
+	defer func() {
+		h.freshMu.Lock()
+		h.freshing = false
+		h.lastFresh = h.src.now()
+		h.freshMu.Unlock()
+	}()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.lastFP, h.lastBusy = h.fingerprint(), h.busyFingerprint()
