@@ -118,15 +118,18 @@ func TestASubjectUnderBothNamesIsShownOnce(t *testing.T) {
 	}
 }
 
-// pushHostileAt writes a commit with msg on the empty tree, on parent, dated
-// at, straight to ref on origin, as an older release or a hostile writer
-// would.
+// pushHostileAt writes a commit with msg on the empty tree, on parent ("" for
+// none), dated at, straight to ref on origin, as an older release or another
+// writer would.
 func (w *world) pushHostileAt(ref, parent, msg string, at time.Time) string {
 	w.t.Helper()
 	tree := runGit(w.t, w.bare, "hash-object", "-w", "-t", "tree", "/dev/null")
 	date := "@" + strconv.FormatInt(at.Unix(), 10) + " +0000"
-	cmd := exec.Command("git", "-C", w.bare, "-c", "user.name=Mal", "-c", "user.email=mal@example.invalid", "-c", "commit.gpgsign=false",
-		"commit-tree", tree, "-p", parent, "-m", strings.TrimSpace(msg))
+	args := []string{"-C", w.bare, "-c", "user.name=Mal", "-c", "user.email=mal@example.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree}
+	if parent != "" {
+		args = append(args, "-p", parent)
+	}
+	cmd := exec.Command("git", append(args, "-m", strings.TrimSpace(msg))...)
 	cmd.Env = append(gittest.Env(w.t), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
 	out, err := cmd.Output()
 	if err != nil {
@@ -179,15 +182,75 @@ func TestAStatusBranchUnderTheOldNameIsReadOnceAndCarriedOn(t *testing.T) {
 	}
 }
 
-// TestFolderClashNamesTheFolderAlone: abcd refuses a branch named abcd, in any
-// case, and nothing else.
+// TestFolderClashNamesTheFolderAlone: abcd refuses a branch named abcd,
+// abcd/reserve or abcd/status, in any case, and nothing else.
 func TestFolderClashNamesTheFolderAlone(t *testing.T) {
 	for name, want := range map[string]bool{
 		"abcd": true, "ABCD": true, "refs/heads/abcd": true, "Abcd": true,
-		"abcd/reserve/iss-5": false, "abcd-x": false, "feat/abcd": false, "": false,
+		"abcd/reserve": true, "ABCD/Status": true, "refs/heads/abcd/status": true,
+		"abcd/reserve/iss-5": false, "abcd/spotcheck": false, "abcd-x": false, "feat/abcd": false, "": false,
 	} {
 		if got := FolderClash(name); got != want {
 			t.Errorf("FolderClash(%q) = %v; want %v", name, got, want)
+		}
+	}
+}
+
+// TestATipDatedAheadUnderTheOldNameIsNotShownOverTheHold
+// (dcn-2612041849378860 as amended): a tip under the old name dated more
+// than the lease skew ahead of the reader's clock is never read as later than
+// the new name's, so a parentless tombstone dated ten years ahead, pushed
+// beside P's live hold, leaves P's renewal the reservation every reader is
+// shown.
+func TestATipDatedAheadUnderTheOldNameIsNotShownOverTheHold(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("1234+octo@users.noreply.github.com", "")
+	q := w.clone("99+quinn@users.noreply.github.com", "")
+	if _, err := p.reserve("iss-5", "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	ahead := w.pushHostileAt(LegacyRefPrefix+"iss-5", "", "abcd reservation released: iss-5\n", t0.AddDate(10, 0, 0))
+	w.set(t0.Add(time.Hour))
+	renewed, err := p.reserve("iss-5", "a.go")
+	if err != nil || renewed.Act != ActRenewed {
+		t.Fatalf("P's renewal = %+v, %v; want it renewed", renewed, err)
+	}
+	if _, err := Fetch(q.dir, q.opts()); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := View(q.dir, w.clock())
+	if err != nil || len(snap.Reservations) != 1 || snap.Reservations[0].Commit != renewed.Commit ||
+		snap.Reservations[0].Branch != RefPrefix+"iss-5" || snap.Reservations[0].State != StateLive {
+		t.Fatalf("Q's view = %+v, %v; want P's live renewal %s on the new name", snap.Reservations, err, renewed.Commit)
+	}
+	if len(snap.Shadowed) != 1 || snap.Shadowed[0].Commit != ahead {
+		t.Fatalf("Q's shadowed = %+v; want the tip dated ahead, %s, kept apart", snap.Shadowed, ahead)
+	}
+	if _, err := q.reserve("iss-5", "b.go"); !errors.Is(err, ErrBackOff) {
+		t.Fatalf("Q's reserve = %v; want a back-off from P's hold", err)
+	}
+}
+
+// TestPickTrackedReadsNoDateAheadOfTheClockAsLater: where either tip is dated
+// more than the lease skew ahead of now and neither carries the other, the
+// new name's tip is picked; within the skew the later date still wins.
+func TestPickTrackedReadsNoDateAheadOfTheClockAsLater(t *testing.T) {
+	now := t0
+	never := func(a, b string) bool { return false }
+	at := func(d time.Duration) int64 { return now.Add(d).Unix() }
+	for name, c := range map[string]struct {
+		cur, old int64
+		wantOld  bool
+	}{
+		"old dated far ahead":       {at(-time.Hour), at(10 * 365 * 24 * time.Hour), false},
+		"cur dated far ahead":       {at(10 * 365 * 24 * time.Hour), at(-time.Hour), false},
+		"old later within the skew": {at(-time.Hour), at(4 * time.Minute), true},
+		"old later in the past":     {at(-time.Hour), at(-time.Minute), true},
+		"cur later":                 {at(-time.Minute), at(-time.Hour), false},
+	} {
+		cur, old := trackedTip{ref: "cur", sha: "c", date: c.cur}, trackedTip{ref: "old", sha: "o", date: c.old}
+		if win, _ := pickTracked(cur, old, now, never); (win.ref == "old") != c.wantOld {
+			t.Errorf("%s: picked %s", name, win.ref)
 		}
 	}
 }

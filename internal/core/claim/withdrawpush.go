@@ -213,7 +213,7 @@ func askPushesTo(ctx context.Context, root, id, ref string) pushAnswer {
 // this checkout holds them: the one its reservation is read from first
 // (trackedFor), then the other name's when this checkout holds that too.
 func pushedRefs(root, id string) []string {
-	picked := trackedFor(viewGit{}, root, id)
+	picked := trackedFor(viewGit{}, root, id, time.Now())
 	refs := []string{remoteRefOf(picked)}
 	other := LegacyTrackingPrefix + id
 	if _, legacy, _ := subjectOf(picked); legacy {

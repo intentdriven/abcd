@@ -235,7 +235,7 @@ func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only 
 	// Both names, one ref per subject (folder.go): a subject held under the
 	// old name and the new is shown once, and the other ref is listed apart,
 	// for the sweep, which acts on each branch.
-	held, shadowed, err := trackedReservations(g, root, "")
+	held, shadowed, err := trackedReservations(g, root, "", now)
 	if err != nil {
 		return snap, fmt.Errorf("reading the reservations: %s", redacted(err))
 	}

@@ -976,7 +976,7 @@ func UnpairedLine(ids []string) string {
 // ended (settleTip); own is true for the holder's own --release over a tip
 // that is already a tombstone. ok is false when there was nothing to say.
 func settleEnded(a actor, tree, id string, own bool) (s Settle, ok bool) {
-	t, present, err := readSeen(a.root, id, trackedFor(viewGit{}, a.root, id), tree, a.now, true)
+	t, present, err := readSeen(a.root, id, trackedFor(viewGit{}, a.root, id, a.now), tree, a.now, true)
 	if err != nil || !present {
 		return Settle{}, false
 	}
@@ -1190,7 +1190,7 @@ func (a actor) pushTombstone(tree, id, parent string, ws []Withdrawal) (string, 
 // just fetched. pushed reports whether a tombstone reached origin, so the
 // caller fetches again before judging.
 func sweepEnded(a actor, tree, skip string) (out []Settle, pushed bool) {
-	refs, _, err := trackedReservations(viewGit{}, a.root, releasePrefix)
+	refs, _, err := trackedReservations(viewGit{}, a.root, releasePrefix, a.now)
 	if err != nil {
 		return nil, false
 	}
@@ -1224,7 +1224,7 @@ func sweepEnded(a actor, tree, skip string) (out []Settle, pushed bool) {
 // network: it never mints a holder id, so a home that keeps none settles
 // nothing here, and the next reserve act settles it instead.
 func SettleEndedReleases(root string, o Options) ([]Settle, error) {
-	refs, _, err := trackedReservations(viewGit{}, root, releasePrefix)
+	refs, _, err := trackedReservations(viewGit{}, root, releasePrefix, o.now())
 	if err != nil || len(refs) == 0 {
 		return nil, nil
 	}

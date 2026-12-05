@@ -4,7 +4,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -22,9 +24,11 @@ import (
 const (
 	// Folder is the one folder abcd's branches live in. A branch named
 	// Folder itself cannot stand beside it: git keeps refs/heads/abcd and
-	// refs/heads/abcd/<name> as a file and a directory of one name, so abcd
-	// refuses that branch name wherever it creates or accepts one
-	// (FolderClash).
+	// refs/heads/abcd/<name> as a file and a directory of one name, and so
+	// for a branch named after a family's folder. FolderClash names them;
+	// ahoy worktree add and land refuse them, and the committed pre-push hook
+	// refuses a push that writes one. A branch made on the forge directly is
+	// outside all three.
 	Folder = "abcd"
 	// FolderRefPrefix is the folder as a ref prefix on the remote: the one
 	// pattern every family sits under.
@@ -45,15 +49,23 @@ const (
 )
 
 // FolderClash reports whether branch is a name abcd refuses because it would
-// stand where its folder of branches stands: abcd itself, in any case, since
-// a case-insensitive filesystem keeps refs/heads/ABCD and the folder abcd/ as
-// one name.
+// stand where its folder of branches, or one of its families' folders,
+// stands: abcd, abcd/reserve or abcd/status, in any case, since a
+// case-insensitive filesystem keeps refs/heads/ABCD and the folder abcd/ as
+// one name. The committed pre-push hook refuses the same three.
 func FolderClash(branch string) bool {
-	return strings.EqualFold(strings.TrimPrefix(branch, "refs/heads/"), Folder)
+	name := strings.TrimPrefix(branch, "refs/heads/")
+	for _, clash := range []string{Folder, strings.TrimSuffix(strings.TrimPrefix(RefPrefix, "refs/heads/"), "/"),
+		strings.TrimSuffix(strings.TrimPrefix(StatusRefPrefix, "refs/heads/"), "/")} {
+		if strings.EqualFold(name, clash) {
+			return true
+		}
+	}
+	return false
 }
 
 // FolderClashReason is the refusal's words for a branch FolderClash names.
-const FolderClashReason = "a branch named abcd cannot stand beside the abcd/ folder abcd keeps its own branches in (reservations, status branches and the spot-check's store), so abcd refuses that name"
+const FolderClashReason = "a branch named abcd, abcd/reserve or abcd/status cannot stand beside the abcd/ folder abcd keeps its own branches in (reservations, status branches and the spot-check's store), so abcd refuses that name"
 
 // legacyReservations is the reservations' old names, fetched beside the
 // reservations' own refspec with pruning, so a reservation an older release
@@ -99,7 +111,7 @@ type trackedTip struct {
 // subject (pickTracked), in subject order: picked. shadowed is the other ref
 // of each subject held under both names, by subject, for a reader that acts
 // on each branch (the sweep) rather than on the subject.
-func trackedReservations(g viewGit, root, sub string) (picked []string, shadowed map[string]string, err error) {
+func trackedReservations(g viewGit, root, sub string, now time.Time) (picked []string, shadowed map[string]string, err error) {
 	newPat, oldPat := TrackingPrefix, LegacyTrackingPrefix
 	if sub != "" {
 		newPat, oldPat = TrackingPrefix+sub+"*", LegacyTrackingPrefix+sub+"*"
@@ -148,7 +160,7 @@ func trackedReservations(g viewGit, root, sub string) (picked []string, shadowed
 		case p.cur == nil:
 			picked = append(picked, p.old.ref)
 		default:
-			win, lose := pickTracked(g, root, *p.cur, *p.old)
+			win, lose := pickTracked(*p.cur, *p.old, now, func(a, b string) bool { return g.ancestor(root, a, b) })
 			picked = append(picked, win.ref)
 			shadowed[id] = lose.ref
 		}
@@ -159,16 +171,27 @@ func trackedReservations(g viewGit, root, sub string) (picked []string, shadowed
 // pickTracked chooses between a subject's branch under the new name (cur)
 // and under the old (old), both held: the one that carries the other's
 // history, else the one whose tip was written later, the new name on a tie
-// (dcn recorded with the folder's change). A branch the new release wrote
-// over an old one carries it, so the old one is spent history; an older
-// release that writes the old name after the new one was made writes a line
-// the new one does not carry, and its later act is the one a reader is shown.
-func pickTracked(g viewGit, root string, cur, old trackedTip) (win, lose trackedTip) {
+// (dcn-2612041849378860). A branch the new release wrote over an old one
+// carries it, so the old one is spent history; an older release that writes
+// the old name after the new one was made writes a line the new one does not
+// carry, and its later act is the one a reader is shown.
+//
+// A tip dated more than lease.Skew ahead of the reader's clock (now) is not
+// read as later than anything: where either tip is, the new name is shown.
+// Its date is its writer's word alone, and one dated ahead would otherwise
+// be shown over every honest act for as long as the clock stays behind it,
+// since no act on the new name ever carries its line. Clamping it to the time
+// this copy first fetched it would still show it over the other until that
+// branch's next act, so it is not clamped. isAncestor(a, b) reports whether
+// commit a is an ancestor of commit b.
+func pickTracked(cur, old trackedTip, now time.Time, isAncestor func(a, b string) bool) (win, lose trackedTip) {
 	switch {
-	case cur.sha == old.sha, g.ancestor(root, old.sha, cur.sha):
+	case cur.sha == old.sha, isAncestor(old.sha, cur.sha):
 		return cur, old
-	case g.ancestor(root, cur.sha, old.sha):
+	case isAncestor(cur.sha, old.sha):
 		return old, cur
+	case lease.Ahead(time.Unix(cur.date, 0), now), lease.Ahead(time.Unix(old.date, 0), now):
+		return cur, old
 	case old.date > cur.date:
 		return old, cur
 	}
@@ -194,8 +217,8 @@ func (g viewGit) ancestor(root, a, b string) bool {
 // trackedFor is the tracking ref a reader reads id's reservation from: the
 // one trackedReservations picks when this checkout holds either name, else
 // the new name's, which then holds nothing.
-func trackedFor(g viewGit, root, id string) string {
-	refs, _, err := trackedReservations(g, root, id)
+func trackedFor(g viewGit, root, id string, now time.Time) string {
+	refs, _, err := trackedReservations(g, root, id, now)
 	if err == nil {
 		for _, ref := range refs {
 			if subject(ref) == id {

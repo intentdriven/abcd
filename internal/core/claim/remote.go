@@ -1075,7 +1075,7 @@ func (j judged) notHeld(id, why string, kind error, msg string) *NotHeld {
 // for the default lease), whether the default branch already finished the
 // record, and whose it is.
 func judge(p *prepared, tree string) (judged, error) {
-	t, ok, err := readSeen(p.root, p.id, trackedFor(viewGit{}, p.root, p.id), tree, p.now, true)
+	t, ok, err := readSeen(p.root, p.id, trackedFor(viewGit{}, p.root, p.id, p.now), tree, p.now, true)
 	if err != nil {
 		return judged{}, refuse("could not read the reservation on %s: %s; %s", p.id, redacted(err), noReservation)
 	}
