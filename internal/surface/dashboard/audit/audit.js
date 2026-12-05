@@ -69,6 +69,15 @@ const DRIFT_PX = 0.5;
 
 function sel(name) { return '[data-frame="' + name + '"]'; }
 
+// shoot saves a shot of the page beside the report. Left to its default,
+// Playwright hides the caret by putting a style element into the page, which
+// the board's content security policy refuses, and WebKit reports the
+// refusal as the page's own error: so every shot keeps the caret as it is
+// and adds nothing to the page.
+function shoot(page, file) {
+  return page.screenshot({ path: path.join(reportDir, file), caret: 'initial', animations: 'allow' });
+}
+
 // One run: an engine, a size and a scheme. Each check adds a line.
 async function run(browser, engine, size, scheme) {
   const results = [];
@@ -202,7 +211,7 @@ async function run(browser, engine, size, scheme) {
     }
     ok('nothing is loaded from off the host', offHost.length === 0, offHost.join(' '));
     ok('the page reports no error', errors.length === 0, errors.join(' | '));
-    await page.screenshot({ path: path.join(reportDir, engine + '-' + size.name + '-' + scheme.name + '.png') });
+    await shoot(page, engine + '-' + size.name + '-' + scheme.name + '.png');
 
     // The fog under the corners (dcn-2612050810393987), with long text and
     // buttons put on the board for the purpose, and the view button shown.
@@ -241,7 +250,7 @@ async function checkTheme(page, ok, press, engine, size, scheme) {
   await page.waitForTimeout(80);
   const pressed = await read();
   ok('the theme switch takes the ' + other + ' theme, its picture offering the ' + device + ' one', pressed.attr === other && pressed.canvas !== before.canvas && pressed.label === 'Switch to the ' + device + ' theme' && pressed.icon === 'to-' + device, JSON.stringify(pressed));
-  await page.screenshot({ path: path.join(reportDir, 'theme-' + engine + '-' + size.name + '-' + scheme.name + '.png') });
+  await shoot(page, 'theme-' + engine + '-' + size.name + '-' + scheme.name + '.png');
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('[data-frame="theme"]');
   const reloaded = await read();
@@ -387,7 +396,7 @@ async function checkFog(page, ok, engine, size, scheme, context) {
     box.append(last);
     board.append(box);
   });
-  const shot = (name) => page.screenshot({ path: path.join(reportDir, 'fog-' + engine + '-' + size.name + '-' + scheme.name + '-' + name + '.png') });
+  const shot = (name) => shoot(page, 'fog-' + engine + '-' + size.name + '-' + scheme.name + '-' + name + '.png');
 
   // 1. No band; a fog under each shown control; the board seen through it.
   const fog = await page.evaluate(() => {
