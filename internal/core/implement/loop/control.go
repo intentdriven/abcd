@@ -288,14 +288,18 @@ var openRunRoot = os.OpenRoot
 // controlRead is the run's control record as a read made now, without the run's lock,
 // finds it. A record that could not be read is never one that names nothing: an id that
 // names no run, a root that cannot be opened and a record that cannot be read are each an
-// error. A run with no record yet is read, and names nothing (readControl).
+// error, and a root that cannot be opened is refused, its home named as ~. A run with no
+// record yet is read, and names nothing (readControl).
 func controlRead(repoRoot, runID string) (control, error) {
 	if !ValidRunID(runID) {
 		return control{}, errors.New("its id names no run")
 	}
 	root, err := openRunRoot(repoRoot)
 	if err != nil {
-		return control{}, fmt.Errorf("the checkout could not be opened to read the control record of run %s: %w", runID, err)
+		// Refused as a record that cannot be read is (readControl), and so with the
+		// home left out of what the failed open said.
+		return control{}, refuse("state", "", "", fmt.Sprintf("the checkout could not be opened to read the control record of run %s: %s", runID, safeCause(err.Error())),
+			"make the checkout readable by this account, then run it again")
 	}
 	defer root.Close()
 	return readControl(root, runID)

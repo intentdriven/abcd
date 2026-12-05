@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -30,10 +29,11 @@ func noControlRead(t *testing.T) *int {
 }
 
 // wantUnopened fails the test unless err is the failed open of the checkout's root, as
-// the read of a control record reports it.
+// the read of a control record refuses it, with what the failed open said.
 func wantUnopened(t *testing.T, err error, what string) {
 	t.Helper()
-	if err == nil || !errors.Is(err, syscall.EMFILE) || !strings.Contains(err.Error(), "the checkout could not be opened to read the control record of run") {
+	r, ok := AsRefusal(err)
+	if !ok || !strings.Contains(r.Reason, "the checkout could not be opened to read the control record of run") || !strings.Contains(r.Reason, "too many open files") {
 		t.Fatalf("%s: %v", what, err)
 	}
 }
@@ -719,5 +719,30 @@ func TestTheRemedyForAControlRecordThatDoesNotReadIsToRestoreIt(t *testing.T) {
 			}
 			wantRestore(t, r)
 		})
+	}
+}
+
+// TestAnUnopenableCheckoutIsARefusalNamingTheHomeAsTilde: a lockless read of a run's
+// control record whose checkout cannot be opened is refused, as a record that cannot be
+// read is, and the refusal names the checkout under the home as ~, never the absolute
+// path the failed open carried.
+func TestAnUnopenableCheckoutIsARefusalNamingTheHomeAsTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ABCD_PERSON_HOME", "")
+	noRootOpens(t, func() bool { return true })
+	checkout := filepath.Join(home, "projects", "app")
+	_, err := controlRead(checkout, "run-0000000000000001")
+	r, ok := AsRefusal(err)
+	if !ok {
+		t.Fatalf("an unopenable checkout gave no refusal: %v", err)
+	}
+	if strings.Contains(r.Reason, home) || strings.Contains(r.Error(), home) {
+		t.Fatalf("the refusal names the home: %q", r.Error())
+	}
+	for _, want := range []string{"~/projects/app", "run-0000000000000001", "too many open files"} {
+		if !strings.Contains(r.Reason, want) {
+			t.Fatalf("the reason %q lacks %q", r.Reason, want)
+		}
 	}
 }
