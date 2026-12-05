@@ -258,6 +258,10 @@ func drivePassOver(repoRoot string) func(id, foundAt string) string {
 // driveFlags are what `abcd drain --drive` was given.
 type driveFlags struct {
 	yes bool
+	// tools is the reading of the programs the preflight runs, taken once as the
+	// drive begins in this process and held to before each preflight and each
+	// re-execution (driveTools).
+	tools *driveTools
 	// maxLanes is --max, the drive's own cap on the lanes it opens across the
 	// drains it works; zero for none, when only its end time ends it.
 	maxLanes int
@@ -578,6 +582,7 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
+	f.tools = &driveTools{}
 	if f.resuming() {
 		f.startedOn = driveFileDigest(f.self.Path)
 		runner.PinPrograms(repoRoot, drivePrograms...)
@@ -825,6 +830,17 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		}
 		return driveRefusal("%s", err.Error())
 	}
+	// The programs the preflight runs are read once the walls have written the
+	// stage's files and named the person's Go caches, so no Go ask looks in the
+	// stage's own home, and before the proof's agent or anything else runs. A
+	// first reading that is not the one handed over ends the start here.
+	if f.tools == nil {
+		f.tools = &driveTools{}
+	}
+	f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
+	if stop := f.tools.stopped(); stop != nil {
+		return &exitError{Code: 2, wall: true, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome(stop.Error()))}
+	}
 	// A release moved onto passed the live proof moments ago, from the file now installed.
 	// A kept copy going on after a refused start did not, and proves itself: it is rare and
 	// costs one launch. Nor did an attempt after a wait, whose harness may have changed in it.
@@ -906,6 +922,13 @@ func driveProve(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot str
 // driveRun runs the terminal loop and says how it ended.
 func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, p runner.Profile, o loop.Options, d loop.DrainOptions, f driveFlags, startLines []string) error {
 	until := f.until
+	// The programs the preflight runs were read as the start began (runDriveLocked);
+	// a start that reached here another way reads them now, before the loop starts.
+	if f.tools == nil {
+		f.tools = &driveTools{}
+	}
+	f.tools.take(sig.ctx, p, repoRoot, driveOwnFiles(f.self.Path))
+	toolsNote := f.tools.noteOnce()
 	review, err := loop.LoadReviewRoute(roots, agentPrompt)
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
@@ -927,6 +950,10 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	// What the start said came before the log opened; someone reading it later needs it,
 	// the plan its yes covered first.
 	writeDrivePlan(detail, f.plan)
+	// What the reading could not read is said where the drive's lines go, and the drive goes on.
+	if toolsNote != "" {
+		say(driveLine + termsafe.Sanitize(fsutil.RedactHome(toolsNote)))
+	}
 	for _, l := range startLines {
 		fmt.Fprintln(detail, time.Now().UTC().Format(time.RFC3339)+" abcd drain --drive: "+termsafe.Sanitize(fsutil.RedactHome(l)))
 	}
@@ -946,14 +973,14 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Drain:            d,
 		Runners:          loop.Runners{Config: o.Runners, Transcripts: d.Transcripts},
 		Review:           review,
-		Preflight:        drivePreflight(detail, p, repoRoot),
+		Preflight:        drivePreflight(detail, p, repoRoot, f.tools),
 		PreflightAllowed: driveGateCheck(repoRoot),
 		Say:              say,
 		State:            driveStateLines(say),
 		Stop:             sig.stop,
 		Until:            until,
 		Probe:            o.Runners.ProbeLimit,
-		BeforeStage:      driveBeforeStage(sig, repoRoot, p, o, until, say),
+		BeforeStage:      f.tools.beforeStage(driveBeforeStage(sig, repoRoot, p, o, until, say)),
 		Resumed:          f.resuming(),
 		Moved:            func() { *f.reached = true },
 		MaxLanes:         f.maxLanes,
@@ -1075,13 +1102,33 @@ func driveLog(repoRoot string, w io.Writer) (say func(string), detail io.Writer,
 // runs, and a checkout whose build reads nothing from the module cache, or has
 // no root go.mod, is said to have had nothing verified. The verification runs
 // before the load gate, which the preflight program itself waits at, as a
-// process of its own. The toolchain, a tool installed by version, and any
-// program on PATH are not checked. The records-only check takes its merge base with the
+// process of its own. The records-only check takes its merge base with the
 // tip origin reports for its default branch, read by the drive itself in its
 // own checkout at repoRoot (originDefaultTip) just before the preflight
 // starts, so it does not rest on a local remote-tracking ref; a tip it could
 // not read is passed as not a commit, which is the full run.
-func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx context.Context, checkout, head string) error {
+//
+// The programs the preflight's make target and scripts start by name
+// (runner.PreflightPrograms), each by content, the names in every directory on
+// the PATH the preflight is given, and, where repoRoot has a go.mod, every
+// file under the Go root its go selects there and every link there by its
+// text, asked with nothing forced (runner.PreflightTools), are held to the
+// reading tools took as the drive began in this process, before any stage ran
+// (driveTools); the drive's own binary and the names a move writes beside it
+// are left out. Just before the module check, whose go is one of them, any
+// difference stops the preflight before any of it runs, naming what changed
+// and where, and the lane is refused as a failed preflight is. The drive's own
+// binary, the preflight's first program, is held to the digest the drive
+// pinned (runner.CheckPinnedBinaries) directly before the preflight starts,
+// and a preflight that passed is held to the reading and the pins once more
+// as it ends. It is a check, not a fence: a change made between the check and
+// the start of a program and put back before the preflight ends is not seen,
+// nor one in place to a program held only by its directory's names.
+// Nothing else is read: not a Go root the preflight selects otherwise (a
+// lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
+// what a link under that Go root reaches outside it, or anything a program
+// loads from outside PATH and that Go root.
+func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string) error {
 	return func(ctx context.Context, checkout, head string) error {
 		program, args, err := drivePreflightProgram()
 		if err != nil {
@@ -1100,6 +1147,9 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx con
 			}
 		}()
 		env := preflightGoEnv(runner.PreflightEnv(p, goDir), checkout, head)
+		if err := tools.check(env); err != nil {
+			return err
+		}
 		note, err := runner.VerifyModules(ctx, checkout, env)
 		if err != nil {
 			return err
@@ -1108,6 +1158,11 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx con
 			fmt.Fprintln(w, "abcd drain --drive: "+note)
 		}
 		tip := originDefaultTip(repoRoot)
+		// The drive's own binary, the preflight's first program, is held to the
+		// digest the drive pinned last, directly before it is started.
+		if err := runner.CheckPinnedBinaries(p); err != nil {
+			return err
+		}
 		// #nosec G204 -- program is the running binary; the arguments are fixed.
 		cmd := exec.CommandContext(ctx, program, args...)
 		cmd.Dir = checkout
@@ -1117,7 +1172,15 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx con
 		cmd.Cancel = func() error { return procgroup.Kill(cmd) }
 		err = cmd.Run()
 		procgroup.KillLeft(cmd)
-		return err
+		if err != nil {
+			return err
+		}
+		// A preflight that passed is held to the reading and the pins once more, so
+		// a change made while it ran, and left in place, refuses it.
+		if err := tools.check(env); err != nil {
+			return err
+		}
+		return runner.CheckPinnedBinaries(p)
 	}
 }
 

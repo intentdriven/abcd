@@ -1419,8 +1419,10 @@ Report whether the dashboard runs, where, and the devices that opened it: Writes
 **Usage:** `abcd dashboard status`
 
 Report whether the dashboard runs, where, since when, and the devices that
-opened it in this run, each by its Tailscale device name and person. Writes
-nothing.
+opened it in this run, each by its Tailscale device name and person, marking
+each the server checked as this computer's owner's: a person whose stable
+Tailscale user id is this computer's own user's, never judged by a login name.
+Writes nothing, and asks Tailscale nothing.
 
 **Example:**
 
@@ -3478,6 +3480,12 @@ An autonomous run's periodic check, in one command:
      numbers (N or #N) named, alone.
   3. Disk: reports the free space against the load gate's disk floor, read as
      abcd implement load reads it.
+  4. Forge listing: lists the repository's open pull requests, drafts included,
+     your own marked, and the merge queue's entries in order with their checks'
+     state, and keeps them with the time the forge answered. A title is anyone's
+     words: each is cut to a fixed length and made safe before it is kept, and only
+     the counts are printed, in the summary and in --json's forge_listing. A listing
+     the forge does not answer is kept as not answered.
 
 It keeps what it read in .abcd/.work.local/heartbeat.json and prints one line when
 nothing changed since the last heartbeat, and otherwise one line for each change: a
@@ -8021,7 +8029,10 @@ working directory). Empty stdin is an empty payload. It writes one file
 only: when it renders abcd's own row for a payload carrying the session id
 and the context percentage, it records that percentage and the time in the
 session's fill file, `~/.abcd.noindex/fill/<sha256 of the session id>.json`,
-where abcd's prompt hook reads how full the session is. It writes there only
+where abcd's prompt hook reads how full the session is, and beside them the
+rest of the last payload: the model, its effort, the five-hour and seven-day
+usage with when each starts again, and the checkout's root commit, which the
+dashboard reads. No path and no project text is kept. It writes there only
 when that folder already exists (abcd's session-start hook makes it), creates
 no folder, and writes nothing else, nor anything at all when it runs the
 recorded command. Nothing here prompts, reads a terminal, or touches the

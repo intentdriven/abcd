@@ -157,7 +157,7 @@ The order with a new release is: fast-forward, then `AtBoundary`. A drive that s
 
 ### Coordination
 
-- **`terminal.go`.** Steps 2, 4 and 5 edit it. So do steps 1 to 4 of spc-2611141617199772, step 3 of the spec for itd-2611141610192096, and the remaining steps of spc-2611201455051897. No step here that edits it starts before steps 1 to 4 of spc-2611141617199772 are on the default branch, and each is cut from the default branch as it then stands. They land one at a time, which their `needs` lines force.
+- **`terminal.go`.** Steps 2, 4 and 5 edit it. So do steps 1 to 4 of spc-2611141617199772, step 4 of the spec for itd-2611141610192096 (spc-2611251805244246), and the remaining steps of spc-2611201455051897. No step here that edits it starts before steps 1 to 4 of spc-2611141617199772 are on the default branch, and each is cut from the default branch as it then stands. They land one at a time, which their `needs` lines force.
 - **`drain.go` and `drain_finish.go`.** Step 3 edits `drain.go`, which spc-2611201455051897 (the drain's bundles) is editing now under a live reservation. Step 3 waits for that spec's open lanes. Step 1 rewrites one comment in `drain_finish.go` and step 2 adds one unexported field and one line there; each reserves the file and is cut from the default branch as it stands.
 - **`remoteid.go` and the start's fetch.** The change for iss-2611251741261124 (resolved) made the start fetch before it refuses a tip the repository does not hold, in the lines step 4 edits. Step 4 builds on it.
 - **`internal/surface/cli/drain_drive.go`.** Step 3 adds one field where the drive's drain options are built. Steps 3 and 4 of spc-2611141617199772 edit the same file, and each lane reserves it.

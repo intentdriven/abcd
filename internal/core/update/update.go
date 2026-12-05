@@ -675,7 +675,7 @@ var stagingWriter = func(w io.Writer) io.Writer { return w }
 // into place is the regular file this open created. O_NOFOLLOW adds nothing
 // past O_EXCL and is kept as a second statement of the same intent.
 func stageVerified(target string, b []byte) (string, error) {
-	staged := filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".new")
+	staged := StagedPath(target)
 	if err := os.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("clearing the staging name %s: %w", staged, err)
 	}

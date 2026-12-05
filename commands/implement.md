@@ -1826,12 +1826,19 @@ run up where a drain lists it; a run no drain lists is stepped on with
 `abcd implement step --run <run-id>`, as the drive's line says. What changes
 between a comparison and git's own run of the command is not seen.
 
-One comparison is about a dozen reads of git (in each of the three
-environments, its settings listing and its two attributes files, then any
-include paths; and the hooks directory of each environment whose commands
-run hooks, and the common git directory), made side by side, so it usually
-takes about as long as one read, or two where an include path is set. It is
-bounded as a whole at one minute, each
+One comparison is four reads of git made side by side: the settings
+listing in each of the three environments, and one read of where the common
+git directory and the sparse-checkout patterns file are. What follows from a
+listing (the two attributes files git names, any include paths, whether git
+reads a worktree's own settings, and the hooks directory of each environment
+whose commands run hooks) is asked of git again only where no earlier
+comparison of the drive, or its start, had it under the same listing byte for
+byte, the same environment variables and the same git program, and, for the
+hooks directory, the same common git directory and patterns file; so a
+setting changed at any scope, or HEAD moved onto a branch a conditional
+include names, has them all asked again, and an answer asked while a setting
+changed is not kept. A comparison usually takes about as long as one read of
+git, or two after such a change. It is bounded as a whole at one minute, each
 read inside it keeping its own bound; at that bound every read still going
 is stopped and the comparison waits for each to end, a few seconds at most,
 so no read of git is left running (a walk of a hooks directory or the
@@ -1844,7 +1851,7 @@ minute, steps stop there rather than run on an answer not had. For a
 figure: a lane that lands, in abcd's own tests, compares about twenty times
 (once for each of its fifteen or so git commands that compare, four before
 the landing and eleven in it, and once for each step of the loop), so some
-two hundred and fifty reads of git; a renewal made while an agent runs
+eighty reads of git; a renewal made while an agent runs
 compares twice, for its fetch and its push. The release as a drive ends
 compares once before it takes the drain's lock, so a difference found then is
 met without the lock; each push of that release, inside the lock, compares
@@ -2582,7 +2589,7 @@ never git or gh itself.
 (iss-2611220942554289), where a run used to compose it by hand from a handful
 of shell commands each time, any of which could drift or be skipped. Call it
 on the run's schedule (every half hour, say) and act only on what it reports.
-It does three things:
+It does four things:
 
 - **Reservations.** It fetches the reservations from `origin` and renews each
   of your own reservations of an issue or an intent held from any worktree of
@@ -2606,6 +2613,19 @@ It does three things:
 - **Disk.** It reports the free space against the load gate's disk floor, read
   as `implement load` reads it. It trims nothing; `abcd ahoy worktree
   trim-cache` does.
+- **Forge listing.** It lists the repository's open pull requests, drafts
+  included and your own marked, each with its checks' state, and the merge
+  queue's entries in the queue's order with the state of the checks on each
+  entry, and keeps them with the time the forge answered, under
+  `forge_listing` in its state file, apart from the facts and their changes. It
+  keeps at most 40 pull requests (those in the queue first, then your own, then
+  the newest) and the first 20 entries of the queue, and marks a listing cut
+  that way, or one the forge listed only in part, as partial. A
+  pull request's title is anyone's words, and this command prints into the
+  session that runs it, an away one among them: each title is cut to a fixed
+  length and made safe before it is kept, and the command prints only the
+  counts, never a title or a branch. A listing the forge does not answer is
+  kept as not answered.
 
 It keeps what it read in `.abcd/.work.local/heartbeat.json` and prints one line
 when nothing changed since the last heartbeat, and otherwise one line for each
@@ -2613,7 +2633,10 @@ change: a fact that is new, in another state (named after it, `(was …)`), or
 gone. A renewal that only moved a lease on is no change. The first heartbeat in
 a checkout reports every fact. `--json` carries `at`, `previous_at`, `changed`,
 `summary`, `changes` (each with `kind`, `key`, `state`, `line`, and `was` or
-`gone` where it applies) and `items`, every fact read.
+`gone` where it applies), `items`, every fact read, and `forge_listing`, the
+listing's counts alone: `answered`, `answered_at`, `merge_queue`,
+`pull_requests`, `drafts`, `yours`, and `partial` when more are open than one
+listing shows. The summary ends with the same counts.
 
 It writes only the renewals and its own state file. A read it cannot make, the
 fetch, the listing of your pull requests, one pull request or the disk, is

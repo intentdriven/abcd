@@ -1,0 +1,6 @@
+---
+id: dcn-2612041843304246
+slug: a-record-may-name-a-lab-by-its-id-lab
+date: 2026-12-04
+---
+2026-12-04 — A record may name a lab by its id, lab-<stamp>-<hash>, beside the statement that the lab is private design material, and no committed text names a file or folder path of a lab or of a mock: the ruling on finding 6 of the fifth security review of the drive display's records, for itd-2611141610192096 and itd-2611150636498012. The limit is the path and the content, never the id. Grounds: an id carries a time and a short hash and nothing of what the lab found, and the default branch already names lab ids in about seventy files, more than sixty of them records, so replacing the two ids in the drive display's records with a date would hide nothing and would cut the one handle by which a later session holding the lab finds the evidence a decision cites. Alternative and its cost: name each lab by its date alone (the display lab of 21 November, the earlier lab of 14 November), which reads as private but is ambiguous where two labs share a day and leaves every other record citing ids. Cost: an id tells a reader that a lab exists and when it was made. To reverse: a lab id that comes to carry content, such as a name or a topic, in place of its stamp and hash.

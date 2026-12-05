@@ -93,8 +93,8 @@ func Serve(ctx context.Context) error {
 	}
 	port := raws[0].Addr().(*net.TCPAddr).Port
 	self := newSelfCheck([]byte(cfg.SelfCheck), addrs)
-	gl := newGatedListener(raws, newGate(tailscale.New(cfg.Tailscale).WhoIs, tailnetPrefixes, self))
-	seen := newSeenRecorder(cfg.Home)
+	gl := newGatedListener(raws, newGate(tailscale.New(cfg.Tailscale).WhoIs, tailnetPrefixes, self, cfg.Owner))
+	seen := newSeenRecorder(cfg.Home, cfg.Owner)
 	srv := newHTTPServer(newHandler(handlerConfig{name: cfg.Name, port: port, self: self, seen: seen.record}))
 
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)

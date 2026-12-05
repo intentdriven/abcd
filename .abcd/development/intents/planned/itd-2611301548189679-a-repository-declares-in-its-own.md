@@ -1,8 +1,8 @@
 ---
 id: itd-2611301548189679
 slug: a-repository-declares-in-its-own
-spec_id: null
-kind: null
+spec_id: spc-2612041635288904
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2612021227269051, itd-2612021227368994]
@@ -34,11 +34,11 @@ We expect a rehearsal before the freeze to shorten the cut, because much of what
 
 ## Scope Conditions
 
-- A repository whose release workflow tags from a merged release pull request, as abcd's own does.
-- At least one session or runner able to act at the scheduled time; the schedule names when, never which machine.
-- Cadences from daily to monthly; a cadence shorter than one cut's own duration is out of scope.
-- A deadline is kept only as well as the forecast it rests on (itd-2612021227269051). A run that loses its runners or fails a test may still miss it, and the watch of itd-2612021227368994 says so.
-- The rehearsal adds to the release run's own macOS suite on the commit it tags and never replaces it (dcn-2611042202509334).
+- A repository whose release workflow tags from a merged release pull request, as abcd's own does. <!-- cond: cond-2612041635289797 -->
+- At least one session or runner able to act at the scheduled time; the schedule names when, never which machine. <!-- cond: cond-2612041635286203 -->
+- Cadences from daily to monthly; a cadence shorter than one cut's own duration is out of scope. <!-- cond: cond-2612041635288624 -->
+- A deadline is kept only as well as the forecast it rests on (itd-2612021227269051). A run that loses its runners or fails a test may still miss it, and the watch of itd-2612021227368994 says so. <!-- cond: cond-2612041635285949 -->
+- The rehearsal adds to the release run's own macOS suite on the commit it tags and never replaces it (dcn-2611042202509334). <!-- cond: cond-2612041635280760 -->
 
 ## Acceptance Criteria
 

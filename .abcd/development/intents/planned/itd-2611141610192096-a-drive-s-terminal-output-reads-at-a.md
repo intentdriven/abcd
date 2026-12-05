@@ -17,17 +17,17 @@ production_mode: hand-written
 
 ## Press Release
 
-> **A drive's terminal output reads at a glance.** A person types `abcd drain --drive` and reads at most seven short lines before they answer: how many lanes and agent runs, when it ends, what it runs on, the review, the first check, and the question. None of the lines wraps in a narrow window, and `?` at the question shows the full plan. While the drive runs at a terminal, each event is one short line, and below the events a small region is redrawn in place: the state line, the progress of the lanes, and the lane in hand. Where the output is not a terminal, the drive writes plain lines with whole ids and no control codes. The full sentence of anything a person may have to act on is in the log, the log's path is shown once at the start, and no line shown to a person quotes a command meant for a host session.
+> **A drive's terminal output reads at a glance.** A person types `abcd drain --drive` and reads at most seven short lines before they answer: how many lanes and agent runs, when it ends, what it runs on, the review, the first check, and the question. None of the lines wraps in a narrow window, and `?` at the question shows the full plan. While the drive runs at a terminal, each issue it finishes, hands back or sets aside is two lines: a mark and the title, then what happened. Below them a card of at most five lines shows the lane in hand: the issue, the stages done, the stage running with the last thing known of it, a round that failed and why, and what follows. Under the card a key bar names the keys that work, and a status bar on the window's last row says the drive's state, how far it is, and how many issues are the person's. Marks and words carry every state, and colour repeats them. Where the output is not a terminal, the drive writes plain lines with whole ids and no control codes. The full sentence of anything a person may have to act on is in the log, the log's path is shown once at the start, and no line shown to a person quotes a command meant for a host session.
 
 > "The start used to be a page I skimmed and answered yes to. Now it is six lines and a question, and I read them." — Iris, a product thinker (they/them)
 
-> "I look at the bottom three lines. They tell me the state, how many lanes are done and which lane is in hand, in a window fifty columns wide." — Nia, a technical facilitator (they/them)
+> "I look at the card and the bar under it. They tell me the state, which issue is in hand, which stage it is at and that its first review failed, in a window fifty columns wide." — Nia, a technical facilitator (they/them)
 
 ## What It Looks Like
 
-The mock-ups are the lab's prototype drawing one recorded fixture run (lab-261114145658-67e1f9b, probe p6-output-renders-2). The words and the short forms are illustrations, and the rendering is the lab's. The footer design is the one built (decision 3); the table design is drawn for comparison.
+The mock-ups below are drawn for this record, with sample issues of its own. Every id in them, issue, run and pull request alike, is an invented sample and names no record. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout is the design.
 
-The state line in them follows the lab's prototype, which read `stalled` after 30 minutes of one wait. itd-2611141610197753 sets that bound to the stuck bound's minutes, 60 as bundled, and says which waits have a named end: an outage has none, so it reads `waiting` up to the bound and `stalled` after it. At the moment drawn, two hours and three quarters into an outage, the line is the same under both rules. What differs is earlier in the run: between 30 and 60 minutes into the outage the lab's prototype says `stalled` and the planned rule says `waiting`.
+The state in the status bar is the one itd-2611141610197753 defines and stores: the same word, the same elapsed time and the same act. This intent draws it and defines none of its words or rules.
 
 The start screen, the same at 50 and 80 columns:
 
@@ -41,199 +41,203 @@ abcd drain --drive: works through the issues
 Start? [y/N, ? shows the full plan]
 ```
 
-The footer design, nearly three hours into an outage, at 50 columns. Every event is a line, and the last three lines are redrawn in place:
+After the yes, at 50 columns, 43 minutes into the drive. The lines down to the second hand-back are scrollback; the card, the key bar and the status bar are redrawn in place, and the status bar is the window's last row:
 
 ```text
-09:00 …0103 judged: its lane may open
-09:00 …0103 lane opened
-09:00 …0103 worktree done
-09:00 …0103 brief done
-09:03 wait 30s: the implementer of …0103 did not…
-09:07 …0103 implement done
-09:07 …0103 validate done
-09:08 …0103 preflight running
-09:10 …0103 land done
-09:11 …0101 judged: its lane may open
-09:11 …0003 handed back: needs a decision record
-09:11 …0101 lane opened
-09:11 …0101 worktree done
-09:11 …0101 brief done
-09:15 wait 1m0s: the subscription has met its ra…
-09:16 wait 30s: …0101 did not move
-09:17 wait 1m0s: outage: …0101 did not move
-stalled 2h44m · on outage: …0101… · needs a look
-[██░] 2/3  1 done, 1 in flight, 0 aside, 1 back
-…0101 The renderer panics on an…  implement 2h48m
+abcd drain --drive · 9 issues · started 09:00
+log .abcd/.work.local/logs/
+    drain-drive-20261202T090000Z.log
+✓ The board cuts a long title mid-word
+  PR #1811: landed in 28m, 1 retry
+! The intake page loses its filter
+  a decision on what the filter keeps
+▸ 0412 A stale lock blocks the stat… · 14m
+✓ worktree, brief 19s
+✗ validate round 1 failed: the path is not…
+⠇ implement round 2 3m · edited a file, 40s ago
+then validate, preflight, land
+C-c stop
+ ▸ working 14m   3/9   ! 1 yours            09:43
 ```
 
-The footer design at the same moment, at 80 columns:
+The same moment at 80 columns:
 
 ```text
-09:00 …0103 judged: its lane may open
-09:00 …0103 lane opened
-09:00 …0103 worktree done
-09:00 …0103 brief done
-09:03 wait 30s: the implementer of …0103 did not run
-09:07 …0103 implement done
-09:07 …0103 validate done
-09:08 …0103 preflight running
-09:10 …0103 land done
-09:11 …0101 judged: its lane may open
-09:11 …0003 handed back: needs a decision record
-09:11 …0101 lane opened
-09:11 …0101 worktree done
-09:11 …0101 brief done
-09:15 wait 1m0s: the subscription has met its rate limit
-09:16 wait 30s: …0101 did not move
-09:17 wait 1m0s: outage: …0101 did not move
-stalled 2h44m · on outage: …0101 did not move · needs a look
-[██░] 2/3  1 done, 1 in flight, 0 aside, 1 back
-…0101 The renderer panics on an empty list  implement 2h48m
+abcd drain --drive · 9 issues · started 09:00
+log .abcd/.work.local/logs/drain-drive-20261202T090000Z.log
+✓ The board cuts a long title mid-word
+  PR #1811: landed in 28m, 1 retry
+! The intake page loses its filter
+  a decision on what the filter keeps
+▸ 0412 A stale lock blocks the status line · lane-1 · 14m
+✓ worktree, brief 19s
+✗ validate round 1 failed: the reviewer refused: the path is not checked
+⠇ implement round 2 3m · edited a file, 40s ago
+then validate, preflight, land
+C-c stop
+ ▸ working 14m   3/9 · 1 landed · 1 in hand · 6 queued   ! 1 yours        09:43
 ```
 
-The table design at the same moment, at 50 columns. Only notable events are lines, and the region below them has a row per lane:
+A wait, at 80 columns. The spinner gives way to the waiting mark, the reason and when the lane resumes:
 
 ```text
-09:00 …0103 judged: its lane may open
-09:03 wait 30s: the implementer of …0103 did not…
-09:11 …0101 judged: its lane may open
-09:11 …0003 handed back: needs a decision record
-09:15 wait 1m0s: the subscription has met its ra…
-09:16 wait 30s: …0101 did not move
-09:17 wait 1m0s: outage: …0101 did not move
-issue  stage      time    what
-…0103  landed     10m03s  The renderer panics on…
-…0101  implement  2h48m   The renderer panics on…
-[██░] 2/3  1 done, 1 in flight, 0 aside, 1 back
-stalled 2h44m · on outage: …0101… · needs a look
+⋯ 0412 A stale lock blocks the status line · lane-1 · 31m
+✓ worktree, brief 19s
+⋯ implement 22m · resumes about 10:14 · the subscription has met its rate limit
+then validate, preflight, land
+C-c stop
+ ⋯ waiting 9m · resumes about 10:14   3/9 · 1 landed · 1 in hand          09:52
 ```
 
-The table design at the same moment, at 80 columns:
+After the drive has ended, the closing summary, with one pair of lines for each issue (two shown) and every issue that is the person's listed with its whole id and its command (the id is an invented sample and names no record):
 
 ```text
-09:00 …0103 judged: its lane may open
-09:03 wait 30s: the implementer of …0103 did not run
-09:11 …0101 judged: its lane may open
-09:11 …0003 handed back: needs a decision record
-09:15 wait 1m0s: the subscription has met its rate limit
-09:16 wait 30s: …0101 did not move
-09:17 wait 1m0s: outage: …0101 did not move
-issue  stage           time    what
-…0103  landed          10m03s  The renderer panics on an empty list
-…0101  implement       2h48m   The renderer panics on an empty list
-[██░] 2/3  1 done, 1 in flight, 0 aside, 1 back
-stalled 2h44m · on outage: …0101 did not move · needs a look
+✓ stopped after 4h53m
+  5 landed, 3 handed back, 1 set aside
+  ✓ The board cuts a long title mid-word
+    PR #1811: landed in 28m, 1 retry
+  ! The intake page loses its filter
+    a decision on what the filter keeps
+yours, to decide or to fix:
+  ! iss-2611301204110007
+    decide what the filter keeps, then queue the issue again
+    abcd decide "<what the filter keeps>"
 ```
 
-Both designs after the run has ended, at 80 columns, show the same last state line:
+Output that is not a terminal: one plain line per change, whole ids, UTC times, ASCII marks beside their words, and a `state:` line when the state changes (the ids are invented samples and name no record):
 
 ```text
-stopped 2s · on eight hours of runner failures · you: abcd drain --drive
+abcd drain --drive - 9 issues - started 2026-12-02T09:00:00Z
+log .abcd/.work.local/logs/drain-drive-20261202T090000Z.log
+2026-12-02T09:00:25Z iss-2611301150020398 lane-1 opened, run-2612020900251483
+2026-12-02T09:03:47Z iss-2611301150020398 implement round 1 did not run; retrying
+2026-12-02T09:28:40Z iss-2611301150020398 landed: pull request #1811 queued to merge
+ok done The board cuts a long title mid-word
+        PR #1811: landed in 28m, 1 retry
+state: working 28m · nothing to do
 ```
 
-Output that is not a terminal, one plain line per event with whole ids:
-
-```text
-2026-11-12T09:00:25Z iss-2609300000000103 judged: its lane may open
-2026-11-12T09:00:26Z iss-2609300000000103 lane opened
-2026-11-12T09:03:47Z wait 30s: the implementer of run-2611141543093746 did not run
-2026-11-12T09:08:24Z iss-2609300000000103 preflight running
-```
+The marks, each with the word that stands beside it in the high-contrast and plain presets: `✓` done, `✗` failed, `↻` retried, `⋯` waiting, `▸` running, `!` yours, `◦` not started, `–` set aside. In the plain preset they are `ok`, `x`, `r`, `..`, `>`, `!`, `-` and `-`.
 
 ## Why This Matters
 
-The drive's output today is written as full sentences, one per step, and a terminal breaks them wherever the window ends. On the pinned build the lab counted, at 50 columns (F-13, F-20):
+The drive's output today is written as full sentences, one per step, and a terminal breaks them wherever the window ends. Two labs measured it. The first, lab-261114145658-67e1f9b of 14 November, counted a start of fourteen lines of which ten wrap at 50 columns, and is held by neither computer that works on this record. The second, lab-261121165511-eb3da77 of 21 November, reproduced the counts at its own pin and compared five ways of drawing one made-up drive: the footer again, this time with marks and colour; one card that follows whichever lane is being worked; a grid of lanes against stages; a time chart with a stripe for each lane; and a display that takes the whole window.
 
-| | Pinned | Footer | Table |
-| --- | --- | --- | --- |
-| Start screen | 14 lines, 34 rows | 7 rows | the same start |
-| First 10 minutes (12 events) | 23 rows | 11 rows | 6 rows |
-| Whole run, 8h35m (39 events) | 198 rows | 23 rows | 15 rows |
+| At 50 columns (lab-261121165511-eb3da77) | Rows |
+| --- | --- |
+| Today's start screen (F-1) | at least 37 |
+| The whole fixture in today's sentences (F-1) | 87 |
+| The same fixture as the footer (F-7) | 35 |
+| As lane cards (F-7) | 20 |
+| As the stage rail, the timeline, the full screen (F-7) | 17, 18, 24 |
 
-Ten of the start screen's fourteen lines wrap at 50 columns, and the program does not wrap them, so the terminal breaks inside words (F-20). Nine wait lines of the fixture run tell the reader to start an agent by hand and run `abcd implement receipt`, which is a host session's command: a person who followed it would hand a receipt to a run the drive is driving. The drive never says where its log is (F-21). During the three days the incident note records, learning the drive's state took reading roughly forty thousand log lines.
+- The bottom 24 rows of today's output identify a run and its lane and nothing more: not whether it is moving, retrying, failing, landing or handed back. A wait is repeated only every half hour, and the screen is still in between (F-1).
+- Read from the final screen alone, the card answered every question the lab put to it. The footer could not say which run it was or that an earlier attempt had been retried, since a retry there is a line of history that has scrolled off (F-7). The card is the lab's recommendation (F-8).
+- An id cut to four digits identifies an issue over a few lanes and stops doing so over a drive of days (F-3), and the earlier mock-ups fit 50 columns only under one of two width rules (F-4). Both now have a ruling (decisions 7 and 8).
+- Colour used with intention, in the terminal's own sixteen colours and never alone, is current practice, and an open issue and the person both asked for it (F-5). The earlier record put colour out of scope.
+- Three control sequences redraw a region and do not survive a resize (F-6).
+
+Nine wait lines of the earlier fixture told the reader to start an agent by hand and run `abcd implement receipt`, which is a host session's command: a person who followed it would hand a receipt to a run the drive is driving. The drive never said where its log is. During the three days the incident note records, learning the drive's state took reading roughly forty thousand log lines.
 
 ### Who it is for
 
-- The product thinker (Iris), who starts a drive and leaves. They read the start before they answer, and on return they read the bottom of the screen.
+- The product thinker (Iris), who starts a drive and leaves. They read the start before they answer, and on return they read the bottom of the screen and the outcomes above it.
 - The technical facilitator (Nia), who is asked "is it working?" and looks at the drive's terminal, often in a narrow pane beside other work.
 
 ### What a person does
 
 - Types `abcd drain --drive`, reads at most seven short lines, and answers y, or `?` for the full plan.
-- Looks at the terminal and reads the region at the bottom.
+- Looks at the terminal and reads the card and the status bar.
+- Passes `--accessible high-contrast` or `--accessible plain` where the standard look does not suit them.
 
 ### What a person sees
 
 - At the start: lanes and agent runs, when it ends, what it runs on, the review, the first check, and the question. The full plan on `?`.
-- While it runs, at a terminal: a short line for each event, and below them a region redrawn in place (the state line, the progress of lanes, the lane in hand).
-- Where output is not a terminal: one plain line per event, and a `state:` line when the state changes.
-- Once, at the start: where the log is.
+- While it runs, at a terminal: two lines for each issue finished or handed back, the card of the lane in hand, the key bar and the status bar.
+- Where output is not a terminal: one plain line per change, and a `state:` line when the state changes.
+- Once, at the start: where the log is. At the end: a summary, and every issue that is theirs with its whole id and its command.
 
 ### What a person never has to know
 
 - The difference between the loop's kinds of wait.
 - A command meant for a host session.
-- The leading digits of an id, while watching. The whole id is in the log and in plain output.
+- An id, while watching: the title leads. Wherever they may act, the id is whole.
 
 ## Mechanism
 
-We expect a person to learn the drive's state from the screen without scrolling, because the same recorded run that takes 198 rows at 50 columns today takes 23 or 15, and its state is always the same line in the same place. Shown wrong if the short forms lose something a person needs to act: the lab found they drop the question of a hand-back, every command, the cause after its first clause, the ids' leading digits and the log's place (F-13). The claim stands only while the full sentence of the last event that may need a person, and the log's path, are one step away.
+We expect a person to learn the drive's state from the screen without scrolling, because the lane in hand, its stage, a failed round and the drive's state stand in the same rows at the bottom of the window, and each finished issue is two lines that say what happened; the fixture that takes 87 rows today takes 20 as lane cards (F-7). Shown wrong if the short forms lose something a person needs to act: the earlier lab found that short forms drop the question of a hand-back, every command, the cause after its first clause and the log's place. The claim stands only while the full sentence of the last event that may need a person, the whole id and the log's path are one step away. Shown wrong too if a person returning after a day cannot tell what happened from the outcomes in the scrollback, which nothing has measured yet (F-8's refutation).
 
 ## Scope Conditions
 
-- A terminal of 50 columns or more. The lab drew 50, 80 and 120 and nothing narrower. <!-- cond: cond-2611251805245558 -->
-- A terminal that honours the three control sequences the prototype uses to redraw a region in place. Where output is not a terminal, or `TERM=dumb`, the drive writes plain lines. `NO_COLOR` switches off colour and nothing else: the region is still redrawn. <!-- cond: cond-2611251805240700 -->
-- The state line is the one itd-2611141610197753 defines and stores. This intent draws it and defines none of its words or rules. <!-- cond: cond-2611251805245053 -->
-- The lab drew one recorded fixture run of three lanes and a set of hostile titles. It did not wire the renderers into `abcd drain --drive`, redraw on a resize or on a timer, or put the drive's two output streams through one writer; each is part of building this. <!-- cond: cond-2611251805240775 -->
-- Until the option menu of decision 1 is built, "one step away" means `abcd implement status` in a second terminal and the log's path. <!-- cond: cond-2611251805247450 -->
+- A terminal of 50 columns or more, measured by the rule of decision 8. The labs drew 50, 80 and 120; below 50 the same cuts apply and the live region sheds lines, and below 20 columns the drive writes plain lines. <!-- cond: cond-2611251805245558 -->
+- A terminal that honours cursor movement, the deletion of lines and the sixteen colours, and that answers when asked where its cursor is. Where output is not a terminal, input is not that same terminal, or `TERM` is `dumb` or unset, the drive writes plain lines. `NO_COLOR` switches off colour and nothing else: the region is still redrawn. <!-- cond: cond-2611251805240700 -->
+- The state in the status bar is the one itd-2611141610197753 defines and stores. This intent draws it and defines none of its words or rules. <!-- cond: cond-2611251805245053 -->
+- The labs and the mock drew a made-up drive. Nothing has wired a display into `abcd drain --drive`, and the loop does not yet hand the surface a typed event or the last thing an agent did; each is part of building this. <!-- cond: cond-2611251805240775 -->
+- Until the yours window of itd-2611150636498012 is built, "one step away" means the closing summary, `abcd implement status` in a second terminal, and the log's path. <!-- cond: cond-2611251805247450 -->
+- The last thing known of a running stage is what the runner reports of its agent: the kind of step it took and when, never the agent's own words. A runner that reports nothing leaves that part of the line out. <!-- cond: cond-2612021752253911 -->
+- The redraw after a resize assumes a terminal that reflows its lines, as Ghostty, iTerm2, Terminal.app and tmux do. Ghostty is the first target. <!-- cond: cond-2612021752250112 -->
 
 ## What's Out of Scope
 
-- The state line's words, its stall rules and where it is stored. That is itd-2611141610197753.
-- The option menu the drive offers (decision 1), and the headless mode that goes with it. They are part of a larger refresh of the command line and terminal interface for the autonomous run, which is filed as itd-2611150636498012. This intent's design works without them.
-- A terminal library or a full-screen interface. Three control sequences were enough in the prototype.
-- Colour. It is added last, if at all, from the repository's existing colour-mode resolver, and nothing is conveyed by colour alone.
-- The prototype's sentence patterns. It read the drive's state back out of its sentences, and twice read it wrong (F-11); the product hands the surface a typed event from the loop.
+- The state's words, its stall rules and where it is stored. That is itd-2611141610197753.
+- Reading keys, the stop question, the help and yours windows, the full-screen view, and the headless mode. They are itd-2611150636498012. Until it lands the key bar names the one key that works, the interrupt, and the display reads the terminal only for its answers.
+- A terminal library. The display writes its own control sequences and the repository's own key mode reads the answers.
+- Extra terminal features (frames written as one, links, a progress report, notifications, the window's title). They are asked for and used in itd-2611150636498012.
+- Reading the drive's state back out of its sentences. The earlier prototype did and read it wrong twice; the product hands the surface a typed event from the loop.
 - The host status line's row (itd-2611141507299828).
 - Re-arming pull requests and fast-forwarding the checkout (itd-2611141610201875).
 
 ## Acceptance Criteria
 
 - **Given** a terminal of 50 columns or more, **when** the drive starts, **then** the start is at most seven lines and none wraps, and `?` at the question shows the full plan, wrapped at word breaks.
-  - Evidence: lab-261114145658-67e1f9b, F-13 and F-20.
-- **Given** output that is a terminal and input that is that same terminal, **when** the drive runs, **then** each event is one line no wider than the window, the region below is redrawn in place and its first live line is the state line of itd-2611141610197753, and no line wraps at 50, 80 or 120 columns.
-  - Evidence: lab-261114145658-67e1f9b, F-13.
-- **Given** output that is not a terminal, or `TERM=dumb`, **when** the drive runs, **then** it writes plain lines with no control code, whole ids and a `state:` line when the state changes. **Given** `NO_COLOR` at a terminal, **then** the output carries no colour code and the region is still redrawn in place. **Given** any output, **then** nothing is conveyed by colour alone. **Given** an issue title carrying control codes, **then** it is masked before it is measured or drawn.
-  - Evidence: lab-261114145658-67e1f9b, F-13; itd-2610030810370060, criteria B3, B4 and B7. The lab's brief grouped `NO_COLOR` with the plain cases; the criterion it cites asks only for no colour codes, so this criterion keeps the redrawn region under `NO_COLOR`.
-- **Given** an event a person may have to act on, **when** the drive reports it, **then** its full sentence is in the log, the log's path is shown once at the start, the full sentence is one step away at the terminal, and no line shown to a person quotes a command meant for a host session.
-  - Evidence: lab-261114145658-67e1f9b, F-13 (its condition) and F-21.
+  - Evidence: lab-261121165511-eb3da77, F-1; lab-261114145658-67e1f9b, F-13 and F-20 (not held; reproduced by F-1).
+- **Given** output that is a terminal and input that is that same terminal, **when** the drive runs, **then** each issue finished, handed back, held or set aside is two lines in the scrollback, a mark and its title and then what happened; below them stand a card of at most five lines for the lane in hand (the issue, its lane and time; the stages done; the latest round that failed, with its reason; the stage running, with the last thing known of it and its age, or the wait's reason and when it resumes; what follows), the key bar, and the status bar on the window's last row, whose state is the state of itd-2611141610197753; no line wraps at 50, 80 or 120 columns; no redraw adds a line to the scrollback; and the live region is never taller than the window, shedding what follows, then the failed round, then the stages done, then the card, and keeping the status bar.
+  - Evidence: lab-261121165511-eb3da77, F-7 and F-8; the drive display mock, version 2 (22 November 2026).
+- **Given** a drive whose window changes size, **when** the size has settled, **then** exactly one card and one status bar stand on the screen, and the outcome lines above them are whole.
+  - Evidence: lab-261121165511-eb3da77, F-6.
+- **Given** output that is not a terminal, or `TERM=dumb`, **when** the drive runs, **then** it writes plain lines with no control code, whole ids and a `state:` line when the state changes. **Given** `NO_COLOR` at a terminal, **then** the output carries no colour code and the region is still redrawn in place. **Given** `--accessible high-contrast`, **then** nothing is dimmed and every mark has its word beside it; **given** `--accessible plain`, **then** the output is the plain lines. **Given** any output, **then** every state is a mark and a word, and nothing is conveyed by colour alone. **Given** an issue title carrying control codes, **then** it is masked before it is measured or drawn.
+  - Evidence: lab-261121165511-eb3da77, F-5; itd-2610030810370060, criteria B3, B4 and B7.
+- **Given** an event a person may have to act on, **when** the drive reports it, **then** its full sentence is in the log, the log's path is shown once at the start, the full sentence is one step away at the terminal, the closing summary lists every issue that is the person's with its whole id and its command, and no line shown to a person quotes a command meant for a host session.
+  - Evidence: lab-261114145658-67e1f9b, F-13 (its condition) and F-21 (not held; the receipt command is in the pin's source).
+- **Given** two issues of one drive whose ids end in the same four digits, **when** either is shown short, **then** both are shown with the shortest ending that tells them apart; and **given** any line a person may act on, **then** the id on it is whole.
+  - Evidence: lab-261121165511-eb3da77, F-3.
 
 ## Open Questions
 
-All resolved by the product thinker: on 2026-11-15 (decisions 1 to 3), and the start screen's review line, which the planning of 2026-11-25 put to them, on 2026-11-25 (decision 4).
+All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 2026-11-25 (decision 4), and approved version 2 of the drive display mock on 2026-11-22 (decision 6), which replaces decisions 1 and 3. The three points where that mock departs from later rulings on itd-2611150636498012 were ruled for the mock by the product thinker on 2026-12-02 (dcn-2612022147121907).
 
 ## Decisions
 
-1. **The drive offers options that a person cycles through with Space and accepts with Enter** (product thinker, 2026-11-15; formerly DQ-10, "Should the drive read keys?").
-   - Answer: the drive offers options. A person cycles through them with Space and accepts the one shown with Enter. The default option does nothing, so an accidental Enter changes nothing. This is none of the three answers the lab offered (no keys, a typed letter and Enter, or single keys by a new terminal mode).
-   - Where it is built: in a larger refresh of the command line and terminal interface for the autonomous run, which also needs a headless mode so that a native macOS app can later connect to the command line. That refresh is itd-2611150636498012, and this intent's design works without it.
-2. **Stop after the current lane is wanted, and is one of those options** (product thinker, 2026-11-15; formerly DQ-11).
-   - Answer: yes. It is reached as an option of the menu in decision 1. Ctrl-C keeps its meaning as today. **Changed 2026-11-25:** itd-2611150636498012's decision 6 gives the first Ctrl-C the stop after the lane in hand too, the second today's orderly stop and the third the kill, so today's meaning of an interrupt no longer holds.
-3. **The terminal shows the footer, not the table** (product thinker, 2026-11-15; formerly DQ-12).
-   - Answer: the footer, three live lines with every event a line above. The cost is more scrollback, 23 rows for the whole fixture run against 15 for the table.
+1. **The drive offers options that a person cycles through with Space and accepts with Enter** (product thinker, 2026-11-15; formerly DQ-10, "Should the drive read keys?"). **Superseded 2026-12-02 by decision 6:** the drive reads keys, and the keys are those of the key bar in itd-2611150636498012, with no list to cycle through.
+   - Answer as it was: the drive offers options. A person cycles through them with Space and accepts the one shown with Enter. The default option does nothing, so an accidental Enter changes nothing.
+2. **Stop after the current lane is wanted** (product thinker, 2026-11-15; formerly DQ-11).
+   - Answer: yes. **Changed 2026-12-02:** it is reached from the stop question of itd-2611150636498012 and no longer from a list of options. What an interrupt does is that intent's decision 6 and decision 9.
+3. **The terminal shows the footer, not the table** (product thinker, 2026-11-15; formerly DQ-12). **Superseded 2026-12-02 by decision 6.**
+   - Answer as it was: the footer, three live lines with every event a line above. The table it was preferred to had neither marks nor colour, and the run both were drawn from held no retry and no failed review (lab-261114145658-67e1f9b, held by neither computer).
 4. **The start's `review` line names the reviewers only** (product thinker, 2026-11-25; the planning's product question on what that line holds).
    - Question: today's start names the review pair with each class's model and effort on one line of about 190 characters, which a shipped criterion of itd-2611101419006280 asks for before the yes, and a test pins those models before the question; this intent's first criterion asks for a start of at most seven lines, none wrapping at 50 columns. The line cannot be both.
    - Answer: the line names the reviewers and nothing more, as the draft draws it (`review   ruthless and security reviewers`). The models and efforts are in the full plan that `?` shows and in the log, where every start writes the full plan. The start keeps at most seven lines. The shipped test that pins the models before the question is rewritten to pin them on `?` and in the log. The shipped criterion's letter still holds: the pair is named before the yes, and no class name is shown alone.
    - Alternatives and what each costs: one line per review role with its class, model and effort, which the product thinker first chose and then set aside for this answer; it shows what a round runs on before the yes, makes the start nine lines and amends the first criterion, and still cuts a long model name at 50 columns. The reviewers' names with what a round costs in agent runs, which keeps seven lines but shows a count in place of a model and adds a figure the estimate must keep right.
    - What it costs: a person who answers `y` without pressing `?` has not seen which models a review round runs on. The full plan is one key away, and the `lanes` line already carries the agent runs the drive is expected to spend.
-5. **The live region needs input from the same terminal as well as output to it** (technical facilitator, 2026-11-25, at the planning of itd-2611150636498012). The second criterion now names both, so it agrees with the sixth criterion of itd-2611150636498012: where the input is not the output's terminal, the drive writes plain lines and no region. The cost is that a drive whose input is redirected at a terminal loses its redrawn footer.
+   - Since the ruling: the bundled review set is now one reviewer per role at the research class, and two only where `review.reviewers` names them (iss-2612021707229946, resolved). The `review` line and the full plan name whichever reviewers the drive will run, a pair or one per role, and the shipped test keeps its name (dcn-2612030747504322).
+5. **The live region needs input from the same terminal as well as output to it** (technical facilitator, 2026-11-25, at the planning of itd-2611150636498012). Where the input is not the output's terminal, the drive writes plain lines and no region. Since decision 6 the display also reads that input, for the terminal's answer on where its cursor is. The cost is that a drive whose input is redirected at a terminal loses its redrawn region.
+6. **The display is the lane card, the key bar and the status bar of mock version 2** (product thinker, 2026-11-22, as the handover of 2026-12-02 reports; recorded in dcn-2612021739008174).
+   - Answer: the product thinker looked at version 1 of the drive display mock in Ghostty, iTerm2 and Terminal.app, asked for version 2 and approved it. The inline view is two lines for each finished or held issue, a card for the lane in hand, a key bar and a status bar. It supersedes decisions 1 and 3 above. dcn-2611141613199819 is not superseded: it holds the decisions of 2026-11-14 for itd-2611141610197753, and its third is the stuck bound.
+   - Evidence: lab-261121165511-eb3da77, F-7 and F-8.
+   - What it changes here: colour is in scope as a second channel beside marks and words (F-5), the three presets are a flag, and the display redraws on a resize (F-6). The routing of every part is dcn-2612021739432722.
+   - What it costs: the footer built on the paused branch is written again (dcn-2612021739198635), and more of the terminal is used than three control sequences.
+7. **A short id is never the only handle a person acts on** (planning session, 2026-12-02, for the technical facilitator's review; dcn-2612021739040334; F-3). Outcome lines carry no id. The card shows four digits, lengthened on a clash. Wherever a person may act, in plain output and in the log, the id is whole. No short id is taken as input.
+8. **One width rule, the repository's own** (planning session, 2026-12-02, for the technical facilitator's review; dcn-2612021739058762, amended on 2026-12-03 by dcn-2612030049365587; F-4). A wide character is two columns. A nonspacing or enclosing mark is none while it is one of the first two marks on the rune before it; a third mark on a rune and each after it are one, and so is a mark with no rune before it. U+FE0F after a narrow rune that can be an emoji adds the column its picture adds. Every other character is one. The rule over-counts in three known places, each of which cuts a line early and never lets it wrap: a flag of two regional indicators, decomposed Hangul vowel and trailing jamo, and a format rune such as the zero-width joiner, which the drive masks before it measures. The drive measures, cuts and fills with the repository's one measure in `internal/textwidth` and holds none of its own. A terminal that draws ambiguous characters wide gets the ASCII marks and glyphs.
+9. **The last thing known of a running stage is the kind of step its agent took, never the agent's words** (planning session, 2026-12-02). The mock draws a line such as an agent having run tests 40 seconds ago. The loop does not see inside an agent's call today; the runner does, as a stream of events it already keeps. The card shows a kind (`ran a command`, `edited a file`, `read a file`) composed by abcd from the event's type, and its age, and turns it yellow after four quiet minutes. The cost is a less telling line than the mock's; what it buys is that nothing an agent wrote, and no argument of a command, reaches the person's terminal unread.
 
 ## Typed Links
 
-- builds_on: itd-2611141610197753 (a drive carries on from one command, and says in one line when it cannot). The first live line of either design is that intent's state line, so this intent is built after its state is a value the loop hands the surface.
-- built on by: itd-2611150636498012 (the refreshed terminal interface and a headless mode, a draft), which adds the option line and the keys to this footer and restates a ruling on DQ-10, DQ-11 and DQ-12.
-- related: itd-2610222215485265 (the drive whose output this is; its criterion that the drive prints one line per step stands, and this intent says what a line holds). itd-2610030810370060 (the plain-terminal interviews, whose criteria B3, B4 and B7 on plain output, colour and untrusted text this intent follows). itd-2611141610201875 (the merge queue and the checkout, whose one-line reports appear among these events). itd-2611150636498012 (the CLI and terminal refresh), where the option menu of decision 1 and the headless mode are built.
-- evidence: lab-261114145658-67e1f9b (findings F-13, F-20 and F-21) and `.abcd/development/research/notes/drive-operations-2026-11.md`, event 5.
+- builds_on: itd-2611141610197753 (a drive carries on from one command, and says in one line when it cannot). The status bar's state is that intent's state, which is on the default branch as a value the loop hands the surface.
+- built on by: itd-2611150636498012 (the keys, the full-screen view and a headless mode), which adds the keys to this key bar, the two windows and the full screen.
+- refines: itd-2610222215485265 (the drive whose output this is; its criterion that the drive prints one line per step stands for plain output and the log, and this intent says what a terminal shows in its place).
+- related: itd-2610030810370060 (the plain-terminal interviews, whose criteria B3, B4 and B7 on plain output, colour and untrusted text this intent follows). itd-2611141610201875 (the merge queue and the checkout, whose reports appear as the `merged` change of an outcome).
+- evidence: lab-261121165511-eb3da77 (findings F-1 and F-3 to F-8), the lab that chose the design; the drive display mock, version 2 (22 November 2026); lab-261114145658-67e1f9b (findings F-13, F-20 and F-21), cited by the earlier text and held by neither computer; `.abcd/development/research/notes/drive-operations-2026-11.md`, event 5.
+- decisions: dcn-2612021739008174 (the mock replaces the footer), dcn-2612021739040334 (ids), dcn-2612021739058762 (width), dcn-2612030049365587 (the width rule amended for marks and the emoji selector, and one measure, cut and fill), dcn-2612021739198635 (what is kept of the paused branch), dcn-2612021739432722 (the routing).
 
 ## Audit Notes
 

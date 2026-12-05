@@ -727,7 +727,11 @@ func TestAnUntrustedSightingsFolderInAWorktreeJudgesNoHoldThere(t *testing.T) {
 // gitFailingListings puts a git first on PATH that, while armed, fails every
 // listing of the index (ls-files), as a git that cannot read the repository
 // does, and runs the real git for every other call. failed counts the
-// listings it failed.
+// listings it failed. Each arming and disarming replaces the script, one
+// line longer while armed, so the failing git is another executable than the
+// one that answered before it, as a git that stops answering is: a listing
+// kept for the answering git is never the failing one's
+// (gitutil.TrackedInTreeContext keys what it keeps on the git it ran).
 func gitFailingListings(t *testing.T) (arm func(on bool), failed func() int) {
 	t.Helper()
 	real, err := exec.LookPath("git")
@@ -738,11 +742,24 @@ func gitFailingListings(t *testing.T) (arm func(on bool), failed func() int) {
 	mark, log := filepath.Join(dir, "armed"), filepath.Join(dir, "failed")
 	script := "#!/bin/sh\ncase \"$*\" in\n*ls-files*) if [ -e '" + mark + "' ]; then printf 'x\\n' >> '" + log +
 		"'; echo 'fatal: the index could not be read' >&2; exit 128; fi ;;\nesac\nexec '" + real + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+	shim := filepath.Join(bin, "git")
+	if err := os.WriteFile(shim, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	arm = func(on bool) {
+		body := script
+		if on {
+			body += "# armed\n"
+		}
+		// Replaced, not rewritten in place: a git already running reads the
+		// script it started with.
+		next := filepath.Join(dir, "git.next")
+		if err := os.WriteFile(next, []byte(body), 0o755); err != nil {
+			t.Errorf("rewriting the failing git: %v", err)
+		} else if err := os.Rename(next, shim); err != nil {
+			t.Errorf("replacing the failing git: %v", err)
+		}
 		if on {
 			if err := os.WriteFile(mark, nil, 0o600); err != nil {
 				t.Errorf("arming the failing git: %v", err)

@@ -155,7 +155,7 @@ func TestRecallOpensOnlyTheDeclaredPlaces(t *testing.T) {
 	if err := rules.ResetFill(home, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := rules.WriteFill(home, "with-fill", 40, time.Now()); err != nil {
+	if err := rules.WriteFillForTest(home, "with-fill", 40, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	fillDir := abcdhome.Path(home, "fill")

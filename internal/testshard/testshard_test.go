@@ -21,12 +21,16 @@ const failEnv = "ABCD_TESTSHARD_FAIL"
 
 func TestMain(m *testing.M) {
 	if os.Getenv(selfTestEnv) != "" {
-		if code, ok := Shard(); ok {
+		if code, ok := ShardBy(probeWeights); ok {
 			os.Exit(code)
 		}
 	}
 	os.Exit(m.Run())
 }
+
+// probeWeights are the weights the self-test deals by: one probe six times the
+// others, so the deal by weight is not the round-robin one.
+var probeWeights = Weights{Seconds: map[string]float64{"TestProbeA": 6}, Default: 1}
 
 // probes are the tests the self-test deals out.
 var probes = []string{"TestProbeA", "TestProbeB", "TestProbeC", "TestProbeD", "TestProbeE", "TestProbeFail"}
@@ -298,9 +302,9 @@ func partRun(t *testing.T, dir string, part, parts, procs int, fail bool) (strin
 // TestThePartsRunEveryTestOnceBetweenThem: the parts of a package, each run on its
 // own as a macOS shard runs one (cmd/ci-shard), run every test of the package once
 // between them, and each runs exactly its share of the package's test list dealt
-// round-robin, the partition the processes are dealt by. A part still runs as the
-// processes asked for, and its test log names the part, so go test's cache never
-// replays a part's result for the whole package.
+// by the package's weights, the partition the processes are dealt by. A part still
+// runs as the processes asked for, and its test log names the part, so go test's
+// cache never replays a part's result for the whole package.
 func TestThePartsRunEveryTestOnceBetweenThem(t *testing.T) {
 	if os.Getenv(selfTestEnv) != "" {
 		return
@@ -319,6 +323,22 @@ func TestThePartsRunEveryTestOnceBetweenThem(t *testing.T) {
 		}
 	}
 	const parts = 3
+	shares := split(names, parts, probeWeights)
+	share := map[string]int{}
+	for i, s := range shares {
+		for _, name := range s {
+			share[name] = i
+		}
+	}
+	moved := false
+	for i, name := range names {
+		if slices.Contains(probes, name) && share[name] != i%parts {
+			moved = true
+		}
+	}
+	if !moved {
+		t.Fatalf("the probes' weights deal them as round-robin does, so this test could not tell the two apart: %q", shares)
+	}
 	// One directory for all three: a probe that two parts both ran fails the second
 	// time it writes its record.
 	dir := t.TempDir()
@@ -336,13 +356,13 @@ func TestThePartsRunEveryTestOnceBetweenThem(t *testing.T) {
 				ran[e.Name()] = true
 			}
 		}
-		for i, name := range names {
-			want := i%parts == part-1
+		for _, name := range names {
+			want := share[name] == part-1
 			if !slices.Contains(probes, name) {
 				continue
 			}
 			if ran[name] != want {
-				t.Errorf("part %d of %d: %s ran=%v; want %v, its round-robin share of the listing", part, parts, name, ran[name], want)
+				t.Errorf("part %d of %d: %s ran=%v; want %v, its share of the listing by weight", part, parts, name, ran[name], want)
 			}
 			if ran[name] {
 				seen[name] = true
@@ -393,7 +413,7 @@ func TestAFailureInAPartFailsItsRun(t *testing.T) {
 // one share's pattern, and by none as a prefix of a longer name.
 func TestDealMatchesEachNameInExactlyOneShare(t *testing.T) {
 	names := []string{"TestA", "TestAB", "TestB", "TestC.x", "ExampleA", "FuzzA", "TestD"}
-	pats := deal(names, 3)
+	pats := deal(names, 3, Weights{Seconds: map[string]float64{"TestB": 5}})
 	if len(pats) != 3 {
 		t.Fatalf("%d shares; want 3", len(pats))
 	}
@@ -412,7 +432,57 @@ func TestDealMatchesEachNameInExactlyOneShare(t *testing.T) {
 			t.Errorf("%s is matched by %d shares; want %d (%q)", name, matched, want, pats)
 		}
 	}
-	if got := deal([]string{"TestA"}, 4); len(got) != 1 {
+	if got := deal([]string{"TestA"}, 4, Weights{}); len(got) != 1 {
 		t.Errorf("one name over four shares made %d shares; want 1", len(got))
+	}
+}
+
+// TestADealByWeightBalancesTheShares: each name lands in exactly one share, the
+// heaviest shares carry about the same weight (no share heavier than the lightest
+// by more than one test's weight, the most a deal of whole tests can promise), the
+// same names deal the same way every time, each share keeps the listing's order,
+// and with no weights the deal is round-robin, as it was.
+func TestADealByWeightBalancesTheShares(t *testing.T) {
+	names := []string{"TestA", "TestB", "TestC", "TestD", "TestE", "TestF", "TestG", "TestH", "TestI", "TestJ"}
+	// Round-robin would put the three heavy tests in one share.
+	w := Weights{Seconds: map[string]float64{"TestA": 9, "TestB": 1, "TestD": 8, "TestG": 7}, Default: 2}
+	shares := split(names, 3, w)
+	if len(shares) != 3 {
+		t.Fatalf("%d shares; want 3", len(shares))
+	}
+	seen := map[string]int{}
+	var loads []float64
+	heaviest := 0.0
+	for _, s := range shares {
+		if len(s) == 0 {
+			t.Errorf("an empty share: %q", shares)
+		}
+		load := 0.0
+		for i, name := range s {
+			seen[name]++
+			load += w.of(name)
+			heaviest = max(heaviest, w.of(name))
+			if i > 0 && slices.Index(names, s[i-1]) > slices.Index(names, name) {
+				t.Errorf("a share out of the listing's order: %q", s)
+			}
+		}
+		loads = append(loads, load)
+	}
+	for _, name := range names {
+		if seen[name] != 1 {
+			t.Errorf("%s is in %d shares; want 1: %q", name, seen[name], shares)
+		}
+	}
+	if spread := slices.Max(loads) - slices.Min(loads); spread > heaviest {
+		t.Errorf("the shares weigh %v, %v apart; want at most one test's %v: %q", loads, spread, heaviest, shares)
+	}
+	if again := split(names, 3, w); !slices.EqualFunc(again, shares, slices.Equal) {
+		t.Errorf("the same names dealt %q, then %q", shares, again)
+	}
+	robin := split(names, 3, Weights{})
+	for i, name := range names {
+		if !slices.Contains(robin[i%3], name) {
+			t.Errorf("with no weights %s is not in share %d, its round-robin place: %q", name, i%3+1, robin)
+		}
 	}
 }

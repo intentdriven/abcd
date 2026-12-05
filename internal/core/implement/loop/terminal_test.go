@@ -455,6 +455,9 @@ func TestAStopSetFromOutsideIsHonouredAtTheNextBoundary(t *testing.T) {
 func TestNoCheckRunsWhileAStageIsInItsCall(t *testing.T) {
 	w := newTerminalWorld(t, slices.Repeat([]string{"incall"}, 12)...)
 	o := w.options(t)
+	// Two lanes are four calls, two of them stages beside their judges, which is all
+	// the check below asks for; a third lane added two more calls of the same kind.
+	o.MaxLanes = 2
 	mark := os.Getenv(terminalScriptEnv) + ".in-call"
 	was := terminalRenewTick
 	terminalRenewTick = 20 * time.Millisecond
