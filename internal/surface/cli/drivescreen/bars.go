@@ -28,9 +28,89 @@ type Key struct {
 }
 
 // DriveKeys are the keys that do something while the drive draws its region
-// and reads no key: the interrupt alone, until spc-2611251808081374 fills the
-// bar.
+// and reads no key: the interrupt alone. Where keys are read the bar is
+// InlineKeys.
 func DriveKeys() []Key { return []Key{{"C-c", "stop"}} }
+
+// InlineState is what the inline key bar depends on (spc-2611251808081374,
+// "The inline keys and the look").
+type InlineState struct {
+	// Yours is set while an issue is the person's.
+	Yours bool
+	// StopAfter is set while a stop after the lane in hand is set.
+	StopAfter bool
+}
+
+// InlineKeys are the inline view's key bar in s: `q stop` and `? help`
+// always, `y yours` while something is the person's, and `n stop now` and
+// `k keep going` while a stop after the lane is set. KeyBar sheds from the
+// left, so `q stop` stands last and longest, and the two answers to a stop
+// that is set outlast `? help` and `y yours`.
+func InlineKeys(s InlineState) []Key {
+	var keys []Key
+	if s.Yours {
+		keys = append(keys, Key{"y", "yours"})
+	}
+	keys = append(keys, Key{"?", "help"})
+	if s.StopAfter {
+		keys = append(keys, Key{"n", "stop now"}, Key{"k", "keep going"})
+	}
+	return append(keys, Key{"q", "stop"})
+}
+
+// inlineHelp is the inline view's whole key table: the bar's keys, then the
+// ones the bar leaves to the help window.
+var inlineHelp = []Key{
+	{"q", "ask whether to stop: after this issue, now, or not"},
+	{"C-x C-c", "ask whether to stop, as q does"},
+	{"C-c", "ask whether to stop; twice in two seconds stops now"},
+	{"n", "stop now, while a stop after this issue is set"},
+	{"k", "keep going, while a stop after this issue is set"},
+	{"y", "the issues that are yours, while any is"},
+	{"?", "this help"},
+	{"f", "the full screen"},
+	{"a", "the next look: standard, high contrast, plain"},
+	{"C-l", "repaint"},
+	{"C-z", "suspend"},
+}
+
+// InlineHelpKeys is the inline view's whole key table, for the help window
+// to list: every key the bar can offer and the ones it leaves to the help
+// window. A key on neither does nothing. The caller has its own copy.
+func InlineHelpKeys() []Key { return append([]Key(nil), inlineHelp...) }
+
+// LookShown is how long the status bar names the look after it changes.
+const LookShown = 2 * time.Second
+
+// Next is the look the look key moves to after l: standard, high contrast,
+// plain, and round again.
+func (l Look) Next() Look {
+	switch l {
+	case LookStandard:
+		return LookHighContrast
+	case LookHighContrast:
+		return LookPlain
+	}
+	return LookStandard
+}
+
+// BarView is what the status bar shows beside the model: the view's own
+// state, on the caller's clock.
+type BarView struct {
+	// LookChanged is when the look last changed, zero for never: for
+	// LookShown from then the bar names the frame's look in place of the
+	// counts.
+	LookChanged time.Time
+}
+
+// lookNamed reports whether v has the bar name the look at now.
+func (v BarView) lookNamed(now time.Time) bool {
+	if v.LookChanged.IsZero() {
+		return false
+	}
+	d := now.Sub(v.LookChanged)
+	return d >= 0 && d < LookShown
+}
 
 // barGap is the blank between two groups of a bar.
 const barGap = "   "
@@ -74,6 +154,16 @@ func keyCells(keys []Key) Line {
 // names its end, then `you: <act>` where the state names an act. The mark is
 // the glyph alone, since the state's word stands beside it in every look.
 func (f Frame) StatusBar(m *Model, now time.Time) Line {
+	return f.StatusBarWith(m, now, BarView{})
+}
+
+// StatusBarWith is the status bar for m at now in the view v. While a stop
+// after the lane in hand is set (State.StopAfter), the state part goes on
+// `stops after <short id>`, naming the lane in hand's issue, or `stops after
+// this lane` between lanes. For LookShown after the look changed, the counts
+// give their place to `look: <look>`, the frame's look by its flag's name,
+// and shed as they do.
+func (f Frame) StatusBarWith(m *Model, now time.Time, v BarView) Line {
 	if f.Plain() {
 		return nil
 	}
@@ -83,6 +173,9 @@ func (f Frame) StatusBar(m *Model, now time.Time) Line {
 	}
 	mark := s.Mark()
 	head, act := f.statePart(s, now)
+	if s.StopAfter != nil {
+		head += f.Sep() + "stops after " + f.stopsAfter(m)
+	}
 	resumes := ""
 	if s.Word == "waiting" && !s.Until.IsZero() {
 		resumes = f.Sep() + "resumes about " + f.Clock(s.Until)
@@ -93,6 +186,9 @@ func (f Frame) StatusBar(m *Model, now time.Time) Line {
 		strconv.Itoa(c.Landed) + " landed",
 		strconv.Itoa(c.InHand) + " in hand",
 		strconv.Itoa(c.Queued) + " queued",
+	}
+	if v.lookNamed(now) {
+		middle = []string{"look: " + f.Look.String()}
 	}
 	yours, yoursShort := "", ""
 	if c.Yours > 0 {
@@ -140,6 +236,15 @@ func (f Frame) StatusBar(m *Model, now time.Time) Line {
 	}
 	fixed := f.Width(content("", nil))
 	return f.PadLine(content(f.Cut(head+act, max(0, room-fixed)), nil), room, Reverse)
+}
+
+// stopsAfter is what the drive stops after: the lane in hand's issue by its
+// short id, masked, or this lane where none is in hand.
+func (f Frame) stopsAfter(m *Model) string {
+	if r := m.Current(); r != nil && r.Issue != "" {
+		return f.ShortID(&m.IDs, r.Issue)
+	}
+	return "this lane"
 }
 
 // statePart is s's word and elapsed time, and its act with its separator

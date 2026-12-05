@@ -155,6 +155,18 @@ type State struct {
 	// bar takes its state part from it under the Unicode glyphs, so the bar
 	// and the loop's line are one composition. Nil is StateLine's own.
 	Line func(now time.Time) string `json:"-"`
+	// StopAfter is the ask to stop after the lane in hand
+	// (spc-2611251808081374, "Stopping after the lane in hand"): who set it
+	// and when, nil while none is set. The status bar reads it.
+	StopAfter *StopAfter `json:"stop_after,omitempty"`
+}
+
+// StopAfter is a stop after the lane in hand as the state carries it: its
+// source, one of the loop's closed list (keys, interrupt, app), and when it
+// was set.
+type StopAfter struct {
+	Source string    `json:"source"`
+	At     time.Time `json:"at"`
 }
 
 // Outcome is what became of a run's issue: OutcomeNone while it is in hand.
