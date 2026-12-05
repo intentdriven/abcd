@@ -1,0 +1,45 @@
+# Commands a summary names whose writer is not yet held to the summary's
+# promise: "command<TAB>file.go func", the function that holds its run.
+# A line may only leave: hold the writer to the promise, then delete it.
+abcd ahoy --providers	cli.go newAhoyCommand
+abcd ahoy connect	ahoy_connect.go newAhoyConnectCommand
+abcd ahoy install	cli.go newAhoyCommand
+abcd ahoy install --bin-dir	cli.go newAhoyCommand
+abcd ahoy install --live-sessions	cli.go newAhoyCommand
+abcd ahoy install --only-waiting	cli.go newAhoyCommand
+abcd ahoy install --outbound	cli.go newAhoyCommand
+abcd ahoy install --readme-parts	cli.go newAhoyCommand
+abcd ahoy worktree prune	ahoy_worktree.go newAhoyWorktreePruneCommand
+abcd banlist list --private	banlist.go newBanlistListCommand
+abcd banlist list --public	banlist.go newBanlistListCommand
+abcd build	build.go newBuildCommand
+abcd capture list --resolved	cli.go newCaptureCommand
+abcd capture list --wontfix	cli.go newCaptureCommand
+abcd disembark coverage	cli.go newDisembarkCommand
+abcd disembark graveyard	cli.go newDisembarkCommand
+abcd disembark pack	cli.go newDisembarkCommand
+abcd disembark plan	cli.go newDisembarkCommand
+abcd disembark press-release	cli.go newDisembarkCommand
+abcd disembark principles	cli.go newDisembarkCommand
+abcd disembark probe	cli.go newDisembarkCommand
+abcd disembark review	cli.go newDisembarkCommand
+abcd docs cite refresh	cite.go newCiteRefreshCommand
+abcd docs fidelity	docfidelity.go newDocsFidelityCommand
+abcd embark from	cli.go newEmbarkCommand
+abcd embark lessons	embark_lessons.go newEmbarkLessonsCommand
+abcd embark probe	cli.go newEmbarkCommand
+abcd ideate record	ideate.go newIdeateCommand
+abcd identity init	identity.go newIdentityCommand
+abcd intent audit	cli.go newIntentAuditCommand
+abcd intent plan	cli.go newIntentCommand
+abcd intent ready	cli.go newIntentCommand
+abcd launch ship	ship.go newLaunchShipCommand
+abcd lint outbound	lint_outbound.go newLintOutboundCommand
+abcd reading	reading.go newReadingCommand
+abcd scribe assemble --run	scribe.go newScribeCommand
+abcd scribe ingest --scribe-json	scribe.go newScribeCommand
+abcd session blueprint	session.go newSessionBlueprintCommand
+abcd session page --out	session.go newSessionPageCommand
+abcd session serve	session.go newSessionServeCommand
+abcd session setup	session.go newSessionSetupCommand
+abcd session start	session.go newSessionStartCommand

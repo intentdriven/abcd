@@ -1,8 +1,9 @@
-# The writers in package cli that print a termsafe value straight to a stream,
-# as "file.go func count". TestTerminalWritersDrawWholeTextThroughTheSummary
-# reads it: no writer may be added or raise its count, and a line goes or
-# drops as its writer is moved onto summary.Whole. Keyed by function, not
-# line, so an unrelated edit leaves it as it is.
+# The writers in package cli outside the set held to the summary's promise
+# that print a termsafe value straight to a stream, as "file.go func count".
+# TestTerminalWritersDrawWholeTextThroughTheSummary reads it: no writer may be
+# added or raise its count, and a line goes or drops as its writer's values
+# are written through wholeField. Keyed by function, not line, so an
+# unrelated edit leaves it as it is.
 ahoy_connect.go newAhoyConnectCommand 2
 ahoy_connect.go printConfigDiagnostics 1
 ahoy_connect.go readConnectKey 1
