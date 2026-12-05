@@ -95,6 +95,7 @@ func withOutageRun(sub, session string, fn func(*implement.Run) error) error {
 
 // renderOutage writes the outage in force.
 func renderOutage(w io.Writer, o *implement.Outage) {
+	wf := summaryFrame(w, false)
 	if o == nil {
 		fmt.Fprintln(w, "no outage: nothing to wait on")
 		return
@@ -102,25 +103,25 @@ func renderOutage(w io.Writer, o *implement.Outage) {
 	switch o.Status {
 	case implement.OutageGaveUp:
 		fmt.Fprintf(w, "outage open since %s; the run gave up at %s after %d probes and has stopped\n",
-			o.StartedAt.Format(time.RFC3339), o.GaveUpAt.Format(time.RFC3339), len(o.Probes))
+			wholeField(wf, o.StartedAt.Format(time.RFC3339)), wholeField(wf, o.GaveUpAt.Format(time.RFC3339)), len(o.Probes))
 		if o.NotifyPending {
 			fmt.Fprintln(w, "  notification pending: tell the product thinker, then `abcd implement outage ack`")
 		}
 	default:
-		fmt.Fprintf(w, "outage open since %s\n", o.StartedAt.Format(time.RFC3339))
-		fmt.Fprintf(w, "  next probe: %s", o.NextProbeAt.Format(time.RFC3339))
+		fmt.Fprintf(w, "outage open since %s\n", wholeField(wf, o.StartedAt.Format(time.RFC3339)))
+		fmt.Fprintf(w, "  next probe: %s", wholeField(wf, o.NextProbeAt.Format(time.RFC3339)))
 		if o.HourlySince != nil {
-			fmt.Fprintf(w, " (hourly since %s)", o.HourlySince.Format(time.RFC3339))
+			fmt.Fprintf(w, " (hourly since %s)", wholeField(wf, o.HourlySince.Format(time.RFC3339)))
 		}
 		fmt.Fprintln(w)
 		if o.Lease != nil {
-			fmt.Fprintf(w, "  probing: session %s, lease until %s\n", termsafe.Sanitize(o.Lease.Holder), o.Lease.Until.Format(time.RFC3339))
+			fmt.Fprintf(w, "  probing: session %s, lease until %s\n", wholeField(wf, o.Lease.Holder), wholeField(wf, o.Lease.Until.Format(time.RFC3339)))
 		}
 	}
-	fmt.Fprintf(w, "  down:     %s (of %s)\n", strings.Join(o.Down, ", "), strings.Join(o.Services, ", "))
-	fmt.Fprintf(w, "  noticed:  %s\n", strings.Join(o.Kinds, ", "))
+	fmt.Fprintf(w, "  down:     %s (of %s)\n", wholeField(wf, strings.Join(o.Down, ", ")), wholeField(wf, strings.Join(o.Services, ", ")))
+	fmt.Fprintf(w, "  noticed:  %s\n", wholeField(wf, strings.Join(o.Kinds, ", ")))
 	fmt.Fprintf(w, "  probes:   %d, %d failed\n", len(o.Probes), o.Failures())
-	fmt.Fprintf(w, "  retrying: %s\n", termsafe.Sanitize(strings.Join(o.Retried(), "; ")))
+	fmt.Fprintf(w, "  retrying: %s\n", wholeField(wf, strings.Join(o.Retried(), "; ")))
 }
 
 func newImplementOutageRecordCommand(asJSON *bool) *cobra.Command {

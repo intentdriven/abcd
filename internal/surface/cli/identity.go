@@ -145,7 +145,8 @@ func identityGlyph(s positioning.Status) string {
 // and every surface string is repo content, so it passes through the canonical
 // terminal sanitiser.
 func renderIdentity(w io.Writer, rep positioning.Report) {
-	fmt.Fprintf(w, "abcd lint identity — %s (%s)\n", termsafe.Sanitize(rep.Block.File), rep.Severity)
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "abcd lint identity — %s (%s)\n", wholeField(wf, rep.Block.File), wholeField(wf, rep.Severity))
 	renderBlockFields(w, rep.Block)
 	for _, s := range rep.Surfaces {
 		loc := termsafe.Sanitize(s.File)
@@ -154,12 +155,12 @@ func renderIdentity(w io.Writer, rep positioning.Report) {
 		} else if s.Line > 0 {
 			loc = fmt.Sprintf("%s:%d", loc, s.Line)
 		}
-		fmt.Fprintf(w, "%s [%s] %s — %s\n", identityGlyph(s.Status), termsafe.Sanitize(s.ID), loc, s.Status)
+		fmt.Fprintf(w, "%s [%s] %s — %s\n", wholeField(wf, identityGlyph(s.Status)), wholeField(wf, s.ID), wholeField(wf, loc), wholeField(wf, string(s.Status)))
 		if s.Status == positioning.StatusDrifted {
-			fmt.Fprintf(w, "    says:      %s\n", termsafe.Sanitize(s.Found))
-			fmt.Fprintf(w, "    canonical: %s\n", termsafe.Sanitize(s.Canonical))
+			fmt.Fprintf(w, "    says:      %s\n", wholeField(wf, s.Found))
+			fmt.Fprintf(w, "    canonical: %s\n", wholeField(wf, s.Canonical))
 			if s.Reason != "" {
-				fmt.Fprintf(w, "    reason:    %s\n", termsafe.Sanitize(s.Reason))
+				fmt.Fprintf(w, "    reason:    %s\n", wholeField(wf, s.Reason))
 			}
 		}
 	}
@@ -173,6 +174,7 @@ func renderIdentity(w io.Writer, rep positioning.Report) {
 // before the lockup fields existed prints byte for byte as it did, and a caller
 // that prints more labelled lines below lines them up with that width.
 func renderBlockFields(w io.Writer, b positioning.Block) int {
+	wf := summaryFrame(w, false)
 	type field struct{ name, value string }
 	var fields []field
 	width := len("tagline:")
@@ -185,7 +187,7 @@ func renderBlockFields(w io.Writer, b positioning.Block) int {
 		width = max(width, len(name)+1)
 	}
 	for _, f := range fields {
-		fmt.Fprintf(w, "  %-*s %s\n", width, f.name+":", termsafe.Sanitize(f.value))
+		fmt.Fprintf(w, "  %-*s %s\n", width, wholeField(wf, f.name)+":", wholeField(wf, f.value))
 	}
 	return width
 }

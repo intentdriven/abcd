@@ -11,7 +11,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // The drive's state on the status surfaces (spc-2611141617199772 step 5;
@@ -80,13 +79,14 @@ func boardDrive(cwd string, stderr io.Writer) *driveShown {
 // either: nil, with why on stderr, the reason masked and its home redacted, so the
 // surface itself never fails on it.
 func driveShownIn(root string, stderr io.Writer) *driveShown {
+	wf := summaryFrame(stderr, false)
 	now := driveNow()
 	s, err := readDriveState(root, now)
 	switch {
 	case errors.Is(err, loop.ErrNoDriveState):
 		return nil
 	case err != nil:
-		fmt.Fprintf(stderr, "abcd: no drive state line — %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		fmt.Fprintf(stderr, "abcd: no drive state line — %s\n", wholeField(wf, fsutil.RedactHome(err.Error())))
 		return nil
 	}
 	return &driveShown{State: s, Line: loop.DriveLine(s, now), until: driveUntil(s.Until, now, time.Local)}
@@ -95,7 +95,8 @@ func driveShownIn(root string, stderr io.Writer) *driveShown {
 // renderDriveShown prints the drive's line for `abcd implement status`, above the
 // runs, under its own label; nothing where there is none to show.
 func renderDriveShown(w io.Writer, d *driveShown) {
+	wf := summaryFrame(w, false)
 	if d != nil {
-		fmt.Fprintf(w, "drive: %s\n", d.Line)
+		fmt.Fprintf(w, "drive: %s\n", wholeField(wf, d.Line))
 	}
 }

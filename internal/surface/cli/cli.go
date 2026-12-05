@@ -931,6 +931,7 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 		Use:  "docs",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			root := rootDir
 			if root == "" {
 				cwd, err := os.Getwd()
@@ -1022,9 +1023,10 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 			// exit would turn every older prepared repository's CI red, but a
 			// quiet 0 is a green that means nothing (loud-staging).
 			if res.NothingChecked {
-				fmt.Fprintf(cmd.ErrOrStderr(), "abcd lint docs: WARNING: %s\n", termsafe.Sanitize(res.Warning))
+				fmt.Fprintf(cmd.ErrOrStderr(), "abcd lint docs: WARNING: %s\n", wholeField(wf, res.Warning))
 			}
 			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+				wf := summaryFrame(w, false)
 				for _, f := range findings {
 					// Every non-numeric field embeds untrusted repo content: File and
 					// Message carry paths and link targets, and Severity/RuleID come
@@ -1032,17 +1034,17 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 					// severities, but a banned token's id is free text), so all four
 					// are sanitised.
 					fmt.Fprintf(w, "%s:%d: [%s %s] %s\n",
-						termsafe.Sanitize(f.File), f.Line, termsafe.Sanitize(strings.ToUpper(f.Severity)), termsafe.Sanitize(f.RuleID), termsafe.Sanitize(f.Message))
+						wholeField(wf, f.File), f.Line, wholeField(wf, strings.ToUpper(f.Severity)), wholeField(wf, f.RuleID), wholeField(wf, f.Message))
 				}
 				// A config that armed nothing ran nothing: "0 finding(s)" would
 				// manufacture a false green (loud-staging, iss-2609150805167646).
 				if res.Checks == 0 {
-					fmt.Fprintf(w, "abcd lint docs — no rules configured in %s: nothing was checked\n", termsafe.Sanitize(ref))
+					fmt.Fprintf(w, "abcd lint docs — no rules configured in %s: nothing was checked\n", wholeField(wf, ref))
 					return
 				}
 				if len(pruned) > 0 {
 					fmt.Fprintf(w, "abcd lint docs — skipped %d gitignored path(s) under the roots: %s\n",
-						len(pruned), termsafe.Sanitize(strings.Join(pruned, ", ")))
+						len(pruned), wholeField(wf, strings.Join(pruned, ", ")))
 				}
 				fmt.Fprintf(w, "abcd lint docs — %d finding(s), %d blocker(s)\n", len(findings), blockers)
 			}); err != nil {
@@ -3215,7 +3217,7 @@ Read-only.`,
 					return refused(2, refusal.RulesUnknownDomain, "abcd rules: no domain of that name (the name is not repeated here); the domains are "+strings.Join(known, ", "))
 				}
 				return render(cmd.OutOrStdout(), *asJSON, d, func(w io.Writer) {
-					fmt.Fprint(w, rules.RenderListing([]rules.ResolvedDomain{d}))
+					fmt.Fprint(w, wholeLines(summaryFrame(w, false), rules.RenderListing([]rules.ResolvedDomain{d})))
 				})
 			}
 			// Bare: render the full active set.
@@ -3224,11 +3226,11 @@ Read-only.`,
 				if rs.Disabled {
 					// The switch is sticky across layers, so name every file
 					// that set it: each has to clear it.
-					fmt.Fprintf(w, "abcd rules — disabled (kill switch set in %s)\n", strings.Join(killSwitchFiles(rs), " and "))
+					fmt.Fprintf(w, "abcd rules — disabled (kill switch set in %s)\n", wholeField(summaryFrame(w, false), strings.Join(killSwitchFiles(rs), " and ")))
 					return
 				}
 				if out := rules.RenderListing(active); out != "" {
-					fmt.Fprint(w, out)
+					fmt.Fprint(w, wholeLines(summaryFrame(w, false), out))
 					return
 				}
 				fmt.Fprintln(w, "abcd rules — no active domains")

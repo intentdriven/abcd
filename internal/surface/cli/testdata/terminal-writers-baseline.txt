@@ -20,7 +20,6 @@ banlist.go renderPrivateLayer 1
 banlist.go renderPublicLayer 1
 board.go boardFindings 1
 board.go boardPresence 3
-board_drive.go driveShownIn 1
 board_oracle.go boardOracle 3
 board_reviews.go boardReviews 1
 board_status.go boardStatus 1
@@ -47,7 +46,6 @@ build.go renderSeries 2
 build.go renderStartHead 1
 build.go renderStartText 3
 build.go renderStepResult 15
-capture_owed.go runOwedList 3
 capture_owed.go runOwedListSettled 1
 capture_owed.go runOwedPut 3
 cite.go newCiteConfirmCommand 2
@@ -68,7 +66,6 @@ cli.go newIntentAuditCommand 1
 cli.go newIntentCommand 17
 cli.go newIntentConditionCommand 2
 cli.go newIntentReclassifyCommand 3
-cli.go newLintDocsCommand 4
 cli.go newSpecCommand 5
 cli.go planIntentBundle 2
 cli.go printStoreNotes 1
@@ -148,14 +145,11 @@ hook_permission_request.go recordShellPrompt 2
 hook_subagent.go newSubagentStopCommand 1
 hook_subagent.go retrySubagentStore 3
 ideate.go ideateStoreRoot 1
-identity.go renderBlockFields 1
-identity.go renderIdentity 5
 identity.go renderIdentityInit 3
 identity.go renderProposal 1
 implement.go newImplementClaimCommand 1
 implement.go newImplementCommand 4
 implement.go newImplementReportCommand 3
-implement_outage.go renderOutage 2
 implement_outage.go renderOutageSpans 1
 implement_outage.go renderProbe 1
 implement_restart.go renderRestart 3
@@ -200,10 +194,8 @@ launch_receipts.go renderReceiptCheck 5
 launch_receipts.go renderReceiptsProtocol 1
 launch_reland.go boardBumps 1
 launch_reland.go newLaunchRelandCommand 4
-launch_reland.go relandList 1
 lint.go renderLintHuman 2
 lint_outbound.go renderOutboundHuman 2
-match.go renderMatch 2
 memory.go renderNoteView 4
 mode.go newModeCommand 1
 mode_away.go newModeBackCommand 1
@@ -221,15 +213,12 @@ reading.go runReadingDispatch 1
 reflect.go renderReflectSeed 4
 relink.go emitRelinkError 1
 relink.go emitRelinked 1
-report.go newInboxCommand 4
 report.go newReportCommand 1
-report.go renderReport 9
 reserve.go noteMachineHome 1
 route.go renderReceiptLine 1
 route.go renderRequestLine 1
 route.go routeCloseRequest 3
 route.go routeFlag.resolve 3
-rules_prompt.go renderRulesPrompt 4
 scaffold.go renderScaffold 4
 scribe.go renderScribeAssemble 1
 scribe.go renderScribeIngest 3
@@ -253,8 +242,6 @@ site.go sayAddedLabels 1
 source.go newSourceLedgerCommand 2
 source.go renderSourceStatus 1
 start.go runStart 1
-update.go newUpdateCommand 2
-update.go renderUpdateReport 6
 update_news.go printUpdateNewsLines 1
 version.go runVersion 1
 written_interview.go fileAnswerer 1

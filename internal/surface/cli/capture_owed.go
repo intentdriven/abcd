@@ -491,6 +491,7 @@ func runOwedList(cmd *cobra.Command, asJSON bool, root string) error {
 	out.Unreadable = append(out.Unreadable, view.Unreadable...)
 	person := !asJSON && owedAtTerminal(cmd)
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
+		wf := summaryFrame(w, false)
 		head := fmt.Sprintf("abcd capture owed — %d open · %d private", out.OpenCount, out.PrivateCount)
 		if len(out.Newer) > 0 {
 			head += fmt.Sprintf(" · %d a newer abcd's", len(out.Newer))
@@ -498,7 +499,7 @@ func runOwedList(cmd *cobra.Command, asJSON bool, root string) error {
 		if out.Full {
 			head += " · the list is full"
 		}
-		fmt.Fprintln(w, head)
+		fmt.Fprintln(w, wholeField(wf, head))
 		if out.OpenCount == 0 && out.PrivateCount == 0 && len(out.Newer) == 0 && len(out.Unreadable) == 0 {
 			fmt.Fprintln(w, "nothing owed")
 			return
@@ -508,7 +509,7 @@ func runOwedList(cmd *cobra.Command, asJSON bool, root string) error {
 			if l := e.WithheldLine(); l != "" {
 				text = l
 			}
-			fmt.Fprintf(w, "  %s  %-9s  %s  %s\n", e.Handle(), e.Kind, termsafe.Sanitize(owedEntryOf(e).Checkout), termsafe.Sanitize(text))
+			fmt.Fprintf(w, "  %s  %-9s  %s  %s\n", wholeField(wf, e.Handle()), wholeField(wf, string(e.Kind)), wholeField(wf, owedEntryOf(e).Checkout), wholeField(wf, text))
 		}
 		if out.More > 0 {
 			fmt.Fprintf(w, "  and %d more\n", out.More)
@@ -524,19 +525,19 @@ func runOwedList(cmd *cobra.Command, asJSON bool, root string) error {
 					case withheld:
 						text = e.WithheldLine()
 					}
-					fmt.Fprintf(w, "  %s  %s\n", e.Handle(), termsafe.Sanitize(owedLine(text)))
+					fmt.Fprintf(w, "  %s  %s\n", wholeField(wf, e.Handle()), wholeField(wf, owedLine(text)))
 				}
 			} else {
 				fmt.Fprintf(w, "  %d private: the text is shown only at the person's terminal, with no session marker and no stage\n", out.PrivateCount)
 			}
 		}
 		for _, h := range out.Newer {
-			fmt.Fprintf(w, "  %s is a newer abcd's: no command of this build settles it\n", h)
+			fmt.Fprintf(w, "  %s is a newer abcd's: no command of this build settles it\n", wholeField(wf, h))
 		}
 		for _, u := range out.Unreadable {
-			fmt.Fprintf(w, "  unreadable %s — %s\n", u.Handle, termsafe.Sanitize(fsutil.RedactHome(u.Reason)))
+			fmt.Fprintf(w, "  unreadable %s — %s\n", wholeField(wf, u.Handle), wholeField(wf, fsutil.RedactHome(u.Reason)))
 		}
-		fmt.Fprintf(w, "clear one: %s\n", owedClearing)
+		fmt.Fprintf(w, "clear one: %s\n", wholeField(wf, owedClearing))
 	})
 }
 

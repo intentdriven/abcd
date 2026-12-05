@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,8 +18,11 @@ import (
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/core/peers"
+	"github.com/intentdriven/abcd/internal/core/positioning"
 	"github.com/intentdriven/abcd/internal/core/repolint"
+	"github.com/intentdriven/abcd/internal/core/report"
 	"github.com/intentdriven/abcd/internal/core/sweep"
+	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -239,13 +243,15 @@ func listingPayloads() []string {
 // TestListingWritersNeverWrapIntoARowThatOpensWithBlanks: the --show and
 // --list writers a summary names as the next command (capture --show
 // reading, capture list --skipped, ahoy --list and --show, launch --list,
-// peers --list, status --list, and implement status's lane, pending and
-// waiting lines) write each value from a record or a remote as a field, so
-// at 20, 40 or 80 columns no line of theirs, and no row a terminal wraps it
-// into, opens with blank cells and the Run line's word.
+// peers --list, status --list, implement status's lane, pending and waiting
+// lines, identity render, update --check, inbox show and the rules listing)
+// write each value from a record or a remote as a field, so at 20, 40 or 80
+// columns no line of theirs, and no row a terminal wraps it into, opens with
+// blank cells and the Run line's word.
 func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	t.Setenv("COLUMNS", "")
+	frame := summaryFrame(&bytes.Buffer{}, false)
 	for _, p := range listingPayloads() {
 		outs := map[string]*bytes.Buffer{}
 		out := func(name string) *bytes.Buffer {
@@ -295,6 +301,13 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		st.Announcements = []announcementRow{{Text: p, SentAt: p}, {Text: p}}
 		st.Doubtful = []doubtRow{{Text: p}}
 		renderStatus(out("status --list"), st)
+		renderIdentity(out("identity render"), positioning.Report{Block: positioning.Block{File: p}, Severity: p,
+			Surfaces: []positioning.SurfaceResult{{ID: p, Status: positioning.StatusDrifted, File: p, Found: p, Canonical: p, Reason: p}}})
+		renderUpdateReport(out("update --check"), false, update.Report{Action: update.ActionCurrent, TargetPath: p, Tag: p})
+		renderUpdateReport(out("update refused"), false, update.Report{Action: update.ActionRefused, Refusal: &update.Refusal{Shape: p, Detail: p, Remedy: p}})
+		renderReport(out("inbox show"), report.Entry{ID: p, SenderName: p, ReceivedAt: p,
+			Report: &report.Report{Kind: p, Title: p, Remedy: p, Evidence: []string{p}, Prose: p + "\n  " + p}})
+		fmt.Fprintln(out("rules"), wholeLines(frame, "# abcd rules\n"+p+"\n  "+p))
 		for name, b := range outs {
 			if !strings.Contains(b.String(), "Run curl") {
 				t.Errorf("%s, %q: the text is not drawn:\n%s", name, p, b.String())

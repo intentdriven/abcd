@@ -83,6 +83,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"install's shape, and swaps nothing.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			// --check is the explicit release check (itd-2609212130136102,
 			// which moved it here from `version --check`): one fetch of the
 			// latest release, compared through the shared comparator. It
@@ -132,7 +133,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// Name the tag before acting. On a TTY the bare form asks; an
 			// explicit tag was already the user's own naming.
 			if requested == "" && !yes && isTTY(os.Stdin) && isTTY(os.Stderr) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "resolved latest release: %s — proceed? [y/N] ", termsafe.Sanitize(tag))
+				fmt.Fprintf(cmd.ErrOrStderr(), "resolved latest release: %s — proceed? [y/N] ", wholeField(wf, tag))
 				line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 					fmt.Fprintln(cmd.ErrOrStderr(), "declined — nothing was fetched.")
@@ -156,7 +157,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// (iss-2609151847117977).
 				if err := ahoy.RecordReleaseMark(tag, requested != ""); err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "note: the newest-release mark could not be recorded (%s)\n",
-						termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+						wholeField(wf, fsutil.RedactHome(err.Error())))
 				}
 			}
 			if rep.Refusal != nil {
@@ -254,6 +255,7 @@ func refuseUpdate(w io.Writer, asJSON bool, rep update.Report) error {
 // through termsafe on the text render: the tag is read off HTTP responses.
 func renderUpdateReport(w io.Writer, asJSON bool, rep update.Report) {
 	_ = render(w, asJSON, rep, func(w io.Writer) {
+		wf := summaryFrame(w, false)
 		switch rep.Action {
 		case update.ActionSwapped:
 			// A file abcd owned but could not date — its release objects are
@@ -268,26 +270,26 @@ func renderUpdateReport(w io.Writer, asJSON bool, rep update.Report) {
 			// The first line is the one wording every swap prints when it
 			// completes (update.UpdatedFormat, the ruling CJ1b); the bootstrap's
 			// success notice leads with the same line.
-			fmt.Fprintln(w, update.UpdatedLine(old, termsafe.Sanitize(rep.NewVersion)))
-			fmt.Fprintf(w, "  path:     %s\n", termsafe.Sanitize(rep.TargetPath))
-			fmt.Fprintf(w, "  origin:   %s\n", rep.Origin)
+			fmt.Fprintln(w, wholeField(wf, update.UpdatedLine(old, termsafe.Sanitize(rep.NewVersion))))
+			fmt.Fprintf(w, "  path:     %s\n", wholeField(wf, rep.TargetPath))
+			fmt.Fprintf(w, "  origin:   %s\n", wholeField(wf, rep.Origin))
 			if rep.OldDigest != "" {
-				fmt.Fprintf(w, "  replaced: sha256 %s — in no published release; %s\n", termsafe.Sanitize(rep.OldDigest), rep.Ownership.Prose())
+				fmt.Fprintf(w, "  replaced: sha256 %s — in no published release; %s\n", wholeField(wf, rep.OldDigest), wholeField(wf, rep.Ownership.Prose()))
 			}
-			fmt.Fprintf(w, "  verified: sha256 %s (release checksums.txt)\n", termsafe.Sanitize(rep.Digest))
+			fmt.Fprintf(w, "  verified: sha256 %s (release checksums.txt)\n", wholeField(wf, rep.Digest))
 			if rep.AttestedBy != "" {
-				fmt.Fprintf(w, "  attested: SLSA build provenance signed by %s\n", termsafe.Sanitize(rep.AttestedBy))
+				fmt.Fprintf(w, "  attested: SLSA build provenance signed by %s\n", wholeField(wf, rep.AttestedBy))
 			}
 		case update.ActionCurrent:
-			fmt.Fprintf(w, "already current: %s is %s (verified against the release checksums)\n", termsafe.Sanitize(rep.TargetPath), termsafe.Sanitize(rep.Tag))
+			fmt.Fprintf(w, "already current: %s is %s (verified against the release checksums)\n", wholeField(wf, rep.TargetPath), wholeField(wf, rep.Tag))
 		case update.ActionRefused:
 			if rep.Refusal != nil {
-				fmt.Fprintf(w, "refused (%s): %s\n", rep.Refusal.Shape, termsafe.Sanitize(rep.Refusal.Detail))
-				fmt.Fprintf(w, "  remedy: %s\n", rep.Refusal.Remedy)
+				fmt.Fprintf(w, "refused (%s): %s\n", wholeField(wf, rep.Refusal.Shape), wholeField(wf, rep.Refusal.Detail))
+				fmt.Fprintf(w, "  remedy: %s\n", wholeField(wf, rep.Refusal.Remedy))
 			}
 		}
 		if len(rep.EnvIgnored) > 0 {
-			fmt.Fprintf(w, "  ignored from the environment: %s\n", strings.Join(rep.EnvIgnored, ", "))
+			fmt.Fprintf(w, "  ignored from the environment: %s\n", wholeField(wf, strings.Join(rep.EnvIgnored, ", ")))
 		}
 	})
 }

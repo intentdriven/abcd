@@ -287,6 +287,18 @@ func wholeField(f summary.Frame, s string) string {
 	return summary.Field(termsafe.SanitizeLine(s), f)
 }
 
+// wholeLines is text of several lines from a record or a remote, made
+// terminal-safe as a block and written line by line as fields, each line
+// keeping the blanks it opens with as its indent.
+func wholeLines(f summary.Frame, text string) string {
+	lines := strings.Split(termsafe.SanitizeBlock(text), "\n")
+	for i, l := range lines {
+		rest := strings.TrimLeft(l, " ")
+		lines[i] = l[:len(l)-len(rest)] + wholeField(f, rest)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // filterSeverities is issues with one of severities, in the order listed.
 func filterSeverities(issues []capture.Issue, severities []capture.Severity) []capture.Issue {
 	var out []capture.Issue

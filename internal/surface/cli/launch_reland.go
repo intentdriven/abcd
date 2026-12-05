@@ -111,21 +111,23 @@ func relandList(out io.Writer, asJSON bool, root string) error {
 	if errors.Is(err, reland.ErrNoDeclaration) {
 		empty := reland.Waiting{Bumps: []reland.PullRequest{}}
 		return render(out, asJSON, empty, func(w io.Writer) {
+			wf := summaryFrame(w, false)
 			fmt.Fprintf(w, "abcd launch reland — this repository declares no dependency re-authoring (%s), so no bump waits on a reland\n",
-				scaffold.ReauthorConfPath)
+				wholeField(wf, scaffold.ReauthorConfPath))
 		})
 	}
 	if err != nil {
 		return &exitError{Code: 1, Msg: "abcd launch reland: " + scrubPaths(err)}
 	}
 	return render(out, asJSON, w, func(out io.Writer) {
+		wf := summaryFrame(out, false)
 		owner := "the owner is unset in " + scaffold.ReauthorConfPath + ", so the workflow refuses each"
 		if w.Declaration.OwnerSet {
 			owner = "the workflow re-authors each once its App's two secrets are set"
 		}
-		fmt.Fprintf(out, "abcd launch reland — %s open from a declared bot (%s)\n", countOf(len(w.Bumps), "bump"), owner)
+		fmt.Fprintf(out, "abcd launch reland — %s open from a declared bot (%s)\n", wholeField(wf, countOf(len(w.Bumps), "bump")), wholeField(wf, owner))
 		for _, p := range w.Bumps {
-			fmt.Fprintf(out, "  #%d %s — %s\n", p.Number, termsafe.Sanitize(p.HeadRef), termsafe.Sanitize(p.Title))
+			fmt.Fprintf(out, "  #%d %s — %s\n", p.Number, wholeField(wf, p.HeadRef), wholeField(wf, p.Title))
 			fmt.Fprintf(out, "    abcd launch reland %d\n", p.Number)
 		}
 		if w.Truncated {
