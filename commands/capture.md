@@ -57,24 +57,21 @@ lists each, the reading items nobody has answered counted on a line of their own
 a short warning for records the reader refused or that are not committed, and
 the drain's dry run as the command to run next:
 
-```text
+      abcd capture
 
-  abcd capture
+      1,617 open issues
+         ├─ Major                    83
+         │  abcd capture list --major
+         ├─ Minor                 1,406
+         │  abcd capture list --minor
+         └─ Nitpick                 128
+            abcd capture list --nitpick
+      3,070 resolved
+      abcd capture list --resolved
+      824 wontfix
+      abcd capture list --wontfix
 
-  1,617 open issues
-     ├─ Major                    83
-     │  abcd capture list --major
-     ├─ Minor                 1,406
-     │  abcd capture list --minor
-     └─ Nitpick                 128
-        abcd capture list --nitpick
-  3,070 resolved
-  abcd capture list --resolved
-  824 wontfix
-  abcd capture list --wontfix
-
-  Run abcd drain --dry-run
-```
+      Run abcd drain --dry-run
 
 It is never wider than 52 columns, nor than the tree it draws; with no colour (a
 pipe, `NO_COLOR`, `TERM=dumb`) it is the same text with no escapes, and without
@@ -509,19 +506,16 @@ Without `--json`, `mentions` draws a summary: how many open issues the history
 names, the walk in grey beneath it, a tree by how they were named, and the
 resolve as the command to run next:
 
-```text
+      abcd capture mentions
 
-  abcd capture mentions
+      27 maybe fixed
+      from 12,990 commits on main
+         ├─ Named in code            13
+         │  abcd capture mentions --code
+         └─ Named in a record        14
+            abcd capture mentions --record
 
-  27 maybe fixed
-  from 12,990 commits on main
-     ├─ Named in code            13
-     │  abcd capture mentions --code
-     └─ Named in a record        14
-        abcd capture mentions --record
-
-  Run abcd capture resolve <id>
-```
+      Run abcd capture resolve <id>
 
 `--code` lists the rows named in code (`tree`) and `--record` those named in a
 record alone, one short row each: the id and the subject of the commit that named

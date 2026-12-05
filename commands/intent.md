@@ -46,22 +46,19 @@ and planned intents not yet ready, any a lane is building, and the shipped ones
 with the reviews owed beneath, each row with the command that moves it in grey,
 and the build of the next intent up as the command to run:
 
-```text
+      abcd intent
 
-  abcd intent
+      ✓ Ready to build   40 (13%)
+      ✗ Parked          268 (87%)
+         ├─ Drafts, not yet planned    264
+         │  abcd intent plan <id>
+         └─ Planned, not yet ready       4
+            abcd intent ready <id>
+      ✓ Shipped         167
+         └─ Review owed    11
+            abcd intent audit <id>
 
-  ✓ Ready to build   40 (13%)
-  ✗ Parked          268 (87%)
-     ├─ Drafts, not yet planned    264
-     │  abcd intent plan <id>
-     └─ Planned, not yet ready       4
-        abcd intent ready <id>
-  ✓ Shipped         167
-     └─ Review owed    11
-        abcd intent audit <id>
-
-  Run abcd build itd-2610240823055889
-```
+      Run abcd build itd-2610240823055889
 
 Outside a checkout abcd manages the readiness is not read: a warning says so,
 and every planned intent is counted as parked. The links, the disciplines, the
@@ -913,19 +910,16 @@ and not ready, not planned), each with the command that moves it in grey, the
 closed specs counted, and the build of the next intent up as the command to run.
 `--json` carries the counts and every spec, unchanged.
 
-```text
+      abcd spec
 
-  abcd spec
+      42 open specs
+         ├─ Intent ready to build        39
+         │  abcd build <itd-id>
+         └─ Intent planned, not ready     3
+            abcd intent ready <itd-id>
+      180 closed
 
-  42 open specs
-     ├─ Intent ready to build        39
-     │  abcd build <itd-id>
-     └─ Intent planned, not ready     3
-        abcd intent ready <itd-id>
-  180 closed
-
-  Run abcd build itd-2610240823055889
-```
+      Run abcd build itd-2610240823055889
 
 Both spec verbs — the close and the bare `abcd spec` status render — resolve the
 repository root first, so they address the checkout's spec store from anywhere in

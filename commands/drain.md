@@ -29,30 +29,27 @@ open issues on a grey line beneath it, the second broken into one row per comman
 largest first, a short warning for anything that makes the count doubtful, and
 the one command to run next:
 
-```text
+      abcd drain dry run
 
-  abcd drain dry run
+      ! This copy lacks release v0.19.0
+        git fetch --tags
 
-  ! This copy lacks release v0.19.0
-    git fetch --tags
+      ✓ Can fix     971
+        60% of open issues
+      ✗ Cannot fix  649
+        40% of open issues
+         ├─ Notes and ideas        332
+         │  abcd capture promote <id>
+         ├─ Planned · serious      232
+         │  abcd build <id>
+         ├─ Waiting on a ruling     55
+         │  abcd decide "<ruling>"
+         ├─ Needs a decision        24
+         │  abcd decide --adr "<title>"
+         └─ Not ready yet            6
+            abcd capture remedy <id>
 
-  ✓ Can fix     971
-    60% of open issues
-  ✗ Cannot fix  649
-    40% of open issues
-     ├─ Notes and ideas        332
-     │  abcd capture promote <id>
-     ├─ Planned · serious      232
-     │  abcd build <id>
-     ├─ Waiting on a ruling     55
-     │  abcd decide "<ruling>"
-     ├─ Needs a decision        24
-     │  abcd decide --adr "<title>"
-     └─ Not ready yet            6
-        abcd capture remedy <id>
-
-  Run abcd drain --drive
-```
+      Run abcd drain --drive
 
 Each kind is read from the rule that decided the issue's disposition (the
 table under "The rule" below), and `--show <kind>` lists the issues of one:

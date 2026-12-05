@@ -87,21 +87,18 @@ counted over a tree by period (this week from Monday, the rest of this month and
 last month by name, earlier), the ADRs counted, the newest decision cut at a word
 with its date in grey, and `abcd decide --list` as the command to run next:
 
-```text
+      abcd decide
 
-  abcd decide
+      1,614 decisions
+         ├─ This week               114
+         ├─ November                599
+         └─ Earlier                 901
+      137 ADRs
 
-  1,614 decisions
-     ├─ This week               114
-     ├─ November                599
-     └─ Earlier                 901
-  137 ADRs
+      v0.18.1 release run failed
+      4 Dec · newest
 
-  v0.18.1 release run failed
-  4 Dec · newest
-
-  Run abcd decide --list
-```
+      Run abcd decide --list
 
 `abcd decide --list` is every decision recorded, newest first, one row each: the
 id, then the decision without its date, cut at a word to 52 columns. `--list`

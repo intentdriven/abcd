@@ -67,23 +67,20 @@ warnings, each broken into groups by what clears them, largest first, with the
 command that shows or clears each group on a grey line under it, and the one
 command to run next:
 
-```text
+      abcd lint
 
-  abcd lint
+      ✗ Errors    150
+         ├─ Local paths          89
+         │  abcd lint --show local-paths
+         └─ Network addresses    61
+            abcd lint --show addresses
+      ! Warnings   42
+         ├─ Host names           40
+         │  abcd lint --show hostnames
+         └─ Docs wording          2
+            abcd lint docs
 
-  ✗ Errors    150
-     ├─ Local paths          89
-     │  abcd lint --show local-paths
-     └─ Network addresses    61
-        abcd lint --show addresses
-  ! Warnings   42
-     ├─ Host names           40
-     │  abcd lint --show hostnames
-     └─ Docs wording          2
-        abcd lint docs
-
-  Run abcd lint --show local-paths
-```
+      Run abcd lint --show local-paths
 
 The privacy rule's findings are grouped by what the line carries; every other
 rule is one group:

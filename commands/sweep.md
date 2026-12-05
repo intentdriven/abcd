@@ -26,30 +26,27 @@ leave it.
 
 The text is a summary, at most 52 columns wide:
 
-```text
+      abcd sweep dry run
 
-  abcd sweep dry run
+      ! Merged judged from git (public)
+      ! No reservations fetch
+        abcd peers
 
-  ! Merged judged from git (public)
-  ! No reservations fetch
-    abcd peers
+      ✓ Can clear    0
+      ✗ Kept       421
+        100% of items
+         ├─ Branches not merged           194
+         │  abcd sweep --show unmerged
+         ├─ Reserved, record open         146
+         │  abcd drain --dry-run
+         ├─ Reserved, touched lately       59
+         │  clears after 7 days untouched
+         ├─ Origin branches not merged     12
+         │  abcd sweep --show origin
+         └─ Merged, local main behind      10
+            git pull --ff-only
 
-  ✓ Can clear    0
-  ✗ Kept       421
-    100% of items
-     ├─ Branches not merged           194
-     │  abcd sweep --show unmerged
-     ├─ Reserved, record open         146
-     │  abcd drain --dry-run
-     ├─ Reserved, touched lately       59
-     │  clears after 7 days untouched
-     ├─ Origin branches not merged     12
-     │  abcd sweep --show origin
-     └─ Merged, local main behind      10
-        git pull --ff-only
-
-  Run git pull --ff-only
-```
+      Run git pull --ff-only
 
 **Can clear** counts what `--apply` would act on, broken down by what it would
 do (worktrees to remove, patches to save, branches and origin branches to

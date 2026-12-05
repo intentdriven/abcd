@@ -44,18 +44,15 @@ sections grounded (with their share), partial and blank, number first, then the
 repository's commits with where the probe read from on a grey line beneath, and
 the plan as the command to run next:
 
-```text
+      abcd disembark probe
 
-  abcd disembark probe
+      ✓     24  sections grounded (100%)
+             0  partial
+             0  blank
+        16,378  commits
+                From git, conventions and abcd's record
 
-  ✓     24  sections grounded (100%)
-         0  partial
-         0  blank
-    16,378  commits
-            From git, conventions and abcd's record
-
-  Run abcd disembark plan .
-```
+      Run abcd disembark plan .
 
 A partial or blank count above zero is marked and points at `abcd disembark
 probe --list`, which prints every section with its status, tier, confidence and

@@ -345,18 +345,15 @@ severity, or `held` for a held intent, whose reason is `links.held`) with its
 reservation in grey beneath, then the first next move's
 command as the Run line:
 
-```text
+      abcd iss-2612040543305126
 
-  abcd iss-2612040543305126
+      The stop check asks for a preflight that is…
+      Open on GitHub ↗
 
-  The stop check asks for a preflight that is…
-  Open on GitHub ↗
+      Open · minor
+      not reserved
 
-  Open · minor
-  not reserved
-
-  Run abcd capture promote iss-2612040543305126
-```
+      Run abcd capture promote iss-2612040543305126
 
 The link reads `Open on GitHub ↗` and points at the file on origin's default
 branch when that branch, as this checkout last fetched it, holds the file and

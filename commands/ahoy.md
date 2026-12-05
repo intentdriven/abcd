@@ -151,25 +151,22 @@ reference), how far the binary is behind the checkout tip or plugin pin when it
 is not, and the gaps by what clears them, largest first, with the command for
 each on a grey line beneath and the one command to run next:
 
-```text
+      abcd ahoy
 
-  abcd ahoy
+      ! Guard not checked
 
-  ! Guard not checked
+      ✓ 0  commits behind
+           the checkout tip
 
-  ✓ 0  commits behind
-       the checkout tip
+      ✗ Gaps  9
+         ├─ Set up by ahoy install     7
+         │  abcd ahoy install
+         ├─ Plugin not found           1
+         │  reinstall the abcd plugin
+         └─ Model service, optional    1
+            abcd ahoy connect
 
-  ✗ Gaps  9
-     ├─ Set up by ahoy install     7
-     │  abcd ahoy install
-     ├─ Plugin not found           1
-     │  reinstall the abcd plugin
-     └─ Model service, optional    1
-        abcd ahoy connect
-
-  Run abcd ahoy install
-```
+      Run abcd ahoy install
 
 Every gap is in a row: every gap `install` closes in the one row under `abcd
 ahoy install`, and every report-only gap in a row of its own step (two of one

@@ -56,25 +56,22 @@ Run:
 
 For a person, the text is a summary, at most 52 columns wide:
 
-```text
+      abcd peers
 
-  abcd peers
+      89 peers
+      115 merged, skipped
+      0 reservations held
+      abcd peers --list
 
-  89 peers
-  115 merged, skipped
-  0 reservations held
-  abcd peers --list
+        Records differ  25
+         ├─ Open there, not here       20
+         │  abcd peers --show open
+         ├─ Closed there, open here     4
+         │  abcd peers --show closed
+         └─ Drafted there, not here     1
+            abcd peers --show drafted
 
-    Records differ  25
-     ├─ Open there, not here       20
-     │  abcd peers --show open
-     ├─ Closed there, open here     4
-     │  abcd peers --show closed
-     └─ Drafted there, not here     1
-        abcd peers --show drafted
-
-  Run abcd peers --show open
-```
+      Run abcd peers --show open
 
 It counts the live peers, the skipped ones by reason, the merges it re-armed
 when it settled any, and the reservations held, with `abcd peers --list` under

@@ -215,20 +215,17 @@ unread.
 
 Without `--json`, the verb prints a summary, at most 52 columns wide:
 
-```text
+      abcd status
 
-  abcd status
+      ! CI state unknown
+      ! Announcements unread
+        abcd status
 
-  ! CI state unknown
-  ! Announcements unread
-    abcd status
-
-  0 announcements
-  0 releases being cut
-  0 reservations held
-  205 reservations spent
-  abcd status --list
-```
+      0 announcements
+      0 releases being cut
+      0 reservations held
+      205 reservations spent
+      abcd status --list
 
 A short warning names each thing not read or unknown: `Fetch failed` (the
 last view is shown) or `Never fetched`, with `abcd status` under it; `No local
