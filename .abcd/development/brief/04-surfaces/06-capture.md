@@ -200,9 +200,10 @@ forward-looking half is a merge gate (RS004 in
 `scripts/check-issue-resolution.sh`), which cannot reach the history a
 repository already has. Its plain form is a summary: the count of open records
 named, the walk beneath it, a tree by how each was named (declared fixed, named
-in code, named in a record), and the resolve as the next move; a code or a
-record filter lists the rows of that kind, the id and the subject of the commit
-that named it.
+in code, named in a record), then each record a commit declared fixed, its
+id and that commit's subject, with its own resolve beneath, and the first of
+those resolves as the next move; a code or a record filter lists the rows of
+that kind, the id and the subject of the commit that named it.
 
 **Promotion** graduates an issue, or an accepted reading item,
 into an intent draft. One invocation mints the draft under `intents/drafts/`

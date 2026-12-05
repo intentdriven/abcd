@@ -292,21 +292,23 @@ func filterSeverities(issues []capture.Issue, severities []capture.Severity) []c
 	return out
 }
 
-// mentionGroups are the kinds of mention, each with the command that clears
-// or lists its rows: named in code (`--code`), named in a record alone
-// (`--record`), and declared fixed by a commit's Resolves: trailer while the
-// record stays open, which the resolve clears.
+// mentionGroups are the kinds of mention, each with the command that lists
+// its rows: declared fixed by a commit's Resolves: trailer while the record
+// stays open (listed under the count, each with its own resolve), named in
+// code (`--code`) and named in a record alone (`--record`).
 var mentionGroups = []struct {
 	strength, label, sub string
 }{
-	{capture.StrengthResolves, "Declared fixed", "abcd capture resolve <id>"},
+	{capture.StrengthResolves, "Declared fixed", ""},
 	{capture.StrengthTree, "Named in code", "abcd capture mentions --code"},
 	{capture.StrengthRecord, "Named in a record", "abcd capture mentions --record"},
 }
 
 // mentionsSummary is bare `abcd capture mentions`: how many open issues the
 // default branch's history names, its walk in grey beneath, broken down by
-// how they were named, and the resolve as the next move.
+// how they were named; then each issue a commit declared fixed, its id and
+// that commit's subject, with its own resolve beneath; and the first of those
+// resolves as the next move.
 func mentionsSummary(res capture.MentionsResult) summary.Model {
 	counts := map[string]int{}
 	for _, r := range res.Rows {
@@ -317,7 +319,20 @@ func mentionsSummary(res capture.MentionsResult) summary.Model {
 		f.Groups = append(f.Groups, summary.Group{Label: g.label, Count: counts[g.strength], Sub: g.sub})
 	}
 	m := summary.Model{Title: summary.Title{Name: "abcd capture", Mode: "mentions"}, Warnings: ledgerWarnings(len(res.Skipped), 0), Facts: []summary.Fact{f}}
-	if len(res.Rows) > 0 {
+	for _, r := range res.Rows {
+		if r.Strength != capture.StrengthResolves {
+			continue
+		}
+		label := termsafe.SanitizeLine(r.ID)
+		if len(r.Evidence) > 0 {
+			label += "  " + termsafe.SanitizeLine(r.Evidence[0].Subject)
+		}
+		m.Verbs = append(m.Verbs, summary.Verb{Label: label, Command: "abcd capture resolve " + termsafe.SanitizeLine(r.ID)})
+	}
+	switch {
+	case len(m.Verbs) > 0:
+		m.Run.Command = m.Verbs[0].Command
+	case len(res.Rows) > 0:
 		m.Run.Command = "abcd capture resolve <id>"
 	}
 	return m

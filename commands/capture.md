@@ -525,8 +525,10 @@ resolve as the command to run next:
 
 `--code` lists the rows named in code (`tree`) and `--record` those named in a
 record alone, one short row each: the id and the subject of the commit that named
-it most strongly. A `resolves` mention is counted as "Declared fixed", with
-`abcd capture resolve <id>` under it. `--code` with `--record` exits 2.
+it most strongly. A `resolves` mention is counted as "Declared fixed", and the
+summary lists each one under the counts, its id and the subject of the commit
+that declared it fixed, with its own `abcd capture resolve <iss-N>` beneath; the
+first of those is the Run line. `--code` with `--record` exits 2.
 
 Relay the `id`, `strength` and the naming commit; the JSON carries every mention
 under `evidence`. The next move is a human's: read the commit, then
