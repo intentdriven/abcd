@@ -359,3 +359,13 @@ func TestAFetchFailureLineNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
 		}
 	}
 }
+
+// TestWholeLinesDropsTheCarriageReturnOfALineEnd: text with CRLF line ends
+// is written line by line with no mark where each carriage return was.
+func TestWholeLinesDropsTheCarriageReturnOfALineEnd(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	frame := summaryFrame(&bytes.Buffer{}, false)
+	if got, want := wholeLines(frame, "a b\r\n  c\r\nd"), "a b\n  c\nd"; got != want {
+		t.Errorf("wholeLines = %q, want %q", got, want)
+	}
+}

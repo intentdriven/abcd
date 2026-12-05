@@ -289,10 +289,12 @@ func wholeField(f summary.Frame, s string) string {
 
 // wholeLines is text of several lines from a record or a remote, made
 // terminal-safe as a block and written line by line as fields, each line
-// keeping the blanks it opens with as its indent.
+// keeping the blanks it opens with as its indent. The carriage return of a
+// CRLF line end is dropped, not drawn.
 func wholeLines(f summary.Frame, text string) string {
 	lines := strings.Split(termsafe.SanitizeBlock(text), "\n")
 	for i, l := range lines {
+		l = strings.TrimSuffix(l, "\r")
 		rest := strings.TrimLeft(l, " ")
 		lines[i] = l[:len(l)-len(rest)] + wholeField(f, rest)
 	}
