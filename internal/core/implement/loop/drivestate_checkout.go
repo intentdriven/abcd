@@ -69,6 +69,17 @@ func checkoutBlock(prev *DriveCheckout, branch, tip string, res ffResult, now ti
 		Paths: slices.Clone(res.Paths[:min(len(res.Paths), ffMaxNamed)]), Since: since}
 }
 
+// same reports whether c and o are the same block field by field, two nils
+// included: a fast-forward declined again for the same reason builds a new block
+// equal to the one before, and is no change to write (iss-2612051001101058).
+func (c *DriveCheckout) same(o *DriveCheckout) bool {
+	if c == nil || o == nil {
+		return c == o
+	}
+	return c.Behind == o.Behind && c.Default == o.Default && c.Tip == o.Tip && c.Kind == o.Kind &&
+		c.Sentence == o.Sentence && slices.Equal(c.Paths, o.Paths) && c.Since.Equal(o.Since)
+}
+
 // stored is c as the drive's state stores it and a reader hands it on: a copy,
 // its words masked and its home redacted (driveText), at most five paths, and
 // its since in UTC; nil for none.
@@ -106,13 +117,14 @@ func readCheckout(c *DriveCheckout, version int) (*DriveCheckout, error) {
 // noteCheckout records in the drive's state what a fast-forward to tip of
 // branch that ended as res leaves of the checkout's block (checkoutBlock).
 // Every value the drive writes from then on carries it (writeState), and a
-// block that changed is written at once where the drive has written a state
-// already; before its first, that first value carries it.
+// block that changed, compared field by field (same), is written at once where
+// the drive has written a state already; before its first, that first value
+// carries it.
 func (t *terminal) noteCheckout(branch, tip string, res ffResult) {
 	t.stateMu.Lock()
 	prev := t.ffBlock
 	t.ffBlock = checkoutBlock(prev, branch, tip, res, t.now())
-	changed := t.ffBlock != prev
+	changed := !t.ffBlock.same(prev)
 	t.state.Checkout = t.ffBlock
 	t.stateMu.Unlock()
 	if changed {
