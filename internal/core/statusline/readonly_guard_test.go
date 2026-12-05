@@ -20,7 +20,7 @@ import (
 // is a write the person never asked for, made hundreds of times an hour. The
 // one exception is the session's fill file (the product thinker's ruling of
 // 2026-10-11, "Allow one fill file"; spc-2610111627213138 step 5): exactly one
-// call of the fill writer, rules.WriteFill, from one function of the front
+// call of the fill writer, rules.WriteFillRecord, from one function of the front
 // door, recordStatusFill, is admitted, and every other write primitive, and
 // any second call of the fill writer, is refused by name.
 // TestStatuslineWritesOnlyTheFillFile (internal/surface/cli) proves that
@@ -59,17 +59,18 @@ var writeFuncs = map[string]map[string]bool{
 	// The mode store's writer: the badge READS the store and must never set it.
 	"mode": {"Set": true, "SetAt": true},
 	// The rules loader's writers: the session ledger's, and the fill's. The
-	// fill writer is the one admitted (admittedFillWrite); the rest are the
+	// record writer is the one admitted (admittedFillWrite); WriteFillForTest,
+	// its share-alone form, is the tests' alone, and the rest are the
 	// prompt hook's and never the status line's.
 	"rules": {
-		"WriteFill": true, "ResetFill": true,
+		"WriteFillRecord": true, "WriteFillForTest": true, "ResetFill": true,
 		"SaveState": true, "ResetState": true, "PruneState": true,
 	},
 }
 
 // admittedFillWrite is the one write the status verb's path may make: the
 // fill writer, called from this function of this front-door file, once.
-var admittedFillWrite = struct{ file, fn, call string }{"statusline.go", "recordStatusFill", "rules.WriteFill"}
+var admittedFillWrite = struct{ file, fn, call string }{"statusline.go", "recordStatusFill", "rules.WriteFillRecord"}
 
 // fsutilWritePrefixes are fsutil's write families. Every fsutil entry point
 // that creates or replaces something is named for it — Write*, Ensure*,
@@ -351,19 +352,21 @@ func TestStatusVerbGuardRefusesASecondWrite(t *testing.T) {
 	const head = "package cli\n\nimport (\n\t\"os\"\n\n" +
 		"\t\"github.com/intentdriven/abcd/internal/core/rules\"\n)\n\n" +
 		"var _ = os.Getenv\n\n"
-	const admittedFn = "func recordStatusFill(s string) {\n\t_ = rules.WriteFill(\"\", s, 1, now())\n}\n"
+	const admittedFn = "func recordStatusFill(s string) {\n\t_ = rules.WriteFillRecord(\"\", s, rec())\n}\n"
 	for _, c := range []struct {
 		name string
 		src  string
 		want []string
 	}{
 		{"the admitted write alone", head + admittedFn, nil},
-		{"the fill written twice", head + "func recordStatusFill(s string) {\n\t_ = rules.WriteFill(\"\", s, 1, now())\n\t_ = rules.WriteFill(\"\", s, 2, now())\n}\n",
+		{"the fill written twice", head + "func recordStatusFill(s string) {\n\t_ = rules.WriteFillRecord(\"\", s, rec())\n\t_ = rules.WriteFillRecord(\"\", s, rec())\n}\n",
 			[]string{"a second call of the fill writer"}},
-		{"a second call site", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.WriteFill(\"\", s, 1, now())\n}\n",
+		{"a second call site", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.WriteFillRecord(\"\", s, rec())\n}\n",
 			[]string{"(in decideStatus): a second call site of the fill writer"}},
-		{"another write beside it", head + "func recordStatusFill(s string) {\n\t_ = rules.WriteFill(\"\", s, 1, now())\n\t_ = os.WriteFile(s, nil, 0o600)\n}\n",
+		{"another write beside it", head + "func recordStatusFill(s string) {\n\t_ = rules.WriteFillRecord(\"\", s, rec())\n\t_ = os.WriteFile(s, nil, 0o600)\n}\n",
 			[]string{"os.WriteFile (in recordStatusFill): the status verb writes only the session's fill file"}},
+		{"the share-alone writer beside it", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.WriteFillForTest(\"\", s, 1, now())\n}\n",
+			[]string{"rules.WriteFillForTest (in decideStatus): the status verb writes only the session's fill file"}},
 		{"the ledger saved", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.SaveState(s, rules.SessionState{})\n}\n",
 			[]string{"rules.SaveState (in decideStatus)"}},
 		{"the fill directory made", head + admittedFn + "func decideStatus(s string) {\n\t_ = rules.ResetFill(\"\", s)\n}\n",
