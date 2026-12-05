@@ -3721,7 +3721,7 @@ with --preflight-state="<HEAD> clean" (as scripts/preflight-receipt.sh state
 prints it). A preflight's waiter, the race gate or the first gate's waiter for
 the preflight's stages, then reads its checkout's HEAD and status at every look,
 read-only through git's isolated environment (no hook runs, no global or system
-config is read), and once HEAD has moved or the tree no longer matches it, gives
+config is read), and once HEAD has moved or the tree differs from it, gives
 up its place at once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that
 names the old and new HEAD, or the first differing path, and says the run could
 not mint a receipt. A run that began dirty is not watched, and a narrow run or

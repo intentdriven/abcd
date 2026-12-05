@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/machineload"
-	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // A preflight's waiter gives up its place once its checkout's HEAD moves or
@@ -177,7 +177,7 @@ func TestReadPreflightTreeReadsHeadAndTheFirstDirtyPath(t *testing.T) {
 	git := func(args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = gitutil.IsolatedEnv()
+		cmd.Env = gittest.Env(t)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)

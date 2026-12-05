@@ -2391,7 +2391,7 @@ the preflight's stages and the race gate, reads the checkout's HEAD and
 `git status` at every look, read-only through git's isolated environment (no
 hook runs, no global or system config is read, the repository's content
 filters and fsmonitor are off, nothing is fetched), and once HEAD has moved or
-the tree no longer matches it, gives up its place at once: it exits 1 with a
+the tree differs from it, gives up its place at once: it exits 1 with a
 line starting `LOAD GATE: GAVE UP` that names the old and new HEAD, or the
 first differing path, and says the run could not mint a receipt, and every
 waiter behind it moves up. The stages check the same thing before the build

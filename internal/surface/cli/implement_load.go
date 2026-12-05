@@ -302,7 +302,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"prints it). A preflight's waiter, the race gate or the first gate's waiter for\n" +
 			"the preflight's stages, then reads its checkout's HEAD and status at every look,\n" +
 			"read-only through git's isolated environment (no hook runs, no global or system\n" +
-			"config is read), and once HEAD has moved or the tree no longer matches it, gives\n" +
+			"config is read), and once HEAD has moved or the tree differs from it, gives\n" +
 			"up its place at once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that\n" +
 			"names the old and new HEAD, or the first differing path, and says the run could\n" +
 			"not mint a receipt. A run that began dirty is not watched, and a narrow run or\n" +
