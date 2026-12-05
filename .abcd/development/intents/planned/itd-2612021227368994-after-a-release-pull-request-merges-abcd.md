@@ -1,8 +1,8 @@
 ---
 id: itd-2612021227368994
 slug: after-a-release-pull-request-merges-abcd
-spec_id: null
-kind: null
+spec_id: spc-2612041635311901
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: []
@@ -34,10 +34,10 @@ We expect no release run to end unseen, because the run's state is on the forge 
 
 ## Scope Conditions
 
-- A repository whose release workflow tags and publishes from a merged release pull request on GitHub Actions, as abcd's own does.
-- A job is re-run without the person only when it never got a runner. A job that ran and failed calls for a judgement, and goes to the person.
-- The watch holds only while something runs it, from the merge to the site. Where it runs is open.
-- The person is reached off the machine through a channel they have set up. A post outward beyond the session's own pull request stays the person's act (dcn-2610181003477194).
+- A repository whose release workflow tags and publishes from a merged release pull request on GitHub Actions, as abcd's own does. <!-- cond: cond-2612041635318628 -->
+- A job is re-run without the person only when it never got a runner. A job that ran and failed calls for a judgement, and goes to the person. <!-- cond: cond-2612041635316634 -->
+- The watch holds only while something runs it, from the merge to the site. Where it runs is open. <!-- cond: cond-2612041635310596 -->
+- The person is reached off the machine through a channel they have set up. A post outward beyond the session's own pull request stays the person's act (dcn-2610181003477194). <!-- cond: cond-2612041635318827 -->
 
 ## Acceptance Criteria
 
