@@ -130,4 +130,6 @@ _All resolved: questions 1 to 4 by the product thinker on 2026-11-15 (decisions 
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-f2d7fb6ae00c -->
+Fidelity review OWED (receipt rcp-f2d7fb6ae00c).
+<!-- abcd-review-end receipt=rcp-f2d7fb6ae00c -->
