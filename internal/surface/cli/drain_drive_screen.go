@@ -319,7 +319,13 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 		s.printed = append(s.printed, s.frame.Outcome(ch.Run)...)
 	}
 	if (ev.Kind == drivescreen.KindNote || ev.Kind == drivescreen.KindStopping) && !ev.Quiet && ev.Sentence != "" {
-		s.printed = append(s.printed, drivescreen.Line{{Text: ev.Sentence}})
+		// A note is folded whole at the row's word breaks, never cut, as a
+		// standard-error line is (printLongLocked): what it names the person
+		// to type (a reservation's release, a run taken up again) must be
+		// read to its end. The log has it already.
+		for _, l := range s.frame.Fold(ev.Sentence, s.frame.Room()) {
+			s.printed = append(s.printed, drivescreen.Line{{Text: l}})
+		}
 	}
 	s.drawLocked()
 }
