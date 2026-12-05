@@ -8,7 +8,7 @@ import (
 // TestPaletteMonoPaintsNothing: at Mono every role leaves the text exactly as
 // it is, so a pipe, NO_COLOR and TERM=dumb carry no escape byte.
 func TestPaletteMonoPaintsNothing(t *testing.T) {
-	for r := RolePlain; r <= RoleHint; r++ {
+	for r := RolePlain; r <= RoleText; r++ {
 		if got := Mono.Paint(r, "abcd drain"); got != "abcd drain" {
 			t.Errorf("role %d at Mono = %q, want the text alone", r, got)
 		}
@@ -16,12 +16,13 @@ func TestPaletteMonoPaintsNothing(t *testing.T) {
 }
 
 // TestPaletteStaysOnTheNamedColours: every colour rung, TrueColor included,
-// paints with bold, dim and the terminal's own named colours only, so the
-// terminal's theme decides the shade; never a 256 index or a hex value.
+// paints with bold, dim, italic, underline and the terminal's own named
+// colours only, so the terminal's theme decides the shade; never a 256 index
+// or a hex value.
 func TestPaletteStaysOnTheNamedColours(t *testing.T) {
-	named := regexp.MustCompile(`^\x1b\[(1|2|3[1-7]|1;3[1-7])mx\x1b\[0m$`)
+	named := regexp.MustCompile(`^\x1b\[(1|2|2;3|4|3[1-7]|1;3[1-7])mx\x1b\[0m$`)
 	for _, m := range []ColorMode{Ansi16, Ansi256, TrueColor} {
-		for r := RoleTitle; r <= RoleHint; r++ {
+		for r := RoleTitle; r <= RoleText; r++ {
 			if got := m.Paint(r, "x"); !named.MatchString(got) {
 				t.Errorf("role %d at mode %d = %q, want one named-colour sequence", r, m, got)
 			}
@@ -35,6 +36,7 @@ func TestPaletteRoles(t *testing.T) {
 		RoleTitle: "1", RoleMode: "2", RolePositive: "32", RoleNegative: "33",
 		RoleWarning: "33", RoleWarningMark: "1;33", RoleDanger: "31", RoleCommand: "2",
 		RoleRun: "36", RoleCount: "1", RoleTree: "2", RoleHint: "2",
+		RoleLink: "4", RoleText: "2;3",
 	}
 	for r, sgr := range want {
 		if got := Ansi16.Paint(r, "x"); got != "\x1b["+sgr+"mx\x1b[0m" {

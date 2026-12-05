@@ -17,6 +17,7 @@ package term
 //	tree      dim             tree glyphs (├─ │ └─)
 //	hint      dim             a share beside a count, a details hint
 //	link      underline       a hyperlink's words ("Open on GitHub ↗")
+//	text      dim italic      a record's own text under its row, never a command
 //
 // Every colour rung paints the terminal's own sixteen named colours, never a
 // 256-colour index or a hex value, so the person's terminal theme decides the
@@ -48,6 +49,7 @@ const (
 	RoleTree
 	RoleHint
 	RoleLink
+	RoleText
 )
 
 // roleSGR is each role's Select Graphic Rendition parameters.
@@ -65,6 +67,7 @@ var roleSGR = map[Role]string{
 	RoleTree:        "2",
 	RoleHint:        "2",
 	RoleLink:        "4",
+	RoleText:        "2;3",
 }
 
 // Paint wraps s in role's colour at mode m, closed by a reset; Mono, the plain

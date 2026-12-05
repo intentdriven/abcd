@@ -55,6 +55,10 @@
 //     and its grey line) are drawn whole, past the width if they must be: a
 //     summary that cannot say what it is, or what it could not check, says
 //     nothing. Callers keep both a few words long.
+//   - Only the Run line opens with its word at the margin: any other text
+//     drawn there whose first word is that word (a record's title, a
+//     decision, a value) is drawn in quotes, so it never reads as the command
+//     to run next.
 //   - A command is never cut, since a command cut short does not run: the Run
 //     line's command, a sub-verb's command, and a sub-line that is a command
 //     (its first word is a program the summaries name: abcd, git, make, gh or
@@ -182,7 +186,8 @@ type Verb struct {
 // an ellipsis to the width, and an optional tail after it, markers the field
 // is cut to make room for ("[blocked-by iss-1] [uncommitted]"); a tail too
 // wide even alone takes the field's place and is cut itself. An optional Sub
-// is a grey line under the field, cut at a word to the width.
+// is the record's own text under the field, cut at a word to the width and
+// painted in the record-text role, never as a command, whatever it says.
 type Row struct {
 	ID   string
 	Kind string
@@ -279,12 +284,12 @@ const (
 
 // glyphs is one locale's set of drawn marks.
 type glyphs struct {
-	pos, neg, active, warn, branch, last, pipe, ellipsis string
+	pos, neg, active, warn, branch, last, pipe, ellipsis, open, close string
 }
 
 var (
-	utf8Glyphs  = glyphs{pos: "✓", neg: "✗", active: "●", warn: "!", branch: "├─", last: "└─", pipe: "│", ellipsis: "…"}
-	asciiGlyphs = glyphs{pos: "+", neg: "x", active: "*", warn: "!", branch: "|-", last: "`-", pipe: "|", ellipsis: "..."}
+	utf8Glyphs  = glyphs{pos: "✓", neg: "✗", active: "●", warn: "!", branch: "├─", last: "└─", pipe: "│", ellipsis: "…", open: "\u201c", close: "\u201d"}
+	asciiGlyphs = glyphs{pos: "+", neg: "x", active: "*", warn: "!", branch: "|-", last: "`-", pipe: "|", ellipsis: "...", open: `"`, close: `"`}
 	// asciiText replaces the punctuation a label or sub-line may carry that a
 	// terminal without a UTF-8 locale cannot draw.
 	asciiText = strings.NewReplacer("·", "-", "—", "-", "–", "-", "…", "...", "\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`, "↗", "^")
@@ -321,6 +326,34 @@ func (d drawer) text(s string) string {
 	return s
 }
 
+// atMargin is s, text that opens a line at the margin, quoted when its first
+// word is the Run line's: only the Run line itself starts there with that
+// word, so a record's title, a decision or any other text drawn at the margin
+// never reads as the command to run next.
+func (d drawer) atMargin(s string) string {
+	if !opensWithRunWord(s) {
+		return s
+	}
+	return d.g.open + s + d.g.close
+}
+
+// atMarginFit is atMargin for text cut to limit columns by fit: the text is
+// cut to leave room for the quotes, so the closing quote is never cut.
+func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) string {
+	if !opensWithRunWord(s) {
+		return fit(s, limit)
+	}
+	quotes := textwidth.Columns(d.g.open + d.g.close)
+	return d.g.open + fit(s, limit-quotes) + d.g.close
+}
+
+// opensWithRunWord reports whether s's first word, past any blanks and a
+// trailing colon or stop, is the Run line's word, in any case.
+func opensWithRunWord(s string) bool {
+	first, _, _ := strings.Cut(strings.TrimLeft(s, " "), " ")
+	return strings.EqualFold(strings.TrimRight(first, ":.,;"), strings.TrimSpace(runLead))
+}
+
 // fit cuts s to limit columns with the locale's ellipsis.
 func (d drawer) fit(s string, limit int) string {
 	return textwidth.Fit(s, max(limit, 0), d.g.ellipsis)
@@ -332,7 +365,10 @@ func (d drawer) paint(r term.Role, s string) string { return d.f.Mode.Paint(r, s
 // (the tree's columns, painted as the tree, or blanks) then s fitted to the
 // width left, or whole when s is a command.
 func (d drawer) sub(lead, s string) string {
-	if s = d.text(s); !isCommand(s) {
+	switch s = d.text(s); {
+	case lead == margin && opensWithRunWord(s):
+		s = d.atMarginFit(s, d.width-textwidth.Columns(lead), d.fit)
+	case !isCommand(s):
 		s = d.fit(s, d.width-textwidth.Columns(lead))
 	}
 	return d.grey(lead, s)
@@ -384,7 +420,7 @@ func Render(m Model, f Frame) []string {
 		outer.width = min(d.width, blockWidth(table))
 	}
 	lines := []string{""}
-	if name := outer.text(m.Title.Name); name != "" {
+	if name := outer.atMargin(outer.text(m.Title.Name)); name != "" {
 		lines = append(lines, outer.title(name, outer.text(m.Title.Mode)), "")
 	}
 	// A warning is drawn whole, like the title: cut, it would hide the very
@@ -457,7 +493,7 @@ func (d drawer) facts(fs []Fact) []string {
 
 // factKey is what a fact is keyed by: its Value when set, else its count.
 func (d drawer) factKey(f Fact) string {
-	if v := d.text(f.Value); v != "" {
+	if v := d.atMargin(d.text(f.Value)); v != "" {
 		return v
 	}
 	return Count(f.Count)
@@ -654,13 +690,13 @@ func counted(gs []Group) []Group {
 func (d drawer) rows(rs []Row) []string {
 	idW, kindW := 0, 0
 	for _, r := range rs {
-		idW = max(idW, textwidth.Columns(d.text(r.ID)))
+		idW = max(idW, textwidth.Columns(d.atMargin(d.text(r.ID))))
 		kindW = max(kindW, textwidth.Columns(d.text(r.Kind)))
 	}
 	idW = min(idW, d.width-len(margin))
 	var out []string
 	for _, r := range rs {
-		id := d.fit(d.text(r.ID), idW)
+		id := d.fit(d.atMargin(d.text(r.ID)), idW)
 		cells := []string{id + strings.Repeat(" ", idW-textwidth.Columns(id))}
 		room := d.width - len(margin) - idW - headGap
 		if kindW > 0 {
@@ -681,8 +717,10 @@ func (d drawer) rows(rs []Row) []string {
 			cells = append(cells, text)
 		}
 		out = append(out, strings.TrimRight(margin+strings.Join(cells, strings.Repeat(" ", headGap)), " "))
+		// The sub-line is the record's own text, never a command: it is
+		// painted in the record-text role and cut at a word whatever it says.
 		if sub := d.fitWords(d.text(r.Sub), room); sub != "" && room > 0 {
-			out = append(out, d.grey(strings.Repeat(" ", d.width-room), sub))
+			out = append(out, strings.Repeat(" ", d.width-room)+d.paint(term.RoleText, sub))
 		}
 	}
 	return out
@@ -713,7 +751,7 @@ func (d drawer) body(ls []Line) []string {
 	var out []string
 	room := d.width - len(margin)
 	for _, l := range ls {
-		lead, text := d.text(l.Lead), d.text(l.Text)
+		lead, text := d.atMargin(d.text(l.Lead)), d.text(l.Text)
 		if lead == "" && text == "" {
 			out = append(out, "")
 			continue
@@ -729,7 +767,12 @@ func (d drawer) body(ls []Line) []string {
 				}
 			}
 		}
-		if !l.Whole {
+		switch {
+		case lead == "" && l.Whole:
+			text = d.atMargin(text)
+		case lead == "":
+			text = d.atMarginFit(text, room, d.fitWords)
+		case !l.Whole:
 			text = d.fitWords(text, room-textwidth.Columns(lead))
 		}
 		url := linkSafe(l.Link)
