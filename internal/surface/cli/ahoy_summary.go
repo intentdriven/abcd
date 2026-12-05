@@ -185,7 +185,7 @@ func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
 			fmt.Fprintln(w, "  none")
 		}
 		for _, g := range res.Gaps {
-			fmt.Fprintf(w, "  %s\n", termsafe.SanitizeLine(g.Title))
+			fmt.Fprintf(w, "  %s\n", summary.AtMargin(termsafe.SanitizeLine(g.Title), summaryFrame(w, false)))
 			step := strings.TrimSpace(g.FixHint)
 			if g.Resolvable {
 				step = "abcd ahoy install"

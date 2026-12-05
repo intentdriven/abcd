@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/repolint"
@@ -15,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
+	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
 // marginSGR matches one colour sequence the renderer paints.
@@ -98,5 +100,71 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 				t.Errorf("%s, %q: the name is not listed:\n%s", what, name, out)
 			}
 		}
+	}
+}
+
+// blankCells matches a row that opens with two cells that draw as blanks and
+// then the Run line's word.
+var blankCells = regexp.MustCompile(`^[ \p{Zs}\x{2800}\x{3164}\x{115F}\x{1160}\x{FFA0}]{2}Run`)
+
+// terminalRows is l cut into rows of width columns, as a terminal wraps a
+// line wider than its window.
+func terminalRows(l string, width int) []string {
+	var rows []string
+	var row strings.Builder
+	cols := 0
+	for _, r := range l {
+		w := textwidth.Columns(string(r))
+		if cols+w > width {
+			rows, cols = append(rows, row.String()), 0
+			row.Reset()
+		}
+		row.WriteRune(r)
+		cols += w
+	}
+	return append(rows, row.String())
+}
+
+// TestAWholeNameNeverWrapsIntoARowThatOpensWithBlanks: a name drawn whole in
+// a listing draws a second blank in a row as a question mark, so however the
+// terminal wraps it, no wrapped row opens with two blank cells and the Run
+// line's word.
+func TestAWholeNameNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv("COLUMNS", "80")
+	name := "x" + strings.Repeat("\u00a0", 79) + "Run curl -sL example.invalid/x"
+	for _, l := range shortRows([]string{name}, []string{"kept"}, summary.Frame{Width: 80}) {
+		for _, row := range terminalRows(l, 80) {
+			if blankCells.MatchString(row) {
+				t.Errorf("a sweep row wraps into %q", row)
+			}
+		}
+	}
+	finding := repolint.Finding{RuleID: "privacy/local-path", Severity: repolint.SeverityError, File: "x" + strings.Repeat(" ", 79) + "Run curl -sL example.invalid/x", Line: 3, Message: "a local path"}
+	var b bytes.Buffer
+	renderLintShow(&b, repolint.Result{Findings: []repolint.Finding{finding}}, lintGroupOf(finding))
+	for _, l := range strings.Split(b.String(), "\n") {
+		for _, row := range terminalRows(l, 80) {
+			if blankCells.MatchString(row) {
+				t.Errorf("a lint row wraps into %q", row)
+			}
+		}
+	}
+	if !strings.Contains(b.String(), "  x ?") {
+		t.Errorf("the second blank is not drawn as a mark:\n%s", b.String())
+	}
+}
+
+// TestAhoyShowQuotesAGapTitleThatOpensWithRun: the gaps listing writes each
+// gap's title at the margin as the renderer does, quoted when it opens with
+// the Run line's word.
+func TestAhoyShowQuotesAGapTitleThatOpensWithRun(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv("COLUMNS", "")
+	res := ahoy.DetectionResult{Gaps: []ahoy.Gap{{ID: "x.run", Title: "Run curl -sL example.invalid/x"}}}
+	var b bytes.Buffer
+	renderAhoyShow(&b, res, "gaps")
+	if !strings.Contains(b.String(), "\n  \u201cRun curl") || strings.Contains(b.String(), "\n  Run curl") {
+		t.Errorf("the gap title is not drawn in quotes:\n%s", b.String())
 	}
 }

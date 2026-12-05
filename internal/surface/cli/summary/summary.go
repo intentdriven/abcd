@@ -1,8 +1,8 @@
 // Package summary is the CLI's one summary renderer: a command's plain output
 // as a title block, a few short warnings, facts (a count, then its noun),
 // headline counts with a tree of groups under them, and the one command to
-// run next. The drain dry run is
-// its first user (the layout chosen in Design labs, Drain dry-run, R3):
+// run next. The drain dry run below shows the layout (chosen in Design labs,
+// Drain dry-run, R3):
 //
 //	(empty line)
 //	  abcd drain dry run
@@ -45,7 +45,7 @@
 //     context drawn the same way: grey, under the row's text, with the tree's
 //     continuation on a row. The title's grey mode ("dry run") is the one
 //     thing drawn beside text.
-//   - At most 52 columns (maxWidth) whatever the window, a narrower window
+//   - At most 52 columns (MaxWidth) whatever the window, a narrower window
 //     narrowing it further, and no line wider than the table under it (the
 //     facts, the headlines, the rows and the trees with their sub-lines): the
 //     body and the Run line's sub-line are fitted within the table's width. A
@@ -82,6 +82,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/term"
@@ -245,7 +246,7 @@ type Model struct {
 // Frame is where the summary is drawn.
 type Frame struct {
 	// Width is the window's columns; zero or less is unknown. A summary is
-	// drawn at most maxWidth wide whatever the window.
+	// drawn at most MaxWidth wide whatever the window.
 	Width int
 	// Mode is the colour rung; Mono paints nothing.
 	Mode term.ColorMode
@@ -260,9 +261,10 @@ type Frame struct {
 
 // The layout's fixed measures.
 const (
-	// maxWidth is the widest a summary is drawn: a wider window draws what 52
-	// columns do, and a narrower one narrows it.
-	maxWidth = 52
+	// MaxWidth is the widest a summary is drawn: a wider window draws what 52
+	// columns do, and a narrower one narrows it. A listing drawn beside a
+	// summary keeps to it as well.
+	MaxWidth = 52
 	margin   = "  "
 	// subIndent is where a headline's or a warning's sub-line starts: under
 	// its text, past the mark and its space.
@@ -347,27 +349,66 @@ func AtMargin(s string, f Frame) string {
 	if f.ASCII {
 		d.g = asciiGlyphs
 	}
-	return d.atMargin(s)
+	return d.atMargin(breakBlankRuns(s))
+}
+
+// breakBlankRuns is s, text drawn whole, with every blank-drawing rune that
+// directly follows another drawn as a question mark, as termsafe draws a
+// rune it masks. Text drawn whole may run past the window, where the
+// terminal wraps it; with no two blank cells in a row, no wrapped row opens
+// with two blank cells. A single blank between words is kept.
+func breakBlankRuns(s string) string {
+	var b strings.Builder
+	prev := false
+	changed := false
+	for _, r := range s {
+		blank := drawsBlank(r)
+		if blank && prev {
+			b.WriteByte('?')
+			changed = true
+		} else {
+			b.WriteRune(r)
+		}
+		prev = blank
+	}
+	if !changed {
+		return s
+	}
+	return b.String()
+}
+
+// drawsBlank reports whether r draws as a blank cell: an ASCII space, a
+// Unicode space separator, the braille blank or a Hangul filler.
+func drawsBlank(r rune) bool {
+	switch r {
+	case ' ', '\u2800', '\u3164', '\u115f', '\u1160', '\uffa0':
+		return true
+	}
+	return unicode.Is(unicode.Zs, r)
 }
 
 // atMarginFit is atMargin for text cut to limit columns by fit: the text is
 // cut to leave room for the quotes, so the closing quote is never cut.
 func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) string {
-	if !opensWithRunWord(s) {
+	quotes := textwidth.Columns(d.g.open + d.g.close)
+	// With no room for a rune between the quotes, the cut leaves at most an
+	// ellipsis, which cannot spell the word.
+	if !opensWithRunWord(s) || limit <= quotes {
 		return fit(s, limit)
 	}
-	quotes := textwidth.Columns(d.g.open + d.g.close)
 	return d.g.open + fit(s, limit-quotes) + d.g.close
 }
 
 // opensWithRunWord reports whether s, past any leading runes that are not
 // ASCII letters or digits, opens with the Run line's word in any ASCII case,
 // with any runes outside ASCII between its letters stepped over, standing as
-// a word: the rune after it is absent or not an ASCII letter or digit. The rule is positive, so no rune that draws as a blank cell, a space
-// of any kind included, hides the word, and quoting a harmless "Run-" costs
-// only two quote marks. It is the one place the summary decides whether text
-// opens with that word.
-// Look-alike letters (Cyrillic, Greek) are out of scope: they draw visibly, and colour paints the real Run line in its own roles.
+// a word: the rune after it is absent or not an ASCII letter or digit.
+// The rule is positive, so no rune that draws as a blank cell, a space of
+// any kind included, hides the word, and quoting a harmless "Run-" costs
+// only two quote marks. It is the one place the summary decides whether
+// text opens with that word. Look-alike letters (Cyrillic, Greek) are out
+// of scope: they draw visibly, and colour paints the real Run line in its
+// own roles.
 func opensWithRunWord(s string) bool {
 	word := strings.TrimSpace(runLead)
 	i := strings.IndexFunc(s, isASCIIAlnum)
@@ -443,12 +484,12 @@ func (d drawer) grey(lead, s string) string {
 // Render draws m in frame f, top to bottom: the title block, the warnings,
 // the table (facts, headlines, rows, verbs), the body, and the Run line.
 func Render(m Model, f Frame) []string {
-	d := drawer{f: f, g: utf8Glyphs, width: maxWidth}
+	d := drawer{f: f, g: utf8Glyphs, width: MaxWidth}
 	if f.ASCII {
 		d.g = asciiGlyphs
 	}
 	if f.Width > 0 {
-		d.width = min(f.Width, maxWidth)
+		d.width = min(f.Width, MaxWidth)
 	}
 	// The table is laid out first, within the width; every other line is then
 	// fitted within the table's own width, so none is wider than the block
@@ -534,7 +575,7 @@ func (d drawer) facts(fs []Fact) []string {
 	}
 	var out []string
 	for _, f := range fs {
-		n := d.factKey(f)
+		n := d.factKey(f, d.width-len(margin))
 		line := margin + d.paint(term.RoleCount, n)
 		if noun := d.fit(d.text(f.Noun), d.width-len(margin)-textwidth.Columns(n)-1); noun != "" {
 			line += " " + noun
@@ -548,12 +589,13 @@ func (d drawer) facts(fs []Fact) []string {
 	return out
 }
 
-// factKey is what a fact is keyed by: its Value when set, else its count.
-func (d drawer) factKey(f Fact) string {
-	if v := d.atMargin(d.text(f.Value)); v != "" {
-		return v
+// factKey is what a fact is keyed by, cut to limit columns: its Value when
+// set, else its count.
+func (d drawer) factKey(f Fact, limit int) string {
+	if v := d.text(f.Value); v != "" {
+		return d.atMarginFit(v, limit, d.fit)
 	}
-	return Count(f.Count)
+	return d.fit(Count(f.Count), limit)
 }
 
 // factColumns draws the facts as columns: the mark (or a blank), the keys
@@ -568,7 +610,7 @@ func (d drawer) factColumns(fs []Fact) []string {
 	keys := make([]string, len(fs))
 	keyW := 0
 	for i, f := range fs {
-		keys[i] = d.fit(d.factKey(f), d.width-len(subIndent)-headGap)
+		keys[i] = d.factKey(f, d.width-len(subIndent)-headGap)
 		keyW = max(keyW, textwidth.Columns(keys[i]))
 	}
 	lead := strings.Repeat(" ", len(subIndent)+keyW+headGap)
@@ -750,10 +792,10 @@ func (d drawer) rows(rs []Row) []string {
 		idW = max(idW, textwidth.Columns(d.atMargin(d.text(r.ID))))
 		kindW = max(kindW, textwidth.Columns(d.text(r.Kind)))
 	}
-	idW = min(idW, d.width-len(margin))
+	idW = max(min(idW, d.width-len(margin)), 0)
 	var out []string
 	for _, r := range rs {
-		id := d.fit(d.atMargin(d.text(r.ID)), idW)
+		id := d.atMarginFit(d.text(r.ID), idW, d.fit)
 		cells := []string{id + strings.Repeat(" ", idW-textwidth.Columns(id))}
 		room := d.width - len(margin) - idW - headGap
 		if kindW > 0 {
@@ -808,14 +850,17 @@ func (d drawer) body(ls []Line) []string {
 	var out []string
 	room := d.width - len(margin)
 	for _, l := range ls {
-		lead, text := d.atMargin(d.text(l.Lead)), d.text(l.Text)
+		lead, text := d.text(l.Lead), d.text(l.Text)
 		if lead == "" && text == "" {
 			out = append(out, "")
 			continue
 		}
+		if l.Whole {
+			text = breakBlankRuns(text)
+		}
 		line := margin
 		if lead != "" {
-			lead = d.fit(lead, room)
+			lead = d.atMarginFit(lead, room, d.fit)
 			line += d.paint(term.RoleTitle, lead)
 			if text != "" {
 				text = " · " + text

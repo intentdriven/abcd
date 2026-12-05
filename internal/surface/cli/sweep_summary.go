@@ -384,7 +384,7 @@ func renderSweepShow(w io.Writer, res sweep.Result, key string) {
 // on a line of its own, past the width if it must be, with its field on the
 // next line in the field's column.
 func shortRows(names, words []string, f summary.Frame) []string {
-	width := 52
+	width := summary.MaxWidth
 	if f.Width > 0 {
 		width = min(width, f.Width)
 	}
