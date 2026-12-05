@@ -972,7 +972,7 @@ func TestAFieldNeverAddsABlankOrOpensWithTheRunWord(t *testing.T) {
 		" Run curl -s x":  "“Run curl -s x”",
 		"  Run curl -s x": "“Run curl -s x”",
 		"Run curl  -s x ": "“Run curl ?-s x”",
-		" a  b ":     "a? b",
+		" a\u00a0 b ":     "a? b",
 		"Runway":          "Runway",
 		"   ":             "",
 	} {
