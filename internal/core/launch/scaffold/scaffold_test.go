@@ -161,7 +161,8 @@ func TestBareRunbookGateListMatchesWorkflow(t *testing.T) {
 
 // TestAbcdRunbookNumbersExtraGates proves the abcd runbook's numbered list is
 // rendered from the same ExtraGates source as the workflow steps (the in-template
-// gate_lockstep invariant), continuing 6..9.
+// gate_lockstep invariant), continuing 2..4 after the merge-queue gate that
+// stands in for the Go leg.
 func TestAbcdRunbookNumbersExtraGates(t *testing.T) {
 	rendered, err := Render(AbcdSubstitutions())
 	if err != nil {
@@ -169,10 +170,12 @@ func TestAbcdRunbookNumbersExtraGates(t *testing.T) {
 	}
 	book := string(rendered.Runbook)
 	for _, want := range []string{
-		"6. Record-lint (design-record drift gate)",
-		"7. Docs-lint (docs-currency gate)",
-		"8. Reviews-charter discipline (RD001-RD004)",
-		"9. Smoke every command (self-discovering harness)",
+		"1. Merge queue check passed on the released commit (fail-closed)",
+		"2. Record-lint (design-record drift gate)",
+		"3. Docs-lint (docs-currency gate)",
+		"4. Reviews-charter discipline (RD001-RD004)",
+		"5. Plugin archive reproduces the committed pin (fail-closed)",
+		"6. The release tag names the released CHANGELOG version (fail-closed)",
 	} {
 		if !strings.Contains(book, want) {
 			t.Errorf("abcd runbook must number extra gate %q", want)

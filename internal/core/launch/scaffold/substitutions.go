@@ -5,10 +5,14 @@ package scaffold
 // semantic-gate set the self-scaffold parity rendering reproduces.
 var abcdSemanticGates = []string{"docs-currency-reviewer", "iss35-brief-surface-crosscheck"}
 
-// abcdExtraGates are the deterministic verify steps abcd-cli runs beyond the
-// generic Go leg (gofmt/build/vet/test/race). They render into both the verify
-// job and the runbook's numbered gate list from this one source, so the
-// gate_lockstep invariant (runbook list == workflow steps) holds by construction.
+// abcdExtraGates are the deterministic verify steps abcd-cli runs after its
+// merge-queue step, in place of the generic Go leg (gofmt/build/vet/test/race),
+// which the queue's check (ubuntu-latest) job already ran on the released
+// commit beside its smoke job, both of which that step requires
+// (iss-2612031238180751). They render
+// into both the verify job and the runbook's numbered gate list from this one
+// source, so the gate_lockstep invariant (runbook list == workflow steps)
+// holds by construction.
 //
 // The docs lint runs with --release-gate here, and only here: a citation past
 // its staleness threshold blocks a release, while ci.yml's commit-time lint
@@ -17,7 +21,6 @@ var abcdExtraGates = []Gate{
 	{Name: "Record-lint (design-record drift gate)", Run: "go run ./cmd/record-lint"},
 	{Name: "Docs-lint (docs-currency gate)", Run: "go run ./cmd/abcd lint docs --release-gate"},
 	{Name: "Reviews-charter discipline (RD001-RD004)", Run: "bash scripts/check-reviews.sh"},
-	{Name: "Smoke every command (self-discovering harness)", Run: "make smoke EVAL_TIMEOUT=8m"},
 }
 
 // AbcdSubstitutions is abcd-cli's own fact set: the fixed inputs that regenerate

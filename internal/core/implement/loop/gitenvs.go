@@ -14,10 +14,18 @@ package loop
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -276,13 +284,16 @@ const compareGrace = 5 * time.Second
 // runs under it; by is that deadline (zero outside a comparison); read and
 // wait are heldReadTimeout and heldReadRetryWait; envs are the variables
 // each environment's git is given (gitEnv.environ, which reads
-// gitutil.SetHookedEnv's narrowing for the stage's).
+// gitutil.SetHookedEnv's narrowing for the stage's); memo, set on a reading
+// that keeps what git answers (keeping), is what that reading has asked so
+// far (readingMemo), nil on any other.
 type readBounds struct {
 	ctx  context.Context
 	by   time.Time
 	read time.Duration
 	wait time.Duration
 	envs map[*gitEnv][]string
+	memo *readingMemo
 }
 
 // boundsNow is the bounds of a reading starting now, outside a comparison,
@@ -330,9 +341,14 @@ func (b readBounds) pause(d time.Duration) bool {
 // read still going, and boundedCompare waits for compare to return, up to
 // compareGrace, before it answers. So no read of a comparison is left
 // running once it has answered. A read compare makes that the deadline cut
-// is errCompareUnfinished too.
+// is errCompareUnfinished too. The reading keeps what git answered
+// (keeping): once compare has returned without error, inside the same
+// deadline, the answers it asked for are kept where its listings confirm
+// them (keepConfirmed), for the next comparison to reuse; compare's answer
+// is returned whatever that confirmation does, once it has ended, so a
+// confirmation the deadline cuts keeps nothing and leaves no read running.
 func boundedCompare[T any](compare func(b readBounds) (T, error)) (T, error) {
-	b := boundsNow(driveEnvs()...)
+	b := boundsNow(driveEnvs()...).keeping()
 	whole := heldCompareTimeout
 	b.by = time.Now().Add(whole)
 	ctx, cancel := context.WithDeadline(b.ctx, b.by)
@@ -342,27 +358,51 @@ func boundedCompare[T any](compare func(b readBounds) (T, error)) (T, error) {
 		v   T
 		err error
 	}
-	done := make(chan result, 1)
+	// compared carries compare's answer as soon as it has one; settled
+	// closes once the confirmation of what it asked git for has ended too.
+	compared := make(chan result, 1)
+	settled := make(chan struct{})
 	go func() {
+		defer close(settled)
 		v, err := compare(b)
-		done <- result{v, err}
+		compared <- result{v, err}
+		if err == nil {
+			b.keepConfirmed()
+		}
 	}()
+	// wait holds the return until every read the reading started has ended:
+	// at the deadline each is stopped, and each ends well inside the grace.
+	// The grace is counted from the deadline, never from the comparison's
+	// start: a comparison that runs longer than the grace would otherwise
+	// reach its deadline with the grace already spent, and answer with its
+	// stopped reads still running.
+	wait := func() {
+		select {
+		case <-settled:
+			return
+		case <-ctx.Done():
+		}
+		grace := time.NewTimer(compareGrace)
+		defer grace.Stop()
+		select {
+		case <-settled:
+		case <-grace.C:
+		}
+	}
 	var zero T
 	unfinished := &compareUnfinished{whole: whole}
 	select {
-	case r := <-done:
+	case r := <-compared:
+		// The answer stands whatever its confirmation does: one the deadline
+		// cuts keeps nothing, and changes nothing compare found.
+		wait()
 		if errors.Is(r.err, errCompareUnfinished) {
 			return zero, unfinished
 		}
 		return r.v, r.err
 	case <-ctx.Done():
 	}
-	grace := time.NewTimer(compareGrace)
-	defer grace.Stop()
-	select {
-	case <-done:
-	case <-grace.C:
-	}
+	wait()
 	return zero, unfinished
 }
 
@@ -632,6 +672,8 @@ type attributeAnswer struct {
 
 // askAttributes asks git in e at dir for both attributes files, side by
 // side, under the reading's bounds b, and returns once both reads have ended.
+// Each answer follows from e's settings and variables, so a reading that
+// keeps answers reuses one kept under the same listing (derivedBy).
 func askAttributes(e *gitEnv, dir string, b readBounds) [2]attributeAnswer {
 	var out [2]attributeAnswer
 	var wg sync.WaitGroup
@@ -639,7 +681,7 @@ func askAttributes(e *gitEnv, dir string, b readBounds) [2]attributeAnswer {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out[i].a, out[i].err = e.readBy(b, dir, attributeWhat(which), 4096, "var", "GIT_ATTR_"+which)
+			out[i].a, out[i].err = e.derivedBy(b, dir, nil, attributeWhat(which), 4096, "var", "GIT_ATTR_"+which)
 		}()
 	}
 	wg.Wait()
@@ -695,7 +737,7 @@ func attributesFrom(e *gitEnv, dir, system string, asked [2]attributeAnswer, b r
 // none.
 func globalAttributes(e *gitEnv, dir string, b readBounds) (string, error) {
 	what := "asking git for core.attributesFile as a path (git config --type=path --get core.attributesFile)"
-	a, err := e.readBy(b, dir, what, 4096, "config", "--type=path", "--get", "core.attributesFile")
+	a, err := e.derivedBy(b, dir, nil, what, 4096, "config", "--type=path", "--get", "core.attributesFile")
 	if err != nil {
 		return "", err
 	}
@@ -737,4 +779,309 @@ func systemAttributes(e *gitEnv, b readBounds, system string) (string, error) {
 		return "", nil
 	}
 	return system[:strings.LastIndexByte(system, '/')+1] + "gitattributes", nil
+}
+
+// What a reading keeps (iss-2612031247307145). A drive compares what it holds
+// before every git that runs hooks or reaches the network, so a step makes
+// many readings, and each asked git afresh for answers that follow from the
+// settings the same reading lists: the attributes files (`git var
+// GIT_ATTR_*`), the hooks directory (`git rev-parse --git-path hooks`),
+// whether git reads a worktree's own settings, and each include's path. A
+// reading that keeps (keeping: a comparison, boundedCompare, and the reading
+// a drive takes as it starts, readRemoteIdentityUnder) lists each
+// environment's settings at a directory once, however many of its reads key
+// on that listing (listingBy), and reuses such an answer kept by an earlier
+// reading (derivedBy) under this rule, the one place a kept answer is judged:
+//
+// A kept answer is reused only by a read in the same environment, given the
+// same variables (environ, as the reading took them), at the same directory,
+// with the same command line and output cap, run by the same git (its path on
+// this process's PATH and that file's device, inode, size, mode and
+// modification time: gitExecutable), where the environment's listing of its
+// settings at that directory (`git config --null --list --show-scope
+// --show-origin`: every scope git reads, the files an include names followed,
+// and a conditional include as it resolves now, HEAD's branch included),
+// read afresh by this very reading, is byte for byte the listing the answer
+// was kept under; the hooks directory's answer also needs the common git
+// directory and the sparse-checkout patterns file git names, asked afresh by
+// this reading (layoutBy), to be the same. So a setting changed, added or
+// removed at any scope (core.hooksPath and core.attributesFile among them), a
+// file an include names changed, HEAD moved to a branch a conditional
+// include names, a variable changed or another git on PATH is another key,
+// and git is asked again. An answer is kept only where git answered (exit 0,
+// or 1, its "there is none"); only once the reading has ended without error
+// and each listing it keyed on, read once more after every read of the
+// reading, is still the one the answer was asked under, so a setting changed
+// while the reading ran keeps nothing (keepConfirmed); only where the
+// environment's variables, read again after the ask and at that
+// confirmation, are still the ones the reading took (asTaken), since an ask
+// gives git the process's variables of the moment; and never where the
+// listing holds a ~ that does not start a path under the home (a ~user form,
+// which git expands from the system's user database, not from the settings).
+// What is not seen: a setting changed and put back, byte for byte, between a
+// reading's first listing and its confirming one while a read of the reading
+// ran, as the hold does not see a change put back between its reads
+// (remoteid.go's header); a writer able to do that can as well change a
+// setting between a comparison and git's own run of the command, which no
+// comparison sees.
+//
+// Never kept: a listing itself (it is what the comparison compares, read by
+// every reading), the bytes of any file or directory a kept answer names
+// (hashed afresh by every reading), and the common git directory and the
+// patterns file's path (asked once a reading, in one read: layoutBy).
+
+// listingArgs is the listing of an environment's settings a reading makes at
+// a directory: every scope, its origin, NUL-delimited.
+var listingArgs = []string{"config", "--null", "--list", "--show-scope", "--show-origin"}
+
+// heldListingWhat names the listing a drive holds its settings by, in each
+// environment at the checkout (readHeldSettingsBy).
+const heldListingWhat = "listing " + Remote + "'s and the other settings a drive holds (git config --list --show-scope --show-origin)"
+
+// readingMemo is what one reading that keeps answers has asked: each
+// environment's listing at a directory (listings), asked once and waited on
+// by every other read of the reading that needs it; the answers asked of git
+// for it to keep, held back until the reading confirms them (pending:
+// keepConfirmed); and the git it ran (git, read once).
+type readingMemo struct {
+	mu       sync.Mutex
+	listings map[listingAt]*listingCall
+	pending  []pendingAnswer
+	gitOnce  sync.Once
+	git      string
+}
+
+// listingAt is an environment and the directory its settings are listed at.
+type listingAt struct {
+	e   *gitEnv
+	dir string
+}
+
+// listingCall is one listing of a reading: done closes once a and err are
+// set.
+type listingCall struct {
+	done chan struct{}
+	a    answer
+	err  error
+}
+
+// pendingAnswer is an answer a reading asked git for (a), to be kept under
+// key once the listing at at is confirmed to still be under.
+type pendingAnswer struct {
+	at    listingAt
+	key   [sha256.Size]byte
+	a     answer
+	under string
+}
+
+// keeping is b as a reading that keeps answers: it lists each environment's
+// settings at a directory once and reuses, or holds back to keep, the
+// answers that follow from them (derivedBy). Its caller calls keepConfirmed
+// once the reading has ended without error; until then nothing it asked is
+// kept.
+func (b readBounds) keeping() readBounds {
+	b.memo = &readingMemo{listings: map[listingAt]*listingCall{}}
+	return b
+}
+
+// listingBy is e's listing of its settings at dir in the reading b: on a
+// reading that keeps answers, asked of git once, the first read to need it
+// asking and every other waiting for that answer; on any other, asked each
+// time. Inside a comparison a wait the deadline cuts is
+// errCompareUnfinished.
+func (e *gitEnv) listingBy(b readBounds, dir string) (answer, error) {
+	if b.memo == nil {
+		return e.readBy(b, dir, heldListingWhat, maxSettingsBytes, listingArgs...)
+	}
+	at := listingAt{e, dir}
+	b.memo.mu.Lock()
+	c, asked := b.memo.listings[at]
+	if !asked {
+		c = &listingCall{done: make(chan struct{})}
+		b.memo.listings[at] = c
+	}
+	b.memo.mu.Unlock()
+	if !asked {
+		c.a, c.err = e.readBy(b, dir, heldListingWhat, maxSettingsBytes, listingArgs...)
+		close(c.done)
+		return c.a, c.err
+	}
+	select {
+	case <-c.done:
+		return c.a, c.err
+	case <-b.ctx.Done():
+		return answer{code: -1}, errCompareUnfinished
+	}
+}
+
+// userForm is a ~ that does not start a path under the home, as a listing
+// can hold it (a ~user form, which git expands from the system's user
+// database): a listing holding one keeps no answer.
+var userForm = regexp.MustCompile(`~[^/]`)
+
+// derivedBy is the read args at dir in e, under the reading's bounds b, of an
+// answer that follows from e's settings at dir and its variables, together
+// with also (what else the answer follows from, as this reading read it): on
+// a reading that keeps answers, an answer kept under the same key is reused,
+// and git is asked only for one that is not, its answer held back to be kept
+// (keepConfirmed). The key, and when an answer is kept, are the rule above
+// (What a reading keeps). On any other reading, or where e's listing at dir
+// gave no answer of git's, it is e.readBy as it stands.
+func (e *gitEnv) derivedBy(b readBounds, dir string, also []string, what string, limit int, args ...string) (answer, error) {
+	if b.memo == nil {
+		return e.readBy(b, dir, what, limit, args...)
+	}
+	l, err := e.listingBy(b, dir)
+	git := b.memo.gitExecutable()
+	if err != nil || l.code != 0 || git == "" || userForm.MatchString(l.out) {
+		return e.readBy(b, dir, what, limit, args...)
+	}
+	key := keptKey(e, b.environ(e), dir, git, l.out, limit, also, args)
+	if a, ok := kept.get(key); ok {
+		return a, nil
+	}
+	a, err := e.readBy(b, dir, what, limit, args...)
+	if err == nil && (a.code == 0 || a.code == 1) && b.asTaken(e) {
+		b.memo.mu.Lock()
+		b.memo.pending = append(b.memo.pending, pendingAnswer{at: listingAt{e, dir}, key: key, a: a, under: l.out})
+		b.memo.mu.Unlock()
+	}
+	return a, err
+}
+
+// keepConfirmed keeps the answers the reading b asked git for (derivedBy)
+// whose listing, asked once more now that every read of the reading has
+// ended, side by side, one read for each environment and directory, is still
+// the one each answer was asked under: an answer asked across a change of
+// the settings is never kept. A listing that gives no answer of git's keeps
+// nothing of its environment's, and so does an environment whose variables
+// are no longer the ones the reading took as it started (asTaken): an ask
+// builds them from the process as it runs, not from the reading, so an
+// answer asked across such a change was given other variables than its key
+// names. A deadline that cuts the reading, or another git on PATH than the
+// one the reading started with, keeps nothing at all.
+func (b readBounds) keepConfirmed() {
+	if b.memo == nil {
+		return
+	}
+	b.memo.mu.Lock()
+	pending := b.memo.pending
+	b.memo.pending = nil
+	b.memo.mu.Unlock()
+	var ats []listingAt
+	for _, p := range pending {
+		if !slices.Contains(ats, p.at) {
+			ats = append(ats, p.at)
+		}
+	}
+	again := make([]answer, len(ats))
+	errs := make([]error, len(ats))
+	var wg sync.WaitGroup
+	for i, at := range ats {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			again[i], errs[i] = at.e.readBy(b, at.dir, heldListingWhat, maxSettingsBytes, listingArgs...)
+		}()
+	}
+	wg.Wait()
+	if b.cut() || gitExecutable() != b.memo.gitExecutable() {
+		return
+	}
+	taken := map[*gitEnv]bool{}
+	for _, at := range ats {
+		if _, seen := taken[at.e]; !seen {
+			taken[at.e] = b.asTaken(at.e)
+		}
+	}
+	for _, p := range pending {
+		i := slices.Index(ats, p.at)
+		if taken[p.at.e] && errs[i] == nil && again[i].code == 0 && again[i].out == p.under {
+			kept.put(p.key, p.a)
+		}
+	}
+}
+
+// asTaken reports whether e's variables now are the ones the reading b took
+// for it as it started (boundsNow): an environment the reading did not name,
+// or one whose variables changed since (a PATH prepended in-process, the
+// stage's narrowing set), keeps no answer, since its ask gave git the
+// variables of the moment, not the ones the answer's key names.
+func (b readBounds) asTaken(e *gitEnv) bool {
+	env, ok := b.envs[e]
+	return ok && slices.Equal(e.environ(), env)
+}
+
+// gitExecutable is the git this reading runs, read once (gitExecutable).
+func (m *readingMemo) gitExecutable() string {
+	m.gitOnce.Do(func() { m.git = gitExecutable() })
+	return m.git
+}
+
+// gitExecutable names the git a read runs: the path exec finds for "git" on
+// this process's PATH now, with that file's device, inode, size, mode and
+// modification time, so an answer is never reused by another git, nor by
+// this one replaced in place. "" where it cannot be told, and nothing is
+// then kept.
+func gitExecutable() string {
+	p, err := exec.LookPath("git")
+	if err != nil || !filepath.IsAbs(p) {
+		return ""
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		return ""
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%s\x00%d\x00%d\x00%d\x00%o\x00%d", p, st.Dev, st.Ino, fi.Size(), fi.Mode(), fi.ModTime().UnixNano())
+}
+
+// keptKey is the key an answer is kept and found under: every input the
+// rule above names, each framed by its length.
+func keptKey(e *gitEnv, env []string, dir, git, listing string, limit int, also, args []string) [sha256.Size]byte {
+	h := sha256.New()
+	writePart(h, e.name)
+	for _, group := range [][]string{env, {dir, git, listing, strconv.Itoa(limit)}, also, args} {
+		writePart(h, strconv.Itoa(len(group)))
+		for _, s := range group {
+			writePart(h, s)
+		}
+	}
+	var k [sha256.Size]byte
+	h.Sum(k[:0])
+	return k
+}
+
+// maxKeptAnswers bounds how many answers are kept: past it every one is let
+// go, and the next readings ask git again. A drive keeps a few for each state
+// of its settings, so the bound is met only by a process that reads many
+// repositories (a test binary).
+const maxKeptAnswers = 512
+
+// keptAnswers are the answers kept, by key (keptKey).
+type keptAnswers struct {
+	mu sync.Mutex
+	m  map[[sha256.Size]byte]answer
+}
+
+// kept is this process's kept answers.
+var kept = &keptAnswers{m: map[[sha256.Size]byte]answer{}}
+
+func (k *keptAnswers) get(key [sha256.Size]byte) (answer, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	a, ok := k.m[key]
+	return a, ok
+}
+
+func (k *keptAnswers) put(key [sha256.Size]byte, a answer) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.m) >= maxKeptAnswers {
+		clear(k.m)
+	}
+	k.m[key] = a
 }
