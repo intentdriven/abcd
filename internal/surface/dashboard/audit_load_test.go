@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,52 +76,120 @@ func TestAuditLoadsOnlyItsCheckedPlaywright(t *testing.T) {
 	}
 }
 
-// screenshotCall is one call of Playwright's screenshot in the audit, with
-// its options object.
-var screenshotCall = regexp.MustCompile(`\.screenshot\(\s*(\{[^{}]*\})?`)
+// errorLogDriver files errors into the audit's error log (audit/errors.js,
+// whose path is its one argument) around shots, in each engine, and prints
+// what the log kept as the page's and what it set apart. The errors are
+// named by when they arrived, never by words a check could match.
+const errorLogDriver = `'use strict';
+const { errorLog } = require(process.argv[2]);
+(async () => {
+  const out = {};
+  for (const engine of ['webkit', 'chromium']) {
+    const log = errorLog(engine);
+    log.record('before');
+    await log.shot(async () => { log.record('shot1-first'); log.record('shot1-second'); });
+    log.record('between');
+    await log.shot(async () => {}, async () => { log.record('shot2-flushed'); });
+    await log.shot(async () => {});
+    log.record('after-quiet-shot');
+    try { await log.shot(async () => { throw new Error('the shot failed'); }); } catch (e) {}
+    log.record('after-failed-shot');
+    let nested = false;
+    await log.shot(async () => { try { await log.shot(async () => {}); } catch (e) { nested = true; } });
+    out[engine] = { page: log.page, setApart: log.setApart, nested };
+  }
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+`
 
-// screenshotsAddNothing reports each screenshot call in js that leaves the
-// caret to Playwright's default or does not say so in its own options.
-func screenshotsAddNothing(js string) []string {
-	var bad []string
-	for _, m := range screenshotCall.FindAllStringSubmatch(js, -1) {
-		if !regexp.MustCompile(`\bcaret\s*:\s*'initial'`).MatchString(m[1]) {
-			bad = append(bad, m[0])
+// The audit reads the page's errors apart from the one refusal each WebKit
+// screenshot causes. Playwright's WebKit screenshot puts a style element into
+// the page before every shot, whatever the shot's options, and the board's
+// content security policy refuses it: WebKit reports that refusal as a page
+// error, which failed every WebKit frame of a page that applies no style of
+// its own. In WebKit the first error that arrives during a shot, its flush
+// included, is that shot's; a second in the same shot, every error outside a
+// shot, and every error in Chromium (whose shots add nothing) is the page's.
+func TestAuditSetsEachWebKitShotsRefusalApart(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Fatal("node is not installed: the audit's error log cannot be checked")
+	}
+	lib, err := filepath.Abs(filepath.Join("audit", "errors.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver := filepath.Join(t.TempDir(), "driver.js")
+	if err := os.WriteFile(driver, []byte(errorLogDriver), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, driver, lib).CombinedOutput()
+	if err != nil {
+		t.Fatalf("the driver failed: %v\n%s", err, out)
+	}
+	var got map[string]struct {
+		Page     []string `json:"page"`
+		SetApart []string `json:"setApart"`
+		Nested   bool     `json:"nested"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("the driver printed %q: %v", out, err)
+	}
+	want := map[string][2][]string{
+		"webkit": {
+			{"before", "shot1-second", "between", "after-quiet-shot", "after-failed-shot"},
+			{"shot1-first", "shot2-flushed"},
+		},
+		"chromium": {
+			{"before", "shot1-first", "shot1-second", "between", "shot2-flushed", "after-quiet-shot", "after-failed-shot"},
+			{},
+		},
+	}
+	for engine, w := range want {
+		g := got[engine]
+		if strings.Join(g.Page, ",") != strings.Join(w[0], ",") {
+			t.Errorf("%s: the page's errors were %q, want %q", engine, g.Page, w[0])
+		}
+		if strings.Join(g.SetApart, ",") != strings.Join(w[1], ",") {
+			t.Errorf("%s: the errors set apart were %q, want %q", engine, g.SetApart, w[1])
+		}
+		if !g.Nested {
+			t.Errorf("%s: a shot inside a shot was not refused", engine)
 		}
 	}
-	return bad
 }
 
-// The audit's shots add nothing to the page. Left to its default, a
-// Playwright screenshot hides the caret by putting a style element into the
-// page; the board's content security policy refuses it, and WebKit reports
-// the refusal as the page's own error, so the audit failed a page that
-// applies no style of its own. Every shot keeps the caret as it is.
-func TestAuditShotsPutNoStyleIntoThePage(t *testing.T) {
+// The audit takes every shot through the error log and every page error
+// into it, and reads the page's errors at the end of the run, after the fog
+// checks and their shots, so no part of the run goes unread.
+func TestAuditReadsThePagesErrorsThroughItsLog(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("audit", "audit.js"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	js := string(src)
-	if n := len(screenshotCall.FindAllString(js, -1)); n == 0 {
-		t.Fatal("the audit takes no screenshot: the scan has nothing to read")
+	if n := strings.Count(js, ".screenshot("); n != 1 {
+		t.Errorf("the audit calls screenshot %d times, want once, inside shoot", n)
 	}
-	if bad := screenshotsAddNothing(js); len(bad) > 0 {
-		t.Errorf("a screenshot leaves Playwright to put a style into the page:\n%s", strings.Join(bad, "\n"))
+	shootFn := regexp.MustCompile(`(?s)\nfunction shoot\(page, file\) \{\n(.*?)\n\}\n`).FindStringSubmatch(js)
+	if shootFn == nil || !strings.Contains(shootFn[1], "logs.get(page).shot(") || !strings.Contains(shootFn[1], ".screenshot(") {
+		t.Errorf("shoot does not take its screenshot as one shot of the page's error log")
 	}
-	// The scan is armed: a shot left to the default is refused, and one
-	// that keeps the caret passes.
-	for _, probe := range []string{
-		"await page.screenshot({ path: p });",
-		"await page.screenshot();",
-		"await page.screenshot({ path: p, caret: 'hide' });",
-		"await el.screenshot({ path: p });",
+	for _, want := range []string{
+		"page.on('pageerror', (e) => errors.record(String(e)));",
+		"page.on('console', (m) => { if (m.type() === 'error') errors.record(m.text()); });",
+		"logs.set(page, errors);",
 	} {
-		if len(screenshotsAddNothing(probe)) == 0 {
-			t.Errorf("the scan let %q through", probe)
+		if !strings.Contains(js, want) {
+			t.Errorf("the audit does not hold %q", want)
 		}
 	}
-	if bad := screenshotsAddNothing("await page.screenshot({ path: p, caret: 'initial' });"); len(bad) != 0 {
-		t.Errorf("the scan refused a shot that keeps the caret: %q", bad)
+	if regexp.MustCompile(`errors\.push\(`).MatchString(js) {
+		t.Errorf("the audit files an error past its log")
+	}
+	fog := strings.Index(js, "await checkFog(page")
+	read := strings.Index(js, "ok('the page reports no error', errors.page.length === 0")
+	if fog < 0 || read < 0 || read < fog {
+		t.Errorf("the page's errors are not read from the log after the fog checks (fog at %d, read at %d)", fog, read)
 	}
 }

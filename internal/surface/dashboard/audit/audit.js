@@ -17,7 +17,9 @@
 // not open on Cancel (R9); a list that stays open after a choice (R11); a
 // control under 24 px; a motion still running after 480 ms; anything moving
 // under reduced motion; a fresh load that is not the product thinker's view
-// with the view button hidden (P14); any request off the host; and the fog
+// with the view button hidden (P14); any request off the host; any error the
+// page reports, read at the end of the run, with the one refusal each WebKit
+// screenshot causes set apart by when it arrived (errors.js); and the fog
 // under the corners (dcn-2612050810393987), with long text put on the board:
 // a corner that carries a band or takes presses, a shown control with no fog of its own (or one fog for a whole corner)
 // or with no board seen just past its controls, a last line that cannot
@@ -44,6 +46,7 @@ if (!path.isAbsolute(modules)) {
   process.exit(2);
 }
 const playwright = require(path.join(modules, 'playwright'));
+const { errorLog } = require(path.join(__dirname, 'errors.js'));
 
 const [, , base, reportDir, enginesArg] = process.argv;
 if (!base || !reportDir) {
@@ -69,13 +72,22 @@ const DRIFT_PX = 0.5;
 
 function sel(name) { return '[data-frame="' + name + '"]'; }
 
-// shoot saves a shot of the page beside the report. Left to its default,
-// Playwright hides the caret by putting a style element into the page, which
-// the board's content security policy refuses, and WebKit reports the
-// refusal as the page's own error: so every shot keeps the caret as it is
-// and adds nothing to the page.
+// logs holds each page's error log (errors.js).
+const logs = new WeakMap();
+
+// shoot saves a shot of the page beside the report, as one shot of the
+// page's error log. In WebKit, Playwright puts a style element into the page
+// before every shot, whatever the options say, to bring its animations into
+// step; the board's content security policy refuses it and WebKit reports
+// the refusal as a page error, which the log sets apart by when it arrived
+// (errors.js). The shot keeps the caret as it is and lets animations run,
+// so it changes nothing else on the page, and a short wait in the page
+// after it lets the refusal reach the log before the shot ends.
 function shoot(page, file) {
-  return page.screenshot({ path: path.join(reportDir, file), caret: 'initial', animations: 'allow' });
+  return logs.get(page).shot(
+    () => page.screenshot({ path: path.join(reportDir, file), caret: 'initial', animations: 'allow' }),
+    () => page.evaluate(() => new Promise((r) => setTimeout(r, 50))),
+  );
 }
 
 // One run: an engine, a size and a scheme. Each check adds a line.
@@ -91,10 +103,11 @@ async function run(browser, engine, size, scheme) {
   });
   const page = await context.newPage();
   const offHost = [];
-  const errors = [];
+  const errors = errorLog(engine);
+  logs.set(page, errors);
   page.on('request', (r) => { if (new URL(r.url()).origin !== origin) offHost.push(r.url()); });
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.record(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.record(m.text()); });
   const press = async (selector) => {
     if (size.touch) await page.tap(selector);
     else await page.click(selector);
@@ -209,13 +222,15 @@ async function run(browser, engine, size, scheme) {
     for (const rule of ['R2 cover the parent', 'R7 ripped out stays out', 'R10 whole screen hides the rest', 'R13 a pill widens over both corners']) {
       results.push({ name: rule, pass: true, detail: 'no layer of this kind is drawn yet', notDrawn: true });
     }
-    ok('nothing is loaded from off the host', offHost.length === 0, offHost.join(' '));
-    ok('the page reports no error', errors.length === 0, errors.join(' | '));
     await shoot(page, engine + '-' + size.name + '-' + scheme.name + '.png');
 
     // The fog under the corners (dcn-2612050810393987), with long text and
     // buttons put on the board for the purpose, and the view button shown.
     await checkFog(page, ok, engine, size, scheme, context);
+
+    // Read last, so every part of the run is covered, the fog's included.
+    ok('nothing is loaded from off the host', offHost.length === 0, offHost.join(' '));
+    ok('the page reports no error', errors.page.length === 0, errors.page.join(' | '));
   } catch (e) {
     ok('the run finished', false, String(e && e.stack || e));
   } finally {
