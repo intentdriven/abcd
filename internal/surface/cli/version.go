@@ -113,29 +113,33 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	if check {
 		out.Check = runReleaseCheck(v.Version)
 	}
-	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
-		wf := summaryFrame(w, false)
-		fmt.Fprintf(w, "%s %s\n", wholeField(wf, v.Name), wholeField(wf, v.Version))
-		if out.InstallMode != "" {
-			fmt.Fprintf(w, "  install:   %s\n", wholeField(wf, out.InstallMode))
+	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
+}
+
+// renderVersion prints the version report out holds, the check's lines
+// after it when update --check made one.
+func renderVersion(w io.Writer, out versionOutput) {
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "%s %s\n", wholeField(wf, out.Name), wholeField(wf, out.Version))
+	if out.InstallMode != "" {
+		fmt.Fprintf(w, "  install:   %s\n", wholeField(wf, out.InstallMode))
+	}
+	fmt.Fprintf(w, "  vintage:   %s\n", wholeField(wf, out.Vintage))
+	fmt.Fprintf(w, "  staleness: %s\n", wholeField(wf, out.Staleness))
+	// Never --json-only: a field only a machine sees is invisible to the
+	// reader whose question this answers wrongly.
+	if out.SupersededRoot != "" {
+		fmt.Fprintf(w, "  note:      %s\n", wholeField(wf, out.SupersededRoot))
+	}
+	if out.Check != nil {
+		if out.Check.Latest != "" {
+			fmt.Fprintf(w, "  latest:    %s (source: %s)\n", wholeField(wf, out.Check.Latest), wholeField(wf, out.Check.Source))
 		}
-		fmt.Fprintf(w, "  vintage:   %s\n", wholeField(wf, out.Vintage))
-		fmt.Fprintf(w, "  staleness: %s\n", wholeField(wf, out.Staleness))
-		// Never --json-only: a field only a machine sees is invisible to the
-		// reader whose question this answers wrongly.
-		if out.SupersededRoot != "" {
-			fmt.Fprintf(w, "  note:      %s\n", wholeField(wf, out.SupersededRoot))
+		fmt.Fprintf(w, "  check:     %s\n", wholeField(wf, out.Check.Verdict))
+		if out.Check.NextStep != "" {
+			fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
 		}
-		if out.Check != nil {
-			if out.Check.Latest != "" {
-				fmt.Fprintf(w, "  latest:    %s (source: %s)\n", wholeField(wf, out.Check.Latest), wholeField(wf, out.Check.Source))
-			}
-			fmt.Fprintf(w, "  check:     %s\n", wholeField(wf, out.Check.Verdict))
-			if out.Check.NextStep != "" {
-				fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
-			}
-		}
-	})
+	}
 }
 
 // runReleaseCheck fetches the latest release exactly once and compares it
