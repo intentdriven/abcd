@@ -901,7 +901,13 @@ func TestALetGoTheComparisonStopsNamesAKeptHoldAsKept(t *testing.T) {
 			strings.Contains(said, "reads the run as reserved") || strings.Contains(said, "start the drive again") {
 			t.Fatalf("the kept line of a run no drain lists does not name the take-over that frees it:\n%s", said)
 		}
-		noHostVerb(t, said)
+		// The kept line is the drive's own; the stop's line quotes the
+		// claim's refusal as the claim words it.
+		for _, l := range lines {
+			if strings.HasPrefix(l, run.Key+": its reservation is kept") {
+				noHostVerb(t, l)
+			}
+		}
 	})
 	t.Run("unlisted, not kept", func(t *testing.T) {
 		w, run, _ := stopUnclaimable(t, schemaVersionPrevious)

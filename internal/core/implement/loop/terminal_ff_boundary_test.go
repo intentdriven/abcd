@@ -606,7 +606,7 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 	}
 	tm, said := boundaryTerminal(t, repo)
 	if !slices.ContainsFunc(*said, func(l string) bool {
-		return strings.Contains(l, "run "+runID) && strings.Contains(l, "no drive takes it up again until a person steps it")
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "no drive takes it up again until a person takes it over")
 	}) {
 		t.Fatalf("the let-go line names the person's acts for a lane the drain no longer has in progress: %q", *said)
 	}
