@@ -195,7 +195,11 @@ func TestPagesLoadNothingFromOffTheHost(t *testing.T) {
 		lit := regexp.MustCompile(`"([^"\\\n]|\\.)*"|'([^'\\\n]|\\.)*'|` + "`[^`]*`")
 		for _, m := range lit.FindAllString(script, -1) {
 			v := m[1 : len(m)-1]
-			if v == svgNamespace {
+			// The page standard's storage key reads, by its form, as an
+			// address with a scheme, but it names an entry in this browser's
+			// own store and nothing loads it. It passes as that exact
+			// string alone: anything longer or else is still an address.
+			if v == svgNamespace || v == themeKey {
 				continue
 			}
 			if offHost.MatchString(strings.TrimSpace(v)) || strings.Contains(v, "://") {
@@ -225,10 +229,19 @@ func TestPagesLoadNothingFromOffTheHost(t *testing.T) {
 		{script: `fetch("https://api.example/x")`},
 		{script: `const u = '//cdn.example/x.js';`},
 		{script: "new WebSocket(`/x`)"},
+		{script: `location.href = "javascript:void 0";`},
+		{script: `fetch("abcd.design.v1:dashboard/x")`},
+		{script: `const k = "abcd.design.v1:board";`},
+		{script: `const k = " abcd.design.v1:dashboard";`},
 	} {
 		if bad := check(t, probe.page, probe.script, probe.style); len(bad) == 0 {
 			t.Errorf("the scan let %+v through", probe)
 		}
+	}
+	// The storage key, exactly as the page standard names it, is not an
+	// address: the scan passes it.
+	if bad := check(t, "", `const DESIGN_KEY = "`+themeKey+`"; localStorage.getItem(DESIGN_KEY);`, ""); len(bad) != 0 {
+		t.Errorf("the scan refused the page standard's storage key: %q", bad)
 	}
 	// What the page does load is the one script and the one stylesheet.
 	loads := regexp.MustCompile(`(?i)<(script|link)\b[^>]*>`).FindAllString(page, -1)
