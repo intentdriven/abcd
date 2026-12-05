@@ -28,7 +28,9 @@ import (
 // gate's hold, which keeps two openings of the account at least WaitSettle
 // apart, a race command's hold included (raceHoldSettling). Each race stage
 // takes at most the cores divided among the live race runs as its -p
-// (PreflightRaceParallelism), so two never oversubscribe the machine.
+// (PreflightRaceParallelism), read as the stage starts: the later of two
+// shares the cores, the first keeps its -p, and the load limit and the
+// spacing bound the pair.
 
 // raceRunShuts reports whether the live racing (race runs and race
 // commands' waiters, by pid) shut this wait on race-run, and notes why on res.
@@ -78,9 +80,10 @@ func raceHoldSettling(h WaitHolder, res *WaitResult, gate string, t time.Time) b
 // wait): PreflightParallelism's, and above one race run at most the cores
 // divided among the live race runs this one joins, of every account, each
 // counted once (machineload.RaceUnits) with readArgs reading the go, make and
-// abcd processes' arguments, so race runs the gate admitted side by side, or
-// an older checkout's ungated race run, never oversubscribe the machine
-// between them. At one race run it is PreflightParallelism's, unchanged. A
+// abcd processes' arguments. It is read once, as the stage starts, so a race
+// run joining one already live, or an older checkout's ungated race run,
+// shares the cores with it, while the earlier keeps the -p it started with.
+// At one race run it is PreflightParallelism's, unchanged. A
 // table or arguments it cannot read leave PreflightParallelism's.
 func PreflightRaceParallelism(getenv func(string) string, read func() (machineload.Snapshot, error), readArgs func([]int) (map[int][]string, error), self machineload.Self, slots, raceRuns int) int {
 	if getenv == nil {

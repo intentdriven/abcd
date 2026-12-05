@@ -179,9 +179,9 @@ const RaceRunsEnv = "ABCD_LOAD_RACE_RUNS"
 const RaceRunsKey = "load.race_runs"
 
 // MaxRaceRuns bounds the race runs. One race run at a time came after
-// 2026-10-11, when four race runs started together on 16 cores; two, each
-// taking at most half the cores as its -p (PreflightRaceParallelism), is the
-// most either place may set.
+// 2026-10-11, when four race runs started together on 16 cores; two, started
+// at least WaitSettle apart under the load limit, the later sharing the cores
+// (PreflightRaceParallelism), is the most either place may set.
 const MaxRaceRuns = 2
 
 // raceRunsRangeError is the refusal of a count outside one to MaxRaceRuns.
