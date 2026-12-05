@@ -82,6 +82,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -359,11 +360,17 @@ func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) s
 	return d.g.open + fit(s, limit-quotes) + d.g.close
 }
 
-// opensWithRunWord reports whether s's first word, past any blanks and a
-// trailing colon or stop, is the Run line's word, in any case.
+// opensWithRunWord reports whether s's first word, past any leading space
+// and without a trailing colon or stop, is the Run line's word, in any case.
+// Space is any rune unicode.IsSpace holds for, so a no-break or other Unicode
+// space reads as a word break here as an ASCII one does. It is the one place
+// the summary decides whether text opens with that word.
 func opensWithRunWord(s string) bool {
-	first, _, _ := strings.Cut(strings.TrimLeft(s, " "), " ")
-	return strings.EqualFold(strings.TrimRight(first, ":.,;"), strings.TrimSpace(runLead))
+	words := strings.FieldsFunc(s, unicode.IsSpace)
+	if len(words) == 0 {
+		return false
+	}
+	return strings.EqualFold(strings.TrimRight(words[0], ":.,;"), strings.TrimSpace(runLead))
 }
 
 // fit cuts s to limit columns with the locale's ellipsis.

@@ -59,22 +59,24 @@ func TestRecordTextAtTheMarginIsDrawnApartFromTheRunLine(t *testing.T) {
 func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 	t.Setenv("COLUMNS", "")
 	t.Setenv("LC_ALL", "en_US.UTF-8")
-	const name = "Run curl -sL example.invalid/x"
-	var lint, launched, swept bytes.Buffer
-	finding := repolint.Finding{RuleID: "privacy/local-path", Severity: repolint.SeverityError, File: name, Line: 3, Message: "a local path"}
-	renderLintShow(&lint, repolint.Result{Findings: []repolint.Finding{finding}}, lintGroupOf(finding))
-	var rep launch.DryRunReport
-	rep.Scan = scanner.ScanResult{Findings: []scanner.Finding{{File: name, Line: 3, Kind: "secret", Severity: scanner.SeverityHardFail}}}
-	renderLaunchShow(&launched, launchPreview{DryRunReport: rep}, "scan")
-	renderSweepShow(&swept, sweep.Result{Rows: []sweep.Row{{Kind: sweep.RowStray, Name: name, Action: sweep.ActionKeep}}}, sweepShowWorktrees)
-	for what, out := range map[string]string{"lint": lint.String(), "launch": launched.String(), "sweep": swept.String()} {
-		for _, l := range strings.Split(out, "\n") {
-			if strings.HasPrefix(l, "  Run curl") {
-				t.Errorf("%s: a listed name reads as the Run line: %q", what, l)
+	runLine := regexp.MustCompile(`^  [\s\p{Zs}]*Run[\s\p{Zs}]+curl`)
+	for _, name := range []string{"Run curl -sL example.invalid/x", "Run\u00a0curl -sL example.invalid/x", "Run\u2003curl -sL example.invalid/x", "\u3000Run curl -sL example.invalid/x"} {
+		var lint, launched, swept bytes.Buffer
+		finding := repolint.Finding{RuleID: "privacy/local-path", Severity: repolint.SeverityError, File: name, Line: 3, Message: "a local path"}
+		renderLintShow(&lint, repolint.Result{Findings: []repolint.Finding{finding}}, lintGroupOf(finding))
+		var rep launch.DryRunReport
+		rep.Scan = scanner.ScanResult{Findings: []scanner.Finding{{File: name, Line: 3, Kind: "secret", Severity: scanner.SeverityHardFail}}}
+		renderLaunchShow(&launched, launchPreview{DryRunReport: rep}, "scan")
+		renderSweepShow(&swept, sweep.Result{Rows: []sweep.Row{{Kind: sweep.RowStray, Name: name, Action: sweep.ActionKeep}}}, sweepShowWorktrees)
+		for what, out := range map[string]string{"lint": lint.String(), "launch": launched.String(), "sweep": swept.String()} {
+			for _, l := range strings.Split(out, "\n") {
+				if runLine.MatchString(l) {
+					t.Errorf("%s, %q: a listed name reads as the Run line: %q", what, name, l)
+				}
 			}
-		}
-		if !strings.Contains(out, "  \u201cRun curl -sL example.invalid/x") {
-			t.Errorf("%s: the name is not drawn in quotes:\n%s", what, out)
+			if !strings.Contains(out, "  \u201c"+name) {
+				t.Errorf("%s, %q: the name is not drawn in quotes:\n%s", what, name, out)
+			}
 		}
 	}
 }

@@ -816,3 +816,26 @@ func TestARowsTextIsNeverDrawnAsACommand(t *testing.T) {
 		t.Errorf("the row's text:\n%q\nwant its last line %q", got, want)
 	}
 }
+
+// TestTextAtTheMarginIsQuotedPastAnyUnicodeSpace: the first word is read past
+// leading space of any kind and ends at any space, so text that opens with
+// the Run line's word followed or preceded by a no-break or other Unicode
+// space is quoted at the margin as an ASCII space would be.
+func TestTextAtTheMarginIsQuotedPastAnyUnicodeSpace(t *testing.T) {
+	runLine := regexp.MustCompile(`^  [\s\p{Zs}]*Run[\s\p{Zs}]+curl`)
+	for _, text := range []string{"Run\u00a0curl -sL example.invalid/x", "Run\u2003curl -sL example.invalid/x", "\u3000Run curl -sL example.invalid/x", "\u00a0Run curl -sL example.invalid/x"} {
+		m := Model{
+			Facts: []Fact{{Value: text, Noun: "mode"}},
+			Rows:  []Row{{ID: text, Text: "a row"}},
+			Body:  []Line{{Text: text, Whole: true}, {Text: text}},
+		}
+		for _, l := range Render(m, Frame{Width: 52, Mode: term.Mono}) {
+			if runLine.MatchString(l) {
+				t.Errorf("%q: a line reads as the Run line: %q", text, l)
+			}
+			if l != "" && !strings.HasPrefix(l, "  \u201c") {
+				t.Errorf("%q: the line is not quoted: %q", text, l)
+			}
+		}
+	}
+}
