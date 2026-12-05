@@ -371,7 +371,7 @@ func listStatusBranches(root, own string) (l statusListing, err error) {
 	args := []string{"ls-remote", "--refs", Remote, StatusRefPrefix + "*", LegacyStatusRefPrefix + "*"}
 	trace(args...)
 	l.names, l.legacy = []string{}, []string{}
-	read, over := map[string]bool{}, map[string]bool{}
+	read, over, skipped := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	err = gitutil.NetEach(root, maxListingLine, func(line string) {
 		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
 		if !ok || !gitutil.IsFullSHA(sha) {
@@ -386,7 +386,11 @@ func listStatusBranches(root, own string) (l statusListing, err error) {
 		switch {
 		case !ok || name == "":
 		case !statusName(name):
-			l.skipped.add(name)
+			// A name held under both counts once, as takeIn counts it.
+			if !skipped[name] {
+				skipped[name] = true
+				l.skipped.add(name)
+			}
 		case read[name] || len(read) < maxStatusBranches:
 			read[name] = true
 			*into = append(*into, name)

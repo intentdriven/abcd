@@ -111,3 +111,20 @@ func TestANamePastTheCapUnderBothNamesIsCountedOnce(t *testing.T) {
 		t.Fatalf("listing = %+v; want aa and bb read under both names and cc counted once", l)
 	}
 }
+
+// TestANameNotReadUnderBothNamesIsCountedOnce: a status branch name the
+// reader does not read (one not in lower case) that origin holds under
+// abcd/status/ and abcd-status/ alike is one name not read.
+func TestANameNotReadUnderBothNamesIsCountedOnce(t *testing.T) {
+	w := newWorld(t)
+	pat := w.clone("9+pat@users.noreply.github.com", "")
+	tip := w.pushStatus("Octo", announcementMsg("merging", "#1", "octo", t0, 30*time.Minute), "")
+	runGit(t, w.bare, "update-ref", LegacyStatusRefPrefix+"Octo", tip)
+	l, err := listStatusBranches(pat.dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.skipped.n != 1 {
+		t.Fatalf("names not read = %d; want Octo counted once", l.skipped.n)
+	}
+}
