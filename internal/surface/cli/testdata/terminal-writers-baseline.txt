@@ -39,16 +39,11 @@ build.go renderEligibleLedger 1
 build.go renderExcluded 1
 build.go renderFindings 1
 build.go renderJudges 2
-build.go renderLanding 1
-build.go renderLaneLine 8
 build.go renderNext 4
-build.go renderPace 1
 build.go renderRecordOutages 1
 build.go renderRecordPick 2
-build.go renderReview 2
 build.go renderRunRecord 9
 build.go renderSeries 2
-build.go renderSlots 1
 build.go renderStartHead 1
 build.go renderStartText 3
 build.go renderStepResult 15

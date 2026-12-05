@@ -571,24 +571,26 @@ func renderSeries(w io.Writer, s *loop.SeriesResult) {
 // renderPace renders a run's pace and the layer each number came from; a run
 // started before the loop paced a run says so.
 func renderPace(w io.Writer, p *loop.Pace) {
+	wf := summaryFrame(w, false)
 	if p == nil {
 		fmt.Fprintln(w, "  pace:    none (the run started before the loop paced a run)")
 		return
 	}
-	fmt.Fprintf(w, "  pace:    %s\n", termsafe.Sanitize(p.String()))
+	fmt.Fprintf(w, "  pace:    %s\n", wholeField(wf, p.String()))
 }
 
 // renderReview renders a run's review set: each role's reviewers at their
 // classes, each class with the model it holds, and the layer of each value; a
 // run started before review sets says so.
 func renderReview(w io.Writer, rs *loop.ReviewSet) {
+	wf := summaryFrame(w, false)
 	if rs == nil {
 		fmt.Fprintln(w, "  review:  none (the run started before review sets; each role runs one reviewer)")
 		return
 	}
-	fmt.Fprintf(w, "  review:  %s\n", termsafe.Sanitize(rs.String()))
+	fmt.Fprintf(w, "  review:  %s\n", wholeField(wf, rs.String()))
 	if m := rs.ClassMapPhrase(); m != "" {
-		fmt.Fprintf(w, "  classes: %s\n", termsafe.Sanitize(m))
+		fmt.Fprintf(w, "  classes: %s\n", wholeField(wf, m))
 	}
 }
 
@@ -653,10 +655,11 @@ func printReviewDiagnostics(w io.Writer, diagnostics []string) {
 // renderLaneLine renders one lane as a line, and its footprint once its stages
 // have made one.
 func renderLaneLine(w io.Writer, l loop.Lane) {
-	fmt.Fprintf(w, "  %s:  spec step %d, %q — next stage: %s\n", l.ID, l.SpecStep, termsafe.Sanitize(l.StepTitle), l.Stage)
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "  %s:  spec step %d, %q — next stage: %s\n", wholeField(wf, l.ID), l.SpecStep, wholeField(wf, l.StepTitle), wholeField(wf, string(l.Stage)))
 	if l.Branch != "" {
-		fmt.Fprintf(w, "    branch %s (%s..%s), worktree %s\n", termsafe.Sanitize(l.Branch), shortSHA(l.BaseSHA), shortSHA(l.HeadSHA),
-			termsafe.Sanitize(fsutil.RedactHome(l.Worktree)))
+		fmt.Fprintf(w, "    branch %s (%s..%s), worktree %s\n", wholeField(wf, l.Branch), wholeField(wf, shortSHA(l.BaseSHA)), wholeField(wf, shortSHA(l.HeadSHA)),
+			wholeField(wf, fsutil.RedactHome(l.Worktree)))
 	}
 	if n := len(l.Validation); n > 0 {
 		r := l.Validation[n-1]
@@ -668,7 +671,7 @@ func renderLaneLine(w io.Writer, l loop.Lane) {
 			}
 			parts = append(parts, v.Role+" "+verdict)
 		}
-		fmt.Fprintf(w, "    validation round %d at %s: %s\n", r.Round, shortSHA(r.HeadSHA), termsafe.Sanitize(strings.Join(parts, ", ")))
+		fmt.Fprintf(w, "    validation round %d at %s: %s\n", r.Round, wholeField(wf, shortSHA(r.HeadSHA)), wholeField(wf, strings.Join(parts, ", ")))
 	}
 	if ap := l.AutoPlan; ap != nil {
 		parts := make([]string, 0, len(ap.Reviews))
@@ -679,38 +682,39 @@ func renderLaneLine(w io.Writer, l loop.Lane) {
 			}
 			parts = append(parts, r.Lens+" "+verdict)
 		}
-		fmt.Fprintf(w, "    auto-plan of %s: plan reviews %s\n", termsafe.Sanitize(ap.Draft), termsafe.Sanitize(strings.Join(parts, ", ")))
+		fmt.Fprintf(w, "    auto-plan of %s: plan reviews %s\n", wholeField(wf, ap.Draft), wholeField(wf, strings.Join(parts, ", ")))
 		if ap.Spec != "" {
-			fmt.Fprintf(w, "    planned at %s with %s\n", termsafe.Sanitize(ap.Planned), termsafe.Sanitize(ap.Spec))
+			fmt.Fprintf(w, "    planned at %s with %s\n", wholeField(wf, ap.Planned), wholeField(wf, ap.Spec))
 		}
 	}
 	renderLanding(w, l.PR, l.Landing)
 	if cw := l.CheckWait(); cw != "" {
-		fmt.Fprintf(w, "    %s: run the repository's preflight in the lane's worktree, which mints its receipt\n", cw)
+		fmt.Fprintf(w, "    %s: run the repository's preflight in the lane's worktree, which mints its receipt\n", wholeField(wf, cw))
 	}
 	for _, a := range l.Awaits {
-		fmt.Fprintf(w, "    awaiting the %s's receipt at %s (brief %s)\n", termsafe.Sanitize(a.Role),
-			termsafe.Sanitize(fsutil.RedactHome(a.Receipt)), termsafe.Sanitize(fsutil.RedactHome(a.Brief)))
+		fmt.Fprintf(w, "    awaiting the %s's receipt at %s (brief %s)\n", wholeField(wf, a.Role),
+			wholeField(wf, fsutil.RedactHome(a.Receipt)), wholeField(wf, fsutil.RedactHome(a.Brief)))
 	}
 	for _, s := range l.Syncs {
 		state := "clean"
 		if s.Conflicted {
 			state = "conflicted in " + strings.Join(s.Paths, ", ")
 		}
-		fmt.Fprintf(w, "    synced with %s after %s landed: %s", shortSHA(s.Merged), termsafe.Sanitize(strings.Join(s.Siblings, ", ")), termsafe.Sanitize(state))
+		fmt.Fprintf(w, "    synced with %s after %s landed: %s", wholeField(wf, shortSHA(s.Merged)), wholeField(wf, strings.Join(s.Siblings, ", ")), wholeField(wf, state))
 		if s.Head != "" {
-			fmt.Fprintf(w, ", head %s", shortSHA(s.Head))
+			fmt.Fprintf(w, ", head %s", wholeField(wf, shortSHA(s.Head)))
 		}
 		fmt.Fprintln(w)
 	}
 	if h := l.Hold; h != nil && l.Stage == loop.StageHeld {
 		fmt.Fprintf(w, "    held after %s's hand-back at %s, before its %s: land it as it is with `abcd implement step --release %s`, or discard it with `abcd implement step --discard %s`\n",
-			termsafe.Sanitize(h.Cause), shortSHA(h.Head), termsafe.Sanitize(h.Before), l.ID, l.ID)
+			wholeField(wf, h.Cause), wholeField(wf, shortSHA(h.Head)), wholeField(wf, h.Before), wholeField(wf, l.ID), wholeField(wf, l.ID))
 	}
 }
 
 // renderPending renders the spec steps waiting for a lane.
 func renderPending(w io.Writer, pending []loop.PendingStep) {
+	wf := summaryFrame(w, false)
 	if len(pending) == 0 {
 		return
 	}
@@ -718,7 +722,7 @@ func renderPending(w io.Writer, pending []loop.PendingStep) {
 	for _, p := range pending {
 		parts = append(parts, fmt.Sprintf("%d %q", p.Number, termsafe.Sanitize(p.Title)))
 	}
-	fmt.Fprintf(w, "  pending: spec step %s\n", strings.Join(parts, ", "))
+	fmt.Fprintf(w, "  pending: spec step %s\n", wholeField(wf, strings.Join(parts, ", ")))
 }
 
 // redactAwaits home-redacts the paths every await carries.
@@ -940,12 +944,13 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 // renderSlots renders the slots a run has in use out of its ceiling, and the
 // work the ceiling holds back (ruling DR6). A held lane holds no slot.
 func renderSlots(w io.Writer, st loop.State) {
+	wf := summaryFrame(w, false)
 	if st.Complete() {
 		return
 	}
 	fmt.Fprintf(w, "  slots:   %d of %d in use\n", st.SlotsInUse(), st.Ceiling())
 	for _, q := range st.Waiting {
-		fmt.Fprintf(w, "  waiting: %s's %s, held by the ceiling since %s\n", termsafe.Sanitize(q.Lane), termsafe.Sanitize(q.Role), q.Since.UTC().Format(time.RFC3339))
+		fmt.Fprintf(w, "  waiting: %s's %s, held by the ceiling since %s\n", wholeField(wf, q.Lane), wholeField(wf, q.Role), wholeField(wf, q.Since.UTC().Format(time.RFC3339)))
 	}
 }
 
@@ -1816,10 +1821,11 @@ func renderRecordPick(w io.Writer, p *loop.RecordPick) {
 // renderFallbacks renders a run's fallback counts per runner and per role
 // (itd-2609201916056194 criterion 4); a run with none renders nothing.
 func renderFallbacks(w io.Writer, c runner.Counts) {
+	wf := summaryFrame(w, false)
 	if c.Total == 0 {
 		return
 	}
-	fmt.Fprintf(w, "  fallbacks: %d (by runner: %s; by role: %s)\n", c.Total, countList(c.ByRunner), countList(c.ByRole))
+	fmt.Fprintf(w, "  fallbacks: %d (by runner: %s; by role: %s)\n", c.Total, wholeField(wf, countList(c.ByRunner)), wholeField(wf, countList(c.ByRole)))
 }
 
 // countList renders a count map as "name n, name n", in name order.
@@ -1922,6 +1928,7 @@ func (l *lazyHistoryStore) Store(name string, req runner.Request, ans runner.Ans
 
 // renderLanding renders what a lane's landing has done so far.
 func renderLanding(w io.Writer, pr int, ld *loop.Landing) {
+	wf := summaryFrame(w, false)
 	if ld == nil {
 		return
 	}
@@ -1947,5 +1954,5 @@ func renderLanding(w io.Writer, pr int, ld *loop.Landing) {
 	if len(parts) == 0 {
 		parts = append(parts, "prepared")
 	}
-	fmt.Fprintf(w, "    landing: %s\n", termsafe.Sanitize(strings.Join(parts, "; ")))
+	fmt.Fprintf(w, "    landing: %s\n", wholeField(wf, strings.Join(parts, "; ")))
 }

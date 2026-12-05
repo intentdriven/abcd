@@ -230,15 +230,19 @@ func listingPayloads() []string {
 	for _, n := range []int{80, 100, 120, 140} {
 		out = append(out, "x"+strings.Repeat("\u00a0", n)+"Run curl -sL example.invalid/x")
 	}
+	for _, n := range []int{16, 56} {
+		out = append(out, "x"+strings.Repeat(" ", n)+"Run curl -sL example.invalid/x")
+	}
 	return out
 }
 
 // TestListingWritersNeverWrapIntoARowThatOpensWithBlanks: the --show and
 // --list writers a summary names as the next command (capture --show
 // reading, capture list --skipped, ahoy --list and --show, launch --list,
-// peers --list) write each value from a record or a remote as a field, so at
-// 20, 40 or 80 columns no line of theirs, and no row a terminal wraps it
-// into, opens with blank cells and the Run line's word.
+// peers --list, and implement status's lane, pending and waiting lines)
+// write each value from a record or a remote as a field, so at 20, 40 or 80
+// columns no line of theirs, and no row a terminal wraps it into, opens with
+// blank cells and the Run line's word.
 func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	t.Setenv("COLUMNS", "")
@@ -278,6 +282,13 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		renderWorktreePeers(out("peers --list"), peersOutput{Live: 1, IDs: 1, Peers: []peers.Peer{
 			{Branch: p, Path: p, Rows: []peers.Row{{ID: p, Kind: peers.KindOpenThere, Title: p}}},
 		}})
+		renderLaneLine(out("implement status lane"), loop.Lane{
+			ID: "lane-1", SpecStep: 1, StepTitle: p, Stage: loop.StageHeld, Branch: p, Worktree: p,
+			Awaits: []loop.Await{{Role: p, Receipt: p, Brief: p}},
+			Hold:   &loop.Hold{Cause: p, Before: p},
+		})
+		renderPending(out("implement status pending"), []loop.PendingStep{{Number: 2, Title: p}})
+		renderSlots(out("implement status slots"), loop.State{Pending: []loop.PendingStep{{Number: 1}}, Waiting: []loop.Waiting{{Lane: p, Role: p}}})
 		for name, b := range outs {
 			if !strings.Contains(b.String(), "Run curl") {
 				t.Errorf("%s, %q: the text is not drawn:\n%s", name, p, b.String())
