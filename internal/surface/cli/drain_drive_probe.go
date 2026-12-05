@@ -203,6 +203,8 @@ type driveProbe struct {
 	state   probeState
 	held    []byte      // the current sequence's bytes, not yet given back
 	heldAt  []time.Time // the time of the read that brought each held byte
+	heldIn  []uint64    // the number of that read
+	read    uint64      // the number of the read being fed, from 1
 	whole   bool        // held is the whole of the current sequence, so it may be taken
 	now     time.Time   // the time of the read being fed
 	noTake  bool        // the current sequence cut another or follows an open one
@@ -295,10 +297,14 @@ func (p *driveProbe) deadline() (time.Time, bool) {
 // the read that brought them. Holding is set on a read whose bytes ended in a
 // sequence the probe still holds: the key reader would have flagged that read
 // for ending inside a sequence, so the caller marks it Unclean and Several.
+//
+// Bytes of two reads are never one probeRead, even at one time: the key
+// reader judges each read on its own.
 type probeRead struct {
 	At      time.Time
 	Bytes   []byte
 	Holding bool
+	read    uint64 // the number of the read that brought them
 }
 
 // expire closes what has run out at now: the questions whose wait has passed
@@ -346,51 +352,56 @@ func (p *driveProbe) fresh() {
 // answers taken out, for the key reader: what was held from earlier reads
 // and is now given back, at their own times, then this read's, at now. The
 // last probeRead is always this read's, empty where nothing of it is given
-// back.
+// back; the caller feeds the key reader nothing for an empty one, so the
+// reads it does feed come in time order.
 func (p *driveProbe) feed(b []byte, now time.Time) []probeRead {
 	out := p.settle(nil, now)
 	p.lastAt, p.now = now, now
+	p.read++
 	for i := 0; i < len(b); i++ {
 		out = p.step(out, b[i], now)
 	}
 	if len(p.held) > 0 && !(p.whole && !p.noTake && !p.pasting && p.open(now)) {
 		out = p.release(out)
 	}
-	if len(out) == 0 || !out[len(out)-1].At.Equal(now) {
-		out = append(out, probeRead{At: now})
+	if len(out) == 0 || out[len(out)-1].read != p.read {
+		out = append(out, probeRead{At: now, read: p.read})
 	}
 	out[len(out)-1].Holding = len(p.held) > 0
 	return out
 }
 
-// emit gives c back, as brought by the read at at.
-func (p *driveProbe) emitAt(out []probeRead, c byte, at time.Time) []probeRead {
+// emitAt gives c back, as brought by read number n at at.
+func (p *driveProbe) emitAt(out []probeRead, c byte, at time.Time, n uint64) []probeRead {
 	copy(p.tail[:], p.tail[1:])
 	p.tail[len(p.tail)-1] = c
 	if p.tailLen < len(p.tail) {
 		p.tailLen++
 	}
-	if n := len(out); n > 0 && out[n-1].At.Equal(at) {
-		out[n-1].Bytes = append(out[n-1].Bytes, c)
+	if k := len(out); k > 0 && out[k-1].read == n {
+		out[k-1].Bytes = append(out[k-1].Bytes, c)
 		return out
 	}
-	return append(out, probeRead{At: at, Bytes: []byte{c}})
+	return append(out, probeRead{At: at, Bytes: []byte{c}, read: n})
 }
 
 // emit gives back c, of the read being fed.
-func (p *driveProbe) emit(out []probeRead, c byte) []probeRead { return p.emitAt(out, c, p.now) }
+func (p *driveProbe) emit(out []probeRead, c byte) []probeRead {
+	return p.emitAt(out, c, p.now, p.read)
+}
 
 // hold holds c, of the read being fed.
 func (p *driveProbe) hold(c byte) {
 	p.held = append(p.held, c)
 	p.heldAt = append(p.heldAt, p.now)
+	p.heldIn = append(p.heldIn, p.read)
 }
 
 // release gives back what is held, each byte at its read's time: the current
 // sequence can no longer be taken.
 func (p *driveProbe) release(out []probeRead) []probeRead {
 	for i, c := range p.held {
-		out = p.emitAt(out, c, p.heldAt[i])
+		out = p.emitAt(out, c, p.heldAt[i], p.heldIn[i])
 	}
 	p.drop()
 	return out
@@ -398,7 +409,7 @@ func (p *driveProbe) release(out []probeRead) []probeRead {
 
 // drop forgets what is held: taken as an answer, or given back.
 func (p *driveProbe) drop() {
-	p.held, p.heldAt, p.whole = p.held[:0], p.heldAt[:0], false
+	p.held, p.heldAt, p.heldIn, p.whole = p.held[:0], p.heldAt[:0], p.heldIn[:0], false
 }
 
 // keep adds c to the current sequence: held while the sequence may still be

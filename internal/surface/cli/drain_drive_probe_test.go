@@ -155,6 +155,26 @@ func TestDriveProbeHeldBytesKeepTheirReadsTime(t *testing.T) {
 	}
 }
 
+// (hostile answers) Two reads are never given back as one, even at one time:
+// an Esc held from one read and a v from the next stay two reads for the key
+// reader, which judges the second unclean as it would without the probe,
+// never a clean M-v.
+func TestDriveProbeReadsAreNeverMergedAtOneTime(t *testing.T) {
+	rs := newProbe().feed([]byte("\x1b"), at(10))
+	if len(rs) != 1 || len(rs[0].Bytes) != 0 || !rs[0].Holding {
+		t.Fatalf("first read %+v", rs)
+	}
+	reads := []timedRead{{at(10), []byte("\x1b")}, {at(10), []byte("v")}, {at(10), []byte("\x1b[")}, {at(10), []byte("A")}}
+	got, took := throughProbe(newProbe(), reads, at(5000))
+	direct := readKeys(reads, at(5000))
+	if took || !slices.Equal(got.names, direct.names) || !slices.Equal(got.actionable, direct.actionable) {
+		t.Fatalf("through the probe %+v (took %v), direct %+v", got, took, direct)
+	}
+	if len(got.actionable) != 0 {
+		t.Fatalf("acted on %q", got.actionable)
+	}
+}
+
 // (hostile answers) A read that ends in a sequence the probe holds is reported
 // Holding, so the key reader's flag on a read ending inside a sequence holds:
 // q then an unfinished CSI is never a clean q.
@@ -648,6 +668,9 @@ func FuzzDriveProbe(f *testing.F) {
 		var last time.Time
 		check := func(rs []probeRead) {
 			for _, r := range rs {
+				if len(r.Bytes) == 0 {
+					continue // the caller feeds the key reader nothing for it
+				}
 				if r.At.Before(last) {
 					t.Fatalf("a read at %v after one at %v", r.At, last)
 				}
