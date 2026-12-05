@@ -2,6 +2,7 @@ package claim
 
 import (
 	"errors"
+	"math"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -231,9 +232,10 @@ func TestATipDatedAheadUnderTheOldNameIsNotShownOverTheHold(t *testing.T) {
 	}
 }
 
-// TestPickTrackedReadsNoDateAheadOfTheClockAsLater: where either tip is dated
-// more than the lease skew ahead of now and neither carries the other, the
-// new name's tip is picked; within the skew the later date still wins.
+// TestPickTrackedReadsNoDateAheadOfTheClockAsLater: where one tip alone is
+// dated more than the lease skew ahead of now and neither carries the other,
+// the other is picked, and where both are, the new name's; a date near the top
+// of int64 is ahead too; within the skew the later date still wins.
 func TestPickTrackedReadsNoDateAheadOfTheClockAsLater(t *testing.T) {
 	now := t0
 	never := func(a, b string) bool { return false }
@@ -242,15 +244,45 @@ func TestPickTrackedReadsNoDateAheadOfTheClockAsLater(t *testing.T) {
 		cur, old int64
 		wantOld  bool
 	}{
-		"old dated far ahead":       {at(-time.Hour), at(10 * 365 * 24 * time.Hour), false},
-		"cur dated far ahead":       {at(10 * 365 * 24 * time.Hour), at(-time.Hour), false},
-		"old later within the skew": {at(-time.Hour), at(4 * time.Minute), true},
-		"old later in the past":     {at(-time.Hour), at(-time.Minute), true},
-		"cur later":                 {at(-time.Minute), at(-time.Hour), false},
+		"old dated far ahead":        {at(-time.Hour), at(10 * 365 * 24 * time.Hour), false},
+		"old at the top of int64":    {at(-time.Hour), math.MaxInt64, false},
+		"old past what a time holds": {at(-time.Hour), 9223371974719179008, false},
+		"cur dated far ahead":        {at(10 * 365 * 24 * time.Hour), at(-time.Hour), true},
+		"cur at the top of int64":    {math.MaxInt64, at(-time.Hour), true},
+		"both dated far ahead":       {at(20 * 365 * 24 * time.Hour), at(10 * 365 * 24 * time.Hour), false},
+		"old later within the skew":  {at(-time.Hour), at(4 * time.Minute), true},
+		"old later in the past":      {at(-time.Hour), at(-time.Minute), true},
+		"cur later":                  {at(-time.Minute), at(-time.Hour), false},
 	} {
 		cur, old := trackedTip{ref: "cur", sha: "c", date: c.cur}, trackedTip{ref: "old", sha: "o", date: c.old}
 		if win, _ := pickTracked(cur, old, now, never); (win.ref == "old") != c.wantOld {
 			t.Errorf("%s: picked %s", name, win.ref)
 		}
+	}
+}
+
+// TestATipDatedAheadUnderTheNewNameIsNotShownOverAnOldHold
+// (dcn-2612050151545962 as amended): where a hold stands under the old name
+// alone, as an older release wrote it, a parentless tip under the new name
+// dated ten years ahead is not shown over it.
+func TestATipDatedAheadUnderTheNewNameIsNotShownOverAnOldHold(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("1234+octo@users.noreply.github.com", "")
+	q := w.clone("99+quinn@users.noreply.github.com", "")
+	if _, err := p.reserve("iss-5", "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	old := w.legacy(RefPrefix+"iss-5", LegacyRefPrefix+"iss-5")
+	ahead := w.pushHostileAt(RefPrefix+"iss-5", "", "abcd reservation released: iss-5\n", t0.AddDate(10, 0, 0))
+	if _, err := Fetch(q.dir, q.opts()); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := View(q.dir, w.clock())
+	if err != nil || len(snap.Reservations) != 1 || snap.Reservations[0].Commit != old ||
+		snap.Reservations[0].Branch != LegacyRefPrefix+"iss-5" || snap.Reservations[0].State != StateLive {
+		t.Fatalf("Q's view = %+v, %v; want P's live hold %s on the old name", snap.Reservations, err, old)
+	}
+	if len(snap.Shadowed) != 1 || snap.Shadowed[0].Commit != ahead {
+		t.Fatalf("Q's shadowed = %+v; want the tip dated ahead, %s, kept apart", snap.Shadowed, ahead)
 	}
 }

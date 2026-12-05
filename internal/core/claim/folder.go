@@ -176,21 +176,29 @@ func trackedReservations(g viewGit, root, sub string, now time.Time) (picked []s
 // the old name after the new one was made writes a line the new one does not
 // carry, and its later act is the one a reader is shown.
 //
-// A tip dated more than lease.Skew ahead of the reader's clock (now) is not
-// read as later than anything: where either tip is, the new name is shown.
-// Its date is its writer's word alone, and one dated ahead would otherwise
-// be shown over every honest act for as long as the clock stays behind it,
-// since no act on the new name ever carries its line. Clamping it to the time
-// this copy first fetched it would still show it over the other until that
-// branch's next act, so it is not clamped. isAncestor(a, b) reports whether
-// commit a is an ancestor of commit b.
+// A tip dated more than lease.Skew ahead of the reader's clock (now) is
+// never read as later than the other (dcn-2612050151545962, amended): where
+// the old name's tip alone is dated that far ahead, the new name's is shown;
+// where the new name's alone is, the old name's is shown, since an act this
+// release makes over an old branch carries it and ancestry has already
+// decided that case; where both are, the new name's. A date is its writer's
+// word alone, and one dated ahead would otherwise be shown over every honest
+// act for as long as the clock stays behind it. It is not clamped to the time
+// this copy first fetched it, which would still show it over the other until
+// that branch's next act. Dates are compared as the integers git prints,
+// never as converted times, so a date near the top of int64 is ahead too.
+// isAncestor(a, b) reports whether commit a is an ancestor of commit b.
 func pickTracked(cur, old trackedTip, now time.Time, isAncestor func(a, b string) bool) (win, lose trackedTip) {
+	limit := now.Add(lease.Skew).Unix()
+	curAhead, oldAhead := cur.date > limit, old.date > limit
 	switch {
 	case cur.sha == old.sha, isAncestor(old.sha, cur.sha):
 		return cur, old
 	case isAncestor(cur.sha, old.sha):
 		return old, cur
-	case lease.Ahead(time.Unix(cur.date, 0), now), lease.Ahead(time.Unix(old.date, 0), now):
+	case curAhead && !oldAhead:
+		return old, cur
+	case oldAhead:
 		return cur, old
 	case old.date > cur.date:
 		return old, cur
