@@ -65,11 +65,14 @@ type DriveLanes struct {
 
 // DriveProcess is the drive's own process as a run's driver record names one
 // (LiveDriver): its id, and its start in Unix seconds with how early that may
-// be, so a reader tells it from a later process given the same id.
+// be, so a reader tells it from a later process given the same id; and its start
+// on the boot clock where the process table gives one (LiveDriver.StartTicks),
+// which a reader judges it by where it is kept.
 type DriveProcess struct {
-	PID       int   `json:"pid"`
-	StartUnix int64 `json:"start_unix"`
-	SlackMS   int64 `json:"slack_ms,omitempty"`
+	PID        int   `json:"pid"`
+	StartUnix  int64 `json:"start_unix"`
+	SlackMS    int64 `json:"slack_ms,omitempty"`
+	StartTicks int64 `json:"start_ticks,omitempty"`
 }
 
 // DriveState is a drive's state as the loop knows it.

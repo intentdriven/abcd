@@ -108,6 +108,41 @@ func TestAGoneDriveReadsStoppedNeverWorking(t *testing.T) {
 	}
 }
 
+// A drive recorded with its start on the boot clock is judged by it: it reads as stored
+// though the wall clock was set since, which moves the start time a table gives it, and
+// stopped once a process that started at another tick holds its id.
+func TestADriveStateOutlastsAStepOfTheWallClock(t *testing.T) {
+	const ticks = 100 * 4000
+	written := driveAt(10)
+	p := readerProcess(written)
+	p.StartTicks = ticks
+	now := driveAt(12)
+	for _, c := range []struct {
+		name  string
+		set   time.Duration
+		ticks int64
+		want  string
+	}{
+		{"the wall clock set an hour on", time.Hour, ticks, DriveWorking},
+		{"the wall clock set a day back", -24 * time.Hour, ticks, DriveWorking},
+		{"its id held by a process started at another tick", 0, ticks + 1, DriveStopped},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := storedWorking(t, p, written)
+			tab := readerTable(now.Add(c.set), readerAge+2*time.Minute)
+			tab.Procs[1].StartTicks = c.ticks
+			readerProcs(t, tab, nil)
+			got, err := ReadDriveState(repo, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.State != c.want || got.Process != p {
+				t.Fatalf("the drive read as %+v, want it %s", got, c.want)
+			}
+		})
+	}
+}
+
 // A drive that stored its own stopped line keeps it once its process is gone: it is
 // the drive's last word, with the command that goes on.
 func TestADriveThatStoppedKeepsItsOwnLastLine(t *testing.T) {
