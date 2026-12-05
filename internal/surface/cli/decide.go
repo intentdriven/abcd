@@ -301,6 +301,7 @@ func renderRecorded(d decisions.Decision) string {
 // would leave those decisions where nothing will ever look again. It REPORTS and
 // moves nothing.
 func decideStoreRoot(cmd *cobra.Command, storeRel, noun string) (string, error) {
+	wf := summaryFrame(cmd.ErrOrStderr(), false)
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", err
@@ -310,7 +311,7 @@ func decideStoreRoot(cmd *cobra.Command, storeRel, noun string) (string, error) 
 		return "", refused(2, refusal.DecideOutsideCheckout, "abcd decide: "+err.Error()+" (nothing written)")
 	}
 	for _, note := range strayStoreNotes(cwd, root, storeRel, noun) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: %s\n", termsafe.Sanitize(note))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: %s\n", wholeField(wf, note))
 	}
 	return root, nil
 }

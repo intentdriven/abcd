@@ -114,24 +114,25 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 		out.Check = runReleaseCheck(v.Version)
 	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
-		fmt.Fprintf(w, "%s %s\n", v.Name, v.Version)
+		wf := summaryFrame(w, false)
+		fmt.Fprintf(w, "%s %s\n", wholeField(wf, v.Name), wholeField(wf, v.Version))
 		if out.InstallMode != "" {
-			fmt.Fprintf(w, "  install:   %s\n", out.InstallMode)
+			fmt.Fprintf(w, "  install:   %s\n", wholeField(wf, out.InstallMode))
 		}
-		fmt.Fprintf(w, "  vintage:   %s\n", out.Vintage)
-		fmt.Fprintf(w, "  staleness: %s\n", out.Staleness)
+		fmt.Fprintf(w, "  vintage:   %s\n", wholeField(wf, out.Vintage))
+		fmt.Fprintf(w, "  staleness: %s\n", wholeField(wf, out.Staleness))
 		// Never --json-only: a field only a machine sees is invisible to the
 		// reader whose question this answers wrongly.
 		if out.SupersededRoot != "" {
-			fmt.Fprintf(w, "  note:      %s\n", out.SupersededRoot)
+			fmt.Fprintf(w, "  note:      %s\n", wholeField(wf, out.SupersededRoot))
 		}
 		if out.Check != nil {
 			if out.Check.Latest != "" {
-				fmt.Fprintf(w, "  latest:    %s (source: %s)\n", out.Check.Latest, out.Check.Source)
+				fmt.Fprintf(w, "  latest:    %s (source: %s)\n", wholeField(wf, out.Check.Latest), wholeField(wf, out.Check.Source))
 			}
-			fmt.Fprintf(w, "  check:     %s\n", out.Check.Verdict)
+			fmt.Fprintf(w, "  check:     %s\n", wholeField(wf, out.Check.Verdict))
 			if out.Check.NextStep != "" {
-				fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
+				fmt.Fprintf(w, "  next:      %s\n", wholeField(wf, out.Check.NextStep))
 			}
 		}
 	})
