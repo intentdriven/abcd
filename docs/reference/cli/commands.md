@@ -1418,8 +1418,10 @@ Report whether the dashboard runs, where, and the devices that opened it: Writes
 **Usage:** `abcd dashboard status`
 
 Report whether the dashboard runs, where, since when, and the devices that
-opened it in this run, each by its Tailscale device name and person. Writes
-nothing.
+opened it in this run, each by its Tailscale device name and person, marking
+each the server checked as this computer's owner's: a person whose stable
+Tailscale user id is this computer's own user's, never judged by a login name.
+Writes nothing, and asks Tailscale nothing.
 
 **Example:**
 

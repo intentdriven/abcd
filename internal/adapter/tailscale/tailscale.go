@@ -77,6 +77,11 @@ type Self struct {
 	Addrs []netip.Addr
 	// Version is the release string Tailscale reports.
 	Version string
+	// UserID is this computer's own Tailscale user, by the stable numeric id
+	// Tailscale gives the user, in decimal. Empty when the computer is tagged
+	// (a tag names a machine, which no person owns) or when the status names
+	// no id this adapter can read: then no device is the owner's.
+	UserID string
 }
 
 // Identity is what Tailscale's lookup says about a connecting address.
@@ -95,6 +100,12 @@ type Identity struct {
 	// Shared is set when the device was shared into this tailnet from
 	// another account: it belongs to someone else.
 	Shared bool `json:"shared"`
+	// UserID is the person's stable Tailscale user id, the user profile's
+	// numeric id, in decimal: what the owner check compares, never the login
+	// or display name, which two people can share. Empty when the lookup
+	// names no id this adapter can read, or one the node's own user field
+	// contradicts.
+	UserID string `json:"user_id"`
 }
 
 // runner runs the command at path with args and returns its standard output.
@@ -124,6 +135,10 @@ type statusJSON struct {
 	Self         *struct {
 		DNSName      string
 		TailscaleIPs []string
+		// UserID is the user this computer is logged in as (Tailscale's
+		// ipnstate.PeerStatus.UserID, a number); Tags, the tags it carries.
+		UserID json.RawMessage
+		Tags   []string
 	}
 }
 
@@ -161,6 +176,11 @@ func (c *Client) Status(ctx context.Context) (Self, error) {
 	if self.Name == "" || len(self.Addrs) == 0 {
 		return Self{}, fmt.Errorf("%w: it names no address or name for this computer", ErrNotRunning)
 	}
+	// A tagged computer is owned by its tags, not by a person: it has no
+	// user any device could share.
+	if len(st.Self.Tags) == 0 {
+		self.UserID = userID(st.Self.UserID)
+	}
 	return self, nil
 }
 
@@ -175,8 +195,12 @@ type whoisJSON struct {
 		// zero (and left out) for a device of the tailnet's own (Tailscale's
 		// tailcfg.Node.Sharer, a numeric user id).
 		Sharer int64
+		// User is the user the device belongs to (tailcfg.Node.User).
+		User json.RawMessage
 	}
 	UserProfile *struct {
+		// ID is the person's stable user id (tailcfg.UserProfile.ID).
+		ID          json.RawMessage
 		LoginName   string
 		DisplayName string
 	}
@@ -202,6 +226,12 @@ func (c *Client) WhoIs(ctx context.Context, addr netip.Addr) (Identity, error) {
 	if w.Node == nil || w.UserProfile == nil || w.Node.StableID == "" || w.UserProfile.LoginName == "" {
 		return Identity{}, errors.New("tailscale whois: the answer names no device or no person")
 	}
+	// The person's id is the profile's; a node whose own user field names
+	// another user leaves it unread rather than guessed.
+	uid := userID(w.UserProfile.ID)
+	if len(w.Node.User) > 0 && userID(w.Node.User) != uid {
+		uid = ""
+	}
 	device := w.Node.ComputedName
 	if device == "" {
 		device = strings.TrimSuffix(w.Node.Name, ".")
@@ -213,7 +243,27 @@ func (c *Client) WhoIs(ctx context.Context, addr netip.Addr) (Identity, error) {
 		Person: w.UserProfile.DisplayName,
 		Tagged: len(w.Node.Tags) > 0,
 		Shared: w.Node.Sharer != 0,
+		UserID: uid,
 	}, nil
+}
+
+// userID reads a Tailscale user id, a positive whole number in JSON, as its
+// decimal text. Anything else (absent, null, zero, negative, a fraction, an
+// exponent, a string, too large) reads as "": no id, so nobody's owner.
+func userID(raw json.RawMessage) string {
+	s := string(bytes.TrimSpace(raw))
+	if s == "" || s[0] < '1' || s[0] > '9' {
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return ""
+		}
+	}
+	if _, err := strconv.ParseInt(s, 10, 64); err != nil {
+		return ""
+	}
+	return s
 }
 
 // serveConfig is the subset of `serve status --json` that names ports: the
