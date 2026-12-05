@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/term/vttest"
@@ -498,42 +497,6 @@ func TestLiveRefusesAPlainFrame(t *testing.T) {
 	}
 	if sent.Len() != 0 {
 		t.Fatalf("a plain frame wrote %q", sent.String())
-	}
-}
-
-// TestLivePaceHoldsAResizeAndSpacesTheWrites: nothing is drawn until a resize
-// has held for 350 milliseconds, and no two writes come closer than 100.
-func TestLivePaceHoldsAResizeAndSpacesTheWrites(t *testing.T) {
-	t0 := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
-	ms := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Millisecond) }
-	var p Pace
-	if wait, repaint := p.Wait(t0); wait != 0 || repaint {
-		t.Fatalf("a first draw waits %v (repaint %v)", wait, repaint)
-	}
-	p.Drew(t0, false)
-	if wait, _ := p.Wait(ms(40)); wait != 60*time.Millisecond {
-		t.Fatalf("a draw 40ms after the last waits %v, want 60ms", wait)
-	}
-	p.Resized(ms(200))
-	if wait, repaint := p.Wait(ms(300)); wait != 250*time.Millisecond || !repaint {
-		t.Fatalf("100ms into a resize: wait %v, repaint %v", wait, repaint)
-	}
-	p.Resized(ms(400))
-	if wait, repaint := p.Wait(ms(550)); wait != 200*time.Millisecond || !repaint {
-		t.Fatalf("a second change restarts the wait: %v, %v", wait, repaint)
-	}
-	if wait, repaint := p.Wait(ms(750)); wait != 0 || !repaint {
-		t.Fatalf("settled: %v, %v", wait, repaint)
-	}
-	// A change that lands while the repaint is written keeps the next one owed.
-	p.Resized(ms(760))
-	p.Drew(ms(760), true)
-	if _, repaint := p.Wait(ms(800)); !repaint {
-		t.Fatal("a change during the repaint was forgotten")
-	}
-	p.Drew(ms(1110), true)
-	if wait, repaint := p.Wait(ms(1150)); wait != 60*time.Millisecond || repaint {
-		t.Fatalf("after the settled repaint: %v, %v", wait, repaint)
 	}
 }
 

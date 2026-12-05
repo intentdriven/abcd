@@ -1189,9 +1189,16 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 	}
 }
 
+// markedBuffer is a buffer the screen writes while the test reads it, with a
+// mark the test keeps of how much it has read.
+type markedBuffer struct {
+	lockedBuffer
+	mark int
+}
+
 // narrowScreen is a region screen on a buffer at 80 columns whose window the
 // test narrows (size), with a clock the test moves under the screen's lock.
-func narrowScreen(t *testing.T) (s *driveScreen, out *lockedBuffer, setCols func(int), advance func(time.Duration)) {
+func narrowScreen(t *testing.T) (s *driveScreen, out *markedBuffer, setCols func(int), advance func(time.Duration)) {
 	t.Helper()
 	wasGap, wasTicks, wasSize := driveDrawGap, driveScreenTicks, driveTermSize
 	t.Cleanup(func() { driveDrawGap, driveScreenTicks, driveTermSize = wasGap, wasTicks, wasSize })
@@ -1199,7 +1206,7 @@ func narrowScreen(t *testing.T) (s *driveScreen, out *lockedBuffer, setCols func
 	var mu sync.Mutex
 	cols := 80
 	driveTermSize = func(io.Writer) (int, int) { mu.Lock(); defer mu.Unlock(); return cols, 24 }
-	out = &lockedBuffer{}
+	out = &markedBuffer{}
 	s = regionScreen(out, io.Discard, 80, 24)
 	now := yoursAt
 	s.now = func() time.Time { return now }
@@ -1211,7 +1218,7 @@ func narrowScreen(t *testing.T) (s *driveScreen, out *lockedBuffer, setCols func
 const narrowTitle = "The status line counts each lane twice"
 
 // narrowOpen opens a lane on s and proves a region was drawn.
-func narrowOpen(t *testing.T, s *driveScreen, out *lockedBuffer) {
+func narrowOpen(t *testing.T, s *driveScreen, out *markedBuffer) {
 	t.Helper()
 	s.event(loop.DriveEvent{At: yoursAt, Kind: loop.EventOpened, Issue: "iss-2611271403520417", Run: "run-2611280849156220", Lane: "lane-3",
 		Title: narrowTitle, Sentence: "opened"})
@@ -1283,4 +1290,61 @@ func TestDriveScreenSayMasksItsLine(t *testing.T) {
 			t.Fatalf("the %s holds the line unmasked: %q", name, b)
 		}
 	}
+}
+
+// TestDriveScreenSpacesItsWritesAndHoldsAResize: no two writes of the region
+// come closer than drivescreen.DrawGap, and after a window change nothing is
+// drawn until the size has held for drivescreen.ResizeSettle, a second change
+// restarting the wait; the repaint is then drawn at the new width.
+func TestDriveScreenSpacesItsWritesAndHoldsAResize(t *testing.T) {
+	s, out, setCols, advance := narrowScreen(t)
+	driveDrawGap = drivescreen.DrawGap
+	narrowOpen(t, s, out)
+	at := yoursAt
+	stage := func(name string) {
+		s.event(loop.DriveEvent{At: at, Kind: loop.EventStageStarted, Issue: "iss-2611271403520417", Run: "run-2611280849156220", Lane: "lane-3",
+			Stage: name, Round: 1, Sentence: "started " + name})
+	}
+	wrote := func(step string, want bool) {
+		t.Helper()
+		n := len(out.String())
+		defer func() { out.mark = n }()
+		if got := n > out.mark; got != want {
+			t.Fatalf("%s: wrote %v, want %v", step, got, want)
+		}
+	}
+	out.mark = len(out.String())
+	ms := time.Millisecond
+	advance(40 * ms)
+	stage("worktree")
+	wrote("40ms after the first write", false)
+	advance(60 * ms)
+	s.tick()
+	wrote("once the gap has passed", true)
+	advance(100 * ms)
+	setCols(60)
+	s.resized()
+	advance(100 * ms)
+	stage("brief")
+	wrote("100ms into a window change", false)
+	advance(100 * ms)
+	setCols(70)
+	s.resized()
+	advance(150 * ms)
+	s.tick()
+	wrote("150ms after a second change", false)
+	advance(200 * ms)
+	s.tick()
+	wrote("once the second change has held", true)
+	s.mu.Lock()
+	cols := s.frame.Cols
+	s.mu.Unlock()
+	if cols != 70 {
+		t.Fatalf("the repaint is drawn at %d columns, want the window's 70", cols)
+	}
+	stage("implement")
+	wrote("at once after the repaint", false)
+	advance(100 * ms)
+	s.tick()
+	wrote("a gap after the repaint", true)
 }

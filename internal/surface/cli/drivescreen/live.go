@@ -427,37 +427,3 @@ func deleteRows(f Frame) string {
 func samePaint(a, b []printed) bool {
 	return slices.EqualFunc(a, b, func(x, y printed) bool { return x.paint == y.paint })
 }
-
-// Pace is when the drive may draw (spc-2611251805244246, "When"): nothing
-// until a window change has held for ResizeSettle, and no two writes closer
-// than DrawGap. It takes the times it is handed and reads no clock.
-type Pace struct {
-	last, resized time.Time
-	// owed is set from a window change until a repaint written after it
-	// settled.
-	owed bool
-}
-
-// Resized notes a window change at at.
-func (p *Pace) Resized(at time.Time) { p.resized, p.owed = at, true }
-
-// Wait is how long from at the next draw waits, and whether that draw is the
-// repaint a window change is owed.
-func (p *Pace) Wait(at time.Time) (wait time.Duration, repaint bool) {
-	if p.owed {
-		wait = max(0, p.resized.Add(ResizeSettle).Sub(at))
-	}
-	if !p.last.IsZero() {
-		wait = max(wait, p.last.Add(DrawGap).Sub(at))
-	}
-	return wait, p.owed
-}
-
-// Drew notes a write at at, and whether it was the repaint owed; a change
-// that came while it was written leaves another owed.
-func (p *Pace) Drew(at time.Time, repainted bool) {
-	p.last = at
-	if repainted && at.Sub(p.resized) >= ResizeSettle {
-		p.owed = false
-	}
-}
