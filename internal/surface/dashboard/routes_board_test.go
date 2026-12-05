@@ -216,7 +216,10 @@ func TestLiveUpdateConnectionsAreCapped(t *testing.T) {
 			}
 		}
 		w := newStreamWriter()
-		b.serveEvents(w, eventsRequest(context.Background(), "a-new-device"))
+		// Bounded, so a cap that let it open fails here rather than hangs.
+		late, stopLate := context.WithTimeout(context.Background(), 2*time.Second)
+		b.serveEvents(w, eventsRequest(late, "a-new-device"))
+		stopLate()
 		if w.status() != http.StatusServiceUnavailable {
 			t.Errorf("a seventeenth stream answered %d, want 503", w.status())
 		}
