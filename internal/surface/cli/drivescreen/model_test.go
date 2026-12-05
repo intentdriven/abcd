@@ -703,3 +703,25 @@ func TestModelARoundStartedAgainAfterItDidNotRunIsANewRound(t *testing.T) {
 		t.Fatalf("the rounds: %v", rounds)
 	}
 }
+
+// TestModelASetAsideAfterAHandBackLeavesTheRunYours: a run handed back stays
+// the person's while its hand-back stands, so a set-aside or a pass that
+// comes after it leaves the run on the yours list, with what the hand-back
+// asked; a new run of the issue opened later starts afresh.
+func TestModelASetAsideAfterAHandBackLeavesTheRunYours(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	for _, after := range []Kind{KindSetAside, KindPassedOver} {
+		var m Model
+		m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+		m.Apply(Event{At: at.Add(time.Minute), Kind: KindHandedBack, Issue: "iss-1", Run: "run-1", Ask: "decide the folder", Cause: "a decision"})
+		m.Apply(Event{At: at.Add(2 * time.Minute), Kind: after, Issue: "iss-1", Run: "run-1", Cause: "later"})
+		r := m.Runs[0]
+		if len(m.Yours()) != 1 || r.Outcome != OutcomeHandedBack || r.Ask != "decide the folder" {
+			t.Fatalf("%v after a hand-back: %d yours, outcome %v, ask %q", after, len(m.Yours()), r.Outcome, r.Ask)
+		}
+		m.Apply(Event{At: at.Add(3 * time.Minute), Kind: KindOpened, Issue: "iss-1", Run: "run-2", Lane: "lane-2"})
+		if len(m.Yours()) != 0 || !m.Runs[0].InHand() {
+			t.Fatalf("a new run of the issue after %v: %d yours, outcome %v", after, len(m.Yours()), m.Runs[0].Outcome)
+		}
+	}
+}
