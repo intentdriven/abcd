@@ -174,3 +174,63 @@ func UngatedTests(snap Snapshot, self Self, args map[int][]string) []int {
 	}
 	return out
 }
+
+// RaceUnits groups racing, the race runs and race commands' waiters a look
+// found live (RaceRuns, RaceCommandWaiters), into the race runs they are, so
+// a count of them counts one per run however many go test processes it
+// starts: a preflight's race stage runs one go test per split package within
+// its -p (internal/testreuse), and a race command's waiter is live beside the
+// go test it started. Each pid belongs to the nearest process at or above it
+// that is a waiter running its command (abcd's `implement load --wait`, not a
+// race gate's waiter, which runs nothing) or a make preflight, and to itself
+// when none is, so an ungated race run counts once per go test, never fewer.
+// The nearest, not the outermost, so two runs never collapse into one through
+// a shared ancestor further up. A unit that is self or an ancestor of it is
+// self's own work and is left out. The units are returned in pid order.
+func RaceUnits(snap Snapshot, self Self, args map[int][]string, racing []int) []int {
+	if len(racing) == 0 {
+		return nil
+	}
+	byPID := make(map[int]Proc, len(snap.Procs))
+	for _, p := range snap.Procs {
+		byPID[p.PID] = p
+	}
+	chain := lineage(snap.Procs, self.PID)
+	seen := map[int]bool{}
+	var out []int
+	for _, r := range racing {
+		unit := r
+		visited := map[int]bool{}
+		for pid, hops := r, 0; pid > 0 && !visited[pid] && hops < maxLineage; hops++ {
+			visited[pid] = true
+			p, ok := byPID[pid]
+			if !ok {
+				break
+			}
+			a, read := args[pid]
+			if read && ((isAbcdName(p.Name) && isLoadWaiter(a) && !isRaceWaiter(a)) || (isMakeName(p.Name) && isPreflightMake(a))) {
+				unit = pid
+				break
+			}
+			pid = p.PPID
+		}
+		if chain[unit] || seen[unit] {
+			continue
+		}
+		seen[unit] = true
+		out = append(out, unit)
+	}
+	sort.Ints(out)
+	return out
+}
+
+// UnitUID is the effective uid of pid in snap, and false when the snapshot
+// does not hold it.
+func UnitUID(snap Snapshot, pid int) (uint32, bool) {
+	for _, p := range snap.Procs {
+		if p.PID == pid {
+			return p.UID, true
+		}
+	}
+	return 0, false
+}
