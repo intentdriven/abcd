@@ -267,6 +267,17 @@ func (f Frame) statePart(s State, now time.Time) (head, act string) {
 			l = strings.ReplaceAll(l, " · ", f.Sep())
 		}
 		line = f.Mask(l)
+		if s.StopAfter != nil {
+			// The bar names the stop after the lane in its own short form
+			// (StatusBarWith), so a part of the loop's line naming it goes.
+			var kept []string
+			for _, p := range strings.Split(line, f.Sep()) {
+				if !strings.HasPrefix(p, "stops after ") {
+					kept = append(kept, p)
+				}
+			}
+			line = strings.Join(kept, f.Sep())
+		}
 	}
 	cut := strings.LastIndex(line, f.Sep()+"you: ")
 	if cut < 0 {
