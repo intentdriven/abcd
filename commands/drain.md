@@ -155,9 +155,8 @@ has in progress or halted or does not list, is taken over by a drive as
 soon as no stop of the person's holds over it, as below, whether or not
 this drive passed it over. Any other run, a lane the drain lists as taken
 over or handed back, a halted lane with no mark and an intent's build
-among them, stays let go: until a person steps it (`abcd implement step
---run <run>`) or takes it over (`abcd implement resume --take <run>`), no
-drive takes it up, and no renewal in this copy, a drive's, an `abcd implement status`
+among them, stays let go: until a person takes it over (`abcd implement
+resume --take <run>`), no drive takes it up, and no renewal in this copy, a drive's, an `abcd implement status`
 call's or a load-gate waiter's, revives a hold of it, logs on it or dates
 it as moved, whoever holds its issue now. The run's worktree, branch and
 lane are left as they are, and a later drive, at its start or between

@@ -2330,10 +2330,10 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 // where this drive passed it over (a list it keeps in memory alone), by the
 // next. Any other run, an unmarked unlisted run, an unmarked halted lane and
 // an intent's build among them, stays let go, taken up by no drive and renewed
-// by nothing, until a person steps it or takes it over.
+// by nothing, until a person takes it over.
 func (t *terminal) ffWhoseNext(r ffRun) string {
 	id := termsafe.Sanitize(r.run.RunID)
-	acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
+	acts := "a person takes it over (`abcd implement resume --take " + id + "`)"
 	st, live, err := readDrain(t.repoRoot)
 	if err != nil {
 		return "the drain's state could not be read, so this drive takes nothing up; once it can be read a drive judges the run again, or " + acts
@@ -4147,7 +4147,7 @@ func (t *terminal) stopOver(runID string, c control) string {
 // end let go with no mark is judged the same way, so one that names no driver is taken
 // only where its release did not reach origin and that tip has lapsed: a release that
 // reached origin reads as released, never as lapsed, so no start takes such a run, and
-// the step that claims it (`abcd implement step --run`) is the way on. Otherwise it
+// the person's take-over (`abcd implement resume --take`) is the way on. Otherwise it
 // says who holds the run and the act that frees it: a live driver in another terminal or a
 // host session keeps it, and a process table that cannot be read leaves it, since whether
 // its driver lives cannot be told and a take-over resets the run's worktrees.
@@ -4161,7 +4161,7 @@ func (t *terminal) mayTake(run State, c control) string {
 			return ""
 		}
 		if c.Stop == nil {
-			return fmt.Sprintf("run %s names no driver and carries no mark, so whether the session that let it go has ended cannot be told, and it is left as it stands; `abcd implement step --run %s` claims it and steps it on", id, id)
+			return fmt.Sprintf("run %s names no driver and carries no mark, so whether the session that let it go has ended cannot be told, and it is left as it stands; the person takes it over with `abcd implement resume --take %s`", id, id)
 		}
 		return fmt.Sprintf("run %s names no driver and its mark has not settled, so whether the session that drove it has ended cannot be told, and it is left as it stands; once its reservation lapses, a drive's next start takes it up, or the person takes it over with `abcd implement resume --take %s`", id, id)
 	}
@@ -5162,10 +5162,10 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 			r, _ = snap.Lookup(l.id)
 		}
 		// A run no drain lists is not taken up by a start while it is reserved, so its way
-		// on is the step that claims it.
+		// on is the person's take-over (never a host session's step, hostOnlyVerbs).
 		again := "start the drive again, which takes the run up"
 		if l.unlisted {
-			again = "step the run on with `abcd implement step --run " + termsafe.Sanitize(l.runID) + "`"
+			again = "take the run over with `abcd implement resume --take " + termsafe.Sanitize(l.runID) + "`"
 		}
 		t.say("%s: its reservation was not released and %s; once what the drive holds is as it should be, release it with `abcd reserve %s --release`, or %s",
 			termsafe.Sanitize(l.id), lapse(r, read, l.renewers, l.forming), termsafe.Sanitize(l.id), again)
@@ -5214,7 +5214,7 @@ func (t *terminal) unstoppedRun(runID string) bool {
 // renewal that reads no driver keeps it (UnlessKeptTakenUp); one a live driver elsewhere
 // holds keeps that driver's renewals (keepUnstopped, runRenewers). A run the drain lists (listed) is
 // read as reserved by the next start until then; one no drain lists is taken up by a
-// drive's next start once its driver is gone (letGoUnlisted), and the step that claims it
+// drive's next start once its driver is gone (letGoUnlisted), and the take-over that frees it
 // is named too. It reads only.
 func (t *terminal) sayKept(run State, listed, lapsing bool, now time.Time) {
 	snap, verr := claim.View(t.repoRoot, now)
@@ -5231,7 +5231,7 @@ func (t *terminal) sayKept(run State, listed, lapsing bool, now time.Time) {
 		}
 		on := "the next start reads the run as reserved until " + until
 		if !listed {
-			on = "no drain lists the run, so a drive's next start takes it up once its driver is gone, or `abcd implement step --run " + runID + "` claims it and steps it on"
+			on = "no drain lists the run, so a drive's next start takes it up once its driver is gone, or the person takes it over with `abcd implement resume --take " + runID + "`"
 		}
 		key := termsafe.Sanitize(id)
 		unless := UnlessKeptTakenUp
