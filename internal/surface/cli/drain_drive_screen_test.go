@@ -1277,6 +1277,35 @@ func TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion(t *testing.T) {
 	}
 }
 
+// TestDriveScreenNarrowedBelowTwentyColumnsKeepsAHeldStandardErrorLine: a
+// standard-error write with no line end, held for its end while the region
+// stood, is printed and logged when a narrowing below 20 columns ends the
+// region, as the drive's end prints and logs it; never dropped.
+func TestDriveScreenNarrowedBelowTwentyColumnsKeepsAHeldStandardErrorLine(t *testing.T) {
+	s, out, setCols, advance := narrowScreen(t)
+	var log lockedBuffer
+	s.log = &log
+	narrowOpen(t, s, out)
+	const held = "a notice the harness wrote with no line end"
+	if !s.takeStderr([]byte(held)) {
+		t.Fatal("premise: the region took no standard error")
+	}
+	if strings.Contains(out.String(), held) {
+		t.Fatalf("premise: the part was printed before its end:\n%q", out.String())
+	}
+	setCols(15)
+	s.resized()
+	advance(drivescreen.ResizeSettle + time.Millisecond)
+	s.tick()
+	s.finish()
+	if !strings.Contains(out.String(), held) {
+		t.Fatalf("the held standard-error part was never printed:\n%q", out.String())
+	}
+	if !strings.Contains(log.String(), held) {
+		t.Fatalf("the held standard-error part was never logged:\n%s", log.String())
+	}
+}
+
 // TestDriveScreenSayMasksItsLine: a line the drive says is masked by the
 // screen whoever composed it, so a control code in it reaches neither plain
 // output nor the log.
