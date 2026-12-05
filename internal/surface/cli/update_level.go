@@ -40,7 +40,18 @@ const hostStepTimeout = 15 * time.Minute
 // it no yes of its own. A variable so a test stands a fake host in.
 var runHostStep = hostStep
 
+// hostStep runs the step and returns what failed with the home spelled ~,
+// both the $HOME spelling and the account database's: a fork, exec or chdir
+// error names an absolute path, and it reaches the receipt and --json.
 func hostStep(s copies.Step, stdin io.Reader, stderr io.Writer) error {
+	if err := runHost(s, stdin, stderr); err != nil {
+		return errors.New(gitutil.ShownTree(fsutil.RedactHome(err.Error())))
+	}
+	return nil
+}
+
+// runHost is hostStep before its error is shown.
+func runHost(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 	if len(s.Argv) == 0 || s.Argv[0] != copies.HostCommand {
 		return errors.New("the step names no host command")
 	}

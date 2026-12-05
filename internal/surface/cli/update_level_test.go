@@ -493,3 +493,32 @@ func hostRunsAtTheRoot(t *testing.T, home string) {
 		t.Fatalf("the host ran in %q, want / (abcd's working folder is %q)", pwd, real)
 	}
 }
+
+// TestAFailedHostRunNamesTheHomeAsTilde: an error from running the host (a
+// chdir into a folder under home that is gone) reaches the receipt and
+// --json with the home spelled ~, never the absolute home.
+func TestAFailedHostRunNamesTheHomeAsTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+	t.Chdir(t.TempDir())
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
+	runHostStep = hostStep
+	t.Cleanup(func() { runHostStep = refuseHost })
+	gone := filepath.Join(home, "gone")
+	step := copies.Step{Scope: "project", Dir: gone, Argv: []string{"claude", "plugin", "update", "abcd@abcd-marketplace", "--scope", "project"}}
+	cwd, _ := os.Getwd()
+	got := applyLevel(cwd, []copies.Step{step}, strings.NewReader(""), io.Discard, false)
+	if len(got.Ran) != 1 || got.Ran[0].Err == "" {
+		t.Fatalf("the failed run was not recorded: %+v", got.Ran)
+	}
+	msg := got.Ran[0].Err
+	real, _ := filepath.EvalSymlinks(home)
+	if strings.Contains(msg, home) || (real != "" && strings.Contains(msg, real)) || !strings.Contains(msg, "~/gone") {
+		t.Fatalf("the host's error names the home: %q", msg)
+	}
+}
