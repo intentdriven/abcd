@@ -693,3 +693,22 @@ func TestStateReadsTheStopAfterTheLane(t *testing.T) {
 		t.Errorf("a state with no stop read as %+v", none.StopAfter)
 	}
 }
+
+// Where the loop's own line carries the stop after the lane (loop.DriveLine
+// names it with its source and time), the status bar says it once, in its
+// own short form.
+func TestStatusBarSaysTheStopOnceBesideTheLoopsLine(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 14, 0, 0, time.UTC)
+	m := stopModel(true)
+	s := m.State
+	s.Line = func(time.Time) string {
+		return "working 14m · stops after this lane, set at the keys 09:17 · you: nothing to do"
+	}
+	m.Set(s)
+	for _, f := range barFrames(160) {
+		got := f.StatusBar(m, now).text()
+		if n := strings.Count(got, "stops after"); n != 1 || !strings.Contains(got, "stops after 1234") {
+			t.Errorf("%+v: the status bar says the stop %d times: %q", f, n, got)
+		}
+	}
+}
