@@ -113,7 +113,7 @@ func TestCaptureSkippedAndReadingListings(t *testing.T) {
 	o.Unsafe = []lint.UnsafePath{{Path: "readings/rdg-2", Reason: "a symlink"}}
 	b.Reset()
 	writeReadingItems(&b, o)
-	if got := b.String(); got != "rdi-3  unanswered  run rdg-1  readings/rdg-1/rdi-3.md\n"+
+	if got := b.String(); got != "rdi-3  unanswered  in run rdg-1  readings/rdg-1/rdi-3.md\n"+
 		"rdi-4  held by dsp-2 until the next cut  dispositions/dsp-2.md\n"+
 		"readings/rdg-2  not read: a symlink\n" {
 		t.Errorf("--show reading:\n%s", got)

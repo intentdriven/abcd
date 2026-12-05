@@ -253,7 +253,7 @@ func writeReadingItems(w io.Writer, o lint.OutstandingReadings) {
 	}
 	f := summaryFrame(w, false)
 	item := func(id, run, state, path string) {
-		fmt.Fprintln(w, wholeField(f, id)+"  "+wholeField(f, state)+"  run "+wholeField(f, run)+"  "+wholeField(f, path))
+		fmt.Fprintln(w, wholeField(f, id)+"  "+wholeField(f, state)+"  in run "+wholeField(f, run)+"  "+wholeField(f, path))
 	}
 	for _, i := range o.Undispositioned {
 		item(i.Item, i.Run, "unanswered", i.Path)
