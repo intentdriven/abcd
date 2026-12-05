@@ -1,0 +1,6 @@
+---
+id: dcn-2612050818288198
+slug: the-drive-s-help-and-yours-windows
+date: 2026-12-05
+---
+2026-12-05 — The drive's help and yours windows (spc-2611251808081374 step 5, drivescreen/window.go) give both paint forms: Draw returns the panel's lines and its top-left corner for painting over the full-screen view, and Screen returns exactly the frame's rows with the panel centred, for the alternate screen a window opened inline is drawn on; a caller keeping its bars in view hands Draw a frame whose rows leave them out. Esc in the yours list closes the window, since Esc goes back one level everywhere; C-c read as a key is handed back with suspend, repaint and the stop chord as close-then-act; the margins go before the body is cut and the border drops only below three rows, because a terminal frame is never under 20 columns; an entry's Question stays empty from the model, which carries no lane question yet, and a caller that knows one sets it. Grounds: the spec leaves the paint form to the screen and these keep the window pure. Cost: two paint forms to keep in step, and no question shown until the model carries one. Reverse: change Draw, Screen and the key tables in window.go and their tests.
