@@ -170,7 +170,7 @@ func (t *terminal) emit(e DriveEvent) {
 	if e.At.IsZero() {
 		e.At = t.now()
 	}
-	e = maskEvent(e)
+	e = hostFreeNoteEvent(maskEvent(e))
 	t.ev.mu.Lock()
 	defer t.ev.mu.Unlock()
 	switch {
@@ -196,6 +196,25 @@ func maskEvent(e DriveEvent) DriveEvent {
 		e.Findings = f
 	}
 	e.Sentence = termsafe.SanitizeLine(fsutil.RedactHome(e.Sentence))
+	if e.Full != "" {
+		e.Full = termsafe.SanitizeLine(fsutil.RedactHome(e.Full))
+	}
+	return e
+}
+
+// hostFreeNoteEvent is e, where it is a note, with the parts of its sentence
+// that name a host session's command left out (hostFreeNote): they are its
+// Host detail, and Full keeps the note whole for the log. Every note the
+// terminal says passes here (emit, sayBeforeStart), whatever site wrote it,
+// so no line a drive says names one; an event a site has already filtered
+// (Host set) and every other kind, which its site filters, pass as they are.
+func hostFreeNoteEvent(e DriveEvent) DriveEvent {
+	if e.Kind != EventNote || e.Host || e.Sentence == "" {
+		return e
+	}
+	if said, detail, host := hostFreeNote(e.Sentence); host {
+		e.Full, e.Sentence, e.Detail, e.Host = e.Sentence, said, detail, true
+	}
 	return e
 }
 
@@ -247,11 +266,21 @@ func hostFreeNote(note string) (said, detail string, host bool) {
 	var keep, held []string
 	for _, clause := range strings.Split(note, "; ") {
 		var parts []string
+		dropped := false
 		for _, part := range strings.Split(clause, ", ") {
 			if _, _, h := hostWords(part); h {
 				held = append(held, part)
+				dropped = true
 				continue
 			}
+			if dropped {
+				// A part that followed a dropped one loses the word that
+				// joined it to that part.
+				for _, join := range []string{"and ", "or ", "then "} {
+					part = strings.TrimPrefix(part, join)
+				}
+			}
+			dropped = false
 			parts = append(parts, part)
 		}
 		if len(parts) > 0 {
@@ -285,11 +314,12 @@ func routeWord(w, other string) string {
 // sayBeforeStart says line before the drive's terminal exists, as emit would:
 // to Event as a note where it is set, else to Say.
 func sayBeforeStart(o TerminalOptions, line string) {
+	e := hostFreeNoteEvent(maskEvent(DriveEvent{At: o.Options.now(), Kind: EventNote, Sentence: line}))
 	switch {
 	case o.Event != nil:
-		o.Event(maskEvent(DriveEvent{At: o.Options.now(), Kind: EventNote, Sentence: line}))
+		o.Event(e)
 	case o.Say != nil:
-		o.Say(line)
+		o.Say(e.Sentence)
 	}
 }
 
