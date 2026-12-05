@@ -357,7 +357,8 @@ type statusListing struct {
 // lists the listing is read: the first maxStatusBranches names that are
 // holder ids or lower-case GitHub usernames, in origin's order, a name held
 // under both counted once, then sorted; how many more such names it listed
-// (past), which are not read and not fetched; and the tally of every other
+// (past, a name held under both counted once), which are not read and not
+// fetched; and the tally of every other
 // name, which is not fetched and is never kept. own, when not "", is the
 // sender's own branch name: it is always among the names when origin lists
 // it, past the cap too, so an announcement is built on its tip; past still
@@ -366,7 +367,7 @@ func listStatusBranches(root, own string) (l statusListing, err error) {
 	args := []string{"ls-remote", "--refs", Remote, StatusRefPrefix + "*", LegacyStatusRefPrefix + "*"}
 	trace(args...)
 	l.names, l.legacy = []string{}, []string{}
-	read := map[string]bool{}
+	read, over := map[string]bool{}, map[string]bool{}
 	err = gitutil.NetEach(root, maxListingLine, func(line string) {
 		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
 		if !ok || !gitutil.IsFullSHA(sha) {
@@ -386,7 +387,11 @@ func listStatusBranches(root, own string) (l statusListing, err error) {
 			read[name] = true
 			*into = append(*into, name)
 		default:
-			l.past++
+			// A name held under both counts once, as takeIn counts it.
+			if !over[name] {
+				over[name] = true
+				l.past++
+			}
 			if name == own {
 				*into = append(*into, name)
 			}

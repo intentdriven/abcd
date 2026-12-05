@@ -85,3 +85,29 @@ func TestAListingPastTheOutputBoundStillReads(t *testing.T) {
 		t.Fatalf("announcements = %+v, unread names = %d; want maya's, and 12000 counted", v.Announcements, v.UnreadNames)
 	}
 }
+
+// TestANamePastTheCapUnderBothNamesIsCountedOnce: a status branch past the
+// listing's cap that origin holds under abcd/status/ and abcd-status/ alike is
+// one branch not read, as the intake counts it.
+func TestANamePastTheCapUnderBothNamesIsCountedOnce(t *testing.T) {
+	old := maxStatusBranches
+	maxStatusBranches = 2
+	t.Cleanup(func() { maxStatusBranches = old })
+	w := newWorld(t)
+	pat := w.clone("9+pat@users.noreply.github.com", "")
+	for _, b := range []string{"aa", "bb", "cc"} {
+		w.pushStatus(b, announcementMsg("merging", "#1", b, t0, 30*time.Minute), "")
+	}
+	// Every branch held under both names: origin lists the old names first.
+	for _, b := range []string{"aa", "bb", "cc"} {
+		tip := strings.TrimSpace(runGit(t, w.bare, "rev-parse", StatusRefPrefix+b))
+		runGit(t, w.bare, "update-ref", LegacyStatusRefPrefix+b, tip)
+	}
+	l, err := listStatusBranches(pat.dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.past != 1 || strings.Join(l.names, " ") != "aa bb" || strings.Join(l.legacy, " ") != "aa bb" {
+		t.Fatalf("listing = %+v; want aa and bb read under both names and cc counted once", l)
+	}
+}
