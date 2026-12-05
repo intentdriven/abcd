@@ -111,7 +111,7 @@ func openStream(t *testing.T, addr string) (net.Conn, *http.Response) {
 		t.Fatal(err)
 	}
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n\r\n")
+	_, _ = io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\n\r\n")
 	br := bufio.NewReader(c)
 	resp, err := http.ReadResponse(br, nil)
 	if err != nil {
@@ -321,11 +321,15 @@ func TestAStreamNobodyReadsGivesItsPlaceBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
-	if !waitStreams(b, 1, 10*time.Second) {
-		t.Fatal("the stream never opened")
+	// The page reads the answer's head, which the stream sends only once it
+	// holds its place, and then reads nothing more.
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("the stream never opened: %v %v", resp, err)
 	}
 	if !shrunk.Load() {
 		t.Fatal("the server's side of the connection was not made small")
@@ -347,7 +351,7 @@ func TestStoppingTheBoardEndsItsStreams(t *testing.T) {
 	}
 	t.Cleanup(func() { c.Close() })
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nConnection: close\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
@@ -380,31 +384,35 @@ func TestStoppingTheBoardEndsItsStreams(t *testing.T) {
 	}
 }
 
-// TestOnlyTheBoardsPageOpensTheStream: the board's own page opens its
-// stream from its own origin as a subresource, and that is answered, as is
-// a client that names neither; a request another site started, one a
+// streamAnswer is the status a request for /events with headers is
+// answered with, on a connection of its own closed at once after.
+func streamAnswer(t *testing.T, addr, headers string) int {
+	t.Helper()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n"+headers+"\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("no answer with %q: %v", headers, err)
+	}
+	return resp.StatusCode
+}
+
+// TestOnlyTheBoardsPageOpensTheStream: where a browser adds fetch metadata,
+// the board's own page opens its stream from its own origin as a
+// subresource, and that is answered; a request another site started, one a
 // person started outside the page, and a page opened on the stream itself
-// are refused, and take no place.
+// are refused, though each asks for the stream, and take no place.
 func TestOnlyTheBoardsPageOpensTheStream(t *testing.T) {
 	p := newBoardProject(t)
 	ts, b := startBoardServer(t, p.sources())
-	answer := func(headers string) int {
-		t.Helper()
-		c, err := net.Dial("tcp", ts.addr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-		if _, err := io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n"+headers+"\r\n"); err != nil {
-			t.Fatal(err)
-		}
-		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
-		if err != nil {
-			t.Fatalf("no answer with %q: %v", headers, err)
-		}
-		return resp.StatusCode
-	}
+	const stream = "Accept: text/event-stream\r\n"
 	for name, headers := range map[string]string{
 		"another site":                "Sec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\n",
 		"a sibling site":              "Sec-Fetch-Site: same-site\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\n",
@@ -413,7 +421,46 @@ func TestOnlyTheBoardsPageOpensTheStream(t *testing.T) {
 		"a page on the stream itself": "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n",
 		"a document, no site named":   "Sec-Fetch-Dest: document\r\n",
 	} {
-		if got := answer(headers); got != http.StatusForbidden {
+		if got := streamAnswer(t, ts.addr, stream+headers); got != http.StatusForbidden {
+			t.Errorf("%s: answered %d, want 403", name, got)
+		}
+	}
+	if n := openStreams(b); n != 0 {
+		t.Errorf("refused requests hold %d places", n)
+	}
+	page := stream + "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\n"
+	if got := streamAnswer(t, ts.addr, page); got != http.StatusOK {
+		t.Errorf("the board's own page: answered %d, want 200", got)
+	}
+}
+
+// TestTheStreamIsOpenedOnlyAsAStreamFromItsOwnOrigin: with no fetch
+// metadata, as a browser sends to the dashboard's plain-http address, a
+// request that does not ask for an event stream (a page opened on the
+// address asks for a document) and one an EventSource of another origin
+// sends, naming that origin, are refused and take no place; the page's own
+// request, asking for the stream with no Origin or its own, is answered.
+func TestTheStreamIsOpenedOnlyAsAStreamFromItsOwnOrigin(t *testing.T) {
+	p := newBoardProject(t)
+	ts, b := startBoardServer(t, p.sources())
+	_, port, err := net.SplitHostPort(ts.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := "http://" + testName + ":" + port
+	const stream = "Accept: text/event-stream\r\n"
+	for name, headers := range map[string]string{
+		"a page opened on the address":    "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n",
+		"anything at all":                 "Accept: */*\r\n",
+		"no Accept":                       "",
+		"a stream type inside another":    "Accept: text/event-streamer\r\n",
+		"another origin":                  stream + "Origin: http://elsewhere.example\r\n",
+		"the same name on another port":   stream + "Origin: http://" + testName + ":1\r\n",
+		"the same name and port, https":   stream + "Origin: https://" + testName + ":" + port + "\r\n",
+		"an opaque origin":                stream + "Origin: null\r\n",
+		"its own origin, asking for html": "Accept: text/html\r\nOrigin: " + own + "\r\n",
+	} {
+		if got := streamAnswer(t, ts.addr, headers); got != http.StatusForbidden {
 			t.Errorf("%s: answered %d, want 403", name, got)
 		}
 	}
@@ -421,10 +468,12 @@ func TestOnlyTheBoardsPageOpensTheStream(t *testing.T) {
 		t.Errorf("refused requests hold %d places", n)
 	}
 	for name, headers := range map[string]string{
-		"the board's own page": "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Mode: cors\r\nSec-Fetch-Dest: empty\r\nAccept: text/event-stream\r\n",
-		"no browser":           "",
+		"the page, no Origin":           stream,
+		"the page, its own origin":      stream + "Origin: " + own + "\r\n",
+		"the page, with a charset":      "Accept: text/event-stream; charset=utf-8\r\n",
+		"the page, the name's last dot": stream + "Origin: http://" + testName + ".:" + port + "\r\n",
 	} {
-		if got := answer(headers); got != http.StatusOK {
+		if got := streamAnswer(t, ts.addr, headers); got != http.StatusOK {
 			t.Errorf("%s: answered %d, want 200", name, got)
 		}
 	}

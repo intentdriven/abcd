@@ -13,6 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -100,18 +103,55 @@ func (b *boardServer) serveBoard(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(snap.BoardJSON())
 }
 
-// fromTheBoardsPage reports whether r may open a live stream: a browser
-// names where a request came from and what it is for, and only the board's
-// own page, from its own origin, opening the stream as a subresource, is
-// answered. A stream holds one of its device's few places for as long as it
-// stays open, so neither a request another site started nor a page opened
-// on the stream itself may take one. A client that sends neither header is
-// no browser and is judged by the gate alone.
-func fromTheBoardsPage(r *http.Request) bool {
+// fromTheBoardsPage reports whether r may open a live stream: only the
+// board's own page, from its own origin, opening the stream as a
+// subresource, is answered. A stream holds one of its device's few places
+// for as long as it stays open, so neither a request another site started
+// nor a page opened on the stream itself may take one.
+//
+// An EventSource always asks for text/event-stream, and a page opened on the
+// address asks for a document, so Accept must name the stream. An Origin
+// that is sent must be the dashboard's own, http://name:port: an
+// EventSource from another origin always sends its own. Where a browser
+// adds fetch metadata (an https or loopback address, not the plain-http
+// tailnet one the dashboard is served on), the site must be the same origin
+// and the destination not a document as well.
+func fromTheBoardsPage(r *http.Request, name string, port int) bool {
+	if !acceptsEventStream(r.Header.Values("Accept")) {
+		return false
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && !isOwnOrigin(origin, name, port) {
+		return false
+	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
 		return false
 	}
 	return r.Header.Get("Sec-Fetch-Dest") != "document"
+}
+
+// acceptsEventStream reports whether an Accept header names
+// text/event-stream as a media range of its own, parameters aside.
+func acceptsEventStream(values []string) bool {
+	for _, v := range values {
+		for _, part := range strings.Split(v, ",") {
+			mt, _, _ := strings.Cut(part, ";")
+			if strings.EqualFold(strings.TrimSpace(mt), "text/event-stream") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isOwnOrigin reports whether origin is the dashboard's own:
+// http://name:port, the name compared as the host check compares it.
+func isOwnOrigin(origin, name string, port int) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "http" || u.Path != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	want := strings.ToLower(strings.TrimSuffix(name, "."))
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".") == want && u.Port() == strconv.Itoa(port)
 }
 
 // serveEvents answers `/events`: a stream of server-sent events, one
