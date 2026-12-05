@@ -433,6 +433,21 @@ func (t *terminal) setCall(e DriveEvent) {
 	t.ev.call = e
 }
 
+// notRun is the wait on role of runID's lane laneID, whose runner did not
+// start it: it names the lane's stage and round as the role's start names
+// them (startCall), so the drive marks that round as not run, never a round
+// of no stage.
+func (t *terminal) notRun(runID, laneID, role string) DriveEvent {
+	e := DriveEvent{Kind: EventRoundNotRun, Run: runID, Lane: laneID, Role: role}
+	if run, ok := t.typedRun(runID); ok {
+		e.Issue = run.Key
+		if l, ok := laneOf(run, laneID); ok {
+			e.Stage, e.Round = string(l.Stage), laneRound(l, l.Stage)
+		}
+	}
+	return e
+}
+
 // resumed says, quietly, that the drive moved after a wait it said: e is the
 // EventResumed its caller composed.
 func (t *terminal) resumed(e DriveEvent) {

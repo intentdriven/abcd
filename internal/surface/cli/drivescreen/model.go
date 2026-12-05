@@ -604,6 +604,11 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	case KindRoundNotRun:
 		x := r.stage(e.Stage).round(e.Round, false)
 		x.End, x.State, x.Reason = e.At, RoundNotRun, e.Cause
+		if e.Wait > 0 || !e.Until.IsZero() {
+			// The loop's wait on a role its runner did not start is this one
+			// event: the lane is in that wait.
+			r.Wait = &Wait{At: e.At, Until: e.Until, For: e.Wait, Stage: e.Stage, Cause: e.Cause}
+		}
 	case KindWait:
 		r.Wait = &Wait{At: e.At, Until: e.Until, For: e.Wait, Stage: e.Stage, Cause: e.Cause}
 	case KindResumed:

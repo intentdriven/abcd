@@ -581,6 +581,11 @@ type StepResult struct {
 	// --route the step would not use is refused before anything is written.
 	RouteUnused []string `json:"route_unused,omitempty"`
 	Next        string   `json:"next"`
+	// fixRound is the round of a repeating stage (validate) whose fresh
+	// implementer's receipt this call verified, 0 for none: the drive's event
+	// for that implementer's start named the stage and this round, and its end
+	// names them too (sayStep).
+	fixRound int
 	// handed is true when this call handed the lane to an agent, false when
 	// it re-told an await an earlier call began: only the call that hands the
 	// work out may start a runner for it.
@@ -1891,6 +1896,10 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			rf.cutShort = true
 			return false, rf
 		}
+		// The round a fresh implementer of a repeating stage was started in,
+		// as its start's event named it (startCall), read before the verifier
+		// moves the lane: its end names the same round (sayStep).
+		awaitRound := laneRound(lane, lane.Stage)
 		if err := def.Verify(c, &lane, await.Receipt); err != nil {
 			if _, ok := AsRefusal(err); ok {
 				if inconclusive != "" && noteInconclusive(st, lane.ID, latestRound(lane), inconclusive, now) {
@@ -1965,6 +1974,12 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			st.Lanes[i] = lane
 			st.UpdatedAt = now
 			res = laneResult(*st, lane, "", nil)
+			if await.Role == RoleImplementer {
+				// A fresh implementer's round (a fix, or a sync's) ends here,
+				// with no stage done: the drive is told, so what it started
+				// for that round it ends.
+				res.fixRound = max(awaitRound, 1)
+			}
 			return true, nil
 		}
 		lane.Receipt = verified

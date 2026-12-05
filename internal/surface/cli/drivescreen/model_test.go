@@ -277,7 +277,7 @@ const (
 var (
 	runF = fxF + " - handed-back ev=1"
 	runA = fxA + " lane-1 merged#1902 worktree:passed brief:passed implement:passed validate:passed land:passed act=ran a command@08:05:02 ev=14"
-	runB = fxB + " lane-2 merged#1905 worktree:passed brief:passed implement:not-run,passed validate:passed land:passed act=edited a file@08:29:00 ev=17"
+	runB = fxB + " lane-2 merged#1905 worktree:passed brief:passed implement:passed validate:passed land:passed act=edited a file@08:29:00 ev=16"
 	runC = fxC + " lane-3 merged#1911 worktree:passed brief:passed implement:passed,passed validate:failed,passed land:passed ev=17"
 	runD = fxD + " lane-4 merged#1918 worktree:passed brief:passed implement:passed validate:passed land:passed ev=15"
 	runE = fxE + " lane-5 merged#1925 worktree:passed brief:passed implement:passed validate:passed land:passed ev=15"
@@ -310,12 +310,12 @@ var fixtureMoments = []struct{ name, want string }{
 		"current="+fxB+" yours="+fxF+" drive-events=1 state=working on="+fxB,
 		runF,
 		fxA+" lane-1 landed#1902 worktree:passed brief:passed implement:passed validate:passed land:passed act=ran a command@08:05:02 ev=13",
-		fxB+" lane-2 in-hand worktree:passed brief:passed implement:not-run wait=08:27:29/trying the implementer again ev=8")},
+		fxB+" lane-2 in-hand worktree:passed brief:passed implement:not-run wait=08:27:29/the implementer of run-2611280824406613 did not run ev=7")},
 	{"review-failed", lines(
 		"counts eligible=10 taken=4 landed=2 in-hand=1 queued=6 yours=1 set-aside=0 passed-over=0",
 		"current="+fxC+" yours="+fxF+" drive-events=1 state=working on="+fxC,
 		runF, runA,
-		fxB+" lane-2 landed#1905 worktree:passed brief:passed implement:not-run,passed validate:passed land:passed act=edited a file@08:29:00 ev=16",
+		fxB+" lane-2 landed#1905 worktree:passed brief:passed implement:passed validate:passed land:passed act=edited a file@08:29:00 ev=15",
 		fxC+" lane-3 in-hand worktree:passed brief:passed implement:passed validate:failed ev=9")},
 	{"limit-wait", lines(
 		"counts eligible=10 taken=5 landed=3 in-hand=1 queued=5 yours=1 set-aside=0 passed-over=0",

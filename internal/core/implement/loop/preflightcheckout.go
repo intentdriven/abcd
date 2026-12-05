@@ -451,8 +451,16 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane) (h
 	t.setCall(start)
 	t.emit(start)
 	if perr := t.preflight(ctx, c.dir, lane.HeadSHA); perr != nil {
+		if ctx.Err() == nil && !t.stopped() {
+			// What the drive started for the preflight it ends: a stop ends it
+			// with the drive's own outcome instead.
+			t.emit(DriveEvent{Kind: EventRoundFailed, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+				Cause: "the preflight failed", Quiet: true, Sentence: fmt.Sprintf("%s %s: the preflight failed in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
+		}
 		return "", false, perr
 	}
+	t.emit(DriveEvent{Kind: EventStageDone, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Quiet: true, Sentence: fmt.Sprintf("%s %s: the preflight exited 0 in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
 	if why := c.differs(lane.HeadSHA, true); why != "" {
 		return "the drive's own checkout no longer held the head " + shortSHA(lane.HeadSHA) + " once its preflight ran (" + why + "), so no receipt it left is taken", true, nil
 	}

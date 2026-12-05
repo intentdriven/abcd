@@ -1009,7 +1009,7 @@ func (t *terminal) sayWait(d time.Duration, why string, w driveWait) {
 	e := DriveEvent{Kind: EventWait, Wait: d.Round(time.Second), Until: w.Until, Cause: why,
 		Sentence: fmt.Sprintf("waiting %s: %s%s", d.Round(time.Second), why, held)}
 	if p != nil {
-		e.Kind, e.Issue, e.Run, e.Lane, e.Role, e.Detail, e.Host = p.Kind, p.Issue, p.Run, p.Lane, p.Role, p.Detail, p.Host
+		e.Kind, e.Issue, e.Run, e.Lane, e.Stage, e.Round, e.Role, e.Detail, e.Host = p.Kind, p.Issue, p.Run, p.Lane, p.Stage, p.Round, p.Role, p.Detail, p.Host
 	}
 	t.ev.waited = true
 	t.emit(e)
@@ -2719,12 +2719,12 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		}
 		switch {
 		case res.Paused != nil:
-			t.waitEvent(DriveEvent{Kind: EventRoundNotRun, Run: runID, Lane: res.Lane, Role: res.Paused.Role})
+			t.waitEvent(t.notRun(runID, res.Lane, res.Paused.Role))
 			if t.failed(ctx, false, fmt.Sprintf("the %s of %s did not run: %s", res.Paused.Role, runID, pauseWhy(res.Paused))) {
 				return TerminalOutage, nil
 			}
 		case res.Retried != nil && res.Retried.Paused != nil:
-			t.waitEvent(DriveEvent{Kind: EventRoundNotRun, Run: runID, Lane: res.Lane, Role: res.Retried.Role})
+			t.waitEvent(t.notRun(runID, res.Lane, res.Retried.Role))
 			if t.failed(ctx, false, fmt.Sprintf("the %s of %s did not run: %s", res.Retried.Role, runID, res.Retried.Paused.Why())) {
 				return TerminalOutage, nil
 			}
@@ -2743,7 +2743,7 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			// drive's own words (driveevent.go).
 			t.sleep(ctx, max(res.NextEligibleAt.Sub(t.now()), TerminalWaitFloor), t.stepNext(runID, res,
 				fmt.Sprintf("the run's window has elapsed, and no stage is taken before %s", res.NextEligibleAt.UTC().Format(time.RFC3339))))
-		case res.Route != nil || res.PerformedStage != "" || res.stepNote != "":
+		case res.Route != nil || res.PerformedStage != "" || res.stepNote != "" || res.fixRound > 0:
 			t.idleSince = time.Time{}
 			t.moved()
 			t.sayStep(runID, res)
@@ -3449,6 +3449,12 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 			t.emit(DriveEvent{Kind: EventStageDone, Issue: run.Key, Run: runID, Lane: res.Lane, Stage: string(res.PerformedStage),
 				Round: laneRound(lane, res.PerformedStage), Sentence: said})
 		}
+	}
+	if res.fixRound > 0 {
+		// The end of what startCall began for a fresh implementer of a
+		// repeating stage: the same role, stage and round.
+		t.emit(DriveEvent{Kind: EventStageDone, Issue: run.Key, Run: runID, Lane: res.Lane, Role: RoleImplementer, Stage: string(res.Stage),
+			Round: res.fixRound, Quiet: true, Sentence: fmt.Sprintf("%s %s: the %s after %s round %d done", runID, res.Lane, RoleImplementer, res.Stage, res.fixRound)})
 	}
 	if res.stepNote != "" {
 		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: %s", runID, res.Lane, res.stepNote)})
