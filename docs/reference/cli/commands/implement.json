@@ -179,6 +179,10 @@
           "type": "bool"
         },
         {
+          "name": "preflight-state",
+          "type": "string"
+        },
+        {
           "name": "race-gate",
           "type": "bool"
         },
