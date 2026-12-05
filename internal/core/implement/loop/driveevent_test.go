@@ -313,7 +313,7 @@ func TestDriveEventAHostSessionsWordsStayOutOfTheSentence(t *testing.T) {
 	d.tm.sleep(context.Background(), time.Minute, d.tm.drainNext(DrainResult{Next: "nothing before 10:00; a lane in progress may still be driven with `abcd implement step`"}, "the drain's pace window"))
 	d.tm.sleep(context.Background(), time.Hour, d.tm.drainNext(DrainResult{Next: "the drain waits until 11:00: held by quinn; run `abcd drain` again at or after 11:00"}, "work others hold"))
 	got := d.ofKind(EventWait)
-	if len(got) != 2 || !got[0].Host || hostCommand(got[0].Sentence) || got[0].Cause != "the drain's pace window" {
+	if len(got) != 2 || !got[0].Host || hostCommand(got[0].Sentence) || got[0].Cause != "nothing before 10:00" {
 		t.Fatalf("a drain's next move naming a host command: %+v", got)
 	}
 	if got[1].Host || !strings.Contains(got[1].Sentence, "run `abcd drain` again") {
@@ -330,6 +330,41 @@ func TestDriveEventAHostSessionsWordsStayOutOfTheSentence(t *testing.T) {
 	}
 	if got[1].Host || !strings.Contains(got[1].Sentence, "only the person lifts it") {
 		t.Fatalf("a stop whose remedy is a person's: %+v", got[1])
+	}
+}
+
+// TestADrainsNextKeepsThePersonsActOnTheWait: a drain's Next that owes a
+// person the withdrawal of an armed pull request, and names a host session's
+// step beside it, is said on the wait without the step: the person's act
+// (`gh pr merge <n> --disable-auto`) stays on the line, the step is the
+// wait's Host detail, and Full keeps the whole Next for the log.
+func TestADrainsNextKeepsThePersonsActOnTheWait(t *testing.T) {
+	b := stuckBounds{refusals: PaceValue{Value: BundledStuckRefusals}, minutes: PaceValue{Value: BundledStuckMinutes}}
+	next := evIssue + "'s lane, run " + evRun + ", needs a person: " + owedToPerson(Lane{PR: 41}, 90, true, b) +
+		"; run `abcd drain` again routes the hand-back once the forge reports no arming"
+	if !hostCommand(next) {
+		t.Fatalf("premise: the owed Next names a host session's step: %s", next)
+	}
+	const act = "`gh pr merge 41 --disable-auto`"
+	for _, typed := range []bool{true, false} {
+		d := newEventDrive(t, stateRoot(t, 60, 3), typed)
+		d.tm.sleep(context.Background(), time.Minute, d.tm.drainNext(DrainResult{Next: next}, "the drain waits on "+evIssue+"'s lane"))
+		if !typed {
+			if len(d.lines) != 1 || hostCommand(d.lines[0]) || !strings.Contains(d.lines[0], act) {
+				t.Fatalf("the wait Say gets loses the person's act or names a host step: %q", d.lines)
+			}
+			continue
+		}
+		e := d.one(t, EventWait)
+		if !e.Host || hostCommand(e.Sentence) || !strings.Contains(e.Sentence, act) || !strings.Contains(e.Sentence, "run `abcd drain` again") {
+			t.Fatalf("the wait loses the person's act or names a host step: %+v", e)
+		}
+		if !strings.Contains(e.Detail, "abcd implement step") {
+			t.Fatalf("the host session's step is not the wait's detail: %q", e.Detail)
+		}
+		if !strings.Contains(e.Full, next) {
+			t.Fatalf("the wait's Full does not keep the whole Next for the log:\n%s", e.Full)
+		}
 	}
 }
 

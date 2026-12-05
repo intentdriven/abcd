@@ -111,6 +111,9 @@ func TestAParkedLanesNoteNamesNoHostVerb(t *testing.T) {
 	if !strings.Contains(e.Sentence, "pull request #7 was closed without merging") || !strings.Contains(e.Sentence, "the issue stays open") {
 		t.Fatalf("the note lost what is free of the host session's step: %s", e.Sentence)
 	}
+	if !strings.Contains(e.Full, note) {
+		t.Fatalf("Full does not keep the whole note for the log: %q", e.Full)
+	}
 }
 
 // TestAFinishedLanesNoteNamesNoHostVerb: a finished lane's note that names a
@@ -121,7 +124,11 @@ func TestAFinishedLanesNoteNamesNoHostVerb(t *testing.T) {
 	var events []DriveEvent
 	tm := newTerminal(t.TempDir(), TerminalOptions{Event: eventsInto(&events)})
 	tm.sayFinished([]DrainFinished{{Issue: "iss-2612020000000001", RunID: runID, Note: note}})
-	hostFreeLine(t, eventWith(t, events, "iss-2612020000000001"), "`abcd implement step --run "+runID+" --discard lane-1`")
+	e := eventWith(t, events, "iss-2612020000000001")
+	hostFreeLine(t, e, "`abcd implement step --run "+runID+" --discard lane-1`")
+	if !strings.Contains(e.Full, note) {
+		t.Fatalf("Full does not keep the whole note for the log: %q", e.Full)
+	}
 }
 
 // hostWordsNote is a note as a site might write it, naming both host-only
@@ -213,5 +220,30 @@ func TestTheProfileMarkLeftNamesNoHostVerb(t *testing.T) {
 	hostFreeLine(t, e, "`abcd implement step --run "+runID+"`")
 	if !strings.Contains(e.Sentence, leftLine(runID, schemaVersionPrevious)) || !strings.Contains(e.Sentence, "`abcd implement resume --take "+runID+"`") {
 		t.Fatalf("the line lost the reason or the take-over: %s", e.Sentence)
+	}
+	// The take-over keeps its own condition, so the line reads whole with
+	// the step's clause left out.
+	if !strings.Contains(e.Sentence, "where a stop's mark stands on it, `abcd implement resume --take "+runID+"` takes it over") ||
+		strings.Contains(e.Sentence, "while one does") || strings.Contains(e.Sentence, "either") {
+		t.Fatalf("the take-over is said without its condition: %s", e.Sentence)
+	}
+}
+
+// TestAHostFreeNoteReadsWhole: a part naming a host session's command is left
+// out of a note with what hangs on it. A part after it that a joining word
+// begins stands alone, the word left out; a part after it that no joining
+// word begins goes on from it, and is left out with it.
+func TestAHostFreeNoteReadsWhole(t *testing.T) {
+	const step = "`abcd implement step --run run-2612030000000001` claims it"
+	for _, c := range []struct{ name, note, said, detail string }{
+		{"a dropped first part", step + ", and the lane keeps its branch", "the lane keeps its branch", step},
+		{"a dropped middle part", "the run is left as it stands, " + step + ", or a person decides it", "the run is left as it stands, a person decides it", step},
+		{"a part that depends on a dropped one", "the run is left as it stands, " + step + ", naming the driver it replaces; nothing else moves",
+			"the run is left as it stands; nothing else moves", step + ", naming the driver it replaces"},
+	} {
+		said, detail, host := hostFreeNote(c.note)
+		if !host || said != c.said || detail != c.detail {
+			t.Errorf("%s: said %q, detail %q (host %v); want %q, %q", c.name, said, detail, host, c.said, c.detail)
+		}
 	}
 }

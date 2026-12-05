@@ -1349,13 +1349,22 @@ func TestDriveScreenSpacesItsWritesAndHoldsAResize(t *testing.T) {
 	wrote("a gap after the repaint", true)
 }
 
-// retryRecording is the loop's recording of a lane set aside and tried again
-// under its run (loop's TestARetriedSetAsideLaneIsWorkedUnderItsRun), from
-// the set-aside on, as events of the run of issue: the screen's tests replay
-// what the loop sends for a retry.
-func retryRecording(t *testing.T, issue, run, lane string) []loop.DriveEvent {
+// The loop's recordings of a lane set aside and tried again under its run:
+// set aside at its landing (loop's TestARetriedSetAsideLaneIsWorkedUnderItsRun),
+// which lands next with no work between, and set aside before its
+// implementer's stage (loop's TestARetriedSetAsideLaneWorksItsStagesUnderItsRun),
+// which works its stages before it lands.
+const (
+	retryAtLanding = "drive-retry-set-aside.jsonl"
+	retryWithWork  = "drive-retry-set-aside-work.jsonl"
+)
+
+// retryRecording is the loop's recording name, from the set-aside on, as
+// events of the run of issue: the screen's tests replay what the loop sends
+// for a retry.
+func retryRecording(t *testing.T, name, issue, run, lane string) []loop.DriveEvent {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "core", "implement", "loop", "testdata", "drive-retry-set-aside.jsonl"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "core", "implement", "loop", "testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1394,15 +1403,15 @@ func outcomeText(s *driveScreen, issue string) string {
 }
 
 // replayRetry opens the lane of narrowOpen and replays the loop's retry
-// recording onto s up to the event that stop names ("" for all of it),
-// checking the card has the lane while the retried lane works. It returns
-// how much of out stood when the retry's first work came.
-func replayRetry(t *testing.T, s *driveScreen, out *markedBuffer, stop string) int {
+// recording name onto s up to the event that stop names ("" for all of it),
+// checking the card has the lane at each of the retried lane's loud work
+// events. It returns how much of out stood when the set-aside was printed,
+// and how many work events the card was checked at.
+func replayRetry(t *testing.T, s *driveScreen, out *markedBuffer, name, stop string) (mark, cards int) {
 	t.Helper()
 	const issue, run, lane = "iss-2611271403520417", "run-2611280849156220", "lane-3"
 	narrowOpen(t, s, out)
-	mark := 0
-	for i, e := range retryRecording(t, issue, run, lane) {
+	for i, e := range retryRecording(t, name, issue, run, lane) {
 		if e.Kind == stop {
 			break
 		}
@@ -1420,16 +1429,37 @@ func replayRetry(t *testing.T, s *driveScreen, out *markedBuffer, stop string) i
 		if current == nil || current.Issue != issue {
 			t.Fatalf("no card for the lane tried again at its %s %s", e.Kind, e.Stage)
 		}
+		cards++
 	}
-	return mark
+	return mark, cards
 }
 
-// TestDriveScreenPrintsARetriedLanesOutcomeLive: a lane set aside and tried
-// again under its run, as the loop sends it, has the card while it works,
-// and its landing is printed live as its two-line outcome entry.
+// TestDriveScreenPrintsARetriedLanesOutcomeLive: a lane set aside at its
+// landing and tried again under its run, as the loop sends it, lands with no
+// work between, and its landing is printed live as its two-line outcome
+// entry.
 func TestDriveScreenPrintsARetriedLanesOutcomeLive(t *testing.T) {
 	s, out, _, _ := narrowScreen(t)
-	mark := replayRetry(t, s, out, "")
+	mark, _ := replayRetry(t, s, out, retryAtLanding, "")
+	want := outcomeText(s, "iss-2611271403520417")
+	if !strings.Contains(want, "landed") {
+		t.Fatalf("premise: the run's outcome is not the landing:\n%s", want)
+	}
+	if after := out.String()[mark:]; !strings.Contains(after, strings.TrimSpace(strings.Split(strings.TrimSpace(want), "\n")[1])) {
+		t.Fatalf("the retried lane's landing was not printed live:\nwant\n%s\nin\n%q", want, after)
+	}
+}
+
+// TestDriveScreenHasTheCardOfARetriedLaneWhileItWorks: a lane set aside
+// before its implementer's stage and tried again under its run, as the loop
+// sends it, has the card at each of its stages' work, and its landing is
+// printed live as its two-line outcome entry.
+func TestDriveScreenHasTheCardOfARetriedLaneWhileItWorks(t *testing.T) {
+	s, out, _, _ := narrowScreen(t)
+	mark, cards := replayRetry(t, s, out, retryWithWork, "")
+	if cards == 0 {
+		t.Fatalf("premise: the recording %s holds no work between the set-aside and the landing", retryWithWork)
+	}
 	want := outcomeText(s, "iss-2611271403520417")
 	if !strings.Contains(want, "landed") {
 		t.Fatalf("premise: the run's outcome is not the landing:\n%s", want)
@@ -1445,7 +1475,10 @@ func TestDriveScreenPrintsARetriedLanesOutcomeLive(t *testing.T) {
 // on.
 func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
 	s, out, _, _ := narrowScreen(t)
-	mark := replayRetry(t, s, out, loop.EventLanded)
+	mark, cards := replayRetry(t, s, out, retryWithWork, loop.EventLanded)
+	if cards == 0 {
+		t.Fatalf("premise: the recording %s holds no work before the landing", retryWithWork)
+	}
 	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Hour), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
 		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
 	want := outcomeText(s, "iss-2611271403520417")

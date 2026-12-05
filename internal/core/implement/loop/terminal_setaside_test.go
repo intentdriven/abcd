@@ -75,7 +75,14 @@ func noteAtSetAside(t *testing.T, w *terminalWorld, o *TerminalOptions, issue st
 // alive in a second terminal, took it since. It returns the run and the stop home.
 func setAsideBlockedByOther(t *testing.T) (*terminalWorld, State, string) {
 	t.Helper()
-	w, run, home := stopKilled(t)
+	return setAsideBlockedAt(t, StageValidate)
+}
+
+// setAsideBlockedAt is setAsideBlockedByOther with the lane left in progress
+// after the stage at (stopKilledAt).
+func setAsideBlockedAt(t *testing.T, at Stage) (*terminalWorld, State, string) {
+	t.Helper()
+	w, run, home := stopKilledAt(t, at)
 	claimProcs(t, claimShell, claimDrive, claimLogin, claimShell, claimDrive, claimOtherLogin, claimOtherShell)
 	claimDriverIs(t, w.repo.Root(), run.RunID, claimOtherLogin)
 	return w, run, home

@@ -525,19 +525,28 @@ func tookUpLine(w *terminalWorld, runID string) bool {
 // the home the next drive reads session markers and a stop from.
 func stopKilled(t *testing.T) (*terminalWorld, State, string) {
 	t.Helper()
+	return stopKilledAt(t, StageValidate)
+}
+
+// stopKilledAt is stopKilled with the first drive killed as the lane's stage at
+// finishes, so the lane is left in progress at the stage after it.
+func stopKilledAt(t *testing.T, at Stage) (*terminalWorld, State, string) {
+	t.Helper()
 	w := newTerminalWorld(t)
 	w.realWorktree()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	killed := false
 	for i := range w.stages {
-		if w.stages[i].Name == StageValidate {
-			w.stages[i].Run = func(Context, *Lane) (Outcome, error) {
+		if w.stages[i].Name == at {
+			run := w.stages[i].Run
+			w.stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+				out, err := run(c, l)
 				if !killed {
 					killed = true
 					cancel()
 				}
-				return Outcome{Note: "validate done"}, nil
+				return out, err
 			}
 		}
 	}
