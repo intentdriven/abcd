@@ -411,7 +411,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				}
 				abs := filepath.Join(fileRoot, filepath.FromSlash(d.Path))
 				if editRecord {
-					if err := systemOpener().open(abs); err != nil {
+					if err := recordOpener().open(abs); err != nil {
 						return &exitError{Code: 2, Msg: "abcd " + args[0] + ": " + err.Error()}
 					}
 					return nil
@@ -499,7 +499,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 		"print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)")
 	// Root-local: only a record id's answer has a file to open.
 	root.Flags().BoolVar(&editRecord, "edit", false,
-		"with a record id, open the record's file in $VISUAL or $EDITOR, in a new terminal window where there is one")
+		"with a record id, open the record's file: in $VISUAL or $EDITOR at a terminal, else with the system's text-file handler")
 
 	root.AddCommand(newUpdateCommand(&asJSON))
 	root.AddCommand(newModeCommand(&asJSON))

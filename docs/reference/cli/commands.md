@@ -36,7 +36,7 @@ and staleness it reports are unchanged.
 
 ```
       --agent[=true|false]      with --help, list the verbs agents and hosts call as well, each naming the page to read next
-      --edit[=true|false]       with a record id, open the record's file in $VISUAL or $EDITOR, in a new terminal window where there is one
+      --edit[=true|false]       with a record id, open the record's file: in $VISUAL or $EDITOR at a terminal, else with the system's text-file handler
       --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows
       --json[=true|false]       emit machine-readable JSON on stdout; a refusal is a {"abcd":"error","error":…,"exit_code":…} object on stdout too, with "code", "hint" and "next" once the refusal is coded (abcd explain <code>), and exits non-zero
       --no-color[=true|false]   render the banner and the board without color

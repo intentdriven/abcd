@@ -3,9 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -165,8 +163,14 @@ func TestRecordViewFront(t *testing.T) {
 	if js := string(runCLI(t, id, "--json")); !strings.Contains(js, `"next_moves"`) || strings.Contains(js, "severity") {
 		t.Errorf("--json changed:\n%s", js)
 	}
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "")
+	// --edit at a terminal with no editor set: the opener is the test's, so
+	// nothing runs whatever this machine has.
+	prev := recordOpener
+	t.Cleanup(func() { recordOpener = prev })
+	recordOpener = func() editorOpener {
+		return editorOpener{goos: "darwin", getenv: func(string) string { return "" }, terminal: true,
+			run: func(c *exec.Cmd) error { t.Errorf("--edit ran %v", c.Args); return nil }}
+	}
 	for _, args := range [][]string{{"--edit"}, {id, "--edit", "--json"}, {id, "--edit"}} {
 		var stdout, stderr bytes.Buffer
 		if code := Run(args, &stdout, &stderr); code != 2 || !strings.Contains(stdout.String()+stderr.String(), "nothing opened") {
@@ -175,56 +179,57 @@ func TestRecordViewFront(t *testing.T) {
 	}
 }
 
-// TestEditorOpenerWindows: --edit runs $VISUAL (else $EDITOR) on the file:
-// on macOS through a one-shot Terminal script that quotes the path, on Linux
-// with a display through x-terminal-emulator, and elsewhere in place, the
-// path always a positional and never script text.
-func TestEditorOpenerWindows(t *testing.T) {
+// TestEditorOpenerAtATerminalAndWithout: at a terminal --edit runs $VISUAL
+// (else $EDITOR) in place through sh, the path a positional and never script
+// text, and refuses with neither set; without a terminal it hands the file to
+// the system's text-file handler (open -t on macOS, xdg-open on Linux with a
+// display), whatever the environment's editor says, writes no file, and
+// refuses where there is no handler.
+func TestEditorOpenerAtATerminalAndWithout(t *testing.T) {
 	path := "/repo/it's here.md"
 	var ran []*exec.Cmd
 	env := map[string]string{"EDITOR": "vi", "VISUAL": "code -w"}
 	o := editorOpener{
 		goos:     "darwin",
 		getenv:   func(k string) string { return env[k] },
-		lookPath: func(string) (string, error) { return "", errors.New("absent") },
-		tempDir:  t.TempDir(),
+		terminal: true,
 		run:      func(c *exec.Cmd) error { ran = append(ran, c); return nil },
 	}
 	if err := o.open(path); err != nil {
 		t.Fatal(err)
 	}
-	if len(ran) != 1 || ran[0].Args[0] != "open" || strings.Join(ran[0].Args[1:3], " ") != "-a Terminal" {
-		t.Fatalf("macOS ran %v", ran[0].Args)
+	if got := strings.Join(ran[0].Args, "|"); len(ran) != 1 || got != `sh|-c|exec code -w "$1"|sh|`+path {
+		t.Errorf("at a terminal ran %v", got)
 	}
-	script, err := os.ReadFile(ran[0].Args[3])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "#!/bin/sh\nrm -f \"$0\"\nexec code -w '/repo/it'\\''s here.md'\n"; string(script) != want {
-		t.Errorf("the Terminal script:\n%s\nwant\n%s", script, want)
-	}
-	if fi, _ := os.Stat(ran[0].Args[3]); fi.Mode().Perm() != 0o700 || filepath.Dir(ran[0].Args[3]) != o.tempDir {
-		t.Errorf("the script's mode %v in %s", fi.Mode().Perm(), filepath.Dir(ran[0].Args[3]))
-	}
-
-	ran, o.goos = nil, "linux"
-	env["DISPLAY"], env["VISUAL"] = ":0", ""
-	o.lookPath = func(string) (string, error) { return "/usr/bin/x-terminal-emulator", nil }
-	if err := o.open(path); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(ran[0].Args, "|"); got != `/usr/bin/x-terminal-emulator|-e|sh|-c|exec vi "$1"|sh|`+path {
-		t.Errorf("linux ran %s", got)
-	}
-	ran, env["DISPLAY"] = nil, ""
-	if err := o.open(path); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(ran[0].Args, "|"); got != `sh|-c|exec vi "$1"|sh|`+path {
-		t.Errorf("in place ran %s", got)
+	ran, env["VISUAL"] = nil, ""
+	if err := o.open(path); err != nil || strings.Join(ran[0].Args, "|") != `sh|-c|exec vi "$1"|sh|`+path {
+		t.Errorf("at a terminal with $EDITOR alone: %v %v", err, ran)
 	}
 	env["EDITOR"] = ""
 	if err := o.open(path); !errors.Is(err, errNoEditor) {
-		t.Errorf("with no editor: %v", err)
+		t.Errorf("at a terminal with no editor: %v", err)
+	}
+
+	env["VISUAL"], env["EDITOR"] = "code -w", "vi"
+	o.terminal = false
+	for _, tc := range []struct {
+		goos, display, want string
+	}{
+		{"darwin", "", "open|-t|" + path},
+		{"linux", ":0", "xdg-open|" + path},
+	} {
+		ran, o.goos, env["DISPLAY"] = nil, tc.goos, tc.display
+		if err := o.open(path); err != nil {
+			t.Fatalf("%s without a terminal: %v", tc.goos, err)
+		}
+		if got := strings.Join(ran[0].Args, "|"); len(ran) != 1 || got != tc.want {
+			t.Errorf("%s without a terminal ran %s, want %s", tc.goos, got, tc.want)
+		}
+	}
+	for _, tc := range []struct{ goos, display string }{{"linux", ""}, {"freebsd", ":0"}} {
+		ran, o.goos, env["DISPLAY"] = nil, tc.goos, tc.display
+		if err := o.open(path); !errors.Is(err, errNoHandler) || len(ran) != 0 {
+			t.Errorf("%s with display %q and no terminal: %v, ran %v", tc.goos, tc.display, err, ran)
+		}
 	}
 }

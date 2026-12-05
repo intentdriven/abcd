@@ -355,27 +355,25 @@ command as the Run line:
   Open · minor
   not reserved
 
-  Run abcd capture promote iss-…5126
+  Run abcd capture promote iss-2612040543305126
 ```
 
 The link reads `Open on GitHub ↗` and points at the file on origin's default
 branch when that branch, as this checkout last fetched it, holds the file and
-origin is a github.com https or ssh URL; nothing is fetched. Otherwise it reads
-`Open in editor ↗`, points at the file itself (`file://`), and
-`abcd <record-id> --edit` stands in grey beneath it: a terminal opens a
-`file://` link in the viewer the system picks, and a custom link scheme would
-open nothing at all without a handler registered with the operating system,
-which a binary on PATH cannot rely on. On a terminal the link is an OSC 8
-hyperlink, underlined; piped, the words stand alone with the URL on the grey
-line beneath, cut to 52 columns. A Run command too wide for the view has its
-record id shortened to the last four digits.
+origin is a github.com https or ssh URL; nothing is fetched. Otherwise the
+record's path stands whole in its place, with `abcd <record-id> --edit` in grey
+beneath it. On a terminal the link is an OSC 8 hyperlink, underlined; piped,
+the words stand alone with the URL whole on the grey line beneath. The Run
+command is drawn whole, however wide.
 
-`abcd <record-id> --edit` opens the record's file in `$VISUAL` (else `$EDITOR`),
-run through `sh` as git runs its editor: on macOS in a new Terminal window, on
-Linux with a display in a new `x-terminal-emulator` window when one is
-installed, and otherwise on the current terminal. It prints nothing; `--edit`
-with no record id, with `--json`, or with neither variable set exits 2 and opens
-nothing.
+`abcd <record-id> --edit` opens the record's file. When it has a terminal of
+its own (stdin and stdout both terminals) it runs `$VISUAL` (else `$EDITOR`) in
+place, through `sh` as git runs its editor, the path passed as an argument.
+Without one it hands the file to the system's own handler for text files:
+`open -t` on macOS, `xdg-open` on Linux with a display; that path runs nothing
+taken from the environment and writes no file. It prints nothing; `--edit` with
+no record id, with `--json`, at a terminal with neither variable set, or with no
+terminal and no such handler exits 2 and opens nothing.
 `abcd status` is not an alias of the board: It is a verb of its own,
 everyone's status on the shared remote (`/abcd:status`).
 

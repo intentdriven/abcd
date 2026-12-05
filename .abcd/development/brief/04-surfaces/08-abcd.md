@@ -147,20 +147,17 @@ reservation in grey beneath,
 then the first next move's command, up to its first flag or placeholder, as the
 Run line. The link is `Open on GitHub ↗`, pointing at the file on origin's
 default branch, when origin is a github.com https or ssh URL and that branch as
-last fetched holds the file (`record.WebLink`, no fetch); otherwise `Open in
-editor ↗`, pointing at the file as a `file://` URL, with the command that opens
-it in the person's editor in grey beneath it. A custom scheme was weighed for the local link and
-set aside: a terminal hands an unknown scheme to the operating system, which
-opens it only through a handler registered with it, and a binary on PATH
-registers none, so the click would do nothing; a `file://` link always opens,
-in the viewer the system picks, and the command beneath opens the person's
-editor. On a terminal the link is an OSC 8 hyperlink, underlined; piped, the
-words stand alone with the URL on the grey line beneath. The edit form runs
-`$VISUAL` (else `$EDITOR`) through `sh` on the record's file: on macOS in a new Terminal
-window, through a one-shot script `open -a Terminal` runs, on Linux with a
-display in a new `x-terminal-emulator` window where one is installed, and
-otherwise on the current terminal; it needs a record id, has no machine-readable
-form, and exits 2 with neither variable set.
+last fetched holds the file (`record.WebLink`, no fetch); otherwise the record's
+path, whole, with the command that opens it in grey beneath it. On a terminal
+the link is an OSC 8 hyperlink, underlined; piped, the words stand alone with
+the URL whole on the grey line beneath. The edit form opens the record's file:
+with a terminal of its own (stdin and stdout both terminals) it runs `$VISUAL`
+(else `$EDITOR`) in place through `sh`, the path an argument, never script
+text; without one it hands the file to the system's text-file handler
+(`open -t` on macOS, `xdg-open` on Linux with a display), running nothing taken from
+the environment and writing no file. It needs a record id, has no
+machine-readable form, and exits 2 at a terminal with neither variable set, or
+with no terminal and no handler (dcn-2612050158438591).
 
 A bundle's shared spec is read through every member it lists, as its close
 reads them (itd-34): its links carry `intents` beside `intent`, a superseded
