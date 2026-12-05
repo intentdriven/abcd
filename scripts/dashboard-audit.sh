@@ -67,7 +67,8 @@ trap finish EXIT
 
 echo "dashboard-audit: installing playwright@$version into a temporary folder"
 npm install --prefix "$work/node" --no-fund --no-audit --no-save --loglevel=error "playwright@$version" >"$report/npm.log" 2>&1
-pw="$work/node/node_modules/.bin/playwright"
+# Playwright's own command line, run by node by name.
+pwcli="$work/node/node_modules/playwright/cli.js"
 
 engines="${1:-chromium,webkit}"
 # A CI runner installs the browsers' system libraries too; a development
@@ -78,7 +79,7 @@ if [ "${CI:-}" = "true" ]; then
 fi
 ready=""
 for engine in ${engines//,/ }; do
-	if "$pw" install ${deps[@]+"${deps[@]}"} "$engine" >>"$report/browsers.log" 2>&1; then
+	if node "$pwcli" install ${deps[@]+"${deps[@]}"} "$engine" >>"$report/browsers.log" 2>&1; then
 		ready="${ready:+$ready,}$engine"
 	else
 		echo "dashboard-audit: $engine could not be fetched (see browsers.log); the audit runs without it" >&2
