@@ -11,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/reading"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 )
 
 // readingRepo lays out the minimum an `abcd reading assemble` run needs, so the
@@ -786,8 +787,8 @@ func TestHumanBytesAndThousands(t *testing.T) {
 	for in, want := range map[int]string{
 		0: "0", 42: "42", 999: "999", 1_000: "1,000", 2_295_107: "2,295,107", -1_234: "-1,234",
 	} {
-		if got := thousands(in); got != want {
-			t.Errorf("thousands(%d) = %q, want %q", in, got, want)
+		if got := summary.Count(in); got != want {
+			t.Errorf("summary.Count(%d) = %q, want %q", in, got, want)
 		}
 	}
 }
