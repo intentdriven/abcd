@@ -514,3 +514,31 @@ func TestTheYoursFileWrittenAgainAfterAFailureIsSaid(t *testing.T) {
 		t.Fatalf("a failure after the file was written again was said %d times, want 2:\n%s", n, log.String())
 	}
 }
+
+// TestTheStatusReadsNoYoursListFromAFolderAnotherAccountCanWrite: the drive
+// keeps no list in a logs folder another account can write, so a list found
+// there is not its own and is not read: the reader refuses it as the writer
+// does, naming why.
+func TestTheStatusReadsNoYoursListFromAFolderAnotherAccountCanWrite(t *testing.T) {
+	root := t.TempDir()
+	p := yoursPath(root)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := must(json.Marshal(driveYours{Version: 1, Entries: []driveYoursEntry{
+		{ID: "iss-2611201130458812", Outcome: driveYoursHandedBack, Title: "planted", Route: driveRouteRecord, Target: "itd-2611261007224410", At: yoursAt},
+	}}))
+	if err := os.WriteFile(p, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if y, _, err := readDriveYours(root); err != nil || len(y.Entries) != 1 {
+		t.Fatalf("premise: the list is read from a folder only this account writes: %+v %v", y, err)
+	}
+	if err := os.Chmod(filepath.Dir(p), 0o770); err != nil {
+		t.Fatal(err)
+	}
+	y, _, err := readDriveYours(root)
+	if err == nil || len(y.Entries) != 0 || !strings.Contains(err.Error(), "only this account") {
+		t.Fatalf("a list in a folder another account can write was read: %+v %v", y, err)
+	}
+}

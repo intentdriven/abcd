@@ -1120,3 +1120,152 @@ func TestTheStatusBarsStateIsTheLoopsLineInAnASCIIFrame(t *testing.T) {
 		}
 	}
 }
+
+// The events the loop sends for a lane whose first review round fails, in the
+// loop's own shapes (TestDriveEventAFixRoundIsEndedOnADrive pins the end of
+// the fix round): the fix implementer's round is implement's next, running
+// while it works, and once its end comes implement is done, neither running
+// nor among the stages to come.
+func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
+	const issue, run, lane = "iss-2611271403520417", "run-2611280849156220", "lane-3"
+	at := yoursAt
+	ev := func(min int, kind, stage string, round int, role string) loop.DriveEvent {
+		return loop.DriveEvent{At: at.Add(time.Duration(min) * time.Minute), Kind: kind, Issue: issue, Run: run, Lane: lane,
+			Stage: stage, Round: round, Role: role, Sentence: kind}
+	}
+	m := &drivescreen.Model{}
+	for _, e := range []loop.DriveEvent{
+		{At: at, Kind: loop.EventOpened, Issue: issue, Run: run, Lane: lane, Title: "The status line counts twice", Sentence: "opened"},
+		ev(1, loop.EventStageDone, string(loop.StageWorktree), 0, ""),
+		ev(1, loop.EventStageDone, string(loop.StageBrief), 0, ""),
+		ev(1, loop.EventStageStarted, string(loop.StageImplement), 1, loop.RoleImplementer),
+		ev(5, loop.EventStageDone, string(loop.StageImplement), 1, ""),
+		ev(5, loop.EventStageStarted, string(loop.StageValidate), 1, "ruthless-reviewer"),
+		ev(7, loop.EventRoundFailed, string(loop.StageValidate), 1, "ruthless-reviewer"),
+		ev(7, loop.EventStageStarted, string(loop.StageValidate), 1, loop.RoleImplementer),
+	} {
+		m.Apply(driveScreenEvent(e))
+	}
+	f := drivescreen.Frame{Cols: 80, UTF8: true}
+	card := func() string {
+		var b strings.Builder
+		for _, l := range f.Card(m, at.Add(9*time.Minute), 0) {
+			for _, s := range l.Line {
+				b.WriteString(s.Text)
+			}
+			b.WriteString("\n")
+		}
+		return b.String()
+	}
+	r := m.Find(issue)
+	if st, rd := r.Running(); st == nil || st.Name != string(loop.StageImplement) || rd.N != 2 {
+		t.Fatalf("the fix implementer is not implement round 2, running:\n%s", card())
+	}
+	m.Apply(driveScreenEvent(func() loop.DriveEvent {
+		e := ev(9, loop.EventStageDone, string(loop.StageValidate), 1, loop.RoleImplementer)
+		e.Quiet = true
+		return e
+	}()))
+	if st, _ := r.Running(); st != nil {
+		t.Fatalf("%s still runs after the fix round's end:\n%s", st.Name, card())
+	}
+	var implement *drivescreen.Stage
+	for _, s := range r.Stages {
+		if s.Name == string(loop.StageImplement) {
+			implement = s
+		}
+	}
+	if implement == nil || !implement.Done() {
+		t.Fatalf("implement is not done after the fix round's end:\n%s", card())
+	}
+	drawn := card()
+	if strings.Contains(drawn, "implement round 2 ") {
+		t.Fatalf("the card still shows implement round 2 running:\n%s", drawn)
+	}
+	for _, l := range strings.Split(drawn, "\n") {
+		if strings.Contains(l, "then") && strings.Contains(l, "implement") {
+			t.Fatalf("implement is among the stages to come:\n%s", drawn)
+		}
+	}
+}
+
+// narrowScreen is a region screen on a buffer at 80 columns whose window the
+// test narrows (size), with a clock the test moves under the screen's lock.
+func narrowScreen(t *testing.T) (s *driveScreen, out *lockedBuffer, setCols func(int), advance func(time.Duration)) {
+	t.Helper()
+	wasGap, wasTicks, wasSize := driveDrawGap, driveScreenTicks, driveTermSize
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks, driveTermSize = wasGap, wasTicks, wasSize })
+	driveDrawGap, driveScreenTicks = 0, false
+	var mu sync.Mutex
+	cols := 80
+	driveTermSize = func(io.Writer) (int, int) { mu.Lock(); defer mu.Unlock(); return cols, 24 }
+	out = &lockedBuffer{}
+	s = regionScreen(out, io.Discard, 80, 24)
+	now := yoursAt
+	s.now = func() time.Time { return now }
+	t.Cleanup(s.finish)
+	return s, out, func(c int) { mu.Lock(); cols = c; mu.Unlock() },
+		func(d time.Duration) { s.mu.Lock(); now = now.Add(d); s.mu.Unlock() }
+}
+
+const narrowTitle = "The status line counts each lane twice"
+
+// narrowOpen opens a lane on s and proves a region was drawn.
+func narrowOpen(t *testing.T, s *driveScreen, out *lockedBuffer) {
+	t.Helper()
+	s.event(loop.DriveEvent{At: yoursAt, Kind: loop.EventOpened, Issue: "iss-2611271403520417", Run: "run-2611280849156220", Lane: "lane-3",
+		Title: narrowTitle, Sentence: "opened"})
+	if !strings.Contains(out.String(), "C-c") {
+		t.Fatalf("premise: no region was drawn at 80 columns:\n%q", out.String())
+	}
+}
+
+// TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines: a window
+// narrowed below 20 columns mid-drive gets plain lines once the size holds
+// (spc-2611251805244246 decision 8): what was owed above the region is
+// written, the region is drawn no more, and each later event is a plain line.
+func TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines(t *testing.T) {
+	s, out, setCols, advance := narrowScreen(t)
+	narrowOpen(t, s, out)
+	mark := len(out.String())
+	setCols(15)
+	s.resized()
+	s.event(loop.DriveEvent{At: yoursAt.Add(time.Minute), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
+		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
+	advance(drivescreen.ResizeSettle + time.Millisecond)
+	s.tick()
+	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Minute), Kind: loop.EventJudged, Eligible: 2, Sentence: "the drain counted 2 eligible issues"})
+	after := out.String()[mark:]
+	s.mu.Lock()
+	region := s.region
+	s.mu.Unlock()
+	if region || strings.Contains(after, "C-c") {
+		t.Fatalf("the region is still drawn below 20 columns:\n%q", after)
+	}
+	if !strings.Contains(after, "lane-3 handed back") && !strings.Contains(after, narrowTitle) {
+		t.Fatalf("the outcome owed above the region was not written:\n%q", after)
+	}
+	if !strings.Contains(after, "judged: 2 eligible") {
+		t.Fatalf("a later event is not a plain line:\n%q", after)
+	}
+}
+
+// TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion: a drive that ends
+// while a narrowing below 20 columns has not settled draws no region at the
+// old width, which would wrap: the window is measured again, and the end is
+// written in plain lines.
+func TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion(t *testing.T) {
+	s, out, setCols, _ := narrowScreen(t)
+	narrowOpen(t, s, out)
+	mark := len(out.String())
+	setCols(15)
+	s.resized()
+	s.finish()
+	after := out.String()[mark:]
+	if strings.Contains(after, "C-c") {
+		t.Fatalf("the end drew the region at the old width in a 15-column window:\n%q", after)
+	}
+	if strings.Contains(after, "\x1b[") {
+		t.Fatalf("the end in a 15-column window wrote escapes:\n%q", after)
+	}
+}

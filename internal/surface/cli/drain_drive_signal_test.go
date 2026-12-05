@@ -6,11 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 const driveSignalChildEnv = "ABCD_DRIVE_SIGNAL_CHILD"
@@ -464,5 +467,69 @@ func TestAClosedTerminalDoesNotEndAResumesWait(t *testing.T) {
 	}
 	if err := cmd.Wait(); err != nil || !strings.Contains(stdout.String(), "the wait was reached") {
 		t.Fatalf("%v:\n%s", err, stdout.String())
+	}
+}
+
+// stalledOut holds every write until released, as a reader of the drive's
+// lines that stopped reading does, and says when the first write is held.
+type stalledOut struct {
+	held, release chan struct{}
+	once          sync.Once
+}
+
+func (o *stalledOut) Write(p []byte) (int, error) {
+	o.once.Do(func() { close(o.held) })
+	<-o.release
+	return len(p), nil
+}
+
+// TestASecondSignalEndsTheContextWhileTheDrivesOutputIsStalled: a loop
+// goroutine holds the screen's lock in a write to an output that stopped
+// reading, and standard error is routed through the screen, so each
+// signal's notice waits on that lock. The second signal still ends the
+// context and arms the exit within the grace: no notice stands between the
+// two reads of the signals.
+func TestASecondSignalEndsTheContextWhileTheDrivesOutputIsStalled(t *testing.T) {
+	exited := make(chan int, 1)
+	wasExit, wasGrace := driveExit, driveKillGrace
+	t.Cleanup(func() { driveExit, driveKillGrace = wasExit, wasGrace })
+	driveExit = func(code int) {
+		select {
+		case exited <- code:
+		default:
+		}
+	}
+	driveKillGrace = 200 * time.Millisecond
+	out := &stalledOut{held: make(chan struct{}), release: make(chan struct{})}
+	scr := &driveScreen{out: out, log: io.Discard, model: &drivescreen.Model{}, now: time.Now}
+	scr.plain = drivescreen.Plain{Model: scr.model}
+	errw := &driveStderr{w: io.Discard}
+	errw.route(scr)
+	go scr.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventJudged, Eligible: 2, Sentence: "the drain counted 2 eligible issues"})
+	select {
+	case <-out.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the event's line was never written")
+	}
+	s := watchDriveSignals(func() { fmt.Fprintln(errw, "stopping after the lane") }, func() { fmt.Fprintln(errw, "killing the lane's agent") })
+	s.ch <- syscall.SIGINT
+	s.ch <- syscall.SIGINT
+	select {
+	case <-s.ctx.Done():
+	case <-time.After(driveKillGrace + 2*time.Second):
+		t.Error("the second signal did not end the context while the output was stalled")
+	}
+	select {
+	case <-exited:
+	case <-time.After(driveKillGrace + 2*time.Second):
+		t.Error("the second signal's exit was not armed while the output was stalled")
+	}
+	// The output reads again, so every notice is written and the exit armed
+	// late, if at all, has come before the seams are put back.
+	close(out.release)
+	s.close()
+	select {
+	case <-exited:
+	case <-time.After(driveKillGrace + 2*time.Second):
 	}
 }

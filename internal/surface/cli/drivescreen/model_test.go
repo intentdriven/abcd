@@ -643,3 +643,30 @@ func TestAReopenUnderANewRunLeavesTheOldRunIDBehind(t *testing.T) {
 		t.Fatalf("an event of the new run id did not file into the reopened run: %+v", ch.Run)
 	}
 }
+
+// The loop's wait on a role its runner did not start is one event, a round
+// not run carrying the wait's end and cause: the round is marked as not run
+// and the lane is in that wait, so the card says the wait and when it ends.
+func TestModelARoundNotRunCarriesItsWait(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	var m Model
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	m.Apply(Event{At: at.Add(time.Second), Kind: KindStageStarted, Issue: "iss-1", Run: "run-1", Lane: "lane-1", Stage: "implement", Round: 1, Role: "implementer"})
+	until := at.Add(time.Minute)
+	m.Apply(Event{At: at.Add(2 * time.Second), Kind: KindRoundNotRun, Issue: "iss-1", Run: "run-1", Lane: "lane-1", Stage: "implement", Round: 1,
+		Role: "implementer", Until: until, Cause: "the login expired"})
+	r := m.Runs[0]
+	if st, _ := r.Running(); st != nil {
+		t.Fatalf("a round not run still runs: %+v", st)
+	}
+	if r.Wait == nil || !r.Wait.Until.Equal(until) || r.Wait.Stage != "implement" || r.Wait.Cause != "the login expired" {
+		t.Fatalf("the lane is not in the round's wait: %+v", r.Wait)
+	}
+	// One with no wait in it leaves the lane in none.
+	var n Model
+	n.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	n.Apply(Event{At: at.Add(time.Second), Kind: KindRoundNotRun, Issue: "iss-1", Stage: "implement", Round: 1})
+	if n.Runs[0].Wait != nil {
+		t.Fatalf("a round not run with no wait put the lane in one: %+v", n.Runs[0].Wait)
+	}
+}

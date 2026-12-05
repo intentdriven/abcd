@@ -17,8 +17,9 @@ import (
 )
 
 // driveKillGrace is how long a second signal leaves the drive to kill the group
-// and say so before the process exits whatever it is doing.
-const driveKillGrace = 5 * time.Second
+// and say so before the process exits whatever it is doing; a seam the tests
+// shorten.
+var driveKillGrace = 5 * time.Second
 
 // driveSayWait is how long closing the handling waits on a line a signal is still saying.
 var driveSayWait = driveKillGrace

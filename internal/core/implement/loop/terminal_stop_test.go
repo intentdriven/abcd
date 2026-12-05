@@ -18,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/runstop"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // reservationOf reads the issue's reservation from the checkout as last
@@ -896,9 +897,51 @@ func TestALetGoTheComparisonStopsNamesAKeptHoldAsKept(t *testing.T) {
 		tm.haltOnSignal()
 		tm.leftHeld(errors.New("the comparison did not finish"), w.clock.t)
 		said := strings.Join(lines, "\n")
-		if !strings.Contains(said, run.Key+": its reservation is kept") || !strings.Contains(said, "`abcd implement step --run "+run.RunID+"`") ||
+		if !strings.Contains(said, run.Key+": its reservation is kept") || !strings.Contains(said, "`abcd implement resume --take "+run.RunID+"`") ||
 			strings.Contains(said, "reads the run as reserved") || strings.Contains(said, "start the drive again") {
-			t.Fatalf("the kept line of a run no drain lists does not name the step that claims it:\n%s", said)
+			t.Fatalf("the kept line of a run no drain lists does not name the take-over that frees it:\n%s", said)
 		}
+		noHostVerb(t, said)
 	})
+	t.Run("unlisted, not kept", func(t *testing.T) {
+		w, run, _ := stopUnclaimable(t, schemaVersionPrevious)
+		root := w.repo.Root()
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(DrainStateRel))); err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		tm := newTerminal(root, TerminalOptions{Options: Options{Now: w.clock.now}, Say: func(s string) { lines = append(lines, s) }})
+		tm.stepped = []string{run.RunID}
+		tm.leftHeld(errors.New("the comparison did not finish"), w.clock.t)
+		said := strings.Join(lines, "\n")
+		if !strings.Contains(said, run.Key+": its reservation was not released") || !strings.Contains(said, "`abcd implement resume --take "+run.RunID+"`") {
+			t.Fatalf("the left line of a run no drain lists does not name the take-over that frees it:\n%s", said)
+		}
+		noHostVerb(t, said)
+	})
+}
+
+// noHostVerb fails where said names a verb only a host session hands a run
+// (hostOnlyVerbs): a drive's line names only acts a person may take.
+func noHostVerb(t *testing.T, said string) {
+	t.Helper()
+	for _, v := range hostOnlyVerbs {
+		if strings.Contains(said, v) {
+			t.Fatalf("a drive's line names %q:\n%s", v, said)
+		}
+	}
+}
+
+// TestARunNoDriveMayTakeNamesOnlyAPersonsAct: a run that names no driver and
+// carries no mark is left as it stands, and the line saying so names the
+// take-over a person may make, never a host session's step.
+func TestARunNoDriveMayTakeNamesOnlyAPersonsAct(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages()})
+	const runID = "run-2612030000000001"
+	got := tm.mayTake(State{RunID: runID, Key: staleIssue}, control{})
+	if !strings.Contains(got, "left as it stands") || !strings.Contains(got, "`abcd implement resume --take "+runID+"`") {
+		t.Fatalf("the line does not name the take-over: %q", got)
+	}
+	noHostVerb(t, got)
 }
