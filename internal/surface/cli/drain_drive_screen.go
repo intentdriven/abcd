@@ -319,7 +319,13 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 		s.printed = append(s.printed, s.frame.Outcome(ch.Run)...)
 	}
 	if (ev.Kind == drivescreen.KindNote || ev.Kind == drivescreen.KindStopping) && !ev.Quiet && ev.Sentence != "" {
-		s.printed = append(s.printed, drivescreen.Line{{Text: ev.Sentence}})
+		// A note is folded whole at the row's word breaks, never cut, as a
+		// standard-error line is (printLongLocked): what it names the person
+		// to type (a reservation's release, a run taken up again) must be
+		// read to its end. The log has it already.
+		for _, l := range s.frame.Fold(ev.Sentence, s.frame.Room()) {
+			s.printed = append(s.printed, drivescreen.Line{{Text: l}})
+		}
 	}
 	s.drawLocked()
 }
@@ -573,11 +579,18 @@ func (s *driveScreen) measuredLocked() (drivescreen.Frame, bool) {
 // decision 8). The region is closed, what was owed above it is written as
 // plain lines, masked, key mode is ended, and the drive goes on in plain lines
 // to its end; a window widened later gets no region again
-// (dcn-2612050415074846). The caller holds mu.
+// (dcn-2612050415074846). A standard-error part held for its line end is
+// printed and logged with what was owed, as finish does, since standard error
+// is written as it is from here and nothing would take the part again. The
+// caller holds mu.
 func (s *driveScreen) plainFromLocked(f drivescreen.Frame) {
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil
+	}
+	if len(s.errPart) > 0 {
+		s.printLongLocked(string(s.errPart))
+		s.errPart = nil
 	}
 	_ = s.live.Close()
 	for _, l := range s.printed {

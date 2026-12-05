@@ -56,7 +56,7 @@ func TestADrainOpensNothingBesideItsOneLaneAtImplement(t *testing.T) {
 	if res.InWork != (LanesInWork{Count: 1, Limit: 1, Layer: "bundled", Origin: "bundled"}) {
 		t.Fatalf("the move counts its one lane in work against the bundled one: %+v", res.InWork)
 	}
-	for _, want := range []string{"drive " + secondIssue + "'s lane", first.Start.RunID, "1 of 1 lane in work"} {
+	for _, want := range []string{secondIssue + "'s lane, run " + first.Start.RunID + ", is in work", "`abcd implement step --run " + first.Start.RunID + "`", "1 of 1 lane in work"} {
 		if !strings.Contains(res.Next, want) {
 			t.Fatalf("next names %q: %s", want, res.Next)
 		}

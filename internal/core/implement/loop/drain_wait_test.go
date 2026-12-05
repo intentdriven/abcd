@@ -196,3 +196,68 @@ func TestBothWaitSentencesNameBothCounts(t *testing.T) {
 		}
 	}
 }
+
+// TestALaneInWorksNextStandsAloneOnTheWait (reverses dcn-2612050649549997):
+// the drain's Next for its lanes in work, one or more, and for a lane in
+// progress only for the withdrawal its hand-back owes, names a host session's
+// step for the session that reads it, and a drive's wait leaves that step
+// out: each clause the wait keeps stands alone, so no line says to drive a
+// lane with its command left out, and the lane, its run, both counts, a
+// refusing lane's word and the act of running the drain again are all said.
+func TestALaneInWorksNextStandsAloneOnTheWait(t *testing.T) {
+	b := stuckBounds{refusals: PaceValue{Value: BundledStuckRefusals}, minutes: PaceValue{Value: BundledStuckMinutes}}
+	h := &HeldCount{Live: 7, Limit: 10, Layer: claim.LimitRepository}
+	const run2 = "run-2612010000000002"
+	refusing := State{RunID: run2, Lanes: []Lane{{ID: "lane-1", Stage: StageImplement,
+		Refused: &LaneRefused{Stage: string(StageImplement), Reason: "a peer holds the path", Count: 2, Since: driveT0, Last: driveT0}}}}
+	one := []inWorkLane{{lane: DrainLane{Issue: evIssue, RunID: evRun}}}
+	two := []inWorkLane{one[0], {lane: DrainLane{Issue: secondIssue, RunID: run2}, run: refusing}}
+	owedRun := State{RunID: evRun, Lanes: []Lane{{ID: "lane-1", Stage: StageImplement, PR: 41}}}
+	note := refusingNote(refusing, b)
+	if note == "" {
+		t.Fatal("premise: the refusing lane has a word")
+	}
+	cases := []struct {
+		name, next string
+		lanes      map[string]string // issue: run, each said as a lane in work
+		want       []string
+	}{
+		{"one lane in work", inHandNext(one, 1, h, b), map[string]string{evIssue: evRun},
+			[]string{evIssue + "'s lane, run " + evRun + ", is in work", "1 of 1 lane in work", "you hold 7 of the 10 reservations the repository allows",
+				"run `abcd drain` again once it is handed back or its pull request is open"}},
+		{"two lanes in work", inHandNext(two, 2, h, b), map[string]string{evIssue: evRun, secondIssue: run2},
+			[]string{evIssue + "'s lane, run " + evRun + ", is in work", secondIssue + "'s lane, run " + run2 + ", is in work", "2 of 2 lanes in work",
+				"you hold 7 of the 10 reservations", note, "run `abcd drain` again once one is handed back or its pull request is open"}},
+		{"a withdrawal owed", owedNext(DrainLane{Issue: evIssue, RunID: evRun}, owedRun, b, driveT0), map[string]string{evIssue: evRun},
+			[]string{evIssue + "'s lane, run " + evRun + ", is handed back with pull request #41 still armed", "tries the withdrawal again",
+				"the drain renews its reservation", "run `abcd drain` again routes the hand-back once the forge reports no arming"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, run := range c.lanes {
+				if !strings.Contains(c.next, "`abcd implement step --run "+run+"`") {
+					t.Fatalf("the Next no longer names the host session's step for %s: %s", run, c.next)
+				}
+			}
+			d := newEventDrive(t, stateRoot(t, 60, 3), true)
+			d.tm.sleep(t.Context(), time.Minute, d.tm.drainNext(DrainResult{Next: c.next}, "the drain waits on its lanes in work"))
+			e := d.one(t, EventWait)
+			if !e.Host || hostCommand(e.Sentence) || !strings.Contains(e.Full, c.next) || !strings.Contains(e.Detail, "abcd implement step --run") {
+				t.Fatalf("the wait does not keep the host step out of its sentence and in its detail: %+v", e)
+			}
+			for issue := range c.lanes {
+				if strings.Contains(e.Sentence, "drive "+issue+"'s lane") {
+					t.Errorf("the wait says to drive %s's lane with its command left out: %s", issue, e.Sentence)
+				}
+			}
+			if strings.Contains(e.Sentence, "drive each lane in work") {
+				t.Errorf("the wait says to drive each lane with their commands left out: %s", e.Sentence)
+			}
+			for _, w := range c.want {
+				if !strings.Contains(e.Sentence, w) {
+					t.Errorf("the wait leaves out %q: %s", w, e.Sentence)
+				}
+			}
+		})
+	}
+}

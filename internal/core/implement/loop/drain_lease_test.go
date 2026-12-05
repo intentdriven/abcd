@@ -213,7 +213,7 @@ func TestOriginUnreadAtThePushFenceIsAWaitNotARefusal(t *testing.T) {
 					t.Fatalf("the lane origin kept waiting is not handed back: %+v", r)
 				}
 			}
-			if res.Lane == nil || res.Lane.RunID != f.runID || !strings.Contains(res.Next, "drive "+secondIssue) {
+			if res.Lane == nil || res.Lane.RunID != f.runID || !strings.Contains(res.Next, secondIssue+"'s lane, run "+f.runID) {
 				t.Fatalf("the lane stays in progress: %+v", res)
 			}
 			if got := gitIn(t, f.bare, "for-each-ref", "--format=%(refname)", "refs/heads/"+l.Branch); got != "" {

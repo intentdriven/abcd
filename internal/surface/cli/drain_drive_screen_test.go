@@ -884,6 +884,47 @@ func TestDriveScreenBoundsAStandardErrorWithNoLineEnd(t *testing.T) {
 	}
 }
 
+// TestDriveScreenWrapsALongNoteWhole: a note or a stop longer than the row,
+// one carrying a command the person types among them, lands above the region
+// wrapped at word breaks and never cut, at 50 and at 80 columns, so the act
+// it names can be read and typed from the screen; no row wraps.
+func TestDriveScreenWrapsALongNoteWhole(t *testing.T) {
+	wasGap, wasTicks := driveDrawGap, driveScreenTicks
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
+	driveDrawGap, driveScreenTicks = 0, false
+	notes := map[string]string{
+		loop.EventNote:     "the lane's reservation could not be released, so it is kept until it lapses; to free it now run abcd reserve iss-2611271403520417 --release",
+		loop.EventStopping: "the drive is stopping and leaves the run held for this account; to take it up again later run abcd implement resume --take run-2611280849156220",
+	}
+	for _, cols := range []int{50, 80} {
+		for kind, note := range notes {
+			vt := newLockedVT(t, cols, 30)
+			s := regionScreen(vt, io.Discard, cols, 30)
+			s.event(loop.DriveEvent{At: time.Now(), Kind: kind, Sentence: note})
+			screen := vt.screen()
+			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
+			if keys < 0 {
+				t.Fatalf("%d columns, %s: no region was drawn:\n%s", cols, kind, strings.Join(screen, "\n"))
+			}
+			var words []string
+			for _, l := range screen[:keys] {
+				if n := utf8.RuneCountInString(strings.TrimRight(l, " ")); n >= cols {
+					t.Fatalf("%d columns, %s: a row of %d columns: %q", cols, kind, n, l)
+				}
+				words = append(words, strings.Fields(l)...)
+			}
+			if !strings.Contains(strings.Join(words, " "), note) {
+				t.Fatalf("%d columns, %s: the note was cut:\n%s", cols, kind, strings.Join(screen, "\n"))
+			}
+			if vt.wrapped() != 0 {
+				t.Fatalf("%d columns, %s: a row wrapped", cols, kind)
+			}
+			s.finish()
+			vt.close()
+		}
+	}
+}
+
 // regionWriteFails fails every write once fail is set.
 type regionWriteFails struct {
 	w    io.Writer
@@ -1274,6 +1315,35 @@ func TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion(t *testing.T) {
 	}
 	if strings.Contains(after, "\x1b[") {
 		t.Fatalf("the end in a 15-column window wrote escapes:\n%q", after)
+	}
+}
+
+// TestDriveScreenNarrowedBelowTwentyColumnsKeepsAHeldStandardErrorLine: a
+// standard-error write with no line end, held for its end while the region
+// stood, is printed and logged when a narrowing below 20 columns ends the
+// region, as the drive's end prints and logs it; never dropped.
+func TestDriveScreenNarrowedBelowTwentyColumnsKeepsAHeldStandardErrorLine(t *testing.T) {
+	s, out, setCols, advance := narrowScreen(t)
+	var log lockedBuffer
+	s.log = &log
+	narrowOpen(t, s, out)
+	const held = "a notice the harness wrote with no line end"
+	if !s.takeStderr([]byte(held)) {
+		t.Fatal("premise: the region took no standard error")
+	}
+	if strings.Contains(out.String(), held) {
+		t.Fatalf("premise: the part was printed before its end:\n%q", out.String())
+	}
+	setCols(15)
+	s.resized()
+	advance(drivescreen.ResizeSettle + time.Millisecond)
+	s.tick()
+	s.finish()
+	if !strings.Contains(out.String(), held) {
+		t.Fatalf("the held standard-error part was never printed:\n%q", out.String())
+	}
+	if !strings.Contains(log.String(), held) {
+		t.Fatalf("the held standard-error part was never logged:\n%s", log.String())
 	}
 }
 

@@ -2386,8 +2386,13 @@ func owedNext(l DrainLane, run State, b stuckBounds, now time.Time) string {
 		return fmt.Sprintf("%s's lane, run %s, needs a person: %s; run `abcd drain` again routes the hand-back once the forge reports no arming",
 			l.Issue, l.RunID, owedToPerson(lane, mins, tried, b))
 	}
-	return fmt.Sprintf("drive %s's lane, run %s: `abcd implement step --run %s`; its lane is handed back with pull request #%d still armed, so each step tries the withdrawal again, the drain renews its reservation, and run `abcd drain` again routes the hand-back once the forge reports no arming",
-		l.Issue, l.RunID, l.RunID, lane.PR)
+	// Each clause stands alone, the host session's step in a clause of its
+	// own, so a drive's wait that leaves the step out keeps the rest whole
+	// (inHandNext; dcn-2612050649549997, reversed).
+	return joinNext(fmt.Sprintf("%s's lane, run %s, is handed back with pull request #%d still armed", l.Issue, l.RunID, lane.PR),
+		fmt.Sprintf("drive it with `abcd implement step --run %s`", l.RunID),
+		"each step of it tries the withdrawal again and the drain renews its reservation",
+		"run `abcd drain` again routes the hand-back once the forge reports no arming")
 }
 
 // laneOutcome reads what an issue run has come to: handed back (with the
