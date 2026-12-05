@@ -132,14 +132,18 @@ func (f Frame) KeyBar(keys []Key) Line {
 	return f.PadLine(keyCells(cells), room, Reverse)
 }
 
-// keyCells is the cells as one line, barGap between each.
+// keyCells is the cells as one line, barGap between each; a cell with no
+// words is its key alone.
 func keyCells(keys []Key) Line {
 	var l Line
 	for i, k := range keys {
 		if i > 0 {
 			l = append(l, Span{barGap, Reverse})
 		}
-		l = append(l, Span{k.Key, Reverse.And(Bold)}, Span{" " + k.Does, Reverse})
+		l = append(l, Span{k.Key, Reverse.And(Bold)})
+		if k.Does != "" {
+			l = append(l, Span{" " + k.Does, Reverse})
+		}
 	}
 	return l
 }
