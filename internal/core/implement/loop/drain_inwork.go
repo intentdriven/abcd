@@ -312,28 +312,30 @@ func countsPhrase(n, limit int, h *HeldCount) string {
 }
 
 // inHandNext is the drain's next step while it holds lanes in work: drive
-// each, by its run, with both counts.
+// each, by its run, with both counts. Each clause stands alone, the step a
+// host session drives a lane with in a clause of its own, so a drive's wait,
+// which leaves that step out (hostFreeNote), keeps the lane, its run, the
+// counts and the act of running the drain again, and never a clause telling
+// it to drive a lane whose command was left out (dcn-2612050649549997,
+// reversed).
 func inHandNext(working []inWorkLane, limit int, h *HeldCount, b stuckBounds) string {
 	counts := countsPhrase(len(working), limit, h)
+	inWork := func(w inWorkLane) string {
+		return fmt.Sprintf("%s's lane, run %s, is in work", w.lane.Issue, w.lane.RunID)
+	}
+	driveIt := func(w inWorkLane) string {
+		return fmt.Sprintf("drive it with `abcd implement step --run %s`", w.lane.RunID)
+	}
 	if len(working) == 1 {
-		l, run := working[0].lane, working[0].run
-		next := fmt.Sprintf("drive %s's lane, run %s: `abcd implement step --run %s` (%s); run `abcd drain` again once it is handed back or its pull request is open",
-			l.Issue, l.RunID, l.RunID, counts)
-		if note := refusingNote(run, b); note != "" {
-			next += "; " + note
-		}
-		return next
+		w := working[0]
+		return joinNext(inWork(w), counts, driveIt(w),
+			"run `abcd drain` again once it is handed back or its pull request is open", refusingNote(w.run, b))
 	}
-	parts := make([]string, 0, len(working))
+	parts := []string{counts}
 	for _, w := range working {
-		p := fmt.Sprintf("%s's lane, run %s (`abcd implement step --run %s`)", w.lane.Issue, w.lane.RunID, w.lane.RunID)
-		if note := refusingNote(w.run, b); note != "" {
-			p += ", " + note
-		}
-		parts = append(parts, p)
+		parts = append(parts, inWork(w), driveIt(w), refusingNote(w.run, b))
 	}
-	return fmt.Sprintf("drive each lane in work: %s (%s); run `abcd drain` again once one is handed back or its pull request is open",
-		strings.Join(parts, "; "), counts)
+	return joinNext(append(parts, "run `abcd drain` again once one is handed back or its pull request is open")...)
 }
 
 // besideNext names the lanes already in work beside the one a move goes on to
