@@ -137,7 +137,7 @@ func renderVersion(w io.Writer, out versionOutput) {
 		}
 		fmt.Fprintf(w, "  check:     %s\n", wholeField(wf, out.Check.Verdict))
 		if out.Check.NextStep != "" {
-			fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
+			fmt.Fprintf(w, "  next:      %s\n", termsafe.SanitizeLine(out.Check.NextStep))
 		}
 	}
 }
