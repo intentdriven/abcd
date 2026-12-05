@@ -618,7 +618,7 @@ changes. The board's facilitator view draws the whole line as its `drive:` row, 
 machine-readable form carries the value and the line under `drive`; the product thinker's
 view draws only the state word and the wait's named end, as its first building line in
 place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the
-person's zone, with the day where it is not today), since that view carries no record id
+person's zone, with the day where it is not today and the year where it is not this year), since that view carries no record id
 and no command (spc-2610031844142274; dcn-2611280725169564). The implement verb's
 status render prints it as `drive: <line>` above the runs, for one run as for all, and
 under `drive` in its machine-readable form ([`27-implement.md`](27-implement.md)). Both read the file through the loop
