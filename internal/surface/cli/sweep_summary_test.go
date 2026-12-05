@@ -155,7 +155,7 @@ func TestSweepSummaryCountsWhatCanBeCleared(t *testing.T) {
 		"     └─ Reservations to dispatch    1",
 		"  ✗ Kept       2",
 		"    29% of items",
-		"     └─ Origin branches kept    2",
+		"     └─ Origin branches kept        2",
 		"        abcd sweep --show origin",
 		"",
 		"  Run abcd sweep --apply",

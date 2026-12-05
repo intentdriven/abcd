@@ -32,7 +32,7 @@ func labIssues() []capture.Issue {
 func listedIssues() []capture.Issue {
 	return []capture.Issue{
 		{ID: "iss-7", Severity: capture.SeverityCritical, Status: capture.StateOpen, Slug: "abcd-launches-autonomous-bug-hunts-for-the-user", Body: "abcd launches autonomous bug hunts for the user"},
-		{ID: "iss-92", Severity: capture.SeverityMajor, Status: capture.StateOpen, Slug: "maintainer-hunch", Uncommitted: true},
+		{ID: "iss-92", Severity: capture.SeverityMajor, Status: capture.StateOpen, Slug: "hunch-unverified", Uncommitted: true},
 		{ID: "iss-93", Severity: capture.SeverityMinor, Status: capture.StateOpen, Slug: "board-drops-its-last-row", BlockedByOpen: []string{"iss-92"}},
 	}
 }
@@ -47,7 +47,7 @@ func TestCaptureListOpenListsEveryRow(t *testing.T) {
 		"", "  abcd capture open", "",
 		"  iss-7   critical  abcd-launches-autonomous-bug-hu…",
 		"                    abcd launches autonomous bug…",
-		"  iss-92  major     maintainer-hunch [uncommitted]",
+		"  iss-92  major     hunch-unverified [uncommitted]",
 		"  iss-93  minor     board-drops… [blocked-by iss-92]",
 		"", "  Run abcd drain --dry-run",
 	})

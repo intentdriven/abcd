@@ -277,7 +277,7 @@ func TestCaptureListOpenHumanRenderCarriesSummary(t *testing.T) {
 	var row, longRow string
 	for _, l := range strings.Split(list, "\n") {
 		switch {
-		case strings.Contains(l, "the parser flakes on a"):
+		case strings.Contains(l, "the parser flakes on"):
 			row = l
 		case strings.Contains(l, "a summary long"):
 			longRow = l
@@ -556,7 +556,7 @@ func TestCaptureStatusBoardRendersSkipped(t *testing.T) {
 	}
 
 	board := string(runCLI(t, "capture"))
-	if !strings.Contains(board, "\n  ! 1 record unreadable\n") || !strings.Contains(string(runCLI(t, "capture", "--json")), "iss-900-stripped.md") {
+	if !strings.Contains(board, "\n  ! 1 record skipped\n    abcd capture list --skipped\n") || !strings.Contains(string(runCLI(t, "capture", "--json")), "iss-900-stripped.md") {
 		t.Fatalf("the status board must warn of the skipped record, and --json name it:\n%s", board)
 	}
 }
@@ -925,7 +925,7 @@ func TestCaptureBoardNamesAnUnadmittedProposal(t *testing.T) {
 		t.Fatalf("the board must carry the unadmitted proposal; got %+v\n%s", r.Outstanding, out)
 	}
 	text := string(runCLI(t, "capture"))
-	if !strings.Contains(text, "\n  1 reading item unanswered\n  abcd lint\n") {
+	if !strings.Contains(text, "\n  1 reading item unanswered\n  abcd capture --show reading\n") {
 		t.Fatalf("the board must count the unadmitted proposal:\n%s", text)
 	}
 }

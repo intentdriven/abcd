@@ -666,26 +666,23 @@ warning for each gate row that did not run, a macOS verdict not confirmed
 warning; then one line per thing to act on, number first, with the command that
 shows it on a grey line beneath, and the one command to run next:
 
-```text
+      abcd launch dry run
 
-  abcd launch dry run
+      ! Not run: merge hold, receipts
+      ! macOS suite not confirmed
+        abcd status
+      ! Docs wording warnings
+        abcd lint docs
 
-  ! Not run: merge hold, receipts
-  ! macOS suite not confirmed
-    abcd status
-  ! Docs wording warnings
-    abcd lint docs
+      ✗ 513  secret or PII hits
+             abcd launch --dry-run --show scan
+      ✓   5  checks passed
+         31  stale markers
+             abcd launch --dry-run --show markers
+          2  records in the next cut
+             v0.18.2 · fix
 
-  ✗ 513  secret or PII hits
-         abcd launch --dry-run --show scan
-  ✓   5  checks passed
-     31  stale markers
-         abcd launch --dry-run --show markers
-      2  records in the next cut
-         v0.18.2 · fix
-
-  Run abcd launch --dry-run --show scan
-```
+      Run abcd launch --dry-run --show scan
 
 The scan's hard-fail findings are the hits; every other `would_refuse_on` line
 is counted as a refusal (`--show refusals`); a check passed is a gate row that

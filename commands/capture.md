@@ -437,7 +437,7 @@ the row the first line of the record cut at a word:
 
       iss-7   critical  abcd-launches-autonomous-bug-hu…
                         abcd launches autonomous bug…
-      iss-92  major     maintainer-hunch [uncommitted]
+      iss-92  major     hunch-unverified [uncommitted]
       iss-93  minor     board-drops… [blocked-by iss-92]
 
       Run abcd drain --dry-run
