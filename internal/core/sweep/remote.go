@@ -520,7 +520,7 @@ func (rj *remoteJudge) holds(b remoteBranch, open, bases map[string][]string, op
 		}
 	}
 	ev = append(ev, rj.reservationsHoldingEvery()...)
-	if pr, bad := branchHazard(rj.def, rj.wts, rj.held, b.name); bad {
+	if pr, bad := branchHazard(rj.def, rj.wts, rj.held, b.name, true); bad {
 		ev = append(ev, Evidence{Kind: KindDeleteProof, Strength: Proven, Detail: pr.Failed})
 	}
 	for _, wt := range rj.wts {
