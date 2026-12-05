@@ -684,6 +684,80 @@ func TestDriveEventOnADrive(t *testing.T) {
 	}
 }
 
+// A validate round that did not pass hands its findings to a fresh implementer,
+// whose start is an event naming the validate stage and the failed round. When
+// its receipt verifies, the loop ends that round with a stage-done carrying the
+// same run, lane, role, stage and round, so nothing the drive shows keeps a
+// round running that the loop has finished.
+func TestDriveEventAFixRoundIsEndedOnADrive(t *testing.T) {
+	w := newTerminalWorld(t)
+	for i := range w.stages {
+		if w.stages[i].Name != StageValidate {
+			continue
+		}
+		w.stages[i].Repeats = true
+		w.stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+			if fixReceipted(*l) {
+				return Outcome{Note: "round 2 passed"}, nil
+			}
+			l.Validation = []ValidationRound{{Round: 1, Validators: []ValidatorRun{
+				{Role: "reviewer", Verdict: "needs-work"},
+				{Role: "checker", Verdict: "ship", Pass: true},
+			}}}
+			return Outcome{Await: &Await{Role: RoleImplementer, Brief: filepath.Join(c.RepoRoot, l.Brief),
+				Receipt: filepath.Join(c.RepoRoot, RunRelDir, "receipt-fix.json")}, Note: "round 1 did not pass"}, nil
+		}
+		w.stages[i].Verify = func(c Context, l *Lane, receipt string) error {
+			raw, err := os.ReadFile(receipt)
+			if err != nil || strings.TrimSpace(string(raw)) != "{}" {
+				return refuse("receipt", "", l.ID, "no receipt the contract accepts at "+receipt, "write it, then hand it back")
+			}
+			l.Receipts = append(l.Receipts, ReceiptRecord{Role: RoleImplementer, Receipt: receipt})
+			return nil
+		}
+	}
+	o := w.options(t)
+	o.MaxLanes = 1
+	var events []DriveEvent
+	o.Event = func(e DriveEvent) { events = append(events, e) }
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Ended != TerminalCap {
+		t.Fatalf("the drive lands its lane after the fix round: %+v", res)
+	}
+	start, end := -1, -1
+	for i, e := range events {
+		fix := e.Role == RoleImplementer && e.Stage == string(StageValidate)
+		switch {
+		case fix && e.Kind == EventStageStarted:
+			start = i
+		case fix && e.Kind == EventStageDone:
+			end = i
+		}
+	}
+	if start < 0 || end < 0 || end < start {
+		t.Fatalf("the fix implementer's round is started (%d) and ended after it (%d): %+v", start, end, events)
+	}
+	s, e := events[start], events[end]
+	if e.Run == "" || e.Run != s.Run || e.Lane == "" || e.Lane != s.Lane || e.Round != 1 || e.Round != s.Round || e.Issue != s.Issue || e.Sentence == "" {
+		t.Fatalf("the fix round's end names its run, lane, stage and round as its start did:\nstart %+v\nend   %+v", s, e)
+	}
+}
+
+// fixReceipted reports whether l holds a fix implementer's verified receipt, the
+// lane's second implementer receipt.
+func fixReceipted(l Lane) bool {
+	n := 0
+	for _, r := range l.Receipts {
+		if r.Role == RoleImplementer {
+			n++
+		}
+	}
+	return n >= 2
+}
+
 // On a lane that awaits an agent's receipt, the drive's wait carries Host and
 // the step's Next, and no sentence names a host session's command, while the
 // run's record still holds what the Next is made from.
