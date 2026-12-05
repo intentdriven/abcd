@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
+	"github.com/intentdriven/abcd/internal/term"
 )
 
 // A drive's start in seven lines, the full plan on `?`, the header after the
@@ -25,12 +26,17 @@ import (
 func driveCols(s string) int { return drivescreen.Frame{}.Columns(s) }
 
 // pinDriveWindow pins the window the drive's lines are drawn for at cols
-// columns, a terminal that may be redrawn.
+// columns by 24 rows, a terminal the drive may read and redraw in, in every
+// look but plain. Key mode is refused, so no test enters it on whatever
+// terminal the test runs under.
 func pinDriveWindow(t *testing.T, cols int) {
 	t.Helper()
-	was := driveWindow
-	t.Cleanup(func() { driveWindow = was })
-	driveWindow = func(io.Writer, func(string) string) (int, bool) { return cols, true }
+	was, wasKeys := driveWindow, driveStartKeys
+	t.Cleanup(func() { driveWindow, driveStartKeys = was, wasKeys })
+	driveWindow = func(_ io.Writer, _ io.Reader, look string, _ func(string) string) (int, int, bool, bool) {
+		return cols, 24, true, look != drivescreen.LookPlain.String()
+	}
+	driveStartKeys = func(io.Reader, term.Hooks) (driveKeys, error) { return nil, errors.New("no key mode in a test") }
 }
 
 // driveTerminalEnv makes the drive's environment a UTF-8 terminal's: the

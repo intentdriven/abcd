@@ -587,7 +587,18 @@ the drive's state as `drive: <line>`, the line the drive's terminal and the boar
 from the value a drive stores in the checkout and read through the loop, which reads a drive
 whose process is gone as `stopped`, and its machine-readable form carries the value and the
 line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). With no state file it
-says nothing; where a file is there and shows no line it says why on stderr. For each run it names the slots in use out of the run's ceiling,
+says nothing; where a file is there and shows no line it says why on stderr. Under that line it
+prints what the last drive left the person, from `.abcd/.work.local/logs/drive-yours.json`, the
+list a drive's writer keeps whole by rename each time the set of the person's issues changes:
+the drive's log, then each issue handed back or held with the yours mark and its whole id, its
+title, what is asked led by the outcome's word (`handed back` or `held`) and wrapped at word
+breaks, and its command whole on a line of its own. The file holds no command; each is composed
+on read from the issue's, the intent draft's or the run's whole id, so nothing written into the
+file is shown as a command to type. Every word read from it is masked and cut, since the file
+may have been changed since the drive wrote it; an entry whose id or route is not whole, and a
+log that is not a path in the drive's logs folder, are not shown, and stderr names each. Its
+machine-readable form carries the same fields under `yours`. With no list it says nothing; a
+list that cannot be read or is newer shows nothing and says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags
 that decide it. The step verb performs the run's next move and exits (a lane's

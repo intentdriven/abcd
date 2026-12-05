@@ -259,7 +259,8 @@ changed, or could not be read, after an agent's call does not carry on from it: 
 hand-in refuses that run until you discard its lanes (`abcd implement step --run <run-id>
 --discard <lane>`) or restore its state and remove the stop the message names.
 
-It prints one line per step and logs them in one log under `.abcd/.work.local/logs/`,
+It shows each step as it happens and logs every step's full sentence, and a
+`state:` line for each change of its state, in one log under `.abcd/.work.local/logs/`,
 opened after the yes. It then says, once, a header naming the issues the drain counts
 eligible and the time it started, and the log's path, in one line where the window holds
 it and in two in a window of 50 columns:
@@ -274,6 +275,43 @@ At a terminal with a UTF-8 locale and room for it, the logo the bare `abcd` prin
 stands above the header, with `abcd drain` beside it. Output that is not a terminal gets
 no logo, and the header gives the time in UTC with its zone. The full plan and the
 header head the log.
+
+**What it draws.** At a terminal it reads, it keeps a region at the foot of the window
+and redraws it in place: a card for the lane in hand (the lane's mark, short id, title
+and age; the stages done; the latest failed round and its reason; the stage running,
+its round, how long it has run and the agent's last activity; what follows), a key bar
+(`C-c stop`), and a status bar on the last row with the state as `abcd implement status`
+words it, the issues taken, landed, in hand and queued, how many are yours, and the
+clock. Above the region each issue that reaches an outcome takes two lines: its mark
+and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
+what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
+each line and sheds the card before the bars. A line the drive writes to standard
+error lands above the region. A key typed during the drive does nothing and is not
+echoed. After the end, the closing summary stands below the last region: the state
+and how long the drive ran, the counts, each issue's outcome, then what is yours with
+its whole id, what is asked and the command, and below that how the drive ended, with
+any command to resume it whole on a line of its own.
+
+**What is yours, one step away.** Each time what is yours changes (an issue handed back
+or held, or one opened again under a new run), the drive rewrites
+`.abcd/.work.local/logs/drive-yours.json` whole: the log's path, and each issue that is
+yours with its id, whether it was handed back or held, its title, what is asked, the
+issue's or the run's id its command is composed from and the full sentence the log holds.
+The file holds no command: `abcd implement status` composes each from that id, so nothing
+written into the file can be shown as a command to type. `abcd implement status`, in a second terminal, prints that list
+under the drive's state line, wrapped to its window, and `--json` carries it under
+`yours`. The next drive replaces the list at its first such issue.
+
+`--accessible standard|high-contrast|plain` chooses how it draws: `standard`, the
+default; `high-contrast`, with no dim text, bright colours and a word beside every
+mark; `plain`, the plain lines below. Any other word is refused with exit 2.
+
+**Plain lines.** Where its output is not a terminal, its input is not that same
+terminal, `TERM` is unset or `dumb`, the window is under 20 columns, or `--accessible
+plain` is given, it writes one plain line per event instead: the UTC time, the whole
+id and what happened, an outcome's two lines with an ASCII mark and its word, and a
+`state:` line on each change. Then it reads no input and changes no terminal mode.
+`NO_COLOR` turns colour off and keeps the redrawn region.
 
 A wait at the live proof writes to the same log, and a drive that moves itself onto a
 new release is a new process with a log of its own, whose path it says once. It ends

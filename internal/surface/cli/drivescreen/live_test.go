@@ -582,3 +582,170 @@ func TestLiveRepaintsWithNoAnswerBelowTheOldRegion(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveCloseAfterAFailedWriteClearsTheRowsBelow: a close after a write that
+// failed part-way leaves the cursor on a row of its own, and every row below
+// it blank, so the closing summary written next lands on clean rows and no
+// half-drawn region stands under it.
+func TestLiveCloseAfterAFailedWriteClearsTheRowsBelow(t *testing.T) {
+	f := liveFrame(60, 12)
+	region := testRegion(f, 4)
+	var rec strings.Builder
+	probe := NewLive(&rec)
+	if err := probe.Draw(f, nil, region); err != nil {
+		t.Fatal(err)
+	}
+	rec.Reset()
+	if err := probe.Draw(f, outcome(1), region); err != nil {
+		t.Fatal(err)
+	}
+	failed := rec.Len()
+	for keep := 0; keep < failed; keep += 7 {
+		what := fmt.Sprintf("cut at %d", keep)
+		v := vttest.New(t, 60, 12)
+		w := &failingWriter{w: v, keep: keep}
+		live := NewLive(w)
+		if err := live.Draw(f, outcome(0), region); err != nil {
+			t.Fatal(err)
+		}
+		w.fail = true
+		if err := live.Draw(f, outcome(1), region); err == nil {
+			t.Fatalf("%s: the failed write was not reported", what)
+		}
+		w.fail = false
+		if err := live.Close(); err != nil {
+			t.Fatal(err)
+		}
+		row, col := v.Cursor()
+		if col != 1 {
+			t.Fatalf("%s: after the close the cursor stands at column %d", what, col)
+		}
+		for i, r := range v.Screen()[row-1:] {
+			if r != "" {
+				t.Fatalf("%s: row %d below the cursor holds %q after the close\n%s", what, row+i, r, strings.Join(v.Screen(), "|\n"))
+			}
+		}
+		if live.Standing() {
+			t.Fatalf("%s: a region is held to stand after the close", what)
+		}
+	}
+}
+
+// TestLiveRepaintsOneRegionWithoutReflow: on a terminal that does not lay its
+// lines out again on a resize, a repaint still leaves exactly one region at
+// the foot, every one of its lines once, and none wrapped.
+func TestLiveRepaintsOneRegionWithoutReflow(t *testing.T) {
+	for _, size := range [][2]int{{40, 12}, {80, 12}, {60, 8}, {60, 20}, {30, 6}} {
+		what := fmt.Sprintf("to %dx%d", size[0], size[1])
+		f := liveFrame(60, 12)
+		v := vttest.New(t, 60, 12)
+		v.NoReflow = true
+		live := NewLive(v)
+		for i := 1; i <= 3; i++ {
+			if err := live.Draw(f, outcome(i), testRegion(f, 4)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		g := liveFrame(size[0], size[1])
+		v.Resize(size[0], size[1])
+		if err := live.Repaint(g, ask(t, live, v), nil, testRegion(g, 4)); err != nil {
+			t.Fatal(err)
+		}
+		region := texts(g, shedTo(testRegion(g, 4), size[1]))
+		lines := v.Lines()
+		if len(lines) < len(region) || !slices.Equal(lines[len(lines)-len(region):], region) {
+			t.Fatalf("%s: the region is not at the foot\n%s", what, strings.Join(v.Screen(), "|\n"))
+		}
+		for _, r := range region {
+			n := 0
+			for _, row := range v.Screen() {
+				if row == r {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Fatalf("%s: %q stands %d times\n%s", what, r, n, strings.Join(v.Screen(), "|\n"))
+			}
+		}
+		// A terminal that does not reflow cuts the rows written at the old
+		// width to the new one, and the test terminal counts a cut row that
+		// reaches the width as wrapped; so a narrowing is judged on what the
+		// repaint wrote, and a widening on every row.
+		if size[0] >= 60 {
+			if w := v.Wrapped(); w != 0 {
+				t.Fatalf("%s: %d rows were wrapped", what, w)
+			}
+		}
+		for _, r := range region {
+			if g.Columns(r) >= size[0] {
+				t.Fatalf("%s: the region's row %q reaches the width", what, r)
+			}
+		}
+	}
+}
+
+// TestLiveFirstDrawOffTheFirstColumnStartsAFreshRow: where the cursor answered
+// a column past the first, or no column, the first draw leaves the row the
+// cursor stood on as it was, and the region starts below it.
+func TestLiveFirstDrawOffTheFirstColumnStartsAFreshRow(t *testing.T) {
+	f := liveFrame(60, 12)
+	for _, c := range []struct {
+		name     string
+		row, col int
+	}{{"answered column 9", 0, 9}, {"no answer", 0, 0}, {"answered row 3 column 9", 3, 9}} {
+		v := vttest.New(t, 60, 12)
+		fmt.Fprint(v, "typed ahead")
+		live := NewLive(v)
+		row, col := c.row, c.col
+		if row > 0 {
+			row, _ = v.Cursor()
+		}
+		live.AnchorAt(row, col)
+		if err := live.Draw(f, nil, testRegion(f, 3)); err != nil {
+			t.Fatal(err)
+		}
+		if lines := v.Lines(); len(lines) == 0 || lines[0] != "typed ahead" {
+			t.Fatalf("%s: the person's text is gone: %q", c.name, lines)
+		}
+		stands(t, c.name, v, texts(f, testRegion(f, 3)), nil)
+	}
+	// At the first column the draw starts on the cursor's row, as before.
+	v := vttest.New(t, 60, 12)
+	live := NewLive(v)
+	live.AnchorAt(0, 1)
+	if err := live.Draw(f, nil, testRegion(f, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if got := v.Lines(); !slices.Equal(got, texts(f, testRegion(f, 3))) {
+		t.Fatalf("at the first column the region does not start on the cursor's row: %q", got)
+	}
+}
+
+// TestLiveForgetDrawsAfreshBelowWhatTheShellWrote: after a suspend the shell
+// writes below the region; Forget writes nothing, and the next draw stands
+// below the shell's lines, leaving them and the old region as they were.
+func TestLiveForgetDrawsAfreshBelowWhatTheShellWrote(t *testing.T) {
+	f := liveFrame(60, 12)
+	v := vttest.New(t, 60, 12)
+	live := NewLive(v)
+	if err := live.Draw(f, outcome(1), testRegion(f, 3)); err != nil {
+		t.Fatal(err)
+	}
+	writes := v.Writes()
+	live.Forget()
+	if v.Writes() != writes {
+		t.Fatal("Forget wrote")
+	}
+	fmt.Fprint(v, "\r\n[1]+ Stopped  abcd drain --drive\r\n$ fg\r\n")
+	if err := live.Draw(f, nil, testRegion(f, 3)); err != nil {
+		t.Fatal(err)
+	}
+	lines := v.Lines()
+	if !slices.Contains(lines, "$ fg") || !slices.Contains(lines, "[1]+ Stopped  abcd drain --drive") {
+		t.Fatalf("the shell's lines are gone:\n%s", strings.Join(lines, "\n"))
+	}
+	region := texts(f, testRegion(f, 3))
+	if !slices.Equal(lines[len(lines)-len(region):], region) {
+		t.Fatalf("the region is not drawn afresh at the foot:\n%s", strings.Join(lines, "\n"))
+	}
+}

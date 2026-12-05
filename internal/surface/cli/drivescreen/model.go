@@ -150,6 +150,11 @@ type State struct {
 	Lanes Lanes  `json:"lanes"`
 	// Written is when the loop wrote the value.
 	Written time.Time `json:"written"`
+	// Line, where the surface sets it, is the state's line as the loop
+	// composes it (loop.DriveLine) at a time, with no on part: the status
+	// bar takes its state part from it under the Unicode glyphs, so the bar
+	// and the loop's line are one composition. Nil is StateLine's own.
+	Line func(now time.Time) string `json:"-"`
 }
 
 // Outcome is what became of a run's issue: OutcomeNone while it is in hand.
@@ -481,6 +486,10 @@ type Model struct {
 	// is first seen, so a later opening of the same bundle at the same
 	// instant, which may sort before it, never takes the lead from it.
 	leads map[string]*Run
+	// retired are run ids a reopen under a new run id left behind: a late
+	// event naming only one of them is the drive's own, and never files into
+	// the reopened run.
+	retired map[string]bool
 }
 
 // Change is what one event changed: the run it was applied to (nil for the
@@ -500,6 +509,11 @@ func (m *Model) Apply(e Event) Change {
 	m.saw(e.At)
 	if e.Kind == KindJudged {
 		m.Eligible = e.Eligible
+	}
+	if e.Issue == "" && e.Run != "" && m.retired[e.Run] {
+		// A late event of a run id a reopen left behind: kept, about no run.
+		m.Events = insertEvent(m.Events, e)
+		return Change{}
 	}
 	r := m.find(e)
 	if r == nil {
@@ -551,6 +565,7 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity = OutcomeNone, time.Time{}, nil, nil, Activity{}
 			r.Opened, r.PR = time.Time{}, 0
 			r.Ask, r.Command, r.Cause, r.Sentence = "", "", "", ""
+			m.retire(r)
 		}
 		if e.Run != "" {
 			r.Run = e.Run
@@ -679,9 +694,34 @@ func (m *Model) find(e Event) *Run {
 	return r
 }
 
+// retire drops r's pinned lead before it is reopened under a new run id, and
+// marks the old id retired, so a late event naming only the old id is not
+// filed into the reopened run.
+func (m *Model) retire(r *Run) {
+	if r.Run == "" {
+		return
+	}
+	if m.leads[r.Run] == r {
+		delete(m.leads, r.Run)
+	}
+	for _, o := range m.Runs {
+		if o != r && o.Run == r.Run {
+			return
+		}
+	}
+	if m.retired == nil {
+		m.retired = map[string]bool{}
+	}
+	m.retired[r.Run] = true
+}
+
 // pin makes r its run id's lead where that id has none yet.
 func (m *Model) pin(r *Run) {
-	if r.Run == "" || m.leads[r.Run] != nil {
+	if r.Run == "" {
+		return
+	}
+	delete(m.retired, r.Run)
+	if m.leads[r.Run] != nil {
 		return
 	}
 	if m.leads == nil {

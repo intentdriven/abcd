@@ -107,33 +107,6 @@ const (
 // driveTerminal is loop.RunTerminal, a seam the tests replace.
 var driveTerminal = loop.RunTerminal
 
-// driveWindow reports the window the drive's lines are drawn for, and whether
-// a region may be redrawn in it (spc-2611251805244246, "Terminal or plain"):
-// the columns of w where it is a terminal, 0 where it is not, and live only
-// at a terminal whose TERM is set and is not dumb, 20 columns or more.
-// NO_COLOR is not read: colour is no part of the region. Tests pin it, in the
-// pattern of boardWidth.
-var driveWindow = func(w io.Writer, getenv func(string) string) (cols int, live bool) {
-	f, ok := streamOf(w).(*os.File)
-	if !ok || !term.IsTerminal(f) {
-		return 0, false
-	}
-	cols, _ = term.Size(f, getenv)
-	t := getenv("TERM")
-	return cols, cols >= drivescreen.MinWidth && t != "" && t != "dumb"
-}
-
-// driveFrame is the frame the drive's lines to w are drawn in: its window's
-// columns where a region may be redrawn there, none (plain output) where it
-// may not, the locale's glyphs, and the colour rung NO_COLOR and TERM give.
-func driveFrame(w io.Writer) drivescreen.Frame {
-	cols, live := driveWindow(w, os.Getenv)
-	if !live {
-		cols = 0
-	}
-	return drivescreen.Frame{Cols: cols, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
-}
-
 // driveLogFrame is the frame the drive's log is written in: plain lines, as
 // for a pipe, with text past ASCII kept, since the log is no terminal.
 var driveLogFrame = drivescreen.Frame{Look: drivescreen.LookPlain, UTF8: true}
@@ -373,6 +346,8 @@ type driveFlags struct {
 	log *driveLogHolder
 	// noSelfUpdate is --no-self-update.
 	noSelfUpdate bool
+	// look is --accessible: how the drive draws.
+	look drivescreen.Look
 	// afterUpdate is the hidden --after-update <from>=<to> a drive's own re-execution
 	// passes, "" for none; refused the hidden --update-refused tags.
 	afterUpdate string
@@ -597,7 +572,7 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	plan := drivescreen.Plan{Cap: f.maxLanes, Runs: runs, End: b.end.In(time.Local), EndSource: b.sourceWord(),
 		Runner: "claude", Profile: name, Reviewers: roles, Rows: rows}
 	full := &plan
-	frame := driveFrame(w)
+	frame := driveFrame(w, cmd.InOrStdin(), f.look)
 	start := drivescreen.StartLines(plan, frame)
 	question := start[len(start)-1]
 	for _, l := range start[:len(start)-1] {
@@ -607,28 +582,38 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 		return true, full, nil
 	}
 	// One reader serves every answer, so one typed ahead of the plan is kept.
+	// The question is an answer loop, so no key mode stands while it asks
+	// (driveAnswering).
 	in := bufio.NewReader(cmd.InOrStdin())
-	for {
-		fmt.Fprint(w, question+" ")
-		line, err := in.ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return false, nil, err
-		}
-		switch a := strings.ToLower(strings.TrimSpace(line)); a {
-		case "?":
-			for _, l := range drivescreen.PlanLines(plan, frame) {
-				fmt.Fprintln(w, l)
+	yes := false
+	err := driveAnswering(func() error {
+		for {
+			fmt.Fprint(w, question+" ")
+			line, err := in.ReadString('\n')
+			if err != nil && !errors.Is(err, io.EOF) {
+				return err
 			}
-			if err != nil {
-				// The input ended on the `?`: nothing more answers.
-				return false, full, nil
+			switch a := strings.ToLower(strings.TrimSpace(line)); a {
+			case "?":
+				for _, l := range drivescreen.PlanLines(plan, frame) {
+					fmt.Fprintln(w, l)
+				}
+				if err != nil {
+					// The input ended on the `?`: nothing more answers.
+					return nil
+				}
+			case "y", "yes":
+				yes = true
+				return nil
+			default:
+				return nil
 			}
-		case "y", "yes":
-			return true, full, nil
-		default:
-			return false, full, nil
 		}
+	})
+	if err != nil {
+		return false, nil, err
 	}
+	return yes, full, nil
 }
 
 // driveCapLine is the full plan's `cap` line after its label: the drive's own
@@ -697,7 +682,7 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
-	f.log = &driveLogHolder{}
+	f.log = &driveLogHolder{in: cmd.InOrStdin(), look: f.look}
 	defer f.log.close()
 	if f.resuming() {
 		f.startedOn = driveFileDigest(f.self.Path)
@@ -905,11 +890,18 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	runner.PinPrograms(repoRoot, drivePrograms...)
 	gitutil.SetHookedEnv(runner.HookedEnv(p))
 	defer gitutil.SetHookedEnv(nil)
-	// The signal handling says what each signal did while the drive writes.
-	errw := sharedStderr(cmd.ErrOrStderr())
-	cmd.SetErr(errw)
+	// The signal handling says what each signal did while the drive writes,
+	// through the drive's standard error, which a region at the same terminal
+	// takes above itself (driveStderr).
+	// A start tried again in the same process keeps the first start's, so the
+	// standard error is wrapped once and still known for the terminal it is.
+	errw, again := cmd.ErrOrStderr().(*driveStderr)
+	if !again {
+		errw = &driveStderr{w: sharedStderr(cmd.ErrOrStderr())}
+		cmd.SetErr(errw)
+	}
 	sig := watchDriveSignals(func() {
-		fmt.Fprintln(errw, "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released, or, where the stop cannot be applied, kept, and left to lapse unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one); press again to kill it and exit at once")
+		fmt.Fprintln(errw, driveStopNotice)
 	}, func() {
 		fmt.Fprintln(errw, "abcd drain --drive: killing the running agent's process group and exiting")
 	})
@@ -955,7 +947,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// yes covered, then what the start said before it opened.
 	out := cmd.OutOrStdout()
 	if asJSON {
-		out = errw
+		out = errw.w
 	}
 	lg := f.log.on(repoRoot, out, f.plan)
 	stamp := time.Now().UTC().Format(time.RFC3339)
@@ -1050,7 +1042,37 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(line)))
 	}
 	o.Tiers = tiers
-	say, detail := lg.say, lg.detail
+	// The drive's one writer from here to its end (driveScreen): a region at
+	// a terminal, plain lines elsewhere, and the log beside either. Its end
+	// draws the last region, writes the closing summary below it and ends
+	// key mode, on every way out (driveRestoreTerminal).
+	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
+	errw, routed := errOut.(*driveStderr)
+	if routed {
+		errOut = errw.w
+	}
+	if asJSON {
+		out = errOut
+	}
+	scr := newDriveScreen(driveScreenConfig{out: out, err: errOut, inReader: cmd.InOrStdin(), log: lg.detail, look: f.look, now: driveScreenNow,
+		repoRoot: repoRoot, logPath: lg.path})
+	if driveScreenMade != nil {
+		driveScreenMade(scr, cmd.ErrOrStderr())
+	}
+	if routed {
+		errw.route(scr)
+		defer errw.route(nil)
+	}
+	// Key mode is ended last on every way out, whatever the finish below does.
+	defer driveRestoreTerminal()
+	defer func() {
+		if r := recover(); r != nil {
+			driveRestoreTerminal()
+			panic(r)
+		}
+		scr.finish()
+	}()
+	say, detail := scr.say, lg.detail
 	noticeUnattended(cmd, "abcd drain")
 	switch {
 	case *f.said:
@@ -1070,7 +1092,9 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Preflight:        drivePreflight(detail, p, repoRoot),
 		PreflightAllowed: driveGateCheck(repoRoot),
 		Say:              say,
-		State:            driveStateLines(say),
+		Event:            scr.event,
+		State:            scr.state,
+		Guard:            driveRecoverRestoring,
 		Stop:             sig.stop,
 		Until:            until,
 		Probe:            o.Runners.ProbeLimit,
@@ -1089,6 +1113,9 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		terminal.BoundaryCeiling, terminal.AtBoundary = driveCheckEvery, updates.atBoundary
 	}
 	res, err := driveTerminal(sig.ctx, repoRoot, terminal)
+	// The last region and the closing summary stand before anything renders
+	// the end below them.
+	scr.finish()
 	// Going on takes what was typed to choose the profile, and the end this start
 	// fixed: the one command the start printed. Past that end it names none, since a
 	// start refuses an end already past and a new one fixes its own.
@@ -1106,23 +1133,6 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		return rerr
 	}
 	return driveEndExit(res)
-}
-
-// driveStateLines is the drive's State: it prints `state: <line>` through say when the
-// state's word, what it is on or the act it names changes, and not otherwise, so a wait
-// rewritten at each look, or a call at each renewal tick, adds no line. The line is
-// composed at the value's own written time (loop.DriveLine), from the value as stored.
-// The loop hands one value at a time (loop.TerminalOptions.State).
-func driveStateLines(say func(string)) func(loop.DriveState) {
-	var last loop.DriveState
-	said := false
-	return func(s loop.DriveState) {
-		if said && s.State == last.State && s.On == last.On && s.Do == last.Do {
-			return
-		}
-		said, last = true, s
-		say("state: " + loop.DriveLine(s, s.Written))
-	}
 }
 
 // driveEndExit is the exit of a drive that ended as res says, once its end is rendered.
@@ -1175,6 +1185,8 @@ const driveLogNames = 99
 type driveLogged struct {
 	say    func(string)
 	detail io.Writer
+	// path is the log's path in the checkout, "" where none opened.
+	path string
 }
 
 // driveLogHolder is the drive's one log for the life of its process
@@ -1186,16 +1198,22 @@ type driveLogged struct {
 type driveLogHolder struct {
 	opened bool
 	file   *os.File
+	rel    string
+	// in and look are the drive's input and look, which decide the frame the
+	// head of the log's path is drawn in.
+	in   io.Reader
+	look drivescreen.Look
 }
 
 // on is the drive's log said on w: opened the first time, with plan at its head, and
 // the same log after.
 func (h *driveLogHolder) on(repoRoot string, w io.Writer, plan *drivescreen.Plan) driveLogged {
 	if !h.opened {
-		h.file, h.opened = openDriveLog(repoRoot, w, plan), true
+		h.file, h.rel = openDriveLog(repoRoot, w, h.in, h.look, plan)
+		h.opened = true
 	}
 	say, detail := driveLogWriters(h.file, w)
-	return driveLogged{say: say, detail: detail}
+	return driveLogged{say: say, detail: detail, path: h.rel}
 }
 
 // close closes the log, where one was opened.
@@ -1212,11 +1230,12 @@ func (h *driveLogHolder) close() {
 // and two where it does not (drivescreen.LogLines). It writes plan, the full plan the
 // yes covered, and the header at the log's head. Where no log can be opened it says so,
 // wrapped to the window and never cut, and prints the full plan on w instead, so what
-// the yes covered is kept where the person reads it; it returns nil then.
-func openDriveLog(repoRoot string, w io.Writer, plan *drivescreen.Plan) *os.File {
+// the yes covered is kept where the person reads it; it returns nil then. It returns
+// the log's path in the checkout beside it.
+func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.Look, plan *drivescreen.Plan) (*os.File, string) {
 	at := driveLogClock()
 	log, rel := driveLogFile(repoRoot, at)
-	frame := driveFrame(w)
+	frame := driveFrame(w, in, look)
 	issues, err := driveEligible(repoRoot, at)
 	if err != nil {
 		issues = -1
@@ -1234,14 +1253,14 @@ func openDriveLog(repoRoot string, w io.Writer, plan *drivescreen.Plan) *os.File
 				fmt.Fprintln(w, l)
 			}
 		}
-		return nil
+		return nil, ""
 	}
 	for _, l := range drivescreen.LogLines(frame, rel) {
 		fmt.Fprintln(w, l)
 	}
 	writeDrivePlan(log, plan)
 	fmt.Fprintln(log, at.UTC().Format(time.RFC3339)+" "+drivescreen.HeaderLine(driveLogFrame, issues, at))
-	return log
+	return log, rel
 }
 
 // driveLogFile makes a new drive log under the local tier, returning it and its path in
@@ -1263,6 +1282,9 @@ func driveLogFile(repoRoot string, at time.Time) (*os.File, string) {
 		return nil, ""
 	}
 	defer dir.Close()
+	if !driveOwnFolder(dir) {
+		return nil, ""
+	}
 	stem := "drain-drive-" + at.UTC().Format("20060102T150405Z")
 	for n := 0; n <= driveLogNames; n++ {
 		name := stem + ".log"
@@ -1278,6 +1300,30 @@ func driveLogFile(repoRoot string, at time.Time) (*os.File, string) {
 		}
 	}
 	return nil, ""
+}
+
+// driveStopNotice is what the first interrupt says: how the drive stops, and
+// that a second interrupt kills it.
+const driveStopNotice = "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released, or, where the stop cannot be applied, kept, and left to lapse unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one); press again to kill it and exit at once"
+
+// driveEuid is this account's user id, a seam the tests stand another owner
+// in with.
+var driveEuid = os.Geteuid
+
+// driveOwnFolder reports whether dir, opened, is a folder this account owns
+// that no other account can write: a log, and the yours file beside it, hold
+// what the drive said, and a folder another can write lets that other swap a
+// name under the drive or read what it may not. A folder its group can write
+// is refused too, even the account's own group: on macOS every account's
+// primary group is the one staff group, so a group-writable folder is one
+// every account on the machine can write.
+func driveOwnFolder(dir *os.Root) bool {
+	fi, err := dir.Stat(".")
+	if err != nil || !fi.IsDir() || fi.Mode().Perm()&0o022 != 0 {
+		return false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == driveEuid()
 }
 
 // driveLogWriters are a drive's writers over log, nil where none could be opened: say
@@ -1345,17 +1391,27 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string) func(ctx con
 			fmt.Fprintln(w, "abcd drain --drive: "+note)
 		}
 		tip := originDefaultTip(repoRoot)
-		// #nosec G204 -- program is the running binary; the arguments are fixed.
-		cmd := exec.CommandContext(ctx, program, args...)
-		cmd.Dir = checkout
-		cmd.Env = withRecordsOnlyBase(env, tip)
-		cmd.Stdout, cmd.Stderr = w, w
-		procgroup.Lead(cmd)
-		cmd.Cancel = func() error { return procgroup.Kill(cmd) }
+		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), w)
 		err = cmd.Run()
 		procgroup.KillLeft(cmd)
 		return err
 	}
+}
+
+// drivePreflightCmd is a lane's preflight as it is started: in checkout, its
+// standard input the null device and its output w (the drive's log, never the
+// terminal), leading a process group of its own, so neither the terminal's
+// interrupt nor a read of the terminal reaches it, killed whole when ctx ends.
+func drivePreflightCmd(ctx context.Context, program string, args []string, checkout string, env []string, w io.Writer) *exec.Cmd {
+	// #nosec G204 -- program is the running binary; the arguments are fixed.
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Dir = checkout
+	cmd.Env = env
+	cmd.Stdin = nil
+	cmd.Stdout, cmd.Stderr = w, w
+	procgroup.Lead(cmd)
+	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
+	return cmd
 }
 
 // preflightGoEnv is env with no GOWORK of its own and Go told to read no
@@ -1425,7 +1481,8 @@ func driveWhy(res loop.TerminalResult) string {
 	return ": " + termsafe.Sanitize(fsutil.RedactHome(res.Why))
 }
 
-// renderDriveEnd is how the drive ended and what it left.
+// renderDriveEnd is how the drive ended and what it left. The command a person
+// types to resume stands whole on a line of its own.
 func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 	fmt.Fprintf(w, "abcd drain --drive: ended: %s%s\n", driveEndWords(res.Ended), driveWhy(res))
 	c := res.Last.Counts
@@ -1462,7 +1519,7 @@ func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 	if res.Run != "" {
 		fmt.Fprintf(w, "  left on its branch: %s, run %s, %s\n", termsafe.Sanitize(res.Issue), termsafe.Sanitize(res.Run), termsafe.Sanitize(res.Lane))
 		if res.Resume != "" {
-			fmt.Fprintf(w, "  to resume: %s\n", res.Resume)
+			fmt.Fprintf(w, "  to resume, type:\n    %s\n", res.Resume)
 		}
 		if res.Lapses != nil {
 			// A hold left to lapse, its stop not applied, is renewed by no waiter. The
@@ -1476,7 +1533,7 @@ func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 			fmt.Fprintf(w, "  its reservation lapses at %s %s\n", res.Lapses.UTC().Format(time.RFC3339), unless)
 		}
 	} else if res.Resume != "" {
-		fmt.Fprintf(w, "  to resume: %s\n", res.Resume)
+		fmt.Fprintf(w, "  to resume, type:\n    %s\n", res.Resume)
 	}
 	if res.Swept != "" {
 		fmt.Fprintf(w, "  %s\n", termsafe.SanitizeLine(res.Swept))

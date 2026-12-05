@@ -94,21 +94,23 @@ func (f Frame) StatusBar(m *Model, now time.Time) Line {
 		strconv.Itoa(c.InHand) + " in hand",
 		strconv.Itoa(c.Queued) + " queued",
 	}
-	yours := ""
+	yours, yoursShort := "", ""
 	if c.Yours > 0 {
-		yours = f.Glyph(MarkYours) + " " + strconv.Itoa(c.Yours) + " yours"
+		yoursShort = f.Glyph(MarkYours) + " " + strconv.Itoa(c.Yours)
+		yours = yoursShort + " yours"
 	}
 	clock := f.Clock(now)
 
 	room := f.Room()
 	// content is the bar's groups but the clock, unpadded.
+	gap := barGap
 	content := func(state string, middle []string) Line {
 		l := Line{{" ", Reverse}, {f.Glyph(mark), Reverse.And(mark.Style())}, {" " + state, Reverse}}
 		if len(middle) > 0 {
 			l = append(l, Span{barGap + strings.Join(middle, f.Sep()), Reverse})
 		}
 		if yours != "" {
-			l = append(l, Span{barGap, Reverse}, Span{yours, Reverse.And(MarkYours.Style())})
+			l = append(l, Span{gap, Reverse}, Span{yours, Reverse.And(MarkYours.Style())})
 		}
 		return l
 	}
@@ -127,7 +129,15 @@ func (f Frame) StatusBar(m *Model, now time.Time) Line {
 			return f.PadLine(l, room, Reverse)
 		}
 	}
-	// Then cut the state, keeping the mark and the yours count whole.
+	// Then cut the state, keeping the mark and the yours count whole. Where
+	// even the mark and the count do not fit, the count gives up its word,
+	// then the gap before it narrows: its digits are never cut.
+	if f.Width(content("", nil)) > room && yours != "" {
+		yours = yoursShort
+	}
+	if f.Width(content("", nil)) > room && yours != "" {
+		gap = " "
+	}
 	fixed := f.Width(content("", nil))
 	return f.PadLine(content(f.Cut(head+act, max(0, room-fixed)), nil), room, Reverse)
 }
@@ -139,6 +149,16 @@ func (f Frame) statePart(s State, now time.Time) (head, act string) {
 	noOn := s
 	noOn.On = ""
 	line := f.StateLine(noOn, now)
+	if s.Line != nil {
+		// The loop's own composition, masked as every text here is; under the
+		// ASCII glyphs its separator is the ASCII one, so no part of it is
+		// masked away.
+		l := s.Line(now)
+		if f.ASCII() {
+			l = strings.ReplaceAll(l, " · ", f.Sep())
+		}
+		line = f.Mask(l)
+	}
 	cut := strings.LastIndex(line, f.Sep()+"you: ")
 	if cut < 0 {
 		return line, ""

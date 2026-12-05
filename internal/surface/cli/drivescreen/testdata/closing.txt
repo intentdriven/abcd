@@ -2,40 +2,40 @@
 ✓ stopped after 3h59m|
   5 landed, 3 handed back, 1 held, 1 set aside|
   ! Pick one name for the retry budget setting|
-    handed back: decide which name the retry bud…|
-  ✓ The board drops its last row when the list i…|
+    handed back: decide which name the retry…|
+  ✓ The board drops its last row when the list…|
     PR #1902: landed in 24m|
   ↻ A blank profile name crashes the start|
     PR #1905: landed in 24m, 1 retry|
-  ↻ The status line shows a stale count?[2J afte…|
+  ↻ The status line shows a stale count?[2J…|
     PR #1911: landed in 30m, 2 retries|
   ✓ The changelog cut repeats a heading|
     PR #1918: landed in 44m|
   ✓ The inbox lists a report twice after a retry|
     PR #1925: landed in 1h38m|
-  ! Two reviewers disagree on the bundle size li…|
+  ! Two reviewers disagree on the bundle size…|
     handed back: read the two failed reviews and…|
-  ! Which folder should the drive's yours file l…|
-    handed back: answer the implementer's questi…|
-  ! The guard lets a delete through a linked fol…|
+  ! Which folder should the drive's yours file…|
+    handed back: answer the implementer's…|
+  ! The guard lets a delete through a linked…|
     held: fix it or defer it: it is a major issue|
   ⋯ The lab index rejects a probe with no pin|
-    set aside: its worktree failed to start twic…|
+    set aside: its worktree failed to start…|
 yours, to decide or to fix:|
   ! iss-2611201130458812|
-    decide which name the retry budget setting|
-    keeps|
+    handed back: decide which name the retry|
+    budget setting keeps|
     abcd decide "<the setting's name>"|
   ! iss-2611250918330417|
-    read the two failed reviews and say which|
-    limit holds|
+    handed back: read the two failed reviews and|
+    say which limit holds|
     abcd implement status run-2611281143206118|
   ! iss-2611211455306671|
-    answer the implementer's question on where|
-    the file lives|
+    handed back: answer the implementer's|
+    question on where the file lives|
     abcd iss-2611211455306671|
   ! iss-2611190802254493|
-    fix it or defer it: it is a major issue|
+    held: fix it or defer it: it is a major issue|
     abcd iss-2611190802254493|
 == 80
 ✓ stopped after 3h59m|
@@ -62,16 +62,16 @@ yours, to decide or to fix:|
     set aside: its worktree failed to start twice; tried again within the hour|
 yours, to decide or to fix:|
   ! iss-2611201130458812|
-    decide which name the retry budget setting keeps|
+    handed back: decide which name the retry budget setting keeps|
     abcd decide "<the setting's name>"|
   ! iss-2611250918330417|
-    read the two failed reviews and say which limit holds|
+    handed back: read the two failed reviews and say which limit holds|
     abcd implement status run-2611281143206118|
   ! iss-2611211455306671|
-    answer the implementer's question on where the file lives|
+    handed back: answer the implementer's question on where the file lives|
     abcd iss-2611211455306671|
   ! iss-2611190802254493|
-    fix it or defer it: it is a major issue|
+    held: fix it or defer it: it is a major issue|
     abcd iss-2611190802254493|
 == 120
 ✓ stopped after 3h59m|
@@ -98,16 +98,16 @@ yours, to decide or to fix:|
     set aside: its worktree failed to start twice; tried again within the hour|
 yours, to decide or to fix:|
   ! iss-2611201130458812|
-    decide which name the retry budget setting keeps|
+    handed back: decide which name the retry budget setting keeps|
     abcd decide "<the setting's name>"|
   ! iss-2611250918330417|
-    read the two failed reviews and say which limit holds|
+    handed back: read the two failed reviews and say which limit holds|
     abcd implement status run-2611281143206118|
   ! iss-2611211455306671|
-    answer the implementer's question on where the file lives|
+    handed back: answer the implementer's question on where the file lives|
     abcd iss-2611211455306671|
   ! iss-2611190802254493|
-    fix it or defer it: it is a major issue|
+    held: fix it or defer it: it is a major issue|
     abcd iss-2611190802254493|
 == plain
 ok stopped after 3h59m|
@@ -134,14 +134,14 @@ ok stopped after 3h59m|
              set aside: its worktree failed to start twice; tried again within the hour|
 yours, to decide or to fix:|
   ! yours iss-2611201130458812|
-          decide which name the retry budget setting keeps|
+          handed back: decide which name the retry budget setting keeps|
           abcd decide "<the setting's name>"|
   ! yours iss-2611250918330417|
-          read the two failed reviews and say which limit holds|
+          handed back: read the two failed reviews and say which limit holds|
           abcd implement status run-2611281143206118|
   ! yours iss-2611211455306671|
-          answer the implementer's question on where the file lives|
+          handed back: answer the implementer's question on where the file lives|
           abcd iss-2611211455306671|
   ! yours iss-2611190802254493|
-          fix it or defer it: it is a major issue|
+          held: fix it or defer it: it is a major issue|
           abcd iss-2611190802254493|

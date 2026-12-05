@@ -399,7 +399,39 @@ full plan and the header head the log. The log is made in a
 folder held to a real directory and never opened through a link: a name a link or
 another file holds is passed over for the next free one. A log that cannot be opened is
 said, wrapped to the window and never cut, and the full plan prints on the terminal
-instead.
+instead. A folder another account owns, or one another account can write, takes no log.
+
+From the start on, everything the drive shows goes through one writer, `driveScreen`
+(`drain_drive_screen.go`), which applies each `loop.DriveEvent` and `loop.DriveState` to
+the drawing model of `internal/surface/cli/drivescreen`, writes each event's full
+sentence and a `state:` line per change to the log, and draws. `driveWindow`
+(`drain_drive_term.go`) decides how, in one place: where the output is a terminal, the
+input is that same terminal, `TERM` is set and not `dumb` and the window is 20 columns
+or more, the drive may read the terminal; where it may and `--accessible` is not
+`plain`, it keeps a region at the foot of the window and redraws it in place. The region
+is the card for the lane in hand (the header with the lane's mark, short id, title and
+age; the stages done; the latest failed round; the stage running, its round, its time and
+the agent's last activity; what follows), the key bar (`C-c stop`), and the status bar on
+the last row: the state as `loop.DriveLine` composes it, the issues taken, landed, in
+hand and queued, the yours count, and the clock. Each issue reaching an outcome prints
+two lines above it, its mark and title and then what became of it. No row wraps; a
+narrow window cuts each line and sheds the card's lines before the bars. A line on
+standard error, where it is the same terminal, prints above the region. While the region
+stands the terminal is in key mode (`term.StartKeys`), and one reader takes its answers
+to the cursor question (only `ESC [ row ; col R` inside the window, within 200
+milliseconds of the question) and discards every other byte, so a key changes nothing
+and is not echoed. Key mode is ended on every way out: the drive's return, a panic, the
+kill's exit and a re-execution, and around any answer loop; a terminal another process
+group left in key mode is told on standard error and in the log. No child the drive
+starts takes the terminal as its input, and each runs in a process group of its own or
+with its prompting off. After the end the closing summary stands below the last region,
+and below it the end with any command to resume whole on a line of its own.
+`--accessible standard|high-contrast|plain` chooses the look: high contrast has no dim
+text, bright colours and a word beside every mark; plain writes the plain lines. Where
+no region is drawn the drive writes one plain line per event (the UTC time, the whole id
+and what happened, an outcome's two lines with ASCII marks and words, and a `state:`
+line per change), reads no input and enters no key mode. `NO_COLOR` turns colour off and
+keeps the region.
 
 Those eight hours are what a caller that passes no bound gets; a drive a person starts
 never is one. Its start fixes one end before the yes (itd-2611251809580662 decisions 1, 6
@@ -647,8 +679,9 @@ whole, by rename, mode 0600, to `.abcd/.work.local/logs/drive-state.json` each t
 changes and at each renewal tick while an agent is in its call, with a version of its own, the
 drive's process id and start time, when it was written and when it will have written again,
 each word masked and the home redacted; it is not run state, and the next drive overwrites
-it. The drive's terminal prints `state: <line>` when the word, what it is on or the act
-changes. The board's facilitator view draws the whole line as its `drive:` row, and its
+it. The drive's log writes `state: <line>` when the word, what it is on or the act
+changes, its plain lines write the same change as a plain `state:` line, and its status bar
+draws the line. The board's facilitator view draws the whole line as its `drive:` row, and its
 machine-readable form carries the value and the line under `drive`; the product thinker's
 view draws only the state word and the wait's named end, as its first building line in
 place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the
@@ -1836,6 +1869,7 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--accessible` | string |
 | `--after-update` (hidden) | string |
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |

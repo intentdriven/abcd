@@ -96,6 +96,15 @@ type Options struct {
 	// RunnerStarting is told of each agent about to start, by role; nil tells no
 	// one. A terminal run says so on its screen and in its log.
 	RunnerStarting func(role string)
+	// RunnerActivity is told of each step a lane's agent takes as its runner
+	// reads the harness's stream (runner.Request.OnActivity), with the run, the
+	// lane and the role, and RunnerActivityLost of what a launch's callback was
+	// not handed whole, once its dispatch has returned (driveevent.go). Nil asks
+	// for none, and the launch reads its stream as it always has. Either may be
+	// called from the runner's goroutine, and RunnerActivity once after its
+	// launch has returned.
+	RunnerActivity     func(run, lane, role string, a runner.Activity)
+	RunnerActivityLost func(run, lane, role string, lost runner.ActivityLoss)
 	// Runners is the runner configuration read before a run is created
 	// (LoadRunners). A new run's budget check (budget.go) asks each runner a
 	// role of the run is routed to for its remaining quota; nil leaves every

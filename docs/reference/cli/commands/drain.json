@@ -7,6 +7,11 @@
       "usage": "abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]",
       "flags": [
         {
+          "name": "accessible",
+          "type": "string",
+          "default": "standard"
+        },
+        {
           "name": "after-update",
           "type": "string",
           "hidden": true

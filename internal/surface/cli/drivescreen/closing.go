@@ -9,7 +9,8 @@ package drivescreen
 //	    PR #1811: landed in 28m, 1 retry
 //	yours, to decide or to fix:
 //	  ! iss-2611301204110007
-//	    decide what the filter keeps, then queue the issue again
+//	    handed back: decide what the filter keeps, then queue the issue
+//	    again
 //	    abcd decide "<what the filter keeps>"
 //
 // The state and how long the drive ran; the counts; every issue as its
@@ -68,16 +69,21 @@ func (f Frame) Closing(m *Model) []Line {
 	add(cut(head))
 	add(cut(Line{{"  " + closingCounts(m), Style{}}}))
 
-	for _, r := range m.Runs {
-		lead := append(Line{{"  ", Style{}}}, f.MarkSpans(r.Mark())...)
-		lead = append(lead, Span{" ", Style{}})
-		add(cut(append(lead, Span{r.Name(), Bold})))
-		what := Dim
-		if r.Yours() {
-			// What is asked is for the person to read and act on: never dim.
-			what = Style{}
+	// Every issue is its outcome's two lines as the scrollback holds them
+	// (Frame.Outcome), two columns in: the same name, the same second line,
+	// and at a terminal the same shedding of the retries and then the time.
+	inner := f
+	if !plain {
+		inner.Cols = max(0, f.Cols-2)
+		if inner.Plain() {
+			// Too narrow to fit two columns in: the lines are cut to the row.
+			inner = f
 		}
-		add(cut(Line{{strings.Repeat(" ", f.Width(lead)) + outcomeWhat(r), what}}))
+	}
+	for _, r := range m.Runs {
+		for _, l := range inner.Outcome(r) {
+			add(cut(append(Line{{"  ", Style{}}}, l...)))
+		}
 	}
 
 	yours := m.Yours()
@@ -91,11 +97,10 @@ func (f Frame) Closing(m *Model) []Line {
 		// The whole id stands on its line: an id is never cut.
 		add(append(lead, Span{r.Issue, Bold}))
 		indent := strings.Repeat(" ", f.Width(lead))
-		ask := r.Ask
-		if ask == "" {
-			ask = outcomeWhat(r)
-		}
-		for _, l := range f.closingWrap(ask, f.Room()-len(indent), plain) {
+		// The drive's own word leads what is asked, as on the outcome's
+		// second line, so text the drive did not write never stands alone
+		// where it could pass for the drive's.
+		for _, l := range f.closingWrap(outcomeWhat(r), f.Room()-len(indent), plain) {
 			add(Line{{indent + l, Style{}}})
 		}
 		if r.Command != "" {

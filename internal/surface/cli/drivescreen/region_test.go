@@ -173,3 +173,29 @@ func TestRegionRedrawsFiveTimesASecondWhileAStageRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestNextRedrawEndsOnTheMinute: a region drawn once a minute is drawn again
+// when the wall clock's minute turns, never up to a minute late; one whose
+// spinner turns is drawn at the spinner's pace.
+func TestNextRedrawEndsOnTheMinute(t *testing.T) {
+	f := Frame{Cols: 80, Rows: 24, UTF8: true}
+	m := &Model{}
+	for _, c := range []struct {
+		now  time.Time
+		want time.Duration
+	}{
+		{time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), time.Minute},
+		{time.Date(2026, 12, 2, 9, 0, 1, 0, time.UTC), 59 * time.Second},
+		{time.Date(2026, 12, 2, 9, 0, 59, 500e6, time.UTC), 500 * time.Millisecond},
+	} {
+		if got := f.NextRedraw(m, c.now); got != c.want {
+			t.Errorf("at %s the next redraw is in %s, want %s", c.now.Format("15:04:05.000"), got, c.want)
+		}
+	}
+	at := time.Date(2026, 12, 2, 9, 0, 1, 0, time.UTC)
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	m.Apply(Event{At: at, Kind: KindStageStarted, Issue: "iss-1", Run: "run-1", Lane: "lane-1", Stage: "implement", Round: 1})
+	if got := f.NextRedraw(m, at); got != SpinnerEvery {
+		t.Errorf("a turning spinner's next redraw is in %s", got)
+	}
+}

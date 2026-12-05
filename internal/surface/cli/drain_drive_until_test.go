@@ -264,7 +264,7 @@ func TestThePrintedCommandCarriesOnToTheFirstEndTime(t *testing.T) {
 	var out, errb strings.Builder
 	Run([]string{"drain", "--drive", "--yes", "--profile", "walled"}, &out, &errb)
 	first := w.terminal.Until
-	m := regexp.MustCompile(`(?m)^  to resume: (.+)$`).FindStringSubmatch(out.String() + errb.String())
+	m := regexp.MustCompile(`(?m)^  to resume, type:\n    (.+)$`).FindStringSubmatch(out.String() + errb.String())
 	if m == nil {
 		t.Fatalf("the end names no way on:\n%s%s", out.String(), errb.String())
 	}
@@ -544,7 +544,7 @@ func TestAnEndAlreadyPastNamesAWayOnThatStarts(t *testing.T) {
 	at := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	var out, errb strings.Builder
 	Run([]string{"drain", "--drive", "--yes", "--until", at, "--profile", "walled"}, &out, &errb)
-	m := regexp.MustCompile(`(?m)^  to resume: (.+)$`).FindStringSubmatch(out.String() + errb.String())
+	m := regexp.MustCompile(`(?m)^  to resume, type:\n    (.+)$`).FindStringSubmatch(out.String() + errb.String())
 	if m == nil {
 		t.Fatalf("the end names no way on:\n%s%s", out.String(), errb.String())
 	}

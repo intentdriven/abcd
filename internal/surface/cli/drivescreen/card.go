@@ -40,6 +40,10 @@ const cutLeast = 12
 // package's, holds this list to the loop's stages.
 var laneStages = []string{"worktree", "brief", "implement", "validate", "land"}
 
+// LaneStages are the stages the card names, in the order it names them, for
+// the surface to hold to the loop's own.
+func LaneStages() []string { return append([]string(nil), laneStages...) }
+
 // Card is the lane card for m at now in f: the lane in hand (Model.Current)
 // as five lines at most, none wider than f.Room(), each with how soon it
 // leaves a region too short for it (Region): what follows first, then the

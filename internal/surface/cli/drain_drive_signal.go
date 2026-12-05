@@ -55,6 +55,8 @@ func watchDriveSignals(first, second func()) *driveSignals {
 	signal.Notify(s.pipes, syscall.SIGPIPE)
 	signal.Notify(s.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 	go func() {
+		// A panic here, while key mode stands, restores the terminal first.
+		defer driveRecoverRestoring()
 		defer close(s.done)
 		if _, ok := <-s.ch; !ok {
 			return
@@ -66,7 +68,9 @@ func watchDriveSignals(first, second func()) *driveSignals {
 		}
 		second()
 		cancel()
-		time.AfterFunc(driveKillGrace, func() { driveExit(driveKilledExit) })
+		// The kill's exit outlives every deferred restore, so it ends key
+		// mode itself first (driveExitRestoring).
+		time.AfterFunc(driveKillGrace, func() { driveExitRestoring(driveKilledExit) })
 	}()
 	return s
 }

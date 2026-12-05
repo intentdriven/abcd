@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/board"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/statusblock"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // The drive's state at the terminal (spc-2611141617199772 step 4): the loop hands each
@@ -50,21 +52,35 @@ var wantStateLines = []string{
 	"state: stalled 1h00m · on iss-1, which another driver holds · you: needs a look",
 }
 
-// A `state:` line is printed when the state's word, its on or its act changes, and not
+// screenStateLines are the `state:` lines the drive's writer logs for states, each with
+// its stamp taken off.
+func screenStateLines(states ...loop.DriveState) []string {
+	var log bytes.Buffer
+	scr := newDriveScreen(driveScreenConfig{out: io.Discard, err: io.Discard, inReader: strings.NewReader(""), log: &log})
+	for _, st := range states {
+		scr.state(st)
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n") {
+		if _, rest, ok := strings.Cut(l, " "); ok && strings.HasPrefix(rest, "state: ") {
+			out = append(out, rest)
+		}
+	}
+	return out
+}
+
+// A `state:` line is logged when the state's word, its on or its act changes, and not
 // otherwise: a wait rewritten at each look and a call at each tick add none.
 func TestADriveStateLineIsPrintedOnAChangeAndNotOtherwise(t *testing.T) {
-	var said []string
-	show := driveStateLines(func(s string) { said = append(said, s) })
-	for _, s := range driveStates() {
-		show(s)
-	}
+	said := screenStateLines(driveStates()...)
 	if strings.Join(said, "\n") != strings.Join(wantStateLines, "\n") {
 		t.Fatalf("the state lines:\n%s\nwant:\n%s", strings.Join(said, "\n"), strings.Join(wantStateLines, "\n"))
 	}
 }
 
-// The drive hands the loop its State, whose lines reach the terminal through the drive's
-// own say, as each change comes.
+// The drive hands the loop its State: its plain output shows a plain state
+// line on each change, and its log keeps the loop's line (loop.DriveLine) for
+// each change, stamped (spc-2611251805244246 step 10).
 func TestADriveHandsItsStateLinesToTheTerminal(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
@@ -81,14 +97,31 @@ func TestADriveHandsItsStateLinesToTheTerminal(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
+	var want []string
+	var shown drivescreen.Model
+	for _, s := range driveStates() {
+		ds := driveScreenState(s)
+		if shown.Set(ds) {
+			want = append(want, drivescreen.Frame{Look: drivescreen.LookPlain, UTF8: true}.PlainState(ds))
+		}
+	}
 	var got []string
 	for _, l := range strings.Split(out.String(), "\n") {
-		if strings.HasPrefix(l, "state: ") {
+		if strings.Contains(l, " state: ") {
 			got = append(got, l)
 		}
 	}
-	if strings.Join(got, "\n") != strings.Join(wantStateLines, "\n") {
-		t.Fatalf("the terminal's state lines:\n%s\nwant:\n%s\nall:\n%s", strings.Join(got, "\n"), strings.Join(wantStateLines, "\n"), out.String())
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the terminal's state lines:\n%s\nwant:\n%s\nall:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"), out.String())
+	}
+	var logged []string
+	for _, l := range driveLogLines(t, w.repo) {
+		if strings.HasPrefix(l, "state: ") {
+			logged = append(logged, l)
+		}
+	}
+	if strings.Join(logged, "\n") != strings.Join(wantStateLines, "\n") {
+		t.Fatalf("the log's state lines:\n%s\nwant:\n%s", strings.Join(logged, "\n"), strings.Join(wantStateLines, "\n"))
 	}
 }
 
@@ -129,8 +162,9 @@ func threeWay(t *testing.T, root string, s loop.DriveState) (terminal, status, b
 	t.Helper()
 	storeDriveState(t, root, s)
 	standDriveNow(t, s.Written)
-	show := driveStateLines(func(l string) { terminal = l })
-	show(s)
+	if lines := screenStateLines(s); len(lines) == 1 {
+		terminal = lines[0]
+	}
 	var out, errb strings.Builder
 	renderDriveShown(&out, driveShownIn(root, &errb))
 	status = strings.TrimSuffix(out.String(), "\n")
@@ -199,7 +233,9 @@ func TestTheStatusCommandAndTheBareBoardPrintTheDrivesLine(t *testing.T) {
 	storeDriveState(t, root, s)
 	standDriveNow(t, written)
 	var terminal string
-	driveStateLines(func(l string) { terminal = strings.TrimPrefix(l, "state: ") })(s)
+	if lines := screenStateLines(s); len(lines) == 1 {
+		terminal = strings.TrimPrefix(lines[0], "state: ")
+	}
 	if terminal != "waiting 49m · on iss-1, which another driver holds · you: end process 42 (login)" {
 		t.Fatalf("the terminal's line: %q", terminal)
 	}

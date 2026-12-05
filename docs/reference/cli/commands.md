@@ -2126,6 +2126,7 @@ passes that issue over as held.
 **Flags:**
 
 ```
+      --accessible string             with --drive: how it draws: standard, high-contrast (no dim text, bright colours, a word beside every mark) or plain (plain lines, as for a pipe) (default "standard")
       --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
@@ -4290,6 +4291,15 @@ show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
 newer or holds a control code shows no line, and it says why on stderr.
+Under that line it prints what the last drive left you, from the list a drive keeps
+in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed
+back or held with its whole id, its title, what is asked led by handed back or
+held, wrapped at word breaks, and the command, which the list never holds: it is
+composed from the issue's or the run's whole id; --json carries them under yours.
+Every word read from the list is masked and cut; an entry whose id or route is not
+whole, and a log outside the drive's logs folder, are not shown, and stderr names
+each. With no list it says nothing; a list that cannot be read or is newer shows
+nothing, and it says why on stderr.
 Exit 2 when --run names no run.
 
 **Flags:**
