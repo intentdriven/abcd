@@ -54,3 +54,26 @@ func TestReleaseRunNeverWritesTheCatalog(t *testing.T) {
 		t.Errorf("%s job release must name `abcd launch pin` as the move after the publish", file)
 	}
 }
+
+// TestScaffoldReleaseTemplateStatesTheCatalogMove holds the release workflow a
+// managed repository is scaffolded with to the same account: it drops the
+// claims that the ship pins the new archive and that an install window is
+// unavoidable, and names the move after the publish.
+func TestScaffoldReleaseTemplateStatesTheCatalogMove(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	const file = "internal/core/launch/scaffold/templates/release.yml.tmpl"
+	tmpl := readRepoFile(t, root, file)
+	for _, stale := range []string{
+		"THE WINDOW",
+		"exactly the pinned digest",
+		"the one the ship pinned",
+		"pin must be in the tagged tree",
+	} {
+		if strings.Contains(tmpl, stale) {
+			t.Errorf("%s still says %q; the ship leaves the catalog on the previous release (iss-2612040956085416)", file, stale)
+		}
+	}
+	if !strings.Contains(tmpl, "abcd launch pin") || !strings.Contains(tmpl, "a render of the tagged tree") {
+		t.Errorf("%s must name `abcd launch pin`, bound to a render of the tagged tree, as the move after the publish", file)
+	}
+}

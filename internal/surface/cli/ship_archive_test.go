@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -63,7 +64,15 @@ func readFileString(t *testing.T, path string) string {
 // it still entered the ledger since the tag.
 func pinPreviousRelease(t *testing.T, r *gittest.Repo) launch.ArchivePin {
 	t.Helper()
-	url, err := launch.ArchiveReleaseURL(r.Root(), "0.4.0")
+	return pinReleaseBeforeTheCut(t, r, "0.4.0")
+}
+
+// pinReleaseBeforeTheCut is pinPreviousRelease with the pinned release named:
+// a version other than 0.4.0 leaves the catalog on a release the CHANGELOG
+// does not date immediately before the cut.
+func pinReleaseBeforeTheCut(t *testing.T, r *gittest.Repo, version string) launch.ArchivePin {
+	t.Helper()
+	url, err := launch.ArchiveReleaseURL(r.Root(), version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +112,7 @@ func TestLaunchShipLeavesTheCatalogOnThePreviousRelease(t *testing.T) {
 	if !strings.Contains(string(out), "archive:") || !strings.Contains(string(out), "abcd-plugin-v0.4.1.zip") {
 		t.Errorf("the ship must report the archive the release will publish:\n%s", out)
 	}
-	if !strings.Contains(string(out), "abcd launch pin v0.4.1") {
+	if !strings.Contains(string(out), "abcd launch pin --tag v0.4.1") {
 		t.Errorf("the ship must name the move that follows the publish:\n%s", out)
 	}
 	if got := readFileString(t, filepath.Join(r.Root(), ".claude-plugin/marketplace.json")); got != catalogBefore {
@@ -234,6 +243,71 @@ func TestLaunchArchiveVerifyRefusesADrift(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(outDir); len(entries) != 0 {
 		t.Errorf("a refused archive must not be left in --out, found %v", entries)
+	}
+}
+
+// TestLaunchArchiveVerifyRefusesAPinOlderThanThePreviousRelease: the gate
+// passes a carried-over pin only for the release the CHANGELOG dates
+// immediately before the cut. A catalog left on an older release, by a hand
+// edit or a missed move, is refused (exit 1) and no archive is left behind.
+func TestLaunchArchiveVerifyRefusesAPinOlderThanThePreviousRelease(t *testing.T) {
+	r := shipArchiveRepo(t)
+	pinReleaseBeforeTheCut(t, r, "0.3.9")
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	if out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload); exitCodeOf(err) != 0 {
+		t.Fatalf("ship: %v\n%s", err, out)
+	}
+	r.Commit("the release cut")
+
+	outDir := t.TempDir()
+	out, err := shipIn(t, r, "launch", "archive", "--out", outDir, "--tag", "v0.4.1", "--verify")
+	if code := exitCodeOf(err); code != 1 {
+		t.Fatalf("a pin older than the previous release: exit = %d, want 1\n%s\n%v", code, out, err)
+	}
+	if !strings.Contains(string(out), "MISMATCH") || !strings.Contains(string(out), "v0.4.0") {
+		t.Errorf("the refusal must name the previous release it expected:\n%s", out)
+	}
+	if entries, _ := os.ReadDir(outDir); len(entries) != 0 {
+		t.Errorf("a refused archive must not be left in --out, found %v", entries)
+	}
+}
+
+// TestLaunchShipRollsTheCutBackWhenTheRenderRefusesAfterTheIngest drives the
+// rollback through the verb: the archive render refuses after the ingest has
+// written the dated heading and the release page, and the verb must hand the
+// ingest's own undo plan to the rollback, so CHANGELOG.md and RELEASE.md, and
+// the whole tree, return to their pre-ship bytes.
+func TestLaunchShipRollsTheCutBackWhenTheRenderRefusesAfterTheIngest(t *testing.T) {
+	r := shipArchiveRepo(t)
+	r.Write("RELEASE.md", "# Release 0.4.0 (2026-07-01)\n\nThe base. (itd-1)\n")
+	r.Commit("the previous release page")
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	changelogBefore := readFileString(t, filepath.Join(r.Root(), "CHANGELOG.md"))
+	releaseBefore := readFileString(t, filepath.Join(r.Root(), "RELEASE.md"))
+	before := cliTreeDigest(t, r.Root())
+
+	orig := shipArchiveRender
+	shipArchiveRender = func(string, string, string, release.Cut, time.Time) (shipArchive, launch.PayloadRenderResult, error) {
+		return shipArchive{}, launch.PayloadRenderResult{}, errors.New("the render refused after the ingest")
+	}
+	t.Cleanup(func() { shipArchiveRender = orig })
+
+	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload)
+	if code := exitCodeOf(err); code != 2 {
+		t.Fatalf("exit = %d, want 2 (the post-ingest refusal)\n%s\n%v", code, out, err)
+	}
+	if msg := err.Error(); strings.Contains(msg, "THE ROLLBACK FAILED") ||
+		!strings.Contains(msg, "the release record and page were rolled back") {
+		t.Errorf("the rollback must report success, got:\n%s", msg)
+	}
+	if got := readFileString(t, filepath.Join(r.Root(), "CHANGELOG.md")); got != changelogBefore {
+		t.Error("the refused cut left its dated heading in CHANGELOG.md")
+	}
+	if got := readFileString(t, filepath.Join(r.Root(), "RELEASE.md")); got != releaseBefore {
+		t.Error("the refused cut left its release page in RELEASE.md")
+	}
+	if after := cliTreeDigest(t, r.Root()); after != before {
+		t.Error("the refused cut left the tree different from before it")
 	}
 }
 

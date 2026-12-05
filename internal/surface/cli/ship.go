@@ -259,6 +259,11 @@ func renderReleasePayload(repoRoot, dest string, cut release.Cut, at time.Time) 
 	return launch.RenderPayload(req)
 }
 
+// shipArchiveRender is the archive render a written cut makes after its
+// ingest. It is a package var so a test can make it refuse there and prove the
+// verb rolls the cut's record back through the ingest's own undo plan.
+var shipArchiveRender = renderReleaseArchive
+
 // renderReleaseArchive renders the cut's plugin archive from the working tree —
 // staging the payload at dest, packing the zip under zipDir — and reports its
 // release address and digest. It does NOT pin them: the catalog keeps naming
@@ -743,7 +748,6 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	// and every retry is then refused for being in flight. The version-free
 	// half of the render is therefore run first, and it writes nothing.
 	var (
-		saved   []savedFile
 		staging = payloadDir
 		zipDir  string
 		// res accumulates the pre-flight half of the report before the ingest
@@ -846,13 +850,6 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 					termsafe.Sanitize(strings.Join(dirty, ", ")) + ") — the archive pinned from this tree would not be " +
 					"the archive the release renders from the commit; commit or discard them first"}
 			}
-			for _, rel := range []string{".claude-plugin/marketplace.json", SurfaceSnapshotPath} {
-				f, err := saveFile(cwd, rel)
-				if err != nil {
-					return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
-				}
-				saved = append(saved, f)
-			}
 		}
 	}
 	at := time.Now()
@@ -904,7 +901,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 		if archive {
 			var a shipArchive
 			var staged launch.PayloadRenderResult
-			a, staged, rerr = renderReleaseArchive(cwd, staging, zipDir, ingested.Cut, at)
+			a, staged, rerr = shipArchiveRender(cwd, staging, zipDir, ingested.Cut, at)
 			if rerr == nil {
 				res.Archive = &a
 				if payloadDir != "" {
@@ -924,7 +921,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 			// so it is rolled back rather than left as an untaggable release in
 			// flight.
 			return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(rerr) +
-				rollbackCut(cwd, payloadDir, ingested.Undo, saved...)}
+				rollbackCut(cwd, payloadDir, ingested.Undo)}
 		}
 	}
 	if ingested.Written && ingested.Cut.NextTag != "" {
@@ -1142,7 +1139,7 @@ func renderIngest(w io.Writer, res shipResult) {
 		fmt.Fprintf(w, "  archive:    %s (%d file(s)), published by the release run\n", res.Archive.Name, res.Archive.Files)
 		fmt.Fprintf(w, "    url:    %s\n", termsafe.Sanitize(res.Archive.URL))
 		fmt.Fprintf(w, "    sha256: %s\n", res.Archive.SHA256)
-		fmt.Fprintf(w, "    catalog: still names the previous release; once the release is published, run abcd launch pin %s and land the change\n", "v"+res.Archive.Version)
+		fmt.Fprintf(w, "    catalog: still names the previous release; once the release is published, run abcd launch pin --tag %s and land the change\n", "v"+res.Archive.Version)
 	}
 	if res.ArchiveUnpinned != "" {
 		fmt.Fprintf(w, "  archive:    not pinned — %s\n", res.ArchiveUnpinned)

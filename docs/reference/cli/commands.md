@@ -5949,9 +5949,11 @@ Move the marketplace entry to a published release archive: Writes the catalog an
 **Usage:** `abcd launch pin [--tag <vX.Y.Z>] [flags]`
 
 Move the plugin marketplace entry to a release's archive, once the release
-serves it. The archive and the release's checksums.txt are fetched from the
-repository plugin.json names, the archive must match its checksum, and the
-entry is pinned to its address and the digest of the served bytes. Run it
+serves it. The archive is first rendered from the tree the release's tag
+names, in a private clone, as the release gate renders it; the served archive
+and the release's checksums.txt, fetched from the repository plugin.json names,
+must both match that render, and the entry is pinned to the archive's address
+and the render's digest. The tag must be in this checkout. Run it
 after the release is published, then land the change: until then the entry
 keeps naming the previous release's archive, which exists.
 

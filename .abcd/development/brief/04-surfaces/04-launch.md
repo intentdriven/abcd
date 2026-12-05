@@ -170,8 +170,9 @@ that refusal names the preview.
 **The archive render is the release gate's half of the pin.** It renders the
 plugin archive of the release the newest dated CHANGELOG heading names, from the
 checked-out tree, into an existing directory. Bound to the tag being released,
-it refuses (exit 1) unless the committed catalog pins an earlier release's
-archive of this repository at the address that release publishes it at, or
+it refuses (exit 1) unless the committed catalog pins the previous release's
+archive of this repository (the release the CHANGELOG dates immediately
+before) at the address that release publishes it at, or
 exactly that archive's address and digest, and unless that address lies under the releasing
 repository's own release downloads for the tag — removing the archive on either
 refusal, so nothing unpinned can be published. The release workflow runs it in
@@ -883,12 +884,17 @@ fingerprinted — not the unversioned working tree.
   with uncommitted changes first, but leaves the catalog naming the previous
   release's archive. The release workflow renders the archive from the tagged
   commit, in `verify` before anything is built and in the publish job on the
-  bytes that ship; each passes a catalog naming an earlier release's archive
-  of this repository (or exactly this archive), and binds the address to the
-  repository it runs in, since `plugin.json`'s `repository` names another one
-  after a rename, a transfer or a fork. Once the Release is published, the
-  move fetches its `checksums.txt` and archive, refuses unless they agree, and
-  pins the address and the digest of the served bytes; that change lands
+  bytes that ship; each passes a catalog naming the previous release's archive
+  of this repository (or exactly this archive), refuses an older release's,
+  and binds the address to the repository it runs in, since `plugin.json`'s
+  `repository` names another one after a rename, a transfer or a fork. Once
+  the Release is published, the move renders the archive from the tag's tree
+  in a private clone, fetches the release's `checksums.txt` and archive,
+  refuses unless the served archive, its checksum and the render all agree,
+  and pins the address and the render's digest, so the catalog's digest
+  answers to the reviewed source and never to the release page alone. A
+  repository's first archive release has no previous pin: the gate's refusal
+  prints the address and digest to pin by hand. That change lands
   through the merge queue like any other, because the release run pushes to no
   branch and its commit would carry a bot author the attribution gate refuses.
   The archive is reproducible by construction: sorted entries, stored
@@ -1114,9 +1120,12 @@ performed by a human and by CI.
   archive, the cut reports the new archive's address and digest, the
   working-tree manifests stay version-free, and the archive gate on the
   resulting commit passes the previous pin and exits 0; **given** the release
-  then serves its archive and `checksums.txt`, the post-publish move pins the catalog to
-  that address and the digest of the served bytes, and before it does, exits 1
-  and writes nothing. **Given** a catalog moved to this release with a digest
+  then serves the archive its tagged tree renders and a matching
+  `checksums.txt`, the post-publish move pins the catalog to that address and
+  the render's digest, before it does, exits 1 and writes nothing, and given
+  served bytes the tagged tree does not render, refuses and writes nothing
+  even when `checksums.txt` agrees with them. **Given** a catalog left on a
+  release older than the previous one, the archive gate exits 1. **Given** a catalog moved to this release with a digest
   the commit does not reproduce, the archive gate exits 1, names both
   digests, and leaves no archive behind; **given** an uncommitted payload
   change, the cut refuses before writing anything. **Given** the contract
