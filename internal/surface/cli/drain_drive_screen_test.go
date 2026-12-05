@@ -1348,3 +1348,108 @@ func TestDriveScreenSpacesItsWritesAndHoldsAResize(t *testing.T) {
 	s.tick()
 	wrote("a gap after the repaint", true)
 }
+
+// retryRecording is the loop's recording of a lane set aside and tried again
+// under its run (loop's TestARetriedSetAsideLaneIsWorkedUnderItsRun), from
+// the set-aside on, as events of the run of issue: the screen's tests replay
+// what the loop sends for a retry.
+func retryRecording(t *testing.T, issue, run, lane string) []loop.DriveEvent {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "core", "implement", "loop", "testdata", "drive-retry-set-aside.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []loop.DriveEvent
+	for i, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var r struct {
+			Kind, Stage, Role string
+			Round, PR         int
+			Quiet             bool
+		}
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("line %d of the recording: %v", i+1, err)
+		}
+		out = append(out, loop.DriveEvent{At: yoursAt.Add(time.Duration(10+i) * time.Minute), Kind: r.Kind, Issue: issue, Run: run, Lane: lane,
+			Stage: r.Stage, Round: r.Round, Role: r.Role, Quiet: r.Quiet, PR: r.PR, Cause: "it was blocked", Sentence: r.Kind + " " + r.Stage})
+	}
+	if len(out) == 0 || out[0].Kind != loop.EventSetAside {
+		t.Fatalf("the recording does not begin with the set-aside: %+v", out)
+	}
+	return out
+}
+
+// outcomeText is the text of the outcome entry the screen's frame draws for
+// the run of issue.
+func outcomeText(s *driveScreen, issue string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var b strings.Builder
+	for _, l := range s.frame.Outcome(s.model.Find(issue)) {
+		for _, sp := range l {
+			b.WriteString(sp.Text)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+// replayRetry opens the lane of narrowOpen and replays the loop's retry
+// recording onto s up to the event that stop names ("" for all of it),
+// checking the card has the lane while the retried lane works. It returns
+// how much of out stood when the retry's first work came.
+func replayRetry(t *testing.T, s *driveScreen, out *markedBuffer, stop string) int {
+	t.Helper()
+	const issue, run, lane = "iss-2611271403520417", "run-2611280849156220", "lane-3"
+	narrowOpen(t, s, out)
+	mark := 0
+	for i, e := range retryRecording(t, issue, run, lane) {
+		if e.Kind == stop {
+			break
+		}
+		s.event(e)
+		if i == 0 {
+			mark = len(out.String())
+			continue
+		}
+		if e.Kind == loop.EventLanded || e.Quiet {
+			continue
+		}
+		s.mu.Lock()
+		current := s.model.Current()
+		s.mu.Unlock()
+		if current == nil || current.Issue != issue {
+			t.Fatalf("no card for the lane tried again at its %s %s", e.Kind, e.Stage)
+		}
+	}
+	return mark
+}
+
+// TestDriveScreenPrintsARetriedLanesOutcomeLive: a lane set aside and tried
+// again under its run, as the loop sends it, has the card while it works,
+// and its landing is printed live as its two-line outcome entry.
+func TestDriveScreenPrintsARetriedLanesOutcomeLive(t *testing.T) {
+	s, out, _, _ := narrowScreen(t)
+	mark := replayRetry(t, s, out, "")
+	want := outcomeText(s, "iss-2611271403520417")
+	if !strings.Contains(want, "landed") {
+		t.Fatalf("premise: the run's outcome is not the landing:\n%s", want)
+	}
+	if after := out.String()[mark:]; !strings.Contains(after, strings.Split(strings.TrimSpace(want), "\n")[1]) {
+		t.Fatalf("the retried lane's landing was not printed live:\nwant\n%s\nin\n%q", want, after)
+	}
+}
+
+// TestDriveScreenPrintsARetriedLanesHandBackLive: a lane set aside, tried
+// again under its run and then handed back has the card while it works, and
+// its hand-back is printed live as its outcome entry, the line a person acts
+// on.
+func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
+	s, out, _, _ := narrowScreen(t)
+	mark := replayRetry(t, s, out, loop.EventLanded)
+	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Hour), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
+		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
+	want := outcomeText(s, "iss-2611271403520417")
+	if after := out.String()[mark:]; !strings.Contains(after, strings.Split(strings.TrimSpace(want), "\n")[1]) {
+		t.Fatalf("the retried lane's hand-back was not printed live:\nwant\n%s\nin\n%q", want, after)
+	}
+}
