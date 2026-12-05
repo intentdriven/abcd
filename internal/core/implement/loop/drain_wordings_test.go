@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // TestHandBackKeepsCandidateWordings (spc-2610040741034208 step 8): a yes
@@ -26,49 +27,57 @@ func TestHandBackKeepsCandidateWordings(t *testing.T) {
 	if MaxCandidateWordings > autonomy.MaxWordingChoices {
 		t.Fatalf("a hand-back offers up to %d wordings, but the answers log records a choice up to %d", MaxCandidateWordings, autonomy.MaxWordingChoices)
 	}
-	repo := drainRepo(t)
-	first, err := drainedOnce(t, repo, DrainOptions{})
-	if err != nil {
-		t.Fatal(err)
+	// awaiting is a fresh drain awaiting a judgement, so each refused answer
+	// is judged on its own.
+	awaiting := func() (*gittest.Repo, *DrainJudging) {
+		t.Helper()
+		repo := drainRepo(t)
+		first, err := drainedOnce(t, repo, DrainOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first.Judging == nil {
+			t.Fatalf("the drain awaits a judgement: %+v", first)
+		}
+		return repo, first.Judging
 	}
-	j := first.Judging
-	if j == nil {
-		t.Fatalf("the drain awaits a judgement: %+v", first)
-	}
-	statePath := filepath.Join(repo.Root(), filepath.FromSlash(DrainStateRel))
-	before, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	yes := func(wordings ...any) map[string]any {
+	yes := func(j *DrainJudging, wordings ...any) map[string]any {
 		a := judgementAnswer(j, JudgementYes, HandBackUserVisible, "the page gains a flag users read")
 		a["wordings"] = wordings
 		return a
 	}
 	long := strings.Repeat("w", MaxCandidateWordingBytes+1)
-	for name, a := range map[string]map[string]any{
-		"too many wordings":  yes("one", "two", "three", "four"),
-		"a wording too long": yes("one", long),
-		"an empty wording":   yes("one", "  "),
-		"wordings on a no": func() map[string]any {
+	for name, answer := range map[string]func(j *DrainJudging) map[string]any{
+		"too many wordings":  func(j *DrainJudging) map[string]any { return yes(j, "one", "two", "three", "four") },
+		"a wording too long": func(j *DrainJudging) map[string]any { return yes(j, "one", long) },
+		"an empty wording":   func(j *DrainJudging) map[string]any { return yes(j, "one", "  ") },
+		"wordings on a no": func(j *DrainJudging) map[string]any {
 			a := judgementAnswer(j, JudgementNo, "", "internal")
 			a["wordings"] = []string{"one"}
 			return a
-		}(),
+		},
 	} {
-		path := writeAnswer(t, repo, j, a)
+		repo, j := awaiting()
+		statePath := filepath.Join(repo.Root(), filepath.FromSlash(DrainStateRel))
+		before, err := os.ReadFile(statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := writeAnswer(t, repo, j, answer(j))
 		if _, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path}); err == nil || !strings.Contains(err.Error(), "wordings") {
 			t.Errorf("%s: the answer is not refused naming the wordings: %v", name, err)
 		}
+		if after, _ := os.ReadFile(statePath); string(after) != string(before) {
+			t.Errorf("%s: a refused answer wrote the drain's state", name)
+		}
+		if _, err := os.Lstat(filepath.Join(repo.Root(), filepath.FromSlash(DrainWordingsRel))); !os.IsNotExist(err) {
+			t.Errorf("%s: a refused answer kept wordings: %v", name, err)
+		}
 	}
-	if after, _ := os.ReadFile(statePath); string(after) != string(before) {
-		t.Fatalf("a refused answer wrote the drain's state")
-	}
-	if _, err := os.Lstat(filepath.Join(repo.Root(), filepath.FromSlash(DrainWordingsRel))); !os.IsNotExist(err) {
-		t.Fatalf("a refused answer kept wordings: %v", err)
-	}
+	repo, j := awaiting()
+	statePath := filepath.Join(repo.Root(), filepath.FromSlash(DrainStateRel))
 	offered := []any{"Show the flag as --until", "Name it the end time‮", "Call it the deadline"}
-	res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: writeAnswer(t, repo, j, yes(offered...))})
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: writeAnswer(t, repo, j, yes(j, offered...))})
 	if err != nil {
 		t.Fatal(err)
 	}
