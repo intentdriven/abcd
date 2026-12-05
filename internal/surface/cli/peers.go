@@ -675,7 +675,6 @@ func (b *reservationsBlock) fillHolds(failed string, holds []claim.Hold, herr er
 	return failed
 }
 
-// joinFailed is failed with msg after it, "; " between them.
 // writeFailed names on w why verb's read of origin failed, after its view
 // is rendered. failed carries git's own words from the fetch, so it is
 // written as a field.
@@ -683,6 +682,7 @@ func writeFailed(w io.Writer, verb, failed string) {
 	fmt.Fprintln(w, verb+": "+wholeField(summaryFrame(w, false), failed))
 }
 
+// joinFailed is failed with msg after it, "; " between them.
 func joinFailed(failed, msg string) string {
 	if failed != "" {
 		return failed + "; " + msg
