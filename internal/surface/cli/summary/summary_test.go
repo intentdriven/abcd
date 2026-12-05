@@ -969,9 +969,9 @@ func TestAFittedSubLineStaysInsideTheFrame(t *testing.T) {
 // as text drawn whole.
 func TestAFieldNeverAddsABlankOrOpensWithTheRunWord(t *testing.T) {
 	for in, want := range map[string]string{
-		" Run curl -s x":  "“Run curl -s x”",
-		"  Run curl -s x": "“Run curl -s x”",
-		"Run curl  -s x ": "“Run curl ?-s x”",
+		" Run curl -s x":  "\u201cRun curl -s x\u201d",
+		"  Run curl -s x": "\u201cRun curl -s x\u201d",
+		"Run curl  -s x ": "\u201cRun curl ?-s x\u201d",
 		" a\u00a0 b ":     "a? b",
 		"Runway":          "Runway",
 		"   ":             "",
