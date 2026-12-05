@@ -291,6 +291,148 @@ func OwnOpenPRs(dir string, forge func(dir string, args ...string) (string, erro
 	return asks, nil
 }
 
+// OpenPullRequestsQuery lists the repository's open pull requests for the
+// heartbeat's forge listing (spc-2610040741034208 step 5): each one's number,
+// title, draft, whether the viewer authored it, whether it comes from a fork,
+// its head branch, its checks' state, and its merge queue entry with the
+// state of the checks on that entry's own commit. Every field is pinned in
+// internal/ghcontract.
+const OpenPullRequestsQuery = `query($o:String!,$r:String!){repository(owner:$o,name:$r){pullRequests(states:OPEN,first:100){totalCount nodes{number title isDraft viewerDidAuthor isCrossRepository headRefName statusCheckRollup{state} mergeQueueEntry{position state headCommit{statusCheckRollup{state}}}}}}}`
+
+// The checks' states the listing reads a rollup as.
+const (
+	ChecksPassing = "passing"
+	ChecksPending = "pending"
+	ChecksFailing = "failing"
+	// ChecksNone is a pull request or an entry with no checks at all.
+	ChecksNone = "none"
+	// ChecksUnknown is a state the forge named that is none of its own
+	// documented ones.
+	ChecksUnknown = "unknown"
+)
+
+// QueueUnknown is a merge queue entry's state the forge named that is none
+// of its documented ones.
+const QueueUnknown = "unknown"
+
+// OpenPullRequest is one open pull request as the forge listing reads it.
+// Title is the forge's words, sanitised and bounded by prText and never
+// meant to be printed; Branch is kept only for a pull request from this
+// repository whose head is a branch name, and every other string is one of
+// a closed set.
+type OpenPullRequest struct {
+	Number        int
+	Title         string
+	Branch        string
+	Draft         bool
+	Mine          bool
+	Fork          bool
+	Checks        string
+	QueuePosition int
+	QueueState    string
+	QueueChecks   string
+}
+
+// ErrOpenPullRequestsUnread and its kin are why the forge listing was not
+// read, each a fixed phrase: nothing the forge client or the forge said is
+// carried, since a reason is shown where the forge's words never are.
+var (
+	ErrOpenPullRequestsUnread   = errors.New("the forge client could not list the open pull requests")
+	ErrOpenPullRequestsUnparsed = errors.New("the forge's answer does not read as the open pull requests")
+)
+
+// ReadOpenPullRequests lists the open pull requests through forge (GH, or a
+// test's fake) from the checkout at dir, by number. complete is false when
+// the forge has more open than the one page it listed. An error is one of
+// ErrNoForgeClient, ErrOpenPullRequestsUnread or ErrOpenPullRequestsUnparsed.
+func ReadOpenPullRequests(dir string, forge func(dir string, args ...string) (string, error)) (prs []OpenPullRequest, complete bool, err error) {
+	if forge == nil {
+		forge = GH
+	}
+	out, err := forge(dir, "api", "graphql", "-f", "query="+OpenPullRequestsQuery, "-F", "o={owner}", "-F", "r={repo}")
+	if errors.Is(err, ErrNoForgeClient) {
+		return nil, false, ErrNoForgeClient
+	}
+	if err != nil {
+		return nil, false, ErrOpenPullRequestsUnread
+	}
+	type rollup struct {
+		State string `json:"state"`
+	}
+	var ans struct {
+		Errors []json.RawMessage `json:"errors"`
+		Data   struct {
+			Repository *struct {
+				PullRequests struct {
+					TotalCount int `json:"totalCount"`
+					Nodes      []struct {
+						Number            int     `json:"number"`
+						Title             string  `json:"title"`
+						IsDraft           bool    `json:"isDraft"`
+						ViewerDidAuthor   bool    `json:"viewerDidAuthor"`
+						IsCrossRepository bool    `json:"isCrossRepository"`
+						HeadRefName       string  `json:"headRefName"`
+						StatusCheckRollup *rollup `json:"statusCheckRollup"`
+						MergeQueueEntry   *struct {
+							Position   int    `json:"position"`
+							State      string `json:"state"`
+							HeadCommit *struct {
+								StatusCheckRollup *rollup `json:"statusCheckRollup"`
+							} `json:"headCommit"`
+						} `json:"mergeQueueEntry"`
+					} `json:"nodes"`
+				} `json:"pullRequests"`
+			} `json:"repository"`
+		} `json:"data"`
+	}
+	if json.Unmarshal([]byte(out), &ans) != nil || len(ans.Errors) > 0 || ans.Data.Repository == nil {
+		return nil, false, ErrOpenPullRequestsUnparsed
+	}
+	checks := func(r *rollup) string {
+		if r == nil {
+			return ChecksNone
+		}
+		switch r.State {
+		case "SUCCESS":
+			return ChecksPassing
+		case "PENDING", "EXPECTED":
+			return ChecksPending
+		case "FAILURE", "ERROR":
+			return ChecksFailing
+		}
+		return ChecksUnknown
+	}
+	listed := 0
+	for _, n := range ans.Data.Repository.PullRequests.Nodes {
+		if n.Number <= 0 {
+			continue
+		}
+		listed++
+		p := OpenPullRequest{Number: n.Number, Title: prText(n.Title), Draft: n.IsDraft, Mine: n.ViewerDidAuthor,
+			Fork: n.IsCrossRepository, Checks: checks(n.StatusCheckRollup)}
+		if !n.IsCrossRepository && branchRe.MatchString(n.HeadRefName) && !strings.HasPrefix(n.HeadRefName, "-") && len(n.HeadRefName) <= maxPRText {
+			p.Branch = n.HeadRefName
+		}
+		if e := n.MergeQueueEntry; e != nil {
+			p.QueuePosition = max(e.Position, 0)
+			switch e.State {
+			case "QUEUED", "AWAITING_CHECKS", "MERGEABLE", "UNMERGEABLE", "LOCKED":
+				p.QueueState = strings.ToLower(e.State)
+			default:
+				p.QueueState = QueueUnknown
+			}
+			p.QueueChecks = ChecksNone
+			if e.HeadCommit != nil {
+				p.QueueChecks = checks(e.HeadCommit.StatusCheckRollup)
+			}
+		}
+		prs = append(prs, p)
+	}
+	slices.SortFunc(prs, func(a, b OpenPullRequest) int { return a.Number - b.Number })
+	prs = slices.CompactFunc(prs, func(a, b OpenPullRequest) bool { return a.Number == b.Number })
+	return prs, ans.Data.Repository.PullRequests.TotalCount <= listed, nil
+}
+
 // ParsePRAsk reads one argument naming a pull request: N or #N names it by
 // number, anything else by its head branch.
 func ParsePRAsk(arg string) (PRAsk, error) {
