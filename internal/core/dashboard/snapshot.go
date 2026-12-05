@@ -325,10 +325,9 @@ type Holder struct {
 	subs   map[chan Change]struct{}
 }
 
-// newHolder is a holder reading src. Nothing is read until the first
-// request asks for the board. It is exported in the change that adds the
-// server, its first caller outside this package.
-func newHolder(src Sources) *Holder {
+// NewHolder is a holder reading src. Nothing is read until the first
+// request asks for the board.
+func NewHolder(src Sources) *Holder {
 	h := &Holder{src: src, subs: map[chan Change]struct{}{}}
 	h.build = func(ctx context.Context) *Snapshot { return build(ctx, src) }
 	fp := newFingerprinter(src)

@@ -1,0 +1,187 @@
+package dashboard
+
+import (
+	"context"
+	"regexp"
+	"strings"
+	"testing"
+
+	coredash "github.com/intentdriven/abcd/internal/core/dashboard"
+)
+
+// The status row, run in the fake DOM (spc-2610040741034208 step 11;
+// decisions 49, 50, 73 and 95). The page reads a real board model, built
+// from a checkout laid under t.TempDir(), as /board.json would serve it.
+
+// boardModel is the board model a holder builds for a checkout of its own.
+func boardModel(t *testing.T) string {
+	t.Helper()
+	p := newBoardProject(t)
+	return string(coredash.NewHolder(p.sources()).Current(context.Background()).BoardJSON())
+}
+
+// boardFetch answers the page's fetch of the board with model, and records
+// each fetch as the spy does.
+const boardFetch = `
+const BOARD = __BOARD__;
+fetch = (url) => { calls.push(["fetch", String(url)]); return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(BOARD))) }); };
+`
+
+// runBoard is runFrame with the board model served: the page has read it
+// before the test's own lines run.
+func runBoard(t *testing.T, test string) map[string]any {
+	t.Helper()
+	setup := strings.Replace(boardFetch, "__BOARD__", boardModel(t), 1)
+	var out map[string]any
+	runPage(t, setup, testLayers+chordHelpers+"\n(async () => {\nawait sleep(20);\n"+test+"\nconsole.log(JSON.stringify(out));\n})().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); });\n", &out)
+	if e, ok := out["error"]; ok {
+		t.Fatalf("the page failed: %v", e)
+	}
+	return out
+}
+
+// The status row is one row that never wraps: every tile in it, of one
+// fixed size, its words cut rather than wrapped. Its pager shows only when
+// the row holds more than it shows, moves a tile at a time or to either
+// end, and says so when a press cannot move it.
+func TestStatusRowPagesAndNeverWraps(t *testing.T) {
+	out := runBoard(t, `
+chord("tf"); press(act("go"));
+const row = document.querySelector(".status-row");
+out.tiles = row.querySelectorAll(".tile").length;
+out.onlyTiles = [...row.children].every((c) => c.classList.contains("tile"));
+const pager = document.querySelector(".status-pager");
+out.pagerWhenFits = visible(pager);
+row.box = { left: 0, top: 0, width: 500, height: 96 };
+Object.defineProperty(row, "scrollWidth", { get: () => 6 * 212 - 12, configurable: true });
+row.scrollTo = (o) => { row.scrollLeft = o.left; };
+renderFrame();
+out.pagerShown = visible(pager);
+const pg = (a) => pager.querySelector('[data-act="status-' + a + '"]');
+press(pg("next")); out.next = row.scrollLeft;
+press(pg("last")); out.last = row.scrollLeft;
+press(pg("next")); out.stillLast = row.scrollLeft;
+await sleep(60);
+out.said = frameEl("announce").textContent;
+press(pg("prev")); out.prev = row.scrollLeft;
+press(pg("first")); out.first = row.scrollLeft;
+out.at = pager.getAttribute("data-at");
+`)
+	want(t, out, map[string]any{
+		"tiles": 6, "onlyTiles": true, "pagerWhenFits": false, "pagerShown": true,
+		"next": 212, "last": 760, "stillLast": 760, "prev": 548, "first": 0, "at": "start",
+		"said": "Already at the last tiles.",
+	})
+	css := string(boardStyle)
+	for name, re := range map[string]string{
+		"the row never wraps and scrolls sideways": `\.status-row\s*\{[^}]*flex-wrap:\s*nowrap[^}]*overflow-x:\s*auto`,
+		"the row snaps to a tile":                  `\.status-row\s*\{[^}]*scroll-snap-type:\s*x`,
+		"a tile is of one fixed size":              `\.tile\s*\{[^}]*flex:\s*0 0 [0-9]+px[^}]*height:\s*[0-9]+px`,
+		"a tile's words are cut, not wrapped":      `\.tile-label, \.tile-value, \.tile-line\s*\{[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap`,
+		"a derived figure is drawn dashed":         `\.tile\[data-derived="yes"\]\s*\{[^}]*border-style:\s*dashed`,
+	} {
+		if !regexp.MustCompile(re).MatchString(css) {
+			t.Errorf("the stylesheet does not hold it: %s", name)
+		}
+	}
+}
+
+// A tile that opens covers the whole status section, solid, its ✕ first at
+// the top left and its how-to-read last; each figure it shows is marked as
+// stated or derived, and one no record holds reads as not recorded yet.
+// Escape closes it, back to the tile.
+func TestOpenedTileCoversItsSection(t *testing.T) {
+	out := runBoard(t, `
+const section = document.querySelector('[data-section="status"]');
+const tile = section.querySelector('[data-tile="release"]');
+press(tile);
+const layer = document.querySelector('[data-layer="tile-release"]');
+out.open = !!layer && visible(layer);
+out.inSection = section.contains(layer);
+out.kind = layer.dataset.kind;
+out.covered = section.classList.contains("covered");
+out.firstIsX = layer.querySelector(".layer-head").children[0].classList.contains("x");
+const body = layer.querySelector(".layer-body");
+const lastBox = body.children[body.children.length - 1];
+out.howLast = !!lastBox.querySelector(".tile-how");
+const figs = [...layer.querySelectorAll(".figure")];
+out.figures = figs.length;
+out.kinds = figs.every((f) => f.dataset.kind === "stated" || f.dataset.kind === "derived");
+out.notRecorded = figs.filter((f) => f.dataset.recorded === "no").every((f) => f.querySelector(".figure-value").textContent === "not recorded yet");
+out.noZero = figs.filter((f) => f.dataset.recorded === "no").every((f) => !/^\$?0/.test(f.querySelector(".figure-value").textContent));
+const legend = [...section.querySelectorAll(".legend-item")].map((l) => l.dataset.kind).join(",");
+out.legend = legend;
+esc();
+out.closed = !layer.isConnected || !visible(layer);
+out.uncovered = !section.classList.contains("covered");
+out.focusBack = document.activeElement === tile;
+`)
+	want(t, out, map[string]any{
+		"open": true, "inSection": true, "kind": "cover", "covered": true, "firstIsX": true,
+		"howLast": true, "kinds": true, "notRecorded": true, "noZero": true, "legend": "stated,derived",
+		"closed": true, "uncovered": true, "focusBack": true,
+	})
+	if n, _ := out["figures"].(float64); n == 0 {
+		t.Error("the opened tile shows no figure")
+	}
+}
+
+// The status row follows the card rules (dcn-2612050906194802): its track
+// gives each tile's shadow room with padding and keeps the tiles in place
+// with a negative margin of the same size, so a shadow is never clipped; a
+// hover draws no fill and no footer; the pager's buttons are 32 px targets
+// round a 16 px glyph, 44 px on a touch screen through padding, inset from
+// the card's corner by at least its radius.
+func TestStatusCardsFollowTheCardRules(t *testing.T) {
+	css := string(boardStyle)
+	rule := func(sel string) string {
+		m := regexp.MustCompile(regexp.QuoteMeta(sel) + `\s*\{([^}]*)\}`).FindStringSubmatch(css)
+		if m == nil {
+			t.Fatalf("no rule for %s", sel)
+		}
+		return m[1]
+	}
+	row := rule(".status-row")
+	pad := regexp.MustCompile(`padding:\s*var\((--space-\d)\) var\((--space-\d)\) var\((--space-\d)\)`).FindStringSubmatch(row)
+	margin := regexp.MustCompile(`margin:\s*calc\(-1 \* var\((--space-\d)\)\) calc\(-1 \* var\((--space-\d)\)\) calc\(-1 \* var\((--space-\d)\)\)`).FindStringSubmatch(row)
+	if pad == nil || margin == nil || pad[1] != margin[1] || pad[2] != margin[2] || pad[3] != margin[3] {
+		t.Errorf("the track's padding %v and negative margin %v do not match, so a shadow can be clipped", pad, margin)
+	}
+	for _, sel := range []string{"button.tile:hover", ".tile:hover"} {
+		if m := regexp.MustCompile(regexp.QuoteMeta(sel) + `[^{]*\{([^}]*)\}`).FindStringSubmatch(css); m != nil &&
+			regexp.MustCompile(`background|::after|::before|content:`).MatchString(m[1]) {
+			t.Errorf("a hover on a tile draws a fill or a footer: %s", m[1])
+		}
+	}
+	page := rule(".status-page")
+	for _, want := range []string{"min-width: 32px", "height: 32px", "font-size: 16px"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the pager's button lacks %q", want)
+		}
+	}
+	if !regexp.MustCompile(`@media \(pointer: coarse\)\s*\{\s*\.status-page\s*\{\s*padding:\s*6px;`).MatchString(css) {
+		t.Error("the pager's button is not 44 px on a touch screen")
+	}
+	// The pager stands in from the card's corner: the card's padding and
+	// the pager's margin together reach at least the card's radius, 24 px.
+	if !strings.Contains(rule(".status.card"), "padding: var(--space-4) var(--space-4)") ||
+		!strings.Contains(rule(".status-pager"), "margin: var(--space-2) var(--space-2)") {
+		t.Error("the pager is not inset from the card's corner by its radius")
+	}
+}
+
+// Whatever a hover or a focus shows on a tile goes when the pointer or the
+// focus leaves: the status section reads the same after as before.
+func TestStatusHoverLeavesNothingBehind(t *testing.T) {
+	out := runBoard(t, `
+const section = document.querySelector('[data-section="status"]');
+const markup = () => { const parts = []; for (const n of section.querySelectorAll("*")) parts.push(n.localName + [...n.attributes].map((a) => a.name + "=" + a.value).join(" ") + "|" + (n.hidden ? "h" : "")); return parts.join("\n"); };
+const before = markup();
+for (const tile of section.querySelectorAll(".tile")) {
+  for (const type of ["pointerover", "pointerenter", "mouseover", "focus", "focusin"]) tile.dispatchEvent(new FEvent(type, { bubbles: true }));
+  for (const type of ["pointerout", "pointerleave", "mouseout", "blur", "focusout"]) tile.dispatchEvent(new FEvent(type, { bubbles: true }));
+}
+out.same = markup() === before;
+`)
+	want(t, out, map[string]any{"same": true})
+}

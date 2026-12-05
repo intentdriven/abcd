@@ -23,7 +23,7 @@ import (
 // the test moves.
 func countingHolder(t *testing.T, src Sources) (*Holder, *atomic.Int64, *atomic.Value) {
 	t.Helper()
-	h := newHolder(src)
+	h := NewHolder(src)
 	var builds atomic.Int64
 	inner := h.build
 	h.build = func(ctx context.Context) *Snapshot {
@@ -198,7 +198,7 @@ func TestSnapshotMakesNoNetworkCall(t *testing.T) {
 	preview(t, f.repo.Root(), launch.PreflightReport{At: fixedNow.Add(-time.Hour), Verdict: launch.VerdictClear})
 	f.fill(t, "s1", rules.FillRecord{Model: "Opus", RootCommit: f.rootCommit})
 
-	h := newHolder(f.sources())
+	h := NewHolder(f.sources())
 	h.Current(context.Background())
 	h.Fresh(context.Background())
 	data, _ := os.ReadFile(log)
@@ -243,7 +243,7 @@ func TestNoRouteReadsTranscripts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	snap := newHolder(f.sources()).Current(context.Background())
+	snap := NewHolder(f.sources()).Current(context.Background())
 	if bytes.Contains(snap.BoardJSON(), []byte(canary)) {
 		t.Error("a transcript's words reached the board model")
 	}
@@ -277,7 +277,7 @@ func TestABuildOutlivesTheRequestThatAskedForIt(t *testing.T) {
 	f := newFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	b := decodeBoard(t, newHolder(f.sources()).Current(ctx))
+	b := decodeBoard(t, NewHolder(f.sources()).Current(ctx))
 	if tl := tile(t, b, "checkout"); tl.State == StateNotRecorded {
 		t.Errorf("a build asked for by a request already gone read the checkout as %q", tl.State)
 	}

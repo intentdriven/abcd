@@ -9,10 +9,12 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/tailscale"
+	coredash "github.com/intentdriven/abcd/internal/core/dashboard"
 )
 
 // The browser audit's fixture (spc-2610040741034208 D27): the board served
@@ -50,7 +52,9 @@ func startAuditFixture(t *testing.T) (base string, stop func()) {
 	sc := newSelfCheck([]byte("0123456789abcdef0123456789abcdef"), nil)
 	lookup := func(context.Context, netip.Addr) (tailscale.Identity, error) { return auditViewer, nil }
 	g := newGate(lookup, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, sc)
-	srv := newHTTPServer(newHandler(handlerConfig{name: "127.0.0.1", port: port, self: sc}))
+	// The board model is a real one, read from a checkout laid for it.
+	board := newBoardServer(coredash.NewHolder(newBoardProject(t).sources()))
+	srv := newHTTPServer(newHandler(handlerConfig{name: "127.0.0.1", port: port, self: sc, board: board}))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -62,6 +66,7 @@ func startAuditFixture(t *testing.T) (base string, stop func()) {
 			return
 		}
 		stopped = true
+		board.stop()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(ctx)
@@ -99,6 +104,16 @@ func TestServeAuditFixture(t *testing.T) {
 		if v := resp.Header.Get("Content-Security-Policy"); v != contentSecurityPolicy {
 			t.Errorf("GET %s through the fixture carries the policy %q", c.path, v)
 		}
+	}
+	// The board model is served too, as JSON.
+	resp0, err := client.Get(base + "/board.json")
+	if err != nil {
+		t.Fatalf("GET /board.json: %v", err)
+	}
+	model, _ := io.ReadAll(resp0.Body)
+	resp0.Body.Close()
+	if resp0.StatusCode != http.StatusOK || !strings.Contains(string(model), `"status"`) {
+		t.Errorf("GET /board.json through the fixture answered %d: %.200s", resp0.StatusCode, model)
 	}
 	// It is the dashboard's own handler: another name is refused before
 	// anything is read.

@@ -60,6 +60,9 @@ type handlerConfig struct {
 	// onRequest, when set, is called for every request that reaches the
 	// routes: a test's spy on what got past the gate and the host check.
 	onRequest func()
+	// board answers the board model and its live stream; with none, both
+	// routes answer 404.
+	board *boardServer
 }
 
 // newHandler is the request path, outermost first: the security headers on
@@ -231,6 +234,20 @@ func routeTable(cfg handlerConfig) map[string]http.HandlerFunc {
 		},
 		"/dashboard.css": func(w http.ResponseWriter, r *http.Request) {
 			serveAsset(w, r, "text/css; charset=utf-8", boardStyle)
+		},
+		"/board.json": func(w http.ResponseWriter, r *http.Request) {
+			if cfg.board == nil {
+				http.NotFound(w, r)
+				return
+			}
+			cfg.board.serveBoard(w, r)
+		},
+		"/events": func(w http.ResponseWriter, r *http.Request) {
+			if cfg.board == nil {
+				http.NotFound(w, r)
+				return
+			}
+			cfg.board.serveEvents(w, r)
 		},
 		"/self-check": func(w http.ResponseWriter, r *http.Request) {
 			// Answered once for each listening address, and only to this

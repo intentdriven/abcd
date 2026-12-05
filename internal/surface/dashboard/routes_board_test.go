@@ -1,0 +1,408 @@
+package dashboard
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/adapter/tailscale"
+	coredash "github.com/intentdriven/abcd/internal/core/dashboard"
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// boardProject is a checkout the board reads, a second checkout of another
+// project beside it, and the person's home, all under t.TempDir().
+type boardProject struct {
+	repo              *gittest.Repo
+	home, root, other string
+	rootCommit        string
+}
+
+func newBoardProject(t *testing.T) boardProject {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := gittest.NewRepo(t)
+	repo.Write("README.md", "this project\n")
+	repo.Commit("this project's first commit")
+	other := gittest.NewRepo(t)
+	other.Write("README.md", "another project\n")
+	other.Commit("another project's first commit")
+	if err := os.MkdirAll(abcdhome.Path(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return boardProject{repo: repo, home: home, root: repo.Root(), other: other.Root(), rootCommit: gittest.RootCommit(t, repo.Root())}
+}
+
+func (p boardProject) sources() coredash.Sources {
+	return coredash.Sources{Root: p.root, Home: p.home}
+}
+
+// startBoardServer is startTestServer with the board's routes served from
+// a holder over src.
+func startBoardServer(t *testing.T, src coredash.Sources) (*testServer, *boardServer) {
+	t.Helper()
+	return startBoardServerWith(t, src, nil)
+}
+
+// startBoardServerWith is startBoardServer, with tune given the server
+// before it serves.
+func startBoardServerWith(t *testing.T, src coredash.Sources, tune func(*http.Server)) (*testServer, *boardServer) {
+	t.Helper()
+	raw, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := raw.Addr().(*net.TCPAddr).Port
+	ts := &testServer{addr: raw.Addr().String(), spy: &handlerSpy{}, seen: &seenSpy{}, nonce: []byte("0123456789abcdef0123456789abcdef")}
+	sc := newSelfCheck(ts.nonce, nil)
+	ts.gl = newGatedListener([]net.Listener{raw}, newGate(passing().lookup, loopbackPrefixes, sc))
+	board := newBoardServer(coredash.NewHolder(src))
+	h := newHandler(handlerConfig{name: testName, port: port, self: sc, seen: ts.seen.record, board: board})
+	ts.srv = newHTTPServer(h)
+	if tune != nil {
+		tune(ts.srv)
+	}
+	go func() { _ = ts.srv.Serve(ts.gl) }()
+	t.Cleanup(func() {
+		board.stop()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = ts.srv.Shutdown(ctx)
+	})
+	return ts, board
+}
+
+// openStream opens /events on a fresh connection and returns the connection
+// once the stream's first event arrived, or nil and the response when the
+// server answered with anything but a stream.
+func openStream(t *testing.T, addr string) (net.Conn, *http.Response) {
+	t.Helper()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	_, _ = io.WriteString(c, "GET /events HTTP/1.1\r\nHost: "+testName+"\r\n\r\n")
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, nil)
+	if err != nil {
+		c.Close()
+		t.Fatalf("no answer to /events: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		c.Close()
+		return nil, resp
+	}
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		if strings.HasPrefix(sc.Text(), "event: generation") {
+			_ = c.SetDeadline(time.Time{})
+			t.Cleanup(func() { c.Close() })
+			return c, resp
+		}
+	}
+	c.Close()
+	t.Fatalf("the stream sent no generation: %v", sc.Err())
+	return nil, nil
+}
+
+// streamWriter is a ResponseWriter a stream can flush, which says when the
+// first event was written.
+type streamWriter struct {
+	mu     sync.Mutex
+	header http.Header
+	code   int
+	buf    bytes.Buffer
+	first  chan struct{}
+	once   sync.Once
+}
+
+func newStreamWriter() *streamWriter {
+	return &streamWriter{header: http.Header{}, first: make(chan struct{})}
+}
+
+func (w *streamWriter) Header() http.Header { return w.header }
+func (w *streamWriter) WriteHeader(code int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.code == 0 {
+		w.code = code
+	}
+}
+func (w *streamWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.code == 0 {
+		w.code = http.StatusOK
+	}
+	return w.buf.Write(p)
+}
+func (w *streamWriter) Flush() { w.once.Do(func() { close(w.first) }) }
+func (w *streamWriter) status() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.code
+}
+
+func eventsRequest(ctx context.Context, node string) *http.Request {
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/events", nil)
+	return r.WithContext(context.WithValue(r.Context(), identityKey{}, tailscale.Identity{Node: node}))
+}
+
+// TestLiveUpdateConnectionsAreCapped: one device keeps at most four live
+// streams open, and the server sixteen in all; a stream past either cap is
+// answered 503 at once, and a stream that closes gives its place back (D8).
+func TestLiveUpdateConnectionsAreCapped(t *testing.T) {
+	p := newBoardProject(t)
+
+	t.Run("four for one device", func(t *testing.T) {
+		ts, _ := startBoardServer(t, p.sources())
+		var open []net.Conn
+		for i := 0; i < maxStreamsPerDevice; i++ {
+			c, resp := openStream(t, ts.addr)
+			if c == nil {
+				t.Fatalf("stream %d of one device answered %d", i+1, resp.StatusCode)
+			}
+			open = append(open, c)
+		}
+		if c, resp := openStream(t, ts.addr); c != nil || resp.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("a fifth stream from one device was let open (answer %v)", resp.StatusCode)
+		}
+		open[0].Close()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			c, resp := openStream(t, ts.addr)
+			if c != nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("a closed stream never gave its place back (answer %d)", resp.StatusCode)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+
+	t.Run("sixteen in all", func(t *testing.T) {
+		b := newBoardServer(coredash.NewHolder(p.sources()))
+		defer b.stop()
+		ctx, cancel := context.WithCancel(context.Background())
+		var wg sync.WaitGroup
+		for i := 0; i < maxStreams; i++ {
+			w := newStreamWriter()
+			node := "n" + string(rune('a'+i/maxStreamsPerDevice)) + string(rune('a'+i%maxStreamsPerDevice))
+			wg.Add(1)
+			go func() { defer wg.Done(); b.serveEvents(w, eventsRequest(ctx, node)) }()
+			select {
+			case <-w.first:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("stream %d never opened", i+1)
+			}
+		}
+		w := newStreamWriter()
+		b.serveEvents(w, eventsRequest(context.Background(), "a-new-device"))
+		if w.status() != http.StatusServiceUnavailable {
+			t.Errorf("a seventeenth stream answered %d, want 503", w.status())
+		}
+		cancel()
+		wg.Wait()
+		if !b.take("a-new-device") {
+			t.Error("closed streams did not give their places back")
+		}
+	})
+}
+
+// TestALiveStreamOutlastsTheTimeouts: a stream stays open past the server's
+// read and write timeouts, which bound one request and one write, not a
+// stream's life.
+func TestALiveStreamOutlastsTheTimeouts(t *testing.T) {
+	p := newBoardProject(t)
+	ts, _ := startBoardServerWith(t, p.sources(), func(s *http.Server) {
+		s.ReadTimeout = 200 * time.Millisecond
+		s.WriteTimeout = 200 * time.Millisecond
+	})
+	c, resp := openStream(t, ts.addr)
+	if c == nil {
+		t.Fatalf("no stream: %d", resp.StatusCode)
+	}
+	time.Sleep(700 * time.Millisecond)
+	_ = c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	_, err := c.Read(make([]byte, 1))
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		t.Errorf("the stream ended when the server's timeouts passed: %v", err)
+	}
+}
+
+// TestNoResponseCarriesAPathOrASecret, at the server: what every route
+// answers carries no path of the checkout or the home, no root commit and no
+// secret, with a second checkout of another project on the same computer.
+func TestNoResponseCarriesAPathOrASecret(t *testing.T) {
+	p := newBoardProject(t)
+	token := "ghp_" + strings.Repeat("Z9", 18)
+	p.repo.Git("checkout", "-q", "-b", "feature-"+token)
+	ts, _ := startBoardServer(t, p.sources())
+	var bodies []string
+	for _, path := range []string{"/board.json", "/board.json?fresh=1", "/nowhere"} {
+		resp := parse(t, exchange(t, ts.addr, get(path, testName)))
+		bodies = append(bodies, body(t, resp))
+	}
+	c, _ := openStream(t, ts.addr)
+	if c == nil {
+		t.Fatal("no stream")
+	}
+	if !strings.Contains(bodies[0], `"status"`) {
+		t.Fatalf("the board read no status row: %s", bodies[0])
+	}
+	bad := []string{p.root, p.home, p.other, p.rootCommit, token}
+	for _, dir := range []string{p.root, p.home, p.other} {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			bad = append(bad, real)
+		}
+	}
+	for i, b := range bodies {
+		for _, s := range bad {
+			if strings.Contains(b, s) {
+				t.Errorf("response %d carries %q", i, s)
+			}
+		}
+	}
+}
+
+// TestNoRouteReadsTranscripts: the route table is fixed, and no route's
+// answer carries a session transcript's words, from the person's store or
+// the checkout's local tier.
+func TestNoRouteReadsTranscripts(t *testing.T) {
+	p := newBoardProject(t)
+	const canary = "transcript-canary-words"
+	for _, dir := range []string{
+		abcdhome.Path(p.home, "transcripts", p.rootCommit, "records"),
+		filepath.Join(p.root, ".abcd", ".work.local", "transcripts"),
+	} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(`{"text":"`+canary+`"}`+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ts, board := startBoardServer(t, p.sources())
+	var paths []string
+	for path := range routeTable(handlerConfig{board: board}) {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	want := []string{"/", "/board.json", "/dashboard.css", "/dashboard.js", "/events", "/self-check"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("the route table holds %q, want %q", paths, want)
+	}
+	for _, path := range paths {
+		if path == "/events" {
+			continue
+		}
+		if b := exchange(t, ts.addr, get(path, testName)); bytes.Contains(b, []byte(canary)) {
+			t.Errorf("%s carries a transcript's words", path)
+		}
+	}
+}
+
+// TestOneSnapshotServesEveryViewer, at the server: many devices reading the
+// board at once all read the one snapshot, byte for byte.
+func TestOneSnapshotServesEveryViewer(t *testing.T) {
+	p := newBoardProject(t)
+	ts, _ := startBoardServer(t, p.sources())
+	got := make([]string, 12)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			got[i] = string(exchange(t, ts.addr, get("/board.json", testName)))
+		}(i)
+	}
+	wg.Wait()
+	first := ""
+	for i, raw := range got {
+		resp := parse(t, []byte(raw))
+		b := body(t, resp)
+		if resp.StatusCode != http.StatusOK || b == "" {
+			t.Fatalf("viewer %d: %d %q", i, resp.StatusCode, b)
+		}
+		if first == "" {
+			first = b
+		} else if b != first {
+			t.Errorf("viewer %d read another board", i)
+		}
+	}
+}
+
+// TestLiveRefreshIsARead, at the server: Live's refresh answers the board,
+// a write to the board is refused, and the checkout and the home are as they
+// were.
+func TestLiveRefreshIsARead(t *testing.T) {
+	p := newBoardProject(t)
+	ts, _ := startBoardServer(t, p.sources())
+	_ = exchange(t, ts.addr, get("/board.json", testName))
+	before := map[string]map[string]string{"checkout": hashTree(t, p.root), "home": hashTree(t, p.home)}
+	for i := 0; i < 3; i++ {
+		resp := parse(t, exchange(t, ts.addr, get("/board.json?fresh=1", testName)))
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body(t, resp), `"status"`) {
+			t.Fatalf("refresh %d answered %d", i+1, resp.StatusCode)
+		}
+	}
+	post := "POST /board.json?fresh=1 HTTP/1.1\r\nHost: " + testName + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+	if resp := parse(t, exchange(t, ts.addr, post)); resp.StatusCode == http.StatusOK {
+		t.Error("a POST to the board was answered as a read")
+	}
+	after := map[string]map[string]string{"checkout": hashTree(t, p.root), "home": hashTree(t, p.home)}
+	for name := range before {
+		if len(before[name]) != len(after[name]) {
+			t.Errorf("the refresh changed the %s's entries", name)
+		}
+		for path, v := range before[name] {
+			if after[name][path] != v {
+				t.Errorf("the refresh changed %s in the %s", filepath.Base(path), name)
+			}
+		}
+	}
+}
+
+// hashTree is every entry under root with its mode and content hash.
+func hashTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		v := info.Mode().String() + " " + info.ModTime().String()
+		if info.Mode().IsRegular() {
+			data, _ := os.ReadFile(path)
+			sum := sha256.Sum256(data)
+			v += " " + string(sum[:])
+		}
+		out[path] = v
+		return nil
+	})
+	return out
+}

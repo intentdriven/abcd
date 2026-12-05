@@ -1,0 +1,163 @@
+package dashboard
+
+// routes_board.go — the board model and its live stream (spc-2610040741034208
+// step 11): `GET /board.json`, the model every admitted device reads from the
+// one snapshot (D18), with `?fresh=1` as Live's refresh, a read rate-limited
+// for the whole server (D26); and `GET /events`, one stream per page that
+// says when the snapshot's generation moves, capped at 16 open and four per
+// device (D8). Both sit behind the gate, the host check and the identity
+// check, so a connection the gate refused never reaches the snapshot.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	coredash "github.com/intentdriven/abcd/internal/core/dashboard"
+)
+
+// The live stream's limits (D8).
+const (
+	maxStreams          = 16
+	maxStreamsPerDevice = 4
+	// streamKeepAlive is how often a quiet stream sends a comment, so a page
+	// whose connection died is found by the next write.
+	streamKeepAlive = 25 * time.Second
+	// streamWriteTimeout bounds each write to a stream: the server's write
+	// timeout is lifted for a stream as a whole, never for one write.
+	streamWriteTimeout = 10 * time.Second
+	// streamRetryMillis is how long a page waits before it opens a stream
+	// again.
+	streamRetryMillis = 5000
+)
+
+// boardServer answers the board's two routes from one holder.
+type boardServer struct {
+	holder *coredash.Holder
+
+	mu       sync.Mutex
+	open     int
+	byDevice map[string]int
+
+	// done ends every open stream when the server shuts down.
+	done     chan struct{}
+	stopOnce sync.Once
+}
+
+func newBoardServer(h *coredash.Holder) *boardServer {
+	return &boardServer{holder: h, byDevice: map[string]int{}, done: make(chan struct{})}
+}
+
+// stop ends every open stream; the server's shutdown calls it.
+func (b *boardServer) stop() { b.stopOnce.Do(func() { close(b.done) }) }
+
+// take reserves a stream for device, false past either cap.
+func (b *boardServer) take(device string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.open >= maxStreams || b.byDevice[device] >= maxStreamsPerDevice {
+		return false
+	}
+	b.open++
+	b.byDevice[device]++
+	return true
+}
+
+// give returns device's stream.
+func (b *boardServer) give(device string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.open--
+	if b.byDevice[device]--; b.byDevice[device] <= 0 {
+		delete(b.byDevice, device)
+	}
+}
+
+// serveBoard answers `/board.json`: the current snapshot's model, or with
+// `?fresh=1` the snapshot Live's refresh rebuilds, at most once every five
+// seconds for the whole server. Either way it reads; nothing in the project
+// changes.
+func (b *boardServer) serveBoard(w http.ResponseWriter, r *http.Request) {
+	var snap *coredash.Snapshot
+	if r.URL.Query().Get("fresh") == "1" {
+		snap, _ = b.holder.Fresh(r.Context())
+	} else {
+		snap = b.holder.Current(r.Context())
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(snap.BoardJSON())
+}
+
+// serveEvents answers `/events`: a stream of server-sent events, one
+// `changed` event each time the snapshot's generation moves, naming the
+// generation and the sections whose part changed. A device past four open
+// streams, or the server past sixteen, is answered 503, and its page falls
+// back to fetching the model when it comes to the foreground.
+func (b *boardServer) serveEvents(w http.ResponseWriter, r *http.Request) {
+	id, ok := identityFrom(r.Context())
+	if !ok {
+		panic(http.ErrAbortHandler)
+	}
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "text/event-stream")
+		return
+	}
+	if !b.take(id.Node) {
+		w.Header().Set("Retry-After", "30")
+		http.Error(w, "too many live updates are open", http.StatusServiceUnavailable)
+		return
+	}
+	defer b.give(id.Node)
+
+	rc := http.NewResponseController(w)
+	// The server's read timeout bounds a request's arrival, not a stream's
+	// life: left standing, it would end the stream when it passed. A stream
+	// that has died is found by the next write instead.
+	if err := rc.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return
+	}
+	changes, unsubscribe := b.holder.Subscribe()
+	defer unsubscribe()
+	gen := b.holder.Current(r.Context()).Generation()
+
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	write := func(msg string) bool {
+		if err := rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return false
+		}
+		if _, err := fmt.Fprint(w, msg); err != nil {
+			return false
+		}
+		return rc.Flush() == nil
+	}
+	if !write(fmt.Sprintf("retry: %d\nevent: generation\ndata: {\"generation\":%d}\n\n", streamRetryMillis, gen)) {
+		return
+	}
+	keepAlive := time.NewTicker(streamKeepAlive)
+	defer keepAlive.Stop()
+	ctx := r.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-b.done:
+			return
+		case c := <-changes:
+			data, err := json.Marshal(c)
+			if err != nil || !write("event: changed\ndata: "+string(data)+"\n\n") {
+				return
+			}
+		case <-keepAlive.C:
+			if !write(": still here\n\n") {
+				return
+			}
+		}
+	}
+}

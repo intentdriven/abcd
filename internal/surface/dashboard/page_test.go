@@ -29,10 +29,11 @@ var (
 		"status", "building", "record", "island", "window", "live",
 		"agents", "gates", "timeline", "computer", "brief", "exchange",
 	}
-	// frameParts are step 10's own; every other part is a later step's,
-	// and stays empty until that step lands.
-	frameScriptParts = []string{"core", "motion", "layers", "frame", "contents", "view", "keys", "start"}
-	frameStyleParts  = []string{"tokens", "base", "frame", "layers", "contents", "view"}
+	// frameParts are the parts that have landed: step 10's frame and step
+	// 11's status row. Every other part is a later step's, and stays empty
+	// until that step lands.
+	frameScriptParts = []string{"core", "motion", "layers", "frame", "contents", "view", "status", "keys", "start"}
+	frameStyleParts  = []string{"tokens", "base", "frame", "layers", "contents", "view", "status"}
 )
 
 // The page, the script and the stylesheet are embedded, served by fixed name

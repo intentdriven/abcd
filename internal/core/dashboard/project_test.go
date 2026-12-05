@@ -36,7 +36,7 @@ func TestBoardModelReadsThisProjectOnly(t *testing.T) {
 	preview(t, f.worktree, launch.PreflightReport{At: fixedNow.Add(-time.Hour), Verdict: launch.VerdictClear,
 		Cut: &launch.ReleaseCut{NextTag: "v0.19.0", BaseTag: "v0.18.1"}})
 
-	b := decodeBoard(t, newHolder(f.sources()).Current(context.Background()))
+	b := decodeBoard(t, NewHolder(f.sources()).Current(context.Background()))
 	if got := tile(t, b, "model").Words.TF.Value; got != "Opus, high" {
 		t.Errorf("Model reads %q, want this project's newest session, Opus, high", got)
 	}
@@ -50,7 +50,7 @@ func TestBoardModelReadsThisProjectOnly(t *testing.T) {
 	if got := figureOf(t, tile(t, b, "release"), figures.ReleaseNext).Value; got != "v0.19.0" {
 		t.Errorf("next release %q, want v0.19.0 from this project's worktree", got)
 	}
-	data := string(newHolder(f.sources()).Current(context.Background()).BoardJSON())
+	data := string(NewHolder(f.sources()).Current(context.Background()).BoardJSON())
 	for _, gone := range []string{"OtherModel", "other-effort", "NoRootModel", "theirs", "500", "700", "v9.0.0", f.otherRoot} {
 		if strings.Contains(data, gone) {
 			t.Errorf("the board model carries %q from another project", gone)
@@ -79,7 +79,7 @@ func TestNoResponseCarriesAPathOrASecret(t *testing.T) {
 		Cut:   &launch.ReleaseCut{NextTag: "v0.19.0", Error: hostile, Findings: []launch.CutFinding{{ID: "iss-1", Severity: hostile, Status: hostile}}}})
 	preview(t, f.other.Root(), launch.PreflightReport{At: fixedNow.Add(-time.Minute), Version: f.other.Root(), Verdict: launch.VerdictClear})
 
-	data := string(newHolder(f.sources()).Current(context.Background()).BoardJSON())
+	data := string(NewHolder(f.sources()).Current(context.Background()).BoardJSON())
 	forbidden := []string{f.home, f.repo.Root(), f.worktree, f.rootCommit, fakeToken, f.other.Root(), f.otherRoot}
 	for _, p := range []string{f.home, f.repo.Root(), f.worktree, f.other.Root()} {
 		if real, err := filepath.EvalSymlinks(p); err == nil {
@@ -138,7 +138,7 @@ func TestProductThinkersWordsCarryNoHandles(t *testing.T) {
 		Cut: &launch.ReleaseCut{NextTag: "v0.19.0", BaseTag: "v0.18.1", Findings: []launch.CutFinding{
 			{ID: "iss-2612010000000001", Severity: "major", Status: launch.CutFindingUnfixed},
 			{ID: "iss-2612010000000002", Severity: "minor", Status: launch.CutFindingWaived}}}})
-	b := decodeBoard(t, newHolder(f.sources()).Current(context.Background()))
+	b := decodeBoard(t, NewHolder(f.sources()).Current(context.Background()))
 	var pt []string
 	ptStrings(reflect.ValueOf(b), false, &pt)
 	if len(pt) < 10 {
@@ -154,7 +154,7 @@ func TestProductThinkersWordsCarryNoHandles(t *testing.T) {
 			t.Errorf("the product thinker's words carry %q: %s", m, s)
 		}
 	}
-	if !strings.Contains(string(newHolder(f.sources()).Current(context.Background()).BoardJSON()), "iss-2612010000000001") {
+	if !strings.Contains(string(NewHolder(f.sources()).Current(context.Background()).BoardJSON()), "iss-2612010000000001") {
 		t.Error("the facilitator's words do not name the finding; the fixture did not reach the model")
 	}
 	for _, bad := range []string{"iss-12", "abcd launch", "--dry-run", "a/b", "`x`", "launch.ReadLatestPreview", "a lane", "0123456789abcdef"} {

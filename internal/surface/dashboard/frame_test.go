@@ -786,7 +786,15 @@ out.ghostLeaks = leaks.join(",");
 // control is disabled in step 10, so none is on the list of controls a
 // recorded decision draws as not built yet (D34).
 func TestEveryControlLeadsSomewhere(t *testing.T) {
-	out := runFrame(t, `
+	controlsLeadSomewhere(t, runFrame(t, exploreControls), nil)
+	// With a board model read, the status row's controls too: its tiles,
+	// its pager, an opened tile's way out and its Contents entry.
+	controlsLeadSomewhere(t, runBoard(t, exploreControls), []string{"contents:status", "tile-release:Close"})
+}
+
+// exploreControls presses every control the page draws, from every state
+// five presses reach, and records whether each led somewhere.
+const exploreControls = `
 // Remove the test's own layers' buttons: they are not the frame's.
 section.remove();
 const notBuilt = [];   // [selector, decision]: none in step 10
@@ -830,7 +838,14 @@ async function explore(path) {
 }
 await explore([]);
 out.results = results;
-`)
+`
+
+// controlsLeadSomewhere holds what exploreControls found: every enabled
+// control led somewhere, every disabled one is on the list of controls a
+// recorded decision draws as not built yet, and the frame's controls and
+// extra were all reached.
+func controlsLeadSomewhere(t *testing.T, out map[string]any, extra []string) {
+	t.Helper()
 	results, _ := out["results"].([]any)
 	if len(results) < 8 {
 		t.Fatalf("pressed only %d controls: %v", len(results), out["results"])
@@ -849,7 +864,7 @@ out.results = results;
 			t.Errorf("control %v leads nowhere", m["k"])
 		}
 	}
-	for _, k := range []string{"contents", "theme", "contents:Close", "contents:switch-view", "confirm:cancel", "confirm:go", "view", "view:Close", "view:view-pt", "view:view-tf"} {
+	for _, k := range append([]string{"contents", "theme", "contents:Close", "contents:switch-view", "confirm:cancel", "confirm:go", "view", "view:Close", "view:view-pt", "view:view-tf"}, extra...) {
 		if !found[k] {
 			t.Errorf("control %s was never reached: %v", k, out["results"])
 		}
