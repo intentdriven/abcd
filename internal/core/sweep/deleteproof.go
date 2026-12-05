@@ -236,6 +236,12 @@ func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch 
 	switch {
 	case branch == strings.TrimPrefix(def, "refs/remotes/"+claim.Remote+"/"):
 		return unproven("it is the default branch", "Leave the default branch in place."), true
+	case claim.FolderClash(branch), claim.BelowRecord(branch):
+		// No verb of abcd's writes or ends such a branch, and while it stands
+		// origin refuses the branches abcd writes where it stands; the
+		// committed pre-push hook lets its deletion through.
+		return unproven("it stands where abcd's own folder of branches or a record's branch stands, and is no branch abcd writes",
+			"A person deletes it from their own terminal (`git push origin --delete "+branch+"`, which the committed pre-push hook lets through); an agent leaves it to them."), true
 	case strings.HasPrefix("refs/heads/"+branch, claim.RefPrefix), strings.HasPrefix("refs/heads/"+branch, claim.LegacyRefPrefix):
 		return unproven("it is a reservation branch, which says a record is being worked on",
 			"Clear spent reservations with `abcd reserve --sweep`, then `abcd reserve --sweep --apply`, which deletes only the spent ones its dry run listed."), true

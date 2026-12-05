@@ -115,6 +115,15 @@ func TestDeleteProofJudgesALocalBranchOffline(t *testing.T) {
 	if !strings.Contains(p.Settle, "abcd reserve --sweep --apply") {
 		t.Errorf("the reservation refusal does not name the sweep: %q", p.Settle)
 	}
+	// A branch standing where abcd's folder or a record's branch stands is
+	// left to a person, who deletes it from their own terminal.
+	for _, b := range []string{"abcd/reserve", "abcd/status", "abcd/reserve/iss-5/x", "abcd-status/octo/x"} {
+		p := prove(t, o, local(b))
+		proofRefused(t, p, "stands where abcd's own folder of branches or a record's branch stands")
+		if !strings.Contains(p.Settle, "from their own terminal") {
+			t.Errorf("%s: the refusal does not leave the delete to a person: %q", b, p.Settle)
+		}
+	}
 }
 
 // TestDeleteProofJudgesARemoteBranchAtOriginsTip pins the remote branch's

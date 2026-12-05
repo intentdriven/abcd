@@ -64,6 +64,21 @@ func FolderClash(branch string) bool {
 	return false
 }
 
+// BelowRecord reports whether branch sits one or more segments below a
+// record's branch under a reservation or status prefix, either name
+// (abcd/reserve/<id>/x): no reservation and no status branch is named so, and
+// while it stands origin refuses the record's own branch. The committed
+// pre-push hook refuses a push that writes one.
+func BelowRecord(branch string) bool {
+	ref := "refs/heads/" + strings.TrimPrefix(branch, "refs/heads/")
+	for _, p := range []string{RefPrefix, LegacyRefPrefix, StatusRefPrefix, LegacyStatusRefPrefix} {
+		if rest, ok := strings.CutPrefix(ref, p); ok && strings.Contains(rest, "/") {
+			return true
+		}
+	}
+	return false
+}
+
 // FolderClashReason is the refusal's words for a branch FolderClash names.
 const FolderClashReason = "a branch named abcd, abcd/reserve or abcd/status cannot stand beside the abcd/ folder abcd keeps its own branches in (reservations, status branches and the spot-check's store), so abcd refuses that name"
 
