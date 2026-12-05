@@ -776,10 +776,14 @@ func (m *Model) order() {
 	})
 }
 
-// insertEvent is es with e after every event not later than it.
+// insertEvent is es with e after every event not later than it, but a quiet
+// event goes before the events of its instant that are not: a quiet event
+// ends what came before (a round done, failed or not run, a wait over), and
+// the loop sends that end before it starts what follows, so the order of the
+// quiet events alone never changes a run's events.
 func insertEvent(es []Event, e Event) []Event {
 	i := len(es)
-	for i > 0 && es[i-1].At.After(e.At) {
+	for i > 0 && (es[i-1].At.After(e.At) || e.Quiet && !es[i-1].Quiet && es[i-1].At.Equal(e.At)) {
 		i--
 	}
 	es = append(es, Event{})
