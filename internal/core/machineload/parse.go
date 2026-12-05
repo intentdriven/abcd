@@ -6,9 +6,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -234,8 +236,37 @@ func readProcFS(proc, cpu fs.FS, wordSize int, order binary.ByteOrder) (Snapshot
 		return snap, fmt.Errorf("could not read the process table (%w)", err)
 	}
 	snap.Procs, snap.HasProcs = procs, true
+	snap.BootID = readBootID(proc)
 	return snap, nil
 }
+
+// maxBootIDBytes bounds the read of the boot id: the kernel writes a UUID, 36
+// characters and a newline.
+const maxBootIDBytes = 64
+
+// readBootID is the boot the table was read in, from sys/kernel/random/boot_id
+// under proc: a UUID the kernel draws at boot. A file that does not read, or
+// does not hold a lowercase UUID, gives "", which no reader matches on: the
+// process table reads without it, and its StartTicks are judged with no boot.
+func readBootID(proc fs.FS) string {
+	f, err := proc.Open("sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxBootIDBytes+1))
+	if err != nil || len(raw) > maxBootIDBytes {
+		return ""
+	}
+	id := strings.TrimSpace(string(raw))
+	if !bootIDRe.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+// bootIDRe is the shape the kernel writes a boot id in.
+var bootIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // readProcTable reads every numeric /proc/<pid>.
 func readProcTable(proc fs.FS, wordSize int, order binary.ByteOrder) ([]Proc, error) {

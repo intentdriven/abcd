@@ -77,6 +77,12 @@ type Snapshot struct {
 	// load average that reads while the process table does not is still a reading.
 	Procs    []Proc
 	HasProcs bool
+	// BootID names the boot the process table was read in, where the platform's
+	// reader has one: Linux reads it from /proc/sys/kernel/random/boot_id, which
+	// changes at every boot. A Proc's StartTicks counts from the boot and names
+	// none, so two readings' StartTicks are one clock's only where their BootIDs
+	// are equal. "" where the reader has none or the file did not read as one.
+	BootID string
 }
 
 // ErrUnsupported is returned by Read on a platform the readers do not cover.

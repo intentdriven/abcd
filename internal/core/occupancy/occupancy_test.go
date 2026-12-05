@@ -91,14 +91,20 @@ func TestSharersIgnoresAReusedPID(t *testing.T) {
 	}
 }
 
+// testBoot and nextTestBoot are two boots' ids, as Linux's reader gives them.
+const (
+	testBoot     = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	nextTestBoot = "a3d9e0b2-77c4-4f0e-8b51-c2e6f1a90d37"
+)
+
 // bootTable is a process table as Linux's reader gives one: read at wall once
 // on has passed, by the boot clock, since the first reading, and holding the
 // given pids, each started an hour before that first reading and carrying its
-// start on the boot clock.
+// start on the boot clock, in the boot testBoot names.
 func bootTable(wall time.Time, on time.Duration, pids ...int) sessionname.Table {
 	const hz = 100
 	up := 10000*time.Second + on
-	t := sessionname.Table{ReadAt: wall}
+	t := sessionname.Table{ReadAt: wall, BootID: testBoot}
 	for _, pid := range pids {
 		age := time.Hour + on
 		t.Procs = append(t.Procs, machineload.Proc{PID: pid, PPID: 1, Name: "claude", Age: age,
@@ -149,6 +155,17 @@ func TestASessionStaysOnItsHostOnceTheWallClockIsSet(t *testing.T) {
 				if _, err := os.Stat(abcdhome.Path(home, dirLeaf, id+".json")); err != nil {
 					t.Fatalf("a live session's marker was removed: %v", err)
 				}
+			}
+
+			// The machine restarted, and its next boot gave the host's id to a process
+			// at the host's tick: a start on the boot clock names no boot, so the marker
+			// is matched by the start time, which tells the two apart.
+			restarted := later
+			restarted.BootID = nextTestBoot
+			if again, _ := restarted.HostOf(901); again.StartTicks != h.StartTicks {
+				t.Fatalf("the fixture's next boot starts the process at %d, want the host's %d", again.StartTicks, h.StartTicks)
+			} else if s := SessionOn(home, again); s != "" {
+				t.Fatalf("a process of the next boot at the host's id and tick reads as session %q", s)
 			}
 
 			reused := later

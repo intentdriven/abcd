@@ -56,12 +56,16 @@ type LiveDriver struct {
 	// StartTicks is the process's start on the boot clock where the process table
 	// gives one (sessionname.Host.StartTicks), which a later reading judges it by; 0
 	// where the table gave none, and in a record written before it was kept.
-	StartTicks int64     `json:"start_ticks,omitempty"`
-	At         time.Time `json:"at"`
+	StartTicks int64 `json:"start_ticks,omitempty"`
+	// BootID names the boot StartTicks counts from (sessionname.Host.BootID): a
+	// later reading judges the driver by StartTicks only where it names the same
+	// boot. "" where the table gave none, and in a record written before it was kept.
+	BootID string    `json:"boot_id,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 func (d LiveDriver) host() sessionname.Host {
-	return sessionname.Host{PID: d.PID, StartUnix: d.StartUnix, Slack: time.Duration(d.SlackMS) * time.Millisecond, StartTicks: d.StartTicks}
+	return sessionname.Host{PID: d.PID, StartUnix: d.StartUnix, Slack: time.Duration(d.SlackMS) * time.Millisecond, StartTicks: d.StartTicks, BootID: d.BootID}
 }
 
 // Launch is one in-flight launch: an agent a step started through a runner, the
@@ -77,13 +81,14 @@ type Launch struct {
 	StartUnix int64  `json:"start_unix,omitempty"`
 	SlackMS   int64  `json:"slack_ms,omitempty"`
 	// StartTicks is the process's start on the boot clock, as a driver's is kept
-	// (LiveDriver.StartTicks).
+	// (LiveDriver.StartTicks), and the boot it counts from (LiveDriver.BootID).
 	StartTicks int64     `json:"start_ticks,omitempty"`
+	BootID     string    `json:"boot_id,omitempty"`
 	At         time.Time `json:"at"`
 }
 
 func (l Launch) host() sessionname.Host {
-	return sessionname.Host{PID: l.PID, StartUnix: l.StartUnix, Slack: time.Duration(l.SlackMS) * time.Millisecond, StartTicks: l.StartTicks}
+	return sessionname.Host{PID: l.PID, StartUnix: l.StartUnix, Slack: time.Duration(l.SlackMS) * time.Millisecond, StartTicks: l.StartTicks, BootID: l.BootID}
 }
 
 // RunStop is the stop a run took: who set it and when, what is left of the
@@ -448,7 +453,7 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 		if hostErr != nil {
 			return false, nil
 		}
-		c.Driver = &LiveDriver{Session: session, PID: here.PID, StartUnix: here.StartUnix, SlackMS: here.Slack.Milliseconds(), StartTicks: here.StartTicks, At: now}
+		c.Driver = &LiveDriver{Session: session, PID: here.PID, StartUnix: here.StartUnix, SlackMS: here.Slack.Milliseconds(), StartTicks: here.StartTicks, BootID: here.BootID, At: now}
 		if err := writeControl(root, runID, c); err != nil {
 			return false, err
 		}
@@ -917,7 +922,7 @@ func recordLaunch(root *os.Root, st *State, l Launch) {
 	c.Launches = slices.DeleteFunc(c.Launches, func(old Launch) bool { return !st.claimStands(old) })
 	if tab, err := readProcs(); err == nil {
 		if h, ok := procOf(tab, os.Getpid()); ok {
-			l.PID, l.StartUnix, l.SlackMS, l.StartTicks = h.PID, h.StartUnix, h.Slack.Milliseconds(), h.StartTicks
+			l.PID, l.StartUnix, l.SlackMS, l.StartTicks, l.BootID = h.PID, h.StartUnix, h.Slack.Milliseconds(), h.StartTicks, h.BootID
 		}
 	}
 	c.Launches = append(c.Launches, l)

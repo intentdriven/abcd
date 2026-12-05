@@ -173,6 +173,42 @@ func TestParseLinuxProc(t *testing.T) {
 	}
 }
 
+// TestTheTableNamesTheBootItWasReadIn: the boot id the kernel draws at boot is read beside
+// the process table, so a start on the boot clock can be told from one counted from
+// another boot; one missing, too long or not in the kernel's shape gives none, and the
+// table still reads.
+func TestTheTableNamesTheBootItWasReadIn(t *testing.T) {
+	const boot = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	for name, c := range map[string]struct {
+		file *fstest.MapFile
+		want string
+	}{
+		"as the kernel writes it": {&fstest.MapFile{Data: []byte(boot + "\n")}, boot},
+		"missing":                 {nil, ""},
+		"not a uuid":              {&fstest.MapFile{Data: []byte("not-a-boot-id\n")}, ""},
+		"upper case":              {&fstest.MapFile{Data: []byte(strings.ToUpper(boot) + "\n")}, ""},
+		"too long":                {&fstest.MapFile{Data: []byte(boot + strings.Repeat(" ", 64) + "\n")}, ""},
+	} {
+		proc := fstest.MapFS{
+			"loadavg":    {Data: []byte("1.50 2.25 3.00 2/345 6789\n")},
+			"uptime":     {Data: []byte("10000.00 50000.00\n")},
+			"100/stat":   {Data: []byte(linuxStat("100", "claude", "S", 1, 100, 0, 0, 100*1000))},
+			"100/status": {Data: []byte("Uid:\t1000\t1000\t1000\t1000\n")},
+		}
+		if c.file != nil {
+			proc["sys/kernel/random/boot_id"] = c.file
+		}
+		snap, err := readProcFS(proc, cpu, 8, binary.LittleEndian)
+		if err != nil || !snap.HasProcs || len(snap.Procs) != 1 {
+			t.Fatalf("%s: the table did not read: %+v, %v", name, snap, err)
+		}
+		if snap.BootID != c.want {
+			t.Errorf("%s: the boot id is %q, want %q", name, snap.BootID, c.want)
+		}
+	}
+}
+
 // failingFS is an fs.FS in which opening each named file fails with the error given.
 // Where the platform has a stat that carries an owner, it answers the stat of each
 // directory named in owner with that uid, and fails the stat of each named in nostat

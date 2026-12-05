@@ -538,6 +538,12 @@ func TestADriverIsNotRefusedByItsOwnLaterReading(t *testing.T) {
 	}
 }
 
+// loopTestBoot and loopNextBoot are two boots' ids, as Linux's reader gives them.
+const (
+	loopTestBoot = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	loopNextBoot = "a3d9e0b2-77c4-4f0e-8b51-c2e6f1a90d37"
+)
+
 // bootProcs stands in a process table whose reader gives each process's start on the
 // boot clock, as Linux's does: both hosts and their shells, less the processes gone, read
 // at the wall clock's wall once on has passed, by the boot clock, since the first reading.
@@ -546,7 +552,7 @@ func bootProcs(t *testing.T, here int, wall time.Time, on time.Duration, gone ..
 	t.Helper()
 	const hz = 100
 	up := 10000*time.Second + on
-	tab := sessionname.Table{ReadAt: wall}
+	tab := sessionname.Table{ReadAt: wall, BootID: loopTestBoot}
 	add := func(pid, ppid int, name string, age time.Duration) {
 		if slices.Contains(gone, pid) {
 			return
@@ -1117,7 +1123,7 @@ func TestAWrappedStepStaysItsSessionsOnceTheWallClockIsSet(t *testing.T) {
 				proc := func(pid, ppid int, name string, age time.Duration) machineload.Proc {
 					return machineload.Proc{PID: pid, PPID: ppid, Name: name, Age: age, StartTicks: int64((up-age)/time.Second) * hz}
 				}
-				return sessionname.Table{ReadAt: wall, Procs: []machineload.Proc{
+				return sessionname.Table{ReadAt: wall, BootID: loopTestBoot, Procs: []machineload.Proc{
 					proc(host, 1, "host", time.Hour+on),
 					proc(wrapper, host, "timeout", time.Second),
 					proc(wrapper+shellOf, wrapper, "zsh", time.Second),

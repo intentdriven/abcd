@@ -114,12 +114,25 @@ func TestAliveWidensForTheReadThatRecordedTheHost(t *testing.T) {
 	}
 }
 
-// readingAt is one reading of the process table through readTable, its moment taken
-// from a wall clock that reads wall.
+// thisBoot and nextBoot are the boot ids of two boots of one machine, as Linux's reader
+// gives them.
+const (
+	thisBoot = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	nextBoot = "a3d9e0b2-77c4-4f0e-8b51-c2e6f1a90d37"
+)
+
+// readingAt is one reading of the process table through readTable in thisBoot, its
+// moment taken from a wall clock that reads wall.
 func readingAt(t *testing.T, wall time.Time, procs ...machineload.Proc) Table {
 	t.Helper()
+	return bootReadingAt(t, wall, thisBoot, procs...)
+}
+
+// bootReadingAt is readingAt in the boot boot names, "" for a reader that gives none.
+func bootReadingAt(t *testing.T, wall time.Time, boot string, procs ...machineload.Proc) Table {
+	t.Helper()
 	tab, err := readTable(func() (machineload.Snapshot, error) {
-		return machineload.Snapshot{HasProcs: true, Procs: procs}, nil
+		return machineload.Snapshot{HasProcs: true, Procs: procs, BootID: boot}, nil
 	}, func() time.Time { return wall })
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +154,7 @@ func TestAStepOfTheWallClockLeavesAProcessItself(t *testing.T) {
 	}
 	first := readingAt(t, readAt, host(time.Hour))
 	h, ok := first.HostOf(100)
-	if !ok || h.StartTicks != hz*startedAt || h.StartUnix != readAt.Add(-time.Hour).Unix() {
+	if !ok || h.StartTicks != hz*startedAt || h.BootID != thisBoot || h.StartUnix != readAt.Add(-time.Hour).Unix() {
 		t.Fatalf("the first reading of the host: %+v, %v", h, ok)
 	}
 	if found, err := FindHost(first, 100); err != nil || found != h {
@@ -195,9 +208,46 @@ func TestAReadingWithNoBootStartIsJudgedByItsStartTime(t *testing.T) {
 		"the table holds none, another start":        {plain, Host{PID: 100, StartUnix: start + 3, StartTicks: 400000}, false},
 		"the record's is below zero, same start":     {ticked, Host{PID: 100, StartUnix: start, StartTicks: -400000}, true},
 		"the record's is below zero, another start":  {ticked, Host{PID: 100, StartUnix: start - 600, StartTicks: -400000}, false},
-		"both hold one, another id":                  {ticked, Host{PID: 101, StartUnix: start, StartTicks: 400000}, false},
-		"both hold one, the same, start times apart": {ticked, Host{PID: 100, StartUnix: start - 600, StartTicks: 400000}, true},
-		"both hold one, another, start times alike":  {ticked, Host{PID: 100, StartUnix: start, StartTicks: 400001}, false},
+		"both hold one, another id":                  {ticked, Host{PID: 101, StartUnix: start, StartTicks: 400000, BootID: thisBoot}, false},
+		"both hold one, the same, start times apart": {ticked, Host{PID: 100, StartUnix: start - 600, StartTicks: 400000, BootID: thisBoot}, true},
+		"both hold one, another, start times alike":  {ticked, Host{PID: 100, StartUnix: start, StartTicks: 400001, BootID: thisBoot}, false},
+	} {
+		if got := c.tab.Alive(c.h); got != c.want {
+			t.Errorf("%s: Alive(%+v) = %v, want %v", name, c.h, got, c.want)
+		}
+	}
+}
+
+// TestTicksAreTrustedOnlyWithinOneBoot: a start on the boot clock counts from a boot and
+// names none, so two readings are judged by it only where both name the same boot. A
+// record kept across a restart names the boot before it, and a process the next boot gave
+// the same id at the same tick is judged by its start time, which tells it from the
+// recorded one; so is a record that names no boot (one written before the boot id was
+// kept), against a table in one boot or a reader that gives none.
+func TestTicksAreTrustedOnlyWithinOneBoot(t *testing.T) {
+	const ticks = 400000
+	start := readAt.Add(-time.Hour).Unix()
+	proc := machineload.Proc{PID: 100, PPID: 1, Name: "claude", Age: time.Hour, StartTicks: ticks}
+	booted := readingAt(t, readAt, proc)
+	if h, _ := booted.HostOf(100); h.BootID != thisBoot || h.StartTicks != ticks {
+		t.Fatalf("the reading does not carry the table's boot: %+v", h)
+	}
+	unbooted := bootReadingAt(t, readAt, "", proc)
+	for name, c := range map[string]struct {
+		tab  Table
+		h    Host
+		want bool
+	}{
+		"one boot, same ticks, start times apart":           {booted, Host{PID: 100, StartUnix: start - 600, StartTicks: ticks, BootID: thisBoot}, true},
+		"one boot, other ticks, start times alike":          {booted, Host{PID: 100, StartUnix: start, StartTicks: ticks + 1, BootID: thisBoot}, false},
+		"the boot before, same ticks, start times apart":    {booted, Host{PID: 100, StartUnix: start - 600, StartTicks: ticks, BootID: nextBoot}, false},
+		"the boot before, other ticks, start times alike":   {booted, Host{PID: 100, StartUnix: start, StartTicks: ticks + 1, BootID: nextBoot}, true},
+		"the record names none, same ticks, apart":          {booted, Host{PID: 100, StartUnix: start - 600, StartTicks: ticks}, false},
+		"the record names none, other ticks, alike":         {booted, Host{PID: 100, StartUnix: start, StartTicks: ticks + 1}, true},
+		"the table names none, same ticks, apart":           {unbooted, Host{PID: 100, StartUnix: start - 600, StartTicks: ticks, BootID: thisBoot}, false},
+		"the table names none, other ticks, alike":          {unbooted, Host{PID: 100, StartUnix: start, StartTicks: ticks + 1, BootID: thisBoot}, true},
+		"neither names one, same ticks, start times apart":  {unbooted, Host{PID: 100, StartUnix: start - 600, StartTicks: ticks}, false},
+		"neither names one, other ticks, start times alike": {unbooted, Host{PID: 100, StartUnix: start, StartTicks: ticks + 1}, true},
 	} {
 		if got := c.tab.Alive(c.h); got != c.want {
 			t.Errorf("%s: Alive(%+v) = %v, want %v", name, c.h, got, c.want)

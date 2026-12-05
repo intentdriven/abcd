@@ -110,26 +110,33 @@ func TestAGoneDriveReadsStoppedNeverWorking(t *testing.T) {
 
 // A drive recorded with its start on the boot clock is judged by it: it reads as stored
 // though the wall clock was set since, which moves the start time a table gives it, and
-// stopped once a process that started at another tick holds its id.
+// stopped once a process that started at another tick holds its id. The start on the
+// boot clock names no boot, so a table of the machine's next boot is judged by start
+// time: a process it started at the drive's id and tick, with the start time an hour
+// off, is not the drive.
 func TestADriveStateOutlastsAStepOfTheWallClock(t *testing.T) {
 	const ticks = 100 * 4000
 	written := driveAt(10)
 	p := readerProcess(written)
-	p.StartTicks = ticks
+	p.StartTicks, p.BootID = ticks, loopTestBoot
 	now := driveAt(12)
 	for _, c := range []struct {
 		name  string
 		set   time.Duration
+		boot  string
 		ticks int64
 		want  string
 	}{
-		{"the wall clock set an hour on", time.Hour, ticks, DriveWorking},
-		{"the wall clock set a day back", -24 * time.Hour, ticks, DriveWorking},
-		{"its id held by a process started at another tick", 0, ticks + 1, DriveStopped},
+		{"the wall clock set an hour on", time.Hour, loopTestBoot, ticks, DriveWorking},
+		{"the wall clock set a day back", -24 * time.Hour, loopTestBoot, ticks, DriveWorking},
+		{"its id held by a process started at another tick", 0, loopTestBoot, ticks + 1, DriveStopped},
+		{"the next boot, its id held at its tick, an hour off", time.Hour, loopNextBoot, ticks, DriveStopped},
+		{"the next boot, its id held at another tick, the start alike", 0, loopNextBoot, ticks + 1, DriveWorking},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			repo := storedWorking(t, p, written)
 			tab := readerTable(now.Add(c.set), readerAge+2*time.Minute)
+			tab.BootID = c.boot
 			tab.Procs[1].StartTicks = c.ticks
 			readerProcs(t, tab, nil)
 			got, err := ReadDriveState(repo, now)

@@ -54,9 +54,16 @@ func procsOf(reads *int, procs ...machineload.Proc) func(context.Context) (machi
 			{PID: checkPID, PPID: hostPID, Age: time.Second, Name: "abcd", UID: me()},
 			{PID: hostPID, PPID: 1, Age: hostAge, Name: "abcd", UID: me()},
 		}, procs...)
-		return machineload.Snapshot{HasProcs: true, Procs: all}, nil
+		return machineload.Snapshot{HasProcs: true, Procs: all, BootID: driveBoot}, nil
 	}
 }
+
+// driveBoot and earlierBoot are two boots' ids, as Linux's reader gives them: every table
+// procsOf stands in is read in driveBoot.
+const (
+	driveBoot   = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	earlierBoot = "a3d9e0b2-77c4-4f0e-8b51-c2e6f1a90d37"
+)
 
 // asCheck stands checkPID in as the stopping check's own process.
 func asCheck(t *testing.T) {
@@ -187,18 +194,23 @@ func TestADrivesLaneStaysOwedWhenItsDriverCannotBeTold(t *testing.T) {
 // while a process holds its id and that start, though the wall clock was set
 // since and the start time the table gives it is an hour off the record's;
 // and a process that started at another tick is not the drive, though its
-// start time reads as the record's.
+// start time reads as the record's. A record of an earlier boot, or of none, is
+// judged by its start time: the start on the boot clock names no boot.
 func TestADriveIsToldByItsStartOnTheBootClock(t *testing.T) {
 	asCheck(t)
 	const ticks = 100 * 4000
 	for _, c := range []struct {
 		name     string
 		recorded time.Duration
+		boot     string
 		ticks    int64
 		held     bool
 	}{
-		{"the same start, the wall clock set an hour on", driveAge + time.Hour, ticks, true},
-		{"another start, the start times alike", driveAge, ticks + 1, false},
+		{"the same start, the wall clock set an hour on", driveAge + time.Hour, driveBoot, ticks, true},
+		{"another start, the start times alike", driveAge, driveBoot, ticks + 1, false},
+		{"an earlier boot's record, the same tick, start times apart", driveAge + time.Hour, earlierBoot, ticks, false},
+		{"a record with no boot, the same tick, start times apart", driveAge + time.Hour, "", ticks, false},
+		{"a record with no boot, another tick, start times alike", driveAge, "", ticks + 1, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFx(t)
@@ -209,7 +221,7 @@ func TestADriveIsToldByItsStartOnTheBootClock(t *testing.T) {
 			}
 			raw := `{"schema_version":1,"driver":{"pid":` + strconv.Itoa(drivePID) +
 				`,"start_unix":` + strconv.FormatInt(time.Now().Add(-c.recorded).Unix(), 10) +
-				`,"start_ticks":` + strconv.Itoa(ticks) + `,"at":"2026-11-01T00:00:00Z"}}`
+				`,"start_ticks":` + strconv.Itoa(ticks) + `,"boot_id":"` + c.boot + `","at":"2026-11-01T00:00:00Z"}}`
 			if err := os.WriteFile(filepath.Join(dir, "control.json"), []byte(raw+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
