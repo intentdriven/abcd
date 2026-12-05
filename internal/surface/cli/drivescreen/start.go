@@ -94,6 +94,45 @@ func StartLines(p Plan, f Frame) []string {
 	return lines
 }
 
+// What an interrupt does, said in one line after the yes
+// (spc-2611251808081374 step 3; dcn-2612022238189428). The wording turns on
+// whether the drive reads keys, never on the look, but for the plain look's
+// second press; each is under 50 columns.
+const (
+	// InterruptKeys is the line where keys are read.
+	InterruptKeys = "q asks before it stops; Ctrl-C twice stops now"
+	// InterruptKeysPlain is the line where keys are read in the plain look,
+	// where an answer that stops the drive is pressed twice.
+	InterruptKeysPlain = "q asks, answer twice; Ctrl-C twice stops now"
+	// InterruptNoKeys is the line where no key is read: a pipe, an input that
+	// is not the output's terminal, TERM dumb or unset, or headless.
+	InterruptNoKeys = "Ctrl-C: stop after this lane; twice: stop now"
+)
+
+// InterruptLine is the line after the yes that says what an interrupt does:
+// keys says whether the drive reads keys, plain whether it draws in the plain
+// look.
+func InterruptLine(keys, plain bool) string {
+	switch {
+	case !keys:
+		return InterruptNoKeys
+	case plain:
+		return InterruptKeysPlain
+	}
+	return InterruptKeys
+}
+
+// StopPlanLabel and StopPlanText are the full plan's `stop` line, both cases
+// in one: the plan every start writes to the log, so a log says what an
+// interrupt did whichever way the drive was started.
+const (
+	StopPlanLabel = "stop"
+	StopPlanText  = "where keys are read, q or Ctrl-C asks first whether to stop after the lane in hand or now " +
+		"(in the plain look the answer is pressed twice), and Ctrl-C twice within two seconds stops now; " +
+		"where none is read, Ctrl-C stops after the lane in hand, a second stops now and a third kills; " +
+		"a termination or a hang-up stops now, and a further signal kills"
+)
+
 // whole is f for the start's lines and the log's: a window narrower than 50
 // columns, which the start was not written to fit, is drawn for as plain
 // output is, so nothing in those lines is cut. The look and the locale stay.

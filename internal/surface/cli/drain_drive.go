@@ -565,6 +565,9 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		rows = append(rows, drivescreen.Row{Label: "others", Text: "any other drive on this account ends when this one moves to a new release, whatever flags it has"})
 	}
+	// What an interrupt and the keys do, in both cases, so the plan and the
+	// log say it whichever way the drive reads its terminal.
+	rows = append(rows, drivescreen.Row{Label: drivescreen.StopPlanLabel, Text: drivescreen.StopPlanText})
 	roles := make([]string, 0, len(review.Roles))
 	for _, r := range review.Roles {
 		roles = append(roles, r.Role)
@@ -1112,13 +1115,23 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		terminal.BoundaryCeiling, terminal.AtBoundary = driveCheckEvery, updates.atBoundary
 	}
+	// From here an interrupt where no key is read asks the drive to stop after
+	// the lane in hand, and the keys and the headless channel set or withdraw
+	// that ask through applyDriveStop (drain_drive_stop.go).
+	after := loop.NewAfterLane()
+	terminal.AfterLane = after
+	sig.armAfterLane(after, func(line string) { fmt.Fprintln(cmd.ErrOrStderr(), line) })
 	res, err := driveTerminal(sig.ctx, repoRoot, terminal)
 	// The last region and the closing summary stand before anything renders
 	// the end below them.
 	scr.finish()
 	// Going on takes what was typed to choose the profile, and the end this start
 	// fixed: the one command the start printed. Past that end it names none, since a
-	// start refuses an end already past and a new one fixes its own.
+	// start refuses an end already past and a new one fixes its own. A drive that
+	// stopped after its lane leaves its drain open, so the next drive carries it on.
+	if res.Ended == loop.TerminalAfterLane && res.Resume == "" {
+		res.Resume = loop.TerminalResumeCommand
+	}
 	if res.Resume != "" {
 		end := until
 		if !driveClock().Before(end) {
@@ -1129,10 +1142,16 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	if err != nil {
 		return driveFail(cmd, asJSON, f, &res, err)
 	}
-	if rerr := render(cmd.OutOrStdout(), asJSON, res, func(w io.Writer) { renderDriveEnd(w, res) }); rerr != nil {
+	ask, asked := after.Asked()
+	if rerr := render(cmd.OutOrStdout(), asJSON, res, func(w io.Writer) {
+		renderDriveEnd(w, res)
+		if res.Ended == loop.TerminalAfterLane && asked {
+			renderDriveAfterLane(w, ask)
+		}
+	}); rerr != nil {
 		return rerr
 	}
-	return driveEndExit(res)
+	return driveStopEnd(res, sig)
 }
 
 // driveEndExit is the exit of a drive that ended as res says, once its end is rendered.
@@ -1253,14 +1272,32 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 				fmt.Fprintln(w, l)
 			}
 		}
+		fmt.Fprintln(w, driveInterruptLine(w, in, look))
 		return nil, ""
 	}
 	for _, l := range drivescreen.LogLines(frame, rel) {
 		fmt.Fprintln(w, l)
 	}
+	interrupt := driveInterruptLine(w, in, look)
+	fmt.Fprintln(w, interrupt)
 	writeDrivePlan(log, plan)
-	fmt.Fprintln(log, at.UTC().Format(time.RFC3339)+" "+drivescreen.HeaderLine(driveLogFrame, issues, at))
+	stamp := at.UTC().Format(time.RFC3339) + " "
+	fmt.Fprintln(log, stamp+drivescreen.HeaderLine(driveLogFrame, issues, at))
+	if plan == nil {
+		// A start with no plan, a re-executed drive's, still says both cases.
+		fmt.Fprintln(log, stamp+drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText)
+	}
+	fmt.Fprintln(log, stamp+interrupt)
 	return log, rel
+}
+
+// driveInterruptLine is the line after the yes that says what an interrupt
+// does (drivescreen.InterruptLine): its wording turns on whether the drive
+// reads keys at out and in, where driveWindow reports a terminal it may read,
+// and on the plain look's second press, never on the look otherwise.
+func driveInterruptLine(out io.Writer, in io.Reader, look drivescreen.Look) string {
+	_, _, keys, _ := driveWindow(out, in, look.String(), os.Getenv)
+	return drivescreen.InterruptLine(keys, look == drivescreen.LookPlain)
 }
 
 // driveLogFile makes a new drive log under the local tier, returning it and its path in
@@ -1557,6 +1594,7 @@ func driveEndWords(ended string) string {
 		loop.TerminalWall:       "a check before a stage no longer holds",
 		loop.TerminalRefused:    "a move was refused",
 		loop.TerminalKilled:     "killed",
+		loop.TerminalAfterLane:  "stopped after its lane",
 		loop.TerminalPassedLanes: "the only lanes left in progress are ones this drive passed over, since it may not save them; " +
 			"the drain stays open for a drive that may",
 	}[ended]
