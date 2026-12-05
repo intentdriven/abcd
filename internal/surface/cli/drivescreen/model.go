@@ -656,6 +656,11 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 // hand-back or a hold always takes e's ask, command, cause and sentence.
 func (r *Run) end(e Event, o Outcome) bool {
 	first := r.InHand()
+	if r.Yours() && (o == OutcomeSetAside || o == OutcomePassedOver) {
+		// A run handed back or held stays the person's while that stands: a
+		// set-aside or a pass after it leaves it on the yours list.
+		return false
+	}
 	r.Outcome = o
 	if e.PR != 0 {
 		r.PR = e.PR
