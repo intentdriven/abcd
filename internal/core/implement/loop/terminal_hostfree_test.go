@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/sessionname"
 )
 
 // The drive's lines that quote words written for a host session (a stored
@@ -120,4 +122,96 @@ func TestAFinishedLanesNoteNamesNoHostVerb(t *testing.T) {
 	tm := newTerminal(t.TempDir(), TerminalOptions{Event: eventsInto(&events)})
 	tm.sayFinished([]DrainFinished{{Issue: "iss-2612020000000001", RunID: runID, Note: note}})
 	hostFreeLine(t, eventWith(t, events, "iss-2612020000000001"), "`abcd implement step --run "+runID+" --discard lane-1`")
+}
+
+// hostWordsNote is a note as a site might write it, naming both host-only
+// verbs among a person's acts.
+const hostWordsNote = "run-2612030000000001 is left as it stands; `abcd implement step --run run-2612030000000001` claims it, or `abcd implement receipt ret-1` hands it in; nothing else of it moves"
+
+// TestEveryNoteTheTerminalSaysNamesNoHostVerb: whatever site writes a note,
+// the line the drive says names no host session's command, to Event or to
+// Say, before the drive's terminal exists or after: the parts naming one are
+// the event's Host detail, the rest is said, and Full keeps the note whole
+// for the log.
+func TestEveryNoteTheTerminalSaysNamesNoHostVerb(t *testing.T) {
+	check := func(t *testing.T, e DriveEvent) {
+		t.Helper()
+		hostFreeLine(t, e, "`abcd implement step --run run-2612030000000001`")
+		if !strings.Contains(e.Detail, "`abcd implement receipt ret-1`") || e.Full != hostWordsNote {
+			t.Fatalf("the detail or the whole note is lost: detail %q, full %q", e.Detail, e.Full)
+		}
+		if !strings.Contains(e.Sentence, "is left as it stands") || !strings.Contains(e.Sentence, "nothing else of it moves") {
+			t.Fatalf("the parts free of a host session's words were not said: %s", e.Sentence)
+		}
+	}
+	t.Run("say, to Event", func(t *testing.T) {
+		var events []DriveEvent
+		tm := newTerminal(t.TempDir(), TerminalOptions{Event: eventsInto(&events)})
+		tm.say("%s", hostWordsNote)
+		check(t, eventWith(t, events, "is left as it stands"))
+	})
+	t.Run("before the start, to Event", func(t *testing.T) {
+		var events []DriveEvent
+		sayBeforeStart(TerminalOptions{Event: eventsInto(&events)}, hostWordsNote)
+		check(t, eventWith(t, events, "is left as it stands"))
+	})
+	for name, say := range map[string]func(TerminalOptions){
+		"say, to Say":              func(o TerminalOptions) { newTerminal(t.TempDir(), o).say("%s", hostWordsNote) },
+		"before the start, to Say": func(o TerminalOptions) { sayBeforeStart(o, hostWordsNote) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var lines []string
+			say(TerminalOptions{Say: sayInto(&lines)})
+			if len(lines) != 1 || !strings.Contains(lines[0], "nothing else of it moves") {
+				t.Fatalf("the note was not said: %q", lines)
+			}
+			noHostVerb(t, lines[0])
+		})
+	}
+}
+
+// TestTheDeclinedFastForwardNamesNoHostVerb: a lane in progress of a run
+// that moved within its lease declines the fast-forward, and the line naming
+// what frees it ends in the run's driver stepping it on, a host session's
+// step: the line the drive says leaves it to the Host detail.
+func TestTheDeclinedFastForwardNamesNoHostVerb(t *testing.T) {
+	repo, _, _ := hookedOrigin(t)
+	runID := runOnDisk(t, repo, staleIssue, Lane{ID: "lane-1", Stage: StageImplement, Branch: "abcd/lane-1"})
+	run, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := judgeFFRun(repo.Root(), run, time.Now(), func() (sessionname.Table, error) { return sessionname.Table{}, nil })
+	if r.gone || !strings.Contains(r.why, "`abcd implement step --run "+runID+"`") {
+		t.Fatalf("premise: the run is held and the line names its driver's step: %+v", r)
+	}
+	var events []DriveEvent
+	tm := newTerminal(repo.Root(), TerminalOptions{Event: eventsInto(&events)})
+	tm.sayFFDeclined("main", ffResult{Kind: ffLaneInProgress, Sentence: "a lane is in progress in run " + runID}, []string{r.why})
+	hostFreeLine(t, eventWith(t, events, "has no live driver but last moved at"), "`abcd implement step --run "+runID+"`")
+	for _, e := range events {
+		noHostVerb(t, e.Sentence)
+	}
+}
+
+// TestTheProfileMarkLeftNamesNoHostVerb: a drive's profile mark left on a run
+// whose file states another version says why, and the take-up the refusal's
+// remedy names begins with a host session's step: the line keeps the reason
+// and leaves the step to the Host detail.
+func TestTheProfileMarkLeftNamesNoHostVerb(t *testing.T) {
+	repo, runID, _, _ := awaitingLane(t)
+	home, _ := stopWorld(t, false)
+	o := Options{stopHome: home, Profile: "work"}
+	claimedBy(t, repo.Root(), runID, o, hostTwo, hostOne, hostOne, hostTwo)
+	stateAtVersion(t, repo.Root(), runID, schemaVersionPrevious)
+	var events []DriveEvent
+	drive := &terminal{repoRoot: repo.Root(), o: TerminalOptions{Options: o, Event: eventsInto(&events)}}
+	if err := drive.markProfile(runID); err != nil {
+		t.Fatalf("the mark refused the drive: %v", err)
+	}
+	e := eventWith(t, events, "its profile is not marked work")
+	hostFreeLine(t, e, "`abcd implement step --run "+runID+"`")
+	if !strings.Contains(e.Sentence, leftLine(runID, schemaVersionPrevious)) || !strings.Contains(e.Sentence, "`abcd implement resume --take "+runID+"`") {
+		t.Fatalf("the line lost the reason or the take-over: %s", e.Sentence)
+	}
 }

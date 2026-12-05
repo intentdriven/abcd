@@ -138,6 +138,10 @@ type DriveEvent struct {
 	// is not to write, such as an activity within a minute of the last one
 	// written.
 	Sentence string
+	// Full is a note's sentence whole where Sentence leaves out the words
+	// written for a host session (Detail), for the log to keep; "" where
+	// Sentence is whole.
+	Full string
 }
 
 // driveEvents is what a terminal keeps for its events.

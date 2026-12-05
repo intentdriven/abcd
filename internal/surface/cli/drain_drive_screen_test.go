@@ -1453,3 +1453,24 @@ func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
 		t.Fatalf("the retried lane's hand-back was not printed live:\nwant\n%s\nin\n%q", want, after)
 	}
 }
+
+// TestDriveScreenLogsTheWholeNoteItSaysWithoutHostWords: a note whose words
+// written for a host session the loop left out of its line (Full keeps it
+// whole) is printed without them, and the log keeps the whole note.
+func TestDriveScreenLogsTheWholeNoteItSaysWithoutHostWords(t *testing.T) {
+	wasGap, wasTicks := driveDrawGap, driveScreenTicks
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
+	driveDrawGap, driveScreenTicks = 0, false
+	var out, log lockedBuffer
+	s := regionScreen(&out, &log, 80, 24)
+	t.Cleanup(s.finish)
+	const whole = "run-2612030000000001 is left as it stands; `abcd implement step --run run-2612030000000001` claims it"
+	s.event(loop.DriveEvent{At: yoursAt, Kind: loop.EventNote, Run: "run-2612030000000001", Sentence: "run-2612030000000001 is left as it stands",
+		Detail: "`abcd implement step --run run-2612030000000001` claims it", Host: true, Full: whole})
+	if !strings.Contains(out.String(), "is left as it stands") || strings.Contains(out.String(), "implement step") {
+		t.Fatalf("the note is not printed without the host session's words:\n%q", out.String())
+	}
+	if !strings.Contains(log.String(), whole) {
+		t.Fatalf("the log does not keep the whole note:\n%s", log.String())
+	}
+}
