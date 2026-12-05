@@ -68,7 +68,7 @@ func (o editorOpener) open(path string) error {
 		}
 		// The editor's value is the person's own, run by sh as git runs it;
 		// the path reaches sh as a positional, never as script text.
-		return o.run(exec.Command("sh", "-c", "exec "+editor+` "$1"`, "sh", path))
+		return o.run(exec.Command("sh", "-c", editor+` "$1"`, "sh", path))
 	}
 	switch {
 	case o.goos == "darwin":

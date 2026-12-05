@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -198,11 +200,11 @@ func TestEditorOpenerAtATerminalAndWithout(t *testing.T) {
 	if err := o.open(path); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(ran[0].Args, "|"); len(ran) != 1 || got != `sh|-c|exec code -w "$1"|sh|`+path {
+	if got := strings.Join(ran[0].Args, "|"); len(ran) != 1 || got != `sh|-c|code -w "$1"|sh|`+path {
 		t.Errorf("at a terminal ran %v", got)
 	}
 	ran, env["VISUAL"] = nil, ""
-	if err := o.open(path); err != nil || strings.Join(ran[0].Args, "|") != `sh|-c|exec vi "$1"|sh|`+path {
+	if err := o.open(path); err != nil || strings.Join(ran[0].Args, "|") != `sh|-c|vi "$1"|sh|`+path {
 		t.Errorf("at a terminal with $EDITOR alone: %v %v", err, ran)
 	}
 	env["EDITOR"] = ""
@@ -231,5 +233,26 @@ func TestEditorOpenerAtATerminalAndWithout(t *testing.T) {
 		if err := o.open(path); !errors.Is(err, errNoHandler) || len(ran) != 0 {
 			t.Errorf("%s with display %q and no terminal: %v, ran %v", tc.goos, tc.display, err, ran)
 		}
+	}
+}
+
+// TestEditorValueMayOpenWithAnAssignment: the editor's value is run by sh as
+// written, so a value that opens with a variable assignment, as git accepts,
+// sets that variable for the editor and runs it.
+func TestEditorValueMayOpenWithAnAssignment(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "seen")
+	o := editorOpener{
+		goos: "linux",
+		getenv: func(k string) string {
+			return map[string]string{"EDITOR": `ABCD_SEEN=yes sh -c 'printf %s "$ABCD_SEEN" > "$1"' sh`}[k]
+		},
+		terminal: true,
+		run:      func(c *exec.Cmd) error { return c.Run() },
+	}
+	if err := o.open(out); err != nil {
+		t.Fatalf("an editor value opening with an assignment: %v", err)
+	}
+	if got, err := os.ReadFile(out); err != nil || string(got) != "yes" {
+		t.Errorf("the editor ran with %q (%v), want the assignment's value", got, err)
 	}
 }
