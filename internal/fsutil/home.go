@@ -216,10 +216,15 @@ func swapAccessACLForTest(fn func(string) bool) (restore func()) {
 // never reassigns it.
 var groupMembers = accountFileGroupMembers
 
+// swapGroupMembersForTest stands fn in for groupMembers and, so a test of the
+// private-group admission does not turn on whether the host's filesystem
+// keeps ACLs, stands in no access ACL; a test of the ACL reading swaps
+// hasAccessACL after it.
 func swapGroupMembersForTest(fn func(uint32) ([]uint32, bool)) (restore func()) {
-	prev := groupMembers
+	prev, prevACL := groupMembers, hasAccessACL
 	groupMembers = fn
-	return func() { groupMembers = prev }
+	hasAccessACL = func(string) bool { return false }
+	return func() { groupMembers, hasAccessACL = prev, prevACL }
 }
 
 // SwapGroupMembersForTest is swapGroupMembersForTest for the packages whose refusal

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 )
 
@@ -57,6 +58,51 @@ func TestPrivateGroupAdmissionRefusesAnAccessACL(t *testing.T) {
 			}
 			if len(probed) == 0 || probed[0] != dir {
 				t.Errorf("the ACL was probed at %q, want %q", probed, dir)
+			}
+		})
+	}
+}
+
+// TestAccessACLPresentReadsTheProbesError: the attribute read's error decides
+// whether a path carries an access ACL. No such attribute, or a filesystem
+// that keeps none, reads as none, so its group bits are the group's own;
+// success, or any other error, reads as one, so the admission is refused.
+func TestAccessACLPresentReadsTheProbesError(t *testing.T) {
+	me := uint32(os.Getuid())
+	restore := swapGroupMembersForTest(func(uint32) ([]uint32, bool) { return []uint32{me}, true })
+	defer restore()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"no such attribute", syscall.ENODATA, false},
+		{"a filesystem that keeps no ACL (ENOTSUP)", syscall.ENOTSUP, false},
+		{"a filesystem that keeps no ACL (EOPNOTSUPP)", syscall.EOPNOTSUPP, false},
+		{"an attribute present", nil, true},
+		{"an unreadable attribute", syscall.EIO, true},
+		{"a refused read", syscall.EACCES, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := accessACLPresent(c.err); got != c.want {
+				t.Errorf("accessACLPresent(%v) = %v, want %v", c.err, got, c.want)
+			}
+			restore := swapAccessACLForTest(func(string) bool { return accessACLPresent(c.err) })
+			defer restore()
+			got := CallersAloneOrPrivateGroup(dir, fi)
+			if c.want && !errors.Is(got, ErrDeclarationWritable) {
+				t.Errorf("with the probe answering %v, CallersAloneOrPrivateGroup(0775) = %v, want %v", c.err, got, ErrDeclarationWritable)
+			}
+			if !c.want && got != nil {
+				t.Errorf("with the probe answering %v, CallersAloneOrPrivateGroup(0775) = %v, want it admitted", c.err, got)
 			}
 		})
 	}
