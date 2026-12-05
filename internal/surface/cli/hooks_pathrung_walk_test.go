@@ -465,6 +465,35 @@ func TestBinaryHooksSanitiseANewlineInADirectoryTheyName(t *testing.T) {
 			}
 		})
 	}
+	// The entry's own directory is clean and the newline sits in a directory
+	// a folder link on the way leads to, which is refused for its group write
+	// bit, before any list is read, and named, flattened, on every platform.
+	for _, h := range binaryHooks {
+		t.Run(h.event+" through a folder link", func(t *testing.T) {
+			base := t.TempDir()
+			odd := filepath.Join(base, "first\nsecond part")
+			real := pathRungDir(t, filepath.Join(odd, "bin"))
+			pathStub(t, real)
+			pathRungChmod(t, odd, 0o775)
+			pathRungLink(t, odd, filepath.Join(base, "lnk"))
+			pathDir := pathRungDir(t, filepath.Join(base, "clean", "bin"))
+			pathRungLink(t, filepath.Join(base, "lnk", "bin", "abcd"), filepath.Join(pathDir, "abcd"))
+			_, _, stderr, _ := runRecordedPathBinary(t, h, pathDir)
+			ignoring := 0
+			for _, line := range strings.Split(stderr, "\n") {
+				if strings.HasPrefix(line, "abcd: ignoring") {
+					ignoring++
+				}
+				if strings.HasPrefix(line, "second part") {
+					t.Fatalf("the directory's name was printed on more than one line: %q", stderr)
+				}
+			}
+			want := pathRefusalOnTheWay + strings.ReplaceAll(physical(t, odd), "\n", "") + ", is writable by its group"
+			if ignoring != 1 || !strings.Contains(stderr, want) {
+				t.Fatalf("want exactly one ignoring line naming the directory flattened (%q), got %d in %q", want, ignoring, stderr)
+			}
+		})
+	}
 }
 
 // TestBinaryHooksRefuseAFolderLinkInsideTheWorkingTree: a folder link the
