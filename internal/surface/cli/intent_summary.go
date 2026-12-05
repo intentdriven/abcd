@@ -9,6 +9,7 @@ package cli
 
 import (
 	"github.com/intentdriven/abcd/internal/core/intent"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/spec"
 	"github.com/intentdriven/abcd/internal/core/statusblock"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
@@ -52,9 +53,10 @@ func placesOf(b *statusblock.Block) intentPlaces {
 	return p
 }
 
-// buildRun is the Run line's command for places: the head's build, or none.
+// buildRun is the Run line's command for places: the head's build, or none
+// when there is no head or its id is not of the intent id's form.
 func (p intentPlaces) buildRun() string {
-	if p.head == "" {
+	if !recordid.ValidIntentID(p.head) {
 		return ""
 	}
 	return "abcd build " + p.head

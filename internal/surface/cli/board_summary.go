@@ -14,6 +14,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/reviews"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -116,7 +117,9 @@ func facilitatorSummary(st core.StatusInfo, b boardOutput) summary.Model {
 			summary.Fact{Mark: summary.MarkPositive, Count: ready, Noun: "ready to build", Sub: next},
 			summary.Fact{Mark: summary.MarkNegative, Count: len(s.Later), Noun: "parked"},
 		)
-		if head != "" {
+		// The head's id goes into a command a person runs, so only an id of
+		// the intent id's form is offered.
+		if recordid.ValidIntentID(head) {
 			m.Run.Command = "abcd build " + head
 		}
 	}

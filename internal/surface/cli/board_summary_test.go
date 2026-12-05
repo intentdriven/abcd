@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/reviews"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
@@ -95,5 +96,28 @@ func TestFacilitatorBoardWaitingLines(t *testing.T) {
 	}
 	if m := facilitatorSummary(core.StatusInfo{IsGitRepo: true}, boardOutput{}); len(m.Warnings) != 1 || m.Warnings[0].Sub != "abcd ahoy install" {
 		t.Errorf("an unmanaged checkout: %+v", m.Warnings)
+	}
+}
+
+// TestTheBuildCommandNamesOnlyAWellFormedIntentID: the Run line offers
+// `abcd build <id>` only for an id of the intent id's form, on the
+// facilitator's board and on bare `abcd intent`; a head whose id is not of
+// that form is still counted ready, with no command beside it.
+func TestTheBuildCommandNamesOnlyAWellFormedIntentID(t *testing.T) {
+	for _, id := range []string{"itd-1 x", "itd-", "ITD-12", "itd-12\n  Run abcd build itd-9"} {
+		st, b := labBoard()
+		b.Status.Now[0].ID = id
+		if m := facilitatorSummary(st, b); m.Run.Command != "" || m.Facts[1].Count != 40 {
+			t.Errorf("the board, head %q: Run %q, ready %d", id, m.Run.Command, m.Facts[1].Count)
+		}
+		blk := labBlock()
+		blk.Now[1].ID = id
+		if m := intentSummary(intent.StatusView{}, blk); m.Run.Command != "" {
+			t.Errorf("bare intent, head %q: Run %q", id, m.Run.Command)
+		}
+	}
+	st, b := labBoard()
+	if m := facilitatorSummary(st, b); m.Run.Command != "abcd build itd-2610240823055889" {
+		t.Errorf("the board with a well-formed head: Run %q", m.Run.Command)
 	}
 }
