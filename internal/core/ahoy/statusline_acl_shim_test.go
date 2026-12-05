@@ -188,3 +188,67 @@ func TestShimACLReadingNeedsTheSystemsName(t *testing.T) {
 		})
 	}
 }
+
+// TestShimDirectoryJudgementRefusesANewline: the shims' judgement of one
+// directory (zJ in hooks/*.sh, taken by text with /bin/ls -ldn replaced by a
+// canned listing and the list reading by a stub that finds it clean) refuses
+// a path holding a newline as unexamined, as readACL does, once its owner
+// and mode bits pass; a mode refusal is still named first.
+func TestShimDirectoryJudgementRefusesANewline(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh unavailable")
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "hooks", "pre-tool-use.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	i, j := strings.Index(text, "zJ() {"), strings.Index(text, " zD() {")
+	if i < 0 || j < i {
+		t.Fatal("hooks/pre-tool-use.sh carries no zJ before zD")
+	}
+	fn := text[i:j]
+	const ls = `/bin/ls -ldn "$1"`
+	if strings.Count(fn, ls) != 1 {
+		t.Fatalf("zJ calls %q %d times, want once", ls, strings.Count(fn, ls))
+	}
+	fn = strings.Replace(fn, ls, `"$ABCD_TEST_LS" "$1"`, 1)
+	const newline = `zN=$(printf '\n_'); zN=${zN%_};`
+	if !strings.Contains(text, newline) {
+		t.Fatalf("hooks/pre-tool-use.sh does not set zN with %q", newline)
+	}
+	for _, c := range []struct {
+		name, path, mode, want string
+	}{
+		{"a clean path", "/a/clean", "drwxr-xr-x@", ""},
+		{"a path holding a newline", "/a/first\nsecond", "drwxr-xr-x@", "could not be examined"},
+		{"a path holding a newline with no mark", "/a/first\nsecond", "drwxr-xr-x", "could not be examined"},
+		{"a group-writable path holding a newline", "/a/first\nsecond", "drwxrwxr-x@", "is writable by its group"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			listing := filepath.Join(dir, "listing")
+			if err := os.WriteFile(listing, []byte(c.mode+" 2 501 20 64 4 Dec 16:50 "+c.path+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fake := filepath.Join(dir, "ls")
+			if err := os.WriteFile(fake, []byte("#!/bin/sh\ncat \"$ABCD_TEST_LISTING\"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			script := filepath.Join(dir, "run.sh")
+			body := newline + "\nzE() { :; }\n" + fn + "\nzu=501; zJ \"$1\"; printf '%s' \"$zw\"\n"
+			if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", script, c.path)
+			cmd.Env = []string{"PATH=/usr/bin:/bin", "ABCD_TEST_LS=" + fake, "ABCD_TEST_LISTING=" + listing}
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("zJ did not run: %v", err)
+			}
+			if string(out) != c.want {
+				t.Errorf("zw = %q, want %q", out, c.want)
+			}
+		})
+	}
+}

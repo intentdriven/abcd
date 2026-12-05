@@ -436,11 +436,10 @@ func TestBinaryHooksRunThePathTheyWalked(t *testing.T) {
 // TestBinaryHooksSanitiseANewlineInADirectoryTheyName: the directory a
 // refusal names is flattened before it is printed, as the binary's path is,
 // so a directory name carrying a newline cannot make a second stderr line.
-// Where the folders carry a mark that sends the shims to the access-control
-// list (on macOS, the @ every folder a test makes may show), a listing whose
-// path holds a newline cannot be read, so the entry's own directory is
-// refused unexamined before the one above it is named; either refusal is one
-// line, with the path flattened.
+// A directory whose path holds a newline, with its owner and mode bits
+// passing, is refused unexamined, as the status line refuses it, so here the
+// entry's own directory is refused before the one above it is reached; the
+// refusal is one line, with the path flattened.
 func TestBinaryHooksSanitiseANewlineInADirectoryTheyName(t *testing.T) {
 	for _, h := range binaryHooks {
 		t.Run(h.event, func(t *testing.T) {
@@ -459,15 +458,15 @@ func TestBinaryHooksSanitiseANewlineInADirectoryTheyName(t *testing.T) {
 					t.Fatalf("the directory's name was printed on more than one line: %q", stderr)
 				}
 			}
-			named := strings.Contains(stderr, pathRefusalOnTheWay) || strings.Contains(stderr, pathRefusalUnreadDirectory)
-			if ignoring != 1 || !named || !strings.Contains(stderr, "firstsecond part") {
-				t.Fatalf("want exactly one ignoring line refusing the directory, its path flattened, got %d in %q", ignoring, stderr)
+			if ignoring != 1 || !strings.Contains(stderr, pathRefusalUnreadDirectory) || !strings.Contains(stderr, "firstsecond part") {
+				t.Fatalf("want exactly one ignoring line refusing the directory unexamined, its path flattened, got %d in %q", ignoring, stderr)
 			}
 		})
 	}
-	// The entry's own directory is clean and the newline sits in a directory
-	// a folder link on the way leads to, which is refused for its group write
-	// bit, before any list is read, and named, flattened, on every platform.
+	// The entry's own directory is clean and the newline sits in the path of
+	// the directory a folder link on the way leads to, the directory the link
+	// target lies in, which is refused unexamined and named, flattened, on
+	// every platform.
 	for _, h := range binaryHooks {
 		t.Run(h.event+" through a folder link", func(t *testing.T) {
 			base := t.TempDir()
@@ -488,7 +487,7 @@ func TestBinaryHooksSanitiseANewlineInADirectoryTheyName(t *testing.T) {
 					t.Fatalf("the directory's name was printed on more than one line: %q", stderr)
 				}
 			}
-			want := pathRefusalOnTheWay + strings.ReplaceAll(physical(t, odd), "\n", "") + ", is writable by its group"
+			want := pathRefusalOnTheWay + strings.ReplaceAll(physical(t, real), "\n", "") + ", could not be examined"
 			if ignoring != 1 || !strings.Contains(stderr, want) {
 				t.Fatalf("want exactly one ignoring line naming the directory flattened (%q), got %d in %q", want, ignoring, stderr)
 			}
