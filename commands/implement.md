@@ -240,7 +240,18 @@ routed runner to the host (`fallbacks`, and in the text a count per runner and
 per role) and the run record. Above the runs, `--run` included, it prints the
 drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
 drive's terminal and the board's facilitator view show (the default board shows
-only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. With no state file it
+only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. A drive (`abcd drain --drive`) fast-forwards
+this checkout to `origin`'s default branch at its start and between lanes
+where that is safe; where it last declined to, a line
+under the drive's says so, `checkout: <n> behind origin/<default> since
+<time>, not fast-forwarded: <why>`, and `--json` carries it as `checkout` in
+the drive's state (the count behind, the tip, the kind, the sentence, at most
+five paths and since when), until a fast-forward moves or the checkout is
+found level; a drive that reads `stopped` shows no such line, since nothing
+keeps it current once the drive no longer runs. A kind this abcd does not know costs
+that line alone: it reads `checkout: not shown: <why>`. This guards against a
+file edited by hand or damaged; a file a newer abcd wrote with a new kind states
+a newer version, and is refused whole as below. With no state file it
 says nothing; a file that cannot be read, is newer or holds a control code shows
 no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or

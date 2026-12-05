@@ -207,7 +207,17 @@ the refusal of a held value that changed, and so does a held value changed
 before the boundary, with no fast-forward made. A run parked on its pull
 request keeps its place: the configuration it recorded is brought up to the
 files the fast-forward changed, so its next step is not stopped over them,
-at the start's fast-forward as at a boundary's.
+at the start's fast-forward as at a boundary's. A declined fast-forward, at
+the start or between lanes, is also kept in the drive's state until one
+moves or the checkout is found level: `abcd implement status` prints
+`checkout: <n> behind origin/<default> since <time>, not fast-forwarded:
+<why>` under the drive's line, and `--json` carries it as `checkout` in the
+drive's state, the count behind and the kind (one word of the list above)
+apart from the sentence and the paths, which is the field a view of your
+drives across machines carries. The board's views do not draw it; the
+board's `--json` carries it in `drive.state`, as `abcd implement status
+--json` does. Once the drive no longer runs and reads `stopped`, neither
+shows it, since nothing keeps it current after the drive's last write.
 
 Before its first move it shows its cap (none unless `--max` names one), an
 estimate of the agent runs (one lane's, when it has no cap), the drain it finds on its
