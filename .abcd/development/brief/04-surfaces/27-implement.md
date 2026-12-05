@@ -595,10 +595,12 @@ title, what is asked led by the outcome's word (`handed back` or `held`) and wra
 breaks, and its command whole on a line of its own. The file holds no command; each is composed
 on read from the issue's, the intent draft's or the run's whole id, so nothing written into the
 file is shown as a command to type. Every word read from it is masked and cut, since the file
-may have been changed since the drive wrote it; an entry whose id or route is not whole, and a
-log that is not a path in the drive's logs folder, are not shown, and stderr names each. Its
-machine-readable form carries the same fields under `yours`. With no list it says nothing; a
-list that cannot be read or is newer shows nothing and says why on stderr. For each run it names the slots in use out of the run's ceiling,
+may have been changed since the drive wrote it; an entry whose id or route is not whole, or
+whose ask is not one of the loop's own wordings, and a log that is not a path in the drive's
+logs folder or that git tracks, are not shown, and stderr names each. Its machine-readable form
+carries the same fields under `yours`. With no list it says nothing; a list that cannot be
+read, is newer or is tracked by git (a drive keeps it, as it keeps its state, for this checkout
+alone, so neither is read where a commit carried it) shows nothing and says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags
 that decide it. The step verb performs the run's next move and exits (a lane's

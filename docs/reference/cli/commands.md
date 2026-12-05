@@ -4290,17 +4290,19 @@ Above the runs, --run included, it prints the drive's state as one line
 show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
-newer or holds a control code shows no line, and it says why on stderr.
+newer, holds a control code or is tracked by git shows no line, and it says why
+on stderr.
 Under that line it prints what the last drive left you, from the list a drive keeps
 in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed
 back or held with its whole id, its title, what is asked led by handed back or
 held, wrapped at word breaks, and the command, which the list never holds: it is
 composed from the issue's, the intent draft's or the run's whole id; --json
 carries them under yours. Every word read from the list is masked and cut; an
-entry whose id or route is not whole, and a log not named as the drive names its
-logs, are not shown, and stderr names each; only the list's first 100 entries are
-read. With no list it says nothing; a list that cannot be read or is newer shows
-nothing, and it says why on stderr.
+entry whose id or route is not whole, or whose ask is not one the drive words,
+and a log not named as the drive names its logs, or tracked by git, are not
+shown, and stderr names each; only the list's first 100 entries are read. With
+no list it says nothing; a list that cannot be read, is newer or is tracked by
+git shows nothing, and it says why on stderr.
 Exit 2 when --run names no run.
 
 **Flags:**

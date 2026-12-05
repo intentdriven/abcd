@@ -2461,7 +2461,7 @@ func (t *terminal) holdBack(issue string) bool {
 	delete(t.unanswered, issue)
 	cause := fmt.Sprintf("its judge did not answer %d times", terminalJudgeAsks)
 	t.emit(DriveEvent{Kind: EventHeldBack, Issue: issue, Title: planTitle(t.last, issue), Cause: cause,
-		Ask: "a look at the issue, which its judge did not judge", Command: issueCommand(issue), Acts: true,
+		Ask: askUnjudged, Command: issueCommand(issue), Acts: true,
 		Sentence: fmt.Sprintf("holding %s back: %s", issue, cause)})
 	t.o.Drain.Skip, t.o.Drain.SkipReason = []string{issue}, heldBackReason
 	t.heldBack = append(t.heldBack, issue)
@@ -4669,7 +4669,7 @@ func (t *terminal) notePassedOver(p Excluded) {
 	t.passedOver = append(t.passedOver, p)
 	reason, detail, host := hostWords(p.Reason)
 	t.emit(DriveEvent{Kind: EventPassedOver, Issue: p.ID, Title: planTitle(t.last, p.ID), Cause: reason, Detail: detail, Host: host,
-		Ask: "a person's look at the issue", Command: issueCommand(p.ID), Acts: true, Sentence: fmt.Sprintf("passed over %s: %s", p.ID, reason)})
+		Ask: askPassedOver, Command: issueCommand(p.ID), Acts: true, Sentence: fmt.Sprintf("passed over %s: %s", p.ID, reason)})
 }
 
 // takeOver takes a run a stop halted over, as takeUp reports: a stop that still holds ends

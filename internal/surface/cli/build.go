@@ -849,17 +849,19 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"show (the default board shows only its state and until), read from\n" +
 			"the state a drive stores in this checkout: a drive whose process is gone reads\n" +
 			"stopped. With no state file it says nothing; a file that cannot be read, is\n" +
-			"newer or holds a control code shows no line, and it says why on stderr.\n" +
+			"newer, holds a control code or is tracked by git shows no line, and it says why\n" +
+			"on stderr.\n" +
 			"Under that line it prints what the last drive left you, from the list a drive keeps\n" +
 			"in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed\n" +
 			"back or held with its whole id, its title, what is asked led by handed back or\n" +
 			"held, wrapped at word breaks, and the command, which the list never holds: it is\n" +
 			"composed from the issue's, the intent draft's or the run's whole id; --json\n" +
 			"carries them under yours. Every word read from the list is masked and cut; an\n" +
-			"entry whose id or route is not whole, and a log not named as the drive names its\n" +
-			"logs, are not shown, and stderr names each; only the list's first 100 entries are\n" +
-			"read. With no list it says nothing; a list that cannot be read or is newer shows\n" +
-			"nothing, and it says why on stderr.\n" +
+			"entry whose id or route is not whole, or whose ask is not one the drive words,\n" +
+			"and a log not named as the drive names its logs, or tracked by git, are not\n" +
+			"shown, and stderr names each; only the list's first 100 entries are read. With\n" +
+			"no list it says nothing; a list that cannot be read, is newer or is tracked by\n" +
+			"git shows nothing, and it says why on stderr.\n" +
 			"Exit 2 when --run names no run.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

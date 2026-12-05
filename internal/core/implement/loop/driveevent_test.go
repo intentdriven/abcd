@@ -1114,3 +1114,25 @@ func TestDriveEventTheStartsLockWaitIsAnEvent(t *testing.T) {
 		t.Fatalf("no event says the lock's wait: %+v", events)
 	}
 }
+
+// TestEveryAskAHandBackGivesIsADriveAsk: what a reader of the yours list holds
+// an ask to (DriveAsk) is every ask the loop gives, so no ask the drive writes is
+// ever left out on read, and words that are none of them are refused.
+func TestEveryAskAHandBackGivesIsADriveAsk(t *testing.T) {
+	for _, route := range []string{RoutePromoted, RouteDecisionRecord, RouteRule, RouteHome, "", "anything else"} {
+		ask, _ := handBackAsk(DrainRoute{Issue: "iss-2611201130458812", Route: route})
+		if !DriveAsk(ask) {
+			t.Errorf("the hand-back ask %q (route %q) is not a drive ask", ask, route)
+		}
+	}
+	for _, ask := range []string{askUnjudged, askPassedOver} {
+		if !DriveAsk(ask) {
+			t.Errorf("the ask %q is not a drive ask", ask)
+		}
+	}
+	for _, ask := range []string{"", "a person's look ", "A person's look", "run the fix script"} {
+		if DriveAsk(ask) {
+			t.Errorf("%q reads as a drive ask", ask)
+		}
+	}
+}
