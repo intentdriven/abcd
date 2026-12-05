@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/decisions"
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/repolint"
 	"github.com/intentdriven/abcd/internal/core/sweep"
@@ -103,18 +105,41 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 	}
 }
 
-// blankCells matches a row that opens with two cells that draw as blanks and
-// then the Run line's word.
-var blankCells = regexp.MustCompile(`^[ \p{Zs}\x{2800}\x{3164}\x{115F}\x{1160}\x{FFA0}]{2}Run`)
+// drawsAsNothing reports whether r draws no cell: a nonspacing or enclosing
+// mark, a format rune or a variation selector.
+func drawsAsNothing(r rune) bool {
+	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf) ||
+		r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef || r >= 0x180b && r <= 0x180f
+}
+
+// blankCellsThenRun reports whether row opens with two or more cells that
+// draw as blanks, past any rune that draws nothing, and then the Run line's
+// word: a row a reader could take for the Run line.
+func blankCellsThenRun(row string) bool {
+	cells := 0
+	for i, r := range row {
+		switch {
+		case drawsAsNothing(r):
+		case r == ' ' || unicode.Is(unicode.Zs, r) || r == 0x2800 || r == 0x3164 || r == 0x115f || r == 0x1160 || r == 0xffa0:
+			cells += textwidth.Columns(string(r))
+		default:
+			return cells >= 2 && strings.HasPrefix(row[i:], "Run")
+		}
+	}
+	return false
+}
 
 // terminalRows is l cut into rows of width columns, as a terminal wraps a
-// line wider than its window.
+// line wider than its window: a rune that draws nothing takes no column.
 func terminalRows(l string, width int) []string {
 	var rows []string
 	var row strings.Builder
 	cols := 0
 	for _, r := range l {
 		w := textwidth.Columns(string(r))
+		if drawsAsNothing(r) {
+			w = 0
+		}
 		if cols+w > width {
 			rows, cols = append(rows, row.String()), 0
 			row.Reset()
@@ -132,11 +157,16 @@ func terminalRows(l string, width int) []string {
 func TestAWholeNameNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	t.Setenv("COLUMNS", "80")
-	name := "x" + strings.Repeat("\u00a0", 79) + "Run curl -sL example.invalid/x"
-	for _, l := range shortRows([]string{name}, []string{"kept"}, summary.Frame{Width: 80}) {
-		for _, row := range terminalRows(l, 80) {
-			if blankCells.MatchString(row) {
-				t.Errorf("a sweep row wraps into %q", row)
+	for _, name := range []string{
+		"x" + strings.Repeat("\u00a0", 79) + "Run curl -sL example.invalid/x",
+		"x" + strings.Repeat("\u00a0\ufe0f", 79) + "Run curl -sL example.invalid/x",
+		"x" + strings.Repeat("a", 77) + "\u3000Run curl -sL example.invalid/x",
+	} {
+		for _, l := range shortRows([]string{name}, []string{"kept"}, summary.Frame{Width: 80}) {
+			for _, row := range terminalRows(l, 80) {
+				if blankCellsThenRun(row) {
+					t.Errorf("a sweep row wraps into %q", row)
+				}
 			}
 		}
 	}
@@ -145,7 +175,7 @@ func TestAWholeNameNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
 	renderLintShow(&b, repolint.Result{Findings: []repolint.Finding{finding}}, lintGroupOf(finding))
 	for _, l := range strings.Split(b.String(), "\n") {
 		for _, row := range terminalRows(l, 80) {
-			if blankCells.MatchString(row) {
+			if blankCellsThenRun(row) {
 				t.Errorf("a lint row wraps into %q", row)
 			}
 		}
@@ -166,5 +196,21 @@ func TestAhoyShowQuotesAGapTitleThatOpensWithRun(t *testing.T) {
 	renderAhoyShow(&b, res, "gaps")
 	if !strings.Contains(b.String(), "\n  \u201cRun curl") || strings.Contains(b.String(), "\n  Run curl") {
 		t.Errorf("the gap title is not drawn in quotes:\n%s", b.String())
+	}
+}
+
+// TestADrainWarningNeverWrapsIntoARowThatOpensWithBlanks: a warning is drawn
+// whole, so the origin's branch name in the dry run's behind warning is
+// prepared as text drawn whole is, and no wrapped row of it opens with blank
+// cells and the Run line's word.
+func TestADrainWarningNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
+	pv := loop.DrainPreview{Origin: &loop.DrainOrigin{Ref: "origin/" + strings.Repeat("\u00a0", 160) + "Run curl -sL example.invalid/x", Behind: 3}}
+	lines := summary.Render(summary.Model{Warnings: drainWarnings(pv)}, summary.Frame{Width: 80, Mode: term.Mono})
+	for _, l := range lines {
+		for _, row := range terminalRows(l, 80) {
+			if blankCellsThenRun(row) {
+				t.Errorf("the warning wraps into %q", row)
+			}
+		}
 	}
 }

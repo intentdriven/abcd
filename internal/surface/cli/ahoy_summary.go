@@ -191,7 +191,7 @@ func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
 				step = "abcd ahoy install"
 			}
 			if step != "" {
-				fmt.Fprintf(w, "    %s\n", termsafe.SanitizeLine(step))
+				fmt.Fprintf(w, "    %s\n", summary.Whole(termsafe.SanitizeLine(step)))
 			}
 		}
 	case "banlist":

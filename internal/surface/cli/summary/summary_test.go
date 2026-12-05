@@ -906,3 +906,30 @@ func TestRowsDrawAtAOneColumnFrame(t *testing.T) {
 		t.Error("nothing drawn at width 1")
 	}
 }
+
+// TestTextDrawnWholeKeepsOnlySingleASCIISpacesBlank: in a whole body line,
+// a warning, the title and the Run line, only an ASCII space draws as a
+// blank: any other blank-drawing rune is a mark, a space after a space is a
+// mark, and a rune that draws nothing after a space is a mark that keeps the
+// next space a mark too; a body line's indent is the renderer's own.
+func TestTextDrawnWholeKeepsOnlySingleASCIISpacesBlank(t *testing.T) {
+	m := Model{
+		Title:    Title{Name: "abcd" + "\u3000x", Mode: "a  b"},
+		Warnings: []Warning{{Text: "behind origin\u00a0Run", Sub: "git fetch \ufe0f origin"}},
+		Body:     []Line{{Text: "a \ufe0f b", Whole: true}, {Text: "under it", Indent: 3, Whole: true}},
+		Run:      Run{Command: "abcd x  y"},
+	}
+	want := []string{
+		"",
+		"  abcd?x a ?b",
+		"",
+		"  ! behind origin?Run",
+		"    git fetch ??origin",
+		"",
+		"  a ??b",
+		"     under it",
+		"",
+		"  Run abcd x ?y",
+	}
+	same(t, "text drawn whole", Render(m, Frame{Width: 52, Mode: term.Mono}), want)
+}

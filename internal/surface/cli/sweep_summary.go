@@ -244,14 +244,14 @@ func sweepAppliedBody(res sweep.Result) []summary.Line {
 	if res.Workflow != "" {
 		const lead = "Workflow"
 		// A continuation starts under the first line's text, past the lead
-		// and its " · ".
-		indent := strings.Repeat(" ", textwidth.Columns(lead+" · "))
-		for i, l := range textwidth.Wrap(termsafe.SanitizeLine(res.Workflow), sweepBodyWidth-len(indent)) {
+		// and its " · ", an indent the renderer lays.
+		indent := textwidth.Columns(lead + " · ")
+		for i, l := range textwidth.Wrap(termsafe.SanitizeLine(res.Workflow), sweepBodyWidth-indent) {
 			if i == 0 {
 				out = append(out, summary.Line{Lead: lead, Text: l, Whole: true})
 				continue
 			}
-			out = append(out, summary.Line{Text: indent + l, Whole: true})
+			out = append(out, summary.Line{Text: l, Indent: indent, Whole: true})
 		}
 	}
 	return out

@@ -209,11 +209,15 @@ type Row struct {
 // grey line beneath, unless Sub already holds a line of its own. Whole draws
 // Text uncut, for a path: cut short, it leads nowhere.
 type Line struct {
-	Lead  string
-	Text  string
-	Link  string
-	Sub   string
-	Whole bool
+	Lead string
+	Text string
+	Link string
+	Sub  string
+	// Indent is how many columns past the margin the line starts, for a
+	// continuation that sits under an earlier line's text. The renderer lays
+	// it, so the caller's text carries no leading blanks.
+	Indent int
+	Whole  bool
 }
 
 // Model is what a summary says. The table is Facts, Headlines, Rows and
@@ -349,27 +353,45 @@ func AtMargin(s string, f Frame) string {
 	if f.ASCII {
 		d.g = asciiGlyphs
 	}
-	return d.atMargin(breakBlankRuns(s))
+	return d.atMargin(drawnWhole(s))
 }
 
-// breakBlankRuns is s, text drawn whole, with every blank-drawing rune that
-// directly follows another drawn as a question mark, as termsafe draws a
+// Whole is s, text a caller draws whole outside a model (a step under a
+// listed name), prepared as the renderer prepares text it draws whole: see
+// drawnWhole.
+func Whole(s string) string { return drawnWhole(s) }
+
+// drawnWhole is s, text drawn whole, with every rune that could open a
+// wrapped row with blank cells drawn as a question mark, as termsafe draws a
 // rune it masks. Text drawn whole may run past the window, where the
-// terminal wraps it; with no two blank cells in a row, no wrapped row opens
-// with two blank cells. A single blank between words is kept.
-func breakBlankRuns(s string) string {
+// terminal wraps it, so in it only an ASCII space draws as a blank, and
+// never two in a row:
+//   - a rune that draws as a blank other than the ASCII space (any other
+//     space separator, the braille blank, a Hangul filler) is always a mark;
+//   - a space that follows a space is a mark;
+//   - a rune that draws nothing (a mark, a format or private-use rune, an
+//     unassigned one, a variation selector) that follows a space is a mark,
+//     and a space after it is still one that follows a space.
+//
+// A single space between words is kept.
+func drawnWhole(s string) string {
 	var b strings.Builder
-	prev := false
-	changed := false
+	afterSpace, changed := false, false
 	for _, r := range s {
-		blank := drawsBlank(r)
-		if blank && prev {
+		switch {
+		case r == ' ' && afterSpace, r != ' ' && drawsBlank(r), afterSpace && drawsNothing(r):
 			b.WriteByte('?')
 			changed = true
-		} else {
+			if r != ' ' && drawsBlank(r) {
+				afterSpace = false
+			}
+		case r == ' ':
+			b.WriteByte(' ')
+			afterSpace = true
+		default:
 			b.WriteRune(r)
+			afterSpace = false
 		}
-		prev = blank
 	}
 	if !changed {
 		return s
@@ -385,6 +407,19 @@ func drawsBlank(r rune) bool {
 		return true
 	}
 	return unicode.Is(unicode.Zs, r)
+}
+
+// drawsNothing reports whether r may draw as nothing at all: a nonspacing or
+// enclosing mark, a format or private-use rune, a variation selector, or a
+// rune no Unicode category assigns.
+func drawsNothing(r rune) bool {
+	switch {
+	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef, r >= 0x180b && r <= 0x180f:
+		return true
+	case unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Co):
+		return true
+	}
+	return !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z, unicode.C)
 }
 
 // atMarginFit is atMargin for text cut to limit columns by fit: the text is
@@ -472,9 +507,10 @@ func (d drawer) sub(lead, s string) string {
 	return d.grey(lead, s)
 }
 
-// grey is s, already fitted or deliberately whole, as a grey line past lead.
+// grey is s, already fitted or deliberately whole, as a grey line past lead;
+// whole, it is prepared as text drawn whole is.
 func (d drawer) grey(lead, s string) string {
-	if s == "" {
+	if s = drawnWhole(s); s == "" {
 		return ""
 	}
 	bare := strings.TrimRight(lead, " ")
@@ -518,7 +554,7 @@ func Render(m Model, f Frame) []string {
 		outer.width = min(d.width, blockWidth(table))
 	}
 	lines := []string{""}
-	if name := outer.atMargin(outer.text(m.Title.Name)); name != "" {
+	if name := outer.atMargin(drawnWhole(outer.text(m.Title.Name))); name != "" {
 		lines = append(lines, outer.title(name, outer.text(m.Title.Mode)), "")
 	}
 	// A warning is drawn whole, like the title: cut, it would hide the very
@@ -550,7 +586,7 @@ func blockWidth(lines []string) int {
 // whole whatever the width.
 func (d drawer) title(name, mode string) string {
 	line := margin + d.paint(term.RoleTitle, name)
-	if mode != "" {
+	if mode = drawnWhole(mode); mode != "" {
 		line += " " + d.paint(term.RoleMode, mode)
 	}
 	return line
@@ -559,7 +595,7 @@ func (d drawer) title(name, mode string) string {
 // warning is one warning's lines: the mark and its text, and its grey line
 // under the text, both whole whatever the width.
 func (d drawer) warning(w Warning) []string {
-	out := []string{margin + d.paint(term.RoleWarningMark, d.g.warn) + " " + d.paint(term.RoleWarning, d.text(w.Text))}
+	out := []string{margin + d.paint(term.RoleWarningMark, d.g.warn) + " " + d.paint(term.RoleWarning, drawnWhole(d.text(w.Text)))}
 	if s := d.grey(subIndent, d.text(w.Sub)); s != "" {
 		out = append(out, s)
 	}
@@ -856,9 +892,10 @@ func (d drawer) body(ls []Line) []string {
 			continue
 		}
 		if l.Whole {
-			text = breakBlankRuns(text)
+			text = drawnWhole(text)
 		}
-		line := margin
+		// The indent is the renderer's, laid after the text is prepared.
+		line := margin + strings.Repeat(" ", max(l.Indent, 0))
 		if lead != "" {
 			lead = d.atMarginFit(lead, room, d.fit)
 			line += d.paint(term.RoleTitle, lead)
@@ -945,7 +982,7 @@ func (d drawer) fitWords(s string, limit int) string {
 // if it must be: a command cut short is a command that does not run.
 func (d drawer) run(cmd, sub string) []string {
 	lead := margin + runLead
-	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, cmd)}
+	out := []string{margin + d.paint(term.RoleTitle, strings.TrimSpace(runLead)) + " " + d.paint(term.RoleRun, drawnWhole(cmd))}
 	if s := d.sub(strings.Repeat(" ", len(lead)), sub); s != "" {
 		out = append(out, s)
 	}
