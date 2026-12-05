@@ -203,8 +203,12 @@ type driveScreen struct {
 	stateSaid bool
 	closed    bool
 	// repoRoot and logPath are where the yours file is kept and the log it
-	// names (driveYours).
-	repoRoot, logPath string
+	// names (driveYours); yoursLast the entries last written, yoursWritten
+	// set once this drive has written the file, and yoursFailed once a write
+	// has failed and been said.
+	repoRoot, logPath         string
+	yoursLast                 []driveYoursEntry
+	yoursWritten, yoursFailed bool
 }
 
 // driveScreenConfig is what a screen is made from.
@@ -294,7 +298,7 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 	}
 	// What is the person's is kept one step away once the event is applied
 	// (driveYours).
-	defer s.keepYours(ev)
+	defer s.keepYours()
 	if s.closed {
 		s.model.Apply(ev)
 		return

@@ -852,9 +852,12 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 			"newer or holds a control code shows no line, and it says why on stderr.\n" +
 			"Under that line it prints what the last drive left you, from the list a drive keeps\n" +
 			"in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed\n" +
-			"back or held with its whole id, its title, what is asked, wrapped at word breaks,\n" +
-			"and the command; --json carries them under yours. Every word read from the list is\n" +
-			"masked. With no list it says nothing; a list that cannot be read or is newer shows\n" +
+			"back or held with its whole id, its title, what is asked led by handed back or\n" +
+			"held, wrapped at word breaks, and the command, which the list never holds: it is\n" +
+			"composed from the issue's or the run's whole id; --json carries them under yours.\n" +
+			"Every word read from the list is masked and cut; an entry whose id or route is not\n" +
+			"whole, and a log outside the drive's logs folder, are not shown, and stderr names\n" +
+			"each. With no list it says nothing; a list that cannot be read or is newer shows\n" +
 			"nothing, and it says why on stderr.\n" +
 			"Exit 2 when --run names no run.",
 		Args: cobra.NoArgs,
