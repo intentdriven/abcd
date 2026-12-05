@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core"
@@ -164,6 +165,90 @@ func checkoutRoot(t *testing.T) string {
 	return root
 }
 
+// outboundAbcd is ./cmd/abcd built from this checkout once per test process, for
+// the tests that judge a message through the repository's own scripts and hook.
+// The link alone takes seconds, and each such test, and the commit-msg hook each
+// time it ran, built it afresh (iss-2612031237052170).
+var outboundAbcd struct {
+	once     sync.Once
+	dir, bin string
+	out      []byte
+	err      error
+}
+
+// builtAbcd is that binary, built on first use from root before any fixture moves
+// HOME (and the build cache with it). It goes in a directory of this process's own
+// beside the test binary, which under go test is the go command's work directory:
+// TestMain removes it at a normal exit, and the go command removes the work
+// directory however this process ends, a timeout or a crash included, when no Go
+// code here runs to do it. Where that directory cannot be written, the system's
+// temporary directory takes it, removed by TestMain alone.
+func builtAbcd(t *testing.T, root string) string {
+	t.Helper()
+	outboundAbcd.once.Do(func() {
+		var dir string
+		var err error
+		if exe, xerr := os.Executable(); xerr == nil {
+			dir, err = os.MkdirTemp(filepath.Dir(exe), "loop-abcd-")
+		}
+		if dir == "" {
+			if dir, err = os.MkdirTemp("", "loop-abcd-"); err != nil {
+				outboundAbcd.err = err
+				return
+			}
+		}
+		outboundAbcd.dir, outboundAbcd.bin = dir, filepath.Join(dir, "abcd")
+		// -buildvcs=false as the hook builds it: nothing it judges reads the stamp.
+		build := exec.Command("go", "build", "-buildvcs=false", "-o", outboundAbcd.bin, "./cmd/abcd")
+		build.Dir = root
+		outboundAbcd.out, outboundAbcd.err = build.CombinedOutput()
+	})
+	if outboundAbcd.err != nil {
+		t.Fatalf("building abcd from this checkout: %v\n%s", outboundAbcd.err, outboundAbcd.out)
+	}
+	return outboundAbcd.bin
+}
+
+// removeBuiltAbcd deletes the binary; TestMain calls it once the tests have run.
+func removeBuiltAbcd() {
+	if outboundAbcd.dir != "" {
+		_ = os.RemoveAll(outboundAbcd.dir)
+	}
+}
+
+// goHandingOver is a directory holding a go that answers the commit-msg hook's
+// `go build ... -o <out> ./cmd/abcd` with a copy of bin, and runs the real go for
+// everything else, the hook's `go env GOFLAGS` among them. The hook's own build is
+// githook_commitmsg_test.go's subject (internal/surface/cli); here it would only
+// link the same binary again on every commit the hook judges.
+func goHandingOver(t *testing.T, bin string) string {
+	t.Helper()
+	real, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if real, err = filepath.Abs(real); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	body := "#!/bin/sh\n" +
+		"if [ \"$1\" = build ]; then\n" +
+		"  out=; prev=; last=\n" +
+		"  for a in \"$@\"; do\n" +
+		"    if [ \"$prev\" = -o ]; then out=$a; fi\n" +
+		"    prev=$a; last=$a\n" +
+		"  done\n" +
+		"  if [ -n \"$out\" ] && [ \"$last\" = ./cmd/abcd ]; then\n" +
+		"    exec /bin/cp '" + bin + "' \"$out\"\n" +
+		"  fi\n" +
+		"fi\n" +
+		"exec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // passesRS004Message runs RS004's message half, which the commit-msg hook runs,
 // over msg.
 func passesRS004Message(t *testing.T, root, msg string) {
@@ -191,12 +276,7 @@ func TestTheLandedRangePassesTheAttributionGate(t *testing.T) {
 	// The gate's session-URL half runs `abcd lint outbound`; the checker is
 	// built from this checkout, before a fixture moves HOME (and the build
 	// cache with it).
-	bin := filepath.Join(t.TempDir(), "abcd")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/abcd")
-	build.Dir = root
-	if b, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the outbound checker: %v\n%s", err, b)
-	}
+	bin := builtAbcd(t, root)
 	gate := func(l Lane, args ...string) ([]byte, error) {
 		cmd := exec.Command("bash", append([]string{filepath.Join(root, "scripts", "check-attribution.sh")}, args...)...)
 		cmd.Dir = l.Worktree
@@ -302,9 +382,11 @@ func TestADrainLanesRecordsCommitPassesTheRepositorysCommitMsgHook(t *testing.T)
 	if st, err := os.Stat(committed); err != nil || st.Mode()&0o111 == 0 {
 		t.Fatalf("the repository's commit-msg hook is an executable file: %v", err)
 	}
-	// The hook builds ./cmd/abcd with the committer's go; the caches are named
-	// before the fixture moves HOME, so the build inside the hook neither
-	// compiles the tree afresh nor fetches a module.
+	// The hook builds ./cmd/abcd with the committer's go, which here hands it the
+	// binary this process built once. The caches are named before the fixture
+	// moves HOME, so the go the hook still runs for its GOFLAGS neither reads a
+	// cache afresh nor fetches a module.
+	shim := goHandingOver(t, builtAbcd(t, root))
 	out, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE").Output()
 	caches := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if err != nil || len(caches) != 2 || caches[0] == "" || caches[1] == "" {
@@ -318,7 +400,7 @@ func TestADrainLanesRecordsCommitPassesTheRepositorysCommitMsgHook(t *testing.T)
 	head := l.HeadSHA
 	log := t.TempDir()
 	seen, said, exit := filepath.Join(log, "seen"), filepath.Join(log, "said"), filepath.Join(log, "exit")
-	hook := installHook(t, f, "commit-msg", "#!/bin/sh\ncat \"$1\" > '"+seen+"'\n'"+committed+"' \"$@\" 2> '"+said+"'\nrc=$?\necho \"$rc\" > '"+exit+"'\ncat '"+said+"' >&2\nexit \"$rc\"\n")
+	hook := installHook(t, f, "commit-msg", "#!/bin/sh\ncat \"$1\" > '"+seen+"'\nPATH='"+shim+"':\"$PATH\" '"+committed+"' \"$@\" 2> '"+said+"'\nrc=$?\necho \"$rc\" > '"+exit+"'\ncat '"+said+"' >&2\nexit \"$rc\"\n")
 	f.step(t) // prepare
 	if _, err := advance(f.repo.Root(), f.runID, f.stages, Options{}); err != nil {
 		b, _ := os.ReadFile(said)
