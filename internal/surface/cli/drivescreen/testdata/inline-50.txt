@@ -94,7 +94,7 @@ C-c stop
   PR #1902: landed in 24m
 ⋯ 3356 A blank profile name… · lane-2 · 2m
 ✓ worktree, brief 18s
-⋯ implement · resumes about 08:27 · trying the…
+⋯ implement · resumes about 08:27 · the implemen…
 then validate, land
 C-c stop
  ▸ working 26m   3/10   ! 1 yours           08:26

@@ -16,7 +16,7 @@ then validate, land
 -- card at round-did-not-run
 ⋯ 3356 A blank profile name… · lane-2 · 2m
 ✓ worktree, brief 18s
-⋯ implement · resumes about 08:27 · trying the…
+⋯ implement · resumes about 08:27 · the implemen…
 then validate, land
 --
 ↻ A blank profile name crashes the start
@@ -87,7 +87,7 @@ then validate, land
 -- card at round-did-not-run
 ⋯ 3356 A blank profile name crashes the start · lane-2 · 2m
 ✓ worktree, brief 18s
-⋯ implement · resumes about 08:27 · trying the implementer again
+⋯ implement · resumes about 08:27 · the implementer of run-2611280824406613…
 then validate, land
 --
 ↻ A blank profile name crashes the start
@@ -158,7 +158,7 @@ then validate, land
 -- card at round-did-not-run
 ⋯ 3356 A blank profile name crashes the start · lane-2 · 2m
 ✓ worktree, brief 18s
-⋯ implement · resumes about 08:27 · trying the implementer again
+⋯ implement · resumes about 08:27 · the implementer of run-2611280824406613 did not run
 then validate, land
 --
 ↻ A blank profile name crashes the start
@@ -229,7 +229,7 @@ then validate, land
 -- card at round-did-not-run
 ⋯ waiting 3356 A blank profile name crashes the start · lane-2 · 2m
 ✓ done worktree, brief 18s
-⋯ waiting implement · resumes about 08:27 · trying the implementer again
+⋯ waiting implement · resumes about 08:27 · the implementer of run-26112808244…
 then validate, land
 --
 ↻ retried A blank profile name crashes the start

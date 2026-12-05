@@ -29,12 +29,11 @@ ok done The board drops its last row when the list is exactly full
 2026-11-28T08:24:46Z iss-2611230845113356 brief round 1 started
 2026-11-28T08:24:58Z iss-2611230845113356 brief round 1 done: brief written
 2026-11-28T08:24:58Z iss-2611230845113356 implement round 1 started
-2026-11-28T08:26:58Z iss-2611230845113356 implement round 1 did not run: the implementer of run-2611280824406613 did not run
-2026-11-28T08:26:59Z iss-2611230845113356 implement paused: trying the implementer again; resumes about 2026-11-28T08:27:29Z
+2026-11-28T08:26:59Z iss-2611230845113356 implement round 1 did not run: the implementer of run-2611280824406613 did not run
 2026-11-28T08:27:29Z iss-2611230845113356 implement resumed
-2026-11-28T08:27:30Z iss-2611230845113356 implement round 2 started
+2026-11-28T08:27:30Z iss-2611230845113356 implement round 1 started
 2026-11-28T08:29:00Z iss-2611230845113356 implement: edited a file
-2026-11-28T08:31:40Z iss-2611230845113356 implement round 2 done: a blank profile name is refused with exit 2
+2026-11-28T08:31:40Z iss-2611230845113356 implement round 1 done: a blank profile name is refused with exit 2
 2026-11-28T08:31:40Z iss-2611230845113356 validate round 1 started
 2026-11-28T08:32:30Z iss-2611230845113356 validate round 1 done: both reviewers passed it
 2026-11-28T08:32:30Z iss-2611261007224410 merged: pull request #1902
@@ -54,7 +53,7 @@ r retried A blank profile name crashes the start
 2026-11-28T08:55:10Z iss-2611271403520417 validate round 1 started
 2026-11-28T08:56:40Z iss-2611271403520417 validate round 1 failed: a reviewer found the reset path untested
 2026-11-28T08:56:40Z iss-2611271403520417 implement round 2 started
-2026-11-28T09:01:00Z iss-2611271403520417 implement round 2 done: the reset path has a test
+2026-11-28T09:01:00Z iss-2611271403520417 implement round 2 done
 2026-11-28T09:01:00Z iss-2611271403520417 validate round 2 started
 2026-11-28T09:02:05Z iss-2611271403520417 validate round 2 done: both reviewers passed it
 2026-11-28T09:02:05Z iss-2611230845113356 merged: pull request #1905
@@ -115,7 +114,7 @@ ok done The inbox lists a report twice after a retry
 2026-11-28T11:48:00Z iss-2611250918330417 validate round 1 started
 2026-11-28T11:49:10Z iss-2611250918330417 validate round 1 failed: the reviewers found the limit applied twice
 2026-11-28T11:49:10Z iss-2611250918330417 implement round 2 started
-2026-11-28T11:53:30Z iss-2611250918330417 implement round 2 done: the writer no longer applies the limit
+2026-11-28T11:53:30Z iss-2611250918330417 implement round 2 done
 2026-11-28T11:53:30Z iss-2611250918330417 validate round 2 started
 2026-11-28T11:54:40Z iss-2611250918330417 validate round 2 failed: a reviewer found the limit still applied twice on a merge
 2026-11-28T11:54:41Z iss-2611250918330417 handed back: validate failed twice

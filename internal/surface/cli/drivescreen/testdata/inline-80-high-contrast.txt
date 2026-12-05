@@ -94,7 +94,7 @@ C-c stop
        PR #1902: landed in 24m
 ⋯ waiting 3356 A blank profile name crashes the start · lane-2 · 2m
 ✓ done worktree, brief 18s
-⋯ waiting implement · resumes about 08:27 · trying the implementer again
+⋯ waiting implement · resumes about 08:27 · the implementer of run-26112808244…
 then validate, land
 C-c stop
  ▸ working 26m   3/10 · 1 landed · 1 in hand · 7 queued   ! 1 yours       08:26
