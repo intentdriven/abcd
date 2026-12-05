@@ -241,4 +241,6 @@ All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 202
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-764082425a2b -->
+Fidelity review OWED (receipt rcp-764082425a2b).
+<!-- abcd-review-end receipt=rcp-764082425a2b -->
