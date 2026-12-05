@@ -277,7 +277,7 @@ const (
 var (
 	runF = fxF + " - handed-back ev=1"
 	runA = fxA + " lane-1 merged#1902 worktree:passed brief:passed implement:passed validate:passed land:passed act=ran a command@08:05:02 ev=14"
-	runB = fxB + " lane-2 merged#1905 worktree:passed brief:passed implement:passed validate:passed land:passed act=edited a file@08:29:00 ev=16"
+	runB = fxB + " lane-2 merged#1905 worktree:passed brief:passed implement:not-run,passed validate:passed land:passed act=edited a file@08:29:00 ev=16"
 	runC = fxC + " lane-3 merged#1911 worktree:passed brief:passed implement:passed,passed validate:failed,passed land:passed ev=17"
 	runD = fxD + " lane-4 merged#1918 worktree:passed brief:passed implement:passed validate:passed land:passed ev=15"
 	runE = fxE + " lane-5 merged#1925 worktree:passed brief:passed implement:passed validate:passed land:passed ev=15"
@@ -315,7 +315,7 @@ var fixtureMoments = []struct{ name, want string }{
 		"counts eligible=10 taken=4 landed=2 in-hand=1 queued=6 yours=1 set-aside=0 passed-over=0",
 		"current="+fxC+" yours="+fxF+" drive-events=1 state=working on="+fxC,
 		runF, runA,
-		fxB+" lane-2 landed#1905 worktree:passed brief:passed implement:passed validate:passed land:passed act=edited a file@08:29:00 ev=15",
+		fxB+" lane-2 landed#1905 worktree:passed brief:passed implement:not-run,passed validate:passed land:passed act=edited a file@08:29:00 ev=15",
 		fxC+" lane-3 in-hand worktree:passed brief:passed implement:passed validate:failed ev=9")},
 	{"limit-wait", lines(
 		"counts eligible=10 taken=5 landed=3 in-hand=1 queued=5 yours=1 set-aside=0 passed-over=0",
@@ -668,5 +668,38 @@ func TestModelARoundNotRunCarriesItsWait(t *testing.T) {
 	n.Apply(Event{At: at.Add(time.Second), Kind: KindRoundNotRun, Issue: "iss-1", Stage: "implement", Round: 1})
 	if n.Runs[0].Wait != nil {
 		t.Fatalf("a round not run with no wait put the lane in one: %+v", n.Runs[0].Wait)
+	}
+}
+
+// The loop starts a role its runner did not start again under the same
+// round's number: the start is a new attempt, drawn as the stage's next round,
+// and the loop's later events of that number end it, so the run keeps the
+// round that did not run and counts the retry.
+func TestModelARoundStartedAgainAfterItDidNotRunIsANewRound(t *testing.T) {
+	at := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	var m Model
+	for i, e := range []Event{
+		{Kind: KindOpened, Run: "run-1", Lane: "lane-1"},
+		{Kind: KindStageStarted, Stage: "implement", Round: 1},
+		{Kind: KindRoundNotRun, Stage: "implement", Round: 1, Cause: "the login expired"},
+		{Kind: KindStageStarted, Stage: "implement", Round: 1},
+		{Kind: KindStageDone, Stage: "implement", Round: 1},
+		{Kind: KindLanded, PR: 7},
+	} {
+		e.At, e.Issue = at.Add(time.Duration(i)*time.Minute), "iss-1"
+		m.Apply(e)
+	}
+	r := m.Runs[0]
+	var rounds []string
+	for _, s := range r.Stages {
+		for _, x := range s.Rounds {
+			rounds = append(rounds, fmt.Sprintf("%s %d %v", s.Name, x.N, x.State))
+		}
+	}
+	if len(rounds) != 2 || r.Retries() != 1 || r.Mark() != MarkRetried {
+		t.Fatalf("the retried round: %v, %d retries, mark %v", rounds, r.Retries(), r.Mark())
+	}
+	if st := r.Stages[0]; st.Rounds[0].State != RoundNotRun || st.Rounds[1].N != 2 || st.Rounds[1].State != RoundPassed {
+		t.Fatalf("the rounds: %v", rounds)
 	}
 }
