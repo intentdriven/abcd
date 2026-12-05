@@ -209,6 +209,13 @@ func clipboard(s string) string {
 // alone. The zero value is none, and links nothing.
 type Forge struct{ host, path string }
 
+// maxForgeHost and maxForgePath bound a forge's host (a DNS name's limit) and
+// path, so no frame carries an address of unbounded length.
+const (
+	maxForgeHost = 253
+	maxForgePath = 200
+)
+
 // ParseForge reads remote as an https forge address, or false. Only
 // "https://" followed by a host and a path is taken: the user and password
 // before an '@' and the query and fragment after the path are dropped, never
@@ -237,12 +244,12 @@ func ParseForge(remote string) (Forge, bool) {
 	if i := strings.LastIndexByte(authority, '@'); i >= 0 {
 		authority = authority[i+1:]
 	}
-	if !validHost(authority) {
+	if len(authority) > maxForgeHost || !validHost(authority) {
 		return Forge{}, false
 	}
 	path = strings.TrimSuffix(path, "/")
 	path = strings.TrimSuffix(path, ".git")
-	if !validPath(path) {
+	if len(path) > maxForgePath || !validPath(path) {
 		return Forge{}, false
 	}
 	return Forge{host: authority, path: path}, true

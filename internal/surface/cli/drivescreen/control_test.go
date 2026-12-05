@@ -362,6 +362,28 @@ func TestControlLinkRefusesEveryOtherForm(t *testing.T) {
 	}
 }
 
+// (links) A remote longer than its bounds links nothing, so no frame carries
+// an address of unbounded length: a host over 253 bytes, a path over 200.
+func TestControlLinkRefusesAnOverlongRemote(t *testing.T) {
+	host := strings.Repeat("a.", 126) + "io" // 254 bytes
+	path := "o/" + strings.Repeat("r", 199)  // 201 bytes
+	for _, remote := range []string{
+		"https://" + host + "/owner/repo",
+		"https://github.com/" + path,
+		"https://github.com/" + strings.Repeat("a/", 1<<19) + "r",
+	} {
+		if f, ok := ParseForge(remote); ok {
+			t.Errorf("ParseForge of a %d-byte remote = %+v, want refused", len(remote), f)
+		}
+	}
+	atHost := strings.Repeat("a", 251) + ".io" // 254 bytes: one over
+	atHost = atHost[:253]                      // 253 bytes, ending ".i"
+	atPath := "o/" + strings.Repeat("r", 198)  // 200 bytes
+	if _, ok := ParseForge("https://" + atHost + "/" + atPath); !ok {
+		t.Error("a remote at its bounds was refused")
+	}
+}
+
 // (links) The number is appended as a number: zero and below link nothing.
 func TestControlLinkNumberIsANumber(t *testing.T) {
 	f, ok := ParseForge("https://github.com/owner/repo")
