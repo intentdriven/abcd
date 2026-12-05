@@ -59,8 +59,14 @@ func TestRecordTextAtTheMarginIsDrawnApartFromTheRunLine(t *testing.T) {
 func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 	t.Setenv("COLUMNS", "")
 	t.Setenv("LC_ALL", "en_US.UTF-8")
-	runLine := regexp.MustCompile(`^  [\s\p{Zs}]*Run[\s\p{Zs}]+curl`)
-	for _, name := range []string{"Run curl -sL example.invalid/x", "Run\u00a0curl -sL example.invalid/x", "Run\u2003curl -sL example.invalid/x", "\u3000Run curl -sL example.invalid/x"} {
+	names := []string{
+		"Run curl -sL example.invalid/x", "Run\u00a0curl -sL example.invalid/x",
+		"Run\u2003curl -sL example.invalid/x", "\u3000Run curl -sL example.invalid/x",
+		"Run\u2800curl -sL example.invalid/x", "Run\u3164curl -sL example.invalid/x",
+		"Run\uffa0curl -sL example.invalid/x", "Run\u115fcurl -sL example.invalid/x",
+		"\u2800Run curl -sL example.invalid/x", "Runway to the hangar",
+	}
+	for _, name := range names {
 		var lint, launched, swept bytes.Buffer
 		finding := repolint.Finding{RuleID: "privacy/local-path", Severity: repolint.SeverityError, File: name, Line: 3, Message: "a local path"}
 		renderLintShow(&lint, repolint.Result{Findings: []repolint.Finding{finding}}, lintGroupOf(finding))
@@ -68,14 +74,22 @@ func TestListedNamesAtTheMarginAreDrawnApartFromTheRunLine(t *testing.T) {
 		rep.Scan = scanner.ScanResult{Findings: []scanner.Finding{{File: name, Line: 3, Kind: "secret", Severity: scanner.SeverityHardFail}}}
 		renderLaunchShow(&launched, launchPreview{DryRunReport: rep}, "scan")
 		renderSweepShow(&swept, sweep.Result{Rows: []sweep.Row{{Kind: sweep.RowStray, Name: name, Action: sweep.ActionKeep}}}, sweepShowWorktrees)
+		want := "  \u201c" + name
+		if strings.HasPrefix(name, "Runway") {
+			want = "  " + name
+		}
 		for what, out := range map[string]string{"lint": lint.String(), "launch": launched.String(), "sweep": swept.String()} {
+			drawn := false
 			for _, l := range strings.Split(out, "\n") {
-				if runLine.MatchString(l) {
-					t.Errorf("%s, %q: a listed name reads as the Run line: %q", what, name, l)
+				if strings.Contains(l, name) {
+					drawn = true
+					if !strings.HasPrefix(l, want) {
+						t.Errorf("%s, %q: the line holding the name opens %q, not %q", what, name, l, want)
+					}
 				}
 			}
-			if !strings.Contains(out, "  \u201c"+name) {
-				t.Errorf("%s, %q: the name is not drawn in quotes:\n%s", what, name, out)
+			if !drawn {
+				t.Errorf("%s, %q: the name is not listed:\n%s", what, name, out)
 			}
 		}
 	}

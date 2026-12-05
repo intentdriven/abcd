@@ -82,7 +82,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -360,17 +359,40 @@ func (d drawer) atMarginFit(s string, limit int, fit func(string, int) string) s
 	return d.g.open + fit(s, limit-quotes) + d.g.close
 }
 
-// opensWithRunWord reports whether s's first word, past any leading space
-// and without a trailing colon or stop, is the Run line's word, in any case.
-// Space is any rune unicode.IsSpace holds for, so a no-break or other Unicode
-// space reads as a word break here as an ASCII one does. It is the one place
-// the summary decides whether text opens with that word.
+// opensWithRunWord reports whether s, past any leading runes that are not
+// ASCII letters or digits, opens with the Run line's word in any ASCII case,
+// standing as a word: the rune after it is absent or not an ASCII letter or
+// digit. The rule is positive, so no rune that draws as a blank cell, a space
+// of any kind included, hides the word, and quoting a harmless "Run-" costs
+// only two quote marks. It is the one place the summary decides whether text
+// opens with that word.
+// Look-alike letters (Cyrillic, Greek) are out of scope: they draw visibly, and colour paints the real Run line in its own roles.
 func opensWithRunWord(s string) bool {
-	words := strings.FieldsFunc(s, unicode.IsSpace)
-	if len(words) == 0 {
+	word := strings.TrimSpace(runLead)
+	i := strings.IndexFunc(s, isASCIIAlnum)
+	if i < 0 || len(s)-i < len(word) {
 		return false
 	}
-	return strings.EqualFold(strings.TrimRight(words[0], ":.,;"), strings.TrimSpace(runLead))
+	for j := 0; j < len(word); j++ {
+		if asciiLower(s[i+j]) != asciiLower(word[j]) {
+			return false
+		}
+	}
+	rest := s[i+len(word):]
+	return rest == "" || !isASCIIAlnum(rune(rest[0]))
+}
+
+// isASCIIAlnum reports whether r is an ASCII letter or digit.
+func isASCIIAlnum(r rune) bool {
+	return r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}
+
+// asciiLower is b in lower case when it is an ASCII capital, else b.
+func asciiLower(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + 'a' - 'A'
+	}
+	return b
 }
 
 // fit cuts s to limit columns with the locale's ellipsis.

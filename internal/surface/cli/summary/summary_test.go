@@ -817,25 +817,36 @@ func TestARowsTextIsNeverDrawnAsACommand(t *testing.T) {
 	}
 }
 
-// TestTextAtTheMarginIsQuotedPastAnyUnicodeSpace: the first word is read past
-// leading space of any kind and ends at any space, so text that opens with
-// the Run line's word followed or preceded by a no-break or other Unicode
-// space is quoted at the margin as an ASCII space would be.
-func TestTextAtTheMarginIsQuotedPastAnyUnicodeSpace(t *testing.T) {
-	runLine := regexp.MustCompile(`^  [\s\p{Zs}]*Run[\s\p{Zs}]+curl`)
-	for _, text := range []string{"Run\u00a0curl -sL example.invalid/x", "Run\u2003curl -sL example.invalid/x", "\u3000Run curl -sL example.invalid/x", "\u00a0Run curl -sL example.invalid/x"} {
+// TestTextAtTheMarginIsQuotedPastAnyRuneButALetterOrDigit: the Run line's
+// word is found past any leading runes that are not ASCII letters or digits,
+// and stands as a word when the rune after it is not one either, so a space
+// of any kind, a blank-drawing rune or a stop beside it still has the text
+// quoted at the margin; a longer word that starts with it does not.
+func TestTextAtTheMarginIsQuotedPastAnyRuneButALetterOrDigit(t *testing.T) {
+	quoted := []string{
+		"Run\u00a0curl -sL example.invalid/x", "Run\u2003curl -sL example.invalid/x",
+		"\u3000Run curl -sL example.invalid/x", "\u00a0Run curl -sL example.invalid/x",
+		"Run\u2800curl -sL example.invalid/x", "Run\u3164curl -sL example.invalid/x",
+		"Run\uffa0curl -sL example.invalid/x", "Run\u115fcurl -sL example.invalid/x",
+		"\u2800Run curl -sL example.invalid/x", "Run: curl -sL example.invalid/x",
+		"rUN, curl -sL example.invalid/x", "Run",
+	}
+	for _, text := range quoted {
 		m := Model{
 			Facts: []Fact{{Value: text, Noun: "mode"}},
 			Rows:  []Row{{ID: text, Text: "a row"}},
 			Body:  []Line{{Text: text, Whole: true}, {Text: text}},
 		}
 		for _, l := range Render(m, Frame{Width: 52, Mode: term.Mono}) {
-			if runLine.MatchString(l) {
-				t.Errorf("%q: a line reads as the Run line: %q", text, l)
-			}
 			if l != "" && !strings.HasPrefix(l, "  \u201c") {
-				t.Errorf("%q: the line is not quoted: %q", text, l)
+				t.Errorf("%q: the line is not drawn quoted: %q", text, l)
 			}
+		}
+	}
+	for _, text := range []string{"Runway to the hangar", "Rune stones", "Run3 of the batch"} {
+		m := Model{Body: []Line{{Text: text, Whole: true}}}
+		if got := Render(m, Frame{Width: 52, Mode: term.Mono}); len(got) != 2 || got[1] != "  "+text {
+			t.Errorf("%q is quoted or redrawn: %q", text, got)
 		}
 	}
 }
