@@ -575,9 +575,36 @@ func (m *Model) Apply(e Event) Change {
 	return Change{Run: r, Outcome: m.applyToRun(r, e)}
 }
 
+// retried reports whether e is the work of r's lane tried again after r was
+// set aside or passed over: a loud event of the lane's work (an opening or
+// a took, a stage's start or end, a round's, a wait) under r's run, later than r's
+// end. A quiet event never takes a run back, so the order of the quiet
+// events alone never changes the model; a hand-back, a hold and a landing
+// stay where they are.
+func (r *Run) retried(e Event) bool {
+	if r.Outcome != OutcomeSetAside && r.Outcome != OutcomePassedOver || e.Quiet || !e.At.After(r.Ended) {
+		return false
+	}
+	if e.Run != "" && r.Run != "" && e.Run != r.Run {
+		return false
+	}
+	switch e.Kind {
+	case KindOpened, KindTook, KindStageStarted, KindStageDone, KindRoundFailed, KindRoundNotRun, KindWait:
+		return true
+	}
+	return false
+}
+
 // applyToRun applies e to r and reports whether r has just reached its
 // outcome.
 func (m *Model) applyToRun(r *Run, e Event) bool {
+	if r.retried(e) {
+		// The drive tries a lane set aside or passed over again under the
+		// same run id: its work takes the run back in hand, keeping its
+		// stages, so the card shows it and its end is said.
+		r.Outcome, r.Ended, r.Wait = OutcomeNone, time.Time{}, nil
+		r.Cause, r.Sentence = "", ""
+	}
 	switch e.Kind {
 	case KindOpened, KindTook:
 		if e.Run != "" && r.Run != "" && e.Run != r.Run && !r.InHand() {
@@ -660,6 +687,11 @@ func (r *Run) end(e Event, o Outcome) bool {
 		// A run handed back or held stays the person's while that stands: a
 		// set-aside or a pass after it leaves it on the yours list.
 		return false
+	}
+	if laid := r.Outcome == OutcomeSetAside || r.Outcome == OutcomePassedOver; laid && o != OutcomeSetAside && o != OutcomePassedOver && e.At.After(r.Ended) {
+		// The lane tried again under the same run id reached its outcome:
+		// a lane set aside at its landing lands with no work said between.
+		first = true
 	}
 	r.Outcome = o
 	if e.PR != 0 {
