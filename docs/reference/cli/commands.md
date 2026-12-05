@@ -2126,6 +2126,7 @@ passes that issue over as held.
 **Flags:**
 
 ```
+      --accessible string             with --drive: how it draws: standard, high-contrast (no dim text, bright colours, a word beside every mark) or plain (plain lines, as for a pipe) (default "standard")
       --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer

@@ -1,0 +1,807 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
+	"github.com/intentdriven/abcd/internal/term"
+	"github.com/intentdriven/abcd/internal/term/vttest"
+)
+
+// The drive's one writer (spc-2611251805244246 step 10): driveTerminal
+// stands in for a loop that replays the fixture's events and states through
+// the drive's own callbacks, the window is pinned, and what the drive writes
+// is read through the test terminal.
+
+// driveScreenTestdata is drivescreen's testdata folder, whole, read before a
+// drive world moves the test into its repository.
+var driveScreenTestdata, _ = filepath.Abs(filepath.Join("drivescreen", "testdata"))
+
+// driveFixtureStep is one step of drivescreen's fixture as the loop hands it
+// over: an event's keys are loop.DriveEvent's field names and a state's are
+// loop.DriveState's JSON names, so the fixture reads into the loop's own types.
+type driveFixtureStep struct {
+	Event  *loop.DriveEvent `json:"event"`
+	State  *loop.DriveState `json:"state"`
+	Moment string           `json:"moment"`
+}
+
+// loadDriveSteps reads drivescreen's fixture.
+func loadDriveSteps(t testing.TB) []driveFixtureStep {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(driveScreenTestdata, "drive-ten-runs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Steps []driveFixtureStep `json:"steps"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f.Steps
+}
+
+// lockedVT is a test terminal that the drive's writer and the reader of its
+// answers share: writes and reads under one lock, every byte written kept, and
+// a read that waits for an answer (or a key the test types) rather than
+// ending, as a terminal's does, until the terminal is closed.
+type lockedVT struct {
+	mu     sync.Mutex
+	vt     *vttest.Terminal
+	raw    bytes.Buffer
+	typed  []byte
+	closed bool
+}
+
+func newLockedVT(t *testing.T, cols, rows int) *lockedVT {
+	v := &lockedVT{vt: vttest.New(t, cols, rows)}
+	t.Cleanup(v.close)
+	return v
+}
+
+func (v *lockedVT) Write(p []byte) (int, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.raw.Write(p)
+	return v.vt.Write(p)
+}
+
+func (v *lockedVT) Read(p []byte) (int, error) {
+	for {
+		v.mu.Lock()
+		if len(v.typed) > 0 {
+			n := copy(p, v.typed)
+			v.typed = v.typed[n:]
+			v.mu.Unlock()
+			return n, nil
+		}
+		n, _ := v.vt.Read(p)
+		closed := v.closed
+		v.mu.Unlock()
+		if n > 0 {
+			return n, nil
+		}
+		if closed {
+			return 0, io.EOF
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// typeKeys is keys typed at the terminal while the drive draws.
+func (v *lockedVT) typeKeys(s string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.typed = append(v.typed, s...)
+}
+
+func (v *lockedVT) close() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.closed = true
+}
+
+func (v *lockedVT) screen() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.vt.Screen()
+}
+
+func (v *lockedVT) lines() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.vt.Lines()
+}
+
+func (v *lockedVT) wrapped() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.vt.Wrapped()
+}
+
+func (v *lockedVT) writes() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.vt.Writes()
+}
+
+func (v *lockedVT) bytes() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.raw.String()
+}
+
+// switchWriter is the drive's standard output: what it writes before the loop
+// starts goes to a buffer, and from the loop's start to the test terminal, so
+// the terminal shows the drive's region from a blank window.
+type switchWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *switchWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
+func (s *switchWriter) set(w io.Writer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.w = w
+}
+
+// recordKeys is a key session as the counting seam records it.
+type recordKeys struct {
+	keys *keyRecord
+	err  error
+}
+
+func (k recordKeys) Restore() error {
+	k.keys.restores.Add(1)
+	k.keys.note("restore")
+	return k.err
+}
+
+// keyRecord counts the key sessions entered and restored, and the order of
+// what the tests note beside them.
+type keyRecord struct {
+	starts, restores atomic.Int32
+	mu               sync.Mutex
+	order            []string
+	restoreErr       error
+}
+
+func (r *keyRecord) note(s string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.order = append(r.order, s)
+}
+
+func (r *keyRecord) seen() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.order)
+}
+
+// recordKeyMode stands the counting seam in for key mode, and returns its
+// record.
+func recordKeyMode(t *testing.T) *keyRecord {
+	t.Helper()
+	r := &keyRecord{}
+	was := driveStartKeys
+	t.Cleanup(func() { driveStartKeys = was; driveTermNow.Store(nil) })
+	driveStartKeys = func(io.Reader, term.Hooks) (driveKeys, error) {
+		r.starts.Add(1)
+		r.note("start")
+		return recordKeys{keys: r, err: r.restoreErr}, nil
+	}
+	return r
+}
+
+// replayConfig is one replay of the fixture through a drive.
+type replayConfig struct {
+	cols, rows int
+	look       string
+	mono       bool
+	// keys are typed at the terminal before the loop starts.
+	keys string
+	// at is called at each named moment, with the screen made for the drive.
+	at func(name string, r *replayed)
+	// result is what the stand-in loop returns.
+	result loop.TerminalResult
+}
+
+// replayed is what a replay saw.
+type replayed struct {
+	vt     *lockedVT
+	scr    *driveScreen
+	stderr io.Writer
+	keys   *keyRecord
+	shots  []string
+	last   loop.DriveState
+	now    time.Time
+	out    string
+	repo   string
+}
+
+// replayDrive runs a drive whose loop replays the fixture, at a terminal of
+// cols by rows the window is pinned to, draws with no gap and no tick of its
+// own, and keeps the screen at each named moment.
+func replayDrive(t *testing.T, c replayConfig) *replayed {
+	t.Helper()
+	steps := loadDriveSteps(t)
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	driveTerminalEnv(t, c.mono)
+	pinDriveWindow(t, c.cols)
+	was := driveWindow
+	driveWindow = func(out io.Writer, in io.Reader, look string, getenv func(string) string) (int, int, bool, bool) {
+		cols, _, term, region := was(out, in, look, getenv)
+		return cols, c.rows, term, region
+	}
+	r := &replayed{vt: newLockedVT(t, c.cols, c.rows), repo: w.repo}
+	r.keys = recordKeyMode(t)
+	var mu sync.Mutex
+	clock := steps[0].State.Written
+	wasGap, wasTicks, wasNow, wasInput, wasMade := driveDrawGap, driveScreenTicks, driveScreenNow, driveAnswerInput, driveScreenMade
+	t.Cleanup(func() {
+		driveDrawGap, driveScreenTicks, driveScreenNow, driveAnswerInput, driveScreenMade = wasGap, wasTicks, wasNow, wasInput, wasMade
+	})
+	driveDrawGap, driveScreenTicks = 0, false
+	driveScreenNow = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return clock
+	}
+	driveAnswerInput = func(io.Reader) io.Reader { return r.vt }
+	driveScreenMade = func(s *driveScreen, stderr io.Writer) { r.scr, r.stderr = s, stderr }
+	if c.keys != "" {
+		r.vt.typeKeys(c.keys)
+	}
+	sw := &switchWriter{w: &bytes.Buffer{}}
+	driveTerminal = func(_ context.Context, _ string, o loop.TerminalOptions) (loop.TerminalResult, error) {
+		if o.Event == nil || o.State == nil {
+			t.Fatal("the drive hands the loop no Event or no State")
+		}
+		sw.set(r.vt)
+		for _, s := range steps {
+			switch {
+			case s.Event != nil:
+				mu.Lock()
+				clock = s.Event.At
+				mu.Unlock()
+				o.Event(*s.Event)
+			case s.State != nil:
+				mu.Lock()
+				clock = s.State.Written
+				mu.Unlock()
+				r.last = *s.State
+				o.State(*s.State)
+			default:
+				r.now = driveScreenNow()
+				if n := r.vt.wrapped(); n != 0 {
+					t.Errorf("%d columns, at %s: %d rows wrapped", c.cols, s.Moment, n)
+				}
+				shot := "== " + s.Moment + "\n"
+				for _, l := range r.vt.screen() {
+					shot += strings.TrimRight(l, " ") + "\n"
+				}
+				r.shots = append(r.shots, shot)
+				if c.at != nil {
+					c.at(s.Moment, r)
+				}
+			}
+		}
+		return c.result, nil
+	}
+	args := []string{"drain", "--drive", "--yes"}
+	if c.look != "" {
+		args = append(args, "--accessible", c.look)
+	}
+	var errb strings.Builder
+	if code := Run(args, sw, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, errb.String())
+	}
+	r.out = r.vt.bytes()
+	return r
+}
+
+// compareDriveGolden fails unless got equals the golden file name under
+// drivescreen's testdata, and writes got beside a named folder for a look
+// where ABCD_DRIVE_GOT names one.
+func compareDriveGolden(t *testing.T, name, got string) {
+	t.Helper()
+	want, err := os.ReadFile(filepath.Join(driveScreenTestdata, name))
+	if err == nil && string(want) == got {
+		return
+	}
+	if dir := os.Getenv("ABCD_DRIVE_GOT"); dir != "" {
+		if werr := os.WriteFile(filepath.Join(dir, name), []byte(got), 0o600); werr != nil {
+			t.Errorf("writing what was drawn: %v", werr)
+		}
+	}
+	if err != nil {
+		t.Fatalf("the golden %s: %v", name, err)
+	}
+	t.Fatalf("the screen differs from %s; got:\n%s", name, got)
+}
+
+// TestDriveScreenEqualsTheGoldenAtEachMoment: at each named moment the screen
+// equals the golden file for 50, 80 and 120 columns and for high contrast at
+// 80; no row is wrapped; a tick with nothing changed writes nothing; at 120
+// columns the status bar's state is loop.DriveLine's for the same value.
+func TestDriveScreenEqualsTheGoldenAtEachMoment(t *testing.T) {
+	for _, c := range []struct {
+		name, look string
+		cols       int
+	}{
+		{"inline-50.txt", "", 50},
+		{"inline-80.txt", "", 80},
+		{"inline-120.txt", "", 120},
+		{"inline-80-high-contrast.txt", "high-contrast", 80},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := replayDrive(t, replayConfig{cols: c.cols, rows: 24, look: c.look, at: func(name string, r *replayed) {
+				before := r.vt.writes()
+				r.scr.tick()
+				if after := r.vt.writes(); after != before {
+					t.Errorf("at %s a tick with nothing changed wrote %d times", name, after-before)
+				}
+				if c.cols == 120 {
+					s := r.last
+					s.On = ""
+					// The bar shows the line's act only where the state
+					// names one (drivescreen's statePart).
+					want := loop.DriveLine(s, r.now)
+					if s.Do == "" {
+						want, _, _ = strings.Cut(want, " · you: ")
+					}
+					if !slices.ContainsFunc(r.vt.screen(), func(l string) bool { return strings.Contains(l, want) }) {
+						t.Errorf("at %s no row holds the loop's line %q:\n%s", name, want, strings.Join(r.vt.screen(), "\n"))
+					}
+				}
+			}})
+			compareDriveGolden(t, c.name, strings.Join(r.shots, ""))
+		})
+	}
+}
+
+// TestDriveScreenTakesNoKeyTypedDuringTheDrive: keys typed while the region
+// stands (a letter, an arrow, F3 and a modified F3, which reads as a cursor
+// report of row 1) change nothing on the screen; key mode is entered once and
+// ended once, at the end.
+func TestDriveScreenTakesNoKeyTypedDuringTheDrive(t *testing.T) {
+	r := replayDrive(t, replayConfig{cols: 80, rows: 24, keys: "q\x1b[A\x1bOR\x1b[1;5R"})
+	compareDriveGolden(t, "inline-80.txt", strings.Join(r.shots, ""))
+	if s, e := r.keys.starts.Load(), r.keys.restores.Load(); s != 1 || e != 1 {
+		t.Fatalf("key mode entered %d times and ended %d times, want once each", s, e)
+	}
+}
+
+// TestDriveScreenWithNoColourMovesTheCursorAndPaintsNoColour: under
+// NO_COLOR=1 the region is still redrawn in place, and no colour code is
+// written.
+func TestDriveScreenWithNoColourMovesTheCursorAndPaintsNoColour(t *testing.T) {
+	r := replayDrive(t, replayConfig{cols: 80, rows: 24, mono: true})
+	if !regexp.MustCompile(`\x1b\[[0-9]*[AM]`).MatchString(r.out) {
+		t.Fatal("no cursor movement was written")
+	}
+	if m := regexp.MustCompile(`\x1b\[(?:[0-9]*;)*(?:3[0-9]|4[0-9]|9[0-7]|10[0-7])(?:;[0-9]*)*m`).FindString(r.out); m != "" {
+		t.Fatalf("a colour code was written: %q", m)
+	}
+}
+
+// TestDriveScreenPrintsAStandardErrorLineAboveTheRegion: a line the drive
+// writes to its standard error while the region stands lands above it, and
+// the region stays whole below it.
+func TestDriveScreenPrintsAStandardErrorLineAboveTheRegion(t *testing.T) {
+	was := driveSameStream
+	t.Cleanup(func() { driveSameStream = was })
+	driveSameStream = func(io.Writer, io.Writer) bool { return true }
+	const said = "abcd drain --drive: a line said on standard error"
+	checked := false
+	replayDrive(t, replayConfig{cols: 80, rows: 24, at: func(name string, r *replayed) {
+		if name != "first-lane-implementing" {
+			return
+		}
+		fmt.Fprintln(r.stderr, said)
+		screen := r.vt.screen()
+		at := slices.IndexFunc(screen, func(l string) bool { return strings.TrimRight(l, " ") == said })
+		keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
+		if at < 0 || keys < 0 || at > keys {
+			t.Fatalf("the line is not above the region (line row %d, key bar row %d):\n%s", at, keys, strings.Join(screen, "\n"))
+		}
+		if r.vt.wrapped() != 0 {
+			t.Fatal("a row wrapped")
+		}
+		checked = true
+	}})
+	if !checked {
+		t.Fatal("the moment never came")
+	}
+}
+
+// TestDriveScreenLogHoldsEverySentenceAndAStateLinePerChange: the log holds
+// every event's full sentence and a state: line per change, and no line of
+// the screen or the log names a host session's command.
+func TestDriveScreenLogHoldsEverySentenceAndAStateLinePerChange(t *testing.T) {
+	r := replayDrive(t, replayConfig{cols: 80, rows: 24})
+	log := driveLogText(t, r.repo)
+	var m drivescreen.Model
+	for _, s := range loadDriveSteps(t) {
+		switch {
+		case s.Event != nil && s.Event.Sentence != "":
+			if !strings.Contains(log, s.Event.Sentence) {
+				t.Errorf("the log lacks the sentence %q", s.Event.Sentence)
+			}
+		case s.State != nil:
+			if m.Set(driveScreenState(*s.State)) {
+				if want := "state: " + loop.DriveLine(*s.State, s.State.Written); !strings.Contains(log, want) {
+					t.Errorf("the log lacks %q", want)
+				}
+			}
+		}
+	}
+	for _, host := range []string{"abcd implement receipt", "abcd implement step"} {
+		if strings.Contains(log, host) || strings.Contains(r.out, host) {
+			t.Errorf("a line names a host session's command %q", host)
+		}
+	}
+}
+
+// TestDriveScreenWritesTheClosingBelowTheLastRegion: after the end, the
+// closing summary stands below the last region, and the resume command stands
+// whole on a line of its own.
+func TestDriveScreenWritesTheClosingBelowTheLastRegion(t *testing.T) {
+	r := replayDrive(t, replayConfig{cols: 50, rows: 24, result: loop.TerminalResult{Ended: loop.DrainStoppedEmpty, Resume: loop.TerminalResumeCommand}})
+	lines := r.vt.lines()
+	keys := -1
+	for i, l := range lines {
+		if strings.Contains(l, "C-c") {
+			keys = i
+		}
+	}
+	closing := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "yours, to decide or to fix:") })
+	resume := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "    abcd drain --drive") })
+	if keys < 0 || closing <= keys || resume <= closing {
+		t.Fatalf("the closing is not below the region (key bar line %d, closing %d, resume %d):\n%s", keys, closing, resume, strings.Join(lines, "\n"))
+	}
+	if strings.TrimSpace(lines[resume-1]) != "to resume, type:" {
+		t.Fatalf("the resume command is not on a line of its own:\n%s", strings.Join(lines[resume-1:resume+1], "\n"))
+	}
+}
+
+// TestTheDrivesStagesAreTheCardsStages: the card's stages are the loop's.
+func TestTheDrivesStagesAreTheCardsStages(t *testing.T) {
+	want := []string{string(loop.StageWorktree), string(loop.StageBrief), string(loop.StageImplement), string(loop.StageValidate), string(loop.StageLand)}
+	if got := drivescreen.LaneStages(); !slices.Equal(got, want) {
+		t.Fatalf("the card's stages %v, the loop's %v", got, want)
+	}
+}
+
+// TestDriveScreenEventMapsEveryKindAndHoldsEachID: every kind of the loop's
+// maps onto the drawing's of the same name; an id of another shape is drawn
+// as none and a command is kept only where it is the loop's own form over a
+// whole id; what is asked is bounded; a fix implementer is implement's next
+// round; an empty sentence on a quiet event is no log line.
+func TestDriveScreenEventMapsEveryKindAndHoldsEachID(t *testing.T) {
+	for k, v := range driveKinds {
+		if string(v) != k {
+			t.Errorf("the loop's %q maps onto %q", k, v)
+		}
+	}
+	if len(driveKinds) != 19 {
+		t.Errorf("%d kinds mapped, want the loop's 19", len(driveKinds))
+	}
+	e := driveScreenEvent(loop.DriveEvent{Issue: "iss-1 && rm", Run: "run-1", Lane: "lane-0", Command: "abcd iss-1; true", Ask: strings.Repeat("é", 400)})
+	if e.Issue != "" || e.Run != "" || e.Lane != "" || e.Command != "" {
+		t.Fatalf("an id or a command of another shape was kept: %+v", e)
+	}
+	if len(e.Ask) > driveAskMax+len("…") || !strings.HasSuffix(e.Ask, "…") {
+		t.Fatalf("what is asked is not bounded: %d bytes", len(e.Ask))
+	}
+	for cmd, keep := range map[string]bool{
+		"abcd iss-2611201130458812":                   true,
+		"abcd itd-2611141610192096":                   true,
+		"abcd implement status run-2611280800202981":  true,
+		"abcd decide \"x\"":                           false,
+		"abcd iss-2611201130458812 \x1b[2J":           false,
+		"abcd implement status run-26112808002029811": false,
+	} {
+		if got := driveScreenEvent(loop.DriveEvent{Command: cmd}).Command; (got != "") != keep {
+			t.Errorf("command %q kept %v, want %v", cmd, got != "", keep)
+		}
+	}
+	fix := driveScreenEvent(loop.DriveEvent{Role: loop.RoleImplementer, Stage: string(loop.StageValidate), Round: 2})
+	if fix.Stage != string(loop.StageImplement) || fix.Round != 3 {
+		t.Fatalf("a fix implementer is %s round %d, want implement round 3", fix.Stage, fix.Round)
+	}
+	var log bytes.Buffer
+	s := &driveScreen{out: io.Discard, log: &log, model: &drivescreen.Model{}, now: time.Now}
+	s.plain = drivescreen.Plain{Model: s.model}
+	s.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventActivity, Quiet: true})
+	if log.Len() != 0 {
+		t.Fatalf("a quiet event with no sentence was logged: %q", log.String())
+	}
+}
+
+// TestCursorReportParserTakesOnlyItsOwnForm: only ESC [ digits ; digits R,
+// each at most four digits and from 1, is a report; every other escape is
+// discarded whole, and an escape past its bound is discarded at its end.
+func TestCursorReportParserTakesOnlyItsOwnForm(t *testing.T) {
+	for in, want := range map[string][][2]int{
+		"\x1b[12;40R":       {{12, 40}},
+		"\x1b[9999;9999R":   {{9999, 9999}},
+		"\x1b[12345;1R":     nil,
+		"\x1b[0;1R":         nil,
+		"\x1b[12;R":         nil,
+		"\x1b[12;5;1R":      nil,
+		"\x1b[?12;5R":       nil,
+		"\x1b[12;5":         nil,
+		"\x1bOR":            nil,
+		"q\x1b[A\x1b[3~x":   nil,
+		"\x1b[12;\x1b[3;4R": {{3, 4}},
+		"\x1b[" + strings.Repeat("1", 40) + ";1R": nil,
+		"\x1b[1\x07;1R":          nil,
+		"ab\x1b[2;3Rcd\x1b[4;5R": {{2, 3}, {4, 5}},
+	} {
+		var p driveAnswerParser
+		var got [][2]int
+		for _, b := range []byte(in) {
+			if r, c, ok := p.feed(b); ok {
+				got = append(got, [2]int{r, c})
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: reports %v, want %v", in, got, want)
+		}
+	}
+}
+
+// TestCursorReportOutsideTheWindowLateOrOutOfFormIsNotTaken: the asker takes
+// a report only inside the window, only within its wait, only after its
+// question, and not row 1 with a column from 2 to 8 (a modified F3).
+func TestCursorReportOutsideTheWindowLateOrOutOfFormIsNotTaken(t *testing.T) {
+	for _, c := range []struct {
+		name, answer string
+		delay        time.Duration
+		row, col     int
+	}{
+		{"inside", "\x1b[12;1R", 0, 12, 1},
+		{"below the window", "\x1b[25;1R", 0, 0, 0},
+		{"right of the window", "\x1b[12;81R", 0, 0, 0},
+		{"a modified F3", "\x1b[1;5R", 0, 0, 0},
+		{"out of form", "\x1b[12;1;1R", 0, 0, 0},
+		{"late", "\x1b[12;1R", driveAnswerWait + 150*time.Millisecond, 0, 0},
+		{"past the byte bound", strings.Repeat("x", driveAnswerBytes+1) + "\x1b[12;1R", 0, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pr, pw := io.Pipe()
+			t.Cleanup(func() { pw.Close() })
+			a := readDriveAnswers(pr)
+			row, col := a.ask(func() error {
+				go func() {
+					time.Sleep(c.delay)
+					_, _ = io.WriteString(pw, c.answer)
+				}()
+				return nil
+			}, 80, 24)
+			if row != c.row || col != c.col {
+				t.Fatalf("took %d;%d, want %d;%d", row, col, c.row, c.col)
+			}
+		})
+	}
+	t.Run("before the question", func(t *testing.T) {
+		pr, pw := io.Pipe()
+		t.Cleanup(func() { pw.Close() })
+		a := readDriveAnswers(pr)
+		if _, err := io.WriteString(pw, "\x1b[12;1R"); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for len(a.reports) == 0 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if row, col := a.ask(func() error { return nil }, 80, 24); row != 0 || col != 0 {
+			t.Fatalf("a report from before the question was taken: %d;%d", row, col)
+		}
+	})
+}
+
+// TestAccessibleTakesOnlyItsWords: --accessible with any other word is
+// refused with exit 2 before anything runs.
+func TestAccessibleTakesOnlyItsWords(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	msg := refusedDrive(t, "drain", "--drive", "--yes", "--accessible", "bright")
+	if !strings.Contains(msg, "standard, high-contrast or plain") || strings.Contains(msg, "bright") {
+		t.Fatalf("the refusal: %s", msg)
+	}
+	refusedDrive(t, "drain", "--dry-run", "--accessible", "plain")
+	if w.terminalCalls != 0 {
+		t.Fatal("the loop ran")
+	}
+}
+
+// standingTerm stands a key session in for the process's, through the
+// counting seam.
+func standingTerm(t *testing.T, tell func(string)) (*driveTerm, *keyRecord) {
+	t.Helper()
+	rec := recordKeyMode(t)
+	dt := &driveTerm{tell: tell}
+	if !dt.enter() {
+		t.Fatal("key mode was not entered")
+	}
+	return dt, rec
+}
+
+// TestDriveRestoresKeyModeOnEveryWayOut: key mode is ended at the end, on a
+// panic, before the kill's exit and before a re-execution, each through the
+// counting seam and the one restoring path; an interrupt that only stops
+// after the lane leaves it standing.
+func TestDriveRestoresKeyModeOnEveryWayOut(t *testing.T) {
+	t.Run("a panic in the loop", func(t *testing.T) {
+		r := recordKeyMode(t)
+		w := newDriveWorld(t)
+		w.passWalls(t)
+		pinDriveWindow(t, 80)
+		driveStartKeys = func(io.Reader, term.Hooks) (driveKeys, error) {
+			r.starts.Add(1)
+			return recordKeys{keys: r}, nil
+		}
+		wasInput := driveAnswerInput
+		t.Cleanup(func() { driveAnswerInput = wasInput })
+		driveAnswerInput = func(io.Reader) io.Reader { return strings.NewReader("") }
+		driveTerminal = func(_ context.Context, _ string, o loop.TerminalOptions) (loop.TerminalResult, error) {
+			panic("a loop's panic")
+		}
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("the panic did not go on")
+				}
+			}()
+			var out, errb strings.Builder
+			Run([]string{"drain", "--drive", "--yes"}, &out, &errb)
+		}()
+		if s, e := r.starts.Load(), r.restores.Load(); s != 1 || e != 1 {
+			t.Fatalf("key mode entered %d and ended %d times, want once each", s, e)
+		}
+	})
+	t.Run("a panic in a callback", func(t *testing.T) {
+		dt, rec := standingTerm(t, nil)
+		_ = dt
+		func() {
+			defer func() { _ = recover() }()
+			defer driveRecoverRestoring()
+			panic("a callback's panic")
+		}()
+		if rec.restores.Load() != 1 {
+			t.Fatal("a callback's panic left key mode standing")
+		}
+	})
+	t.Run("the kill's exit", func(t *testing.T) {
+		_, rec := standingTerm(t, nil)
+		exited := make(chan int, 1)
+		was := driveExit
+		t.Cleanup(func() { driveExit = was })
+		driveExit = func(code int) { rec.note("exit"); exited <- code }
+		s := watchDriveSignals(func() {}, func() {})
+		t.Cleanup(s.close)
+		s.ch <- syscall.SIGINT
+		<-s.stop
+		if rec.restores.Load() != 0 {
+			t.Fatal("an interrupt that only stops after the lane ended key mode")
+		}
+		s.ch <- syscall.SIGINT
+		select {
+		case <-exited:
+		case <-time.After(driveKillGrace + 5*time.Second):
+			t.Fatal("the process did not exit")
+		}
+		if got := rec.seen(); !slices.Equal(got, []string{"start", "restore", "exit"}) {
+			t.Fatalf("the order: %v, want key mode ended before the exit", got)
+		}
+	})
+	t.Run("a re-execution", func(t *testing.T) {
+		dt, rec := standingTerm(t, nil)
+		was := driveReexec
+		t.Cleanup(func() { driveReexec = was })
+		driveReexec = func(string, []string, []string) error {
+			rec.note("exec")
+			return errors.New("the exec failed")
+		}
+		if err := driveExecRestoring("/x", nil, nil); err == nil {
+			t.Fatal("the exec's failure was lost")
+		}
+		if got := rec.seen(); !slices.Equal(got, []string{"start", "restore", "exec", "start"}) {
+			t.Fatalf("the order: %v, want key mode ended before the exec and entered again after its failure", got)
+		}
+		if !dt.standing() {
+			t.Fatal("key mode does not stand after the failed exec")
+		}
+	})
+	t.Run("an answer loop", func(t *testing.T) {
+		dt, rec := standingTerm(t, nil)
+		_ = driveAnswering(func() error {
+			if dt.standing() {
+				t.Fatal("an answer loop ran while key mode stood")
+			}
+			rec.note("answer")
+			return nil
+		})
+		if got := rec.seen(); !slices.Equal(got, []string{"start", "restore", "answer", "start"}) {
+			t.Fatalf("the order: %v", got)
+		}
+	})
+}
+
+// TestATerminalLeftInKeyModeIsToldOnce: where the terminal was left in key
+// mode, one line goes to standard error and to the log, once.
+func TestATerminalLeftInKeyModeIsToldOnce(t *testing.T) {
+	var errb, log bytes.Buffer
+	rec := recordKeyMode(t)
+	rec.restoreErr = term.ErrLeftInKeyMode
+	dt := &driveTerm{tell: driveTermLine(&errb, &log)}
+	dt.enter()
+	dt.restore()
+	dt.enter()
+	dt.restore()
+	if n := strings.Count(errb.String(), driveLeftInKeyMode); n != 1 {
+		t.Fatalf("standard error told it %d times:\n%s", n, errb.String())
+	}
+	if n := strings.Count(log.String(), driveLeftInKeyMode); n != 1 {
+		t.Fatalf("the log told it %d times:\n%s", n, log.String())
+	}
+}
+
+// TestNoChildOfTheDriveTakesTheTerminal: the children the surface starts (a
+// lane's preflight and a staged release's run) take the null device as their
+// input, write to the log or a buffer and never the terminal, and lead a
+// process group of their own. The agents and the live proof are started by
+// runner's launcher the same way (runner's TestTimeoutKillsTheProcessGroup),
+// and a read of the terminal from another group fails rather than stopping
+// the drive (term's TestKeyModeBackgroundReadIsAnErrorNotAStop).
+func TestNoChildOfTheDriveTakesTheTerminal(t *testing.T) {
+	var log, so, se bytes.Buffer
+	pf := drivePreflightCmd(context.Background(), "/bin/true", nil, t.TempDir(), nil, &log)
+	cand := driveCandidateCmd(context.Background(), driveCandidate{repoRoot: t.TempDir(), path: "/bin/true"}, nil, &so, &se)
+	for name, c := range map[string]struct {
+		stdin       io.Reader
+		out, err    io.Writer
+		group       bool
+		wantOut     io.Writer
+		wantErrSide io.Writer
+	}{
+		"preflight": {pf.Stdin, pf.Stdout, pf.Stderr, pf.SysProcAttr != nil && pf.SysProcAttr.Setpgid, &log, &log},
+		"candidate": {cand.Stdin, cand.Stdout, cand.Stderr, cand.SysProcAttr != nil && cand.SysProcAttr.Setpgid, &so, &se},
+	} {
+		if c.stdin != nil {
+			t.Errorf("%s takes an input", name)
+		}
+		if c.out != c.wantOut || c.err != c.wantErrSide {
+			t.Errorf("%s writes somewhere other than its log or buffers", name)
+		}
+		if !c.group {
+			t.Errorf("%s leads no process group of its own", name)
+		}
+	}
+}

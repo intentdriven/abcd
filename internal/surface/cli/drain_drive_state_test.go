@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/board"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/statusblock"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // The drive's state at the terminal (spc-2611141617199772 step 4): the loop hands each
@@ -63,8 +64,9 @@ func TestADriveStateLineIsPrintedOnAChangeAndNotOtherwise(t *testing.T) {
 	}
 }
 
-// The drive hands the loop its State, whose lines reach the terminal through the drive's
-// own say, as each change comes.
+// The drive hands the loop its State: its plain output shows a plain state
+// line on each change, and its log keeps the loop's line (loop.DriveLine) for
+// each change, stamped (spc-2611251805244246 step 10).
 func TestADriveHandsItsStateLinesToTheTerminal(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
@@ -81,14 +83,31 @@ func TestADriveHandsItsStateLinesToTheTerminal(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
+	var want []string
+	var shown drivescreen.Model
+	for _, s := range driveStates() {
+		ds := driveScreenState(s)
+		if shown.Set(ds) {
+			want = append(want, drivescreen.Frame{Look: drivescreen.LookPlain, UTF8: true}.PlainState(ds))
+		}
+	}
 	var got []string
 	for _, l := range strings.Split(out.String(), "\n") {
-		if strings.HasPrefix(l, "state: ") {
+		if strings.Contains(l, " state: ") {
 			got = append(got, l)
 		}
 	}
-	if strings.Join(got, "\n") != strings.Join(wantStateLines, "\n") {
-		t.Fatalf("the terminal's state lines:\n%s\nwant:\n%s\nall:\n%s", strings.Join(got, "\n"), strings.Join(wantStateLines, "\n"), out.String())
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the terminal's state lines:\n%s\nwant:\n%s\nall:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"), out.String())
+	}
+	var logged []string
+	for _, l := range driveLogLines(t, w.repo) {
+		if strings.HasPrefix(l, "state: ") {
+			logged = append(logged, l)
+		}
+	}
+	if strings.Join(logged, "\n") != strings.Join(wantStateLines, "\n") {
+		t.Fatalf("the log's state lines:\n%s\nwant:\n%s", strings.Join(logged, "\n"), strings.Join(wantStateLines, "\n"))
 	}
 }
 

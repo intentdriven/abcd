@@ -617,3 +617,29 @@ func TestModelCountsTheMoreIssuesOfABundle(t *testing.T) {
 		t.Errorf("the lead is %+v with %d more", lead, m.More(lead))
 	}
 }
+
+// TestAReopenUnderANewRunLeavesTheOldRunIDBehind: a lane set aside and opened
+// again under a new run id keeps no lead for the old id, so a late event that
+// names only the old id is the drive's own and never files into the reopened
+// run.
+func TestAReopenUnderANewRunLeavesTheOldRunIDBehind(t *testing.T) {
+	at := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	m := &Model{}
+	m.Apply(Event{At: at, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	m.Apply(Event{At: at.Add(time.Minute), Kind: KindSetAside, Issue: "iss-1", Run: "run-1", Cause: "its worktree failed"})
+	m.Apply(Event{At: at.Add(2 * time.Minute), Kind: KindOpened, Issue: "iss-1", Run: "run-2", Lane: "lane-2"})
+	ch := m.Apply(Event{At: at.Add(3 * time.Minute), Kind: KindWait, Run: "run-1", Cause: "a late wait of the old run"})
+	if ch.Run != nil {
+		t.Fatalf("a late event of the old run id filed into %+v", ch.Run)
+	}
+	r := m.Find("iss-1")
+	if r.Run != "run-2" || r.Wait != nil || len(m.Runs) != 1 {
+		t.Fatalf("the reopened run took the old id's event: run %q, wait %+v, %d runs", r.Run, r.Wait, len(m.Runs))
+	}
+	if m.Wait != nil {
+		t.Fatalf("a late wait of the old run became the drive's wait: %+v", m.Wait)
+	}
+	if ch := m.Apply(Event{At: at.Add(4 * time.Minute), Kind: KindWait, Run: "run-2", Cause: "the new run waits"}); ch.Run != r || r.Wait == nil {
+		t.Fatalf("an event of the new run id did not file into the reopened run: %+v", ch.Run)
+	}
+}

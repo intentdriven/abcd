@@ -415,7 +415,7 @@ func TestAResumeCommandNamesTheProfileThatWasNamed(t *testing.T) {
 		t.Fatalf("a stop exits 3, got %d:\n%s%s", code, out.String(), errb.String())
 	}
 	// The command carries the drive on to the end its start fixed (TestThePrintedCommandCarriesOnToTheFirstEndTime).
-	if want := regexp.MustCompile(`to resume: abcd drain --drive --until \S+Z --profile beta\n`); !want.MatchString(out.String()) {
+	if want := regexp.MustCompile(`to resume, type:\n    abcd drain --drive --until \S+Z --profile beta\n`); !want.MatchString(out.String()) {
 		t.Fatalf("the end does not say %q:\n%s", want, out.String())
 	}
 }
@@ -627,7 +627,7 @@ func TestADriveEndOnLanesItPassedOverNamesThemAndStopsShort(t *testing.T) {
 	err := driveEndExit(res)
 
 	for _, want := range []string{"the only lanes left in progress are ones this drive passed over", "iss-2, run run-2: " + why,
-		"to resume: " + loop.TerminalResumeCommand} {
+		"to resume, type:\n    " + loop.TerminalResumeCommand} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("the end does not say %q:\n%s", want, b.String())
 		}
@@ -679,7 +679,7 @@ func TestADriveEndNamesALaneSetAsideInItsOwnWords(t *testing.T) {
 		"  set aside: iss-4, run run-4, after waiting 1h0m0s: the landing's record is in no status folder; its reservation lapses with its lease " + loop.UnlessKeptTakenUp,
 		"  passed over, since this drive may not save it: iss-2, run run-2: its file states schema version 25",
 		"  its reservation lapses at " + lapses.Format(time.RFC3339) + " " + loop.UnlessKeptTakenUp,
-		"to resume: " + loop.TerminalResumeCommand,
+		"to resume, type:\n    " + loop.TerminalResumeCommand,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the end does not say %q:\n%s", want, out)

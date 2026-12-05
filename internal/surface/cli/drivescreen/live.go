@@ -113,6 +113,11 @@ type Live struct {
 	// lost is set where the last write failed or was short: the cursor stands
 	// where it stopped, part-way along a row or inside an escape.
 	lost bool
+	// lead is set where the cursor may not stand at a row's first column
+	// before the first draw (AnchorAt): the draw starts a fresh row first, so
+	// its carriage return and deletion never reach the person's text on the
+	// row the cursor stands on.
+	lead bool
 }
 
 // NewLive is a Live drawing on w, with nothing standing.
@@ -126,7 +131,26 @@ func (l *Live) Ask() error { return l.write(askCursor) }
 // first draw, or 0 where it did not answer. The first draw then writes blank
 // rows above itself, enough to put the region's last line on the window's
 // last row; with no answer it draws below the text and follows it down.
-func (l *Live) Anchor(row int) { l.anchor = row }
+func (l *Live) Anchor(row int) { l.anchor, l.lead = row, false }
+
+// AnchorAt is Anchor with the cursor's column as the terminal answered, from
+// 1, or 0 where it did not answer. Where the column is not the first, or is
+// not known, the first draw starts on a fresh row below the cursor's: a
+// carriage return and a deletion from there would erase what stands on the
+// cursor's row (the person's typing, a line written without its newline).
+func (l *Live) AnchorAt(row, col int) { l.anchor, l.lead = row, col != 1 }
+
+// Forget drops what Live holds to stand, writing nothing: the region and the
+// rows above it are no longer where it drew them (a suspend, after which the
+// shell wrote below them). The next draw starts afresh at the cursor, on a
+// fresh row, as a first draw does with no answer.
+func (l *Live) Forget() {
+	l.block, l.pad, l.history, l.anchor, l.lead, l.lost = nil, 0, nil, 0, true, false
+}
+
+// Standing reports whether a region stands that a draw would go up over:
+// false before the first draw, after Close and after a failed write.
+func (l *Live) Standing() bool { return l.block != nil || l.lost }
 
 // Draw writes printed, the lines to stand above the region, and region, all
 // in one write: it goes up to the region's top, deletes the rows from there
@@ -160,9 +184,19 @@ func (l *Live) Draw(f Frame, printedLines, region []Line) error {
 			b.WriteString("\x1b[" + strconv.Itoa(up) + "A")
 		}
 	default:
-		b.WriteString("\r")
-		if l.anchor > 0 {
-			blanks = max(0, f.Rows-(l.anchor-1)-len(newP)-len(newR))
+		anchor := l.anchor
+		if l.lead {
+			// A fresh row below the cursor's: on the window's last row the
+			// line feed scrolls, and the cursor stays on that row.
+			b.WriteString("\r\n")
+			if anchor > 0 {
+				anchor = min(anchor+1, f.Rows)
+			}
+		} else {
+			b.WriteString("\r")
+		}
+		if anchor > 0 {
+			blanks = max(0, f.Rows-(anchor-1)-len(newP)-len(newR))
 		}
 	}
 	b.WriteString(deleteRows(f))
@@ -330,7 +364,7 @@ func (l *Live) finish(f Frame, b *strings.Builder, above []printed, pad int, reg
 	}
 	l.history = append(l.history, above...)
 	l.trim()
-	l.f, l.block, l.pad, l.anchor, l.lost = f, block, pad, 0, false
+	l.f, l.block, l.pad, l.anchor, l.lead, l.lost = f, block, pad, 0, false, false
 	return nil
 }
 

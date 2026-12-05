@@ -20,6 +20,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -40,6 +41,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	var profile string
 	var maxLanes, inWork, opened, drainNumber int
 	var driveCounts string
+	var accessible string
 	var pace, subAgents, fixRounds, judgement, skipReason, until, afterUpdate string
 	var skip, unskip, updateRefused []string
 	cmd := &cobra.Command{
@@ -398,6 +400,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd drain: " + driveOpenedFlag + " and " + driveDrainNumberFlag + " are a drive's own, and this is no drive (nothing written)"}
 			case cmd.Flags().Changed(driveCountsFlag[2:]) && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: " + driveCountsFlag + " is a drive's own, and this is no drive (nothing written)"}
+			case cmd.Flags().Changed("accessible") && !drive:
+				return &exitError{Code: 2, Msg: "abcd drain: --accessible chooses how a drive draws, and this is no drive; add --drive or leave it out (nothing written)"}
+			case cmd.Flags().Changed("accessible") && !validLook(accessible):
+				return driveRefusal("--accessible takes %s (the value given is not repeated here)", driveLookChoices())
 			case cmd.Flags().Changed("profile") && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --profile names what a drive runs on, and this is no drive; add --drive or leave it out (nothing written)"}
 			case cmd.Flags().Changed("profile") && profile == "":
@@ -413,7 +419,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			case cmd.Flags().Changed("in-work") && drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --in-work sets how many lanes a drain holds in work, and a drive drives one lane at a time until its pull request is queued, whatever the limit; leave it out (nothing written)"}
 			case drive:
-				f := driveFlags{yes: yes, maxLanes: maxLanes, takeOver: takeOver, profile: profile, noSelfUpdate: noSelfUpdate,
+				f := driveFlags{yes: yes, maxLanes: maxLanes, takeOver: takeOver, profile: profile, noSelfUpdate: noSelfUpdate, look: driveLook(accessible),
 					afterUpdate: afterUpdate, refused: updateRefused, self: driveSelfUpdateSteps.target(),
 					skips:  drainSkips{skip: skip, reason: skipReason, unskip: unskip},
 					opened: opened, drainNumber: drainNumber,
@@ -482,6 +488,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
 	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")
+	cmd.Flags().StringVar(&accessible, "accessible", drivescreen.LookStandard.String(), "with --drive: how it draws: standard, high-contrast (no dim text, bright colours, a word beside every mark) or plain (plain lines, as for a pipe)")
 	cmd.Flags().BoolVar(&noSelfUpdate, "no-self-update", false, "with --drive: take no new release of abcd during the run, and ask the release origin nothing")
 	cmd.Flags().StringVar(&afterUpdate, "after-update", "", "a drive's own, passed when it re-executes itself onto a release: <from>=<to>")
 	cmd.Flags().StringArrayVar(&updateRefused, "update-refused", nil, "a drive's own, passed when it goes back from a release that could not start")

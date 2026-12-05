@@ -2,6 +2,7 @@ package drivescreen
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -363,6 +364,13 @@ func compareGolden(t *testing.T, golden, got string) {
 	if got == string(want) {
 		return
 	}
+	// ABCD_DRIVE_GOT names a folder that takes what was drawn, to be read
+	// before it is put in the golden's place by hand.
+	if dir := os.Getenv("ABCD_DRIVE_GOT"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(golden)), []byte(got), 0o600); err != nil {
+			t.Errorf("writing what was drawn: %v", err)
+		}
+	}
 	gl, wl := strings.Split(got, "\n"), strings.Split(string(want), "\n")
 	for i := 0; i < max(len(gl), len(wl)); i++ {
 		g, w := "", ""
@@ -375,5 +383,61 @@ func compareGolden(t *testing.T, golden, got string) {
 		if g != w {
 			t.Fatalf("%s line %d is\n%q\nwant\n%q", golden, i+1, g, w)
 		}
+	}
+}
+
+// TestStatusBarKeepsAManyDigitYoursCountWhole: however many issues are the
+// person's, the count's digits stand whole at every width from 20, in every
+// frame, the word "yours" given up first where the row cannot hold it.
+func TestStatusBarKeepsAManyDigitYoursCountWhole(t *testing.T) {
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	for _, n := range []int{9, 12, 123, 1234} {
+		m := &Model{}
+		m.Apply(Event{At: at, Kind: KindJudged, Eligible: n})
+		for i := 1; i <= n; i++ {
+			m.Apply(Event{At: at.Add(time.Duration(i) * time.Second), Kind: KindHandedBack, Issue: "iss-" + strconv.Itoa(i), Ask: "a decision"})
+		}
+		m.Set(State{Word: "stalled", Since: at, Do: "answer the question the implementer asked about the folder", Written: at})
+		digits := f0(n)
+		for cols := MinWidth; cols <= 40; cols++ {
+			for _, f := range barFrames(cols) {
+				bar := f.StatusBar(m, at).text()
+				if !strings.Contains(bar, f.Glyph(MarkYours)+" "+digits) {
+					t.Fatalf("%d yours at %d %+v: the count is cut: %q", n, cols, f, bar)
+				}
+				if got := f.Columns(bar); got != f.Room() {
+					t.Fatalf("%d yours at %d: the bar takes %d columns: %q", n, cols, got, bar)
+				}
+			}
+		}
+	}
+}
+
+// f0 is n in digits.
+func f0(n int) string { return strconv.Itoa(n) }
+
+// TestStatusBarTakesTheLoopsLineWhereTheSurfaceGivesIt: a state whose line the
+// surface composed through the loop (State.Line) has that line as the bar's
+// state part under the Unicode glyphs, masked, and StateLine's own under the
+// ASCII ones, whose separators the loop's line does not use.
+func TestStatusBarTakesTheLoopsLineWhereTheSurfaceGivesIt(t *testing.T) {
+	since := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	now := since.Add(5 * time.Minute)
+	s := State{Word: "working", Since: since, Written: since,
+		Line: func(time.Time) string { return "working 5m · you: answer \x1b[2Jthe loop" }}
+	m := &Model{}
+	m.Set(s)
+	f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16}
+	bar := f.StatusBar(m, now).text()
+	if !strings.HasPrefix(bar, " ▸ working 5m   ") || strings.Contains(bar, "\x1b") {
+		t.Errorf("the bar does not take the loop's line, masked: %q", bar)
+	}
+	m.State.Do = "answer the loop"
+	if bar := f.StatusBar(m, now).text(); !strings.HasPrefix(bar, " ▸ working 5m · you: answer ?[2Jthe loop") {
+		t.Errorf("the bar does not take the loop's act: %q", bar)
+	}
+	a := Frame{Cols: 120, Rows: 24, Color: term.Ansi16}
+	if bar := a.StatusBar(m, now).text(); !strings.HasPrefix(bar, " > working 5m - you: answer the loop") {
+		t.Errorf("under the ASCII glyphs the bar is not StateLine's: %q", bar)
 	}
 }

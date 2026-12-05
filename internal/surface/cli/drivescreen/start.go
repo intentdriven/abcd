@@ -64,12 +64,16 @@ type Row struct {
 	Label, Text string
 }
 
-// StartLines is the start: a heading, six labelled lines and the question,
+// StartLines is the start: a heading, five labelled lines and the question,
 // seven in all. At a terminal each is written to fit 49 columns, its free
 // text cut to that; in plain output, and in a window narrower than 50, they
 // are whole, and the terminal wraps them, since what they say (the estimate,
 // the end, "a lane") is what the yes covers.
 func StartLines(p Plan, f Frame) []string {
+	// The end reads on the room's clock wherever the drive writes to a
+	// terminal, a window too narrow to cut the lines to included, as the
+	// header after the yes does.
+	local := f.Cols >= MinWidth && f.Look != LookPlain
 	f = whole(f)
 	lanes := "no cap, about " + runsWords(p.Runs) + " a lane"
 	if p.Cap > 0 {
@@ -78,7 +82,7 @@ func StartLines(p Plan, f Frame) []string {
 	lines := []string{
 		"abcd drain --drive: works through the issues",
 		startLine(f, "lanes", lanes),
-		startLine(f, "ends", endWords(f, p.End, p.EndSource)),
+		startLine(f, "ends", endWords(local, p.End, p.EndSource)),
 		startLine(f, "runs on", p.Runner+", login "+p.Profile),
 		startLine(f, "review", reviewersWords(p.Reviewers)),
 		startLine(f, "first", "one short live check of the login"),
@@ -100,12 +104,12 @@ func whole(f Frame) Frame {
 	return f
 }
 
-// endWords is the start's `ends` line after its label: at a terminal the
-// local date and time with no zone, read against the clock in the room; in
-// plain output the instant in UTC with its zone, as the log writes it.
-func endWords(f Frame, end time.Time, source string) string {
+// endWords is the start's `ends` line after its label: at a terminal (local)
+// the local date and time with no zone, read against the clock in the room;
+// in plain output the instant in UTC with its zone, as the log writes it.
+func endWords(local bool, end time.Time, source string) string {
 	at := end.UTC().Format(time.RFC3339)
-	if !f.Plain() {
+	if local {
 		at = end.Format("2006-01-02 15:04")
 	}
 	return "at " + at + " (" + source + ")"

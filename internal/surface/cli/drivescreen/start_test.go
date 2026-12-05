@@ -116,6 +116,27 @@ func TestTheStartsEndIsLocalAtATerminalAndUTCInPlainOutput(t *testing.T) {
 	if got := StartLines(shortPlan(), Frame{})[2]; got != "  ends     at 2026-12-09T14:30:00Z (default)" {
 		t.Errorf("in plain output the end reads %q", got)
 	}
+	if got := StartLines(shortPlan(), Frame{Cols: 50, UTF8: true, Look: LookPlain})[2]; got != "  ends     at 2026-12-09T14:30:00Z (default)" {
+		t.Errorf("in the plain look the end reads %q", got)
+	}
+}
+
+// TestInANarrowTerminalTheStartsEndAndTheHeaderReadOneClock: from 20 to 49
+// columns the start is written whole, and its end still reads on the room's
+// clock, as the header after the yes does, never in UTC beside a local header.
+func TestInANarrowTerminalTheStartsEndAndTheHeaderReadOneClock(t *testing.T) {
+	for _, cols := range []int{MinWidth, 30, 49} {
+		f := Frame{Cols: cols, UTF8: true}
+		if got := StartLines(shortPlan(), f)[2]; got != "  ends     at 2026-12-09 15:30 (default)" {
+			t.Errorf("at %d columns the end reads %q", cols, got)
+		}
+		if got := HeaderLine(f, 3, endAt); cols == 49 && !strings.HasSuffix(got, "started 15:30") {
+			t.Errorf("at %d columns the header reads %q", cols, got)
+		}
+		if got := f.Clock(endAt); got != "15:30" {
+			t.Errorf("at %d columns the header's clock reads %q", cols, got)
+		}
+	}
 }
 
 // TestBelowFiftyColumnsTheStartAndTheLogsPathAreWhole: in a window narrower
@@ -132,7 +153,9 @@ func TestBelowFiftyColumnsTheStartAndTheLogsPathAreWhole(t *testing.T) {
 			p := shortPlan()
 			p.Cap, p.Runs = c.cap, c.runs
 			text := strings.Join(StartLines(p, Frame{Cols: width, UTF8: true}), "\n")
-			for _, fact := range []string{c.lanes, "at 2026-12-09T14:30:00Z (default)", "claude, login second", "ruthless and security reviewers", Question} {
+			// The end reads on the room's clock at any terminal, as the
+			// header after the yes does.
+			for _, fact := range []string{c.lanes, "at 2026-12-09 15:30 (default)", "claude, login second", "ruthless and security reviewers", Question} {
 				if !strings.Contains(text, fact) {
 					t.Errorf("width %d: the start does not hold %q whole:\n%s", width, fact, text)
 				}

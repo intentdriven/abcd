@@ -441,7 +441,7 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 	// here is no verdict on the release, and what the run holds goes back in place.
 	err = driveCheckInstalled(target, st.SHA256)
 	if err == nil {
-		err = driveReexec(target, args, os.Environ())
+		err = driveExecRestoring(target, args, os.Environ())
 		if err == nil {
 			return // only a stand-in returns with nothing to say
 		}
@@ -671,13 +671,8 @@ func driveRunCandidate(ctx context.Context, c driveCandidate, args ...string) ([
 	if err := driveCheckBeforeExec(c.path, c.sha256); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, c.path, args...)
-	cmd.Dir, cmd.Env = c.repoRoot, c.env
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	procgroup.Lead(cmd)
-	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
-	cmd.WaitDelay = 5 * time.Second
+	cmd := driveCandidateCmd(ctx, c, args, &stdout, &stderr)
 	err := cmd.Run()
 	procgroup.KillLeft(cmd)
 	switch {
@@ -694,6 +689,21 @@ func driveRunCandidate(ctx context.Context, c driveCandidate, args ...string) ([
 		return nil, fmt.Errorf("%v: %s", err, last)
 	}
 	return stdout.Bytes(), nil
+}
+
+// driveCandidateCmd is a staged binary's run as it is started: in the
+// checkout, its standard input the null device, its output the buffers given,
+// leading a process group of its own, killed whole when ctx ends.
+func driveCandidateCmd(ctx context.Context, c driveCandidate, args []string, stdout, stderr io.Writer) *exec.Cmd {
+	// #nosec G204 -- the file has passed the update verb's verification; args are fixed.
+	cmd := exec.CommandContext(ctx, c.path, args...)
+	cmd.Dir, cmd.Env = c.repoRoot, c.env
+	cmd.Stdin = nil
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	procgroup.Lead(cmd)
+	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
+	cmd.WaitDelay = 5 * time.Second
+	return cmd
 }
 
 // driveRehearse holds the staged binary to what the wall proof does not exercise, the
@@ -879,7 +889,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 	args := append(withUntil(withoutFlag(driveArgs(), driveAfterUpdateFlag), f.until), driveUpdateRefusedFlag, to)
 	err = driveCheckInstalled(target, digest)
 	if err == nil {
-		err = driveReexec(target, args, os.Environ())
+		err = driveExecRestoring(target, args, os.Environ())
 	}
 	if err != nil {
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome("the kept copy of "+from+" is back at "+target+", and it could not be started: "+err.Error()+"; run abcd drain --drive again"))}

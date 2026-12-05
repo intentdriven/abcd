@@ -123,3 +123,19 @@ func (f Frame) RedrawEvery(m *Model) time.Duration {
 	}
 	return time.Minute
 }
+
+// NextRedraw is how long from now the region waits before it is drawn again
+// for its clocks: RedrawEvery, except that a wait of a minute ends on the next
+// minute of the wall clock, so the status bar's clock and the minutes of the
+// elapsed times turn when the room's clock does, never up to a minute late.
+func (f Frame) NextRedraw(m *Model, now time.Time) time.Duration {
+	every := f.RedrawEvery(m)
+	if every < time.Minute {
+		return every
+	}
+	next := now.Truncate(time.Minute).Add(time.Minute).Sub(now)
+	if next <= 0 {
+		next = time.Minute
+	}
+	return min(every, next)
+}

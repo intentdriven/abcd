@@ -507,6 +507,14 @@ plugin surface, and a future MCP server share one engine.
   width and a colour rung, and the sanitising every part passes first. The
   width comes from `term.Size`; text is measured and wrapped through
   `textwidth`.
+- **`surface/cli/drivescreen/`** — the drawing of `abcd drain --drive`
+  (spc-2611251805244246): the model of a drive built from the loop's events
+  and states as values of its own, and from it the start, the card, the key and
+  status bars, the outcomes, the closing summary and the plain lines, at a
+  frame's width, look and colour rung, and `Live`, which redraws one region in
+  place. It reads no environment, clock or file descriptor and imports nothing
+  of the loop; `surface/cli`'s `driveScreen` maps the loop's values onto it and
+  writes what it draws.
 - **`surface/session/`** — the relay's HTTP front door, behind `abcd session
   serve`: the WebSocket at `/session` speaking `core/session`'s messages, the
   web sign-in's callback at `/auth/callback` and its exchange at
