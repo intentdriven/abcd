@@ -558,6 +558,11 @@ var actsSites = map[string]bool{
 	"notRun " + EventRoundNotRun:         false,
 	"ownPreflight " + EventStageDone:     false,
 	"ownPreflight " + EventRoundFailed:   false,
+	// The stop after the lane in hand is the person's own ask, set or
+	// withdrawn by them, so none of its events asks them to act.
+	"announceAfterLane " + EventNote:     false,
+	"announceAfterLane " + EventStopping: false,
+	"endsAfterLane " + EventStopping:     false,
 }
 
 // The sites that set Acts are held by a table: every DriveEvent literal in the
