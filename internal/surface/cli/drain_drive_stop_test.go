@@ -304,7 +304,9 @@ func TestAnInterruptBeforeTheLoopIsTheStopItWas(t *testing.T) {
 		default:
 			t.Error("the interrupt in the proof did not close stop")
 		}
-		if ask, ok := o.AfterLane.Asked(); ok {
+		if o.AfterLane == nil {
+			t.Error("the loop was handed no AfterLane")
+		} else if ask, ok := o.AfterLane.Asked(); ok {
 			t.Errorf("an interrupt before the loop set the stop after the lane: %+v", ask)
 		}
 		return loop.TerminalResult{Ended: loop.TerminalStopped}, nil
