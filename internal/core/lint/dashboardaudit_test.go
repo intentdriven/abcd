@@ -110,16 +110,18 @@ func TestDashboardAuditTrustsOnlyItsPinsAndTheRunner(t *testing.T) {
 	}
 }
 
-// The audit's work folder is made fresh for each run, private, under a
-// folder of the person's own that the script refuses when it is a link or
-// another account's, so no folder above the unpacked Playwright is anyone
-// else's to write; and the audit is handed that copy by path, never a
-// lookup path.
+// The audit's work folder is made fresh for each run, private, under
+// ~/.abcd.noindex/dashboard-audit; the script refuses a HOME that is not
+// absolute, and refuses each of those two folders, before it makes anything
+// beneath it, when it is a link, another account's, or writable by group or
+// other, so no folder above the unpacked Playwright is anyone else's to
+// write. The audit is handed that copy by path, never a lookup path.
 func TestDashboardAuditWorksInAPrivateFolderOfItsOwn(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	code := dashboardShellCode(readRepoFile(t, root, dashboardAuditScript))
-	for _, re := range []string{`(?m)^\s*runs="\$\{HOME:\?\}/\.abcd\.noindex/dashboard-audit"$`,
-		`if \[ -L "\$runs" \] \|\| \[ ! -d "\$runs" \] \|\| \[ ! -O "\$runs" \]; then\n[^\n]*\n\s*exit 2`,
+	for _, re := range []string{`case \$home in\n/\*\) ;;\n\*\)\n[^\n]*\n\s*exit 2`,
+		`(?m)^store="\$home/\.abcd\.noindex"\nruns="\$store/dashboard-audit"$`,
+		`for dir in "\$store" "\$runs"; do\n\s*if \[ ! -e "\$dir" \] && \[ ! -L "\$dir" \]; then\n\s*mkdir -m 700 "\$dir"\n\s*fi\n\s*if \[ -L "\$dir" \] \|\| \[ ! -d "\$dir" \] \|\| \[ ! -O "\$dir" \] \|\| \[ -n "\$\(find "\$dir" -maxdepth 0 \\\( -perm -020 -o -perm -002 \\\) -print\)" \]; then\n[^\n]*\n\s*exit 2`,
 		`(?m)^\s*chmod 700 "\$runs"$`,
 		`(?m)^\s*work="\$\(mktemp -d "\$runs/run\.XXXXXX"\)"$`,
 		`"\$runs"/run\.\*\) rm -rf -- "\$work" ;;`,
@@ -129,7 +131,10 @@ func TestDashboardAuditWorksInAPrivateFolderOfItsOwn(t *testing.T) {
 			t.Errorf("%s does not hold %s", dashboardAuditScript, re)
 		}
 	}
-	for _, re := range []string{`TMPDIR`, `/tmp\b`, `NODE_PATH`} {
+	if strings.Index(code, `for dir in "$store" "$runs"`) > strings.Index(code, `mktemp -d`) {
+		t.Errorf("%s makes its work folder before it checks the folders above it", dashboardAuditScript)
+	}
+	for _, re := range []string{`TMPDIR`, `/tmp\b`, `NODE_PATH`, `mkdir -p "\$(runs|store)"`} {
 		if m := regexp.MustCompile(re).FindString(code); m != "" {
 			t.Errorf("%s uses %q: the work folder and the module folder are its own", dashboardAuditScript, m)
 		}

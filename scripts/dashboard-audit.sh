@@ -74,14 +74,28 @@ report="$main/.abcd/.work.local/logs/dashboard-audit/$stamp"
 mkdir -p "$report"
 
 # The work folder: made fresh for each run, readable by the person alone,
-# under a folder of the person's own, so every folder above it is the
-# person's or the system's.
-runs="${HOME:?}/.abcd.noindex/dashboard-audit"
-mkdir -p "$runs"
-if [ -L "$runs" ] || [ ! -d "$runs" ] || [ ! -O "$runs" ]; then
-	echo "dashboard-audit: $runs is not a folder of this account's own; nothing ran" >&2
+# under ~/.abcd.noindex/dashboard-audit. Each of those two folders, before
+# anything is made beneath it, is this account's own, no link, and writable
+# by no other account, or it is made so here; otherwise nothing runs.
+home="${HOME:-}"
+case $home in
+/*) ;;
+*)
+	echo "dashboard-audit: HOME is not an absolute path; nothing ran" >&2
 	exit 2
-fi
+	;;
+esac
+store="$home/.abcd.noindex"
+runs="$store/dashboard-audit"
+for dir in "$store" "$runs"; do
+	if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+		mkdir -m 700 "$dir"
+	fi
+	if [ -L "$dir" ] || [ ! -d "$dir" ] || [ ! -O "$dir" ] || [ -n "$(find "$dir" -maxdepth 0 \( -perm -020 -o -perm -002 \) -print)" ]; then
+		echo "dashboard-audit: $dir is not a folder of this account's own that no other account can write; nothing ran" >&2
+		exit 2
+	fi
+done
 chmod 700 "$runs"
 work="$(mktemp -d "$runs/run.XXXXXX")"
 mkdir -p "$work/fixture"
