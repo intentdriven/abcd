@@ -3712,8 +3712,9 @@ however many go test processes it runs) or another account's race run is live;
 the load, memory, a race waiter queued ahead and the race gate's hold still shut
 it, and the hold keeps two openings of your account at least 2m0s apart.
 Each race stage's -p is then at most the cores divided among the live race runs
-it joins (`go run ./cmd/test-parallelism -race`), so two never oversubscribe the
-machine. A waiting line held by your own race runs names the setting.
+it joins as the stage starts (`go run ./cmd/test-parallelism -race`): the later of
+two shares the cores, the first keeps its -p, and the load limit and the spacing
+bound the pair. A waiting line held by your own race runs names the setting.
 
 `make preflight` passes both of its waiters the state it recorded as it began,
 with --preflight-state="<HEAD> clean" (as scripts/preflight-receipt.sh state

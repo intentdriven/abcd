@@ -192,14 +192,6 @@ func raceRunsRangeError(n int) error {
 	return fmt.Errorf("want a whole number from 1 to %d", MaxRaceRuns)
 }
 
-// raceRunsSetting is the setting a race-runs count from src was read from, as
-// a message names it.
-func raceRunsSetting(src string) string {
-	if src == SlotsEnv {
-		return RaceRunsEnv
-	}
-	return RaceRunsKey
-}
 
 // RaceRuns resolves how many race runs of this account the race gate admits
 // at once, and where that came from (SlotsDefault, SlotsMachine or SlotsEnv),

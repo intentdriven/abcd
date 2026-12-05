@@ -193,7 +193,9 @@ still() {
 		return 1
 	fi
 	if [ "${now##* }" != "clean" ]; then
-		first="$(git status --porcelain --untracked-files=normal 2>/dev/null | sed -n '1s/^...//p')" || first=""
+		# core.quotePath keeps git's C-quoting of control and non-ASCII bytes,
+		# so the path printed on stderr cannot carry a raw terminal sequence.
+		first="$(git -c core.quotePath=true status --porcelain --untracked-files=normal 2>/dev/null | sed -n '1s/^...//p' | cut -c1-300)" || first=""
 		echo "preflight: GAVE UP before the next stage: the checkout's tree no longer matches HEAD ${began_head:0:12}${first:+ (first differing path: $first)}, so this run could not mint a receipt" >&2
 		return 1
 	fi

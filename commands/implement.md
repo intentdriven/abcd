@@ -2375,11 +2375,13 @@ shut it, and above one race run the hold lasts at least two minutes from each
 opening, a race command's included, so two openings of the account are at
 least two minutes apart. Each race stage's `-p` is then at most the cores
 divided among the live race runs it joins, of any account
-(`go run ./cmd/test-parallelism -race`), so two never oversubscribe the
-machine. A waiting line held by the account's own race runs names the
-setting and where it was set. The one-at-a-time rule came after 2026-10-11,
-when four race runs started together on 16 cores; two, each on half the cores
-at most, is the most either place may set.
+(`go run ./cmd/test-parallelism -race`), read as the stage starts: the later
+of two shares the cores with the one already running, while the first keeps
+the `-p` it started with, so the load limit and the two-minute spacing are
+what bound the pair. A waiting line held by the account's own race runs names
+the setting and where it was set. The one-at-a-time rule came after
+2026-10-11, when four race runs started together on 16 cores; two, started at
+least two minutes apart under the load limit, is the most either place may set.
 
 `make preflight` records the state of its checkout as it begins (its HEAD and
 whether the tree matches it, which its receipt needs at the start and at the

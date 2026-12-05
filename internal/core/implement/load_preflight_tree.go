@@ -35,9 +35,11 @@ import (
 // PreflightStateEnv carries the state `make preflight` recorded as it began
 // from its make to the stages' make it starts (the Makefile exports it for
 // preflight), so the stages' race gate line and cmd/check-tests can pass it
-// on as --preflight-state. No waiter reads it from the environment: the flag
-// alone arms the watch, so a test or a tool that inherits the variable is
-// never affected by it.
+// on as --preflight-state. abcd's gate never reads it from the environment:
+// the flag alone arms the watch, and only the recipe's race gate line and
+// cmd/check-tests' race gate, both inside a preflight's stages, turn the
+// variable into the flag, so any other test or tool that inherits it is not
+// armed by it.
 const PreflightStateEnv = "ABCD_PREFLIGHT_BEGAN"
 
 // preflightTreeTimeout bounds one look's reads of the checkout.

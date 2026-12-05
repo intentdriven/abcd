@@ -294,8 +294,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"the load, memory, a race waiter queued ahead and the race gate's hold still shut\n" +
 			"it, and the hold keeps two openings of your account at least " + implement.WaitSettle.String() + " apart.\n" +
 			"Each race stage's -p is then at most the cores divided among the live race runs\n" +
-			"it joins (`go run ./cmd/test-parallelism -race`), so two never oversubscribe the\n" +
-			"machine. A waiting line held by your own race runs names the setting.\n\n" +
+			"it joins as the stage starts (`go run ./cmd/test-parallelism -race`): the later of\n" +
+			"two shares the cores, the first keeps its -p, and the load limit and the spacing\n" +
+			"bound the pair. A waiting line held by your own race runs names the setting.\n\n" +
 			"`make preflight` passes both of its waiters the state it recorded as it began,\n" +
 			"with --preflight-state=\"<HEAD> clean\" (as scripts/preflight-receipt.sh state\n" +
 			"prints it). A preflight's waiter, the race gate or the first gate's waiter for\n" +
