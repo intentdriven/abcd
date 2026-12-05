@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/core/positioning"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -201,12 +203,37 @@ func renderProposal(w io.Writer, p positioning.Proposal) {
 	}
 	fmt.Fprintf(w, "abcd identity render — %d proposed change(s), nothing written. Adopt what you agree with.\n\n", len(p.Diffs))
 	for _, d := range p.Diffs {
-		// The diff body is the repo's own file content, so it is sanitised
-		// before it reaches a terminal — per line, because a diff IS lines and
-		// masking its newlines would smear it into one unreadable string.
-		fmt.Fprint(w, termsafe.SanitizeBlock(d.Unified))
+		fmt.Fprint(w, proposalLines(w, d.Unified))
 		fmt.Fprintln(w)
 	}
+}
+
+// proposalLines is diff, a unified diff of the repository's own files, as
+// the proposal draws it on w. It is made terminal-safe per line, because a
+// diff IS lines and masking its newlines would smear it into one
+// unreadable string, and kept line for line and byte for byte, so the
+// patch still applies, except a line in the shape of the summary's Run
+// line (blank cells, two at least, then the Run line's word: a context
+// line of a file that says "Run" past a blank at its margin). That line is
+// drawn past its leading spaces as summary.AtMargin draws text, quoted,
+// its carriage return kept at its end, so no line of the proposal opens as
+// the Run line does. A line with a diff mark of its own opens with that
+// mark.
+func proposalLines(w io.Writer, diff string) string {
+	f := summaryFrame(w, false)
+	lines := strings.Split(termsafe.SanitizeBlock(diff), "\n")
+	for i, l := range lines {
+		body, cr := strings.CutSuffix(l, "\r")
+		if !summary.OpensAsRunLine(body) {
+			continue
+		}
+		rest := strings.TrimLeft(body, " ")
+		lines[i] = body[:len(body)-len(rest)] + summary.AtMargin(rest, f)
+		if cr {
+			lines[i] += "\r"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // renderIdentityInit prints what onboarding did.

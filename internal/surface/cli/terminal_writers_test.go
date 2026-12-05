@@ -78,7 +78,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"identity.go renderBlockFields: max(width, len(name)+1)":                                            "a column width",
 	"identity.go renderIdentity: rep.Drifted()":                                                         "a count",
 	"identity.go renderProposal: p.Report.Drifted()":                                                    "a count",
-	"identity.go renderProposal: termsafe.SanitizeBlock(d.Unified)":                                     "a unified diff of the repository's own files, kept line for line and blank for blank so it still reads as a diff; termsafe makes each line terminal-safe",
+	"identity.go renderProposal: proposalLines(w, d.Unified)":                                           "a unified diff of the repository's own files, kept line for line and byte for byte so the patch still applies; termsafe makes each line terminal-safe, and a line that draws as two blank cells or more and then the Run line's word (summary.OpensAsRunLine) is quoted past its leading spaces, so no line opens as the Run line does. A line longer than the window is not cut: a row a terminal wraps it into can open with blanks",
 	"implement_outage.go renderOutage: o.Failures()":                                                    "a count",
 	"launch_deep.go renderDeepSmoke: d.Checked":                                                         "a count",
 	"launch_deep.go renderParity: p.Added":                                                              "a count",

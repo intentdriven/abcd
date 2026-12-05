@@ -504,6 +504,26 @@ func opensWithRunWord(s string) bool {
 	return rest == "" || !isASCIIAlnum(rune(rest[0]))
 }
 
+// OpensAsRunLine reports whether s draws in the shape of the summary's Run
+// line: blank cells, two at least, then the Run line's word, its first
+// letter the first rune past the blanks. A rune that draws nothing adds no
+// cell. It is for text a caller keeps as written, such as a unified diff
+// that must still apply, where only a line in that shape is drawn as
+// AtMargin draws it.
+func OpensAsRunLine(s string) bool {
+	cells := 0
+	for i, r := range s {
+		switch {
+		case drawsNothing(r):
+		case drawsBlank(r):
+			cells += textwidth.Columns(string(r))
+		default:
+			return cells >= 2 && isASCIIAlnum(r) && opensWithRunWord(s[i:])
+		}
+	}
+	return false
+}
+
 // pastNonASCII is s past its leading runes outside ASCII, an invalid byte
 // counted as one: between the word's letters opensWithRunWord steps over
 // them, since any rune that can draw as nothing lies outside ASCII.
