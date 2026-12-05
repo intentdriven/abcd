@@ -1434,7 +1434,7 @@ func TestDriveScreenPrintsARetriedLanesOutcomeLive(t *testing.T) {
 	if !strings.Contains(want, "landed") {
 		t.Fatalf("premise: the run's outcome is not the landing:\n%s", want)
 	}
-	if after := out.String()[mark:]; !strings.Contains(after, strings.Split(strings.TrimSpace(want), "\n")[1]) {
+	if after := out.String()[mark:]; !strings.Contains(after, strings.TrimSpace(strings.Split(strings.TrimSpace(want), "\n")[1])) {
 		t.Fatalf("the retried lane's landing was not printed live:\nwant\n%s\nin\n%q", want, after)
 	}
 }
@@ -1449,7 +1449,7 @@ func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
 	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Hour), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
 		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
 	want := outcomeText(s, "iss-2611271403520417")
-	if after := out.String()[mark:]; !strings.Contains(after, strings.Split(strings.TrimSpace(want), "\n")[1]) {
+	if after := out.String()[mark:]; !strings.Contains(after, strings.TrimSpace(strings.Split(strings.TrimSpace(want), "\n")[1])) {
 		t.Fatalf("the retried lane's hand-back was not printed live:\nwant\n%s\nin\n%q", want, after)
 	}
 }
