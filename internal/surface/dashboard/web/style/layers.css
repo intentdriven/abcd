@@ -1,5 +1,5 @@
-/* Part layers: every layer's shape. Its way out is the first control of
-   its head, at the top left; its tools at the top right; its actions in a
+/* Part layers: every layer's shape. Its way out is the last control of
+   its head, at the top right, its tools just left of it; its actions in a
    foot that stays put while its body scrolls. A pop opens beside its
    origin, a cover over its parent, a whole-screen layer over everything,
    the confirm in the middle over a scrim. A ripped-out layer floats. */
@@ -21,7 +21,6 @@
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
   flex: none;
 }
-.layer-head > .x { order: -1; }
 .layer-title { flex: 1; min-width: 0; font-size: var(--text-ui); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-tools { display: flex; gap: var(--space-1); margin-left: auto; }
 .layer-tools:empty { display: none; }
@@ -43,6 +42,10 @@
 .covered { position: relative; }
 .layer[data-kind="cover"] { position: absolute; inset: 0; min-height: 100%; border-radius: inherit; }
 .layer[data-kind="whole"] { position: absolute; inset: 0; max-height: none; border-radius: 0; border: 0; }
+/* A pill's overlay takes the whole width across the top, over both corner
+   groups; its own controls sit at the top right, where the corner's were
+   (dcn-2612050856425107). */
+.layer[data-kind="pill"] { position: absolute; top: var(--edge); right: var(--edge); left: var(--edge); width: auto; border-radius: var(--r-card); }
 .layer.torn { position: absolute; top: auto; right: var(--edge); bottom: calc(var(--edge) + var(--corner) + var(--space-2)); left: auto; width: min(560px, calc(100% - 2 * var(--edge))); }
 .scrim { position: absolute; inset: 0; background: var(--scrim); }
 .scrim[hidden] { display: none; }

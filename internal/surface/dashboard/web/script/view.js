@@ -2,8 +2,10 @@
 // facilitator's, chosen on this device alone (decisions 83 and 85, D18). Every
 // load starts as the product thinker, with the view button hidden. Control-C
 // then Control-T (to the facilitator), Control-C then Control-P (to the
-// product thinker), or Switch view… in Contents shows the button; its menu
-// holds the two views and nothing more. Every change of view asks first, on
+// product thinker), or Switch view… in Contents shows the button. A switch
+// offers only the other view, never the one held (dcn-2612050906192285): the
+// button's menu holds the other view alone, and a chord to the view already
+// held offers nothing and says so. Every change of view asks first, on
 // a confirm that opens on Cancel (R9). A switch sends nothing to the server
 // and keeps nothing in a store: the server never gates by view.
 
@@ -59,15 +61,13 @@ function viewLayer() {
   s.items = {};
   for (const key of ["pt", "tf"]) {
     const v = VIEWS[key];
-    const item = button({ class: "entry view-item", role: "menuitemradio", "aria-checked": "false", "data-entry": "view-" + key },
+    const item = button({ class: "entry view-item", role: "menuitem", "data-entry": "view-" + key },
       el("span", { class: "face", "data-face": key, text: v.face }),
-      el("span", { class: "view-words" }, el("span", { class: "view-item-name", text: v.name }), el("span", { class: "view-item-line", text: v.line })),
-      el("span", { class: "tick" }, icon("check")));
+      el("span", { class: "view-words" }, el("span", { class: "view-item-name", text: v.name }), el("span", { class: "view-item-line", text: v.line })));
     item.addEventListener("click", () => {
       const l = s.layer;
       if (l) closeLayer(l, { keepFocus: true });
-      if (key === page.view) frame.view.focus({ preventScroll: true });
-      else askView(key, frame.view);
+      askView(key, frame.view);
     });
     s.items[key] = item;
     s.menu.append(item);
@@ -78,7 +78,9 @@ function viewLayer() {
 }
 
 // renderView draws the view the device holds, in place: the page's view,
-// the button's face, name and words, and the menu's tick.
+// the button's face, name and words, and the menu, which offers the other
+// view alone: a switch never offers the state it is in
+// (dcn-2612050906192285).
 function renderView() {
   const v = VIEWS[page.view];
   setAttr(frame.app, "data-view", page.view);
@@ -88,10 +90,7 @@ function renderView() {
   setText(frame.viewFace, v.face);
   setText(frame.viewName, v.name);
   if (viewShell) {
-    for (const key of ["pt", "tf"]) {
-      setAttr(viewShell.items[key], "aria-checked", key === page.view ? "true" : "false");
-      viewShell.items[key].toggleAttribute("data-default", key === page.view);
-    }
+    for (const key of ["pt", "tf"]) viewShell.items[key].hidden = key === page.view;
   }
 }
 

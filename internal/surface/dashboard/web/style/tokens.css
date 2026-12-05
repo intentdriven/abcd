@@ -2,8 +2,10 @@
    joined from the parts under web/style in the order page.go lists them.
    This part holds the tokens: colour roles, type, spacing, radii, elevation,
    motion and control sizes, after the page standard's defaults. Light is the
-   base; dark redefines the tokens alone, following the system's setting. A
-   component names a role, never a value. */
+   base; dark redefines the tokens alone, twice with the same values: under
+   the device's dark setting unless the theme switch chose light, and when
+   the switch chose dark (dcn-2612050825351710). A component names a role,
+   never a value. */
 :root {
   color-scheme: light dark;
   --canvas: #f2f5f6;
@@ -64,6 +66,14 @@
   --control: 44px;
   --corner: 48px;
   --edge: var(--space-4);
+
+  /* The fog under floating controls (dcn-2612050810393987): how far it
+     reaches past the controls (8 to 24 px), how much it blurs what lies
+     beneath (3 to 12 px), and how much of the page colour it mixes in (35
+     to 80 per cent). The page colour is the canvas, in light and dark. */
+  --fog-reach: 14px;
+  --fog-blur: 6px;
+  --fog-tint: 55%;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -90,3 +100,28 @@
     --shadow-2: 0 18px 56px rgba(0, 0, 0, .60), 0 2px 6px rgba(0, 0, 0, .40);
   }
 }
+:root[data-theme="dark"] {
+  --canvas: #191c1f;
+  --surface: #22262a;
+  --surface-solid: #2b2f34;
+  --fill: rgba(140, 150, 160, .26);
+  --fill-subtle: rgba(140, 150, 160, .15);
+  --border-subtle: rgba(255, 255, 255, .12);
+  --border-control: #7a8591;
+  --text: #eef1f2;
+  --text-2: #b3bcc5;
+  --text-3: #a3abb4;
+  --accent: #7aa2ff;
+  --accent-text: #a9c2ff;
+  --on-accent: #0a1838;
+  --accent-soft: rgba(122, 162, 255, .20);
+  --live: #45d27f;
+  --warning: #f3ad48;
+  --role-tf: #8a96a6;
+  --on-role-tf: #10141a;
+  --scrim: rgba(0, 0, 0, .5);
+  --shadow-1: 0 8px 28px rgba(0, 0, 0, .40), 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-2: 0 18px 56px rgba(0, 0, 0, .60), 0 2px 6px rgba(0, 0, 0, .40);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

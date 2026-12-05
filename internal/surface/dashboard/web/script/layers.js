@@ -5,20 +5,25 @@
 //   R2  a covering layer covers its parent, which grows downward to fit;
 //   R3  Escape or the way out closes one layer, the top one, and the person
 //       is on the layer beneath, the focus back on what opened the closed one;
-//   R4  every layer's way out is its first control, at the top left of its
-//       head: ✕, or ← on a layer that steps back; a confirm's is its Cancel;
-//   R5  a layer's tools sit at the top right of its head;
+//   R4  every layer's way out is the last control of its head, at its top
+//       right: ✕, or ← on a layer that steps back; a confirm's is its Cancel
+//       (the person's ruling of 4 December, dcn-2612050825351710);
+//   R5  a layer's tools sit in its head just left of its way out;
 //   R6  its actions sit in a fixed foot, the main one last;
 //   R7  a layer ripped out floats and stays out: nothing puts it back, and it
 //       stays open while the person works, until its ✕ or Escape;
 //   R9  a confirm opens on Cancel and keeps the focus inside it;
 //   R10 a whole-screen layer hides every corner but what it keeps;
-//   R11 a list that leads elsewhere closes on a choice.
+//   R11 a list that leads elsewhere closes on a choice;
+//   R13 a pill that opens into its overlay takes the whole width: it covers
+//       both corner groups, which are hidden and out of reach while it is
+//       open, its own controls take the top-right corner's place, and the
+//       corners come back when it closes (dcn-2612050856425107).
 //
-// A layer is one of five kinds: a pop, opened beside its origin, one at a
+// A layer is one of six kinds: a pop, opened beside its origin, one at a
 // time and closed by a press elsewhere unless ripped out; a cover, over its
-// parent on the board; a whole-screen layer; a float; and the confirm, which
-// is modal. A layer is built once as a shell (layerShell) and opened and
+// parent on the board; a whole-screen layer; a pill's overlay, the width of
+// the screen across its top; a float; and the confirm, which is modal. A layer is built once as a shell (layerShell) and opened and
 // closed through openLayer and closeLayer as often as it is needed.
 
 // layers is the stack of open layers, the bottom one first.
@@ -30,8 +35,8 @@ const torn = new Set();
 
 let shellCount = 0;
 
-// layerShell builds a layer once: its head, holding the way out first, its
-// title and its tools; its body; and its foot. o.name names the layer,
+// layerShell builds a layer once: its head, holding its title, its tools and
+// its way out last, at the top right; its body; and its foot. o.name names the layer,
 // o.title is its title, o.back makes its way out a step back (←), and o.rip
 // gives it the rip-out tool.
 function layerShell(o) {
@@ -40,7 +45,7 @@ function layerShell(o) {
   shell.x = button({ class: "x", "aria-label": o.back ? "Back" : "Close", title: o.back ? "Back" : "Close" }, icon(o.back ? "back" : "close"));
   shell.title = el("h2", { class: "layer-title", id: titleId, text: o.title });
   shell.tools = el("div", { class: "layer-tools" });
-  shell.head = el("div", { class: "layer-head" }, shell.x, shell.title, shell.tools);
+  shell.head = el("div", { class: "layer-head" }, shell.title, shell.tools, shell.x);
   shell.body = el("div", { class: "layer-body" });
   shell.foot = el("div", { class: "layer-foot" });
   shell.node = el("section", { class: "layer", "data-layer": o.name, role: "dialog", "aria-labelledby": titleId }, shell.head, shell.body, shell.foot);
@@ -55,7 +60,7 @@ function layerShell(o) {
 
 // openLayer opens a shell's layer and returns it, or returns it as it is
 // when it is open already. o.kind is "pop" (the default), "cover", "whole",
-// "float" or "confirm"; o.origin is what opened it; o.parent is what a cover
+// "pill", "float" or "confirm"; o.origin is what opened it; o.parent is what a cover
 // covers; o.keep lists the corners a whole-screen layer leaves showing, by
 // their frame names; o.onClose runs when it closes.
 function openLayer(shell, o) {
@@ -66,9 +71,10 @@ function openLayer(shell, o) {
     parent: o.parent || null, keep: o.keep || [], modal: kind === "confirm",
     torn: torn.has(shell.name), onClose: o.onClose || null,
   };
-  // One pop at a time: a new pop closes every other pop that was not
-  // ripped out, unless it holds the new one's origin.
-  if (kind === "pop") {
+  // One pop at a time: a new pop, or a pill's overlay over the corners the
+  // pops grow from, closes every other pop that was not ripped out, unless
+  // it holds the new one's origin.
+  if (kind === "pop" || kind === "pill") {
     for (const l of [...layers].reverse()) {
       if (l.kind === "pop" && !l.torn && !(layer.origin && l.node.contains(layer.origin))) closeLayer(l, { keepFocus: true });
     }
@@ -86,7 +92,7 @@ function openLayer(shell, o) {
   node.hidden = false;
   shell.layer = layer;
   layers.push(layer);
-  expanded(layer.origin, true);
+  expanded(layer, true);
   settle();
   focusInto(node);
   grow(node, layer.origin);
@@ -108,7 +114,7 @@ function closeLayer(layer, o) {
   node.remove();
   if (layer.kind === "cover" && layer.parent) layer.parent.classList.remove("covered");
   layer.shell.layer = null;
-  expanded(layer.origin, false);
+  expanded(layer, false);
   settle();
   if (!o.keepFocus) {
     if (shown(layer.origin)) layer.origin.focus({ preventScroll: true });
@@ -136,19 +142,28 @@ function ripOut(layer) {
   say("Ripped out. It stays open while you work; close it with its close button or Escape.");
 }
 
-// expanded marks a control that opens a layer as open or closed.
-function expanded(origin, on) {
+// expandingKinds are the layers their origin opens: a pop, a cover, a
+// whole-screen layer or a pill's overlay. A confirm is a question about
+// something else, so its origin is not marked as open while it asks.
+const expandingKinds = new Set(["pop", "cover", "whole", "pill"]);
+
+// expanded marks the control that opened a layer as open or closed.
+function expanded(layer, on) {
+  const origin = layer.origin;
+  if (!expandingKinds.has(layer.kind)) return;
   if (origin && origin.hasAttribute && origin.hasAttribute("aria-expanded")) setAttr(origin, "aria-expanded", on ? "true" : "false");
 }
 
 // settle makes what lies under the top layers out of reach: under a confirm,
 // everything else; under a whole-screen layer, the board, the layers beneath
-// it and every corner it does not keep (R9, R10). The scrim lies just under
-// the top confirm.
+// it and every corner it does not keep (R9, R10); under a pill's overlay,
+// every corner, which it covers (R13). The scrim lies just under the top
+// confirm.
 function settle() {
   let modal = -1;
   let whole = -1;
-  layers.forEach((l, i) => { if (l.modal) modal = i; if (l.kind === "whole") whole = i; });
+  let pill = false;
+  layers.forEach((l, i) => { if (l.modal) modal = i; if (l.kind === "whole") whole = i; if (l.kind === "pill") pill = true; });
   const under = Math.max(modal, whole);
   layers.forEach((l, i) => { l.node.toggleAttribute("inert", i < under); });
   frame.board.toggleAttribute("inert", under >= 0);
@@ -156,8 +171,9 @@ function settle() {
   if (modal < 0) layers.forEach((l) => { if (l.kind === "whole") l.keep.forEach((k) => keep.add(k)); });
   for (const c of frame.app.querySelectorAll("[data-corner] > [data-frame]")) {
     // Under a confirm the corners stay in sight, dimmed by its scrim, and
-    // out of reach; a whole-screen layer hides all but what it keeps (R10).
-    const hidden = modal < 0 && whole >= 0 && !keep.has(c.dataset.frame);
+    // out of reach; a whole-screen layer hides all but what it keeps (R10);
+    // a pill's overlay covers them all, a confirm over it included (R13).
+    const hidden = pill || (modal < 0 && whole >= 0 && !keep.has(c.dataset.frame));
     c.toggleAttribute("inert", modal >= 0 || hidden);
     c.classList.toggle("covered", hidden);
   }

@@ -16,11 +16,15 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // page is the state the page keeps, and only on this device: nothing here is
-// sent to the server or kept in a store (D18). Every load starts as the
-// product thinker with the view button hidden (decision 85).
+// sent to the server (D18), and nothing but the theme is kept in a store.
+// Every load starts as the product thinker with the view button hidden
+// (decision 85).
 const page = {
   view: "pt",
   viewShown: false,
+  // theme is "light" or "dark" once the person chose one that differs from
+  // the device's setting, and "" while the page follows the device.
+  theme: "",
   // pressing is the control under a pointer that is down: a redraw never
   // replaces it (decision 50).
   pressing: null,

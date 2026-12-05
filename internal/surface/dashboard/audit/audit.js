@@ -10,13 +10,23 @@
 // sideways scroll of the page; an element that moves sideways or changes
 // width by more than 0.5 px while the page stands; a layer that does not grow
 // from its origin, close one at a time back to its origin, keep its way out
-// at its top left or its actions in its foot (R1 to R6); a confirm that does
+// at its top right (dcn-2612050825351710) or its actions in its foot (R1 to
+// R6); a theme switch that does not take the other theme, keep it across a
+// reload, give it back, or sit in reach in the top-right corner (the
+// person's ruling of 3 December); a confirm that does
 // not open on Cancel (R9); a list that stays open after a choice (R11); a
 // control under 24 px; a motion still running after 480 ms; anything moving
 // under reduced motion; a fresh load that is not the product thinker's view
-// with the view button hidden (P14); and any request off the host. A rule
+// with the view button hidden (P14); any request off the host; and the fog
+// under the corners (dcn-2612050810393987), with long text put on the board:
+// a corner that carries a band or takes presses, a shown control with no fog of its own (or one fog for a whole corner)
+// or with no board seen just past its controls, a last line that cannot
+// scroll clear of the bottom corners, a focused control hidden under a
+// corner, and (in Chromium, the one engine Playwright can tell to) a fog
+// that is not solid and unblurred under reduced transparency. Each fog check
+// leaves a shot beside the report. A rule
 // whose layer no step has drawn yet (a cover, a whole-screen layer, a layer
-// that can be ripped out) is reported as not drawn yet. It gates nothing.
+// that can be ripped out, a pill's overlay) is reported as not drawn yet. It gates nothing.
 //
 // Usage: node audit.js <base-url> <report-dir> [engine,engine]
 // Playwright is the pinned copy the script installs into a temporary folder
@@ -89,11 +99,14 @@ async function run(browser, engine, size, scheme) {
 
     await checkLayout(page, ok, size, 'at rest');
 
-    // Contents: grows from its corner, its way out at its top left, Switch
+    // The theme switch: the other theme, kept across a reload, given back.
+    await checkTheme(page, ok, press, engine, size, scheme);
+
+    // Contents: grows from its corner, its way out at its top right, Switch
     // view… at its foot, closed back into its corner.
     const contents = await openAndMeasure(page, press, sel('contents'), '[data-layer="contents"]', motion);
     ok('Contents grows from its corner (R1)', contents.grows, contents.growDetail);
-    ok('Contents keeps its way out at its top left (R4)', contents.xTopLeft, contents.xDetail);
+    ok('Contents keeps its way out at its top right (R4)', contents.xTopRight, contents.xDetail);
     ok('every motion ends within 480 ms', contents.longest <= MOTION_LIMIT_MS && contents.runningAfter === 0, 'longest ' + contents.longest + ' ms; ' + contents.runningAfter + ' still running after ' + MOTION_LIMIT_MS + ' ms');
     if (!motion) ok('nothing moves under reduced motion', contents.started === 0, contents.started + ' motions started');
     const entries = await page.$$eval('[data-layer="contents"] [data-entry]', (es) => es.map((e) => e.textContent.trim()));
@@ -147,11 +160,11 @@ async function run(browser, engine, size, scheme) {
     const switched = await page.evaluate(() => ({ view: document.querySelector('[data-frame="app"]').dataset.view, face: document.querySelector('[data-frame="view"] [data-part="face"]').textContent }));
     ok('the confirmed switch takes the facilitator\'s view on this device', switched.view === 'tf' && switched.face === 'TF', JSON.stringify(switched));
 
-    // The view button's menu: above the button, its way out at its top left,
+    // The view button's menu: above the button, its way out at its top right,
     // closed on a choice, the other view asking first.
     const menu = await openAndMeasure(page, press, sel('view'), '[data-layer="view"]', motion);
     ok('the view menu grows from its button (R1)', menu.grows, menu.growDetail);
-    ok('the view menu keeps its way out at its top left (R4)', menu.xTopLeft, menu.xDetail);
+    ok('the view menu keeps its way out at its top right (R4)', menu.xTopRight, menu.xDetail);
     const above = await page.evaluate(() => {
       const m = document.querySelector('[data-layer="view"]').getBoundingClientRect();
       const b = document.querySelector('[data-frame="view"]').getBoundingClientRect();
@@ -178,18 +191,61 @@ async function run(browser, engine, size, scheme) {
     // Decision 50: nothing moves sideways while the page stands.
     await checkStill(page, ok);
 
-    for (const rule of ['R2 cover the parent', 'R7 ripped out stays out', 'R10 whole screen hides the rest']) {
+    for (const rule of ['R2 cover the parent', 'R7 ripped out stays out', 'R10 whole screen hides the rest', 'R13 a pill widens over both corners']) {
       results.push({ name: rule, pass: true, detail: 'no layer of this kind is drawn yet', notDrawn: true });
     }
     ok('nothing is loaded from off the host', offHost.length === 0, offHost.join(' '));
     ok('the page reports no error', errors.length === 0, errors.join(' | '));
     await page.screenshot({ path: path.join(reportDir, engine + '-' + size.name + '-' + scheme.name + '.png') });
+
+    // The fog under the corners (dcn-2612050810393987), with long text and
+    // buttons put on the board for the purpose, and the view button shown.
+    await checkFog(page, ok, engine, size, scheme, context);
   } catch (e) {
     ok('the run finished', false, String(e && e.stack || e));
   } finally {
     await context.close();
   }
   return results;
+}
+
+// checkTheme presses the theme switch in the top-right corner and checks
+// that the page takes the other theme, keeps it across a reload, and gives
+// the device's own back on a second press, with nothing sent.
+async function checkTheme(page, ok, press, engine, size, scheme) {
+  const read = () => page.evaluate(() => {
+    const sw = document.querySelector('[data-frame="theme"]');
+    const b = sw.getBoundingClientRect();
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return {
+      attr: document.documentElement.getAttribute('data-theme') || '',
+      canvas: getComputedStyle(document.body).backgroundColor,
+      label: sw.getAttribute('aria-label'),
+      corner: sw.parentNode.dataset.corner,
+      inView: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && b.width >= 24 && b.height >= 24,
+      onTop: !!hit && sw.contains(hit),
+    };
+  });
+  const device = scheme.colorScheme;
+  const other = device === 'dark' ? 'light' : 'dark';
+  const before = await read();
+  ok('the theme switch sits in reach in the top-right corner, offering the ' + other + ' theme', before.corner === 'tr' && before.inView && before.onTop && before.attr === '' && before.label === 'Switch to the ' + other + ' theme', JSON.stringify(before));
+  await press('[data-frame="theme"]');
+  await page.waitForTimeout(80);
+  const pressed = await read();
+  ok('the theme switch takes the ' + other + ' theme', pressed.attr === other && pressed.canvas !== before.canvas && pressed.label === 'Switch to the ' + device + ' theme', JSON.stringify(pressed));
+  await page.screenshot({ path: path.join(reportDir, 'theme-' + engine + '-' + size.name + '-' + scheme.name + '.png') });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-frame="theme"]');
+  const reloaded = await read();
+  ok('the chosen theme is kept on this device across a reload', reloaded.attr === other && reloaded.canvas === pressed.canvas, JSON.stringify(reloaded));
+  await press('[data-frame="theme"]');
+  await page.waitForTimeout(80);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('[data-frame="theme"]');
+  const back = await read();
+  ok('a second press gives the device\'s own theme back, and it stays given back', back.attr === '' && back.canvas === before.canvas, JSON.stringify(back));
+  await page.waitForSelector('[data-frame="contents"]');
 }
 
 // openAndMeasure opens a layer from its control and measures how it grew,
@@ -231,13 +287,14 @@ async function openAndMeasure(page, press, opener, layerSel, motion) {
     const layer = document.querySelector(layerSel);
     const lb = layer.getBoundingClientRect();
     const x = layer.querySelector('.layer-head > .x');
-    const first = layer.querySelector('button, a[href], [tabindex]');
+    const inHead = [...layer.querySelectorAll('.layer-head button, .layer-head a[href], .layer-head [tabindex]')];
+    const last = inHead[inHead.length - 1];
     const xb = x ? x.getBoundingClientRect() : null;
     const running = document.getAnimations().filter((a) => a.playState === 'running').length;
     return {
       running,
-      xTopLeft: !!xb && first === x && xb.left - lb.left < lb.width / 4 && xb.top - lb.top < Math.min(lb.height / 3, 64),
-      xDetail: xb ? JSON.stringify({ x: [xb.left - lb.left, xb.top - lb.top], layer: [lb.width, lb.height] }) : 'no way out',
+      xTopRight: !!xb && last === x && lb.right - xb.right < lb.width / 4 && xb.left > lb.left + lb.width / 2 && xb.top - lb.top < Math.min(lb.height / 3, 64),
+      xDetail: xb ? JSON.stringify({ fromRight: lb.right - xb.right, fromTop: xb.top - lb.top, layer: [lb.width, lb.height] }) : 'no way out',
     };
   }, layerSel);
   return {
@@ -246,7 +303,7 @@ async function openAndMeasure(page, press, opener, layerSel, motion) {
     started: m.started,
     longest: m.longest,
     runningAfter: after.running,
-    xTopLeft: after.xTopLeft,
+    xTopRight: after.xTopRight,
     xDetail: after.xDetail,
   };
 }
@@ -275,7 +332,7 @@ async function checkLayout(page, ok, size, when) {
     const d = document.documentElement;
     const board = document.querySelector('[data-frame="board"]');
     const small = [];
-    for (const c of document.querySelectorAll('button, a[href], [role="menuitemradio"]')) {
+    for (const c of document.querySelectorAll('button, a[href], [role="menuitem"]')) {
       const r = c.getBoundingClientRect();
       const s = getComputedStyle(c);
       if (!r.width || !r.height || s.visibility === 'hidden' || c.closest('[inert]') || c.closest('.ghost')) continue;
@@ -292,6 +349,147 @@ async function checkLayout(page, ok, size, when) {
   });
   ok('no sideways scroll ' + when, l.page <= 0.5 && l.board <= 0.5 && l.wide.length === 0, JSON.stringify({ page: l.page, board: l.board, wide: l.wide.slice(0, 5) }));
   ok('no control under 24 px ' + when, l.small.length === 0, l.small.join('; '));
+}
+
+// checkFog checks the spec's four checks for floating controls: the
+// corners carry no band and each shown control floats on a fog of its own through
+// which the board's text is seen; the last line scrolls clear of the bottom
+// corners; no focused control is hidden under a corner; and under reduced
+// transparency the fog is solid and unblurred (Chromium alone can be told
+// to reduce transparency; WebKit cannot, and the report says so).
+async function checkFog(page, ok, engine, size, scheme, context) {
+  await page.evaluate(() => {
+    const board = document.querySelector('[data-frame="board"]');
+    const box = document.createElement('section');
+    box.className = 'audit-text';
+    const words = 'The facilitator answered the wording, the build moved on, and the next step waits its turn while the checks run. ';
+    for (let i = 0; i < 40; i++) {
+      const p = document.createElement('p');
+      p.textContent = (i + 1) + '. ' + words.repeat(3);
+      box.append(p);
+      if (i % 4 === 0) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'Audit button ' + (i + 1);
+        box.append(b);
+      }
+    }
+    const last = document.createElement('p');
+    last.className = 'audit-last';
+    last.textContent = 'The last line of the board.';
+    box.append(last);
+    board.append(box);
+  });
+  const shot = (name) => page.screenshot({ path: path.join(reportDir, 'fog-' + engine + '-' + size.name + '-' + scheme.name + '-' + name + '.png') });
+
+  // 1. No band; a fog under each shown control; the board seen through it.
+  const fog = await page.evaluate(() => {
+    const alphaOf = (c) => {
+      // The alpha of a computed colour: rgba(), or a colour function's "/ alpha".
+      const slash = /\/\s*([\d.]+%?)\s*\)$/.exec(c);
+      if (slash) return slash[1].endsWith('%') ? parseFloat(slash[1]) / 100 : parseFloat(slash[1]);
+      const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(c);
+      if (rgba) return parseFloat(rgba[1]);
+      return c === 'transparent' ? 0 : 1;
+    };
+    const board = document.querySelector('[data-frame="board"]');
+    board.scrollTop = 160;
+    const out = { corners: [], problems: [] };
+    for (const c of document.querySelectorAll('[data-corner]')) {
+      const shown = [...c.children].filter((k) => !k.hidden && getComputedStyle(k).visibility !== 'hidden' && k.getBoundingClientRect().width > 0);
+      const cs = getComputedStyle(c);
+      if (alphaOf(cs.backgroundColor) > 0) out.problems.push(c.dataset.corner + ' carries a band: ' + cs.backgroundColor);
+      if (cs.pointerEvents !== 'none') out.problems.push(c.dataset.corner + ' takes presses: ' + cs.pointerEvents);
+      if (getComputedStyle(c, '::before').content !== 'none') out.problems.push(c.dataset.corner + ' draws one fog for all its controls');
+      if (!shown.length) continue;
+      for (const k of shown) {
+        const name = k.getAttribute('aria-label') || k.dataset.frame;
+        if (getComputedStyle(k).pointerEvents === 'none') out.problems.push(name + ' takes no presses');
+        const f = getComputedStyle(k, '::before');
+        const blur = f.backdropFilter || f.webkitBackdropFilter || '';
+        const a = alphaOf(f.backgroundColor);
+        if (f.content === 'none' || !/blur\(/.test(blur) || !(a > 0 && a < 1)) out.problems.push(name + ' has no fog of its own: ' + JSON.stringify({ content: f.content, blur, bg: f.backgroundColor }));
+      }
+      // Just past the controls, inside the fog, a press reaches the board.
+      const r = shown[shown.length - 1].getBoundingClientRect();
+      const x = Math.min(window.innerWidth - 2, r.right + 6), y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !board.contains(hit)) out.problems.push(c.dataset.corner + ': past its controls the point is ' + (hit ? hit.tagName.toLowerCase() + '.' + hit.className : 'nothing') + ', not the board');
+      out.corners.push(c.dataset.corner);
+    }
+    return out;
+  });
+  ok('the corners carry no band, and each shown control floats on a fog of its own the board is seen through', fog.problems.length === 0 && fog.corners.length >= 2, JSON.stringify(fog));
+  await shot('top');
+
+  // 2. The last line scrolls clear of the bottom corners.
+  const end = await page.evaluate(() => {
+    const board = document.querySelector('[data-frame="board"]');
+    board.scrollTop = board.scrollHeight;
+    const last = document.querySelector('.audit-last').getBoundingClientRect();
+    let top = window.innerHeight;
+    for (const k of document.querySelectorAll('[data-corner="bl"] > *, [data-corner="br"] > *')) {
+      const r = k.getBoundingClientRect();
+      if (r.width && !k.hidden) top = Math.min(top, r.top);
+    }
+    return { lastBottom: last.bottom, controlsTop: top };
+  });
+  ok('the last line scrolls clear above the bottom corners', end.lastBottom <= end.controlsTop, JSON.stringify(end));
+  await shot('end');
+
+  // 3. No focused control is hidden under a corner.
+  const hidden = [];
+  await page.evaluate(() => { document.querySelector('[data-frame="board"]').scrollTop = 0; document.activeElement && document.activeElement.blur(); });
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    const r = await page.evaluate(() => {
+      const f = document.activeElement;
+      if (!f || !f.closest('.audit-text')) return null;
+      const b = f.getBoundingClientRect();
+      for (const k of document.querySelectorAll('[data-corner] > *')) {
+        const c = k.getBoundingClientRect();
+        if (!c.width || k.hidden) continue;
+        if (b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top) return f.textContent + ' under ' + (k.getAttribute('aria-label') || k.dataset.frame);
+      }
+      return '';
+    });
+    if (r) hidden.push(r);
+  }
+  ok('no focused control is hidden under a corner', hidden.length === 0, hidden.join('; '));
+
+  // 4. Under reduced transparency the fog is solid and unblurred.
+  if (engine === 'chromium') {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+    const solid = await page.evaluate(() => {
+      const alphaOf = (c) => {
+      // The alpha of a computed colour: rgba(), or a colour function's "/ alpha".
+      const slash = /\/\s*([\d.]+%?)\s*\)$/.exec(c);
+      if (slash) return slash[1].endsWith('%') ? parseFloat(slash[1]) / 100 : parseFloat(slash[1]);
+      const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(c);
+      if (rgba) return parseFloat(rgba[1]);
+      return c === 'transparent' ? 0 : 1;
+    };
+      const out = [];
+      for (const k of document.querySelectorAll('[data-corner] > *')) {
+        if (k.hidden || !k.getBoundingClientRect().width) continue;
+        const f = getComputedStyle(k, '::before');
+        const blur = f.backdropFilter || f.webkitBackdropFilter || 'none';
+        out.push({ control: k.getAttribute('aria-label') || k.dataset.frame, blur, alpha: alphaOf(f.backgroundColor) });
+      }
+      return out;
+    });
+    ok('under reduced transparency the fog is solid, with no blur', solid.length > 0 && solid.every((f) => f.blur === 'none' && f.alpha === 1), JSON.stringify(solid));
+    await shot('reduced-transparency');
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  } else {
+    results_note(ok, 'under reduced transparency the fog is solid, with no blur');
+  }
+}
+
+// results_note records a check this engine cannot be told to make.
+function results_note(ok, name) {
+  ok(name + ' (not emulated in this engine)', true, 'Playwright cannot set prefers-reduced-transparency here');
 }
 
 // checkStill fails when an element moves sideways or changes width by more

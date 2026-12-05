@@ -1,5 +1,5 @@
 /* Part view: the view button in the bottom-left corner, the role's face and
-   name, and its menu of the two views opening above it. On the phone the
+   name, and its menu opening above it, offering the other view alone. On the phone the
    button is round, its face alone; its words stay its accessible name. */
 .face {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -17,9 +17,7 @@
 .view-words { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .view-item-name { font-weight: 600; }
 .view-item-line { color: var(--text-2); font-size: var(--text-sm); white-space: normal; }
-.view-item .tick { visibility: hidden; color: var(--accent-text); }
-.view-item[aria-checked="true"] .tick { visibility: visible; }
-.view-item[aria-checked="true"] { background: var(--accent-soft); }
+.view-item[hidden] { display: none; }
 @container app (max-width: 600px) {
   .view-btn { width: var(--corner); padding: 0; }
   .view-btn .view-name, .view-btn .chev { display: none; }
