@@ -26,6 +26,7 @@ const terminalWritersBaseline = "testdata/terminal-writers-baseline.txt"
 var terminalWritersNamed = []string{
 	"cli.go run",
 	"cli.go writeRefusal",
+	"identity.go renderIdentity",
 	"launch_deep.go renderDeepSmoke",
 	"launch_deep.go renderParity",
 	"ship.go renderCut",
@@ -76,6 +77,8 @@ var terminalWriterArgsAllowed = map[string]string{
 	"homestop.go renderHomeStop: stop.Short":                                                            "abcd's own words on this machine's abcd home",
 	"identity.go renderBlockFields: max(width, len(name)+1)":                                            "a column width",
 	"identity.go renderIdentity: rep.Drifted()":                                                         "a count",
+	"identity.go renderProposal: p.Report.Drifted()":                                                    "a count",
+	"identity.go renderProposal: termsafe.SanitizeBlock(d.Unified)":                                     "a unified diff of the repository's own files, kept line for line and blank for blank so it still reads as a diff; termsafe makes each line terminal-safe",
 	"implement_outage.go renderOutage: o.Failures()":                                                    "a count",
 	"launch_deep.go renderDeepSmoke: d.Checked":                                                         "a count",
 	"launch_deep.go renderParity: p.Added":                                                              "a count",
@@ -121,9 +124,10 @@ var terminalWriterArgsAllowed = map[string]string{
 	"sweep_summary.go renderSweepShow: l":                                                               "a line summary.Render or shortRows drew",
 }
 
-// terminalWriterTypes are the parameter types that carry a stream.
+// terminalWriterTypes are the parameter types that carry a stream: a
+// command carries its own (OutOrStdout, ErrOrStderr).
 var terminalWriterTypes = map[string]bool{
-	"io.Writer": true, "*bufio.Writer": true, "*os.File": true, "lineSafe": true, "*tabwriter.Writer": true,
+	"*cobra.Command": true, "io.Writer": true, "*bufio.Writer": true, "*os.File": true, "lineSafe": true, "*tabwriter.Writer": true,
 	"*lockedWriter": true, "*nextStepsWriter": true, "*wroteWriter": true, "http.ResponseWriter": true,
 }
 
@@ -442,6 +446,29 @@ func scanTerminalWriters(t *testing.T) terminalWriterScan {
 	return sc
 }
 
+// reaches reports whether from passes its stream to to, directly or through
+// the functions it passes its stream to.
+func (sc terminalWriterScan) reaches(from, to string) bool {
+	seen := map[string]bool{from: true}
+	queue := []string{from}
+	for len(queue) > 0 {
+		k := queue[0]
+		queue = queue[1:]
+		if k == to {
+			return true
+		}
+		if f := sc.funcs[k]; f != nil {
+			for c := range f.calls {
+				if !seen[c] {
+					seen[c] = true
+					queue = append(queue, c)
+				}
+			}
+		}
+	}
+	return false
+}
+
 // enforced is every function held to the summary's promise, each with the
 // function that reached it ("" for a root): the roots, and every function
 // an enforced one passes its stream to, or passes by name beside it.
@@ -491,12 +518,13 @@ func terminalWriterRoots() []string {
 
 // TestTerminalWritersDrawWholeTextThroughTheSummary: the writers that carry
 // or point to the summary's promise, and every function they pass their
-// stream to, print only literals, lengths, fields (wholeField,
-// summary.Field), text summary.AtMargin prepared, and the parts
-// terminalWriterArgsAllowed names with their reasons, each built only from
-// such parts. Every other writer in package cli that prints a termsafe value
-// straight to a stream is in the frozen baseline, so no new one is added,
-// and the baseline names only writers that still do, as often as they do.
+// stream (or their command) to, print only literals, lengths, fields
+// (wholeField, wholeLines, summary.Field), text summary.AtMargin prepared,
+// and the parts terminalWriterArgsAllowed names with their reasons, each
+// built only from such parts. Every other writer in package cli that prints
+// a termsafe value straight to a stream is in the frozen baseline, so no new
+// one is added, and the baseline names only writers that still do, as often
+// as they do.
 func TestTerminalWritersDrawWholeTextThroughTheSummary(t *testing.T) {
 	sc := scanTerminalWriters(t)
 	roots := terminalWriterRoots()

@@ -86,7 +86,6 @@ cli.go stdinPrompter.echo 1
 dashboard.go newDashboardStartCommand 1
 dashboard.go newDashboardStopCommand 1
 dashboard.go renderDashboardStatus 2
-decide.go decideStoreRoot 1
 dispatch.go renderDispatchLine 1
 dispatch.go routeFlag.dispatch 1
 docfidelity.go enforceDocFidelity 1
@@ -147,7 +146,6 @@ hook_subagent.go newSubagentStopCommand 1
 hook_subagent.go retrySubagentStore 3
 ideate.go ideateStoreRoot 1
 identity.go renderIdentityInit 3
-identity.go renderProposal 1
 implement.go newImplementClaimCommand 1
 implement.go newImplementCommand 4
 implement.go newImplementReportCommand 3
@@ -244,6 +242,5 @@ source.go newSourceLedgerCommand 2
 source.go renderSourceStatus 1
 start.go runStart 1
 update_news.go printUpdateNewsLines 1
-version.go runVersion 1
 written_interview.go fileAnswerer 1
 written_interview.go runWrittenInterview 2

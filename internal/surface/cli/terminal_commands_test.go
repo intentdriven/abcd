@@ -35,7 +35,7 @@ var terminalWriterCommands = map[string]string{
 	"abcd decide":                 "decide.go listDecisions",
 	"abcd decide --list":          "decide.go listDecisions",
 	"abcd drain --dry-run":        "summary_frame.go writeSummary",
-	"abcd identity render":        "identity.go renderIdentity",
+	"abcd identity render":        "identity.go renderProposal",
 	"abcd implement status":       "build.go newImplementStatusCommand",
 	"abcd inbox":                  "report.go newInboxCommand",
 	"abcd launch --dry-run":       "summary_frame.go writeSummary",
@@ -242,7 +242,9 @@ func runHolder(c *cobra.Command, sc terminalWriterScan) string {
 }
 
 // TestSummaryNamedCommandsWriteThroughTheSummary: every command the summary
-// code names maps to a writer held to the summary's promise, to an exemption
+// code names maps to a writer held to the summary's promise, which the
+// function holding its run is held to as well or passes its stream to, to an
+// exemption
 // with its reason, or to its line in the frozen pending list, which names the
 // function that holds its run, unless that function is itself held to the
 // promise; a command no summary names any more is in none of them.
@@ -287,6 +289,11 @@ func TestSummaryNamedCommandsWriteThroughTheSummary(t *testing.T) {
 		case isWriter:
 			if _, ok := enforced[w]; !ok {
 				t.Errorf("%s (named in %s) maps to %s, which is not held to the summary's promise", cmd, named[cmd], w)
+			}
+			c, _, _ := root.Find(strings.Fields(strings.TrimPrefix(strings.Split(cmd, " --")[0], "abcd ")))
+			holder := runHolder(c, sc)
+			if _, ok := enforced[holder]; !ok && !sc.reaches(holder, w) {
+				t.Errorf("%s (named in %s) maps to %s, but %s, which holds its run, neither is held to the summary's promise nor passes its stream to %s", cmd, named[cmd], w, holder, w)
 			}
 		case isExempt:
 		case isPending:
