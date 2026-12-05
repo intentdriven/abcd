@@ -499,7 +499,9 @@ var actsSites = map[string]bool{
 	"ownPreflight " + EventStageStarted:  false,
 	"stepNext " + EventWait:              false,
 	"drainNext " + EventWait:             false,
-	"driveLane " + EventRoundNotRun:      false,
+	"notRun " + EventRoundNotRun:         false,
+	"ownPreflight " + EventStageDone:     false,
+	"ownPreflight " + EventRoundFailed:   false,
 }
 
 // The sites that set Acts are held by a table: every DriveEvent literal in the
@@ -822,10 +824,55 @@ func TestDriveEventARoundNotRunOnADrive(t *testing.T) {
 	}
 	for _, e := range events {
 		if e.Kind == EventRoundNotRun && e.Role == RoleImplementer && e.Run != "" && e.Wait > 0 {
+			// It names the round its role's start named, so the drive marks
+			// that round, never one of no stage.
+			if e.Stage != string(StageImplement) || e.Round != 1 || e.Issue == "" || e.Lane == "" {
+				t.Fatalf("the round that did not run names its issue, lane, stage and round: %+v", e)
+			}
 			return
 		}
 	}
 	t.Fatalf("no round that did not run: %+v", events)
+}
+
+// The drive's own preflight is started as an event and ended as one: a stage
+// done where it exits 0, a quiet failed round where it fails, each naming the
+// preflight's stage, run and lane as the start did.
+func TestDriveEventAPreflightIsEndedOnADrive(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		w := newTerminalWorld(t)
+		w.needsPreflight = !fails
+		if fails {
+			w.noReceipt = true
+			w.preflight = errors.New("exit status 2")
+		}
+		o := oneLane(t, w)
+		var events []DriveEvent
+		o.Event = func(e DriveEvent) { events = append(events, e) }
+		if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
+			t.Fatal(err)
+		}
+		start, end := -1, -1
+		for i, e := range events {
+			if e.Stage != DriveStagePreflight {
+				continue
+			}
+			switch {
+			case e.Kind == EventStageStarted && start < 0:
+				start = i
+			case e.Kind == EventStageDone && !fails, e.Kind == EventRoundFailed && fails:
+				if end < 0 {
+					end = i
+				}
+			}
+		}
+		if start < 0 || end < start {
+			t.Fatalf("fails %v: the preflight is started (%d) and ended after it (%d): %+v", fails, start, end, events)
+		}
+		if s, e := events[start], events[end]; e.Run == "" || e.Run != s.Run || e.Lane != s.Lane || e.Issue != s.Issue || e.Sentence == "" || !e.Quiet {
+			t.Fatalf("fails %v: the preflight's end names what its start did:\nstart %+v\nend   %+v", fails, s, e)
+		}
+	}
 }
 
 // failedRoundRun is a run whose lane's latest review round every validator
