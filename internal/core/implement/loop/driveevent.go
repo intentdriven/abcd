@@ -204,12 +204,27 @@ func maskEvent(e DriveEvent) DriveEvent {
 
 // hostFreeNoteEvent is e, where it is a note, with the parts of its sentence
 // that name a host session's command left out (hostFreeNote): they are its
-// Host detail, and Full keeps the note whole for the log. Every note the
+// Host detail, and Full keeps the note whole for the log. Every event the
 // terminal says passes here (emit, sayBeforeStart), whatever site wrote it,
-// so no line a drive says names one; an event a site has already filtered
-// (Host set) and every other kind, which its site filters, pass as they are.
+// so no line a drive says names one: of any other kind, a wait's or a
+// stop's among them, the cause its sentence says is judged the same way, as
+// its site composed it. An event a site has already filtered (Host set)
+// passes as it is.
 func hostFreeNoteEvent(e DriveEvent) DriveEvent {
-	if e.Kind != EventNote || e.Host || e.Sentence == "" {
+	if e.Host || e.Sentence == "" {
+		return e
+	}
+	if e.Kind != EventNote {
+		if e.Cause == "" || !strings.Contains(e.Sentence, e.Cause) {
+			return e
+		}
+		if said, detail, host := hostFreeNote(e.Cause); host {
+			if e.Detail != "" {
+				detail = e.Detail + "; " + detail
+			}
+			e.Full, e.Sentence = e.Sentence, strings.Replace(e.Sentence, e.Cause, said, 1)
+			e.Cause, e.Detail, e.Host = said, detail, true
+		}
 		return e
 	}
 	if said, detail, host := hostFreeNote(e.Sentence); host {
