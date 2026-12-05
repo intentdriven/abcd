@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
+	"unicode"
 
+	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
@@ -146,21 +147,38 @@ func updatePlain(w io.Writer, text string) {
 	}
 }
 
-// updateWrap wraps text to limit columns, never breaking inside a
-// backtick-quoted command, so a command the text names can still be copied
-// from one line.
+// updateWrap wraps text to limit columns, never breaking inside a code span,
+// so a command the text names can still be copied from one line. The spans
+// are paired by the tree's one rule, through mdrecord.CodeSpanRanges: a word
+// that starts inside a span joins the word before it.
 func updateWrap(text string, limit int) []string {
+	spans := mdrecord.CodeSpanRanges(text)
+	inSpan := func(i int) bool {
+		for _, sp := range spans {
+			if sp[0] < i && i < sp[1] {
+				return true
+			}
+		}
+		return false
+	}
 	var words []string
-	open := false
-	for _, f := range strings.Fields(text) {
-		if open {
+	start := -1
+	for i, r := range text + " " {
+		if !unicode.IsSpace(r) {
+			if start < 0 {
+				start = i
+			}
+			continue
+		}
+		if start < 0 {
+			continue
+		}
+		if f := text[start:i]; len(words) > 0 && inSpan(start) {
 			words[len(words)-1] += " " + f
 		} else {
 			words = append(words, f)
 		}
-		if strings.Count(f, "`")%2 == 1 {
-			open = !open
-		}
+		start = -1
 	}
 	return textwidth.Greedy(words, limit)
 }
