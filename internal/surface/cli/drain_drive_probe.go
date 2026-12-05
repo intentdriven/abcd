@@ -7,7 +7,19 @@ package cli
 // answers asked for. It starts no goroutine and touches no terminal: the
 // caller writes driveProbeQuestions, notes the time, hands every read to
 // driveProbe.feed with the time it came, calls expire once deadline has
-// passed, and gives what feed and expire return to the key decoder.
+// passed, and feeds each probeRead that feed and expire return to the key
+// reader (drivekeys.Reader.Feed) at its own time, in order, marking the
+// reader's Read for one whose Holding is set as Unclean and Several.
+//
+// What is held. A sequence that may yet be an answer is held across reads,
+// but never longer than drivekeys.EscWait after its last byte, the wait after
+// which the key reader would decide it anyway, and only while a question is
+// open. Held bytes go back stamped with the time of the read that brought
+// them, so the key reader is fed the reads and times it would have been fed
+// without the probe, less the answers taken; and a read whose bytes end in a
+// held sequence is reported Holding, as the key reader would have flagged it
+// for ending inside a sequence. Once drivekeys.EscWait has passed with
+// nothing held, the parser starts afresh, as the key decoder does.
 //
 // What is taken. An answer is taken only while its question is open, which is
 // for driveAnswerWait (200 milliseconds) after it was asked on the caller's
@@ -189,9 +201,11 @@ type driveProbe struct {
 
 	// The parser.
 	state   probeState
-	held    []byte // the current sequence's bytes, not yet given back
-	whole   bool   // held is the whole of the current sequence, so it may be taken
-	noTake  bool   // the current sequence cut another or follows an open one
+	held    []byte      // the current sequence's bytes, not yet given back
+	heldAt  []time.Time // the time of the read that brought each held byte
+	whole   bool        // held is the whole of the current sequence, so it may be taken
+	now     time.Time   // the time of the read being fed
+	noTake  bool        // the current sequence cut another or follows an open one
 	tail    [4]byte
 	tailLen int
 	cur     [8]byte // the current sequence's first bytes, to know a paste marker
@@ -255,33 +269,52 @@ func (p *driveProbe) cursorOpen(now time.Time) bool {
 func (p *driveProbe) open(now time.Time) bool { return p.startOpen(now) || p.cursorOpen(now) }
 
 // deadline is when expire next has something to decide: the end of an open
-// question's wait. False when no question is open.
+// question's wait, or drivekeys.EscWait after the last held byte. False when
+// there is nothing to decide.
 func (p *driveProbe) deadline() (time.Time, bool) {
 	var at time.Time
 	ok := false
+	earliest := func(t time.Time) {
+		if !ok || t.Before(at) {
+			at, ok = t, true
+		}
+	}
 	if !p.closed && !p.attributes {
-		at, ok = p.asked.Add(driveAnswerWait), true
+		earliest(p.asked.Add(driveAnswerWait))
 	}
 	if p.cursorAsked && !p.cursorTaken {
-		if c := p.cursorAt.Add(driveAnswerWait); !ok || c.Before(at) {
-			at, ok = c, true
-		}
+		earliest(p.cursorAt.Add(driveAnswerWait))
+	}
+	if n := len(p.heldAt); n > 0 {
+		earliest(p.heldAt[n-1].Add(drivekeys.EscWait))
 	}
 	return at, ok
 }
 
-// expire closes the questions whose wait has passed at now and, once none is
-// open, gives back what was held for a possible answer, for the key decoder.
-func (p *driveProbe) expire(now time.Time) []byte {
-	p.settle(now)
-	if p.open(now) || len(p.held) == 0 {
-		return nil
-	}
-	return p.release(nil)
+// probeRead is bytes the probe gives back for the key reader, at the time of
+// the read that brought them. Holding is set on a read whose bytes ended in a
+// sequence the probe still holds: the key reader would have flagged that read
+// for ending inside a sequence, so the caller marks it Unclean and Several.
+type probeRead struct {
+	At      time.Time
+	Bytes   []byte
+	Holding bool
 }
 
-// settle closes what has run out at now.
-func (p *driveProbe) settle(now time.Time) {
+// expire closes what has run out at now: the questions whose wait has passed
+// and a held sequence drivekeys.EscWait old; and once no question is open it
+// gives back whatever is still held.
+func (p *driveProbe) expire(now time.Time) []probeRead {
+	out := p.settle(nil, now)
+	if len(p.held) > 0 && !p.open(now) {
+		out = p.release(out)
+	}
+	return out
+}
+
+// settle closes what has run out at now, and gives back a held sequence the
+// key reader would have decided by now.
+func (p *driveProbe) settle(out []probeRead, now time.Time) []probeRead {
 	if !now.Before(p.asked.Add(driveAnswerWait)) {
 		p.closed = true
 	}
@@ -291,49 +324,88 @@ func (p *driveProbe) settle(now time.Time) {
 	if p.pasting && now.Sub(p.lastAt) >= drivekeys.PasteQuiet {
 		p.pasting = false // as the key reader ends a paste whose end never came
 	}
+	switch n := len(p.heldAt); {
+	case n > 0 && !now.Before(p.heldAt[n-1].Add(drivekeys.EscWait)):
+		// The key reader decides an unfinished sequence once EscWait has
+		// passed: it is no answer now, and the decoder starts afresh.
+		out = p.release(out)
+		p.fresh()
+	case n == 0 && !now.Before(p.lastAt.Add(drivekeys.EscWait)):
+		p.fresh()
+	}
+	return out
+}
+
+// fresh starts the parser afresh, as the key decoder is once its wait has
+// decided what it held.
+func (p *driveProbe) fresh() {
+	p.state, p.tailLen, p.noTake, p.whole = probeGround, 0, false, false
 }
 
 // feed takes one read, b, that came at now, and returns its bytes with the
-// answers taken out, for the key decoder. A sequence that may yet be an answer
-// is held to the next read while a question is open.
-func (p *driveProbe) feed(b []byte, now time.Time) []byte {
-	p.settle(now)
-	p.lastAt = now
-	var out []byte
+// answers taken out, for the key reader: what was held from earlier reads
+// and is now given back, at their own times, then this read's, at now. The
+// last probeRead is always this read's, empty where nothing of it is given
+// back.
+func (p *driveProbe) feed(b []byte, now time.Time) []probeRead {
+	out := p.settle(nil, now)
+	p.lastAt, p.now = now, now
 	for i := 0; i < len(b); i++ {
 		out = p.step(out, b[i], now)
 	}
 	if len(p.held) > 0 && !(p.whole && !p.noTake && !p.pasting && p.open(now)) {
 		out = p.release(out)
 	}
+	if len(out) == 0 || !out[len(out)-1].At.Equal(now) {
+		out = append(out, probeRead{At: now})
+	}
+	out[len(out)-1].Holding = len(p.held) > 0
 	return out
 }
 
-// emit gives c back.
-func (p *driveProbe) emit(out []byte, c byte) []byte {
+// emit gives c back, as brought by the read at at.
+func (p *driveProbe) emitAt(out []probeRead, c byte, at time.Time) []probeRead {
 	copy(p.tail[:], p.tail[1:])
 	p.tail[len(p.tail)-1] = c
 	if p.tailLen < len(p.tail) {
 		p.tailLen++
 	}
-	return append(out, c)
+	if n := len(out); n > 0 && out[n-1].At.Equal(at) {
+		out[n-1].Bytes = append(out[n-1].Bytes, c)
+		return out
+	}
+	return append(out, probeRead{At: at, Bytes: []byte{c}})
 }
 
-// release gives back what is held: the current sequence can no longer be
-// taken.
-func (p *driveProbe) release(out []byte) []byte {
-	for _, c := range p.held {
-		out = p.emit(out, c)
+// emit gives back c, of the read being fed.
+func (p *driveProbe) emit(out []probeRead, c byte) []probeRead { return p.emitAt(out, c, p.now) }
+
+// hold holds c, of the read being fed.
+func (p *driveProbe) hold(c byte) {
+	p.held = append(p.held, c)
+	p.heldAt = append(p.heldAt, p.now)
+}
+
+// release gives back what is held, each byte at its read's time: the current
+// sequence can no longer be taken.
+func (p *driveProbe) release(out []probeRead) []probeRead {
+	for i, c := range p.held {
+		out = p.emitAt(out, c, p.heldAt[i])
 	}
-	p.held, p.whole = p.held[:0], false
+	p.drop()
 	return out
+}
+
+// drop forgets what is held: taken as an answer, or given back.
+func (p *driveProbe) drop() {
+	p.held, p.heldAt, p.whole = p.held[:0], p.heldAt[:0], false
 }
 
 // keep adds c to the current sequence: held while the sequence may still be
 // an answer, given back at once otherwise.
-func (p *driveProbe) keep(out []byte, c byte) []byte {
+func (p *driveProbe) keep(out []probeRead, c byte) []probeRead {
 	if p.whole {
-		p.held = append(p.held, c)
+		p.hold(c)
 		return out
 	}
 	return p.emit(out, c)
@@ -341,10 +413,12 @@ func (p *driveProbe) keep(out []byte, c byte) []byte {
 
 // begin starts a sequence at an Esc. cut is set where the Esc cut a sequence
 // or a control string, which taking this one out would join to what follows.
-func (p *driveProbe) begin(out []byte, cut bool) []byte {
+func (p *driveProbe) begin(out []probeRead, cut bool) []probeRead {
 	p.noTake = cut || p.openBefore()
-	p.state, p.whole = probeEsc, true
-	p.held = append(p.held[:0], 0x1b)
+	p.state = probeEsc
+	p.drop()
+	p.whole = true
+	p.hold(0x1b)
 	p.curLen = 0
 	p.track(0x1b)
 	return out
@@ -381,7 +455,7 @@ func (p *driveProbe) openBefore() bool {
 }
 
 // step reads one byte.
-func (p *driveProbe) step(out []byte, c byte, now time.Time) []byte {
+func (p *driveProbe) step(out []probeRead, c byte, now time.Time) []probeRead {
 	const esc, can, sub, bel = 0x1b, 0x18, 0x1a, 0x07
 	switch p.state {
 	case probeGround:
@@ -428,7 +502,7 @@ func (p *driveProbe) step(out []byte, c byte, now time.Time) []byte {
 			out = p.keep(out, c)
 			p.state = probeGround
 			if p.whole && !p.noTake && !p.pasting && p.take(p.held, now) {
-				p.held, p.whole = p.held[:0], false
+				p.drop()
 				return out
 			}
 			out = p.release(out)
@@ -460,8 +534,9 @@ func (p *driveProbe) step(out []byte, c byte, now time.Time) []byte {
 			return p.emit(out, c)
 		case esc:
 			// Held, not taken: what follows says whether it ends the string.
-			p.state, p.whole = probeStringEsc, false
-			p.held = append(p.held[:0], esc)
+			p.state = probeStringEsc
+			p.drop()
+			p.hold(esc)
 			return out
 		}
 		return p.emit(out, c)

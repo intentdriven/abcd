@@ -51,6 +51,158 @@ func leftoverKeys(b []byte) []string {
 	return append(keys, ex.Keys...)
 }
 
+// joined is the bytes of rs, in order.
+func joined(rs []probeRead) []byte {
+	var b []byte
+	for _, r := range rs {
+		b = append(b, r.Bytes...)
+	}
+	return b
+}
+
+// probeFeed is p.feed's bytes, joined.
+func probeFeed(p *driveProbe, b []byte, now time.Time) []byte { return joined(p.feed(b, now)) }
+
+// probeExpire is p.expire's bytes, joined.
+func probeExpire(p *driveProbe, now time.Time) []byte { return joined(p.expire(now)) }
+
+// timedRead is one read of the terminal and its time.
+type timedRead struct {
+	at time.Time
+	b  []byte
+}
+
+// keyTally collects what a key reader read: every name, and the names read in
+// a read clean enough to act on (not Several).
+type keyTally struct{ names, actionable []string }
+
+func (k *keyTally) take(rd drivekeys.Read) {
+	for _, x := range []*drivekeys.Read{rd.Overdue, &rd} {
+		if x == nil {
+			continue
+		}
+		k.names = append(k.names, x.Keys...)
+		if !x.Several {
+			k.actionable = append(k.actionable, x.Keys...)
+		}
+	}
+}
+
+// readKeys feeds a key reader the reads directly, each at its own time, then
+// the wait to end.
+func readKeys(reads []timedRead, end time.Time) keyTally {
+	r := drivekeys.NewReader(ask.NewKeyStream())
+	var k keyTally
+	for _, rd := range reads {
+		k.take(r.Feed(rd.b, rd.at))
+	}
+	k.take(r.Expire(end))
+	return k
+}
+
+// throughProbe feeds a key reader the reads as the probe gives them back, as
+// the drive's loop does: each probeRead at its own time, one that is Holding
+// marked Unclean and Several. It reports whether the probe took any byte.
+func throughProbe(p *driveProbe, reads []timedRead, end time.Time) (keyTally, bool) {
+	r := drivekeys.NewReader(ask.NewKeyStream())
+	var k keyTally
+	in, out := 0, 0
+	give := func(prs []probeRead) {
+		for _, pr := range prs {
+			out += len(pr.Bytes)
+			if len(pr.Bytes) == 0 {
+				continue
+			}
+			rd := r.Feed(pr.Bytes, pr.At)
+			if pr.Holding {
+				rd.Unclean, rd.Several = true, true
+			}
+			k.take(rd)
+		}
+	}
+	for _, rd := range reads {
+		in += len(rd.b)
+		give(p.feed(rd.b, rd.at))
+	}
+	give(p.expire(end))
+	k.take(r.Expire(end))
+	return k, in != out
+}
+
+// (hostile answers) Held bytes go back at the time of the read that brought
+// them, so the key reader reads every key as it would have without the probe:
+// an Esc held while a question is open, then v 120 milliseconds later, is Esc
+// then v, never M-v; Esc then [A is Esc and two characters, never up.
+func TestDriveProbeHeldBytesKeepTheirReadsTime(t *testing.T) {
+	for _, c := range []struct{ first, second, want string }{
+		{"\x1b", "v", "ESC v"},
+		{"\x1b", "[A", "ESC [ A"},
+		{"\x1b[", "A", "A"},
+		{"\x1b[?20", "26;2$y", "2 6 ; 2 $ y"},
+	} {
+		reads := []timedRead{{at(10), []byte(c.first)}, {at(130), []byte(c.second)}}
+		direct := readKeys(reads, at(5000))
+		got, took := throughProbe(newProbe(), reads, at(5000))
+		if took {
+			t.Errorf("%q then %q: the probe took bytes", c.first, c.second)
+		}
+		if strings.Join(got.names, " ") != c.want || strings.Join(direct.names, " ") != c.want {
+			t.Errorf("%q then %q: keys %q through the probe, %q direct, want %q", c.first, c.second, got.names, direct.names, c.want)
+		}
+		if !slices.Equal(got.actionable, direct.actionable) {
+			t.Errorf("%q then %q: actionable %q through the probe, %q direct", c.first, c.second, got.actionable, direct.actionable)
+		}
+	}
+}
+
+// (hostile answers) A read that ends in a sequence the probe holds is reported
+// Holding, so the key reader's flag on a read ending inside a sequence holds:
+// q then an unfinished CSI is never a clean q.
+func TestDriveProbeReadEndingInAHeldSequenceIsFlagged(t *testing.T) {
+	rs := newProbe().feed([]byte("q\x1b["), at(10))
+	last := rs[len(rs)-1]
+	if string(last.Bytes) != "q" || !last.Holding || !last.At.Equal(at(10)) {
+		t.Fatalf("reads %+v, want q at 10ms, holding", rs)
+	}
+	reads := []timedRead{{at(10), []byte("q\x1b[")}, {at(20), []byte("A")}}
+	got, _ := throughProbe(newProbe(), reads, at(5000))
+	direct := readKeys(reads, at(5000))
+	if len(got.actionable) != 0 || len(direct.actionable) != 0 {
+		t.Fatalf("actionable %q through the probe, %q direct, want none", got.actionable, direct.actionable)
+	}
+}
+
+// (hostile answers) Nothing is held longer than the key reader's own wait
+// after its last byte: the deadline is drivekeys.EscWait after it, and what is
+// given back then carries the time of its read.
+func TestDriveProbeHoldsNoLongerThanTheKeyReadersWait(t *testing.T) {
+	p := newProbe()
+	probeFeed(p, []byte("\x1b[?20"), at(10))
+	if d, ok := p.deadline(); !ok || !d.Equal(at(10).Add(drivekeys.EscWait)) {
+		t.Fatalf("deadline %v %v, want EscWait after the held byte", d, ok)
+	}
+	rs := p.expire(at(10).Add(drivekeys.EscWait))
+	if string(joined(rs)) != "\x1b[?20" || !rs[0].At.Equal(at(10)) {
+		t.Fatalf("expire gave %+v", rs)
+	}
+}
+
+// (hostile answers) Once the key reader's wait has passed after an Esc it took
+// as a key, the parser starts afresh: an answer after it is taken.
+func TestDriveProbeStartsAfreshAfterTheKeyReadersWait(t *testing.T) {
+	p := newProbe()
+	probeFeed(p, []byte("\x1b"), at(1))
+	probeExpire(p, at(1).Add(drivekeys.EscWait)) // the Esc goes back: a key
+	probeFeed(p, []byte(ansAttrs), at(100))
+	p.askCursor(at(5000), 80, 24)
+	if left := probeFeed(p, []byte("\x1b[12;1R"), at(5010)); len(left) != 0 {
+		t.Fatalf("the answer after an earlier Esc was not taken: %q", left)
+	}
+	if _, _, ok := p.cursor(); !ok {
+		t.Fatal("no cursor answer")
+	}
+}
+
 func TestDriveProbeQuestionsAreOneWriteWithAttributesLast(t *testing.T) {
 	q := string(driveProbeQuestions())
 	for _, want := range []string{
@@ -89,7 +241,7 @@ func TestDriveProbeOnlyWhatWasAnsweredIsOn(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := newProbe()
-			if left := p.feed([]byte(c.answers), at(30)); len(left) != 0 {
+			if left := probeFeed(p, []byte(c.answers), at(30)); len(left) != 0 {
 				t.Fatalf("leftover %q", left)
 			}
 			if got := p.features(); got != c.want {
@@ -112,7 +264,7 @@ func TestDriveProbeNothingAnsweredLeavesEverythingOff(t *testing.T) {
 	if d, ok := p.deadline(); !ok || !d.Equal(at(200)) {
 		t.Fatalf("deadline = %v %v, want 200ms after the questions", d, ok)
 	}
-	if left := p.expire(at(200)); len(left) != 0 {
+	if left := probeExpire(p, at(200)); len(left) != 0 {
 		t.Fatalf("expire gave %q", left)
 	}
 	if !p.done(at(200)) {
@@ -128,11 +280,11 @@ func TestDriveProbeNothingAnsweredLeavesEverythingOff(t *testing.T) {
 
 func TestDriveProbeWaitIsAtMost200Milliseconds(t *testing.T) {
 	p := newProbe()
-	if left := p.feed([]byte(ansFrames), at(199)); len(left) != 0 || !p.features().Frames {
+	if left := probeFeed(p, []byte(ansFrames), at(199)); len(left) != 0 || !p.features().Frames {
 		t.Fatalf("an answer at 199ms was not taken: %q", left)
 	}
 	p = newProbe()
-	if left := p.feed([]byte(ansFrames), at(200)); string(left) != ansFrames || p.features().Frames {
+	if left := probeFeed(p, []byte(ansFrames), at(200)); string(left) != ansFrames || p.features().Frames {
 		t.Fatalf("an answer at 200ms was taken: %q", left)
 	}
 	if !p.done(at(200)) {
@@ -145,7 +297,7 @@ func TestDriveProbeWaitIsAtMost200Milliseconds(t *testing.T) {
 func TestDriveProbeLateAnswerGoesToTheKeyDecoder(t *testing.T) {
 	all := ansFrames + ansSize + ansFocus + ansPaste + ansKeyboard + ansWide + ansAttrs
 	p := newProbe()
-	left := p.feed([]byte(all), at(201))
+	left := probeFeed(p, []byte(all), at(201))
 	if string(left) != all {
 		t.Fatalf("leftover %q, want every late answer", left)
 	}
@@ -170,7 +322,7 @@ func TestDriveProbeAnswerOverItsBoundIsNotTaken(t *testing.T) {
 		"\x1b[?2026;2" + strings.Repeat(" ", 70) + "$y", // padded past the bound
 	} {
 		p := newProbe()
-		left := p.feed([]byte(over+"q"), at(10))
+		left := probeFeed(p, []byte(over+"q"), at(10))
 		if string(left) != over+"q" {
 			t.Errorf("%q: leftover %q, want it whole", over, left)
 		}
@@ -206,7 +358,7 @@ func TestDriveProbeAnswerNotInTheFormAskedIsNotTaken(t *testing.T) {
 		"\x1b]11;rgb:0/0/0\x1b\\", // an OSC answer never asked for
 	} {
 		p := newProbe()
-		left := p.feed([]byte(odd), at(10))
+		left := probeFeed(p, []byte(odd), at(10))
 		if string(left) != odd {
 			t.Errorf("%q: leftover %q, want it whole", odd, left)
 		}
@@ -223,7 +375,7 @@ func TestDriveProbeAnswerNotInTheFormAskedIsNotTaken(t *testing.T) {
 // the answers taken out.
 func TestDriveProbeKeysAroundAnswersPassInOrder(t *testing.T) {
 	p := newProbe()
-	left := p.feed([]byte("q"+ansFrames+"a\x1b[A"+ansKeyboard+"\x03"), at(20))
+	left := probeFeed(p, []byte("q"+ansFrames+"a\x1b[A"+ansKeyboard+"\x03"), at(20))
 	if string(left) != "qa\x1b[A\x03" {
 		t.Fatalf("leftover %q", left)
 	}
@@ -239,7 +391,7 @@ func TestDriveProbeKeysAroundAnswersPassInOrder(t *testing.T) {
 func TestDriveProbeAnswerSplitAcrossReadsIsTaken(t *testing.T) {
 	p := newProbe()
 	for i, part := range []string{"\x1b", "[?20", "04;1", "$y"} {
-		if left := p.feed([]byte(part), at(10+i)); len(left) != 0 {
+		if left := probeFeed(p, []byte(part), at(10+i)); len(left) != 0 {
 			t.Fatalf("part %d gave %q", i, left)
 		}
 	}
@@ -252,21 +404,21 @@ func TestDriveProbeAnswerSplitAcrossReadsIsTaken(t *testing.T) {
 // lone Esc the person typed is not lost.
 func TestDriveProbeHeldBytesGoToTheDecoderAtTheDeadline(t *testing.T) {
 	p := newProbe()
-	if left := p.feed([]byte("x\x1b"), at(10)); string(left) != "x" {
+	if left := probeFeed(p, []byte("x\x1b"), at(10)); string(left) != "x" {
 		t.Fatalf("leftover %q", left)
 	}
-	if d, ok := p.deadline(); !ok || !d.Equal(at(200)) {
+	if d, ok := p.deadline(); !ok || !d.Equal(at(60)) {
 		t.Fatalf("deadline %v %v", d, ok)
 	}
-	if left := p.expire(at(150)); len(left) != 0 {
+	if left := probeExpire(p, at(40)); len(left) != 0 {
 		t.Fatalf("expire before the deadline gave %q", left)
 	}
-	if left := p.expire(at(200)); string(left) != "\x1b" {
+	if left := probeExpire(p, at(60)); string(left) != "\x1b" {
 		t.Fatalf("expire gave %q", left)
 	}
 	p = newProbe()
-	p.feed([]byte("\x1b[?20"), at(10))
-	if left := p.feed([]byte("26;2$y"), at(250)); string(left) != "\x1b[?2026;2$y" || p.features().Frames {
+	probeFeed(p, []byte("\x1b[?20"), at(10))
+	if left := probeFeed(p, []byte("26;2$y"), at(250)); string(left) != "\x1b[?2026;2$y" || p.features().Frames {
 		t.Fatalf("an answer completed late: %q, %+v", left, p.features())
 	}
 }
@@ -275,7 +427,7 @@ func TestDriveProbeHeldBytesGoToTheDecoderAtTheDeadline(t *testing.T) {
 // question is not.
 func TestDriveProbeSecondAnswerIsNotTaken(t *testing.T) {
 	p := newProbe()
-	left := p.feed([]byte("\x1b[?2026;4$y"+"\x1b[?2026;2$y"), at(10))
+	left := probeFeed(p, []byte("\x1b[?2026;4$y"+"\x1b[?2026;2$y"), at(10))
 	if string(left) != "\x1b[?2026;2$y" || p.features().Frames {
 		t.Fatalf("leftover %q, features %+v", left, p.features())
 	}
@@ -285,7 +437,7 @@ func TestDriveProbeSecondAnswerIsNotTaken(t *testing.T) {
 // terminal answers last.
 func TestDriveProbeNothingIsTakenAfterTheAttributes(t *testing.T) {
 	p := newProbe()
-	left := p.feed([]byte(ansAttrs+ansFrames+ansAttrs), at(10))
+	left := probeFeed(p, []byte(ansAttrs+ansFrames+ansAttrs), at(10))
 	if string(left) != ansFrames+ansAttrs || p.features().Frames {
 		t.Fatalf("leftover %q, features %+v", left, p.features())
 	}
@@ -296,11 +448,11 @@ func TestDriveProbeNothingIsTakenAfterTheAttributes(t *testing.T) {
 func TestDriveProbeNoAnswerInsideAPaste(t *testing.T) {
 	in := "\x1b[200~" + ansPaste + ansKeyboard + ansAttrs + "\x1b[201~"
 	p := newProbe()
-	left := p.feed([]byte(in), at(10))
+	left := probeFeed(p, []byte(in), at(10))
 	if string(left) != in || p.features() != (driveTermFeatures{}) {
 		t.Fatalf("leftover %q, features %+v", left, p.features())
 	}
-	if left := p.feed([]byte(ansFrames), at(20)); len(left) != 0 || !p.features().Frames {
+	if left := probeFeed(p, []byte(ansFrames), at(20)); len(left) != 0 || !p.features().Frames {
 		t.Fatalf("an answer after the paste ended was not taken: %q", left)
 	}
 }
@@ -317,7 +469,7 @@ func TestDriveProbeTakingAnAnswerJoinsNothing(t *testing.T) {
 	} {
 		in := c.before + ansFrames + c.after
 		p := newProbe()
-		left := p.feed([]byte(in), at(10))
+		left := probeFeed(p, []byte(in), at(10))
 		if string(left) != in || p.features().Frames {
 			t.Errorf("%q: leftover %q, features %+v", in, left, p.features())
 		}
@@ -341,7 +493,7 @@ func TestDriveProbeCursorReportOnlyInTimeAndInsideTheWindow(t *testing.T) {
 		{"\x1b[1;3R", 10, false}, // the form of a modified F3
 	} {
 		p := newDriveProbe(probeT0, 80, 24)
-		left := p.feed([]byte(c.report), at(c.ms))
+		left := probeFeed(p, []byte(c.report), at(c.ms))
 		if taken := len(left) == 0; taken != c.taken {
 			t.Errorf("%q at %dms: taken %v, want %v", c.report, c.ms, taken, c.taken)
 		}
@@ -350,7 +502,7 @@ func TestDriveProbeCursorReportOnlyInTimeAndInsideTheWindow(t *testing.T) {
 		}
 	}
 	p := newDriveProbe(probeT0, 2, 24) // a window too narrow for the probe's column
-	if left := p.feed([]byte("\x1b[12;3R"), at(10)); len(left) == 0 {
+	if left := probeFeed(p, []byte("\x1b[12;3R"), at(10)); len(left) == 0 {
 		t.Fatal("a column outside a two-column window was taken")
 	}
 }
@@ -359,34 +511,34 @@ func TestDriveProbeCursorReportOnlyInTimeAndInsideTheWindow(t *testing.T) {
 // milliseconds of the question and only inside the new window.
 func TestDriveProbeCursorReportAfterAResize(t *testing.T) {
 	p := newProbe()
-	p.feed([]byte(ansAttrs), at(5))
-	if left := p.feed([]byte("\x1b[10;1R"), at(1000)); len(left) == 0 {
+	probeFeed(p, []byte(ansAttrs), at(5))
+	if left := probeFeed(p, []byte("\x1b[10;1R"), at(1000)); len(left) == 0 {
 		t.Fatal("a report with no question was taken")
 	}
 	p.askCursor(at(2000), 40, 10)
 	if d, ok := p.deadline(); !ok || !d.Equal(at(2200)) {
 		t.Fatalf("deadline %v %v", d, ok)
 	}
-	if left := p.feed([]byte("\x1b[11;1R"), at(2010)); len(left) == 0 {
+	if left := probeFeed(p, []byte("\x1b[11;1R"), at(2010)); len(left) == 0 {
 		t.Fatal("a row outside the new window was taken")
 	}
-	if left := p.feed([]byte("\x1b[10;41R"), at(2010)); len(left) == 0 {
+	if left := probeFeed(p, []byte("\x1b[10;41R"), at(2010)); len(left) == 0 {
 		t.Fatal("a column outside the new window was taken")
 	}
-	if left := p.feed([]byte("\x1b[10;1R"), at(2199)); len(left) != 0 {
+	if left := probeFeed(p, []byte("\x1b[10;1R"), at(2199)); len(left) != 0 {
 		t.Fatalf("a report in time and inside was not taken: %q", left)
 	}
 	if row, col, ok := p.cursor(); !ok || row != 10 || col != 1 {
 		t.Fatalf("cursor %d %d %v", row, col, ok)
 	}
-	if left := p.feed([]byte("\x1b[9;1R"), at(2100)); len(left) == 0 {
+	if left := probeFeed(p, []byte("\x1b[9;1R"), at(2100)); len(left) == 0 {
 		t.Fatal("a second report to one question was taken")
 	}
 	p.askCursor(at(3000), 40, 10)
 	if _, _, ok := p.cursor(); ok {
 		t.Fatal("a new question kept the last answer")
 	}
-	if left := p.feed([]byte("\x1b[5;1R"), at(3200)); len(left) == 0 {
+	if left := probeFeed(p, []byte("\x1b[5;1R"), at(3200)); len(left) == 0 {
 		t.Fatal("a report at 200ms was taken")
 	}
 }
@@ -399,7 +551,7 @@ func TestDriveProbeAmbiguousWideSelectsTheASCIIGlyphs(t *testing.T) {
 		ascii  bool
 	}{{ansWide, true}, {ansNarrow, false}} {
 		p := newProbe()
-		p.feed([]byte(c.report+ansAttrs), at(10))
+		probeFeed(p, []byte(c.report+ansAttrs), at(10))
 		f := drivescreen.Frame{Cols: 80, Rows: 24, UTF8: true, AmbiguousWide: p.features().AmbiguousWide}
 		if f.ASCII() != c.ascii {
 			t.Errorf("%q: ASCII %v, want %v", c.report, f.ASCII(), c.ascii)
@@ -417,7 +569,7 @@ func TestDriveProbeBracketedPasteIsConfirmedApart(t *testing.T) {
 		{"1", true, true}, {"3", true, true}, {"2", true, false}, {"0", false, false}, {"4", false, false},
 	} {
 		p := newProbe()
-		p.feed([]byte("\x1b[?2004;"+c.value+"$y"+ansAttrs), at(10))
+		probeFeed(p, []byte("\x1b[?2004;"+c.value+"$y"+ansAttrs), at(10))
 		f := p.features()
 		if f.Paste != c.paste || f.PasteConfirmed != c.confirmed {
 			t.Errorf("value %s: paste %v confirmed %v", c.value, f.Paste, f.PasteConfirmed)
@@ -463,37 +615,68 @@ func TestDriveProbeFeaturesSwitchOnOnlyAnswered(t *testing.T) {
 	}
 }
 
-// FuzzDriveProbe holds the probe to what it may do with any input: the bytes
-// it gives back are the input with whole answers taken out, in order, and it
-// never holds more than its bound.
+// FuzzDriveProbe holds the probe to what it may do with any input, cut into
+// reads at any times: the bytes it gives back are the input with whole
+// answers taken out, in order and in time order; it never holds more than its
+// bound; and where it took nothing, the key reader fed through it reads the
+// same keys, and the same keys clean enough to act on, as fed directly.
 func FuzzDriveProbe(f *testing.F) {
 	for _, s := range []string{
 		ansFrames + ansSize + ansFocus + ansPaste + ansKeyboard + ansWide + ansAttrs,
 		"q\x1b[A\x1b", "\x1b[200~" + ansFrames, "\x1b]0;x" + ansFrames + "q", "\xe2" + ansKeyboard,
-		"\x1b[?" + strings.Repeat("9", 200),
+		"\x1b[?" + strings.Repeat("9", 200), "\x1bv\x1b[Aq\x1b", "\x18\x03a\x1b[1;5A",
 	} {
-		f.Add([]byte(s), uint8(3), uint16(50))
+		for _, gap := range []uint16{0, 30, 120} {
+			f.Add([]byte(s), uint8(3), gap)
+			f.Add([]byte(s), uint8(0), gap)
+		}
 	}
 	f.Fuzz(func(t *testing.T, in []byte, cut uint8, gap uint16) {
 		orig := bytes.Clone(in)
-		p := newProbe()
-		var out []byte
+		var reads []timedRead
 		now := probeT0
 		for len(in) > 0 {
 			n := int(cut)%len(in) + 1
-			out = append(out, p.feed(in[:n], now)...)
-			if len(p.held) > driveProbeAnswerBound {
-				t.Fatalf("held %d bytes", len(p.held))
-			}
+			reads = append(reads, timedRead{now, in[:n]})
 			in = in[n:]
 			now = now.Add(time.Duration(gap%300) * time.Millisecond)
 		}
-		out = append(out, p.expire(now.Add(time.Hour))...)
+		end := now.Add(time.Hour)
+
+		p := newProbe()
+		var out []byte
+		var last time.Time
+		check := func(rs []probeRead) {
+			for _, r := range rs {
+				if r.At.Before(last) {
+					t.Fatalf("a read at %v after one at %v", r.At, last)
+				}
+				last = r.At
+				out = append(out, r.Bytes...)
+			}
+		}
+		for _, rd := range reads {
+			check(p.feed(rd.b, rd.at))
+			if len(p.held) > driveProbeAnswerBound {
+				t.Fatalf("held %d bytes", len(p.held))
+			}
+		}
+		check(p.expire(end))
 		if len(p.held) != 0 {
 			t.Fatal("bytes held after the last deadline")
 		}
 		if !subsequence(out, orig) {
 			t.Fatalf("gave back %q, which is not %q with bytes taken out", out, orig)
+		}
+
+		got, took := throughProbe(newProbe(), reads, end)
+		if took {
+			return
+		}
+		direct := readKeys(reads, end)
+		if !slices.Equal(got.names, direct.names) || !slices.Equal(got.actionable, direct.actionable) {
+			t.Fatalf("keys %q (acting on %q) through the probe, %q (acting on %q) direct",
+				got.names, got.actionable, direct.names, direct.actionable)
 		}
 	})
 }
