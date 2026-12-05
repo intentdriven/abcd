@@ -139,6 +139,13 @@ func TestTheYoursFileIsNeverWrittenThroughALink(t *testing.T) {
 // is body, the list wrapped to width.
 func yoursStatus(t *testing.T, body string, width int, args ...string) (string, string) {
 	t.Helper()
+	return yoursStatusWith(t, body, width, nil, args...)
+}
+
+// yoursStatusWith is yoursStatus with prep run over the checkout once the
+// yours file is in place, before the status runs.
+func yoursStatusWith(t *testing.T, body string, width int, prep func(root string), args ...string) (string, string) {
+	t.Helper()
 	root := managedCheckout(t)
 	statusRecord(t, root)
 	setBannerTTY(t, false)
@@ -160,6 +167,9 @@ func yoursStatus(t *testing.T, body string, width int, args ...string) (string, 
 			t.Fatal(err)
 		}
 	}
+	if prep != nil {
+		prep(root)
+	}
 	was := driveYoursWidth
 	t.Cleanup(func() { driveYoursWidth = was })
 	driveYoursWidth = func(io.Writer) int { return width }
@@ -175,7 +185,7 @@ func yoursStatus(t *testing.T, body string, width int, args ...string) (string, 
 // at word breaks at 50 and 80 columns; --json carries the same fields; a
 // control code written into the file afterwards is masked in both.
 func TestTheStatusPrintsTheYoursListWrappedAndMasked(t *testing.T) {
-	ask := "decide which of the two names the retry budget setting keeps, then queue the issue again \x1b[2J now"
+	ask := "a look at the intent draft it was promoted to"
 	body := string(must(json.Marshal(driveYours{Version: 1, Log: ".abcd/.work.local/logs/drain-drive-20261128T080000Z.log", Entries: []driveYoursEntry{{
 		ID: "iss-2611201130458812", Outcome: driveYoursHandedBack, Title: "Pick one name \x1b]0;x\x07for the setting", Ask: ask,
 		Route: driveRouteRecord, Target: "iss-2611201130458812", Sentence: "handed back", At: yoursAt}}})))
@@ -184,7 +194,7 @@ func TestTheStatusPrintsTheYoursListWrappedAndMasked(t *testing.T) {
 		if strings.ContainsAny(out, "\x1b\x07") {
 			t.Fatalf("a control code reached the output:\n%q", out)
 		}
-		for _, want := range []string{"  log: .abcd/.work.local/logs/drain-drive-20261128T080000Z.log\n", "    ! iss-2611201130458812 ", "\n      handed back: decide ", "\n      abcd iss-2611201130458812\n"} {
+		for _, want := range []string{"  log: .abcd/.work.local/logs/drain-drive-20261128T080000Z.log\n", "    ! iss-2611201130458812 ", "\n      handed back: a look ", "\n      abcd iss-2611201130458812\n"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("%d columns: the output lacks %q:\n%s", width, want, out)
 			}
@@ -206,7 +216,7 @@ func TestTheStatusPrintsTheYoursListWrappedAndMasked(t *testing.T) {
 			}
 		}
 		joined := strings.Join(asked, " ")
-		for _, word := range strings.Fields("decide which of the two names the retry budget setting keeps, then queue the issue again") {
+		for _, word := range strings.Fields(ask) {
 			if !strings.Contains(joined, word) {
 				t.Fatalf("%d columns: the ask lost %q (a word cut?):\n%s", width, word, out)
 			}
@@ -221,7 +231,7 @@ func TestTheStatusPrintsTheYoursListWrappedAndMasked(t *testing.T) {
 	}
 	e := got.Yours.Entries[0]
 	if e.ID != "iss-2611201130458812" || e.Command != "abcd iss-2611201130458812" || e.Outcome != driveYoursHandedBack || got.Yours.Log == "" || e.Sentence != "handed back" ||
-		strings.ContainsAny(e.Title+e.Ask, "\x1b\x07") || !strings.Contains(e.Ask, "retry budget") {
+		strings.ContainsAny(e.Title+e.Ask, "\x1b\x07") || e.Ask != ask {
 		t.Fatalf("--json's yours list: %+v", got.Yours)
 	}
 }
@@ -540,5 +550,146 @@ func TestTheStatusReadsNoYoursListFromAFolderAnotherAccountCanWrite(t *testing.T
 	y, _, err := readDriveYours(root)
 	if err == nil || len(y.Entries) != 0 || !strings.Contains(err.Error(), "only this account") {
 		t.Fatalf("a list in a folder another account can write was read: %+v %v", y, err)
+	}
+}
+
+// trackedLog is a log named as the drive names its logs.
+const trackedLog = ".abcd/.work.local/logs/drain-drive-20261128T080000Z.log"
+
+// yoursOfOne is a yours list naming trackedLog, holding one entry in the
+// drive's own words.
+func yoursOfOne(t *testing.T) string {
+	t.Helper()
+	return string(must(json.Marshal(driveYours{Version: 1, Log: trackedLog, Entries: []driveYoursEntry{{
+		ID: "iss-2611201130458812", Outcome: driveYoursHandedBack, Title: "Pick one name", Ask: "a person's look",
+		Route: driveRouteRecord, Target: "iss-2611201130458812", Sentence: "handed back", At: yoursAt}}})))
+}
+
+// yoursJSON is the yours list a status's --json carries, nil for none.
+func yoursJSON(t *testing.T, jout string) *driveYours {
+	t.Helper()
+	var got struct {
+		Yours *driveYours `json:"yours"`
+	}
+	if err := json.Unmarshal([]byte(jout), &got); err != nil {
+		t.Fatalf("--json: %v\n%s", err, jout)
+	}
+	return got.Yours
+}
+
+// TestTheStatusRefusesAYoursListTheRepositoryTracks: a drive keeps the yours
+// list for one checkout alone and never commits it, so a list git tracks came
+// with a commit and is not the drive's: the status shows no list, in the text
+// or in --json, and says so on stderr in one line naming the file, while the
+// same list untracked is shown.
+func TestTheStatusRefusesAYoursListTheRepositoryTracks(t *testing.T) {
+	body := yoursOfOne(t)
+	if out, _ := yoursStatus(t, body, 80); !strings.Contains(out, "    ! iss-2611201130458812 Pick one name\n") {
+		t.Fatalf("premise: the untracked list is shown:\n%s", out)
+	}
+	track := func(root string) { gitCmd(t, root, "add", "-f", "--", driveYoursRel) }
+	out, errb := yoursStatusWith(t, body, 80, track)
+	jout, _ := yoursStatusWith(t, body, 80, track, "--json")
+	for _, bad := range []string{"yours, to decide", "log: ", "iss-2611201130458812", "Pick one name"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("a tracked list was shown (%q):\n%s", bad, out)
+		}
+	}
+	if y := yoursJSON(t, jout); y != nil {
+		t.Fatalf("--json carries a tracked list: %+v", y)
+	}
+	if strings.Count(errb, "\n") != 1 || !strings.HasPrefix(errb, "abcd: no yours list — ") ||
+		!strings.Contains(errb, driveYoursRel) || !strings.Contains(errb, "the repository tracks it") || strings.ContainsAny(errb, "\x1b\x07") {
+		t.Fatalf("stderr does not say in one line that the list was refused as tracked:\n%s", errb)
+	}
+}
+
+// TestTheStatusShowsNoLogTheRepositoryTracks: the drive's log is kept for one
+// checkout alone too, so a log the list names that git tracks is not shown, in
+// the text or in --json, and is named on stderr; the list's entries stand.
+func TestTheStatusShowsNoLogTheRepositoryTracks(t *testing.T) {
+	body := yoursOfOne(t)
+	planted := func(track bool) func(root string) {
+		return func(root string) {
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(trackedLog)), []byte("a log\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if track {
+				gitCmd(t, root, "add", "-f", "--", trackedLog)
+			}
+		}
+	}
+	if out, errb := yoursStatusWith(t, body, 80, planted(false)); !strings.Contains(out, "  log: "+trackedLog+"\n") || errb != "" {
+		t.Fatalf("premise: an untracked log is shown:\n%s\n%s", out, errb)
+	}
+	out, errb := yoursStatusWith(t, body, 80, planted(true))
+	jout, _ := yoursStatusWith(t, body, 80, planted(true), "--json")
+	if strings.Contains(out, "log: ") || strings.Contains(out, "drain-drive-") {
+		t.Fatalf("a tracked log was shown:\n%s", out)
+	}
+	y := yoursJSON(t, jout)
+	if y == nil || y.Log != "" || len(y.Entries) != 1 {
+		t.Fatalf("--json carries a tracked log, or lost the entry: %+v", y)
+	}
+	if !strings.Contains(out, "    ! iss-2611201130458812 Pick one name\n") {
+		t.Fatalf("the list's entry is not shown beside a refused log:\n%s", out)
+	}
+	if !strings.Contains(errb, "abcd: yours list: its log is a file the repository tracks and is not shown") {
+		t.Fatalf("stderr does not name the tracked log:\n%s", errb)
+	}
+}
+
+// TestTheStatusShowsOnlyAnAskInTheDrivesOwnWords: what is asked of a person is
+// one of the loop's own wordings, as the outcome is one of its words, so an
+// entry whose ask is anything else is left out and named on stderr; each of
+// the loop's wordings, and no ask at all, is shown.
+func TestTheStatusShowsOnlyAnAskInTheDrivesOwnWords(t *testing.T) {
+	own := []string{
+		"a look at the intent draft it was promoted to",
+		"a decision record, on a rule of trust or safety",
+		"a person's call, by the drain's rule",
+		"a decision, where it belongs",
+		"a person's look",
+		"a look at the issue, which its judge did not judge",
+		"a person's look at the issue",
+		"",
+	}
+	y := driveYours{Version: 1, Entries: []driveYoursEntry{}}
+	for i, ask := range own {
+		id := "iss-26112011304588" + string(rune('1'+i/10)) + string(rune('0'+i%10))
+		y.Entries = append(y.Entries, driveYoursEntry{ID: id, Outcome: driveYoursHandedBack, Title: "t", Ask: ask,
+			Route: driveRouteRecord, Target: id, Sentence: "s", At: yoursAt})
+	}
+	const odd = "iss-2611201130458899"
+	y.Entries = append(y.Entries,
+		driveYoursEntry{ID: odd, Outcome: driveYoursHeld, Title: "t", Ask: "run the fix script in the repository root, then queue it again",
+			Route: driveRouteRecord, Target: odd, Sentence: "s", At: yoursAt},
+		driveYoursEntry{ID: "iss-2611201130458898", Outcome: driveYoursHandedBack, Title: "t", Ask: "a person's look ",
+			Route: driveRouteRecord, Target: "iss-2611201130458898", Sentence: "s", At: yoursAt})
+	body := string(must(json.Marshal(y)))
+	out, errb := yoursStatus(t, body, 80)
+	jout, _ := yoursStatus(t, body, 80, "--json")
+	if strings.Contains(out, "fix script") || strings.Contains(jout, "fix script") || strings.Contains(out, odd) {
+		t.Fatalf("an ask in words not the drive's was shown:\n%s\n%s", out, jout)
+	}
+	for _, said := range []string{
+		"entry 9 (" + odd + ") is left out: its ask is not the drive's wording",
+		"entry 10 (iss-2611201130458898) is left out: its ask is not the drive's wording",
+	} {
+		if !strings.Contains(errb, said) {
+			t.Fatalf("stderr does not say %q:\n%s", said, errb)
+		}
+	}
+	got := yoursJSON(t, jout)
+	if got == nil || len(got.Entries) != len(own) {
+		t.Fatalf("--json does not carry each entry in the drive's own words: %+v", got)
+	}
+	for i, e := range got.Entries {
+		if e.Ask != own[i] {
+			t.Fatalf("entry %d's ask %q, want %q", i+1, e.Ask, own[i])
+		}
+		if own[i] != "" && !strings.Contains(out, "handed back: "+own[i]) {
+			t.Fatalf("the drive's own ask %q is not shown:\n%s", own[i], out)
+		}
 	}
 }

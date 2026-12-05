@@ -7,8 +7,8 @@ package loop
 // decides whether a drive is still there is the loop, as for a run's driver
 // (claimDriverMade).
 //
-// A file that is not there, cannot be read, states a newer version, or carries
-// a control code shows no line. A file that is not there returns
+// A file that is not there, cannot be read, states a newer version, carries
+// a control code or is tracked by git shows no line. A file that is not there returns
 // ErrNoDriveState, and the surface says nothing for it, since a checkout that
 // never ran a drive is the ordinary case (dcn-2611280725158656); for the others
 // ReadDriveState returns an error that says why, and the surface prints it on
@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -51,8 +52,13 @@ func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 		return DriveState{}, fmt.Errorf("the checkout cannot be opened to read %s: %w", DriveStateRel, err)
 	}
 	defer root.Close()
-	data, err := fsutil.ReadGuardedInRoot(root, DriveStateRel, maxDriveStateBytes)
+	// A drive keeps its state for this checkout alone and never commits it, so a
+	// file git tracks came with a commit and is refused, not read as a drive's.
+	data, err := localtier.ReadInRoot(root, DriveStateRel, maxDriveStateBytes)
+	var tracked *localtier.Refused
 	switch {
+	case errors.As(err, &tracked):
+		return DriveState{}, errors.New(tracked.Reason())
 	case errors.Is(err, fs.ErrNotExist):
 		return DriveState{}, ErrNoDriveState
 	case errors.Is(err, fsutil.ErrNotRegular):

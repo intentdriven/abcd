@@ -471,20 +471,44 @@ func issueCommand(id string) string {
 func handBackAsk(r DrainRoute) (ask, command string) {
 	switch r.Route {
 	case RoutePromoted:
-		ask = "a look at the intent draft it was promoted to"
+		ask = askPromoted
 		if recordid.ValidIntentID(r.Draft) {
 			return ask, "abcd " + r.Draft
 		}
 	case RouteDecisionRecord:
-		ask = "a decision record, on a rule of trust or safety"
+		ask = askDecisionRecord
 	case RouteRule:
-		ask = "a person's call, by the drain's rule"
+		ask = askRule
 	case RouteHome:
-		ask = "a decision, where it belongs"
+		ask = askHome
 	default:
-		ask = "a person's look"
+		ask = askLook
 	}
 	return ask, issueCommand(r.Issue)
+}
+
+// The asks a drive's event puts to a person: a hand-back's by its route's kind
+// (handBackAsk), a hold's on a judge that did not answer, and a pass's. These
+// are the only words an event's Ask carries.
+const (
+	askPromoted       = "a look at the intent draft it was promoted to"
+	askDecisionRecord = "a decision record, on a rule of trust or safety"
+	askRule           = "a person's call, by the drain's rule"
+	askHome           = "a decision, where it belongs"
+	askLook           = "a person's look"
+	askUnjudged       = "a look at the issue, which its judge did not judge"
+	askPassedOver     = "a person's look at the issue"
+)
+
+// DriveAsk reports whether ask is one of the asks a drive's event puts to a
+// person, word for word: what a reader of something the drive kept holds an
+// ask to, as it holds an outcome to the drive's words.
+func DriveAsk(ask string) bool {
+	switch ask {
+	case askPromoted, askDecisionRecord, askRule, askHome, askLook, askUnjudged, askPassedOver:
+		return true
+	}
+	return false
 }
 
 // judgedCause is what a judgement came to, in the drive's words.

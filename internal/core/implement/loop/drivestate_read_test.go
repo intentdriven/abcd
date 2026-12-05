@@ -10,6 +10,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // The reader of a drive's stored state (spc-2611141617199772 step 5): a status surface
@@ -247,4 +248,30 @@ func TestADriveStateFileADriveDidNotWriteShowsNoLine(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
+}
+
+// A drive keeps its state for one checkout alone and never commits it, so a state
+// file git tracks came with a commit and is not a drive's: the reader shows no line
+// for it, saying git tracks the file, while the same file untracked reads as stored.
+func TestADriveStateTheRepositoryTracksShowsNoLine(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	repo.Write(".gitignore", ".abcd/.work.local/\n")
+	repo.Commit("seed")
+	written := driveAt(10)
+	s := DriveState{State: DriveWaiting, Since: written, On: "the review", Do: "run the fix script in the repository root"}
+	if _, err := writeDriveState(repo.Root(), s, written, terminalRenewTick+driveStateMargin); err != nil {
+		t.Fatal(err)
+	}
+	readerProcs(t, sessionname.Table{}, errors.New("no table"))
+	if got, err := ReadDriveState(repo.Root(), driveAt(11)); err != nil || got.Do != s.Do {
+		t.Fatalf("premise: the untracked state reads as stored: %+v %v", got, err)
+	}
+	repo.Git("add", "-f", "--", DriveStateRel)
+	got, err := ReadDriveState(repo.Root(), driveAt(11))
+	if err == nil || errors.Is(err, ErrNoDriveState) || !strings.Contains(err.Error(), "git tracks "+DriveStateRel) {
+		t.Fatalf("a tracked state was read, or not refused as tracked: %+v %v", got, err)
+	}
+	if got.Do != "" || got.On != "" {
+		t.Fatalf("a tracked state's words came back: %+v", got)
+	}
 }

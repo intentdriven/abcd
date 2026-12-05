@@ -297,7 +297,8 @@ sentence the log holds.
 The file holds no command: `abcd implement status` composes each from that id, so nothing
 written into the file can be shown as a command to type. `abcd implement status`, in a second terminal, prints that list
 under the drive's state line, wrapped to its window, and `--json` carries it under
-`yours`. The next drive replaces the list at its first such issue.
+`yours`; it shows no list that git tracks, and no entry whose ask is not one of the drive's
+own wordings. The next drive replaces the list at its first such issue.
 
 `--accessible standard|high-contrast|plain` chooses how it draws: `standard`, the
 default; `high-contrast`, with no dim text, bright colours and a word beside every

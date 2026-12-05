@@ -23,6 +23,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -42,7 +43,7 @@ const driveYoursVersion = 1
 // driveYoursMax is the most bytes of a yours file that is read,
 // driveYoursShown the most entries read (so the most shown, and the most
 // named on stderr), driveYoursText the most bytes of a title or a sentence
-// shown (an ask is held to driveAskMax, as the drive holds it), and
+// shown (an ask is one of the loop's own wordings, loop.DriveAsk), and
 // driveRouteTargetMax the most bytes of a route's id, past the longest whole
 // id (a prefix, a dash and twenty digits).
 const (
@@ -239,11 +240,13 @@ var errNoYoursFile = errors.New("no drive has kept a yours list in this checkout
 
 // readDriveYours reads the yours file, since it may have been changed since
 // the drive wrote it, as words to show and never to trust: errNoYoursFile
-// where there is none, and an error naming why where it cannot be read or is
-// newer. Every string is masked and cut; an entry whose id is not a whole
-// issue id, whose outcome is not the drive's word or whose route names
-// anything a command may not be composed from is left out, a log that is not
-// a path in the drive's logs folder is not shown, and each is named in notes.
+// where there is none, and an error naming why where it cannot be read, is
+// newer or is tracked by git. Every string is masked and cut; an entry whose
+// id is not a whole issue id, whose outcome is not the drive's word, whose ask
+// is not the loop's own wording (loop.DriveAsk) or whose route names anything
+// a command may not be composed from is left out, a log that is not a path in
+// the drive's logs folder, or that git tracks, is not shown, and each is named
+// in notes.
 func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 	// An absent folder is no list, as a checkout no drive has logged in is.
 	if ok, err := fsutil.ProbeRealDirAll(repoRoot, driveLogDir); !ok {
@@ -271,9 +274,17 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 		}
 	}
 	// Read never blocking on a FIFO or a device at the name, and never
-	// through a link (fsutil.ReadGuardedInRoot).
-	data, err := fsutil.ReadGuardedInRoot(dir, driveYoursName, driveYoursMax)
+	// through a link (fsutil.ReadGuardedInRoot); and, since a drive keeps the
+	// list for this checkout alone and never commits it, never where git
+	// tracks it: a list a commit carried is not the drive's
+	// (localtier.ReadInRoot).
+	data, err := localtier.ReadInRoot(dir, driveYoursName, driveYoursMax)
+	var tracked *localtier.Refused
 	switch {
+	case errors.As(err, &tracked) && tracked.Cause != nil:
+		return driveYours{}, nil, fmt.Errorf("%s is refused: git could not say whether the repository tracks it", driveYoursRel)
+	case errors.As(err, &tracked):
+		return driveYours{}, nil, fmt.Errorf("%s is refused: the repository tracks it, and a drive keeps that list for this checkout alone", driveYoursRel)
 	case errors.Is(err, fs.ErrNotExist):
 		return driveYours{}, nil, errNoYoursFile
 	case errors.Is(err, fsutil.ErrNotRegular):
@@ -302,12 +313,20 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 	mask := termsafe.SanitizeLine
 	y = driveYours{Version: raw.Version, Entries: []driveYoursEntry{}}
 	if raw.Log != "" {
-		if driveLogUnder(raw.Log) {
+		// The drive's log is this checkout's alone too: one git tracks, or
+		// one git cannot say it does not, is not named.
+		var logTracked *localtier.Refused
+		switch {
+		case !driveLogUnder(raw.Log):
+			notes = append(notes, "its log is not a path in "+driveLogDir+" and is not shown")
+		case errors.As(localtier.Untracked(repoRoot, raw.Log), &logTracked) && logTracked.Cause != nil:
+			notes = append(notes, "git could not say whether the repository tracks its log, so it is not shown")
+		case logTracked != nil:
+			notes = append(notes, "its log is a file the repository tracks and is not shown")
+		default:
 			// Masked as well, though the drive's name shape admits nothing
 			// to mask, so --json carries what the text shows.
 			y.Log = mask(raw.Log)
-		} else {
-			notes = append(notes, "its log is not a path in "+driveLogDir+" and is not shown")
 		}
 	}
 	// Only the first driveYoursShown entries are read, so a file of many
@@ -332,13 +351,20 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 			notes = append(notes, "entry "+n+" ("+e.ID+") is left out: its outcome is not the drive's word")
 			continue
 		}
+		// What is asked is one of the loop's own wordings, word for word, or
+		// nothing (dcn-2612051002087725): an entry asking in any other words was not
+		// written by the drive, so none of it is shown.
+		if e.Ask != "" && !loop.DriveAsk(e.Ask) {
+			notes = append(notes, "entry "+n+" ("+e.ID+") is left out: its ask is not the drive's wording")
+			continue
+		}
 		command, ok := driveRouteCommand(e.ID, e.Route, e.Target)
 		if !ok {
 			notes = append(notes, "entry "+n+" ("+e.ID+") is left out: its route names nothing a command may be composed from")
 			continue
 		}
 		y.Entries = append(y.Entries, driveYoursEntry{ID: e.ID, Outcome: e.Outcome,
-			Title: mask(driveCutBytes(e.Title, driveYoursText)), Ask: mask(driveCutBytes(e.Ask, driveAskMax)),
+			Title: mask(driveCutBytes(e.Title, driveYoursText)), Ask: e.Ask,
 			Route: e.Route, Target: e.Target, Command: command,
 			Sentence: mask(driveCutBytes(e.Sentence, driveYoursText)), At: e.At})
 	}
