@@ -7,8 +7,9 @@ package autonomy
 // machine adds to one log and a linked worktree's removal takes none of it.
 // A line names what was answered by its record id or a key, the role whose
 // answer it was, when, and the outcome in closed words, a chosen wording by
-// its number alone: it carries no free text, so nothing a person or a model
-// wrote is copied into it. It is the source of the dashboard's Answered
+// its number, the hand-back's routed time and a digest of the wording's
+// stored text: it carries no free text, so nothing a person or a model wrote
+// is copied into it. It is the source of the dashboard's Answered
 // today: readAnswers, the read-only reader, and queuedStepKey are exported by
 // the dashboard step that first calls them, since no exported core function
 // may stand unreached (internal/reachaudit).
@@ -23,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"syscall"
@@ -114,7 +116,17 @@ type Answer struct {
 	// AnswerChoseWording answer chose among those the hand-back offered, in
 	// the order it offered them; 0 for every other outcome.
 	Wording int `json:"wording,omitempty"`
+	// HandBack is the routed time of the hand-back whose wording was chosen
+	// (the drain's hand_backs[].at), and Digest the first 16 hex digits of
+	// the SHA-256 of that wording's stored text; both are set on an
+	// AnswerChoseWording answer and on no other, so a reader can refuse a
+	// number whose wording changed, or that the hand-back never offered.
+	HandBack time.Time `json:"hand_back,omitzero"`
+	Digest   string    `json:"digest,omitempty"`
 }
+
+// answerDigest is a chosen wording's digest: 16 lower-case hex digits.
+var answerDigest = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // answerSubject is a record id or a key: a short lower-case prefix, a hyphen
 // and letters or digits, so no free text can stand as one.
@@ -128,7 +140,11 @@ func (a Answer) valid() bool {
 	if a.Role != string(mode.Facilitator) && a.Role != string(mode.ProductThinker) {
 		return false
 	}
-	if (a.Outcome == AnswerChoseWording) != (a.Wording != 0) || a.Wording < 0 || a.Wording > MaxWordingChoices {
+	chose := a.Outcome == AnswerChoseWording
+	if chose != (a.Wording != 0) || a.Wording < 0 || a.Wording > MaxWordingChoices {
+		return false
+	}
+	if chose != !a.HandBack.IsZero() || chose != (a.Digest != "") || (chose && !answerDigest.MatchString(a.Digest)) {
 		return false
 	}
 	switch a.Verb {
@@ -152,14 +168,15 @@ func queuedStepKey(q QueuedStep) string {
 }
 
 // ModeBackAnswers are the answers `abcd mode back` took, one per queued step
-// of the record it ended: each handed back to the person at the terminal, the
-// facilitator's to answer. A back that ended nothing took none.
+// it printed (BackResult.Queued, read before the record kept is fitted): each
+// handed back to the person at the terminal, the facilitator's to answer. A
+// back that ended nothing took none.
 func ModeBackAnswers(res BackResult) []Answer {
-	if res.State == "none" || res.Record == nil {
+	if res.State == "none" {
 		return nil
 	}
-	out := make([]Answer, 0, len(res.Record.Queue))
-	for _, q := range res.Record.Queue {
+	out := make([]Answer, 0, len(res.Queued))
+	for _, q := range res.Queued {
 		out = append(out, Answer{Verb: AnswerVerbModeBack, Subject: queuedStepKey(q), Role: string(mode.Facilitator), Outcome: AnswerHandedBack})
 	}
 	return out
@@ -210,7 +227,8 @@ func openAnswersRoot(cwd string) (*os.Root, error) {
 // nothing written. The log is the main checkout's (mainCheckout), and is
 // written only into a local tier there that is a plain directory, never
 // creating it (ErrNoLocalTier): a repository abcd does not manage keeps no
-// log. Each line is one O_APPEND write through the checkout's os.Root, the
+// log. The append and the cut hold the log's lock (appendAnswers). Each line
+// is one O_APPEND write through the checkout's os.Root, the
 // file created 0600, and a log that is a link or anything but a plain file is
 // refused unwritten (fsutil.AppendLineIn). After the lines, a log past
 // MaxAnswersBytes is cut back to its newest whole lines. No answers writes
@@ -242,12 +260,25 @@ func RecordAnswers(cwd string, now time.Time, answers ...Answer) error {
 	if fi, err := root.Lstat(mode.TierRelPath); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%w: %s/ is not a directory in the main checkout", ErrNoLocalTier, mode.TierRelPath)
 	}
-	for _, l := range lines {
-		if err := fsutil.AppendLineIn(root, AnswersRelPath, l, 0o600); err != nil {
-			return fmt.Errorf("appending to %s: %w", AnswersRelPath, err)
+	return appendAnswers(root, lines)
+}
+
+// answersLockTimeout is how long a writer waits for another's append and cut.
+const answersLockTimeout = 5 * time.Second
+
+// appendAnswers appends lines to the log in root and cuts it, holding the
+// log's lock file throughout, so a line another verb appends cannot land in
+// the file a cut is replacing and be lost.
+func appendAnswers(root *os.Root, lines [][]byte) error {
+	lock := filepath.Join(root.Name(), filepath.FromSlash(AnswersRelPath+".lock"))
+	return fsutil.WithFileLock(lock, answersLockTimeout, func() error {
+		for _, l := range lines {
+			if err := fsutil.AppendLineIn(root, AnswersRelPath, l, 0o600); err != nil {
+				return fmt.Errorf("appending to %s: %w", AnswersRelPath, err)
+			}
 		}
-	}
-	return cutAnswers(root)
+		return cutAnswers(root)
+	})
 }
 
 // cutAnswers cuts the log back to its newest whole lines within

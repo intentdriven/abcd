@@ -3,12 +3,15 @@ package autonomy
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/mode"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -40,9 +43,15 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 	now := time.Date(2026, 12, 4, 21, 30, 0, 0, time.UTC)
 	words := []string{"push the release branch", "merge the docs pull request"}
 	rec := &Record{Queue: []QueuedStep{{Step: words[0], At: now.Add(-time.Hour)}, {Step: words[1], At: now.Add(-time.Minute)}}}
-	answers := ModeBackAnswers(BackResult{State: "away", Record: rec})
+	answers := ModeBackAnswers(BackResult{State: "away", Record: rec, Queued: rec.Queue})
 	if len(answers) != 2 {
 		t.Fatalf("mode back hands back %d answers, want one per queued step: %+v", len(answers), answers)
+	}
+	// A record kept fitted lets its oldest queued step go after back printed
+	// it: that step is still handed back, so it still has its line.
+	fitted := ModeBackAnswers(BackResult{State: "lapsed", Record: &Record{Queue: rec.Queue[1:]}, Queued: rec.Queue})
+	if len(fitted) != 2 || fitted[0].Subject != queuedStepKey(rec.Queue[0]) {
+		t.Errorf("a step the fitted record let go has no line: %+v", fitted)
 	}
 	if err := RecordAnswers(linked, now, answers...); err != nil {
 		t.Fatal(err)
@@ -111,7 +120,9 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 	now := time.Date(2026, 12, 4, 22, 0, 0, 0, time.UTC)
 	const issue = "iss-2612042200001234"
 	handed := Answer{Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack}
-	chose := Answer{Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 2}
+	routed := time.Date(2026, 12, 4, 21, 59, 30, 123456789, time.UTC)
+	const digest = "0123456789abcdef"
+	chose := Answer{Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 2, HandBack: routed, Digest: digest}
 	if err := RecordAnswers(main, now, handed); err != nil {
 		t.Fatal(err)
 	}
@@ -124,14 +135,20 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, bad := range map[string]Answer{
-		"free text as the subject":       {Verb: AnswerVerbDrain, Subject: "use the shorter wording", Role: string(mode.Facilitator), Outcome: AnswerHandedBack},
-		"an unknown role":                {Verb: AnswerVerbDrain, Subject: issue, Role: "reviewer", Outcome: AnswerHandedBack},
-		"an unknown outcome":             {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: "the second one"},
-		"an unknown verb":                {Verb: "dashboard", Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack},
-		"a wording past the cap":         {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: MaxWordingChoices + 1},
-		"a choice with no wording":       {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording},
-		"a wording with another outcome": {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack, Wording: 1},
-		"mode back choosing a wording":   {Verb: AnswerVerbModeBack, Subject: "step-0123456789abcdef", Role: string(mode.Facilitator), Outcome: AnswerChoseWording, Wording: 1},
+		"free text as the subject":        {Verb: AnswerVerbDrain, Subject: "use the shorter wording", Role: string(mode.Facilitator), Outcome: AnswerHandedBack},
+		"an unknown role":                 {Verb: AnswerVerbDrain, Subject: issue, Role: "reviewer", Outcome: AnswerHandedBack},
+		"an unknown outcome":              {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: "the second one"},
+		"an unknown verb":                 {Verb: "dashboard", Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack},
+		"a wording past the cap":          {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: MaxWordingChoices + 1, HandBack: routed, Digest: digest},
+		"a choice with no wording":        {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, HandBack: routed, Digest: digest},
+		"a wording with another outcome":  {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack, Wording: 1},
+		"mode back choosing a wording":    {Verb: AnswerVerbModeBack, Subject: "step-0123456789abcdef", Role: string(mode.Facilitator), Outcome: AnswerChoseWording, Wording: 1, HandBack: routed, Digest: digest},
+		"a choice with no hand-back":      {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 1, Digest: digest},
+		"a choice with no digest":         {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 1, HandBack: routed},
+		"a digest of free text":           {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 1, HandBack: routed, Digest: "the second one"},
+		"a short digest":                  {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.ProductThinker), Outcome: AnswerChoseWording, Wording: 1, HandBack: routed, Digest: digest[:15]},
+		"a hand-back time with no choice": {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack, HandBack: routed},
+		"a digest with no choice":         {Verb: AnswerVerbDrain, Subject: issue, Role: string(mode.Facilitator), Outcome: AnswerHandedBack, Digest: digest},
 	} {
 		if err := RecordAnswers(main, now, handed, bad); !errors.Is(err, ErrAnswerField) {
 			t.Errorf("%s = %v, want ErrAnswerField", name, err)
@@ -155,10 +172,11 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 	if got.Unread != 2 || len(got.Entries) != 2 {
 		t.Fatalf("the reader gives %d entries and %d unread, want 2 and 2: %+v", len(got.Entries), got.Unread, got)
 	}
-	if e := got.Entries[0]; e.Outcome != AnswerChoseWording || e.Wording != 2 || e.Role != string(mode.ProductThinker) || e.Subject != issue || !e.At.Equal(now.Add(time.Minute)) {
-		t.Errorf("the newest entry is the choice, by its number: %+v", e)
+	if e := got.Entries[0]; e.Outcome != AnswerChoseWording || e.Wording != 2 || e.Role != string(mode.ProductThinker) || e.Subject != issue || !e.At.Equal(now.Add(time.Minute)) ||
+		!e.HandBack.Equal(routed) || e.Digest != digest {
+		t.Errorf("the newest entry is the choice, by its number, bound to its hand-back and wording: %+v", e)
 	}
-	if e := got.Entries[1]; e.Outcome != AnswerHandedBack || e.Subject != issue || e.Verb != AnswerVerbDrain {
+	if e := got.Entries[1]; e.Outcome != AnswerHandedBack || e.Subject != issue || e.Verb != AnswerVerbDrain || !e.HandBack.IsZero() || e.Digest != "" {
 		t.Errorf("the older entry is the hand-back: %+v", e)
 	}
 	// A log past its cap keeps its newest whole lines.
@@ -238,5 +256,71 @@ func TestAnswersLogRefusesHostileFiles(t *testing.T) {
 	}
 	if got, err := readAnswers(main); err == nil {
 		t.Errorf("a log past the read cap is read: %d entries", len(got.Entries))
+	}
+}
+
+// TestAnswersLogKeepsConcurrentAnswersThroughACut: answers several verbs
+// append at once, across the cuts the cap forces, are each kept until a cut
+// lets them go oldest first: every writer's lines left in the log are its
+// newest, with no gap, so no line landed in a file a cut was replacing.
+func TestAnswersLogKeepsConcurrentAnswersThroughACut(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(mode.TierRelPath)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	const writers, each = 8, 1500
+	line := func(w, i int) []byte {
+		return []byte(fmt.Sprintf(`{"schema":%q,"at":"2026-12-04T23:00:00Z","verb":"drain","subject":"iss-w%dn%05d","role":"facilitator","outcome":"handed-back"}`, AnswersSchema, w, i))
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for w := range writers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range each {
+				if err := appendAnswers(root, [][]byte{line(w, i)}); err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(AnswersRelPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) > MaxAnswersBytes {
+		t.Fatalf("the log is past its cap: %d bytes", len(raw))
+	}
+	seen := make([][]int, writers)
+	for _, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		var a Answer
+		var w, i int
+		if err := jsonstrict.Decode([]byte(l), &a); err != nil {
+			t.Fatalf("a torn line: %q", l)
+		}
+		if _, err := fmt.Sscanf(a.Subject, "iss-w%dn%d", &w, &i); err != nil || w < 0 || w >= writers {
+			t.Fatalf("a line no writer wrote: %q", l)
+		}
+		seen[w] = append(seen[w], i)
+	}
+	for w, got := range seen {
+		for k, i := range got {
+			if want := each - len(got) + k; i != want {
+				t.Errorf("writer %d: the log keeps %d of its lines but line %d is %d, want %d: a line was lost", w, len(got), k, i, want)
+				break
+			}
+		}
 	}
 }

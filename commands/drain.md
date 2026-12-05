@@ -901,8 +901,12 @@ what it did in `next`:
   log, `.abcd/.work.local/answers.jsonl` in the repository's main checkout:
   the issue, the facilitator's role, the time and the outcome (`handed-back`,
   `not-handed-back`, or `decided-nothing` for an issue that left the eligible
-  set), never the reason; a log that cannot be written is named on stderr and
-  changes nothing the move did.
+  set), never the reason, also when a later step of the same move is refused
+  after the answer was taken; a log that cannot be written is named on stderr
+  and changes nothing the move did. A line that records a chosen candidate
+  wording (`chose-wording`) holds its number, the hand-back's routed time and
+  the first 16 hex digits of the SHA-256 of the wording's stored text, and a
+  wording is read back from it only while that digest still matches.
 - **Its judge may be routed to a runner.** When the person's own
   `~/.abcd.noindex/config.json` routes the `drain-judge` role to a runner
   (`roles.drain-judge.runner: "claude"`, the runner enabled under

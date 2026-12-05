@@ -124,3 +124,74 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 		t.Errorf("the answers log carries the answer's words:\n%s", raw)
 	}
 }
+
+// drainAwaitingAnswer is a drain awaiting a judgement over a fresh issue,
+// and a writer of a yes trust-rule answer to it, which returns the answer's
+// path for `abcd drain --judgement`.
+func drainAwaitingAnswer(t *testing.T) (repo string, answer func() string) {
+	t.Helper()
+	repo = drainRuleRepo(t, drainrule.ProposalFrontmatter())
+	if err := os.MkdirAll(filepath.Join(repo, ".abcd", ".work.local"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	id := captureWithRemedy(t, "a token is printed in the log", "--category", "bug", "--remedy", "mask the token")
+	var judging struct {
+		Judging struct {
+			RemedySHA256 string `json:"remedy_sha256"`
+			Answer       string `json:"answer"`
+		} `json:"judging"`
+	}
+	if err := json.Unmarshal([]byte(mustImplement(t, "drain", "--max", "1", "--json")), &judging); err != nil || judging.Judging.Answer == "" {
+		t.Fatalf("the drain awaits a judgement: %v", err)
+	}
+	return repo, func() string {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]any{"schema_version": loop.DrainJudgementSchemaVersion, "issue": id,
+			"remedy_sha256": judging.Judging.RemedySHA256, "answer": "yes", "kind": "trust-rule", "reason": "may the log name a token at all?"})
+		if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(judging.Judging.Answer)), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return judging.Judging.Answer
+	}
+}
+
+// TestAnswersLogUnwritableLeavesVerbsSucceeding: an answers log that cannot
+// be written fails neither `abcd mode back` nor `abcd drain --judgement`;
+// each says the log was not written and does its own work.
+func TestAnswersLogUnwritableLeavesVerbsSucceeding(t *testing.T) {
+	t.Run("mode back", func(t *testing.T) {
+		root := awayCheckout(t)
+		setAway(t, "--until", "09:00")
+		if _, stderr, err := runSplit(t, "", "mode", "queue", "push the release branch"); err != nil {
+			t.Fatalf("mode queue: %v\n%s", err, stderr)
+		}
+		if err := os.Mkdir(filepath.Join(root, filepath.FromSlash(autonomy.AnswersRelPath)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		stdout, stderr, err := runSplit(t, "", "mode", "back")
+		if err != nil {
+			t.Fatalf("mode back failed over an unwritable answers log: %v\n%s", err, stderr)
+		}
+		if !strings.Contains(stdout+stderr, "the answers log was not written") {
+			t.Errorf("mode back did not say the answers log was not written:\n%s%s", stdout, stderr)
+		}
+		if rec := readAway(t, root); rec.Closed == nil {
+			t.Errorf("mode back did not end the mode")
+		}
+	})
+	t.Run("drain", func(t *testing.T) {
+		repo, answer := drainAwaitingAnswer(t)
+		path := answer()
+		if err := os.Mkdir(filepath.Join(repo, filepath.FromSlash(autonomy.AnswersRelPath)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_, stderr, err := runSplit(t, "", "drain", "--judgement", path, "--json")
+		if err != nil {
+			t.Fatalf("the drain failed over an unwritable answers log: %v\n%s", err, stderr)
+		}
+		if !strings.Contains(stderr, "abcd drain: the answers log was not written") {
+			t.Errorf("the drain did not say the answers log was not written:\n%s", stderr)
+		}
+	})
+}

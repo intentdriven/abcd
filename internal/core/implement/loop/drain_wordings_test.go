@@ -151,6 +151,46 @@ func TestHandBackKeepsCandidateWordings(t *testing.T) {
 			t.Errorf("%s: the kept wordings are read", name)
 		}
 	}
+	// A chosen wording is read back only by its number and the digest of
+	// the text chosen: a number never offered, a digest of other text, a
+	// wording changed after the choice, or a hand-back that kept none is
+	// refused.
+	if err := os.WriteFile(wpath, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := chosenWording(repo.Root(), st, *stored, 2, wordingDigest(want[1])); err != nil || got != want[1] {
+		t.Errorf("the chosen wording reads back: %q %v", got, err)
+	}
+	for name, c := range map[string]struct {
+		n      int
+		digest string
+	}{
+		"a number never offered":   {MaxCandidateWordings + 1, wordingDigest(want[1])},
+		"number zero":              {0, wordingDigest(want[0])},
+		"another wording's digest": {2, wordingDigest(want[0])},
+	} {
+		if got, err := chosenWording(repo.Root(), st, *stored, c.n, c.digest); err == nil {
+			t.Errorf("%s: the choice reads back as %q", name, got)
+		}
+	}
+	if got, err := chosenWording(repo.Root(), st, DrainRoute{Issue: eligibleIssue, At: stored.At}, 1, wordingDigest(want[0])); err == nil {
+		t.Errorf("a hand-back that kept no wordings reads back a choice: %q", got)
+	}
+	if err := os.WriteFile(wpath, []byte(strings.Replace(string(kept), want[1], "Name it the finish time", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := chosenWording(repo.Root(), st, *stored, 2, wordingDigest(want[1])); err == nil {
+		t.Errorf("a wording changed after the choice reads back as %q", got)
+	}
+	// A file the drain cannot read back is started afresh, and the move
+	// says so.
+	if err := os.WriteFile(wpath, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ta := stored.At.Add(-time.Second)
+	if note := keepWordings(repo.Root(), st, DrainRoute{Issue: eligibleIssue, At: &ta}, []string{"w"}); !strings.Contains(note, "started afresh") {
+		t.Errorf("an unreadable file was replaced silently: %q", note)
+	}
 	// The file keeps the newest maxWordedHandBacks hand-backs, and the most
 	// it can hold, every wording at both caps and all quotes, reads back.
 	if err := os.WriteFile(wpath, kept, 0o600); err != nil {
@@ -180,5 +220,37 @@ func TestHandBackKeepsCandidateWordings(t *testing.T) {
 		if _, err := readWordings(repo.Root()); (err == nil) != (len(full)+pad <= maxDrainWordingsBytes) {
 			t.Errorf("a file of %d bytes, the read cap %d: %v", len(full)+pad, maxDrainWordingsBytes, err)
 		}
+	}
+}
+
+// TestHandBackKeepsTheJudgementARefusedMoveTook: a move refused after it
+// took and wrote a judgement still returns that judgement, so the front door
+// logs the answer it took (the answers log, spc-2610040741034208 step 8).
+func TestHandBackKeepsTheJudgementARefusedMoveTook(t *testing.T) {
+	repo := drainRepo(t)
+	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
+	o := Options{Now: c.now}
+	first, err := drainedOnce(t, repo, DrainOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := first.Judging
+	if j == nil {
+		t.Fatalf("the drain awaits a judgement: %+v", first)
+	}
+	path := writeAnswer(t, repo, j, judgementAnswer(j, JudgementYes, HandBackTrustRule, "may the page name a token?"))
+	// The shared run gave up on an outage, and a move that keeps waiting is
+	// refused at the outage, after the judgement is taken.
+	giveUp(t, joinShared(t, repo.Root(), c.now), "host-a", func(d time.Duration) { c.t = c.t.Add(d) })
+	res, err := Drain(repo.Root(), o, DrainOptions{Judgement: path, KeepWaiting: true})
+	if err == nil || !strings.Contains(err.Error(), "taken and recorded before the refusal") {
+		t.Fatalf("the move is refused after taking the judgement: %v", err)
+	}
+	if res.Judged == nil || res.Judged.Issue != j.Issue || res.Judged.Answer != JudgementYes {
+		t.Fatalf("the refused move does not return the judgement it took: %+v", res.Judged)
+	}
+	st, _, err := readDrain(repo.Root())
+	if err != nil || st.Judging != nil || len(st.Judgements) == 0 || st.Judgements[len(st.Judgements)-1].Issue != j.Issue {
+		t.Fatalf("the judgement is not the one the drain's state recorded: %v %+v", err, st.Judgements)
 	}
 }

@@ -559,10 +559,12 @@ func runDrain(cmd *cobra.Command, asJSON bool, repoRoot string, maxLanes, inWork
 	for _, l := range res.NotesLeft {
 		fmt.Fprintln(cmd.ErrOrStderr(), "abcd drain: "+termsafe.Sanitize(fsutil.RedactHome(l)))
 	}
+	// A judgement taken and written is logged even when a later step of
+	// the move is refused (refuseMoved keeps it on the result).
+	logDrainAnswer(cmd, repoRoot, judgement, res.Judged)
 	if err != nil {
 		return loopFail(cmd.OutOrStdout(), asJSON, prefix, err)
 	}
-	logDrainAnswer(cmd, repoRoot, judgement, res.Judged)
 	warnLoosened(cmd, res.Rule, res.Loosened)
 	if res.Started {
 		noticeUnattended(cmd, prefix)

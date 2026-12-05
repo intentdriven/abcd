@@ -17,6 +17,8 @@ package loop
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -125,13 +127,18 @@ func wordingsWritten(ws []string) bool {
 // keepWordings keeps wordings, as keptWordings left them, for the hand-back r
 // the drain st routed, beside the drain's state; none keeps nothing. A file
 // another drain left, or one the drain cannot read back, is started afresh.
-// It never fails the move: what it could not keep is said in the clause it
+// It never fails the move: what it could not keep, or a file it started
+// afresh because it could not read it back, is said in the clause it
 // returns, "" when all is kept.
 func keepWordings(repoRoot string, st DrainState, r DrainRoute, wordings []string) string {
 	if len(wordings) == 0 || r.At == nil {
 		return ""
 	}
+	var notes []string
 	f, err := readWordings(repoRoot)
+	if err != nil {
+		notes = append(notes, "the candidate wordings file could not be read back, so it was started afresh and the drain's earlier hand-backs' wordings are gone")
+	}
 	if err != nil || !f.Drain.Equal(st.StartedAt) {
 		f = drainWordings{}
 	}
@@ -156,9 +163,9 @@ func keepWordings(repoRoot string, st DrainState, r DrainRoute, wordings []strin
 		}()
 	}
 	if err != nil {
-		return "the judge's candidate wordings were not kept: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		notes = append(notes, "the judge's candidate wordings were not kept: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	return ""
+	return strings.Join(notes, "; ")
 }
 
 // readWordings reads the file strictly; an absent one is empty. A file git
@@ -203,4 +210,31 @@ func handBackWordingsOf(repoRoot string, st DrainState, r DrainRoute) ([]string,
 		}
 	}
 	return nil, nil
+}
+
+// wordingDigest is a kept wording's digest, as the answers log binds a chosen
+// wording to it (autonomy.Answer.Digest): the first 16 hex digits of the
+// SHA-256 of the wording's stored text.
+func wordingDigest(w string) string {
+	sum := sha256.Sum256([]byte(w))
+	return hex.EncodeToString(sum[:8])
+}
+
+// chosenWording is the wording numbered n (from 1) among those kept for the
+// hand-back r of the drain st, refused unless the hand-back kept wordings,
+// n is one of them, and the wording there is still the one digest names: a
+// choice recorded against a list that has since changed, or that was never
+// offered, is never read back as another wording.
+func chosenWording(repoRoot string, st DrainState, r DrainRoute, n int, digest string) (string, error) {
+	ws, err := handBackWordingsOf(repoRoot, st, r)
+	if err != nil {
+		return "", err
+	}
+	if n < 1 || n > len(ws) {
+		return "", fmt.Errorf("the hand-back over %s kept %d candidate wording(s), so wording %d was never offered", r.Issue, len(ws), n)
+	}
+	if wordingDigest(ws[n-1]) != digest {
+		return "", fmt.Errorf("wording %d of the hand-back over %s is not the one chosen: it changed after the choice", n, r.Issue)
+	}
+	return ws[n-1], nil
 }
