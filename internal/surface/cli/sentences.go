@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
@@ -60,10 +61,17 @@ func applySentences(root *cobra.Command, lookup func(path string) (string, bool)
 		}
 	}
 	walk(root)
-	cobra.AddTemplateFunc("wrapHelp", wrapHelp)
-	cobra.AddTemplateFunc("wrapProse", wrapProse)
+	helpFuncsOnce.Do(func() {
+		cobra.AddTemplateFunc("wrapHelp", wrapHelp)
+		cobra.AddTemplateFunc("wrapProse", wrapProse)
+	})
 	root.SetHelpTemplate(verbHelpTemplate)
 }
+
+// helpFuncsOnce adds the help template's functions to cobra's one shared
+// table once, so root commands built at the same time never write it
+// together.
+var helpFuncsOnce sync.Once
 
 // UseWhenCap is the most characters a page's use-when text may run to. The
 // longest use-when clause of the deleted pages whose trigger phrases it carries

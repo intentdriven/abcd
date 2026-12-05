@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
@@ -563,4 +564,21 @@ func TestUseWhenEntriesAreWellFormed(t *testing.T) {
 			t.Errorf("checkUseWhen accepted %q", bad)
 		}
 	}
+}
+
+// TestRootCommandsBuildAtTheSameTime: root commands built at the same time
+// (hooks run in parallel inside one process) build without writing cobra's
+// shared template functions together.
+func TestRootCommandsBuildAtTheSameTime(t *testing.T) {
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 8 {
+				NewRootCommand()
+			}
+		}()
+	}
+	wg.Wait()
 }
