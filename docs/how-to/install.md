@@ -22,6 +22,11 @@ Once the marketplace is added:
 /plugin install abcd@abcd-marketplace
 ```
 
+Install it at user scope when you are asked for a scope: abcd keeps one copy
+of its plugin per computer. A second copy at project scope is not loaded while
+the user-scope copy is installed, so it only drifts; `abcd ahoy` names one and
+prints the command that removes it.
+
 `abcd-marketplace` is the marketplace name declared in the
 [repository](https://github.com/intentdriven/abcd)'s plugin marketplace manifest; `abcd` is the single plugin it lists,
 sourced from the latest release's plugin archive. Take a newer release with:
@@ -230,7 +235,8 @@ the same place.
 
 When a plugin update brings a newer release, the bootstrap's success notice
 opens with `abcd updated from <old> to <new>`, once, in the session that
-installs it; `abcd update` opens its receipt with the same line. If the new
+installs it; `abcd update` says `Updated to <new>`, with the release it
+replaced on the line beneath. If the new
 release was installed by a hook that shows no output, the next session start
 prints that line instead, once.
 
@@ -388,7 +394,11 @@ and address one by name. The names are the repository's personas in order
 (Alice, Bob, Carol and on through the list), then the same names again as
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
-first prompt: in its prompt border and in the harness's session list. The
+first prompt: in its prompt border and in the harness's session list, with the
+version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
+(v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
+(run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
+from source. The
 bundled status line hides it; a machine or repository
 `statusline.elements.session.visible: true` shows it there, directly after
 the badge.
@@ -640,7 +650,10 @@ your `PATH`; write the same two lines yourself (`path=<where you put it>` and
 your terminal. Every release is built and published by CI from the exact tagged
 commit, with the checksums generated over the same bytes that are uploaded.
 
-To move a `~/.local/bin` install to a later release, run `abcd update`; `abcd
+To move a `~/.local/bin` install to a later release, run `abcd update`. It
+first compares your binary with the latest release: when they match it says
+`Up to date: <release>` and asks nothing, and otherwise it asks `Update <old>
+to <new>? [y/N]` before it fetches the binary. `abcd
 update --check` reports whether one is available and names the command your
 install shape takes, since a plugin-root binary takes a plugin update and a
 package-manager install takes the manager's own upgrade. `abcd update` checks

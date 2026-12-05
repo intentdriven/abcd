@@ -1720,6 +1720,37 @@ plugin surface rather than a convenience. The note is the one the version flag
 carries, under the same conditions
 ([`08-abcd.md`](08-abcd.md#a-superseded-plugin-root-names-itself)).
 
+**Every copy of abcd on the computer** (itd-2611251834407931,
+dcn-2612041806159538, dcn-2612041812481804). Beneath the report, bare ahoy
+lists the copies in the approved CLI style, under the title `Copies of abcd`:
+first how many there are and whether they agree or differ, then one line per
+copy with its version, what it is (the plugin at user, project, local or
+managed scope, a plugin loaded from its folder, the binary on the command path,
+a build from source, the dogfood build) and `answering` on the one answering,
+and beneath a copy that differs the step that mends it, in grey: the host's own
+`claude plugin update <id> --scope <scope>` for a plugin copy, as the installed
+host's help gives it, with the note that a new session loads it (said in words
+where the help shows no scoped update command), and `abcd update` for the
+binary on the command path. A plugin root whose binary is another release than
+its manifest names is said to differ from itself, with no step. Builds from
+source are named, with the commit their checkout stands at, and left out of the
+comparison. Copies at project scope for other projects are counted, never
+named. A copy at project scope for this project is a gap: abcd keeps one copy
+per computer, at user scope (dcn-2612041814302005), so the list prints the
+host command that removes it, `claude plugin uninstall <id> --scope project
+--keep-data`, and never runs it. What could not be read is named under `!
+Partial`, and the list closes on `No release was looked for`, with the host
+record it read. `internal/core/copies` takes the inventory from the disk alone:
+the host's `plugins/installed_plugins.json` under its configuration folder
+(`CLAUDE_CONFIG_DIR`, else `~/.claude`; no other is read), each recorded root's
+own `.claude-plugin/plugin.json`, and a binary's digest and build revision
+matched against the download records that name a release; a binary is read,
+never run, and nothing is guessed from a folder's name. The host's help is
+read only when a plugin copy differs. The JSON form carries the same list as
+`copies`: each copy with `kind`, `what`, `version`, `answering`, `release`,
+`differs` and its `step`, the `verdict`, `other_projects`, `partial` and
+`gaps`.
+
 **The dry run** renders the detection envelope as JSON and nothing else, so the
 plugin command can summarise state off the folder kind and the gaps and name
 the install for anything actionable. Two of the envelope's keys are pointers

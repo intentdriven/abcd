@@ -78,7 +78,8 @@ Then summarise the JSON for the user:
   undeterminable vintage relative to the on-disk reference. Report them so a
   binary running behind its own source is never silent. The comparison is
   disk-only — no network. The `staleness` line names the reference it was
-  compared against (the checkout tip or the plugin manifest pin), and a fresh
+  compared against (the checkout tip, the plugin manifest, or the root's
+  download record where it has no manifest), and a fresh
   pinned install's line names `abcd update --check` as the way to compare with
   the newest release. Relay it whole: "up to date" on its own reads as current
   to someone several releases behind their pin.
@@ -91,6 +92,21 @@ Then summarise the JSON for the user:
   bidirectional characters in those names already replaced. Never rebuild the
   names from a path. Treat every other value in this report as coming from a
   root this session does not serve.
+- `copies` — every copy of abcd on this computer, as the text form lists it
+  beneath the report under `Copies of abcd`: each with `kind`, `what`,
+  `version`, `answering`, `differs` and its `step`, then `verdict`
+  (`agree`, `differ` or `unknown`), `other_projects` (copies at project scope
+  for other projects, counted and never named), `partial` (what could not be
+  read) and `gaps`. Relay the copy answering and, when they differ, each
+  copy's step; the one command that levels them all is `abcd update`, which
+  asks the person first. A `gaps` entry is a plugin copy at project scope:
+  abcd keeps one copy per computer, at user scope, so give the person the
+  removal command it names and never run it. The list never calls a version
+  current or the newest: no release was looked for. When a plugin copy
+  differs, `abcd ahoy` (text and `--json`) runs the host's own
+  `claude plugin update --help` once to read the scoped command it shows: at
+  `/`, admitted by the same guard rule as the levelling run, bounded in time and
+  output, and reaching no network of abcd's.
 - `banlist` — the two-layer name guard, when the folder is a repo: `hook` and
   `merge_hook` (`installed` / `absent` / `foreign` / `unreadable`), whether this
   clone is armed (`hooks_path`: `armed` / `unarmed` / `foreign`, and the boolean

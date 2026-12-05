@@ -457,6 +457,12 @@ var seamsNotInTheKey = map[string]string{
 	// install writes.
 	"runstop.AccountHome":     "keeps the board's read of the setting to the fixture's home",
 	"runstop.WellKnownFolder": "keeps the board's read of the platform's folder to the fixture's",
+	// The copies list's read of the host's help, which no install reaches;
+	// only the copies tests swap it.
+	"readHostHelp": "the copies' read of the host's help, which no install reaches",
+	// The account home is read on an install's path too
+	// (HomeInsideWorkingTree), but no test that swaps it keeps an install.
+	"gitutil.SwapAccountHomeForTest": neverBesideAFixture,
 }
 
 // neverBesideAFixture marks a seam no test reaching a swap of it reaches a kept

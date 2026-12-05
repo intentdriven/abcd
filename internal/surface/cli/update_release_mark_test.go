@@ -33,6 +33,11 @@ func (f *latestUpdater) ResolveTag(requested string) (string, error) {
 	return f.latest, nil
 }
 
+// Check leaves the decision to Apply, which swaps or refuses.
+func (f *latestUpdater) Check(_, tag string) (update.Report, bool, error) {
+	return update.Report{Tag: tag, OldVersion: "v0.6.1", Ownership: update.OwnedByManifest}, false, nil
+}
+
 func (f *latestUpdater) Apply(_, tag string, _ io.Writer) (update.Report, error) {
 	if f.refusal != nil {
 		return update.Report{Action: update.ActionRefused, Tag: tag, Refusal: f.refusal}, nil

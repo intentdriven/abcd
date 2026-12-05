@@ -2589,6 +2589,20 @@ warns so, naming the check to run by hand. Its build strings are printed
 instructions to the operator for the cases it cannot provision. `SessionStart` runs one chained command rather than siblings,
 because siblings would run in parallel and share one stdin.
 
+`abcd hook session-start` shows the person one line about the copies of abcd
+on the computer (itd-2611251834407931, dcn-2612041812481804) when the copy
+answering, the plugin root the hook is handed, is older than another installed
+copy, or this project's plugin copy is older than the user-scope one: it names
+the copy answering, the newer one, and `abcd update`; in the second case it
+names the project-scope copy and the user-scope copy, each with its version. Its stdout is then one
+JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<the text it would otherwise print>}}`,
+so the host shows the line to the person and the model's context carries no
+version and no command; with nothing to say the stdout is the plain text, as
+before. The line reads the disk (`internal/core/copies`), looks for no
+release, writes nothing, and is shown at each start while either of those two
+conditions holds; copies that differ in any other way give no line, and none
+is shown on a stage of a walled launch.
+
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` are the events that reach `bootstrap.sh` at
 all. The last five self-provision

@@ -8124,11 +8124,26 @@ With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
 install's shape, and swaps nothing.
 
+A binary already at the release is reported up to date with no question;
+at a terminal a bare update asks only when a swap would happen, naming
+both versions. The plain receipt is one line and a grey line beneath;
+--verbose adds the path, origin, digest and provenance signer, which
+--json always carries.
+
+With the binary at the release, each plugin copy the host recorded at an
+older release is levelled by the host's own plugin update command for
+that copy's scope, as the host's help shows it, run only on the person's
+yes (asked at a terminal, or --yes), with the terminal attached and no yes
+of abcd's own passed to the host; the host's record is then read again
+and each copy drawn as it stands. Without a yes the command is printed.
+A project-scope copy is named with the command that removes it, never run.
+
 **Flags:**
 
 ```
-      --check[=true|false]   fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update
-      --yes[=true|false]     skip the TTY confirmation of a freshly resolved tag
+      --check[=true|false]     fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update
+      --verbose[=true|false]   add the path, origin, digest and provenance signer to the plain receipt (--json always carries them)
+      --yes[=true|false]       skip the TTY confirmations: the swap to a freshly resolved tag, and levelling each plugin copy with the host's own update command
 ```
 
 **Example:**

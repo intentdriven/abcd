@@ -37,3 +37,22 @@ func TestRefusalReportRedactsHomeInTargetPath(t *testing.T) {
 		t.Errorf("receipt shape = %+v, want a refused action carrying the refusal", rep)
 	}
 }
+
+// TestUpdateWrapKeepsACodeSpanWhole pins that the update output's wrap never
+// breaks inside a code span, paired by the tree's one rule: a run closes at
+// the next run of exactly its length, so a two-backtick span holding single
+// backticks is one span, which a count of backticks per word splits.
+func TestUpdateWrapKeepsACodeSpanWhole(t *testing.T) {
+	for _, span := range []string{"`abcd update --check`", "``git log `x` -n``"} {
+		lines := updateWrap("then run "+span+" in the checkout to see it", 12)
+		found := false
+		for _, l := range lines {
+			if strings.Contains(l, span) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("updateWrap split %s: %q", span, lines)
+		}
+	}
+}
