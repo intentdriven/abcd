@@ -244,10 +244,10 @@ func listingPayloads() []string {
 // --list writers a summary names as the next command (capture --show
 // reading, capture list --skipped, ahoy --list and --show, launch --list,
 // peers --list, status --list, implement status's lane, pending and waiting
-// lines, identity render, update --check, inbox show and the rules listing)
-// write each value from a record or a remote as a field, so at 20, 40 or 80
-// columns no line of theirs, and no row a terminal wraps it into, opens with
-// blank cells and the Run line's word.
+// lines, identity render, update --check, inbox show, the rules listing and
+// every verb's refusal) write each value from a record or a remote as a
+// field, so at 20, 40 or 80 columns no line of theirs, and no row a terminal
+// wraps it into, opens with blank cells and the Run line's word.
 func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	t.Setenv("COLUMNS", "")
@@ -301,6 +301,7 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		st.Announcements = []announcementRow{{Text: p, SentAt: p}, {Text: p}}
 		st.Doubtful = []doubtRow{{Text: p}}
 		renderStatus(out("status --list"), st)
+		writeRefusal(out("a refusal"), p+"\n"+p, p)
 		renderIdentity(out("identity render"), positioning.Report{Block: positioning.Block{File: p}, Severity: p,
 			Surfaces: []positioning.SurfaceResult{{ID: p, Status: positioning.StatusDrifted, File: p, Found: p, Canonical: p, Reason: p}}})
 		renderUpdateReport(out("update --check"), false, update.Report{Action: update.ActionCurrent, TargetPath: p, Tag: p})

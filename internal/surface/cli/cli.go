@@ -7899,6 +7899,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 // run is Run with stdin injected, so a test can hand a hook its payload
 // through the same front door the binary uses.
+// writeRefusal draws a refusal for the terminal, its message and then its
+// code's line when it has one, each line a field, so no line or wrapped row
+// of it opens with blanks and the Run line's word. The --json envelope keeps
+// the message as it is.
+func writeRefusal(w io.Writer, msg, line string) {
+	f := summaryFrame(w, false)
+	fmt.Fprintln(w, "abcd:", wholeLines(f, msg))
+	if line != "" {
+		fmt.Fprintln(w, "abcd:", wholeField(f, line))
+	}
+}
+
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	root := NewRootCommand()
 	root.SetArgs(args)
@@ -7919,7 +7931,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// A fresh holder id is told once, on stderr, by the run that minted it
 	// (claim.RegisterMintNotice): the drain and build loops reserve inside
 	// this same run, so their mint is told here too.
-	claim.RegisterMintNotice(func(line string) { fmt.Fprintln(stderr, "abcd: "+line) })
+	claim.RegisterMintNotice(func(line string) { fmt.Fprintln(stderr, "abcd: "+wholeField(summaryFrame(stderr, false), line)) })
 	defer claim.RegisterMintNotice(nil)
 
 	// abcd's home ignores itself (itd-2610140858048004): laid before the
@@ -7968,7 +7980,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				enc.SetIndent("", "  ")
 				_ = enc.Encode(env)
 			} else if line := env.refusalLine(); line != "" {
-				fmt.Fprintln(stderr, "abcd:", line)
+				fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), line))
 			}
 		}
 		return code
@@ -8021,10 +8033,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(env)
 		} else {
-			fmt.Fprintln(stderr, "abcd:", msg)
-			if line := env.refusalLine(); line != "" {
-				fmt.Fprintln(stderr, "abcd:", line)
-			}
+			writeRefusal(stderr, msg, env.refusalLine())
 		}
 	}
 	return code
