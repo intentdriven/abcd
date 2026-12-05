@@ -217,11 +217,35 @@ function showStatus() {
   status.row.focus({ preventScroll: true });
 }
 
-// applyBoard takes a board model the server sent and redraws.
+// streamGeneration is the newest generation the live stream named, on
+// connecting or with a change, or null before it named one; chased is the
+// one a fetch was last sent after because the model read was older.
+let streamGeneration = null;
+let chased = null;
+
+// applyBoard takes a board model the server sent and redraws. A model older
+// than the generation the stream already named (a change that fell between
+// the fetch and the stream's start) is drawn and fetched again, once for
+// that generation.
 function applyBoard(model) {
   if (!model || typeof model !== "object") return;
   board = model;
   renderFrame();
+  const g = model.generation;
+  if (typeof g === "number" && streamGeneration !== null && g < streamGeneration && chased !== streamGeneration) {
+    chased = streamGeneration;
+    loadBoard(false);
+  }
+}
+
+// streamSaid reads the generation an event's data names, or null.
+function streamSaid(ev) {
+  try {
+    const g = JSON.parse(ev && ev.data).generation;
+    return typeof g === "number" ? g : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 // loadBoard fetches the board model; fresh asks Live's refresh (D26).
@@ -234,11 +258,24 @@ function loadBoard(fresh) {
 
 // listen opens the one live stream the page keeps (D8); a stream the server
 // refuses falls back to fetching the model when the page is shown again.
+// Each connect, the first and every reconnect, names the server's
+// generation: one that differs from the model the page holds means a change
+// went by while the stream was down, so the page fetches the model again.
 function listen() {
   if (typeof EventSource !== "function") return;
   const es = new EventSource("/events");
   if (!es || typeof es.addEventListener !== "function") return;
-  es.addEventListener("changed", () => loadBoard(false));
+  es.addEventListener("generation", (ev) => {
+    const g = streamSaid(ev);
+    if (g === null) return;
+    streamGeneration = g;
+    if (board && board.generation !== g) loadBoard(false);
+  });
+  es.addEventListener("changed", (ev) => {
+    const g = streamSaid(ev);
+    if (g !== null) streamGeneration = g;
+    loadBoard(false);
+  });
   es.addEventListener("error", () => {
     if (es.readyState === 2) document.addEventListener("visibilitychange", () => { if (!document.hidden) loadBoard(false); });
   });

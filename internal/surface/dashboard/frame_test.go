@@ -17,7 +17,7 @@ import (
 // it, a pop inside the card, a whole-screen layer, and a pop that can be
 // ripped out. Each grows from a button of its own on the board.
 const testLayers = `
-const board = frameEl("board");
+const boardEl = frameEl("board");
 const section = document.createElement("section");
 section.className = "test-section";
 const cardBtn = document.createElement("button"); cardBtn.type = "button"; cardBtn.textContent = "Open the card";
@@ -25,7 +25,7 @@ const wholeBtn = document.createElement("button"); wholeBtn.type = "button"; who
 const keepBtn = document.createElement("button"); keepBtn.type = "button"; keepBtn.textContent = "Open the brief";
 const ripBtn = document.createElement("button"); ripBtn.type = "button"; ripBtn.textContent = "Open what waits";
 section.append(cardBtn, wholeBtn, keepBtn, ripBtn);
-board.append(section);
+boardEl.append(section);
 const cardShell = layerShell({ name: "test-card", title: "A card" });
 const popBtn = document.createElement("button"); popBtn.type = "button"; popBtn.textContent = "Its details";
 cardShell.body.append(popBtn);
@@ -266,7 +266,7 @@ func TestPillOverlayTakesTheWholeWidth(t *testing.T) {
 	out := runFrame(t, `
 const pillBtn = document.createElement("button");
 pillBtn.type = "button"; pillBtn.textContent = "2 need you"; pillBtn.setAttribute("aria-expanded", "false");
-board.append(pillBtn);
+boardEl.append(pillBtn);
 const pillShell = layerShell({ name: "test-pill", title: "Needs you" });
 const newView = button({ class: "tool", "data-act": "new-view", "aria-label": "Open in a new view" }, icon("rip"));
 pillShell.tools.append(newView);

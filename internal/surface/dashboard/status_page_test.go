@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -184,4 +185,101 @@ for (const tile of section.querySelectorAll(".tile")) {
 out.same = markup() === before;
 `)
 	want(t, out, map[string]any{"same": true})
+}
+
+// streamSetup serves the board model at a generation the test moves, can
+// hold the page's fetches until the test lets them answer, and stands in a
+// live stream the test makes speak. Each fetch answers with the model as the
+// server read it when the fetch was sent.
+const streamSetup = `
+const BOARD = __BOARD__;
+let serverGen = 5;
+let holdFetch = __HOLD__;
+const held = [];
+const fetched = [];
+fetch = (url) => {
+  fetched.push(String(url));
+  const model = JSON.parse(JSON.stringify(BOARD));
+  model.generation = serverGen;
+  const res = { ok: true, json: () => Promise.resolve(model) };
+  if (holdFetch) return new Promise((r) => held.push(() => r(res)));
+  return Promise.resolve(res);
+};
+const streams = [];
+EventSource = function (url) {
+  this.url = String(url); this.readyState = 1; this.listeners = {};
+  this.addEventListener = (type, f) => { (this.listeners[type] = this.listeners[type] || []).push(f); };
+  streams.push(this);
+};
+const speak = (type, data) => { for (const s of streams) for (const f of s.listeners[type] || []) f({ type, data: JSON.stringify(data) }); };
+`
+
+// runStream runs the page over streamSetup; hold makes the first fetch wait.
+func runStream(t *testing.T, hold bool, test string) map[string]any {
+	t.Helper()
+	setup := strings.Replace(streamSetup, "__BOARD__", boardModel(t), 1)
+	setup = strings.Replace(setup, "__HOLD__", strconv.FormatBool(hold), 1)
+	var out map[string]any
+	runPage(t, setup, "(async () => {\nawait sleep(20);\n"+test+"\nconsole.log(JSON.stringify(out));\n})().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); });\n", &out)
+	if e, ok := out["error"]; ok {
+		t.Fatalf("the page failed: %v", e)
+	}
+	return out
+}
+
+// A stream that drops and connects again names the server's generation: the
+// same one as the model the page holds fetches nothing, and another one
+// (a change went by while the stream was down) fetches the model again.
+func TestAReconnectFetchesTheChangeItMissed(t *testing.T) {
+	out := runStream(t, false, `
+out.streams = streams.length + " " + (streams[0] && streams[0].url);
+out.first = fetched.length;
+speak("generation", { generation: 5 }); await sleep(20);
+out.sameGeneration = fetched.length;
+serverGen = 6;
+speak("generation", { generation: 6 }); await sleep(20);
+out.reconnected = fetched.length;
+out.generation = board.generation;
+speak("generation", { generation: 6 }); await sleep(20);
+out.again = fetched.length;
+serverGen = 7;
+speak("changed", { generation: 7, sections: ["status"] }); await sleep(20);
+out.changed = fetched.length;
+out.changedGeneration = board.generation;
+`)
+	want(t, out, map[string]any{
+		"streams": "1 /events", "first": 1, "sameGeneration": 1, "reconnected": 2, "generation": 6,
+		"again": 2, "changed": 3, "changedGeneration": 7,
+	})
+}
+
+// A change between the page's first fetch and the stream's start is not
+// lost, whichever answers first: the fetch, then the stream naming a newer
+// generation; or the stream, then the fetch with the older model.
+func TestAChangeBeforeTheStreamStartsIsFetched(t *testing.T) {
+	t.Run("the fetch answers first", func(t *testing.T) {
+		out := runStream(t, false, `
+out.first = fetched.length;
+out.before = board.generation;
+serverGen = 6;
+speak("generation", { generation: 6 }); await sleep(20);
+out.after = fetched.length;
+out.generation = board.generation;
+`)
+		want(t, out, map[string]any{"first": 1, "before": 5, "after": 2, "generation": 6})
+	})
+	t.Run("the stream answers first", func(t *testing.T) {
+		out := runStream(t, true, `
+out.asked = fetched.length;
+serverGen = 6;
+holdFetch = false;
+speak("generation", { generation: 6 }); await sleep(20);
+out.whileHeld = fetched.length;
+held.shift()(); await sleep(20);
+out.after = fetched.length;
+out.generation = board.generation;
+held.length = 0;
+`)
+		want(t, out, map[string]any{"asked": 1, "whileHeld": 1, "after": 2, "generation": 6})
+	})
 }
