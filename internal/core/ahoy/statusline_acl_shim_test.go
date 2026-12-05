@@ -42,6 +42,7 @@ var shimACLListings = []struct {
 }{
 	{"no list", shimACLHead, "", ""},
 	{"no listing at all", "", shimACLUnread, ""},
+	{"a first line with too few fields", "drwxr-xr-x+ 2\n 0: user:bob allow list\n", shimACLUnread, ""},
 	{"an entry line with too few fields", shimACLHead + " 0: allow list\n", shimACLUnread, ""},
 	{"an entry line not led by its number", shimACLHead + " x user:bob allow list\n", shimACLUnread, ""},
 	{"an entry number that is no number", shimACLHead + " x: user:bob allow write\n", shimACLUnread, ""},
