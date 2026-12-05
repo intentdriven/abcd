@@ -93,6 +93,7 @@ function detach(n) {
 }
 function dataName(k) { return "data-" + String(k).replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()); }
 let defaultBox = { left: 100, top: 100, width: 200, height: 48 };
+const SVG_NS_URI = "http://www.w3.org/2000/svg";
 class FElement extends FNode {
   constructor(tag, ns) {
     super();
@@ -130,8 +131,10 @@ class FElement extends FNode {
   set title(v) { this.setAttribute("title", v); }
   get type() { return this.getAttribute("type") || ""; }
   set type(v) { this.setAttribute("type", v); }
-  get hidden() { return this.attrs.has("hidden"); }
-  set hidden(v) { if (v) this.attrs.set("hidden", ""); else this.attrs.delete("hidden"); }
+  // hidden is an HTML element's property alone: on an SVG element, as in a
+  // browser, it is a plain property that leaves the attribute alone.
+  get hidden() { return this.namespaceURI === SVG_NS_URI ? this.svgHidden : this.attrs.has("hidden"); }
+  set hidden(v) { if (this.namespaceURI === SVG_NS_URI) { this.svgHidden = v; return; } if (v) this.attrs.set("hidden", ""); else this.attrs.delete("hidden"); }
   get inert() { return this.attrs.has("inert"); }
   set inert(v) { if (v) this.attrs.set("inert", ""); else this.attrs.delete("inert"); }
   get disabled() { return this.attrs.has("disabled"); }
@@ -254,7 +257,7 @@ function matchesList(el, sel) {
 // no ancestor hidden or inert.
 function visible(n) {
   if (!n || !n.isConnected) return false;
-  for (let x = n; x && x.nodeType === 1; x = x.parentNode) if (x.hidden || x.inert) return false;
+  for (let x = n; x && x.nodeType === 1; x = x.parentNode) if (x.attrs.has("hidden") || x.inert) return false;
   return true;
 }
 // The page's markup, parsed. The page is abcd's own and well formed: this

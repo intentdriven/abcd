@@ -48,34 +48,44 @@ function shownTheme() {
   return page.theme || deviceTheme();
 }
 
-// readChoices reads the visitor's stored choices, keeping only those the
-// page knows, with values on their list.
-function readChoices() {
+// storedChoices reads the visitor's stored choices as stored, in the
+// standard's shape, or nothing.
+function storedChoices() {
   let raw = null;
   try {
     raw = localStorage.getItem(DESIGN_KEY);
   } catch (e) {
-    return {};
+    return null;
   }
-  if (typeof raw !== "string" || raw.length > DESIGN_MAX) return {};
+  if (typeof raw !== "string" || raw.length > DESIGN_MAX) return null;
   let stored = null;
   try {
     stored = JSON.parse(raw);
   } catch (e) {
-    return {};
+    return null;
   }
   const got = stored && typeof stored === "object" && stored.v === 1 ? stored.choices : null;
-  if (!got || typeof got !== "object" || Array.isArray(got)) return {};
+  if (!got || typeof got !== "object" || Array.isArray(got)) return null;
+  return got;
+}
+
+// readChoices reads the visitor's stored choices, keeping only those the
+// page knows, with values on their list.
+function readChoices() {
+  const got = storedChoices() || {};
   const kept = {};
   if (typeof got.theme === "string" && THEMES.includes(got.theme)) kept.theme = got.theme;
   return kept;
 }
 
-// keepTheme stores the theme chosen, or forgets it when it is "".
+// keepTheme stores the theme chosen, or forgets it when it is "". Every
+// other choice stored under the key is kept as it was stored, for the part
+// that reads it.
 function keepTheme(theme) {
-  const choices = readChoices();
+  const got = storedChoices() || {};
+  const choices = {};
+  for (const k of Object.keys(got)) if (k !== "theme" && k !== "__proto__") choices[k] = got[k];
   if (theme) choices.theme = theme;
-  else delete choices.theme;
   try {
     if (Object.keys(choices).length) localStorage.setItem(DESIGN_KEY, JSON.stringify({ v: 1, choices }));
     else localStorage.removeItem(DESIGN_KEY);
@@ -94,8 +104,10 @@ function renderTheme() {
   const words = "Switch to the " + to + " theme";
   setAttr(frame.theme, "aria-label", words);
   setAttr(frame.theme, "title", words);
-  frame.toDark.hidden = to !== "dark";
-  frame.toLight.hidden = to !== "light";
+  // The pictures are SVG elements, which have no hidden property of their
+  // own: the attribute is what hides one.
+  frame.toDark.toggleAttribute("hidden", to !== "dark");
+  frame.toLight.toggleAttribute("hidden", to !== "light");
 }
 
 // switchTheme takes the other theme on this device.

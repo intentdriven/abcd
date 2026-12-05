@@ -110,6 +110,36 @@ func TestDashboardAuditTrustsOnlyItsPinsAndTheRunner(t *testing.T) {
 	}
 }
 
+// The audit's work folder is made fresh for each run, private, under a
+// folder of the person's own that the script refuses when it is a link or
+// another account's, so no folder above the unpacked Playwright is anyone
+// else's to write; and the audit is handed that copy by path, never a
+// lookup path.
+func TestDashboardAuditWorksInAPrivateFolderOfItsOwn(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	code := dashboardShellCode(readRepoFile(t, root, dashboardAuditScript))
+	for _, re := range []string{`(?m)^\s*runs="\$\{HOME:\?\}/\.abcd\.noindex/dashboard-audit"$`,
+		`if \[ -L "\$runs" \] \|\| \[ ! -d "\$runs" \] \|\| \[ ! -O "\$runs" \]; then\n[^\n]*\n\s*exit 2`,
+		`(?m)^\s*chmod 700 "\$runs"$`,
+		`(?m)^\s*work="\$\(mktemp -d "\$runs/run\.XXXXXX"\)"$`,
+		`"\$runs"/run\.\*\) rm -rf -- "\$work" ;;`,
+		`ABCD_AUDIT_MODULES="\$work/node/node_modules" node internal/surface/dashboard/audit/audit\.js`,
+	} {
+		if !regexp.MustCompile(re).MatchString(code) {
+			t.Errorf("%s does not hold %s", dashboardAuditScript, re)
+		}
+	}
+	for _, re := range []string{`TMPDIR`, `/tmp\b`, `NODE_PATH`} {
+		if m := regexp.MustCompile(re).FindString(code); m != "" {
+			t.Errorf("%s uses %q: the work folder and the module folder are its own", dashboardAuditScript, m)
+		}
+	}
+	audit := readRepoFile(t, root, filepath.Join("internal", "surface", "dashboard", "audit", "audit.js"))
+	if m := regexp.MustCompile(`require\(\s*['"]playwright['"]\s*\)`).FindString(audit); m != "" {
+		t.Errorf("audit.js loads Playwright by name (%s): it loads the checked copy by path", m)
+	}
+}
+
 // dashboardShellCode is a shell script with its comment lines dropped.
 func dashboardShellCode(script string) string {
 	var keep []string

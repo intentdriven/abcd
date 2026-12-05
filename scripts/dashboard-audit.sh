@@ -6,9 +6,10 @@
 # It fetches the Playwright that .github/workflows/site-screenshots.yml pins
 # (adr-47's one sanctioned Node dependency): its two packages, as tarballs
 # from the public npm registry over HTTPS, each checked against the integrity
-# recorded below for that version, then unpacked into a temporary folder
-# outside the repository. No install step runs, so no package script runs,
-# and nothing is resolved beyond the two packages. Playwright then fetches the
+# recorded below for that version, then unpacked into a fresh private folder
+# under ~/.abcd.noindex/dashboard-audit/, outside the repository, and removed
+# when the script leaves. No install step runs, so no package script runs,
+# and the audit loads Playwright from that folder by path. Playwright then fetches the
 # Chromium and WebKit builds that version names into its own browser cache.
 # Nothing is written into the checkout and no node manifest is committed.
 #
@@ -72,7 +73,17 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 report="$main/.abcd/.work.local/logs/dashboard-audit/$stamp"
 mkdir -p "$report"
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/abcd-dashboard-audit.XXXXXX")"
+# The work folder: made fresh for each run, readable by the person alone,
+# under a folder of the person's own, so every folder above it is the
+# person's or the system's.
+runs="${HOME:?}/.abcd.noindex/dashboard-audit"
+mkdir -p "$runs"
+if [ -L "$runs" ] || [ ! -d "$runs" ] || [ ! -O "$runs" ]; then
+	echo "dashboard-audit: $runs is not a folder of this account's own; nothing ran" >&2
+	exit 2
+fi
+chmod 700 "$runs"
+work="$(mktemp -d "$runs/run.XXXXXX")"
 mkdir -p "$work/fixture"
 fixture_pid=""
 # shellcheck disable=SC2329 # run by the EXIT trap below
@@ -83,12 +94,12 @@ finish() {
 		wait "$fixture_pid" 2>/dev/null || true
 	fi
 	case $work in
-	"${TMPDIR:-/tmp}"/abcd-dashboard-audit.*) rm -rf -- "$work" ;;
+	"$runs"/run.*) rm -rf -- "$work" ;;
 	esac
 }
 trap finish EXIT
 
-echo "dashboard-audit: fetching playwright@$version into a temporary folder"
+echo "dashboard-audit: fetching playwright@$version into a private work folder"
 mkdir -p "$work/tgz" "$work/node/node_modules/playwright" "$work/node/node_modules/playwright-core"
 for name in playwright playwright-core; do
 	case $name in
@@ -146,7 +157,7 @@ done
 base="$(head -n 1 "$work/fixture/addr")"
 
 status=0
-NODE_PATH="$work/node/node_modules" node internal/surface/dashboard/audit/audit.js "$base" "$report" "$ready" || status=$?
+ABCD_AUDIT_MODULES="$work/node/node_modules" node internal/surface/dashboard/audit/audit.js "$base" "$report" "$ready" || status=$?
 
 # On a runner every engine asked for must have run: one that could not be
 # fetched or could not start fails the run there, which gates nothing.
