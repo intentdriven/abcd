@@ -568,8 +568,8 @@ func (s *driveScreen) measuredLocked() (drivescreen.Frame, bool) {
 // below 20 columns the drive writes plain lines (spc-2611251805244246,
 // decision 8). The region is closed, what was owed above it is written as
 // plain lines, masked, key mode is ended, and the drive goes on in plain lines
-// to its end; a window widened later gets no region again (dcn of the fix
-// round that made this). The caller holds mu.
+// to its end; a window widened later gets no region again
+// (dcn-2612050415074846). The caller holds mu.
 func (s *driveScreen) plainFromLocked(f drivescreen.Frame) {
 	if s.timer != nil {
 		s.timer.Stop()
