@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The stop after the lane in hand (spc-2611251808081374 step 2; itd-2611150636498012
@@ -431,7 +433,7 @@ func TestAnAskEndsTheDrivesOwnWaitAtOnce(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	a := NewAfterLane()
 	tm := newTerminal(t.TempDir(), TerminalOptions{AfterLane: a, Stop: make(chan struct{})})
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
 		time.Sleep(100 * time.Millisecond)
@@ -439,10 +441,18 @@ func TestAnAskEndsTheDrivesOwnWaitAtOnce(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	// The wait the ask must cut short is long, and the call is judged by a
+	// share of it (testtiming.CutShort), never by a constant a slow runner
+	// can outlast.
+	const wait = 10 * time.Minute
 	start := time.Now()
-	tm.sleep(ctx, 10*time.Minute, "the drain's window has elapsed")
-	if took := time.Since(start); ctx.Err() != nil || took > 10*time.Second {
-		t.Fatalf("the wait ran on %v after the ask (%v)", took, ctx.Err())
+	tm.sleep(ctx, wait, "the drain's window has elapsed")
+	took := time.Since(start)
+	if ctx.Err() != nil {
+		t.Fatalf("the wait's context ended (%v)", ctx.Err())
+	}
+	if err := testtiming.CutShort.Check("the wait after the ask", took, wait); err != nil {
+		t.Fatal(err)
 	}
 }
 
