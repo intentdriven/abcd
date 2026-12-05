@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 )
 
 // driveStopKind is what applyDriveStop does: one of driveStopKinds.
@@ -190,9 +191,10 @@ func driveStopEnd(res loop.TerminalResult, s *driveSignals) error {
 		case 0:
 			return nil
 		}
-		return &exitError{Code: stopExit, Msg: driveLine + "stopped now, on " + driveSignalWords(stopExit)}
+		// A signal's exit is no refusal: it carries no refusal code.
+		return exitWith(stopExit, refusal.None, driveLine+"stopped now, on "+driveSignalWords(stopExit))
 	case loop.TerminalKilled:
-		return &exitError{Code: killExit, Msg: driveLine + "killed, on " + driveSignalWords(killExit)}
+		return exitWith(killExit, refusal.None, driveLine+"killed, on "+driveSignalWords(killExit))
 	}
 	return driveEndExit(res)
 }
