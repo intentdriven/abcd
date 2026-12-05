@@ -167,8 +167,10 @@ const previousCommandWaitDelay = 100 * time.Millisecond
 // writes one file only: when it renders abcd's own row for a payload carrying
 // the session id and the context percentage, it records that percentage in the
 // session's fill file, ~/.abcd.noindex/fill/<sha256 of the session id>.json,
-// for the prompt hook to read how full the session is, and only into a fill
-// directory the session-start hook already made (recordStatusFill; the product
+// for the prompt hook to read how full the session is, with the rest of the
+// last payload beside it (the model, its effort, the usage windows and when
+// each starts again, the checkout's root commit and the time), and only into
+// a fill directory the session-start hook already made (recordStatusFill; the product
 // thinker's ruling of 2026-10-11 on iss-2610050556383525). It writes nothing
 // else, creates no directory, and the pass-through path writes nothing at all
 // (TestStatuslineWritesOnlyTheFillFile and TestStatusVerbReachesNoWritePrimitive
@@ -216,7 +218,10 @@ func newStatuslineCommand(asJSON *bool) *cobra.Command {
 			"only: when it renders abcd's own row for a payload carrying the session id\n" +
 			"and the context percentage, it records that percentage and the time in the\n" +
 			"session's fill file, `" + rules.FillDirDisplay + "<sha256 of the session id>.json`,\n" +
-			"where abcd's prompt hook reads how full the session is. It writes there only\n" +
+			"where abcd's prompt hook reads how full the session is, and beside them the\n" +
+			"rest of the last payload: the model, its effort, the five-hour and seven-day\n" +
+			"usage with when each starts again, and the checkout's root commit, which the\n" +
+			"dashboard reads. No path and no project text is kept. It writes there only\n" +
 			"when that folder already exists (abcd's session-start hook makes it), creates\n" +
 			"no folder, and writes nothing else, nor anything at all when it runs the\n" +
 			"recorded command. Nothing here prompts, reads a terminal, or touches the\n" +
@@ -359,7 +364,7 @@ func decideStatus(gitCtx context.Context, gitBudget time.Duration, stdin io.Read
 	}
 	d.notes = append(d.notes, res.Notes...)
 	d.row = res.Row
-	if n := recordStatusFill(payload); n != "" {
+	if n := recordStatusFill(gitCtx, root, payload); n != "" {
 		d.notes = append(d.notes, n)
 	}
 	return d
@@ -369,25 +374,55 @@ func decideStatus(gitCtx context.Context, gitBudget time.Duration, stdin io.Read
 // test can fix it.
 var statusFillClock = time.Now
 
+// statusRootCommit is how the fill's root commit is asked of git; a variable
+// so a test counts the questions a refresh asks.
+var statusRootCommit = gitutil.RootCommitContext
+
 // recordStatusFill is the status line's one write (spc-2610111627213138 step
 // 5; the product thinker's ruling of 2026-10-11, "Allow one fill file"): the
 // payload's context percentage, recorded for its session in the session's
 // fill file under ~/.abcd.noindex/fill/, where the prompt hook reads how full
-// the session is. It runs only on the path that renders abcd's own row, never
-// when the person's previous status command runs, and only when the payload
-// carries both the session id and the context percentage.
+// the session is, with the rest of the last payload beside it — the model,
+// its effort, both usage windows with when each starts again, the root commit
+// of the checkout at root and the time (statusline.LastPayloadOf;
+// spc-2610040741034208 step 3), which the dashboard reads. It runs only on the
+// path that renders abcd's own row, never when the person's previous status
+// command runs, and only when the payload carries both the session id and the
+// context percentage, and the fill directory is there. The root commit is
+// asked of git under gitCtx, the row's git share; a git that does not answer
+// in time leaves the root commit the session's record already held.
 //
-// It is the only call of rules.WriteFill on the verb's path, and the only
-// write there at all (TestStatusVerbReachesNoWritePrimitive holds both). A
-// fill directory that is not there, the session-start hook not installed or
+// It is the only call of rules.WriteFillRecord on the verb's path, and the
+// only write there at all (TestStatusVerbReachesNoWritePrimitive holds both).
+// A fill directory that is not there, the session-start hook not installed or
 // the folder swept, is skipped with no notice, since a stateless verb cannot
 // say it once; any other failed write is returned as a note for stderr, and
 // the row renders either way.
-func recordStatusFill(p statusline.Payload) string {
+func recordStatusFill(gitCtx context.Context, root string, p statusline.Payload) string {
 	if p.SessionID == "" || p.ContextPct == nil {
 		return ""
 	}
-	err := rules.WriteFill(rules.UserHome(), p.SessionID, *p.ContextPct, statusFillClock())
+	home := rules.UserHome()
+	// No fill directory, no write: asked before git, so a machine without
+	// the session-start hook pays no git question for a record it skips.
+	if !rules.HasFillDirectory(home) {
+		return ""
+	}
+	sha, err := statusRootCommit(gitCtx, root)
+	if err != nil || !gitutil.IsFullSHA(sha) {
+		// Git did not answer in time: the session keeps the root commit its
+		// record already holds, so a slow refresh does not drop the session
+		// from its project. A record with none keeps none.
+		sha = ""
+		if prev, ok := rules.ReadFillRecord(home, p.SessionID); ok {
+			sha = prev.RootCommit
+		}
+	}
+	rec, ok := statusline.LastPayloadOf(p, sha, statusFillClock())
+	if !ok {
+		return ""
+	}
+	err = rules.WriteFillRecord(home, p.SessionID, rec)
 	if err == nil || errors.Is(err, rules.ErrNoFillDirectory) {
 		return ""
 	}

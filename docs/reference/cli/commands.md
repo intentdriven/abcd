@@ -8015,7 +8015,10 @@ working directory). Empty stdin is an empty payload. It writes one file
 only: when it renders abcd's own row for a payload carrying the session id
 and the context percentage, it records that percentage and the time in the
 session's fill file, `~/.abcd.noindex/fill/<sha256 of the session id>.json`,
-where abcd's prompt hook reads how full the session is. It writes there only
+where abcd's prompt hook reads how full the session is, and beside them the
+rest of the last payload: the model, its effort, the five-hour and seven-day
+usage with when each starts again, and the checkout's root commit, which the
+dashboard reads. No path and no project text is kept. It writes there only
 when that folder already exists (abcd's session-start hook makes it), creates
 no folder, and writes nothing else, nor anything at all when it runs the
 recorded command. Nothing here prompts, reads a terminal, or touches the
