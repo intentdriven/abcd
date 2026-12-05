@@ -367,11 +367,14 @@ func Whole(s string) string { return drawnWhole(s) }
 // terminal wraps it, so in it only an ASCII space draws as a blank, and
 // never two in a row:
 //   - a rune that draws as a blank other than the ASCII space (any other
-//     space separator, the braille blank, a Hangul filler) is always a mark;
+//     separator, the braille blank, a Hangul filler, the musical null
+//     notehead) is always a mark, and so are a private-use rune and an
+//     unassigned one, which leave a space after them one that follows a
+//     space if they follow one;
 //   - a space that follows a space is a mark;
-//   - a rune that draws nothing (a mark, a format or private-use rune, an
-//     unassigned one, a variation selector) that follows a space is a mark,
-//     and a space after it is still one that follows a space.
+//   - a rune that draws nothing (a nonspacing or enclosing mark, a format
+//     rune, a variation selector) that follows a space is a mark, and a space
+//     after it is still one that follows a space.
 //
 // A single space between words is kept.
 func drawnWhole(s string) string {
@@ -379,12 +382,12 @@ func drawnWhole(s string) string {
 	afterSpace, changed := false, false
 	for _, r := range s {
 		switch {
-		case r == ' ' && afterSpace, r != ' ' && drawsBlank(r), afterSpace && drawsNothing(r):
+		case r != ' ' && drawsBlank(r):
+			b.WriteByte('?')
+			changed, afterSpace = true, false
+		case r == ' ' && afterSpace, afterSpace && drawsNothing(r), unicode.Is(unicode.Co, r), unassigned(r):
 			b.WriteByte('?')
 			changed = true
-			if r != ' ' && drawsBlank(r) {
-				afterSpace = false
-			}
 		case r == ' ':
 			b.WriteByte(' ')
 			afterSpace = true
@@ -400,25 +403,28 @@ func drawnWhole(s string) string {
 }
 
 // drawsBlank reports whether r draws as a blank cell: an ASCII space, a
-// Unicode space separator, the braille blank or a Hangul filler.
+// Unicode separator, the braille blank, a Hangul filler or the musical null
+// notehead.
 func drawsBlank(r rune) bool {
 	switch r {
-	case ' ', '\u2800', '\u3164', '\u115f', '\u1160', '\uffa0':
+	case ' ', '\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\U0001d159':
 		return true
 	}
-	return unicode.Is(unicode.Zs, r)
+	return unicode.Is(unicode.Z, r)
 }
 
 // drawsNothing reports whether r may draw as nothing at all: a nonspacing or
-// enclosing mark, a format or private-use rune, a variation selector, or a
-// rune no Unicode category assigns.
+// enclosing mark, a format rune or a variation selector.
 func drawsNothing(r rune) bool {
 	switch {
 	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef, r >= 0x180b && r <= 0x180f:
 		return true
-	case unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Co):
-		return true
 	}
+	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf)
+}
+
+// unassigned reports whether no Unicode category assigns r.
+func unassigned(r rune) bool {
 	return !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z, unicode.C)
 }
 

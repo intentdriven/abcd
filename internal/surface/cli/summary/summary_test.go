@@ -933,3 +933,12 @@ func TestTextDrawnWholeKeepsOnlySingleASCIISpacesBlank(t *testing.T) {
 	}
 	same(t, "text drawn whole", Render(m, Frame{Width: 52, Mode: term.Mono}), want)
 }
+
+// TestTextDrawnWholeMarksRunesThatDrawNoGlyphAnywhere: a private-use rune,
+// a rune no category assigns, a line or paragraph separator and the musical
+// null notehead are drawn as marks wherever they stand in text drawn whole,
+// not only after a space.
+func TestTextDrawnWholeMarksRunesThatDrawNoGlyphAnywhere(t *testing.T) {
+	m := Model{Body: []Line{{Text: "ab c͸d e\U0001d159f g h i j", Whole: true}}}
+	same(t, "text drawn whole", Render(m, Frame{Width: 52, Mode: term.Mono}), []string{"", "  a?b c?d e?f g?h i?j"})
+}
