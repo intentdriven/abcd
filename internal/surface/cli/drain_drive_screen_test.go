@@ -1269,3 +1269,18 @@ func TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion(t *testing.T) {
 		t.Fatalf("the end in a 15-column window wrote escapes:\n%q", after)
 	}
 }
+
+// TestDriveScreenSayMasksItsLine: a line the drive says is masked by the
+// screen whoever composed it, so a control code in it reaches neither plain
+// output nor the log.
+func TestDriveScreenSayMasksItsLine(t *testing.T) {
+	var out, log bytes.Buffer
+	s := &driveScreen{out: &out, log: &log, model: &drivescreen.Model{}, now: time.Now}
+	s.plain = drivescreen.Plain{Model: s.model}
+	s.say("the harness is proven \x1b]0;owned\x07again \x1b[2J")
+	for name, b := range map[string]string{"output": out.String(), "log": log.String()} {
+		if strings.ContainsAny(b, "\x1b\x07") || !strings.Contains(b, "the harness is proven") {
+			t.Fatalf("the %s holds the line unmasked: %q", name, b)
+		}
+	}
+}
