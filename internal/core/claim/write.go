@@ -196,8 +196,8 @@ func readCommitIn[M any](g viewGit, root, name, tree string, fetchedAt time.Time
 		// The object is too big to parse, but git reads its date, from the
 		// object as stored.
 		if out, derr := g.stored(root, 256, "show", "-s", "--format=%ct", name); derr == nil {
-			if sec, perr := strconv.ParseInt(strings.TrimSpace(out), 10, 64); perr == nil {
-				h.WrittenAt = gitutil.UnixTime(sec)
+			if at, ok := gitutil.ParseUnixTime(strings.TrimSpace(out)); ok {
+				h.WrittenAt = at
 			}
 		}
 		return dated(g, root, h, fetchedAt, keep), zero, nil

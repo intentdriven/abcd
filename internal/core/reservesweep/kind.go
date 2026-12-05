@@ -3,7 +3,6 @@ package reservesweep
 import (
 	"bytes"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -142,12 +141,9 @@ func committerTime(v string) time.Time {
 	if len(f) < 2 {
 		return time.Time{}
 	}
-	sec, err := strconv.ParseInt(f[len(f)-2], 10, 64)
-	if err != nil {
-		return time.Time{}
-	}
+	t, _ := gitutil.ParseUnixTime(f[len(f)-2])
 	// A date past what a time.Time holds reads as the latest it holds, so
 	// one far ahead is judged recent, as any date ahead is, never wrapped
 	// into the far past and read as long settled.
-	return gitutil.UnixTime(sec)
+	return t
 }

@@ -10,7 +10,8 @@ import (
 // recent, as it judges any date ahead, never as one settled long ago.
 func TestACommitterDatePastWhatATimeHoldsReadsAhead(t *testing.T) {
 	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
-	for _, v := range []string{"Mal <mal@example.invalid> 9223372036854775807 +0000", "Mal <mal@example.invalid> 9223371974719179008 +0000"} {
+	for _, v := range []string{"Mal <mal@example.invalid> 9223372036854775807 +0000", "Mal <mal@example.invalid> 9223371974719179008 +0000",
+		"Mal <mal@example.invalid> 18446744073709551615 +0000"} {
 		if got := committerTime(v); !got.After(now.AddDate(1000, 0, 0)) {
 			t.Errorf("committerTime(%q) = %s; want a time far ahead of %s", v, got, now)
 		}

@@ -1,7 +1,9 @@
 package gitutil
 
 import (
+	"errors"
 	"math"
+	"strconv"
 	"time"
 )
 
@@ -20,4 +22,17 @@ func UnixTime(sec int64) time.Time {
 		sec = maxUnixSeconds
 	}
 	return time.Unix(sec, 0).UTC()
+}
+
+// ParseUnixTime is the time git prints as s, a count of seconds since 1970,
+// read through UnixTime; ok is false when s is no such count. A count past
+// what an int64 holds reads as the largest it holds, as strconv.ParseInt
+// answers it, so a date git prints past the top of int64 reads as far ahead
+// here as everywhere else that reads it, never as the zero time.
+func ParseUnixTime(s string) (t time.Time, ok bool) {
+	sec, err := strconv.ParseInt(s, 10, 64)
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		return time.Time{}, false
+	}
+	return UnixTime(sec), true
 }

@@ -3,7 +3,6 @@ package claim
 import (
 	"bytes"
 	"errors"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -243,11 +242,8 @@ func committerTime(v string) time.Time {
 	if len(f) < 2 {
 		return time.Time{}
 	}
-	sec, err := strconv.ParseInt(f[len(f)-2], 10, 64)
-	if err != nil {
-		return time.Time{}
-	}
-	return gitutil.UnixTime(sec)
+	t, _ := gitutil.ParseUnixTime(f[len(f)-2])
+	return t
 }
 
 // trailers is a message's trailer block as collectTrailers reads it: the
