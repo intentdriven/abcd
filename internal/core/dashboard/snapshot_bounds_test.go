@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,10 +26,7 @@ func holdReaders(t *testing.T) (running map[string]*atomic.Int64) {
 	release := make(chan struct{})
 	var releaseOnce sync.Once
 	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
-	oldTimeout, oldPayloads, oldLedger, oldPreview, oldDrain := buildTimeout, readPayloads, readLedger, readLatestPreview, readDrain
-	t.Cleanup(func() {
-		buildTimeout, readPayloads, readLedger, readLatestPreview, readDrain = oldTimeout, oldPayloads, oldLedger, oldPreview, oldDrain
-	})
+	swapReaders(t)
 	running = map[string]*atomic.Int64{"fill": {}, "ledger": {}, "report": {}, "drain": {}}
 	hold := func(name string) {
 		running[name].Add(1)
@@ -41,7 +39,7 @@ func holdReaders(t *testing.T) (running map[string]*atomic.Int64) {
 		hold("ledger")
 		return runner.LedgerListing{}, nil
 	}
-	readLatestPreview = func(string, time.Time) (launch.PreviewSummary, bool, error) {
+	readLatestPreview = func(context.Context, string, time.Time) (launch.PreviewSummary, bool, error) {
 		hold("report")
 		return launch.PreviewSummary{}, false, nil
 	}
@@ -115,6 +113,87 @@ func TestAReaderStillGoingIsNotStartedAgain(t *testing.T) {
 		if tl := tile(t, b, key); tl.State != StateNotRecorded {
 			t.Errorf("the %s tile, whose reader is still going, reads %q", key, tl.State)
 		}
+	}
+}
+
+// swapReaders restores the build's bound and readers when the test ends.
+func swapReaders(t *testing.T) {
+	t.Helper()
+	oldTimeout, oldPayloads, oldLedger, oldPreview, oldDrain := buildTimeout, readPayloads, readLedger, readLatestPreview, readDrain
+	t.Cleanup(func() {
+		buildTimeout, readPayloads, readLedger, readLatestPreview, readDrain = oldTimeout, oldPayloads, oldLedger, oldPreview, oldDrain
+	})
+}
+
+// TestAReaderEndedByItsBoundRunsAgain: the report reader is handed its
+// bound, so a run whose git never answers ends there and clears its
+// flight, and a later build runs the reader again.
+func TestAReaderEndedByItsBoundRunsAgain(t *testing.T) {
+	f := newFixture(t)
+	swapReaders(t)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	buildTimeout = 200 * time.Millisecond
+	var runs atomic.Int64
+	readLatestPreview = func(ctx context.Context, _ string, _ time.Time) (launch.PreviewSummary, bool, error) {
+		if ctx.Err() == nil {
+			runs.Add(1)
+		}
+		select { // a git that never answers, bound to what it is handed
+		case <-ctx.Done():
+		case <-release:
+		}
+		return launch.PreviewSummary{}, false, errors.New("git did not answer")
+	}
+	var clock atomic.Int64
+	clock.Store(fixedNow.UnixNano())
+	src := f.sources()
+	src.Now = func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+	h := NewHolder(src)
+	ctx := context.Background()
+	h.Current(ctx)
+	deadline := time.Now().Add(10 * time.Second)
+	for runs.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the report reader ran %d times in ten seconds of rebuilds, want it run again after its bound of 200 ms", runs.Load())
+		}
+		clock.Add(int64(backstopEvery))
+		h.Poll(ctx)
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestAReaderThatAnsweredIsKeptAfterASlowOne: a reader that does not answer
+// does not spend the bound of the readers beside it, and one that has
+// answered is never dropped for the bound having passed: build after
+// build, the fast readers' parts are read.
+func TestAReaderThatAnsweredIsKeptAfterASlowOne(t *testing.T) {
+	f := newFixture(t)
+	swapReaders(t)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	buildTimeout = 100 * time.Millisecond
+	readPayloads = func(string) ([]rules.FillRecord, error) { <-release; return nil, nil }
+	readLedger = func(string, runner.LedgerQuery) (runner.LedgerListing, error) { return runner.LedgerListing{}, nil }
+	readLatestPreview = func(context.Context, string, time.Time) (launch.PreviewSummary, bool, error) {
+		return launch.PreviewSummary{At: fixedNow.Add(-time.Hour), Version: "0.19.0", Verdict: launch.VerdictClear}, true, nil
+	}
+	readDrain = func(string) (loop.DrainState, bool, error) { return loop.DrainState{}, false, nil }
+
+	const builds = 20
+	var droppedDrain, droppedReport int
+	for range builds {
+		snap := NewHolder(f.sources()).Current(context.Background())
+		if !snap.drain.read {
+			droppedDrain++
+		}
+		if tile(t, decodeBoard(t, snap), "release").State == StateNotRecorded {
+			droppedReport++
+		}
+	}
+	if droppedDrain+droppedReport > 0 {
+		t.Errorf("of %d builds after a reader that did not answer, the drain's part was dropped %d times and the report's %d; want none",
+			builds, droppedDrain, droppedReport)
 	}
 }
 

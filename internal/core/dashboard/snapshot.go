@@ -52,9 +52,10 @@ const (
 	busyEvery = 10 * time.Second
 )
 
-// buildTimeout bounds one build's reads: git's, and the ledger, fill and
-// report readers', each of which the build stops waiting for at the bound.
-// A variable so a test can shorten it.
+// buildTimeout bounds one build's reads: git's, under one bound for the
+// build, and each of the fill, ledger, report and drain readers', under a
+// bound of its own from when they start together, at which the build stops
+// waiting for it. A variable so a test can shorten it.
 var buildTimeout = 20 * time.Second
 
 // The file readers a build calls; variables so a test can hold one back.
@@ -225,43 +226,74 @@ func build(ctx context.Context, src Sources, fl *readers) *Snapshot {
 	defer cancel()
 	now := src.now().UTC()
 	proj := readProject(ctx, src.Root)
+	// The file readers start together, each under a bound of its own, so a
+	// slow one never spends the time of one after it.
+	session := begin(ctx, &fl.session, func(context.Context) *rules.FillRecord { return readSession(src.Home, proj) })
+	spend := begin(ctx, &fl.spend, func(context.Context) spendState { return readSpend(src.Home, proj) })
+	preview := begin(ctx, &fl.preview, func(rctx context.Context) *launch.PreviewSummary { return readPreview(rctx, proj, now) })
+	drain := begin(ctx, &fl.drain, func(context.Context) drainPart { return readDrainPart(src.Root) })
 	in := statusInputs{
 		now:      now,
 		checkout: readCheckout(ctx, src.Root, proj),
-		session:  within(ctx, &fl.session, func() *rules.FillRecord { return readSession(src.Home, proj) }),
-		spend:    within(ctx, &fl.spend, func() spendState { return readSpend(src.Home, proj) }),
-		preview:  within(ctx, &fl.preview, func() *launch.PreviewSummary { return readPreview(proj, now) }),
+		session:  session.wait(),
+		spend:    spend.wait(),
+		preview:  preview.wait(),
 	}
-	drain := within(ctx, &fl.drain, func() drainPart { return readDrainPart(src.Root) })
 	board := Board{Schema: BoardSchema, BuiltAt: now.Format(time.RFC3339), Legend: legend(),
 		Status: StatusSection{Tiles: statusTiles(in)}}
 	redactModel(newRedactor(src.Home, proj.spellings, proj.rootCommit), &board)
-	snap := &Snapshot{builtAt: now, board: board, drain: drain}
+	snap := &Snapshot{builtAt: now, board: board, drain: drain.wait()}
 	return snap
 }
 
-// within runs read and returns what it read, or the zero value, read as not
-// recorded yet, when ctx ends first. A reader left running ends by its own
-// bounds and its result is dropped; until it has ended, f starts no other
-// run of it, and the build reads it as not recorded yet.
-func within[T any](ctx context.Context, f *flight, read func() T) T {
-	var zero T
+// reading is one run of a reader a build started, or none when the
+// reader's last run was still going.
+type reading[T any] struct {
+	done   chan T
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+// begin starts read under a bound of buildTimeout from now, detached from
+// ctx's cancellation as the build is, and handed to read for what it can
+// bound. While f's last run has not returned it starts nothing, and the
+// reading reads as not recorded yet.
+func begin[T any](ctx context.Context, f *flight, read func(context.Context) T) reading[T] {
 	if !f.running.CompareAndSwap(false, true) {
-		return zero
+		return reading[T]{}
 	}
-	done := make(chan T, 1)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), buildTimeout)
+	r := reading[T]{done: make(chan T, 1), ctx: rctx, cancel: cancel}
 	go func() {
-		v := read()
+		v := read(rctx)
 		// Cleared before the answer is handed over, so the next build never
 		// finds a run that has already answered still going.
 		f.running.Store(false)
-		done <- v
+		r.done <- v
 	}()
-	select {
-	case v := <-done:
-		return v
-	case <-ctx.Done():
+	return r
+}
+
+// wait is what the run read, or the zero value, read as not recorded yet,
+// when its bound passed first. An answer already in hand when the bound
+// passes is taken. A run left going is told its bound passed and ends by
+// its own bounds; its result is dropped.
+func (r reading[T]) wait() T {
+	var zero T
+	if r.done == nil {
 		return zero
+	}
+	defer r.cancel()
+	select {
+	case v := <-r.done:
+		return v
+	case <-r.ctx.Done():
+		select {
+		case v := <-r.done:
+			return v
+		default:
+			return zero
+		}
 	}
 }
 
@@ -339,10 +371,10 @@ func readSpend(home string, proj project) spendState {
 }
 
 // readPreview is the newest dry run's report among the project's checkouts.
-func readPreview(proj project, now time.Time) *launch.PreviewSummary {
+func readPreview(ctx context.Context, proj project, now time.Time) *launch.PreviewSummary {
 	var best *launch.PreviewSummary
 	for _, c := range proj.checkouts {
-		p, ok, err := readLatestPreview(c, now)
+		p, ok, err := readLatestPreview(ctx, c, now)
 		if err != nil || !ok {
 			continue
 		}

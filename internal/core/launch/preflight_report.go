@@ -4,6 +4,7 @@ package launch
 // (itd-65 AC7, spc-2609201955279019 piece 5): one writer both callers share.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -384,8 +385,9 @@ type PreviewSummary struct {
 // them. ok is false, with no error, when no preview's report is there; a
 // directory or report that cannot be read is skipped for the next newest. An
 // error means the reports' directory is there and could not be read, and
-// names no path.
-func ReadLatestPreview(repoRoot string, now time.Time) (PreviewSummary, bool, error) {
+// names no path. ctx bounds the git each report's tracked check asks: a
+// report git has not answered for when ctx ends is not read.
+func ReadLatestPreview(ctx context.Context, repoRoot string, now time.Time) (PreviewSummary, bool, error) {
 	repoRoot = fsutil.RealExistingPath(repoRoot)
 	if ok, err := fsutil.ProbeRealDirAll(repoRoot, preflightReportRelDir); err != nil {
 		return PreviewSummary{}, false, errors.New("the pre-flight reports' directory is not a real directory, so no report was read")
@@ -432,7 +434,7 @@ func ReadLatestPreview(repoRoot string, now time.Time) (PreviewSummary, bool, er
 		names = names[:maxPreviewDirs]
 	}
 	for _, name := range names {
-		if rep, ok := readPreviewIn(repoRoot, name); ok {
+		if rep, ok := readPreviewIn(ctx, repoRoot, name); ok {
 			return rep, true, nil
 		}
 	}
@@ -443,7 +445,7 @@ func ReadLatestPreview(repoRoot string, now time.Time) (PreviewSummary, bool, er
 // directory, walked afresh from the checkout as real directories, and
 // returns its summary when it is a preview whose recorded instant names that
 // directory.
-func readPreviewIn(repoRoot, name string) (PreviewSummary, bool) {
+func readPreviewIn(ctx context.Context, repoRoot, name string) (PreviewSummary, bool) {
 	run, err := fsutil.OpenRealDirIn(repoRoot, preflightReportRelDir+"/"+name)
 	if err != nil {
 		return PreviewSummary{}, false
@@ -451,7 +453,7 @@ func readPreviewIn(repoRoot, name string) (PreviewSummary, bool) {
 	defer run.Close()
 	// The reports' folder is in the local tier, which no commit carries: a
 	// report git tracks was not left by a dry run here, and is not read.
-	data, err := localtier.ReadInRoot(run, "preflight.json", maxPreflightReportBytes)
+	data, err := localtier.ReadInRootContext(ctx, run, "preflight.json", maxPreflightReportBytes)
 	if err != nil {
 		return PreviewSummary{}, false
 	}

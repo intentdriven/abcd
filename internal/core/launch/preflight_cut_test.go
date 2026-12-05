@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ import (
 func TestDryRunReportCarriesTheCut(t *testing.T) {
 	root := t.TempDir()
 
-	if _, ok, err := ReadLatestPreview(root, previewNow); err != nil || ok {
+	if _, ok, err := ReadLatestPreview(context.Background(), root, previewNow); err != nil || ok {
 		t.Fatalf("a checkout with no report read ok=%v, %v; want nothing and no error", ok, err)
 	}
 
@@ -26,7 +27,7 @@ func TestDryRunReportCarriesTheCut(t *testing.T) {
 	if _, err := WritePreflightReport(root, older); err != nil {
 		t.Fatalf("WritePreflightReport: %v", err)
 	}
-	got, ok, err := ReadLatestPreview(root, previewNow)
+	got, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 	if err != nil || !ok {
 		t.Fatalf("the older preview did not read: ok=%v, %v", ok, err)
 	}
@@ -49,7 +50,7 @@ func TestDryRunReportCarriesTheCut(t *testing.T) {
 		t.Fatalf("WritePreflightReport: %v", err)
 	}
 
-	got, ok, err = ReadLatestPreview(root, previewNow)
+	got, ok, err = ReadLatestPreview(context.Background(), root, previewNow)
 	if err != nil || !ok {
 		t.Fatalf("ReadLatestPreview: ok=%v, %v", ok, err)
 	}
@@ -77,7 +78,7 @@ func TestDryRunReportCarriesTheCut(t *testing.T) {
 	if _, err := WritePreflightReport(root, rep); err != nil {
 		t.Fatal(err)
 	}
-	got, _, _ = ReadLatestPreview(root, previewNow)
+	got, _, _ = ReadLatestPreview(context.Background(), root, previewNow)
 	if got.Cut == nil || got.Cut.Error != CutUnreadReason || got.Cut.NextTag != "" || len(got.Cut.Findings) != 0 {
 		t.Errorf("an unread cut read back as %+v, want the fixed reason alone", got.Cut)
 	}
@@ -111,7 +112,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 		if err := os.Symlink(filepath.Dir(planted), filepath.Join(logs, "launch")); err != nil {
 			t.Fatal(err)
 		}
-		if rep, ok, _ := ReadLatestPreview(root, previewNow); ok {
+		if rep, ok, _ := ReadLatestPreview(context.Background(), root, previewNow); ok {
 			t.Errorf("read through a symlinked reports' directory: %+v", rep)
 		}
 	})
@@ -122,7 +123,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 		if err := os.Symlink(planted, filepath.Join(filepath.Dir(real), filepath.Base(planted))); err != nil {
 			t.Fatal(err)
 		}
-		rep, ok, err := ReadLatestPreview(root, previewNow)
+		rep, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 		if err != nil || !ok || rep.Cut == nil || rep.Cut.NextTag != "v0.4.1" {
 			t.Errorf("read %+v (ok=%v, %v), want the real report beneath the symlinked run directory", rep.Cut, ok, err)
 		}
@@ -139,7 +140,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 		if err := os.Symlink(filepath.Join(planted, "preflight.json"), leaf); err != nil {
 			t.Fatal(err)
 		}
-		rep, ok, err := ReadLatestPreview(root, previewNow)
+		rep, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 		if err != nil || !ok || rep.Cut == nil || rep.Cut.NextTag != "v0.4.1" {
 			t.Errorf("read %+v (ok=%v, %v), want the real report beneath the symlinked one", rep.Cut, ok, err)
 		}
@@ -164,7 +165,7 @@ func TestDryRunReportReaderNormalisesAHandLaidReport(t *testing.T) {
 		},
 		Error: "line one\u2028" + strings.Repeat("\u0007z", 300),
 	})
-	rep, ok, err := ReadLatestPreview(root, previewNow)
+	rep, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 	if err != nil || !ok || rep.Cut == nil {
 		t.Fatalf("ReadLatestPreview: %+v, ok=%v, %v", rep, ok, err)
 	}
@@ -196,7 +197,7 @@ func TestDryRunReportReaderNormalisesAHandLaidReport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if rep, _, _ := ReadLatestPreview(root, previewNow); rep.Cut == nil || rep.Cut.BaseTag != "v0.4.0" {
+	if rep, _, _ := ReadLatestPreview(context.Background(), root, previewNow); rep.Cut == nil || rep.Cut.BaseTag != "v0.4.0" {
 		t.Errorf("a report laid under a name not its own was read: %+v", rep.Cut)
 	}
 }
