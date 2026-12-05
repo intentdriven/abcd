@@ -294,19 +294,15 @@ func TestRaceGateAtTwoHoldSpacesOpenings(t *testing.T) {
 	cmdOpened := waitT0.Add(-30 * time.Second)
 	writeGateHold(t, home, GateRace, WaitHolder{PID: 70000, StartUnix: waitT0.Add(-3 * time.Minute).Unix(), Opened: cmdOpened,
 		Until: cmdOpened.Add(WaitCommandCap), Form: HoldCommand, Gate: GateRace})
-	res, err := WaitLoad(raceGateReq(home, 60000, &fakeClock{now: waitT0}, env, ownRaceCommand(70000)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Status != WaitTimedOut || !reflect.DeepEqual(res.Still, []string{WaitOnLock}) {
-		t.Fatalf("beside a race command opened 30s ago: %+v; want still on [lock] alone", res)
-	}
+	// A wait held by another waiter's hold does not spend its timeout (the
+	// hold pauses it), so the waiter is watched to open: only on the lock,
+	// and not before WaitSettle from the race command's opening.
 	clock = &fakeClock{now: waitT0}
 	req = raceGateReq(home, 60000, clock, env, ownRaceCommand(70000))
 	req.Timeout = 5 * time.Minute
-	res, err = WaitLoad(req)
-	if err != nil || res.Status != WaitOpen || clock.Now().Before(cmdOpened.Add(WaitSettle)) {
-		t.Fatalf("result = %+v, %v at %s; want open once %s from the race command's opening", res, err, clock.Now(), WaitSettle)
+	res, err := WaitLoad(req)
+	if err != nil || res.Status != WaitOpen || !reflect.DeepEqual(res.WaitedOn, []string{WaitOnLock}) || clock.Now().Before(cmdOpened.Add(WaitSettle)) {
+		t.Fatalf("beside a race command opened 30s ago: %+v, %v at %s; want open on the lock alone once %s from its opening", res, err, clock.Now(), WaitSettle)
 	}
 }
 
