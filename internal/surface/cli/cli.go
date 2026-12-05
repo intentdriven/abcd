@@ -659,9 +659,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// off one command because they gate the same event.
 	launchCmd.AddCommand(newLaunchShipCommand(&asJSON))
 	// `archive` is the release gate's half of the pinned plugin archive
-	// (adr-2609231048308186): the ship pins the archive's digest, the release
-	// workflow re-renders it from the tagged commit and refuses a mismatch.
+	// (adr-2609231048308186): the release workflow renders it from the tagged
+	// commit and publishes it, and `pin` moves the marketplace entry to it once
+	// the release serves it (iss-2612040956085416).
 	launchCmd.AddCommand(newLaunchArchiveCommand(&asJSON))
+	launchCmd.AddCommand(newLaunchPinCommand(&asJSON))
 	// `scaffold` writes the changelog-driven release machinery (release.yml,
 	// auto-release.yml, runbook) into a managed repo that lacks it (itd-93). It
 	// extends 04-launch because launch already owns how a release is cut and gated.

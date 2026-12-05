@@ -3837,6 +3837,20 @@
       ]
     },
     {
+      "path": "abcd launch pin",
+      "hidden": false,
+      "sentence": "Move the plugin marketplace entry to a release's archive once the release serves it: Writes the catalog and the surface snapshot; exits 1 while the release does not serve the archive.",
+      "flags": [
+        {
+          "name": "tag",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd launch receipts",
       "hidden": false,
       "sentence": "Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.",

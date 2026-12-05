@@ -249,7 +249,10 @@ func TestVerifyArchivePin(t *testing.T) {
 		t.Errorf("a digest mismatch must refuse and name the rendered digest, got %v", err)
 	}
 
-	other := strings.Replace(url, "v1.2.3", "v1.2.2", 2)
+	// A pin naming a LATER release refuses; the previous release's pin, which
+	// the ship leaves in place until the archive is published
+	// (iss-2612040956085416), is TestVerifyArchivePinAcceptsThePreviousReleasesPin's.
+	other := strings.Replace(url, "v1.2.3", "v1.2.4", 2)
 	if err := WriteArchivePin(root, ArchivePin{URL: other, SHA256: a.SHA256}); err != nil {
 		t.Fatal(err)
 	}

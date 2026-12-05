@@ -94,9 +94,11 @@ changelog sections are refused by name and each dated section states under its
 heading what the notes list and do not claim (iss-2609011207114761). It then
 writes the dated `CHANGELOG.md` heading that the auto-release workflow turns
 into a tag. In a repository whose version-location contract declares
-`"publishes_plugin_archive": true`, it then pins the release's plugin archive in
-the catalog (§ 3, *The pinned plugin archive*); without the declaration it leaves
-the catalog untouched and says so. Given a payload directory, it stages the
+`"publishes_plugin_archive": true`, it then renders the release's plugin archive
+and reports its address and digest, leaving the catalog on the previous
+release's archive until `launch pin` moves it after the publish (§ 3, *The
+pinned plugin archive*); without the declaration it leaves the catalog
+untouched and says so. Given a payload directory, it stages the
 versioned release payload, with the
 derived version stamped into the payload's manifests and lockstep-proved before
 return.
@@ -167,8 +169,9 @@ that refusal names the preview.
 **The archive render is the release gate's half of the pin.** It renders the
 plugin archive of the release the newest dated CHANGELOG heading names, from the
 checked-out tree, into an existing directory. Bound to the tag being released,
-it refuses (exit 1) unless the committed catalog pins exactly that archive's
-address and digest, and unless that address lies under the releasing
+it refuses (exit 1) unless the committed catalog pins an earlier release's
+archive of this repository at the address that release publishes it at, or
+exactly that archive's address and digest, and unless that address lies under the releasing
 repository's own release downloads for the tag — removing the archive on either
 refusal, so nothing unpinned can be published. The release workflow runs it in
 its `verify` job, which the tag job needs, so on the `auto-release` path a
@@ -874,16 +877,21 @@ fingerprinted — not the unversioned working tree.
   would name an asset nothing publishes. Without the declaration the catalog is
   left untouched and the cut's report says so; a declaration that is not a
   boolean is refused before anything is written.
-- **Rendered twice, identically.** The cut renders the archive from its tree to
-  learn the digest it commits, and refuses a payload with uncommitted changes
-  first. `auto-release.yml` renders it again from the pushed commit before the
-  tag is made, and the release workflow from the tagged commit, in `verify`
-  before anything is built and in the publish job on the bytes that ship; none
-  proceeds unless the digests agree, and each binds the address to the
+- **Moved only once published** (iss-2612040956085416). The cut renders the
+  archive from its tree to report its address and digest, and refuses a payload
+  with uncommitted changes first, but leaves the catalog naming the previous
+  release's archive. The release workflow renders the archive from the tagged
+  commit, in `verify` before anything is built and in the publish job on the
+  bytes that ship; each passes a catalog naming an earlier release's archive
+  of this repository (or exactly this archive), and binds the address to the
   repository it runs in, since `plugin.json`'s `repository` names another one
-  after a rename, a transfer or a fork. The archive is
-  reproducible by construction: sorted entries, stored uncompressed, one fixed
-  timestamp, modes normalised to 0644 or 0755.
+  after a rename, a transfer or a fork. Once the Release is published, `launch
+  pin` fetches its `checksums.txt` and archive, refuses unless they agree, and
+  pins the address and the digest of the served bytes; that change lands
+  through the merge queue like any other, because the release run pushes to no
+  branch and its commit would carry a bot author the attribution gate refuses.
+  The archive is reproducible by construction: sorted entries, stored
+  uncompressed, one fixed timestamp, modes normalised to 0644 or 0755.
 - **The catalog is left out of the zip.** It is the file that names the zip's
   digest. The stamped marketplace version and changelog entry (points 3 and 4
   above) therefore live in the staged payload, where the lockstep proves them,
@@ -892,11 +900,11 @@ fingerprinted — not the unversioned working tree.
 - **Published with the binaries.** The archive is checksummed into
   `checksums.txt`, covered by the build-provenance attestation, uploaded, and
   after publication downloaded fresh, attestation-verified and byte-compared.
-- **The window.** From the ship's merge, the catalog on `main` names an archive
-  the publish job has not uploaded yet. An install or update in that window fails
-  closed and leaves an installed plugin on its previous release; nothing else can
-  install, because the digest refuses other bytes. It cannot be closed, since the
-  pin must be in the tagged tree, so the release runbook keeps it short.
+- **No window.** The catalog on `main` names only an archive a release already
+  serves: between a ship's merge and the move, and after a release run that
+  failed, an install or update gets the previous release, never a 404. The cost
+  is a second, small change after each publish, and until it lands an update
+  reaches the previous release rather than the new one.
 - **The harness floor.** An archive source needs Claude Code v2.1.224 or later;
   older harnesses fail to install it, and very old ones fail to load the
   marketplace. The install instructions and the release notes state the floor.
@@ -1101,11 +1109,14 @@ performed by a human and by CI.
   manifest.
 - **Given** a repository whose version-location contract declares
   `"publishes_plugin_archive": true` and a clean payload, **when** the cut writes
-  the dated heading, **then** the catalog's plugin source becomes the release's
-  pinned archive — its download address and the digest of the archive rendered
-  from that tree — the working-tree manifests stay version-free, and the archive
-  gate on the resulting commit reproduces the digest and exits 0. **Given** a
-  payload file changed after the pin, the archive gate exits 1, names both
+  the dated heading, **then** the catalog still names the previous release's
+  archive, the cut reports the new archive's address and digest, the
+  working-tree manifests stay version-free, and the archive gate on the
+  resulting commit passes the previous pin and exits 0; **given** the release
+  then serves its archive and `checksums.txt`, `launch pin` pins the catalog to
+  that address and the digest of the served bytes, and before it does, exits 1
+  and writes nothing. **Given** a catalog moved to this release with a digest
+  the commit does not reproduce, the archive gate exits 1, names both
   digests, and leaves no archive behind; **given** an uncommitted payload
   change, the cut refuses before writing anything. **Given** the contract
   without the declaration, the cut leaves the catalog byte-identical and reports
@@ -1222,7 +1233,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd launch`
 
-Sub-verbs: `abcd launch archive`, `abcd launch manifests`, `abcd launch receipts`, `abcd launch reland`, `abcd launch scaffold`, `abcd launch ship`, `abcd launch smoke-pages`.
+Sub-verbs: `abcd launch archive`, `abcd launch manifests`, `abcd launch pin`, `abcd launch receipts`, `abcd launch reland`, `abcd launch scaffold`, `abcd launch ship`, `abcd launch smoke-pages`.
 
 | Flag | Type |
 |---|---|
@@ -1250,6 +1261,14 @@ Sub-verbs: none.
 |---|---|
 | `--root` | string |
 | `--tree` | string |
+
+### `abcd launch pin`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--tag` | string |
 
 ### `abcd launch receipts`
 

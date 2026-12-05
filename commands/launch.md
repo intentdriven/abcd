@@ -30,14 +30,17 @@ Two flows over the abcd binary, kept apart on purpose:
   release appended to that JSON file (its tag, the tag it was cut from, and
   each changelog line with the records it cites and their impact; abcd's own
   is the digest its binary embeds); in a repository that publishes a versioned
-  plugin it also pins the release's plugin archive in
-  `.claude-plugin/marketplace.json` (refreshing the surface snapshot beside it).
+  plugin it also renders the release's plugin archive and reports its address
+  and digest, but leaves `.claude-plugin/marketplace.json` naming the previous
+  release's archive, which exists.
   It **never publishes**.
 
 Neither flow publishes. Tagging is `.github/workflows/auto-release.yml`'s job, and
 it reads the dated heading `ship` writes. A third verb, **archive**, is the release
-workflow's half of the pin: it renders the plugin archive from a commit and proves
-the committed pin names exactly that archive.
+workflow's half: it renders the plugin archive from a commit and proves the
+committed pin names either an earlier release's archive or exactly this one. A
+fourth, **pin**, moves the marketplace entry to the new release's archive once
+the release serves it (step 7), so a listed archive always exists.
 
 ## The artefact declaration
 
@@ -285,8 +288,8 @@ anyone else working in the repository by hand to hold too.
 ### Step 5 — the approval gate, when there is one
 
 Step 5 builds four platform binaries stamped with the tag, renders the plugin
-archive (`abcd-plugin-vX.Y.Z.zip`) and proves it is the one the catalog pins,
-checksums exactly those bytes, signs a provenance attestation, creates the
+archive (`abcd-plugin-vX.Y.Z.zip`) and proves the catalog still names an
+earlier release's archive (or exactly this one), checksums exactly those bytes, signs a provenance attestation, creates the
 GitHub Release as a draft with the binaries and the archive attached, and
 verifies the draft's downloads against that attestation. Step 6 then attaches
 the website's archive, checks every asset of the draft again, publishes the
@@ -327,20 +330,33 @@ own workflow reads the merge queue's Linux check on that commit instead of
 running the tests again, and there the five macOS suite shards `macos-gate`
 collects), then `tag` tags it. Wait for each job before `release` to go green.
 
-**The install window.** From the moment the release PR merges, the catalog on
-`main` names this release's archive, and the archive is downloadable only once
-the Release is published: with no reviewer, at the end of the run; with one, a
-few minutes after you approve, so approve promptly. A plugin install or update
-in between fails closed — the download is not there yet, so the harness refuses
-and an installed plugin stays on its previous release — and nothing else can be
-installed in its place, because the pinned digest refuses any other bytes. The
-window cannot be closed (the pin has to be in the tagged tree, so it lands
-before the tag), so it is kept short.
+**No install window.** The release PR leaves the catalog on `main` naming the
+previous release's archive, which exists, so a plugin install or update during
+the run, or after a run that failed, gets the previous release rather than a
+404. The catalog moves to this release only in step 7, after the Release is
+published (iss-2612040956085416).
 
-### Step 7 — afterwards, check what you actually got
+### Step 7 — afterwards, move the catalog and check what you actually got
 
-Publishing does not change the copy of abcd on your machine. Take a plugin
-update in your agent harness (in Claude Code: `/plugin`, then update the abcd
+Once the Release is published, move the plugin marketplace entry to its archive
+from a checkout of `main`, on a branch, and land the change:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch pin            # or --tag vX.Y.Z
+```
+
+It fetches the release's `checksums.txt` and plugin archive from the
+repository `plugin.json` names, refuses unless the archive matches its
+checksum, and pins `.claude-plugin/marketplace.json` to the archive's address
+and the digest of the served bytes, refreshing the surface snapshot beside it.
+It exits 1 and writes nothing while the release does not serve the archive, so
+run it again once the publish finishes; it never moves the entry back to an
+older release. The release run cannot make this move itself: it pushes to no
+branch, its commit would carry a bot author the attribution gate refuses, and
+`main` takes changes only through the merge queue.
+
+Publishing does not change the copy of abcd on your machine. Once the moved
+entry has landed, take a plugin update in your agent harness (in Claude Code: `/plugin`, then update the abcd
 plugin — the update downloads the pinned archive of the release you just cut,
 which needs Claude Code v2.1.224 or later), then start a new session and check:
 
@@ -392,20 +408,16 @@ Seven failures are worth recognising, because each looks like something else.
   gate runs, so there the version is consumed. Step 2 exists to catch this
   before the merge — run it.
 - **`verify` fails on `Plugin archive reproduces the committed pin`.** The
-  commit renders a different archive from the one the ship pinned — a payload
-  file (`commands/`, `agents/`, `hooks/`, `scripts/`, `docs/`, the README or the
-  plugin manifest) changed between the ship and the merge, most often because
-  the merge queue batched the release pull request with another one — or the
-  pinned address is not this repository's release, because `plugin.json`'s
+  catalog names neither an earlier release's archive of this repository nor
+  exactly the archive this commit renders: it names a later release, or it was
+  moved to this release by hand with a digest the commit does not reproduce,
+  or the address is not this repository's release, because `plugin.json`'s
   `repository` names another one. On the `auto-release` path the proof runs in
   `release.yml`'s `verify` job, which the tag job needs, so nothing was tagged
   and the version is still free. Land a follow-up pull request that fixes
-  `main`: set the pin's `sha256` in `.claude-plugin/marketplace.json` to the
-  rendered digest the refusal names (or revert the payload change), or correct
-  `repository`. Its merge re-runs `auto-release`, which tags once the proof
-  passes. Until then the catalog on `main` names an archive that does not
-  exist, so installs and updates fail closed, as in the window before the
-  Release is published. A
+  `main`: put `.claude-plugin/marketplace.json` back to the previous release's
+  entry, or correct `repository`. Its merge re-runs `auto-release`, which tags
+  once the proof passes. A
   hand-pushed tag exists before `verify` runs, so there the version is
   consumed. Catch it before the merge instead: in a source checkout of the
   release branch,
@@ -1058,15 +1070,15 @@ across.
 In a repository whose version-location contract
 (`.abcd/config/version-location.json`) declares `"publishes_plugin_archive": true`
 — the statement that its release workflow uploads the plugin archive — a written
-heading is followed by the **archive pin**: the binary renders the release's plugin archive from the working tree, then rewrites
-the plugin's `source` in `.claude-plugin/marketplace.json` to
-`{"source": "archive", "url": ".../releases/download/vX.Y.Z/abcd-plugin-vX.Y.Z.zip",
-"sha256": "<digest>"}` and refreshes the committed surface snapshot beside it.
-The download address derives from `plugin.json`'s `repository`. Before anything
-is written it refuses a payload with uncommitted changes, because the release
-renders the archive again from the tagged commit and publishes nothing unless the
-digests agree. These three files — `CHANGELOG.md`, the catalog and the snapshot —
-are the release-content commit.
+heading is followed by the **archive render**: the binary renders the release's
+plugin archive from the working tree and reports its name, its download address
+(derived from `plugin.json`'s `repository`) and its digest. It does not touch
+`.claude-plugin/marketplace.json`: the catalog keeps naming the previous
+release's archive, which exists, until `abcd launch pin` moves it once the
+release serves the new one (iss-2612040956085416), so the ship pull request
+never lists an archive that is not there yet. Before anything is written it
+refuses a payload with uncommitted changes, because the release renders the
+archive again from the tagged commit.
 
 `--payload-dir` stages a plugin payload, so a repository that declares another
 artefact kind has it refused before anything is read or written (exit 2).
@@ -1442,8 +1454,10 @@ when `--out` is inside it, and with the home directory as `~` otherwise.
 ```
 
 - `--tag` refuses unless the newest dated CHANGELOG version is that tag.
-- `--verify` refuses unless the committed catalog pins exactly this archive's
-  download address and digest. `release.yml`'s `verify` job runs it on the
+- `--verify` refuses unless the committed catalog pins an earlier release's
+  archive of this repository, at exactly the address that release publishes it
+  at (the state the ship leaves it in), or exactly this archive's download
+  address and digest. `release.yml`'s `verify` job runs it on the
   commit it releases, before anything is built and, on the path
   `auto-release.yml` calls, before the tag is made; the publish job runs it once
   more, where the verified archive is the file it checksums, attests and
@@ -1473,9 +1487,39 @@ A repository that declares an artefact kind other than `plugin` ships no plugin
 archive, and `archive` refuses there (exit 2) before anything is rendered.
 
 Relay `archive.name`, `archive.sha256`, `url`, `pin` and `repository`. Between releases, `main`
-pins the last release's archive, which its moved-on tree no longer reproduces, so
-`--verify` there is expected to refuse: it proves a release commit, not a branch
-tip.
+pins the last release's archive, which is the version CHANGELOG.md dates
+newest, so `--verify` on a branch tip refuses until the next cut: it proves a
+release commit, not a branch tip.
+
+## Pin — move the marketplace entry to a published archive
+
+`pin` moves the plugin's entry in `.claude-plugin/marketplace.json` to a
+release's archive, and only once the release serves it (iss-2612040956085416).
+It fetches the release's `checksums.txt` and `<plugin>-plugin-vX.Y.Z.zip` from
+the repository `plugin.json` names, refuses unless the archive matches its
+checksum, writes the archive's address and the digest of the served bytes, and
+refreshes the committed surface snapshot. Every fetch is announced on stderr.
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch pin [--tag vX.Y.Z] --json
+```
+
+- Without `--tag` the release is the one CHANGELOG.md dates newest.
+- A catalog already naming a later release is refused: the entry never moves
+  back.
+- A catalog already naming exactly this archive is left alone (`changed:
+  false`).
+
+Exit codes: **0** the catalog names the release's published archive; **1** the
+release does not serve its archive or `checksums.txt` yet, and nothing was
+written; **2** a structural fault (no dated release, a `--tag` that is not a
+release tag, a repository that does not declare `publishes_plugin_archive`, a
+catalog pinned to a later release, an archive that fails its checksum, a
+failed fetch), with nothing written.
+
+Relay `version`, `pin.url`, `pin.sha256`, `previous.url` and `changed`. The
+move is a working-tree change: commit it on a branch and land it like any
+other.
 
 ## Manifests — the manifest lockstep check
 
@@ -1714,6 +1758,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd launch manifests --tree public`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.
+- `abcd launch pin [--tag <vX.Y.Z>] [flags]`
+  - An example call is `abcd launch pin --tag v1.2.3`.
+  - What usually follows:
+    - `abcd land`, to push the branch carrying the moved entry and queue its pull request.
 - `abcd launch receipts [--carry <sha>] [flags]`
   - An example call is `abcd launch receipts`.
   - What usually follows:
@@ -1732,6 +1780,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd launch ship --dry-run`.
   - What usually follows:
     - `abcd launch ship`, after a --dry-run, to cut the release.
+    - `abcd launch pin`, once the release is published, to move the plugin marketplace entry to its archive.
     - `abcd reflect <release-tag>`, once the release is cut, to open its retrospective.
 <!-- /generated -->
 

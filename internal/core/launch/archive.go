@@ -453,9 +453,15 @@ func pluginName(repoRoot string) (string, error) {
 	return name, nil
 }
 
-// VerifyArchivePin proves the committed catalog names exactly this archive: the
-// address the release publishes it at, and its digest. Any other state is
-// ErrArchivePinMismatch, with both sides named.
+// VerifyArchivePin is the release gate's judgement of the committed catalog.
+// The ship leaves the catalog pinned to the PREVIOUS release's archive, and
+// `launch pin` moves it to this one only once the archive is published
+// (iss-2612040956085416), so the gate passes a pin naming an earlier release
+// of this repository at exactly the address that release publishes its archive
+// at. A pin naming this release must name its digest too (a catalog moved by
+// hand ahead of the release). Any other state — no archive pin, a later
+// release, an address outside this repository's releases, a digest the render
+// does not reproduce — is ErrArchivePinMismatch, with both sides named.
 func VerifyArchivePin(repoRoot string, a PluginArchive) error {
 	want, err := ArchiveReleaseURL(repoRoot, a.Version)
 	if err != nil {
@@ -466,16 +472,134 @@ func VerifyArchivePin(repoRoot string, a PluginArchive) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("%w: %s does not source the plugin from a pinned archive; expected url %s sha256 %s",
+		return fmt.Errorf("%w: %s does not source the plugin from a pinned archive; expected the previous release's archive or url %s sha256 %s",
 			ErrArchivePinMismatch, marketplaceFile, want, a.SHA256)
 	}
 	if pin.URL != want {
-		return fmt.Errorf("%w: the pin names %s, the release publishes %s", ErrArchivePinMismatch, pin.URL, want)
+		this, err := ParseSemver(a.Version)
+		if err != nil {
+			return err
+		}
+		if pinned, ok := pinnedRelease(repoRoot, pin); ok && CoreGreater(this, pinned) {
+			if !sha256HexRe.MatchString(pin.SHA256) {
+				return fmt.Errorf("%w: the pin's sha256 %q is not 64 hex characters", ErrArchivePinMismatch, pin.SHA256)
+			}
+			return nil
+		}
+		return fmt.Errorf("%w: the pin names %s, which is neither an earlier release's archive nor the %s the release publishes",
+			ErrArchivePinMismatch, pin.URL, want)
 	}
 	if !strings.EqualFold(pin.SHA256, a.SHA256) {
 		return fmt.Errorf("%w: the pin's sha256 is %s, the rendered archive's is %s", ErrArchivePinMismatch, pin.SHA256, a.SHA256)
 	}
 	return nil
+}
+
+// pinnedReleaseTagRe reads the release tag out of a pin's download address.
+var pinnedReleaseTagRe = regexp.MustCompile(`/releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)/[^/]+$`)
+
+// pinnedRelease is the release a pin names, and ok only when the pin's address
+// is exactly the one this repository publishes that release's archive at.
+func pinnedRelease(repoRoot string, pin ArchivePin) (Semver, bool) {
+	m := pinnedReleaseTagRe.FindStringSubmatch(pin.URL)
+	if m == nil {
+		return Semver{}, false
+	}
+	v, err := ParseReleaseTag(m[1])
+	if err != nil {
+		return Semver{}, false
+	}
+	url, err := ArchiveReleaseURL(repoRoot, v.String())
+	if err != nil || url != pin.URL {
+		return Semver{}, false
+	}
+	return v, true
+}
+
+// ErrArchiveNotPublished reports that the release does not yet serve its
+// plugin archive (or its checksums.txt), so the catalog must not name it.
+var ErrArchiveNotPublished = errors.New("the release does not serve its plugin archive yet")
+
+// PublishedPin is what moving the catalog to a published archive did.
+type PublishedPin struct {
+	Version  string     `json:"version"`
+	Pin      ArchivePin `json:"pin"`
+	Previous ArchivePin `json:"previous"`
+	Bytes    int        `json:"bytes"`
+	// Changed is false when the catalog already named exactly this archive.
+	Changed bool `json:"changed"`
+}
+
+// PinPublishedArchive moves the catalog's plugin entry to version's archive,
+// and only once the release serves it (iss-2612040956085416): it fetches the
+// release's checksums.txt and the archive through fetch, refuses unless the
+// served bytes match the checksum the release publishes, and pins the address
+// the release publishes the archive at with the digest of those bytes. An
+// archive not yet served is ErrArchiveNotPublished and writes nothing; a pin
+// already naming a later release is refused, so the entry never moves back.
+func PinPublishedArchive(repoRoot, version string, fetch ReleaseAssetFetcher) (PublishedPin, error) {
+	res := PublishedPin{Version: version}
+	want, err := ArchiveReleaseURL(repoRoot, version)
+	if err != nil {
+		return res, err
+	}
+	this, err := ParseSemver(version)
+	if err != nil {
+		return res, err
+	}
+	name, err := pluginName(repoRoot)
+	if err != nil {
+		return res, err
+	}
+	prev, ok, err := ReadArchivePin(repoRoot)
+	if err != nil {
+		return res, err
+	}
+	if ok {
+		res.Previous = prev
+		if pinned, known := pinnedRelease(repoRoot, prev); known && CoreGreater(pinned, this) {
+			return res, fmt.Errorf("%s already pins %s, a later release than %s; the entry never moves back",
+				marketplaceFile, prev.URL, this.Tag())
+		}
+	}
+	archive := PluginArchiveName(name, version)
+	raw, url, found, err := fetch.FetchReleaseAsset(this.Tag(), checksumsAsset)
+	if err != nil {
+		return res, fmt.Errorf("fetching %s: %w", checksumsAsset, err)
+	}
+	if !found {
+		return res, fmt.Errorf("%w: %s is not served (%s)", ErrArchiveNotPublished, checksumsAsset, url)
+	}
+	sums, err := parseChecksumManifest(raw)
+	if err != nil {
+		return res, err
+	}
+	sum, listed := sums[archive]
+	if !listed {
+		return res, fmt.Errorf("%w: %s's %s names no %s", ErrArchiveNotPublished, this.Tag(), checksumsAsset, archive)
+	}
+	data, url, found, err := fetch.FetchReleaseAsset(this.Tag(), archive)
+	if err != nil {
+		return res, fmt.Errorf("fetching %s: %w", archive, err)
+	}
+	if !found {
+		return res, fmt.Errorf("%w: %s is not served (%s)", ErrArchiveNotPublished, archive, url)
+	}
+	digest := sha256.Sum256(data)
+	got := hex.EncodeToString(digest[:])
+	if !strings.EqualFold(got, sum) {
+		return res, fmt.Errorf("%s fails its checksum: the release publishes %s, the served bytes are %s", archive, sum, got)
+	}
+	res.Pin = ArchivePin{URL: want, SHA256: got}
+	res.Bytes = len(data)
+	if ok && prev.URL == want && strings.EqualFold(prev.SHA256, got) {
+		return res, nil
+	}
+	if err := WriteArchivePin(repoRoot, res.Pin); err != nil {
+		return res, err
+	}
+	res.Changed = true
+	return res, nil
 }
 
 // DirtyPayloadFiles names the payload files whose working-tree bytes are not
