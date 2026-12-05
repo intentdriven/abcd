@@ -30,22 +30,60 @@ const (
 	shellOf = 100 // added to a host's id for its shell
 )
 
+// procsBoot is what every stand-in process's start is fixed by: a host h started h
+// seconds before it, and each shell a second before it. A process's age runs from its
+// start to the moment its table is read, as a real table's does, so a live process read
+// again later is the same process however long a test took between the two readings; a
+// fixed age read later would be a process started since, holding the same id
+// (iss-2612021451114687). It carries no monotonic reading, so an age is measured on
+// the wall clock, as the start a table derives from it is: measured on the monotonic
+// clock, a clock step or a sleep between two readings would move the start again.
+var procsBoot = time.Now().Round(0)
+
 // procsOf stands a process table in, holding each host and its shell, so a host
 // not named is one that has gone.
 func procsOf(t *testing.T, here int, hosts ...int) {
 	t.Helper()
-	now := time.Now()
-	tab := sessionname.Table{ReadAt: now}
+	procsAt(t, time.Now(), here, hosts...)
+}
+
+// procsAt is procsOf with the table read at at.
+func procsAt(t *testing.T, at time.Time, here int, hosts ...int) {
+	t.Helper()
+	tab := sessionname.Table{ReadAt: at}
+	shellStart := procsBoot.Add(-time.Second)
 	for _, h := range hosts {
+		hostStart := procsBoot.Add(-time.Duration(h) * time.Second)
 		tab.Procs = append(tab.Procs,
-			machineload.Proc{PID: h, PPID: 1, Name: "host", Age: time.Duration(h) * time.Second},
-			machineload.Proc{PID: h + shellOf, PPID: h, Name: "zsh", Age: time.Second})
+			machineload.Proc{PID: h, PPID: 1, Name: "host", Age: at.Sub(hostStart)},
+			machineload.Proc{PID: h + shellOf, PPID: h, Name: "zsh", Age: at.Sub(shellStart)})
 	}
 	oldProcs, oldFrom, oldSelf := readProcs, hereFrom, hereSelf
 	readProcs = func() (sessionname.Table, error) { return tab, nil }
 	hereFrom = func() int { return here + shellOf }
 	hereSelf = func() int { return here + shellOf }
 	t.Cleanup(func() { readProcs, hereFrom, hereSelf = oldProcs, oldFrom, oldSelf })
+}
+
+// TestAStandInHostKeepsItsStart: a host and its shell read again later are the same live
+// processes, as real ones are, however long a test took between the two readings.
+func TestAStandInHostKeepsItsStart(t *testing.T) {
+	now := time.Now()
+	procsAt(t, now, hostOne, hostOne)
+	first, err := readProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	procsAt(t, now.Add(time.Hour), hostOne, hostOne)
+	later, err := readProcs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []int{hostOne, hostOne + shellOf} {
+		if h, ok := procOf(first, pid); !ok || !later.Alive(h) {
+			t.Errorf("process %d read an hour later is another process", pid)
+		}
+	}
 }
 
 // TestAClaimRecordsTheDriverAndRefusesASecond: the state of the run names the
@@ -1207,7 +1245,8 @@ func TestAHaltedRunIsNotHeldByItsIdleDriver(t *testing.T) {
 	if _, err := runstop.Lift(home, later); err != nil {
 		t.Fatal(err)
 	}
-	procsOf(t, hostTwo, hostOne, hostTwo)
+	// The take-over reads the table when it comes, hours after the claim's reading.
+	procsAt(t, later, hostTwo, hostOne, hostTwo)
 	l, err := ListRuns(repo.Root(), runID, o)
 	if err != nil {
 		t.Fatal(err)

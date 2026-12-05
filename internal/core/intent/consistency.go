@@ -19,6 +19,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/core/record/findingkey"
 	"github.com/intentdriven/abcd/internal/core/record/match"
@@ -1636,8 +1637,8 @@ func decodeConsistencyPayload(repoRoot string, raw []byte) (consistencyPayload, 
 	if err := dec.Decode(&p); err != nil {
 		return consistencyPayload{}, fmt.Errorf("intent: malformed findings JSON: %s; refusing to ingest", redactRefused(repoRoot, err.Error()))
 	}
-	if dec.More() {
-		return consistencyPayload{}, fmt.Errorf("intent: findings JSON carries more than one value; refusing to ingest")
+	if jsonstrict.NoTrailing(dec) != nil {
+		return consistencyPayload{}, fmt.Errorf("intent: findings JSON carries content after its one value; refusing to ingest")
 	}
 	if err := unversionedSchemaGate("intent: the findings", p.SchemaVersion, ConsistencySchemaVersion); err != nil {
 		return consistencyPayload{}, fmt.Errorf("%w; refusing to ingest", err)

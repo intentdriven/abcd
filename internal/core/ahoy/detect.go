@@ -144,6 +144,12 @@ func detect(cwd string, judgeTools bool) (DetectionResult, error) {
 		gaps = append(gaps, detectGitIdentity(abs)...)
 		gaps = append(gaps, detectHistoryStore(identity.RootSHA)...)
 		gaps = append(gaps, detectStoreWorktrees()...)
+		// A main checkout of abcd's own source left behind origin's default
+		// branch (iss-2612022220481334): read only on a person's pass, so a
+		// hook spends no git on it.
+		if judgeTools {
+			gaps = append(gaps, detectMainCheckoutBehind(abs)...)
+		}
 		gaps = append(gaps, detectConfigIntegrity(abs)...)
 		gaps = append(gaps, detectConfigValues(abs)...)
 		gaps = append(gaps, detectMarkerDrift(abs)...)

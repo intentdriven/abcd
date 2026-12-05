@@ -221,7 +221,9 @@ one line per release this computer has not been shown, naming how many
 changes it made and which of them need you to act. Where the update brings
 setup this repository has never answered, the reply also offers to run setup
 again. `abcd update news` prints the same lines, and `abcd update news --full`
-lists every change.
+lists every change: per release, what needs you first, then the headline
+changes, then the rest as new or fixed, one line each with the record it
+cites. `abcd update news --change <record-id>` prints one change in full.
 
 For a stronger root of trust than same-origin checksums, build from source —
 `go build ./cmd/abcd` — and place the binary in the plugin root and on your

@@ -5,7 +5,7 @@
 //
 // Usage, from the repository root:
 //
-//	go run ./cmd/reuse-measure [-ref <ref>] [-n 10] [-baseline <log>] <log or directory>...
+//	go run ./cmd/reuse-measure [-ref <ref>] [-n 10] [-baseline <log>] [<log, receipt or directory>...]
 //
 // A landing is a merge on the first-parent line of -ref (the default branch
 // when it is not given), newest first, and its head is the merge's last parent,
@@ -15,7 +15,20 @@
 // One log can hold several runs, so each is judged alone: its figures are the
 // lines its own mint printed straight after its receipt, the reuse counts of both
 // stages and the times, and a run whose mint was refused reports nothing, though
-// it prints its times too. A log over 64 MiB, one that grows past that as it is
+// it prints its times too.
+//
+// A landing's report is also the receipt abcd land kept for it
+// (internal/core/landing's report store): a file named by the head's full commit
+// id, named outright or directly inside a directory named, whose lines give the
+// commit, the scope, both stages' reuse counts and, from a preflight that named
+// its clock, the times the run printed (time checked, time race, time waited). A
+// receipt with no time lines reads as a report that prints no time; one over
+// 64 KiB, or whose commit line names another commit than its name, is not read.
+// With no path named, the tool reads this account's store for the repository,
+// ~/.abcd.noindex/landing-reports/<root-sha>/. A head with a log and a receipt
+// is one landing, whose report is the timed one.
+//
+// A log over 64 MiB, one that grows past that as it is
 // read included, or a line over 64 KiB, is not read; a full run whose counts do
 // not read is named and counted nowhere.
 //
@@ -51,6 +64,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	landingstore "github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -106,6 +121,84 @@ var maxLog, maxLine int64 = 64 << 20, 64 << 10
 // afterStat runs between a log's size check and its read; a test sets it to
 // grow the log in that window.
 var afterStat = func(*os.File) {}
+
+// maxReceipt is the largest kept receipt read, the cap abcd land keeps one
+// under. A variable so a test can lower it.
+var maxReceipt int64 = 64 << 10
+
+// The lines of a kept receipt (scripts/preflight-receipt.sh's mint), each read
+// whole: only a line of exactly this form is taken.
+var (
+	receiptCommit = regexp.MustCompile(`^commit ([0-9a-f]{40}|[0-9a-f]{64})$`)
+	receiptScope  = regexp.MustCompile(`^scope (full|records-only)$`)
+	receiptTests  = regexp.MustCompile(`^tests ([a-z]+)$`)
+	receiptReuse  = regexp.MustCompile(`^reuse (unit|race) (\d{1,6}) of (\d{1,6})$`)
+	receiptTime   = regexp.MustCompile(`^time (checked|race|waited) ([0-9]{1,6}h[0-9]{2}m[0-9]{2}s|[0-9]{1,2}m[0-9]{2}s|[0-9]{1,2}s)$`)
+	commitName    = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+)
+
+// readReceipt reads the kept receipt at path. ok is false, with no error, when
+// the file opens no receipt (its first line names no commit); an error is a
+// file that cannot be read as one: not a regular file, over maxReceipt, or a
+// commit line naming another commit than the file's name.
+func readReceipt(path string) (r report, ok bool, err error) {
+	raw, err := fsutil.ReadGuarded(path, maxReceipt)
+	switch {
+	case errors.Is(err, fsutil.ErrNotRegular), errors.Is(err, syscall.ELOOP):
+		return report{}, false, fmt.Errorf("%s: %w: it is not a regular file", path, errUnreadable)
+	case errors.Is(err, fsutil.ErrTooBig):
+		return report{}, false, fmt.Errorf("%s: %w: it is over the %d bytes a kept receipt may hold", path, errUnreadable, maxReceipt)
+	case err != nil:
+		return report{}, false, err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	m := receiptCommit.FindStringSubmatch(lines[0])
+	if m == nil {
+		return report{}, false, nil
+	}
+	if name := filepath.Base(path); commitName.MatchString(name) && name != m[1] {
+		return report{}, false, fmt.Errorf("%s: %w: it names another commit, %s", path, errUnreadable, m[1][:12])
+	}
+	r = report{path: path, head: m[1][:12]}
+	var unit, race, checked, waited bool
+	for _, line := range lines[1:] {
+		if m := receiptScope.FindStringSubmatch(line); m != nil {
+			r.scope = m[1]
+		} else if m := receiptTests.FindStringSubmatch(line); m != nil {
+			r.mode = m[1]
+		} else if m := receiptReuse.FindStringSubmatch(line); m != nil {
+			reused, _ := strconv.Atoi(m[2])
+			total, _ := strconv.Atoi(m[3])
+			if m[1] == "unit" {
+				r.unitReused, r.unitTotal, unit = reused, total, true
+			} else {
+				r.raceReused, r.raceTotal, race = reused, total, true
+			}
+		} else if m := receiptTime.FindStringSubmatch(line); m != nil {
+			d, err := time.ParseDuration(m[2])
+			if err != nil {
+				continue
+			}
+			switch m[1] {
+			case "checked":
+				r.checked, checked = d, true
+			case "race":
+				r.race = d
+			case "waited":
+				r.waited, waited = d, true
+			}
+		}
+	}
+	if r.scope == "" {
+		return report{}, false, fmt.Errorf("%s: %w: it names no scope", path, errUnreadable)
+	}
+	r.counted = r.scope == "full" && unit && race && r.mode != ""
+	r.timed = checked && waited
+	if r.scope != "full" {
+		r.race = 0
+	}
+	return r, true, nil
+}
 
 // errUnreadable marks a log that is no regular file or is over maxLog: refused
 // when named outright, and named as not read when found in a directory.
@@ -282,8 +375,9 @@ func readLandings(root, ref string, n int) ([]landing, error) {
 }
 
 // readReports reads every report in the paths named, keyed by head. A path
-// named outright is a directory, whose .log files directly inside it are read,
-// or a regular file; anything else, or a named file that cannot be read, is
+// named outright is a directory, whose .log files and kept receipts (each named
+// by a full commit id) directly inside it are read, or a regular file, read as
+// a receipt when its name is a full commit id and as a log otherwise; anything else, or a named file that cannot be read, is
 // refused. A log in a directory that cannot be read, or a .log entry there that
 // is no regular file (never followed), is named in unread by its base name, and
 // the rest are read. Every run that minted a receipt reports, and a head with
@@ -291,8 +385,8 @@ func readLandings(root, ref string, n int) ([]landing, error) {
 // later name, or the later run in one log.
 func readReports(paths []string) (reports map[string]report, unread []string, err error) {
 	type logFile struct {
-		path  string
-		named bool
+		path           string
+		named, receipt bool
 	}
 	var files []logFile
 	for _, p := range paths {
@@ -302,7 +396,7 @@ func readReports(paths []string) (reports map[string]report, unread []string, er
 		}
 		switch {
 		case info.Mode().IsRegular():
-			files = append(files, logFile{p, true})
+			files = append(files, logFile{p, true, commitName.MatchString(filepath.Base(p))})
 			continue
 		case !info.IsDir():
 			return nil, nil, fmt.Errorf("%s is neither a directory nor a regular file", p)
@@ -312,10 +406,11 @@ func readReports(paths []string) (reports map[string]report, unread []string, er
 			return nil, nil, err
 		}
 		for _, e := range entries {
+			receipt := commitName.MatchString(e.Name())
 			switch {
-			case !strings.HasSuffix(e.Name(), ".log"):
+			case !strings.HasSuffix(e.Name(), ".log") && !receipt:
 			case e.Type().IsRegular():
-				files = append(files, logFile{filepath.Join(p, e.Name()), false})
+				files = append(files, logFile{filepath.Join(p, e.Name()), false, receipt})
 			default:
 				// A .log entry that is a symlink or anything else is never followed,
 				// and is named so the reader knows it was passed over.
@@ -326,7 +421,18 @@ func readReports(paths []string) (reports map[string]report, unread []string, er
 	slices.SortFunc(files, func(a, b logFile) int { return strings.Compare(a.path, b.path) })
 	reports = map[string]report{}
 	for _, f := range files {
-		runs, err := readRuns(f.path)
+		var runs []report
+		var err error
+		if f.receipt {
+			var r report
+			var ok bool
+			if r, ok, err = readReceipt(f.path); err == nil && !ok {
+				err = fmt.Errorf("%s: %w: it is named as a receipt and holds none", f.path, errUnreadable)
+			}
+			runs = []report{r}
+		} else {
+			runs, err = readRuns(f.path)
+		}
 		if err != nil {
 			if f.named {
 				return nil, nil, err
@@ -391,8 +497,8 @@ func run(args []string, wd string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
-	if fs.NArg() == 0 || *n < 1 {
-		fmt.Fprintln(stderr, "usage: reuse-measure [-ref <ref>] [-n 10] [-baseline <log>] <log or directory>...")
+	if *n < 1 {
+		fmt.Fprintln(stderr, "usage: reuse-measure [-ref <ref>] [-n 10] [-baseline <log>] [<log, receipt or directory>...]")
 		return exitUsage
 	}
 	fail := func(err error) int {
@@ -416,7 +522,15 @@ func run(args []string, wd string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(fmt.Errorf("reading the landings on %s: %w", *ref, err))
 	}
-	reports, unread, err := readReports(fs.Args())
+	paths := fs.Args()
+	if len(paths) == 0 {
+		store, err := accountStore(wd)
+		if err != nil {
+			return fail(err)
+		}
+		paths = []string{store}
+	}
+	reports, unread, err := readReports(paths)
 	if err != nil {
 		return fail(err)
 	}
@@ -424,6 +538,25 @@ func run(args []string, wd string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	return exitIncomplete
+}
+
+// accountStore is this account's store of landing reports for the repository
+// at wd, which abcd land writes, refused when it is not there.
+func accountStore(wd string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("no home directory to read the landing reports from: %w", err)
+	}
+	root, err := gitutil.RootCommit(wd)
+	if err != nil || root == "" {
+		return "", fmt.Errorf("no root commit names this repository, so no store of landing reports is known for it (%v)", err)
+	}
+	dir := landingstore.ReportsDir(home, root)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("no landing reports are kept at %s for this repository; name a log, a receipt or a directory",
+			abcdhome.Display("landing-reports", root))
+	}
+	return dir, nil
 }
 
 // write prints the measure and reports whether it states a saving.

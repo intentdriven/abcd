@@ -17,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // world is one repository with an origin, its fixture packages, and the home
@@ -498,9 +499,7 @@ func TestASecondCheckWaitsOrRefuses(t *testing.T) {
 		t.Errorf("a refused check ran tests:\n%s", refused)
 	}
 
-	got := make(chan result)
-	go func() { got <- w.stage(w.repo, nil, allPackages...) }()
-	time.Sleep(1500 * time.Millisecond)
+	got := w.stageWaiting(t, nil, allPackages...)
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -685,11 +684,21 @@ func TestCancellingEndsTheWait(t *testing.T) {
 	}()
 	ctx, cancel := context.WithCancel(context.Background())
 	var out, errb bytes.Buffer
-	ended := make(chan int)
+	waiting := make(chan struct{})
+	ended := make(chan int, 1)
 	go func() {
-		ended <- Run(ctx, Config{Stage: "unit", Args: allPackages, Worktree: w.repo, Home: w.home, Stdout: &out, Stderr: &errb, LockWait: time.Hour, Uid: os.Geteuid()})
+		ended <- Run(ctx, Config{Stage: "unit", Args: allPackages, Worktree: w.repo, Home: w.home,
+			Stdout: &onLine{w: &out, line: waitingLine, seen: waiting}, Stderr: &errb, LockWait: time.Hour, Uid: os.Geteuid()})
 	}()
-	time.Sleep(1500 * time.Millisecond)
+	// The cancel comes once the check is waiting, not after a fixed time it
+	// may still be making its git calls in.
+	select {
+	case <-waiting:
+	case code := <-ended:
+		t.Fatalf("the check never waited for the held lock: exit %d\n%s%s", code, out.String(), errb.String())
+	case <-time.After(testtiming.Patience(t)):
+		t.Fatal("the check never reached the held lock")
+	}
 	cancel()
 	select {
 	case code := <-ended:
@@ -724,6 +733,39 @@ func holdLock(t *testing.T, lock string) (release func()) {
 	}
 }
 
+// waitingLine is what a stage says once it finds the check directory's lock held.
+const waitingLine = "check-tests: waiting for another check"
+
+// stageWaiting starts a stage of the world with mod, while a test holds the
+// lock, and returns once the stage says it is waiting for it, with the channel
+// its result comes on. A test then releases the lock knowing the stage waited:
+// a fixed sleep of a second and a half before the release left a stage still
+// making its git calls on a slow runner to find the lock free, wait for
+// nothing and fail what the test asked of a wait, as clock_test.go's lock test
+// did before it waited for this line (iss-2612022218392055).
+func (w *world) stageWaiting(t *testing.T, mod func(*Config), args ...string) <-chan result {
+	t.Helper()
+	waiting := make(chan struct{})
+	got := make(chan result, 1)
+	go func() {
+		got <- w.stage(w.repo, func(c *Config) {
+			if mod != nil {
+				mod(c)
+			}
+			c.Stdout = &onLine{w: c.Stdout, line: waitingLine, seen: waiting}
+		}, args...)
+	}()
+	select {
+	case <-waiting:
+		return got
+	case r := <-got:
+		t.Fatalf("the stage never waited for the held lock: %s", r)
+	case <-time.After(testtiming.Patience(t)):
+		t.Fatal("the stage never reached the held lock")
+	}
+	return nil
+}
+
 // TestAWaitTakesTheBudgetAgain: -p and -timeout are derived before a wait that can
 // last hours, so what follows one takes them afresh. No wait, no hook.
 func TestAWaitTakesTheBudgetAgain(t *testing.T) {
@@ -748,9 +790,7 @@ func TestAWaitTakesTheBudgetAgain(t *testing.T) {
 	}
 	lock := filepath.Join(dir, lockName)
 	release := holdLock(t, lock)
-	got := make(chan result)
-	go func() { got <- w.stage(w.repo, hook, allPackages...) }()
-	time.Sleep(1500 * time.Millisecond)
+	got := w.stageWaiting(t, hook, allPackages...)
 	release()
 	if r := <-got; r.code != 0 {
 		t.Fatalf("the check failed: %s", r)
@@ -764,9 +804,7 @@ func TestAWaitTakesTheBudgetAgain(t *testing.T) {
 	refusing := func(c *Config) {
 		c.AfterWait = func() (string, string, error) { return "", "", errors.New("no budget") }
 	}
-	got = make(chan result)
-	go func() { got <- w.stage(w.repo, refusing, allPackages...) }()
-	time.Sleep(1500 * time.Millisecond)
+	got = w.stageWaiting(t, refusing, allPackages...)
 	release()
 	r := <-got
 	if r.code == 0 || !strings.Contains(r.String(), "no budget") || strings.Contains(r.out, "ok  \t") {
@@ -808,9 +846,7 @@ func TestARaceStageThatWaitedGoesBackThroughItsGateWithoutTheLock(t *testing.T) 
 	}
 
 	release := holdLock(t, lock)
-	got := make(chan result)
-	go func() { got <- w.stage(w.repo, hook, race...) }()
-	time.Sleep(1500 * time.Millisecond)
+	got := w.stageWaiting(t, hook, race...)
 	release()
 	if r := <-got; r.code != 0 {
 		t.Fatalf("the check failed: %s", r)
@@ -824,9 +860,7 @@ func TestARaceStageThatWaitedGoesBackThroughItsGateWithoutTheLock(t *testing.T) 
 
 	calls = 0
 	release = holdLock(t, lock)
-	got = make(chan result)
-	go func() { got <- w.stage(w.repo, func(c *Config) { hook(c); c.Stage = "unit" }, allPackages...) }()
-	time.Sleep(1500 * time.Millisecond)
+	got = w.stageWaiting(t, func(c *Config) { hook(c); c.Stage = "unit" }, allPackages...)
 	release()
 	if r := <-got; r.code != 0 {
 		t.Fatalf("the check failed: %s", r)
@@ -837,12 +871,10 @@ func TestARaceStageThatWaitedGoesBackThroughItsGateWithoutTheLock(t *testing.T) 
 
 	// A gate that refuses stops the stage, having run nothing.
 	release = holdLock(t, lock)
-	got = make(chan result)
 	refusing := func(c *Config) {
 		c.RaceGate = func() error { return errors.New("the gate stayed shut") }
 	}
-	go func() { got <- w.stage(w.repo, refusing, race...) }()
-	time.Sleep(1500 * time.Millisecond)
+	got = w.stageWaiting(t, refusing, race...)
 	release()
 	r := <-got
 	if r.code == 0 || !strings.Contains(r.String(), "the gate stayed shut") || strings.Contains(r.out, "ok  \t") {
@@ -1182,5 +1214,38 @@ func TestAStageWithAnObjectThatDoesNotHashToItsIDNamesNoTree(t *testing.T) {
 		if !strings.Contains(string(raw), want+"\n") {
 			t.Errorf("the report lacks %q:\n%s", want, raw)
 		}
+	}
+}
+
+// splitPlan is a plan that splits m/split: its cacheable part reused where
+// nothing changed, and TestAlways rerun on every check.
+func splitPlan() *Plan {
+	return &Plan{Split: []PackageRoute{{Path: "m/split", Tests: map[string]string{"TestAlways": "on the always-rerun list: it reads the clock"}}}}
+}
+
+// TestASplitPackagesReasonSaysItsCacheablePartReran (iss-2611202032159749's
+// reporting half): a split package whose cacheable part reran, its result not
+// replayed, says so in its reason, rather than reading as a package that only
+// ran its always-rerun tests.
+func TestASplitPackagesReasonSaysItsCacheablePartReran(t *testing.T) {
+	var tally Tally
+	tally.Line("ok  \tm/split\t12.5s")
+	tally.Line("ok  \tm/split\t0.5s")
+	why := ranWhy(splitPlan(), "m/split", modeReuse, tally.cacheablePart("m/split"))
+	if !strings.HasPrefix(why, "its cacheable part reran, its result not replayed (its inputs changed, this stage has no result for them yet, or it holds no test but those)") ||
+		!strings.Contains(why, "1 always-rerun tests, as TestAlways on the always-rerun list: it reads the clock") {
+		t.Errorf("a split package whose cacheable part reran gives the reason %q", why)
+	}
+}
+
+// TestASplitPackagesReasonSaysItsCacheablePartWasReused: one whose cacheable
+// part was replayed says that, and that only its always-rerun tests ran.
+func TestASplitPackagesReasonSaysItsCacheablePartWasReused(t *testing.T) {
+	var tally Tally
+	tally.Line("ok  \tm/split\t(cached)")
+	tally.Line("ok  \tm/split\t0.5s")
+	why := ranWhy(splitPlan(), "m/split", modeReuse, tally.cacheablePart("m/split"))
+	if why != "its cacheable part was reused; it ran its 1 always-rerun tests, as TestAlways on the always-rerun list: it reads the clock" {
+		t.Errorf("a split package whose cacheable part was reused gives the reason %q", why)
 	}
 }

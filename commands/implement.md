@@ -1,7 +1,7 @@
 ---
 name: implement
 description: "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb."
-argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat] …"
+argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat|stop] …"
 block: agents
 user-invocable: false
 ---
@@ -620,7 +620,7 @@ ceiling, and writes a fix brief only once every validator of the round has
 returned; it records each verdict from the validator's own return; the fidelity audit passes only
 when every criterion is met, so an undecided (`INCONCLUSIVE`) criterion sends
 the lane to a fresh implementer as a not-met one does. Each reviewer role runs
-the reviewers the run's review set names for it (`commands/build.md`, two by
+the reviewers the run's review set names for it (`commands/build.md`, one by
 default), handed out in consecutive steps on the round's one head, each taking
 a slot: the role's reviewer 0 at `validate/round-<n>/<role>/` and reviewer 1 at
 `validate/round-<n>/<role>.1/`, each with its own brief and return, the two
@@ -934,7 +934,11 @@ the host. A routing table or provider configuration `step` cannot read is
 refused at `routing`, and its non-fatal reports are said on stderr; nothing is
 written by a refusal. A round's `routes` is state schema
 version 16's. A lane that has taken
-the run's fix rounds (`build --fix-rounds`, bundled 3) and still does not pass
+the run's fix rounds (`build --fix-rounds`, bundled 5) and still does not pass
+lands when every finding the round leaves is minor or nitpick: the step goes to
+`land`, and the records commit files each finding as an open issue (a failing
+security reviewer or intent-auditor, a finding tagged `[major]` or
+`[critical]`, and an untagged one count as more). Otherwise it
 is handed back: the result's `hand_back` names the verdict `unachievable` and
 the last findings, and the loop starts nothing further for it. Its sibling
 lanes finish under the same ceiling, window and fix rounds; no new lane opens,
@@ -1822,12 +1826,19 @@ run up where a drain lists it; a run no drain lists is stepped on with
 `abcd implement step --run <run-id>`, as the drive's line says. What changes
 between a comparison and git's own run of the command is not seen.
 
-One comparison is about a dozen reads of git (in each of the three
-environments, its settings listing and its two attributes files, then any
-include paths; and the hooks directory of each environment whose commands
-run hooks, and the common git directory), made side by side, so it usually
-takes about as long as one read, or two where an include path is set. It is
-bounded as a whole at one minute, each
+One comparison is four reads of git made side by side: the settings
+listing in each of the three environments, and one read of where the common
+git directory and the sparse-checkout patterns file are. What follows from a
+listing (the two attributes files git names, any include paths, whether git
+reads a worktree's own settings, and the hooks directory of each environment
+whose commands run hooks) is asked of git again only where no earlier
+comparison of the drive, or its start, had it under the same listing byte for
+byte, the same environment variables and the same git program, and, for the
+hooks directory, the same common git directory and patterns file; so a
+setting changed at any scope, or HEAD moved onto a branch a conditional
+include names, has them all asked again, and an answer asked while a setting
+changed is not kept. A comparison usually takes about as long as one read of
+git, or two after such a change. It is bounded as a whole at one minute, each
 read inside it keeping its own bound; at that bound every read still going
 is stopped and the comparison waits for each to end, a few seconds at most,
 so no read of git is left running (a walk of a hooks directory or the
@@ -1840,7 +1851,7 @@ minute, steps stop there rather than run on an answer not had. For a
 figure: a lane that lands, in abcd's own tests, compares about twenty times
 (once for each of its fifteen or so git commands that compare, four before
 the landing and eleven in it, and once for each step of the loop), so some
-two hundred and fifty reads of git; a renewal made while an agent runs
+eighty reads of git; a renewal made while an agent runs
 compares twice, for its fetch and its push. The release as a drive ends
 compares once before it takes the drain's lock, so a difference found then is
 met without the lock; each push of that release, inside the lock, compares

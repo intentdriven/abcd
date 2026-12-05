@@ -18,3 +18,11 @@ func RecordStorePrefixesForTest() []string {
 	}
 	return out
 }
+
+// SetBeforeCarryWriteForTest sets the hook a receipt carry runs between its
+// decision to write a receipt and the write, and returns the restore.
+func SetBeforeCarryWriteForTest(f func(dst string)) (restore func()) {
+	old := beforeCarryWrite
+	beforeCarryWrite = f
+	return func() { beforeCarryWrite = old }
+}

@@ -49,6 +49,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -990,7 +991,7 @@ func readCache(ctx context.Context, root *os.Root, repoRoot string, want []*prAs
 		dec := json.NewDecoder(strings.NewReader(string(raw)))
 		dec.DisallowUnknownFields()
 		switch {
-		case dec.Decode(&e) != nil || dec.More() || e.Commit != a.commit:
+		case dec.Decode(&e) != nil || jsonstrict.NoTrailing(dec) != nil || e.Commit != a.commit:
 		case e.NotPR:
 			if e.PR.Number == 0 {
 				notPR[a.pr] = true

@@ -590,6 +590,71 @@ func TestAnAdmittedAnswerNeverCarriesTheKey(t *testing.T) {
 	}
 }
 
+// TestAnAnswerWithContentAfterItsDocumentIsScrubbedWhole: an answer that is a
+// JSON document followed by a stray '}' or ']' and more is not one document,
+// so it is judged as text, every byte of it: a key escaped rune by rune after
+// the stray closer reaches no result.
+func TestAnAnswerWithContentAfterItsDocumentIsScrubbedWhole(t *testing.T) {
+	every := jsonEscapeEveryRune(awkwardKey)
+	for _, tc := range []struct{ name, lead string }{
+		{"an object and a stray brace", `{"verdict":"keep"}}`},
+		{"an array and a stray bracket", `["keep"]]`},
+		{"an array and a stray brace", `["keep"]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, ok("vendor/m", tc.lead+" "+every))
+			res, err := mustClient(t, f.base(), awkwardKey).Complete(context.Background(), request(), nil)
+			if err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			assertNoKeyForm(t, "the answer", string(res.Content))
+			if !strings.HasPrefix(string(res.Content), tc.lead) {
+				t.Fatalf("answer = %q, want the text before the key kept", res.Content)
+			}
+		})
+	}
+}
+
+// TestAnAnswerWhoseMemberNamesRepeatIsJudgedInItsTextForm: an answer in which
+// an object names one member twice is judged in its text form, every byte of
+// it, so no form of the key reaches the result, whatever numbers the answer
+// holds besides.
+func TestAnAnswerWhoseMemberNamesRepeatIsJudgedInItsTextForm(t *testing.T) {
+	every := jsonEscapeEveryRune(awkwardKey)
+	for _, tc := range []struct{ name, content string }{
+		{"a repeated top-level member", `{"verdict":"` + every + `","verdict":"keep"}`},
+		{"a repeated nested member", `{"verdict":"keep","note":{"text":"` + every + `","text":"x"}}`},
+		{"a repeated member after a number beyond a float64", `{"n":1e400,"verdict":"` + every + `","verdict":"keep"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, ok("vendor/m", tc.content))
+			res, err := mustClient(t, f.base(), awkwardKey).Complete(context.Background(), request(), nil)
+			if err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			assertNoKeyForm(t, "the answer", string(res.Content))
+			if strings.Contains(unescapeJSONText(string(res.Content)), awkwardKey) {
+				t.Fatalf("the answer read with its escapes undone carries the key: %s", res.Content)
+			}
+		})
+	}
+}
+
+// TestABodyWithContentAfterItsDocumentIsNotDecoded: a body that is a JSON
+// document followed by a stray '}' or ']' is not a JSON document, so it is
+// returned as it is, every byte kept, rather than rendered again from the
+// document alone.
+func TestABodyWithContentAfterItsDocumentIsNotDecoded(t *testing.T) {
+	for _, body := range []string{`{"detail":"x"}}`, `{"detail":"x"}} said more`, `["x"]]`, `["x"]] said more`} {
+		if text, decoded := decodedBody([]byte(body)); decoded || text != body {
+			t.Errorf("decodedBody(%q) = %q, %v; want the body as it is, not decoded", body, text, decoded)
+		}
+	}
+	if text, decoded := decodedBody([]byte("{\"detail\":\"\\u0078\"}\n ")); !decoded || text != `{"detail":"x"}` {
+		t.Errorf("decodedBody of one document and whitespace = %q, %v; want it decoded", text, decoded)
+	}
+}
+
 func mustJSON(t *testing.T, s string) string {
 	t.Helper()
 	b, err := json.Marshal(s)

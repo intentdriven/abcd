@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // Generated files are shared, and one person's own overlapping reserve warns
@@ -338,7 +340,9 @@ func TestAVeryDeepPathIsJudgedQuickly(t *testing.T) {
 		entries = append(entries, blobEntry(fmt.Sprintf("%sf%d", deep, i)))
 	}
 	done := make(chan int, 1)
-	start := time.Now()
+	// The cost is read off the CPU clock, which does not charge the time a
+	// loaded runner keeps the lookup off a core (iss-2612022218392055).
+	start := testtiming.CPU()
 	go func() {
 		got, _ := candidatesOf(entries)
 		done <- len(got)
@@ -348,8 +352,8 @@ func TestAVeryDeepPathIsJudgedQuickly(t *testing.T) {
 		if n != 500 {
 			t.Fatalf("candidates = %d; want the 500 deep files", n)
 		}
-		if took := time.Since(start); !raceEnabled && took > slack(2*time.Second) {
-			t.Fatalf("500 paths 2,049 directories deep took %s; want well under a second", took)
+		if took := testtiming.CPU() - start; !raceEnabled && took > slack(2*time.Second) {
+			t.Fatalf("500 paths 2,049 directories deep took %s of CPU; want well under a second", took)
 		}
 	case <-time.After(slack(30 * time.Second)):
 		t.Fatal("500 paths 2,049 directories deep did not finish")

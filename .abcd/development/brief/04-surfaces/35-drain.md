@@ -397,8 +397,10 @@ pace and bundle cap again, holds the drive's one lane in work, takes the start's
 flags (`DrainOptions.paceNewOnly`: a typed start's first move also gives them to a
 drain in progress it finds, as a bare move does; after that move, and on a
 re-execution, they go only to the drains the drive begins), keeps the pending hand-backs and
-takes the ended drain's skip list as its state left it (`carrySkips`), the list
-clearing when the drive ends. An ended drain that opened a lane, asked or took a
+takes the ended drain's skip list as its state left it (`carrySkips`). The drive clears
+the list as it ends only where its drain has ended; a drive that ends with a drain still in
+progress leaves the list on that drain, to clear as that drain ends (`clearKeptSkips`
+passes over a live drain). An ended drain that opened a lane, asked or took a
 judgement, or handed an issue back is copied to `.abcd/.work.local/run/drains/` as
 the new one is first written (one that did none of these is not), named by the move's
 clock, the newest twenty kept, and no copy is added to a folder holding more than
@@ -407,7 +409,32 @@ clock, the newest twenty kept, and no copy is added to a folder holding more tha
 is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
 re-execution passes on the drive's cap and the pace flags it was given, and, in two
 hidden flags a typed start refuses, its count of lanes opened and its drain's number,
-so neither begins again. The
+so neither begins again. A bounded drive waits on an empty ledger (spc-2611251810508418
+step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes`
+(`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
+the next move begins a drain that reads origin afresh and takes the ended drain's skip list
+(`DrainOptions.waitsOnEmpty` keeps it through `drainGoesOn`). Where the next look would
+fall after the end time, the wait is said as "nothing is eligible; the drive ends at
+<time>, before it would look again", is cut at the end time, and the drive ends there
+with `TerminalUntil`. The wait's state reads
+`waiting` on "an empty queue" with its `Until` at the next look, or at the end time in
+that last wait, one of the four named
+ends `driveWait` lists, so the empty ledger alone never makes it read `stalled`; a streak
+of lanes handed back still does (`handBackStreak.over`). A drain that found nothing takes no
+number and no copy under `run/drains/`; the "began drain" line after one that worked is
+said at the next lane or judgement (`sayBeganOwed`). An unbounded drive, and a drain a
+session steps, still stop as `empty`. The drive holds a lock of its own from before it
+writes its first state to its end (`driveAliveLockRel`), which the kernel lets go however
+the process ends, and the move that ends a drain with its list kept for the drive names
+that drain under the drain's lock (`drainKeptRel`). A drain so named, while the lock is
+held (`driveAlive`), left its skip list, empty or not, to that drive, whatever word the
+drive's state shows: a move that only adds or removes a skip over it
+changes the list and begins no drain (`keptSkipMove`), a drain begun over it takes the list
+and keeps it if it ends in the same move, and the drive clears it as it ends where the
+drain holding it has ended (`clearKeptSkips`). A list a drive left by dying is no one's, and a move over it begins a
+drain without it. The drive's end and its state's lane counts sum every drain it worked
+(`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
+(`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
 start names the drain it finds, with its age (`loop.DrainAgeLine`). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
@@ -645,7 +672,28 @@ merge would not), any value of the default branch's `mergeOptions` in any of the
 drive cannot read one as git does; `merge.verifySignatures` stays git's to apply), and a lane in progress in any run of the checkout (one parked on its pull
 request, handed back, held or discarded aside) each decline it with nothing run, and a
 refusal git makes in the gap is declined the same way; a declined fast-forward is one
-line, said once while its reason stands, and never ends the start. A fast-forward that
+line, said once while its reason stands, and never ends the start. A run's lane in
+progress declines it only while the run is held (`ffabandoned.go`, iss-2612022203551074):
+its control record names a driver, or a process that recorded an agent's launch, that
+the process table reads as alive (a table or a control record that cannot be read
+counts as held), or the run last moved (its state's date, its driver's claim, a launch,
+its stop) within `lease.Max`, a day, the longest lease a run's reservation takes, since
+the state does not record the term its own took. A run held by none of those is let go
+only where the checkout is behind the tip and the rest of the judgement found nothing in
+the way, immediately before the merge and after the comparison of what the drive holds:
+a start declined for any other reason lets nothing go. It is said on one line naming the
+run, why, and the discard of each of its lanes in progress that ends it for good; its
+worktree, branch and lane are left as they are. Of each hold the run records, only one
+this copy's view reads as this copy's, inside its lease and claimed or renewed no later
+than the run last moved is released, fenced on the commit the view showed; a hold past
+its lease pushes nothing ("its hold had lapsed"), which for a run idle a day is every
+hold of its own, and one claimed or renewed after the run last moved is left standing.
+A release is written to the run's record as a plain release, and the let-go as its own
+mark (`ff_let_go`), both with the run's date left alone, so no later start takes the run
+up, the run still reads as idle, and a later start names it no more, counting such runs
+on one line. Each run that holds it is named on a line of its own with the act that
+frees it, and the hooks' refusal names the same in its remedy in place of a bare
+"settle that". A fast-forward that
 moved says so on one line, and the drive reads its hold again and proves the checkout's
 in-tree hooks against the same answer, so a pull request merged between two asks cannot
 refuse a start that has just caught up. Where the fast-forward was declined and the
@@ -653,6 +701,41 @@ checkout is behind a tip with other hooks, the start refuses as before and its r
 names what blocked it before `git pull --ff-only`. A checkout with no hooks in its tree
 is not held back by an `origin` it cannot ask: it is not fast-forwarded, the line says
 why, and it starts.
+
+Between lanes the drive does the same (`boundaryFastForward`, step 5): at the top of a
+pass, once the pass's comparison of what it holds has passed, with a move made since the
+last boundary and nothing in hand, it asks `origin` once, through the run's shared outage,
+and fast-forwards the checkout to that answer under the start's judge, whether or not a
+release is looked for there, and before one is. A tip the repository does not hold yet is
+fetched once, as the start fetches it, since the move that would fetch it comes after the
+boundary (dcn-2611291703251232). A lost network, a tip still not held, or an outage record
+that cannot be read makes no fast-forward, says nothing and holds nothing
+(dcn-2611291703259429). The merge's runner asks the drive's check first, so the hold is compared
+immediately before it. After a fast-forward that moved, the drive reads its hold again
+under the same salt and proves the in-tree hooks against the tip it moved to, with no
+second ask, and swaps the new reading in: each pass's comparison and the check registered
+with git read it through the terminal. The new reading may differ from the old only in a
+held file or hooks entry inside the checkout at a path the range from the old HEAD to that
+tip changes, adds or removes, or a directory above one (`changedOutside`); a held setting,
+a lane's own setting, or a file outside that range that differs ends the drive with the
+refusal of a held value that changed. Only an entry written inside the checkout is ever
+accounted for: an entry of a hooks directory outside it, or a held file outside it, that
+differs ends the drive, its link's text or what it resolves to included, even where that is
+a file the range changed (dcn-2611292146468518). Each held file and hooks entry whose difference was excused must hold what the tip holds
+there, judged by the record the new reading itself took against one made from bytes proved,
+as they are read, to be the tip's (`provedAsTip`, dcn-2611292224309185): other bytes, an
+entry the tip does not hold, or a link the tip does not record as it stands, or whose target
+is not a file the tip holds inside the checkout's tree, ends the drive with the same refusal.
+A reading that waits waits as the start's does; one
+that refuses ends the drive, saying the checkout was fast-forwarded. No agent runs between
+the comparison and the new reading. Once the new reading is taken, each run parked on its
+pull request, which the fast-forward passed over, has the configuration it recorded brought
+up to it at the files the range admits, each as the tip holds it, and nothing else
+(`rebaseParked`, dcn-2611292109037223), so its next step
+is not refused over the commits the drive has just proved; each run is brought up on its own,
+and every one that cannot be is named on the one line the drive says, and the drive goes on
+(dcn-2611292244463995). The start does the same once it has fast-forwarded the
+checkout and proved the hooks against the tip.
 
 Before the first move the drive writes the profile directory's settings, abcd's hooks
 as commands naming its own binary and the harness's own attribution, off, and nothing
@@ -1430,7 +1513,7 @@ The drain then routes each hand-back:
 | `user-visible` | the issue is promoted to an intent draft by the capture verb's promotion | the draft, and the issue's `related_intents` naming it; nothing else |
 | `trust-rule` | flagged as needing a decision record, the lane's reason as the question | `decision_needed:` on the open issue, holding the question; nothing else; no record is minted |
 | `design-finding`, `second-package` | flagged with the home the lane names | nothing |
-| a lane stopped after its fix rounds | flagged, the issue staying open with the last findings | nothing |
+| a lane stopped after its fix rounds (a security, major or critical finding left; one leaving only minor or nitpick findings lands and files each as an open issue, by the ruling of 2 December 2026) | flagged, the issue staying open with the last findings | nothing |
 | a lane handed back as stuck (`stuck`) | flagged, the issue staying open, naming the discard of its run | nothing |
 | a lane whose pull request closed unmerged (`closed`) | flagged, the issue staying open, naming the discard of its run | nothing |
 
@@ -1484,15 +1567,20 @@ A person holds one issue, or every issue whose `found_at` path lies in a path
 or contains it, back from the drain in progress, with a reason
 (iss-2610090642385898): a peer's fix in flight in one package, or an issue a
 person means to take themselves. The move adds the entry to the drain's skip
-list in its state, beginning a drain when none is in progress, and every move
+list in its state, beginning a drain when none is in progress (over an ended drain
+whose list a drive keeps it changes that list and begins nothing), and every move
 that takes up the eligible issues passes a held-back issue over before anything is pushed or asked over it,
 naming it among the passed issues with the check `skipped`, the entry and its
 reason. Several targets may be held back at once, all with the one reason; a
 target already on the list takes the new reason; an entry can be taken off
 again. The list is the drain's, not the ledger's: nothing is written onto the
-issue, and the list clears when the drain ends, so a hold for now never
-outlives the drain it was given to. A drain left with only held-back issues has
-nothing eligible to take and ends, clearing the list. A target that is neither
+issue, and the list clears when the drain ends, so a hold for now outlives the
+drain it was given to only where a drive carries it on. A drain left with only held-back issues has
+nothing eligible to take and ends, clearing the list, unless a drive goes on past
+it, at the drain's own cap or, under an end time, on the empty ledger, when the next
+drain the drive begins takes the list (`drainGoesOn`). The drive clears a list it
+carries as it ends where its drain has ended; a drain still in progress at the
+drive's end keeps the list until it ends (`clearKeptSkips`). A target that is neither
 an issue id nor a clean repository-relative path, a hold without a reason or a
 reason without a hold, and a list past sixty-four entries are refused with
 nothing written.
@@ -1717,6 +1805,7 @@ Sub-verbs: none.
 | `--after-update` (hidden) | string |
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |
+| `--drive-counts` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
 | `--in-work` | int |

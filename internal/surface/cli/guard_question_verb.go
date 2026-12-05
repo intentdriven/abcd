@@ -12,6 +12,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -309,7 +310,7 @@ func decodeQuestionDraft(raw []byte, ask bool) (form string, f question.Fields, 
 	var a question.Ask
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&a) != nil || dec.More() {
+	if dec.Decode(&a) != nil || jsonstrict.NoTrailing(dec) != nil {
 		return "", f, nil, nil, errQuestionAskShape
 	}
 	f = a.Fields()

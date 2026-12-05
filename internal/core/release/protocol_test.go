@@ -58,6 +58,46 @@ func TestReceiptsProtocolNamesTheGatesTheCommitAndTheTwoCommitShape(t *testing.T
 	}
 }
 
+// TestReceiptsProtocolReviewsBeforeTheRollAndCarriesTheReceipts is
+// iss-2612022218233502: the v0.18.0 cut rolled its release commit four times
+// in 72 minutes because the reviews ran after the roll and every fix orphaned
+// every receipt. The protocol has the reviews read the tree and the composed
+// changelog before the roll, and carries each receipt to the content commit
+// rather than running every review again.
+func TestReceiptsProtocolReviewsBeforeTheRollAndCarriesTheReceipts(t *testing.T) {
+	root := t.TempDir()
+	writeWorkflow(t, root, "jobs:\n  verify:\n    steps:\n      - run: |\n"+
+		"          go run ./cmd/record-lint --release-gate \"$content\" \\\n"+
+		"            --require-gate docs-currency-reviewer\n")
+	p, err := release.ReceiptsProtocolFor(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, roll, carry := -1, -1, -1
+	for i, s := range p.Steps {
+		switch {
+		case strings.HasPrefix(s, "Review before the roll"):
+			review = i
+		case strings.HasPrefix(s, "Ingest the"):
+			roll = i
+		case strings.Contains(s, "abcd launch receipts --carry"):
+			carry = i
+		}
+	}
+	if review < 0 || roll < 0 || carry < 0 || !(review < roll && roll < carry) {
+		t.Fatalf("want the review, then the roll, then the carry; got review %d, roll %d, carry %d in:\n%s",
+			review, roll, carry, strings.Join(p.Steps, "\n"))
+	}
+	for _, want := range []string{"--changelog-json <file> --dry-run", "the roll happens once"} {
+		if !strings.Contains(p.Steps[review], want) {
+			t.Errorf("the review step must carry %q:\n%s", want, p.Steps[review])
+		}
+	}
+	if all := strings.Join(p.Steps, "\n"); strings.Contains(all, "orphans every receipt") {
+		t.Errorf("a fix after the receipts no longer orphans them; steps:\n%s", all)
+	}
+}
+
 // TestReceiptsProtocolWithNoGateRequiresNoReceipt is the AC3 degradation seen
 // from the emit step: a workflow that arms no semantic gate gets a protocol
 // that says no receipt is required, never one that asks for receipts nothing
@@ -101,7 +141,12 @@ func TestReceiptsProtocolSaysTheReleasePublishesFromTheTaggedMerge(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	roll := p.Steps[0]
+	roll := ""
+	for _, s := range p.Steps {
+		if strings.HasPrefix(s, "Ingest the") {
+			roll = s
+		}
+	}
 	if strings.Contains(roll, "publishes from and") {
 		t.Errorf("the roll step says the content commit is what the release publishes from:\n%s", roll)
 	}

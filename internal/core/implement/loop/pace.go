@@ -32,10 +32,13 @@ const (
 	BundledSubAgents    = 2
 )
 
-// BundledFixRounds is the fix rounds a lane may take before it is handed back
-// when nothing sets it (ruling DR1 of 2026-09-29: "tied to the pace settings, a
-// per-run value set alongside --pace, default 3"; itd-50 decision 2).
-const BundledFixRounds = 3
+// BundledFixRounds is the fix rounds a lane may take before the cap is judged
+// when nothing sets it: five, by the product thinker's ruling of 2 December 2026
+// (iss-2612021201375528), which replaced DR1's three of 2026-09-29 (itd-50
+// decision 2) and kept the value per run, beside --pace. At the cap a lane is
+// handed back only while a security, major or critical finding stands, and
+// otherwise lands with what it leaves filed as open issues (capdefer.go).
+const BundledFixRounds = 5
 
 // The accepted ranges. A week bounds the minutes, so the window arithmetic
 // stays far inside time.Duration and a typed extra digit is refused rather than
@@ -143,7 +146,8 @@ func (p Pace) String() string {
 	if p.FixRounds.Layer == "" {
 		return head
 	}
-	return fmt.Sprintf("%s; %s before a lane is handed back (%s)", head, fixRoundsPhrase(p.FixRounds.Value), describeOrigin(p.FixRounds))
+	return fmt.Sprintf("%s; %s, then a lane is handed back only on a security or major finding and otherwise files what is left as issues and lands (%s)",
+		head, fixRoundsPhrase(p.FixRounds.Value), describeOrigin(p.FixRounds))
 }
 
 // fixRoundsPhrase is a number of fix rounds in words a reader counts.

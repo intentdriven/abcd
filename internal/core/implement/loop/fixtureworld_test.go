@@ -103,6 +103,14 @@ func walkedOnce[T any](t *testing.T, w *fixtureWorld, name string, walk func() T
 	outer := fw.building
 	fw.building = w
 	defer func() { fw.building = outer }()
+	if w.made.IsZero() {
+		// The world's clock starts with its first walk, which writes the
+		// first time any file in it holds, so its age is counted from
+		// before that walk and never from when the walk ended: a walk a
+		// slow runner took minutes over would be that much older than its
+		// age read, and kept past keptWorldAge.
+		w.made = time.Now()
+	}
 	v := walk()
 	if w.at != "" {
 		w.keep(t, key, v)
@@ -249,9 +257,6 @@ func (w *fixtureWorld) keep(t *testing.T, key string, value any) {
 	copyWorld(t, w.at, dir)
 	if fw.kept == nil {
 		fw.kept = map[string]*keptWorld{}
-	}
-	if w.made.IsZero() {
-		w.made = time.Now()
 	}
 	fw.kept[key] = &keptWorld{dir: dir, value: value, made: w.made, generation: fw.made}
 	w.lineage = worldKey(key, strconv.Itoa(fw.made))
@@ -437,5 +442,28 @@ func TestASecondWorldInOneTestIsBuiltApart(t *testing.T) {
 	})
 	if got := first.Git("rev-parse", "HEAD"); got == "" {
 		t.Fatal("the first world's repository is gone")
+	}
+}
+
+// TestAKeptWorldIsAgedFromWhenItsBuildBegan: a kept world's age is counted
+// from before its build ran, the earliest moment any file in it can hold, and
+// not from when the build ended. A world's run is started on the real clock
+// inside the build, so a build a slow runner took minutes over, aged from its
+// end, would be copied for minutes past keptWorldAge with its run's clock that
+// much older than the age read: the shape of a stand-in clock that moves with
+// the real one (iss-2612022218392055).
+func TestAKeptWorldIsAgedFromWhenItsBuildBegan(t *testing.T) {
+	key := fmt.Sprintf("%s-%d", t.Name(), time.Now().UnixNano())
+	var began time.Time
+	_, w := builtOnce(t, key, func(w *fixtureWorld) bool {
+		began = time.Now()
+		time.Sleep(20 * time.Millisecond) // the build's own time, which the age must not leave out
+		return true
+	})
+	if began.IsZero() {
+		t.Fatal("premise: the world was built, not copied")
+	}
+	if w.made.After(began) {
+		t.Fatalf("the world is aged from %s, %s after its build began", w.made.Format(time.RFC3339Nano), w.made.Sub(began))
 	}
 }

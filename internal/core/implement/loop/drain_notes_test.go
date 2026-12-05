@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -56,7 +57,7 @@ func planOrigin(t *testing.T, repo *gittest.Repo) (capture.DrainPlan, *DrainOrig
 	if kind != "" {
 		t.Fatalf("the fixture names no default branch of origin: %s", why)
 	}
-	plan, origin, err := planFromOrigin(repo.Root(), v, noteClock, "")
+	plan, origin, err := planFromOrigin(context.Background(), repo.Root(), v, noteClock, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,15 +9,18 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
@@ -85,6 +88,14 @@ type ReadOptions struct {
 	// machine's process table. It is read at most once a check, and only
 	// when an item may be another session's.
 	LiveSessions func() ([]occupancy.Session, error)
+	// MergeHold judges the release hold for the checkout at root from the
+	// reservations as last fetched, under the check's ctx, with no network
+	// and nothing written; nil means claim.MergeHoldsContext under Home, the
+	// judgement `abcd land` makes after its fetch, read-only. It is read only
+	// while the arming of an own pull request is owed, and only once the fetch
+	// stamp and the count of release reservations allow it, at most once a
+	// check for each checkout judged (waitForCut).
+	MergeHold func(ctx context.Context, root string, now time.Time) (claim.MergeHold, error)
 }
 
 func (o ReadOptions) now() time.Time {
@@ -109,6 +120,9 @@ func (o ReadOptions) now() time.Time {
 // and has a
 // preflight receipt, is handed back: moved out of Owed.Items into
 // Owed.HandedBack, for the verdict to accept and the stop hook to record.
+// While a release another copy is cutting holds the merge of an own pull
+// request a merge queue guards, its arming waits on the cut and is named in a
+// note instead of owed (waitForCut).
 // Owed.NextRenewal is the earliest renewal due among the live reservations
 // under this copy's key, due or not yet, present or away.
 //
@@ -150,6 +164,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 	}
 	r.procTable = o.ProcTable
+	r.mergeHold = o.MergeHold
 	if r.liveRead == nil {
 		r.liveRead = func() ([]occupancy.Session, error) {
 			return occupancy.Live(home, sessionname.Live().ReadTable)
@@ -200,6 +215,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 	r.markUnclaimed()
 	r.reservationItems()
 	r.handBack()
+	r.waitForCut()
 	r.readLiveWork()
 	r.breachNote()
 	if r.cut {
@@ -326,6 +342,11 @@ type owedReader struct {
 	cut            bool                  // a git read failed once the budget had run out
 	stackBase      map[string]string     // a branch's base's tip on disk, for the hand-back
 
+	// mergeHold judges the release hold (ReadOptions.MergeHold), and
+	// armings are the items it may leave out, by key (addArming).
+	mergeHold func(ctx context.Context, root string, now time.Time) (claim.MergeHold, error)
+	armings   map[string]bool
+
 	items       []OwedItem
 	handed      []OwedItem // handed back by a queued step, for the verdict to accept
 	nextRenewal time.Time  // the earliest renewal due among r.mine
@@ -403,8 +424,10 @@ func (r *owedReader) expired() bool { return r.ctx.Err() != nil }
 // folder, the landing receipt, the runs' tracked check, this copy's key and
 // the created-branch list's store, the other worktrees, the fetch stamp, the
 // stack index, the reservations as last fetched, the live sessions, the merge
-// queue's rules and its armed set, the whole test runs (the process table and
-// the worktree listing livework.go reads), and each call made through `r.git`.
+// queue's rules and its armed set, the release holds (claim.MergeHoldsContext
+// in this copy and in each worktree judged), the whole test
+// runs (the process table and the worktree listing livework.go reads), and
+// each call made through `r.git`.
 // TestEachOwedReadMarksASpentDeadline holds each of these but `r.git` and the
 // whole test runs' two reads: it reaches the whole test runs only at their
 // first look at the deadline, before any marker is read.
@@ -1264,6 +1287,16 @@ func (r *owedReader) branchItems() {
 	}
 }
 
+// addArming adds the arming of an own pull request a merge queue guards
+// (queueUnarmed): the one owed step a release hold refuses (waitForCut).
+func (r *owedReader) addArming(i OwedItem) {
+	if r.armings == nil {
+		r.armings = map[string]bool{}
+	}
+	r.armings[i.key()] = true
+	r.add(i)
+}
+
 // forgeItems is the away half of a branch's judgement.
 func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pullRequest, hasPR bool) {
 	// Stacked: its pull request's base is not the default branch, or, with no
@@ -1295,7 +1328,9 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 			case queueArmed, queueCutShort, queueStacked:
 				return
 			case queueUnarmed:
-				reason = fmt.Sprintf("pull request #%d (%s) is behind its base, which a merge queue guards, and auto-merge is not armed: arm it", p.Number, name)
+				r.addArming(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head,
+					Reason: fmt.Sprintf("pull request #%d (%s) is behind its base, which a merge queue guards, and auto-merge is not armed: arm it", p.Number, name)})
+				return
 			}
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head, Reason: reason})
 		case "DIRTY":
@@ -1902,6 +1937,328 @@ func (r *owedReader) handBack() {
 		r.handed = append(r.handed, it)
 	}
 	r.items = kept
+}
+
+// holdViewWindow bounds how old the reservations as last fetched may be for a
+// release hold read from them to leave an arming out of the owed work
+// (waitForCut). Nothing on the stop path fetches them, so the older the view,
+// the likelier the tag has reached origin since and the hold has ended, and a
+// session would wait on a cut already made. An idle wake fires within
+// IdleCeiling, an hour, its lateness counted inside it (qualifyingWake), so a
+// session waiting on the cut with nothing else owed is checked at least once
+// an hour: a view stands for two hours after its fetch, and the session is
+// told to fetch again at its first check after that, by two hours and one
+// wake after the fetch at the latest. An older view, or none stamped, keeps
+// the arming owed, as before.
+const holdViewWindow = 2 * time.Hour
+
+// holdRefCap bounds how many release reservations, as last fetched, the stop
+// check judges the release hold from (waitForCut). Anyone who can push to
+// origin can push a reservation ref, and the judgement reads every release
+// tip listed, so the count is a pusher's to choose, not the person's. The
+// tips are read in one batch of three git calls, but a tip the batch does not
+// answer (past the object bound, or out of shape) is read on its own in up to
+// three more, so in each checkout judged the judgement's git calls grow with
+// this count by three a tip at most, beside the fixed calls every view makes.
+// A tip dated ahead reads its kept first sighting from the local tier, with
+// one tracked check for every sighting in the checkout, not one a tip. Releases
+// are cut one at a time, and a cut's reservation is released at its tag and
+// cleared by the sweep after it, so an honest checkout lists one, or a few
+// spent ones not yet swept; sixteen leaves room for those. Past it the hold
+// is not judged and the arming stays owed, said in a note. The judgement
+// lists no worktree (claim.MergeHoldsContext names no sibling copy), so its
+// cost does not grow with the worktrees the repository has; the worktrees it
+// is made in are bounded by holdWorktreeCap.
+const holdRefCap = 16
+
+// holdWorktreeCap bounds the other worktrees the stop check judges the
+// release hold in (waitForCut), one for each worktree an armed branch is
+// checked out in, in the order the armings were found. Each costs a fetch
+// stamp and a view of the release reservations, the calls holdRefCap bounds,
+// so three keep the judgement well inside the check's deadline while
+// covering the few worktrees a session's own pull requests waiting on one cut
+// sit in. An arming whose branch is checked out in a worktree past it stays
+// owed, said in a note.
+const holdWorktreeCap = 3
+
+// maxNoteBranch bounds the bytes of a branch name a release-hold note shows,
+// and maxHeldNamed the pull requests it names, so the note's own words (when
+// the reservations were fetched, abcd peers) stay within the maxReasonNote
+// bytes the stop's reason gives each note however long the names run.
+const maxNoteBranch = 48
+
+// waitForCut leaves the arming of an own pull request (addArming) out of the
+// owed work while a release being cut holds its merge (iss-2612021123210747):
+// `abcd land` arms and queues nothing then, so a stop that owed the arming
+// would ask for what land refuses, and hold a session waiting for the tag
+// wake after wake. Only the arming waits. A push, a merge-in, the fixes for
+// failing checks and a conflict stay owed: a branch may still be pushed during
+// a cut, and a change ready mid-cut is handed to the cutting session as a pull
+// request.
+//
+// The hold is the one land judges (claim.MergeHoldsContext, the judgement of
+// claim.MergeHolds that land makes after its fetch), read from the
+// reservations as last fetched, with no network and nothing written. land
+// judges it for the checkout it runs in, whichever worktree has the branch
+// checked out (commands/land.md), so an arming waits only while the hold holds
+// this copy and, for a branch checked out in another worktree, that worktree
+// too: the copy cutting the release is not held, and an arming it may make
+// stays owed. The stop check keeps no first sighting in any worktree, so a
+// release dated ahead of this clock that the copy judged has not sighted holds
+// nothing here and the arming stays owed, said in a note; land, which keeps
+// one, judges it in full. The note an arming waits under names the pull
+// requests waiting, when the reservations were fetched and `abcd peers` to
+// fetch them again, then each release holding, its holder, until when and
+// what ends it. The view is dated by the newest fetch stamp of the copies
+// judged (newestFetch): one older than holdViewWindow, or none stamped, is
+// not trusted, and more than holdRefCap release reservations are not judged:
+// the arming stays owed, said in a note. A hold that cannot be read leaves
+// the arming owed, said in a note, and so does a copy whose kept first
+// sightings could not be trusted (claim.ErrSightingsUntrusted): the stop
+// check judges no hold there rather than count a release from its own date.
+func (r *owedReader) waitForCut() {
+	var armed []OwedItem
+	for _, it := range r.items {
+		if r.armings[it.key()] {
+			armed = append(armed, it)
+		}
+	}
+	if len(armed) == 0 {
+		return
+	}
+	// The order is the bound. The fetch stamps are read first (newestFetch),
+	// so a view too old to trust reads no reservation at all; then the release
+	// reservations are counted, with one listing that stops past holdRefCap;
+	// only then is the hold judged, its tip reads bounded by that count. Every
+	// git these start runs under the check's ctx (claim.LastFetchedContext, r.git,
+	// claim.MergeHoldsContext, which reads the reader's identity under it too
+	// and lists no worktree) and none starts once it has ended, so the
+	// judgement ends with the check's deadline; a read the deadline ends marks
+	// the reading cut short and leaves the arming owed.
+	if r.expired() {
+		r.cutShort(true)
+		return
+	}
+	// The other worktrees judged, holdWorktreeCap at most; an arming checked
+	// out in one past them stays owed.
+	var wts, past []string
+	for _, it := range armed {
+		wt := r.checkedOut[it.Branch]
+		if wt == "" || sameDir(wt, r.root) || slices.Contains(wts, wt) || slices.Contains(past, wt) {
+			continue
+		}
+		if len(wts) < holdWorktreeCap {
+			wts = append(wts, wt)
+		} else {
+			past = append(past, wt)
+		}
+	}
+	fetched, ok := r.newestFetch(append([]string{r.root}, wts...))
+	if !ok {
+		return
+	}
+	switch {
+	case fetched.IsZero():
+		r.note("whether a release cut holds the arming of %s is not read: no fetch of the reservations is stamped here or in a worktree the branch is in (one dated ahead of this clock counts as none), so the arming is owed as before; run abcd peers to fetch them",
+			prList(armed))
+		return
+	case r.now.Sub(fetched) > holdViewWindow:
+		r.note("whether a release cut holds the arming of %s is not read: the reservations were last fetched %s, more than %d hours ago, too old to trust, so the arming is owed as before; run abcd peers to fetch them again",
+			prList(armed), showTime(fetched), int(holdViewWindow/time.Hour))
+		return
+	}
+	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking)
+	if err != nil {
+		if !r.cutShort(true) {
+			r.note("the release reservations as last fetched could not be listed (%s), so the arming of %s is owed as before",
+				termsafe.Sanitize(fsutil.RedactHome(err.Error())), prList(armed))
+		}
+		return
+	}
+	if len(strings.Fields(refs)) > holdRefCap {
+		r.note("whether a release cut holds the arming of %s is not read: more than %d release reservations are listed as last fetched, more than cuts leave, so the stop check does not judge them and the arming is owed as before; abcd peers names them",
+			prList(armed), holdRefCap)
+		return
+	}
+	read := r.mergeHold
+	if read == nil {
+		read = func(ctx context.Context, root string, now time.Time) (claim.MergeHold, error) {
+			return claim.MergeHoldsContext(ctx, root, now, claim.Options{Home: r.home, Now: func() time.Time { return now }})
+		}
+	}
+	m, err := read(r.ctx, r.root, r.now)
+	if err != nil {
+		switch {
+		case r.cutShort(true):
+		case errors.Is(err, claim.ErrSightingsUntrusted):
+			r.noteSightingsUntrusted("", armed)
+		default:
+			r.note("the release holds as last fetched could not be read (%s), so the arming of %s is owed as before",
+				termsafe.Sanitize(fsutil.RedactHome(err.Error())), prList(armed))
+		}
+		return
+	}
+	if !m.Held() {
+		r.noteUnsighted(m, "", armed)
+		return
+	}
+	there := map[string]bool{} // a worktree another branch is checked out in -> whether the hold holds it
+	held := map[string]bool{}
+	var waiting, unjudged []OwedItem
+	for _, it := range armed {
+		if wt := r.checkedOut[it.Branch]; wt != "" && !sameDir(wt, r.root) {
+			if slices.Contains(past, wt) {
+				unjudged = append(unjudged, it)
+				continue
+			}
+			holds, judged := there[wt]
+			if !judged {
+				wm, err := read(r.ctx, wt, r.now)
+				switch {
+				case err != nil && r.cutShort(true):
+					return
+				case errors.Is(err, claim.ErrSightingsUntrusted):
+					r.noteSightingsUntrusted(wt, armed)
+				case err != nil:
+					r.note("the release holds as last fetched could not be read for the worktree %s (%s), so the arming of each pull request whose branch is checked out there is owed as before",
+						termsafe.Sanitize(fsutil.RedactHome(wt)), termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+				case !wm.Held():
+					r.noteUnsighted(wm, wt, armed)
+				}
+				holds = err == nil && wm.Held()
+				there[wt] = holds
+			}
+			if !holds {
+				continue
+			}
+		}
+		held[it.key()] = true
+		waiting = append(waiting, it)
+	}
+	if len(unjudged) > 0 {
+		r.note("whether a release cut holds the arming of %s is not read: its branch is checked out in a worktree past the %d the stop check judges the hold in, so the arming is owed as before; abcd land judges it there",
+			prList(unjudged), holdWorktreeCap)
+	}
+	if len(waiting) == 0 {
+		return
+	}
+	kept := r.items[:0]
+	for _, it := range r.items {
+		if !held[it.key()] {
+			kept = append(kept, it)
+		}
+	}
+	r.items = kept
+	// The note's own words come first, the hold's after them: the stop's
+	// reason cuts each note at maxReasonNote, and a hold's reason and wait
+	// run long, so what is cut is the end of the hold's words, never when
+	// the view was fetched or how to fetch it again.
+	r.note("the arming of %s waits on the release cut and is not owed (reservations fetched %s; abcd peers fetches them again): %s; %s",
+		prList(waiting), showTime(fetched), termsafe.Sanitize(m.Reason()), termsafe.Sanitize(m.Waits()))
+}
+
+// newestFetch is when the reservations were last fetched as the copies the
+// hold is judged in stamp it: the newest fetch stamp of dirs, this copy and
+// each other worktree judged. The reservations' tracking refs are one set for
+// every worktree of the checkout, while a fetch stamps only the worktree it
+// ran in (land and peers run in the branch's own worktree), so the newest
+// stamp dates them all. A stamp more than lease.Skew ahead of this check's
+// clock counts as none: it would never age past holdViewWindow. Zero when
+// none counts; ok is false when a read the deadline ended marked the reading
+// cut short.
+func (r *owedReader) newestFetch(dirs []string) (newest time.Time, ok bool) {
+	for _, d := range dirs {
+		t := claim.LastFetchedContext(r.ctx, d)
+		if r.cutShort(t.IsZero()) {
+			return time.Time{}, false
+		}
+		if t.After(newest) && !lease.Ahead(t, r.now) {
+			newest = t
+		}
+	}
+	return newest, true
+}
+
+// noteUnsighted says why the arming of the items checked out at wt ("" for
+// this copy, every item) stays owed when the hold judged there holds nothing
+// but a release dated ahead of this clock whose first sighting is not kept
+// there (claim.MergeHold.Ahead): the stop check keeps none, so it counts no
+// such release, while land, which keeps one, may be held by it.
+func (r *owedReader) noteUnsighted(m claim.MergeHold, wt string, items []OwedItem) {
+	if len(m.Ahead) == 0 {
+		return
+	}
+	rels := make([]string, 0, len(m.Ahead))
+	for _, h := range m.Ahead {
+		rels = append(rels, termsafe.Sanitize(h.Release))
+	}
+	sort.Strings(rels)
+	if len(rels) > maxHeldNamed {
+		rels = append(rels[:maxHeldNamed], fmt.Sprintf("and %d more", len(m.Ahead)-maxHeldNamed))
+	}
+	items, where := r.itemsAt(wt, items)
+	// The place comes last: the stop's reason cuts each note at
+	// maxReasonNote, and a worktree's path runs long.
+	r.note("the arming of %s is owed as before: a release dated ahead of this clock (%s) counts only once a first sighting is kept, which abcd peers keeps and the stop check does not, and none is kept in %s; abcd land may be held by it",
+		prList(items), strings.Join(rels, ", "), where)
+}
+
+// noteSightingsUntrusted says why the arming of the items checked out at wt
+// ("" for this copy, every item) stays owed when the first sightings kept
+// there could not be trusted (claim.ErrSightingsUntrusted): the stop check
+// then judges no hold there, since a release counted from its own date in
+// place of the sighting land counts from could look held while land finds it
+// lapsed.
+func (r *owedReader) noteSightingsUntrusted(wt string, items []OwedItem) {
+	items, where := r.itemsAt(wt, items)
+	// The place comes last, as noteUnsighted's does.
+	r.note("the arming of %s is owed as before: whether a release cut holds it is not read, since the folder of first sightings of the reservations could not be trusted (git tracks a file in it, or could not say) in %s; abcd land judges it by each sighting",
+		prList(items), where)
+}
+
+// itemsAt is the items whose branch is checked out at wt, and how a note names
+// the place: for wt "", this copy and every item.
+func (r *owedReader) itemsAt(wt string, items []OwedItem) ([]OwedItem, string) {
+	if wt == "" {
+		return items, "this copy"
+	}
+	var there []OwedItem
+	for _, it := range items {
+		if at := r.checkedOut[it.Branch]; at != "" && sameDir(at, wt) {
+			there = append(there, it)
+		}
+	}
+	return there, "the worktree " + termsafe.Sanitize(fsutil.RedactHome(wt))
+}
+
+// prList names each item's pull request and its branch, as a release-hold
+// note does: maxHeldNamed of them at most, then how many more, each branch
+// cut to maxNoteBranch bytes.
+func prList(items []OwedItem) string {
+	names := make([]string, 0, len(items))
+	for _, it := range items {
+		names = append(names, fmt.Sprintf("#%d (%s)", it.PR, noteBranch(it.Branch)))
+	}
+	sort.Strings(names)
+	more := ""
+	if len(names) > maxHeldNamed {
+		names, more = names[:maxHeldNamed], fmt.Sprintf(" and %d more", len(names)-maxHeldNamed)
+	}
+	return strings.Join(names, ", ") + more
+}
+
+// noteBranch is branch made terminal-safe and cut to maxNoteBranch bytes, on
+// a rune's start, with "..." marking the cut.
+func noteBranch(branch string) string {
+	s := termsafe.Sanitize(branch)
+	if len(s) <= maxNoteBranch {
+		return s
+	}
+	cut := maxNoteBranch
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
 
 // queued reports whether a queued step names branch as a whole name.

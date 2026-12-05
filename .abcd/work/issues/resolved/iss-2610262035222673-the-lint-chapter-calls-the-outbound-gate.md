@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/16-lint.md:91"
 remedy: "In 16-lint.md:85-92 count five surfaces, not four, and drop 'it is the only one that judges text BEFORE it is public': the guard's forge-text-outbound check (17-guard.md:102, switched on by outbound.forge) judges a posting gh pr or gh issue command's text before it is posted."
 finding_ref: cfk-32d25be7f7be7a6c
+resolution: "The lint chapter no longer counts four surfaces or calls the verb the only pre-publication check: it names the shell guard's forge-text-outbound rule and abcd's other writers of public text that run scanner.CheckOutbound before they publish. Fixed on the v0.18.1 release branch, where the release cross-check raised the same claim."
+impact: internal
 ---
 
 The lint chapter calls the outbound gate the only surface that judges harness-leak text before it is public, but the guard enforces a forge-text check on gh pr and gh issue text before it is posted

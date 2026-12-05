@@ -34,6 +34,12 @@
   "repo": {
     "visibility": "public"
   },
+  "review": {
+    "reviewers": [
+      "research",
+      "default"
+    ]
+  },
   "sessions": {
     "live": "local"
   },

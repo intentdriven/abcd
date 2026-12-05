@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -447,6 +448,36 @@ func TestIngestPayloadGuards(t *testing.T) {
 				t.Error("a refused ingest modified CHANGELOG.md")
 			}
 		})
+	}
+}
+
+// TestIngestRefusesAStrayCloserAfterTheDocument: a lone `}` or `]` after the
+// one document is trailing data like a second document, and is refused with
+// nothing written; JSON whitespace after the document is no data, and the
+// payload still ingests.
+func TestIngestRefusesAStrayCloserAfterTheDocument(t *testing.T) {
+	for _, tail := range []string{"}", "]", " }\n", "\n]", "}}"} {
+		t.Run(strconv.Quote(tail), func(t *testing.T) {
+			r := shippableRepo(t)
+			before := readChangelog(t, r.Root())
+			raw := append(marshalPayload(t, "v0.4.1", goodEntries()), tail...)
+			res, err := Ingest(r.Root(), liveSurface(), raw, cutAt)
+			if err == nil || !strings.Contains(err.Error(), "trailing data") {
+				t.Fatalf("a payload followed by %q must be refused as trailing data, got %v", tail, err)
+			}
+			if res.Written {
+				t.Error("a refused ingest reported a write")
+			}
+			if after := readChangelog(t, r.Root()); after != before {
+				t.Error("a refused ingest modified CHANGELOG.md")
+			}
+		})
+	}
+
+	r := shippableRepo(t)
+	raw := append(marshalPayload(t, "v0.4.1", goodEntries()), " \n\t\r\n"...)
+	if res, err := Ingest(r.Root(), liveSurface(), raw, cutAt); err != nil || !res.Written {
+		t.Fatalf("whitespace after the document is no data, so the payload ingests; got %+v, %v", res, err)
 	}
 }
 

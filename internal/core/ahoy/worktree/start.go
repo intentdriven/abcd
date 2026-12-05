@@ -53,7 +53,7 @@ func writeStart(l Lane, name string, rec startRecord) error {
 	if _, err := levels(l.Home, l.Rel+"/"+startsDir, "worktree store", true); err != nil {
 		return err
 	}
-	root, err := fsutil.OpenRealDir(filepath.Join(l.Dir, startsDir))
+	root, err := fsutil.OpenRealDirIn(l.Home, l.Rel+"/"+startsDir)
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func readStart(l Lane, name string) (startRecord, bool) {
 	if ok, err := levels(l.Home, l.Rel+"/"+startsDir, "worktree store", false); !ok || err != nil {
 		return startRecord{}, false
 	}
-	root, err := fsutil.OpenRealDir(filepath.Join(l.Dir, startsDir))
+	root, err := fsutil.OpenRealDirIn(l.Home, l.Rel+"/"+startsDir)
 	if err != nil {
 		return startRecord{}, false
 	}

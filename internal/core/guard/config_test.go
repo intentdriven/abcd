@@ -221,6 +221,19 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 			want: ErrInvalidEntry,
 		},
 		{
+			// An absent-flag group naming no flag stands nothing down, and one
+			// naming a plain word would stand the entry down on any line that
+			// holds it.
+			name: "absent flag group that names no flag",
+			body: `{"schema_version":1,"entries":{"git-clean":{"pattern":{"absent_flags":["|"]}}}}`,
+			want: ErrInvalidEntry,
+		},
+		{
+			name: "absent flag that is not a flag",
+			body: `{"schema_version":1,"entries":{"git-clean":{"pattern":{"absent_flags":["-n|clean"]}}}}`,
+			want: ErrInvalidEntry,
+		},
+		{
 			// The command is compared against a token's basename, so a path or a
 			// phrase could never be satisfied — the same silent defang as an
 			// empty flag group.
@@ -310,6 +323,22 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 				t.Fatalf("error text leaks an absolute local path: %v", err)
 			}
 		})
+	}
+}
+
+// TestLoadRefusesContentAfterTheGuardObject: a guard.json that is one object
+// followed by a stray '}' or ']', and anything after it, is malformed, not
+// the object alone.
+func TestLoadRefusesContentAfterTheGuardObject(t *testing.T) {
+	const doc = `{"schema_version":1,"entries":{}}`
+	for _, body := range []string{doc + `}`, doc + `]`, doc + "}\n" + `{"schema_version":1,"disabled":true}`} {
+		_, err := Load(writeOverride(t, body))
+		if !errors.Is(err, ErrMalformedConfig) || !strings.Contains(err.Error(), "trailing content") {
+			t.Errorf("Load of %q = %v, want ErrMalformedConfig naming the trailing content", body, err)
+		}
+	}
+	if _, err := Load(writeOverride(t, doc+"\n\t ")); err != nil {
+		t.Errorf("Load of one object and whitespace = %v, want it read", err)
 	}
 }
 

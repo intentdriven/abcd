@@ -1,7 +1,7 @@
 package loop
 
 // checkoutff_lanes_test.go holds which lanes, read from the runs' state on
-// disk, decline a drive's fast-forward of its checkout (ffLanesInProgress;
+// disk, decline a drive's fast-forward of its checkout (ffRunsInProgress;
 // dcn-2611282233438843).
 
 import (
@@ -80,9 +80,13 @@ func TestTheLanesInProgressAreTheOnesThatRunSomething(t *testing.T) {
 				}
 				ids = append(ids, st.RunID)
 			}
-			got, err := ffLanesInProgress(repo.Root())
+			runs, err := ffRunsInProgress(repo.Root())
 			if err != nil {
 				t.Fatal(err)
+			}
+			var got []string
+			for _, run := range runs {
+				got = append(got, run.RunID)
 			}
 			if tc.named && !slices.Equal(got, ids[:1]) {
 				t.Fatalf("the lane names its run %s: %q", ids[0], got)

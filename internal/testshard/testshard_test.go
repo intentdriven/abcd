@@ -1,6 +1,7 @@
 package testshard
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,12 +21,16 @@ const failEnv = "ABCD_TESTSHARD_FAIL"
 
 func TestMain(m *testing.M) {
 	if os.Getenv(selfTestEnv) != "" {
-		if code, ok := Shard(); ok {
+		if code, ok := ShardBy(probeWeights); ok {
 			os.Exit(code)
 		}
 	}
 	os.Exit(m.Run())
 }
+
+// probeWeights are the weights the self-test deals by: one probe six times the
+// others, so the deal by weight is not the round-robin one.
+var probeWeights = Weights{Seconds: map[string]float64{"TestProbeA": 6}, Default: 1}
 
 // probes are the tests the self-test deals out.
 var probes = []string{"TestProbeA", "TestProbeB", "TestProbeC", "TestProbeD", "TestProbeE", "TestProbeFail"}
@@ -69,7 +74,7 @@ func selfTest(t *testing.T, fail bool) (string, int, map[string]string, string) 
 	dir := t.TempDir()
 	logfile := filepath.Join(t.TempDir(), "testlog.txt")
 	cmd := exec.Command(os.Args[0], "-test.paniconexit0", "-test.timeout=2m0s", "-test.testlogfile="+logfile)
-	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3")
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3", PartEnv+"=")
 	if fail {
 		cmd.Env = append(cmd.Env, failEnv+"=1")
 	}
@@ -142,7 +147,7 @@ func TestASkipReachesEveryShard(t *testing.T) {
 	}
 	dir := t.TempDir()
 	cmd := exec.Command(os.Args[0], "-test.timeout=2m0s", "-test.skip=^TestProbeC$")
-	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3")
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3", PartEnv+"=")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v:\n%s", err, out)
@@ -178,7 +183,9 @@ func TestAFailingShardFailsTheRun(t *testing.T) {
 
 // TestShardsOnlyForTheWholePackage: a count of one or less, a shard's own
 // process, a -run of the caller's own, a profile and -json's stream each run
-// the package as one process.
+// the package as one process. A part narrows the package even with no count,
+// and only where the processes could run: anywhere else the whole package runs,
+// so a part never runs fewer tests than it was dealt.
 func TestShardsOnlyForTheWholePackage(t *testing.T) {
 	env := func(kv ...string) func(string) string {
 		return func(k string) string {
@@ -191,30 +198,214 @@ func TestShardsOnlyForTheWholePackage(t *testing.T) {
 		}
 	}
 	goTest := []string{"-test.paniconexit0", "-test.timeout=40m0s", "-test.testlogfile=/x/testlog.txt"}
+	whole := plan{}
 	for _, c := range []struct {
 		name   string
 		getenv func(string) string
 		args   []string
-		want   int
+		want   plan
 	}{
-		{"asked for three", env(ShardsEnv, "3"), goTest, 3},
-		{"verbose", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.v=true", "-test.count=1"), 3},
-		{"unset", env(), goTest, 0},
-		{"one", env(ShardsEnv, "1"), goTest, 0},
-		{"not a number", env(ShardsEnv, "many"), goTest, 0},
-		{"a shard's own process", env(ShardsEnv, "3", childEnv, "1"), goTest, 0},
-		{"a -skip", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.skip=^TestX$"), 3},
-		{"a -run of its own", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=^TestX$"), 0},
-		{"a profile", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.coverprofile=c.out"), 0},
-		{"-json", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.v=test2json"), 0},
+		{"asked for three", env(ShardsEnv, "3"), goTest, plan{procs: 3, part: 1, parts: 1}},
+		{"verbose", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.v=true", "-test.count=1"), plan{procs: 3, part: 1, parts: 1}},
+		{"unset", env(), goTest, whole},
+		{"one", env(ShardsEnv, "1"), goTest, whole},
+		{"not a number", env(ShardsEnv, "many"), goTest, whole},
+		{"a shard's own process", env(ShardsEnv, "3", childEnv, "1"), goTest, whole},
+		{"a -skip", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.skip=^TestX$"), plan{procs: 3, part: 1, parts: 1}},
+		{"a -run of its own", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=^TestX$"), whole},
+		{"a profile", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.coverprofile=c.out"), whole},
+		{"-json", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.v=test2json"), whole},
+		{"a part of three processes", env(ShardsEnv, "3", PartEnv, "2/3"), goTest, plan{procs: 3, part: 2, parts: 3}},
+		{"a part with no count", env(PartEnv, "3/3"), goTest, plan{procs: 1, part: 3, parts: 3}},
+		{"a part padded with space", env(ShardsEnv, "3", PartEnv, " 1/2\n"), goTest, plan{procs: 3, part: 1, parts: 2}},
+		{"an empty part", env(ShardsEnv, "3", PartEnv, ""), goTest, plan{procs: 3, part: 1, parts: 1}},
+		{"the one part of one", env(PartEnv, "1/1"), goTest, whole},
+		{"a part in a shard's own process", env(ShardsEnv, "3", PartEnv, "2/3", childEnv, "1"), goTest, whole},
+		{"a part under a -run of its own", env(ShardsEnv, "3", PartEnv, "2/3"), append(slices.Clone(goTest), "-test.run=^TestX$"), whole},
 	} {
-		n, ok := shards(c.getenv, c.args)
+		p, ok, err := planFor(c.getenv, c.args)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
 		if !ok {
-			n = 0
+			p = whole
 		}
-		if n != c.want {
-			t.Errorf("%s: shards %d; want %d", c.name, n, c.want)
+		if p != c.want {
+			t.Errorf("%s: plan %+v; want %+v", c.name, p, c.want)
 		}
+	}
+}
+
+// TestAPartThatCannotBeReadIsRefused: a part is the i-th of k, 1 <= i <= k, and
+// anything else is refused, never read as the whole package or as nothing: a
+// typo in a workflow would otherwise test what nobody asked for, with no word said.
+func TestAPartThatCannotBeReadIsRefused(t *testing.T) {
+	for _, bad := range []string{"0/3", "4/3", "3", "a/b", "1/0", "-1/3", "1/3/2", "1 / 3", "2/", "/3"} {
+		getenv := func(k string) string {
+			if k == PartEnv {
+				return bad
+			}
+			return ""
+		}
+		if _, _, err := planFor(getenv, nil); err == nil || !strings.Contains(err.Error(), PartEnv) {
+			t.Errorf("%s=%q: err %v; want a refusal naming %s", PartEnv, bad, err, PartEnv)
+		}
+	}
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	// Run as a package that opts in, the refusal fails the run before any test.
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.timeout=2m0s")
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3", PartEnv+"=4/3")
+	out, err := cmd.CombinedOutput()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
+		t.Errorf("exit %v with %s=4/3; want 2:\n%s", err, PartEnv, out)
+	}
+	if !strings.Contains(string(out), PartEnv) {
+		t.Errorf("the refusal does not name %s:\n%s", PartEnv, out)
+	}
+	if ran, _ := os.ReadDir(dir); len(ran) != 0 {
+		t.Errorf("%d probes ran under a part that cannot be read", len(ran))
+	}
+}
+
+// partRun runs this binary as a package that opts in, as part of parts over procs
+// processes, its probes recording under dir, and returns its output, exit code and
+// the test log go test would read.
+func partRun(t *testing.T, dir string, part, parts, procs int, fail bool) (string, int, string) {
+	t.Helper()
+	logfile := filepath.Join(t.TempDir(), "testlog.txt")
+	cmd := exec.Command(os.Args[0], "-test.paniconexit0", "-test.timeout=2m0s", "-test.testlogfile="+logfile)
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"="+strconv.Itoa(procs),
+		PartEnv+"="+strconv.Itoa(part)+"/"+strconv.Itoa(parts), failEnv+"=")
+	if fail {
+		cmd.Env = append(cmd.Env, failEnv+"=1")
+	}
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			t.Fatal(err)
+		}
+		code = ee.ExitCode()
+	}
+	if left, _ := filepath.Glob(logfile + ".shard*"); len(left) != 0 {
+		t.Errorf("shard logs left behind: %v", left)
+	}
+	log, _ := os.ReadFile(logfile)
+	return string(out), code, string(log)
+}
+
+// TestThePartsRunEveryTestOnceBetweenThem: the parts of a package, each run on its
+// own as a macOS shard runs one (cmd/ci-shard), run every test of the package once
+// between them, and each runs exactly its share of the package's test list dealt
+// by the package's weights, the partition the processes are dealt by. A part still
+// runs as the processes asked for, and its test log names the part, so go test's
+// cache never replays a part's result for the whole package.
+func TestThePartsRunEveryTestOnceBetweenThem(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	list := exec.Command(os.Args[0], "-test.list", ".")
+	list.Env = append(os.Environ(), selfTestEnv+"=")
+	listed, err := list.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The listing as runShards reads it.
+	var names []string
+	for _, l := range strings.Split(string(listed), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "ok ") {
+			names = append(names, l)
+		}
+	}
+	const parts = 3
+	shares := split(names, parts, probeWeights)
+	share := map[string]int{}
+	for i, s := range shares {
+		for _, name := range s {
+			share[name] = i
+		}
+	}
+	moved := false
+	for i, name := range names {
+		if slices.Contains(probes, name) && share[name] != i%parts {
+			moved = true
+		}
+	}
+	if !moved {
+		t.Fatalf("the probes' weights deal them as round-robin does, so this test could not tell the two apart: %q", shares)
+	}
+	// One directory for all three: a probe that two parts both ran fails the second
+	// time it writes its record.
+	dir := t.TempDir()
+	seen := map[string]bool{}
+	for part := 1; part <= parts; part++ {
+		before, _ := os.ReadDir(dir)
+		out, code, log := partRun(t, dir, part, parts, 2, false)
+		if code != 0 {
+			t.Fatalf("part %d of %d: exit %d:\n%s", part, parts, code, out)
+		}
+		after, _ := os.ReadDir(dir)
+		ran := map[string]bool{}
+		for _, e := range after {
+			if !slices.ContainsFunc(before, func(b os.DirEntry) bool { return b.Name() == e.Name() }) {
+				ran[e.Name()] = true
+			}
+		}
+		for _, name := range names {
+			want := share[name] == part-1
+			if !slices.Contains(probes, name) {
+				continue
+			}
+			if ran[name] != want {
+				t.Errorf("part %d of %d: %s ran=%v; want %v, its share of the listing by weight", part, parts, name, ran[name], want)
+			}
+			if ran[name] {
+				seen[name] = true
+			}
+		}
+		if n := strings.Count(out, fmt.Sprintf("=== testshard: part %d of %d, shard ", part, parts)); n != 2 {
+			t.Errorf("part %d of %d: the output names %d of its processes; want the 2 asked for, each with its part:\n%s",
+				part, parts, n, out)
+		}
+		if !strings.Contains(log, "\ngetenv "+PartEnv+"\n") {
+			t.Errorf("part %d of %d: the test log does not name %s, so go test's cache could replay it for the whole package:\n%s",
+				part, parts, PartEnv, log)
+		}
+	}
+	for _, p := range probes {
+		if !seen[p] {
+			t.Errorf("%s ran in no part", p)
+		}
+	}
+}
+
+// TestAFailureInAPartFailsItsRun: a test failing in a part fails that part's run,
+// named, as it does a whole package's.
+func TestAFailureInAPartFailsItsRun(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	failed := false
+	for part := 1; part <= 2; part++ {
+		out, code, _ := partRun(t, t.TempDir(), part, 2, 3, true)
+		if !strings.Contains(out, "TestProbeFail") {
+			if code != 0 {
+				t.Errorf("part %d of 2 holds no failing probe and exited %d:\n%s", part, code, out)
+			}
+			continue
+		}
+		failed = true
+		if code == 0 || !strings.Contains(out, "--- FAIL: TestProbeFail") {
+			t.Errorf("part %d of 2 holds the failing probe and exited %d:\n%s", part, code, out)
+		}
+	}
+	if !failed {
+		t.Error("no part ran the failing probe")
 	}
 }
 
@@ -222,7 +413,7 @@ func TestShardsOnlyForTheWholePackage(t *testing.T) {
 // one share's pattern, and by none as a prefix of a longer name.
 func TestDealMatchesEachNameInExactlyOneShare(t *testing.T) {
 	names := []string{"TestA", "TestAB", "TestB", "TestC.x", "ExampleA", "FuzzA", "TestD"}
-	pats := deal(names, 3)
+	pats := deal(names, 3, Weights{Seconds: map[string]float64{"TestB": 5}})
 	if len(pats) != 3 {
 		t.Fatalf("%d shares; want 3", len(pats))
 	}
@@ -241,7 +432,57 @@ func TestDealMatchesEachNameInExactlyOneShare(t *testing.T) {
 			t.Errorf("%s is matched by %d shares; want %d (%q)", name, matched, want, pats)
 		}
 	}
-	if got := deal([]string{"TestA"}, 4); len(got) != 1 {
+	if got := deal([]string{"TestA"}, 4, Weights{}); len(got) != 1 {
 		t.Errorf("one name over four shares made %d shares; want 1", len(got))
+	}
+}
+
+// TestADealByWeightBalancesTheShares: each name lands in exactly one share, the
+// heaviest shares carry about the same weight (no share heavier than the lightest
+// by more than one test's weight, the most a deal of whole tests can promise), the
+// same names deal the same way every time, each share keeps the listing's order,
+// and with no weights the deal is round-robin, as it was.
+func TestADealByWeightBalancesTheShares(t *testing.T) {
+	names := []string{"TestA", "TestB", "TestC", "TestD", "TestE", "TestF", "TestG", "TestH", "TestI", "TestJ"}
+	// Round-robin would put the three heavy tests in one share.
+	w := Weights{Seconds: map[string]float64{"TestA": 9, "TestB": 1, "TestD": 8, "TestG": 7}, Default: 2}
+	shares := split(names, 3, w)
+	if len(shares) != 3 {
+		t.Fatalf("%d shares; want 3", len(shares))
+	}
+	seen := map[string]int{}
+	var loads []float64
+	heaviest := 0.0
+	for _, s := range shares {
+		if len(s) == 0 {
+			t.Errorf("an empty share: %q", shares)
+		}
+		load := 0.0
+		for i, name := range s {
+			seen[name]++
+			load += w.of(name)
+			heaviest = max(heaviest, w.of(name))
+			if i > 0 && slices.Index(names, s[i-1]) > slices.Index(names, name) {
+				t.Errorf("a share out of the listing's order: %q", s)
+			}
+		}
+		loads = append(loads, load)
+	}
+	for _, name := range names {
+		if seen[name] != 1 {
+			t.Errorf("%s is in %d shares; want 1: %q", name, seen[name], shares)
+		}
+	}
+	if spread := slices.Max(loads) - slices.Min(loads); spread > heaviest {
+		t.Errorf("the shares weigh %v, %v apart; want at most one test's %v: %q", loads, spread, heaviest, shares)
+	}
+	if again := split(names, 3, w); !slices.EqualFunc(again, shares, slices.Equal) {
+		t.Errorf("the same names dealt %q, then %q", shares, again)
+	}
+	robin := split(names, 3, Weights{})
+	for i, name := range names {
+		if !slices.Contains(robin[i%3], name) {
+			t.Errorf("with no weights %s is not in share %d, its round-robin place: %q", name, i%3+1, robin)
+		}
 	}
 }

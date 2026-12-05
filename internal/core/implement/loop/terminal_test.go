@@ -101,6 +101,20 @@ func terminalFakeTurn(role string) string {
 		return "leaveopen"
 	case "slow":
 		time.Sleep(time.Second)
+	case "untilrenewed":
+		// The agent stays in its call until the test marks a renewal of
+		// what the lane holds, and says it saw one: a call of a fixed
+		// second could end before a renewal's fetch and push on a slow
+		// runner (iss-2612022218392055). It waits at most 15s, inside the
+		// runner's 20s bound, so a renewal that never comes ends the call
+		// unseen rather than killed.
+		mark := os.Getenv(terminalScriptEnv) + ".renewed"
+		for until := time.Now().Add(15 * time.Second); time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
+			if _, err := os.Stat(mark); err == nil {
+				_ = os.WriteFile(mark+".seen", nil, 0o600)
+				break
+			}
+		}
 	case "incall":
 		// The agent in its call, as a check beside it could see.
 		mark := os.Getenv(terminalScriptEnv) + ".in-call"
@@ -441,6 +455,9 @@ func TestAStopSetFromOutsideIsHonouredAtTheNextBoundary(t *testing.T) {
 func TestNoCheckRunsWhileAStageIsInItsCall(t *testing.T) {
 	w := newTerminalWorld(t, slices.Repeat([]string{"incall"}, 12)...)
 	o := w.options(t)
+	// Two lanes are four calls, two of them stages beside their judges, which is all
+	// the check below asks for; a third lane added two more calls of the same kind.
+	o.MaxLanes = 2
 	mark := os.Getenv(terminalScriptEnv) + ".in-call"
 	was := terminalRenewTick
 	terminalRenewTick = 20 * time.Millisecond

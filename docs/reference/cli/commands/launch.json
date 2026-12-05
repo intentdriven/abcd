@@ -99,9 +99,14 @@
     },
     {
       "path": "abcd launch receipts",
-      "sentence": "Run the release job's semantic-receipt gate locally, before the merge: Writes nothing; refuses with exit 1 when the release job would refuse the receipts.",
-      "usage": "abcd launch receipts [flags]",
-      "flags": [],
+      "sentence": "Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.",
+      "usage": "abcd launch receipts [--carry <sha>] [flags]",
+      "flags": [
+        {
+          "name": "carry",
+          "type": "string"
+        }
+      ],
       "inputs": [],
       "example": "abcd launch receipts",
       "next": [
@@ -160,7 +165,7 @@
     {
       "path": "abcd launch ship",
       "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
-      "usage": "abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--dry-run] [flags]",
+      "usage": "abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]",
       "flags": [
         {
           "name": "allow-dirty",
@@ -180,6 +185,10 @@
         },
         {
           "name": "payload-dir",
+          "type": "string"
+        },
+        {
+          "name": "refreeze",
           "type": "string"
         },
         {
