@@ -449,6 +449,15 @@ func (s *driveScreen) drawLocked() {
 		s.scheduleLocked(max(0, s.resizedAt.Add(drivescreen.ResizeSettle).Sub(now)))
 		return
 	}
+	// The window is measured before each draw: a size no window-change
+	// signal told of is taken as a window change, which settles before the
+	// region is drawn for it, or before plain lines take its place below 20
+	// columns.
+	if f, ok := s.measuredLocked(); ok && (f.Cols != s.frame.Cols || f.Rows != s.frame.Rows) {
+		s.resizedAt, s.repaint = now, true
+		s.scheduleLocked(drivescreen.ResizeSettle)
+		return
+	}
 	if !s.last.IsZero() && driveDrawGap > 0 && now.Sub(s.last) < driveDrawGap {
 		s.owed = true
 		s.scheduleLocked(s.last.Add(driveDrawGap).Sub(now))
@@ -512,21 +521,25 @@ func (s *driveScreen) resized() {
 
 // repaintLocked repaints the region for the window's new size once it has
 // held: it asks where the cursor is and has the live writer write the region
-// once at the new width. A window too narrow to draw a region in waits. The
-// caller holds mu.
+// once at the new width. A window too narrow to draw a region in ends the
+// region, and the drive goes on in plain lines (plainFromLocked). The caller
+// holds mu.
 func (s *driveScreen) repaintLocked() {
 	now := s.now()
 	if wait := s.resizedAt.Add(drivescreen.ResizeSettle).Sub(now); wait > 0 {
 		s.scheduleLocked(wait)
 		return
 	}
-	cols, rows := clampWindow(driveTermSize(s.out))
-	f := s.frame
-	f.Cols, f.Rows = cols, rows
+	f, ok := s.measuredLocked()
+	if !ok {
+		// A size that cannot be read is drawn for as it last stood.
+		f = s.frame
+	}
 	if f.Plain() {
-		// Too narrow for a region: it waits for the window to widen.
+		s.plainFromLocked(f)
 		return
 	}
+	cols, rows := f.Cols, f.Rows
 	s.frame = f
 	s.repaint = false
 	row := 0
@@ -536,6 +549,47 @@ func (s *driveScreen) repaintLocked() {
 	_ = s.live.Repaint(f, row, s.printed, s.regionLines(now))
 	s.printed, s.last = nil, now
 	s.scheduleLocked(s.frame.NextRedraw(s.model, now))
+}
+
+// measuredLocked is the frame at the window's size as the terminal reports it
+// now, ok false where no size can be read (an output that is no terminal). The
+// caller holds mu.
+func (s *driveScreen) measuredLocked() (drivescreen.Frame, bool) {
+	cols, rows := clampWindow(driveTermSize(s.out))
+	if cols <= 0 {
+		return s.frame, false
+	}
+	f := s.frame
+	f.Cols, f.Rows = cols, rows
+	return f, true
+}
+
+// plainFromLocked ends the region for f, a window too narrow to draw one in:
+// below 20 columns the drive writes plain lines (spc-2611251805244246,
+// decision 8). The region is closed, what was owed above it is written as
+// plain lines, masked, key mode is ended, and the drive goes on in plain lines
+// to its end; a window widened later gets no region again (dcn of the fix
+// round that made this). The caller holds mu.
+func (s *driveScreen) plainFromLocked(f drivescreen.Frame) {
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
+	_ = s.live.Close()
+	for _, l := range s.printed {
+		var b strings.Builder
+		for _, sp := range l {
+			b.WriteString(sp.Text)
+		}
+		fmt.Fprintln(s.out, f.Mask(b.String()))
+	}
+	s.printed, s.repaint, s.owed = nil, false, false
+	s.region = false
+	s.frame = f
+	s.plain.Frame = f
+	if s.term != nil {
+		s.term.restore()
+	}
 }
 
 // continued draws the region afresh after a suspend, below what the shell
@@ -577,9 +631,19 @@ func (s *driveScreen) finish() {
 			s.printLongLocked(string(s.errPart))
 			s.errPart = nil
 		}
-		s.repaint, s.last = false, time.Time{}
-		s.drawLocked()
-		_ = s.live.Close()
+		// The window is measured again before the last draw: a window change
+		// not yet settled, or one no signal told of, is drawn for the size the
+		// window has now, and one too narrow for a region ends it in plain
+		// lines, never in a region drawn at the old width.
+		if f, ok := s.measuredLocked(); ok && (s.repaint || f.Cols != s.frame.Cols || f.Rows != s.frame.Rows) {
+			s.resizedAt = time.Time{}
+			s.repaintLocked()
+		}
+		if s.region {
+			s.repaint, s.last = false, time.Time{}
+			s.drawLocked()
+			_ = s.live.Close()
+		}
 	}
 	s.closed = true
 	if s.live == nil || !s.live.Standing() {
