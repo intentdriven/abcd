@@ -634,6 +634,24 @@ is not a regular file, cannot be read, states a newer version, or carries a cont
 any word shows no line, and the surface says why on stderr; a drive writes every word masked,
 so a file holding a control code is not one it wrote.
 
+The value carries one more block, `checkout`, for a declined fast-forward of the drive's
+checkout (spc-2611251808377435 step 6; `drivestate_checkout.go`): the count of commits
+behind, the tip origin reported, the default branch, the kind (one word of the fast-forward's
+fixed list), the sentence, at most five paths and since when, kept while each later
+fast-forward is declined. The drive sets it when a fast-forward is declined, at its start or
+at a boundary, and clears it when one moves or the checkout is found level; a judgement
+that could not be read, or a boundary that could not ask origin, leaves it as it stood. The
+kind and the count are fields of their own, apart from the sentence and the paths, so the
+view of a person's drives across machines can publish them without naming a file of the
+person's. `loop.DriveLine` does not read the block, so the state line is the same with it
+set or unset; the implement verb's status render prints it on a line of its own under the
+state line ([`27-implement.md`](27-implement.md)), and the board does not show it. The block
+raised the file's version to 2. The version rule: a field added raises the version by one,
+and a reader takes a field only from a file of a version that writes it, so a file of
+version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
+outside the list, or a count below none, is not one a drive wrote, and the file shows no
+line; a control code in its sentence or a path is masked as it is read.
+
 An agent that goes silent cannot be told from a hung one on what is known today. It
 is treated as a hang: its role's deadline kills its process group, its worktree is left
 as it stood, and the role is retried; it counts against its lane only if a probe answers.
@@ -672,7 +690,9 @@ merge would not), any value of the default branch's `mergeOptions` in any of the
 drive cannot read one as git does; `merge.verifySignatures` stays git's to apply), and a lane in progress in any run of the checkout (one parked on its pull
 request, handed back, held or discarded aside) each decline it with nothing run, and a
 refusal git makes in the gap is declined the same way; a declined fast-forward is one
-line, said once while its reason stands, and never ends the start. A run's lane in
+line, said once while its reason stands, and never ends the start, and it is kept in the
+drive's state as its `checkout` block until a fast-forward moves or the checkout is found
+level (the drive's state, above). A run's lane in
 progress declines it only while the run is held (`ffabandoned.go`, iss-2612022203551074):
 its control record names a driver, or a process that recorded an agent's launch, that
 the process table reads as alive (a table or a control record that cannot be read
