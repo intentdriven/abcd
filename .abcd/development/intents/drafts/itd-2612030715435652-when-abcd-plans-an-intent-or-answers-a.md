@@ -105,7 +105,9 @@ weigh a recommendation instead of trusting it whole.
 | check before you recommend: a claim one read can settle is checked, and an answer says which claims are checked and which are judgement | stance | a candidate principle, held for the person: close to prefer-sota and guidance-carries-its-evidence-and-its-purpose, and may be an extension of the latter |
 | where the pre-pass calls the instruments, the budget keys, how a harvest or verdict feeds a brief | plumbing | the brief's intent chapter (the pre-pass) and lab chapter, at planning |
 
-Verdict at filing: SPLIT, one intent now and one stance held for the person. Typed links: builds on
+Verdict at filing: SPLIT, one intent now and one stance held for the person. The person adopted the
+split on 2026-12-04 (dcn-2612041633538451): the stance is filed as the candidate principle
+[check-before-you-recommend](../../principles/check-before-you-recommend.md). Typed links: builds on
 itd-2610040822131032 (a lab runs end to end from a question the product thinker asks), which is
 the narrower case; this draft has abcd choose the instrument itself.
 
