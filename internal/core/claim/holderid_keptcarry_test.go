@@ -83,7 +83,7 @@ func TestARenewalOverACommitWithoutAnUnvouchedKeptEntryDropsIt(t *testing.T) {
 
 	self := octo.self()
 	ws := []Withdrawal{unvouchedKeptEntry}
-	own, vouched := readerRecord(octo.dir, "rel-v0.16.0", tip, self, &ws)
+	own, vouched := readerRecord(octo.dir, "rel-v0.16.0", tip, w.clock(), self, &ws)
 	if slices.ContainsFunc(own.mine(self), func(w Withdrawal) bool { return w.Number == 12 }) ||
 		slices.ContainsFunc(ws, func(w Withdrawal) bool { return w.Number == 12 && actsOn(self, vouched)(w) }) {
 		t.Fatalf("octo's record holds %+v, vouched %+v; want #12 neither theirs nor acted on", own.mine(self), vouched)

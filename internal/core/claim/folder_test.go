@@ -337,3 +337,23 @@ func TestBelowRecordNamesABranchBelowARecordOrTheStore(t *testing.T) {
 		}
 	}
 }
+
+// TestPushedRefsPicksByTheReadersClock: the branch whose record of pushes is
+// read first is picked between the two names by the clock the reader passes,
+// not the wall clock: a tip under the old name dated an hour ahead of that
+// clock is not picked over the hold, though the wall clock has passed it.
+func TestPushedRefsPicksByTheReadersClock(t *testing.T) {
+	w := newWorld(t)
+	p := w.clone("1234+octo@users.noreply.github.com", "")
+	q := w.clone("99+quinn@users.noreply.github.com", "")
+	if _, err := p.reserve("iss-5", "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	w.pushHostileAt(LegacyRefPrefix+"iss-5", "", "abcd reservation released: iss-5\n", t0.Add(time.Hour))
+	if _, err := Fetch(q.dir, q.opts()); err != nil {
+		t.Fatal(err)
+	}
+	if got := pushedRefs(q.dir, "iss-5", w.clock()); len(got) != 2 || got[0] != RefPrefix+"iss-5" {
+		t.Fatalf("pushedRefs = %q; want the hold, %s, read first", got, RefPrefix+"iss-5")
+	}
+}

@@ -88,7 +88,7 @@ func declaredTipNote(p *prepared, j judged) (note string, doubtful bool) {
 		return fmt.Sprintf(" (%s is an id %s declares as yours with no login beside it, so which account pushed this reservation is not checked)",
 			h, DeclaredHolderIDsFile), true
 	}
-	pusher, why := tipPusher(p.root, p.id, j.Commit)
+	pusher, why := tipPusher(p.root, p.id, j.Commit, p.now)
 	switch {
 	case why != "":
 		return fmt.Sprintf(" (%s is an id %s pairs with an account's login, but whether that account pushed this reservation is not known: %s)",
@@ -117,7 +117,7 @@ func takeOverDoubtfulTail(id string, release bool) string {
 // tipPusher is the login the forge's record of pushes to id's branch says
 // pushed tip, or why it does not say: no forge, a record that does not read
 // or has not caught up with tip, or an app's push, which names no person.
-func tipPusher(root, id, tip string) (login, why string) {
+func tipPusher(root, id, tip string, now time.Time) (login, why string) {
 	if releaseForge.pushers == nil {
 		return "", "no record of who pushed each reservation commit is read on this path"
 	}
@@ -126,7 +126,7 @@ func tipPusher(root, id, tip string) (login, why string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), pusherBudget)
 	defer cancel()
-	pushes, _, err := releaseForge.pushers(ctx, root, pushedRefs(root, id)[0], "")
+	pushes, _, err := releaseForge.pushers(ctx, root, pushedRefs(root, id, now)[0], "")
 	switch {
 	case err != nil && !errors.Is(err, ErrPartialRecord):
 		return "", "the forge's record of pushes could not be read (" + termsafe.Sanitize(forgeReason(err)) + ")"
@@ -150,8 +150,8 @@ type pushRecord struct {
 // readPushRecord asks the forge (releaseForge.pushers) who pushed each commit
 // to id's release branch (askPushes), and places each push on the commits it
 // carried (pushAnswer.place).
-func readPushRecord(root, id string, links []chainLink, tips ...string) pushRecord {
-	return askPushes(root, id).place(root, id, links, tips...)
+func readPushRecord(root, id string, now time.Time, links []chainLink, tips ...string) pushRecord {
+	return askPushes(root, id, now).place(root, id, links, tips...)
 }
 
 // pushAnswer is the forge's answer to who pushed to one release branch, as
@@ -168,7 +168,7 @@ type pushAnswer struct {
 // askPushes asks the forge's record of pushes to id's release branch, page by
 // page, each asked by the cursor the one before it names, until the record
 // ends or maxPushPages pages are read.
-func askPushes(root, id string) pushAnswer {
+func askPushes(root, id string, now time.Time) pushAnswer {
 	if releaseForge.pushers == nil {
 		return pushAnswer{why: "no record of who pushed each reservation commit is read on this path"}
 	}
@@ -178,7 +178,7 @@ func askPushes(root, id string) pushAnswer {
 	// it too (folder.go): a line the new name carries on from the old one was
 	// pushed to both, the older pushes to the old name.
 	var ans pushAnswer
-	for _, ref := range pushedRefs(root, id) {
+	for _, ref := range pushedRefs(root, id, now) {
 		one := askPushesTo(ctx, root, id, ref)
 		if one.why != "" {
 			return one
@@ -212,8 +212,8 @@ func askPushesTo(ctx context.Context, root, id, ref string) pushAnswer {
 // pushedRefs is every branch on origin id's reservation was pushed to, as
 // this checkout holds them: the one its reservation is read from first
 // (trackedFor), then the other name's when this checkout holds that too.
-func pushedRefs(root, id string) []string {
-	picked := trackedFor(viewGit{}, root, id, time.Now())
+func pushedRefs(root, id string, now time.Time) []string {
+	picked := trackedFor(viewGit{}, root, id, now)
 	refs := []string{remoteRefOf(picked)}
 	other := LegacyTrackingPrefix + id
 	if _, legacy, _ := subjectOf(picked); legacy {
@@ -461,6 +461,9 @@ func (o ownRecord) recorded(self Self) []Withdrawal {
 type pushCheck struct {
 	root, id string
 	tips     []string
+	// now is the reader's clock, which picks the branch read between the
+	// two names (trackedFor).
+	now time.Time
 }
 
 // asker reads one release branch (links, newest first, complete when the walk
@@ -645,7 +648,7 @@ func (k *asker) deepen() bool {
 func (k *asker) record() *pushRecord {
 	if k.rec == nil {
 		if k.asked == nil {
-			a := askPushes(k.c.root, k.c.id)
+			a := askPushes(k.c.root, k.c.id, k.c.now)
 			k.asked = &a
 		}
 		r := k.asked.place(k.c.root, k.c.id, k.links, k.c.tips...)
