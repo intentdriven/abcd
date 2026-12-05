@@ -32,9 +32,15 @@ func foregroundGroup(fd int) (int, error) {
 }
 
 // keyAttrs is key mode made from a: line buffering and echo cleared, and a
-// read returning at the first byte with no timer. Nothing else changes.
-func keyAttrs(a termAttrs) termAttrs {
+// read returning at the first byte with no timer. With controls, output flow
+// control (IXON) and the extended input characters (IEXTEN: C-v) are cleared
+// too. Nothing else changes.
+func keyAttrs(a termAttrs, controls bool) termAttrs {
 	a.Lflag &^= syscall.ICANON | syscall.ECHO
+	if controls {
+		a.Iflag &^= syscall.IXON
+		a.Lflag &^= syscall.IEXTEN
+	}
 	a.Cc[syscall.VMIN] = 1
 	a.Cc[syscall.VTIME] = 0
 	return a

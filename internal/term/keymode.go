@@ -18,7 +18,11 @@ import (
 // read the moment it is typed and is not echoed. Everything else stays:
 // ISIG, so Ctrl-C is SIGINT and Ctrl-Z is SIGTSTP as they are in cooked
 // mode, and OPOST, so the program's writers and any child that inherits the
-// terminal print as before.
+// terminal print as before. With PassControls (spc-2611251808081374, "Key
+// names and reading them") it also clears output flow control (IXON) and the
+// extended input characters (IEXTEN), so C-s, C-q, C-v and C-o reach the
+// program as keys rather than freezing the output or quoting the next key;
+// ISIG and OPOST still stay.
 //
 // The terminal is put back exactly as found on every way out. The caller
 // must restore on every way out it takes itself, os.Exit included: no
@@ -71,9 +75,10 @@ import (
 // KeySession and a RawSession never stand at once: both act on a stop and
 // its continue, and their writes after it land in no fixed order.
 type KeySession struct {
-	f     *os.File
-	hooks Hooks
-	orig  termAttrs
+	f        *os.File
+	hooks    Hooks
+	orig     termAttrs
+	controls bool // PassControls: IXON and IEXTEN cleared too
 
 	mu        sync.Mutex
 	closed    bool
@@ -109,6 +114,14 @@ var inForeground = func(fd int) (bool, error) {
 	return g == syscall.Getpgrp(), nil
 }
 
+// KeyOption is an option of StartKeys.
+type KeyOption int
+
+// PassControls also clears output flow control (IXON) and the extended input
+// characters (IEXTEN) while key mode stands, so C-s, C-q, C-v and C-o are read
+// as keys: the drive's key mode. Restore puts both back as found.
+const PassControls KeyOption = 1
+
 // StartKeys puts f, the terminal the program reads keys from and keeps
 // writing to, into key mode and returns the session that restores it. It
 // refuses a descriptor that is not a terminal, a process outside the
@@ -125,7 +138,10 @@ var inForeground = func(fd int) (bool, error) {
 // registrations are stopped, and the runtime handlers left for them act as
 // those signals' default actions do. SIGTTIN is ignored only once key mode
 // is entered, so a refused write leaves it as found.
-func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
+//
+// With no option, key mode clears ICANON and ECHO alone, as it always has;
+// PassControls clears IXON and IEXTEN too.
+func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 	if f == nil {
 		return nil, errors.New("no terminal to enter key mode on")
 	}
@@ -135,6 +151,11 @@ func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
 		sigs:  make(chan os.Signal, 8),
 		tstp:  make(chan struct{}, 1),
 		done:  make(chan struct{}),
+	}
+	for _, o := range opts {
+		if o == PassControls {
+			s.controls = true
+		}
 	}
 	err := withFd(f, func(fd int) error {
 		a, err := getAttrs(fd)
@@ -166,7 +187,7 @@ func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
 		claimStops(s.tstp)
 	}
 	go s.watch()
-	wrote, err := s.put(keyAttrs(s.orig))
+	wrote, err := s.put(keyAttrs(s.orig, s.controls))
 	if err == nil && !wrote {
 		err = errNotForeground // the foreground moved since the check
 	}
@@ -287,7 +308,7 @@ func (s *KeySession) resume() bool {
 		default:
 		}
 	}
-	wrote, err := s.put(keyAttrs(s.orig))
+	wrote, err := s.put(keyAttrs(s.orig, s.controls))
 	s.waiting = err == nil && !wrote
 	if wrote {
 		s.inKeys = true
