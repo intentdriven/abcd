@@ -810,12 +810,16 @@ func TestDriveEventAFailedRoundIsSaidAtTheStepOrTheHandBack(t *testing.T) {
 }
 
 // With Event nil, a wait whose step names no Next for a host session says
-// the line it said before step 4, the Next after the cause.
+// the line it said before step 4, the Next after the cause. A step's Next is
+// written for whoever calls the step, so any Next with words in it is a host
+// session's by its type (stepNext); the one that is not is blank, here not
+// empty, so the test tells the Next kept on the line from one dropped.
 func TestDriveEventAStepNextForNoHostSessionKeepsItsLine(t *testing.T) {
+	const next = " \t "
 	want := newEventDrive(t, stateRoot(t, 60, 3), false)
-	want.tm.failed(context.Background(), false, evRun+" did not move: ")
+	want.tm.failed(context.Background(), false, evRun+" did not move: "+next)
 	got := newEventDrive(t, stateRoot(t, 60, 3), false)
-	got.tm.failed(context.Background(), false, got.tm.stepNext(evRun, StepResult{Lane: "lane-1"}, evRun+" did not move"))
+	got.tm.failed(context.Background(), false, got.tm.stepNext(evRun, StepResult{Lane: "lane-1", Next: next}, evRun+" did not move"))
 	if !slices.Equal(got.lines, want.lines) || len(got.lines) == 0 {
 		t.Fatalf("the line Say gets: %q, want %q", got.lines, want.lines)
 	}
@@ -861,8 +865,36 @@ func TestDriveEventHostWordsStayOutOfEveryActingLine(t *testing.T) {
 			t.Fatalf("the %s keeps the host session's words as its detail: %+v", kind, e)
 		}
 	}
-	if e := d.one(t, EventStopping); e.Cause != "a drive stopped on "+evRun || e.Detail != remedy || !e.Acts {
-		t.Fatalf("the kept stop's cause is its reason and its detail its remedy: %+v", e)
+	if e := d.one(t, EventStopping); e.Cause != "a drive stopped on "+evRun || e.Detail != remedy || !e.Acts ||
+		e.Sentence != "stopping: refused at state: a drive stopped on "+evRun {
+		t.Fatalf("the kept stop's cause is its reason, its detail its remedy, and its line the refusal without the remedy: %+v", e)
+	}
+}
+
+// A host session's command split by a tab or a doubled space is still one, so
+// it stays out of the line; a hand-back whose kind and source are not words of
+// the loop's kinds is said without them.
+func TestDriveEventHostWordsAreReadAsTheLineShowsThem(t *testing.T) {
+	for _, reason := range []string{"hand the receipt back with `abcd implement\treceipt r.json`", "run `abcd  implement   step` again"} {
+		for _, typed := range []bool{true, false} {
+			d := newEventDrive(t, stateRoot(t, 60, 3), typed)
+			d.tm.notePassedOver(Excluded{ID: evPassed, Check: CheckNeedsPerson, Reason: reason})
+			if !typed {
+				if len(d.lines) != 1 || strings.Contains(d.lines[0], "implement") {
+					t.Fatalf("the line Say gets for %q: %q", reason, d.lines)
+				}
+				continue
+			}
+			if e := d.one(t, EventPassedOver); !e.Host || strings.Contains(e.Sentence, "implement") || strings.Contains(e.Cause, "implement") {
+				t.Fatalf("the issue passed over for %q: %+v", reason, e)
+			}
+		}
+	}
+	d := newEventDrive(t, stateRoot(t, 60, 3), true)
+	d.tm.sayMove(DrainResult{Routed: []DrainRoute{{Issue: evHanded, From: "run `abcd implement receipt r.json`", Kind: "abcd implement step",
+		Route: RouteHome, Home: "the product thinker", Wrote: "nothing"}}})
+	if e := d.one(t, EventHandedBack); hostCommand(e.Sentence) || hostCommand(e.Cause) || !e.Host {
+		t.Fatalf("a hand-back whose kind and source name a host command: %+v", e)
 	}
 }
 
