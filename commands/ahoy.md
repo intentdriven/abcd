@@ -1082,9 +1082,10 @@ the sticky bit, and is owned by the user or root, and none of them is inside the
 working tree. A group write bit, on a directory or the binary, is admitted when
 that group's sole member is its owner, as a user-private-group umask of 002
 leaves a folder made by hand; the group's members are read from the machine's
-account files, and where those cannot say, as on macOS, or the directory or
-binary carries an access-control list, whose mask the group bits then show, the
-bit is refused.
+account files, and where those cannot say, as on macOS, where the directory or
+binary carries an access-control list, whose mask the group bits then show, or
+where it lies on a filesystem other than a local one such as ext4, xfs, btrfs
+or tmpfs (a network or FUSE mount, say), the bit is refused.
 Those
 directories are every one from the folder holding the entry, each link on the
 way and the binary up to the filesystem root, read one part at a time without

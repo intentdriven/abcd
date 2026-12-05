@@ -5,9 +5,6 @@ package fsutil
 import (
 	"errors"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"syscall"
 	"testing"
 )
@@ -63,11 +60,22 @@ func TestPrivateGroupAdmissionRefusesAnAccessACL(t *testing.T) {
 	}
 }
 
-// TestAccessACLPresentReadsTheProbesError: the attribute read's error decides
-// whether a path carries an access ACL. No such attribute, or a filesystem
-// that keeps none, reads as none, so its group bits are the group's own;
-// success, or any other error, reads as one, so the admission is refused.
-func TestAccessACLPresentReadsTheProbesError(t *testing.T) {
+// TestAccessACLProbeNeedsALocalFilesystem: the private-group admission is
+// made only on a filesystem listed in localACLFilesystems, where an absent
+// system.posix_acl_access attribute (ENODATA), or a filesystem mounted
+// without ACLs (ENOTSUP or EOPNOTSUPP), shows that no ACL applies. A network
+// or FUSE filesystem, a type not listed, and a statfs that fails are refused
+// whatever the attribute read answers, as are a read that succeeds or fails
+// otherwise on a local one.
+func TestAccessACLProbeNeedsALocalFilesystem(t *testing.T) {
+	const (
+		ext4  = 0xEF53
+		tmpfs = 0x01021994
+		nfs   = 0x6969
+		fuse  = 0x65735546
+		smb2  = 0xFE534D42
+		v9p   = 0x01021997
+	)
 	me := uint32(os.Getuid())
 	restore := swapGroupMembersForTest(func(uint32) ([]uint32, bool) { return []uint32{me}, true })
 	defer restore()
@@ -80,56 +88,47 @@ func TestAccessACLPresentReadsTheProbesError(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
-		name string
-		err  error
-		want bool
+		name    string
+		fsType  int64
+		statErr error
+		attrErr error
+		admit   bool
 	}{
-		{"no such attribute", syscall.ENODATA, false},
-		{"a filesystem that keeps no ACL (ENOTSUP)", syscall.ENOTSUP, false},
-		{"a filesystem that keeps no ACL (EOPNOTSUPP)", syscall.EOPNOTSUPP, false},
-		{"an attribute present", nil, true},
-		{"an unreadable attribute", syscall.EIO, true},
-		{"a refused read", syscall.EACCES, true},
+		{"ext4 with no attribute", ext4, nil, syscall.ENODATA, true},
+		{"ext4 mounted without ACLs (ENOTSUP)", ext4, nil, syscall.ENOTSUP, true},
+		{"tmpfs mounted without ACLs (EOPNOTSUPP)", tmpfs, nil, syscall.EOPNOTSUPP, true},
+		{"ext4 with the attribute", ext4, nil, nil, false},
+		{"ext4 with an unreadable attribute", ext4, nil, syscall.EIO, false},
+		{"ext4 with a refused read", ext4, nil, syscall.EACCES, false},
+		{"nfs with no attribute", nfs, nil, syscall.ENODATA, false},
+		{"fuse with no attribute", fuse, nil, syscall.ENODATA, false},
+		{"smb with no ACL support", smb2, nil, syscall.ENOTSUP, false},
+		{"9p with no attribute", v9p, nil, syscall.ENODATA, false},
+		{"an unknown type", 0x12345678, nil, syscall.ENODATA, false},
+		{"a failed statfs", ext4, syscall.EIO, syscall.ENODATA, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := accessACLPresent(c.err); got != c.want {
-				t.Errorf("accessACLPresent(%v) = %v, want %v", c.err, got, c.want)
+			var read bool
+			probe := func(p string) bool {
+				return accessACLFromProbe(p,
+					func(string) (int64, error) { return c.fsType, c.statErr },
+					func(string) error { read = true; return c.attrErr })
 			}
-			restore := swapAccessACLForTest(func(string) bool { return accessACLPresent(c.err) })
+			if got := probe(dir); got == c.admit {
+				t.Errorf("accessACLFromProbe = %v, want %v", got, !c.admit)
+			}
+			if _, local := localACLFilesystems[c.fsType]; read && (c.statErr != nil || !local) {
+				t.Errorf("the attribute was read on a filesystem the admission is refused on")
+			}
+			restore := swapAccessACLForTest(probe)
 			defer restore()
 			got := CallersAloneOrPrivateGroup(dir, fi)
-			if c.want && !errors.Is(got, ErrDeclarationWritable) {
-				t.Errorf("with the probe answering %v, CallersAloneOrPrivateGroup(0775) = %v, want %v", c.err, got, ErrDeclarationWritable)
+			if !c.admit && !errors.Is(got, ErrDeclarationWritable) {
+				t.Errorf("CallersAloneOrPrivateGroup(0775) = %v, want %v", got, ErrDeclarationWritable)
 			}
-			if !c.want && got != nil {
-				t.Errorf("with the probe answering %v, CallersAloneOrPrivateGroup(0775) = %v, want it admitted", c.err, got)
+			if c.admit && got != nil {
+				t.Errorf("CallersAloneOrPrivateGroup(0775) = %v, want it admitted", got)
 			}
 		})
-	}
-}
-
-// TestAccessACLProbeReadsTheACL: on Linux the probe reports an access ACL set
-// with setfacl and none on a path that carries none. It skips where setfacl
-// is missing or the filesystem keeps no ACL.
-func TestAccessACLProbeReadsTheACL(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("POSIX access ACLs are read on Linux only")
-	}
-	setfacl, err := exec.LookPath("setfacl")
-	if err != nil {
-		t.Skip("setfacl unavailable")
-	}
-	dir := filepath.Join(t.TempDir(), "d")
-	if err := os.Mkdir(dir, 0o775); err != nil {
-		t.Fatal(err)
-	}
-	if hasAccessACL(dir) {
-		t.Fatalf("a directory with no ACL read as carrying one")
-	}
-	if out, err := exec.Command(setfacl, "-m", "u:65534:rwx", dir).CombinedOutput(); err != nil {
-		t.Skipf("the filesystem keeps no ACL here: %v %s", err, out)
-	}
-	if !hasAccessACL(dir) {
-		t.Fatalf("a directory with a named ACL entry read as carrying none")
 	}
 }

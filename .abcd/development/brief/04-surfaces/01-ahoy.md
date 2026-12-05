@@ -1085,7 +1085,9 @@ binary's access-control list and refuse an allow entry that lets anyone but the
 owner write, add or delete there, naming the `chmod -a#` that removes that
 entry by its number and the `chmod -N` that clears the whole list; the
 status-line check does not take a group as its owner's alone where an access ACL
-is set, since the group bits then show the ACL's mask. The check is a
+is set, since the group bits then show the ACL's mask, nor on a filesystem other
+than a listed local one (statfs f_type), where an ACL may apply that the
+attribute does not report. The check is a
 string comparison and no hashing, because adr-46 keeps the fast path at one file
 test. Both install routes write it, and the ahoy installer writes it for **every**
 entry shape it leaves on `PATH`: the owned copy, the dev shim, and a working

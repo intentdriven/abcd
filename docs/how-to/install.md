@@ -356,8 +356,9 @@ and it changes one entry there, `statusLine`, only after you say yes:
   `/usr/local/bin`, is refused, unless that group's sole member is its owner,
   as a user-private-group umask of 002 leaves a folder made by hand; the
   group's members are read from the machine's account files, and where those
-  cannot say, as on macOS, or the folder carries an access-control list, the
-  folder is refused. On macOS a folder or binary whose access-control list lets
+  cannot say, as on macOS, the folder carries an access-control list, or it
+  lies on a filesystem other than a local one such as ext4, xfs, btrfs or
+  tmpfs (a network or FUSE mount, say), the folder is refused. On macOS a folder or binary whose access-control list lets
   another account write is refused too. The install step puts abcd in
   `~/.local/bin`, which passes. It never runs the plugin's own copy, which the
   next plugin update deletes.
