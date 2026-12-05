@@ -9,6 +9,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -57,41 +58,41 @@ Without --tag the release is the one CHANGELOG.md dates newest.`,
 				return err
 			}
 			if !art.IsPlugin() {
-				return &exitError{Code: 2, Msg: "abcd launch pin: the declared artefact kind is " + string(art.Kind) +
-					" (" + launch.ArtefactRelPath + "), which ships no plugin archive (nothing was written)"}
+				return pinRefused("the declared artefact kind is " + string(art.Kind) +
+					" (" + launch.ArtefactRelPath + "), which ships no plugin archive (nothing was written)")
 			}
 			declared, err := launch.DeclaresPluginArchive(cwd)
 			if err != nil {
-				return &exitError{Code: 2, Msg: "abcd launch pin: " + scrubPaths(err)}
+				return pinRefused(scrubPaths(err))
 			}
 			if !declared {
-				return &exitError{Code: 2, Msg: "abcd launch pin: " + archiveUnpinnedReason}
+				return pinRefused(archiveUnpinnedReason)
 			}
 			version, err := pinVersion(cwd, tag)
 			if err != nil {
-				return &exitError{Code: 2, Msg: "abcd launch pin: " + scrubPaths(err)}
+				return pinRefused(scrubPaths(err))
 			}
 			origin, err := launch.ReleaseRepository(cwd)
 			if err != nil {
-				return &exitError{Code: 2, Msg: "abcd launch pin: " + scrubPaths(err)}
+				return pinRefused(scrubPaths(err))
 			}
 			f, _, err := newReleaseAssetFetcher(origin)
 			if err != nil {
-				return &exitError{Code: 2, Msg: "abcd launch pin: " + scrubPaths(err)}
+				return pinRefused(scrubPaths(err))
 			}
 			res, err := launch.PinPublishedArchive(cwd, version, loudFetcher{inner: f, w: cmd.ErrOrStderr(), origin: origin})
 			if errors.Is(err, launch.ErrArchiveNotPublished) {
-				return &exitError{Code: 1, Msg: "abcd launch pin: " + scrubPaths(err) +
-					"; the entry still names the previous release's archive — run this again once the release is published"}
+				return exitWith(1, refusal.None, "abcd launch pin: "+scrubPaths(err)+
+					"; the entry still names the previous release's archive — run this again once the release is published")
 			}
 			if err != nil {
-				return &exitError{Code: 2, Msg: "abcd launch pin: " + scrubPaths(err)}
+				return pinRefused(scrubPaths(err))
 			}
 			if res.Changed {
 				// The catalog is part of the committed surface snapshot, so the
 				// snapshot moves with it.
 				if err := refreshSurfaceSnapshot(cwd); err != nil {
-					return &exitError{Code: 2, Msg: "abcd launch pin: the entry moved, the surface snapshot did not: " + scrubPaths(err)}
+					return pinRefused("the entry moved, the surface snapshot did not: " + scrubPaths(err))
 				}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderPin(w, res) })
@@ -99,6 +100,11 @@ Without --tag the release is the one CHANGELOG.md dates newest.`,
 	}
 	cmd.Flags().StringVar(&tag, "tag", "", "the release to pin (default: the one CHANGELOG.md dates newest)")
 	return cmd
+}
+
+// pinRefused is launch pin's structural refusal (exit 2).
+func pinRefused(msg string) *exitError {
+	return refused(2, refusal.LaunchPinRefused, "abcd launch pin: "+msg)
 }
 
 // pinVersion is the version --tag names, or the newest dated CHANGELOG

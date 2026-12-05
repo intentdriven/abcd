@@ -96,7 +96,7 @@ writes the dated `CHANGELOG.md` heading that the auto-release workflow turns
 into a tag. In a repository whose version-location contract declares
 `"publishes_plugin_archive": true`, it then renders the release's plugin archive
 and reports its address and digest, leaving the catalog on the previous
-release's archive until `launch pin` moves it after the publish (§ 3, *The
+release's archive until the post-publish move shifts it (§ 3, *The
 pinned plugin archive*); without the declaration it leaves the catalog
 untouched and says so. Given a payload directory, it stages the
 versioned release payload, with the
@@ -885,8 +885,8 @@ fingerprinted — not the unversioned working tree.
   bytes that ship; each passes a catalog naming an earlier release's archive
   of this repository (or exactly this archive), and binds the address to the
   repository it runs in, since `plugin.json`'s `repository` names another one
-  after a rename, a transfer or a fork. Once the Release is published, `launch
-  pin` fetches its `checksums.txt` and archive, refuses unless they agree, and
+  after a rename, a transfer or a fork. Once the Release is published, the
+  move fetches its `checksums.txt` and archive, refuses unless they agree, and
   pins the address and the digest of the served bytes; that change lands
   through the merge queue like any other, because the release run pushes to no
   branch and its commit would carry a bot author the attribution gate refuses.
@@ -1113,7 +1113,7 @@ performed by a human and by CI.
   archive, the cut reports the new archive's address and digest, the
   working-tree manifests stay version-free, and the archive gate on the
   resulting commit passes the previous pin and exits 0; **given** the release
-  then serves its archive and `checksums.txt`, `launch pin` pins the catalog to
+  then serves its archive and `checksums.txt`, the post-publish move pins the catalog to
   that address and the digest of the served bytes, and before it does, exits 1
   and writes nothing. **Given** a catalog moved to this release with a digest
   the commit does not reproduce, the archive gate exits 1, names both

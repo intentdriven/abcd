@@ -56,7 +56,11 @@ func readFileString(t *testing.T, path string) string {
 }
 
 // pinPreviousRelease pins the catalog to the previous release's archive, the
-// state a repository is in between two releases, and commits it.
+// state a repository is in between two releases, and commits it. The pin is
+// part of the previous release's tree, as it is in a repository whose earlier
+// releases already published archives, so the v0.4.0 tag moves onto it; the
+// intent the cut ships is taken out across the move and put back after it, so
+// it still entered the ledger since the tag.
 func pinPreviousRelease(t *testing.T, r *gittest.Repo) launch.ArchivePin {
 	t.Helper()
 	url, err := launch.ArchiveReleaseURL(r.Root(), "0.4.0")
@@ -67,8 +71,14 @@ func pinPreviousRelease(t *testing.T, r *gittest.Repo) launch.ArchivePin {
 	if err := launch.WriteArchivePin(r.Root(), pin); err != nil {
 		t.Fatal(err)
 	}
+	const intent = ".abcd/development/intents/shipped/itd-73-derived-versioning.md"
+	body := readFileString(t, filepath.Join(r.Root(), intent))
+	r.Remove(intent)
 	r.Commit("the previous release's pin")
 	refreshSurface(t, r)
+	r.Git("tag", "-f", "v0.4.0")
+	r.Write(intent, body)
+	r.Commit("ship an intent")
 	return pin
 }
 
@@ -235,6 +245,7 @@ func TestLaunchArchiveVerifyRefusesADrift(t *testing.T) {
 // merges cannot be listed.
 func TestLaunchArchiveVerifyJudgesNoArmedMerge(t *testing.T) {
 	r := shipArchiveRepo(t)
+	pinPreviousRelease(t, r)
 	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
 	if out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload); exitCodeOf(err) != 0 {
 		t.Fatalf("ship: %v\n%s", err, out)

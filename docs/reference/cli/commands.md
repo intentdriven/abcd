@@ -5944,7 +5944,7 @@ abcd launch manifests --tree public
 
 #### `abcd launch pin`
 
-Move the plugin marketplace entry to a release's archive once the release serves it: Writes the catalog and the surface snapshot; exits 1 while the release does not serve the archive.
+Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.
 
 **Usage:** `abcd launch pin [--tag <vX.Y.Z>] [flags]`
 
