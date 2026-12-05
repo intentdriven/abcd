@@ -1,8 +1,10 @@
 package drivescreen
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
 	"github.com/intentdriven/abcd/internal/term"
@@ -673,5 +675,326 @@ func TestCommanderAtThreeSizesEqualsTheGoldens(t *testing.T) {
 	// Each golden is its own subtest, so one that differs hides no other.
 	for golden, got := range screens {
 		t.Run(golden, func(t *testing.T) { compareGolden(t, golden, got) })
+	}
+}
+
+// The levels below the list (spc-2611251808081374 step 7): an issue's
+// timeline, a stage and a finding, which Enter opens and Esc, q and C-g
+// leave one at a time.
+
+// crumbOf is the breadcrumb of a screen: its title bar up to the gap before
+// the catch-up.
+func crumbOf(ls []Line) string {
+	return strings.TrimSpace(strings.SplitN(ls[0].text(), barGap, 2)[0])
+}
+
+// levelNow is the level shown, laid out as the last Draw's window lays it.
+func levelNow(c *Commander) levelPage {
+	p, _ := c.levelLaidOut(c.top())
+	return p
+}
+
+// cursorTo moves a level's cursor down from its first entry until it is on
+// an entry ok accepts.
+func cursorTo(t *testing.T, c *Commander, what string, ok func(e entry) bool) {
+	t.Helper()
+	press(c, "home")
+	for range 400 {
+		p := levelNow(c)
+		if len(p.entries) > 0 && ok(p.entries[c.top().row]) {
+			return
+		}
+		c.Key("down")
+	}
+	t.Fatalf("the cursor never reached %s", what)
+}
+
+// opensStage and opensFinding accept an entry that opens the stage named, or
+// the finding of the round and item named.
+func opensStage(name string) func(entry) bool {
+	return func(e entry) bool { return e.to != nil && e.to.kind == levelStage && e.to.stage == name }
+}
+
+func opensFinding(round, item int) func(entry) bool {
+	return func(e entry) bool {
+		return e.to != nil && e.to.kind == levelFinding && e.to.round == round && e.to.item == item
+	}
+}
+
+// firstFinding is the first failed round with findings in m, with its run and
+// stage.
+func firstFinding(t *testing.T, m *Model) (*Run, *Stage, *Round) {
+	t.Helper()
+	for _, r := range m.Runs {
+		for _, s := range r.Stages {
+			for _, x := range s.Rounds {
+				if x.State == RoundFailed && len(x.Findings) > 0 {
+					return r, s, x
+				}
+			}
+		}
+	}
+	t.Fatal("the fixture holds no failed round with findings")
+	return nil, nil, nil
+}
+
+// pageText is every line of a level's page, one string a line.
+func pageText(p levelPage) string {
+	var b strings.Builder
+	for _, l := range p.lines {
+		b.WriteString(l.text() + "\n")
+	}
+	return b.String()
+}
+
+func TestCommanderEnterGoesToTheTimelineAStageAndAFindingAndBackOneLevel(t *testing.T) {
+	m := modelAt(t, "end")
+	r, s, x := firstFinding(t, m)
+	c := NewCommander(fullFrame())
+	c.Draw(m, 120, 40)
+	selectIssue(t, c, r.Issue)
+	f := fullFrame()
+	f.Cols, f.Rows = 120, 40
+	short := f.ShortID(c.ids(m), r.Issue)
+
+	if act := c.Key(drivekeys.RET); act != ActNone || len(c.levels) != 2 {
+		t.Fatalf("Enter on a row returned %s and left the view %d levels deep", act, len(c.levels))
+	}
+	ls := c.Draw(m, 120, 40)
+	if got, want := crumbOf(ls), "drive › "+short; got != want {
+		t.Fatalf("the timeline's breadcrumb is %q, want %q", got, want)
+	}
+	if c.top().kind != levelTimeline || c.top().issue != r.Issue {
+		t.Fatalf("Enter opened level %d on %s", c.top().kind, c.top().issue)
+	}
+
+	cursorTo(t, c, "an event of the stage "+s.Name, opensStage(s.Name))
+	c.Key(drivekeys.RET)
+	ls = c.Draw(m, 120, 40)
+	if got, want := crumbOf(ls), "drive › "+short+" › "+s.Name; got != want || len(c.levels) != 3 {
+		t.Fatalf("the stage's breadcrumb is %q at depth %d, want %q", got, len(c.levels), want)
+	}
+	if !strings.Contains(pageText(levelNow(c)), "round "+strconv.Itoa(x.N)) {
+		t.Fatalf("the stage does not list round %d:\n%s", x.N, pageText(levelNow(c)))
+	}
+
+	cursorTo(t, c, "the round's first finding", opensFinding(x.N, 0))
+	c.Key(drivekeys.RET)
+	ls = c.Draw(m, 120, 40)
+	want := "drive › " + short + " › " + s.Name + " › round " + strconv.Itoa(x.N) + ", finding 1"
+	if got := crumbOf(ls); got != want || len(c.levels) != 4 {
+		t.Fatalf("the finding's breadcrumb is %q at depth %d, want %q", got, len(c.levels), want)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(pageText(levelNow(c))), " "), strings.Join(strings.Fields(x.Findings[0]), " ")) {
+		t.Fatalf("the finding level does not hold the finding whole:\n%s", pageText(levelNow(c)))
+	}
+
+	// A resize keeps the depth.
+	c.Draw(m, 60, 20)
+	c.Draw(m, 120, 40)
+	if len(c.levels) != 4 || c.top().kind != levelFinding {
+		t.Fatalf("after a resize the view is %d levels deep", len(c.levels))
+	}
+
+	// Esc, q and C-g each go back one level, and at the top leave.
+	for i, k := range []string{drivekeys.ESC, "q", "C-g"} {
+		if act := c.Key(k); act != ActNone || len(c.levels) != 3-i {
+			t.Fatalf("%s returned %s and left the view %d levels deep, want %d", k, act, len(c.levels), 3-i)
+		}
+	}
+	if got := crumbOf(c.Draw(m, 120, 40)); got != "drive" {
+		t.Fatalf("back at the list the breadcrumb is %q", got)
+	}
+	if c.Selected() != r.Issue {
+		t.Fatalf("back at the list the selection is %s, was %s", c.Selected(), r.Issue)
+	}
+	if act := c.Key(drivekeys.ESC); act != ActLeave {
+		t.Fatalf("Esc at the top returned %s", act)
+	}
+
+	// f leaves from every level.
+	for depth := 1; depth <= 4; depth++ {
+		c := NewCommander(fullFrame())
+		c.Draw(m, 120, 40)
+		selectIssue(t, c, r.Issue)
+		steps := []func(){
+			func() { c.Key(drivekeys.RET) },
+			func() { cursorTo(t, c, "the stage", opensStage(s.Name)); c.Key(drivekeys.RET) },
+			func() { cursorTo(t, c, "the finding", opensFinding(x.N, 0)); c.Key(drivekeys.RET) },
+		}
+		for _, step := range steps[:depth-1] {
+			step()
+		}
+		if len(c.levels) != depth {
+			t.Fatalf("the view is %d levels deep, want %d", len(c.levels), depth)
+		}
+		if act := c.Key("f"); act != ActLeave {
+			t.Fatalf("f at depth %d returned %s", depth, act)
+		}
+	}
+}
+
+func TestCommanderTheTimelineHoldsEveryStageRoundAndEventAndOneDividerAtTheLastLook(t *testing.T) {
+	m := modelAt(t, "end")
+	var r *Run
+	for _, x := range m.Runs {
+		if r == nil || len(x.Events) > len(r.Events) {
+			r = x
+		}
+	}
+	look := r.Events[len(r.Events)/2].At
+	c := NewCommander(fullFrame())
+	c.Open(look)
+	c.Close(look)
+	c.Open(m.Last)
+	c.Draw(m, 120, 40)
+	selectIssue(t, c, r.Issue)
+	c.Key(drivekeys.RET)
+	c.Draw(m, 120, 40)
+	p := levelNow(c)
+	f := fullFrame()
+	f.Cols, f.Rows = 120, 40
+
+	if len(p.entries) != len(r.Events) {
+		t.Fatalf("the timeline has %d entries for the issue's %d events:\n%s", len(p.entries), len(r.Events), pageText(p))
+	}
+	for i, e := range r.Events {
+		got := strings.Fields(linesText(p.entries[i].lines))
+		want := strings.Fields(f.Clock(e.At) + " " + f.Mask(f.shortForm(e)))
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Errorf("entry %d is %q, want %q", i+1, strings.Join(got, " "), strings.Join(want, " "))
+		}
+	}
+	// Every stage and every round: an entry that opens the stage at the time
+	// each of its rounds started or ended.
+	for _, s := range r.Stages {
+		for _, x := range s.Rounds {
+			at := x.Start
+			if at.IsZero() {
+				at = x.End
+			}
+			found := false
+			for _, e := range p.entries {
+				if e.to != nil && e.to.stage == s.Name && strings.HasPrefix(e.lines[0].text(), f.Clock(at)+"  ") {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("no entry of the timeline opens %s round %d at %s", s.Name, x.N, f.Clock(at))
+			}
+		}
+	}
+	// One divider, where the last look falls.
+	div := -1
+	for i, l := range p.lines {
+		if strings.Contains(l.text(), "last look "+f.Clock(look)) {
+			if div >= 0 {
+				t.Fatalf("a second divider at line %d", i+1)
+			}
+			div = i
+		}
+	}
+	if div < 0 {
+		t.Fatalf("the timeline has no divider at the last look %s:\n%s", f.Clock(look), pageText(p))
+	}
+	for i, e := range p.entries {
+		if before := e.start < div; before == r.Events[i].At.After(look) {
+			t.Errorf("entry %d at %s stands on the wrong side of the divider", i+1, r.Events[i].At)
+		}
+	}
+	// The cursor opens on the first event after the last look.
+	if row := c.top().row; row < 0 || p.entries[row].start != div+1 {
+		t.Fatalf("the timeline opened on entry %d, not the one after the divider", row)
+	}
+
+	// A view never opened before has no last look and draws no divider.
+	c = NewCommander(fullFrame())
+	c.Draw(m, 120, 40)
+	selectIssue(t, c, r.Issue)
+	c.Key(drivekeys.RET)
+	c.Draw(m, 120, 40)
+	if strings.Contains(pageText(levelNow(c)), "last look") {
+		t.Fatal("a first opening drew a divider")
+	}
+}
+
+// findingModel is a drive of one issue whose review failed once with two
+// findings, the first holding control bytes and running long, and then
+// passed.
+func findingModel(evil string) *Model {
+	t0 := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	const issue, run = "iss-2612050900000001", "run-2612050900000001"
+	m := &Model{}
+	for _, e := range []Event{
+		{At: t0, Kind: KindOpened, Issue: issue, Run: run, Lane: "lane-1", Title: "The counter resets twice"},
+		{At: t0.Add(time.Minute), Kind: KindStageStarted, Issue: issue, Run: run, Stage: "review", Round: 1},
+		{At: t0.Add(5 * time.Minute), Kind: KindRoundFailed, Issue: issue, Run: run, Stage: "review", Round: 1,
+			Cause: "two findings", Findings: []string{evil, "the second finding"}},
+		{At: t0.Add(6 * time.Minute), Kind: KindStageStarted, Issue: issue, Run: run, Stage: "review", Round: 2},
+		{At: t0.Add(9 * time.Minute), Kind: KindStageDone, Issue: issue, Run: run, Stage: "review", Round: 2, Cause: "clean"},
+	} {
+		m.Apply(e)
+	}
+	return m
+}
+
+func TestCommanderAStageListsItsRoundsAndAFindingIsWrappedAfterMasking(t *testing.T) {
+	evil := "the \x1b[31mreset\x1b[0m path " + strings.Repeat("loses a count under load ", 8) + "\x07end"
+	m := findingModel(evil)
+	c := NewCommander(fullFrame())
+	c.Draw(m, 120, 30)
+	c.Key(drivekeys.RET)
+	cursorTo(t, c, "the review", opensStage("review"))
+	c.Key(drivekeys.RET)
+	c.Draw(m, 120, 30)
+	p := levelNow(c)
+	text := pageText(p)
+	if strings.ContainsAny(text, "\x1b\x07") {
+		t.Fatalf("the stage draws a control byte:\n%q", text)
+	}
+	at := func(s string) int {
+		for i, l := range p.lines {
+			if strings.Contains(l.text(), s) {
+				return i
+			}
+		}
+		t.Fatalf("the stage holds no line with %q:\n%s", s, text)
+		return -1
+	}
+	r1, f1, f2, r2 := at("round 1"), at("1. the "), at("2. the second finding"), at("round 2")
+	if !(r1 < f1 && f1 < f2 && f2 < r2) {
+		t.Fatalf("the stage stands round 1 at %d, its findings at %d and %d, round 2 at %d:\n%s", r1, f1, f2, r2, text)
+	}
+	if !strings.Contains(p.lines[r1].text(), "failed") || !strings.Contains(p.lines[r2].text(), "passed") {
+		t.Fatalf("the rounds do not say how they ended:\n%s", text)
+	}
+	if f2 != f1+1 {
+		t.Fatalf("the long finding takes lines %d to %d of the stage, not one:\n%s", f1, f2-1, text)
+	}
+
+	cursorTo(t, c, "the first finding", opensFinding(1, 0))
+	c.Key(drivekeys.RET)
+	const cols = 60
+	ls := c.Draw(m, cols, 30)
+	checkScreen(t, "the finding", fullFrame(), ls, cols, 30)
+	p = levelNow(c)
+	f := fullFrame()
+	f.Cols, f.Rows = cols, 30
+	body := p.lines[3:]
+	if len(body) < 2 {
+		t.Fatalf("the long finding is %d lines at %d columns, not wrapped:\n%s", len(body), cols, pageText(p))
+	}
+	var words []string
+	for _, l := range body {
+		if w := f.Width(l); w > f.Room() {
+			t.Fatalf("a line of the finding is %d columns: %q", w, l.text())
+		}
+		if strings.ContainsAny(l.text(), "\x1b\x07") {
+			t.Fatalf("the finding draws a control byte: %q", l.text())
+		}
+		words = append(words, strings.Fields(l.text())...)
+	}
+	if got, want := strings.Join(words, " "), strings.Join(strings.Fields(f.Mask(evil)), " "); got != want {
+		t.Fatalf("the finding reads\n%q\nwant it masked whole\n%q", got, want)
 	}
 }

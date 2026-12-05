@@ -36,5 +36,5 @@
                                                       │|
                                                       │|
                                                       │|
-#TAB detail   ? help   ESC back                                                                                         |
+#TAB detail   RET open   ? help   ESC back                                                                              |
 # ▸ working 33m   7/10 · 5 landed · 1 in hand · 3 queued   ! 1 yours                                               11:54|
