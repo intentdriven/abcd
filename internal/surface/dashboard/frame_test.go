@@ -474,12 +474,20 @@ chord("tf"); press(act("go"));
 press(frameEl("view")); esc();
 press(cardBtn); press(popBtn); esc(); esc();
 const ghostsNow = document.querySelectorAll(".ghost").length;
+// A ghost is a picture: nothing in it can be found, named or reached.
+const leaks = [];
+for (const n of document.querySelectorAll(".ghost, .ghost *")) {
+  for (const a of n.attributes) {
+    const own = n.classList.contains("ghost") && (a.name === "aria-hidden" || a.name === "inert");
+    if (!own && (a.name === "id" || a.name === "for" || a.name === "role" || a.name === "tabindex" || a.name === "name" || a.name.startsWith("data-") || a.name.startsWith("aria-"))) leaks.push(n.localName + "[" + a.name + "]");
+  }
+}
 await sleep(700);
 out.animations = animations.length;
 out.longest = Math.max(0, ...animations.map((a) => a.opts.duration || 0));
 out.ghostsNow = ghostsNow;
 out.ghostsLeft = document.querySelectorAll(".ghost").length;
-out.ghostClean = [...document.querySelectorAll(".ghost")].every((g) => !g.id);
+out.ghostLeaks = leaks.join(",");
 `
 	reduced := runFrame(t, `media["(prefers-reduced-motion: reduce)"] = true;`+steps)
 	want(t, reduced, map[string]any{"animations": 0, "ghostsNow": 0, "ghostsLeft": 0})
@@ -494,7 +502,7 @@ out.ghostClean = [...document.querySelectorAll(".ghost")].every((g) => !g.id);
 	if g, _ := moving["ghostsNow"].(float64); g == 0 {
 		t.Error("closing left no ghost to shrink back")
 	}
-	want(t, moving, map[string]any{"ghostsLeft": 0})
+	want(t, moving, map[string]any{"ghostsLeft": 0, "ghostLeaks": ""})
 
 	css := string(boardStyle)
 	if !regexp.MustCompile(`@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^@]*animation:\s*none\s*!important[^@]*transition:\s*none\s*!important`).MatchString(css) {
@@ -572,4 +580,20 @@ out.results = results;
 			t.Errorf("control %s was never reached: %v", k, out["results"])
 		}
 	}
+}
+
+// The script's one element maker refuses an inline handler or an inline
+// style, whatever its case: the page's policy would refuse both, and a later
+// step's words never reach either.
+func TestScriptSetsNoHandlerOrStyleAttribute(t *testing.T) {
+	out := runFrame(t, `
+const refused = [];
+for (const [tag, props] of [["button", { onclick: "go()" }], ["a", { ONMOUSEOVER: "go()" }], ["div", { style: "color: red" }], ["div", { Style: "color: red" }], ["img", { onerror: "go()" }]]) {
+  try { el(tag, props); } catch (e) { refused.push(Object.keys(props)[0]); }
+}
+out.refused = refused.join(",");
+const ok = el("div", { class: "fine", "data-x": "1", "aria-label": "Fine", title: "on the board" });
+out.made = ok.className + "/" + ok.dataset.x + "/" + ok.getAttribute("aria-label");
+`)
+	want(t, out, map[string]any{"refused": "onclick,ONMOUSEOVER,style,Style,onerror", "made": "fine/1/Fine"})
 }

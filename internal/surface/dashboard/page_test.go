@@ -290,3 +290,33 @@ func TestScriptSetsNoMarkup(t *testing.T) {
 		t.Errorf("the prose function itself was refused: %q", bad)
 	}
 }
+
+// Every route the board adds sits behind the same locks as step 1's: another
+// host name is refused, a connection the gate does not let in gets nothing,
+// every method but GET and HEAD is refused naming the two, and nothing
+// beside the fixed names is served, so no request reaches the embedded
+// folder by a path of its own.
+func TestBoardPageRoutesAreGatedAndReadOnly(t *testing.T) {
+	ts := startTestServer(t, passing().lookup, loopbackPrefixes)
+	refused := startTestServer(t, failing().lookup, loopbackPrefixes)
+	for path := range routeTable(handlerConfig{}) {
+		if resp := parse(t, exchange(t, ts.addr, get(path, "evil.example"))); resp.StatusCode != http.StatusMisdirectedRequest {
+			t.Errorf("GET %s for another host answered %d, want 421", path, resp.StatusCode)
+		}
+		if got := exchange(t, refused.addr, get(path, testName)); len(got) != 0 {
+			t.Errorf("GET %s from a connection the gate refused got %d bytes", path, len(got))
+		}
+		for _, method := range []string{"POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+			req := method + " " + path + " HTTP/1.1\r\nHost: " + testName + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+			resp := parse(t, exchange(t, ts.addr, req))
+			if resp.StatusCode != http.StatusMethodNotAllowed || resp.Header.Get("Allow") != "GET, HEAD" {
+				t.Errorf("%s %s answered %d with Allow %q, want 405 naming GET, HEAD", method, path, resp.StatusCode, resp.Header.Get("Allow"))
+			}
+		}
+	}
+	for _, path := range []string{"/index.html", "/web/index.html", "/web/script/core.js", "/web/style/tokens.css", "/dashboard.js/", "//dashboard.js", "/dashboard.js/../web/index.html", "/script/core.js", "/audit/audit.js"} {
+		if resp := parse(t, exchange(t, ts.addr, get(path, testName))); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s answered %d, want 404: only the fixed names are served", path, resp.StatusCode)
+		}
+	}
+}
