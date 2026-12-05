@@ -7,8 +7,8 @@ reservation before starting the same item (itd-2609091034175565,
 spc-2610031753359849, adr-2610031352212697). It is an agent's verb (the product
 thinker's ruling of 2026-10-12, which made /abcd:reserve a verb for agents
 only): it is listed in the agents-and-hosts block, its page is hidden from a
-person's `/abcd:` menu. `abcd peers`, which lists the reservations, is an
-agent's verb too; a person sees them on the board (bare `abcd`) and on a
+person's `/abcd:` menu. `abcd peers`, whose full listing lists the
+reservations, is an agent's verb too; a person sees them on the board (bare `abcd`) and on a
 record's page (`abcd <record-id>`), as [`08-abcd.md`](08-abcd.md) states.
 
 ## Sub-verbs
@@ -89,8 +89,8 @@ judged as fetched, and the applied sweep, judging after its own fetch, refuses
 under `dry-run/required` before any deletion when no receipt of that call is
 on record from within the last 30 minutes or the spent branches or their tips
 differ. The workflow runs the dry run, then the applied sweep.
-Bare `abcd reserve` refuses as a usage error and points at `abcd peers`, which
-lists the reservations. The flags are in the appendix below.
+Bare `abcd reserve` refuses as a usage error and points at the full listing of
+`abcd peers`, which lists the reservations. The flags are in the appendix below.
 
 ## The holder
 

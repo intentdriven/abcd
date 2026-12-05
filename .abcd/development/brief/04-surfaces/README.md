@@ -311,7 +311,7 @@ what a drain would do renders through its dry run. Bare `abcd announce`
 refuses as a usage error naming the kinds, because its two operands are the
 kind and the item it announces. Bare `abcd reserve` refuses
 as a usage error because its one operand is the record it reserves; the
-reservations render through `abcd peers`. Bare `abcd land` is the landing of
+reservations render through the full listing of `abcd peers`. Bare `abcd land` is the landing of
 the checkout's current branch, so it acts rather than renders; it refuses on
 the default branch, a detached HEAD or uncommitted work and pushes nothing. Bare
 `abcd landings` lists the changes since the last release tag the default

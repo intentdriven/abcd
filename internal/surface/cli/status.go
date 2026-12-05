@@ -99,7 +99,7 @@ var statusScheduledRun claim.ScheduledRunLookup = func(ctx context.Context, root
 // reads this output; null when the count could not be read), the counts of
 // status branches and kept announcements past what one read takes, what could
 // not be read, and the reservations block
-// `abcd peers` lists, in the same fields.
+// `abcd peers --list` lists, in the same fields.
 type statusOutput struct {
 	StatusView       statusView        `json:"status_view"`
 	Announcements    []announcementRow `json:"announcements"`

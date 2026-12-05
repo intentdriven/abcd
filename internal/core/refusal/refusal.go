@@ -210,8 +210,8 @@ var entries = []Entry{
 		Code:    CaptureUnknownIssue,
 		Summary: "no issue in this checkout's ledger has that id",
 		Explanation: "The issue id (iss-N) is in none of the ledger's status folders here. Check the\n" +
-			"id, or list the ledger; when the record is on another branch, `abcd peers` shows\n" +
-			"where. An id of the reading ledger (rdi-N, adm-N, dsp-N, rfm-N) carries\n" +
+			"id, or list the ledger; when the record is on another branch, `abcd peers --list`\n" +
+			"shows where. An id of the reading ledger (rdi-N, adm-N, dsp-N, rfm-N) carries\n" +
 			"capture/unknown-reading-record instead.",
 		Next: "abcd capture list --all",
 		RaisedBy: []string{"abcd capture defer", "abcd capture link", "abcd capture owed", "abcd capture promote",
@@ -222,8 +222,8 @@ var entries = []Entry{
 		Summary: "no reading item, admission, disposition or reframe here has that id",
 		Explanation: "The id (rdi-N, adm-N, dsp-N or rfm-N) names no record the reading ledger holds\n" +
 			"here. Check the id and its kind: `abcd explain` on the command shows which kind\n" +
-			"each argument takes. When the record is on another branch, `abcd peers` shows\n" +
-			"where.",
+			"each argument takes. When the record is on another branch, `abcd peers --list`\n" +
+			"shows where.",
 		Next: explainCommand,
 		RaisedBy: []string{"abcd capture admit", "abcd capture disposition", "abcd capture promote",
 			"abcd capture reframe", "abcd capture surprise"},
