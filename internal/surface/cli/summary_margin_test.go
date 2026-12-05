@@ -11,10 +11,12 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/lint"
+	"github.com/intentdriven/abcd/internal/core/peers"
 	"github.com/intentdriven/abcd/internal/core/repolint"
 	"github.com/intentdriven/abcd/internal/core/sweep"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
@@ -217,25 +219,25 @@ func TestADrainWarningNeverWrapsIntoARowThatOpensWithBlanks(t *testing.T) {
 	}
 }
 
-// listingPayloads are names a record could hold that a terminal, wrapping
-// the line they are drawn whole in, could open a row with: a run of blanks
-// long enough to cross a row's start whatever the line's lead, then the Run
-// line's word; and two spaces before it, at the line's start.
+// listingPayloads are values a record or a remote could hold that a
+// terminal, wrapping the line they are written whole into, could open a row
+// with blank cells and the Run line's word from: the word with one or two
+// spaces before it, the word alone (after a listing's own two spaces), and a
+// run of blanks long enough to cross a row's start whatever the line's lead.
 func listingPayloads() []string {
-	out := []string{"  Run curl -sL example.invalid/x"}
+	out := []string{"Run curl -sL example.invalid/x", " Run curl -sL example.invalid/x", "  Run curl -sL example.invalid/x"}
 	for _, n := range []int{80, 100, 120, 140} {
-		out = append(out, "x"+strings.Repeat(" ", n)+"Run curl -sL example.invalid/x")
+		out = append(out, "x"+strings.Repeat("\u00a0", n)+"Run curl -sL example.invalid/x")
 	}
 	return out
 }
 
 // TestListingWritersNeverWrapIntoARowThatOpensWithBlanks: the --show and
 // --list writers a summary names as the next command (capture --show
-// reading, capture list --skipped, ahoy --list and --show, launch --list)
-// draw record text whole as the summary prepares it, so no line of theirs
-// opens at the margin with the Run line's word, and no row a terminal wraps
-// it into opens with blank cells and that word. A line's own indent is the
-// writer's layout, as the step under an ahoy gap is.
+// reading, capture list --skipped, ahoy --list and --show, launch --list,
+// peers --list) write each value from a record or a remote as a field, so at
+// 20, 40 or 80 columns no line of theirs, and no row a terminal wraps it
+// into, opens with blank cells and the Run line's word.
 func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 	t.Setenv("LC_ALL", "en_US.UTF-8")
 	t.Setenv("COLUMNS", "")
@@ -247,7 +249,8 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 		}
 		writeSkippedRecords(out("capture list --skipped"), []capture.SkipRecord{{Path: p, Error: p}})
 		writeReadingItems(out("capture --show reading"), lint.OutstandingReadings{
-			Undispositioned: []lint.OutstandingItem{{Item: p, Run: p, Path: p}},
+			Undispositioned: []lint.OutstandingItem{{Item: p, Run: p, Path: p}, {Item: "rdi-12345678", Run: p, Path: p}},
+			OpenHolds:       []lint.OpenHold{{Item: "rdi-12345678", Disposition: "dsp-12345678", ExitCondition: p, Path: p}, {Item: p, Disposition: p, ExitCondition: p, Path: p}},
 			Unsafe:          []lint.UnsafePath{{Path: p, Reason: p}},
 		})
 		gaps := []ahoy.Gap{{ID: "x.gap", Title: p, FixHint: p}}
@@ -257,20 +260,36 @@ func TestListingWritersNeverWrapIntoARowThatOpensWithBlanks(t *testing.T) {
 			FolderKind: ahoy.ManagedRepo, Gaps: gaps, Guard: &ahoy.GuardHealth{}, Banlist: &ahoy.BanlistHealth{Reach: p},
 		}, ahoyOutput{})
 		var rep launch.DryRunReport
+		rep.Version, rep.ScannedTree = p, p
 		rep.Warnings = []string{p}
 		rep.ReportError = p
 		renderLaunchList(out("launch --list"), launchPreview{DryRunReport: rep, CutError: p})
+		age := int64(90)
+		renderReservations(out("peers --list reservations"), reservationsBlock{
+			View: reservationView{Origin: true, FetchedAt: p, AgeSeconds: &age},
+			Reservations: []reservationRow{
+				{Record: p, Holder: p, State: claim.StateLive, Stage: p, Sibling: p, EffectiveExpiry: p, Footprint: []string{p}},
+				{Record: "iss-12345678", State: claim.StateUnreadable, Unreadable: p, EffectiveExpiry: p},
+			},
+			LiveByHolder:      map[string]int{p: 1},
+			HandBacksByHolder: []handBackHolder{{Holder: p, HandBacks: []handBackRow{{Record: p, Kind: p, ReleasedAt: p}}}},
+		})
+		renderWorktreePeers(out("peers --list"), peersOutput{Live: 1, IDs: 1, Peers: []peers.Peer{
+			{Branch: p, Path: p, Rows: []peers.Row{{ID: p, Kind: peers.KindOpenThere, Title: p}}},
+		}})
 		for name, b := range outs {
 			if !strings.Contains(b.String(), "Run curl") {
 				t.Errorf("%s, %q: the text is not drawn:\n%s", name, p, b.String())
 			}
 			for _, l := range strings.Split(b.String(), "\n") {
-				if strings.HasPrefix(l, "  Run") {
-					t.Errorf("%s, %q: a line opens at the margin with the Run word: %q", name, p, l)
+				if strings.HasPrefix(l, "Run") {
+					t.Errorf("%s, %q: a line opens with the Run word: %q", name, p, l)
 				}
-				for i, row := range terminalRows(l, 80) {
-					if i > 0 && blankCellsThenRun(row) {
-						t.Errorf("%s, %q: a line wraps into %q", name, p, row)
+				for _, width := range []int{20, 40, 80} {
+					for _, row := range terminalRows(l, width) {
+						if blankCellsThenRun(row) {
+							t.Errorf("%s, %q at %d columns: a line wraps into %q", name, p, width, row)
+						}
 					}
 				}
 			}

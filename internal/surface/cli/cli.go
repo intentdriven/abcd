@@ -61,7 +61,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
@@ -5055,30 +5054,31 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 // closes, the report-only lines, the guard and the banlist, and the next step
 // per folder kind.
 func renderAhoyList(w io.Writer, res ahoy.DetectionResult, out ahoyOutput) {
-	fmt.Fprintf(w, "abcd ahoy — %s\n", res.FolderKind)
-	fmt.Fprintf(w, "  plugin root: %s\n", res.PluginRootStatus)
-	fmt.Fprintf(w, "  root sha:    %s\n", res.RootSHA)
+	f := summaryFrame(w, false)
+	fmt.Fprintf(w, "abcd ahoy — %s\n", wholeField(f, string(res.FolderKind)))
+	fmt.Fprintf(w, "  plugin root: %s\n", wholeField(f, string(res.PluginRootStatus)))
+	fmt.Fprintf(w, "  root sha:    %s\n", wholeField(f, res.RootSHA))
 	if mode, _ := res.Signals["install_mode"].(string); mode != "" {
-		fmt.Fprintf(w, "  install:     %s\n", mode)
+		fmt.Fprintf(w, "  install:     %s\n", wholeField(f, mode))
 	}
 	// The host's status line as abcd sees it (spc-70): wired, absent,
 	// foreign, dangling, or no harness detected at all.
 	if sl, _ := res.Signals["statusline"].(string); sl != "" {
-		fmt.Fprintf(w, "  statusline:  %s\n", sl)
+		fmt.Fprintf(w, "  statusline:  %s\n", wholeField(f, sl))
 	}
-	fmt.Fprintf(w, "  vintage:     %s\n", out.Vintage)
-	fmt.Fprintf(w, "  staleness:   %s\n", out.Staleness)
+	fmt.Fprintf(w, "  vintage:     %s\n", wholeField(f, string(out.Vintage)))
+	fmt.Fprintf(w, "  staleness:   %s\n", wholeField(f, string(out.Staleness)))
 	if out.SupersededRoot != "" {
-		fmt.Fprintf(w, "  note:        %s\n", out.SupersededRoot)
+		fmt.Fprintf(w, "  note:        %s\n", wholeField(f, out.SupersededRoot))
 	}
 	// The citation baseline's coverage and age, present only in a repo
 	// that has armed the citation gate. The line embeds counts and a
 	// date derived from repo content, so it is sanitised.
 	if citations, _ := res.Signals["citations"].(string); citations != "" {
-		fmt.Fprintf(w, "  citations:   %s\n", summary.Whole(termsafe.Sanitize(citations)))
+		fmt.Fprintf(w, "  citations:   %s\n", wholeField(f, citations))
 	}
 	if shared, _ := res.Signals["shared_folder"].(string); shared != "" {
-		fmt.Fprintf(w, "  shared:      %s\n", summary.Whole(termsafe.Sanitize(shared)))
+		fmt.Fprintf(w, "  shared:      %s\n", wholeField(f, shared))
 	}
 	fmt.Fprintf(w, "  gaps:        %d\n", len(res.Gaps))
 	// Each gap by its title, the words the install's approvals
@@ -5086,9 +5086,9 @@ func renderAhoyList(w io.Writer, res ahoy.DetectionResult, out ahoyOutput) {
 	// no install closes the step that does, so the text render
 	// is not the one without a way on (iss-2611252138558553).
 	for _, g := range res.Gaps {
-		fmt.Fprintf(w, "               %s\n", summary.Whole(termsafe.Sanitize(g.Title)))
+		fmt.Fprintf(w, "               %s\n", wholeField(f, g.Title))
 		if step := unresolvableGapStep(g); step != "" && !ahoyGapStepPrintedBelow(g) {
-			fmt.Fprintf(w, "                 %s\n", summary.Whole(termsafe.Sanitize(step)))
+			fmt.Fprintf(w, "                 %s\n", wholeField(f, step))
 		}
 	}
 	// The provider adapter's explanation (itd-2609081951381895
@@ -5099,43 +5099,43 @@ func renderAhoyList(w io.Writer, res ahoy.DetectionResult, out ahoyOutput) {
 		// count alone would hide which entry and what to do. The
 		// command is the person's own text, so it is sanitised.
 		if strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".") || g.ID == ahoy.StatusLineUntrustedGapID {
-			fmt.Fprintf(w, "  harness:     %s — %s\n", summary.Whole(termsafe.Sanitize(g.Detail)), summary.Whole(termsafe.Sanitize(g.FixHint)))
+			fmt.Fprintf(w, "  harness:     %s — %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
 		}
 		switch g.ID {
 		case ahoy.ProviderAdapterGapID:
 			fmt.Fprintf(w, "  provider:    none configured (optional); every delegated step runs on the host — `abcd ahoy --providers` explains the adapter\n")
 		case ahoy.ProviderAdapterRefusedGapID:
-			fmt.Fprintf(w, "  provider:    configuration refused — %s\n", summary.Whole(termsafe.Sanitize(g.Detail)))
+			fmt.Fprintf(w, "  provider:    configuration refused — %s\n", wholeField(f, g.Detail))
 		case ahoy.ProviderAdapterRouteSkippedGapID:
 			for _, d := range strings.Split(g.Detail, "\n") {
-				fmt.Fprintf(w, "  provider:    route skipped — %s\n", summary.Whole(termsafe.Sanitize(d)))
+				fmt.Fprintf(w, "  provider:    route skipped — %s\n", wholeField(f, d))
 			}
 		case ahoy.StoreWorktreeUnlinkedGapID:
 			// Report-only, so `ahoy install` never closes it and
 			// this line is where a person meets it: the worktree,
 			// home-relative, and the one repair for it
 			// (iss-2610050728100598).
-			fmt.Fprintf(w, "  worktree:    unlinked — %s %s\n", summary.Whole(termsafe.Sanitize(g.Detail)), summary.Whole(termsafe.Sanitize(g.FixHint)))
+			fmt.Fprintf(w, "  worktree:    unlinked — %s %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
 		case ahoy.FilterRootsIgnoredGapID:
 			// Report-only too: the check the file failed and its
 			// repair (iss-2610091920437492).
-			fmt.Fprintf(w, "  filters:     %s %s\n", summary.Whole(termsafe.Sanitize(g.Detail)), summary.Whole(termsafe.Sanitize(g.FixHint)))
+			fmt.Fprintf(w, "  filters:     %s %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
 		case ahoy.MainCheckoutBehindGapID:
 			// Report-only: how far behind the main checkout is,
 			// and the way on (iss-2612022220481334).
-			fmt.Fprintf(w, "  checkout:    %s %s\n", summary.Whole(termsafe.Sanitize(g.Detail)), summary.Whole(termsafe.Sanitize(g.FixHint)))
+			fmt.Fprintf(w, "  checkout:    %s %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
 		}
 	}
 	if res.FolderKind != ahoy.UnmanagedFolder {
-		fmt.Fprintf(w, "  guard:       %s\n", guardHealthLine(*res.Guard))
+		fmt.Fprintf(w, "  guard:       %s\n", wholeField(f, guardHealthLine(*res.Guard)))
 		for i, line := range banlistHealthLines(*res.Banlist) {
-			label := "  banlist:     "
-			if i > 0 {
-				label = "               "
+			if i == 0 {
+				fmt.Fprintf(w, "  banlist:     %s\n", wholeField(f, line))
+			} else {
+				fmt.Fprintf(w, "               %s\n", wholeField(f, line))
 			}
-			fmt.Fprintf(w, "%s%s\n", label, summary.Whole(termsafe.SanitizeLine(line)))
 		}
-		fmt.Fprintf(w, "               reach: %s\n", summary.Whole(termsafe.SanitizeLine(res.Banlist.Reach)))
+		fmt.Fprintf(w, "               reach: %s\n", wholeField(f, res.Banlist.Reach))
 	}
 	// Classification is read-only; the human report names the
 	// next step per folder kind (itd-40 AC2/AC3).
@@ -5144,7 +5144,7 @@ func renderAhoyList(w io.Writer, res ahoy.DetectionResult, out ahoyOutput) {
 		// git not answering is not a repository abcd does not
 		// manage: it may be registered (iss-2610051434156079).
 		fmt.Fprintf(w, "  git gave no root commit for this repository (%s), so abcd cannot tell whether it manages it; run this again.\n",
-			summary.Whole(termsafe.Sanitize(fsutil.RedactHome(rerr.Error()))))
+			wholeField(f, fsutil.RedactHome(rerr.Error())))
 	case res.FolderKind == ahoy.UnmanagedRepo:
 		fmt.Fprintf(w, "  unmanaged git repo — run `/abcd:ahoy install` to adopt it.\n")
 	case res.FolderKind == ahoy.UnmanagedFolder:

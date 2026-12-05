@@ -8,7 +8,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // The detail flags of bare `abcd ahoy`: --list prints the whole detection as
@@ -178,6 +177,7 @@ func ahoySummary(out ahoyOutput, vin ahoy.VintageStatus) summary.Model {
 // renderAhoyShow prints one part of bare ahoy's detection under the title
 // block: every gap's title with its step, or the banlist's lines and reach.
 func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
+	f := summaryFrame(w, false)
 	writeSummary(w, summary.Model{Title: summary.Title{Name: "abcd ahoy", Mode: part}}, false)
 	switch part {
 	case "gaps":
@@ -185,13 +185,13 @@ func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
 			fmt.Fprintln(w, "  none")
 		}
 		for _, g := range res.Gaps {
-			fmt.Fprintf(w, "  %s\n", summary.AtMargin(termsafe.SanitizeLine(g.Title), summaryFrame(w, false)))
+			fmt.Fprintf(w, "  %s\n", wholeField(f, g.Title))
 			step := strings.TrimSpace(g.FixHint)
 			if g.Resolvable {
 				step = "abcd ahoy install"
 			}
 			if step != "" {
-				fmt.Fprintf(w, "    %s\n", summary.Whole(termsafe.SanitizeLine(step)))
+				fmt.Fprintf(w, "    %s\n", wholeField(f, step))
 			}
 		}
 	case "banlist":
@@ -200,8 +200,8 @@ func renderAhoyShow(w io.Writer, res ahoy.DetectionResult, part string) {
 			return
 		}
 		for _, line := range banlistHealthLines(*res.Banlist) {
-			fmt.Fprintf(w, "  %s\n", summary.Whole(termsafe.SanitizeLine(line)))
+			fmt.Fprintf(w, "  %s\n", wholeField(f, line))
 		}
-		fmt.Fprintf(w, "  reach: %s\n", summary.Whole(termsafe.SanitizeLine(res.Banlist.Reach)))
+		fmt.Fprintf(w, "  reach: %s\n", wholeField(f, res.Banlist.Reach))
 	}
 }

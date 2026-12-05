@@ -486,7 +486,7 @@ func routerStatus(cmd *cobra.Command, root, session string, rootCommit func() (s
 	o := claim.Options{Now: func() time.Time { return now }, Session: session, RootCommit: rootCommit}
 	n, err := claim.PromptNotes(ctx, root, now, o)
 	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: %s\n", wholeField(summaryFrame(cmd.ErrOrStderr(), false), fsutil.RedactHome(err.Error())))
 	}
 	if n.RefreshDue {
 		n = startDueRefresh(cmd, n, root, now, deadline)

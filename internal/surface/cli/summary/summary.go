@@ -367,6 +367,20 @@ func AtMargin(s string, f Frame) string {
 	return d.wholeAtMargin(s)
 }
 
+// Field is s, one value from a record that a caller writes whole into a line
+// outside a model, between words of its own: its ASCII spaces at both ends
+// cut, so it never adds a blank to a blank its caller wrote, quoted when its
+// first word is the Run line's, and prepared as the renderer prepares text it
+// draws whole. Wherever a terminal wraps the line, no row opens with blank
+// cells and that word.
+func Field(s string, f Frame) string {
+	d := drawer{f: f, g: utf8Glyphs}
+	if f.ASCII {
+		d.g = asciiGlyphs
+	}
+	return d.wholeAtMargin(strings.Trim(s, " "))
+}
+
 // Whole is s, text a caller draws whole outside a model (a step under a
 // listed name), prepared as the renderer prepares text it draws whole: see
 // drawnWhole.

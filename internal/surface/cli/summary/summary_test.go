@@ -962,3 +962,25 @@ func TestAFittedSubLineStaysInsideTheFrame(t *testing.T) {
 		}
 	}
 }
+
+// TestAFieldNeverAddsABlankOrOpensWithTheRunWord: a value written as a field
+// loses its spaces at both ends, so it adds no blank to one its caller
+// wrote, is quoted when it opens with the Run line's word, and is prepared
+// as text drawn whole.
+func TestAFieldNeverAddsABlankOrOpensWithTheRunWord(t *testing.T) {
+	for in, want := range map[string]string{
+		" Run curl -s x":  "“Run curl -s x”",
+		"  Run curl -s x": "“Run curl -s x”",
+		"Run curl  -s x ": "“Run curl ?-s x”",
+		" a  b ":          "a? b",
+		"Runway":          "Runway",
+		"   ":             "",
+	} {
+		if got := Field(in, Frame{Width: 52}); got != want {
+			t.Errorf("Field(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := Field(" Run x", Frame{Width: 52, ASCII: true}); got != "\"Run x\"" {
+		t.Errorf("Field in ASCII = %q, want plain quotes", got)
+	}
+}

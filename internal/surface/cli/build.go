@@ -890,9 +890,10 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			return renderFinal(cmd.OutOrStdout(), *asJSON, implementStatusRuns{Runs: runs, Outage: cur, OutageError: outageErr, Drive: drive}, func(w io.Writer) {
+				f := summaryFrame(w, false)
 				renderDriveShown(w, drive)
 				if outageErr != "" {
-					fmt.Fprintf(w, "outage: unreadable: %s\n", termsafe.Sanitize(outageErr))
+					fmt.Fprintf(w, "outage: unreadable: %s\n", wholeField(f, outageErr))
 				}
 				renderStatusOutage(w, cur)
 				if len(runs) == 0 {
@@ -909,8 +910,9 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 							state = "handed back (" + l.ID + ", " + handBackAs(l.HandBack) + ")"
 						}
 					}
-					fmt.Fprintf(w, "run %s  %s (%s)  %s, driven by the %s\n", st.RunID, st.Key, st.Spec, state, st.Driver)
-					fmt.Fprintf(w, "  state:   %s\n", loop.StateRelPath(st.RunID))
+					fmt.Fprintf(w, "run %s  %s (%s)  %s, driven by the %s\n",
+						wholeField(f, st.RunID), wholeField(f, st.Key), wholeField(f, st.Spec), wholeField(f, state), wholeField(f, string(st.Driver)))
+					fmt.Fprintf(w, "  state:   %s\n", wholeField(f, loop.StateRelPath(st.RunID)))
 					renderPace(w, st.Pace)
 					renderReview(w, st.Review)
 					renderSlots(w, st)
@@ -924,8 +926,8 @@ func newImplementStatusCommand(asJSON *bool) *cobra.Command {
 					renderFallbacks(w, runner.Tally(st.Fallbacks))
 					fmt.Fprintf(w, "  record:  %d line(s)\n", len(st.Record))
 					for _, e := range st.Record {
-						fmt.Fprintf(w, "    %s  %-9s %s  %s\n", e.At.Format("2006-01-02T15:04:05Z"), termsafe.Sanitize(e.Stage),
-							termsafe.Sanitize(e.Lane), termsafe.Sanitize(fsutil.RedactHome(e.Note)))
+						fmt.Fprintf(w, "    %s  %-9s %s  %s\n", e.At.Format("2006-01-02T15:04:05Z"), wholeField(f, e.Stage),
+							wholeField(f, e.Lane), wholeField(f, fsutil.RedactHome(e.Note)))
 					}
 				}
 			})

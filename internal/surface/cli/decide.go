@@ -36,7 +36,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -251,8 +250,9 @@ func listDecisions(cmd *cobra.Command, asJSON, rows bool) error {
 	if err != nil {
 		return exitWith(1, refusal.None, "decide: "+scrubPaths(err))
 	}
+	f := summaryFrame(cmd.ErrOrStderr(), false)
 	for _, s := range l.Skipped {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: skipped %s: %s\n", summary.Whole(termsafe.Sanitize(s.Path)), summary.Whole(termsafe.Sanitize(s.Reason)))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: skipped %s: %s\n", wholeField(f, s.Path), wholeField(f, s.Reason))
 	}
 	return render(cmd.OutOrStdout(), asJSON, l.Entries(), func(w io.Writer) {
 		if rows {
@@ -261,7 +261,7 @@ func listDecisions(cmd *cobra.Command, asJSON, rows bool) error {
 		}
 		adrs, err := decide.Count(repoRoot)
 		if err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: the ADRs could not be counted: %s\n", summary.Whole(termsafe.Sanitize(scrubPaths(err))))
+			fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: the ADRs could not be counted: %s\n", wholeField(f, scrubPaths(err)))
 		}
 		writeSummary(w, decideSummary(l.Decisions, adrs, decideNow()), false)
 	})

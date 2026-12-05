@@ -238,20 +238,21 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 // renderLaunchList is the dry run's whole detail, --list: the bundle report,
 // every gate that did not run, the refusals and warnings, then the cut.
 func renderLaunchList(w io.Writer, preview launchPreview) {
+	f := summaryFrame(w, false)
 	rep := preview.DryRunReport
-	fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", rep.Version)
-	fmt.Fprintf(w, "  artefact kind:  %s\n", rep.Kind)
-	fmt.Fprintf(w, "  scanned tree:   %s\n", rep.ScannedTree)
+	fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", wholeField(f, rep.Version))
+	fmt.Fprintf(w, "  artefact kind:  %s\n", wholeField(f, string(rep.Kind)))
+	fmt.Fprintf(w, "  scanned tree:   %s\n", wholeField(f, rep.ScannedTree))
 	fmt.Fprintf(w, "  files bundled:  %d\n", len(rep.Bundle.Included))
 	fmt.Fprintf(w, "  scan hardfails: %d\n", rep.Scan.HardFails)
 	for _, g := range rep.Gates {
 		if g.Name == "citation-baseline" && g.Status == "ran" {
-			fmt.Fprintf(w, "  citations:      %s\n", summary.Whole(termsafe.SanitizeLine(g.Detail)))
+			fmt.Fprintf(w, "  citations:      %s\n", wholeField(f, g.Detail))
 		}
 		// A passing macOS suite names its run, commit and ages here;
 		// a failure or a doubt is among the refusals or warnings below.
 		if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
-			fmt.Fprintf(w, "  macOS suite:    %s\n", summary.Whole(termsafe.SanitizeLine(g.Detail)))
+			fmt.Fprintf(w, "  macOS suite:    %s\n", wholeField(f, g.Detail))
 		}
 	}
 	// Every row that did not run — host-run, not_armed,
@@ -263,7 +264,7 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	for _, g := range rep.Gates {
 		if g.Status != "ran" {
 			fmt.Fprintf(w, "  not run:        %s (%s) — %s\n",
-				summary.Whole(termsafe.SanitizeLine(g.Name)), summary.Whole(termsafe.SanitizeLine(g.Status)), summary.Whole(termsafe.SanitizeLine(g.Detail)))
+				wholeField(f, g.Name), wholeField(f, g.Status), wholeField(f, g.Detail))
 		}
 	}
 	renderDeepSmoke(w, rep.DeepSmoke)
@@ -272,7 +273,7 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	// it moves, so they are listed here only when it was not read.
 	if preview.Cut == nil {
 		for _, tg := range rep.Targets {
-			fmt.Fprintf(w, "  targeted:       %s\n", targetLine(tg))
+			fmt.Fprintf(w, "  targeted:       %s\n", wholeField(f, targetLine(tg)))
 		}
 	}
 	fmt.Fprintf(w, "  would publish:  %v\n", rep.WouldPublish)
@@ -281,21 +282,21 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 		// path carries the offending bytes), so it is untrusted terminal
 		// output and passes through the canonical sanitiser, matching the
 		// citation line above.
-		fmt.Fprintf(w, "  would refuse on: %s\n", summary.Whole(termsafe.SanitizeLine(reason)))
+		fmt.Fprintf(w, "  would refuse on: %s\n", wholeField(f, reason))
 	}
 	// Warn-tier concerns refuse nothing, so they are printed apart
 	// from the refusals — but printed: a warning only --json shows is
 	// one nobody reads.
 	for _, warning := range rep.Warnings {
-		fmt.Fprintf(w, "  warning:        %s\n", summary.Whole(termsafe.SanitizeLine(warning)))
+		fmt.Fprintf(w, "  warning:        %s\n", wholeField(f, warning))
 	}
 	if rep.ReportPath != "" {
-		fmt.Fprintf(w, "  report:         %s\n", summary.Whole(termsafe.SanitizeLine(rep.ReportPath)))
+		fmt.Fprintf(w, "  report:         %s\n", wholeField(f, rep.ReportPath))
 	} else {
-		fmt.Fprintf(w, "  report:         not written — %s\n", summary.Whole(termsafe.SanitizeLine(rep.ReportError)))
+		fmt.Fprintf(w, "  report:         not written — %s\n", wholeField(f, rep.ReportError))
 	}
 	if preview.Cut == nil {
-		fmt.Fprintf(w, "  cut:            not read — %s\n", summary.Whole(termsafe.SanitizeLine(preview.CutError)))
+		fmt.Fprintf(w, "  cut:            not read — %s\n", wholeField(f, preview.CutError))
 		return
 	}
 	fmt.Fprintln(w)

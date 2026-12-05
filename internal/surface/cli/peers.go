@@ -17,7 +17,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -374,35 +373,33 @@ func renderWorktreePeers(w io.Writer, out peersOutput) {
 	}
 	fmt.Fprintf(w, "abcd peers — %s, %s differing here%s\n",
 		countOf(out.Live, "live peer"), countOf(out.IDs, "record"), skippedNote(out.Skipped))
+	f := summaryFrame(w, false)
 	for _, p := range out.Peers {
 		if p.NotRead == "" && len(p.Rows) == 0 {
 			continue
 		}
-		fmt.Fprintf(w, "%s\n", peerLabel(p))
+		// The peer: its branch (or "detached"), its path, its source.
+		name := "(detached)"
+		if p.Branch != "" {
+			name = wholeField(f, p.Branch)
+		}
+		if p.Path != "" {
+			fmt.Fprintln(w, name+"  "+wholeField(f, p.Path)+"  ("+wholeField(f, string(p.Source))+")")
+		} else {
+			fmt.Fprintln(w, name+"  ("+wholeField(f, string(p.Source))+")")
+		}
 		if p.NotRead != "" {
-			fmt.Fprintf(w, "  not read: %s\n", summary.Whole(termsafe.Sanitize(p.NotRead)))
+			fmt.Fprintf(w, "  not read: %s\n", wholeField(f, p.NotRead))
 			continue
 		}
 		for _, r := range p.Rows {
-			line := "  " + wholeLine(r.ID) + "  " + rowPhrase(r)
 			if r.Title != "" {
-				line += " — " + wholeLine(r.Title)
+				fmt.Fprintln(w, "  "+wholeField(f, r.ID)+"  "+wholeField(f, rowPhrase(r))+" — "+wholeField(f, r.Title))
+			} else {
+				fmt.Fprintln(w, "  "+wholeField(f, r.ID)+"  "+wholeField(f, rowPhrase(r)))
 			}
-			fmt.Fprintln(w, line)
 		}
 	}
-}
-
-// peerLabel names a peer: its branch (or "detached"), its path, its source.
-func peerLabel(p peers.Peer) string {
-	name := wholeLine(p.Branch)
-	if name == "" {
-		name = "(detached)"
-	}
-	if p.Path != "" {
-		return name + "  " + wholeLine(p.Path) + "  (" + wholeLine(string(p.Source)) + ")"
-	}
-	return name + "  (" + wholeLine(string(p.Source)) + ")"
 }
 
 func rowPhrase(r peers.Row) string {
@@ -709,6 +706,7 @@ func (s lineSafe) Write(p []byte) (int, error) {
 // that dates the view, one line per reservation, and the live counts, each
 // line home-redacted and terminal-safe (lineSafe).
 func renderReservations(w io.Writer, out reservationsBlock) {
+	f := summaryFrame(w, false)
 	w = lineSafe{w}
 	if !out.View.Origin {
 		fmt.Fprintln(w, "reservations — this checkout has no remote named origin")
@@ -718,74 +716,77 @@ func renderReservations(w io.Writer, out reservationsBlock) {
 	case out.View.AgeSeconds == nil:
 		fmt.Fprintln(w, "reservations — nothing has been fetched here; the age of this view is unknown")
 	case out.FetchError != "":
-		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s); this fetch failed\n", ageText(*out.View.AgeSeconds), out.View.FetchedAt)
+		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s); this fetch failed\n", ageText(*out.View.AgeSeconds), wholeField(f, out.View.FetchedAt))
 	default:
-		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s)\n", ageText(*out.View.AgeSeconds), out.View.FetchedAt)
+		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s)\n", ageText(*out.View.AgeSeconds), wholeField(f, out.View.FetchedAt))
 	}
 	if len(out.Reservations) == 0 {
 		fmt.Fprintln(w, "  none")
 	}
+	// Every value a reservation's writer chose (its record, holder, stage,
+	// worktree, footprint, the reason it is unreadable) is a field.
 	for _, r := range out.Reservations {
+		rec := wholeField(f, r.Record)
 		var line string
 		switch r.State {
 		case claim.StateUnreadable:
-			line = fmt.Sprintf("  %s  unreadable (%s)  held until %s", r.Record, r.Unreadable, r.EffectiveExpiry)
+			line = "  " + rec + "  unreadable (" + wholeField(f, r.Unreadable) + ")  held until " + wholeField(f, r.EffectiveExpiry)
 			if r.HeldFromFetch {
 				line += ", counted from when this copy first fetched it"
 			}
 		case claim.StateReleased:
-			line = fmt.Sprintf("  %s  released (%s)  %s", r.Record, strings.ReplaceAll(r.ReleasedBy, "-", " "), r.Holder)
+			line = "  " + rec + "  released (" + wholeField(f, strings.ReplaceAll(r.ReleasedBy, "-", " ")) + ")  " + wholeField(f, r.Holder)
 		default:
-			line = fmt.Sprintf("  %s  %s  %s  until %s", r.Record, r.State, r.Holder, r.EffectiveExpiry)
+			line = "  " + rec + "  " + wholeField(f, r.State) + "  " + wholeField(f, r.Holder) + "  until " + wholeField(f, r.EffectiveExpiry)
 			if r.State == claim.StateLive && r.Stage != "" {
-				line += "  stage " + r.Stage
+				line += "  stage " + wholeField(f, r.Stage)
 			}
 		}
 		switch {
 		case r.Copy == claim.CopyThis:
 			line += "  (this copy)"
 		case r.Sibling != "":
-			line += fmt.Sprintf("  (from the worktree %q on this machine)", r.Sibling)
+			line += fmt.Sprintf("  (from the worktree %q on this machine)", wholeField(f, r.Sibling))
 		}
 		if len(r.Footprint) > 0 {
 			quoted := make([]string, len(r.Footprint))
-			for i, f := range r.Footprint {
-				quoted[i] = fmt.Sprintf("%q", f)
+			for i, p := range r.Footprint {
+				quoted[i] = fmt.Sprintf("%q", wholeField(f, p))
 			}
 			line += "  footprint " + strings.Join(quoted, ", ")
 		}
 		fmt.Fprintln(w, line)
 	}
 	for _, h := range out.ReleaseHolds {
-		fmt.Fprintln(w, "  "+h.Text)
+		fmt.Fprintln(w, "  "+wholeField(f, h.Text))
 	}
 	for _, st := range out.Settled {
 		for _, wd := range st.Settled {
 			// A skip is named below, from the tombstone that records it.
 			if wd.State == claim.WithdrawnRearmed || wd.State == claim.WithdrawnFoundArmed {
-				fmt.Fprintln(w, "  "+claim.SettledLine(st.Subject, wd))
+				fmt.Fprintln(w, "  "+wholeField(f, claim.SettledLine(st.Subject, wd)))
 			}
 		}
-		for _, f := range st.Failures {
-			fmt.Fprintln(w, "  "+f.Line())
+		for _, fl := range st.Failures {
+			fmt.Fprintln(w, "  "+wholeField(f, fl.Line()))
 		}
 		if st.Failed != "" {
-			fmt.Fprintln(w, "  "+st.Failed)
+			fmt.Fprintln(w, "  "+wholeField(f, st.Failed))
 		}
-		for _, line := range st.Notes() {
-			fmt.Fprintln(w, "  "+line)
+		for _, note := range st.Notes() {
+			fmt.Fprintln(w, "  "+wholeField(f, note))
 		}
 	}
 	for _, rw := range out.ReleaseWithdrawals {
-		for _, line := range rw.Lines() {
-			fmt.Fprintln(w, "  "+line)
+		for _, l := range rw.Lines() {
+			fmt.Fprintln(w, "  "+wholeField(f, l))
 		}
 	}
 	for _, l := range out.LostWithdrawals {
-		fmt.Fprintln(w, "  "+l.Line())
+		fmt.Fprintln(w, "  "+wholeField(f, l.Line()))
 	}
 	for _, l := range out.LapsedReleases {
-		fmt.Fprintln(w, "  "+l.Text)
+		fmt.Fprintln(w, "  "+wholeField(f, l.Text))
 	}
 	if len(out.LiveByHolder) > 0 {
 		names := make([]string, 0, len(out.LiveByHolder))
@@ -795,40 +796,40 @@ func renderReservations(w io.Writer, out reservationsBlock) {
 		sort.Strings(names)
 		parts := make([]string, len(names))
 		for i, n := range names {
-			parts[i] = fmt.Sprintf("%s %d", n, out.LiveByHolder[n])
+			parts[i] = fmt.Sprintf("%s %d", wholeField(f, n), out.LiveByHolder[n])
 		}
 		fmt.Fprintf(w, "  live: %s\n", strings.Join(parts, ", "))
 	}
 	if c := out.Ceiling; c != nil {
 		parts := []string{fmt.Sprintf("this copy %d", c.ThisCopy)}
 		for _, s := range c.Siblings {
-			parts = append(parts, fmt.Sprintf("%q %d", s.Name, s.Live))
+			parts = append(parts, fmt.Sprintf("%q %d", wholeField(f, s.Name), s.Live))
 		}
 		parts = append(parts, fmt.Sprintf("elsewhere %d", c.Elsewhere))
-		fmt.Fprintf(w, "  your holds: %s %d of %d (%s) (%s)\n", c.Holder, c.Live, c.Limit, c.LimitLayer, strings.Join(parts, ", "))
+		fmt.Fprintf(w, "  your holds: %s %d of %d (%s) (%s)\n", wholeField(f, c.Holder), c.Live, c.Limit, wholeField(f, c.LimitLayer), strings.Join(parts, ", "))
 		if c.Warning != "" {
-			fmt.Fprintf(w, "  warning: %s\n", c.Warning)
+			fmt.Fprintf(w, "  warning: %s\n", wholeField(f, c.Warning))
 		}
 		// Why the ceiling is the default, or why siblings count as
 		// elsewhere: --json carries it as the ceiling's note, and the text
 		// says it too, so a default is never read as a limit someone set.
 		if c.Note != "" {
-			fmt.Fprintf(w, "  note: %s\n", c.Note)
+			fmt.Fprintf(w, "  note: %s\n", wholeField(f, c.Note))
 		}
 	}
 	if iw := out.DrainInWork; iw != nil {
-		fmt.Fprintf(w, "  this drain: %s\n", inWorkLine(*iw, nil))
+		fmt.Fprintf(w, "  this drain: %s\n", wholeField(f, inWorkLine(*iw, nil)))
 	}
 	for _, h := range out.HandBacksByHolder {
-		fmt.Fprintf(w, "  handed back by %s in the last day:\n", h.Holder)
+		fmt.Fprintf(w, "  handed back by %s in the last day:\n", wholeField(f, h.Holder))
 		for _, hb := range h.HandBacks {
-			fmt.Fprintf(w, "    %s  %s  at %s\n", hb.Record, hb.Kind, hb.ReleasedAt)
+			fmt.Fprintf(w, "    %s  %s  at %s\n", wholeField(f, hb.Record), wholeField(f, hb.Kind), wholeField(f, hb.ReleasedAt))
 		}
 		if h.More > 0 {
 			fmt.Fprintf(w, "    and %d more\n", h.More)
 		}
 	}
 	if out.DerivedUnchecked != "" {
-		fmt.Fprintf(w, "  not checked: which records are finished on origin's default branch (%s)\n", out.DerivedUnchecked)
+		fmt.Fprintf(w, "  not checked: which records are finished on origin's default branch (%s)\n", wholeField(f, out.DerivedUnchecked))
 	}
 }

@@ -224,31 +224,36 @@ func issueMarkers(iss capture.Issue) string {
 
 // writeSkippedRecords is `capture list --skipped`: one line per record the
 // reader refused, its path, the layer that refused it and the error. Path and
-// error echo the file's own name and bytes, so each is made terminal-safe as
-// one line and prepared as text drawn whole (wholeLine).
+// error echo the file's own name and bytes, so each is written as a field
+// (wholeField).
 func writeSkippedRecords(w io.Writer, skipped []capture.SkipRecord) {
 	if len(skipped) == 0 {
 		fmt.Fprintln(w, "no record skipped")
 		return
 	}
+	f := summaryFrame(w, false)
 	for _, sk := range skipped {
-		layer := "the reader"
+		layer := "reader"
 		if sk.Layer != "" {
-			layer = "the " + string(sk.Layer) + " layer"
+			layer = string(sk.Layer) + " layer"
 		}
-		fmt.Fprintln(w, wholeLine(sk.Path)+"  refused by "+layer+": "+wholeLine(sk.Error))
+		fmt.Fprintln(w, wholeField(f, sk.Path)+"  refused by the "+wholeField(f, layer)+": "+wholeField(f, sk.Error))
 	}
 }
 
 // writeReadingItems is `capture --show reading`: one line per reading item
 // nobody has answered, each held item with its exit condition, and each tree
-// the walk declined to read, each value from a record terminal-safe as one
-// line and prepared as text drawn whole (wholeLine). Its words are the
-// reading_outstanding report's, which record-lint also renders.
+// the walk declined to read, each value from a record written as a field
+// (wholeField). Its words are the reading_outstanding report's, which
+// record-lint also renders.
 func writeReadingItems(w io.Writer, o lint.OutstandingReadings) {
-	var lines []string
+	if len(o.Undispositioned)+len(o.Unadmitted)+len(o.Contested)+len(o.Cyclic)+len(o.Unreadable)+len(o.OpenHolds)+len(o.Unsafe) == 0 {
+		fmt.Fprintln(w, "no reading item outstanding")
+		return
+	}
+	f := summaryFrame(w, false)
 	item := func(id, run, state, path string) {
-		lines = append(lines, wholeLine(id)+"  "+wholeLine(state)+"  run "+wholeLine(run)+"  "+wholeLine(path))
+		fmt.Fprintln(w, wholeField(f, id)+"  "+wholeField(f, state)+"  run "+wholeField(f, run)+"  "+wholeField(f, path))
 	}
 	for _, i := range o.Undispositioned {
 		item(i.Item, i.Run, "unanswered", i.Path)
@@ -266,24 +271,21 @@ func writeReadingItems(w io.Writer, o lint.OutstandingReadings) {
 		item(u.Item, u.Run, "answer "+u.Disposition+" unreadable", u.Path)
 	}
 	for _, h := range o.OpenHolds {
-		lines = append(lines, wholeLine(h.Item)+"  held by "+wholeLine(h.Disposition)+" until "+wholeLine(h.ExitCondition)+"  "+wholeLine(h.Path))
+		fmt.Fprintln(w, wholeField(f, h.Item)+"  held by "+wholeField(f, h.Disposition)+" until "+wholeField(f, h.ExitCondition)+"  "+wholeField(f, h.Path))
 	}
 	for _, u := range o.Unsafe {
-		lines = append(lines, wholeLine(u.Path)+"  not read: "+wholeLine(u.Reason))
-	}
-	if len(lines) == 0 {
-		fmt.Fprintln(w, "no reading item outstanding")
-		return
-	}
-	for _, l := range lines {
-		fmt.Fprintln(w, l)
+		fmt.Fprintln(w, wholeField(f, u.Path)+"  not read: "+wholeField(f, u.Reason))
 	}
 }
 
-// wholeLine is s, a value from a record written whole into a line of a
-// listing, made terminal-safe as one line and prepared as the summary
-// prepares text it draws whole.
-func wholeLine(s string) string { return summary.Whole(termsafe.SanitizeLine(s)) }
+// wholeField is s, one value from a record or a remote written whole into a
+// line of a listing between the listing's own words: made terminal-safe as
+// one line and written as summary.Field writes it, its spaces at both ends
+// cut, quoted when it opens with the Run line's word, prepared as text
+// drawn whole.
+func wholeField(f summary.Frame, s string) string {
+	return summary.Field(termsafe.SanitizeLine(s), f)
+}
 
 // filterSeverities is issues with one of severities, in the order listed.
 func filterSeverities(issues []capture.Issue, severities []capture.Severity) []capture.Issue {
