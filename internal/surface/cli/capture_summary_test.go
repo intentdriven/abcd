@@ -39,8 +39,8 @@ func listedIssues() []capture.Issue {
 
 // TestCaptureListOpenListsEveryRow: `capture list --open` lists every open
 // issue, one row each in the list's order: the id, the severity, the slug cut
-// to the width, the markers whole, and the body's first line in grey under
-// it, at 52 and at 40 columns.
+// to the width, the markers whole, and the body's first line in the
+// record-text role under it, at 52 and at 40 columns.
 func TestCaptureListOpenListsEveryRow(t *testing.T) {
 	m := captureRowsSummary(capture.StateOpen, nil, capture.ListResult{Issues: listedIssues()})
 	sameLines(t, "capture list --open at 52", summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono}), []string{
@@ -55,13 +55,13 @@ func TestCaptureListOpenListsEveryRow(t *testing.T) {
 		"", "  abcd capture open", "",
 		"  iss-7   critical  abcd-launches-auton…",
 		"                    abcd launches…",
-		"  iss-92  major     maint… [uncommitted]",
+		"  iss-92  major     hunch… [uncommitted]",
 		"  iss-93  minor     [blocked-by iss-92]",
 		"", "  Run abcd drain --dry-run",
 	})
 	colour := summary.Render(m, summary.Frame{Width: 52, Mode: term.Ansi16})
-	if !strings.Contains(colour[4], "\x1b[2mabcd launches autonomous bug…\x1b[0m") {
-		t.Errorf("the body's first line is not grey: %q", colour[4])
+	if !strings.Contains(colour[4], "\x1b[2;3mabcd launches autonomous bug…\x1b[0m") {
+		t.Errorf("the body's first line is not in the record-text role: %q", colour[4])
 	}
 }
 
