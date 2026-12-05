@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // previewNow is the instant the reader is asked at in these tests: after
@@ -111,5 +113,31 @@ func TestDryRunReportReaderReturnsOnlyWhatTheTilesDraw(t *testing.T) {
 	got, ok, err = ReadLatestPreview(root, previewNow)
 	if err != nil || !ok || got.Version != "v0.4.2" || got.Verdict != VerdictRefused || got.Refusals != 1 || got.Cut != nil {
 		t.Errorf("an honest report read as %+v (ok=%v, %v)", got, ok, err)
+	}
+}
+
+// TestDryRunReportReaderReadsOnlyTheLocalTiersOwn: a report a commit
+// carries in the local tier was not left there by a dry run in this
+// checkout, so the reader passes over it, newest though it is, and reads
+// the newest report git does not track.
+func TestDryRunReportReaderReadsOnlyTheLocalTiersOwn(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	repo.Write("README.md", "a project\n")
+	repo.Commit("a project's first commit")
+	root := repo.Root()
+	honest := PreflightReport{Mode: ModePreview, At: time.Date(2026, 12, 4, 20, 0, 0, 0, time.UTC), Version: "0.4.0", Verdict: VerdictClear}
+	if _, err := WritePreflightReport(root, honest); err != nil {
+		t.Fatal(err)
+	}
+	carried := PreflightReport{Mode: ModePreview, At: time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC), Version: "9.9.9", Verdict: VerdictClear}
+	rel, err := WritePreflightReport(root, carried)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo.Git("add", "-f", rel+"/preflight.json")
+	repo.Git("commit", "-q", "-m", "carry a report")
+	got, ok, err := ReadLatestPreview(root, previewNow)
+	if err != nil || !ok || got.Version != "0.4.0" {
+		t.Errorf("read %+v (ok=%v, %v); want the untracked report, not the one a commit carries", got, ok, err)
 	}
 }

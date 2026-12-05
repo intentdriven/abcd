@@ -17,6 +17,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 )
 
 // Report modes: which run wrote the report.
@@ -448,7 +449,9 @@ func readPreviewIn(repoRoot, name string) (PreviewSummary, bool) {
 		return PreviewSummary{}, false
 	}
 	defer run.Close()
-	data, err := fsutil.ReadGuardedInRoot(run, "preflight.json", maxPreflightReportBytes)
+	// The reports' folder is in the local tier, which no commit carries: a
+	// report git tracks was not left by a dry run here, and is not read.
+	data, err := localtier.ReadInRoot(run, "preflight.json", maxPreflightReportBytes)
 	if err != nil {
 		return PreviewSummary{}, false
 	}
