@@ -209,7 +209,11 @@ func (s RoundState) String() string {
 // Round is one round of a stage.
 type Round struct {
 	// N is the round's number, from 1.
-	N          int
+	N int
+	// loop is the number the loop names the round by, where it differs from
+	// N: a round that did not run, started again under its own number, is a
+	// new round drawn as the stage's next (Stage.round). 0 is N.
+	loop       int
 	Start, End time.Time
 	State      RoundState
 	// Note is what a passed round's event said; Reason why a round failed or
@@ -427,9 +431,12 @@ func (r *Run) stage(name string) *Stage {
 	return s
 }
 
-// round is the stage's round n, added where it has none. Round 0 is the last
-// round, or round 1 where there is none; starting puts a new round after the
-// last instead.
+// round is the stage's round the loop names n, added where it has none.
+// Round 0 is the last round, or round 1 where there is none; starting puts a
+// new round after the last instead. The loop starts a role its runner did not
+// start again under the same round's number, so a start of a round that did
+// not run is a new attempt: a round of its own, drawn as the stage's next,
+// which the loop's later events of n then find.
 func (s *Stage) round(n int, starting bool) *Round {
 	if n <= 0 {
 		if l := s.last(); l != nil && !starting {
@@ -437,14 +444,29 @@ func (s *Stage) round(n int, starting bool) *Round {
 		}
 		n = len(s.Rounds) + 1
 	}
+	var found *Round
 	for _, x := range s.Rounds {
-		if x.N == n {
-			return x
+		if x.named(n) {
+			found = x
 		}
 	}
+	if found != nil && !(starting && found.State == RoundNotRun) {
+		return found
+	}
 	x := &Round{N: n}
+	if found != nil {
+		x.N, x.loop = s.last().N+1, n
+	}
 	s.Rounds = append(s.Rounds, x)
 	return x
+}
+
+// named reports whether the loop names x by n.
+func (x *Round) named(n int) bool {
+	if x.loop != 0 {
+		return x.loop == n
+	}
+	return x.N == n
 }
 
 // Counts are the drive's counts as the model knows them.
