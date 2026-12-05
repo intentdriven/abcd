@@ -78,6 +78,7 @@ refuses to stage one and the archive render refuses outright.
 |---|---|---|
 | `archive` | gate | shipped |
 | `manifests` | gate | shipped |
+| `pin` | — | shipped |
 | `receipts` | gate | shipped |
 | `reland` | — | shipped |
 | `scaffold` | — | shipped |
