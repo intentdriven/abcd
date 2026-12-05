@@ -60,14 +60,18 @@ var (
 	// sweepKeptOriginAll is the origin row when some branch on it is kept
 	// for another cause than not being merged: one command lists both, so
 	// they share the row.
-	sweepKeptOriginAll    = sweepKept{label: "Origin branches kept", command: sweepShowCmd(sweepShowOrigin)}
-	sweepKeptBehind       = sweepKept{label: "Merged, local main behind", command: "git pull --ff-only", clears: true}
+	sweepKeptOriginAll = sweepKept{label: "Origin branches kept", command: sweepShowCmd(sweepShowOrigin)}
+	sweepKeptBehind    = sweepKept{label: "Merged, local main behind", command: "git pull --ff-only", clears: true}
+	// sweepKeptHeadBehind is a merged branch HEAD lacks when HEAD is not the
+	// default branch: no pull of the default branch changes what `git branch
+	// -d` checks, so the row offers the listing, not a pull.
+	sweepKeptHeadBehind   = sweepKept{label: "Merged, HEAD behind", command: sweepShowCmd(sweepShowBranches)}
 	sweepKeptWorktrees    = sweepKept{label: "Worktrees kept", command: sweepShowCmd(sweepShowWorktrees)}
 	sweepKeptBranches     = sweepKept{label: "Branches kept", command: sweepShowCmd(sweepShowBranches)}
 	sweepKeptReservations = sweepKept{label: "Reservations kept", command: sweepShowCmd(sweepShowReservations)}
 	sweepKeptInbox        = sweepKept{label: "Inbox reports kept", command: sweepShowCmd(sweepShowInbox)}
 	sweepKeptOrder        = []sweepKept{sweepKeptUnmerged, sweepKeptHandBack, sweepKeptRecent, sweepKeptOrigin, sweepKeptOriginAll,
-		sweepKeptBehind, sweepKeptWorktrees, sweepKeptBranches, sweepKeptReservations, sweepKeptInbox}
+		sweepKeptBehind, sweepKeptHeadBehind, sweepKeptWorktrees, sweepKeptBranches, sweepKeptReservations, sweepKeptInbox}
 )
 
 // sweepKeptOf is the kept row r counts under, and false for a branch kept for
@@ -84,6 +88,8 @@ func sweepKeptOf(r sweep.Row) (sweepKept, bool) {
 			return sweepKeptUnmerged, true
 		case sweep.WhyBehind:
 			return sweepKeptBehind, true
+		case sweep.WhyHeadBehind:
+			return sweepKeptHeadBehind, true
 		}
 		return sweepKeptBranches, true
 	case sweep.RowRemoteBranch:
@@ -337,6 +343,8 @@ func sweepRowWord(res sweep.Result, r sweep.Row) string {
 		return "not merged"
 	case sweep.WhyBehind:
 		return "main behind"
+	case sweep.WhyHeadBehind:
+		return "HEAD behind"
 	case sweep.WhyHandBack:
 		return "record open"
 	case sweep.WhyRecent:
@@ -370,17 +378,15 @@ func renderSweepShow(w io.Writer, res sweep.Result, key string) {
 }
 
 // shortRows lays out a list's rows, one per item: its name, which is acted
-// on, then its short field after a gap, each row at most the summary's width
-// (52 columns, a narrower window narrowing it), the name cut with an
-// ellipsis first so the field always shows.
+// on, then its short field after a gap, within the summary's width (52
+// columns, a narrower window narrowing it). A name is never cut, since the
+// list is what --apply acts on: a name too wide for its column is drawn whole
+// on a line of its own, past the width if it must be, with its field on the
+// next line in the field's column.
 func shortRows(names, words []string, f summary.Frame) []string {
 	width := 52
 	if f.Width > 0 {
 		width = min(width, f.Width)
-	}
-	ellipsis := "…"
-	if f.ASCII {
-		ellipsis = "..."
 	}
 	nameW, wordW := 0, 0
 	for i := range names {
@@ -389,14 +395,17 @@ func shortRows(names, words []string, f summary.Frame) []string {
 	}
 	const margin, gap = "  ", "  "
 	nameW = min(nameW, max(width-len(margin)-len(gap)-wordW, 1))
-	out := make([]string, len(names))
+	var out []string
 	for i := range names {
-		name := textwidth.Fit(names[i], nameW, ellipsis)
-		line := margin + name
-		if words[i] != "" {
-			line += strings.Repeat(" ", nameW-textwidth.Columns(name)) + gap + words[i]
+		w := textwidth.Columns(names[i])
+		switch {
+		case words[i] == "":
+			out = append(out, margin+names[i])
+		case w <= nameW:
+			out = append(out, margin+names[i]+strings.Repeat(" ", nameW-w)+gap+words[i])
+		default:
+			out = append(out, margin+names[i], margin+strings.Repeat(" ", nameW)+gap+words[i])
 		}
-		out[i] = textwidth.Fit(line, width, ellipsis)
 	}
 	return out
 }

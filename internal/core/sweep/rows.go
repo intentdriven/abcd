@@ -170,8 +170,13 @@ const (
 	// branch.
 	WhyUnmerged KeepWhy = "unmerged"
 	// WhyBehind is a merged local branch `git branch -d` would refuse
-	// because HEAD, which it checks, has not caught up with the merge.
+	// because HEAD, which it checks, has not caught up with the merge, HEAD
+	// being the default branch checked out on a branch.
 	WhyBehind KeepWhy = "behind"
+	// WhyHeadBehind is the same branch when HEAD is not the default branch
+	// (another branch, or detached): HEAD lacks the merge, and pulling the
+	// default branch would not change what `git branch -d` checks.
+	WhyHeadBehind KeepWhy = "head-behind"
 	// WhyHandBack is a reservation a hand-back stands on, its record open.
 	WhyHandBack KeepWhy = "hand-back"
 	// WhyRecent is a reservation touched or held too recently to judge

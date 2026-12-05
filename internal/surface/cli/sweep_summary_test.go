@@ -164,8 +164,9 @@ func TestSweepSummaryCountsWhatCanBeCleared(t *testing.T) {
 }
 
 // TestSweepShowListsOneGroup: --show lists the items of one group, one row
-// each, the name and a short word, never wider than 52 columns, a long name
-// cut with an ellipsis so the word still shows.
+// each, the name and a short word within 52 columns; a name too long for its
+// column is drawn whole on its own line, never cut, and its word follows on
+// the next line in the word's column.
 func TestSweepShowListsOneGroup(t *testing.T) {
 	t.Setenv("LC_ALL", "en_GB.UTF-8")
 	t.Setenv("COLUMNS", "120")
@@ -184,10 +185,13 @@ func TestSweepShowListsOneGroup(t *testing.T) {
 		"  abcd sweep unmerged",
 		"",
 		"  work-1" + strings.Repeat(" ", 34) + "not merged",
-		"  " + strings.Repeat("long-branch-", 3) + "l…  not merged",
+		"  " + strings.Repeat("long-branch-", 6),
+		"  " + strings.Repeat(" ", 40) + "not merged",
 	})
-	if w := widest(lines); w > 52 {
-		t.Errorf("a --show row is %d columns wide", w)
+	for _, l := range lines {
+		if w := textwidth.Columns(l); w > 52 && l != "  "+strings.Repeat("long-branch-", 6) {
+			t.Errorf("a --show row other than a whole name is %d columns wide: %q", w, l)
+		}
 	}
 	b.Reset()
 	renderSweepShow(&b, res, sweepShowBranches)
@@ -269,4 +273,26 @@ func slicesIndex(ls []string, s string) int {
 		}
 	}
 	return -1
+}
+
+// TestSweepHEADBehindOffTheDefaultBranchOffersNoPull: merged branches HEAD
+// lacks while HEAD is off the default branch are kept under their own row,
+// which lists them rather than offering a pull of the default branch.
+func TestSweepHEADBehindOffTheDefaultBranchOffersNoPull(t *testing.T) {
+	res := sweep.Result{Rows: []sweep.Row{
+		{Kind: sweep.RowBranch, Name: "merged-1", Action: sweep.ActionKeep, Why: sweep.WhyHeadBehind},
+		{Kind: sweep.RowBranch, Name: "merged-2", Action: sweep.ActionKeep, Why: sweep.WhyHeadBehind},
+	}}
+	got := strings.Join(summary.Render(sweepSummary(res, ""), summary.Frame{Width: 52, Mode: term.Mono}), "\n")
+	if !strings.Contains(got, "└─ Merged, HEAD behind") || !strings.Contains(got, "abcd sweep --show branches") {
+		t.Errorf("the kept row does not say HEAD is behind and list the branches:\n%s", got)
+	}
+	if strings.Contains(got, "git pull") || strings.Contains(got, "main behind") {
+		t.Errorf("the summary offers a pull of the default branch:\n%s", got)
+	}
+	var b bytes.Buffer
+	renderSweepShow(&b, res, sweepShowBranches)
+	if !strings.Contains(b.String(), "HEAD behind") || strings.Contains(b.String(), "main behind") {
+		t.Errorf("--show branches does not say HEAD behind:\n%s", b.String())
+	}
 }

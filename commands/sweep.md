@@ -57,8 +57,11 @@ delete, reservations to dispatch, reports to file); **Kept** counts the rest,
 one row per thing that clears them, largest first: branches not merged,
 reservations whose record is open (a hand-back stands on them) or touched
 lately (they clear once untouched for seven days), branches on origin, merged
-branches the local default branch is behind (`git pull --ff-only` lets
-`git branch -d` take them), worktrees, other branches, other reservations and
+branches the local default branch is behind while it is checked out
+(`git pull --ff-only` lets `git branch -d` take them), merged branches HEAD
+lacks while another branch is checked out or HEAD is detached (`HEAD behind`,
+listed with the branches, since no pull of the default branch changes what
+`git branch -d` checks), worktrees, other branches, other reservations and
 inbox reports. Each share of the items is on the grey line under its count.
 The default branch, a release or status branch and origin's HEAD are never
 cleared, so they are not counted. A reservation is one item: its branch on
@@ -75,8 +78,9 @@ its schedule runs it next), wrapped at words within 52 columns rather than cut.
 
 `--show <group>` lists one group's items, one row each, the name first and a
 short word after it (what `--apply` would do, or why the item is kept: `not
-merged`, `main behind`, `protected`, `record open`, `touched lately`, `kept`),
-cut to 52 columns: `clear` (what `--apply` acts on), `unmerged` (local
+merged`, `main behind`, `HEAD behind`, `protected`, `record open`, `touched lately`, `kept`),
+within 52 columns, a name never cut: one too wide for its column stands whole
+on its own line, its word on the next. The groups are `clear` (what `--apply` acts on), `unmerged` (local
 branches not merged), `worktrees`, `branches`, `origin`, `reservations` or
 `inbox`. It writes no receipt, so it admits no `--apply`, and it refuses beside
 `--apply` or `--json` (exit 2). Every reason and piece of evidence is in

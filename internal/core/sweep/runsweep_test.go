@@ -330,3 +330,31 @@ func TestKeptRowsSayWhy(t *testing.T) {
 		}
 	}
 }
+
+// TestAMergedBranchHEADLacksOffTheDefaultBranchIsHEADBehind: a merged branch
+// `git branch -d` would refuse because HEAD lacks the merge reads as the
+// local main behind only while HEAD is the default branch; on another branch,
+// or detached, it reads as HEAD behind, since no pull of the default branch
+// changes what that check reads.
+func TestAMergedBranchHEADLacksOffTheDefaultBranchIsHEADBehind(t *testing.T) {
+	repo, o, _ := everyKind(t)
+	branchWith(repo, "beh", "beh.txt")
+	repo.Git("push", "-q", "origin", "beh:main")
+	repo.Git("fetch", "-q", "origin")
+	for _, head := range [][]string{{"switch", "-q", "-c", "feat"}, {"switch", "-q", "--detach"}} {
+		repo.Git(head...)
+		dry, err := runSweep(context.Background(), repo.Root(), o, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var why KeepWhy = "unlisted"
+		for _, r := range dry.Rows {
+			if r.Kind == RowBranch && r.Name == "beh" {
+				why = r.Why
+			}
+		}
+		if why != WhyHeadBehind {
+			t.Errorf("with HEAD after git %v, beh's why is %q, want %q", head, why, WhyHeadBehind)
+		}
+	}
+}

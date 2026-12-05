@@ -122,8 +122,11 @@ type branchJudge struct {
 	root string
 	// def is the default branch's full ref, defName its short name.
 	def, defName string
-	wts          []gitutil.Worktree
-	held         gitutil.Held
+	// onDefault is whether HEAD here is the default branch, checked out on a
+	// branch: only then is a merged branch HEAD lacks the local main behind.
+	onDefault bool
+	wts       []gitutil.Worktree
+	held      gitutil.Held
 }
 
 // newBranchJudge reads what the local branches are judged against: the
@@ -143,7 +146,10 @@ func newBranchJudge(ctx context.Context, root string) (*branchJudge, error) {
 	if err := ctx2.Err(); err != nil {
 		return nil, fmt.Errorf("reading the default branch: %w", err)
 	}
-	return &branchJudge{ctx: ctx, root: root, def: def, defName: shortName(def), wts: wts, held: gitutil.HeldBranches(common)}, nil
+	// symbolic-ref fails on a detached HEAD, which is on no branch at all.
+	head, herr := gitutil.RunCappedBytesContext(ctx2, root, gitMessageCap, "symbolic-ref", "--quiet", "HEAD")
+	onDefault := herr == nil && def != "" && shortName(strings.TrimSpace(string(head))) == shortName(def)
+	return &branchJudge{ctx: ctx, root: root, def: def, defName: shortName(def), onDefault: onDefault, wts: wts, held: gitutil.HeldBranches(common)}, nil
 }
 
 // shortName is a branch's name as a person writes it: a full local or
@@ -265,8 +271,11 @@ func (bj *branchJudge) row(b branchRef) Row {
 	case err != nil:
 		return keep("merged, judged by "+by+", but whether `git branch -d` would take it could not be read: "+firstLine(err.Error()), mergedEv)
 	case !ok:
-		if against == "HEAD" {
+		switch {
+		case against == "HEAD" && bj.onDefault:
 			row.Why = WhyBehind
+		case against == "HEAD":
+			row.Why = WhyHeadBehind
 		}
 		return keep(fmt.Sprintf("merged, judged by %s, but not into %s, which `git branch -d` checks, so it would refuse; the sweep never forces a delete",
 			by, displayRef(against)), mergedEv)
