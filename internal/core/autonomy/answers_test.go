@@ -177,3 +177,66 @@ func TestAnswersLogRecordsAHandBackAnswer(t *testing.T) {
 		t.Errorf("the cut log reads whole, the newest line kept: %v %+v", err, got.Entries[:1])
 	}
 }
+
+// TestAnswersLogRefusesHostileFiles: the log is written only into a local
+// tier that is a plain directory and only to a plain file, never through a
+// link, even one that stays inside the checkout, and the reader refuses a log
+// past its read cap rather than reading it.
+func TestAnswersLogRefusesHostileFiles(t *testing.T) {
+	now := time.Date(2026, 12, 4, 23, 0, 0, 0, time.UTC)
+	a := Answer{Verb: AnswerVerbDrain, Subject: "iss-2612042300001234", Role: string(mode.Facilitator), Outcome: AnswerHandedBack}
+
+	// A tier that is a link to another directory in the checkout.
+	main, _ := answersCopies(t)
+	tier := filepath.Join(main, filepath.FromSlash(mode.TierRelPath))
+	elsewhere := filepath.Join(main, ".abcd", "elsewhere")
+	if err := os.Rename(tier, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("elsewhere", tier); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordAnswers(main, now, a); !errors.Is(err, ErrNoLocalTier) {
+		t.Errorf("a linked tier = %v, want ErrNoLocalTier", err)
+	}
+	if _, err := os.Lstat(filepath.Join(elsewhere, "answers.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the log was written through the linked tier: %v", err)
+	}
+
+	// A log that is a link to another file in the checkout.
+	main, _ = answersCopies(t)
+	target := filepath.Join(main, "README.target")
+	if err := os.WriteFile(target, []byte("kept\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(main, filepath.FromSlash(AnswersRelPath))
+	if err := os.Symlink(filepath.Join("..", "..", "README.target"), logPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordAnswers(main, now, a); err == nil {
+		t.Errorf("a log that is a link was written")
+	}
+	if got, _ := os.ReadFile(target); string(got) != "kept\n" {
+		t.Errorf("the link's target was written: %q", got)
+	}
+
+	// A log past the read cap is refused, though every line is an answer.
+	main, _ = answersCopies(t)
+	if err := RecordAnswers(main, now, a); err != nil {
+		t.Fatal(err)
+	}
+	logPath = filepath.Join(main, filepath.FromSlash(AnswersRelPath))
+	line, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readAnswers(main); err != nil || len(got.Entries) != 1 {
+		t.Fatalf("the one-line log reads: %v %+v", err, got)
+	}
+	if err := os.WriteFile(logPath, bytes.Repeat(line, answersReadCap/len(line)+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readAnswers(main); err == nil {
+		t.Errorf("a log past the read cap is read: %d entries", len(got.Entries))
+	}
+}

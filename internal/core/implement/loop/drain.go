@@ -102,19 +102,7 @@ const drainLockRel = RunRelDir + "/drain.lock"
 // at version 5; a file of version 4 or lower carrying it is refused naming
 // it. Releases that write version 4 refuse a version-5 file as a newer abcd's
 // before any strict decode.
-//
-// Version 6 adds a hand-back's `wordings`, the candidate wordings the
-// drain's judge proposed with its yes (spc-2610040741034208 step 8,
-// drain_wordings.go). Version 5 and lower are its strict subsets, read as a
-// drain whose judge proposed none, and written back at version 6; a file of
-// version 5 or lower carrying them is refused naming them. Releases that
-// write version 5 refuse a version-6 file as a newer abcd's before any strict
-// decode.
-const DrainSchemaVersion = 6
-
-// drainSchemaVersionUnworded is the drain state's version before a
-// hand-back's wordings: read, never written.
-const drainSchemaVersionUnworded = 5
+const DrainSchemaVersion = 5
 
 // drainSchemaVersionUnworked is the drain state's version before the limit on
 // lanes in work: read, never written.
@@ -308,10 +296,6 @@ type DrainRoute struct {
 	// when the hand-back was routed, "" without origin: once that record
 	// changes, the drain takes the issue up again (drain_readmit.go).
 	Blob string `json:"blob,omitempty"`
-	// Wordings are the candidate wordings the drain's judge proposed with
-	// its yes, in the order given, nil when it proposed none
-	// (drain_wordings.go). The spot-check store's record never carries them.
-	Wordings []string `json:"wordings,omitempty"`
 }
 
 // DrainOptions are the drain's own flags.
@@ -1406,7 +1390,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 				r.Wrote += "; " + pend(&st, j.Issue, j.Kind, judgedBlob(repoRoot, j.Issue, origin), pending, now)
 			}
 			r.Blob = blobs.of(j.Issue)
-			r.Wordings = j.wordings
+			if note := keepWordings(repoRoot, st, r, j.wordings); note != "" {
+				r.Wrote += "; " + note
+			}
 			st.HandBacks = append(st.HandBacks, r)
 			res.Routed = append(res.Routed, r)
 		} else if !j.Applied {
@@ -2708,18 +2694,6 @@ func readDrain(repoRoot string) (DrainState, bool, error) {
 		st.BundleMax = &bundled
 		// Read as the current version; the move's write carries it.
 		st.SchemaVersion = DrainSchemaVersion
-	}
-	if version <= drainSchemaVersionUnworded {
-		if st.worded() {
-			return DrainState{}, false, refuse(StageDrain, "", "", fmt.Sprintf("%s is schema version %d but carries a hand-back's `wordings`, which version %d never wrote",
-				DrainStateRel, version, version),
-				"the drain is the file's only writer; restore it or remove it")
-		}
-		st.SchemaVersion = DrainSchemaVersion
-	}
-	if !st.wordingsWritten() {
-		return DrainState{}, false, refuse(StageDrain, "", "", DrainStateRel+" names a hand-back's wordings the drain never writes",
-			"the drain is the file's only writer; restore it or remove it")
 	}
 	if version <= drainSchemaVersionUnworked {
 		// A drain before the limit held one lane in work at a time.

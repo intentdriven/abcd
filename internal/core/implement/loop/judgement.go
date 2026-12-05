@@ -138,8 +138,8 @@ type DrainJudgement struct {
 	// one (drain_judge.go); nil for the host's answer.
 	Route *runner.RouteRecord `json:"route,omitempty"`
 	// wordings are the candidate wordings a yes proposed, as the drain keeps
-	// them (keptWordings), carried to the hand-back it routes and never
-	// written with the judgement.
+	// them (keptWordings), kept beside the drain's state for the hand-back
+	// it routes (keepWordings) and never written with the judgement.
 	wordings []string
 }
 

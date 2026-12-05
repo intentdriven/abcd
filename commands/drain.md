@@ -892,8 +892,11 @@ what it did in `next`:
   issue, in that move unless its window gate or its cap stops it first. When the remedy does not let you tell, answer `yes` and say what you
   could not tell. A `yes` may also carry `wordings`: up to 3 candidate
   wordings, each one line of at most 200 bytes, for what the hand-back needs a
-  person to word, kept masked on its hand-back; more, a longer or empty one, or
-  any with a `no`, refuses the answer. Do not open the lane, edit the record or fix anything while
+  person to word; more, a longer or empty one, or any with a `no`, refuses the
+  answer. The drain keeps them masked, under the hand-back's issue and the time
+  it was routed, beside its state in `.abcd/.work.local/run/drain-wordings.json`
+  (the newest 100 hand-backs of the drain), never in `drain.json` or the
+  spot-check store's record. Do not open the lane, edit the record or fix anything while
   judging. Each answer `--judgement` takes is also one line of the answers
   log, `.abcd/.work.local/answers.jsonl` in the repository's main checkout:
   the issue, the facilitator's role, the time and the outcome (`handed-back`,
@@ -1461,9 +1464,7 @@ a `forming:` line; `lane` is the one in progress; `start` is
 the run this move started; `routed` are the hand-backs this move routed and
 `hand_backs` every one the drain has (`issue`, `from`: `lane`, `judgement`,
 `reservation` or `field`, `kind`, `route`, `draft`, `question`, `rule`, `home`, `reason`,
-`wrote`, `blob`, and `wordings`, the candidate wordings the judge proposed with
-its yes, absent when it proposed none; they stay in the drain's state and are
-never in the spot-check store's record); `judging` is the host judgement the drain awaits (`issue`,
+`wrote`, `blob`); `judging` is the host judgement the drain awaits (`issue`,
 `remedy_sha256`, `request`, `answer`, `requested_at`), `null` when it awaits
 none; `judged` is the answer this move took and `judgements` every one the
 drain has taken (`issue`, `remedy_sha256`, `answer`, `kind`, `reason`,
