@@ -368,6 +368,24 @@ func TestADrainsNextKeepsThePersonsActOnTheWait(t *testing.T) {
 	}
 }
 
+// TestAWaitsAndAStopsCauseNameNoHostVerb: a wait or a stop whose cause, as
+// its site composed it, names a host session's command says it without the
+// parts naming one, through the one judgement emit makes: those parts are
+// its Host detail and Full keeps the whole line for the log.
+func TestAWaitsAndAStopsCauseNameNoHostVerb(t *testing.T) {
+	const why = "the lane's pull request waits on its checks, and each `abcd implement step` tries it again; a person may close it"
+	d := newEventDrive(t, stateRoot(t, 60, 3), true)
+	d.tm.sleep(context.Background(), time.Minute, why)
+	d.tm.stopOn(nil, why)
+	for _, kind := range []string{EventWait, EventStopping} {
+		e := d.one(t, kind)
+		if !e.Host || hostCommand(e.Sentence) || hostCommand(e.Cause) || !strings.Contains(e.Sentence, "a person may close it") ||
+			!strings.Contains(e.Detail, "abcd implement step") || !strings.Contains(e.Full, why) {
+			t.Fatalf("the %s's cause names a host session's command or loses the rest: %+v", kind, e)
+		}
+	}
+}
+
 // hostCommand reports whether s names a host session's command.
 func hostCommand(s string) bool {
 	return strings.Contains(s, "abcd implement receipt") || strings.Contains(s, "abcd implement step")
