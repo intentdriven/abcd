@@ -116,6 +116,13 @@ It reads the file named as the positional, or standard input when there is none
 the repo whose `.abcd/config/pii.json` configures the scan (default: the current
 directory).
 
+With `--label pr-body` the body is also held to RS004, as CI's issue-resolution
+gate holds a pull request: an issue id no `Resolves:` or `Refs:` line declares
+is refused (`rs004:undeclared_issue_mention`, at the line it is first named).
+An HTML comment outside a fenced block is a warning (`pr-body:html_comment`,
+under `warnings` in `--json`) that does not change the exit code: the rendered
+page hides it, and every gate reads it whole.
+
 The exit code is the verdict, and it is **not** the parent verb's Conftest
 tri-state: `0` the artefact is clean, `1` the artefact is refused, `2` the check
 could not run (an unreadable or empty artefact, a degraded scanner config, or a

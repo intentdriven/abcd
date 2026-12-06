@@ -144,7 +144,9 @@ the forge-text check, iss-2610142210511831), its two pull-request checks,
 arm judges it, iss-2609061525437969) and `forge-text-mention` (a pull request
 whose title and body name an issue id no `Resolves:` or `Refs:` line declares,
 RS004 before the push, in a repository that also sets
-`outbound.declare_mentions`, iss-2610261152125261), and the merge rule below
+`outbound.declare_mentions`, iss-2610261152125261), the warn
+`forge-text-comment` (an HTML comment in a pull request's body, which the
+rendered page hides and every gate reads, iss-2612052215175468), and the merge rule below
 (all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
 (iss-2610161612200864), and a shape the host's own command checker cannot read,
