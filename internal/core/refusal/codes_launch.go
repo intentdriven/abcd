@@ -20,7 +20,7 @@ func init() {
 			"catalog already pins a later release, the served archive fails the release's own\n" +
 			"checksums.txt, or a fetch failed. The refusal names which. Nothing was written;\n" +
 			"fix what it names and run it again.",
-		Next:     "abcd launch pin --tag <vX.Y.Z>",
+		Next:     "abcd launch pin --tag <tag>",
 		RaisedBy: []string{"abcd launch pin"},
 	})
 }
