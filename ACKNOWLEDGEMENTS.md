@@ -701,7 +701,12 @@ CSL-JSON: [`.abcd/development/research/references.csl.json`](.abcd/development/r
 19. Michael Nygard. 2011. Documenting architecture decisions. Cognitect blog
     (15 November 2011).
     <https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions>
-20. Aaron Parecki, Philippe De Ryck, and David Waite. 2026. OAuth 2.0 for
+20. OpenBSD Project. `safe_path()` in `misc.c`, *OpenSSH*. Its walk from a
+    file up to the filesystem root, each directory owned by the user or root
+    and writable by neither its group nor others, is the one the status-line
+    trust check and the hook shims' `PATH` rung follow.
+    <https://github.com/openssh/openssh-portable/blob/master/misc.c>
+21. Aaron Parecki, Philippe De Ryck, and David Waite. 2026. OAuth 2.0 for
     Browser-Based Applications. IETF OAuth Working Group,
     draft-ietf-oauth-browser-based-apps-27 (August 2026), since published as
     RFC 10017 (BCP 212). Its token-mediating backend pattern (section 6.2) is
@@ -709,39 +714,43 @@ CSL-JSON: [`.abcd/development/research/references.csl.json`](.abcd/development/r
     the PKCE verifier and receives the token, and the relay adds the client
     secret and makes the exchange (spc-2610141709430146).
     <https://datatracker.ietf.org/doc/draft-ietf-oauth-browser-based-apps/27/>
-21. Hammond Pearce, Baleegh Ahmad, Benjamin Tan, Brendan Dolan-Gavitt, and
+22. Hammond Pearce, Baleegh Ahmad, Benjamin Tan, Brendan Dolan-Gavitt, and
     Ramesh Karri. 2022. Asleep at the keyboard? Assessing the security of
     GitHub Copilot's code contributions. In *Proceedings of the 43rd IEEE
     Symposium on Security and Privacy (S&P 2022)*, 754–768.
     [arXiv:2108.09293](https://arxiv.org/abs/2108.09293)
-22. Neil Perry, Megha Srivastava, Deepak Kumar, and Dan Boneh. 2023. Do users
+23. Neil Perry, Megha Srivastava, Deepak Kumar, and Dan Boneh. 2023. Do users
     write more insecure code with AI assistants? In *Proceedings of the 2023
     ACM SIGSAC Conference on Computer and Communications Security (CCS '23)*,
     2785–2799. [doi:10.1145/3576915.3623157](https://doi.org/10.1145/3576915.3623157)
-23. Ranjan Sapkota, Konstantinos I. Roumeliotis, and Manoj Karkee. 2025. Vibe
+24. Ranjan Sapkota, Konstantinos I. Roumeliotis, and Manoj Karkee. 2025. Vibe
     coding vs. agentic coding: Fundamentals and practical implications of
     agentic AI. [arXiv:2505.19443](https://arxiv.org/abs/2505.19443)
-24. Advait Sarkar, Andrew D. Gordon, Carina Negreanu, Christian Poelitz, Sruti
+25. Advait Sarkar, Andrew D. Gordon, Carina Negreanu, Christian Poelitz, Sruti
     Srinivasa Ragavan, and Ben Zorn. 2022. What is it like to program with
     artificial intelligence? In *Proceedings of the 33rd Annual Conference of
     the Psychology of Programming Interest Group (PPIG 2022)*. [arXiv:2208.06213](https://arxiv.org/abs/2208.06213)
-25. Christopher Scaffidi, Mary Shaw, and Brad A. Myers. 2005. Estimating the
+26. Christopher Scaffidi, Mary Shaw, and Brad A. Myers. 2005. Estimating the
     numbers of end users and end user programmers. In *Proceedings of the 2005
     IEEE Symposium on Visual Languages and Human-Centric Computing (VL/HCC
     '05)*, 207–214. [doi:10.1109/VLHCC.2005.34](https://doi.org/10.1109/VLHCC.2005.34)
-26. Donald A. Schön. 1983. *The Reflective Practitioner: How Professionals
+27. Donald A. Schön. 1983. *The Reflective Practitioner: How Professionals
     Think in Action*. Basic Books, New York.
     <https://openlibrary.org/works/OL3466056W>
-27. Shivani Shukla, Himanshu Joshi, and Romilla Syed. 2025. Security
+28. Shivani Shukla, Himanshu Joshi, and Romilla Syed. 2025. Security
     degradation in iterative
     AI code generation — a systematic analysis of the paradox. In *Proceedings
     of the 2025 IEEE International Symposium on Technology and Society (ISTAS
     2025)*. [arXiv:2506.11022](https://arxiv.org/abs/2506.11022)
-28. U.S. Copyright Office. 2025. *Copyright and Artificial Intelligence,
+29. Sudo Project. `sudo_secure_path()` in `lib/util/secure_path.c` and
+    `sudo_edit_open_nonwritable()` in `src/edit_open.c`, *sudo*. Their owner
+    and mode reading of a path, one part at a time from the root, is the one
+    the same walk makes. <https://github.com/sudo-project/sudo>
+30. U.S. Copyright Office. 2025. *Copyright and Artificial Intelligence,
     Part 2: Copyrightability*. <https://www.copyright.gov/ai/>
-29. Gerald M. Weinberg. 1971. *The Psychology of Computer Programming*. Van
+31. Gerald M. Weinberg. 1971. *The Psychology of Computer Programming*. Van
     Nostrand Reinhold, New York.
     <https://openlibrary.org/works/OL1958820W>
-30. Songwen Zhao, Danqing Wang, Kexun Zhang, Jiaxuan Luo, Zhuo Li, and Lei Li.
+32. Songwen Zhao, Danqing Wang, Kexun Zhang, Jiaxuan Luo, Zhuo Li, and Lei Li.
     2025. Is vibe coding safe? Benchmarking vulnerability of agent-generated
     code in real-world tasks. [arXiv:2512.03262](https://arxiv.org/abs/2512.03262)

@@ -43,6 +43,16 @@ func TestMain(m *testing.M) {
 		_, _ = os.NewFile(readyFD, "ready").Write(append(data, '\n'))
 		os.Exit(2)
 	}
+	if os.Getenv(childEnv) == "owner" && len(os.Args) == 3 && os.Args[1] == "dashboard" && os.Args[2] == "serve" {
+		// Report, as this server's refusal, the owner start handed over in
+		// its configuration, and nothing else of it.
+		line, _ := bufio.NewReader(os.NewFile(configFD, "config")).ReadBytes('\n')
+		var cfg childConfig
+		_ = json.Unmarshal(line, &cfg)
+		data, _ := json.Marshal(readyMessage{Error: "owner: [" + cfg.Owner + "]"})
+		_, _ = os.NewFile(readyFD, "ready").Write(append(data, '\n'))
+		os.Exit(2)
+	}
 	if v := os.Getenv(childEnv); (v == "1" || v == "dual") && len(os.Args) == 3 && os.Args[1] == "dashboard" && os.Args[2] == "serve" {
 		setTailnetForTest(loopbackPrefixes)
 		if v == "dual" {
@@ -493,7 +503,7 @@ func TestStopChecksTheProcessBeforeSignalling(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = other.Process.Kill(); _, _ = other.Process.Wait() }()
-	if err := RecordRunForTest(home, other.Process.Pid, testName, 8080, []string{"127.0.0.1:8080"}); err != nil {
+	if err := RecordRunForTest(home, other.Process.Pid, testName, 8080, []string{"127.0.0.1:8080"}, false); err != nil {
 		t.Fatal(err)
 	}
 	path := abcdhome.Path(home, stateDir, runFile)
@@ -525,7 +535,7 @@ func TestStopChecksTheProcessBeforeSignalling(t *testing.T) {
 	}
 
 	// The same for an executable that differs.
-	if err := RecordRunForTest(home, other.Process.Pid, testName, 8080, []string{"127.0.0.1:8080"}); err != nil {
+	if err := RecordRunForTest(home, other.Process.Pid, testName, 8080, []string{"127.0.0.1:8080"}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(path)
@@ -662,7 +672,7 @@ func TestStatusReportsTheRunAndItsDevices(t *testing.T) {
 	// from another device cannot be made from this one, so the server's
 	// recorder stands in; TestTailscaleHeadersAreIgnored holds that a page
 	// opened records the lookup's device.
-	newSeenRecorder(home).record(tailscale.Identity{Node: "nPhone", Device: "phone", Login: "pt@example.com", Person: "Product Thinker"})
+	newSeenRecorder(home, "").record(tailscale.Identity{Node: "nPhone", Device: "phone", Login: "pt@example.com", Person: "Product Thinker"})
 	st, err = ReadStatus(home)
 	if err != nil {
 		t.Fatal(err)
@@ -708,5 +718,56 @@ func TestFetchSelfReportsCancellationNotNoConnection(t *testing.T) {
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("fetchSelf on a cancelled start = %v, want context.Canceled", err)
+	}
+}
+
+// TestOwnerCheckIsHandedThisComputersUser: start reads this computer's own
+// Tailscale user from the status it already asks for and hands it to the
+// server over the config pipe, never on its command line or in its
+// environment; the run file says whether it was read, so status can say why
+// no device is marked. A tagged computer, or a status naming no id, hands
+// none, and no device is the owner's.
+func TestOwnerCheckIsHandedThisComputersUser(t *testing.T) {
+	status := func(extra string) string {
+		return `{"Version":"1.102.4","BackendState":"Running","Self":{"DNSName":"` + testName + `.","TailscaleIPs":["127.0.0.1"]` + extra + `}}`
+	}
+	for _, c := range []struct {
+		name, extra, want string
+	}{
+		{"this computer's user", `,"UserID":2`, "owner: [2]"},
+		{"no id in the status", ``, "owner: []"},
+		{"a tagged computer", `,"UserID":2,"Tags":["tag:server"]`, "owner: []"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeTailscale(t)
+			f.write(t, "status.json", status(c.extra))
+			opts := startOpts(t, f, t.TempDir())
+			opts.Launch.Env = []string{childEnv + "=owner"}
+			_, err := Start(context.Background(), opts)
+			if !isRefusal(err) || !strings.HasSuffix(err.Error(), c.want) {
+				t.Errorf("the server was handed %v, want %q", err, c.want)
+			}
+		})
+	}
+	for _, c := range []struct {
+		name, extra string
+		known       bool
+	}{
+		{"this computer's user", `,"UserID":2`, true},
+		{"no id in the status", ``, false},
+	} {
+		t.Run("status: "+c.name, func(t *testing.T) {
+			f := newFakeTailscale(t)
+			f.write(t, "status.json", status(c.extra))
+			home := t.TempDir()
+			startForTest(t, startOpts(t, f, home))
+			st, err := ReadStatus(home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !st.Running || st.OwnerKnown != c.known {
+				t.Errorf("status = %+v, want running with owner_known %v", st, c.known)
+			}
+		})
 	}
 }

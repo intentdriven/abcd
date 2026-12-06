@@ -53,7 +53,7 @@ func TestAStandingAnnouncementIsNotSentAgainBeforeAPush(t *testing.T) {
 		t.Fatalf("first push's announcement = %+v, %v; want one sent", first, err)
 	}
 	tip := w.statusTip(p.holderID())
-	if first[0].Line() != "announced merging iss-5 on abcd-status/"+p.holderID()+", standing until 2026-10-03T14:30:00Z" {
+	if first[0].Line() != "announced merging iss-5 on abcd/status/"+p.holderID()+", standing until 2026-10-03T14:30:00Z" {
 		t.Fatalf("line = %q", first[0].Line())
 	}
 
@@ -62,7 +62,7 @@ func TestAStandingAnnouncementIsNotSentAgainBeforeAPush(t *testing.T) {
 	if err != nil || len(again) != 1 || !again[0].Live || w.statusTip(p.holderID()) != tip {
 		t.Fatalf("second push's announcement = %+v, %v, tip %s→%s; want the standing one, nothing sent", again, err, tip, w.statusTip(p.holderID()))
 	}
-	if again[0].Line() != "merging iss-5 was already announced on abcd-status/"+p.holderID()+", standing until 2026-10-03T14:30:00Z" {
+	if again[0].Line() != "merging iss-5 was already announced on abcd/status/"+p.holderID()+", standing until 2026-10-03T14:30:00Z" {
 		t.Fatalf("line = %q", again[0].Line())
 	}
 	// Another item's announcement on top does not hide the one standing.

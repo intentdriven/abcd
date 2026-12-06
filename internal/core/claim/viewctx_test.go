@@ -135,15 +135,19 @@ func viewSites(crowded bool) []viewSite {
 		return "for-each-ref --format=%(refname) %(objectname) %(objecttype) " + TrackingPrefix + id
 	}
 	sites := []viewSite{
-		// The tip that is not a commit asks its kept first sighting twice: as
-		// its date (dated) and as its first sighting (seen).
-		{"the tracked checks (fetch stamp, kept key, the kept first sightings of the tip ahead and twice of the tip not a commit, the generated set before it is kept)", argvEnds(" ls-files -z"), 6},
-		{"the reservation listing", argvEnds(" for-each-ref --format=%(refname) " + TrackingPrefix), 1},
+		// The view makes six tracked checks (the fetch stamp, the kept key,
+		// the kept first sightings of the tip ahead and, as its date and as
+		// its first sighting, twice of the tip not a commit, and the generated
+		// set before it is kept), all of one working tree whose index the
+		// view leaves alone: git lists it for the first, and the other five
+		// read the listing kept for that index (gitutil.TrackedInTreeContext).
+		{"the tracked check", argvEnds(" ls-files -z"), 1},
+		{"the reservation listing", argvEnds(" for-each-ref --format=%(refname) %(objectname) %(committerdate:unix) " + TrackingPrefix + " " + LegacyTrackingPrefix), 1},
 		{"the release-tag listing", argvEnds(" for-each-ref --format=%(refname) " + ReleaseTagsTracking), 1},
 		{"the empty tree's name", argvEnds(" hash-object -t tree --stdin"), 1},
 		{"origin's default-branch listing", argvHas(" for-each-ref --format=%(refname) %(symref) "), 1},
 		{"the records on origin's default branch", argvHas(" ls-tree -r -z --full-tree refs/remotes/origin/main -- "), 1},
-		{"the tip batch's listing", argvEnds(" " + own("")), 1},
+		{"the tip batch's listing", argvEnds(" " + own("") + " " + LegacyTrackingPrefix), 1},
 		{"the tip batch's headers", argvHas(" cat-file --batch-check="), 1},
 		{"the tip batch's bodies", argvEnds(" cat-file --batch"), 1},
 		{"the own ref read of the tip too big for the batch", argvEnds(" " + own("iss-8")), 1},
@@ -355,7 +359,7 @@ func boundTipOnItsOwn(t *testing.T) (p *participant, refs []string, tree string)
 // budget of 0: the batch's listing and headers, then the tip's own ref, size
 // and commit.
 var ownReadSites = []viewSite{
-	{"the tip batch's listing", argvEnds(" for-each-ref --format=%(refname) %(objectname) %(objecttype) " + TrackingPrefix), 1},
+	{"the tip batch's listing", argvEnds(" for-each-ref --format=%(refname) %(objectname) %(objecttype) " + TrackingPrefix + " " + LegacyTrackingPrefix), 1},
 	{"the tip batch's headers", argvHas(" cat-file --batch-check="), 1},
 	{"the tip's own ref read", argvEnds(" for-each-ref --format=%(refname) %(objectname) %(objecttype) " + TrackingPrefix + "iss-1"), 1},
 	{"the tip's size", argvHas(" cat-file -s "), 1},

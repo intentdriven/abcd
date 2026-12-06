@@ -283,7 +283,7 @@ func TestADrainRetriesAReleaseTheHandBackCouldNotPush(t *testing.T) {
 		t.Fatalf("the drain opens the documentation issue's lane: %+v", first)
 	}
 	hook := filepath.Join(bare, "hooks", "pre-receive")
-	refuseReservations := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd-reserved/*) echo 'origin is closed' >&2; exit 1;; esac; done\nexit 0\n"
+	refuseReservations := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd/reserve/*) echo 'origin is closed' >&2; exit 1;; esac; done\nexit 0\n"
 	if err := os.WriteFile(hook, []byte(refuseReservations), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestADrainRetryThatReleasesIsLoggedOnTheRun(t *testing.T) {
 	}
 	runID := first.Start.RunID
 	hook := filepath.Join(bare, "hooks", "pre-receive")
-	refuseReservations := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd-reserved/*) echo 'origin is closed' >&2; exit 1;; esac; done\nexit 0\n"
+	refuseReservations := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd/reserve/*) echo 'origin is closed' >&2; exit 1;; esac; done\nexit 0\n"
 	if err := os.WriteFile(hook, []byte(refuseReservations), 0o755); err != nil {
 		t.Fatal(err)
 	}

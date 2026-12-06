@@ -303,6 +303,10 @@ It prints one plain line per queued step, per item handed back and per
 recorded stop (a stop at the host's cap is labelled "possibly forced by the
 cap"), records who ended it and from which working copy, and closes the
 record; on a record whose time has passed it prints the same and closes it.
+Each queued step it hands back is also one line of the answers log,
+`.abcd/.work.local/answers.jsonl` in the repository's main checkout, named by a
+key made from the step's time and words, never by its words; a log that cannot
+be written is named on its own line and ends nothing early.
 Relay every line to the user. A record or lock that is not a regular file this
 account owns that no one else can write, or a record that does not parse, is
 refused by `autonomous` and `queue` (exit 2), naming the file; so is one past

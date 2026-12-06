@@ -54,7 +54,7 @@ func (f *fixture) statusTip() string {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return f.onOrigin("abcd-status/" + strings.TrimSpace(string(data)))
+	return f.onOrigin("abcd/status/" + strings.TrimSpace(string(data)))
 }
 
 // colleagueRead is what a colleague's `abcd status` shows at this moment, run
@@ -110,7 +110,7 @@ func TestAColleagueSeesTheAnnouncementBeforeTheBranchIsOnOrigin(t *testing.T) {
 		t.Fatalf("feat/x on origin is %q; want the head %s pushed after the announcement", f.onOrigin("feat/x"), f.head())
 	}
 	s := step(t, res, "announce")
-	if s.Status != StatusDone || !strings.Contains(s.Note, "announced merging iss-5 on abcd-status/"+f.heldBy(f.repo.Root())) {
+	if s.Status != StatusDone || !strings.Contains(s.Note, "announced merging iss-5 on abcd/status/"+f.heldBy(f.repo.Root())) {
 		t.Fatalf("announce step %+v; want it done, naming merging iss-5 on P's holder id's status branch", s)
 	}
 }
@@ -167,7 +167,7 @@ func TestLandRunAgainDoesNotAnnounceTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := step(t, res, "announce")
-	if f.statusCommits() != 1 || s.Status != StatusSkipped || !strings.Contains(s.Note, "merging iss-5 was already announced on abcd-status/"+f.heldBy(f.repo.Root())) {
+	if f.statusCommits() != 1 || s.Status != StatusSkipped || !strings.Contains(s.Note, "merging iss-5 was already announced on abcd/status/"+f.heldBy(f.repo.Root())) {
 		t.Fatalf("status commits %d, announce step %+v; want the standing one named and none sent", f.statusCommits(), s)
 	}
 }

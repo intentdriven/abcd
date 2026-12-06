@@ -240,7 +240,18 @@ routed runner to the host (`fallbacks`, and in the text a count per runner and
 per role) and the run record. Above the runs, `--run` included, it prints the
 drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
 drive's log, its plain lines and the board's facilitator view show (the default board shows
-only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. With no state file it
+only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. A drive (`abcd drain --drive`) fast-forwards
+this checkout to `origin`'s default branch at its start and between lanes
+where that is safe; where it last declined to, a line
+under the drive's says so, `checkout: <n> behind origin/<default> since
+<time>, not fast-forwarded: <why>`, and `--json` carries it as `checkout` in
+the drive's state (the count behind, the tip, the kind, the sentence, at most
+five paths and since when), until a fast-forward moves or the checkout is
+found level; a drive that reads `stopped` shows no such line, since nothing
+keeps it current once the drive no longer runs. A kind this abcd does not know costs
+that line alone: it reads `checkout: not shown: <why>`. This guards against a
+file edited by hand or damaged; a file a newer abcd wrote with a new kind states
+a newer version, and is refused whole as below. With no state file it
 says nothing; a file that cannot be read, is newer or holds a control code shows
 no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or
@@ -2589,7 +2600,7 @@ never git or gh itself.
 (iss-2611220942554289), where a run used to compose it by hand from a handful
 of shell commands each time, any of which could drift or be skipped. Call it
 on the run's schedule (every half hour, say) and act only on what it reports.
-It does three things:
+It does four things:
 
 - **Reservations.** It fetches the reservations from `origin` and renews each
   of your own reservations of an issue or an intent held from any worktree of
@@ -2613,6 +2624,19 @@ It does three things:
 - **Disk.** It reports the free space against the load gate's disk floor, read
   as `implement load` reads it. It trims nothing; `abcd ahoy worktree
   trim-cache` does.
+- **Forge listing.** It lists the repository's open pull requests, drafts
+  included and your own marked, each with its checks' state, and the merge
+  queue's entries in the queue's order with the state of the checks on each
+  entry, and keeps them with the time the forge answered, under
+  `forge_listing` in its state file, apart from the facts and their changes. It
+  keeps at most 40 pull requests (those in the queue first, then your own, then
+  the newest) and the first 20 entries of the queue, and marks a listing cut
+  that way, or one the forge listed only in part, as partial. A
+  pull request's title is anyone's words, and this command prints into the
+  session that runs it, an away one among them: each title is cut to a fixed
+  length and made safe before it is kept, and the command prints only the
+  counts, never a title or a branch. A listing the forge does not answer is
+  kept as not answered.
 
 It keeps what it read in `.abcd/.work.local/heartbeat.json` and prints one line
 when nothing changed since the last heartbeat, and otherwise one line for each
@@ -2620,7 +2644,10 @@ change: a fact that is new, in another state (named after it, `(was …)`), or
 gone. A renewal that only moved a lease on is no change. The first heartbeat in
 a checkout reports every fact. `--json` carries `at`, `previous_at`, `changed`,
 `summary`, `changes` (each with `kind`, `key`, `state`, `line`, and `was` or
-`gone` where it applies) and `items`, every fact read.
+`gone` where it applies), `items`, every fact read, and `forge_listing`, the
+listing's counts alone: `answered`, `answered_at`, `merge_queue`,
+`pull_requests`, `drafts`, `yours`, and `partial` when more are open than one
+listing shows. The summary ends with the same counts.
 
 It writes only the renewals and its own state file. A read it cannot make, the
 fetch, the listing of your pull requests, one pull request or the disk, is

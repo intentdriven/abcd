@@ -98,7 +98,7 @@ func TestHookEnvelopeNamesTheFillAndItsSource(t *testing.T) {
 	}
 
 	// The status line's figure for the session wins over the transcript.
-	if err := rules.WriteFill(home, "fill-c", 71, time.Now()); err != nil {
+	if err := rules.WriteFillForTest(home, "fill-c", 71, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	fromStatus := fillRouterJSON(t, promptPayload(t, "fill-c", dir, "count the widget", transcript))
@@ -188,10 +188,10 @@ func TestPromptRouterResetMakesTheFillDirectoryAndDeletesTheSessionsFile(t *test
 	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
 		t.Fatalf("the reset did not make the fill directory 0700: %v %v", fi, err)
 	}
-	if err := rules.WriteFill(home, "reset-a", 88, time.Now()); err != nil {
+	if err := rules.WriteFillForTest(home, "reset-a", 88, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := rules.WriteFill(home, "reset-b", 44, time.Now()); err != nil {
+	if err := rules.WriteFillForTest(home, "reset-b", 44, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	reset("reset-a")

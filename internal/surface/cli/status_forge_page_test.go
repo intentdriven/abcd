@@ -63,7 +63,7 @@ func TestAFullPageOfTheForgesRecordKeepsNoMarkForWhatItDidNotCover(t *testing.T)
 		if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 			t.Fatalf("--json: %v\n%s", err, stdout)
 		}
-		if !strings.Contains(got.SendersUnchecked, "abcd-status/octo: the forge's record was not read in full") {
+		if !strings.Contains(got.SendersUnchecked, "abcd/status/octo: the forge's record was not read in full") {
 			t.Fatalf("status run %d: senders unchecked = %q; want the record said to be read in part", run, got.SendersUnchecked)
 		}
 		for _, a := range got.Announcements {
@@ -78,5 +78,54 @@ func TestAFullPageOfTheForgesRecordKeepsNoMarkForWhatItDidNotCover(t *testing.T)
 		if n := strings.Count(string(data), "call\n"); n != run {
 			t.Fatalf("after status run %d the forge was asked %d times; want %d, each run asking again", run, n, run)
 		}
+	}
+}
+
+// TestTheStatusPushersReadTheRecordOfTheNameAsked (dcn-2612051032060700):
+// asked with a status branch's name, the forge is asked for the record of
+// pushes to abcd/status/<name> alone, and asked with the old name's whole
+// ref, for that ref's record alone; one question each.
+func TestTheStatusPushersReadTheRecordOfTheNameAsked(t *testing.T) {
+	push := func(ref, login string) string {
+		data, err := json.Marshal([]map[string]any{{"before": strings.Repeat("0", 40), "after": strings.Repeat("a", 40),
+			"activity_type": "push", "ref": ref, "actor": map[string]any{"login": login, "type": "User"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for name, c := range map[string]struct {
+		asked, newAnswer, want string
+	}{
+		"the new name, its record naming a push": {"octo", push(claim.StatusRefPrefix+"octo", "octo"), "octo"},
+		"the new name, its record empty":         {"octo", "[]", ""},
+		"the old name":                           {claim.LegacyStatusRefPrefix + "octo", push(claim.StatusRefPrefix+"octo", "octo"), "quinn"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			newAnswer, oldAnswer, calls := filepath.Join(dir, "new.json"), filepath.Join(dir, "old.json"), filepath.Join(dir, "calls")
+			for path, body := range map[string]string{newAnswer: c.newAnswer, oldAnswer: push(claim.LegacyStatusRefPrefix+"octo", "quinn")} {
+				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := "#!/bin/sh\necho call >>" + shellquote.Single(calls) + "\n" + ghIncludedHeaders +
+				"case \"$*\" in *abcd%2Fstatus%2F*) cat " + shellquote.Single(newAnswer) + " ;; *) cat " + shellquote.Single(oldAnswer) + " ;; esac\n"
+			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			repo := t.TempDir()
+			gitInitAt(t, repo)
+			gitCmd(t, repo, "remote", "add", "origin", "https://github.com/intentdriven/abcd.git")
+			got, err := statusPushers(context.Background(), repo, c.asked)
+			if err != nil || (c.want == "" && len(got) != 0) || (c.want != "" && (len(got) != 1 || got[0].Pusher != c.want)) {
+				t.Fatalf("statusPushers = %+v, %v; want one push by %q (none for \"\")", got, err, c.want)
+			}
+			data, _ := os.ReadFile(calls)
+			if n := strings.Count(string(data), "call\n"); n != 1 {
+				t.Fatalf("the forge was asked %d times; want 1", n)
+			}
+		})
 	}
 }

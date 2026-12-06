@@ -79,6 +79,9 @@ func detectHostReach(root string) []Gap {
 	}
 	home := homeFolder()
 	for dir := filepath.Dir(start); ; {
+		if atOrAboveHostReachCeiling(dir) {
+			break
+		}
 		ended := false
 		for _, name := range hostReachAbove {
 			if name == userLevelInstructions && home != "" && dir == home {
@@ -129,6 +132,37 @@ func hostReachGap(path, what string) Gap {
 		FixHint:  "Move what " + shown + " says into AGENTS.md, or remove it, if you want Claude Code to read AGENTS.md here.",
 		Required: false, Resolvable: false,
 	}
+}
+
+// hostReachCeilings are folders the walk above a project takes as the top of
+// the machine: it asks no folder at or above one. There are none in
+// production, so the walk goes to the file-system root. Only
+// HostReachBelowTempForTest sets them.
+var hostReachCeilings []string
+
+// atOrAboveHostReachCeiling reports whether dir is one of hostReachCeilings or
+// a folder above one.
+func atOrAboveHostReachCeiling(dir string) bool {
+	for _, c := range hostReachCeilings {
+		if under(dir, c) {
+			return true
+		}
+	}
+	return false
+}
+
+// HostReachBelowTempForTest has the walk above a project stop below the
+// folders a test builds its projects in, and returns a restore func: the
+// host's temporary folder and GOTMPDIR when it is set (testTempFolders). What
+// lies above them is the machine's, not the test's: a suite whose temporary
+// folder sits in the person's home, as a test run on a host whose /tmp every
+// account can write moves it there, would otherwise name the person's own
+// CLAUDE.md files. Every folder a test makes inside them is still asked.
+// Production never calls it.
+func HostReachBelowTempForTest() (restore func()) {
+	prev := hostReachCeilings
+	hostReachCeilings = testTempFolders()
+	return func() { hostReachCeilings = prev }
 }
 
 // homeFolder is the person's home folder with its links resolved, or "".

@@ -22,6 +22,11 @@ Once the marketplace is added:
 /plugin install abcd@abcd-marketplace
 ```
 
+Install it at user scope when you are asked for a scope: abcd keeps one copy
+of its plugin per computer. A second copy at project scope is not loaded while
+the user-scope copy is installed, so it only drifts; `abcd ahoy` names one and
+prints the command that removes it.
+
 `abcd-marketplace` is the marketplace name declared in the
 [repository](https://github.com/intentdriven/abcd)'s plugin marketplace manifest; `abcd` is the single plugin it lists,
 sourced from the latest release's plugin archive. Take a newer release with:
@@ -102,15 +107,33 @@ rather than silently: each affected hook says in one line what is inactive (the
 rules loader, the shell guard, the transcript capture) and that the
 [install](#cli) command restores it — after which the hooks resolve the
 `PATH` binary with no session restart needed, because that install also records
-the binary as this machine's own.
+the binary as this machine's own and makes the folder it installs into, and
+each folder it adds above it, writable by you alone whatever your umask. A
+folder that already stood keeps its mode, so when a hook refuses one for a
+write bit, the line names the `chmod go-w` that clears it.
 
 That `PATH` rung is narrow on purpose, and it is owned-only. A hook takes an
 `abcd` from `PATH` only when the lookup yields an absolute path, in a directory
-outside the one the session is working in, where neither that directory nor the
-binary it holds (followed through a symlink to the file it names) is
-world-writable, **and**
+outside the one the session is working in, where the binary (followed through
+at most four symlinks to the file they name) is a regular file you own that
+neither its group nor other accounts can write; where every directory its path
+is read through, from the filesystem root to the one holding it and to the one
+holding each link on the way, is owned by you or root, writable by neither its
+group nor other accounts, whether or not it carries the sticky bit, and outside
+the folder the session is working in, the path being read one part at a time
+so that a folder link on the way brings in the directory holding it and those
+above its target; **and**
 `~/.abcd.noindex/path-entry` records that exact path as the `abcd` installed on this
-machine. The [install](#cli) command writes that record, and so does abcd's
+machine. A directory or binary its group can write is refused even when that
+group holds only you: a shell script cannot read a group's members on every
+system, so the hooks take the stricter reading, and the line naming the refusal
+gives the `chmod go-w` that clears it. On macOS these checks, like the status
+line's, also read each directory's and the binary's access-control list, and
+refuse one whose allow entry lets anyone but its owner write, add or delete
+there; the line names the `chmod -a#` that removes that entry by its number,
+and the `chmod -N` that clears the whole list, the deny entries macOS puts on
+a home folder with it; those deny entries pass. The
+[install](#cli) command writes that record, and so does abcd's
 own install verb — whichever entry it leaves on `PATH`: the copy of the
 verified release binary, the track-latest shim `--dev` writes, and a symlink
 into the plugin root that an earlier release wrote and that still works. The
@@ -212,7 +235,8 @@ the same place.
 
 When a plugin update brings a newer release, the bootstrap's success notice
 opens with `abcd updated from <old> to <new>`, once, in the session that
-installs it; `abcd update` opens its receipt with the same line. If the new
+installs it; `abcd update` says `Updated to <new>`, with the release it
+replaced on the line beneath. If the new
 release was installed by a hook that shows no output, the next session start
 prints that line instead, once.
 
@@ -335,9 +359,15 @@ and it changes one entry there, `statusLine`, only after you say yes:
   is yours and writable by nobody else, every folder it sits in is writable by
   nobody but its owner and owned by you or by root, and none of it is inside
   the project. A folder your group can write, such as a shared
-  `/usr/local/bin`, is refused; the install step puts abcd in `~/.local/bin`,
-  which passes. It never runs the plugin's own copy, which the next plugin
-  update deletes.
+  `/usr/local/bin`, is refused, unless that group's sole member is its owner,
+  as a user-private-group umask of 002 leaves a folder made by hand; the
+  group's members are read from the machine's account files, and where those
+  cannot say, as on macOS, the folder carries an access-control list, or it
+  lies on a filesystem other than a local one such as ext4, xfs, btrfs or
+  tmpfs (a network or FUSE mount, say), the folder is refused. On macOS a folder or binary whose access-control list lets
+  another account write is refused too. The install step puts abcd in
+  `~/.local/bin`, which passes. It never runs the plugin's own copy, which the
+  next plugin update deletes.
 
 The status line writes one file only, and only when it shows abcd's own row:
 the share of the context window the session has used, in
@@ -364,7 +394,11 @@ and address one by name. The names are the repository's personas in order
 (Alice, Bob, Carol and on through the list), then the same names again as
 Alice Two, Bob Two and so on. The name is chosen when the session starts, so
 the order is the order sessions start in, and it appears from the session's
-first prompt: in its prompt border and in the harness's session list. The
+first prompt: in its prompt border and in the harness's session list, with the
+version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
+(v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
+(run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
+from source. The
 bundled status line hides it; a machine or repository
 `statusline.elements.session.visible: true` shows it there, directly after
 the badge.
@@ -616,7 +650,10 @@ your `PATH`; write the same two lines yourself (`path=<where you put it>` and
 your terminal. Every release is built and published by CI from the exact tagged
 commit, with the checksums generated over the same bytes that are uploaded.
 
-To move a `~/.local/bin` install to a later release, run `abcd update`; `abcd
+To move a `~/.local/bin` install to a later release, run `abcd update`. It
+first compares your binary with the latest release: when they match it says
+`Up to date: <release>` and asks nothing, and otherwise it asks `Update <old>
+to <new>? [y/N]` before it fetches the binary. `abcd
 update --check` reports whether one is available and names the command your
 install shape takes, since a plugin-root binary takes a plugin update and a
 package-manager install takes the manager's own upgrade. `abcd update` checks

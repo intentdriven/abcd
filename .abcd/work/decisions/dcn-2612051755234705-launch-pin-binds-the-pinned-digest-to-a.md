@@ -1,0 +1,6 @@
+---
+id: dcn-2612051755234705
+slug: launch-pin-binds-the-pinned-digest-to-a
+date: 2026-12-05
+---
+2026-12-05 — launch pin binds the pinned digest to a render of the tagged tree, and the release gate accepts a carried-over pin only for the release the CHANGELOG dates immediately before the cut (iss-2612040956085416). Before writing, launch pin renders the plugin archive from the release tag's tree in a private clone of the checkout, the render launch archive --verify makes, and refuses unless the served archive, its checksums.txt line and that render agree; it writes the render's digest. So the tag must be fetched into the checkout. The gate bound reads the previous dated release from CHANGELOG.md rather than from git tags, because the archive command already reads the CHANGELOG and a tagless clone would otherwise refuse; with no earlier dated release, only an exact pin passes, and the first archive release is pinned by hand from the address and digest the gate's refusal prints. This refines dcn-2612051646400598. To reverse the render binding, have launch pin write the digest of the served bytes once they match checksums.txt; to reverse the bound, accept any earlier release of this repository again in VerifyReleasePin.

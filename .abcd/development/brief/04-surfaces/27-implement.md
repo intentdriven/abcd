@@ -586,8 +586,20 @@ logged in the run record as a step logs it. Above the runs, for one run as for a
 the drive's state as `drive: <line>`, the line the drive's log, its plain lines and the board's facilitator view show, composed
 from the value a drive stores in the checkout and read through the loop, which reads a drive
 whose process is gone as `stopped`, and its machine-readable form carries the value and the
-line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). With no state file it
-says nothing; where a file is there and shows no line it says why on stderr. Under that line it
+line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). Under that line, where
+the drive's last fast-forward of the checkout to origin's default branch was declined (at
+its start or between lanes, `checkoutff.go`), it prints `checkout: <n> behind
+origin/<default> since <time>, not fast-forwarded: <why>`, the time worded as the board
+words a wait's end and every word masked, and the machine-readable form carries the block as
+`checkout` in the drive's value; a fast-forward that moved, or a checkout found level,
+clears it (spc-2611251808377435 step 6), and a drive that reads `stopped`, gone or on its
+own last line, shows none, since nothing keeps the block current once the drive no longer
+runs (iss-2612051001121350). A block naming a kind this abcd does not know is
+dropped and the line reads `checkout: not shown: <why>` instead (iss-2612051000577109).
+That drop is a defence against a file edited by hand or damaged: a kind added to the list
+raises the file's version, so a file a newer abcd wrote is refused whole by its version and
+shows no drive line, and never reaches the drop. With no state file it
+says nothing; where a file is there and shows no line it says why on stderr. Under those lines it
 prints what the last drive left the person, from `.abcd/.work.local/logs/drive-yours.json`, the
 list a drive's writer keeps whole by rename each time the set of the person's issues changes:
 the drive's log, then each issue handed back or held with the yours mark and its whole id, its

@@ -137,6 +137,10 @@ type DrainJudgement struct {
 	// Route is the runner that answered, when the drain's judge is routed to
 	// one (drain_judge.go); nil for the host's answer.
 	Route *runner.RouteRecord `json:"route,omitempty"`
+	// wordings are the candidate wordings a yes proposed, as the drain keeps
+	// them (keptWordings), kept beside the drain's state for the hand-back
+	// it routes (keepWordings) and never written with the judgement.
+	wordings []string
 }
 
 // JudgementAnswer is the host's answer file, read strictly: any other field
@@ -148,6 +152,9 @@ type JudgementAnswer struct {
 	Answer        string `json:"answer"`
 	Kind          string `json:"kind,omitempty"`
 	Reason        string `json:"reason"`
+	// Wordings are the candidate wordings a yes may propose for what the
+	// hand-back needs a person to word (drain_wordings.go).
+	Wordings []string `json:"wordings,omitempty"`
 }
 
 // remedyDigest is the hex sha256 of a remedy as the ledger reader gives it.
@@ -268,6 +275,9 @@ func judgementRequest(iss capture.Issue, v capture.DrainVerdict, j DrainJudging,
 	}
 	p("      \"answer\": \"yes or no\",\n      \"kind\": \"%s or %s, with yes only; leave the field out with no\",\n", HandBackUserVisible, HandBackTrustRule)
 	p("      \"reason\": \"one sentence; with %s, the question the decision record must answer\"\n    }\n\n", HandBackTrustRule)
+	p("With `yes` you may add `\"wordings\"`: up to %d candidate wordings, each one line of at most %d bytes,\n", MaxCandidateWordings, MaxCandidateWordingBytes)
+	p("for what the hand-back needs a person to word, such as the words a user would read. A person may\n")
+	p("answer the hand-back by choosing one. Leave the field out when you have none, and always with `no`.\n\n")
 	if routed {
 		p("Write nothing else and run nothing: abcd reads the answer once you have written it.\n")
 		return b.String()
@@ -306,6 +316,9 @@ func judgementGaps(a JudgementAnswer, j DrainJudging) []string {
 	}
 	if strings.TrimSpace(a.Reason) == "" || len(a.Reason) > maxResolutionText {
 		gaps = append(gaps, fmt.Sprintf("reason, present and within %d bytes", maxResolutionText))
+	}
+	if gap := wordingsGap(a.Answer, a.Wordings); gap != "" {
+		gaps = append(gaps, gap)
 	}
 	return gaps
 }
@@ -367,7 +380,7 @@ func takeJudgement(repoRoot, path string, st DrainState, live bool, plan capture
 // the issue's disposition.
 func judgeAnswer(a JudgementAnswer, j DrainJudging, plan capture.DrainPlan, now time.Time) (DrainJudgement, error) {
 	out := DrainJudgement{Issue: j.Issue, RemedySHA256: j.RemedySHA256, Answer: a.Answer, Kind: a.Kind,
-		Reason: termsafe.Sanitize(strings.TrimSpace(a.Reason)), At: now}
+		Reason: termsafe.Sanitize(strings.TrimSpace(a.Reason)), At: now, wordings: keptWordings(a.Wordings)}
 	var verdict *capture.DrainVerdict
 	for i := range plan.Dispositions {
 		if plan.Dispositions[i].ID == j.Issue {

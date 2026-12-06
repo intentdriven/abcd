@@ -261,4 +261,5 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2611251806496719](2611251806496719-the-spot-check-s-store-branch-is-pushed.md) | The spot-check's store branch is pushed without a preflight receipt | accepted | 2026-11-25 |
 | [adr-2611251808065076](2611251808065076-abcd-asks-for-its-newest-release-on-a.md) | abcd asks for its newest release on a standing yes | accepted | 2026-11-25 |
 | [adr-2611262044127943](2611262044127943-the-project-s-committed-facilitator-mode.md) | The project's committed facilitator mode decides, then the person's global setting, and nothing else | accepted | 2026-11-26 |
+| [adr-2612041634092661](2612041634092661-a-declared-release-schedule-may-start-a.md) | A declared release schedule may start a cut unattended | proposed | 2026-12-04 |
 <!-- /index -->

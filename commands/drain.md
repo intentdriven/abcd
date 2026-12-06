@@ -206,7 +206,17 @@ the refusal of a held value that changed, and so does a held value changed
 before the boundary, with no fast-forward made. A run parked on its pull
 request keeps its place: the configuration it recorded is brought up to the
 files the fast-forward changed, so its next step is not stopped over them,
-at the start's fast-forward as at a boundary's.
+at the start's fast-forward as at a boundary's. A declined fast-forward, at
+the start or between lanes, is also kept in the drive's state until one
+moves or the checkout is found level: `abcd implement status` prints
+`checkout: <n> behind origin/<default> since <time>, not fast-forwarded:
+<why>` under the drive's line, and `--json` carries it as `checkout` in the
+drive's state, the count behind and the kind (one word of the list above)
+apart from the sentence and the paths, which is the field a view of your
+drives across machines carries. The board's views do not draw it; the
+board's `--json` carries it in `drive.state`, as `abcd implement status
+--json` does. Once the drive no longer runs and reads `stopped`, neither
+shows it, since nothing keeps it current after the drive's last write.
 
 Before its first move it shows a start of at most seven short lines, each cut to fit
 a window of 50 columns (in a narrower window they are whole, and the window wraps
@@ -241,7 +251,47 @@ whatever the case of the name: That change needs a person's own session, and the
 drive's last lines name each one. A lane whose
 stage left a process holding the stage's output open after its process group was killed
 is handed back at its landing too, its preflight not run, since that process may still be
-running; one that closed its output first is not seen. A stage's
+running; one that closed its output first is not seen. As the drive
+begins, once its wall checks have named the person's Go caches and before its proof and
+any stage, it reads the programs its preflight's make target and scripts
+start by name (`make`, `go`, `git`, `sh`, `bash`, `locale`, the secret scanner and the tools
+they call, and the C compiler the race stage's `go` starts, as `cc`, `clang` or `gcc`), each by content, the names in every directory on the preflight's `PATH`, and,
+where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
+under it by path, mode and content, its library source included, and every link there by
+its text), asked as the preflight's
+`go` would select it, with nothing forced, and the Go root of each toolchain that `go.mod`
+declares (its `toolchain` line and its `go` line, each where it names a full release)
+where that is another, as a Makefile may pin either. Asking for a toolchain the module
+cache does not yet hold fetches it, as the preflight's own `go` would, so the start may
+wait on the network, up to five minutes for each; one it cannot resolve in that time is
+said, and the drive goes on without it. Each is asked for with the person's module cache
+only: where none is named, or the one named lies under the stage's own files, no Go root
+is asked for or read, and that is said, and a root named under those files is not read.
+The drive's own binary and the names a move writes
+beside it are left out. A Go root it cannot resolve is said on the drive's output and the
+drive goes on without it, and so is a directory on `PATH` it cannot list, a name added to
+which it does not see, and a relative or empty entry on `PATH`, which is searched from the
+directory each program starts in, a lane's checkout among them, and through which nothing
+is read. It
+holds each lane's preflight, and each move onto a new release, to that reading, and hands
+the reading to the release it moves onto, which holds its own first reading to it; a move
+back to the kept copy after a release fails to start hands it the reading the drive began
+with, and one whose first reading already differed puts the kept copy back without starting it: any
+difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
+A change you made yourself, such as a `go install` during the drive, refuses every later
+lane in the same way: check it, then start the drive again, which takes a new reading. The
+drive's own binary, which each preflight starts first, is held to the digest the drive
+pinned directly before the preflight starts, and a preflight that passed is compared once
+more as it ends, so a change made while it ran and left in place refuses it. It
+is a check, not a fence: a change made between the check and the start of a program and put
+back before the preflight ends is not seen, a program started by name that the reading does not hold by content (one the
+preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile
+adds) is held only by its directory's names, and nothing else is read: not what a link
+under that Go root reaches outside it, not what a program
+loads from outside `PATH` and that Go root (an interpreter's own modules, or a tool `go run`
+takes by version), nor a Go root the preflight selects otherwise, such as one a lane's
+`go.mod` names, or a Makefile's own `GOTOOLCHAIN` names other than those the checkout's
+`go.mod` declares. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and
@@ -958,8 +1008,23 @@ what it did in `next`:
   issue back before any lane opens, routed as a lane's hand-back of that kind
   (below), `from: "judgement"`; the drain then asks about the next eligible
   issue, in that move unless its window gate or its cap stops it first. When the remedy does not let you tell, answer `yes` and say what you
-  could not tell. Do not open the lane, edit the record or fix anything while
-  judging.
+  could not tell. A `yes` may also carry `wordings`: up to 3 candidate
+  wordings, each one line of at most 200 bytes, for what the hand-back needs a
+  person to word; more, a longer or empty one, or any with a `no`, refuses the
+  answer. The drain keeps them masked, under the hand-back's issue and the time
+  it was routed, beside its state in `.abcd/.work.local/run/drain-wordings.json`
+  (the newest 100 hand-backs of the drain), never in `drain.json` or the
+  spot-check store's record. Do not open the lane, edit the record or fix anything while
+  judging. Each answer `--judgement` takes is also one line of the answers
+  log, `.abcd/.work.local/answers.jsonl` in the repository's main checkout:
+  the issue, the facilitator's role, the time and the outcome (`handed-back`,
+  `not-handed-back`, or `decided-nothing` for an issue that left the eligible
+  set), never the reason, also when a later step of the same move is refused
+  after the answer was taken; a log that cannot be written is named on stderr
+  and changes nothing the move did. A line that records a chosen candidate
+  wording (`chose-wording`) holds its number, the hand-back's routed time and
+  the first 16 hex digits of the SHA-256 of the wording's stored text, and a
+  wording is read back from it only while that digest still matches.
 - **Its judge may be routed to a runner.** When the person's own
   `~/.abcd.noindex/config.json` routes the `drain-judge` role to a runner
   (`roles.drain-judge.runner: "claude"`, the runner enabled under

@@ -1062,12 +1062,32 @@ event's blocking 2: `Stop` that the stop check did not run, `StopFailure` that
 a turn ended on an API error was not recorded.
 
 **The `PATH` rung is owned-only** (GHSA-gx3m-3224-qqcv, CWE-426). It accepts only
-an absolute resolution out of a directory that is neither under the shim's
-working directory nor world-writable, naming a binary that is not itself
-world-writable once a symlink is followed to the file it names — the shapes the
-documented install never produces (iss-2609012039117381, iss-2609020352438590)
-— and only when the home-scoped `path-entry`
-file names that exact path as this machine's installed binary. The check is a
+an absolute resolution out of a directory outside the shim's working directory,
+naming a regular file the user owns that neither its group nor others can
+write once at most four symlinks are followed to the file they name, where
+every directory the path is read through, one part at a time from the
+filesystem root to the one holding the entry and to the one holding each link
+on the way, so that a folder link brings in the directory holding it and those
+above its target, is owned by the user or root, writable by neither its group
+nor others, the sticky bit included, and outside that working directory, a
+`..` straight after a folder link that leads elsewhere refused — the shape the
+documented install produces, since the installer makes its bin folder, and
+each folder it adds above it, writable by its owner alone whatever the umask
+(iss-2609012039117381, iss-2609020352438590) — and only when the home-scoped
+`path-entry` file names that exact path as this machine's installed binary.
+The rung refuses a group write bit even when the group's sole member is the
+owner, which the status-line trust check admits under the private-group ruling
+home-scoped declarations follow: sh cannot read a group's members portably, so
+the rung is the stricter of the two, and its refusal of a write bit names the
+`chmod go-w` that clears it, since a folder that already stood keeps its mode
+when the install runs again. On macOS both also read each directory's and the
+binary's access-control list and refuse an allow entry that lets anyone but the
+owner write, add or delete there, naming the `chmod -a#` that removes that
+entry by its number and the `chmod -N` that clears the whole list; the
+status-line check does not take a group as its owner's alone where an access ACL
+is set, since the group bits then show the ACL's mask, nor on a filesystem other
+than a listed local one (statfs f_type), where an ACL may apply that the
+attribute does not report. The check is a
 string comparison and no hashing, because adr-46 keeps the fast path at one file
 test. Both install routes write it, and the ahoy installer writes it for **every**
 entry shape it leaves on `PATH`: the owned copy, the dev shim, and a working
@@ -1699,6 +1719,37 @@ command reads those from exactly this render, so they are a contract with the
 plugin surface rather than a convenience. The note is the one the version flag
 carries, under the same conditions
 ([`08-abcd.md`](08-abcd.md#a-superseded-plugin-root-names-itself)).
+
+**Every copy of abcd on the computer** (itd-2611251834407931,
+dcn-2612041806159538, dcn-2612041812481804). Beneath the report, bare ahoy
+lists the copies in the approved CLI style, under the title `Copies of abcd`:
+first how many there are and whether they agree or differ, then one line per
+copy with its version, what it is (the plugin at user, project, local or
+managed scope, a plugin loaded from its folder, the binary on the command path,
+a build from source, the dogfood build) and `answering` on the one answering,
+and beneath a copy that differs the step that mends it, in grey: the host's own
+`claude plugin update <id> --scope <scope>` for a plugin copy, as the installed
+host's help gives it, with the note that a new session loads it (said in words
+where the help shows no scoped update command), and `abcd update` for the
+binary on the command path. A plugin root whose binary is another release than
+its manifest names is said to differ from itself, with no step. Builds from
+source are named, with the commit their checkout stands at, and left out of the
+comparison. Copies at project scope for other projects are counted, never
+named. A copy at project scope for this project is a gap: abcd keeps one copy
+per computer, at user scope (dcn-2612041814302005), so the list prints the
+host command that removes it, `claude plugin uninstall <id> --scope project
+--keep-data`, and never runs it. What could not be read is named under `!
+Partial`, and the list closes on `No release was looked for`, with the host
+record it read. `internal/core/copies` takes the inventory from the disk alone:
+the host's `plugins/installed_plugins.json` under its configuration folder
+(`CLAUDE_CONFIG_DIR`, else `~/.claude`; no other is read), each recorded root's
+own `.claude-plugin/plugin.json`, and a binary's digest and build revision
+matched against the download records that name a release; a binary is read,
+never run, and nothing is guessed from a folder's name. The host's help is
+read only when a plugin copy differs. The JSON form carries the same list as
+`copies`: each copy with `kind`, `what`, `version`, `answering`, `release`,
+`differs` and its `step`, the `verdict`, `other_projects`, `partial` and
+`gaps`.
 
 **The dry run** renders the detection envelope as JSON and nothing else, so the
 plugin command can summarise state off the folder kind and the gaps and name

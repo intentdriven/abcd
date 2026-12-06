@@ -442,6 +442,19 @@ func Exec(ctx context.Context, c Command) (Output, error) {
 	return Output{Stdout: res.stdout, Stderr: res.stderr}, err
 }
 
+// Admit resolves a fixed program name on PATH and holds what it finds to the
+// rule Exec admits a program by: absolute, neither it nor a directory it is
+// reached through writable by group or other, and outside guards. It is for a
+// caller that must attach the person's terminal to the program, which Exec
+// never does; such a caller runs it with the environment Exec gives
+// (gitutil.ScrubbedEnv).
+func Admit(name string, guards ...string) (string, error) {
+	if name == "" || filepath.Base(name) != name {
+		return "", failAt(ErrRefused, name, ReasonAbsent, "%s is not a fixed program name looked up on PATH, so it is never run", name)
+	}
+	return defaultLauncher().admit(name, name, guards...)
+}
+
 // stageEnvExtra are further variables a walled launch carries: only a test's
 // stand-in harness needs any.
 var stageEnvExtra []string

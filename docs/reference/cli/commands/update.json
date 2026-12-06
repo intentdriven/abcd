@@ -11,6 +11,10 @@
           "type": "bool"
         },
         {
+          "name": "verbose",
+          "type": "bool"
+        },
+        {
           "name": "yes",
           "type": "bool"
         }

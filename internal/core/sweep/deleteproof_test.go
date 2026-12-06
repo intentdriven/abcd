@@ -115,6 +115,31 @@ func TestDeleteProofJudgesALocalBranchOffline(t *testing.T) {
 	if !strings.Contains(p.Settle, "abcd reserve --sweep --apply") {
 		t.Errorf("the reservation refusal does not name the sweep: %q", p.Settle)
 	}
+	// A branch standing where abcd's folder or a record's branch stands is
+	// left to a person, who deletes it from their own terminal.
+	for _, b := range []string{"abcd/reserve", "abcd/status", "abcd/reserve/iss-5/x", "abcd-status/octo/x"} {
+		p := prove(t, o, local(b))
+		proofRefused(t, p, "stands where abcd's own folder of branches or a record's branch stands")
+		if !strings.Contains(p.Settle, "from their own terminal") || !strings.Contains(p.Settle, "`git branch -D "+b+"`") || strings.Contains(p.Settle, "git push") {
+			t.Errorf("%s: the refusal does not leave the local delete to a person: %q", b, p.Settle)
+		}
+	}
+}
+
+// TestAStrayRemoteBranchIsLeftToAPersonPastTheRuleset: origin's branch
+// standing where abcd's folder stands is left to a person's push, and one
+// below a record's branch also needs an administrator to let the delete past
+// origin's ruleset for its family.
+func TestAStrayRemoteBranchIsLeftToAPersonPastTheRuleset(t *testing.T) {
+	for b, ruleset := range map[string]bool{"abcd": false, "abcd/status": false, "abcd/reserve/iss-5/x": true, "abcd-status/octo/x": true} {
+		s := strayBranchSettle(b, true)
+		if !strings.Contains(s, "`git push origin --delete "+b+"`") || !strings.Contains(s, "from their own terminal") {
+			t.Errorf("%s: the settle line does not leave origin's delete to a person: %q", b, s)
+		}
+		if got := strings.Contains(s, "administrator"); got != ruleset {
+			t.Errorf("%s: the settle line names the ruleset %v; want %v: %q", b, got, ruleset, s)
+		}
+	}
 }
 
 // TestDeleteProofJudgesARemoteBranchAtOriginsTip pins the remote branch's
