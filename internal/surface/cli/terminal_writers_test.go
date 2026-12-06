@@ -74,7 +74,6 @@ var terminalWriterArgsAllowed = map[string]string{
 	"drain_drive_yours.go driveYoursIn: termsafe.Sanitize(fsutil.RedactHome(err.Error()))":              "an error abcd composes reading its own untracked yours file, home redacted and sanitised",
 	"drain_drive_yours.go driveYoursIn: noteLine(\"yours list: \" + n)":                                 "a note readDriveYours composes in abcd's own words, drawn by noteLine",
 	"drain_drive_yours.go renderDriveYours: f.Mask(y.Log)":                                              "the drive log's path, checked against abcd's own log name and masked by the drive screen's frame",
-	"drain_drive_yours.go renderDriveYours: l":                                                          "a line the drive screen's frame wrapped and masked, kept to word breaks as the drive's summary draws it",
 	"drain_drive_yours.go renderDriveYours: f.Mask(e.Command)":                                          "a command abcd composes from a route and target when the yours list is read, masked by the drive screen's frame",
 	"homestop.go layHomeIgnore: abcdhome.Display()":                                                     "this machine's abcd home, as abcd names it",
 	"homestop.go layHomeIgnore: homeignore.IgnoreName":                                                  "a constant file name",
