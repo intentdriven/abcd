@@ -1,0 +1,164 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "f43159e98cf29a94696b50015fe61ed840973df0"
+    }
+  },
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  },
+  "timeVerified": "2026-12-06T21:27:56Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "tier": "full",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.18.2"
+  },
+  "categories": {
+    "stale-count": 5,
+    "false-claim": 8,
+    "undocumented-surface": 2
+  },
+  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of 9a23e22b4ecb (the frozen base when rel-v0.18.2 was reserved) with the binary built from it; each checker read its prompt from a file holding the manifest's pinned context and direction template filled for its items, manifest unchanged since v0.18.1. Direction A ran on the 24 pinned chapters changed since v0.18.1, in four groups of six, by Opus 5.5 agents; the 26 unchanged chapters stand on v0.18.1's full run (dcn-2612062051519365, as dcn-2612040333296460 did). Direction B ran once by a Sonnet 5.5 agent and found nothing. The 15 findings were each re-verified and fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). A Sonnet 5.5 delta review read the whole diff from 9a23e22b4 and confirmed every fix and no new false claim. This receipt names f43159e98cf29a94696b50015fe61ed840973df0, which differs from the tree read by those fixes and two decision records.",
+  "failing": [
+    {
+      "id": "x-001",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/08-abcd.md:386-388",
+      "summary": ".abcd/development/brief/04-surfaces/08-abcd.md:386-388 (raised by opus in a0): `abcd peers` reads the reservations; its JSON form carries them, its text counts those held, and the status verb's full listing lists them, so they are shown once. Reality: peers' own full listing also lists every reservation, so they are not shown only once: `abcd peers --help` says --list lists \"each peer with something to say and its rows, then every reservation with its holder, footprint and expiry\"; internal/surface/cli/peers_summary.go:188-190 renderPeersList calls renderReservations; commands/peers.md:83-85 and the README's own bare-invocation paragraph (README.md:313-314, \"the reservations render through the full listing of `abcd peers`\") agree. `abcd status --list` lists them as well.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-002",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/01-ahoy.md:179-181",
+      "summary": ".abcd/development/brief/04-surfaces/01-ahoy.md:179-181 (raised by opus in a0): The remote apply: \"abcd creates and updates only its own three rulesets, found by name among the repository's own: `abcd: default branch`, `abcd: code-owner review` and `abcd: release tags`.\" (and the remote report's coverage list at 104-107 names no branch-family protection) Reality: The apply holds six rulesets: internal/core/ahoy/remote_baseline_apply.go:26-32 declares rulesetDefaultBranch, rulesetCodeOwner, rulesetReleaseTags, rulesetSpotcheckBranch (\"abcd: spotcheck branch\"), rulesetReserveBranches (\"abcd: reserve branches\") and rulesetStatusBranches (\"abcd: status branches\"), all six in rulesetOrder (:50-51) and mirrored (:39-47); internal/core/ahoy/remote_baseline.go:1004-1006 audits the three branch-family rulesets. 38-announce.md:95-96 itself calls `abcd: status branches` \"the ruleset abcd's remote baseline holds\".",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/38-announce.md:169-170",
+      "summary": ".abcd/development/brief/04-surfaces/38-announce.md:169-170 (raised by opus in a0): The trust rule: adr-2610150729333337; the ruleset mirror: `.abcd/work/rulesets/status-protection.json` (for the `abcd: status branches` ruleset on `refs/heads/abcd/status/**` named at :94-96). Reality: status-protection.json is the hand-made ruleset named \"status protection\" on the old `refs/heads/abcd-status/**` names (.abcd/work/rulesets/status-protection.json; .abcd/work/rulesets/README.md:119-121 calls it hand-made, for the pre-folder names, to be deleted). The mirror of `abcd: status branches` on `refs/heads/abcd/status/**` is .abcd/work/rulesets/abcd-status-branches.json (internal/core/ahoy/remote_baseline_apply.go:46; rulesets README.md:115-117).",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-004",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/24-decide.md:73-74",
+      "summary": ".abcd/development/brief/04-surfaces/24-decide.md:73-74 (raised by opus in a0): A record is never edited; a correction is a new record. Reality: `abcd decide --reviewed <dcn-id>` edits an existing decision record: internal/core/decisions/fields.go:356-420 MarkReviewed inserts `reviewed_by` and `reviewed_at` before the frontmatter closes and rewrites the file (fields.go:25-26: \"The review mark is the one edit a decision record takes after it is written\"); `abcd decide --help` documents --reviewed as writing the mark.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-005",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/24-decide.md:41-63",
+      "summary": ".abcd/development/brief/04-surfaces/24-decide.md:41-63 (raised by opus in a0): The verb takes at most one operand; the decision record is exactly the frontmatter `id`, `slug`, `date` plus the dated line (the chapter's prose describes no other recording option). Reality: The shipped verb also takes --door one-way|two-way, --risk high|low, --reverse, --file (repeatable) and --reviewed (`abcd decide --help`; appendix at 24-decide.md:241-249), and the record can carry door, risk, reverse, files, run, agent, intent, on_auto, held_for, reviewed_by and reviewed_at (internal/core/decisions/fields.go:11-23, Meta.lines at :237-264). A recording inside a run is stamped with run/intent/agent and on facilitator.mode auto a one-way door is held for the facilitator (decide --help). None of this, nor the person-only --reviewed act, is documented in 24-decide.md or anywhere else in the brief (grep for reviewed_by/held_for/on_auto/one-way door over .abcd/development/brief finds nothing).",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-006",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/02-disembark.md:232",
+      "summary": ".abcd/development/brief/04-surfaces/02-disembark.md:232 (raised by opus in a1): Bare `/abcd:disembark`: \"the dispatcher prints the available sub-verbs and flags only, and mutates nothing.\" Reality: Bare `bin/abcd-darwin-arm64 disembark` (exit 0) prints a tree of the eight sub-verbs, each with one example command, and a closing `Run abcd disembark probe .` line. It prints no flags. The chapter's own line 44 (\"lists the sub-verbs, each with one command\") is what ships, so the acceptance criterion's \"and flags\" contradicts both the binary and line 44.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-007",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/03-embark.md:233",
+      "summary": ".abcd/development/brief/04-surfaces/03-embark.md:233 (raised by opus in a1): Bare `/abcd:embark`: \"the dispatcher prints help listing the shipped sub-verbs and the global flags, and mutates nothing.\" Reality: Bare `bin/abcd-darwin-arm64 embark` (exit 0) is not cobra help. It prints a tree of the three sub-verbs (probe, from, lessons), each with one example command, then `Run abcd embark probe <lifeboat>`. It lists no global flags (no `--json`). The chapter's own line 45 (\"lists its sub-verbs, each with one command\") matches the binary; the acceptance criterion does not.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-008",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/05-intent.md:288",
+      "summary": ".abcd/development/brief/04-surfaces/05-intent.md:288 (raised by opus in a2): The owed drain (`abcd intent audit --owed`) runs each owed review \"through this same request/ingest pair\": a head routed to a provider is sent there and its verdict is ingested. Reality: The code agrees with the brief (internal/surface/cli/intent_drain.go:70-86 sends the head request to the provider and ingests the verdict). But the shipped help for the flag says it \"runs no reviewer\" with no condition (`./bin/abcd-darwin-arm64 intent audit --help`; internal/surface/cli/cli.go:4234-4235). The help text is the stale side.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-009",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:153",
+      "summary": ".abcd/development/brief/04-surfaces/04-launch.md:153 (raised by opus in a2): The practice run (launch ship --changelog-json <file> --dry-run) reports each file the cut would write, including, 'where the archive is pinned, the catalog and the surface snapshot, which say what they wait on in place of a size'. Reality: The practice run's plan never lists the catalog or the surface snapshot. internal/core/release/plan.go:55-77 lists only the target-moved intents, the outgoing page's archive, RELEASE.md, the digest and CHANGELOG.md; internal/surface/cli/ship.go:961-970 adds one effect, 'render the plugin archive to report its digest', under the comment 'The catalog is not written'. The ship no longer writes either file: refreshSurfaceSnapshot is called only from internal/surface/cli/pin.go:106. (commands/launch.md:1088 repeats the same stale claim.)",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-010",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:98",
+      "summary": ".abcd/development/brief/04-surfaces/04-launch.md:98 (raised by opus in a2): The cut renders the release's plugin archive and reports its address and digest, 'leaving the catalog on the previous release's archive until the post-publish move shifts it' (also lines 889-892): launch ship does not pin. Reality: The binary's own sentence for the verb says the opposite: `./bin/abcd-darwin-arm64 launch --help` and `launch ship --help` print 'Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.' (internal/core/surface/sentences.go:388, mirrored in .abcd/development/release/surface.json:4073 and docs/reference/cli/commands.md:6213). The code agrees with the brief (internal/surface/cli/ship.go:269-273 'It does NOT pin them'; the pin is `abcd launch pin`), so the shipped help sentence is the stale side.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-011",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:518",
+      "summary": ".abcd/development/brief/04-surfaces/04-launch.md:518 (raised by opus in a2): The plain-text preview's parts are 'the scan, the refusals, the markers, the warnings or the cut', and the preview JSON carries the gate detail plus `cut` or `cut_error` (line 529-530); the chapter names no other part or member. Reality: The preview ships a sixth part the chapter never mentions: `--show` takes 'scan, refusals, markers, warnings, blockers, cut' (`./bin/abcd-darwin-arm64 launch --help`; internal/surface/cli/launch_summary.go:23), and the preview JSON carries `blockers` (tag, unfixed, deleted, uncommitted) and `blockers_error` (internal/surface/cli/launch_preflight.go:35-36, internal/surface/cli/launch_blockers.go:12-22, iss-2612060937498377). `grep -i blocker` over the chapter returns nothing.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-012",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/04-launch.md:644",
+      "summary": ".abcd/development/brief/04-surfaces/04-launch.md:644 (raised by opus in a2): The include list is 'read only as a regular file of at most 64 KiB inside the repository ... and the pinned scripts closure beside it is read on the same terms'. Reality: The same guarded reader serves both, but the size term differs: the include config is capped at 64 KiB (internal/core/launch/includes.go:98, maxIncludeConfigBytes = maxArtefactBytes = 64 << 10, artefact.go:28) while the scripts closure is capped at 1 MiB (internal/core/launch/includes.go:101, maxScriptsClosureBytes = 1 << 20; read at includes.go:225).",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-013",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/16-lint.md:45",
+      "summary": ".abcd/development/brief/04-surfaces/16-lint.md:45 (raised by opus in a2): \"the identity verb, bare, lists its sub-verbs\" Reality: Bare `abcd identity` is a state render, not a sub-verb list: in a repo with a recorded block it shows counts of surfaces in step with, adrift from, and absent from the block, and names `abcd identity render` only when something is adrift; it lists the sub-verbs only outside a checkout, with an unreadable block, or with no block recorded (internal/surface/cli/identity.go:35 `RunE: stateRunE(asJSON, bareIdentity)`; internal/surface/cli/barestate.go:511-535 identityModel). The companion chapter .abcd/development/brief/04-surfaces/19-identity.md:15-17 describes the counting behaviour correctly. The comment at internal/surface/cli/identity.go:19 (\"bare — prints the sub-verbs\") is stale in the same way.",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-014",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:2531",
+      "summary": ".abcd/development/brief/05-internals/03-configuration.md:2531 (raised by opus in a3): cmd/ holds 'the shipped entrypoint plus fifteen build-time binaries', and the tree lists fifteen of them (record-lint ... record-slug-rename); line 2548 repeats 'The fifteen are developer tooling' Reality: cmd/ holds sixteen build-time binaries beside cmd/abcd: the fifteen listed plus cmd/merge-check (cmd/merge-check/main.go:1, 'Command merge-check is the first line of `make preflight`'), which Makefile:502 runs (`@go run ./cmd/merge-check`). The tree omits it and the count is one short (ls cmd shows 17 entries)",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    },
+    {
+      "id": "x-015",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:97",
+      "summary": ".abcd/development/brief/05-internals/03-configuration.md:97 (raised by opus in a3): 'The remaining fourteen' keys are hand-set (read, never written), enumerated as scan.native_secret_scanning, rules.force_refresh_every_n, match.threshold, match.fields, land.push, land.enqueue, reservation.fork_origin, github.keep, github.required_checks, outbound.declare_mentions, facilitator.mode, release.digest, sweep.automatic, status.scheduled_workflow; line 7 says the same ('fourteen further keys can be hand-set'), with 'Beyond those twenty-five' Reality: The binary also reads a fifteenth hand-set key, github.app_id (internal/core/ahoy/remote_baseline.go:194 and the refusal at :201, 'it reads github.keep, github.required_checks and github.app_id'). The chapter's own JSON sample carries it (line 151), and the sample's 25 keys are what TestConfigurationChapterKeyCountMatchesSample (internal/core/ahoy/config_chapter_blocks_test.go:113) counts. 25 minus the install-written keys (repo.visibility, docs.target, oracle.backend, scan.deep, readme.parts, readme.created, sessions.live, attribution.hook, outbound.hook, outbound.forge = 10) leaves 15 hand-set, not fourteen. So the stated parts (10 + 14 = 24) do not add up to the stated twenty-five, and github.app_id is in no list",
+      "disposition": "fixed",
+      "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
+    }
+  ]
+}
