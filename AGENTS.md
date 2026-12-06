@@ -361,8 +361,7 @@ with `*CONCURRENCY` to force it).
   preflight` itself before landing. A lane runs `make precheck`, then
   `scripts/abcd.sh implement load --wait --narrow --timeout 2m -- go test
   -trimpath -count=1 -timeout 7m` on up to three changed packages,
-  `-run` on the changed tests in `claim`, `implement/loop` and `surface/cli`;
-  precheck already runs the golden and snapshot tests of every changed package.
+  `-run` on the changed tests in `claim`, `implement/loop` and `surface/cli`.
   A command cut off has failed.
 - **Preflight judges with CI's toolchain.** `make fmt-check`, the format gate
   CI's check job runs, is preflight's first gate, straight after the load
