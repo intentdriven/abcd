@@ -1,7 +1,7 @@
 ---
 name: drain
 description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record."
-argument-hint: "[--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
+argument-hint: "[--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
 block: agents
 user-invocable: false
 ---
@@ -22,6 +22,64 @@ Show the plan first:
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" drain --dry-run --json
 ```
+
+In a terminal, `abcd drain --dry-run` without `--json` draws a summary: how many
+open issues a drain can fix and how many it cannot, each with its share of the
+open issues on a grey line beneath it, the second broken into one row per command that clears a kind,
+largest first, a short warning for anything that makes the count doubtful, and
+the one command to run next:
+
+      abcd drain dry run
+
+      ! This copy lacks release v0.19.0
+        git fetch --tags
+
+      ✓ Can fix     971
+        60% of open issues
+      ✗ Cannot fix  649
+        40% of open issues
+         ├─ Notes and ideas        332
+         │  abcd capture promote <id>
+         ├─ Planned · serious      232
+         │  abcd build <id>
+         ├─ Waiting on a ruling     55
+         │  abcd decide "<ruling>"
+         ├─ Needs a decision        24
+         │  abcd decide --adr "<title>"
+         └─ Not ready yet            6
+            abcd capture remedy <id>
+
+      Run abcd drain --drive
+
+Each kind is read from the rule that decided the issue's disposition (the
+table under "The rule" below), and `--show <kind>` lists the issues of one:
+
+| `--show` | Row | Rule | Command that clears it |
+|---|---|---|---|
+| `can-fix` | Can fix (headline) | `fields` | `abcd drain --drive` |
+| `notes` | Notes and ideas | `category` | `abcd capture promote <id>` |
+| `planned` | Planned | `promoted` | `abcd build <id>` |
+| `serious` | Serious | `severity`, `security` | `abcd capture resolve <id>` after a fix by hand; under `facilitator.mode` auto, `abcd build <id>`, so it shares the planned row as "Planned · serious" |
+| `ruling` | Waiting on a ruling | `waits-on-ruling` | `abcd decide "<ruling>"` |
+| `decision` | Needs a decision | `decision-needed` | `abcd decide --adr "<title>"` |
+| `not-ready` | Not ready yet | `blocked`, `remedy` | `abcd capture remedy <id>` |
+| `deferred` | Deferred | `deferred` | none: the deferral lapses at the next release |
+| `unreadable` | Unreadable | `unreadable`, `not-open` | `abcd lint` |
+
+Kinds that share a command share a row; a row counting nothing is left out, and
+with nothing to fix the Run line names the largest row's command. The
+facilitator mode is read as the status board reads it. The warnings are a
+release tag this copy lacks or holds none of (`git fetch --tags`), a rule
+loosening abcd's floors, an origin that could not be read (`git fetch origin`)
+or a copy behind it, and a bundle cap ignored. It is never wider than 52
+columns, nor than the table it draws: a longer label or warning is cut with an
+ellipsis, never wrapped. With no colour (a pipe, `NO_COLOR`, `TERM=dumb`) it is
+the same text with no escapes, and without a UTF-8 locale the marks and the
+tree are drawn in ASCII. `abcd drain --list` is
+the detail: every open issue's disposition, in the order below, with the rule's
+record, its floors, the anchor and the view of origin. `--list` and `--show`
+write nothing, as the dry run does, and `--json` is the same payload with or
+without `--list`.
 
 Then run the drain, one move at a time:
 
@@ -876,7 +934,7 @@ neither does an issue whose area is the repository's root. A member's
 severity may differ from its lead's. A lead that is itself `security`, at the
 root or with no `found_at` path takes no members, and its lane opens alone.
 
-Under a cap above 1, the dry run prints, under each eligible issue that would
+Under a cap above 1, `--list` prints, under each eligible issue that would
 lead, the members its next lane would take, and says that the judgements, the
 reservations and `reservation.max_live` may make a bundle smaller.
 
@@ -903,9 +961,9 @@ With the default of 1, every lane takes one issue.
 
 ## Loosened floors
 
-When the repository's record loosens a floor, the text output prints a
+When the repository's record loosens a floor, `--list` prints a
 `LOOSENED` block naming each one (`severity major`, `severity critical`,
-`security`), stderr carries a warning naming them in both modes, and the
+`security`), the dry run's summary a warning naming them, stderr carries a warning naming them in both modes, and the
 payload's `loosened` lists them. **Tell the user every loosened floor first,
 before anything else in the plan**: a loosened rule lets a drain take issues
 abcd's baseline hands to a person, and the record that loosened it is a change
@@ -1694,7 +1752,10 @@ a flagged decision: those are a person's.
   naming the file. Another drain moving in the checkout exits 3: back off and
   retry. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
-  `--unskip`.
+  `--unskip`, and so do `--list` and `--show`.
+- `--list` with `--show`, a `--show` naming no kind (the refusal lists the
+  kinds and does not repeat the value), `--show` with `--json`, and `--drive`
+  with `--dry-run`, `--list` or `--show` refuse (exit 2, nothing written).
 - The run refuses (exit 2, nothing written) a `--skip` or `--unskip` target
   that is neither an issue id nor a clean repository-relative path, a `--skip`
   without `--reason` (or a blank one, or one past 512 bytes), a `--reason`
@@ -1730,11 +1791,13 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain drain` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
   - The example calls are these:
     - `abcd drain --drive`
     - `abcd drain --drive --yes --max 3`
     - `abcd drain --dry-run`
+    - `abcd drain --list`
+    - `abcd drain --show notes`
     - `abcd drain --dry-run --json`
     - `abcd drain --max 3`
     - `abcd drain --json`

@@ -73,6 +73,30 @@ type Description struct {
 	// remote as this checkout last fetched it, read from disk alone; nil for
 	// every other family and in a checkout with no remote named origin.
 	Reservation *claim.Line `json:"reservation,omitempty"`
+	// Severity is an issue's severity, for the text form's state line; empty
+	// for every other family. It is not in --json, whose contract it would
+	// widen: a consumer reads the record for it.
+	Severity string `json:"-"`
+	// NextCommand is the one command the text form offers as the next step:
+	// built here from abcd's own verb and a well-formed record id alone
+	// (nextCommand), never from a record's text, so no hand-written value can
+	// put a command in it. Empty when the next move is no single abcd command:
+	// a held record (its hold is a person's call), a closed or read-only
+	// record, an id that is not well formed. Like Severity it is not in
+	// --json, whose next_moves already carry the full advice.
+	NextCommand string `json:"-"`
+}
+
+// nextCommand is `abcd <verb> <id>` (`abcd <id>` for no verb), or "" when id
+// is not well formed: the one way a Description's NextCommand is built.
+func nextCommand(verb, id string) string {
+	if !IDRe.MatchString(id) {
+		return ""
+	}
+	if verb == "" {
+		return "abcd " + id
+	}
+	return "abcd " + verb + " " + id
 }
 
 // clock is the time a reservation is judged at; tests fix it.
@@ -184,12 +208,13 @@ func describeIssue(repoRoot, id string) (Description, error) {
 		// (iss-2610121653499543). PromotedInto below reads the raw issue.
 		shown := capture.ListResult{Issues: []capture.Issue{iss}}.Shown().Issues[0]
 		d := Description{
-			ID:     id,
-			Family: "issue",
-			Title:  firstLine(shown.Body, shown.Slug),
-			Status: string(iss.Status),
-			Path:   termsafe.Sanitize(iss.Path),
-			Links:  map[string]string{},
+			ID:       id,
+			Family:   "issue",
+			Title:    firstLine(shown.Body, shown.Slug),
+			Status:   string(iss.Status),
+			Path:     termsafe.Sanitize(iss.Path),
+			Links:    map[string]string{},
+			Severity: string(shown.Severity),
 		}
 		if len(shown.RelatedIntents) > 0 {
 			d.Links["related_intents"] = strings.Join(shown.RelatedIntents, ", ")
@@ -216,7 +241,9 @@ func describeIssue(repoRoot, id string) (Description, error) {
 			d.NextMoves = []string{
 				"promoted — see the intent it graduated into: `abcd " + promotedInto + "`",
 			}
+			d.NextCommand = nextCommand("", promotedInto)
 		case iss.Status == capture.StateOpen:
+			d.NextCommand = nextCommand(verbCapturePromote, id)
 			d.NextMoves = []string{
 				"graduate it into an intent: `abcd " + verbCapturePromote + " " + id + " --grounds \"<pursued|deferred|declined>: <text>\"`",
 				"or close it: `abcd " + verbCaptureResolve + " " + id + " \"<note>\" --impact <...> --grounds \"<pursued|deferred|declined>: <text>\"` / `abcd " + verbCaptureWontfix + " " + id + " \"<reason>\"`",
@@ -326,6 +353,7 @@ func describeIntent(repoRoot, id string) (Description, error) {
 		d.NextMoves = []string{
 			"hold the planning interview (a human-session act), then `abcd " + verbIntentPlan + " " + id + "`",
 		}
+		d.NextCommand = nextCommand(verbIntentPlan, id)
 	case intent.BucketPlanned:
 		// The verdict `abcd intent ready` reports, open questions included: plain
 		// Ready called a record ready that the verb and the build both refuse on an
@@ -339,7 +367,11 @@ func describeIntent(repoRoot, id string) (Description, error) {
 			d.NextMoves = []string{
 				"ready — implement against the spec body; when done, `abcd " + verbSpecClose + " " + ready.SpecID + "`" + closeShips(id),
 			}
+			if recordid.ValidSpecID(ready.SpecID) {
+				d.NextCommand = nextCommand(verbSpecClose, ready.SpecID)
+			}
 		} else if q, only := onlyOpenQuestionsFails(ready); only {
+			d.NextCommand = nextCommand(verbIntentInterview, id)
 			// Everything else is in place: what is left is the planning interview's
 			// work, not the implementer's.
 			d.NextMoves = []string{
@@ -359,6 +391,7 @@ func describeIntent(repoRoot, id string) (Description, error) {
 				d.NextMoves = append(d.NextMoves, move)
 			}
 			d.NextMoves = append(d.NextMoves, "re-check with `abcd "+verbIntentReady+" "+id+"`")
+			d.NextCommand = nextCommand(verbIntentReady, id)
 		}
 	case intent.BucketShipped:
 		review, err := intent.ReviewOf(repoRoot, it)
@@ -366,6 +399,9 @@ func describeIntent(repoRoot, id string) (Description, error) {
 			return Description{}, err
 		}
 		d.NextMoves = []string{shippedReviewMove(review)}
+		if review.State == intent.ReviewOwed || review.State == intent.ReviewNone {
+			d.NextCommand = nextCommand(verbIntentAudit, id)
+		}
 	case intent.BucketSuperseded:
 		target := d.Links["superseded_by"]
 		if target == "" {
@@ -386,8 +422,11 @@ func describeIntent(repoRoot, id string) (Description, error) {
 	// names the line — as is a legal value on a record in a bucket no verb can
 	// hold, where `intent unhold` refuses too and the only remedy is the hand
 	// edit that put it there.
+	// Lifting a hold is the person's call, so a held record offers no next
+	// command at all, neither the unhold nor the move the hold blocks.
 	if move, ok := holdMove(it, id); ok {
 		d.NextMoves = append([]string{move}, d.NextMoves...)
+		d.NextCommand = ""
 	}
 	return d, nil
 }
@@ -537,9 +576,13 @@ func describeSpec(repoRoot, id string) (Description, error) {
 		d.NextMoves = []string{
 			"implement against this spec's body; when done, `abcd " + verbSpecClose + " " + id + "`" + closeShips(sp.Intent),
 		}
+		d.NextCommand = nextCommand(verbSpecClose, id)
 	} else {
 		d.NextMoves = []string{
 			"not ready — the gate defers to the intent's failing checks: `abcd " + verbIntentReady + " " + sp.Intent + "`",
+		}
+		if recordid.ValidIntentID(sp.Intent) {
+			d.NextCommand = nextCommand(verbIntentReady, sp.Intent)
 		}
 	}
 	return d, nil
@@ -590,6 +633,7 @@ func describeBundleSpec(repoRoot string, store spec.Store, sp spec.Spec, members
 		return d
 	}
 	var unread, notReady []string
+	firstNotReady := ""
 	for _, m := range live {
 		// Each member by the verdict `abcd intent ready` reports, open questions
 		// included, as describeSpec reads its one intent (iss-2610112214150230).
@@ -599,6 +643,9 @@ func describeBundleSpec(repoRoot string, store spec.Store, sp spec.Spec, members
 			unread = append(unread, "the linked intent "+m+" could not be read: "+err.Error())
 		case !ready.Ready:
 			notReady = append(notReady, "`abcd "+verbIntentReady+" "+m+"`")
+			if firstNotReady == "" {
+				firstNotReady = m
+			}
 		}
 	}
 	switch {
@@ -606,8 +653,12 @@ func describeBundleSpec(repoRoot string, store spec.Store, sp spec.Spec, members
 		d.NextMoves = unread
 	case len(notReady) > 0:
 		d.NextMoves = []string{"not ready — the gate defers to the failing checks of " + strings.Join(notReady, ", ") + passedOver}
+		if recordid.ValidIntentID(firstNotReady) {
+			d.NextCommand = nextCommand(verbIntentReady, firstNotReady)
+		}
 	default:
 		d.NextMoves = []string{"implement against this spec's body; when done, `abcd " + verbSpecClose + " " + sp.ID + "`" + passedOver}
+		d.NextCommand = nextCommand(verbSpecClose, sp.ID)
 	}
 	return d
 }
@@ -861,6 +912,7 @@ func describeReframe(repoRoot, id string) (Description, error) {
 	d.NextMoves = []string{
 		"commit the rewrite, then `abcd " + verbCaptureReframe + " --complete " + id + "`",
 	}
+	d.NextCommand = nextCommand(verbCaptureReframe+" --complete", id)
 	return d, nil
 }
 

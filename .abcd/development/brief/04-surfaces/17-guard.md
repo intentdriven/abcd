@@ -47,8 +47,11 @@ prevent. It takes no positional argument. The hook adapter reads a host hook
 payload and maps the same decision onto the host's block/allow protocol; it is
 wired from `hooks/hooks.json` rather than typed.
 
-Bare `abcd guard` prints usage. Guard health lives where every other
-install-state question is answered, on `abcd ahoy`.
+Bare `abcd guard` renders the registry in force: how many hazards it refuses
+and how many it warns about, a warning when the guard is switched off or the
+repository's own layer was dropped, and `abcd rules SHELL` to list them. Guard
+health lives where every other install-state question is answered, on
+`abcd ahoy`.
 
 ## What a person gets back
 

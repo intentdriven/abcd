@@ -1240,7 +1240,7 @@ with the queue's method), then `step` again; or closing it and handing the
 lane back.
 
 A run that holds a reservation on the shared remote (its state's
-`reserved_at`; `abcd peers` lists it) keeps it for the copy the run lives in.
+`reserved_at`; `abcd peers --list` lists it) keeps it for the copy the run lives in.
 Before a step performs a stage, it reads the reservation as last fetched and,
 once half its lease has passed since its `Abcd-Claimed-At`, fetches and pushes
 a renewal that keeps the reservation's own term (at least the default two

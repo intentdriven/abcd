@@ -37,7 +37,7 @@ func TestBareAhoyNamesAStaleMainCheckout(t *testing.T) {
 	r.Git("reset", "--quiet", "--hard", base)
 	t.Chdir(r.Root())
 
-	out, err := runCLIErr(t, "ahoy")
+	out, err := runCLIErr(t, "ahoy", "--list")
 	if err != nil {
 		t.Fatalf("ahoy: %v\n%s", err, out)
 	}

@@ -41,7 +41,7 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 	guardCmd := &cobra.Command{
 		Use:  "guard",
 		Args: failOpenNoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareGuard),
 	}
 
 	var command string

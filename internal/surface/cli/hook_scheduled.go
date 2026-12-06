@@ -69,16 +69,17 @@ var spawnScheduledRefresh = func(dir string) error {
 // stderr line stays, for the operator. A store that stays unwritable shows the line
 // on every due prompt, since no stamp starts the cooldown.
 func startDueRefresh(cmd *cobra.Command, n claim.Notes, root string, now, deadline time.Time) claim.Notes {
+	wf := summaryFrame(cmd.ErrOrStderr(), false)
 	if time.Now().After(deadline.Add(-scheduledSpawnMargin)) {
 		return n
 	}
 	if err := n.StampRefresh(now); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: the background refresh of the scheduled run was not started: its stamp could not be kept (%s)\n", stderrReason(err))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: the background refresh of the scheduled run was not started: its stamp could not be kept (%s)\n", wholeField(wf, stderrReason(err)))
 		n.Text = withStatusLine(n.Text, termsafe.SanitizeLine("the background refresh of the scheduled run could not be started: its stamp could not be kept ("+unstampedWords(err)+"), so no kept answer is renewed; `abcd status` asks now"))
 		return n
 	}
 	if err := spawnScheduledRefresh(root); err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: the background refresh of the scheduled run could not be started (%s)\n", stderrReason(err))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: the background refresh of the scheduled run could not be started (%s)\n", wholeField(wf, stderrReason(err)))
 	}
 	return n
 }

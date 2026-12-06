@@ -478,8 +478,10 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 		errs     []error
 		refusals []string
 	)
+	reservationsJudged := false
 	for _, half := range halves {
 		res, err := half.run()
+		reservationsJudged = reservationsJudged || (half.name == "reservations" && err == nil)
 		out.Rows = append(out.Rows, res.Rows...)
 		out.Lane = firstNonEmpty(out.Lane, res.Lane)
 		out.ProcessCheckUnavailable = firstNonEmpty(out.ProcessCheckUnavailable, res.ProcessCheckUnavailable)
@@ -496,11 +498,27 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 			}
 		}
 	}
+	if reservationsJudged {
+		// Origin's reservation branches are the reservations half's own
+		// rows: the half for origin's branches lists each again, as a branch
+		// it never deletes, so once the reservations were judged that row is
+		// dropped and every reservation is one item, in the text and in
+		// --json alike (it was two rows, one of them saying only that the
+		// sweep leaves it to the reservation sweep's workflow).
+		out.Rows = slices.DeleteFunc(out.Rows, reservationBranchOnOrigin)
+	}
 	if len(errs) == 0 {
 		return out, nil
 	}
 	out.Refusal = strings.Join(refusals, "; ")
 	return out, &refusal{msg: out.Refusal, cause: errors.Join(errs...)}
+}
+
+// reservationBranchOnOrigin reports whether row is the branches-on-origin
+// half's row for a reservation branch, which the reservations half lists as
+// the reservation itself.
+func reservationBranchOnOrigin(row Row) bool {
+	return row.Kind == RowRemoteBranch && strings.HasPrefix("refs/heads/"+row.Name, claim.RefPrefix)
 }
 
 // refused is the result and error of a run that refused before judging. The

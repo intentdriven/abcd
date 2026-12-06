@@ -80,7 +80,7 @@ func TestBoardNamesTheBotBranchesWaitingWithNoOwner(t *testing.T) {
 	if got.Bumps == nil || len(got.Bumps.Branches) != 1 || got.Bumps.Branches[0] != "dependabot/go_modules/x-1" {
 		t.Fatalf("the board's dependency_bumps = %+v", got.Bumps)
 	}
-	stdout, _, err := runCLISplit(t, "--view", "facilitator")
+	stdout, _, err := runCLISplit(t, "--view", "facilitator", "--format", "text")
 	if err != nil {
 		t.Fatal(err)
 	}

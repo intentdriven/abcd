@@ -8,7 +8,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
 	"github.com/intentdriven/abcd/internal/term"
-	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
@@ -134,9 +133,10 @@ func updateSub(w io.Writer, s updateStyle, text string) {
 }
 
 // updateLabelled writes one verbose detail as a grey line beneath a fact: the
-// label padded to one column, then the value whole.
+// label padded to one column, then the value whole, as a field: it can be a
+// signer's address or a path read from outside.
 func updateLabelled(w io.Writer, s updateStyle, label, value string) {
-	fmt.Fprintln(w, updateIndent+s.grey(fmt.Sprintf("%-10s%s", label, termsafe.Sanitize(value))))
+	fmt.Fprintln(w, updateIndent+s.grey(fmt.Sprintf("%-10s%s", label, wholeField(summaryFrame(w, false), value))))
 }
 
 // updatePlain writes text at the margin, wrapped to the width: the closing

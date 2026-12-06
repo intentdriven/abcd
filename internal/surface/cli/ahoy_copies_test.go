@@ -19,11 +19,18 @@ func TestAhoyListsEveryCopyUnderItsVersionBlock(t *testing.T) {
 	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
 	t.Setenv("ABCD_PLUGIN_ROOT", user)
 
+	// Bare ahoy is a summary, its version block behind --list: the copies
+	// are listed beneath the summary's Run line there, and beneath the
+	// version block in the full listing.
+	list := string(runCLI(t, "ahoy", "--list"))
+	if vintageAt, copiesAt := strings.Index(list, "vintage:"), strings.Index(list, "Copies of abcd"); vintageAt < 0 || copiesAt < vintageAt {
+		t.Fatalf("ahoy --list: the copies are not listed under the version block:\n%s", list)
+	}
 	out := string(runCLI(t, "ahoy"))
-	vintageAt := strings.Index(out, "vintage:")
+	runAt := strings.Index(out, "Run abcd ahoy")
 	copiesAt := strings.Index(out, "Copies of abcd")
-	if vintageAt < 0 || copiesAt < vintageAt {
-		t.Fatalf("the copies are not listed under the version block:\n%s", out)
+	if runAt < 0 || copiesAt < runAt {
+		t.Fatalf("the copies are not listed under the summary:\n%s", out)
 	}
 	block := out[copiesAt:]
 	for _, want := range []string{

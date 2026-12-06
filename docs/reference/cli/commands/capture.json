@@ -78,6 +78,10 @@
           ]
         },
         {
+          "name": "show",
+          "type": "string"
+        },
+        {
           "name": "slug",
           "type": "string"
         },
@@ -245,10 +249,26 @@
     {
       "path": "abcd capture list",
       "sentence": "List the issues in one status folder or all three: Writes nothing; refuses when no status flag is given.",
-      "usage": "abcd capture list [flags]",
+      "usage": "abcd capture list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick] [flags]",
       "flags": [
         {
           "name": "all",
+          "type": "bool"
+        },
+        {
+          "name": "critical",
+          "type": "bool"
+        },
+        {
+          "name": "major",
+          "type": "bool"
+        },
+        {
+          "name": "minor",
+          "type": "bool"
+        },
+        {
+          "name": "nitpick",
           "type": "bool"
         },
         {
@@ -257,6 +277,10 @@
         },
         {
           "name": "resolved",
+          "type": "bool"
+        },
+        {
+          "name": "skipped",
           "type": "bool"
         },
         {
@@ -280,8 +304,16 @@
     {
       "path": "abcd capture mentions",
       "sentence": "List open issues that default-branch history names with no resolution behind them: Writes nothing; refuses outside a git checkout.",
-      "usage": "abcd capture mentions [--ref <branch>] [flags]",
+      "usage": "abcd capture mentions [--ref <branch>] [--code | --record] [flags]",
       "flags": [
+        {
+          "name": "code",
+          "type": "bool"
+        },
+        {
+          "name": "record",
+          "type": "bool"
+        },
         {
           "name": "ref",
           "type": "string"

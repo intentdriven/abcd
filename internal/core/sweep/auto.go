@@ -232,10 +232,10 @@ func (a Auto) Text() string {
 	return strings.Join(parts, " ")
 }
 
-// RowLine is one row in the sweep's wording: what apply would do (applied,
+// rowLine is one row in the sweep's wording: what apply would do (applied,
 // what it did), the kind, the name, the path where there is one, the state
 // read, and the reason. Every field is display-ready already (Row).
-func RowLine(r Row, applied bool) string {
+func rowLine(r Row, applied bool) string {
 	verb := string(r.Action)
 	if applied && r.Outcome != "" {
 		verb = string(r.Outcome)
@@ -260,13 +260,13 @@ func RowLine(r Row, applied bool) string {
 const autoIgnoredCap = 160
 
 // autoRowLine is r as the automatic sweep's report shows it, bounded by
-// autoRowCap: RowLine, except that a worktree kept for its ignored files
+// autoRowCap: rowLine, except that a worktree kept for its ignored files
 // (Row.Ignored) opens, after its verb, kind and name, with how many and the
 // first of them, or that they could not be listed, ahead of its long store
 // path, so the clip never takes the warning.
 func autoRowLine(r Row) string {
 	if r.Ignored == nil || r.Action != ActionKeep {
-		return clip(RowLine(r, true), autoRowCap)
+		return clip(rowLine(r, true), autoRowCap)
 	}
 	verb := string(r.Action)
 	if r.Outcome != "" {
@@ -279,7 +279,7 @@ func autoRowLine(r Row) string {
 	lead = clip(strings.Join([]string{verb, string(r.Kind), r.Name}, "  ")+": "+lead, autoIgnoredCap)
 	rest := r
 	rest.Action, rest.Outcome, rest.Kind, rest.Name = "", "", "", ""
-	tail := strings.TrimLeft(RowLine(rest, false), " ")
+	tail := strings.TrimLeft(rowLine(rest, false), " ")
 	if room := autoRowCap - len(lead) - len("; "); room > 0 {
 		return lead + "; " + clip(tail, room)
 	}

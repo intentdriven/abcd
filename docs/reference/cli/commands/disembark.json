@@ -206,10 +206,14 @@
     {
       "path": "abcd disembark probe",
       "sentence": "Report which brief sections a lifeboat could ground from a repository: Writes nothing; refuses a repository path that is not a directory.",
-      "usage": "abcd disembark probe [repo] [flags]",
+      "usage": "abcd disembark probe [repo] [--list] [flags]",
       "flags": [
         {
           "name": "include-ignored",
+          "type": "bool"
+        },
+        {
+          "name": "list",
           "type": "bool"
         }
       ],

@@ -27,7 +27,7 @@ func init() {
 			Explanation: "The record is on another branch or worktree, not here. The refusal names each\n" +
 				"holder's branch, path and folder. Work on it where it is, or bring that branch's\n" +
 				"record here; nothing was written.",
-			Next:     "abcd peers",
+			Next:     "abcd peers --list",
 			RaisedBy: []string{"abcd capture resolve"},
 		},
 	)

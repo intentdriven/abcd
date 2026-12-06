@@ -1030,7 +1030,7 @@
         "flags": ["--delete|-d"]
       },
       "why": "`git push --delete` removes a branch or tag from the remote, so a commit only that branch held is gone from it for everyone: an open pull request on it closes, and anyone who never fetched it loses the only shared copy.",
-      "successor": "Before deleting a remote branch, show that it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), that no pull request is open on it (`gh pr list --head <branch> --state open`) and that no reservation holds it (`abcd peers`), and delete only a branch you have shown all three for.",
+      "successor": "Before deleting a remote branch, show that it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), that no pull request is open on it (`gh pr list --head <branch> --state open`) and that no reservation holds it (`abcd peers --list`), and delete only a branch you have shown all three for.",
       "fixtures": {
         "known_bad": [
           "git push origin --delete feat/x",
@@ -1057,7 +1057,7 @@
         "arg_prefixes_literal": true
       },
       "why": "A refspec with nothing before its colon (`:feat/x`) pushes nothing onto the remote ref, which deletes it: a remote branch deletion spelled without the flag anyone reviews for.",
-      "successor": "Delete a remote branch only once it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), no pull request is open on it (`gh pr list --head <branch>`) and no reservation holds it (`abcd peers`), and spell it `git push origin --delete <branch>`.",
+      "successor": "Delete a remote branch only once it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), no pull request is open on it (`gh pr list --head <branch>`) and no reservation holds it (`abcd peers --list`), and spell it `git push origin --delete <branch>`.",
       "fixtures": {
         "known_bad": [
           "git push origin :feat/x",

@@ -56,8 +56,9 @@ func TestIntentBareText(t *testing.T) {
 	writeRepoFile(t, repo, cliPlanned+"/itd-2-beta.md",
 		"---\nid: itd-2\nslug: beta\nspec_id: spc-1\nkind: standalone\n---\n# beta\n")
 
-	out := string(runCLI(t, "intent"))
-	if !strings.Contains(out, "drafts 1") || !strings.Contains(out, "planned 1") {
+	t.Setenv("LC_ALL", "en_GB.UTF-8")
+	out := flattenSpace(string(runCLI(t, "intent")))
+	if !strings.Contains(out, "Drafts, not yet planned 1") || !strings.Contains(out, "Planned, readiness unread 1") {
 		t.Fatalf("bare intent status missing counts:\n%s", out)
 	}
 }
@@ -175,7 +176,7 @@ func TestSpecBareText(t *testing.T) {
 		"---\nid: spc-1\nslug: alpha\nintent: itd-10\n---\n# alpha\n")
 
 	out := string(runCLI(t, "spec"))
-	if !strings.Contains(out, "open 1") || !strings.Contains(out, "spc-1") {
+	if !strings.Contains(out, "\n  1 open spec\n") || !strings.Contains(string(runCLI(t, "spec", "--json")), "spc-1") {
 		t.Fatalf("bare spec status missing spec:\n%s", out)
 	}
 }
@@ -467,16 +468,16 @@ func TestIntentReadyJSON(t *testing.T) {
 	}
 }
 
-// TestBareHelpsCarryDecisionRule is itd-46 AC5: both bare-form outputs carry the
+// TestBareHelpsCarryDecisionRule is itd-46 AC5: both bare forms' help carries the
 // one-line capture-vs-intent decision rule so a user knows which ledger to reach.
 func TestBareHelpsCarryDecisionRule(t *testing.T) {
 	_ = captureLedgerRepo(t)
 
-	intentOut := string(runCLI(t, "intent"))
+	intentOut := string(runCLI(t, "intent", "--help"))
 	if !strings.Contains(intentOut, "user-facing change") || !strings.Contains(intentOut, "nitpick") {
 		t.Fatalf("bare intent help missing decision rule:\n%s", intentOut)
 	}
-	captureOut := string(runCLI(t, "capture"))
+	captureOut := string(runCLI(t, "capture", "--help"))
 	if !strings.Contains(captureOut, "user-facing change") || !strings.Contains(captureOut, "nitpick") {
 		t.Fatalf("bare capture help missing decision rule:\n%s", captureOut)
 	}

@@ -192,6 +192,12 @@ func reservationRow(b reservesweep.Branch, defaultUnread string) Row {
 		case reservesweep.KeptUnknown, reservesweep.KeptHistory, reservesweep.KeptUnreadable:
 			strength = Hint
 		}
+		switch b.Reason {
+		case reservesweep.KeptHandBack:
+			row.Why = WhyHandBack
+		case reservesweep.KeptRecent:
+			row.Why = WhyRecent
+		}
 		row.Reason = clean("kept by the reservation sweep's judgement: " + words)
 		row.Evidence = append(row.Evidence, Evidence{Kind: KindReservationSweep, Strength: strength, Detail: clean("kept: " + words)})
 	}

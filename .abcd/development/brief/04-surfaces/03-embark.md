@@ -42,7 +42,7 @@ whose bytes already match is an idempotent skip, so a re-run is a clean no-op.
 | `probe` | — | shipped |
 
 
-Bare `/abcd:embark` prints dispatcher help and mutates nothing.
+Bare `/abcd:embark` lists its sub-verbs, each with one command, and mutates nothing.
 
 - **The unpack** takes the lifeboat directory and an optional target, which
   defaults to the working directory. The lifeboat path is required and is always

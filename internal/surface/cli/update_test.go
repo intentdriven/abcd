@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/update"
 )
 
@@ -481,5 +482,39 @@ func TestUpdateProvenanceRefusalExitsOneNamingTheHandInstall(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Refused: unverified-provenance") || !strings.Contains(stdout.String(), "gh attestation verify") {
 		t.Errorf("the refusal and its hand-install remedy must be printed:\n%s", stdout.String())
+	}
+}
+
+// TestUpdateDrawsItsOwnWordsUnquoted: the words abcd itself writes on the
+// update screen (a refusal's shape and remedy, and the ownership proof of
+// a swap) are drawn as written, so a remedy that opens with "run" draws
+// with no quote mark. A refusal's detail can carry outside text and is
+// written as a field.
+func TestUpdateDrawsItsOwnWordsUnquoted(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	refusal := update.Plan(ahoy.UpdateTarget{Path: "/opt/homebrew/bin/abcd", ResolvedPath: "/opt/homebrew/Cellar/abcd/0.1.0/bin/abcd"})
+	if refusal == nil || refusal.Shape != "package-manager" {
+		t.Fatalf("the Homebrew install was not refused as a package manager's: %+v", refusal)
+	}
+	var out bytes.Buffer
+	renderUpdateResult(&out, false, updateResult{Report: update.Report{Action: update.ActionRefused, Refusal: refusal}})
+	got := out.String()
+	for _, want := range []string{
+		"\n  ✗ Refused: package-manager\n    the binary resolves into /opt/homebrew/Cellar/abcd/0.1.0/bin/abcd, which Homebrew owns",
+		"\n  run `brew upgrade abcd`\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the refusal does not draw %q:\n%s", want, got)
+		}
+	}
+	if strings.ContainsAny(got, "\u201c\u201d\"") {
+		t.Errorf("the refusal draws a quote mark:\n%s", got)
+	}
+
+	out.Reset()
+	renderUpdateResult(&out, false, updateResult{Verbose: true, Report: update.Report{Action: update.ActionSwapped, TargetPath: "~/.local/bin/abcd",
+		OldDigest: strings.Repeat("ab", 32), Ownership: update.OwnedByPathEntry, NewVersion: "v0.7.0", Digest: strings.Repeat("cd", 32)}})
+	if want := "allowed   " + update.OwnedByPathEntry.Prose() + "\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("the receipt does not draw the ownership proof %q as abcd words it:\n%s", want, out.String())
 	}
 }

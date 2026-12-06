@@ -238,7 +238,7 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	if asJSON {
 		ask = cmd.ErrOrStderr()
 	}
-	fmt.Fprintf(ask, "Mark this decision reviewed?\n  %s\n  %s\nTo mark it, type its id and press Enter: ", d.ID, termsafe.Sanitize(d.Text))
+	fmt.Fprintf(ask, "Mark this decision reviewed?\n  %s\n  %s\nTo mark it, type its id and press Enter: ", d.ID, wholeField(summaryFrame(ask, false), d.Text))
 	typed, ended, err := readTypedLine(cmd.InOrStdin(), decideReviewIDBytes)
 	fmt.Fprintln(ask)
 	switch {
@@ -269,7 +269,7 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	return render(cmd.OutOrStdout(), asJSON, shown, func(w io.Writer) {
 		fmt.Fprintf(w, "decision marked reviewed — %s\n", marked.ID)
 		fmt.Fprintf(w, "  record:      %s\n", marked.Path)
-		fmt.Fprintf(w, "  reviewed by: %s\n", termsafe.Sanitize(marked.ReviewedBy))
+		fmt.Fprintf(w, "  reviewed by: %s\n", wholeField(summaryFrame(w, false), marked.ReviewedBy))
 		fmt.Fprintf(w, "  reviewed at: %s\n", marked.ReviewedAt)
 	})
 }

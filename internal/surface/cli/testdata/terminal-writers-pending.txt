@@ -1,0 +1,59 @@
+# Commands a summary names whose writer is not yet held to the summary's
+# promise: "command<TAB>file.go func", the function that holds its run.
+# A line may only leave: hold the writer to the promise, then delete it.
+abcd --edit	cli.go newRootCommand
+abcd ahoy --providers	cli.go newAhoyCommand
+abcd ahoy connect	ahoy_connect.go newAhoyConnectCommand
+abcd ahoy install	cli.go newAhoyCommand
+abcd ahoy install --bin-dir	cli.go newAhoyCommand
+abcd ahoy install --live-sessions	cli.go newAhoyCommand
+abcd ahoy install --only-waiting	cli.go newAhoyCommand
+abcd ahoy install --outbound	cli.go newAhoyCommand
+abcd ahoy install --readme-parts	cli.go newAhoyCommand
+abcd ahoy uninstall	cli.go newAhoyCommand
+abcd ahoy worktree prune	ahoy_worktree.go newAhoyWorktreePruneCommand
+abcd banlist list --private	banlist.go newBanlistListCommand
+abcd banlist list --public	banlist.go newBanlistListCommand
+abcd build	build.go newBuildCommand
+abcd capture list	cli.go newCaptureCommand
+abcd capture list --resolved	cli.go newCaptureCommand
+abcd capture list --wontfix	cli.go newCaptureCommand
+abcd capture promote	cli.go newCaptureCommand
+abcd capture reframe --complete	cli.go newCaptureCommand
+abcd capture remedy	cli.go newCaptureCommand
+abcd capture resolve	cli.go newCaptureCommand
+abcd decide --adr	decide.go newDecideCommand
+abcd disembark coverage	cli.go newDisembarkCommand
+abcd disembark graveyard	cli.go newDisembarkCommand
+abcd disembark pack	cli.go newDisembarkCommand
+abcd disembark plan	cli.go newDisembarkCommand
+abcd disembark press-release	cli.go newDisembarkCommand
+abcd disembark principles	cli.go newDisembarkCommand
+abcd disembark probe	cli.go newDisembarkCommand
+abcd disembark probe --list	cli.go newDisembarkCommand
+abcd disembark review	cli.go newDisembarkCommand
+abcd docs cite refresh	cite.go newCiteRefreshCommand
+abcd docs fidelity	docfidelity.go newDocsFidelityCommand
+abcd embark from	cli.go newEmbarkCommand
+abcd embark lessons	embark_lessons.go newEmbarkLessonsCommand
+abcd embark probe	cli.go newEmbarkCommand
+abcd ideate record	ideate.go newIdeateCommand
+abcd identity init	identity.go newIdentityCommand
+abcd intent audit	cli.go newIntentAuditCommand
+abcd intent consistency	intent_consistency.go newIntentConsistencyCommand
+abcd intent interview	intent_interview.go newIntentInterviewCommand
+abcd intent plan	cli.go newIntentCommand
+abcd intent ready	cli.go newIntentCommand
+abcd launch ship	ship.go newLaunchShipCommand
+abcd lint identity	identity.go newLintIdentityCommand
+abcd lint outbound	lint_outbound.go newLintOutboundCommand
+abcd lint site	site.go newLintSiteCommand
+abcd reading	reading.go newReadingCommand
+abcd scribe assemble --run	scribe.go newScribeCommand
+abcd scribe ingest --scribe-json	scribe.go newScribeCommand
+abcd session blueprint	session.go newSessionBlueprintCommand
+abcd session page --out	session.go newSessionPageCommand
+abcd session serve	session.go newSessionServeCommand
+abcd session setup	session.go newSessionSetupCommand
+abcd session start	session.go newSessionStartCommand
+abcd spec close	cli.go newSpecCommand

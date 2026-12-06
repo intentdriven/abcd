@@ -309,8 +309,8 @@ with `*CONCURRENCY` to force it).
   path it prints; `list` shows the lane and `prune` reclaims merged, clean ones.
 - **Scan before mutating anything a peer reads or runs.** Check the harness's
   session listing and announce the mutation to any peer found; before
-  capturing, resolving or picking a record, also run `scripts/abcd.sh peers`,
-  which also fetches and lists every reservation on `origin`.
+  capturing, resolving or picking a record, also run `scripts/abcd.sh peers --list`,
+  which fetches and lists every reservation on `origin`.
 - **Reserve a record before starting it.** Another person, computer or hosted
   session sees only what reaches `origin`: before working an issue or an
   intent, reserve it with `scripts/abcd.sh reserve <id> --footprint <path>`

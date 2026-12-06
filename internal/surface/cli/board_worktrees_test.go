@@ -27,7 +27,7 @@ func TestTheBoardCountsTheWorktreesTheLaneHolds(t *testing.T) {
 	gitCmd(t, root, "add", "-A")
 	gitCommit(t, root, "commit", "-q", "-m", "base record")
 
-	if out := string(runCLI(t, "--view", "facilitator")); strings.Contains(out, "worktrees:") {
+	if out := string(runCLI(t, "--view", "facilitator", "--format", "text")); strings.Contains(out, "worktrees:") {
 		t.Fatalf("the board carries a worktrees line on an empty lane:\n%s", out)
 	}
 	var board map[string]json.RawMessage
@@ -56,7 +56,7 @@ func TestTheBoardCountsTheWorktreesTheLaneHolds(t *testing.T) {
 	addPeer(t, os.Getenv("HOME"), root, "outside")
 
 	setBoardWidth(t, wideBoard)
-	if out := string(runCLI(t, "--view", "facilitator")); !strings.Contains(out, boardWorktreesRow+"\n") {
+	if out := string(runCLI(t, "--view", "facilitator", "--format", "text")); !strings.Contains(out, boardWorktreesRow+"\n") {
 		t.Fatalf("the board lacks\n%s\nin\n%s", boardWorktreesRow, out)
 	}
 	board = nil
@@ -76,7 +76,7 @@ func TestTheBoardCountsTheWorktreesTheLaneHolds(t *testing.T) {
 	}
 
 	setBoardWidth(t, 40)
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	for i, l := range lines {
 		if n := textwidth.Columns(l); n > 40 {
