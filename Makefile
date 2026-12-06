@@ -443,8 +443,9 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # still does; and the race gate is shut while another go test
 # -race run or race waiter ahead is live, the load is at the limit or the race
 # gate's own hold is in force. That keeps race stages apart among checkouts
-# that have this gate: one at a time within an account, and across accounts
-# all but a narrow window (a race waiter gone before its race run shows, or,
+# that have this gate: one at a time within an account (or as many as the
+# person's own load.race_runs allows, two at most), and one at a time across
+# accounts all but a narrow window (a race waiter gone before its race run shows, or,
 # after a pid wrap, two waiters whose start and pid disagree: one running abcd
 # v0.15.1, or two of the start order whose whole-second ages read a tie
 # differently or the later of which stopped counting the earlier past its
@@ -490,7 +491,7 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # a result precheck left in go's test cache can replay; the third line's runs
 # each name only their own packages' audits, so they rerun.
 preflight:
-	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h -- $(PREFLIGHT_STAGES_MAKE)
+	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)' -- $(PREFLIGHT_STAGES_MAKE)
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)"
 
 # Both test stages run through cmd/check-tests (internal/testreuse,
@@ -556,16 +557,29 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # for `preflight` below reach it through the environment. It is the full
 # rule's alone: the records-only rule below waits at no gate and runs no stages
 # make, and TestPreflightRecordsRuleRunsPrechecksTests holds its gates to these.
+#
+# A run whose checkout's HEAD moved, or whose tree went dirty, since it began
+# can mint no receipt (scripts/preflight-receipt.sh), so it stops before its
+# next stage rather than run an hour of stages for nothing
+# (iss-2612050806308979): the `still` lines before the build and before the
+# unit stage compare the checkout with the state `make preflight` recorded
+# (ABCD_PREFLIGHT_BEGAN, exported below), and the race gate gives up on the
+# same comparison at every look (--preflight-state). Run alone, with no state
+# recorded, the stages check nothing. The race stage takes its -p from
+# `test-parallelism -race`, which above one race run at a time
+# (load.race_runs) divides the cores among the live race runs.
 preflight-stages: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	go build ./...
 	go vet ./...
+	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	p=$$(go run ./cmd/test-parallelism) && \
 	t=$$(go run ./cmd/test-parallelism -timeout 40m) && \
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) unit go test -p "$$p" -timeout "$$t" ./cmd/... && \
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) unit go test -p "$$p" -timeout "$$t" $(PLAIN_ONLY_GUARDS)
 	@scripts/preflight-receipt.sh clock mark race
-	go run ./cmd/abcd implement load --race-gate --timeout 2h && scripts/preflight-receipt.sh clock since race
-	p=$$(go run ./cmd/test-parallelism) && \
+	go run ./cmd/abcd implement load --race-gate --timeout 2h --preflight-state="$$ABCD_PREFLIGHT_BEGAN" && scripts/preflight-receipt.sh clock since race
+	p=$$(go run ./cmd/test-parallelism -race) && \
 	t=$$(go run ./cmd/test-parallelism -timeout 40m) && \
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) race go test -race -p "$$p" -timeout "$$t" ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
 
@@ -636,6 +650,13 @@ precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 ifneq ($(filter preflight,$(MAKECMDGOALS)),)
 PREFLIGHT_BEGAN := $(shell scripts/preflight-receipt.sh state)
 endif
+
+# The starting state reaches the stages' make, which the load gate starts and
+# which reads this Makefile afresh, through the environment, so its race gate
+# and its checks between stages compare the checkout with it
+# (iss-2612050806308979). No waiter reads the variable itself: each is passed
+# it as --preflight-state, so nothing else that inherits it is affected.
+preflight: export ABCD_PREFLIGHT_BEGAN := $(PREFLIGHT_BEGAN)
 
 # The marker tells a check started inside this preflight (the eval harness's own,
 # under `smoke` and `evals-cold-reading`) that the preflight's check already

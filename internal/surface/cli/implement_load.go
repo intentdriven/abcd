@@ -44,6 +44,9 @@ var (
 	// loadReadHead reads a checkout's HEAD for a whole run's marker; nil is
 	// the core's git read under its own bound.
 	loadReadHead func(dir string) (string, error)
+	// loadReadTree reads a preflight's checkout's HEAD and first differing
+	// path at each look; nil is the core's isolated git read.
+	loadReadTree func(dir string) (implement.TreeState, error)
 	// loadRenew renews the caller's own reservations half through their
 	// lease, run every loadRenewEvery while the waiter waits and while its
 	// command runs; loadRenewRound, when set, is called after each round has
@@ -151,6 +154,7 @@ func withoutNarrow(args []string) []string {
 func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var site string
 	var wait, race, narrowMark bool
+	var preflightState string
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Use: "load --site preflight|eval-harness | --wait [--narrow] [--timeout <duration>] [-- <command>...] | --race-gate [--timeout <duration>]",
@@ -249,8 +253,9 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"rule) or running its command, the load is at the wait limit, memory holds it\n" +
 			"(below), or the race gate's own hold is in force (each gate is shut only by its\n" +
 			"own gate's hold). That keeps\n" +
-			"race stages apart among the preflights whose checkouts have the race gate: one\n" +
-			"at a time within an account, and across accounts all but a narrow window (a\n" +
+			"race stages apart among the preflights whose checkouts have the race gate: as\n" +
+			"many at a time within an account as `" + implement.RaceRunsKey + "` allows (below; one by\n" +
+			"default), and one at a time across accounts all but a narrow window (a\n" +
 			"race waiter gone before its race run shows, or, after a pid wrap, two waiters\n" +
 			"whose start and pid disagree: one running v0.15.1, which counts a waiter ahead\n" +
 			"only with the lower pid as well, or two of the start order whose whole-second\n" +
@@ -261,7 +266,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"first gate's waiter never queues behind a race waiter. A preflight whose race\n" +
 			"waiter is queued runs nothing: at 1 it still takes its slot, and\n" +
 			"above 1 it takes no slot until its race run starts, which the race gate keeps\n" +
-			"to one at a time. A waiter that has opened stands back only from a waiter that\n" +
+			"to `" + implement.RaceRunsKey + "` at a time. A waiter that has opened stands back only from a waiter that\n" +
 			"opened in the same moment at its own gate, never from one at the other gate.\n\n" +
 			"How many preflights the first gate admits at once, each a whole run, is your\n" +
 			"own machine's setting: `" + implement.PreflightSlotsKey + "` in `" + abcdhome.Display("config.json") + "`, or " + implement.PreflightSlotsEnv + " in the\n" +
@@ -278,6 +283,30 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"that is not an object) is read past instead: one preflight at a time applies,\n" +
 			"and one line on stderr names the file, the cause and how to fix it; so does a\n" +
 			"key under `load` that nothing reads.\n\n" +
+			"How many race runs of your account the race gate admits at once is your own\n" +
+			"machine's setting too: `" + implement.RaceRunsKey + "` in `" + abcdhome.Display("config.json") + "`, or " + implement.RaceRunsEnv + " in the\n" +
+			"environment, which wins, for a trial; a whole number from 1 to " + strconv.Itoa(implement.MaxRaceRuns) + ", 1 by default,\n" +
+			"never read from a repository file, read and refused as `" + implement.PreflightSlotsKey + "` is. It counts only\n" +
+			"above one preflight at a time. At 1 the race gate reads as before the setting\n" +
+			"existed. At 2 a race gate, or a `--wait -- go test -race` waiter, is shut on race\n" +
+			"runs only while two race runs of your account are live (each counted once\n" +
+			"however many go test processes it runs) or another account's race run is live;\n" +
+			"the load, memory, a race waiter queued ahead and the race gate's hold still shut\n" +
+			"it, and the hold keeps two openings of your account at least " + implement.WaitSettle.String() + " apart.\n" +
+			"Each race stage's -p is then at most the cores divided among the live race runs\n" +
+			"it joins as the stage starts (`go run ./cmd/test-parallelism -race`): the later of\n" +
+			"two shares the cores, the first keeps its -p, and the load limit and the spacing\n" +
+			"bound the pair. A waiting line held by your own race runs names the setting.\n\n" +
+			"`make preflight` passes both of its waiters the state it recorded as it began,\n" +
+			"with --preflight-state=\"<HEAD> clean\" (as scripts/preflight-receipt.sh state\n" +
+			"prints it). A preflight's waiter, the race gate or the first gate's waiter for\n" +
+			"the preflight's stages, then reads its checkout's HEAD and status at every look,\n" +
+			"read-only through git's isolated environment (no hook runs, no global or system\n" +
+			"config is read), and once HEAD has moved or the tree differs from it, gives\n" +
+			"up its place at once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that\n" +
+			"names the old and new HEAD, or the first differing path, and says the run could\n" +
+			"not mint a receipt. A run that began dirty is not watched, and a narrow run or\n" +
+			"another command ignores the flag.\n\n" +
 			"Both gates refuse, exiting 1 without waiting, while the volume holding the Go\n" +
 			"build cache (`go env GOCACHE`) or the one holding the worktree store\n" +
 			"(`" + abcdhome.Display("worktrees") + "`) has less free space than the disk floor: 4 GiB for each\n" +
@@ -466,10 +495,13 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 				if timeout < 0 {
 					return &exitError{Code: 2, Msg: "abcd implement load: --timeout must not be negative (nothing waited for)"}
 				}
-				return runLoadWait(cmd, *asJSON, timeout, race, narrowMark, args)
+				return runLoadWait(cmd, *asJSON, timeout, race, narrowMark, preflightState, args)
 			}
 			if cmd.Flags().Changed("timeout") {
 				return &exitError{Code: 2, Msg: "abcd implement load: --timeout is for --wait or --race-gate (nothing checked)"}
+			}
+			if cmd.Flags().Changed("preflight-state") {
+				return &exitError{Code: 2, Msg: "abcd implement load: --preflight-state is for --wait or --race-gate (nothing checked)"}
 			}
 			if !cmd.Flags().Changed("site") {
 				// No value was given, so the refusal asks for one rather than
@@ -494,6 +526,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	enumFlag(cmd.Flags(), &site, "site", "", "where the check runs: ", implement.LoadSites(), "")
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)")
 	cmd.Flags().BoolVar(&race, "race-gate", false, "wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold")
+	cmd.Flags().StringVar(&preflightState, "preflight-state", "", "with --wait or --race-gate, the state `make preflight` recorded as it began (\"<HEAD> clean\"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it")
 	cmd.Flags().BoolVar(&narrowMark, "narrow", false, "with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs")
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
 	return cmd
@@ -502,7 +535,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 // runLoadWait is `implement load --wait`: it formats implement.WaitLoad's
 // result, and in the command form runs the command once the gate opens and
 // releases the hold when it exits.
-func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, marked bool, command []string) error {
+func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, marked bool, preflightState string, command []string) error {
 	out := cmd.OutOrStdout()
 	// A program the rule refuses is refused now, before go is asked for its
 	// GOFLAGS and before a wait that can last hours; runGated looks it up again
@@ -528,6 +561,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		Now: loadNow, Sleep: loadSleep, Timeout: timeout, Command: len(command) > 0, Race: race, Jitter: loadJitter,
 		Mark: loadMark, RaceCommand: machineload.IsRaceCommand(command),
 		Narrow: narrow, Words: command, ReadHead: loadReadHead,
+		PreflightState: preflightState, ReadTree: loadReadTree,
 	}
 	// The hold names the checkout it was taken in, so a waiter behind a
 	// quiet holder can say where it runs.
@@ -583,7 +617,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	}
 	// A timeout's closing line is the last the wait says, so a renewal's message
 	// on a standard error sent to the same pipe cannot land after it.
-	if res.Status == implement.WaitTimedOut {
+	if res.Status == implement.WaitTimedOut || res.Status == implement.WaitGaveUp {
 		stopRenewal()
 	}
 	// A wait can last hours, and go env -w can change what the command would read.
@@ -601,6 +635,12 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		// to standard error there.
 		if asJSON {
 			fmt.Fprintln(errOut, timedOutLine(res))
+		}
+		return &exitError{Code: 1}
+	}
+	if res.Status == implement.WaitGaveUp {
+		if asJSON {
+			fmt.Fprintln(errOut, gaveUpLine(res))
 		}
 		return &exitError{Code: 1}
 	}
@@ -963,6 +1003,9 @@ func renderLoadWait(w io.Writer, res implement.WaitResult) {
 		}
 		fmt.Fprintln(w, timedOutLine(res))
 		return
+	case implement.WaitGaveUp:
+		fmt.Fprintln(w, gaveUpLine(res))
+		return
 	case implement.WaitOpen:
 		if res.Gate == implement.GateRace && res.Slots <= 1 {
 			if len(res.WaitedOn) == 0 {
@@ -982,6 +1025,8 @@ func renderLoadWait(w io.Writer, res implement.WaitResult) {
 		}
 		gate, clear := "load gate", "no other go test -race run, make preflight or waiter ahead is live"
 		switch {
+		case res.Gate == implement.GateRace && res.RaceRunsLimit > 1:
+			gate, clear = "race gate", fmt.Sprintf("fewer than %d go test -race runs of your account (%s) and none of another account's are live, and no race waiter is ahead", res.RaceRunsLimit, raceRunsSettingText(res))
 		case res.Gate == implement.GateRace:
 			gate, clear = "race gate", "no other go test -race run or race waiter ahead is live"
 		case res.Gate == implement.GateNarrow:
@@ -1006,6 +1051,13 @@ func timedOutLine(res implement.WaitResult) string {
 		paused = fmt.Sprintf(" (%s of it paused while the race queue ahead progressed)", seconds(res.PausedS).Round(time.Second))
 	}
 	return fmt.Sprintf("LOAD GATE TIMED OUT after %s%s: exit 1, nothing ran: %s", waited, paused, waitConditions(res))
+}
+
+// gaveUpLine is the closing line of a preflight's wait that gave up its place
+// because its checkout changed since the run began.
+func gaveUpLine(res implement.WaitResult) string {
+	waited := seconds(res.WaitedS).Round(time.Second)
+	return fmt.Sprintf("LOAD GATE: GAVE UP after %s: %s, so this run could not mint a receipt; exit 1, nothing ran and its place in the queue is free", waited, res.GaveUp)
 }
 
 // raceClockText says, on a race gate's waiting line, whether its timeout's
@@ -1056,7 +1108,14 @@ func waitConditions(res implement.WaitResult) string {
 			if len(pids) > 1 {
 				what = fmt.Sprintf("%d go test -race runs are live (pids ", len(pids))
 			}
-			parts = append(parts, what+strings.Join(pids, ", ")+")")
+			part := what + strings.Join(pids, ", ") + ")"
+			switch {
+			case res.RaceRunsFull:
+				part += fmt.Sprintf(", and your account's race runs fill the %d at once %s", res.RaceRunsLimit, raceRunsSettingText(res))
+			case res.RaceRunsElsewhere:
+				part += fmt.Sprintf(", and another account's race run counts whatever %s says", implement.RaceRunsKey)
+			}
+			parts = append(parts, part)
 		case implement.WaitOnPreflight:
 			parts = append(parts, pidsText(res.Preflights, "another make preflight is running", "make preflights are running"))
 		case implement.WaitOnWaiter:
@@ -1144,6 +1203,14 @@ func slotsText(res implement.WaitResult) string {
 		return fmt.Sprintf("%d at once, set as %s in %s", res.Slots, implement.PreflightSlotsKey, abcdhome.Display("config.json"))
 	}
 	return fmt.Sprintf("%d at once", res.Slots)
+}
+
+// raceRunsSettingText says where the race runs' count was set.
+func raceRunsSettingText(res implement.WaitResult) string {
+	if res.RaceRunsSource == implement.SlotsEnv {
+		return "set by " + implement.RaceRunsEnv
+	}
+	return fmt.Sprintf("set as %s in %s", implement.RaceRunsKey, abcdhome.Display("config.json"))
 }
 
 // waitLimitText says where the wait limit came from.
