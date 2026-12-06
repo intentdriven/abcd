@@ -83,8 +83,8 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			recording := f.recording(cmd)
 			if cmd.Flags().Changed("reviewed") {
 				switch {
-				case adr || len(recording) > 0:
-					return refused(2, refusal.UsageFlagConflict, "decide: --reviewed marks one decision reviewed and takes no --adr, --door, --risk, --reverse or --file (nothing written)")
+				case adr || list || len(recording) > 0:
+					return refused(2, refusal.UsageFlagConflict, "decide: --reviewed marks one decision reviewed and takes no --adr, --list, --door, --risk, --reverse or --file (nothing written)")
 				case len(args) > 0:
 					return refused(2, refusal.UsageExtraArgument, "decide: --reviewed takes the decision's id as its value and no operand — abcd decide --reviewed <dcn-id> (nothing written)")
 				}
@@ -94,6 +94,8 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 				switch {
 				case adr:
 					return refused(2, refusal.UsageFlagConflict, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording, not to --adr (nothing written)")
+				case list:
+					return refused(2, refusal.UsageFlagConflict, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording, not to --list (nothing written)")
 				case len(args) == 0:
 					return refused(2, refusal.UsageMissingArgument, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording; give the decision too — abcd decide \"<text>\" (nothing written)")
 				}

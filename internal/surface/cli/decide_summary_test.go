@@ -109,3 +109,24 @@ func TestDecideListFront(t *testing.T) {
 		}
 	}
 }
+
+// TestDecideListTakesNoReviewOrRecordingFlag: --list lists, so beside
+// --reviewed, which marks a decision, or a recording's flags, it is a flag
+// conflict, refused before anything is read or written.
+func TestDecideListTakesNoReviewOrRecordingFlag(t *testing.T) {
+	root := decisionsRepo(t)
+	before := folderState(t, root)
+	for _, args := range [][]string{
+		{"decide", "--list", "--reviewed", "dcn-2612010000000001"},
+		{"decide", "--list", "--door", "one-way"},
+		{"decide", "--list", "--file", "go.mod"},
+	} {
+		code, env, out := codedRefusal(t, args...)
+		if code != 2 || env.Code != "usage/flag-conflict" || !strings.Contains(out, "--list") {
+			t.Errorf("abcd %s: exit %d code %q, want 2 and usage/flag-conflict naming --list:\n%s", strings.Join(args, " "), code, env.Code, out)
+		}
+	}
+	if after := folderState(t, root); !sameFolder(before, after) {
+		t.Errorf("a refused --list wrote to the folder")
+	}
+}

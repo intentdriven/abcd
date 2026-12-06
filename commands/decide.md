@@ -132,7 +132,8 @@ with its date in grey, and `abcd decide --list` as the command to run next:
 
 `abcd decide --list` is every decision recorded, newest first, one row each: the
 id, then the decision without its date, cut at a word to 52 columns. `--list`
-takes no operand and no `--adr` (exit 2). `--json` returns `[{id, date, slug, path, text}]` with or without
+takes no operand, no `--adr`, no `--reviewed` and none of a recording's flags
+(exit 2). `--json` returns `[{id, date, slug, path, text}]` with or without
 `--list`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
 `agent`, `intent`, `on_auto`, `held_for`, `reviewed_by` and `reviewed_at` the
 record carries; a record written before those fields existed reads with none of
