@@ -516,9 +516,14 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 
 // reservationBranchOnOrigin reports whether row is the branches-on-origin
 // half's row for a reservation branch, which the reservations half lists as
-// the reservation itself.
+// the reservation itself: under the reservations folder, or under the name an
+// older release gave it, which the reservations half also reads.
 func reservationBranchOnOrigin(row Row) bool {
-	return row.Kind == RowRemoteBranch && strings.HasPrefix("refs/heads/"+row.Name, claim.RefPrefix)
+	if row.Kind != RowRemoteBranch {
+		return false
+	}
+	ref := "refs/heads/" + row.Name
+	return strings.HasPrefix(ref, claim.RefPrefix) || strings.HasPrefix(ref, claim.LegacyRefPrefix)
 }
 
 // refused is the result and error of a run that refused before judging. The

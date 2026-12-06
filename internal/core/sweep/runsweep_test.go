@@ -265,14 +265,15 @@ func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
 // branch's own row stays, so the item is still listed.
 func TestAReservationIsOneRow(t *testing.T) {
 	repo, o, _ := everyKind(t)
-	for _, rec := range []string{"iss-1111111111111111", "itd-2222222222222222"} {
-		repo.Git("push", "-q", "origin", "main:refs/heads/abcd-reserved/"+rec)
-	}
+	// One under the reservations folder, one under the name an older release
+	// gave it: both are reservations, and neither is listed twice.
+	repo.Git("push", "-q", "origin", "main:refs/heads/abcd/reserve/iss-1111111111111111")
+	repo.Git("push", "-q", "origin", "main:refs/heads/abcd-reserved/itd-2222222222222222")
 	repo.Git("fetch", "-q", "origin")
 	count := func(res Result) (onOrigin, reservations int) {
 		for _, r := range res.Rows {
 			switch {
-			case r.Kind == RowRemoteBranch && strings.HasPrefix(r.Name, "abcd-reserved/"):
+			case r.Kind == RowRemoteBranch && (strings.HasPrefix(r.Name, "abcd/reserve/") || strings.HasPrefix(r.Name, "abcd-reserved/")):
 				onOrigin++
 			case r.Kind == RowReservation:
 				reservations++
