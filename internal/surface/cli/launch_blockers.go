@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"fmt"
-	"io"
 	"path"
 	"strings"
 
@@ -63,11 +61,12 @@ func recordIDOf(p string) string {
 	return name
 }
 
-// renderBlockers writes the blockers line of the plain dry run.
-func renderBlockers(w io.Writer, b cutBlockerList, why string) {
-	if why != "" {
-		fmt.Fprintf(w, "  cut blockers:   not read — %s\n", termsafe.Sanitize(why))
-		return
+// blockerLine is the cut-blockers line of the dry run's --list: the blockers
+// by kind and id, none since the tag, or why they were not read. It is
+// prepared text: the caller draws it whole.
+func blockerLine(b *cutBlockerList, why string) string {
+	if b == nil {
+		return "not read — " + termsafe.SanitizeLine(why)
 	}
 	var parts []string
 	if len(b.Unfixed) > 0 {
@@ -80,8 +79,25 @@ func renderBlockers(w io.Writer, b cutBlockerList, why string) {
 		parts = append(parts, "uncommitted "+strings.Join(b.Uncommitted, ", "))
 	}
 	if len(parts) == 0 {
-		fmt.Fprintf(w, "  cut blockers:   none since %s\n", b.Tag)
-		return
+		return "none since " + b.Tag
 	}
-	fmt.Fprintf(w, "  cut blockers:   %s (since %s; fix, wontfix or `abcd capture defer` each)\n", termsafe.Sanitize(strings.Join(parts, "; ")), b.Tag)
+	return termsafe.SanitizeLine(strings.Join(parts, "; ")) + " (since " + b.Tag + "; fix, wontfix or `abcd capture defer` each)"
+}
+
+// blockerRows are the rows of `--show blockers`: one per blocker, its kind
+// and id, or one saying why they were not read; none draws as none.
+func blockerRows(b *cutBlockerList, why string) []string {
+	if b == nil {
+		return []string{"not read: " + termsafe.SanitizeLine(why)}
+	}
+	var rows []string
+	for _, k := range []struct {
+		kind string
+		ids  []string
+	}{{"unfixed", b.Unfixed}, {"deleted", b.Deleted}, {"uncommitted", b.Uncommitted}} {
+		for _, id := range k.ids {
+			rows = append(rows, termsafe.SanitizeLine(id)+" "+k.kind+" (since "+b.Tag+")")
+		}
+	}
+	return rows
 }

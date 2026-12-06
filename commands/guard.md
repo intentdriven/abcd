@@ -25,6 +25,14 @@ question where the badge shows, it also writes the waiting-on mode and the
 marker saying a question is open (below), and when it judges a sub-agent's write
 it keeps what it found (below).
 
+## Bare — the registry in force
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" guard` counts the hazards the registry in force
+refuses and those it warns about, warns when the guard is switched off or the
+repository's `.abcd/guard.json` layer was dropped, and names `abcd rules SHELL`,
+which lists every rule. It writes nothing. `--help` prints the sub-verbs;
+`--json` prints the same help.
+
 ## `check` — decide one command
 
 Pass the candidate on **stdin**, inside a quoted-delimiter heredoc:

@@ -511,7 +511,13 @@ row exists because a preview silent about the receipt gate once let a
 one-commit release branch reach a tag and fail-close there
 (iss-2608231226342272).
 
-The plain-text preview prints the version, the file count bundled, scan
+The plain-text preview is a summary: a short warning for each gate row that did
+not run (by name), a macOS verdict not confirmed, docs wording warnings and any
+other warning; then the secret or PII hits and the other refusals a cut would
+meet, the checks that passed, the stale markers and the records in the next cut
+(its tag and impact beneath), each with the command that shows it (the scan,
+the refusals, the markers, the warnings or the cut), and the one command to run
+next. The full listing is the whole detail: the version, the file count bundled, scan
 hard-fails, citations, a line for every gate row that did not run (its name,
 its status — `host-run`, `not_armed`, `not_implemented` — and why; the
 semantic-receipts row is always one) and whether it would publish, then a
@@ -833,7 +839,8 @@ no forge and nothing pending (`lint.AuditReferences`):
   backlog's reasoning above.
 - **What is reported.** A forward-looking marker whose every cited record is now
   in the tree is reported for removal (`references.stale_markers` on the cut's
-  JSON, one `stale marker:` line each in the render) and refuses nothing, so a
+  JSON, one `stale marker:` line each in the full listing, their count in the
+summary) and refuses nothing, so a
   pending citation can still be told from a dead one. The audit travels on a
   ready cut and a refused one alike (`references.unlanded`).
 
@@ -1251,6 +1258,8 @@ Sub-verbs: `abcd launch archive`, `abcd launch manifests`, `abcd launch pin`, `a
 | `--deep-smoke` | bool |
 | `--dry-run` | bool |
 | `--fetch-baseline` | bool |
+| `--list` | bool |
+| `--show` | string |
 
 ### `abcd launch archive`
 

@@ -12,7 +12,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
 
@@ -189,17 +188,18 @@ func pinVersion(repoRoot, tag string) (string, error) {
 
 // renderPin writes the human rendering of `abcd launch pin`.
 func renderPin(w io.Writer, res launch.PublishedPin) {
+	wf := summaryFrame(w, false)
 	if !res.Changed {
 		fmt.Fprintf(w, "abcd launch pin — %s already names v%s's published archive; nothing changed\n", launch.CatalogFile, res.Version)
-		fmt.Fprintf(w, "  url:     %s\n", termsafe.Sanitize(res.Pin.URL))
+		fmt.Fprintf(w, "  url:     %s\n", wholeField(wf, res.Pin.URL))
 		fmt.Fprintf(w, "  sha256:  %s\n", res.Pin.SHA256)
 		return
 	}
 	fmt.Fprintf(w, "abcd launch pin — %s now names v%s's published archive (%d bytes)\n", launch.CatalogFile, res.Version, res.Bytes)
-	fmt.Fprintf(w, "  url:     %s\n", termsafe.Sanitize(res.Pin.URL))
+	fmt.Fprintf(w, "  url:     %s\n", wholeField(wf, res.Pin.URL))
 	fmt.Fprintf(w, "  sha256:  %s\n", res.Pin.SHA256)
 	if res.Previous.URL != "" {
-		fmt.Fprintf(w, "  was:     %s\n", termsafe.Sanitize(res.Previous.URL))
+		fmt.Fprintf(w, "  was:     %s\n", wholeField(wf, res.Previous.URL))
 	}
 	fmt.Fprintln(w, "  next:    commit the catalog and land it, so plugin updates reach this release")
 }

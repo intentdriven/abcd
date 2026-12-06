@@ -1,0 +1,15 @@
+
+  \e[1mabcd docs\e[0m
+
+  \e[32m✓ Citations current\e[0m      \e[1m408\e[0m
+  \e[33m✗ Citations owed\e[0m           \e[1m7\e[0m
+\e[2m     ├─\e[0m Unrecorded or overdue    \e[1m5\e[0m
+\e[2m     │\e[0m  \e[2mabcd docs cite refresh\e[0m
+\e[2m     └─\e[0m Broken                   \e[1m2\e[0m
+        \e[2mabcd lint docs\e[0m
+  \e[32m✓ Surfaces in the brief\e[0m  \e[1m233\e[0m
+    \e[2mDocs review is for an older commit\e[0m
+  \e[33m✗ Not in the brief\e[0m         \e[1m3\e[0m
+    \e[2mabcd docs fidelity\e[0m
+
+  \e[1mRun\e[0m \e[36mabcd docs fidelity\e[0m

@@ -92,9 +92,14 @@ func TestAnnounceThenStatusEndToEnd(t *testing.T) {
 	if err != nil || !regexp.MustCompile(`^h_[0-9a-f]{32}$`).MatchString(id) {
 		t.Fatalf("the announcement kept no holder id: %q, %v", kept, err)
 	}
+	// Bare status counts the announcements; its listing names each one.
 	out, code := runIn(t, pat, env, "status")
-	if code != 0 || panicked(out) || !strings.Contains(out, id+" (claimed): merging #1012, for 30 min") || strings.Contains(out, "@octo") {
+	if code != 0 || panicked(out) || !strings.Contains(out, "\n  1 announcement\n") || strings.Contains(out, "@octo") {
 		t.Fatalf("`abcd status` exit=%d\n%s", code, out)
+	}
+	out, code = runIn(t, pat, env, "status", "--list")
+	if code != 0 || panicked(out) || !strings.Contains(out, id+" (claimed): merging #1012, for 30 min") || strings.Contains(out, "@octo") {
+		t.Fatalf("`abcd status --list` exit=%d\n%s", code, out)
 	}
 	var got struct {
 		Announcements []struct {

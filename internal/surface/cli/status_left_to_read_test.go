@@ -49,7 +49,7 @@ func TestStatusSaysABranchTheIntakeCapLeftUnread(t *testing.T) {
 	}
 
 	rae := w.clone(t, "rae", "6+rae@users.noreply.github.com")
-	code, stdout, stderr = reserveRun(t, rae, "status")
+	code, stdout, stderr = reserveRun(t, rae, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, stderr %q", code, stderr)
 	}

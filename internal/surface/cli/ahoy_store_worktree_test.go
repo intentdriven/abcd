@@ -37,7 +37,7 @@ func TestBareAhoyNamesAnUnlinkedStoreWorktree(t *testing.T) {
 	}
 
 	t.Chdir(repo.Root())
-	out, err := runCLIErr(t, "ahoy")
+	out, err := runCLIErr(t, "ahoy", "--list")
 	if err != nil {
 		t.Fatalf("ahoy: %v\n%s", err, out)
 	}

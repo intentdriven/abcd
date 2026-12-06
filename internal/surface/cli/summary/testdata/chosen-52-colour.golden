@@ -1,0 +1,19 @@
+
+  \e[1mabcd drain\e[0m \e[2mdry run\e[0m
+
+  \e[32m✓ Can fix\e[0m     \e[1m971\e[0m
+    \e[2m60% of open issues\e[0m
+  \e[33m✗ Cannot fix\e[0m  \e[1m649\e[0m
+    \e[2m40% of open issues\e[0m
+\e[2m     ├─\e[0m Notes and ideas        \e[1m332\e[0m
+\e[2m     │\e[0m  \e[2mabcd capture promote <id>\e[0m
+\e[2m     ├─\e[0m Planned · serious      \e[1m232\e[0m
+\e[2m     │\e[0m  \e[2mabcd build <id>\e[0m
+\e[2m     ├─\e[0m Waiting on a ruling     \e[1m55\e[0m
+\e[2m     │\e[0m  \e[2mabcd decide "<ruling>"\e[0m
+\e[2m     ├─\e[0m Needs a decision        \e[1m24\e[0m
+\e[2m     │\e[0m  \e[2mabcd decide --adr "<title>"\e[0m
+\e[2m     └─\e[0m Not ready yet            \e[1m6\e[0m
+        \e[2mabcd capture remedy <id>\e[0m
+
+  \e[1mRun\e[0m \e[36mabcd drain --drive\e[0m

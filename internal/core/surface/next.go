@@ -701,7 +701,7 @@ var nextSteps = map[string]Next{
 
 	"abcd reserve": steps(
 		step("abcd reserve <record-id> --release", "once the work on the record is done"),
-		step("abcd peers", "to see the reservation beside the others"),
+		step("abcd peers --list", "to see the reservation beside the others"),
 	),
 
 	"abcd rules": none("the rules are read and followed; nothing usually follows"),

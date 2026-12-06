@@ -25,6 +25,13 @@ ideate record` validates what they produced, proves every record id the legs
 cite names a real record, and writes the durable verdict. It never fetches a source and
 never forms an opinion.
 
+## Bare — verdicts recorded
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" ideate` counts the verdicts recorded about this
+repository: those kept private in your home folder and those public in the
+repository's research store. It writes nothing. `--help` prints the sub-verb;
+`--json` prints the same help.
+
 ## Private unless the person says public
 
 Every idea is **private** unless the person has said it is **public**. Do not

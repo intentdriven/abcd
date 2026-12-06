@@ -54,6 +54,38 @@ Run:
 "${CLAUDE_PLUGIN_ROOT}/abcd" peers --json
 ```
 
+For a person, the text is a summary, at most 52 columns wide:
+
+      abcd peers
+
+      89 peers
+      115 merged, skipped
+      0 reservations held
+      abcd peers --list
+
+        Records differ  25
+         ├─ Open there, not here       20
+         │  abcd peers --show open
+         ├─ Closed there, open here     4
+         │  abcd peers --show closed
+         └─ Drafted there, not here     1
+            abcd peers --show drafted
+
+      Run abcd peers --show open
+
+It counts the live peers, the skipped ones by reason, the merges it re-armed
+when it settled any, and the reservations held, with `abcd peers --list` under
+them. Then the records that differ here, one row per way, each record counted once
+however many peers carry it (one issue a peer captured, carried by eight
+branches cut from it, is one). A warning names a reservations fetch that
+failed, a peer that could not be read and a re-arm that failed.
+`--show open`, `--show closed` or `--show drafted` lists one way's records,
+each once, by id and title cut to 52 columns; `--list` lists each peer with
+something to say and its rows, then every reservation with its record, state,
+holder, effective expiry and footprint, and any re-arms it settled, each line
+home-relative and terminal-safe. `--show` refuses
+beside `--list` or `--json`, and a word it does not take (exit 2).
+
 The payload carries:
 
 - `live`: The live-peer count.
@@ -85,7 +117,8 @@ the embargo store's worktree, skipped unread with reason `embargo store` and
 neither its path nor its branch, since its records are private; none of them
 contributes rows.
 
-Tell the user the counts, then each peer with rows, grouped by peer. When a
+Tell the user the counts, then each record that differs, naming the peers that
+carry it. When a
 peer holds the record the user is about to capture, resolve or plan, say so
 before doing anything, and name the branch and path. With no peers the verb
 says so and exits 0. Outside a git checkout it refuses (exit 2).
@@ -98,9 +131,10 @@ and folder instead of answering not found. The bare `/abcd` board carries one
 
 ## The reservations
 
-Below the peers, the verb lists every reservation (see `/abcd:reserve`) as
-just fetched, with pruning, so a branch origin no longer holds is gone. The
-payload adds:
+The verb also reads every reservation (see `/abcd:reserve`) as just fetched,
+with pruning, so a branch origin no longer holds is gone; its text counts
+those held, and `--list` lists them, as `abcd status --list` does, in the
+lines this section calls the text form. The payload adds:
 
 - `reservations`: each with its `record`, `holder`, `footprint`,
   `effective_expiry`, `state` and `commit`; `claimed_at` for a readable one;
@@ -318,7 +352,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain peers` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd peers [flags]`
+- `abcd peers [--list | --show <kind>] [flags]`
   - An example call is `abcd peers`.
   - What usually follows:
     - `abcd reserve <record-id> --footprint <path>`, to reserve a record no peer holds.

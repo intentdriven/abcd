@@ -383,12 +383,12 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # site-render gate and both tagged eval lanes (smoke, evals-cold-reading) as
 # prerequisites, then build, vet, test,
 # and race-enabled internal tests natively — every Go step on the toolchain
-# go.mod declares, which is the one CI's check job runs those same four Go
+# go.mod declares, which is the one CI's ubuntu-suite job runs those same four Go
 # steps and its format gate on. Host-native `go build` (not the
 # cross-compiling build target) because it mirrors CI.
 #
 # The unit stage runs what the race stage cannot assert, the same two plain
-# passes as CI's check job (iss-2610171803053186): the packages outside
+# passes as CI's ubuntu-suite job (iss-2610171803053186): the packages outside
 # internal/, and by name the tests that assert only without the race detector.
 # The race stage runs every other test under internal/, so a plain rerun of them
 # was about nine minutes of a preflight for a verdict CI does not hold a change
@@ -698,8 +698,8 @@ endif
 # in parallel, since nearly every one sets HOME through t.Setenv. Each opts in
 # from its TestMain through internal/testshard, which shards only a whole-package
 # run, so a -run, a profile or -json runs as before, and go test's cache still
-# reads every shard's inputs. CI's two race passes set the same shard count
-# as preflight. A sharded package counts as one of the stage's -p packages
+# reads every shard's inputs. CI's race passes set the same shard count as
+# preflight; on Linux the loop package races in a job of its own. A sharded package counts as one of the stage's -p packages
 # and runs three processes, so the stage can run up to six more test processes
 # than its -p while all three are running at once; none of the three uses
 # t.Parallel, so each process keeps to about one core.

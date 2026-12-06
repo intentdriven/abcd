@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
@@ -92,10 +93,23 @@ var frameworkCommands = map[string]bool{
 // listsSentence reports whether a rendered help lists the entry name with the
 // sentence as its whole summary, as cobra's command list and the root's groups
 // print it: the name, padding, the sentence, and nothing after it but the page
-// an agents-block line names.
+// an agents-block line names. A verb's help folds a long entry within 80
+// columns (wrapHelp), so a fold between two of the sentence's words stands
+// for the space between them.
 func listsSentence(help, name, sentence string) bool {
-	re := regexp.MustCompile(`(?m)^ +` + regexp.QuoteMeta(name) + ` +` + regexp.QuoteMeta(sentence) + `( \(read [^)]+\))?$`)
+	words := strings.Fields(sentence)
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	re := regexp.MustCompile(`(?m)^ +` + regexp.QuoteMeta(name) + ` +` + strings.Join(words, `(?: |\n +)`) + `( \(read [^)]+\))?$`)
 	return re.MatchString(help)
+}
+
+// helpOpening is a verb's help up to its first empty line, its folds undone:
+// the sentence the help opens with, as one line.
+func helpOpening(help string) string {
+	first, _, _ := strings.Cut(help, "\n\n")
+	return strings.Join(strings.Fields(first), " ")
 }
 
 // sentenceDefects walks every visible command of the tree build makes and names
@@ -131,7 +145,7 @@ func sentenceDefects(t *testing.T, build func() *cobra.Command, manifest func(st
 			}
 		}
 		own := helpOf(t, build, words)
-		if first, _, _ := strings.Cut(own, "\n"); first != sentence {
+		if first := helpOpening(own); first != sentence {
 			out = append(out, fmt.Sprintf("%s: --help opens with %q, not the manifest's sentence", path, first))
 		}
 		page := cmd.Name()
@@ -272,7 +286,7 @@ func TestVerbHelpOpensWithTheSentenceThenTheLongHelp(t *testing.T) {
 	}
 	help := helpOf(t, NewRootCommand, []string{"peers"})
 	cmd := findByPath(NewRootCommand(), []string{"peers"})
-	want := sentence + "\n\n" + strings.TrimSpace(cmd.Long) + "\n\nUsage:"
+	want := wrapProse(sentence) + "\n\n" + wrapProse(strings.TrimSpace(cmd.Long)) + "\n\nUsage:"
 	if !strings.HasPrefix(help, want) {
 		t.Fatalf("abcd peers --help does not open with the sentence and then the long help:\n%s", help)
 	}
@@ -483,10 +497,10 @@ func TestUseWhenTextNeverReachesTheHelp(t *testing.T) {
 			t.Errorf("abcd --help does not list %s with its bare sentence", page)
 		}
 		own := helpOf(t, NewRootCommand, []string{page})
-		if first, _, _ := strings.Cut(own, "\n"); first != sentence {
+		if first := helpOpening(own); first != sentence {
 			t.Errorf("abcd %s --help opens with %q, not the bare sentence", page, first)
 		}
-		if strings.Contains(rootHelp, when) || strings.Contains(own, when) {
+		if strings.Contains(rootHelp, when) || strings.Contains(strings.Join(strings.Fields(own), " "), when) {
 			t.Errorf("abcd %s: the page's use-when text reached the help", page)
 		}
 	}
@@ -550,4 +564,21 @@ func TestUseWhenEntriesAreWellFormed(t *testing.T) {
 			t.Errorf("checkUseWhen accepted %q", bad)
 		}
 	}
+}
+
+// TestRootCommandsBuildAtTheSameTime: root commands built at the same time
+// (hooks run in parallel inside one process) build without writing cobra's
+// shared template functions together.
+func TestRootCommandsBuildAtTheSameTime(t *testing.T) {
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 8 {
+				NewRootCommand()
+			}
+		}()
+	}
+	wg.Wait()
 }

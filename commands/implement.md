@@ -239,7 +239,7 @@ two flags that decide it, the pending spec steps, the run's fallbacks from a
 routed runner to the host (`fallbacks`, and in the text a count per runner and
 per role) and the run record. Above the runs, `--run` included, it prints the
 drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
-drive's terminal and the board's facilitator view show (the default board shows
+drive's log, its plain lines and the board's facilitator view show (the default board shows
 only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. A drive (`abcd drain --drive`) fast-forwards
 this checkout to `origin`'s default branch at its start and between lanes
 where that is safe; where it last declined to, a line
@@ -1240,7 +1240,7 @@ with the queue's method), then `step` again; or closing it and handing the
 lane back.
 
 A run that holds a reservation on the shared remote (its state's
-`reserved_at`; `abcd peers` lists it) keeps it for the copy the run lives in.
+`reserved_at`; `abcd peers --list` lists it) keeps it for the copy the run lives in.
 Before a step performs a stage, it reads the reservation as last fetched and,
 once half its lease has passed since its `Abcd-Claimed-At`, fetches and pushes
 a renewal that keeps the reservation's own term (at least the default two

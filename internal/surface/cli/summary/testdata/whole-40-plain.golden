@@ -1,0 +1,11 @@
+
+  abcd sweep nothing left lying around in this copy
+
+  ! Merged judged from git (public), not from the forge
+    sign in to the forge to judge each pull request
+
+  ✓ Clean  3
+     └─ Worktrees with nothing left…   3
+        abcd ahoy worktree prune --merged-only --dry-run
+
+  Run abcd sweep --clear --dry-run --verbose

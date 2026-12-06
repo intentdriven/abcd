@@ -738,10 +738,10 @@ func peersCheck(id, bucket, session string, snap *peerSnapshot, reservations boo
 	}
 	row.contention = true
 	row.Detail = id + " is held by a peer: " + strings.Join(holders, "; ")
-	row.Remedy = "take other work, or coordinate with the peer; `abcd peers` and `abcd implement` show what each holds, and name why a peer is not read"
+	row.Remedy = "take other work, or coordinate with the peer; `abcd peers --list` and `abcd implement` show what each holds, and name why a peer is not read"
 	if yours {
 		row.Remedy = "take other work, or, when the work is to move to this copy, `abcd build " + id + " --take-over`; " +
-			"`abcd peers` and `abcd implement` show what each holds, and name why a peer is not read"
+			"`abcd peers --list` and `abcd implement` show what each holds, and name why a peer is not read"
 	}
 	return row
 }

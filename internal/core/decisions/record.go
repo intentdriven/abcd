@@ -256,24 +256,3 @@ func (l Listing) Entries() []Decision {
 	}
 	return l.Decisions
 }
-
-// Text is the listing's human form: one block per record, the id and then the
-// body, newest first; a line naming the frozen log as earlier history where one
-// exists. A folder with no records says so and names how to record one.
-func (l Listing) Text() string {
-	var b strings.Builder
-	if len(l.Decisions) == 0 {
-		fmt.Fprintf(&b, "no decisions recorded in %s/ — record one with abcd decide \"<text>\"\n", RelDir)
-	}
-	for i, d := range l.Decisions {
-		if i > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(d.ID + "\n")
-		b.WriteString(d.Text + "\n")
-	}
-	if l.Frozen != "" {
-		fmt.Fprintf(&b, "\nearlier history: %s, a frozen log this listing does not list\n", l.Frozen)
-	}
-	return b.String()
-}

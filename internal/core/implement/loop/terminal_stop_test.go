@@ -18,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/runstop"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // reservationOf reads the issue's reservation from the checkout as last
@@ -524,19 +525,28 @@ func tookUpLine(w *terminalWorld, runID string) bool {
 // the home the next drive reads session markers and a stop from.
 func stopKilled(t *testing.T) (*terminalWorld, State, string) {
 	t.Helper()
+	return stopKilledAt(t, StageValidate)
+}
+
+// stopKilledAt is stopKilled with the first drive killed as the lane's stage at
+// finishes, so the lane is left in progress at the stage after it.
+func stopKilledAt(t *testing.T, at Stage) (*terminalWorld, State, string) {
+	t.Helper()
 	w := newTerminalWorld(t)
 	w.realWorktree()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	killed := false
 	for i := range w.stages {
-		if w.stages[i].Name == StageValidate {
-			w.stages[i].Run = func(Context, *Lane) (Outcome, error) {
+		if w.stages[i].Name == at {
+			run := w.stages[i].Run
+			w.stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+				out, err := run(c, l)
 				if !killed {
 					killed = true
 					cancel()
 				}
-				return Outcome{Note: "validate done"}, nil
+				return out, err
 			}
 		}
 	}
@@ -896,9 +906,57 @@ func TestALetGoTheComparisonStopsNamesAKeptHoldAsKept(t *testing.T) {
 		tm.haltOnSignal()
 		tm.leftHeld(errors.New("the comparison did not finish"), w.clock.t)
 		said := strings.Join(lines, "\n")
-		if !strings.Contains(said, run.Key+": its reservation is kept") || !strings.Contains(said, "`abcd implement step --run "+run.RunID+"`") ||
+		if !strings.Contains(said, run.Key+": its reservation is kept") || !strings.Contains(said, "`abcd implement resume --take "+run.RunID+"`") ||
 			strings.Contains(said, "reads the run as reserved") || strings.Contains(said, "start the drive again") {
-			t.Fatalf("the kept line of a run no drain lists does not name the step that claims it:\n%s", said)
+			t.Fatalf("the kept line of a run no drain lists does not name the take-over that frees it:\n%s", said)
+		}
+		// The kept line is the drive's own; the stop's line quotes the
+		// claim's refusal as the claim words it.
+		for _, l := range lines {
+			if strings.HasPrefix(l, run.Key+": its reservation is kept") {
+				noHostVerb(t, l)
+			}
 		}
 	})
+	t.Run("unlisted, not kept", func(t *testing.T) {
+		w, run, _ := stopUnclaimable(t, schemaVersionPrevious)
+		root := w.repo.Root()
+		if err := os.Remove(filepath.Join(root, filepath.FromSlash(DrainStateRel))); err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		tm := newTerminal(root, TerminalOptions{Options: Options{Now: w.clock.now}, Say: func(s string) { lines = append(lines, s) }})
+		tm.stepped = []string{run.RunID}
+		tm.leftHeld(errors.New("the comparison did not finish"), w.clock.t)
+		said := strings.Join(lines, "\n")
+		if !strings.Contains(said, run.Key+": its reservation was not released") || !strings.Contains(said, "`abcd implement resume --take "+run.RunID+"`") {
+			t.Fatalf("the left line of a run no drain lists does not name the take-over that frees it:\n%s", said)
+		}
+		noHostVerb(t, said)
+	})
+}
+
+// noHostVerb fails where said names a verb only a host session hands a run
+// (hostOnlyVerbs): a drive's line names only acts a person may take.
+func noHostVerb(t *testing.T, said string) {
+	t.Helper()
+	for _, v := range hostOnlyVerbs {
+		if strings.Contains(said, v) {
+			t.Fatalf("a drive's line names %q:\n%s", v, said)
+		}
+	}
+}
+
+// TestARunNoDriveMayTakeNamesOnlyAPersonsAct: a run that names no driver and
+// carries no mark is left as it stands, and the line saying so names the
+// take-over a person may make, never a host session's step.
+func TestARunNoDriveMayTakeNamesOnlyAPersonsAct(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages()})
+	const runID = "run-2612030000000001"
+	got := tm.mayTake(State{RunID: runID, Key: staleIssue}, control{})
+	if !strings.Contains(got, "left as it stands") || !strings.Contains(got, "`abcd implement resume --take "+runID+"`") {
+		t.Fatalf("the line does not name the take-over: %q", got)
+	}
+	noHostVerb(t, got)
 }

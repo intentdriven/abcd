@@ -467,8 +467,8 @@ func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (e
 		if !errors.Is(err, fsutil.ErrLockContention) {
 			return "", left, err
 		}
-		if !said && o.Say != nil {
-			o.Say(startDrainLockWaitLine)
+		if !said && (o.Say != nil || o.Event != nil) {
+			sayBeforeStart(o, startDrainLockWaitLine)
 			said = true
 		}
 		select {

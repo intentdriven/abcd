@@ -203,7 +203,7 @@ func TestStatusNamesAFailedLatestScheduledRun(t *testing.T) {
 	askGitHubFrom(t)
 	log := standInForge(t, runListing("failure", time.Now().Add(-3*time.Hour)), false)
 
-	code, stdout, stderr := reserveRun(t, pat, "status")
+	code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, %s", code, stderr)
 	}
@@ -253,7 +253,7 @@ func TestStatusIsSilentOnAPassingLatestRun(t *testing.T) {
 	askGitHubFrom(t)
 	log := standInForge(t, runListing("success", time.Now().Add(-time.Hour)), false)
 
-	code, stdout, stderr := reserveRun(t, pat, "status")
+	code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, %s", code, stderr)
 	}
@@ -294,7 +294,7 @@ func TestStatusSaysANoVerdictNightly(t *testing.T) {
 	if got.Failure != nil || got.Doubt == nil || got.Doubt.Kind != claim.ScheduledEndedWithoutVerdict {
 		t.Fatalf("--json: failure %+v, doubt %+v; want no failure and the run's own line", got.Failure, got.Doubt)
 	}
-	_, text, _ := reserveRun(t, pat, "status")
+	_, text, _ := reserveRun(t, pat, "status", "--list")
 	if !strings.Contains(text, "  "+got.Doubt.Text+"\n") {
 		t.Fatalf("status:\n%s\nwant the line %q", text, got.Doubt.Text)
 	}
@@ -309,7 +309,7 @@ func TestStatusAsksNothingWhereNoWorkflowIsNamed(t *testing.T) {
 	askGitHubFrom(t)
 	log := standInForge(t, runListing("failure", time.Now()), false)
 
-	code, stdout, stderr := reserveRun(t, pat, "status")
+	code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, %s", code, stderr)
 	}
@@ -320,7 +320,7 @@ func TestStatusAsksNothingWhereNoWorkflowIsNamed(t *testing.T) {
 		t.Fatalf("status speaks of a scheduled run:\n%s", stdout)
 	}
 	nameScheduledWorkflow(t, pat)
-	if code, stdout, _ = reserveRun(t, pat, "status"); code != 0 || !strings.Contains(stdout, scheduledRunURL) {
+	if code, stdout, _ = reserveRun(t, pat, "status", "--list"); code != 0 || !strings.Contains(stdout, scheduledRunURL) {
 		t.Fatalf("with the key named: exit %d\n%s", code, stdout)
 	}
 }
@@ -348,7 +348,7 @@ func TestStatusWithNoForgeSaysUnknownAndNothingAsAFailure(t *testing.T) {
 			pat := w.clone(t, "pat", "5+pat@users.noreply.github.com")
 			nameScheduledWorkflow(t, pat)
 			setup(t)
-			code, stdout, stderr := reserveRun(t, pat, "status")
+			code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 			if code != 0 {
 				t.Fatalf("status: exit %d, %s", code, stderr)
 			}
@@ -384,7 +384,7 @@ func TestAFailedFetchAsksTheForgeNothing(t *testing.T) {
 	askGitHubFrom(t)
 	log := standInForge(t, runListing("failure", time.Now()), false)
 	// The positive control: the same world asks while its fetch succeeds.
-	if code, stdout, _ := reserveRun(t, pat, "status"); code != 0 || !strings.Contains(stdout, scheduledRunURL) {
+	if code, stdout, _ := reserveRun(t, pat, "status", "--list"); code != 0 || !strings.Contains(stdout, scheduledRunURL) {
 		t.Fatalf("with a fetch that succeeds: exit %d\n%s", code, stdout)
 	}
 	before := readCalls(t, log)
@@ -641,7 +641,7 @@ func TestAStaleRedStaysInTheVerbsTextWhenTheAskFails(t *testing.T) {
 	}
 	ageKeptAnswer(t, os.Getenv("HOME"), 72*time.Hour)
 	standInForge(t, "HTTP 401: Bad credentials", true)
-	code, stdout, stderr := reserveRun(t, pat, "status")
+	code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, %s", code, stderr)
 	}

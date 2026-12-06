@@ -1,0 +1,355 @@
+=== 50 columns
+! Pick one name for the retry budget setting
+  handed back: decide which name the retry…
+-- card at handed-back-at-judgement
+--
+-- card at first-lane-implementing
+▸ 4410 The board drops its last… · lane-1 · 4m
+✓ worktree, brief 21s
+⠋ implement 4m · ran a command, 0s ago
+then validate, land
+--
+✓ The board drops its last row when the list is…
+  PR #1902: landed in 24m
+-- card at first-landed
+--
+-- card at round-did-not-run
+⋯ 3356 A blank profile name… · lane-2 · 2m
+✓ worktree, brief 18s
+⋯ implement · resumes about 08:27 · the implemen…
+then validate, land
+--
+↻ A blank profile name crashes the start
+  PR #1905: landed in 24m, 1 retry
+-- card at review-failed
+▸ 0417 The status line shows a… · lane-3 · 7m
+✓ worktree, brief, implement 6m
+✗ validate round 1 failed: a reviewer found the…
+⠋ starting the next stage
+then validate, land
+--
+↻ The status line shows a stale count?[2J after…
+  PR #1911: landed in 30m, 2 retries
+-- card at limit-wait
+⋯ 8045 The changelog cut repeats a… · lane-4 · 3m
+✓ worktree, brief 25s
+⋯ implement · resumes about 09:41 · the provider…
+then validate, land
+--
+✓ The changelog cut repeats a heading
+  PR #1918: landed in 44m
+-- card at stalled
+⋯ 7729 The inbox lists a report… · lane-5 · 1h01m
+✓ worktree, brief 25s
+⋯ implement · the provider is not answering
+then validate, land
+--
+✓ The inbox lists a report twice after a retry
+  PR #1925: landed in 1h38m
+-- card at second-review-failed
+▸ 30417 Two reviewers disagree on… · lane-6 · 11m
+✓ worktree, brief, implement 9m
+✗ validate round 2 failed, 1 failed before: a re…
+⠋ starting the next stage
+then validate, land
+--
+! Two reviewers disagree on the bundle size limit
+  handed back: read the two failed reviews and…
+! Which folder should the drive's yours file…
+  handed back: answer the implementer's question…
+-- card at question
+--
+! The guard lets a delete through a linked folder
+  held: fix it or defer it: it is a major issue
+-- card at held
+--
+⋯ The lab index rejects a probe with no pin
+  set aside: its worktree failed to start twice…
+-- card at set-aside
+--
+-- card at end
+--
+=== 80 columns
+! Pick one name for the retry budget setting
+  handed back: decide which name the retry budget setting keeps
+-- card at handed-back-at-judgement
+--
+-- card at first-lane-implementing
+▸ 4410 The board drops its last row when the list is exactly full · lane-1 · 4m
+✓ worktree, brief 21s
+⠋ implement 4m · ran a command, 0s ago
+then validate, land
+--
+✓ The board drops its last row when the list is exactly full
+  PR #1902: landed in 24m
+-- card at first-landed
+--
+-- card at round-did-not-run
+⋯ 3356 A blank profile name crashes the start · lane-2 · 2m
+✓ worktree, brief 18s
+⋯ implement · resumes about 08:27 · the implementer of run-2611280824406613…
+then validate, land
+--
+↻ A blank profile name crashes the start
+  PR #1905: landed in 24m, 1 retry
+-- card at review-failed
+▸ 0417 The status line shows a stale count?[2J after a ?reset · lane-3 · 7m
+✓ worktree, brief, implement 6m
+✗ validate round 1 failed: a reviewer found the reset path untested
+⠋ starting the next stage
+then validate, land
+--
+↻ The status line shows a stale count?[2J after a ?reset
+  PR #1911: landed in 30m, 2 retries
+-- card at limit-wait
+⋯ 8045 The changelog cut repeats a heading · lane-4 · 3m
+✓ worktree, brief 25s
+⋯ implement · resumes about 09:41 · the provider's rate limit resets at a…
+then validate, land
+--
+✓ The changelog cut repeats a heading
+  PR #1918: landed in 44m
+-- card at stalled
+⋯ 7729 The inbox lists a report twice after a retry · lane-5 · 1h01m
+✓ worktree, brief 25s
+⋯ implement · the provider is not answering
+then validate, land
+--
+✓ The inbox lists a report twice after a retry
+  PR #1925: landed in 1h38m
+-- card at second-review-failed
+▸ 30417 Two reviewers disagree on the bundle size limit · lane-6 · 11m
+✓ worktree, brief, implement 9m
+✗ validate round 2 failed, 1 failed before: a reviewer found the limit still…
+⠋ starting the next stage
+then validate, land
+--
+! Two reviewers disagree on the bundle size limit
+  handed back: read the two failed reviews and say which limit holds
+! Which folder should the drive's yours file live in
+  handed back: answer the implementer's question on where the file lives
+-- card at question
+--
+! The guard lets a delete through a linked folder
+  held: fix it or defer it: it is a major issue
+-- card at held
+--
+⋯ The lab index rejects a probe with no pin
+  set aside: its worktree failed to start twice; tried again within the hour
+-- card at set-aside
+--
+-- card at end
+--
+=== 120 columns
+! Pick one name for the retry budget setting
+  handed back: decide which name the retry budget setting keeps
+-- card at handed-back-at-judgement
+--
+-- card at first-lane-implementing
+▸ 4410 The board drops its last row when the list is exactly full · lane-1 · 4m
+✓ worktree, brief 21s
+⠋ implement 4m · ran a command, 0s ago
+then validate, land
+--
+✓ The board drops its last row when the list is exactly full
+  PR #1902: landed in 24m
+-- card at first-landed
+--
+-- card at round-did-not-run
+⋯ 3356 A blank profile name crashes the start · lane-2 · 2m
+✓ worktree, brief 18s
+⋯ implement · resumes about 08:27 · the implementer of run-2611280824406613 did not run
+then validate, land
+--
+↻ A blank profile name crashes the start
+  PR #1905: landed in 24m, 1 retry
+-- card at review-failed
+▸ 0417 The status line shows a stale count?[2J after a ?reset · lane-3 · 7m
+✓ worktree, brief, implement 6m
+✗ validate round 1 failed: a reviewer found the reset path untested
+⠋ starting the next stage
+then validate, land
+--
+↻ The status line shows a stale count?[2J after a ?reset
+  PR #1911: landed in 30m, 2 retries
+-- card at limit-wait
+⋯ 8045 The changelog cut repeats a heading · lane-4 · 3m
+✓ worktree, brief 25s
+⋯ implement · resumes about 09:41 · the provider's rate limit resets at a named time
+then validate, land
+--
+✓ The changelog cut repeats a heading
+  PR #1918: landed in 44m
+-- card at stalled
+⋯ 7729 The inbox lists a report twice after a retry · lane-5 · 1h01m
+✓ worktree, brief 25s
+⋯ implement · the provider is not answering
+then validate, land
+--
+✓ The inbox lists a report twice after a retry
+  PR #1925: landed in 1h38m
+-- card at second-review-failed
+▸ 30417 Two reviewers disagree on the bundle size limit · lane-6 · 11m
+✓ worktree, brief, implement 9m
+✗ validate round 2 failed, 1 failed before: a reviewer found the limit still applied twice on a merge
+⠋ starting the next stage
+then validate, land
+--
+! Two reviewers disagree on the bundle size limit
+  handed back: read the two failed reviews and say which limit holds
+! Which folder should the drive's yours file live in
+  handed back: answer the implementer's question on where the file lives
+-- card at question
+--
+! The guard lets a delete through a linked folder
+  held: fix it or defer it: it is a major issue
+-- card at held
+--
+⋯ The lab index rejects a probe with no pin
+  set aside: its worktree failed to start twice; tried again within the hour
+-- card at set-aside
+--
+-- card at end
+--
+=== 80 columns, high contrast
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+-- card at handed-back-at-judgement
+--
+-- card at first-lane-implementing
+▸ running 4410 The board drops its last row when the list is… · lane-1 · 4m
+✓ done worktree, brief 21s
+⠋ running implement 4m · ran a command, 0s ago
+then validate, land
+--
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+-- card at first-landed
+--
+-- card at round-did-not-run
+⋯ waiting 3356 A blank profile name crashes the start · lane-2 · 2m
+✓ done worktree, brief 18s
+⋯ waiting implement · resumes about 08:27 · the implementer of run-26112808244…
+then validate, land
+--
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+-- card at review-failed
+▸ running 0417 The status line shows a stale count?[2J after a… · lane-3 · 7m
+✓ done worktree, brief, implement 6m
+✗ failed validate round 1 failed: a reviewer found the reset path untested
+⠋ running starting the next stage
+then validate, land
+--
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+-- card at limit-wait
+⋯ waiting 8045 The changelog cut repeats a heading · lane-4 · 3m
+✓ done worktree, brief 25s
+⋯ waiting implement · resumes about 09:41 · the provider's rate limit resets…
+then validate, land
+--
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+-- card at stalled
+⋯ waiting 7729 The inbox lists a report twice after a retry · lane-5 · 1h01m
+✓ done worktree, brief 25s
+⋯ waiting implement · the provider is not answering
+then validate, land
+--
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+-- card at second-review-failed
+▸ running 30417 Two reviewers disagree on the bundle size limit · lane-6 · 11m
+✓ done worktree, brief, implement 9m
+✗ failed validate round 2 failed, 1 failed before: a reviewer found the limit…
+⠋ running starting the next stage
+then validate, land
+--
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+-- card at question
+--
+! yours The guard lets a delete through a linked folder
+        held: fix it or defer it: it is a major issue
+-- card at held
+--
+⋯ waiting The lab index rejects a probe with no pin
+          set aside: its worktree failed to start twice; tried again within…
+-- card at set-aside
+--
+-- card at end
+--
+=== 50 columns, ASCII
+! yours Pick one name for the retry budget...
+        handed back: decide which name the...
+-- card at handed-back-at-judgement
+--
+-- card at first-lane-implementing
+> running 4410 The board drops... - lane-1 - 4m
+ok done worktree, brief 21s
+> running implement 4m - ran a command, 0s ago
+then validate, land
+--
+ok done The board drops its last row when the...
+        PR #1902: landed in 24m
+-- card at first-landed
+--
+-- card at round-did-not-run
+.. waiting 3356 A blank profile... - lane-2 - 2m
+ok done worktree, brief 18s
+.. waiting implement - resumes about 08:27 - t...
+then validate, land
+--
+r retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+-- card at review-failed
+> running 0417 The status line... - lane-3 - 7m
+ok done worktree, brief, implement 6m
+x failed validate round 1 failed: a reviewer...
+> running starting the next stage
+then validate, land
+--
+r retried The status line shows a stale...
+          PR #1911: landed in 30m, 2 retries
+-- card at limit-wait
+.. waiting 8045 The changelog... - lane-4 - 3m
+ok done worktree, brief 25s
+.. waiting implement - resumes about 09:41 - t...
+then validate, land
+--
+ok done The changelog cut repeats a heading
+        PR #1918: landed in 44m
+-- card at stalled
+.. waiting 7729 The inbox... - lane-5 - 1h01m
+ok done worktree, brief 25s
+.. waiting implement - the provider is not...
+then validate, land
+--
+ok done The inbox lists a report twice after a...
+        PR #1925: landed in 1h38m
+-- card at second-review-failed
+> running 30417 Two reviewers... - lane-6 - 11m
+ok done worktree, brief, implement 9m
+x failed validate round 2 failed, 1 failed bef...
+> running starting the next stage
+then validate, land
+--
+! yours Two reviewers disagree on the bundle...
+        handed back: read the two failed...
+! yours Which folder should the drive's yours...
+        handed back: answer the implementer's...
+-- card at question
+--
+! yours The guard lets a delete through a...
+        held: fix it or defer it: it is a...
+-- card at held
+--
+.. waiting The lab index rejects a probe with...
+           set aside: its worktree failed to...
+-- card at set-aside
+--
+-- card at end
+--

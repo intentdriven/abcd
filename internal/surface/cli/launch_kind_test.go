@@ -37,7 +37,7 @@ func binaryShipFixture(t *testing.T) *gittest.Repo {
 // kind and the accepted set, and writes nothing.
 func TestEveryLaunchVerbRefusesAnUnknownKind(t *testing.T) {
 	verbs := map[string][]string{
-		"dry-run":  {"launch", "--dry-run"},
+		"dry-run":  {"launch", "--dry-run", "--list"},
 		"ship":     {"launch", "ship"},
 		"scaffold": {"launch", "scaffold"},
 		"receipts": {"launch", "receipts"},

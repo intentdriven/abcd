@@ -93,27 +93,29 @@ func checkRequiredTestContexts(t *testing.T, root, workflow string) {
 	}
 }
 
-// checkUbuntuJobPasses evaluates the check job per event and classifier verdict.
+// checkUbuntuJobPasses evaluates the ubuntu suite job and the loop job per event
+// and classifier verdict.
 func checkUbuntuJobPasses(t *testing.T, workflow string, events []string) {
 	t.Helper()
-	job, ok := workflowJobBlock(workflow, "check")
+	checkUbuntuLoopJobPasses(t, workflow, events)
+	job, ok := workflowJobBlock(workflow, ubuntuSuiteJob)
 	if !ok {
-		t.Fatal("ci.yml defines no check job")
+		t.Fatalf("ci.yml defines no %s job", ubuntuSuiteJob)
 	}
 	if strings.Contains(job, "matrix:") {
-		t.Error("the check job carries a matrix; it reports one context, on one runner")
+		t.Error("the ubuntu suite job carries a matrix; it reports one context, on one runner")
 	}
 	if r, _ := jobKey(job, "runs-on"); r != "ubuntu-latest" {
-		t.Errorf("the check job runs on %q; want ubuntu-latest", r)
+		t.Errorf("the ubuntu suite job runs on %q; want ubuntu-latest", r)
 	}
 	jobIf, _ := jobKey(job, "if")
 	items := jobSteps(job)
 	if len(items) < 5 {
-		t.Fatalf("the check job parsed into %d step(s); the step parser has lost its shape", len(items))
+		t.Fatalf("the ubuntu suite job parsed into %d step(s); the step parser has lost its shape", len(items))
 	}
 	for _, event := range events {
 		// "" is a classifier that wrote no output (it failed, or timed out under
-		// the check job's !cancelled()): it reads as not inert, and it decides
+		// the ubuntu suite job's !cancelled()): it reads as not inert, and it decides
 		// whether the job tests internal/ under the race detector at all.
 		verdicts := []string{"false", ""}
 		if event == "pull_request" {
@@ -136,14 +138,14 @@ func checkUbuntuJobPasses(t *testing.T, workflow string, events []string) {
 						t.Fatalf("cannot evaluate the job's if %q: %v", jobIf, err)
 					}
 					if !run {
-						t.Fatalf("the check job's if %q skips the whole job here; a required "+
-							"context must report from a job that runs", jobIf)
+						t.Fatalf("the ubuntu suite job's if %q skips the whole job here; the required "+
+							"context it feeds must report from work that ran", jobIf)
 					}
 				}
 				running := runningSteps(t, items, ctx)
 				for _, cmd := range []string{"go build ./...", "go vet ./..."} {
 					if !slices.ContainsFunc(running, func(s jobStep) bool { return s.runs(cmd) }) {
-						t.Errorf("the check job runs no %q on a %s event", cmd, event)
+						t.Errorf("the ubuntu suite job runs no %q on a %s event", cmd, event)
 					}
 				}
 				passes := goTestPasses(running)
@@ -164,11 +166,11 @@ func checkUbuntuJobPasses(t *testing.T, workflow string, events []string) {
 				})
 				if inert == "true" {
 					if !plainWhole || hasRace || outside || guards {
-						t.Errorf("the check job on an inert %s event runs %q; want one plain "+
+						t.Errorf("the ubuntu suite job on an inert %s event runs %q; want one plain "+
 							"`go test ... %s` and no race pass", event, passes, modulePattern)
 					}
 				} else if plainWhole || !hasRace || !outside || !guards {
-					t.Errorf("the check job on a %s event that is not inert runs %q; want the race "+
+					t.Errorf("the ubuntu suite job on a %s event that is not inert runs %q; want the race "+
 						"pass, `go test -count=1 %s` and the plain-only guards by name, and no plain "+
 						"rerun of the whole module", event, passes, outsideInternalPattern)
 				}

@@ -25,10 +25,8 @@ func TestLaunchDryRunListsTheCutsBlockers(t *testing.T) {
 	if why != "" || b.Tag != "v0.1.0" || len(b.Unfixed)+len(b.Deleted)+len(b.Uncommitted) != 0 {
 		t.Fatalf("a clean cycle: %+v (%s)", b, why)
 	}
-	var out bytes.Buffer
-	renderBlockers(&out, b, why)
-	if !strings.Contains(out.String(), "none") {
-		t.Fatalf("a clean cycle does not say none:\n%s", out.String())
+	if line := blockerLine(&b, why); !strings.Contains(line, "none") {
+		t.Fatalf("a clean cycle does not say none:\n%s", line)
 	}
 
 	repo.Write(".abcd/work/issues/open/iss-2-new.md", issue("iss-2", "critical"))
@@ -39,14 +37,23 @@ func TestLaunchDryRunListsTheCutsBlockers(t *testing.T) {
 	if why != "" || len(b.Unfixed) != 1 || b.Unfixed[0] != "iss-2" || len(b.Uncommitted) != 1 {
 		t.Fatalf("blockers: %+v (%s)", b, why)
 	}
-	out.Reset()
-	renderBlockers(&out, b, why)
+	line := blockerLine(&b, why)
 	for _, want := range []string{"iss-2", "iss-4", "v0.1.0"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("the blockers line does not name %q:\n%s", want, out.String())
+		if !strings.Contains(line, want) {
+			t.Errorf("the blockers line does not name %q:\n%s", want, line)
 		}
 	}
-	if strings.Contains(out.String(), "iss-3") || strings.Contains(out.String(), "iss-1") {
-		t.Errorf("the blockers line names a finding that holds nothing:\n%s", out.String())
+	if strings.Contains(line, "iss-3") || strings.Contains(line, "iss-1") {
+		t.Errorf("the blockers line names a finding that holds nothing:\n%s", line)
+	}
+	rows := strings.Join(blockerRows(&b, why), "\n")
+	if !strings.Contains(rows, "iss-2 unfixed") || !strings.Contains(rows, "iss-4 uncommitted") {
+		t.Errorf("--show blockers does not list each blocker by id and kind:\n%s", rows)
+	}
+	m := launchSummary(launchPreview{Blockers: &b})
+	var sum bytes.Buffer
+	writeSummary(&sum, m, false)
+	if !strings.Contains(sum.String(), "cut blocker") || m.Run.Command != launchShowCmd("blockers") {
+		t.Errorf("the dry run's summary neither counts the cut blockers nor runs their list:\n%s\nrun: %q", sum.String(), m.Run.Command)
 	}
 }

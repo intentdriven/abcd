@@ -1,0 +1,147 @@
+== 50
+✓ stopped after 3h59m|
+  5 landed, 3 handed back, 1 held, 1 set aside|
+  ! Pick one name for the retry budget setting|
+    handed back: decide which name the retry…|
+  ✓ The board drops its last row when the list…|
+    PR #1902: landed in 24m|
+  ↻ A blank profile name crashes the start|
+    PR #1905: landed in 24m, 1 retry|
+  ↻ The status line shows a stale count?[2J…|
+    PR #1911: landed in 30m, 2 retries|
+  ✓ The changelog cut repeats a heading|
+    PR #1918: landed in 44m|
+  ✓ The inbox lists a report twice after a retry|
+    PR #1925: landed in 1h38m|
+  ! Two reviewers disagree on the bundle size…|
+    handed back: read the two failed reviews and…|
+  ! Which folder should the drive's yours file…|
+    handed back: answer the implementer's…|
+  ! The guard lets a delete through a linked…|
+    held: fix it or defer it: it is a major issue|
+  ⋯ The lab index rejects a probe with no pin|
+    set aside: its worktree failed to start…|
+yours, to decide or to fix:|
+  ! iss-2611201130458812|
+    handed back: decide which name the retry|
+    budget setting keeps|
+    abcd decide "<the setting's name>"|
+  ! iss-2611250918330417|
+    handed back: read the two failed reviews and|
+    say which limit holds|
+    abcd implement status run-2611281143206118|
+  ! iss-2611211455306671|
+    handed back: answer the implementer's|
+    question on where the file lives|
+    abcd iss-2611211455306671|
+  ! iss-2611190802254493|
+    held: fix it or defer it: it is a major issue|
+    abcd iss-2611190802254493|
+== 80
+✓ stopped after 3h59m|
+  5 landed, 3 handed back, 1 held, 1 set aside|
+  ! Pick one name for the retry budget setting|
+    handed back: decide which name the retry budget setting keeps|
+  ✓ The board drops its last row when the list is exactly full|
+    PR #1902: landed in 24m|
+  ↻ A blank profile name crashes the start|
+    PR #1905: landed in 24m, 1 retry|
+  ↻ The status line shows a stale count?[2J after a ?reset|
+    PR #1911: landed in 30m, 2 retries|
+  ✓ The changelog cut repeats a heading|
+    PR #1918: landed in 44m|
+  ✓ The inbox lists a report twice after a retry|
+    PR #1925: landed in 1h38m|
+  ! Two reviewers disagree on the bundle size limit|
+    handed back: read the two failed reviews and say which limit holds|
+  ! Which folder should the drive's yours file live in|
+    handed back: answer the implementer's question on where the file lives|
+  ! The guard lets a delete through a linked folder|
+    held: fix it or defer it: it is a major issue|
+  ⋯ The lab index rejects a probe with no pin|
+    set aside: its worktree failed to start twice; tried again within the hour|
+yours, to decide or to fix:|
+  ! iss-2611201130458812|
+    handed back: decide which name the retry budget setting keeps|
+    abcd decide "<the setting's name>"|
+  ! iss-2611250918330417|
+    handed back: read the two failed reviews and say which limit holds|
+    abcd implement status run-2611281143206118|
+  ! iss-2611211455306671|
+    handed back: answer the implementer's question on where the file lives|
+    abcd iss-2611211455306671|
+  ! iss-2611190802254493|
+    held: fix it or defer it: it is a major issue|
+    abcd iss-2611190802254493|
+== 120
+✓ stopped after 3h59m|
+  5 landed, 3 handed back, 1 held, 1 set aside|
+  ! Pick one name for the retry budget setting|
+    handed back: decide which name the retry budget setting keeps|
+  ✓ The board drops its last row when the list is exactly full|
+    PR #1902: landed in 24m|
+  ↻ A blank profile name crashes the start|
+    PR #1905: landed in 24m, 1 retry|
+  ↻ The status line shows a stale count?[2J after a ?reset|
+    PR #1911: landed in 30m, 2 retries|
+  ✓ The changelog cut repeats a heading|
+    PR #1918: landed in 44m|
+  ✓ The inbox lists a report twice after a retry|
+    PR #1925: landed in 1h38m|
+  ! Two reviewers disagree on the bundle size limit|
+    handed back: read the two failed reviews and say which limit holds|
+  ! Which folder should the drive's yours file live in|
+    handed back: answer the implementer's question on where the file lives|
+  ! The guard lets a delete through a linked folder|
+    held: fix it or defer it: it is a major issue|
+  ⋯ The lab index rejects a probe with no pin|
+    set aside: its worktree failed to start twice; tried again within the hour|
+yours, to decide or to fix:|
+  ! iss-2611201130458812|
+    handed back: decide which name the retry budget setting keeps|
+    abcd decide "<the setting's name>"|
+  ! iss-2611250918330417|
+    handed back: read the two failed reviews and say which limit holds|
+    abcd implement status run-2611281143206118|
+  ! iss-2611211455306671|
+    handed back: answer the implementer's question on where the file lives|
+    abcd iss-2611211455306671|
+  ! iss-2611190802254493|
+    held: fix it or defer it: it is a major issue|
+    abcd iss-2611190802254493|
+== plain
+ok stopped after 3h59m|
+  5 landed, 3 handed back, 1 held, 1 set aside|
+  ! yours Pick one name for the retry budget setting|
+          handed back: decide which name the retry budget setting keeps|
+  ok done The board drops its last row when the list is exactly full|
+          PR #1902: landed in 24m|
+  r retried A blank profile name crashes the start|
+            PR #1905: landed in 24m, 1 retry|
+  r retried The status line shows a stale count?[2J after a ?reset|
+            PR #1911: landed in 30m, 2 retries|
+  ok done The changelog cut repeats a heading|
+          PR #1918: landed in 44m|
+  ok done The inbox lists a report twice after a retry|
+          PR #1925: landed in 1h38m|
+  ! yours Two reviewers disagree on the bundle size limit|
+          handed back: read the two failed reviews and say which limit holds|
+  ! yours Which folder should the drive's yours file live in|
+          handed back: answer the implementer's question on where the file lives|
+  ! yours The guard lets a delete through a linked folder|
+          held: fix it or defer it: it is a major issue|
+  .. waiting The lab index rejects a probe with no pin|
+             set aside: its worktree failed to start twice; tried again within the hour|
+yours, to decide or to fix:|
+  ! yours iss-2611201130458812|
+          handed back: decide which name the retry budget setting keeps|
+          abcd decide "<the setting's name>"|
+  ! yours iss-2611250918330417|
+          handed back: read the two failed reviews and say which limit holds|
+          abcd implement status run-2611281143206118|
+  ! yours iss-2611211455306671|
+          handed back: answer the implementer's question on where the file lives|
+          abcd iss-2611211455306671|
+  ! yours iss-2611190802254493|
+          held: fix it or defer it: it is a major issue|
+          abcd iss-2611190802254493|

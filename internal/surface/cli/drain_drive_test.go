@@ -18,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // The flag, the preconditions and the consent of `abcd drain --drive`
@@ -414,7 +415,7 @@ func TestAResumeCommandNamesTheProfileThatWasNamed(t *testing.T) {
 		t.Fatalf("a stop exits 3, got %d:\n%s%s", code, out.String(), errb.String())
 	}
 	// The command carries the drive on to the end its start fixed (TestThePrintedCommandCarriesOnToTheFirstEndTime).
-	if want := regexp.MustCompile(`to resume: abcd drain --drive --until \S+Z --profile beta\n`); !want.MatchString(out.String()) {
+	if want := regexp.MustCompile(`to resume, type:\n    abcd drain --drive --until \S+Z --profile beta\n`); !want.MatchString(out.String()) {
 		t.Fatalf("the end does not say %q:\n%s", want, out.String())
 	}
 }
@@ -449,19 +450,24 @@ func TestADriveOnAnotherProfileThanALaneStartedOnIsRefused(t *testing.T) {
 	}
 }
 
-// TestTheConsentNamesTheProfile: the question says which subscription it would spend.
+// TestTheConsentNamesTheProfile: the question says which subscription it would spend:
+// the start names the login, and the full plan on `?` says what it is.
 func TestTheConsentNamesTheProfile(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	w.twoProfiles(t)
 	withTerminal(t)
-	out, err := runCLIPipedStdin(t, "n\n", "drain", "--drive", "--profile", "beta")
+	out, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive", "--profile", "beta")
 	if err != nil {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
+	start, plan, _ := strings.Cut(string(out), drivescreen.Question)
+	if !strings.Contains(start, "\n  runs on  claude, login beta\n") {
+		t.Errorf("the start does not name the login:\n%s", out)
+	}
 	for _, want := range []string{"profile:  beta", abcdhome.Display("profiles", "beta"), "separate login and settings"} {
-		if !strings.Contains(string(out), want) {
-			t.Errorf("the consent does not name %q:\n%s", want, out)
+		if !strings.Contains(plan, want) {
+			t.Errorf("the full plan does not name %q:\n%s", want, out)
 		}
 	}
 	if strings.Contains(string(out), "alpha") {
@@ -505,13 +511,20 @@ func TestTheConsentNamesTheCapTheEstimateTheRunnerAndTheRoute(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	withTerminal(t)
-	out, err := runCLIPipedStdin(t, "n\n", "drain", "--drive")
+	out, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive")
 	if err != nil {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
-	for _, want := range []string{"cap:", "none: the drive opens lanes until its end time", "agent run", "runner: claude", "subscription", abcdhome.Display("profiles", "walled"), "Start?"} {
-		if !strings.Contains(string(out), want) {
-			t.Errorf("the consent does not name %q:\n%s", want, out)
+	// The start names the lanes and the runner; the full plan on `?` names the rest.
+	start, plan, _ := strings.Cut(string(out), drivescreen.Question)
+	for _, want := range []string{"  lanes    no cap, about ", " agent runs a lane", "  runs on  claude, login walled"} {
+		if !strings.Contains(start, want) {
+			t.Errorf("the start does not name %q:\n%s", want, out)
+		}
+	}
+	for _, want := range []string{"cap:", "none: the drive opens lanes until its end time", "agent run", "runner:   claude", "subscription", abcdhome.Display("profiles", "walled"), drivescreen.Question} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("the full plan does not name %q:\n%s", want, out)
 		}
 	}
 	if w.terminalCalls != 0 {
@@ -614,7 +627,7 @@ func TestADriveEndOnLanesItPassedOverNamesThemAndStopsShort(t *testing.T) {
 	err := driveEndExit(res)
 
 	for _, want := range []string{"the only lanes left in progress are ones this drive passed over", "iss-2, run run-2: " + why,
-		"to resume: " + loop.TerminalResumeCommand} {
+		"to resume, type:\n    " + loop.TerminalResumeCommand} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("the end does not say %q:\n%s", want, b.String())
 		}
@@ -666,7 +679,7 @@ func TestADriveEndNamesALaneSetAsideInItsOwnWords(t *testing.T) {
 		"  set aside: iss-4, run run-4, after waiting 1h0m0s: the landing's record is in no status folder; its reservation lapses with its lease " + loop.UnlessKeptTakenUp,
 		"  passed over, since this drive may not save it: iss-2, run run-2: its file states schema version 25",
 		"  its reservation lapses at " + lapses.Format(time.RFC3339) + " " + loop.UnlessKeptTakenUp,
-		"to resume: " + loop.TerminalResumeCommand,
+		"to resume, type:\n    " + loop.TerminalResumeCommand,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("the end does not say %q:\n%s", want, out)
@@ -738,8 +751,11 @@ func TestMaxIsTheDrivesAndNoLongerTheDrains(t *testing.T) {
 	if progress, err := loop.ReadDrainProgress(w.repo); err != nil || progress.Max != 2 {
 		t.Fatalf("the drain in progress keeps its own cap: %+v, %v", progress, err)
 	}
-	if !strings.Contains(out.String(), "cap:      3 lane(s) in all, across the drains this drive works (--max)") {
+	if !strings.Contains(out.String(), "\n  lanes    up to 3, about ") {
 		t.Fatalf("the start does not name the drive's cap:\n%s", out.String())
+	}
+	if logged := driveLogText(t, w.repo); !strings.Contains(logged, "cap:      3 lane(s) in all, across the drains this drive works (--max)") {
+		t.Fatalf("the full plan does not name the drive's cap:\n%s", logged)
 	}
 }
 
@@ -804,11 +820,29 @@ func TestTheStartNamesADrainInProgressWithItsAge(t *testing.T) {
 			if strings.Contains(text+errb.String(), "curl") || (tc.code != 0 && w.terminalCalls != 0) {
 				t.Fatalf("the state's own text reached the terminal, or a refused start ran:\n%s%s", text, errb.String())
 			}
-			if !strings.Contains(text, tc.plan) || !strings.Contains(text, tc.after) {
-				t.Fatalf("the start does not name the drain:\nwant %q\nand %q\nin\n%s", tc.plan, tc.after, text)
+			if !strings.Contains(text, tc.after) {
+				t.Fatalf("the line after the yes does not name the drain:\nwant %q\nin\n%s", tc.after, text)
 			}
+			// No control byte the state carried reaches the terminal, a refused start's
+			// message included, nor any log the drive wrote.
 			if strings.ContainsAny(text+errb.String(), "\x1b\x07") {
-				t.Fatalf("a control byte the state carried reached the terminal:\n%q", text)
+				t.Fatalf("a control byte the state carried reached the terminal:\n%q", text+errb.String())
+			}
+			logs, err := filepath.Glob(filepath.Join(w.repo, ".abcd", ".work.local", "logs", "drain-drive-*.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(logs) > 0 {
+				if logged := driveLogText(t, w.repo); strings.ContainsAny(logged, "\x1b\x07") || strings.Contains(logged, "curl") {
+					t.Fatalf("a control byte or the state's own text reached the log:\n%q", logged)
+				}
+			}
+			if tc.code != 0 {
+				return
+			}
+			// The full plan, which a drive started with --yes keeps in its log.
+			if logged := driveLogText(t, w.repo); !strings.Contains(logged, tc.plan) {
+				t.Fatalf("the full plan does not name the drain:\nwant %q\nin\n%s", tc.plan, logged)
 			}
 		})
 	}
@@ -826,9 +860,11 @@ func TestTheEstimateReadsPerLaneWithNoCap(t *testing.T) {
 		if code := Run(append([]string{"drain", "--drive", "--yes"}, args...), &out, &errb); code != 0 {
 			t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 		}
-		m := regexp.MustCompile(`(?m)^  estimate: (.*)$`).FindStringSubmatch(out.String())
+		// The full plan's estimate, which a drive started with --yes keeps in its log.
+		logged := driveLogText(t, w.repo)
+		m := regexp.MustCompile(`(?m)^  estimate: (.*)$`).FindStringSubmatch(logged)
 		if m == nil {
-			t.Fatalf("no estimate line:\n%s", out.String())
+			t.Fatalf("no estimate line:\n%s", logged)
 		}
 		return m[1]
 	}
@@ -891,7 +927,11 @@ func TestTheRestartCommandNamesTheDrivesCap(t *testing.T) {
 	if !strings.HasSuffix(want, " --max 3") {
 		t.Fatalf("the command composed is %q", want)
 	}
-	if n := strings.Count(out.String(), want); n != 2 {
-		t.Fatalf("the command %q appears %d times, want the plan's and the line after the yes:\n%s", want, n, out.String())
+	// The plan, which a drive started with --yes keeps in its log, and the line after the yes.
+	if n := strings.Count(out.String(), want); n != 1 {
+		t.Fatalf("the command %q appears %d times after the yes, want once:\n%s", want, n, out.String())
+	}
+	if logged := driveLogText(t, w.repo); !strings.Contains(logged, "  restart:  ") || strings.Count(logged, want) != 1 {
+		t.Fatalf("the full plan's restart line names the command %q:\n%s", want, logged)
 	}
 }

@@ -214,9 +214,10 @@ func prCommentWarnings(text string) []scanner.Finding {
 
 // renderOutboundWarnings writes the warnings after the verdict.
 func renderOutboundWarnings(w io.Writer, warnings []scanner.Finding) {
+	fr := summaryFrame(w, false)
 	for _, f := range warnings {
-		fmt.Fprintf(w, "  ! line %d, column %d — %s (a warning; it does not refuse)\n", f.Line, f.Column, termsafe.Sanitize(f.Kind))
-		fmt.Fprintf(w, "      fix: %s\n", termsafe.Sanitize(f.Suggested))
+		fmt.Fprintf(w, "  ! line %d, column %d — %s (a warning; it does not refuse)\n", f.Line, f.Column, wholeField(fr, f.Kind))
+		fmt.Fprintf(w, "      fix: %s\n", wholeField(fr, f.Suggested))
 	}
 }
 

@@ -1,0 +1,6 @@
+---
+id: dcn-2612030413201321
+slug: how-the-drive-display-s-closing-summary
+date: 2026-12-03
+---
+2026-12-03 — How the drive display's closing summary draws what is the person's, for itd-2611141610192096 and step 7 of spc-2611251805244246. A yours entry's ask is wrapped at word breaks and a word wider than the row is broken across lines with nothing lost, never cut; the whole id and the command each stand on a line of their own and are neither cut nor broken even where wider than the row, because the summary is written into the scrollback after the region closes, where the terminal wraps a long line and a copy joins it again. So the caller writes these lines as they are and never through the live writer, which cuts every line to the row. Each issue's outcome is drawn here as its two lines from the model and plain.go's outcome wording, cut to the row at a terminal; step 10 may swap in step 6's outcome lines in one function. In plain output nothing is cut or wrapped, the marks are ASCII with their words, and no span carries a style, so no escape byte is written in any frame. Alternative and its cost: cutting a long command, which leaves a person a command they cannot type. To reverse: a summary drawn inside the region.
