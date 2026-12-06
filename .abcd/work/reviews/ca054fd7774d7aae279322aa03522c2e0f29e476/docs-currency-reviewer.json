@@ -1,6 +1,6 @@
 {
-  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of the frozen base 9a23e22b4ecb with the binary built from it, by an Opus 5.5 agent in two passes: (1) every user-facing line changed since v0.18.1 in commands/, docs/, README.md and agents/; (2) every line of the composed 0.18.2 changelog payload against the records it cites and the code. It raised 5 findings, 1 major; each was re-verified and fixed before the roll: three in code summaries, help and the launch page (fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted)), two by replacing payload lines. A Sonnet 5.5 delta review read the diff from 9a23e22b4 and the replaced payload lines and confirmed every fix. This receipt names f43159e98cf29a94696b50015fe61ed840973df0. Carried from f43159e98cf29a94696b50015fe61ed840973df0 to the content commit b4066d13d0561d5f2ed80ee51c5ee0652adadf8a: the four paths the roll changed were re-read. CHANGELOG.md and RELEASE.md hold every payload entry, headline and quote word for word (checked by script against the reviewed payload), plus the generated preamble and target lines; .abcd/development/releases/0.18.0.md is byte-identical to the RELEASE.md it replaces; internal/core/releasedigest/digest.json is the generated digest.",
-  "carriedFrom": "f43159e98cf29a94696b50015fe61ed840973df0",
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of the frozen base 9a23e22b4ecb with the binary built from it, by an Opus 5.5 agent in two passes: (1) every user-facing line changed since v0.18.1 in commands/, docs/, README.md and agents/; (2) every line of the composed 0.18.2 changelog payload against the records it cites and the code. It raised 5 findings, 1 major; each was re-verified and fixed before the roll: three in code summaries, help and the launch page (fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted)), two by replacing payload lines. A Sonnet 5.5 delta review read the diff from 9a23e22b4 and the replaced payload lines and confirmed every fix. This receipt names f43159e98cf29a94696b50015fe61ed840973df0. Carried from f43159e98cf29a94696b50015fe61ed840973df0 to the content commit b4066d13d0561d5f2ed80ee51c5ee0652adadf8a: the four paths the roll changed were re-read. CHANGELOG.md and RELEASE.md hold every payload entry, headline and quote word for word (checked by script against the reviewed payload), plus the generated preamble and target lines; .abcd/development/releases/0.18.0.md is byte-identical to the RELEASE.md it replaces; internal/core/releasedigest/digest.json is the generated digest. Carried from 8c25e096732c412370eee5fa70261b189f33e2df to ca054fd7774d7aae279322aa03522c2e0f29e476: the one path that changed, internal/core/launch/lockstep_repo_test.go, was re-read; it is a test that now admits the previous release's pin until launch pin moves it (the window VerifyReleasePin already admits), and it changes no user-facing text, brief claim or surface.",
+  "carriedFrom": "8c25e096732c412370eee5fa70261b189f33e2df",
   "categories": {
     "false-claim": 5
   },
@@ -61,11 +61,11 @@
   },
   "subject": {
     "digest": {
-      "gitCommit": "8c25e096732c412370eee5fa70261b189f33e2df"
+      "gitCommit": "ca054fd7774d7aae279322aa03522c2e0f29e476"
     }
   },
   "tier": "full",
-  "timeVerified": "2026-12-06T21:46:40Z",
+  "timeVerified": "2026-12-06T22:31:06Z",
   "verificationResult": "PROMOTE",
   "verifier": {
     "id": "docs-currency-reviewer@release"

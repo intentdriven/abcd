@@ -1,6 +1,6 @@
 {
-  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of 9a23e22b4ecb (the frozen base when rel-v0.18.2 was reserved) with the binary built from it; each checker read its prompt from a file holding the manifest's pinned context and direction template filled for its items, manifest unchanged since v0.18.1. Direction A ran on the 24 pinned chapters changed since v0.18.1, in four groups of six, by Opus 5.5 agents; the 26 unchanged chapters stand on v0.18.1's full run (dcn-2612062051519365, as dcn-2612040333296460 did). Direction B ran once by a Sonnet 5.5 agent and found nothing. The 15 findings were each re-verified and fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). A Sonnet 5.5 delta review read the whole diff from 9a23e22b4 and confirmed every fix and no new false claim. This receipt names f43159e98cf29a94696b50015fe61ed840973df0, which differs from the tree read by those fixes and two decision records. Carried from b4066d13d0561d5f2ed80ee51c5ee0652adadf8a to 8c25e096732c412370eee5fa70261b189f33e2df: the one path that changed, .abcd/development/brief/04-surfaces/01-ahoy.md, was re-read; its only change names abcd: reserve branches as the one ruleset created with a bypass actor (the declared App), verified against internal/core/ahoy/remote_baseline_apply.go (abcdBranches with b.app, and the reserve-family comment), a correction the release pair security review (Fable 5.2) raised against the x-002 fix.",
-  "carriedFrom": "b4066d13d0561d5f2ed80ee51c5ee0652adadf8a",
+  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of 9a23e22b4ecb (the frozen base when rel-v0.18.2 was reserved) with the binary built from it; each checker read its prompt from a file holding the manifest's pinned context and direction template filled for its items, manifest unchanged since v0.18.1. Direction A ran on the 24 pinned chapters changed since v0.18.1, in four groups of six, by Opus 5.5 agents; the 26 unchanged chapters stand on v0.18.1's full run (dcn-2612062051519365, as dcn-2612040333296460 did). Direction B ran once by a Sonnet 5.5 agent and found nothing. The 15 findings were each re-verified and fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). A Sonnet 5.5 delta review read the whole diff from 9a23e22b4 and confirmed every fix and no new false claim. This receipt names f43159e98cf29a94696b50015fe61ed840973df0, which differs from the tree read by those fixes and two decision records. Carried from b4066d13d0561d5f2ed80ee51c5ee0652adadf8a to 8c25e096732c412370eee5fa70261b189f33e2df: the one path that changed, .abcd/development/brief/04-surfaces/01-ahoy.md, was re-read; its only change names abcd: reserve branches as the one ruleset created with a bypass actor (the declared App), verified against internal/core/ahoy/remote_baseline_apply.go (abcdBranches with b.app, and the reserve-family comment), a correction the release pair security review (Fable 5.2) raised against the x-002 fix. Carried from 8c25e096732c412370eee5fa70261b189f33e2df to ca054fd7774d7aae279322aa03522c2e0f29e476: the one path that changed, internal/core/launch/lockstep_repo_test.go, was re-read; it is a test that now admits the previous release's pin until launch pin moves it (the window VerifyReleasePin already admits), and it changes no user-facing text, brief claim or surface.",
+  "carriedFrom": "8c25e096732c412370eee5fa70261b189f33e2df",
   "categories": {
     "stale-count": 5,
     "false-claim": 8,
@@ -153,11 +153,11 @@
   },
   "subject": {
     "digest": {
-      "gitCommit": "8c25e096732c412370eee5fa70261b189f33e2df"
+      "gitCommit": "ca054fd7774d7aae279322aa03522c2e0f29e476"
     }
   },
   "tier": "full",
-  "timeVerified": "2026-12-06T21:55:58Z",
+  "timeVerified": "2026-12-06T22:31:06Z",
   "verificationResult": "PROMOTE",
   "verifier": {
     "id": "iss35-brief-surface-crosscheck@release"
