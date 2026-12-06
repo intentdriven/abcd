@@ -384,8 +384,9 @@ lookup fails. That reader writes nothing, takes no lock and fetches nothing.
 
 **The reservations in `/abcd:peers`** (itd-2609091034175565,
 spc-2610031753359849). `abcd peers` reads the reservations on the shared
-remote; its JSON form carries them, its text counts those held, and the
-status verb's full listing lists them, so they are shown once. Its first network act is a fetch
+remote; its JSON form carries them, its text counts those held, and both its
+own full listing and the status verb's list each one with its
+holder, footprint and expiry. Its first network act is a fetch
 from `origin` of every `abcd/reserve/` branch, and every `abcd-reserved/`
 branch an older release wrote, with pruning, of the default
 branch and of `origin`'s release tags, which updates the remote-tracking

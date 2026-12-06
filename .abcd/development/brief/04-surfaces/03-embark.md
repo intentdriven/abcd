@@ -231,8 +231,8 @@ there is nothing to answer.
 ## 6. Acceptance
 
 - **Given** any abcd-aware terminal, **when** the user runs bare
-  `/abcd:embark`, **then** the dispatcher prints help listing the shipped
-  sub-verbs and the global flags, and mutates nothing.
+  `/abcd:embark`, **then** the dispatcher prints the three sub-verbs, each with
+  one example command, and the command to run next, and mutates nothing.
 - **Given** a lifeboat and a conflict-free target, **when** the unpack runs
   (the target defaulting to the working directory), **then** the five record
   families land at their canonical locations under the target, the current abcd

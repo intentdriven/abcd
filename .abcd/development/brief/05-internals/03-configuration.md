@@ -4,7 +4,7 @@ Almost nothing here is a decision anyone has to make. Installing abcd asks
 four questions and, at a terminal, a fifth about the README and two about live
 brief sessions, records the answers and whether it created the README, and gets
 on with it; `ahoy install --attribution` writes one more key and `ahoy install
---outbound` two more, and fourteen further keys can be hand-set and are read but
+--outbound` two more, and fifteen further keys can be hand-set and are read but
 never written. Beyond those twenty-five, the binary reads only keys a person
 opts into: the provider adapter's `oracle` keys (the reviewer route's
 `oracle.review` among them) and the interview's list style and redraft
@@ -94,12 +94,13 @@ written by `ahoy install --attribution`, and `outbound.hook` and
 switch; the shell guard reads `outbound.forge`, and an install
 completes a repository that records only one of the two and leaves the other
 absent, while a key set to `false` is the repository's choice and is left as it
-is. The remaining fourteen —
+is. The remaining fifteen —
 whether abcd should enable the forge's own secret scanning, the rules loader's
 refresh backstop, the filing-time match's threshold and compared fields,
 whether `abcd land` pushes and queues, whether a reservation may be made on
-an origin GitHub names a fork, the GitHub settings the remote apply keeps
-and the checks it requires, whether the shell guard also holds a pull
+an origin GitHub names a fork, the GitHub settings the remote apply keeps,
+the checks it requires and the repository's own abcd GitHub App that is the one
+bypass of its reservation-branch ruleset (`github.app_id`), whether the shell guard also holds a pull
 request's title and body to RS004 (`outbound.declare_mentions`, a rule a
 repository adopts, so no install sets it), who merges (`facilitator.mode`,
 `human` by default or `auto`, read by the merge gate, the board and the shell
@@ -2528,8 +2529,9 @@ A Go binary plus the markdown plugin surface that shells to it:
 ```
 abcd/
 ├── .claude-plugin/                     # plugin.json + marketplace.json
-├── cmd/                                # the shipped entrypoint plus fifteen build-time binaries
+├── cmd/                                # the shipped entrypoint plus sixteen build-time binaries
 │   ├── abcd/main.go                    #   entrypoint — wires the CLI front door to the core
+│   ├── merge-check/                    #   refuses, first in `make preflight`, a branch that no longer merges with origin's default branch
 │   ├── record-lint/                    #   the record gate `make preflight` runs (06-lint.md)
 │   ├── scaffold-sync/                  #   keeps the scaffolded release workflows in step
 │   ├── scaffold-render/                #   writes every scaffolded workflow profile for CI's workflow audit
@@ -2545,7 +2547,7 @@ abcd/
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)
-│                                       #   The fifteen are developer tooling, not user surface: they run
+│                                       #   The sixteen are developer tooling, not user surface: they run
 │                                       #   from the Makefile, `go generate`, CI or by hand, and ship in no release
 ├── internal/
 │   ├── core/                           # transport-agnostic core, one package per capability
