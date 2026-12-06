@@ -90,8 +90,8 @@ const (
 	// blindness.
 	DirtyAllow
 	// DirtySkip leaves the gate out. It exists for the render a cut runs AFTER
-	// its own writes (the dated CHANGELOG heading, the release page, the
-	// archive pin): those writes are the cut's expected output, not dirt, and
+	// its own writes (the dated CHANGELOG heading and the release page):
+	// those writes are the cut's expected output, not dirt, and
 	// the gate already ran before any of them, at the cut's start. The ordering
 	// is the point — the cut's own staged changes must never read as dirt. A
 	// render caller states it explicitly (PayloadRenderRequest.Dirty); nothing
