@@ -605,7 +605,10 @@ endif
 # words in its name, which is how a new one joins without a list to keep,
 # and the audit tests of every other package, chosen by what they do: cmd/precheck-audits
 # picks each test that reaches the repository root, so a new one there joins with no
-# word and no list (its own comment says what it cannot see). It skips
+# word and no list (its own comment says what it cannot see). Beside them it
+# runs, in every package the change since the default branch touches, the tests
+# that compare against committed testdata (iss-2612052312590004), which are fast
+# and which a lane's own gated run, naming only the tests it changed, misses. It skips
 # the full unit and race stages, needs no load gate, mints no receipt and replaces
 # no preflight: a pass says only that what it ran passes.
 # TestPrecheckRunsEveryPreflightGateButTheLoadCheck holds its gates to preflight's

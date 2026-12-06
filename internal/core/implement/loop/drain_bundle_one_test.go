@@ -155,8 +155,18 @@ func TestABundleOfOneIsTodaysDrain(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got != string(want) {
-				t.Fatalf("the drain with %s differs from the drain before bundles:\n--- got\n%s\n--- want\n%s", c.name, got, want)
+				t.Fatal(bundleOneMismatch(c.name, golden, got, string(want)))
 			}
 		})
 	}
+}
+
+// bundleOneMismatch is the failure for a snapshot that differs from its
+// golden: it names the file and the one command that regenerates it when the
+// change is deliberate (iss-2612052312590004).
+func bundleOneMismatch(name, golden, got, want string) string {
+	return "the drain with " + name + " differs from the drain before bundles, as " + filepath.ToSlash(golden) + " holds it; " +
+		"if the change is deliberate, regenerate it with\n" +
+		"  ABCD_UPDATE_BUNDLE_ONE=1 go test -run TestABundleOfOneIsTodaysDrain ./internal/core/implement/loop\n" +
+		"--- got\n" + got + "\n--- want\n" + want
 }
