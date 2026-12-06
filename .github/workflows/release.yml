@@ -107,9 +107,8 @@ jobs:
           exit 1
 
   # Gate the release on the pushed commit. The merge queue already ran ci.yml's
-  # check (ubuntu-latest) on exactly this commit (it passes only when ubuntu-suite,
-  # with gofmt, build, vet and the plain and race passes, and ubuntu-loop-race
-  # both did), and the queue's required checks ran smoke beside it (the
+  # check (ubuntu-latest) on exactly this commit (gofmt, build, vet, the plain
+  # and race passes), and the queue's required checks ran smoke beside it (the
   # ruleset alone holds that: verify reads the one check, not smoke), so
   # verify does not run them again (iss-2612031238180751): its first step
   # requires that check's success, read from GitHub, and the rest are the steps
