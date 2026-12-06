@@ -489,7 +489,16 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # run decides. A run of precheck's first two lines has that line's own flags, so
 # a result precheck left in go's test cache can replay; the third line's runs
 # each name only their own packages' audits, so they rerun.
+#
+# Before all of that, cmd/merge-check fetches origin's default branch and merges
+# HEAD against it with git merge-tree (iss-2612060710383977): a branch that no
+# longer merges cleanly is refused in seconds, its conflicting paths named,
+# rather than after an hour on a tree the queue will never take. Offline, with
+# no origin/HEAD, or where git cannot compute the merge, it warns and the run
+# goes on; it touches nothing the receipt reads. The records-only rule, minutes
+# long, runs no merge check; abcd land checks every branch before its push.
 preflight:
+	@go run ./cmd/merge-check
 	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h -- $(PREFLIGHT_STAGES_MAKE)
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)"
 

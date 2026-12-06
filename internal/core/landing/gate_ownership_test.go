@@ -171,7 +171,6 @@ func TestAChangeToTheCommittedModeLineIsNeverArmed(t *testing.T) {
 		{"a second merge base that moved the line", "at the merge base", secondBase},
 		{"a rename from before the line", "once merged", renamedFromBefore},
 		{"the line wrapped under another key", "once merged", wrappedLine},
-		{"a merge that conflicts in the file", "conflicts in .abcd/config.json", conflictedFile},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := c.build(t)
@@ -183,6 +182,18 @@ func TestAChangeToTheCommittedModeLineIsNeverArmed(t *testing.T) {
 			}
 		})
 	}
+	// A merge that conflicts in the file is refused before the gate runs,
+	// by the merge check (mergecheck.go), naming the file; nothing is armed.
+	t.Run("a merge that conflicts in the file", func(t *testing.T) {
+		f := conflictedFile(t)
+		f.reviewed(t)
+		f.forge.prs = f.prFor(f.head())
+		_, err := f.land(f.options())
+		wantRefusal(t, err, ".abcd/config.json")
+		if len(f.pushes()) != 0 {
+			t.Fatalf("pushed %v", f.pushes())
+		}
+	})
 	// A rebase lands the head's commits replayed onto the tip, and abcd does
 	// not judge that replay: unless the ruleset mirror names a merge queue
 	// that merges or squashes, so where it names one that rebases, where it
