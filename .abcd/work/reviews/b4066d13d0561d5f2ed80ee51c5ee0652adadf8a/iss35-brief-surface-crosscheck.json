@@ -1,29 +1,11 @@
 {
-  "subject": {
-    "digest": {
-      "gitCommit": "f43159e98cf29a94696b50015fe61ed840973df0"
-    }
-  },
-  "verifier": {
-    "id": "iss35-brief-surface-crosscheck@release"
-  },
-  "timeVerified": "2026-12-06T21:27:56Z",
-  "verificationResult": "PROMOTE",
-  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
-  "tier": "full",
-  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
-  "policy": {
-    "detector": "iss35-brief-surface-crosscheck",
-    "version": "1",
-    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
-    "briefVersion": "0.18.2"
-  },
+  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of 9a23e22b4ecb (the frozen base when rel-v0.18.2 was reserved) with the binary built from it; each checker read its prompt from a file holding the manifest's pinned context and direction template filled for its items, manifest unchanged since v0.18.1. Direction A ran on the 24 pinned chapters changed since v0.18.1, in four groups of six, by Opus 5.5 agents; the 26 unchanged chapters stand on v0.18.1's full run (dcn-2612062051519365, as dcn-2612040333296460 did). Direction B ran once by a Sonnet 5.5 agent and found nothing. The 15 findings were each re-verified and fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). A Sonnet 5.5 delta review read the whole diff from 9a23e22b4 and confirmed every fix and no new false claim. This receipt names f43159e98cf29a94696b50015fe61ed840973df0, which differs from the tree read by those fixes and two decision records.",
+  "carriedFrom": "f43159e98cf29a94696b50015fe61ed840973df0",
   "categories": {
     "stale-count": 5,
     "false-claim": 8,
     "undocumented-surface": 2
   },
-  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of 9a23e22b4ecb (the frozen base when rel-v0.18.2 was reserved) with the binary built from it; each checker read its prompt from a file holding the manifest's pinned context and direction template filled for its items, manifest unchanged since v0.18.1. Direction A ran on the 24 pinned chapters changed since v0.18.1, in four groups of six, by Opus 5.5 agents; the 26 unchanged chapters stand on v0.18.1's full run (dcn-2612062051519365, as dcn-2612040333296460 did). Direction B ran once by a Sonnet 5.5 agent and found nothing. The 15 findings were each re-verified and fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). A Sonnet 5.5 delta review read the whole diff from 9a23e22b4 and confirmed every fix and no new false claim. This receipt names f43159e98cf29a94696b50015fe61ed840973df0, which differs from the tree read by those fixes and two decision records.",
   "failing": [
     {
       "id": "x-001",
@@ -160,5 +142,24 @@
       "disposition": "fixed",
       "note": "Re-verified against the code, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted); the delta review (Sonnet 5.5) confirmed the fix."
     }
-  ]
+  ],
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.18.2"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "b4066d13d0561d5f2ed80ee51c5ee0652adadf8a"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-06T21:27:56Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  }
 }
