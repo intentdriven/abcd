@@ -65,6 +65,26 @@ func TestTheListingNamesWhatAStopCannotHold(t *testing.T) {
 	}
 }
 
+// TestAListingThatNamesAnUnreadRunDoesNotSayThereIsNone: a run that could not be read may be
+// an unfinished one, so a listing with nothing else in it names it and never says the
+// machine holds no unfinished run; a listing with nothing unread keeps the plain line.
+func TestAListingThatNamesAnUnreadRunDoesNotSayThereIsNone(t *testing.T) {
+	var unread bytes.Buffer
+	renderListing(&unread, loop.Listing{Unreadable: []string{"run-1 (iss-1) in ~/checkout: its control record could not be read"}})
+	got := unread.String()
+	if !strings.Contains(got, "unreadable: run-1 (iss-1) in ~/checkout: its control record could not be read\n") {
+		t.Fatalf("the listing does not name the unread run:\n%s", got)
+	}
+	if strings.Contains(got, "no unfinished run on this machine") || !strings.Contains(got, "no unfinished run was read on this machine; what is named unreadable above may be one\n") {
+		t.Fatalf("the listing says there is no unfinished run over one it could not read:\n%s", got)
+	}
+	var none bytes.Buffer
+	renderListing(&none, loop.Listing{})
+	if none.String() != "no unfinished run on this machine\n" {
+		t.Fatalf("a listing with nothing unread says:\n%s", none.String())
+	}
+}
+
 // TestAListedRunAndATakeOverSayTheProfile: a session taking up what a drive left is told
 // which subscription the run started on, so going on elsewhere is never silent.
 func TestAListedRunAndATakeOverSayTheProfile(t *testing.T) {

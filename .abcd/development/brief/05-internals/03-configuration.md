@@ -23,6 +23,10 @@ branch and lowered, never raised, by the machine's (below;
 `internal/core/claim/maxlive.go`), the load gate's `load.preflights`, read
 from the machine layer alone (the person's `~/.abcd.noindex/config.json`), 1 to
 4 and 1 by default, never from a repository
+(`internal/core/implement/load_slots.go`), the load gate's `load.race_runs`
+(how many race runs of one account the race gate admits at once above one
+preflight at a time), read from the machine layer alone or
+`ABCD_LOAD_RACE_RUNS`, 1 to 2 and 1 by default, never from a repository
 (`internal/core/implement/load_slots.go`), the load gate's
 `load.narrow_runs`, read from the machine layer alone, 1 to 32 and by default half
 the online cores divided by 2, never from a repository, with no environment variable
@@ -1692,7 +1696,10 @@ provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
 gate admits at once, each a whole run, one race stage able to run beside
 them: 1 to 4, 1 by default, never read from a repository, and read past, with
 a stderr note, when the file cannot be read for it, so a file that holds other
-settings never stops the load gate), `load.narrow_runs` (how many narrow test runs
+settings never stops the load gate), `load.race_runs` (how many race runs of
+one account the race gate admits at once: 1 to 2, 1 by default, never read
+from a repository, read past at 1 when the file cannot be read for it, and a
+value out of range refusing the wait), `load.narrow_runs` (how many narrow test runs
 the load gate admits at once beside them: 1 to 32, by default half the online cores
 divided by 2, never read from a repository, with no environment variable, read past when the
 file cannot be read for it, and a value out of range refusing a narrow run's wait) and `load.memory_floor_macos` and

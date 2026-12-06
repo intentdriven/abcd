@@ -2317,8 +2317,9 @@ two seconds of it with the lower pid) or running its command is, the load
 is at the wait limit, memory pressure is at or above the floor or its settle after
 the pressure falls holds it, or the race gate's own hold is in force (another race
 waiter of the account opened within two minutes), so race stages are kept
-apart whatever the first gate admits: one at a time within an account, and
-across accounts all but the narrow windows below. Each gate is shut only by its own gate's
+apart whatever the first gate admits: as many at a time within an account as
+`load.race_runs` allows (one by default, below), and one at a time across
+accounts all but the narrow windows below. Each gate is shut only by its own gate's
 hold: at one preflight at a time the first gate of `make preflight` takes the
 command hold, which lasts until the preflight starts its race run (an hour at
 most; above one it takes the two-minute settle hold), and were that to shut
@@ -2342,8 +2343,8 @@ the machine's load: `load.preflights` in `~/.abcd.noindex/config.json` (a whole
 number from 1 to 4, read through the same guarded read as every machine
 setting), or `ABCD_LOAD_PREFLIGHTS` in the waiter's environment, which wins,
 for a trial without a file edit. Four is the most; 5 and above are refused,
-naming where the value was set. One race run at a time and the load limit stay
-the bounds whatever the setting. It is 1 by default, and the preflight then runs
+naming where the value was set. The race runs setting below and the load limit
+stay the bounds whatever the setting. It is 1 by default, and the preflight then runs
 exactly as before the setting existed: the first gate reads as described
 above, and the race gate opens at once. What a setting above 1 adds: the first gate admits a
 preflight while fewer than that many other preflights or gated commands are
@@ -2363,6 +2364,52 @@ each take the whole machine; a race stage can run beside as many unit stages
 as the setting, and the load limit bounds that one extra stage. A value
 that is not a whole number from 1 to 4 refuses the wait, naming where it was
 set; a `load.preflights` in a repository's `.abcd/config.json` is never read.
+
+How many race runs of one account the race gate admits at once is the person's
+own machine setting too, read exactly as `load.preflights` is:
+`load.race_runs` in `~/.abcd.noindex/config.json`, or `ABCD_LOAD_RACE_RUNS` in
+the waiter's environment, which wins, for a trial. It is a whole number from 1
+to 2, 1 by default, and never read from a repository's `.abcd/config.json`, so
+a checkout cannot raise it. A value it cannot use refuses the wait, naming
+where it was set; a `config.json` that cannot be read is read past at 1, and
+the line on stderr that names the file for `load.preflights` covers it. At 1
+the race gate reads exactly as described above, one race run at a time within
+the account. The setting counts only above one preflight at a time: at one the
+race gate opens at once and the first gate runs one unit of work. At 2 a race
+gate, or a `--wait -- go test -race` waiter, which counts against the same
+limit, is shut on race runs only while two race runs of the account are live
+(each counted once however many `go test -race` processes it starts: a
+preflight's race stage runs one per split package) or any race run of another
+account is, since across accounts one runs at a time as before. The load limit,
+the memory floor, a race waiter queued ahead and the race gate's hold still
+shut it, and above one race run the hold lasts at least two minutes from each
+opening, a race command's included, so two openings of the account are at
+least two minutes apart. Each race stage's `-p` is then at most the cores
+divided among the live race runs it joins, of any account
+(`go run ./cmd/test-parallelism -race`), read as the stage starts: the later
+of two shares the cores with the one already running, while the first keeps
+the `-p` it started with, so the load limit and the two-minute spacing are
+what bound the pair. A waiting line held by the account's own race runs names
+the setting and where it was set. The one-at-a-time rule came after
+2026-10-11, when four race runs started together on 16 cores; two, started at
+least two minutes apart under the load limit, is the most either place may set.
+
+`make preflight` records the state of its checkout as it begins (its HEAD and
+whether the tree matches it, which its receipt needs at the start and at the
+end) and passes it to both of its waiters as
+`--preflight-state="<HEAD> clean"`. A preflight's waiter, the first gate's for
+the preflight's stages and the race gate, reads the checkout's HEAD and
+`git status` at every look, read-only through git's isolated environment (no
+hook runs, no global or system config is read, the repository's content
+filters and fsmonitor are off, nothing is fetched), and once HEAD has moved or
+the tree differs from it, gives up its place at once: it exits 1 with a
+line starting `LOAD GATE: GAVE UP` that names the old and new HEAD, or the
+first differing path, and says the run could not mint a receipt, and every
+waiter behind it moves up. The stages check the same thing before the build
+and before the unit stage (`scripts/preflight-receipt.sh still`), so a running
+preflight whose checkout changed stops before its next stage. A run that began
+with a dirty tree is not watched, and a narrow run or any other command
+ignores the flag.
 
 What a setting above 1 does not close, across accounts, which share no hold:
 

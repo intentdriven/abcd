@@ -225,6 +225,10 @@ const loadGateCall = "go run ./cmd/abcd implement load --wait"
 // parallelismCall derives each test stage's go test -p.
 const parallelismCall = `p=$$(go run ./cmd/test-parallelism) && \`
 
+// raceParallelismCall derives the race stage's -p, which above one race run at
+// a time divides the cores among the live race runs (iss-2612050804534648).
+const raceParallelismCall = `p=$$(go run ./cmd/test-parallelism -race) && \`
+
 // timeoutCall derives each test stage's go test -timeout from its base budget,
 // scaled with the load as the stage starts (iss-2610241911052191); the base is
 // what CI's steps declare (TestRaceLaneBudgetIsDeclaredAndFitsItsJob).
@@ -336,8 +340,12 @@ func TestPreflightStagesHaveNoGateOfTheirOwn(t *testing.T) {
 		for first > 0 && strings.HasSuffix(strings.TrimSpace(lines[first-1]), `\`) {
 			first--
 		}
-		if i < first+2 || strings.TrimSpace(lines[first]) != parallelismCall || !strings.Contains(l, ` -p "$$p" `) {
-			t.Errorf("%s's %q does not take the -p derived as it starts (%s)", preflightStages, l, parallelismCall)
+		want := parallelismCall
+		if strings.HasPrefix(l, "go test -race ") {
+			want = raceParallelismCall
+		}
+		if i < first+2 || strings.TrimSpace(lines[first]) != want || !strings.Contains(l, ` -p "$$p" `) {
+			t.Errorf("%s's %q does not take the -p derived as it starts (%s)", preflightStages, l, want)
 		}
 		if i < first+2 || !timeoutCall.MatchString(strings.TrimSpace(lines[first+1])) || !strings.Contains(l, ` -timeout "$$t" `) {
 			t.Errorf("%s's %q does not take the -timeout scaled as it starts (%s)", preflightStages, l, timeoutCall)
@@ -377,7 +385,7 @@ func TestPreflightGatesItsRaceStage(t *testing.T) {
 			unit = i
 		}
 	}
-	if unit < 0 || gate < 0 || race < 0 || !(unit < gate && gate < race) || strings.TrimSpace(lines[race-2]) != parallelismCall || gate != race-3 {
+	if unit < 0 || gate < 0 || race < 0 || !(unit < gate && gate < race) || strings.TrimSpace(lines[race-2]) != raceParallelismCall || gate != race-3 {
 		t.Fatalf("preflight's recipe has the unit stage at line %d, the race gate %q at %d and the race stage at %d; want the gate straight before the race stage's -p and -timeout:\n%s",
 			unit, raceGateCall, gate, race, recipe)
 	}

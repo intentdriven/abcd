@@ -3698,8 +3698,9 @@ another `go test -race` run is live, a race waiter is ahead of it (by the same
 rule) or running its command, the load is at the wait limit, memory holds it
 (below), or the race gate's own hold is in force (each gate is shut only by its
 own gate's hold). That keeps
-race stages apart among the preflights whose checkouts have the race gate: one
-at a time within an account, and across accounts all but a narrow window (a
+race stages apart among the preflights whose checkouts have the race gate: as
+many at a time within an account as `load.race_runs` allows (below; one by
+default), and one at a time across accounts all but a narrow window (a
 race waiter gone before its race run shows, or, after a pid wrap, two waiters
 whose start and pid disagree: one running v0.15.1, which counts a waiter ahead
 only with the lower pid as well, or two of the start order whose whole-second
@@ -3710,7 +3711,7 @@ stage ungated, so set more than 1 only once no such checkout runs a preflight. A
 first gate's waiter never queues behind a race waiter. A preflight whose race
 waiter is queued runs nothing: at 1 it still takes its slot, and
 above 1 it takes no slot until its race run starts, which the race gate keeps
-to one at a time. A waiter that has opened stands back only from a waiter that
+to `load.race_runs` at a time. A waiter that has opened stands back only from a waiter that
 opened in the same moment at its own gate, never from one at the other gate.
 
 How many preflights the first gate admits at once, each a whole run, is your
@@ -3728,6 +3729,32 @@ that cannot be read for it (writable by others, not valid JSON, or a `load`
 that is not an object) is read past instead: one preflight at a time applies,
 and one line on stderr names the file, the cause and how to fix it; so does a
 key under `load` that nothing reads.
+
+How many race runs of your account the race gate admits at once is your own
+machine's setting too: `load.race_runs` in `~/.abcd.noindex/config.json`, or ABCD_LOAD_RACE_RUNS in the
+environment, which wins, for a trial; a whole number from 1 to 2, 1 by default,
+never read from a repository file, read and refused as `load.preflights` is. It counts only
+above one preflight at a time. At 1 the race gate reads as before the setting
+existed. At 2 a race gate, or a `--wait -- go test -race` waiter, is shut on race
+runs only while two race runs of your account are live (each counted once
+however many go test processes it runs) or another account's race run is live;
+the load, memory, a race waiter queued ahead and the race gate's hold still shut
+it, and the hold keeps two openings of your account at least 2m0s apart.
+Each race stage's -p is then at most the cores divided among the live race runs
+it joins as the stage starts (`go run ./cmd/test-parallelism -race`): the later of
+two shares the cores, the first keeps its -p, and the load limit and the spacing
+bound the pair. A waiting line held by your own race runs names the setting.
+
+`make preflight` passes both of its waiters the state it recorded as it began,
+with --preflight-state="<HEAD> clean" (as scripts/preflight-receipt.sh state
+prints it). A preflight's waiter, the race gate or the first gate's waiter for
+the preflight's stages, then reads its checkout's HEAD and status at every look,
+read-only through git's isolated environment (no hook runs, no global or system
+config is read), and once HEAD has moved or the tree differs from it, gives
+up its place at once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that
+names the old and new HEAD, or the first differing path, and says the run could
+not mint a receipt. A run that began dirty is not watched, and a narrow run or
+another command ignores the flag.
 
 Both gates refuse, exiting 1 without waiting, while the volume holding the Go
 build cache (`go env GOCACHE`) or the one holding the worktree store
@@ -3891,11 +3918,12 @@ code still shows it; with --json that line is the last on stderr.
 **Flags:**
 
 ```
-      --narrow[=true|false]      with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --race-gate[=true|false]   wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
-      --site string              where the check runs: preflight | eval-harness
-      --timeout duration         with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
-      --wait[=true|false]        wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
+      --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
+      --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
+      --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
+      --site string                      where the check runs: preflight | eval-harness
+      --timeout duration                 with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
+      --wait[=true|false]                wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
 **Example:**

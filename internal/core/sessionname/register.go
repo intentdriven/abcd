@@ -112,7 +112,7 @@ func readTable(read func() (machineload.Snapshot, error), now func() time.Time) 
 	if !snap.HasProcs {
 		return Table{}, errors.New("the process table was not read")
 	}
-	return Table{Procs: snap.Procs, ReadAt: before, Took: took}, nil
+	return Table{Procs: snap.Procs, ReadAt: before, Took: took, BootID: snap.BootID}, nil
 }
 
 // Request is what a session-start hook's payload says about the session.

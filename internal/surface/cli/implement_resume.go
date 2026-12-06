@@ -81,7 +81,13 @@ func renderListing(w io.Writer, l loop.Listing) {
 		fmt.Fprintf(w, "unreadable: %s\n", termsafe.Sanitize(u))
 	}
 	if len(l.Runs) == 0 && len(l.Drains) == 0 {
-		fmt.Fprintln(w, "no unfinished run on this machine")
+		// A run that could not be read may be an unfinished one, so a listing that
+		// names one never says the machine holds none.
+		none := "no unfinished run on this machine"
+		if len(l.Unreadable) > 0 {
+			none = "no unfinished run was read on this machine; what is named unreadable above may be one"
+		}
+		fmt.Fprintln(w, none)
 	}
 	for _, r := range l.Runs {
 		renderListedRun(w, r)
