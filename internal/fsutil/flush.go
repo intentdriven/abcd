@@ -7,7 +7,7 @@ import (
 
 // SkipFlushEnv names the opt-in a test run sets to skip the flush to stable
 // storage. The Makefile's test and preflight targets and the test steps of
-// ci.yml's check job set it to "1".
+// ci.yml's ubuntu test jobs set it to "1".
 //
 // It is honoured only inside a test binary. On macOS, File.Sync is F_FULLFSYNC,
 // which costs about 8.8 ms per synced write on a developer disk, and the tests

@@ -199,22 +199,21 @@ agent's; the `DOGFOODING` domain in `.abcd/rules.json` carries the whole rule.
 For this repository the line is
 `mkdir -p ~/.abcd.noindex && printf '%s\t%s\t%s\n' '<checkout>' 'https://github.com/intentdriven/abcd.git' main >> ~/.abcd.noindex/dogfood-roots`.
 
-CI (`.github/workflows/ci.yml`) runs its `check` job on Linux on every event —
+CI (`.github/workflows/ci.yml`) runs `ubuntu-suite` on Linux on every event —
 build, vet, test and the race-enabled internal tests, with the `make fmt-check`
 format gate, the record-lint, issue-drift and docs-lint steps and the
-site-render gate. Nightly and on demand the macOS suite runs in five
-`macos-suite` shards, the last three splitting `internal/core/implement/loop`.
-`check-macos` reports
-`check (macos-latest)` from ubuntu and fails unless every shard succeeded; on a
-pull request or a queue entry the shards stand down and it says so (the pre-push
-hook holds a push to `make preflight`). The queue entry tests on Linux the tree that lands.
+site-render gate — and `ubuntu-loop-race`, the loop package's race tests.
+Nightly and on demand the macOS suite runs in five `macos-suite` shards.
+`check` and `check-macos` report the two required contexts from ubuntu, failing
+unless every job they read passed; on a pull request or a queue entry the
+shards stand down and say so. A queue entry tests on Linux the tree that lands.
 Each release cut runs that suite too: `release.yml`'s tag and publish jobs need `macos-gate`.
 The workflow triggers on pull requests, merge-queue entries, a nightly
 schedule and by hand, never on a push to `main`: every commit there is a
 merge result its queue entry already tested, and the nightly run checks the
 default branch and saves its Go build cache for the runs that follow. On
 every merge-queue event `.github/workflows/queue-sweep.yml` cancels the runs
-of entries the queue has dropped; it is not a required check.
+of dropped entries; it is not a required check.
 Separate jobs run the reviews-charter check
 (`scripts/check-reviews.sh`) together with the issue-resolution gates
 (RS001–RS006), full-history secret scanning (`gitleaks`), a workflow audit
