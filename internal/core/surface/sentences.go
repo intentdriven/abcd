@@ -375,6 +375,8 @@ var sentences = map[string]string{
 		"Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
 	"abcd launch archive": "Render the release's plugin archive: " +
 		"Writes the archive into --out; refuses a dirty tree without --verify, and exits 1 when --verify finds it unpinned.",
+	"abcd launch pin": "Move the marketplace entry to a published release archive: " +
+		"Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.",
 	"abcd launch manifests": "Check the release manifests agree on the version, or carry none on a dev tree: " +
 		"Writes nothing; refuses with exit 1 on drift and exit 2 on an unreadable input.",
 	"abcd launch receipts": "Run the release job's receipt gate locally, or carry receipts to HEAD: " +

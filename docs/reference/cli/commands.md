@@ -5963,6 +5963,35 @@ line per field), 2 unreadable. Nothing is written.
 abcd launch manifests --tree public
 ```
 
+#### `abcd launch pin`
+
+Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.
+
+**Usage:** `abcd launch pin [--tag <vX.Y.Z>] [flags]`
+
+Move the plugin marketplace entry to a release's archive, once the release
+serves it. The archive is first rendered from the tree the release's tag
+names, in a private clone, as the release gate renders it; the served archive
+and the release's checksums.txt, fetched from the repository plugin.json names,
+must both match that render, and the entry is pinned to the archive's address
+and the render's digest. The tag must be in this checkout. Run it
+after the release is published, then land the change: until then the entry
+keeps naming the previous release's archive, which exists.
+
+Without --tag the release is the one CHANGELOG.md dates newest.
+
+**Flags:**
+
+```
+      --tag string   the release to pin (default: the one CHANGELOG.md dates newest)
+```
+
+**Example:**
+
+```
+abcd launch pin --tag v1.2.3
+```
+
 #### `abcd launch receipts`
 
 Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.

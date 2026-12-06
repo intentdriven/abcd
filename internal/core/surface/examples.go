@@ -205,6 +205,7 @@ var examples = map[string]string{
 	"abcd launch":           "abcd launch --dry-run",
 	"abcd launch archive":   "abcd launch archive --out dist",
 	"abcd launch manifests": "abcd launch manifests --tree public",
+	"abcd launch pin":       "abcd launch pin --tag v1.2.3",
 	"abcd launch receipts":  "abcd launch receipts",
 	"abcd launch reland":    "abcd launch reland 1618",
 	"abcd launch scaffold":  "abcd launch scaffold",
