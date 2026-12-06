@@ -4891,7 +4891,7 @@ List or drain owed fidelity reviews, emit an intent's request, or check issue dr
 ```
       --issue-drift[=true|false]   walk the intent store and the issue ledger for promote joins that do not read the same from both ends (related_issues ↔ related_intents); warns on stderr, exits 0
       --max int                    with --owed: list at most n owed reviews (0: no cap); the summary names how many remain
-      --owed[=true|false]          drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer
+      --owed[=true|false]          drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, except that a head routed to a provider is sent there and its verdict ingested
       --route stringArray          route one agent for this run: <agent>=<tier>[@<connection>][?k=v,...], tier one of local | economy | frontier | host-decides (one per agent this invocation dispatches, and each invocation dispatches one; wins over every accepted routing table for this run alone, and the receipt records it verbatim)
       --strict[=true|false]        with --issue-drift: exit 1 when any finding is reported (the CI mode)
 ```
@@ -6210,7 +6210,7 @@ abcd launch scaffold
 
 #### `abcd launch ship`
 
-Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.
+Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.
 
 **Usage:** `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]`
 
@@ -6233,7 +6233,7 @@ With --changelog-json, --dry-run is a practice run: the composed changelog is ju
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a
 payload, and the report names every file the cut would write and the tag, push and release
 the release workflow makes after it. Nothing is written: no pre-flight report, no release
-record, no archive pin and no staged payload. It reads the parity baseline already in the
+record, no rendered archive and no staged payload. It reads the parity baseline already in the
 checkout, so --fetch-baseline is refused beside it.
 
 A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the
@@ -6247,7 +6247,7 @@ holds no freeze for the release says so (freeze_unrecorded) and judges the cut a
 **Flags:**
 
 ```
-      --allow-dirty[=true|false]      cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried (waives the dirty-tree gate only — never lockstep, the archive pin's clean-payload refusal, the cut's uncommitted-records refusal, or the findings gate's refusal of an uncommitted open/ issue record)
+      --allow-dirty[=true|false]      cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried (waives the dirty-tree gate only — never lockstep, the archive render's clean-payload refusal, the cut's uncommitted-records refusal, or the findings gate's refusal of an uncommitted open/ issue record)
       --changelog-json string         path to the host-composed changelog JSON (or - for stdin); absent runs the deterministic emit step
       --dry-run[=true|false]          check the input and report what would be written; write nothing
       --fetch-baseline[=true|false]   read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)

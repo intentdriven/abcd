@@ -192,7 +192,7 @@
     },
     {
       "path": "abcd launch ship",
-      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
+      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
       "usage": "abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]",
       "flags": [
         {

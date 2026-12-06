@@ -4070,7 +4070,7 @@
     {
       "path": "abcd launch ship",
       "hidden": false,
-      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
+      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
       "flags": [
         {
           "name": "allow-dirty",

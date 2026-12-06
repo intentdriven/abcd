@@ -19,8 +19,9 @@ import (
 // emitted through the single audit's own emit and its path printed (an entry
 // whose emit fails is listed with its error and the next one is emitted), so a host
 // without the plugin page drives the drain by hand: audit the request, ingest
-// the verdict, run this again. It runs no reviewer, so every entry stays owed
-// until its verdict is ingested. The shipped day comes from the site package's
+// the verdict, run this again. It runs no reviewer itself, so every entry stays
+// owed until its verdict is ingested, except that a head routed to a provider
+// is sent there and its verdict ingested. The shipped day comes from the site package's
 // one history walk; a history that cannot be read leaves every day unknown and
 // the queue in mint order, said on stderr, rather than refusing the drain.
 // The head is emitted the way `audit <itd-N>` emits it: the route is resolved
