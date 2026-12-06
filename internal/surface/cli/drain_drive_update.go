@@ -447,7 +447,7 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 		err = driveCheckInstalled(target, st.SHA256)
 	}
 	if err == nil {
-		err = driveReexec(target, args, u.f.tools.reexecEnv(os.Environ()))
+		err = driveExecRestoring(target, args, u.f.tools.reexecEnv(os.Environ()))
 		if err == nil {
 			return // only a stand-in returns with nothing to say
 		}
@@ -638,10 +638,8 @@ func driveWaitToStartAgain(w io.Writer, repoRoot string, f driveFlags, cause err
 	}
 	ctx, stop := drainSignalContext()
 	defer stop()
-	say, _, closeLog := driveLog(repoRoot, w)
-	say(fmt.Sprintf("%s%s could not start: %s; trying again in %s, try %d of %d", driveLine, who,
+	f.log.on(repoRoot, w, nil).say(fmt.Sprintf("%s%s could not start: %s; trying again in %s, try %d of %d", driveLine, who,
 		termsafe.Sanitize(fsutil.RedactHome(cause.Error())), wait, try+2, len(driveStartRetries)+1))
-	closeLog()
 	if driveStartWait(ctx, wait) != nil {
 		return &exitError{Code: driveKilledExit, Msg: driveLine + "stopped before the start was tried again"}
 	}
@@ -650,13 +648,11 @@ func driveWaitToStartAgain(w io.Writer, repoRoot string, f driveFlags, cause err
 
 // driveWaitToVerifyAgain says why the kept copy has no answer yet and waits out wait,
 // returning the killed exit if a signal comes first, with nothing restored.
-func driveWaitToVerifyAgain(w io.Writer, repoRoot, from string, cause error, wait time.Duration, try int) error {
+func driveWaitToVerifyAgain(w io.Writer, repoRoot string, lg *driveLogHolder, from string, cause error, wait time.Duration, try int) error {
 	ctx, stop := drainSignalContext()
 	defer stop()
-	say, _, closeLog := driveLog(repoRoot, w)
-	say(fmt.Sprintf("%sthe kept copy of %s has no answer yet: %s; asking again in %s, try %d of %d", driveLine, from,
+	lg.on(repoRoot, w, nil).say(fmt.Sprintf("%sthe kept copy of %s has no answer yet: %s; asking again in %s, try %d of %d", driveLine, from,
 		termsafe.Sanitize(fsutil.RedactHome(cause.Error())), wait, try+2, len(driveVerifyRetries)+1))
-	closeLog()
 	if driveStartWait(ctx, wait) != nil {
 		return &exitError{Code: driveKilledExit, Msg: driveLine + "stopped before the kept copy was verified again, so nothing was restored"}
 	}
@@ -686,13 +682,8 @@ func driveRunCandidate(ctx context.Context, c driveCandidate, args ...string) ([
 	if err := driveCheckBeforeExec(c.path, c.sha256); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, c.path, args...)
-	cmd.Dir, cmd.Env = c.repoRoot, c.env
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	procgroup.Lead(cmd)
-	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
-	cmd.WaitDelay = 5 * time.Second
+	cmd := driveCandidateCmd(ctx, c, args, &stdout, &stderr)
 	err := cmd.Run()
 	procgroup.KillLeft(cmd)
 	switch {
@@ -709,6 +700,21 @@ func driveRunCandidate(ctx context.Context, c driveCandidate, args ...string) ([
 		return nil, fmt.Errorf("%v: %s", err, last)
 	}
 	return stdout.Bytes(), nil
+}
+
+// driveCandidateCmd is a staged binary's run as it is started: in the
+// checkout, its standard input the null device, its output the buffers given,
+// leading a process group of its own, killed whole when ctx ends.
+func driveCandidateCmd(ctx context.Context, c driveCandidate, args []string, stdout, stderr io.Writer) *exec.Cmd {
+	// #nosec G204 -- the file has passed the update verb's verification; args are fixed.
+	cmd := exec.CommandContext(ctx, c.path, args...)
+	cmd.Dir, cmd.Env = c.repoRoot, c.env
+	cmd.Stdin = nil
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	procgroup.Lead(cmd)
+	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
+	cmd.WaitDelay = 5 * time.Second
+	return cmd
 }
 
 // driveRehearse holds the staged binary to what the wall proof does not exercise, the
@@ -876,7 +882,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 		if err != nil || !errors.As(unverified, &none) || try == len(driveVerifyRetries) {
 			break
 		}
-		if werr := driveWaitToVerifyAgain(w, repoRoot, from, unverified, driveVerifyRetries[try], try); werr != nil {
+		if werr := driveWaitToVerifyAgain(w, repoRoot, f.log, from, unverified, driveVerifyRetries[try], try); werr != nil {
 			return werr
 		}
 	}
@@ -890,9 +896,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome(to+" could not start ("+why+"), and the abcd it replaced could not be restored from its kept copy at "+keep+": "+err.Error()+"; run abcd update "+from+", then abcd drain --drive again"))}
 	}
 	ahoy.RefreshPathEntryDigest(target, digest)
-	say, _, closeLog := driveLog(repoRoot, w)
-	say(driveLine + to + " could not start: " + why + "; " + from + " is restored from the kept copy and the drive goes on with it, and " + to + " is not tried again in this run")
-	closeLog()
+	f.log.on(repoRoot, w, nil).say(driveLine + to + " could not start: " + why + "; " + from + " is restored from the kept copy and the drive goes on with it, and " + to + " is not tried again in this run")
 	args := append(withUntil(withoutFlag(driveArgs(), driveAfterUpdateFlag), f.until), driveUpdateRefusedFlag, to)
 	// What the kept copy's preflight would run is held to the reading first, and the
 	// restored file to its digest last, directly before it is started.
@@ -905,7 +909,7 @@ func driveGoBack(w io.Writer, repoRoot string, f driveFlags, cause error) error 
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome("the kept copy of "+from+" is back at "+target+", and it was not started: "+err.Error()))}
 	}
 	if err == nil {
-		err = driveReexec(target, args, f.tools.backEnv(os.Environ()))
+		err = driveExecRestoring(target, args, f.tools.backEnv(os.Environ()))
 	}
 	if err != nil {
 		return &exitError{Code: 2, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome("the kept copy of "+from+" is back at "+target+", and it could not be started: "+err.Error()+"; run abcd drain --drive again"))}

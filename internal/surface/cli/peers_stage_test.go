@@ -148,7 +148,7 @@ func TestPeersListsALanesStageAndItsHoldersRecentHandBacks(t *testing.T) {
 		t.Errorf("octo's hand-backs = %+v; want %s as trust-rule alone", ph, ps)
 	}
 
-	code, text, stderr := reserveRun(t, r, "peers")
+	code, text, stderr := reserveRun(t, r, "status", "--list")
 	if code != 0 {
 		t.Fatalf("peers: exit %d\n%s%s", code, text, stderr)
 	}

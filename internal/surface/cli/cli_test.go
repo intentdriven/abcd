@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/spf13/cobra"
 )
@@ -603,7 +604,7 @@ func TestHistoryShowSanitisesTranscriptBody(t *testing.T) {
 // TestCaptureBlockedByWiredAndAnnotated proves the --blocked-by flag reaches
 // capture.Capture from the CLI (writing the dependency edge), that an invalid
 // token is rejected at the boundary, and that the derived-priority view renders
-// unblocked-first with a [blocked-by …] annotation on the blocked row.
+// unblocked-first, the blocked row carrying its open blocker in --json.
 func TestCaptureBlockedByWiredAndAnnotated(t *testing.T) {
 	_ = captureLedgerRepo(t)
 
@@ -643,14 +644,16 @@ func TestCaptureBlockedByWiredAndAnnotated(t *testing.T) {
 	}
 
 	// Derived view: the unblocked blocker ahead of the blocked, annotated row.
-	list := string(runCLI(t, "capture", "list", "--open"))
+	list := string(runCLI(t, "capture", "list", "--open", "--critical", "--major", "--minor", "--nitpick"))
 	i1 := strings.Index(list, r1.ID)
 	i2 := strings.Index(list, r2.ID)
 	if i1 < 0 || i2 < 0 || i1 > i2 {
 		t.Fatalf("expected %s before %s (unblocked-first):\n%s", r1.ID, r2.ID, list)
 	}
-	if !strings.Contains(list, "[blocked-by "+r1.ID+"]") {
-		t.Fatalf("expected [blocked-by %s] annotation:\n%s", r1.ID, list)
+	var listed capture.ListResult
+	if err := json.Unmarshal(runCLI(t, "capture", "list", "--open", "--json"), &listed); err != nil || len(listed.Issues) != 2 ||
+		strings.Join(listed.Issues[1].BlockedByOpen, ",") != r1.ID {
+		t.Fatalf("expected %s blocked by %s: %v %+v", r2.ID, r1.ID, err, listed.Issues)
 	}
 
 	// An invalid --blocked-by token is rejected at the boundary.
@@ -697,7 +700,7 @@ func TestCaptureLinkWiredEndToEnd(t *testing.T) {
 	if !strings.Contains(string(body), "blocked_by: ["+r1.ID+"]") {
 		t.Fatalf("edge not written to %s:\n%s", r2.ID, body)
 	}
-	if list := string(runCLI(t, "capture", "list", "--open")); !strings.Contains(list, "[blocked-by "+r1.ID+"]") {
+	if list := string(runCLI(t, "capture", "list", "--open", "--json")); !strings.Contains(list, `"blocked_by_open"`) || !strings.Contains(list, r1.ID) {
 		t.Fatalf("derived view did not pick the linked edge up:\n%s", list)
 	}
 
@@ -1040,7 +1043,7 @@ func TestAhoyBareUnmanagedRepoNamesAdoptPath(t *testing.T) {
 	}
 	t.Chdir(repo)
 
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(out, "unmanaged-repo") {
 		t.Fatalf("bare ahoy did not report unmanaged-repo:\n%s", out)
 	}
@@ -1064,7 +1067,7 @@ func TestAhoyBareUnmanagedFolderReportsNothingToActOn(t *testing.T) {
 	folder := t.TempDir()
 	t.Chdir(folder)
 
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(out, "unmanaged-folder") {
 		t.Fatalf("bare ahoy did not report unmanaged-folder:\n%s", out)
 	}

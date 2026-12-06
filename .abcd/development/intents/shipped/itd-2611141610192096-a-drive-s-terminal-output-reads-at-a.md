@@ -241,4 +241,156 @@ All resolved. The product thinker ruled on 2026-11-15 (decisions 1 to 3) and 202
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: INGESTED receipt=rcp-764082425a2b -->
+Fidelity review — receipt rcp-764082425a2b (verifier intent-auditor claude-fable-5-2).
+
+Provenance: intent-auditor@claude-fable-5-2 · rubric_hash sha256:effa65b3e9e88ff29433b443ec2be159522a8b0b71cf1434526514aa61edb13e · prompt_hash sha256:3e3cc88b97071740a67c2cf3a94663acfc150905b4106d38dc9b9f6382c522d7
+Input attestations: diff:162661b43..d7c59a07a@-; tree:git-archive copy of d7c59a07a7baaebd01fad2e27ed2d1e73a4f4517 (read only; no test or build was run)@-;
+
+Acceptance rollup: MET 4 · MET_WITH_CONCERNS 2 · NOT_MET 0 · INCONCLUSIVE 0
+
+Per-criterion verdicts:
+- ac-1 — MET: StartLines returns a heading, five labelled lines and the question, each fitted to 49 columns at a terminal of 50 or more; driveConsent answers `?` with PlanLines, folded at word breaks to the window, and asks again; tests pin seven lines under 50 columns at 50, 80 and 120 and the plan's lines under the window. Judged by reading the code and its tests; nothing was run.
+  evidence: internal/surface/cli/drivescreen/start.go:26 — "const startWidth = 49"
+  evidence: internal/surface/cli/drivescreen/start.go:19 — "const Question = "Start? [y/N, ? shows the full plan]""
+  evidence: internal/surface/cli/drivescreen/start.go:125 — "return head + f.Cut(text, startWidth-f.Columns(head))"
+  evidence: internal/surface/cli/drain_drive.go:598 — "for _, l := range drivescreen.PlanLines(plan, frame) {"
+  evidence: internal/surface/cli/drivescreen/start.go:182 — "for i, l := range f.Fold(r.Text, f.Room()-f.Columns(label)) {"
+  evidence: internal/surface/cli/drain_drive_start_test.go:94 — "func TestDriveStartIsAtMostSevenLinesAndNoneWraps(t *testing.T) {"
+  evidence: internal/surface/cli/drivescreen/start_test.go:206 — "func TestPlanLinesHoldEveryLabelAndNoLineOverTheWindow(t *testing.T) {"
+- ac-2 — MET_WITH_CONCERNS: Outcome draws two lines (mark and title, then what happened) for landed, handed back, held, set aside and passed over; Card is at most five lines (header with id, lane and time; stages done; latest failed round with reason; running stage with activity and age, or the wait's end and reason; what follows); KeyBar and StatusBar follow, the first draw pads so the region's last line is on the window's last row, the state is mapped field for field from loop.DriveState and compared with loop.DriveLine in a test; every redrawn line is cut to one column less than the window; a draw deletes and rewrites the region's rows so only printed lines scroll; Region sheds what follows, the failed round, the stages done, then the card. Concern: the region is held to the window less one row, so in a window of one row nothing stands and the status bar is not kept, which the region test pins; the criterion says the status bar is kept.
+  evidence: internal/surface/cli/drivescreen/outcome.go:46 — "return []Line{first, f.FitLine(second, room)}"
+  evidence: internal/surface/cli/drivescreen/card.go:62 — "out := []RegionLine{{f.cardHeader(m, r, now, room), DropWithCard}}"
+  evidence: internal/surface/cli/drivescreen/card.go:162 — "return f.squeeze(before, Span{a.Kind, style}, []Line{{{tail, style}}}, room)"
+  evidence: internal/surface/cli/drivescreen/card_test.go:104 — "func TestCardAtEveryMomentAndWidthIsFiveLinesAtMostAndFitsTheRoom(t *testing.T) {"
+  evidence: internal/surface/cli/drivescreen/live.go:199 — "blanks = max(0, f.Rows-(anchor-1)-len(newP)-len(newR))"
+  evidence: internal/surface/cli/drivescreen/live_test.go:187 — "func TestLiveFirstDrawPutsTheStatusBarOnTheLastRow(t *testing.T) {"
+  evidence: internal/surface/cli/drivescreen/live_test.go:161 — "func TestLivePrintsLinesAboveTheRegionAndOnlyThoseScroll(t *testing.T) {"
+  evidence: internal/surface/cli/drain_drive_screen.go:156 — "st := drivescreen.State{Word: s.State, Since: s.Since, On: s.On, Do: s.Do, Written: s.Written,"
+  evidence: internal/surface/cli/drain_drive_screen_test.go:376 — "want := loop.DriveLine(s, r.now)"
+  evidence: internal/surface/cli/drain_drive_screen_test.go:302 — "if n := r.vt.wrapped(); n != 0 {"
+  evidence: internal/surface/cli/drivescreen/region.go:87 — "for d := DropNext; count > rows && d > DropWithCard; d-- {"
+  evidence: internal/surface/cli/drivescreen/region.go:57 — "if budget >= 1 && r.Status != nil {"
+  evidence: internal/surface/cli/drivescreen/region_test.go:54 — "// No row is left beside the cursor's."
+- ac-3 — MET: The key session's resize hook only notes the change; nothing is drawn until the size has held for ResizeSettle (350 ms); then the drive asks where the cursor is and Live.Repaint deletes from the region's top at the new width, writes again the remembered printed lines still on screen and one region. Tests repaint at every size from 20 by 6 to 120 by 40 and back and check one region and whole printed lines, and a pseudo-terminal test repaints after a window-size signal. Read, not run; the reflow assumption is a scope condition.
+  evidence: internal/surface/cli/drivescreen/live.go:31 — "ResizeSettle = 350 * time.Millisecond"
+  evidence: internal/surface/cli/drain_drive_screen.go:505 — "s.scheduleLocked(drivescreen.ResizeSettle)"
+  evidence: internal/surface/cli/drain_drive_screen.go:531 — "_ = s.live.Repaint(f, row, s.printed, s.regionLines(now))"
+  evidence: internal/surface/cli/drivescreen/live.go:297 — "b.WriteString("\x1b[" + strconv.Itoa(addr) + ";1H")"
+  evidence: internal/surface/cli/drivescreen/live_test.go:260 — "func TestLiveRepaintsOneRegionAfterEveryResize(t *testing.T) {"
+  evidence: internal/surface/cli/drain_drive_plain_test.go:204 — "func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.T) {"
+- ac-4 — MET: driveWindow gives a region only where output is a terminal, input is that same terminal, TERM is set and not dumb and the look is not plain, and reads NO_COLOR for neither; plain lines are masked whole, carry the whole issue id and a `state:` line per change; colour off (term.Mono) drops only the hue code; high contrast writes no dim code and a word beside every mark; the plain look takes the plain lines; every mark has a glyph and a word and a test strips colour and checks every two states differ; every cut masks before it measures. Tests pin a pipe, TERM=dumb, TERM unset, another terminal as input and `--accessible plain` to one golden byte for byte.
+  evidence: internal/surface/cli/drain_drive_term.go:78 — "terminal = ok && term.IsTerminal(i) && sameTerminal(o, i) && t != "" && t != "dumb" && cols >= drivescreen.MinWidth"
+  evidence: internal/surface/cli/drain_drive_term.go:79 — "return cols, rows, terminal, terminal && look != drivescreen.LookPlain.String()"
+  evidence: internal/surface/cli/drivescreen/plain.go:81 — "return f.Mask(line + f.shortForm(e))"
+  evidence: internal/surface/cli/drivescreen/plain.go:248 — "return f.Mask(f.Clock(s.Written) + " state: " + f.StateLine(s, s.Written))"
+  evidence: internal/surface/cli/drivescreen/style.go:237 — "if s.hue != noHue && f.Color != term.Mono {"
+  evidence: internal/term/term.go:40 — "if getenv("NO_COLOR") != "" {"
+  evidence: internal/surface/cli/drain_drive_screen_test.go:405 — "func TestDriveScreenWithNoColourMovesTheCursorAndPaintsNoColour(t *testing.T) {"
+  evidence: internal/surface/cli/drivescreen/style.go:228 — "if !hc && s.has(dim) && !s.has(bold) {"
+  evidence: internal/surface/cli/drivescreen/style.go:348 — "func (f Frame) Wordy() bool { return f.Look != LookStandard || f.ASCII() }"
+  evidence: internal/surface/cli/drivescreen/style_test.go:190 — "func TestEveryTwoStatesDifferWithColourStripped(t *testing.T) {"
+  evidence: internal/surface/cli/drivescreen/text.go:103 — "s = f.Mask(s)"
+  evidence: internal/surface/cli/drivescreen/text_test.go:160 — "func TestAHostileTitleIsMaskedBeforeItIsMeasured(t *testing.T) {"
+  evidence: internal/surface/cli/drain_drive_plain_test.go:74 — "func TestDrivePlainLinesWhereNoRegionMayBeDrawn(t *testing.T) {"
+- ac-5 — MET_WITH_CONCERNS: Every event's Sentence goes to the log; the log's path is written once after the yes; the yours file and `abcd implement status` put what is the person's, with its whole id and a command composed from a validated id, one step away; the closing summary lists each yours entry with its whole id and its command on a line of its own; a wait's, hand-back's, set-aside's, pass-over's and stop's host-session words are kept as a Host detail and left out of the sentence. Concern: the filter covers the typed sites only. The `note` kind is said as written, and three note lines of the loop still quote `abcd implement step --run <id>`, a verb the loop's own hostOnlyVerbs names as a host session's, so they reach the screen, the plain output and the log; the range does not touch them and the tests that scan for the command replay a fixture that does not reach them. The receipt command the criterion's evidence names is gone from every line read.
+  evidence: internal/surface/cli/drain_drive_screen.go:293 — "s.logLine(e.At, e.Sentence)"
+  evidence: internal/surface/cli/drain_drive.go:1258 — "for _, l := range drivescreen.LogLines(frame, rel) {"
+  evidence: internal/surface/cli/drain_drive_start_test.go:223 — "func TestDriveLogPathIsSaidOnceInTwoLinesAtFiftyAndOneAtEighty(t *testing.T) {"
+  evidence: internal/surface/cli/build.go:909 — "renderDriveYours(w, yours)"
+  evidence: internal/surface/cli/drivescreen/closing.go:98 — "add(append(lead, Span{r.Issue, Bold}))"
+  evidence: internal/surface/cli/drivescreen/closing.go:107 — "add(Line{{indent + r.Command, Bold}})"
+  evidence: internal/core/implement/loop/driveevent.go:275 — "p.Detail, p.Host = res.Next, true"
+  evidence: internal/core/implement/loop/drivestate.go:110 — "var hostOnlyVerbs = []string{"implement receipt", "implement step"}"
+  evidence: internal/core/implement/loop/terminal.go:773 — "t.emit(DriveEvent{Kind: EventNote, Sentence: fmt.Sprintf(format, args...)})"
+  evidence: internal/core/implement/loop/terminal.go:5162 — "again = "step the run on with `abcd implement step --run " + termsafe.Sanitize(l.runID) + "`""
+  evidence: internal/core/implement/loop/terminal.go:5228 — "or `abcd implement step --run " + runID + "` claims it and steps it on""
+  evidence: internal/core/implement/loop/terminal.go:2336 — "acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)""
+- ac-6 — MET: IDs.short lengthens an id's ending one digit at a time from four until no other id of the drive shares it, and the card shows that form; plain lines, the closing summary's yours entries and the yours list of `abcd implement status` carry the id whole, and outcome lines carry no id. Tests pin two ids sharing four digits and three sharing five.
+  evidence: internal/surface/cli/drivescreen/text.go:222 — "for n := shortDigits; n < len(d); n++ {"
+  evidence: internal/surface/cli/drivescreen/card.go:82 — "before = append(before, Span{f.ShortID(&m.IDs, r.Issue), Bold}, Span{" ", Style{}})"
+  evidence: internal/surface/cli/drivescreen/text.go:241 — "if f.Plain() {"
+  evidence: internal/surface/cli/drivescreen/closing.go:97 — "// The whole id stands on its line: an id is never cut."
+  evidence: internal/surface/cli/drivescreen/text_test.go:296 — "func TestTwoIdsSharingTheirLastFourDigitsGetShortFormsThatDiffer(t *testing.T) {"
+  evidence: internal/surface/cli/drivescreen/text_test.go:328 — "func TestThreeIdsSharingFiveDigitsGetSix(t *testing.T) {"
+
+Gap audit:
+- honoured:
+  - A start of at most seven short lines, none wrapping at 50 columns, with the full plan on `?`.
+    evidence: internal/surface/cli/drivescreen/start.go:26 — "const startWidth = 49"
+    evidence: internal/surface/cli/drain_drive.go:598 — "for _, l := range drivescreen.PlanLines(plan, frame) {"
+  - Two lines an issue above a card of at most five lines, a key bar and a status bar redrawn in place, with the status bar on the window's last row.
+    evidence: internal/surface/cli/drain_drive_screen.go:428 — "return s.frame.Region(drivescreen.Region{"
+    evidence: internal/surface/cli/drivescreen/live.go:199 — "blanks = max(0, f.Rows-(anchor-1)-len(newP)-len(newR))"
+  - Marks and words carry every state and colour repeats them; `--accessible` chooses standard, high-contrast or plain.
+    evidence: internal/surface/cli/drivescreen/style.go:311 — "MarkDone: {"✓", "ok", "done", Green},"
+    evidence: internal/surface/cli/drain.go:406 — "return driveRefusal("--accessible takes %s (the value given is not repeated here)", driveLookChoices())"
+  - Where output is not a terminal the drive writes plain lines with whole ids and no control codes.
+    evidence: internal/surface/cli/drivescreen/plain.go:81 — "return f.Mask(line + f.shortForm(e))"
+    evidence: internal/surface/cli/drivescreen/plain_test.go:85 — "func TestPlainLinesHoldNoControlByteAndEveryIDWhole(t *testing.T) {"
+  - The loop hands the surface a typed event and the runner the kind of step its agent took, never the agent's words.
+    evidence: internal/surface/cli/drain_drive.go:1095 — "Event: scr.event,"
+    evidence: internal/core/runner/activity.go:24 — "ActivityCommand ActivityKind = "ran a command""
+  - The full sentence is in the log, the log's path is shown once at the start, and the closing summary lists what is the person's with whole ids and commands.
+    evidence: internal/surface/cli/drain_drive_screen.go:293 — "s.logLine(e.At, e.Sentence)"
+    evidence: internal/surface/cli/drivescreen/closing.go:93 — "add(cut(Line{{"yours, to decide or to fix:", Bold.And(Magenta)}}))"
+  - The wait lines no longer tell the reader to run `abcd implement receipt`: a step's Next written for a host session is kept as a Host detail and left out of the sentence.
+    evidence: internal/core/implement/loop/driveevent.go:275 — "p.Detail, p.Host = res.Next, true"
+    evidence: internal/core/implement/loop/driveevent_test.go:690 — "func TestDriveEventAReceiptWaitOnADrive(t *testing.T) {"
+- diverged:
+  - "No line shown to a person quotes a command meant for a host session" is delivered for the typed events only: three note lines of the loop still quote `abcd implement step --run <id>`, which the loop's own list names as a host session's verb, and a note is said as written on the screen, in plain output and in the log.
+    evidence: internal/core/implement/loop/terminal.go:5162 — "again = "step the run on with `abcd implement step --run " + termsafe.Sanitize(l.runID) + "`""
+    evidence: internal/core/implement/loop/terminal.go:5228 — "or `abcd implement step --run " + runID + "` claims it and steps it on""
+    evidence: internal/core/implement/loop/terminal.go:2336 — "acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)""
+    evidence: internal/surface/cli/drain_drive_screen.go:317 — "s.printed = append(s.printed, drivescreen.Line{{Text: ev.Sentence}})"
+  - The live region keeps the status bar at every height but one: it is held to the window less one row, so a window of one row shows no status bar.
+    evidence: internal/surface/cli/drivescreen/region.go:54 — "budget = f.Rows - 1"
+    evidence: internal/surface/cli/drivescreen/region_test.go:54 — "// No row is left beside the cursor's."
+  - The intent's legend gives a set-aside issue the `–` mark with the words set aside; the delivery draws a lane set aside with the waiting mark and names the `–` mark kept, by a recorded decision (dcn-2612030318174277).
+    evidence: internal/surface/cli/drivescreen/model.go:367 — "return MarkWaiting"
+    evidence: internal/surface/cli/drivescreen/style.go:318 — "MarkKept: {"–", "-", "kept", Style{}},"
+  - "One step away at the terminal" is delivered as the scope's fallback: the closing summary, `abcd implement status` in a second terminal and the log's path. The yours window is the sibling intent's and is not built here; the key bar names the interrupt alone.
+    evidence: internal/surface/cli/drivescreen/bars.go:33 — "func DriveKeys() []Key { return []Key{{"C-c", "stop"}} }"
+    evidence: internal/surface/cli/drain_drive_yours.go:372 — "func renderDriveYours(w io.Writer, y *driveYours) {"
+  - Below 50 columns the start's lines and the log's path are written whole and left to the terminal to wrap, where the scope says the same cuts apply below 50.
+    evidence: internal/surface/cli/drivescreen/start.go:101 — "if f.Cols <= startWidth {"
+- missing:
+  - A window narrowed below 20 columns during a drive gets neither plain lines nor a redrawn region: the repaint waits for the window to widen, and until then the drive's lines reach only the log.
+    evidence: internal/surface/cli/drain_drive_screen.go:522 — "// Too narrow for a region: it waits for the window to widen."
+  - No test in the range drives the three note lines that quote `abcd implement step --run`; the scans for a host session's command run over the replayed fixture.
+    evidence: internal/surface/cli/drain_drive_screen_test.go:466 — "for _, host := range []string{"abcd implement receipt", "abcd implement step"} {"
+  - The mechanism's own refutation is still unmeasured: nothing in the tree shows whether a person returning after a day can tell what happened from the outcomes in the scrollback.
+    evidence: .abcd/development/intents/shipped/itd-2611141610192096-a-drive-s-terminal-output-reads-at-a.md:168 — "which nothing has measured yet (F-8's refutation)"
+
+Scope-condition dispositions:
+- cond-2611251805245558 — narrowed: Width is measured by internal/textwidth's one rule and lines are cut from 20 columns up, with the region shedding lines; below 20 the drive writes plain lines, but that is decided once, from the window at the start, and the start's own lines are not cut below 50.
+  narrowing: Holds for the window's size when the drive starts and for the region's lines: a window narrowed below 20 columns during a drive gets no plain lines and no redraw until it widens, and below 50 columns the start's lines and the log's path are written whole, not cut.
+  evidence: internal/surface/cli/drivescreen/text.go:40 — "const MinWidth = 20"
+  evidence: internal/surface/cli/drivescreen/text.go:84 — "return textwidth.Measure{AmbiguousWide: f.ASCII()}"
+  evidence: internal/surface/cli/drain_drive_screen.go:522 — "// Too narrow for a region: it waits for the window to widen."
+  evidence: internal/surface/cli/drivescreen/start.go:101 — "if f.Cols <= startWidth {"
+- cond-2611251805240700 — survived: The live writer sends cursor up, line deletion, cursor addressing, the cursor-position question and sixteen-colour styles and no other escape; a terminal that does not answer in time gets a region that follows the text down; no terminal, another terminal as input, or TERM dumb or unset gives plain lines; NO_COLOR removes the hue code alone.
+  evidence: internal/surface/cli/drivescreen/live.go:42 — "const askCursor = "\x1b[6n""
+  evidence: internal/surface/cli/drain_drive_term.go:78 — "terminal = ok && term.IsTerminal(i) && sameTerminal(o, i) && t != "" && t != "dumb" && cols >= drivescreen.MinWidth"
+  evidence: internal/surface/cli/drain_drive_term.go:328 — "case <-deadline.C:"
+  evidence: internal/surface/cli/drivescreen/style.go:237 — "if s.hue != noHue && f.Color != term.Mono {"
+- cond-2611251805245053 — survived: The status bar's state is loop.DriveState mapped field for field; the drawing package recomposes its line in the loop's form and a test holds it equal to loop.DriveLine for the same value, so no word or rule of the state is defined here.
+  evidence: internal/surface/cli/drain_drive_screen.go:156 — "st := drivescreen.State{Word: s.State, Since: s.Since, On: s.On, Do: s.Do, Written: s.Written,"
+  evidence: internal/surface/cli/drain_drive_screen_test.go:376 — "want := loop.DriveLine(s, r.now)"
+  evidence: internal/surface/cli/drivescreen/bars_test.go:136 — "func TestStatusBarStatePartIsTheStateLine(t *testing.T) {"
+- cond-2611251805240775 — survived: What the condition said was still to build is built in this range: the drive hands the loop's typed event and state to one screen writer, and the runner reports each step its agent takes to the loop.
+  evidence: internal/surface/cli/drain_drive.go:1095 — "Event: scr.event,"
+  evidence: internal/core/implement/loop/driveevent.go:86 — "type DriveEvent struct {"
+  evidence: internal/core/implement/loop/driveevent.go:551 — "req.OnActivity = func(a runner.Activity) { on(run, lane, role, a) }"
+- cond-2611251805247450 — survived: The yours window is not built in this range (the key bar names the interrupt alone), and the fallback the condition names is what was delivered: the closing summary, the yours list under `abcd implement status`, and the log's path said once.
+  evidence: internal/surface/cli/drivescreen/bars.go:33 — "func DriveKeys() []Key { return []Key{{"C-c", "stop"}} }"
+  evidence: internal/surface/cli/build.go:909 — "renderDriveYours(w, yours)"
+  evidence: internal/surface/cli/drivescreen/closing.go:93 — "add(cut(Line{{"yours, to decide or to fix:", Bold.And(Magenta)}}))"
+- cond-2612021752253911 — survived: The runner maps an event of its agent's stream to one of a closed list of kinds and its own clock's time, carrying no argument, path or text; the card leaves the part out where no activity of the round is known.
+  evidence: internal/core/runner/activity.go:34 — "var ActivityKinds = []ActivityKind{ActivityCommand, ActivityEdit, ActivityRead, ActivitySearch, ActivityAgent,"
+  evidence: internal/core/runner/activity.go:85 — "if k, known := claudeToolKinds[b.Name]; known {"
+  evidence: internal/surface/cli/drivescreen/card.go:151 — "if a.At.IsZero() || a.At.Before(rd.Start) || a.Stage != "" && a.Stage != st.Name {"
+- cond-2612021752250112 — survived: The repaint counts the rows a line takes as a terminal that lays its lines out again at the new width would, which is the assumption as stated; it is exercised on the test terminal and a pseudo-terminal only, and no artefact in the tree shows a run in Ghostty, iTerm2, Terminal.app or tmux.
+  evidence: internal/surface/cli/drivescreen/live.go:73 — "// rowsOf is how many rows text takes in a window of f's columns that lays a"
+  evidence: internal/surface/cli/drivescreen/live_test.go:260 — "func TestLiveRepaintsOneRegionAfterEveryResize(t *testing.T) {"
+<!-- abcd-review-end receipt=rcp-764082425a2b -->

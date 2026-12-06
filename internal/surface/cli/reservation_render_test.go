@@ -132,7 +132,7 @@ func TestReservationRendersTouchNoNetwork(t *testing.T) {
 		t.Fatalf("iss-5's reservation = %+v; want P's live reservation with the view's age", rec.Reservation)
 	}
 	code, text, errOut := reserveRun(t, q, "iss-5")
-	if code != 0 || !strings.Contains(text, "\n  reservation: live, reserved by "+heldBy(t, p)+" until ") {
+	if code != 0 || !strings.Contains(text, "\n  reserved by "+heldBy(t, p)+"\n") {
 		t.Fatalf("abcd iss-5: exit %d, want the reservation line\n%s%s", code, text, errOut)
 	}
 	code, raw, errOut = reserveRun(t, q, "iss-6", "--json")

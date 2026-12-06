@@ -65,7 +65,8 @@ func (b driveBound) instant() string {
 	return b.end.Format(time.RFC3339)
 }
 
-// sourceWord is the end's source in one word, for the start's `ends` line.
+// sourceWord is the end's source in one word, for the start's `ends` line,
+// which drivescreen.StartLines composes with the end.
 func (b driveBound) sourceWord() string {
 	switch b.source {
 	case driveEndRepository:
@@ -85,12 +86,6 @@ func (b driveBound) sourceInFull() string {
 		return "--until"
 	}
 	return "seven days on, abcd's default"
-}
-
-// endsLine is the start's `ends` line after its label: the end with its
-// source in one word.
-func (b driveBound) endsLine() string {
-	return fmt.Sprintf("at %s (%s)", b.instant(), b.sourceWord())
 }
 
 // endsPlanLine is the full plan's `ends` line after its label: the end with

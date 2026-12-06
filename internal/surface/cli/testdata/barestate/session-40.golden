@@ -1,0 +1,15 @@
+
+  abcd session local
+
+  ├─ Set up the team's sign-in app
+  │  abcd session setup
+  ├─ Start a session on this computer
+  │  abcd session start
+  ├─ Run the team's relay
+  │  abcd session serve
+  ├─ Write the relay's blueprint
+  │  abcd session blueprint
+  └─ Write the session's page
+     abcd session page --out <dir>
+
+  Run abcd session start

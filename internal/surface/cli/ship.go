@@ -1001,27 +1001,28 @@ func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryru
 // either — is sanitised: record frontmatter and prose are author-supplied text
 // that reaches a terminal here.
 func renderCut(w io.Writer, verb string, cut release.Cut) {
-	base := cut.BaseTag
-	if base == "" {
-		base = "(no release tag)"
+	f := summaryFrame(w, false)
+	base := "(no release tag)"
+	if cut.BaseTag != "" {
+		base = wholeField(f, cut.BaseTag)
 	}
 	if cut.Ready {
-		fmt.Fprintf(w, "%s — %s -> %s (%s)\n", verb, base, cut.NextTag, cut.Impact)
+		fmt.Fprintf(w, "%s — %s -> %s (%s)\n", verb, base, wholeField(f, cut.NextTag), wholeField(f, string(cut.Impact)))
 	} else {
 		fmt.Fprintf(w, "%s — REFUSED (base %s)\n", verb, base)
 	}
 	if len(cut.DecidedBy) > 0 {
-		fmt.Fprintf(w, "  decided by: %s\n", termsafe.Sanitize(strings.Join(cut.DecidedBy, ", ")))
+		fmt.Fprintf(w, "  decided by: %s\n", wholeField(f, strings.Join(cut.DecidedBy, ", ")))
 	}
-	fmt.Fprintf(w, "  guard:      %s\n", guardLine(cut.Guard))
-	fmt.Fprintf(w, "  findings:   %s\n", findingsLine(cut.Findings))
+	fmt.Fprintf(w, "  guard:      %s\n", wholeField(f, guardLine(cut.Guard)))
+	fmt.Fprintf(w, "  findings:   %s\n", wholeField(f, findingsLine(cut.Findings)))
 	// A waived finding is named in the terminal render, not only in --json. A
 	// deferral an operator cannot see in the report they actually read is
 	// indistinguishable from having ignored the finding, which is the thing the
 	// waiver exists to be the opposite of.
-	for _, f := range cut.Findings.Waived {
+	for _, fd := range cut.Findings.Waived {
 		fmt.Fprintf(w, "    deferred: %s [%s] — %s\n",
-			termsafe.Sanitize(f.ID), termsafe.Sanitize(f.Severity), termsafe.Sanitize(f.Reason))
+			wholeField(f, fd.ID), wholeField(f, fd.Severity), wholeField(f, fd.Reason))
 	}
 	renderEntries(w, "added", cut.Added)
 	renderEntries(w, "removed", cut.Removed)
@@ -1040,13 +1041,13 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 		if moving[tg.ID+"\x00"+tg.Path] {
 			line += "; the cut moves it to " + launch.TargetNext
 		}
-		fmt.Fprintf(w, "  targeted:   %s\n", line)
+		fmt.Fprintf(w, "  targeted:   %s\n", wholeField(f, line))
 	}
 	if cut.TargetsError != "" {
-		fmt.Fprintf(w, "  targeted:   not read — %s\n", termsafe.Sanitize(scrubPaths(errors.New(cut.TargetsError))))
+		fmt.Fprintf(w, "  targeted:   not read — %s\n", wholeField(f, scrubPaths(errors.New(cut.TargetsError))))
 	}
 	if cut.FidelityNote != "" {
-		fmt.Fprintf(w, "  docs review: %s\n", termsafe.Sanitize(cut.FidelityNote))
+		fmt.Fprintf(w, "  docs review: %s\n", wholeField(f, cut.FidelityNote))
 	}
 	// Every forward-looking marker whose records have all reached the tree,
 	// reported for removal and never refused on (iss-2611031731385043): the
@@ -1054,10 +1055,10 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 	// marker that outlives its reason makes a pending citation look dead.
 	for _, m := range cut.References.StaleMarkers {
 		fmt.Fprintf(w, "  stale marker: %s:%d — %s now in the tree; remove the forward-looking marker\n",
-			termsafe.Sanitize(m.File), m.Line, termsafe.Sanitize(strings.Join(m.IDs, ", ")))
+			wholeField(f, m.File), m.Line, wholeField(f, strings.Join(m.IDs, ", ")))
 	}
 	for _, refusal := range cut.Refusals {
-		fmt.Fprintf(w, "  refused (%s):\n", refusal.Kind)
+		fmt.Fprintf(w, "  refused (%s):\n", wholeField(f, string(refusal.Kind)))
 		// SanitizeBlock, not Sanitize: a refusal reason IS lines — the surface
 		// guard names one break per line, the stale-intent refusal one intent,
 		// this gate one finding — and Sanitize masks a newline to '?', so the
@@ -1066,7 +1067,10 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 		// injected by an untrusted value, which is exactly the case
 		// SanitizeBlock exists for.
 		for _, line := range strings.Split(termsafe.SanitizeBlock(refusal.Reason), "\n") {
-			fmt.Fprintf(w, "    %s\n", strings.TrimRight(line, " "))
+			// A line's own indent (a bullet under its heading) is kept as
+			// blanks the render lays; the rest is a field.
+			text := strings.TrimLeft(line, " ")
+			fmt.Fprintf(w, "    %s%s\n", strings.Repeat(" ", len(line)-len(text)), wholeField(f, text))
 		}
 	}
 }
@@ -1074,6 +1078,7 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 // renderPageSet lists the intents the release page will be composed from — the
 // entries the core marked in_press_release — or says no page will be written.
 func renderPageSet(w io.Writer, cut release.Cut) {
+	f := summaryFrame(w, false)
 	var set []release.Entry
 	for _, e := range cut.Added {
 		if e.InPressRelease {
@@ -1086,7 +1091,7 @@ func renderPageSet(w io.Writer, cut release.Cut) {
 	}
 	fmt.Fprintf(w, "  release page: %d intent(s)\n", len(set))
 	for _, e := range set {
-		fmt.Fprintf(w, "    %-8s %s\n", termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Title))
+		fmt.Fprintf(w, "    %-8s %s\n", wholeField(f, e.ID), wholeField(f, e.Title))
 	}
 }
 
@@ -1213,6 +1218,7 @@ func findingsLine(g changelog.FindingGuard) string {
 // renderEntries lists one side of the cut, marking the records the changelog
 // prose must NOT cite so a reader can see why a record is present but silent.
 func renderEntries(w io.Writer, label string, entries []release.Entry) {
+	f := summaryFrame(w, false)
 	fmt.Fprintf(w, "  %-11s %d record(s)\n", label+":", len(entries))
 	for _, e := range entries {
 		note := ""
@@ -1222,7 +1228,7 @@ func renderEntries(w io.Writer, label string, entries []release.Entry) {
 		if e.InPressRelease {
 			note = "  (on the release page)"
 		}
-		fmt.Fprintf(w, "    [%-9s] %-8s %s%s\n", e.Impact, termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Title), note)
+		fmt.Fprintf(w, "    [%-9s] %-8s %s%s\n", wholeField(f, string(e.Impact)), wholeField(f, e.ID), wholeField(f, e.Title), note)
 		// A record that TRIED to say it shipped elsewhere and failed says so here.
 		// It is in the cut precisely because the value could not be read, so
 		// without this line the operator sees an ordinary entry and never learns
@@ -1230,7 +1236,7 @@ func renderEntries(w io.Writer, label string, entries []release.Entry) {
 		// --json before, which made "reported, not silent" true for a machine and
 		// false for the person running the documented ship flow.
 		if e.ShippedInErr != "" {
-			fmt.Fprintf(w, "      ! %s — still in this cut\n", termsafe.Sanitize(e.ShippedInErr))
+			fmt.Fprintf(w, "      ! %s — still in this cut\n", wholeField(f, e.ShippedInErr))
 		}
 	}
 }

@@ -178,7 +178,7 @@ func layHomeIgnore(stderr io.Writer, quiet bool) bool {
 	if _, err := homeignore.Lay(os.Getenv("HOME")); err != nil {
 		if !quiet {
 			fmt.Fprintf(stderr, "abcd: %s/%s was not laid (%s); the next command tries again\n",
-				abcdhome.Display(), homeignore.IgnoreName, scrubPaths(err))
+				abcdhome.Display(), homeignore.IgnoreName, wholeField(summaryFrame(stderr, false), scrubPaths(err)))
 		}
 		return false
 	}

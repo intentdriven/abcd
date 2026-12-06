@@ -1,7 +1,7 @@
 ---
 name: launch
 description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run."
-argument-hint: "[--dry-run [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
+argument-hint: "[--dry-run [--list | --show <part>] [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
 
@@ -586,7 +586,7 @@ Then summarise the JSON for the user:
   falls back to a render at the tag, saying so, when the release publishes no
   archive. Its connection honours no proxy or CA variable (`HTTPS_PROXY`,
   `SSL_CERT_FILE` and their kin), as `abcd update`'s does, and every one that was
-  set is named in `parity.env_ignored`, on the plain preview, and in the refusal
+  set is named in `parity.env_ignored`, on the `--list` preview, and in the refusal
   when the fetch fails; the environment itself is left as it is. Never add the
   flag on the user's behalf.
 - `gates` — every release gate and its disposition. Report the whole array,
@@ -625,7 +625,7 @@ Then summarise the JSON for the user:
   green off `HEAD`'s line, and a later ask of the forge that failed. Once a green
   after it passed on `HEAD`'s line, a later green off that line does not bring the
   red back. A green passes on a commit that is `HEAD` or an ancestor of it, read
-  from an ask under six hours old with no newer run still going, and the plain
+  from an ask under six hours old with no newer run still going, and the `--list`
   preview names that run, its commit and its age on a `macOS suite:` line.
   Every other reading is a warning that refuses nothing, even under
   `strict_warnings`: red only from jobs no runner ever took (GitHub could not give
@@ -671,7 +671,7 @@ Then summarise the JSON for the user:
 - `targets` — every planned intent that names a release it must land by
   (`target_release`, written by `abcd intent target`): its `id`, `path`, the
   `target_release` it names, and `invalid` when the value is not a legal
-  target. The plain preview prints each on a `targeted:` line, in the cut
+  target. The `--list` preview prints each on a `targeted:` line, in the cut
   below when the cut was read, and the pre-flight report lists them under
   *Targeted, not shipped*. A target is a report and never a refusal: it adds
   nothing to `would_refuse_on`. Relay the list, so the user sees what was
@@ -685,8 +685,45 @@ Then summarise the JSON for the user:
   false) carries its `refusals`, each naming what blocks it; relay them as
   information. A refused cut changes nothing about the preview's exit: the
   preview exits 0 whenever it runs. When the cut could not be read at all, `cut_error` says
-  why in its place. The plain preview renders the cut after the bundle report,
+  why in its place. The `--list` preview renders the cut after the bundle report,
   under its own `abcd launch --dry-run —` line, as `launch ship` renders it.
+
+In a terminal, `abcd launch --dry-run` without `--json` draws a summary: a short
+warning for each gate row that did not run, a macOS verdict not confirmed
+(`abcd status` reads it), docs wording warnings (`abcd lint docs`) and any other
+warning; then one line per thing to act on, number first, with the command that
+shows it on a grey line beneath, and the one command to run next:
+
+      abcd launch dry run
+
+      ! Not run: merge hold, receipts
+      ! macOS suite not confirmed
+        abcd status
+      ! Docs wording warnings
+        abcd lint docs
+
+      ✗ 513  secret or PII hits
+             abcd launch --dry-run --show scan
+      ✓   5  checks passed
+         31  stale markers
+             abcd launch --dry-run --show markers
+          2  records in the next cut
+             v0.18.2 · fix
+
+      Run abcd launch --dry-run --show scan
+
+The scan's hard-fail findings are the hits; every other `would_refuse_on` line
+is counted as a refusal (`--show refusals`); a check passed is a gate row that
+ran with no finding and no refusal; a refused cut is a `cut refusals` line
+(`--show cut`). The Run line names the hits, else the refusals, else the
+refused cut, else the stale markers, else `abcd launch ship`. `--show <part>`
+lists one part: `scan` (each hit's `file:line` and kind), `refusals`, `markers`
+(each stale marker's `file:line`), `warnings`, or `cut` (the cut as `launch
+ship` renders it). `--list` is the whole detail described above. The summary is
+never wider than 52 columns; with no colour it is the same text with no
+escapes. `--json` is the same payload with or without `--list`; `--show` with
+`--json`, `--show` with `--list`, and a `--show` naming no part refuse with
+exit 2. The preview exits 0 whichever is asked.
 
 This is preview-only: publishing is not driven from this command.
 
@@ -1768,7 +1805,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd launch [flags]`
+- `abcd launch [--dry-run [--list | --show <part>]] [flags]`
   - An example call is `abcd launch --dry-run`.
   - What usually follows:
     - `abcd launch ship --dry-run`, to preview the release cut alone.

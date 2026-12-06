@@ -4,8 +4,17 @@
     {
       "path": "abcd peers",
       "sentence": "List what peers hold that this checkout lacks, and the reservations: Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.",
-      "usage": "abcd peers [flags]",
-      "flags": [],
+      "usage": "abcd peers [--list | --show <kind>] [flags]",
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        },
+        {
+          "name": "show",
+          "type": "string"
+        }
+      ],
       "inputs": [],
       "example": "abcd peers",
       "next": [

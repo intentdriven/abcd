@@ -39,6 +39,32 @@ still the placeholder, so it cannot be planned yet) and `filed` (the date a
 timestamp id encodes; null for an ordinal id): a planning sweep reads it rather
 than opening the files. Nothing is created or moved by this invocation.
 
+In a terminal, `abcd intent` without `--json` draws a summary from the board's
+own readiness read: the intents ready to build and those parked, each with its
+share of the intents not yet shipped, parked broken into drafts not yet planned
+and planned intents not yet ready, any a lane is building, and the shipped ones
+with the reviews owed beneath, each row with the command that moves it in grey,
+and the build of the next intent up as the command to run:
+
+      abcd intent
+
+      ✓ Ready to build   40 (13%)
+      ✗ Parked          268 (87%)
+         ├─ Drafts, not yet planned    264
+         │  abcd intent plan <id>
+         └─ Planned, not yet ready       4
+            abcd intent ready <id>
+      ✓ Shipped         167
+         └─ Review owed    11
+            abcd intent audit <id>
+
+      Run abcd build itd-2610240823055889
+
+Outside a checkout abcd manages the readiness is not read: a warning says so,
+and every planned intent is counted as parked. The links, the disciplines, the
+superseded and every intent are `--json`'s; the routing lines below are in
+`abcd intent --help`.
+
 **Every `intent` verb addresses the checkout's store, from anywhere in the
 tree.** The verb resolves the repository root before it reads or writes, so the
 counts are the checkout's and a reported `path` is relative to that root, not to
@@ -878,6 +904,23 @@ not revise a recorded judgement. It also refuses when the linked planned
 intent is held (see Hold below), naming the reason and `intent unhold`, with
 nothing closed and nothing moved. `spec close` is CLI-only — there is no
 `/abcd:spec` page.
+Bare `abcd spec` writes nothing; its text is a summary: the open specs counted
+over a tree by where each one's intent stands (building, ready to build, planned
+and not ready, not planned), each with the command that moves it in grey, the
+closed specs counted, and the build of the next intent up as the command to run.
+`--json` carries the counts and every spec, unchanged.
+
+      abcd spec
+
+      42 open specs
+         ├─ Intent ready to build        39
+         │  abcd build <itd-id>
+         └─ Intent planned, not ready     3
+            abcd intent ready <itd-id>
+      180 closed
+
+      Run abcd build itd-2610240823055889
+
 Both spec verbs — the close and the bare `abcd spec` status render — resolve the
 repository root first, so they address the checkout's spec store from anywhere in
 the tree and refuse with exit **2** outside a repository, where there is no spec

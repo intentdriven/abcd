@@ -1033,8 +1033,8 @@ func TestADrivesJSONIsJSON(t *testing.T) {
 	if !json.Valid([]byte(out.String())) {
 		t.Fatalf("standard output is not JSON:\n%s", out.String())
 	}
-	if !strings.Contains(errb.String(), "cap:") {
-		t.Fatalf("the consent is on standard error:\n%s", errb.String())
+	if !strings.Contains(errb.String(), "abcd drain --drive: works through the issues\n  lanes    ") {
+		t.Fatalf("the start is on standard error:\n%s", errb.String())
 	}
 }
 
@@ -1087,7 +1087,8 @@ func TestThePublicTextSaysWhatAProfileIs(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	withTerminal(t)
-	consent, err := runCLIPipedStdin(t, "n\n", "drain", "--drive")
+	// What a profile is, is said in the full plan, which `?` shows.
+	consent, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, consent)
 	}
@@ -1108,6 +1109,7 @@ func TestThePublicTextSaysWhatAProfileIs(t *testing.T) {
 		// path and by its name.
 		text = strings.ReplaceAll(text, abcdhome.Display("profiles", "walled"), "")
 		text = strings.ReplaceAll(text, "profile:  walled,", "profile:")
+		text = strings.ReplaceAll(text, "runs on  claude, login walled", "runs on  claude")
 		flat := strings.Join(strings.Fields(text), " ")
 		for _, want := range []string{"separate login and settings", "reads what this account can"} {
 			if !strings.Contains(flat, want) {
@@ -1296,8 +1298,9 @@ func TestTheConsentSaysALaneOnAGateIsHandedBack(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(out.String(), "a person's own session") {
-		t.Fatalf("the consent does not say who handles it:\n%s", out.String())
+	// The full plan says so; a drive started with --yes keeps it in its log.
+	if logged := driveLogText(t, w.repo); !strings.Contains(logged, "  gates:    ") || !strings.Contains(logged, "a person's own session") {
+		t.Fatalf("the full plan does not say who handles it:\n%s", logged)
 	}
 }
 

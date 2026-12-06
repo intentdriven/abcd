@@ -101,7 +101,7 @@ func TestLaunchPreviewAndCutListTheTargetedIntent(t *testing.T) {
 	if written := readPreflight(t, r.Root(), rep.ReportPath); len(written.Targets) != 1 {
 		t.Fatalf("the preview's pre-flight report must carry the targeted intent: %+v", written.Targets)
 	}
-	plain, err := shipIn(t, r, "launch", "--dry-run")
+	plain, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}
@@ -190,7 +190,7 @@ func TestTheCutsDryRunNamesTheTargetsItMoves(t *testing.T) {
 
 	const moved = "itd-91 targets v0.4.1, not shipped (.abcd/development/intents/planned/itd-91-due.md); the cut moves it to next"
 	const stands = "itd-93 targets v0.5.0, not shipped (.abcd/development/intents/planned/itd-93-later.md)"
-	for _, args := range [][]string{{"launch", "ship"}, {"launch", "--dry-run"}} {
+	for _, args := range [][]string{{"launch", "ship"}, {"launch", "--dry-run", "--list"}} {
 		out, err := shipIn(t, r, args...)
 		if code := exitCodeOf(err); code != 0 {
 			t.Fatalf("%v: a target must not refuse the cut: exit = %d\n%s", args, code, out)

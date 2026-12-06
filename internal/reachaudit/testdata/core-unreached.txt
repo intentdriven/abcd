@@ -24,7 +24,6 @@ internal/core/credential.Machine
 internal/core/credential.Set
 internal/core/credential.SetMachine
 internal/core/glossary.Scan
-internal/core/guard.Load
 internal/core/guard.Merge
 internal/core/guard.Validate
 internal/core/history.DefaultConfig

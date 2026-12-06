@@ -914,7 +914,7 @@ func reservedNote(res claim.Result, err error, now time.Time) (reserved, error) 
 	if err != nil {
 		if errors.Is(err, claim.ErrBackOff) {
 			r := contend(StageReservation, CheckReservation, "", err.Error(),
-				"take other work; `abcd peers` lists the reservations on "+claim.Remote)
+				"take other work; `abcd peers --list` lists the reservations on "+claim.Remote)
 			r.recordFinished = errors.Is(err, claim.ErrFinished)
 			return reserved{}, r
 		}

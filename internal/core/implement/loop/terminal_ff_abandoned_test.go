@@ -232,8 +232,10 @@ func TestAStartLetsGoAReservedStaleRunWithoutAPushAndOnce(t *testing.T) {
 	}
 	headIs(t, repo, merged, "the checkout is fast-forwarded")
 	lines := strings.Join(*said, "\n")
-	if !strings.Contains(lines, staleIssue+": its hold had lapsed") || !strings.Contains(lines, "`abcd implement step --run "+runID+" --discard lane-1`") {
-		t.Fatalf("the line says the hold had lapsed and names the discard: %q", *said)
+	// The discard that ends the run for good is a host session's step: the
+	// line leaves it to its Host detail (TestTheFastForwardsLetGoLineNamesNoHostVerb).
+	if !strings.Contains(lines, staleIssue+": its hold had lapsed") || strings.Contains(lines, "implement step") {
+		t.Fatalf("the line says the hold had lapsed and names no host session's step: %q", *said)
 	}
 	if got := reservationRefs(t, repo); got != refs {
 		t.Fatalf("nothing is pushed for a lapsed hold:\n%s\nthen\n%s", refs, got)

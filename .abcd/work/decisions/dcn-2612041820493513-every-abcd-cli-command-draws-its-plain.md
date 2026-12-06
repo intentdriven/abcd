@@ -1,0 +1,6 @@
+---
+id: dcn-2612041820493513
+slug: every-abcd-cli-command-draws-its-plain
+date: 2026-12-04
+---
+2026-12-04 — Every abcd CLI command draws its plain output in one style, approved by the person on 4 Dec 2026 after the drain dry-run lab and the CLI output audit lab. The output opens with an empty line, the title (abcd and the verb) with its mode in grey, and another empty line. Short warnings follow, a mark and a few words with an optional grey command beneath. Then headline counts, then a tree of groups largest first, each with only its command in grey beneath, then one Run line naming the likeliest next command. One number per line; context on its own grey line under what it qualifies; on a fact line the number leads. At most 52 columns, and no line wider than the table under it. A list form shows its breakdown by default, with rows behind a flag; a record view's second line is its link (the forge when the record is on origin, else the editor). Colours use the terminal's named colours on the existing ladder, and glyphs and words carry the meaning without colour. Under facilitator auto no command is offered as work by hand. One renderer, internal/surface/cli/summary, draws it. Reverse by a new ruling on the style.

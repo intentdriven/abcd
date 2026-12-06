@@ -7,7 +7,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/record/match"
 	"github.com/intentdriven/abcd/internal/fsutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // resolveMatch reads match.threshold and match.fields for a filing through the
@@ -34,11 +33,12 @@ func resolveMatch(stderr io.Writer, verb, repoRoot string) (*match.Config, *matc
 // link cap, the count of near misses (--json lists them with their scores), or
 // why nothing was compared. It prints nothing when no match was asked for.
 func renderMatch(w io.Writer, o *match.Outcome) {
+	wf := summaryFrame(w, false)
 	if o == nil {
 		return
 	}
 	if o.Skipped != "" {
-		fmt.Fprintf(w, "  not matched: %s\n", termsafe.Sanitize(o.Skipped))
+		fmt.Fprintf(w, "  not matched: %s\n", wholeField(wf, o.Skipped))
 	}
 	for _, m := range o.Matches {
 		state := "link written"
@@ -46,7 +46,7 @@ func renderMatch(w io.Writer, o *match.Outcome) {
 			state = "listed, not linked"
 		}
 		fmt.Fprintf(w, "  matched %s — %s (score %.3f, threshold %.2f): %s; confirm it by leaving the link, or remove the line\n",
-			termsafe.Sanitize(m.ID), m.Relation, m.Score, o.Threshold, state)
+			wholeField(wf, m.ID), wholeField(wf, string(m.Relation)), m.Score, o.Threshold, wholeField(wf, state))
 	}
 	if o.Skipped == "" && len(o.Matches) == 0 {
 		fmt.Fprintf(w, "  no match at threshold %.2f among %d record(s)", o.Threshold, o.Compared)

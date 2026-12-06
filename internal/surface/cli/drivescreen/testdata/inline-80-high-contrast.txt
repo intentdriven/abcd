@@ -1,0 +1,300 @@
+== handed-back-at-judgement
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+C-c stop
+ ▸ working 0m   1/10 · 0 landed · 0 in hand · 9 queued   ! 1 yours        08:00
+== first-lane-implementing
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+▸ running 4410 The board drops its last row when the list is… · lane-1 · 4m
+✓ done worktree, brief 21s
+⠴ running implement 4m · ran a command, 0s ago
+then validate, land
+C-c stop
+ ▸ working 5m   2/10 · 0 landed · 1 in hand · 8 queued   ! 1 yours        08:05
+== first-landed
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+
+
+C-c stop
+ ▸ working 24m   2/10 · 1 landed · 0 in hand · 8 queued   ! 1 yours       08:24
+== round-did-not-run
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+⋯ waiting 3356 A blank profile name crashes the start · lane-2 · 2m
+✓ done worktree, brief 18s
+⋯ waiting implement · resumes about 08:27 · the implementer of run-26112808244…
+then validate, land
+C-c stop
+ ▸ working 26m   3/10 · 1 landed · 1 in hand · 7 queued   ! 1 yours       08:26
+== review-failed
+
+
+
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+▸ running 0417 The status line shows a stale count?[2J after a… · lane-3 · 7m
+✓ done worktree, brief, implement 6m
+✗ failed validate round 1 failed: a reviewer found the reset path untested
+⠋ running starting the next stage
+then validate, land
+C-c stop
+ ▸ working 56m   4/10 · 2 landed · 1 in hand · 6 queued   ! 1 yours       08:56
+== limit-wait
+
+
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+⋯ waiting 8045 The changelog cut repeats a heading · lane-4 · 3m
+✓ done worktree, brief 25s
+⋯ waiting implement · resumes about 09:41 · the provider's rate limit resets…
+then validate, land
+C-c stop
+ ⋯ waiting 0m · resumes about 09:41   5/10 · 3 landed   ! 1 yours         09:23
+== stalled
+
+
+
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+⋯ waiting 7729 The inbox lists a report twice after a retry · lane-5 · 1h01m
+✓ done worktree, brief 25s
+⋯ waiting implement · the provider is not answering
+then validate, land
+C-c stop
+ ! stalled 1h00m   6/10 · 4 landed · 1 in hand · 4 queued   ! 1 yours     11:06
+== second-review-failed
+
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+▸ running 30417 Two reviewers disagree on the bundle size limit · lane-6 · 11m
+✓ done worktree, brief, implement 9m
+✗ failed validate round 2 failed, 1 failed before: a reviewer found the limit…
+⠋ running starting the next stage
+then validate, land
+C-c stop
+ ▸ working 33m   7/10 · 5 landed · 1 in hand · 3 queued   ! 1 yours       11:54
+== question
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+
+
+C-c stop
+ ▸ working 37m   8/10 · 5 landed · 0 in hand · 2 queued   ! 3 yours       11:58
+== held
+
+
+
+
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+! yours The guard lets a delete through a linked folder
+        held: fix it or defer it: it is a major issue
+C-c stop
+ ▸ working 37m   9/10 · 5 landed · 0 in hand · 1 queued   ! 4 yours       11:58
+== set-aside
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+! yours The guard lets a delete through a linked folder
+        held: fix it or defer it: it is a major issue
+⋯ waiting The lab index rejects a probe with no pin
+          set aside: its worktree failed to start twice; tried again within…
+
+
+C-c stop
+ ▸ working 38m   10/10 · 5 landed · 0 in hand · 0 queued   ! 4 yours      11:59
+== end
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+! yours The guard lets a delete through a linked folder
+        held: fix it or defer it: it is a major issue
+⋯ waiting The lab index rejects a probe with no pin
+          set aside: its worktree failed to start twice; tried again within…
+the drive is stopping: every eligible issue was taken
+the drive ended after 3h59m
+C-c stop
+ ✓ stopped 0m   10/10 · 5 landed · 0 in hand · 0 queued   ! 4 yours       11:59

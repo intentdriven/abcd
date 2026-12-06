@@ -57,7 +57,7 @@ func unreadableRefusal(repoRoot string, bad []peers.Peer) error {
 	reason := fmt.Sprintf("%d peer(s) could not be read, so what each holds is unknown and every issue would read as held by it: %s",
 		len(bad), strings.Join(named, "; "))
 	remedy := "settle each, then `abcd drain` again: " + strings.Join(remedies, "; ") +
-		"; `abcd peers` names each peer it cannot read"
+		"; `abcd peers --list` names each peer it cannot read"
 	return refuse(StageDrain, CheckPeers, "", reason, remedy)
 }
 

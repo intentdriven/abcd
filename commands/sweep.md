@@ -1,7 +1,7 @@
 ---
 name: sweep
 description: "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run."
-argument-hint: "[--apply]"
+argument-hint: "[--apply | --show <group>]"
 block: people
 ---
 
@@ -19,10 +19,72 @@ leave it.
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" sweep --json           # the dry run: every row, nothing changed
 "${CLAUDE_PLUGIN_ROOT}/abcd" sweep --apply --json   # act on what is provably spent
+"${CLAUDE_PLUGIN_ROOT}/abcd" sweep --show unmerged  # one group's items, one short row each
 ```
 
-Show the person the rows, the `keep` ones with their reasons, before running
-`--apply`, and run it only when they ask for the cleanup. It never forces a
+## What it prints
+
+The text is a summary, at most 52 columns wide:
+
+      abcd sweep dry run
+
+      ! Merged judged from git (public)
+      ! No reservations fetch
+        abcd peers
+
+      ✓ Can clear    0
+      ✗ Kept       421
+        100% of items
+         ├─ Branches not merged           194
+         │  abcd sweep --show unmerged
+         ├─ Reserved, record open         146
+         │  abcd drain --dry-run
+         ├─ Reserved, touched lately       59
+         │  clears after 7 days untouched
+         ├─ Origin branches not merged     12
+         │  abcd sweep --show origin
+         └─ Merged, local main behind      10
+            git pull --ff-only
+
+      Run git pull --ff-only
+
+**Can clear** counts what `--apply` would act on, broken down by what it would
+do (worktrees to remove, patches to save, branches and origin branches to
+delete, reservations to dispatch, reports to file); **Kept** counts the rest,
+one row per thing that clears them, largest first: branches not merged,
+reservations whose record is open (a hand-back stands on them) or touched
+lately (they clear once untouched for seven days), branches on origin, merged
+branches the local default branch is behind while it is checked out
+(`git pull --ff-only` lets `git branch -d` take them), merged branches HEAD
+lacks while another branch is checked out or HEAD is detached (`HEAD behind`,
+listed with the branches, since no pull of the default branch changes what
+`git branch -d` checks), worktrees, other branches, other reservations and
+inbox reports. Each share of the items is on the grey line under its count.
+The default branch, a release or status branch and origin's HEAD are never
+cleared, so they are not counted. A reservation is one item: its branch on
+origin is not listed again as a branch. A warning names each check that could
+not be made: `Merged judged from git (public)` when the forge could not be
+asked about pull requests, `No reservations fetch` (with `abcd peers`, which
+fetches them), `No process check`, `Build runs unread`. The Run line names the
+`--apply` the dry run admits when there is anything to clear, and otherwise
+the command that clears the largest kept row. Applied, the first headline is
+**Cleared**, by what was done, and beneath the counts the run names the lane it
+swept (`Lane · <path>`, whole) and what became of the reservation sweep's
+workflow (`Workflow · …`: the run a dispatch started, or why none was and when
+its schedule runs it next), wrapped at words within 52 columns rather than cut.
+
+`--show <group>` lists one group's items, one row each, the name first and a
+short word after it (what `--apply` would do, or why the item is kept: `not
+merged`, `main behind`, `HEAD behind`, `protected`, `record open`, `touched lately`, `kept`),
+within 52 columns, a name never cut: one too wide for its column stands whole
+on its own line, its word on the next. The groups are `clear` (what `--apply` acts on), `unmerged` (local
+branches not merged), `worktrees`, `branches`, `origin`, `reservations` or
+`inbox`. It writes no receipt, so it admits no `--apply`, and it refuses beside
+`--apply` or `--json` (exit 2). Every reason and piece of evidence is in
+`--json`.
+
+Show the person what it found, the kept items with their reasons (`--json`
+carries them), before running `--apply`, and run it only when they ask for the cleanup. It never forces a
 removal and never stops a process.
 
 **The bare sweep comes first, every time.** It is the dry run `--apply` stands
@@ -48,8 +110,8 @@ and says why.
 
 ## What it lists
 
-It fetches origin first, its branches and the reservations, then gives one row
-per item, in this order:
+It fetches origin first, its branches and the reservations, then judges every
+item, and `--json` gives one row per item, in this order:
 
 - **Worktrees** of this repository, in the worktree store and outside it, with
   the store's strays and the embargo store. A merged, clean worktree is
@@ -174,7 +236,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain sweep` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd sweep [flags]`
+- `abcd sweep [--apply | --show <group>] [flags]`
   - An example call is `abcd sweep`.
   - What usually follows:
     - `abcd sweep --apply`, after the bare sweep, to clear what it listed as spent.

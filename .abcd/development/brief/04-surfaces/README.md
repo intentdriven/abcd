@@ -290,9 +290,16 @@ read-only render of their own state, and close on the next move where there is
 one to name.
 
 It is a convention rather than a universal, and the exceptions are where the
-tree does not yet meet its own discipline. Eight parents print usage with no state
-at all: `disembark`, `docs`, `embark`, `guard`, `history`, `ideate`, `scribe`,
-and `session`, whose running relay keeps its sessions in that process's memory alone. Bare
+tree does not yet meet its own discipline. The group parents that once
+printed usage render what they can read offline and without writing: `docs`
+its citations and the brief's coverage, `history` the transcripts stored and
+waiting, `guard` the hazards in force, `ideate` the verdicts recorded,
+`identity` the surfaces in step and adrift, `scribe` the reading runs and their
+items, and `session` where live sessions may run, beside its sub-verbs, since
+a running relay keeps its sessions in that process's memory alone. `embark`
+and `disembark` list their sub-verbs with one command each, because a lifeboat
+sits wherever a person packed it and nothing records where. Their `--help`
+still prints usage, and so does `--json`, as it always has. Bare
 `abcd explain` prints its own help, because its operand is the command it explains. Bare
 `abcd launch` refuses with a hint to pass `--dry-run`. Bare
 `abcd build` refuses as a usage error because its one operand is the intent it
@@ -304,15 +311,15 @@ what a drain would do renders through its dry run. Bare `abcd announce`
 refuses as a usage error naming the kinds, because its two operands are the
 kind and the item it announces. Bare `abcd reserve` refuses
 as a usage error because its one operand is the record it reserves; the
-reservations render through `abcd peers`. Bare `abcd land` is the landing of
+reservations render through the full listing of `abcd peers`. Bare `abcd land` is the landing of
 the checkout's current branch, so it acts rather than renders; it refuses on
 the default branch, a detached HEAD or uncommitted work and pushes nothing. Bare
 `abcd landings` lists the changes since the last release tag the default
 branch reaches, so in a checkout with no release tag it refuses, naming where
 the person can say the range starts, and lists nothing. Bare `abcd start` is the
 start itself, so it acts rather than renders; anywhere but a person's terminal it
-refuses and writes nothing. Bare `abcd identity` and bare `abcd ahoy remote` list their sub-verbs,
-because their reports are `abcd lint identity` and `abcd ahoy --remote`. Bare `abcd report` opens the editor on a
+refuses and writes nothing. Bare `abcd ahoy remote` lists its sub-verbs,
+because its report is `abcd ahoy --remote`. Bare `abcd report` opens the editor on a
 terminal and refuses anywhere else, because it files a report rather than
 rendering one, and bare `abcd statusline` renders abcd's row only in a managed
 repository, where it needs none of the payload the harness hands it on stdin,

@@ -1,0 +1,19 @@
+
+  abcd drain dry run
+
+  + Can fix     971
+    60% of open issues
+  x Cannot fix  649
+    40% of open issues
+     |- Notes and ideas        332
+     |  abcd capture promote <id>
+     |- Planned - serious      232
+     |  abcd build <id>
+     |- Waiting on a ruling     55
+     |  abcd decide "<ruling>"
+     |- Needs a decision        24
+     |  abcd decide --adr "<title>"
+     `- Not ready yet            6
+        abcd capture remedy <id>
+
+  Run abcd drain --drive

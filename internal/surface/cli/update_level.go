@@ -236,6 +236,7 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 		}
 		return
 	}
+	wf := summaryFrame(w, false)
 	for i, s := range uc.Steps {
 		label := "Plugin, " + termsafe.Sanitize(s.Scope) + " scope"
 		var lv *copies.Leveled
@@ -245,24 +246,28 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 		}
 		switch {
 		case lv != nil && lv.Level:
-			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.green("✓"), label, st.bold(termsafe.Sanitize(lv.Version)))
+			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.green("✓"), label, st.bold(wholeField(wf, lv.Version)))
 			updateSub(w, st, "from "+termsafe.Sanitize(s.From)+" · start a new session to load it")
 		case ran != nil && ran.Ran:
 			now := s.From
 			if lv != nil && lv.Version != "" {
 				now = lv.Version
 			}
-			fmt.Fprintf(w, "%s%s %s: still %s\n", updateMargin, st.red("✗"), label, st.bold(termsafe.Sanitize(now)))
+			still := wholeField(wf, now)
+			fmt.Fprintf(w, "%s%s %s: still %s\n", updateMargin, st.red("✗"), label, st.bold(still))
 			why := "the host's update left it there"
 			if ran.Err != "" {
 				why = "the host's update failed: " + ran.Err
 			} else if lv != nil && lv.Unread != "" {
 				why = lv.Unread
 			}
-			updateSub(w, st, termsafe.Sanitize(why))
+			// The host's own error text is a field drawn whole on its line,
+			// never wrapped at a word by abcd.
+			whyField := wholeField(wf, why)
+			fmt.Fprintln(w, updateIndent+st.grey(whyField))
 			updateSub(w, st, "to try again, run `"+termsafe.Sanitize(s.Command())+"`")
 		default:
-			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.amber("↑"), label, st.bold(termsafe.Sanitize(s.From)))
+			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.amber("↑"), label, st.bold(wholeField(wf, s.From)))
 			if cmd := s.Command(); cmd != "" {
 				lead := "to take " + termsafe.Sanitize(s.To) + ", run `" + termsafe.Sanitize(cmd) + "`"
 				if s.Dir != "" {

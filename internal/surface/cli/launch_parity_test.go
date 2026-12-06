@@ -66,7 +66,7 @@ func TestLaunchDryRunReportsTheParityDiff(t *testing.T) {
 		t.Errorf("the pre-flight report must carry the diff, got %+v", written.Parity)
 	}
 
-	plain, err := shipIn(t, r, "launch", "--dry-run")
+	plain, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}
@@ -91,7 +91,7 @@ func TestLaunchDryRunConfiguredBaseline(t *testing.T) {
 	}
 
 	for _, bad := range []string{"v9.9.9", "main"} {
-		out, err := shipIn(t, r, "launch", "--dry-run", "--baseline", bad)
+		out, err := shipIn(t, r, "launch", "--dry-run", "--list", "--baseline", bad)
 		if code := exitCodeOf(err); code != 2 || !strings.Contains(err.Error(), bad) {
 			t.Errorf("--baseline %s must exit 2 naming it, got %d: %v\n%s", bad, code, err, out)
 		}
@@ -295,7 +295,7 @@ func TestLaunchDryRunStaleMirrorIsNotMeasuredAgainstAnOlderTag(t *testing.T) {
 	if !containsPrefix(rep.WouldRefuseOn, "payload parity: ") {
 		t.Errorf("the refusal must be on the preview's would-refuse list, got %v", rep.WouldRefuseOn)
 	}
-	plain, err := shipIn(t, mirror, "launch", "--dry-run")
+	plain, err := shipIn(t, mirror, "launch", "--dry-run", "--list")
 	if err != nil || !strings.Contains(string(plain), "CHANGELOG.md dates release 0.5.0") {
 		t.Errorf("the plain preview must carry the refusal, got %v:\n%s", err, plain)
 	}
@@ -366,13 +366,13 @@ func TestLaunchDryRunFetchBaselineNamesTheIgnoredEnvironment(t *testing.T) {
 	if rep.Parity == nil || strings.Join(rep.Parity.EnvIgnored, ",") != "HTTPS_PROXY,SSL_CERT_FILE" {
 		t.Fatalf("--json must carry the ignored names, got %+v", rep.Parity)
 	}
-	plain, err := shipIn(t, r, "launch", "--dry-run", "--fetch-baseline")
+	plain, err := shipIn(t, r, "launch", "--dry-run", "--list", "--fetch-baseline")
 	if err != nil || !strings.Contains(string(plain), "ignored from the environment: HTTPS_PROXY, SSL_CERT_FILE") {
 		t.Errorf("the plain preview must name the ignored variables, got %v:\n%s", err, plain)
 	}
 
 	fetcher = failingReleaseAssets{}
-	plain, err = shipIn(t, r, "launch", "--dry-run", "--fetch-baseline")
+	plain, err = shipIn(t, r, "launch", "--dry-run", "--list", "--fetch-baseline")
 	if err != nil || !strings.Contains(string(plain), "ignored HTTPS_PROXY, SSL_CERT_FILE from the environment") {
 		t.Errorf("a failed fetch must say what it ignored, got %v:\n%s", err, plain)
 	}

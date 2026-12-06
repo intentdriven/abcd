@@ -57,7 +57,7 @@ func TestLaunchDryRunReportsTheMacOSSuite(t *testing.T) {
 	if !slices.ContainsFunc(rep.Gates, func(g launch.GateSummary) bool { return g.Name == "macos-suite" && g.Tier == launch.TierHardFail }) {
 		t.Errorf("no hard-fail macos-suite row among %+v", rep.Gates)
 	}
-	plain, err := shipIn(t, r, "launch", "--dry-run")
+	plain, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}
@@ -66,7 +66,7 @@ func TestLaunchDryRunReportsTheMacOSSuite(t *testing.T) {
 	}
 
 	withMacOSReading(t, launch.MacOSPassed, macPassedText)
-	plain, err = shipIn(t, r, "launch", "--dry-run")
+	plain, err = shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}
@@ -75,7 +75,7 @@ func TestLaunchDryRunReportsTheMacOSSuite(t *testing.T) {
 	}
 
 	withMacOSReading(t, claim.MacOSRunnerLost, macDoubtText)
-	plain, err = shipIn(t, r, "launch", "--dry-run")
+	plain, err = shipIn(t, r, "launch", "--dry-run", "--list")
 	if err != nil {
 		t.Fatalf("dry-run: %v\n%s", err, plain)
 	}
@@ -187,7 +187,7 @@ func TestStatusSaysTheJobsWereNotRead(t *testing.T) {
 	askGitHubFrom(t)
 	standInForgeWithJobs(t, runListing("success", time.Now().Add(-time.Hour)), `{"total_count":120,"jobs":[]}`)
 
-	code, stdout, stderr := reserveRun(t, pat, "status")
+	code, stdout, stderr := reserveRun(t, pat, "status", "--list")
 	if code != 0 {
 		t.Fatalf("status: exit %d, %s", code, stderr)
 	}

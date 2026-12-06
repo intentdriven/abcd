@@ -222,3 +222,18 @@ func TestUpdateCheckReadsOnlyAReleaseTag(t *testing.T) {
 		t.Errorf("%d checks fetched %d time(s)", checks, got)
 	}
 }
+
+// TestUpdateCheckDrawsTheNextStepOnOneLine: the next step update --check
+// prints is masked as one line of text, so a line or paragraph separator
+// in it draws as a mark and starts no line of its own.
+func TestUpdateCheckDrawsTheNextStepOnOneLine(t *testing.T) {
+	var b strings.Builder
+	renderVersion(&b, versionOutput{Check: &checkResult{Verdict: "update available", NextStep: "run `abcd update` Run abcd x "}})
+	out := b.String()
+	if strings.ContainsAny(out, "  ") {
+		t.Errorf("the next step keeps a line or paragraph separator:\n%q", out)
+	}
+	if !strings.Contains(out, "  next:      run `abcd update`") {
+		t.Errorf("the next step is not drawn as abcd words it:\n%s", out)
+	}
+}

@@ -33,7 +33,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -41,6 +40,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/reading"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -537,10 +537,10 @@ func renderSizeReport(w io.Writer, s reading.SizeReport) {
 	// and then stat'd the artefact two lines below would have been told a
 	// number that does not describe the file they are looking at.
 	fmt.Fprintf(w, "  size (item text): %s, ~%s tokens (%s)\n",
-		humanBytes(s.Bytes), thousands(s.TokensEst), s.Basis)
+		humanBytes(s.Bytes), summary.Count(s.TokensEst), s.Basis)
 	for _, k := range s.ByKind {
 		fmt.Fprintf(w, "    %-18s %6d item(s)  %9s  ~%s tokens\n",
-			k.Kind, k.Items, humanBytes(k.Bytes), thousands(k.TokensEst))
+			k.Kind, k.Items, humanBytes(k.Bytes), summary.Count(k.TokensEst))
 	}
 	// How much of this assembly the exclusion floor never looked at. Printed
 	// only above zero: under a cold run there is nothing to disclose, and a line
@@ -561,7 +561,7 @@ func renderSizeReport(w io.Writer, s reading.SizeReport) {
 			verdict = "this run EXCEEDS it"
 		}
 		fmt.Fprintf(w, "  window:        %s tokens declared (measured ~%s at %s); %s\n",
-			thousands(s.Window.TokensEst), thousands(s.Window.MeasuredTokensEst),
+			summary.Count(s.Window.TokensEst), summary.Count(s.Window.MeasuredTokensEst),
 			termsafe.Sanitize(s.Window.MeasuredAt), verdict)
 	}
 	// The target is stated and never enforced: any figure inside the reader's
@@ -570,7 +570,7 @@ func renderSizeReport(w io.Writer, s reading.SizeReport) {
 	if s.OverTarget {
 		fmt.Fprintf(w, "  over target: %s estimated tokens against a target of %s; the reader's "+
 			"window decides whether this is acceptable\n",
-			thousands(s.TokensEst), thousands(reading.TargetTokens))
+			summary.Count(s.TokensEst), summary.Count(reading.TargetTokens))
 	}
 	// The entailment reading's yield bound, beside the figures rather than left
 	// for the reader to count (readings companion 6.6; iss-2609012259585189).
@@ -594,25 +594,6 @@ func humanBytes(n int) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
-}
-
-// thousands groups an integer for reading. A token estimate is the number a
-// human compares against a capacity they hold in their head, and an ungrouped
-// seven-digit run is the shape that gets misread by an order of magnitude.
-func thousands(n int) string {
-	s := strconv.Itoa(n)
-	neg := ""
-	if strings.HasPrefix(s, "-") {
-		neg, s = "-", s[1:]
-	}
-	var b strings.Builder
-	for i, c := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(c)
-	}
-	return neg + b.String()
 }
 
 // readingRefusal composes one reading sub-verb's refusal: the verb's own name,

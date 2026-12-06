@@ -99,6 +99,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			// --check is the explicit release check (itd-2609212130136102,
 			// which moved it here from `version --check`): one fetch of the
 			// latest release, compared through the shared comparator. It
@@ -181,7 +182,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 					errw := cmd.ErrOrStderr()
 					st := updateStyleFor(errw)
 					fmt.Fprintf(errw, "%sUpdate %s to %s? [y/N] ", updateMargin,
-						st.bold(installedVersion(rep)), st.bold(termsafe.Sanitize(tag)))
+						st.bold(wholeField(wf, installedVersion(rep))), st.bold(wholeField(wf, tag)))
 					line, _ := in.ReadString('\n')
 					if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 						fmt.Fprintf(errw, "\n%sDeclined: nothing was changed.\n\n", updateMargin)
@@ -210,7 +211,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// (iss-2609151847117977).
 				if err := ahoy.RecordReleaseMark(tag, requested != ""); err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "note: the newest-release mark could not be recorded (%s)\n",
-						termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+						wholeField(wf, fsutil.RedactHome(err.Error())))
 				}
 			}
 			res.Report = rep
@@ -379,6 +380,7 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 	doc := updateDocument{Report: rep, Copies: res.Copies}
 	_ = render(w, asJSON, doc, func(w io.Writer) {
 		st := updateStyleFor(w)
+		wf := summaryFrame(w, false)
 		if res.head == nil {
 			writeUpdateTitle(w, st, "")
 		}
@@ -390,19 +392,24 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 			// left-hand side would read as a broken receipt. It is named for
 			// what it is (iss-2609012000222546), and --verbose adds its digest
 			// and the ownership proof that allowed the swap.
-			fmt.Fprintf(w, "%s%s Updated to %s\n", updateMargin, st.green("✓"), st.bold(termsafe.Sanitize(rep.NewVersion)))
+			fmt.Fprintf(w, "%s%s Updated to %s\n", updateMargin, st.green("✓"), st.bold(wholeField(wf, rep.NewVersion)))
 			updateSub(w, st, "from "+installedVersion(rep)+" · verified")
 		case update.ActionCurrent:
-			fmt.Fprintf(w, "%s%s Up to date: %s\n", updateMargin, st.green("✓"), st.bold(termsafe.Sanitize(rep.Tag)))
+			fmt.Fprintf(w, "%s%s Up to date: %s\n", updateMargin, st.green("✓"), st.bold(wholeField(wf, rep.Tag)))
 			updateSub(w, st, "verified")
 		case update.ActionRefused:
+			// The shape and the remedy are abcd's own words, drawn as written:
+			// a remedy that opens with "run" is not quoted. The detail can
+			// carry outside text (a provenance check's error), so it is a
+			// field drawn whole on its line, never wrapped by abcd: a row
+			// wrapped at a word could open with blanks and the Run line's word.
 			if rep.Refusal != nil {
-				fmt.Fprintf(w, "%s%s Refused: %s\n", updateMargin, st.red("✗"), st.bold(rep.Refusal.Shape))
-				updateSub(w, st, termsafe.Sanitize(rep.Refusal.Detail))
+				fmt.Fprintf(w, "%s%s Refused: %s\n", updateMargin, st.red("✗"), st.bold(termsafe.SanitizeLine(rep.Refusal.Shape)))
+				fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, rep.Refusal.Detail)))
 			}
 		}
 		if len(rep.EnvIgnored) > 0 {
-			updateSub(w, st, "ignored from the environment: "+strings.Join(rep.EnvIgnored, ", "))
+			fmt.Fprintln(w, updateIndent+st.grey("ignored from the environment: "+wholeField(wf, strings.Join(rep.EnvIgnored, ", "))))
 		}
 		if res.Verbose && rep.Action != update.ActionRefused {
 			updateLabelled(w, st, "path", rep.TargetPath)
@@ -421,7 +428,7 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 		drawUpdateCopies(w, st, res.Copies)
 		if rep.Action == update.ActionRefused && rep.Refusal != nil {
 			fmt.Fprintln(w)
-			updatePlain(w, rep.Refusal.Remedy)
+			updatePlain(w, termsafe.SanitizeLine(rep.Refusal.Remedy))
 		}
 		fmt.Fprintln(w)
 	})
@@ -489,7 +496,7 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	}
 	if res.NextStep != "" {
 		fmt.Fprintln(w)
-		updatePlain(w, termsafe.Sanitize(res.NextStep))
+		updatePlain(w, termsafe.SanitizeLine(res.NextStep))
 	}
 	fmt.Fprintln(w)
 	return nil

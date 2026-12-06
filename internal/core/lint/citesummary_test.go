@@ -98,6 +98,27 @@ func TestCitationAgeSummaryGradesEveryBand(t *testing.T) {
 	if got.OldestChecked != "2025-01-01" {
 		t.Errorf("OldestChecked = %q, want 2025-01-01", got.OldestChecked)
 	}
+	if got.Owed != 3 {
+		t.Errorf("Owed = %d, want 3 (the unrecorded, the broken and the overdue citation, each once)", got.Owed)
+	}
+}
+
+// TestCitationOwedCountsEachCitationOnce: a citation both broken and past the
+// blocking age is owed once, so the owed count is what a reader can clear,
+// never the sum of two bands that overlap.
+func TestCitationOwedCountsEachCitationOnce(t *testing.T) {
+	root := summaryRepo(t, map[string]BaselineEntry{
+		"https://e.org/old-and-broken": {FinalURL: "x", LastChecked: "2025-01-01", Outcome: OutcomeBroken,
+			Verification: VerificationAutomatic, VerifiedOn: "2025-01-01"},
+		"https://e.org/fresh": alive("2026-07-01", VerificationAutomatic),
+	}, "https://e.org/old-and-broken", "https://e.org/fresh")
+	got, err := CitationAgeSummaryAt(summaryConfig(), root, fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Broken != 1 || got.Overdue != 1 || got.Owed != 1 {
+		t.Errorf("Broken=%d Overdue=%d Owed=%d, want 1/1/1", got.Broken, got.Overdue, got.Owed)
+	}
 }
 
 // TestCitationAgeSummaryWithNoBaseline reports the un-refreshed repo honestly

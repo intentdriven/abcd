@@ -143,37 +143,42 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	if out.Check != nil && out.Check.Latest != "" {
 		_, out.Level = planLevel(cwd, out.Check.Latest)
 	}
-	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
-		fmt.Fprintf(w, "%s %s\n", v.Name, v.Version)
-		if out.InstallMode != "" {
-			fmt.Fprintf(w, "  install:   %s\n", out.InstallMode)
+	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
+}
+
+// renderVersion prints the version report out holds, the check's lines
+// after it when update --check made one.
+func renderVersion(w io.Writer, out versionOutput) {
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "%s %s\n", wholeField(wf, out.Name), wholeField(wf, out.Version))
+	if out.InstallMode != "" {
+		fmt.Fprintf(w, "  install:   %s\n", wholeField(wf, out.InstallMode))
+	}
+	fmt.Fprintf(w, "  vintage:   %s\n", wholeField(wf, out.Vintage))
+	fmt.Fprintf(w, "  staleness: %s\n", wholeField(wf, out.Staleness))
+	// Never --json-only: a field only a machine sees is invisible to the
+	// reader whose question this answers wrongly.
+	if out.SupersededRoot != "" {
+		fmt.Fprintf(w, "  note:      %s\n", wholeField(wf, out.SupersededRoot))
+	}
+	if out.Check != nil {
+		if out.Check.Latest != "" {
+			fmt.Fprintf(w, "  latest:    %s (source: %s)\n", wholeField(wf, out.Check.Latest), wholeField(wf, out.Check.Source))
 		}
-		fmt.Fprintf(w, "  vintage:   %s\n", out.Vintage)
-		fmt.Fprintf(w, "  staleness: %s\n", out.Staleness)
-		// Never --json-only: a field only a machine sees is invisible to the
-		// reader whose question this answers wrongly.
-		if out.SupersededRoot != "" {
-			fmt.Fprintf(w, "  note:      %s\n", out.SupersededRoot)
+		fmt.Fprintf(w, "  check:     %s\n", wholeField(wf, out.Check.Verdict))
+		if out.Check.NextStep != "" {
+			fmt.Fprintf(w, "  next:      %s\n", termsafe.SanitizeLine(out.Check.NextStep))
 		}
-		if out.Check != nil {
-			if out.Check.Latest != "" {
-				fmt.Fprintf(w, "  latest:    %s (source: %s)\n", out.Check.Latest, out.Check.Source)
-			}
-			fmt.Fprintf(w, "  check:     %s\n", out.Check.Verdict)
-			if out.Check.NextStep != "" {
-				fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
-			}
+	}
+	if out.Copies != nil && out.Check == nil {
+		fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), wholeField(wf, copies.Summary(*out.Copies)))
+		for _, c := range out.Copies.Copies {
+			fmt.Fprintf(w, "    %s\n", wholeField(wf, copyLine(c)))
 		}
-		if out.Copies != nil && out.Check == nil {
-			fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), termsafe.Sanitize(copies.Summary(*out.Copies)))
-			for _, c := range out.Copies.Copies {
-				fmt.Fprintf(w, "    %s\n", termsafe.Sanitize(copyLine(c)))
-			}
-			if out.Copies.Verdict == copies.Differ {
-				fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
-			}
+		if out.Copies.Verdict == copies.Differ {
+			fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
 		}
-	})
+	}
 }
 
 // runReleaseCheck fetches the latest release exactly once and compares it

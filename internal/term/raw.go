@@ -13,8 +13,8 @@ import (
 )
 
 // RawSession is one stretch of raw mode on a terminal (spc-2610030911534855,
-// "The answer loop"), and the only place abcd touches termios: no call site
-// handles the terminal's modes itself.
+// "The answer loop"), and with KeySession (keymode.go) the only place abcd
+// touches termios: no call site handles the terminal's modes itself.
 //
 // The terminal is restored on every exit. Restore is idempotent (sync.Once)
 // and is reached from:

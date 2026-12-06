@@ -84,7 +84,7 @@ func TestPeersNamesEachHoldsCopyAndWarnsNearTheCeiling(t *testing.T) {
 		t.Fatalf("ceiling = %+v; want P's holder id 4 of 5 (this copy 2, lane-b 1, elsewhere 1) with the warning", c)
 	}
 
-	code, text, _ := reserveRun(t, p, "peers")
+	code, text, _ := reserveRun(t, p, "status", "--list")
 	if code != 0 {
 		t.Fatalf("peers: exit %d\n%s", code, text)
 	}
@@ -119,7 +119,7 @@ func TestPeersTextSaysWhyTheCeilingIsTheDefault(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(`{"reservation": `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, text, _ := reserveRun(t, p, "peers")
+	code, text, _ := reserveRun(t, p, "status", "--list")
 	if code != 0 {
 		t.Fatalf("peers: exit %d\n%s", code, text)
 	}
@@ -173,7 +173,7 @@ func TestPeersNamesTheRepositorysCeiling(t *testing.T) {
 		!strings.Contains(c.Warning, "the repository's ceiling") || strings.Contains(c.Warning, "this machine's") {
 		t.Fatalf("ceiling = %+v; want 4 of the repository's 5, its file at the branch, warned of the repository's ceiling", c)
 	}
-	code, text, _ := reserveRun(t, p, "peers")
+	code, text, _ := reserveRun(t, p, "status", "--list")
 	if code != 0 {
 		t.Fatalf("peers: exit %d\n%s", code, text)
 	}
@@ -197,7 +197,7 @@ func TestPeersNamesTheDrainsLanesInWork(t *testing.T) {
 	if code, out, errOut := reserveRun(t, p, "reserve", "iss-1", "--footprint", "iss-1.go"); code != 0 {
 		t.Fatalf("reserve: exit %d\n%s%s", code, out, errOut)
 	}
-	code, text, _ := reserveRun(t, p, "peers")
+	code, text, _ := reserveRun(t, p, "status", "--list")
 	if code != 0 || strings.Contains(text, "this drain:") {
 		t.Fatalf("with no drain in progress the row is absent: exit %d\n%s", code, text)
 	}
@@ -213,7 +213,7 @@ func TestPeersNamesTheDrainsLanesInWork(t *testing.T) {
 			"in_work_max": {"value": 2, "layer": "repo", "origin": ".abcd/config.json at origin/main"}`+ended+`}`)
 	}
 	drain("")
-	code, text, errOut := reserveRun(t, p, "peers")
+	code, text, errOut := reserveRun(t, p, "status", "--list")
 	if code != 0 || !strings.Contains(text, "  this drain: 1 of 2 lanes in work (repository)\n") {
 		t.Fatalf("the drain's row names its lanes in work and its limit's layer: exit %d\n%s%s", code, text, errOut)
 	}
