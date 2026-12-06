@@ -940,8 +940,23 @@ what it did in `next`:
   issue back before any lane opens, routed as a lane's hand-back of that kind
   (below), `from: "judgement"`; the drain then asks about the next eligible
   issue, in that move unless its window gate or its cap stops it first. When the remedy does not let you tell, answer `yes` and say what you
-  could not tell. Do not open the lane, edit the record or fix anything while
-  judging.
+  could not tell. A `yes` may also carry `wordings`: up to 3 candidate
+  wordings, each one line of at most 200 bytes, for what the hand-back needs a
+  person to word; more, a longer or empty one, or any with a `no`, refuses the
+  answer. The drain keeps them masked, under the hand-back's issue and the time
+  it was routed, beside its state in `.abcd/.work.local/run/drain-wordings.json`
+  (the newest 100 hand-backs of the drain), never in `drain.json` or the
+  spot-check store's record. Do not open the lane, edit the record or fix anything while
+  judging. Each answer `--judgement` takes is also one line of the answers
+  log, `.abcd/.work.local/answers.jsonl` in the repository's main checkout:
+  the issue, the facilitator's role, the time and the outcome (`handed-back`,
+  `not-handed-back`, or `decided-nothing` for an issue that left the eligible
+  set), never the reason, also when a later step of the same move is refused
+  after the answer was taken; a log that cannot be written is named on stderr
+  and changes nothing the move did. A line that records a chosen candidate
+  wording (`chose-wording`) holds its number, the hand-back's routed time and
+  the first 16 hex digits of the SHA-256 of the wording's stored text, and a
+  wording is read back from it only while that digest still matches.
 - **Its judge may be routed to a runner.** When the person's own
   `~/.abcd.noindex/config.json` routes the `drain-judge` role to a runner
   (`roles.drain-judge.runner: "claude"`, the runner enabled under

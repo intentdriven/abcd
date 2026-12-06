@@ -201,7 +201,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the\n" +
 			"remedy changes what a user sees or a trust boundary, and opens nothing. The host\n" +
 			"writes its answer where the request says and hands it back with --judgement <file>,\n" +
-			"which is validated strictly; a refused answer changes nothing. When your machine's\n" +
+			"which is validated strictly; a refused answer changes nothing. Each answer it takes is\n" +
+			"one line of the answers log (.abcd/.work.local/answers.jsonl in the main checkout):\n" +
+			"the issue, the role, the time and the outcome, never the reason. When your machine's\n" +
 			"config routes the drain-judge role to the claude runner (roles.drain-judge.runner), the\n" +
 			"same move asks that runner instead, on a brief of its own in a private directory\n" +
 			"outside every working tree, and takes its answer as\n" +
@@ -557,6 +559,9 @@ func runDrain(cmd *cobra.Command, asJSON bool, repoRoot string, maxLanes, inWork
 	for _, l := range res.NotesLeft {
 		fmt.Fprintln(cmd.ErrOrStderr(), "abcd drain: "+termsafe.Sanitize(fsutil.RedactHome(l)))
 	}
+	// A judgement taken and written is logged even when a later step of
+	// the move is refused (refuseMoved keeps it on the result).
+	logDrainAnswer(cmd, repoRoot, judgement, res.Judged)
 	if err != nil {
 		return loopFail(cmd.OutOrStdout(), asJSON, prefix, err)
 	}

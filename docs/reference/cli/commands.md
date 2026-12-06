@@ -1962,7 +1962,9 @@ found_at names no path, to be given one naming the file the fix changes), then w
 a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the
 remedy changes what a user sees or a trust boundary, and opens nothing. The host
 writes its answer where the request says and hands it back with --judgement <file>,
-which is validated strictly; a refused answer changes nothing. When your machine's
+which is validated strictly; a refused answer changes nothing. Each answer it takes is
+one line of the answers log (.abcd/.work.local/answers.jsonl in the main checkout):
+the issue, the role, the time and the outcome, never the reason. When your machine's
 config routes the drain-judge role to the claude runner (roles.drain-judge.runner), the
 same move asks that runner instead, on a brief of its own in a private directory
 outside every working tree, and takes its answer as
@@ -6702,6 +6704,9 @@ whatever state the record is in: one past its 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
 safely this account's, is replaced by a closed record, printing nothing from
 it; and a lock not had in time is gone around. Each is named on its own line.
+Each queued step it hands back is one line of the answers log
+(.abcd/.work.local/answers.jsonl in the main checkout), named by a key made from
+the step's time and words, never by its words.
 No network request.
 
 **Example:**
