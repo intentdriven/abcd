@@ -500,8 +500,8 @@ func TestUpdateDrawsItsOwnWordsUnquoted(t *testing.T) {
 	renderUpdateResult(&out, false, updateResult{Report: update.Report{Action: update.ActionRefused, Refusal: refusal}})
 	got := out.String()
 	for _, want := range []string{
-		"refused (package-manager): the binary resolves into /opt/homebrew/Cellar/abcd/0.1.0/bin/abcd, which Homebrew owns",
-		"\n  remedy: run `brew upgrade abcd`\n",
+		"\n  ✗ Refused: package-manager\n    the binary resolves into /opt/homebrew/Cellar/abcd/0.1.0/bin/abcd, which Homebrew owns",
+		"\n  run `brew upgrade abcd`\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the refusal does not draw %q:\n%s", want, got)
@@ -514,7 +514,7 @@ func TestUpdateDrawsItsOwnWordsUnquoted(t *testing.T) {
 	out.Reset()
 	renderUpdateResult(&out, false, updateResult{Verbose: true, Report: update.Report{Action: update.ActionSwapped, TargetPath: "~/.local/bin/abcd",
 		OldDigest: strings.Repeat("ab", 32), Ownership: update.OwnedByPathEntry, NewVersion: "v0.7.0", Digest: strings.Repeat("cd", 32)}})
-	if want := "; " + update.OwnedByPathEntry.Prose() + "\n"; !strings.Contains(out.String(), want) {
+	if want := "allowed   " + update.OwnedByPathEntry.Prose() + "\n"; !strings.Contains(out.String(), want) {
 		t.Errorf("the receipt does not draw the ownership proof %q as abcd words it:\n%s", want, out.String())
 	}
 }
