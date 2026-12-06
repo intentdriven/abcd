@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/board"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/reviews"
@@ -96,6 +97,33 @@ func TestFacilitatorBoardWaitingLines(t *testing.T) {
 	}
 	if m := facilitatorSummary(core.StatusInfo{IsGitRepo: true}, boardOutput{}); len(m.Warnings) != 1 || m.Warnings[0].Sub != "abcd ahoy install" {
 		t.Errorf("an unmanaged checkout: %+v", m.Warnings)
+	}
+}
+
+// TestFacilitatorBoardNamesTheCopyInUse: the facilitator's summary names the
+// copy of abcd answering near its top, as the board's own render does: the
+// version and what it is beside the mode, then copies that differ with the
+// command that levels them and a copy abcd does not keep with the command
+// that removes it, ahead of the other warnings.
+func TestFacilitatorBoardNamesTheCopyInUse(t *testing.T) {
+	st, b := labBoard()
+	b.InUse = &board.InUse{Version: "v0.18.1", What: "plugin, user scope", Differ: true, Gaps: []string{"claude plugin uninstall abcd@abcd-marketplace --scope project"}}
+	got := summary.Render(facilitatorSummary(st, b), summary.Frame{Width: 80, Mode: term.Mono})
+	want := []string{
+		"",
+		"  abcd facilitator · v0.18.1 · plugin, user scope",
+		"",
+		"  ! Plugin copies differ",
+		"    abcd update",
+		"  ! A second plugin copy",
+		"    claude plugin uninstall abcd@abcd-marketplace --scope project",
+		"  ! 1 review out of date",
+		"    abcd intent consistency",
+	}
+	sameLines(t, "the top of the board", got[:min(len(got), len(want))], want)
+	b.InUse = nil
+	if m := facilitatorSummary(st, b); m.Title.Mode != "facilitator" || len(m.Warnings) != 1 {
+		t.Errorf("no copy answering changes the board: %q %+v", m.Title.Mode, m.Warnings)
 	}
 }
 

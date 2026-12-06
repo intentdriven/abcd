@@ -82,6 +82,7 @@ var summaryCommandForwards = map[string]string{
 	"ahoy_summary.go: g.Sub":                           "a gap group's Sub, read where ahoyGapGroups sets it",
 	"ahoy_summary.go: groups[0].Sub":                   "a gap group's Sub, read where ahoyGapGroups sets it",
 	"barestate.go: guard.RepoRelPath":                  "the guard file's path, a constant of package guard; no command",
+	"board_summary.go: termsafe.SanitizeLine(g)":       "the host command that removes a plugin copy abcd does not keep, as package copies' Gaps compose it; no abcd command",
 	"capture_summary.go: g.sub":                        "a mention group's sub, read where mentionGroups sets it",
 	"capture_summary.go: issueSummary(iss)":            "the issue's own note, record text; no command",
 	"decide_summary.go: termsafe.Sanitize(l.Frozen)":   "the frozen history's place, record text; no command",

@@ -5,14 +5,15 @@ package cli
 // and parked, the next intent up in grey under ready, the model roles and
 // the facilitator mode with where each is set, a count line for each thing
 // waiting on someone (peers, worktrees to clear, the inbox, dependency bumps,
-// findings owed), each doubt as a short warning, and the build of the next
-// intent up as the command to run. The markdown form and --json are as they
+// findings owed), each doubt as a short warning, the copy of abcd in use,
+// and the build of the next intent up as the command to run. The markdown form and --json are as they
 // were; the product thinker's view is the board's own render.
 
 import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/board"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/reviews"
@@ -144,5 +145,28 @@ func facilitatorSummary(st core.StatusInfo, b boardOutput) summary.Model {
 	if f := b.Findings; f != nil && f.Open > 0 {
 		m.Facts = append(m.Facts, summary.Fact{Count: f.Open, Noun: "findings owed", Sub: "abcd capture owed"})
 	}
+	inUseSummary(&m, b.InUse)
 	return m
+}
+
+// inUseSummary adds the copy of abcd answering (dcn-2612041812481804) to the
+// facilitator's summary near its top, as the board's own render draws it:
+// the copy's version and what it is beside the mode in the title, then,
+// ahead of every other warning, copies that differ with the command that
+// levels them and each copy abcd does not keep with the host command that
+// removes it, printed and never run. Nothing when no copy answering was
+// found.
+func inUseSummary(m *summary.Model, u *board.InUse) {
+	if u == nil || u.Version == "" {
+		return
+	}
+	m.Title.Mode += " · " + termsafe.SanitizeLine(u.Version) + " · " + termsafe.SanitizeLine(u.What)
+	var first []summary.Warning
+	if u.Differ {
+		first = append(first, summary.Warning{Text: "Plugin copies differ", Sub: "abcd update"})
+	}
+	for _, g := range u.Gaps {
+		first = append(first, summary.Warning{Text: "A second plugin copy", Sub: termsafe.SanitizeLine(g)})
+	}
+	m.Warnings = append(first, m.Warnings...)
 }
