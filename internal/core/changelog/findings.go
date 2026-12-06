@@ -448,6 +448,10 @@ func judgeFinding(root, id, relPath, baseTag string) (Finding, bool, error) {
 	return f, false, nil
 }
 
+// BlockingSeverity reports whether a named grade is one that holds a release
+// (major or critical), for a writer that says so as it writes the record.
+func BlockingSeverity(severity string) bool { return blockingSeverities[severity] }
+
 // gradeBlocks reports whether a grade holds the release.
 //
 // An UNREADABLE grade blocks. A record whose severity is absent, misspelled or
@@ -458,10 +462,6 @@ func judgeFinding(root, id, relPath, baseTag string) (Finding, bool, error) {
 // test, so a legacy record with a malformed grade cannot suddenly block a
 // release, and a new one with a malformed grade is a defect record-lint would
 // refuse anyway.
-// BlockingSeverity reports whether a named grade is one that holds a release
-// (major or critical), for a writer that says so as it writes the record.
-func BlockingSeverity(severity string) bool { return blockingSeverities[severity] }
-
 func gradeBlocks(severity string) bool {
 	if severity == "" {
 		return true

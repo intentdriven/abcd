@@ -194,6 +194,17 @@ func TestAChangeToTheCommittedModeLineIsNeverArmed(t *testing.T) {
 			t.Fatalf("pushed %v", f.pushes())
 		}
 	})
+	// The tip can still move between the merge check and the gate, so the
+	// gate's own refusal of a merge that conflicts in the file is judged
+	// directly, on the same fixture: it is a diff not read, and never armed.
+	t.Run("the gate itself refuses a merge that conflicts in the file", func(t *testing.T) {
+		f := conflictedFile(t)
+		tip := f.repo.Git("rev-parse", "origin/main")
+		why, unread := modeLineChange(f.repo.Root(), tip, "origin/main", f.head(), "MERGE", true)
+		if !unread || !strings.Contains(why, "conflicts in .abcd/config.json") || !strings.Contains(why, "nothing is armed") {
+			t.Fatalf("modeLineChange = %q, %v; want a diff not read that names the conflict in .abcd/config.json", why, unread)
+		}
+	})
 	// A rebase lands the head's commits replayed onto the tip, and abcd does
 	// not judge that replay: unless the ruleset mirror names a merge queue
 	// that merges or squashes, so where it names one that rebases, where it

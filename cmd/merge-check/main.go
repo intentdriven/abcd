@@ -20,6 +20,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 func main() {
@@ -31,15 +32,17 @@ func main() {
 	os.Exit(report(landing.CheckPreflightMerge(gitutil.Net, dir), os.Stderr))
 }
 
-// report writes the verdict to w and returns the exit code.
+// report writes the verdict to w and returns the exit code. A path or an
+// error text is drawn through termsafe.Sanitize, as abcd land draws it, so
+// no value can forge a line of the preflight's output.
 func report(v landing.PreflightMerge, w io.Writer) int {
 	switch {
 	case v.Warning != "":
-		fmt.Fprintln(w, "merge-check: warning: "+v.Warning)
+		fmt.Fprintln(w, "merge-check: warning: "+termsafe.Sanitize(v.Warning))
 		return 0
 	case len(v.Conflicts) > 0:
-		fmt.Fprintln(w, "merge-check: "+landing.ConflictText(v.Default, "HEAD", v.Conflicts))
-		fmt.Fprintln(w, "merge-check: "+landing.ConflictFix(v.Default)+"; the preflight did not start")
+		fmt.Fprintln(w, "merge-check: "+termsafe.Sanitize(landing.ConflictText(v.Default, "HEAD", v.Conflicts)))
+		fmt.Fprintln(w, "merge-check: "+termsafe.Sanitize(landing.ConflictFix(v.Default))+"; the preflight did not start")
 		return 1
 	default:
 		return 0
