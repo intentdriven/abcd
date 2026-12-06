@@ -13,6 +13,8 @@ package issuemention
 import (
 	"regexp"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // mentionRe finds an issue id anywhere in a text. The leading guard is the
@@ -117,16 +119,16 @@ func CommentLines(body string) []int {
 	return out
 }
 
-// fenceOf is the fence run a line opens with, "" when it opens none.
+// fenceOf is the fence run a line opens with, "" when it opens none: three or
+// more of one fence character, counted through termsafe's one fence counter.
 func fenceOf(t string) string {
-	for _, c := range []byte{'`', '~'} {
-		n := 0
-		for n < len(t) && t[n] == c {
-			n++
-		}
-		if n >= 3 {
-			return t[:n]
-		}
+	if t == "" {
+		return ""
 	}
-	return ""
+	first := t[:1]
+	n := len(t) - len(strings.TrimLeft(t, first))
+	if n < 3 || termsafe.LongestFenceRun(first, termsafe.FenceBacktick, termsafe.FenceTilde) != 1 {
+		return ""
+	}
+	return t[:n]
 }
