@@ -484,6 +484,10 @@ Then summarise the JSON for the user:
   names, not as content.
 - `bundle.files` — the files the bundle would include (an array; report its length as the count).
   Each entry names its file relative to the repository, `resolved_path` included.
+- `blockers` — the next cut's blocking findings by id, read against the latest
+  release tag whether or not the cut can be read: `unfixed`, `deleted` and
+  `uncommitted`, each empty when none (the plain render says none);
+  `blockers_error` says why they could not be read.
 - `scan.hard_fails` — secret/PII findings that would block the release.
   `scan.findings` keeps at most 10,000 of them; `scan.findings_omitted`, when
   present, counts the rest, and `scan.hard_fails` counts every one. In a

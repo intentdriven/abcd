@@ -87,6 +87,12 @@ at another head, from a fork, or into another base (a stacked pull request)
 proves nothing about this one, and a forge that cannot be asked gets no gate
 and no push; nor does a listing of 20 merged pull requests from branches of
 that name with none at this head, since the proof may lie past the bound.
+A head that has not landed is then merged against the default branch as just
+fetched (`git merge-tree --write-tree`, writing nothing), and one that no longer
+merges cleanly is refused before the gate and the push, naming the conflicting
+paths: merge the default branch in first. A merge git cannot compute is a
+notice, and the landing goes on. `make preflight` makes the same check before
+its load gate's wait (`cmd/merge-check`), warning and going on when offline.
 
 1. **gate**: skipped when a preflight receipt already names the branch's head,
    in any worktree but a drive lane's, whose stages can write any file in it

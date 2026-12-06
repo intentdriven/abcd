@@ -56,6 +56,9 @@
 // may carry (make preflight exports -trimpath); otherwise the command runs alone
 // and says so.
 //
+// Run alone, it also runs the golden tests of every package the change since
+// the default branch touches (goldens.go, iss-2612052312590004).
+//
 // It is developer tooling, never part of a release.
 package main
 
@@ -173,7 +176,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	got, err := selectAudits(".", rest)
+	got, note, err := precheckSelection(".", rest)
 	if err == nil && len(got.names) == 0 {
 		err = errors.New("found no audit test at all, so the detector has stopped working")
 	}
@@ -181,7 +184,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "precheck-audits: %v\n", err)
 		return 2
 	}
-	fmt.Fprintf(stdout, "precheck-audits: %d audit tests in %d packages\n", len(got.names), len(got.packages))
+	if note != "" {
+		fmt.Fprintln(stderr, "precheck-audits: "+note)
+	}
+	fmt.Fprintf(stdout, "precheck-audits: %d audit and golden tests in %d packages\n", len(got.names), len(got.packages))
 	goArgs := []string{"test", "-timeout", timeout, "-run", "^(" + strings.Join(got.names, "|") + ")$"}
 	cmd := exec.CommandContext(ctx, "go", append(goArgs, got.packages...)...)
 	cmd.Stdout, cmd.Stderr = stdout, stderr

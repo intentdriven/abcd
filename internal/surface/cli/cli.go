@@ -586,6 +586,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			pre.Cut = reportCut(cut)
 			rep.ReportPath, rep.ReportError = writePreflight(cwd, pre)
 			preview := launchPreview{DryRunReport: rep, Cut: cut, CutError: cutErr}
+			if b, why := cutBlockers(cwd); why == "" {
+				preview.Blockers = &b
+			} else {
+				preview.BlockersError = why
+			}
 			return render(cmd.OutOrStdout(), asJSON, preview, func(w io.Writer) {
 				fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", rep.Version)
 				fmt.Fprintf(w, "  artefact kind:  %s\n", rep.Kind)
@@ -641,6 +646,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 					fmt.Fprintf(w, "  report:         %s\n", termsafe.Sanitize(rep.ReportPath))
 				} else {
 					fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.Sanitize(rep.ReportError))
+				}
+				if preview.Blockers != nil {
+					renderBlockers(w, *preview.Blockers, "")
+				} else {
+					renderBlockers(w, cutBlockerList{}, preview.BlockersError)
 				}
 				if preview.Cut == nil {
 					fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.Sanitize(preview.CutError))
@@ -6238,6 +6248,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				// filed into the wrong repository has.
 				if res.NoLocation {
 					fmt.Fprintf(cmd.ErrOrStderr(), "abcd capture: no --found-at given — the record names no location in this checkout, so nothing ties it to the repository it is filed into\n")
+				}
+				if res.HoldsCut {
+					fmt.Fprintf(cmd.ErrOrStderr(), "abcd capture: %s is %s, so once committed it holds the next release cut until it is fixed, wontfixed or deferred with `abcd capture defer`\n", res.ID, orDefault(severity, "minor"))
 				}
 				// Redaction alters what the caller filed, so it is never silent: the
 				// text on disk differs from the text handed in, and only the caller

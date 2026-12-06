@@ -139,3 +139,7 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
 ## Grounds
 
 - pursued: one branch, review, preflight and pull request for several small issues of one category in one directory costs less per resolved issue than one each; shown wrong if pull requests per resolved issue stay at or above 0.5 over the first forty, or the hand-back share rises
+
+## Ruled since: the bundle as a category of its own
+
+On 6 December 2026 the person ruled that bundling becomes a distinct category in abcd with clearly defined boundaries, reaching past the drain to any lanes of issues and intents at landing. With the technical facilitator on auto, abcd forms bundles itself. Otherwise, the facilitator sets it to auto for the build stage, or forms bundles themselves, assisted by a bundling agent. This intent's grouping of eligible issues of one category in one place is the first case of that category. The evidence from the 5–6 December cut, a two-lane bundle among them, is on iss-2610161639025702. A successor intent for the general category is decomposed and filed before this one's spec is built, so that its boundaries and modes are settled once.

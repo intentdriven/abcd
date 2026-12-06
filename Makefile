@@ -490,7 +490,16 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # run decides. A run of precheck's first two lines has that line's own flags, so
 # a result precheck left in go's test cache can replay; the third line's runs
 # each name only their own packages' audits, so they rerun.
+#
+# Before all of that, cmd/merge-check fetches origin's default branch and merges
+# HEAD against it with git merge-tree (iss-2612060710383977): a branch that no
+# longer merges cleanly is refused in seconds, its conflicting paths named,
+# rather than after an hour on a tree the queue will never take. Offline, with
+# no origin/HEAD, or where git cannot compute the merge, it warns and the run
+# goes on; it touches nothing the receipt reads. The records-only rule, minutes
+# long, runs no merge check; abcd land checks every branch before its push.
 preflight:
+	@go run ./cmd/merge-check
 	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)' -- $(PREFLIGHT_STAGES_MAKE)
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)"
 
@@ -610,7 +619,10 @@ endif
 # words in its name, which is how a new one joins without a list to keep,
 # and the audit tests of every other package, chosen by what they do: cmd/precheck-audits
 # picks each test that reaches the repository root, so a new one there joins with no
-# word and no list (its own comment says what it cannot see). It skips
+# word and no list (its own comment says what it cannot see). Beside them it
+# runs, in every package the change since the default branch touches, the tests
+# that compare against committed testdata (iss-2612052312590004), which are fast
+# and which a lane's own gated run, naming only the tests it changed, misses. It skips
 # the full unit and race stages, needs no load gate, mints no receipt and replaces
 # no preflight: a pass says only that what it ran passes.
 # TestPrecheckRunsEveryPreflightGateButTheLoadCheck holds its gates to preflight's

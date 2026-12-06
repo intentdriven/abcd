@@ -255,6 +255,11 @@ type CaptureResult struct {
 	// record to the repository it is filed into — the shape every misfiled
 	// record of iss-2609120511058115 had (iss-2609231156260287).
 	NoLocation bool `json:"no_location,omitempty"`
+	// HoldsCut is true when the record is open and major or critical: once
+	// committed it holds the next release cut (changelog.GuardFindings) until
+	// it is fixed, wontfixed or deferred with capture defer
+	// (iss-2612060937498377).
+	HoldsCut bool `json:"holds_cut,omitempty"`
 	// Match is the filing-time match's outcome when the request asked for one:
 	// the links written, the near misses below the threshold with their scores,
 	// or why nothing was compared.

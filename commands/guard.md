@@ -2007,7 +2007,9 @@ both halves together, since a title has no room for a trailer. Neither check
 judges a body the line does not fix or the guard could not read, and the mention
 check judges nothing when any of the pull request's text is hidden from it (a
 variable title, a body on standard input): the hidden part may hold the
-declaration.
+declaration. A pull request's body holding an HTML comment outside a fenced
+block is a **warn** (`forge-text-comment`), naming its line: the rendered page
+hides it, and every gate reads it whole.
 
 It does not see: a body or a path the line does not fix (`--body "$BODY"`,
 `--body-file "$F"`, a substitution other than the `cat` document above), a body
