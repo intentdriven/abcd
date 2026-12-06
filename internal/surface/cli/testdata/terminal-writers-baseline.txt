@@ -100,9 +100,8 @@ drain.go renderHandBacksByPR 1
 drain.go runDrain 2
 drain.go warnLoosened 1
 drain_drive.go drivePreflight 1
-drain_drive.go driveRun 2
+drain_drive.go driveRun 1
 drain_drive.go renderDriveEnd 6
-drain_drive.go runDriveLocked 1
 drain_drive_update.go driveKeptNote 1
 dryrun.go renderDryRun 3
 embargo.go newEmbargoTriageCommand 1
