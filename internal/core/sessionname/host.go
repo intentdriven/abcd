@@ -26,6 +26,20 @@ type Host struct {
 	// up to the read's length and never late. Zero is a fast read, and an
 	// entry written before the length was recorded.
 	Slack time.Duration
+	// StartTicks is when it started in clock ticks since the machine booted,
+	// where the table's reader has one (machineload.Proc.StartTicks, on
+	// Linux), and zero where it has none or the reading was recorded without
+	// it. On Linux StartUnix is a moment of the wall clock less an age the
+	// boot clock measured, so setting the wall clock between two readings
+	// moves it; this is the boot clock's reading alone, the same at every
+	// read of one process, and two readings that both hold one are told
+	// apart by it (sameHost).
+	StartTicks int64
+	// BootID names the boot StartTicks counts from (machineload.Snapshot.BootID),
+	// "" where the table's reader has none or the reading was recorded without
+	// it. StartTicks names no boot, so two readings are told apart by them only
+	// where both hold the same BootID (sameHost).
+	BootID string
 }
 
 // Table is one reading of the process table and the moment the read began,
@@ -36,6 +50,9 @@ type Table struct {
 	// Took is how long the read took: how far, at most, a start time computed
 	// from the table is early.
 	Took time.Duration
+	// BootID names the boot the table was read in, "" where the reader has none
+	// (machineload.Snapshot.BootID).
+	BootID string
 }
 
 // startTolerance is how far two readings of one process's start time may
@@ -162,14 +179,27 @@ func IsShell(name string) bool {
 }
 
 // host is the table's reading of p: its start time measured back from the
-// moment the read began, early by up to the read's length.
+// moment the read began, early by up to the read's length, and its start on
+// the boot clock, with the boot it counts from, where the reader gave them.
 func (t Table) host(p machineload.Proc) Host {
-	return Host{PID: p.PID, StartUnix: t.ReadAt.Add(-p.Age).Unix(), Slack: readSlack(t.Took)}
+	return Host{PID: p.PID, StartUnix: t.ReadAt.Add(-p.Age).Unix(), Slack: readSlack(t.Took), StartTicks: p.StartTicks, BootID: t.BootID}
+}
+
+// HostOf is the table's reading of the process pid, as a Host a later reading
+// can judge (Alive, SameHost); ok is false when the table does not hold it.
+func (t Table) HostOf(pid int) (h Host, ok bool) {
+	for _, p := range t.Procs {
+		if p.PID == pid {
+			return t.host(p), true
+		}
+	}
+	return Host{}, false
 }
 
 // Alive reports whether h is running: its process id is in the table, and the
-// process holding it started when h says, within startTolerance widened by
-// each reading's slack (C9).
+// process holding it started when h says (C9), as sameHost judges two
+// readings: on the boot clock where both hold a start on it, and otherwise
+// within startTolerance widened by each reading's slack.
 func (t Table) Alive(h Host) bool {
 	if h.PID <= 1 {
 		return false
@@ -187,12 +217,58 @@ func (t Table) Alive(h Host) bool {
 // so apart from the other: sameHost, for a reader outside this package.
 func SameHost(a, b Host) bool { return sameHost(a, b) }
 
-// sameHost reports whether two readings name one process: the same id, and
-// start times within startTolerance of each other, widened by each reading's
-// slack on the side it can err. A reading is early by up to its slack and
-// never late, so a may sit below b by up to a's slack, and above it by up to
-// b's.
+// sameHost reports whether two readings name one process: the same id, and the
+// same start. It is the one place two readings of a process are compared.
+//
+// Where both readings hold the start on the boot clock (StartTicks) and name
+// the same boot (BootID) they name one process when those starts are equal, and
+// the start times are not consulted: a process's start on the boot clock is the
+// same at every read of it. Only a reading of a Linux table holds one, and of
+// the readings kept in a record only these carry it: a run's driver, launch and
+// drive-state records (internal/core/implement/loop) and a session's occupancy
+// marker (internal/core/occupancy), each where the reading it was written from
+// held one. The count is of ticks since the machine booted and names no boot,
+// so it is consulted only beside a boot id both readings hold: a record that
+// outlived a restart names another boot, and is judged by its start time, which
+// tells it from a process given the same id at the same tick after it.
+//
+// Every other pair is compared by start time: within startTolerance of each
+// other, widened by each reading's slack on the side it can err. A reading is
+// early by up to its slack and never late, so a may sit below b by up to a's
+// slack, and above it by up to b's. That is every pair on macOS, whose reader
+// gives no ticks, and on Linux every pair in which a reading was recorded
+// without them or without a boot id, or whose boot ids differ: a session-name
+// register entry, a launch-ledger entry, a load-gate marker, and a driver,
+// launch, drive-state or occupancy record that holds none.
+//
+// The start times of a pair are on one clock on macOS only, where ps measures
+// an age on the clock the read's moment is taken from. On Linux a start time
+// is the wall clock's moment of a read less an age the boot clock measured,
+// so setting the wall clock between the two readings moves one and not the
+// other, and a live process reads as another.
 func sameHost(a, b Host) bool {
+	if a.PID != b.PID {
+		return false
+	}
+	// A reader gives a count of ticks, so a value that is not above zero is no
+	// reading, whoever wrote it into a record.
+	if sameBoot(a.StartTicks, a.BootID, b.StartTicks, b.BootID) {
+		return a.StartTicks == b.StartTicks
+	}
 	d := a.StartUnix - b.StartUnix
-	return a.PID == b.PID && d >= -(startTolerance+slackSecs(a.Slack)) && d <= startTolerance+slackSecs(b.Slack)
+	return d >= -(startTolerance+slackSecs(a.Slack)) && d <= startTolerance+slackSecs(b.Slack)
+}
+
+// SameBoot reports whether two readings' starts on the boot clock are one
+// clock's, so that they, and not the start times, say whether the readings name
+// one process: both are counts above zero, and both readings name the same boot.
+// A count names no boot, so without a boot id on each side, or with two that
+// differ, the start times decide. It is sameHost's rule, for a reader outside
+// this package that keeps the fields in a record of its own.
+func SameBoot(aTicks int64, aBoot string, bTicks int64, bBoot string) bool {
+	return sameBoot(aTicks, aBoot, bTicks, bBoot)
+}
+
+func sameBoot(aTicks int64, aBoot string, bTicks int64, bBoot string) bool {
+	return aTicks > 0 && bTicks > 0 && aBoot != "" && aBoot == bBoot
 }

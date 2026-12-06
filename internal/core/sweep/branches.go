@@ -235,7 +235,7 @@ func (bj *branchJudge) row(b branchRef) Row {
 	case name == bj.defName:
 		return keep("the default branch", Evidence{Kind: KindProtected, Strength: Proven, Detail: "the default branch"})
 	}
-	if pr, bad := branchHazard(bj.def, bj.wts, bj.held, name); bad {
+	if pr, bad := branchHazard(bj.def, bj.wts, bj.held, name, false); bad {
 		return keep(pr.Failed, Evidence{Kind: KindDeleteProof, Strength: Proven, Detail: pr.Failed})
 	}
 	if !gitutil.IsFullSHA(b.tip) {

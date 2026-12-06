@@ -387,7 +387,9 @@ When a re-run finds the branch landed, land observes the landing for the
 spot-check (itd-2610301750162657), and the `landed` step's note carries what it
 did. While the window (`spotcheck.window_days`, seven days by default) has not
 passed, it pushes only the records this checkout holds that the store branch
-`abcd-spotcheck` on origin lacks, and asks nothing when it holds none. Once the
+`abcd/spotcheck` on origin lacks (read from `abcd-spotcheck`, the name an older
+release wrote, while origin holds no `abcd/spotcheck`; the first push then
+carries its history on), and asks nothing when it holds none. Once the
 window has passed, it fetches the store branch and the one round of the drand
 public randomness beacon that the window's close fixes, checks the round's
 signature itself, draws up to `spotcheck.per_group` items from each group of
@@ -659,6 +661,9 @@ it off, and the push step prints the push command to run by hand.
 ## When it refuses
 
 Exit 0 when every step acted or said why it stopped. Exit 2, naming what was done before the refusal: the default branch, a
+branch named `abcd`, `abcd/reserve` or `abcd/status` (in any case), which
+cannot stand on `origin` beside the `abcd/` folder abcd keeps its own
+branches in, a
 detached HEAD, uncommitted changes (staged, unstaged or untracked), a branch
 checked out in no worktree, a preflight that failed or minted no receipt, a
 head that moved while the preflight ran, `origin`'s URLs changed while the

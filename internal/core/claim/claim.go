@@ -1,6 +1,6 @@
 // Package claim is the reservation on the shared remote: before a person's
 // agent starts on an issue or an intent, it reserves the record as a branch
-// nobody merges, `refs/heads/abcd-reserved/<record-id>` on `origin`, so every
+// nobody merges, `refs/heads/abcd/reserve/<record-id>` on `origin`, so every
 // participant — a second person, a second computer, a hosted cloud session —
 // sees the reservation before starting the same item (itd-2609091034175565,
 // adr-2610031352212697: claims are branches on the shared remote, never a
@@ -39,9 +39,11 @@ const (
 	Remote = "origin"
 	// RefPrefix is where a reservation branch sits on the remote, and
 	// TrackingPrefix where this checkout keeps what it last fetched of them.
-	// The prefix is disjoint from the implement loop's lane prefix build/.
-	RefPrefix      = "refs/heads/abcd-reserved/"
-	TrackingPrefix = "refs/remotes/" + Remote + "/abcd-reserved/"
+	// The prefix is disjoint from the implement loop's lane prefix build/,
+	// and sits in abcd's folder of branches (folder.go), which also names the
+	// old prefix a release before the folder wrote and this one still reads.
+	RefPrefix      = FolderRefPrefix + "reserve/"
+	TrackingPrefix = "refs/remotes/" + Remote + "/" + Folder + "/reserve/"
 
 	// MaxMessageBytes caps a reservation commit's message: the writer refuses
 	// a longer one and the reader reads one as unreadable.

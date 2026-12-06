@@ -425,7 +425,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			st.Dir = fsutil.DisplayPath(st.Dir)
 			ver := core.NewVersion()
 			peersLine, worktreesLine := boardScan(cwd, cmd.ErrOrStderr())
-			bo := boardOutput{StatusInfo: st, View: viewName(view), Version: ver.Version, Statusline: boardPresence(cwd, cmd.ErrOrStderr()), Peers: peersLine, Worktrees: worktreesLine, Inbox: boardInbox(cmd.ErrOrStderr()), Oracle: boardOracle(cwd, cmd.ErrOrStderr()), Reviews: boardReviews(cwd, cmd.ErrOrStderr()), Status: boardStatus(cwd, cmd.ErrOrStderr()), Facilitator: readBoardFacilitator(cwd), Bumps: boardBumps(cwd, cmd.ErrOrStderr()), Findings: boardFindings(cwd, cmd.ErrOrStderr()), Drive: boardDrive(cwd, cmd.ErrOrStderr())}
+			bo := boardOutput{StatusInfo: st, View: viewName(view), Version: ver.Version, Statusline: boardPresence(cwd, cmd.ErrOrStderr()), Peers: peersLine, Worktrees: worktreesLine, Inbox: boardInbox(cmd.ErrOrStderr()), Oracle: boardOracle(cwd, cmd.ErrOrStderr()), Reviews: boardReviews(cwd, cmd.ErrOrStderr()), Status: boardStatus(cwd, cmd.ErrOrStderr()), Facilitator: readBoardFacilitator(cwd), Bumps: boardBumps(cwd, cmd.ErrOrStderr()), Findings: boardFindings(cwd, cmd.ErrOrStderr()), Drive: boardDrive(cwd, cmd.ErrOrStderr()), InUse: boardInUse(cwd)}
 			// One renderer draws both views in both forms; the surface reads
 			// the window, the colour rung and the locale and hands them in
 			// (spc-2610031844142274). In a pipe the board is drawn at Mono and
@@ -440,7 +440,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				ASCII: !term.UTF8Locale(os.Getenv),
 			}
 			return render(cmd.OutOrStdout(), asJSON, bo, func(w io.Writer) {
-				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard()}, frame) {
+				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard(), InUse: bo.InUse}, frame) {
 					fmt.Fprintln(w, l)
 				}
 			})
@@ -574,14 +574,18 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			if err != nil {
 				return errors.New("abcd launch --dry-run: " + launchPayloadRefusal(err))
 			}
-			// Every preview leaves its pre-flight report in the local logs tier
-			// (itd-65); the preview still refuses nothing and exits 0.
-			rep.ReportPath, rep.ReportError = writePreflight(cwd, rep.PreflightReport(time.Now()))
 			// Beside the bundle, the cut the release would make
 			// (spc-2610100613109045, decision 5). It is read after the bundle
 			// report, so a dry run that refuses still refuses as it did.
-			preview := launchPreview{DryRunReport: rep}
-			preview.Cut, preview.CutError = previewCut(cwd)
+			cut, cutErr := previewCut(cwd)
+			// Every preview leaves its pre-flight report in the local logs tier
+			// (itd-65), the cut's tags and guard findings in it
+			// (spc-2610040741034208 step 4); the preview still refuses nothing
+			// and exits 0.
+			pre := rep.PreflightReport(time.Now())
+			pre.Cut = reportCut(cut)
+			rep.ReportPath, rep.ReportError = writePreflight(cwd, pre)
+			preview := launchPreview{DryRunReport: rep, Cut: cut, CutError: cutErr}
 			if b, why := cutBlockers(cwd); why == "" {
 				preview.Blockers = &b
 			} else {
@@ -669,9 +673,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// off one command because they gate the same event.
 	launchCmd.AddCommand(newLaunchShipCommand(&asJSON))
 	// `archive` is the release gate's half of the pinned plugin archive
-	// (adr-2609231048308186): the ship pins the archive's digest, the release
-	// workflow re-renders it from the tagged commit and refuses a mismatch.
+	// (adr-2609231048308186): the release workflow renders it from the tagged
+	// commit and publishes it, and `pin` moves the marketplace entry to it once
+	// the release serves it (iss-2612040956085416).
 	launchCmd.AddCommand(newLaunchArchiveCommand(&asJSON))
+	launchCmd.AddCommand(newLaunchPinCommand(&asJSON))
 	// `scaffold` writes the changelog-driven release machinery (release.yml,
 	// auto-release.yml, runbook) into a managed repo that lacks it (itd-93). It
 	// extends 04-launch because launch already owns how a release is cut and gated.
@@ -2417,7 +2423,11 @@ outside the dedup ledger.`,
 			// checklist last, in what the rest leaves of the host's cap
 			// (hook_checklist.go).
 			out := new(strings.Builder)
-			defer func() { emitSessionStart(ctx, cmd, out.String(), cwd) }()
+			// The person's one line about the copies of abcd on this computer
+			// (itd-2611251834407931): read from disk, shown as the host's
+			// systemMessage, never in what the model is handed.
+			person := sessionStartCopiesLine(ctx, cwd)
+			defer func() { emitSessionStart(ctx, cmd, out.String(), person, cwd) }()
 			// Naming first, before the drain's time budget: it reserves the
 			// name the first prompt sets, and writes nothing to stdout
 			// (hook_session_name.go).
@@ -2667,7 +2677,7 @@ outside the dedup ledger.`,
 			// so its gist reaches the context too. A constant, like the line
 			// above: the notice's own words stay on stderr.
 			if hooksOff {
-				fmt.Fprintln(cmd.OutOrStdout(),
+				fmt.Fprintln(out,
 					"abcd: git does not run this repository's committed commit checks in this clone, so no commit made here is checked; `abcd ahoy` names the fix.")
 			}
 			return nil
@@ -4674,7 +4684,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				// this render reports the same comparator's verdict, so a
 				// superseded plugin root answers here just as confidently
 				// (iss-2609020113012227).
-				SupersededRoot: supersededRootNote()}
+				SupersededRoot: supersededRootNote(), Copies: readCopiesView(cwd)}
 			if res.Readme != nil {
 				for _, a := range res.Readme.Asks {
 					out.ReadmeTool = append(out.ReadmeTool, hostCall(a))
@@ -4781,6 +4791,9 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				case res.FolderKind == ahoy.UnmanagedFolder:
 					fmt.Fprintf(w, "  not a git repository — nothing to act on.\n")
 				}
+				// Every copy of abcd, beneath the report and its version
+				// block, in its own render (copies_render.go).
+				renderCopies(w, out.Copies, greyFor(cmd.OutOrStdout()))
 			})
 		},
 	}

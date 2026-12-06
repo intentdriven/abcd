@@ -437,8 +437,10 @@ shut only by another live `go test -race` run, a race waiter queued ahead of
 it by the same rule (started earlier, or within two seconds of it with the
 lower pid) or running its command, the load limit, memory pressure at or
 above the floor or its settle after the pressure falls, and the race gate's own hold, so race stages are kept apart among the preflights
-whose checkouts have the race gate, one at a time within an account and across
-accounts all but a narrow window: a race waiter exits as it opens, before its
+whose checkouts have the race gate, one at a time within an account (or as
+many as the person's own `load.race_runs` allows, two at most, each race
+stage's `-p` then at most the cores divided among the live race runs) and one
+at a time across accounts all but a narrow window: a race waiter exits as it opens, before its
 preflight's race run shows in the table, and after a pid wrap two race waiters
 whose start and pid disagree can both open: one of v0.15.1 and an earlier one
 of the start order with a higher pid wait on neither, and two of the start
@@ -586,7 +588,19 @@ logged in the run record as a step logs it. Above the runs, for one run as for a
 the drive's state as `drive: <line>`, the line the drive's terminal and the board's facilitator view show, composed
 from the value a drive stores in the checkout and read through the loop, which reads a drive
 whose process is gone as `stopped`, and its machine-readable form carries the value and the
-line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). With no state file it
+line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). Under that line, where
+the drive's last fast-forward of the checkout to origin's default branch was declined (at
+its start or between lanes, `checkoutff.go`), it prints `checkout: <n> behind
+origin/<default> since <time>, not fast-forwarded: <why>`, the time worded as the board
+words a wait's end and every word masked, and the machine-readable form carries the block as
+`checkout` in the drive's value; a fast-forward that moved, or a checkout found level,
+clears it (spc-2611251808377435 step 6), and a drive that reads `stopped`, gone or on its
+own last line, shows none, since nothing keeps the block current once the drive no longer
+runs (iss-2612051001121350). A block naming a kind this abcd does not know is
+dropped and the line reads `checkout: not shown: <why>` instead (iss-2612051000577109).
+That drop is a defence against a file edited by hand or damaged: a kind added to the list
+raises the file's version, so a file a newer abcd wrote is refused whole by its version and
+shows no drive line, and never reaches the drop. With no state file it
 says nothing; where a file is there and shows no line it says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags
@@ -1073,6 +1087,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--narrow` | bool |
+| `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |
 | `--timeout` | duration |

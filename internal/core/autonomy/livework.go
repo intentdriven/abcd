@@ -179,7 +179,7 @@ func (r *owedReader) readProcs() (machineload.Snapshot, sessionname.Table, error
 		if r.procErr == nil && !r.procSnap.HasProcs {
 			r.procErr = fmt.Errorf("the process table was not read")
 		}
-		r.procTab = sessionname.Table{Procs: r.procSnap.Procs, ReadAt: before, Took: took}
+		r.procTab = sessionname.Table{Procs: r.procSnap.Procs, ReadAt: before, Took: took, BootID: r.procSnap.BootID}
 	}
 	return r.procSnap, r.procTab, r.procErr
 }

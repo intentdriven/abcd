@@ -107,7 +107,7 @@ func TestStatusListsEveryoneAndSaysWhatItRead(t *testing.T) {
 		t.Fatalf("--json view %+v, announcements %+v", got.View, got.Announcements)
 	}
 	a := got.Announcements[0]
-	if a.Branch != "abcd-status/"+o || a.Sender != o || a.Kind != "merging" || a.Item != "#1012" || a.Check != claim.SenderClaimed ||
+	if a.Branch != "abcd/status/"+o || a.Sender != o || a.Kind != "merging" || a.Item != "#1012" || a.Check != claim.SenderClaimed ||
 		a.SentAt == "" || a.Until == "" || a.Commit == "" || a.Text != o+" (claimed): merging #1012, for 30 min" {
 		t.Fatalf("--json announcement %+v", a)
 	}
@@ -174,7 +174,7 @@ func TestStatusCountsTheNamesItDoesNotRead(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("status: exit %d, stderr %q", code, stderr)
 	}
-	want := "\n  2 status branches whose names are not read, so not shown: `git ls-remote origin 'refs/heads/abcd-status/*'` lists every name\n"
+	want := "\n  2 status branches whose names are not read, so not shown: `git ls-remote origin 'refs/heads/abcd/status/*' 'refs/heads/abcd-status/*'` lists every name\n"
 	if !strings.Contains(stdout, want) {
 		t.Fatalf("status:\n%s\nwant it to carry %q", stdout, want)
 	}

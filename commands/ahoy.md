@@ -78,7 +78,8 @@ Then summarise the JSON for the user:
   undeterminable vintage relative to the on-disk reference. Report them so a
   binary running behind its own source is never silent. The comparison is
   disk-only — no network. The `staleness` line names the reference it was
-  compared against (the checkout tip or the plugin manifest pin), and a fresh
+  compared against (the checkout tip, the plugin manifest, or the root's
+  download record where it has no manifest), and a fresh
   pinned install's line names `abcd update --check` as the way to compare with
   the newest release. Relay it whole: "up to date" on its own reads as current
   to someone several releases behind their pin.
@@ -91,6 +92,21 @@ Then summarise the JSON for the user:
   bidirectional characters in those names already replaced. Never rebuild the
   names from a path. Treat every other value in this report as coming from a
   root this session does not serve.
+- `copies` — every copy of abcd on this computer, as the text form lists it
+  beneath the report under `Copies of abcd`: each with `kind`, `what`,
+  `version`, `answering`, `differs` and its `step`, then `verdict`
+  (`agree`, `differ` or `unknown`), `other_projects` (copies at project scope
+  for other projects, counted and never named), `partial` (what could not be
+  read) and `gaps`. Relay the copy answering and, when they differ, each
+  copy's step; the one command that levels them all is `abcd update`, which
+  asks the person first. A `gaps` entry is a plugin copy at project scope:
+  abcd keeps one copy per computer, at user scope, so give the person the
+  removal command it names and never run it. The list never calls a version
+  current or the newest: no release was looked for. When a plugin copy
+  differs, `abcd ahoy` (text and `--json`) runs the host's own
+  `claude plugin update --help` once to read the scoped command it shows: at
+  `/`, admitted by the same guard rule as the levelling run, bounded in time and
+  output, and reaching no network of abcd's.
 - `banlist` — the two-layer name guard, when the folder is a repo: `hook` and
   `merge_hook` (`installed` / `absent` / `foreign` / `unreadable`), whether this
   clone is armed (`hooks_path`: `armed` / `unarmed` / `foreign`, and the boolean
@@ -1077,11 +1093,29 @@ that does not say what was written is put back from the copy. `<entry>` is the
 PATH install `~/.abcd.noindex/path-entry` records, and only when it passes the
 trust checks: the binary, a link's target when the entry is a link, is owned
 by the user and writable by nobody else, every directory it is reached through
-is writable by neither its group nor every account and is owned by the user or
-root, and none of them is inside the working tree; it is never the plugin's
-own copy, whose
-versioned folder a plugin update deletes. A current command that already runs
-abcd's status verb is never recorded as the previous one.
+is writable by neither its group nor every account, whether or not it carries
+the sticky bit, and is owned by the user or root, and none of them is inside the
+working tree. A group write bit, on a directory or the binary, is admitted when
+that group's sole member is its owner, as a user-private-group umask of 002
+leaves a folder made by hand; the group's members are read from the machine's
+account files, and where those cannot say, as on macOS, where the directory or
+binary carries an access-control list, whose mask the group bits then show, or
+where it lies on a filesystem other than a local one such as ext4, xfs, btrfs
+or tmpfs (a network or FUSE mount, say), the bit is refused.
+Those
+directories are every one from the folder holding the entry, each link on the
+way and the binary up to the filesystem root, read one part at a time without
+following a link unread, so a folder link on the way brings in the directories
+above the link and above its target. On macOS the checks also read each
+directory's and the binary's access-control list, and refuse one whose allow
+entry lets anyone but its owner write, add or delete there; the refusal names
+the `chmod -a#` that removes that entry by its number, and the `chmod -N` that
+clears the whole list, the deny entries macOS puts on a home folder with it;
+those deny entries pass. The checks are made when the line is
+wired, and again at each health check and each repair; the harness resolves
+`<entry>` itself each time it draws the line. The entry is never the plugin's own
+copy, whose versioned folder a plugin update deletes. A current command that
+already runs abcd's status verb is never recorded as the previous one.
 
 In an abcd-managed repository the line then becomes abcd's own row, led by a
 badge saying whether abcd is here and whose answer the loop is waiting on; in
@@ -1350,6 +1384,12 @@ and the OpenSSF Scorecard checks:
 - repository: branches deleted after merge, the wiki and projects off;
 - default branch: no deletion, no force-push, the checks every pull request's workflows report, and a code owner's review;
 - release tags `v*`: no deletion, update or force-move;
+- abcd's own branches, all in one folder `abcd/`: the spot-check's store
+  `abcd/spotcheck`, the reservations `abcd/reserve/**` and the status branches
+  `abcd/status/**`, each with no deletion and no forced push
+  (`spotcheck_branch`, `reserve_branches`, `status_branches`), read from
+  GitHub's effective rules for a branch of each, so a ruleset of any name that
+  already blocks both counts;
 - a CODEOWNERS file covering the publish surface that exists in the tree (`.github/`, `.githooks/`, `.abcd/` config, build files);
 - Actions: actions pinned to a commit SHA, or an allow-list, and a read-only workflow token that cannot approve pull requests.
 
@@ -1429,13 +1469,18 @@ rest of that file:
 {
   "github": {
     "keep": ["has_wiki"],
-    "required_checks": ["build", "lint"]
+    "required_checks": ["build", "lint"],
+    "app_id": 123456
   }
 }
 ```
 
 `keep` lists the settings abcd leaves exactly as they are, by the keys the audit
-prints. `required_checks` replaces the checks taken from the workflows. A key
+prints. `required_checks` replaces the checks taken from the workflows.
+`app_id` declares the repository's own abcd GitHub App by its numeric id: the
+one bypass of the reserve branches' ruleset, which the reservation sweep
+deletes spent reservations with. With none declared, `reserve_branches` is
+owed rather than applied without its bypass or without its deletion rule. A key
 abcd does not know refuses the whole run and names the key, so a typo can never
 quietly keep nothing. A repo that sets `scan.native_secret_scanning` to `false`
 has its two secret-scanning toggles kept. The rest of the baseline is still
@@ -1450,10 +1495,13 @@ machine.** It applies every `differs` finding and nothing else, in the order
 GitHub requires: secret scanning before push protection, and Dependabot alerts
 before security updates. Then come the repository's flags, abcd's own rulesets,
 the Actions policy and the workflow token. The rulesets are
-`abcd: default branch`, `abcd: code-owner review` and `abcd: release tags`.
+`abcd: default branch`, `abcd: code-owner review`, `abcd: release tags`,
+`abcd: spotcheck branch`, `abcd: reserve branches` and `abcd: status branches`.
 abcd finds them again by name among the repository's own rulesets, never one
 inherited from the organization, and never edits a ruleset of another name. None
-of them is created with a bypass actor. Updating one adds what the baseline asks
+of them is created with a bypass actor but `abcd: reserve branches`, whose one
+bypass is the declared App (`github.app_id`); an existing one is never given
+a bypass it lacks. Updating one adds what the baseline asks
 for to what it already holds and removes nothing: its other rules, parameters,
 refs and bypass actors stay, so an update never loosens it. A ruleset abcd
 cannot read whole (its bypass list, rules or conditions missing or malformed),
@@ -1798,7 +1846,10 @@ one plain path segment of letters, digits, `.`, `_` and `-`, not led by `-` or
 same lane. Without `--branch` it makes a new branch named `<name>`, cut from the
 default branch; when a branch of that name already exists it refuses and names
 `--branch <name>` as the way to check that branch out. `--branch <branch>`
-checks out an existing local branch and makes no new one. git checks the tree
+checks out an existing local branch and makes no new one. A branch named
+`abcd`, `abcd/reserve` or `abcd/status`, in any case, is refused: it cannot
+stand beside the `abcd/` folder abcd keeps its own branches in on the shared
+remote, and the committed pre-push hook refuses a push that writes one. git checks the tree
 out as it does for the person, so the repository's content filters and checkout
 hook run, and a checkout still running after 60 minutes is stopped. The new
 directory is made private to the account (`0700`) and gets its local tier,

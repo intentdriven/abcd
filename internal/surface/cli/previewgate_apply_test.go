@@ -255,7 +255,7 @@ func TestReserveSweepApplyStandsOnItsDryRun(t *testing.T) {
 			t.Fatalf("%v: %d %s", args, code, stderr)
 		}
 	}
-	wantPreviewRefusal(t, "abcd-reserved/iss-8", "abcd reserve --sweep", "reserve", "--sweep", "--apply")
+	wantPreviewRefusal(t, "abcd/reserve/iss-8", "abcd reserve --sweep", "reserve", "--sweep", "--apply")
 	if w.remoteTip(t, "iss-7") != tip || w.remoteTip(t, "iss-8") == "" {
 		t.Fatal("the mismatched --apply deleted a branch")
 	}

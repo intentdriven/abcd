@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,6 +43,10 @@ func newNameFixture(t *testing.T) *nameFixture {
 		t.Fatal(err)
 	}
 	f := &nameFixture{home: home, cwd: t.TempDir(), made: time.Now()}
+	// The title's version suffix is its own test's: here the bare name.
+	prevSuffix := sessionTitleSuffix
+	sessionTitleSuffix = func(context.Context, string) string { return "" }
+	t.Cleanup(func() { sessionTitleSuffix = prevSuffix })
 	prev := sessionNameMachine
 	sessionNameMachine = func() (sessionname.Machine, bool) { return f.machine(), true }
 	t.Cleanup(func() { sessionNameMachine = prev })
@@ -567,5 +572,85 @@ func TestPromptRouterLeavesNamingAloneForASubAgent(t *testing.T) {
 	out, _ := runHook(t, promptJSON(t, "s1", f.cwd, "paint a landscape", ""), "hook", "prompt-router")
 	if got := decodeTitled(t, out).HookSpecificOutput.SessionTitle; got != "Alice" {
 		t.Fatalf("the session's own first prompt was titled %q, want Alice", got)
+	}
+}
+
+// TestTheTitleCarriesTheVersionInUse is dcn-2612041812481804 at the hook: the
+// title the first prompt sets carries the answering copy's version, the
+// register keeps the bare name, and a host title already carrying the suffix
+// is not read as the person renaming the session.
+func TestTheTitleCarriesTheVersionInUse(t *testing.T) {
+	for _, suffix := range []string{" (v0.18.1)", " (v0.17.1, outdated)", " (dev 4360bef39482)"} {
+		t.Run(suffix, func(t *testing.T) {
+			f := newNameFixture(t)
+			prev := sessionTitleSuffix
+			sessionTitleSuffix = func(context.Context, string) string { return suffix }
+			t.Cleanup(func() { sessionTitleSuffix = prev })
+			f.launch(1000)
+			runSessionStart(startJSON(t, "s1", f.cwd, map[string]string{"source": "startup"}), "hook", "session-start")
+			out, _ := runHook(t, promptJSON(t, "s1", f.cwd, "paint a landscape", ""), "hook", "prompt-router")
+			if got := decodeTitled(t, out).HookSpecificOutput.SessionTitle; got != "Alice"+suffix {
+				t.Fatalf("the first prompt set %q, want %q", got, "Alice"+suffix)
+			}
+			if got := sessionname.NameOf(f.machine(), "s1"); got != "Alice" {
+				t.Fatalf("the register holds %q, want the bare name Alice", got)
+			}
+			// The host now reports the suffixed title: it is abcd's own, so
+			// nothing is set again and nothing is noted.
+			for _, title := range []string{"Alice" + suffix, "Alice (v0.16.0)"} {
+				again, stderr := runHook(t, promptJSON(t, "s1", f.cwd, "paint a landscape", title), "hook", "prompt-router")
+				if strings.Contains(again, "sessionTitle") || strings.Contains(again, "abcd session name:") {
+					t.Fatalf("host title %q was read as a rename: %q\n%s", title, again, stderr)
+				}
+			}
+			if got := sessionname.NameOf(f.machine(), "s1"); got != "Alice" {
+				t.Fatalf("after the later prompts the register holds %q, want Alice", got)
+			}
+		})
+	}
+}
+
+// TestARenamedSessionsTitleCarriesTheVersionToo: a session that finds its
+// name held takes the next free one, and the title it sets carries the
+// suffix as well.
+func TestARenamedSessionsTitleCarriesTheVersionToo(t *testing.T) {
+	f := newNameFixture(t)
+	prev := sessionTitleSuffix
+	sessionTitleSuffix = func(context.Context, string) string { return " (v0.18.1)" }
+	t.Cleanup(func() { sessionTitleSuffix = prev })
+	f.launch(1000)
+	runSessionStart(startJSON(t, "s1", f.cwd, map[string]string{"source": "startup"}), "hook", "session-start")
+	runHook(t, promptJSON(t, "s1", f.cwd, "paint a landscape", ""), "hook", "prompt-router")
+	f.launch(2000)
+	f.procs = append(f.procs, machineload.Proc{PID: 1000, PPID: 1, Name: "claude", Age: time.Hour})
+	// A fork of s1 arrives titled as s1 is, suffix and all.
+	runSessionStart(startJSON(t, "s2", f.cwd, map[string]string{"source": "fork", "session_title": "Alice (v0.18.1)"}), "hook", "session-start")
+	out, _ := runHook(t, promptJSON(t, "s2", f.cwd, "paint a landscape", "Alice (v0.18.1)"), "hook", "prompt-router")
+	var got renamedPrompt
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not one object: %v\n%s", err, out)
+	}
+	if got.HookSpecificOutput.SessionTitle != "Bob (v0.18.1)" {
+		t.Fatalf("the renamed session was titled %q, want Bob (v0.18.1)", got.HookSpecificOutput.SessionTitle)
+	}
+	if n := sessionname.NameOf(f.machine(), "s2"); n != "Bob" {
+		t.Fatalf("the register holds %q for s2, want Bob", n)
+	}
+}
+
+// TestTheTitleReadsTheCopiesUnderADeadline: the prompt hook carries no
+// deadline, so the title's read of the copies takes its own; a git that
+// hangs there never holds the host.
+func TestTheTitleReadsTheCopiesUnderADeadline(t *testing.T) {
+	var bounded bool
+	prev := titleCopies
+	titleCopies = func(ctx context.Context, _ string) copies.Inventory {
+		_, bounded = ctx.Deadline()
+		return copies.Inventory{}
+	}
+	t.Cleanup(func() { titleCopies = prev })
+	sessionTitleSuffix(context.Background(), t.TempDir())
+	if !bounded {
+		t.Fatal("the title read the copies with no deadline")
 	}
 }

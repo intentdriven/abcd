@@ -415,7 +415,8 @@ long it stands (default 30m, from 1m to 24h). An announcement carries no free te
 question points at the item, and the conversation happens there.
 
 The announcement is one commit that changes no file on your own status branch,
-abcd-status/<your holder id> on the remote named origin, carrying the kind,
+abcd/status/<your holder id> on the remote named origin (carrying on from
+abcd-status/<your holder id> where an older release made only that), carrying the kind,
 the item, you as sender (your holder id), this working copy, the time sent and
 the expiry. The verb lists the status branches on origin (git ls-remote),
 fetches each one named by a holder id or a lower-case GitHub username (the
@@ -1451,7 +1452,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" | --adr "<title>"] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --reviewed <dcn-id>] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1472,10 +1473,28 @@ deciding on the same day cannot allocate the same number. The hand-numbered reco
 date, the filename and the four sections, and states nothing; it lands `proposed` until
 `abcd decide accept <adr-id>` accepts it.
 
+A recording may also keep the decision's door (--door one-way|two-way: whether it can be
+undone), its risk (--risk high|low), the steps that reverse it (--reverse) and the files it
+touched (--file, repeatable, each a path relative to the repository's root). One recorded
+inside a run in progress is stamped with the run, its intent and the agent; one recorded
+while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is
+held for the technical facilitator rather than acted on.
+
+abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a
+terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
+abcd launched or an agent host's session, and when standard input or output is not a
+terminal; it shows the decision's line and writes the mark only once its id is typed back.
+No flag answers for the person. The mark records the git author name and the instant.
+
 **Flags:**
 
 ```
       --adr[=true|false]   mint an architecture decision record from the operand as its title, instead of recording a decision
+      --door string        whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
+      --file stringArray   a file the decision touched, a path relative to the repository's root (repeatable)
+      --reverse string     the steps that reverse the decision, in one line
+      --reviewed string    mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
+      --risk string        the decision's risk: high | low
 ```
 
 **Example:**
@@ -1943,7 +1962,9 @@ found_at names no path, to be given one naming the file the fix changes), then w
 a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the
 remedy changes what a user sees or a trust boundary, and opens nothing. The host
 writes its answer where the request says and hands it back with --judgement <file>,
-which is validated strictly; a refused answer changes nothing. When your machine's
+which is validated strictly; a refused answer changes nothing. Each answer it takes is
+one line of the answers log (.abcd/.work.local/answers.jsonl in the main checkout):
+the issue, the role, the time and the outcome, never the reason. When your machine's
 config routes the drain-judge role to the claude runner (roles.drain-judge.runner), the
 same move asks that runner instead, on a brief of its own in a private directory
 outside every working tree, and takes its answer as
@@ -3677,8 +3698,9 @@ another `go test -race` run is live, a race waiter is ahead of it (by the same
 rule) or running its command, the load is at the wait limit, memory holds it
 (below), or the race gate's own hold is in force (each gate is shut only by its
 own gate's hold). That keeps
-race stages apart among the preflights whose checkouts have the race gate: one
-at a time within an account, and across accounts all but a narrow window (a
+race stages apart among the preflights whose checkouts have the race gate: as
+many at a time within an account as `load.race_runs` allows (below; one by
+default), and one at a time across accounts all but a narrow window (a
 race waiter gone before its race run shows, or, after a pid wrap, two waiters
 whose start and pid disagree: one running v0.15.1, which counts a waiter ahead
 only with the lower pid as well, or two of the start order whose whole-second
@@ -3689,7 +3711,7 @@ stage ungated, so set more than 1 only once no such checkout runs a preflight. A
 first gate's waiter never queues behind a race waiter. A preflight whose race
 waiter is queued runs nothing: at 1 it still takes its slot, and
 above 1 it takes no slot until its race run starts, which the race gate keeps
-to one at a time. A waiter that has opened stands back only from a waiter that
+to `load.race_runs` at a time. A waiter that has opened stands back only from a waiter that
 opened in the same moment at its own gate, never from one at the other gate.
 
 How many preflights the first gate admits at once, each a whole run, is your
@@ -3707,6 +3729,32 @@ that cannot be read for it (writable by others, not valid JSON, or a `load`
 that is not an object) is read past instead: one preflight at a time applies,
 and one line on stderr names the file, the cause and how to fix it; so does a
 key under `load` that nothing reads.
+
+How many race runs of your account the race gate admits at once is your own
+machine's setting too: `load.race_runs` in `~/.abcd.noindex/config.json`, or ABCD_LOAD_RACE_RUNS in the
+environment, which wins, for a trial; a whole number from 1 to 2, 1 by default,
+never read from a repository file, read and refused as `load.preflights` is. It counts only
+above one preflight at a time. At 1 the race gate reads as before the setting
+existed. At 2 a race gate, or a `--wait -- go test -race` waiter, is shut on race
+runs only while two race runs of your account are live (each counted once
+however many go test processes it runs) or another account's race run is live;
+the load, memory, a race waiter queued ahead and the race gate's hold still shut
+it, and the hold keeps two openings of your account at least 2m0s apart.
+Each race stage's -p is then at most the cores divided among the live race runs
+it joins as the stage starts (`go run ./cmd/test-parallelism -race`): the later of
+two shares the cores, the first keeps its -p, and the load limit and the spacing
+bound the pair. A waiting line held by your own race runs names the setting.
+
+`make preflight` passes both of its waiters the state it recorded as it began,
+with --preflight-state="<HEAD> clean" (as scripts/preflight-receipt.sh state
+prints it). A preflight's waiter, the race gate or the first gate's waiter for
+the preflight's stages, then reads its checkout's HEAD and status at every look,
+read-only through git's isolated environment (no hook runs, no global or system
+config is read), and once HEAD has moved or the tree differs from it, gives
+up its place at once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that
+names the old and new HEAD, or the first differing path, and says the run could
+not mint a receipt. A run that began dirty is not watched, and a narrow run or
+another command ignores the flag.
 
 Both gates refuse, exiting 1 without waiting, while the volume holding the Go
 build cache (`go env GOCACHE`) or the one holding the worktree store
@@ -3870,11 +3918,12 @@ code still shows it; with --json that line is the last on stderr.
 **Flags:**
 
 ```
-      --narrow[=true|false]      with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --race-gate[=true|false]   wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
-      --site string              where the check runs: preflight | eval-harness
-      --timeout duration         with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
-      --wait[=true|false]        wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
+      --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
+      --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
+      --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
+      --site string                      where the check runs: preflight | eval-harness
+      --timeout duration                 with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
+      --wait[=true|false]                wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
 **Example:**
@@ -5942,6 +5991,35 @@ line per field), 2 unreadable. Nothing is written.
 abcd launch manifests --tree public
 ```
 
+#### `abcd launch pin`
+
+Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.
+
+**Usage:** `abcd launch pin [--tag <vX.Y.Z>] [flags]`
+
+Move the plugin marketplace entry to a release's archive, once the release
+serves it. The archive is first rendered from the tree the release's tag
+names, in a private clone, as the release gate renders it; the served archive
+and the release's checksums.txt, fetched from the repository plugin.json names,
+must both match that render, and the entry is pinned to the archive's address
+and the render's digest. The tag must be in this checkout. Run it
+after the release is published, then land the change: until then the entry
+keeps naming the previous release's archive, which exists.
+
+Without --tag the release is the one CHANGELOG.md dates newest.
+
+**Flags:**
+
+```
+      --tag string   the release to pin (default: the one CHANGELOG.md dates newest)
+```
+
+**Example:**
+
+```
+abcd launch pin --tag v1.2.3
+```
+
 #### `abcd launch receipts`
 
 Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.
@@ -6686,6 +6764,9 @@ whatever state the record is in: one past its 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
 safely this account's, is replaced by a closed record, printing nothing from
 it; and a lock not had in time is gone around. Each is named on its own line.
+Each queued step it hands back is one line of the answers log
+(.abcd/.work.local/answers.jsonl in the main checkout), named by a key made from
+the step's time and words, never by its words.
 No network request.
 
 **Example:**
@@ -6741,7 +6822,9 @@ two status folders is named with the reason and not read; a gone or refused
 worktree's branch is then read from the object store instead.
 
 Then the reservations on the shared remote: one fetch from origin of every
-abcd-reserved/ branch, with pruning, and of the default branch, then every
+abcd/reserve/ branch (and every abcd-reserved/ branch an older release
+wrote, a subject held under both shown once), with pruning, and of the
+default branch, then every
 reservation with its record, holder, footprint, effective expiry and state
 (live, expired, released, or unreadable with its reason and the end of its
 hold), a live drain lane's stage when its renewal names one, the worktree of
@@ -7057,7 +7140,8 @@ abcd reserve --sweep [--apply] [--older-than <days>]
 
 Reserve an issue or an intent on the shared remote before starting work on it, so
 every other participant sees it is taken. The reservation is the branch
-abcd-reserved/<record-id> on the remote named origin: a chain of empty-tree commits
+abcd/reserve/<record-id> on the remote named origin (one an older release wrote
+as abcd-reserved/<record-id> is read too, and carried on): a chain of empty-tree commits
 naming the record, the holder (your holder id, below), this working copy, the files
 the work will change (--footprint, once per repository-relative path) and the
 lease (--lease, from 1m to 24h; default 2h, or 24h for a release).
@@ -7908,7 +7992,9 @@ ls-remote), then fetches, in one command, the reservations with origin's
 release tags, the first 500 status branches whose names are holder ids or
 GitHub usernames in lower case (the names before the holder id), and
 origin's default branch, and stamps when in
-the local tier. A branch under abcd-status/ by any other name is counted,
+the local tier. The status branches sit under abcd/status/, and those an
+older release wrote under abcd-status/ are read too, each announcement
+shown once. A branch under either by any other name is counted,
 never named, and not fetched; branches past the 500 are counted and not
 fetched. Before the fetch, this checkout's copy of each status branch that
 is not among the names it fetches is deleted, so a branch deleted on
@@ -8026,7 +8112,10 @@ working directory). Empty stdin is an empty payload. It writes one file
 only: when it renders abcd's own row for a payload carrying the session id
 and the context percentage, it records that percentage and the time in the
 session's fill file, `~/.abcd.noindex/fill/<sha256 of the session id>.json`,
-where abcd's prompt hook reads how full the session is. It writes there only
+where abcd's prompt hook reads how full the session is, and beside them the
+rest of the last payload: the model, its effort, the five-hour and seven-day
+usage with when each starts again, and the checkout's root commit, which the
+dashboard reads. No path and no project text is kept. It writes there only
 when that folder already exists (abcd's session-start hook makes it), creates
 no folder, and writes nothing else, nor anything at all when it runs the
 recorded command. Nothing here prompts, reads a terminal, or touches the
@@ -8124,11 +8213,26 @@ With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
 install's shape, and swaps nothing.
 
+A binary already at the release is reported up to date with no question;
+at a terminal a bare update asks only when a swap would happen, naming
+both versions. The plain receipt is one line and a grey line beneath;
+--verbose adds the path, origin, digest and provenance signer, which
+--json always carries.
+
+With the binary at the release, each plugin copy the host recorded at an
+older release is levelled by the host's own plugin update command for
+that copy's scope, as the host's help shows it, run only on the person's
+yes (asked at a terminal, or --yes), with the terminal attached and no yes
+of abcd's own passed to the host; the host's record is then read again
+and each copy drawn as it stands. Without a yes the command is printed.
+A project-scope copy is named with the command that removes it, never run.
+
 **Flags:**
 
 ```
-      --check[=true|false]   fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update
-      --yes[=true|false]     skip the TTY confirmation of a freshly resolved tag
+      --check[=true|false]     fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update
+      --verbose[=true|false]   add the path, origin, digest and provenance signer to the plain receipt (--json always carries them)
+      --yes[=true|false]       skip the TTY confirmations: the swap to a freshly resolved tag, and levelling each plugin copy with the host's own update command
 ```
 
 **Example:**

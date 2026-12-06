@@ -321,7 +321,8 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 			"abcd reserve --sweep [--apply] [--older-than <days>]\n\n" +
 			"Reserve an issue or an intent on the shared remote before starting work on it, so\n" +
 			"every other participant sees it is taken. The reservation is the branch\n" +
-			"abcd-reserved/<record-id> on the remote named origin: a chain of empty-tree commits\n" +
+			"abcd/reserve/<record-id> on the remote named origin (one an older release wrote\n" +
+			"as abcd-reserved/<record-id> is read too, and carried on): a chain of empty-tree commits\n" +
 			"naming the record, the holder (your holder id, below), this working copy, the files\n" +
 			"the work will change (--footprint, once per repository-relative path) and the\n" +
 			"lease (--lease, from 1m to 24h; default 2h, or 24h for a release).\n\n" +

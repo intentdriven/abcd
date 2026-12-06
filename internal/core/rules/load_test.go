@@ -419,6 +419,14 @@ func TestLoadDomainTeachesTheWaiter(t *testing.T) {
 		"one by default, four at most",
 		"a preflight queued at its race gate runs nothing and takes no slot",
 		"one race stage at a time within your account",
+		// Or as many as the person's own race runs setting allows
+		// (iss-2612050804534648), and a preflight whose checkout changed
+		// gives up its place (iss-2612050806308979).
+		"`load.race_runs`",
+		"`ABCD_LOAD_RACE_RUNS`",
+		"one by default, two at most",
+		"divided among the live race runs",
+		"`LOAD GATE: GAVE UP`",
 		"an account at one opens its race gate at once",
 		"`load.preflights` in `" + abcdhome.Display("config.json") + "`",
 		"`ABCD_LOAD_PREFLIGHTS`",

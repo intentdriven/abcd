@@ -76,6 +76,16 @@ func run(ctx context.Context, args []string, wd, home string, stdout, stderr io.
 				slots = 1
 			}
 			p := implement.PreflightParallelism(os.Getenv, machineload.Read, slots)
+			if rest[0] == "race" {
+				// A race stage divides the cores among the live race runs
+				// too, above one race run at a time (load.race_runs).
+				raceRuns, _, err := implement.RaceRuns(os.Getenv, home)
+				if err != nil {
+					raceRuns = 1
+				}
+				self := machineload.Self{PID: os.Getpid(), UID: uint32(os.Geteuid())}
+				p = implement.PreflightRaceParallelism(os.Getenv, machineload.Read, machineload.ReadArgs, self, slots, raceRuns)
+			}
 			return strconv.Itoa(p), implement.PreflightTimeout(os.Getenv, machineload.Read, *budget).String(), nil
 		}
 		raceGate = func() error { return passRaceGate(ctx, wd, stdout, stderr) }
@@ -105,7 +115,13 @@ func passRaceGate(ctx context.Context, wd string, stdout, stderr io.Writer) erro
 	if err != nil {
 		return fmt.Errorf("the race gate: go was not run: %w", err)
 	}
-	gate := exec.CommandContext(ctx, goBin, "run", "./cmd/abcd", "implement", "load", "--race-gate", "--timeout", "2h")
+	args := []string{"run", "./cmd/abcd", "implement", "load", "--race-gate", "--timeout", "2h"}
+	// The state make preflight recorded as it began (PreflightStateEnv), so
+	// this race gate, like the recipe's, gives up once the checkout changed.
+	if state := os.Getenv(implement.PreflightStateEnv); state != "" {
+		args = append(args, "--preflight-state="+state)
+	}
+	gate := exec.CommandContext(ctx, goBin, args...)
 	gate.Dir, gate.Stdout, gate.Stderr = wd, stdout, stderr
 	if err := gate.Run(); err != nil {
 		return fmt.Errorf("the race gate: %w", err)

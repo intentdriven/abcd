@@ -3,11 +3,11 @@ package reservesweep
 import (
 	"bytes"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // Kind is what one commit on a reservation branch is, as the sweep reads it.
@@ -141,9 +141,9 @@ func committerTime(v string) time.Time {
 	if len(f) < 2 {
 		return time.Time{}
 	}
-	sec, err := strconv.ParseInt(f[len(f)-2], 10, 64)
-	if err != nil {
-		return time.Time{}
-	}
-	return time.Unix(sec, 0).UTC()
+	t, _ := gitutil.ParseUnixTime(f[len(f)-2])
+	// A date past what a time.Time holds reads as the latest it holds, so
+	// one far ahead is judged recent, as any date ahead is, never wrapped
+	// into the far past and read as long settled.
+	return t
 }

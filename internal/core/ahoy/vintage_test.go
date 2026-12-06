@@ -1,8 +1,6 @@
 package ahoy
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,8 +54,8 @@ func TestVintageFromPinnedInstall(t *testing.T) {
 		if v.Report.Outcome != vintage.Fresh {
 			t.Fatalf("outcome = %q, want fresh", v.Report.Outcome)
 		}
-		if v.Source != "plugin manifest pin" {
-			t.Fatalf("source = %q, want plugin manifest pin", v.Source)
+		if v.Source != "plugin manifest" {
+			t.Fatalf("source = %q, want plugin manifest", v.Source)
 		}
 	})
 	t.Run("manifest pins a newer release than the running binary", func(t *testing.T) {
@@ -83,7 +81,7 @@ func TestFreshStalenessNamesItsReference(t *testing.T) {
 	t.Run("a fresh pinned install names the pin and the update check", func(t *testing.T) {
 		v := vintageFrom(vintage.Current{Revision: "irrelevant", Known: true}, "pinned", t.TempDir(), "v0.9.0", "v0.9.0")
 		got := v.Staleness()
-		for _, want := range []string{"up to date", "plugin manifest pin", "v0.9.0", "abcd update --check", "newest release"} {
+		for _, want := range []string{"up to date", "plugin manifest", "v0.9.0", "abcd update --check", "newest release"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("Staleness = %q, want it to contain %q", got, want)
 			}
@@ -102,7 +100,7 @@ func TestFreshStalenessNamesItsReference(t *testing.T) {
 		}
 	})
 	t.Run("a hostile pin tag is sanitised in the fresh line", func(t *testing.T) {
-		v := VintageStatus{Report: vintage.Report{Outcome: vintage.Fresh, Current: "v1\x1b[2J", Expected: "v1\x1b[2J"}, Source: "plugin manifest pin"}
+		v := VintageStatus{Report: vintage.Report{Outcome: vintage.Fresh, Current: "v1\x1b[2J", Expected: "v1\x1b[2J"}, Source: "plugin manifest"}
 		if got := v.Staleness(); strings.ContainsRune(got, '\x1b') {
 			t.Errorf("Staleness = %q carries a raw escape", got)
 		}
@@ -131,13 +129,13 @@ func TestVintageDisplayAndStaleness(t *testing.T) {
 		},
 		{
 			name:        "stale pinned reference is non-directional (differs from)",
-			v:           VintageStatus{Report: vintage.Report{Outcome: vintage.Stale, Current: "v1.2.3", Expected: "v1.0.0"}, Source: "plugin manifest pin"},
+			v:           VintageStatus{Report: vintage.Report{Outcome: vintage.Stale, Current: "v1.2.3", Expected: "v1.0.0"}, Source: "plugin manifest"},
 			wantVintage: "v1.2.3",
 			wantStale:   "differs from",
 		},
 		{
 			name:        "pinned version is shown verbatim",
-			v:           VintageStatus{Report: vintage.Report{Outcome: vintage.Fresh, Current: "v1.2.3", Expected: "v1.2.3"}, Source: "plugin manifest pin"},
+			v:           VintageStatus{Report: vintage.Report{Outcome: vintage.Fresh, Current: "v1.2.3", Expected: "v1.2.3"}, Source: "plugin manifest"},
 			wantVintage: "v1.2.3",
 			wantStale:   "up to date",
 		},
@@ -157,43 +155,5 @@ func TestVintageDisplayAndStaleness(t *testing.T) {
 				t.Fatalf("Staleness = %q, want to contain %q", got, c.wantStale)
 			}
 		})
-	}
-}
-
-// TestReadPinnedTagPrefersRootThenCache pins the spc-35 record layout for the
-// vintage comparison: a root-local .binary-meta (written only by the degraded
-// per-root fetch, so it describes exactly this root's binary) wins when
-// present; a cache-provisioned root carries none, and for it the tag comes
-// from the shared cache meta in the persistent data dir.
-func TestReadPinnedTagPrefersRootThenCache(t *testing.T) {
-	root := t.TempDir()
-	data := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(data, "cache"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(data, "cache", "binary-meta"),
-		[]byte("release_tag=v9.9.9\nrelease_sha=unknown\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CLAUDE_PLUGIN_DATA", data)
-
-	if got := readPinnedTag(root, root); got != "v9.9.9" {
-		t.Errorf("a cache-provisioned root must read the pin from the cache meta; got %q, want v9.9.9", got)
-	}
-
-	if err := os.WriteFile(filepath.Join(root, ".binary-meta"),
-		[]byte("release_tag=v9.9.8\nrelease_sha=unknown\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := readPinnedTag(root, root); got != "v9.9.8" {
-		t.Errorf("a root-local record must win — it describes THIS root's binary; got %q, want v9.9.8", got)
-	}
-
-	t.Setenv("CLAUDE_PLUGIN_DATA", "")
-	if err := os.Remove(filepath.Join(root, ".binary-meta")); err != nil {
-		t.Fatal(err)
-	}
-	if got := readPinnedTag(root, root); got != "" {
-		t.Errorf("no record anywhere must read as no pin; got %q", got)
 	}
 }

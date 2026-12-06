@@ -618,7 +618,7 @@ changes. The board's facilitator view draws the whole line as its `drive:` row, 
 machine-readable form carries the value and the line under `drive`; the product thinker's
 view draws only the state word and the wait's named end, as its first building line in
 place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the
-person's zone, with the day where it is not today), since that view carries no record id
+person's zone, with the day where it is not today and the year where it is not this year), since that view carries no record id
 and no command (spc-2610031844142274; dcn-2611280725169564). The implement verb's
 status render prints it as `drive: <line>` above the runs, for one run as for all, and
 under `drive` in its machine-readable form ([`27-implement.md`](27-implement.md)). Both read the file through the loop
@@ -633,6 +633,32 @@ run in is the ordinary case and an absent file hides nothing (dcn-26112807251586
 is not a regular file, cannot be read, states a newer version, or carries a control code in
 any word shows no line, and the surface says why on stderr; a drive writes every word masked,
 so a file holding a control code is not one it wrote.
+
+The value carries one more block, `checkout`, for a declined fast-forward of the drive's
+checkout (spc-2611251808377435 step 6; `drivestate_checkout.go`): the count of commits
+behind, the tip origin reported, the default branch, the kind (one word of the fast-forward's
+fixed list), the sentence, at most five paths and since when, kept while each later
+fast-forward is declined. The drive sets it when a fast-forward is declined, at its start or
+at a boundary, and clears it when one moves or the checkout is found level; a judgement
+that could not be read, or a boundary that could not ask origin, leaves it as it stood. The
+reader drops it for a drive that reads `stopped`, gone or on its own last line, since nothing
+keeps it current once the drive no longer runs and a person may have pulled since
+(iss-2612051001121350). The kind and the count are fields of their own, apart from the sentence and the paths, so the
+view of a person's drives across machines can publish them without naming a file of the
+person's. `loop.DriveLine` does not read the block, so the state line is the same with it
+set or unset; the implement verb's status render prints it on a line of its own under the
+state line ([`27-implement.md`](27-implement.md)), and the board's views do not draw it,
+though the board's machine-readable form carries it in the value under `drive`. The block
+raised the file's version to 2. The version rule: a field added raises the version by one,
+and a reader takes a field only from a file of a version that writes it, so a file of
+version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
+outside this abcd's list costs the block alone: the rest of the value reads as stored and
+the status prints `checkout: not shown: <why>`, the kind masked, where the block's line
+would stand (iss-2612051000577109). That drop is a defence against a file edited by hand or
+damaged, not a path for a newer abcd's file: a kind added to the list raises the version, so
+an older abcd refuses a newer abcd's file whole by its version and shows no drive line. A count below
+none is not one a drive wrote, and the file shows no line; a control code in its sentence
+or a path is masked as it is read.
 
 An agent that goes silent cannot be told from a hung one on what is known today. It
 is treated as a hang: its role's deadline kills its process group, its worktree is left
@@ -672,7 +698,9 @@ merge would not), any value of the default branch's `mergeOptions` in any of the
 drive cannot read one as git does; `merge.verifySignatures` stays git's to apply), and a lane in progress in any run of the checkout (one parked on its pull
 request, handed back, held or discarded aside) each decline it with nothing run, and a
 refusal git makes in the gap is declined the same way; a declined fast-forward is one
-line, said once while its reason stands, and never ends the start. A run's lane in
+line, said once while its reason stands, and never ends the start, and it is kept in the
+drive's state as its `checkout` block until a fast-forward moves or the checkout is found
+level (the drive's state, above). A run's lane in
 progress declines it only while the run is held (`ffabandoned.go`, iss-2612022203551074):
 its control record names a driver, or a process that recorded an agent's launch, that
 the process table reads as alive (a table or a control record that cannot be read

@@ -46,7 +46,9 @@
 #      below, one row per prefix, each with the shape check a push under it
 #      must pass and the record that rules it. There are two. The first: a reservation
 #      (`abcd reserve`, itd-2609091034175565) is a
-#      branch under refs/heads/abcd-reserved/ holding a chain of commits whose
+#      branch under refs/heads/abcd/reserve/ (refs/heads/abcd-reserved/ as a
+#      release before abcd's folder of branches named it, a row kept while a
+#      release still reads the old names) holding a chain of commits whose
 #      tree is the empty tree. They change no file, so there is nothing for a
 #      preflight to vouch for, and the verb pushes them with this hook running,
 #      never with --no-verify. An update under that prefix therefore passes
@@ -61,7 +63,8 @@
 #      reserve take the record with no lease judgement.
 #
 #      The second: a status branch (`abcd announce`, itd-2609151838312703,
-#      adr-2610150729333337), refs/heads/abcd-status/<holder id> (a GitHub
+#      adr-2610150729333337), refs/heads/abcd/status/<holder id> (and
+#      refs/heads/abcd-status/<holder id>, its old name, likewise; a GitHub
 #      username on a branch made before the holder id), one per person,
 #      holding that person's announcements as a chain of empty-tree
 #      commits. It passes the same reservation_shape check, so it admits
@@ -106,7 +109,8 @@
 #      default branch; the wip-guard required check and the ruleset are.
 #
 #      The spot-check's store (itd-2610301750162657, adr-2611251806496719) is
-#      the fourth: the one branch refs/heads/abcd-spotcheck, an orphan whose
+#      the fourth: the one branch refs/heads/abcd/spotcheck (and
+#      refs/heads/abcd-spotcheck, its old name, likewise), an orphan whose
 #      commits hold the store's small JSON files and nothing else. The
 #      spotcheck_shape check admits a fast-forward (or the creation) whose
 #      every commit holds only regular, non-executable files at the store's
@@ -241,7 +245,8 @@ spotcheck_max_cycle_bytes=262144
 spotcheck_max_files=1000
 
 # spotcheck_shape is the spot-check store's shape check, for the branch the
-# push names ($branch): the branch is abcd-spotcheck itself, the push is a
+# push names ($branch): the branch is abcd/spotcheck itself (or abcd-spotcheck,
+# its name before abcd's folder of branches), the push is a
 # fast-forward (or a create), the walk reads the range in full, and every
 # commit it moves holds nothing but regular, non-executable files at store
 # paths (spotcheck_path_re), no segment "." or "..", each within its bound
@@ -255,7 +260,7 @@ spotcheck_max_files=1000
 spotcheck_shape() {
   local remote_sha="$1" local_sha="$2" range commit commits listing line meta path changed
   local mode type sha size limit
-  [ "$branch" = "abcd-spotcheck" ] || return 1
+  [ "$branch" = "abcd/spotcheck" ] || [ "$branch" = "abcd-spotcheck" ] || return 1
   if is_null_id "$remote_sha"; then
     range="$local_sha"
   else
@@ -373,7 +378,14 @@ shape_check() {
 # their prefixes belong to the host connectors, so the block after
 # receiptless_row appends one row per declared prefix when the hook runs, each
 # with the wip_shape check.
+#
+# abcd's own branches live in one folder, abcd/ (dcn-2612021307051685). The
+# rows under the old names stay while a release still reads them, so a push an
+# older release makes is judged as it was; a later release drops them.
 receiptless_prefixes=(
+  "abcd/reserve/|reservation_shape|adr-2610031352212697|abcd reserve <name> --release"
+  "abcd/status/|reservation_shape|adr-2610150729333337|never"
+  "abcd/spotcheck|spotcheck_shape|adr-2611251806496719|never"
   "abcd-reserved/|reservation_shape|adr-2610031352212697|abcd reserve <name> --release"
   "abcd-status/|reservation_shape|adr-2610150729333337|never"
   "abcd-spotcheck|spotcheck_shape|adr-2611251806496719|never"
@@ -503,6 +515,51 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     fi
     exit 1
   fi
+
+  # abcd keeps its own branches in one folder, abcd/ (dcn-2612021307051685):
+  # a branch named abcd (in any case), abcd/reserve or abcd/status would stand
+  # where that folder or one of its families stands, and origin would then
+  # refuse every branch abcd writes there. A push that writes one is refused;
+  # deleting one stays open, so a branch made before this hook can be removed.
+  if ! is_null_id "$local_sha"; then
+    case "$(lower "$branch")" in
+    abcd | abcd/reserve | abcd/status)
+      echo "pre-push: refusing the push to '$branch': a branch of that name stands where abcd's own folder of branches (abcd/) or one of its families stands, so origin would refuse every reservation, status and spot-check push; name the branch anything else (dcn-2612021307051685)." >&2
+      exit 1
+      ;;
+    esac
+  fi
+
+  # Under a reservation or status row, the rest of the name is one record id
+  # or one holder: a name with a slash in it (abcd/reserve/<id>/x) is no
+  # reservation and no status branch, and while it stands origin refuses the
+  # one it sits under (abcd/reserve/<id>). A push that writes one is refused;
+  # deleting one stays open to this hook (origin's ruleset for the family
+  # still refuses it to everyone it does not let through).
+  if receiptless_row "$branch" && [ "$row_shape" = "reservation_shape" ]; then
+    case "${branch#"$row_prefix"}" in
+    */*)
+      if is_null_id "$local_sha"; then
+        continue
+      fi
+      echo "pre-push: refusing the push to '$branch': under $row_prefix the rest of the name is one record id or holder, with no slash, and a branch below one stops origin taking that record's own branch; name it ${row_prefix}<id> ($row_ruling)." >&2
+      exit 1
+      ;;
+    esac
+  fi
+
+  # The spot-check's store is one branch under either name: a branch below it
+  # (abcd/spotcheck/x) stops origin taking the store's own branch. A push that
+  # writes one is refused; deleting one stays open.
+  case "$branch" in
+  abcd/spotcheck/* | abcd-spotcheck/*)
+    if is_null_id "$local_sha"; then
+      continue
+    fi
+    echo "pre-push: refusing the push to '$branch': a branch below the spot-check's store stops origin taking the store's own branch; name the branch anything else (adr-2611251806496719)." >&2
+    exit 1
+    ;;
+  esac
 
   # Under a declaration that fails validation, a branch holding the segment
   # abcd-wip is refused outright, whatever it carries: no row exempts it, and
