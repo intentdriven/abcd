@@ -378,7 +378,7 @@ func Land(cwd string, o Options) (Result, error) {
 	// fetched is refused before the gate and the push (mergecheck.go): the
 	// queue would never take it. A merge git cannot compute is no verdict, so
 	// it is said and the landing goes on.
-	if paths, err := MergeConflicts(dir, tracking, head); err != nil {
+	if paths, err := mergeConflicts(dir, tracking, head); err != nil {
 		res.Notices = append(res.Notices, "the merge check could not merge "+short(head)+" into "+Remote+"/"+def+", so it was skipped: "+fsutil.RedactHome(clean(err.Error())))
 	} else if len(paths) > 0 {
 		return res, refuse(ConflictText(def, head, paths), ConflictFix(def)+"; nothing was gated or pushed")

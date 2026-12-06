@@ -25,11 +25,11 @@ import (
 // one conflicted path per entry.
 const maxMergeCheckOutput = 1 << 20
 
-// MergeConflicts merges tracking (the default branch as just fetched) and
+// mergeConflicts merges tracking (the default branch as just fetched) and
 // head without writing anything, and returns the paths that conflict, none
 // when the merge is clean. An error is git unable to compute the merge, which
 // is no verdict either way.
-func MergeConflicts(dir, tracking, head string) ([]string, error) {
+func mergeConflicts(dir, tracking, head string) ([]string, error) {
 	overrides, err := gitutil.MergeDriverOverrides(dir)
 	if err != nil {
 		return nil, err
@@ -115,7 +115,7 @@ func CheckPreflightMerge(git GitFunc, dir string) PreflightMerge {
 		v.Warning = fsutil.RedactHome(clean(err.Error())) + "; the merge check did not run (offline?), so the preflight goes on"
 		return v
 	}
-	paths, err := MergeConflicts(dir, tracking, head)
+	paths, err := mergeConflicts(dir, tracking, head)
 	if err != nil {
 		v.Warning = "the merge of " + short(head) + " into " + Remote + "/" + def + " could not be computed, so the merge check did not run: " + fsutil.RedactHome(clean(err.Error()))
 		return v
