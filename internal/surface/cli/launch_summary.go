@@ -20,7 +20,7 @@ const (
 // launchShowParts is every value --show takes, in the order the help names
 // them: the scan's hits, the other refusals, the stale markers, the warnings
 // and the release cut.
-var launchShowParts = []string{"scan", "refusals", "markers", "warnings", "cut"}
+var launchShowParts = []string{"scan", "refusals", "markers", "warnings", "blockers", "cut"}
 
 // launchShowCmd is the command that shows one part of the dry run.
 func launchShowCmd(part string) string {
@@ -111,6 +111,9 @@ func launchSummary(p launchPreview) summary.Model {
 	if rep.ReportPath == "" {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "Pre-flight report not written"})
 	}
+	if p.Blockers == nil && p.BlockersError != "" {
+		m.Warnings = append(m.Warnings, summary.Warning{Text: "Cut blockers not read", Sub: launchShowCmd("blockers")})
+	}
 	if p.Cut == nil {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "Release cut not read", Sub: launchShowCmd("cut")})
 	}
@@ -127,6 +130,15 @@ func launchSummary(p launchPreview) summary.Model {
 			noun = launchNoun(refusals, "other refusal", "other refusals")
 		}
 		m.Facts = append(m.Facts, summary.Fact{Mark: summary.MarkDanger, Count: refusals, Noun: noun, Sub: launchShowCmd("refusals")})
+	}
+	blockers := 0
+	if b := p.Blockers; b != nil {
+		blockers = len(b.Unfixed) + len(b.Deleted) + len(b.Uncommitted)
+		if blockers > 0 {
+			m.Facts = append(m.Facts, summary.Fact{Mark: summary.MarkDanger, Count: blockers, Noun: launchNoun(blockers, "cut blocker", "cut blockers"), Sub: launchShowCmd("blockers")})
+		} else {
+			m.Facts = append(m.Facts, summary.Fact{Mark: summary.MarkPositive, Count: 0, Noun: "cut blockers", Sub: "since " + b.Tag})
+		}
 	}
 	passed := 0
 	for _, g := range rep.Gates {
@@ -165,6 +177,8 @@ func launchSummary(p launchPreview) summary.Model {
 		m.Run.Command = launchShowCmd("refusals")
 	case cutRefused:
 		m.Run.Command = launchShowCmd("cut")
+	case blockers > 0:
+		m.Run.Command = launchShowCmd("blockers")
 	case markers > 0:
 		m.Run.Command = launchShowCmd("markers")
 	case p.Cut != nil:
@@ -189,7 +203,7 @@ func launchCounted(n int, one, many string) string {
 // renderLaunchShow lists one part of the dry run under the title block, one
 // row per item: a location is never cut, since it is what is acted on.
 func renderLaunchShow(w io.Writer, p launchPreview, part string) {
-	modes := map[string]string{"scan": "secret or PII hits", "refusals": "refusals", "markers": "stale markers", "warnings": "warnings", "cut": "release cut"}
+	modes := map[string]string{"scan": "secret or PII hits", "refusals": "refusals", "markers": "stale markers", "warnings": "warnings", "blockers": "cut blockers", "cut": "release cut"}
 	writeSummary(w, summary.Model{Title: summary.Title{Name: "abcd launch", Mode: modes[part]}}, false)
 	var rows []string
 	switch part {
@@ -218,6 +232,8 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 		for _, wn := range p.Warnings {
 			rows = append(rows, termsafe.SanitizeLine(wn))
 		}
+	case "blockers":
+		rows = blockerRows(p.Blockers, p.BlockersError)
 	case "cut":
 		if p.Cut == nil {
 			rows = append(rows, "not read: "+termsafe.SanitizeLine(p.CutError))
@@ -295,6 +311,7 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 	} else {
 		fmt.Fprintf(w, "  report:         not written — %s\n", wholeField(f, rep.ReportError))
 	}
+	fmt.Fprintf(w, "  cut blockers:   %s\n", wholeField(f, blockerLine(preview.Blockers, preview.BlockersError)))
 	if preview.Cut == nil {
 		fmt.Fprintf(w, "  cut:            not read — %s\n", wholeField(f, preview.CutError))
 		return

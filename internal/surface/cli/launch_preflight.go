@@ -29,6 +29,11 @@ type launchPreview struct {
 	// CutError says why the cut could not be read, in place of Cut. It
 	// refuses nothing either: the dry run's verdict is the bundle's.
 	CutError string `json:"cut_error,omitempty"`
+	// Blockers are the next cut's blocking findings by id, read whether or
+	// not the cut can be (iss-2612060937498377); BlockersError says why they
+	// could not be read. Neither changes the exit code.
+	Blockers      *cutBlockerList `json:"blockers,omitempty"`
+	BlockersError string          `json:"blockers_error,omitempty"`
 }
 
 // previewCut reads the cut the dry run renders. It is read from the checkout

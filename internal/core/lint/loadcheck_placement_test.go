@@ -248,8 +248,14 @@ const stagesMakeVar = "PREFLIGHT_STAGES_MAKE"
 // (iss-2611232155447855, cmd/precheck-audits).
 const earlyAuditsCall = "go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' --"
 
+// mergeCheckCall is preflight's first line: the default branch fetched and
+// HEAD merged against it, refusing a branch that no longer merges before the
+// queue (iss-2612060710383977, cmd/merge-check).
+const mergeCheckCall = "@go run ./cmd/merge-check"
+
 // TestPreflightWaitsAsOneWholeRun: `make preflight` has no prerequisite and
-// runs nothing before the load gate's command form, which runs every stage
+// runs nothing before the load gate's command form but the merge check
+// (mergeCheckCall), which takes seconds; the gate runs every stage
 // (preflightStages) as its command, so a queued preflight does no lint, eval,
 // build, vet or whole test stage; beside the gate it runs precheck's audit
 // tests through the narrow gate (earlyAuditsCall), whose first failure stops
@@ -281,9 +287,10 @@ func TestPreflightWaitsAsOneWholeRun(t *testing.T) {
 			lines = append(lines, l)
 		}
 	}
-	if len(lines) != 2 || !strings.HasPrefix(lines[1], "@scripts/preflight-receipt.sh mint ") {
-		t.Fatalf("preflight's recipe is %q; want the early audits beside the gate's command form, then the receipt's mint, and nothing else", lines)
+	if len(lines) != 3 || lines[0] != mergeCheckCall || !strings.HasPrefix(lines[2], "@scripts/preflight-receipt.sh mint ") {
+		t.Fatalf("preflight's recipe is %q; want the merge check, the early audits beside the gate's command form, then the receipt's mint, and nothing else", lines)
 	}
+	lines = lines[1:]
 	command, ok := strings.CutPrefix(lines[0], earlyAuditsCall+" ")
 	if !ok {
 		t.Fatalf("preflight's first line is %q; want it to start %s, so precheck's audit tests fail before the queue does", lines[0], earlyAuditsCall)

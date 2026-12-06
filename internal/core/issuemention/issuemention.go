@@ -13,6 +13,8 @@ package issuemention
 import (
 	"regexp"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // mentionRe finds an issue id anywhere in a text. The leading guard is the
@@ -76,4 +78,57 @@ func Undeclared(title, body string) []string {
 		}
 	}
 	return out
+}
+
+// FirstLine is the 1-based line of text on which id is first named, 0 when it
+// is not.
+func FirstLine(text, id string) int {
+	for i, l := range strings.Split(normalise(text), "\n") {
+		for _, m := range mentionRe.FindAllStringSubmatch(l, -1) {
+			if m[1] == id {
+				return i + 1
+			}
+		}
+	}
+	return 0
+}
+
+// CommentLines returns the 1-based line of each HTML comment a pull-request
+// body opens outside a fenced block (iss-2612052215175468): text the rendered
+// page hides and every gate still reads, so a note left there for a reader
+// of the source can carry what a gate refuses. A fence opens and closes on a
+// line whose first non-blank characters are three backticks or tildes.
+func CommentLines(body string) []int {
+	var out []int
+	fence := ""
+	for i, l := range strings.Split(normalise(body), "\n") {
+		t := strings.TrimLeft(l, " \t")
+		if f := fenceOf(t); f != "" {
+			switch {
+			case fence == "":
+				fence = f
+			case strings.HasPrefix(f, fence[:1]) && len(f) >= len(fence):
+				fence = ""
+			}
+			continue
+		}
+		if fence == "" && strings.Contains(l, "<!--") {
+			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// fenceOf is the fence run a line opens with, "" when it opens none: three or
+// more of one fence character, counted through termsafe's one fence counter.
+func fenceOf(t string) string {
+	if t == "" {
+		return ""
+	}
+	first := t[:1]
+	n := len(t) - len(strings.TrimLeft(t, first))
+	if n < 3 || termsafe.LongestFenceRun(first, termsafe.FenceBacktick, termsafe.FenceTilde) != 1 {
+		return ""
+	}
+	return t[:n]
 }

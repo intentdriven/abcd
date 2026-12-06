@@ -448,6 +448,10 @@ func judgeFinding(root, id, relPath, baseTag string) (Finding, bool, error) {
 	return f, false, nil
 }
 
+// BlockingSeverity reports whether a named grade is one that holds a release
+// (major or critical), for a writer that says so as it writes the record.
+func BlockingSeverity(severity string) bool { return blockingSeverities[severity] }
+
 // gradeBlocks reports whether a grade holds the release.
 //
 // An UNREADABLE grade blocks. A record whose severity is absent, misspelled or

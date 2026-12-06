@@ -276,7 +276,7 @@ func TestForgeTextWarnsWhenTheScannerConfigIsBroken(t *testing.T) {
 }
 
 func TestForgeTextIdsAreReserved(t *testing.T) {
-	for _, id := range []string{forgeTextEntryID, forgeUnreadEntryID, forgeDisclosureEntryID, forgeMentionEntryID} {
+	for _, id := range []string{forgeTextEntryID, forgeUnreadEntryID, forgeDisclosureEntryID, forgeMentionEntryID, forgeCommentEntryID} {
 		if !contains(reservedEntryIDs, id) {
 			t.Errorf("reservedEntryIDs = %v, want %q listed so no repo entry can claim the guard's own voice", reservedEntryIDs, id)
 		}

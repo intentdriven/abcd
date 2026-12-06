@@ -5995,7 +5995,7 @@ The text is a summary: a short warning for each gate not run or verdict not know
 then the secret or PII hits and the other refusals a cut would meet, the checks
 that passed, the stale markers and the records in the next cut, each with the
 command that shows it, and the command to run next. --show <part> lists one part
-(scan, refusals, markers, warnings, cut); --list prints the whole bundle
+(scan, refusals, markers, warnings, blockers, cut); --list prints the whole bundle
 report and the cut. --json carries everything whichever is asked.
 
 The dirty-tree gate compares the working tree with HEAD byte for byte. The repository's
@@ -6018,7 +6018,7 @@ configuration names runs; a submodule moved to a different commit still does.
       --dry-run[=true|false]          preview the launch bundle, its gates and the release cut without publishing
       --fetch-baseline[=true|false]   read the parity baseline from the tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
       --list[=true|false]             with --dry-run, print the whole bundle report and the release cut
-      --show string                   with --dry-run, list one part of the preview: scan, refusals, markers, warnings, cut
+      --show string                   with --dry-run, list one part of the preview: scan, refusals, markers, warnings, blockers, cut
 ```
 
 **Example:**
@@ -6600,7 +6600,10 @@ Judge one outbound artefact — a commit message, a pull-request body, an issue,
 comment, a release note — against abcd's outbound policy: never a live
 agent-session URL, never a tool's own attribution footer, and never a
 quotation of a person (the product thinker, the technical facilitator or
-the person given a quoting word and then a quoted span).
+the person given a quoting word and then a quoted span). With --label pr-body
+it also holds the body to RS004, refusing an issue id no Resolves: or Refs:
+line declares, and warns, without refusing, of an HTML comment, which the
+rendered page hides and every gate reads.
 
 Reads FILE, or standard input when FILE is absent or `-`. It REPORTS and REFUSES;
 it never rewrites the text it was given, because the text belongs to whoever

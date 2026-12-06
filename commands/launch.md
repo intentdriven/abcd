@@ -484,6 +484,10 @@ Then summarise the JSON for the user:
   names, not as content.
 - `bundle.files` — the files the bundle would include (an array; report its length as the count).
   Each entry names its file relative to the repository, `resolved_path` included.
+- `blockers` — the next cut's blocking findings by id, read against the latest
+  release tag whether or not the cut can be read: `unfixed`, `deleted` and
+  `uncommitted`, each empty when none (the plain render says none);
+  `blockers_error` says why they could not be read.
 - `scan.hard_fails` — secret/PII findings that would block the release.
   `scan.findings` keeps at most 10,000 of them; `scan.findings_omitted`, when
   present, counts the rest, and `scan.hard_fails` counts every one. In a
@@ -715,11 +719,14 @@ shows it on a grey line beneath, and the one command to run next:
 The scan's hard-fail findings are the hits; every other `would_refuse_on` line
 is counted as a refusal (`--show refusals`); a check passed is a gate row that
 ran with no finding and no refusal; a refused cut is a `cut refusals` line
-(`--show cut`). The Run line names the hits, else the refusals, else the
-refused cut, else the stale markers, else `abcd launch ship`. `--show <part>`
-lists one part: `scan` (each hit's `file:line` and kind), `refusals`, `markers`
-(each stale marker's `file:line`), `warnings`, or `cut` (the cut as `launch
-ship` renders it). `--list` is the whole detail described above. The summary is
+(`--show cut`). The next cut's blockers are a `cut blockers` line, marked
+when there are any and `0 cut blockers` since the latest release tag when there
+are none; a blocker list that could not be read is a warning. The Run line
+names the hits, else the refusals, else the refused cut, else the cut blockers,
+else the stale markers, else `abcd launch ship`. `--show <part>` lists one
+part: `scan` (each hit's `file:line` and kind), `refusals`, `markers` (each
+stale marker's `file:line`), `warnings`, `blockers` (each blocker's id and
+kind), or `cut` (the cut as `launch ship` renders it). `--list` is the whole detail described above. The summary is
 never wider than 52 columns; with no colour it is the same text with no
 escapes. `--json` is the same payload with or without `--list`; `--show` with
 `--json`, `--show` with `--list`, and a `--show` naming no part refuse with
