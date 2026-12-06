@@ -138,6 +138,10 @@ true, no `--found-at` was given: the record is written all the same, and the
 verb says (on stderr in the plain render) that it names no location in this
 checkout. Relay that, because a finding about another repository has exactly
 that shape.
+When `holds_cut` is true the record is open and major or critical: the verb
+says (on stderr in the plain render) that once committed it holds the next
+release cut until it is fixed, wontfixed or deferred with `abcd capture defer`.
+Relay that too.
 
 `--category lapse` takes `--lapsed-at`, which has no default: a lapse capture
 that omits it records no instant, never the write-up time. The refusal on an

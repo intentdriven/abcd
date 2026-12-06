@@ -231,6 +231,9 @@ func captureWith(lock ledgerLocker, req CaptureRequest) (CaptureResult, error) {
 	}
 	result.Redacted, result.Degraded = redacted, degraded
 	result.NoLocation = strings.TrimSpace(req.FoundAt) == ""
+	// An open record of a grade the findings gate holds a cut for says so at
+	// the write, not first at launch ship (iss-2612060937498377).
+	result.HoldsCut = result.Status == StateOpen && changelog.BlockingSeverity(string(req.Severity))
 	// Machine output carries a repo-relative locator, never an absolute
 	// developer-identity path (iss-81).
 	result.Path = fsutil.RepoRel(repoRoot, result.Path)
