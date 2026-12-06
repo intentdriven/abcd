@@ -535,7 +535,7 @@
       "replacement": "neither: the post-publish move shifts them once the release is published. Beside them it names the report",
       "evidence": "internal/surface/cli/ship.go:957-970 (renderShipDryRun adds only the effect that renders the plugin archive to report its digest: the catalog is not written, and launch pin moves it, iss-2612040956085416)",
       "commit": "9a23e22b4ecbef3f62a498c81742087e9dc1c3c4",
-      "applied": "2026-12-06T21:30:00Z"
+      "applied": "2026-12-06T21:16:58Z"
     },
     {
       "chapter": "35-drain.md",

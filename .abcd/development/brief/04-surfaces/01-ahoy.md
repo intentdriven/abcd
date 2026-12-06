@@ -180,8 +180,9 @@ repository's flags in one request, abcd's own rulesets, the Actions policy and
 the workflow token. abcd creates and updates only its own six rulesets,
 found by name among the repository's own: `abcd: default branch`,
 `abcd: code-owner review`, `abcd: release tags`, `abcd: spotcheck branch`,
-`abcd: reserve branches` and `abcd: status branches`. None is created with a
-bypass actor. An update adds what the baseline asks for to what the ruleset
+`abcd: reserve branches` and `abcd: status branches`. Only `abcd: reserve
+branches` is created with a bypass actor, the App the repository declares,
+which may always act on it; the others have none. An update adds what the baseline asks for to what the ruleset
 holds and removes nothing, so a rule, parameter, ref or bypass someone added
 stays. A ruleset abcd cannot read whole, of another target, or excluding refs
 is not updated. A setting GitHub accepts only on top of another that is off and stays off
