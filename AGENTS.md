@@ -205,9 +205,8 @@ format gate, the record-lint, issue-drift and docs-lint steps and the
 site-render gate — and `ubuntu-loop-race`, the loop package's race tests.
 Nightly and on demand the macOS suite runs in five `macos-suite` shards.
 `check` and `check-macos` report the two required contexts from ubuntu, failing
-unless every job they read succeeded; on a pull request or a queue entry the
-shards stand down and it says so (the pre-push hook holds a push to `make
-preflight`). A queue entry tests on Linux the tree that lands.
+unless every job they read passed; on a pull request or a queue entry the
+shards stand down and say so. A queue entry tests on Linux the tree that lands.
 Each release cut runs that suite too: `release.yml`'s tag and publish jobs need `macos-gate`.
 The workflow triggers on pull requests, merge-queue entries, a nightly
 schedule and by hand, never on a push to `main`: every commit there is a
