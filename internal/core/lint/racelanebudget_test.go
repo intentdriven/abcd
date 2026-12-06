@@ -39,8 +39,9 @@ import (
 // concluded within the ruleset's check_response_timeout_minutes. That cap is the
 // outer ceiling on the event the lane was ejected on, and a job ceiling above it
 // is unreachable there: the queue gives up first, with no job failure to read.
-// So the check job's timeout-minutes stays below the cap the ruleset mirror
-// records, and it carries 85 (dcn-2611062201286033), after 60
+// So each ubuntu test job's timeout-minutes stays below the cap the ruleset mirror
+// records, and it carries 115 (dcn-2612060940111236), after 85
+// (dcn-2611062201286033), 60
 // (iss-2611061904457784), 45 from 2026-10-28 (dcn-2610280635092222), a first
 // spell at 45 from 2026-10-17 (dcn-2610171803056931) and 30 between
 // (iss-2610171803053186).
@@ -49,10 +50,10 @@ import (
 // any wait for a macOS runner run on the queue's clock. Off the queue a shard's
 // own timeout-minutes is its ceiling. On an entry `check (macos-latest)` reports
 // at once from its stand-in, so the aggregator's own ceiling is the whole of that
-// context's time, and it may not pass the queue's cap either. The queue's cap is
-// 90 minutes since 2026-10-11. Raising it is an admin act on the live ruleset,
-// left to the technical facilitator; this test reads the mirror, so the check
-// job's ceiling can rise only after the mirror records the raise. The step's
+// context's time, and it may not pass the queue's cap either. The queue's cap was
+// 90 minutes from 2026-10-11 and is 120 since the person raised it on 2026-12-06.
+// Raising it is an admin act on the live ruleset; this test reads the mirror, so
+// the ubuntu jobs' ceiling can rise only after the mirror records the raise. The step's
 // -timeout still earns its place under that cap: it lifts the ten-minute
 // per-package default, so a slow package runs on rather than failing at ten
 // minutes.
@@ -140,7 +141,7 @@ func TestRaceLaneBudgetIsDeclaredAndFitsItsJob(t *testing.T) {
 				"unreachable there and any budget sized against it is false. Raise the live "+
 				"ruleset's cap (an admin act) before the job's", where, capMin, queue, rulesetMirror)
 		}
-		// It carries 85 (dcn-2611062201286033).
+		// It carries 115 (dcn-2612060940111236).
 		if capMin != checkUbuntuCeilingMinutes*time.Minute {
 			t.Errorf("%s: timeout-minutes is %s; want %dm, the ubuntu job's ceiling", where, capMin, checkUbuntuCeilingMinutes)
 		}
@@ -307,14 +308,18 @@ const macOSPackageTimeoutMinutes = 150
 // merge-group runs took 29 minutes and one was cancelled at 30 a second after
 // its race tests passed (dcn-2610280635092222); 60 since the job clock's watchdog,
 // at 40 under that cap, ended queue runs with no test failed
-// (iss-2611061904457784); 85 since dcn-2611062201286033, because the limit only
-// frees a stuck queue, so it sits just under the queue's own 90.
-const checkUbuntuCeilingMinutes = 85
+// (iss-2611061904457784); 85 from dcn-2611062201286033, because the limit only
+// frees a stuck queue, so it sat just under the queue's own 90. It is 115 since
+// the person raised the queue's cap to 120 on 2026-12-06 (dcn-2612060940111236),
+// in both ubuntu test jobs, leaving the check (ubuntu-latest) aggregator its five
+// minutes under that cap.
+const checkUbuntuCeilingMinutes = 115
 
-// checkPackageTimeoutMinutes is the -timeout of the check job's go test steps. A
+// checkPackageTimeoutMinutes is the -timeout of the ubuntu jobs' go test steps. A
 // slow package is not failed at the local gate's 40 minutes when the job has room,
-// and a hang in a package that starts within the job's first ten minutes still
-// fails at this timeout, ahead of the watchdog at 80 (dcn-2611062201286033).
+// and a hang in a package that starts early in the job still fails at this
+// timeout, ahead of the watchdog at 110 (dcn-2611062201286033,
+// dcn-2612060940111236).
 const checkPackageTimeoutMinutes = 70
 
 // packageTimeoutFitsItsWatchdog holds a job's package -timeout inside the job
@@ -399,9 +404,17 @@ func TestEachTestJobWarnsBeforeItsCap(t *testing.T) {
 			t.Errorf("%s step %q warns after %s, %s before the job's %s ceiling; the line sits %s before it",
 				where, checkWarnStep, warnAfter, ceiling-warnAfter, ceiling, lead)
 		}
-		if testJob.file == ".github/workflows/ci.yml" && warnAfter >= queue {
-			t.Errorf("%s step %q warns after %s, not below the merge queue's %s cap in %s",
-				where, checkWarnStep, warnAfter, queue, rulesetMirror)
+		if testJob.file == ".github/workflows/ci.yml" {
+			if warnAfter >= queue {
+				t.Errorf("%s step %q warns after %s, not below the merge queue's %s cap in %s",
+					where, checkWarnStep, warnAfter, queue, rulesetMirror)
+			}
+			// Each ubuntu test job warns at 105, ten minutes under its 115
+			// (dcn-2612060940111236).
+			if want := checkUbuntuCeilingMinutes*time.Minute - lead; warnAfter != want {
+				t.Errorf("%s step %q warns after %s; want %s, ten minutes under the ubuntu jobs' %dm ceiling",
+					where, checkWarnStep, warnAfter, want, checkUbuntuCeilingMinutes)
+			}
 		}
 		// The cap the message names comes from the step's own env, held to the
 		// job's ceiling here, so the message cannot name a cap the job no longer

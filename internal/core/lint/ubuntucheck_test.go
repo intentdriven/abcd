@@ -16,9 +16,9 @@ import (
 // two ubuntu jobs: the suite job and a job that runs internal/core/implement/loop
 // under -race alone. Beside every other package that race run took 3378 to 3592
 // seconds, and three merge-group runs in two days met the job clock's watchdog at
-// 80 minutes with no test failing; starting it first made it slower. The job cap
-// cannot rise past the merge queue's 90-minute response timeout, so the loop
-// package runs on a runner of its own, and a small job with the id `check`
+// 80 minutes with no test failing; starting it first made it slower. A job cap
+// cannot rise past the merge queue's response timeout, and only another runner
+// shortens what one runner has to do, so the loop package runs on a runner of its own, and a small job with the id `check`
 // reports the context from both results, as check-macos does for the macOS shards.
 
 // checkUbuntuLoopJobPasses evaluates the loop job per event and classifier

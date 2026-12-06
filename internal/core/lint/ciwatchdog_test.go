@@ -16,7 +16,7 @@ import (
 // go test's -timeout counts from each test binary's own start, so it cannot
 // bound the job's clock: on a passing merge-group run the ubuntu job's last
 // package binary started 23.8 minutes into the job, so under a 70m -timeout a hang
-// there would meet the job's 85-minute cap first, and a
+// there would meet the job's then 85-minute cap first, and a
 // cancellation at the cap carries no dump. No single -timeout fits every package
 // a job starts at a different time.
 //

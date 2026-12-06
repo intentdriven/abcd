@@ -274,11 +274,12 @@ jobs:
     # warning step below and answered by speed work, a queue entry dropped with no
     # failing test is re-armed until it lands, and a real failure gets fixed.
     #
-    # It sits just under the merge queue's check response timeout (90 minutes
-    # since 2026-10-11, recorded in .abcd/work/rulesets/main-protection.json),
-    # which is the outer ceiling on a merge-group run: the queue fails the group
-    # when this required check has not concluded by then, so a job ceiling above
-    # it would be unreachable there. The drain bundle (spc-2610161044461448) grew
+    # It sits just under the merge queue's check response timeout (120 minutes
+    # since the person raised it from 90 on 2026-12-06, recorded in
+    # .abcd/work/rulesets/main-protection.json), which is the outer ceiling on a
+    # merge-group run: the queue fails the group when the required check this job
+    # feeds has not concluded by then, so a job ceiling above it would be
+    # unreachable there. The drain bundle (spc-2610161044461448) grew
     # the loop package's race run until the job reached 31 minutes, and it spent
     # from 2026-10-17 at 45 (dcn-2610171803056931). It came back to 30 when the
     # job's plain pass stopped rerunning every internal test the race lane
@@ -291,24 +292,25 @@ jobs:
     # 40, the cap less its margin, and queue runs reach about 40 with no test
     # failing, so an entry left the queue with nothing failed; 60
     # (iss-2611061904457784) moved that to 55 and stayed close to the same runs. It
-    # is 85 since dcn-2611062201286033, 5 under the queue's timeout: the watchdog
-    # fires at 80 and the warning, ten minutes ahead of the cap, at 75. The test
+    # was 85 from dcn-2611062201286033, and is 115 since dcn-2612060940111236, 5
+    # under the queue's timeout, the room the check job needs after it: the
+    # watchdog fires at 110 and the warning, ten minutes ahead of the cap, at 105. The test
     # steps' -timeout, 70m, lifts go test's 10m per-package default, so a slow
     # package is not failed while the job has room. The step names its slowest
     # packages first, so they start with the step rather than behind every faster
-    # package; a hang in a package that starts within the job's first ten minutes
+    # package; a hang in a package that starts within the job's first forty minutes
     # fails at its own timeout, with a goroutine dump, and a hang in one that starts
     # later meets the job clock's watchdog below first.
     # TestRaceLaneBudgetIsDeclaredAndFitsItsJob holds the ceiling below the queue's
     # cap, and TestEachTestJobWarnsBeforeItsCap holds the warning step at the
     # end of the job below it.
-    timeout-minutes: 85
+    timeout-minutes: 115
     runs-on: ubuntu-latest
     # The job clock's watchdog (cmd/ci-watchdog). go test's -timeout counts
     # from each test binary's own start, so a package that starts late meets
     # this job's cap first and is cancelled with no goroutine dump: on a
     # passing merge-group run the last package started 23.8 minutes into this
-    # job, so a 70m -timeout there would run to 93.8, past the cap of 85. Every
+    # job, so a 70m -timeout there would run to 93.8, past the cap of 85 then. Every
     # step that runs go test, here and in macos-suite, therefore runs under the
     # watchdog, which sends the test binaries under go test SIGQUIT (each prints
     # its goroutines and fails) at the cap less the margin on the clock the
@@ -326,7 +328,7 @@ jobs:
       pull-requests: read
     env:
       ABCD_CI_LEG: ubuntu suite
-      ABCD_CI_JOB_CAP_MINUTES: 85
+      ABCD_CI_JOB_CAP_MINUTES: 115
     steps:
       # The clock for the warning step at the end of the job. It is the first step
       # that runs, so the time the runner spent before it (queueing, set-up) is not
@@ -518,7 +520,7 @@ jobs:
       # 2026-10-17, and is 70m since dcn-2611062201286033, so a slow package is not
       # failed at 40 minutes while the job has room. A real hang still fails with a
       # goroutine dump where the enclosing ceiling leaves room for it: in a package
-      # that starts within this job's first ten minutes it does, while on a later
+      # that starts within this job's first forty minutes it does, while on a later
       # package the job clock's watchdog, held below the merge queue's response cap,
       # is the binding one (see the job header). release.yml's verify job carries the
       # same flag, so a package this lane passed does not then fail a cut; the
@@ -618,8 +620,8 @@ jobs:
         continue-on-error: true
         env:
           STARTED_AT: ${{ steps.started.outputs.epoch }}
-          WARN_AFTER_MINUTES: 75
-          CEILING_MINUTES: 85
+          WARN_AFTER_MINUTES: 105
+          CEILING_MINUTES: 115
         run: |
           case "${STARTED_AT:-}" in
             '' | *[!0-9]*)
@@ -652,13 +654,13 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.inert != 'true' }}
     name: ubuntu loop race
-    timeout-minutes: 85
+    timeout-minutes: 115
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
       ABCD_CI_LEG: ubuntu loop race
-      ABCD_CI_JOB_CAP_MINUTES: 85
+      ABCD_CI_JOB_CAP_MINUTES: 115
     steps:
       # The clock for the warning and the watchdog, as in ubuntu-suite.
       - name: Record the job's start
@@ -695,8 +697,8 @@ jobs:
         continue-on-error: true
         env:
           STARTED_AT: ${{ steps.started.outputs.epoch }}
-          WARN_AFTER_MINUTES: 75
-          CEILING_MINUTES: 85
+          WARN_AFTER_MINUTES: 105
+          CEILING_MINUTES: 115
         run: |
           case "${STARTED_AT:-}" in
             '' | *[!0-9]*)
