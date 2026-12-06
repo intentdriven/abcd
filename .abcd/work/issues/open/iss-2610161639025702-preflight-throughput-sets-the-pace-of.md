@@ -64,3 +64,20 @@ Each retry re-ran every stage before the gate (about 20 minutes) and rejoined th
 ## Further evidence 2026-10-27 (abcd-1, build itd-82 lane-1)
 
 - The implement loop's landing commits its own records after the lane's preflight has passed: the spec step's `landed:` mark and the receipt's issue resolution, as one records-only commit (808720029 on `build/run-2610260500113538-lane-1`). That commit is the lane's new head, so the landing waits for a second whole `make preflight` before it pushes. The first, on 6594725b5, had passed at 09:24Z. The second started at 09:59Z, with the machine's shutdown window closing, for a diff that touches two record files and no code.
+
+## Evidence from the 5–6 December release cut
+
+The cut's set was fourteen lanes, and each paid the same fixed costs alone: a preflight, a pull request's own CI run and a merge-queue run. On this machine preflights run one at a time, about 65 minutes each, even with the race stage reusing 69 of 140 packages from earlier runs; a check job runs up to its cap (85 minutes then, 115 once the loop job lands), and three merge-group runs in two days met the watchdog with no test failing, each costing another run. The queue already tests up to five entries in one group, but every pull request still pays its own preflight and CI run before it gets there.
+
+Two lanes, drivetui-ma and cliout-1204, passed hour-long preflights and then conflicted with main, in five and fourteen files, so each had to be merged and preflighted again. They also share `drain.go` and the generated CLI reference. Landed apart, the second would likely have needed a regenerate and a third preflight. They were bundled into one pull request instead (decision dcn-2612060942004313), which saves about one preflight, one CI run and one queue run, roughly three and a half hours. The records bundle that rode with marketplace-1205 earlier in the same cut landed the same way, without trouble.
+
+The cut also showed the bundle's boundaries:
+- Lanes that touch the same files or generated outputs, or are small, gain most.
+- A lane that changes CI or the gates themselves stays alone. The loop race job was kept apart because it changes CI and must go first. The self-optimisation fixes were kept apart because they change preflight and land, which would make a bundle's failure harder to pin on one lane.
+- Each lane keeps its own review pair. The bundle's head takes a delta pair on the merges, because land needs a receipt naming the exact head it pushes.
+- Each lane enters the bundle as its own merge commit, so it can still be reverted alone, and its `Resolves:` and `Delivers:` trailers carry through.
+- A bundle waits for its slowest lane, and one failure holds up all of it.
+
+## The person's ruling, 6 December
+
+The person ruled that a bundle becomes a distinct category in abcd, with clearly defined boundaries for what may and may not be bundled. With the technical facilitator on auto, abcd forms bundles itself. With a person as technical facilitator, that person either sets bundling to auto for the build stage, or forms bundles of issues and intents themselves, which a bundling agent may assist. The drain's grouping of small issues of one kind in one place (itd-2611201450052326) is one case of this category, not the whole of it.
